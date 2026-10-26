@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
+import rateLimit from '@fastify/rate-limit'
 import { HttpError, toVariables, describe } from './forms.js'
 import { verifyUser, bffToken, gw, ensureBucket, putFile, getFile } from './platform.js'
 import { canStart } from './catalog.js'
@@ -13,6 +14,7 @@ import { draftForm } from './agent.js'
 import { startWorker } from './workers.js'
 import { screenHandler, docTypeNames } from './screening.js'
 import { issueHandler } from './issuing.js'
+import { SCHOOL_NAME } from './documents.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -20,6 +22,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
 const app = Fastify({ logger: true })
+
+// global: false, so only routes that opt in with config.rateLimit are limited.
+await app.register(rateLimit, { global: false })
 
 app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
 
@@ -167,13 +172,30 @@ app.post('/api/tasks/:id', async (req) => {
 // Certificates. Users read the list through RLS (students: their own, ctsv: all); writes go through the ledger RPCs.
 app.get('/api/documents', async (req) => {
   const svc = await bffToken()
-  const [rows, defs] = await Promise.all([
-    gw(req.user.token, '/data/document_list?order=issued_at.desc'),
-    gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true'),
-  ])
-  const names = defs.data[0] ? await docTypeNames(svc, defs.data[0].id) : {}
+  const [rows, names] = await Promise.all([gw(req.user.token, '/data/document_list?order=issued_at.desc'), docLabels(svc)])
   return rows.map((r) => ({ ...r, doc_type_label: names[r.doc_type] ?? r.doc_type }))
 })
+
+// docType id -> label from the latest certificate process.
+async function docLabels(svc) {
+  const defs = await gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true')
+  return defs.data[0] ? docTypeNames(svc, defs.data[0].id) : {}
+}
+
+// Public: no login. verify_document returns only the abbreviated name and the last 4 digits of the student id.
+app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  reply.header('Cache-Control', 'no-store')
+  if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
+  const svc = await bffToken()
+  const [doc, names] = await Promise.all([
+    gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } }),
+    docLabels(svc).catch(() => ({})),
+  ])
+  if (doc.status === 'khong-ton-tai') return { status: doc.status }
+  return { ...doc, doc_type_label: names[doc.doc_type] ?? doc.doc_type, school_name: SCHOOL_NAME }
+})
+
+app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))
 
 async function visibleDocument(user, id) {
   const [doc] = UUID.test(id) ? await gw(user.token, `/data/document_list?id=eq.${id}`) : []
