@@ -83,6 +83,14 @@ const download = (key) => run('Đang tải…', async () => {
 })
 
 const openCount = computed(() => tasks.value.length)
+const validTasks = computed(() => tasks.value.filter((t) => t.aiVerdict === 'hop-le'))
+const batchResult = ref('')
+
+const approveValid = () => run('Đang duyệt…', async () => {
+  const { done, skipped } = await api('/tasks/batch', { method: 'POST', body: { ids: validTasks.value.map((t) => t.id), values: { decision: 'duyet' } } })
+  batchResult.value = `Đã duyệt ${done.length}, bỏ qua ${skipped.length}`
+  await refresh()
+})
 
 onMounted(refresh)
 </script>
@@ -163,6 +171,8 @@ onMounted(refresh)
     <section v-if="tab === 'tasks' && !task" aria-labelledby="h-tasks">
       <h2 id="h-tasks" class="sr-only">Việc cần xử lý</h2>
       <p v-if="!tasks.length && !busy">Không có việc nào đang chờ bạn.</p>
+      <button v-if="validTasks.length" type="button" class="primary" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} hồ sơ hợp lệ</button>
+      <p aria-live="polite">{{ batchResult }}</p>
       <button v-for="t in tasks" :key="t.id" class="row as-button" @click="openTask(t.id)">
         <div>
           <p class="doc-meta">{{ t.name }} · từ {{ t.initiator }}</p>

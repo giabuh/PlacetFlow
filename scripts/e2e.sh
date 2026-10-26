@@ -100,4 +100,19 @@ check "CTSV revokes with a reason" 200 "$(status ctsv POST "/documents/$doc_id/r
 check "revoked letter shows as revoked" da-thu-hoi "$(call sv1 GET /documents | jq -r --arg id "$doc_id" '.[] | select(.id==$id) | .status')"
 check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .status)"
 
+
+# Batch approval: only screened 'hop-le' requests are approved; one forbidden id rejects the whole batch.
+b1="Xe buýt lô 1 ($run)"; b2="Xe buýt lô 2 ($run)"; b3="Xe buýt lô 3 ($run)"
+mk() { call "$1" POST /requests "$(jq -nc --arg p "$sv_def" --arg t "$2" '{processId:$p, values:{docType:"xe-buyt", title:$t}}')" | jq -r .process_instance_id; }
+pi_b1=$(mk sv1 "$b1"); pi_b2=$(mk sv1 "$b2"); pi_b3=$(mk sv2 "$b3")
+wait_verdict sv1 "$pi_b1" >/dev/null 2>&1; wait_verdict sv1 "$pi_b2" >/dev/null 2>&1; wait_verdict sv2 "$pi_b3" >/dev/null 2>&1
+batch_tasks=$(call ctsv GET /tasks)
+ids=$(jq -c --arg a "$b1" --arg b "$b2" --arg c "$b3" '[.[] | select(.title==$a or .title==$b or .title==$c) | .id]' <<<"$batch_tasks")
+check "CTSV sees the 3 batch tasks" 3 "$(jq length <<<"$ids")"
+check "student cannot batch-approve" 403 "$(status sv1 POST /tasks/batch "$(jq -nc --argjson i "$ids" '{ids:$i, values:{decision:"duyet"}}')")"
+check "batch needs ids" 400 "$(status ctsv POST /tasks/batch '{"ids":[]}')"
+result=$(call ctsv POST /tasks/batch "$(jq -nc --argjson i "$ids" '{ids:$i, values:{decision:"duyet"}}')")
+check "batch approves the 2 eligible requests" 2 "$(jq '.done | length' <<<"$result")"
+check "batch skips the ineligible request" 1 "$(jq '.skipped | length' <<<"$result")"
+
 exit $fail

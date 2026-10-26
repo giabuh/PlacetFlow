@@ -158,15 +158,49 @@ app.get('/api/tasks/:id', async (req) => {
   }
 })
 
-app.post('/api/tasks/:id', async (req) => {
-  const svc = await bffToken()
-  const task = await allowedTask(svc, req.user, req.params.id)
+async function completeTask(svc, user, task, values) {
   const variables = [
-    ...toVariables(await taskForm(svc, task.id), req.body?.values),
-    { name: `${task.taskDefinitionKey}_by`, type: 'string', value: req.user.username },
+    ...toVariables(await taskForm(svc, task.id), values),
+    { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username },
   ]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
+}
+
+app.post('/api/tasks/:id', async (req) => {
+  const svc = await bffToken()
+  await completeTask(svc, req.user, await allowedTask(svc, req.user, req.params.id), req.body?.values)
   return { ok: true }
+})
+
+const MAX_BATCH = 100
+
+// Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.
+app.post('/api/tasks/batch', async (req) => {
+  const { ids, values } = req.body ?? {}
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BATCH || !ids.every((i) => typeof i === 'string' && i)) {
+    throw new HttpError(400, `Hãy chọn từ 1 đến ${MAX_BATCH} hồ sơ`)
+  }
+  const svc = await bffToken()
+  // All-or-nothing authorization: one id the caller may not handle rejects the whole batch (403) before anything completes.
+  const tasks = await Promise.all([...new Set(ids)].map((id) => allowedTask(svc, req.user, id)))
+  const done = []
+  const skipped = []
+  // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
+  for (const task of tasks) {
+    try {
+      const verdict = (await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)).find((v) => v.name === 'aiVerdict')?.value
+      if (verdict !== 'hop-le') {
+        skipped.push({ id: task.id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+        continue
+      }
+      await completeTask(svc, req.user, task, { ...values, decision: 'duyet' })
+      done.push(task.id)
+    } catch (e) {
+      req.log.error({ err: e, detail: e.detail }, 'batch item failed')
+      skipped.push({ id: task.id, message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại' })
+    }
+  }
+  return { done, skipped }
 })
 
 // Certificates. Users read the list through RLS (students: their own, ctsv: all); writes go through the ledger RPCs.
