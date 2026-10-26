@@ -19,6 +19,7 @@ export function ruleBlock(rule, exceptionNote) {
 // issue_document raises 'quota: …'; gw keeps the PostgREST body in err.detail.
 export const errorMessage = (err) => (String(err?.detail ?? '').includes('"message":"quota:') ? QUOTA_ERROR : SYSTEM_ERROR)
 
+const issued = (id) => [{ name: 'issued', type: 'boolean', value: true }, { name: 'documentId', type: 'string', value: id }]
 const notIssued = (message) => [
   { name: 'issued', type: 'boolean', value: false },
   { name: 'issueError', type: 'string', value: message },
@@ -51,17 +52,24 @@ async function issue(job, vars) {
     body: {
       p: {
         id: generated, process_instance_id: job.processInstanceId, student_id: student.student_id, doc_type: vars.docType,
-        pdf_sha256: sha256Hex(pdf), approved_by: vars.ctsvReview_by, is_exception: !rule.ok, exception_note: exceptionNote || null,
+        pdf_sha256: sha256Hex(pdf), approved_by: vars.ctsvReview_by, is_exception: !rule.ok, exception_note: rule.ok ? null : exceptionNote,
       },
     },
   })
-  return [{ name: 'issued', type: 'boolean', value: true }, { name: 'documentId', type: 'string', value: id }]
+  return issued(id)
 }
 
-export function issueHandler(log) {
+// A retry after a committed issue must not re-run the rule: the request's own document would count as quota.
+async function findIssued(job) {
+  const [doc] = await gw(await bffToken(), `/data/documents?process_instance_id=eq.${encodeURIComponent(job.processInstanceId)}&select=id`)
+  return doc?.id ?? null
+}
+
+export function issueHandler(log, steps = { findIssued, issue }) {
   return async (job, vars) => {
     try {
-      const result = await issue(job, vars)
+      const existing = await steps.findIssued(job)
+      const result = existing ? issued(existing) : await steps.issue(job, vars)
       log.info({ job: job.id, issued: result[0].value }, 'issue done')
       return result
     } catch (e) {
