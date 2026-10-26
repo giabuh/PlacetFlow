@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Đề xuất tính năng
+description: Đề xuất một quy trình, tính năng hoặc cải tiến mới
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Trước khi đề xuất, hãy xem [kiến trúc](https://github.com/anhnguyen888/olp-2026-os/blob/main/docs/architecture.md) và [hướng dẫn thêm quy trình](https://github.com/anhnguyen888/olp-2026-os/blob/main/docs/guides/them-quy-trinh.md): nhiều dịch vụ mới của Phòng CTSV chỉ cần một file BPMN và một hàm SQL.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề cần giải quyết
+      description: Ai gặp khó khăn gì, ở khâu nào của công tác sinh viên?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Đề xuất
+      description: Bạn muốn hệ thống làm gì? Nếu là quy trình mới, nêu ai xin, ai duyệt, luật kiểm tra điều kiện.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Phương án khác đã cân nhắc
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Phạm vi
+      options:
+        - Quy trình mới (BPMN + luật SQL)
+        - Tính năng ở Tầng 2 (ứng dụng)
+        - Nền tảng Tầng 1
+        - Tài liệu
+        - Khác
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Đóng góp
+      options:
+        - label: Tôi sẵn sàng gửi pull request cho đề xuất này
