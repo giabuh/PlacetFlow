@@ -34,9 +34,12 @@ for _ in $(seq 60); do
 done
 check "student sees xac-nhan-sinh-vien" true "$([ -n "$sv_def" ] && echo true)"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/processes")"
+check "encoded /api path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/%61pi/me")"
+check "encoded upload path still needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' -d x "$PUB/%61pi/files")"
 check "CTSV officer does not see xac-nhan-sinh-vien" 0 "$(call ctsv GET /processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
 check "CTSV officer cannot start it" 403 "$(status ctsv POST /requests "$(jq -nc --arg p "$sv_def" '{processId:$p, values:{docType:"xe-buyt", title:"x"}}')")"
 check "CTSV officer cannot draft with it" 403 "$(status ctsv POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, text:"giấy xe buýt"}')")"
+check "purpose over 200 characters is rejected" 400 "$(status sv1 POST /requests "$(jq -nc --arg p "$sv_def" --arg t "$(printf 'a%.0s' $(seq 201))" '{processId:$p, values:{docType:"xe-buyt", title:$t}}')")"
 check "invalid document type is rejected" 400 "$(status sv1 POST /requests "$(jq -nc --arg p "$sv_def" '{processId:$p, values:{docType:"khong-co", title:"x"}}')")"
 
 # Student confirmation letter: the SQL rule decides eligibility, the AI only reads the note.
@@ -99,6 +102,18 @@ check "revoking needs a reason" 400 "$(status ctsv POST "/documents/$doc_id/revo
 check "CTSV revokes with a reason" 200 "$(status ctsv POST "/documents/$doc_id/revoke" '{"reason":"Kiểm thử e2e"}')"
 check "revoked letter shows as revoked" da-thu-hoi "$(call sv1 GET /documents | jq -r --arg id "$doc_id" '.[] | select(.id==$id) | .status')"
 check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .status)"
+
+# A student can write api.requests through /data, but a row pointing at someone else's process shows nothing.
+# sv1 removes its own row first (process_instance_id is unique), and gets it back at the end.
+data() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' \
+  ${4:+-d "$4"} "http://localhost:9080/data/requests$3"; }
+row=$(jq -nc --arg pi "$pi_sv1" --arg t "$bus1" '{process_instance_id:$pi, process_key:"xac-nhan-sinh-vien", title:$t}')
+data sv1 DELETE "?process_instance_id=eq.$pi_sv1" >/dev/null
+check "student can insert a row for another student's process" 201 "$(data sv2 POST '' "$row")"
+check "the forged row does not show the other student's request" 0 \
+  "$(call sv2 GET /requests | jq --arg pi "$pi_sv1" '[.[] | select(.process_instance_id==$pi)] | length')"
+data sv2 DELETE "?process_instance_id=eq.$pi_sv1" >/dev/null
+check "owner gets the row back" 201 "$(data sv1 POST '' "$row")"
 
 
 # Batch approval: only screened 'hop-le' requests are approved; one forbidden id rejects the whole batch.

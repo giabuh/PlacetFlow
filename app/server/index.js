@@ -18,6 +18,7 @@ import { SCHOOL_NAME } from './documents.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
+const MAX_TITLE = 200
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
@@ -36,8 +37,10 @@ app.setErrorHandler((err, req, reply) => {
   reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại' })
 })
 
+// The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
+// still counts so unknown /api/ paths answer 401 rather than reaching the static files.
 app.addHook('preHandler', async (req) => {
-  if (req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
+  if (req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
 })
 
 const enc = encodeURIComponent
@@ -90,6 +93,11 @@ app.post('/api/requests', async (req) => {
   const svc = await bffToken()
   await startableDefinition(svc, req.user, processId)
   const props = await startForm(svc, String(processId))
+  // The purpose is printed verbatim on the certificate, so it is kept to one line's worth.
+  const titleField = props.find((p) => p.id === 'title')
+  if (titleField && String(values?.title ?? '').trim().length > MAX_TITLE) {
+    throw new HttpError(400, `"${titleField.name}" tối đa ${MAX_TITLE} ký tự`)
+  }
   const variables = [...toVariables(props, values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
@@ -117,11 +125,13 @@ app.get('/api/requests', async (req) => {
       gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
     ])
     const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
+    // Users can write process_instance_id through /data, so the row only counts for the process's initiator.
+    if (v.initiator !== req.user.username) return null
     let status
     if (hist.endTime) status = hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối'
     else status = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0]?.name ?? 'Trợ lý AI đang thẩm định'
     return { ...r, process: hist.processDefinitionName, status, done: Boolean(hist.endTime), aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment }
-  }))
+  })).then((list) => list.filter(Boolean))
 })
 
 app.get('/api/tasks', async (req) => {
@@ -239,7 +249,10 @@ async function visibleDocument(user, id) {
 
 app.get('/api/documents/:id/pdf', async (req, reply) => {
   const doc = await visibleDocument(req.user, req.params.id)
-  const res = await getFile(`documents/${doc.id}.pdf`)
+  // Seeded sample certificates have a ledger row but no file.
+  const res = await getFile(`documents/${doc.id}.pdf`).catch((e) => {
+    throw e.status === 404 ? new HttpError(404, 'Giấy mẫu không có file PDF') : e
+  })
   reply.header('Content-Type', 'application/pdf')
   return reply.send(Buffer.from(await res.arrayBuffer()))
 })
