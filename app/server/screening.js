@@ -54,20 +54,30 @@ export async function reviewNote(note, docTypeLabel, student) {
   return { flag: a.flag === true || a.flag === 'true', reason: String(a.reason ?? '').slice(0, 500) }
 }
 
+// Calls the SQL rule the BPMN names in screeningRule with all process variables.
+export function runRule(svc, vars) {
+  const name = String(vars.screeningRule ?? '')
+  // The rule name comes from the BPMN; still keep it to a bare identifier before it goes into a URL.
+  if (!/^[a-z_]+$/.test(name)) throw new Error(`invalid screening rule "${name}"`)
+  return gw(svc, `/data/rpc/${name}`, { method: 'POST', body: { p: vars } })
+}
+
+// docType id -> label, read from the start form so the BPMN stays the only copy.
+export async function docTypeNames(svc, processDefinitionId) {
+  const form = await gw(svc, `/workflow/form/form-data?processDefinitionId=${encodeURIComponent(processDefinitionId)}`)
+  const values = form.formProperties.find((p) => p.id === 'docType')?.enumValues ?? []
+  return Object.fromEntries(values.map((e) => [e.id, e.name]))
+}
+
 export function screenHandler(log) {
   return async (job, vars) => {
-    const name = String(vars.screeningRule ?? '')
-    // The rule name comes from the BPMN; still keep it to a bare identifier before it goes into a URL.
-    if (!/^[a-z_]+$/.test(name)) throw new Error(`invalid screening rule "${name}"`)
     const svc = await bffToken()
-    const enc = encodeURIComponent
-    const [rule, [student], form] = await Promise.all([
-      gw(svc, `/data/rpc/${name}`, { method: 'POST', body: { p: vars } }),
-      gw(svc, `/data/students?student_id=eq.${enc(String(vars.initiator ?? ''))}`),
-      gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(job.processDefinitionId)}`),
+    const [rule, [student], names] = await Promise.all([
+      runRule(svc, vars),
+      gw(svc, `/data/students?student_id=eq.${encodeURIComponent(String(vars.initiator ?? ''))}`),
+      docTypeNames(svc, job.processDefinitionId),
     ])
-    const label = form.formProperties.find((p) => p.id === 'docType')?.enumValues
-      ?.find((e) => e.id === vars.docType)?.name ?? vars.docType
+    const label = names[vars.docType] ?? vars.docType
     let ai
     try {
       ai = await reviewNote(vars.note, label, student)

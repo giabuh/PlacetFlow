@@ -115,4 +115,23 @@ check "CTSV gets the eligible request" true "$([ "$task_ctsv" != null ] && echo 
 check "CTSV gets the ineligible request" 1 "$(jq --arg t "$bus2" '[.[] | select(.title==$t)] | length' <<<"$ctsv_tasks")"
 check "student cannot open the CTSV task" 403 "$(status sv1 GET "/tasks/$task_ctsv")"
 
+# Issuing: approval runs the rule again, renders the PDF and writes the ledger.
+docs_before=$(call sv1 GET /documents | jq length)
+check "CTSV approves the eligible request" 200 "$(status ctsv POST "/tasks/$task_ctsv" '{"values":{"decision":"duyet"}}')"
+doc_id=null
+for _ in $(seq 20); do
+  [ "$(call sv1 GET /documents | jq length)" -gt "$docs_before" ] && { doc_id=$(call sv1 GET /documents | jq -r '.[0].id'); break; }
+  sleep 3
+done
+check "student gets the issued letter" true "$([ "$doc_id" != null ] && echo true)"
+pdf=$(mktemp)
+check "student downloads the PDF" 200 "$(curl -s -o "$pdf" -w '%{http_code}' -H "Authorization: Bearer ${tokens[sv1]}" "$APP/documents/$doc_id/pdf")"
+check "the download is a PDF" %PDF "$(head -c 4 "$pdf")"
+rm -f "$pdf"
+check "another student cannot download it" 404 "$(status sv2 GET "/documents/$doc_id/pdf")"
+check "student cannot revoke" 403 "$(status sv1 POST "/documents/$doc_id/revoke" '{"reason":"x"}')"
+check "revoking needs a reason" 400 "$(status ctsv POST "/documents/$doc_id/revoke" '{}')"
+check "CTSV revokes with a reason" 200 "$(status ctsv POST "/documents/$doc_id/revoke" '{"reason":"Kiểm thử e2e"}')"
+check "revoked letter shows as revoked" da-thu-hoi "$(call sv1 GET /documents | jq -r --arg id "$doc_id" '.[] | select(.id==$id) | .status')"
+
 exit $fail

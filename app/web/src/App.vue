@@ -3,8 +3,12 @@
 import { ref, computed, onMounted } from 'vue'
 import { kc, api } from './api.js'
 import Fields from './Fields.vue'
+import Documents from './Documents.vue'
 
 const me = kc.tokenParsed
+const roles = me.realm_access?.roles ?? []
+const isStaff = roles.includes('ctsv')
+const hasDocuments = isStaff || roles.includes('sinh-vien')
 const tab = ref('new')
 const error = ref('')
 const busy = ref('')
@@ -19,7 +23,7 @@ const tasks = ref([])
 const task = ref(null)
 const taskValues = ref({})
 
-const VERDICT = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-kha-dung': 'AI không khả dụng' }
+const VERDICT = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-kha-dung': 'AI không khả dụng', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
 
 async function run(label, fn) {
   error.value = ''
@@ -102,6 +106,7 @@ onMounted(refresh)
     <button :aria-current="tab === 'tasks'" @click="tab = 'tasks'">
       Việc cần xử lý <span v-if="openCount" class="badge">{{ openCount }}</span>
     </button>
+    <button v-if="hasDocuments" :aria-current="tab === 'docs'" @click="tab = 'docs'; task = null">Giấy tờ</button>
     <button class="link refresh" :disabled="!!busy" @click="refresh">Làm mới</button>
   </nav>
 
@@ -185,6 +190,8 @@ onMounted(refresh)
         <p>{{ task.ai.review }}</p>
         <small>AI chỉ góp ý. Quyết định thuộc về bạn.</small>
       </aside>
+      <p v-if="task.issueError" class="error">Chưa cấp được giấy: {{ task.issueError }}</p>
+      <p v-if="task.ruleReasons" class="comment">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
       <p v-if="task.lastComment" class="comment">Ý kiến trước: {{ task.lastComment }}</p>
 
       <div class="grid"><Fields v-model="taskValues" :fields="task.form" /></div>
@@ -194,5 +201,7 @@ onMounted(refresh)
         <button type="submit" class="primary" :disabled="!!busy">Xác nhận</button>
       </div>
     </form>
+
+    <Documents v-if="tab === 'docs'" :staff="isStaff" />
   </main>
 </template>

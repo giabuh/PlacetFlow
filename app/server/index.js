@@ -11,10 +11,12 @@ import { verifyUser, bffToken, gw, ensureBucket, putFile, getFile } from './plat
 import { canStart } from './catalog.js'
 import { draftForm, startReviewWorker } from './agent.js'
 import { startWorker } from './workers.js'
-import { screenHandler } from './screening.js'
+import { screenHandler, docTypeNames } from './screening.js'
+import { issueHandler } from './issuing.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
 const app = Fastify({ logger: true })
@@ -145,6 +147,8 @@ app.get('/api/tasks/:id', async (req) => {
     form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
     details: describe(await startForm(svc, pi.processDefinitionId), vars),
     ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    ruleReasons: v.ruleReasons || null,
+    issueError: v.issueError || null,
     lastComment: v.comment ?? null,
   }
 })
@@ -160,6 +164,40 @@ app.post('/api/tasks/:id', async (req) => {
   return { ok: true }
 })
 
+// Certificates. Users read the list through RLS (students: their own, ctsv: all); writes go through the ledger RPCs.
+app.get('/api/documents', async (req) => {
+  const svc = await bffToken()
+  const [rows, defs] = await Promise.all([
+    gw(req.user.token, '/data/document_list?order=issued_at.desc'),
+    gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true'),
+  ])
+  const names = defs.data[0] ? await docTypeNames(svc, defs.data[0].id) : {}
+  return rows.map((r) => ({ ...r, doc_type_label: names[r.doc_type] ?? r.doc_type }))
+})
+
+async function visibleDocument(user, id) {
+  const [doc] = UUID.test(id) ? await gw(user.token, `/data/document_list?id=eq.${id}`) : []
+  if (!doc) throw new HttpError(404, 'Không tìm thấy giấy')
+  return doc
+}
+
+app.get('/api/documents/:id/pdf', async (req, reply) => {
+  const doc = await visibleDocument(req.user, req.params.id)
+  const res = await getFile(`documents/${doc.id}.pdf`)
+  reply.header('Content-Type', 'application/pdf')
+  return reply.send(Buffer.from(await res.arrayBuffer()))
+})
+
+app.post('/api/documents/:id/revoke', async (req) => {
+  if (!req.user.roles.includes('ctsv')) throw new HttpError(403, 'Chỉ phòng CTSV được thu hồi giấy')
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
+  if (!reason || reason.length > 500) throw new HttpError(400, 'Hãy nhập lý do thu hồi (tối đa 500 ký tự)')
+  const doc = await visibleDocument(req.user, req.params.id)
+  if (doc.status === 'da-thu-hoi') throw new HttpError(409, 'Giấy này đã bị thu hồi')
+  await gw(await bffToken(), '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason, actor: req.user.username } } })
+  return { ok: true }
+})
+
 app.post('/api/files', async (req) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
   let name = String(req.headers['x-file-name'] ?? 'tep')
@@ -172,6 +210,8 @@ app.post('/api/files', async (req) => {
 
 // shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
 app.get('/api/files/:id/:name', async (req, reply) => {
+  // Certificates live in the same bucket but are only served through /api/documents/:id/pdf.
+  if (req.params.id === 'documents') throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
   return reply.send(Buffer.from(await res.arrayBuffer()))
@@ -212,3 +252,4 @@ await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
 await waitForPlatform()
 startReviewWorker(app.log)
 startWorker('ai-screen', screenHandler(app.log), app.log)
+startWorker('issue-document', issueHandler(app.log), app.log)
