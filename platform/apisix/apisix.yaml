@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every route needs a valid Keycloak access token (zero trust at the edge).
+plugin_configs:
+  - id: auth
+    plugins:
+      openid-connect:
+        client_id: dxos-gateway
+        client_secret: ${{GATEWAY_CLIENT_SECRET}}
+        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        bearer_only: true
+        use_jwks: true
+      limit-count:
+        count: 600
+        time_window: 60
+        key_type: var
+        key: remote_addr
+
+routes:
+  - id: data
+    uri: /data/*
+    plugin_config_id: auth
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/data/(.*)", "/$1"]
+    upstream:
+      type: roundrobin
+      nodes:
+        "postgrest:3000": 1
+
+  - id: workflow
+    uri: /workflow/*
+    plugin_config_id: auth
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/workflow/(.*)", "/flowable-rest/service/$1"]
+        headers:
+          set:
+            Authorization: ${{FLOWABLE_BASIC_AUTH}}
+    upstream:
+      type: roundrobin
+      nodes:
+        "flowable:8080": 1
+#END
