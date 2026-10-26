@@ -18,23 +18,7 @@ CREATE POLICY own_rows ON api.requests
   USING (owner = current_setting('request.jwt.claims', true)::json ->> 'preferred_username')
   WITH CHECK (owner = current_setting('request.jwt.claims', true)::json ->> 'preferred_username');
 
-CREATE TABLE IF NOT EXISTS api.budgets (
-  project text PRIMARY KEY,
-  amount bigint NOT NULL,
-  spent bigint NOT NULL DEFAULT 0
-);
-COMMENT ON TABLE api.budgets IS '[agent] Ngân sách theo dự án (VND). Còn lại = amount - spent';
-COMMENT ON COLUMN api.budgets.project IS 'Mã dự án';
-COMMENT ON COLUMN api.budgets.amount IS 'Tổng ngân sách được duyệt (VND)';
-COMMENT ON COLUMN api.budgets.spent IS 'Số tiền đã chi (VND)';
-
-ALTER TABLE api.budgets ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS read_all ON api.budgets;
-CREATE POLICY read_all ON api.budgets FOR SELECT USING (true);
-
-INSERT INTO api.budgets (project, amount, spent) VALUES
-  ('X', 200000000, 170000000),
-  ('Y', 500000000, 100000000)
-ON CONFLICT (project) DO NOTHING;
+-- The purchase flow is gone; drop its budget table from databases created earlier.
+DROP TABLE IF EXISTS api.budgets;
 
 NOTIFY pgrst, 'reload schema';

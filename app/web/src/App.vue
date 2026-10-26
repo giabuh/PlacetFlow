@@ -82,7 +82,6 @@ const download = (key) => run('Đang tải…', async () => {
   window.open(URL.createObjectURL(blob), '_blank', 'noopener')
 })
 
-const money = (n) => (typeof n === 'number' && n >= 1000 ? `${n.toLocaleString('vi-VN')}` : n)
 const openCount = computed(() => tasks.value.length)
 
 onMounted(refresh)
@@ -132,7 +131,7 @@ onMounted(refresh)
         <div class="assist">
           <label for="assist">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="assist-row">
-            <textarea id="assist" v-model="prompt" rows="2" placeholder="Ví dụ: Cần mua 2 laptop Dell, 25 triệu mỗi cái, cho dự án X để thay máy hỏng"></textarea>
+            <textarea id="assist" v-model="prompt" rows="2" placeholder="Ví dụ: Em cần giấy xác nhận để đi xe buýt"></textarea>
             <button type="button" :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</button>
           </div>
         </div>
@@ -181,7 +180,7 @@ onMounted(refresh)
         <template v-for="d in task.details" :key="d.id">
           <dt>{{ d.name }}</dt>
           <dd v-if="d.id === 'attachment'"><button type="button" class="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</button></dd>
-          <dd v-else>{{ money(d.value) }}</dd>
+          <dd v-else>{{ d.value }}</dd>
         </template>
       </dl>
 

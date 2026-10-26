@@ -33,7 +33,6 @@ services:
     environment:
       TOKEN_ISSUER: http://localhost:8080/realms/dxos
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
-      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run scripts/init-env.sh}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.

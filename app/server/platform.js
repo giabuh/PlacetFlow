@@ -21,7 +21,7 @@ export async function verifyUser(header) {
   }
 }
 
-// Client-credentials tokens for the BFF (workflow) and the agent (data), cached until near expiry.
+// Client-credentials tokens for the BFF (workflow), cached until near expiry.
 const cache = new Map()
 export async function serviceToken(clientId, secret) {
   const hit = cache.get(clientId)
@@ -36,7 +36,6 @@ export async function serviceToken(clientId, secret) {
   return t.access_token
 }
 export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
-export const agentToken = () => serviceToken('dxos-agent', process.env.AGENT_CLIENT_SECRET)
 
 export async function gw(token, path, { method = 'GET', body, form } = {}) {
   const headers = { Authorization: `Bearer ${token}` }

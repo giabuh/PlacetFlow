@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # End-to-end check of the demo flow through the app API (Tier 2 -> gateway -> Tier 1):
-# AI draft, submit, AI review step, approvals, and the access rules that must hold.
+# AI draft, submit, AI screening, CTSV decision, issuing, and the access rules that must hold.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
@@ -21,75 +21,25 @@ status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bea
   -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"; }
 
 declare -A tokens
-for u in nhanvien1 nhanvien2 truongphong ketoan; do tokens[$u]=$(token "$u"); done
 tokens[sv1]=$(token 2280600001)
 tokens[sv2]=$(token 2280600002)
 tokens[ctsv]=$(token canbo.ctsv)
 
-# The app answers before it has deployed the processes, so wait for the catalog itself.
-pid_def=
+# The app answers before it has deployed the process, so wait for the catalog itself.
+sv_def=
 for _ in $(seq 60); do
-  pid_def=$(call nhanvien1 GET /processes | jq -r '.[]? | select(.key=="de-nghi-mua-sam") | .id' 2>/dev/null || true)
-  [ -n "$pid_def" ] && break; sleep 3
+  sv_def=$(call sv1 GET /processes | jq -r '.[]? | select(.key=="xac-nhan-sinh-vien") | .id' 2>/dev/null || true)
+  [ -n "$sv_def" ] && break; sleep 3
 done
-check "process catalog lists de-nghi-mua-sam" true "$([ -n "$pid_def" ] && echo true)"
+check "student sees xac-nhan-sinh-vien" true "$([ -n "$sv_def" ] && echo true)"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/processes")"
-
-draft=$(call nhanvien1 POST /agent/draft "$(jq -nc --arg p "$pid_def" \
-  '{processId:$p, text:"Cần mua 2 laptop Dell, 25 triệu mỗi cái, cho dự án X để thay máy hỏng"}')")
-echo "     AI draft: $draft"
-check "AI draft: quantity" 2 "$(jq -r .quantity <<<"$draft")"
-check "AI draft: unit price" 25000000 "$(jq -r .unitPrice <<<"$draft")"
-
-check "invalid number is rejected" 400 "$(status nhanvien1 POST /requests "$(jq -nc --arg p "$pid_def" \
-  '{processId:$p, values:{title:"x", project:"X", quantity:"hai", unitPrice:1}}')")"
-
-created=$(call nhanvien1 POST /requests "$(jq -nc --arg p "$pid_def" --argjson v "$draft" \
-  '{processId:$p, values:($v + {project:"X"})}')")
-pi=$(jq -r .process_instance_id <<<"$created")
-check "request created" true "$([ "$pi" != null ] && [ -n "$pi" ] && echo true)"
-
-verdict=null
-for _ in $(seq 40); do
-  verdict=$(call nhanvien1 GET /requests | jq -r --arg pi "$pi" '.[] | select(.process_instance_id==$pi) | .aiVerdict')
-  [ "$verdict" != null ] && break; sleep 3
-done
-echo "     AI review: $(call nhanvien1 GET /requests | jq -r --arg pi "$pi" '.[] | select(.process_instance_id==$pi) | .aiReview')"
-check "AI review flags the over-budget request" can-luu-y "$verdict"
-
-within=$(call nhanvien1 POST /requests "$(jq -nc --arg p "$pid_def" \
-  '{processId:$p, values:{title:"3 màn hình LG 27 inch", project:"Y", quantity:3, unitPrice:6000000}}')" | jq -r .process_instance_id)
-verdict_y=null
-for _ in $(seq 40); do
-  verdict_y=$(call nhanvien1 GET /requests | jq -r --arg pi "$within" '.[] | select(.process_instance_id==$pi) | .aiVerdict')
-  [ "$verdict_y" != null ] && break; sleep 3
-done
-echo "     AI review: $(call nhanvien1 GET /requests | jq -r --arg pi "$within" '.[] | select(.process_instance_id==$pi) | .aiReview')"
-check "AI review accepts the within-budget request" hop-le "$verdict_y"
-
-check "student does not see the purchase process" 0 "$(call sv1 GET /processes | jq '[.[] | select(.key=="de-nghi-mua-sam")] | length')"
-check "student cannot start a hidden process" 403 "$(status sv1 POST /requests "$(jq -nc --arg p "$pid_def" '{processId:$p, values:{}}')")"
-check "student cannot draft with a hidden process" 403 "$(status sv1 POST /agent/draft "$(jq -nc --arg p "$pid_def" '{processId:$p, text:"mua 2 laptop"}')")"
-
-check "another employee cannot see the request (RLS)" 0 \
-  "$(call nhanvien2 GET /requests | jq --arg pi "$pi" '[.[] | select(.process_instance_id==$pi)] | length')"
-
-task_tp=$(call truongphong GET /tasks | jq -r --arg t "$(jq -r .title <<<"$created")" '[.[] | select(.title==$t)][0].id')
-check "head of dept gets the task" true "$([ "$task_tp" != null ] && echo true)"
-check "employee cannot open the head's task" 403 "$(status nhanvien1 GET "/tasks/$task_tp")"
-check "employee cannot decide the head's task" 403 "$(status nhanvien1 POST "/tasks/$task_tp" '{"values":{"decision":"duyet"}}')"
-check "unknown decision is rejected" 400 "$(status truongphong POST "/tasks/$task_tp" '{"values":{"decision":"ok"}}')"
-check "head approves" 200 "$(status truongphong POST "/tasks/$task_tp" '{"values":{"decision":"duyet","comment":"Đồng ý"}}')"
-
-task_kt=$(call ketoan GET /tasks | jq -r --arg t "$(jq -r .title <<<"$created")" '[.[] | select(.title==$t)][0].id')
-check "accountant approves" 200 "$(status ketoan POST "/tasks/$task_kt" '{"values":{"decision":"duyet"}}')"
-check "request ends approved" "Đã duyệt" \
-  "$(call nhanvien1 GET /requests | jq -r --arg pi "$pi" '.[] | select(.process_instance_id==$pi) | .status')"
+check "CTSV officer does not see xac-nhan-sinh-vien" 0 "$(call ctsv GET /processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
+check "CTSV officer cannot start it" 403 "$(status ctsv POST /requests "$(jq -nc --arg p "$sv_def" '{processId:$p, values:{docType:"xe-buyt", title:"x"}}')")"
 
 # Student confirmation letter: the SQL rule decides eligibility, the AI only reads the note.
-sv_def=$(call sv1 GET /processes | jq -r '.[] | select(.key=="xac-nhan-sinh-vien") | .id')
-check "student sees xac-nhan-sinh-vien" true "$([ -n "$sv_def" ] && echo true)"
-check "employee does not see xac-nhan-sinh-vien" 0 "$(call nhanvien1 GET /processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
+draft=$(call sv1 POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, text:"Em cần giấy xác nhận để đi xe buýt"}')")
+echo "     AI draft: $draft"
+check "AI draft: document type" xe-buyt "$(jq -r .docType <<<"$draft")"
 run=$(date +%s)
 wait_verdict() { # user process-instance
   local v=null
@@ -103,6 +53,8 @@ wait_verdict() { # user process-instance
 bus1="Đi xe buýt tuyến 19 ($run)"
 pi_sv1=$(call sv1 POST /requests "$(jq -nc --arg p "$sv_def" --arg t "$bus1" \
   '{processId:$p, values:{docType:"xe-buyt", title:$t}}')" | jq -r .process_instance_id)
+check "another student cannot see the request (RLS)" 0 \
+  "$(call sv2 GET /requests | jq --arg pi "$pi_sv1" '[.[] | select(.process_instance_id==$pi)] | length')"
 check "eligible student, no note: hop-le" hop-le "$(wait_verdict sv1 "$pi_sv1")"
 bus2="Đi xe buýt tuyến 50 ($run)"
 pi_sv2=$(call sv2 POST /requests "$(jq -nc --arg p "$sv_def" --arg t "$bus2" \

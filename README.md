@@ -4,7 +4,7 @@
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
 - **Tầng 1 – Nền tảng dịch vụ lõi (headless, không có UI):** định danh/SSO, cổng API, quản trị dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2 – Ứng dụng minh họa "Trình duyệt số":** trình – duyệt đề nghị [P], có trợ lý AI điền giúp và thẩm định [I].
+- **Tầng 2 – Ứng dụng "Giấy xác nhận sinh viên kiểm chứng được" (Phòng CTSV):** sinh viên xin giấy, quy tắc SQL xét điều kiện, trợ lý AI chỉ đọc ghi chú và nâng mức cảnh báo, cán bộ CTSV quyết định, giấy PDF có mã QR để bên thứ ba kiểm chứng.
 
 ## Kiến trúc Tầng 1
 
@@ -33,27 +33,25 @@ Trình duyệt (Vue 3 + keycloak-js)
 BFF (Node, :8000) ──token người dùng──▶ /data      (RLS: mỗi người chỉ thấy đề nghị của mình)
    │               ──token dxos-bff──▶ /workflow  (BFF kiểm tra quyền trên từng task)
    │
-   └─ Agent AI ──token dxos-agent──▶ /data        (agent cũng bị RLS giới hạn)
-                ──token dxos-bff──▶ /workflow-jobs (agent là một bước BPMN)
+   └─ Worker AI ──token dxos-bff──▶ /workflow-jobs (sàng lọc ghi chú và cấp giấy là các bước BPMN)
                 ──▶ Ollama qwen3:4b-instruct
 ```
 
 - **Biểu mẫu sinh từ BPMN.** Các trường trong `flowable:formProperty` là nguồn duy nhất cho form web, kiểm tra dữ liệu ở BFF và công cụ của agent. Thêm quy trình mới không cần sửa code:
   ```bash
-  ./scripts/deploy-process.sh app/processes/extra/dang-ky-cong-tac.bpmn20.xml
+  ./scripts/deploy-process.sh app/processes/xac-nhan-sinh-vien.bpmn20.xml
   ```
 - **Agent điền giúp:** người dùng mô tả bằng lời, agent điền form, người dùng kiểm tra rồi mới gửi.
-- **Agent thẩm định:** bước `external-worker` trong BPMN. Agent tự tra dữ liệu qua `/data` (công cụ sinh từ OpenAPI của PostgREST), ghi nhận xét cho người duyệt. Agent không duyệt thay người. Nếu agent không chạy, bộ hẹn giờ 2 phút đẩy đề nghị sang người duyệt.
+- **Sàng lọc bằng AI:** bước `external-worker` trong BPMN. Quy tắc SQL quyết định đủ điều kiện; AI chỉ đọc ghi chú của sinh viên và có thể nâng mức cảnh báo, không bao giờ tự duyệt hay từ chối. Nếu AI không chạy, bộ hẹn giờ đẩy đề nghị sang cán bộ CTSV.
 
 Tài khoản thử (mật khẩu `DEMO_USER_PASSWORD` trong `.env`):
 
 | User | Vai trò |
 |---|---|
-| `nhanvien1`, `nhanvien2` | Nhân viên |
-| `truongphong` | Trưởng phòng |
-| `ketoan` | Kế toán |
-
-Dữ liệu mẫu: ngân sách dự án `X` còn 30 triệu, dự án `Y` còn 400 triệu.
+| `2280600001` Nguyễn Văn An | Sinh viên, bình thường |
+| `2280600002` | Sinh viên, đang bảo lưu |
+| `2280600003` | Sinh viên, đã dùng lượt vay vốn |
+| `canbo.ctsv` | Cán bộ Phòng CTSV |
 
 ## Yêu cầu
 
@@ -87,7 +85,7 @@ Lấy token và gọi API dữ liệu trực tiếp:
 ```bash
 set -a; . ./.env; set +a
 TOKEN=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=dxos-web -d username=nhanvien1 \
+  -d grant_type=password -d client_id=dxos-web -d username=2280600001 \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 ```

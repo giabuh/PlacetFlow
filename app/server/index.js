@@ -9,7 +9,7 @@ import fastifyStatic from '@fastify/static'
 import { HttpError, toVariables, describe } from './forms.js'
 import { verifyUser, bffToken, gw, ensureBucket, putFile, getFile } from './platform.js'
 import { canStart } from './catalog.js'
-import { draftForm, startReviewWorker } from './agent.js'
+import { draftForm } from './agent.js'
 import { startWorker } from './workers.js'
 import { screenHandler, docTypeNames } from './screening.js'
 import { issueHandler } from './issuing.js'
@@ -256,6 +256,5 @@ async function waitForPlatform() {
 
 await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
 await waitForPlatform()
-startReviewWorker(app.log)
 startWorker('ai-screen', screenHandler(app.log), app.log)
 startWorker('issue-document', issueHandler(app.log), app.log)
