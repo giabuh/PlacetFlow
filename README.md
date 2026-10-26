@@ -90,8 +90,8 @@ TOKEN=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token 
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 ```
 
-Dừng: `docker compose down`. Xóa sạch dữ liệu: `docker compose down -v`.
-Lưu ý: realm chỉ được nạp khi volume còn trống, nên máy đã chạy bản cũ vẫn giữ các user/vai trò đã gỡ (nhân viên, trưởng phòng, kế toán) cho đến khi xóa volume bằng lệnh trên (giữ `dxos_ollama` nếu không muốn tải lại model).
+Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ model AI: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`. Xóa sạch cả model (sẽ tải lại ~2,5 GB): `docker compose down -v`.
+Lưu ý: realm chỉ được nạp khi volume còn trống, nên máy đã chạy bản cũ vẫn giữ các user/vai trò đã gỡ (nhân viên, trưởng phòng, kế toán) cho đến khi xóa volume bằng lệnh `docker volume rm` ở trên.
 
 ## Cấu hình
 
