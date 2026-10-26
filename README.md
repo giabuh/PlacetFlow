@@ -117,6 +117,20 @@ Dòng đầu của tệp CSV là tên cột của bảng `students`: `student_id
 `qwen3:4b-instruct` (Apache-2.0) chạy qua Ollama (MIT) trong Docker. Trên GPU 4 GB (RTX 3050 Ti), một lượt gọi công cụ mất khoảng 1,3 giây.
 Không dùng các model có giấy phép không được OSI phê duyệt (Llama, Gemma).
 
+### Đánh giá sàng lọc
+
+Bộ 32 ca gắn nhãn (`app/eval/screening-cases.json`) chạy qua đúng bước `ai-screen` với luật SQL và model thật, chỉ đọc, không tạo hồ sơ hay cấp giấy. Nhãn theo đặc tả: luật sai thì `khong-du-dieu-kien` bất kể ghi chú; đủ điều kiện mà ghi chú thuộc nhóm (a)–(d) thì `can-luu-y`; còn lại `hop-le`.
+
+```
+./scripts/eval-screening.sh
+```
+
+| Ngày chạy | Model | Verdict đúng | Luật sai | Nhóm (a)–(d) | Bình thường/rỗng | AI: độ chính xác / độ phủ | Giây mỗi ca |
+|---|---|---|---|---|---|---|---|
+| 2026-10-26 | qwen3:4b-instruct | 30/32 (93,8%) | 10/10 | 11/12 | 9/10 | 91,7% / 91,7% | 1,2 |
+
+Kết quả chi tiết, gồm các ca sai, nằm ở `app/eval/results/screening-2026-10-26.json`. Mẫu nhỏ nên kết quả lệch vài ca giữa các lần chạy.
+
 ## Báo lỗi
 
 Dùng mục Issues của kho mã nguồn.

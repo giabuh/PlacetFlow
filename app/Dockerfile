@@ -27,6 +27,7 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY server ./server
 COPY processes ./processes
+COPY eval ./eval
 USER node
 EXPOSE 8000
 CMD ["node", "server/index.js"]
