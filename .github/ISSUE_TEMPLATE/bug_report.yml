@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Báo lỗi
+description: Hệ thống chạy sai hoặc không như tài liệu mô tả
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi. Đừng dán nội dung `.env`, mật khẩu, token hay dữ liệu thật của sinh viên.
+        Lỗ hổng bảo mật: không đăng ở đây, hãy dùng "Report a vulnerability" ở tab Security của kho mã (báo riêng tư).
+  - type: textarea
+    id: summary
+    attributes:
+      label: Mô tả lỗi
+      description: Điều gì đã xảy ra, và bạn mong đợi điều gì?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Đăng nhập bằng tài khoản ...
+        2. Chọn ...
+        3. Thấy lỗi ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực
+      options:
+        - Tầng 1 (Keycloak, APISIX, PostgreSQL/PostgREST, SeaweedFS, Flowable)
+        - Ứng dụng web (giao diện)
+        - BFF (máy chủ ứng dụng)
+        - Sàng lọc AI
+        - Giấy PDF và mã QR
+        - Trang kiểm chứng công khai
+        - Sổ ghi (chuỗi băm)
+        - Nạp CSV
+        - Tài liệu
+        - Khác
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Nhật ký
+      description: Kết quả của `docker compose logs --tail=100 <dịch vụ>` (đã xóa thông tin nhạy cảm).
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản
+      description: Thẻ phát hành hoặc mã commit (`git rev-parse --short HEAD`).
+  - type: textarea
+    id: env
+    attributes:
+      label: Môi trường
+      description: Hệ điều hành, phiên bản Docker, có GPU NVIDIA hay không.
