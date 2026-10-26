@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+// BFF for the approvals app (Tier 2). Users talk to /data with their own token (row-level security);
+// workflow calls use the platform service token, so every access check on tasks happens here.
+import { randomUUID } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import Fastify from 'fastify'
+import fastifyStatic from '@fastify/static'
+import { HttpError, toVariables, describe } from './forms.js'
+import { verifyUser, bffToken, gw, ensureBucket, putFile, getFile } from './platform.js'
+import { draftForm, startReviewWorker } from './agent.js'
+
+const ROOT = new URL('..', import.meta.url).pathname
+const MAX_UPLOAD = 10 * 1024 * 1024
+const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
+
+const app = Fastify({ logger: true })
+
+app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
+
+app.setErrorHandler((err, req, reply) => {
+  const status = err.status ?? err.statusCode ?? 500
+  if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
+  // HttpError messages are written for users; anything else may leak internals.
+  const ours = err instanceof HttpError || status < 500
+  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại' })
+})
+
+app.addHook('preHandler', async (req) => {
+  if (req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
+})
+
+const enc = encodeURIComponent
+const startForm = async (svc, processId) =>
+  (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`)).formProperties
+const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
+
+// A task is visible to its assignee or to members of its candidate groups.
+async function allowedTask(svc, user, taskId) {
+  const task = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`)
+  if (task.assignee === user.username) return task
+  const links = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`)
+  if (links.some((l) => l.type === 'candidate' && user.roles.includes(l.group))) return task
+  throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
+}
+
+app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
+
+app.get('/api/processes', async () => {
+  const svc = await bffToken()
+  const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
+  return Promise.all(defs.data.map(async (d) => ({ id: d.id, key: d.key, name: d.name, fields: await startForm(svc, d.id) })))
+})
+
+app.post('/api/agent/draft', async (req) => {
+  const { processId, text } = req.body ?? {}
+  if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
+  const svc = await bffToken()
+  const def = await gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`)
+  return draftForm(def.name, await startForm(svc, def.id), text)
+})
+
+app.post('/api/requests', async (req) => {
+  const { processId, values } = req.body ?? {}
+  const svc = await bffToken()
+  const props = await startForm(svc, String(processId))
+  const variables = [...toVariables(props, values), { name: 'initiator', type: 'string', value: req.user.username }]
+  const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
+  const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
+  try {
+    const [row] = await gw(req.user.token, '/data/requests', {
+      method: 'POST',
+      body: { process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
+    })
+    return row
+  } catch (e) {
+    // Without its row nobody could see the process, so undo it.
+    await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
+    throw e
+  }
+})
+
+app.get('/api/requests', async (req) => {
+  const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
+  const svc = await bffToken()
+  // shortcut: 2-3 workflow calls per row; fine for 50 rows, use one Flowable query when lists grow.
+  return Promise.all(rows.map(async (r) => {
+    const pid = enc(r.process_instance_id)
+    const [hist, vars] = await Promise.all([
+      gw(svc, `/workflow/history/historic-process-instances/${pid}`),
+      gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
+    ])
+    const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
+    let status
+    if (hist.endTime) status = hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối'
+    else status = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0]?.name ?? 'Trợ lý AI đang thẩm định'
+    return { ...r, process: hist.processDefinitionName, status, done: Boolean(hist.endTime), aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment }
+  }))
+})
+
+app.get('/api/tasks', async (req) => {
+  const svc = await bffToken()
+  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
+  const [byGroup, mine] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username })])
+  const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
+  return [...tasks.values()].map((t) => {
+    const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
+    return { id: t.id, name: t.name, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict }
+  })
+})
+
+app.get('/api/tasks/:id', async (req) => {
+  const svc = await bffToken()
+  const task = await allowedTask(svc, req.user, req.params.id)
+  const [form, vars, pi] = await Promise.all([
+    taskForm(svc, task.id),
+    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
+    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
+  ])
+  const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
+  return {
+    id: task.id,
+    name: task.name,
+    process: pi.processDefinitionName,
+    initiator: v.initiator,
+    form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
+    details: describe(await startForm(svc, pi.processDefinitionId), vars),
+    ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    lastComment: v.comment ?? null,
+  }
+})
+
+app.post('/api/tasks/:id', async (req) => {
+  const svc = await bffToken()
+  const task = await allowedTask(svc, req.user, req.params.id)
+  const variables = [
+    ...toVariables(await taskForm(svc, task.id), req.body?.values),
+    { name: `${task.taskDefinitionKey}_by`, type: 'string', value: req.user.username },
+  ]
+  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
+  return { ok: true }
+})
+
+app.post('/api/files', async (req) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
+  let name = String(req.headers['x-file-name'] ?? 'tep')
+  try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
+  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  const key = `${randomUUID()}/${name}`
+  await putFile(key, req.body, req.headers['content-type'])
+  return { key }
+})
+
+// shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
+app.get('/api/files/:id/:name', async (req, reply) => {
+  const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
+  reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
+  return reply.send(Buffer.from(await res.arrayBuffer()))
+})
+
+app.register(fastifyStatic, { root: join(ROOT, 'dist') })
+
+// Deploy bundled processes that the platform does not know yet. New versions go through scripts/deploy-process.sh.
+async function deployProcesses() {
+  const dir = join(ROOT, 'processes')
+  const svc = await bffToken()
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.bpmn20.xml'))) {
+    const xml = readFileSync(join(dir, file), 'utf8')
+    const key = xml.match(/<process\s+id="([^"]+)"/)?.[1]
+    if (!key || (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}`)).total > 0) continue
+    const form = new FormData()
+    form.append('file', new Blob([xml], { type: 'text/xml' }), file)
+    await gw(svc, '/workflow/repository/deployments', { method: 'POST', form })
+    app.log.info({ key }, 'process deployed')
+  }
+}
+
+async function waitForPlatform() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await deployProcesses()
+      await ensureBucket()
+      return
+    } catch (e) {
+      if (attempt >= 60) throw e
+      app.log.warn({ err: e.message, detail: e.detail }, 'platform not ready, retrying')
+      await new Promise((r) => setTimeout(r, 5000))
+    }
+  }
+}
+
+await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
+await waitForPlatform()
+startReviewWorker(app.log)

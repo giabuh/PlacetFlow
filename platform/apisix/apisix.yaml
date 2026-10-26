@@ -15,6 +15,34 @@ plugin_configs:
         key_type: var
         key: remote_addr
 
+  # Workflow runs with Flowable admin rights, so only the platform service identity may call it.
+  # The claim check runs first (before proxy-rewrite swaps the Authorization header);
+  # openid-connect then verifies the signature of the same token, so a forged azp still fails.
+  - id: service-only
+    plugins:
+      openid-connect:
+        client_id: dxos-gateway
+        client_secret: ${{GATEWAY_CLIENT_SECRET}}
+        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        bearer_only: true
+        use_jwks: true
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function(conf, ctx)
+              local core = require("apisix.core")
+              local auth = core.request.header(ctx, "Authorization") or ""
+              local body = auth:match("^Bearer%s+[^.]+%.([^.]+)%.")
+              if not body then return end -- no JWT at all: openid-connect answers 401
+              local b64 = body:gsub("%-", "+"):gsub("_", "/")
+              b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
+              local claims = core.json.decode(ngx.decode_base64(b64) or "null")
+              if type(claims) ~= "table" or claims.azp ~= "dxos-bff" then
+                return 403, { message = "workflow API is reserved for platform services" }
+              end
+            end
+
 routes:
   - id: data
     uri: /data/*
@@ -29,10 +57,25 @@ routes:
 
   - id: workflow
     uri: /workflow/*
-    plugin_config_id: auth
+    plugin_config_id: service-only
     plugins:
       proxy-rewrite:
         regex_uri: ["^/workflow/(.*)", "/flowable-rest/service/$1"]
+        headers:
+          set:
+            Authorization: ${{FLOWABLE_BASIC_AUTH}}
+    upstream:
+      type: roundrobin
+      nodes:
+        "flowable:8080": 1
+
+  # External workers (e.g. the AI agent) pick up their BPMN steps here.
+  - id: workflow-jobs
+    uri: /workflow-jobs/*
+    plugin_config_id: service-only
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/workflow-jobs/(.*)", "/flowable-rest/external-job-api/$1"]
         headers:
           set:
             Authorization: ${{FLOWABLE_BASIC_AUTH}}

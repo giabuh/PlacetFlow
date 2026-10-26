@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Not deployed on start-up: deploy it live with scripts/deploy-process.sh to show that a new
+     process needs no code change in the platform or the app. -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="https://dxos.local/processes">
+  <process id="dang-ky-cong-tac" name="Đăng ký công tác" isExecutable="true">
+
+    <startEvent id="start">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Mục đích chuyến công tác" type="string" required="true"/>
+        <flowable:formProperty id="destination" name="Nơi đến" type="string" required="true"/>
+        <flowable:formProperty id="startDate" name="Ngày đi (dd/mm/yyyy)" type="string" required="true"/>
+        <flowable:formProperty id="days" name="Số ngày" type="long" required="true"/>
+        <flowable:formProperty id="project" name="Dự án" type="string"/>
+        <flowable:formProperty id="estimatedCost" name="Chi phí dự kiến (VND)" type="long" required="true"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow sourceRef="start" targetRef="aiReview"/>
+
+    <serviceTask id="aiReview" name="Trợ lý AI thẩm định" flowable:type="external-worker" flowable:topic="ai-review"/>
+    <boundaryEvent id="aiTimeout" attachedToRef="aiReview" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow sourceRef="aiReview" targetRef="truongPhong"/>
+    <sequenceFlow sourceRef="aiTimeout" targetRef="truongPhong"/>
+
+    <userTask id="truongPhong" name="Trưởng phòng duyệt" flowable:candidateGroups="truong-phong">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow sourceRef="truongPhong" targetRef="gw"/>
+
+    <exclusiveGateway id="gw"/>
+    <sequenceFlow sourceRef="gw" targetRef="end-approved">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow sourceRef="gw" targetRef="end-rejected">
+      <conditionExpression xsi:type="tFormalExpression">${decision != 'duyet'}</conditionExpression>
+    </sequenceFlow>
+
+    <endEvent id="end-approved" name="Đã duyệt"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>
