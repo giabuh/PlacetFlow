@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+import Keycloak from 'keycloak-js'
+
+export const kc = new Keycloak({
+  url: import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080',
+  realm: 'dxos',
+  clientId: 'dxos-web',
+})
+
+export async function api(path, { method = 'GET', body, headers = {} } = {}) {
+  await kc.updateToken(30)
+  const isJson = body !== undefined && !(body instanceof Blob)
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${kc.token}`, ...(isJson && { 'Content-Type': 'application/json' }), ...headers },
+    body: isJson ? JSON.stringify(body) : body,
+  })
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? `Lỗi ${res.status}`)
+  return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
+}

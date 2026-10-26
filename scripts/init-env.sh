@@ -1,27 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Generates .env with random secrets. Never overwrites an existing .env.
+# Creates or completes .env with random secrets. Existing values are never changed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ -f .env ]; then
-  echo ".env already exists, leaving it unchanged." >&2
-  exit 0
-fi
-
-rand() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
-flowable_pw=$(rand)
-
 umask 077
-cat > .env <<EOF
-POSTGRES_PASSWORD=$(rand)
-AUTHENTICATOR_PASSWORD=$(rand)
-KEYCLOAK_DB_PASSWORD=$(rand)
-KEYCLOAK_ADMIN_PASSWORD=$(rand)
-GATEWAY_CLIENT_SECRET=$(rand)
-DEMO_USER_PASSWORD=$(rand)
-FLOWABLE_DB_PASSWORD=$(rand)
-FLOWABLE_ADMIN_PASSWORD=$flowable_pw
-FLOWABLE_BASIC_AUTH=Basic $(printf 'rest-admin:%s' "$flowable_pw" | base64 -w0)
-EOF
-echo "Wrote .env"
+touch .env
+rand() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
+get() { grep "^$1=" .env | cut -d= -f2- || true; }
+add() { [ -n "$(get "$1")" ] || echo "$1=$2" >> .env; }
+
+for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
+  GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET AGENT_CLIENT_SECRET DEMO_USER_PASSWORD \
+  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD; do
+  add "$name" "$(rand)"
+done
+# Quoted: the value has a space, and the scripts `source` this file.
+add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
+
+# Tier 1 + Tier 2; run the model on the GPU when Docker can use one.
+gpu=""
+docker info 2>/dev/null | grep -q nvidia && gpu=":app/compose.gpu.yml"
+add COMPOSE_FILE "docker-compose.yml:app/compose.yml$gpu"
+
+echo ".env ready"

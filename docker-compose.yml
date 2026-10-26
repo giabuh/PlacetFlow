@@ -34,6 +34,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
+      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
       - ./platform/keycloak/realm-dxos.json:/opt/keycloak/data/import/realm-dxos.json:ro
@@ -78,6 +80,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${FLOWABLE_DB_PASSWORD}
       FLOWABLE_REST_APP_ADMIN_USER_ID: rest-admin
       FLOWABLE_REST_APP_ADMIN_PASSWORD: ${FLOWABLE_ADMIN_PASSWORD:?}
+      FLOWABLE_REST_APP_CREATE_DEMO_DEFINITIONS: "false"
     depends_on:
       postgres: { condition: service_healthy }
 

@@ -1,34 +1,41 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Checks that the 4 Tier 1 core services answer, and that the gateway blocks calls without a token.
+# Checks that the 4 Tier 1 core services answer, and that the gateway blocks calls it must block.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
 GW=http://localhost:9080
-KC=http://localhost:8080
+TOKEN_URL=http://localhost:8080/realms/dxos/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-token=$(curl -sf "$KC/realms/dxos/protocol/openid-connect/token" \
-  -d grant_type=password -d client_id=dxos-web -d username=demo \
+user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d username=nhanvien1 \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-check "identity: demo user gets a token" true "$([ -n "$token" ] && [ "$token" != null ] && echo true)"
+svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=dxos-bff \
+  --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
+check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
 
 # Flowable needs about a minute after `docker compose up`.
 for _ in $(seq 60); do
-  [ "$(code -H "Authorization: Bearer $token" "$GW/workflow/repository/deployments")" = 200 ] && break
+  [ "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")" = 200 ] && break
   sleep 3
 done
 
 check "gateway: /data without token is rejected" 401 "$(code "$GW/data/")"
 check "gateway: /workflow without token is rejected" 401 "$(code "$GW/workflow/repository/deployments")"
-check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $token" "$GW/data/")"
-check "workflow: Flowable via gateway" 200 "$(code -H "Authorization: Bearer $token" "$GW/workflow/repository/deployments")"
-check "gateway: forged token is rejected" 401 "$(code -H "Authorization: Bearer x${token:1}" "$GW/data/")"
+check "gateway: forged token is rejected" 401 "$(code -H "Authorization: Bearer x${user:1}" "$GW/data/")"
+check "gateway: user token cannot call /workflow" 403 "$(code -H "Authorization: Bearer $user" "$GW/workflow/repository/deployments")"
+b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+claims=$(cut -d. -f2 <<<"$user" | tr '_-' '/+'); claims="$claims$(printf '%*s' $(( (4 - ${#claims} % 4) % 4 )) '' | tr ' ' '=')"
+fake_azp=$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c '.azp="dxos-bff"' | b64url).$(cut -d. -f3 <<<"$user")
+check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H "Authorization: Bearer $fake_azp" "$GW/workflow/repository/deployments")"
+check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
+check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:8333/$bucket" >/dev/null
