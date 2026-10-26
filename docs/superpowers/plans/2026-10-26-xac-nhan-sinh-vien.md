@@ -17,7 +17,7 @@
 - Thành phần mới phải có giấy phép OSI; mọi tệp mới có header `SPDX-License-Identifier: Apache-2.0` (JSON/CSV khai báo trong `REUSE.toml`); không đưa mã nguồn dự án khác vào repo.
 - Cài từ sạch: `./scripts/init-env.sh && docker compose up -d`. Thay đổi realm/vai trò DB chỉ áp dụng khi volume trống: kiểm thử bằng `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data` (giữ `dxos_ollama`).
 - Không đưa logic CTSV vào Tầng 1 (`docker-compose.yml`, `platform/`).
-- Không phá luồng "Đề nghị mua sắm".
+- Sản phẩm chỉ còn "Giấy xác nhận sinh viên": luồng "Đề nghị mua sắm" đã gỡ theo quyết định của đội (Task R).
 - AI không bao giờ tự duyệt/từ chối, chỉ được nâng mức cảnh báo.
 - Trang kiểm chứng chỉ lộ: trạng thái, loại giấy, ngày cấp, hạn dùng, họ tên viết tắt ("Nguyễn V. A."), 4 số cuối MSSV, tên trường, thời điểm thu hồi.
 - Hạn dùng giấy: 30 ngày từ ngày cấp, không quá cuối học kỳ. HK1 = 01/08–31/12, HK2 = 01/01–31/07.
@@ -409,9 +409,9 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 - Modify: `README.md`, `CHANGELOG.md`
 
 **Nội dung bắt buộc:**
-- `architecture.md`: sơ đồ 3 tầng (Mermaid), luồng token (người dùng / `dxos-bff` / `dxos-agent`), luồng một giấy xác nhận từ lúc xin đến lúc quét QR.
+- `architecture.md`: sơ đồ 3 tầng (Mermaid), luồng token (người dùng / `dxos-bff`), luồng một giấy xác nhận từ lúc xin đến lúc quét QR.
 - ADR: bối cảnh, quyết định, phương án đã cân nhắc, giấy phép, hệ quả — mỗi ADR ≤ 1 trang.
-- `them-quy-trinh.md`: làm theo được trong 10 phút, dùng `dang-ky-cong-tac` làm ví dụ, gồm `candidateStarterGroups`, `dataObject` `screeningRule`, quy ước hàm luật `{ok, reasons}`.
+- `them-quy-trinh.md`: làm theo được trong 10 phút, ví dụ: tạo một quy trình CTSV mới (ví dụ "Xác nhận điểm rèn luyện") bằng cách sao chép `xac-nhan-sinh-vien.bpmn20.xml`, gồm `candidateStarterGroups`, `dataObject` `screeningRule`, quy ước hàm luật `{ok, reasons}`.
 - `sso-google.md`: cấu hình Identity Provider Google trong Keycloak, mapper lấy phần trước `@` làm username (spec 6.4), giới hạn theo miền email trường.
 - README: mục "Vấn đề giải quyết" (ba câu hỏi + số liệu + nguồn trích dẫn từ spec mục 1), mục "Kịch bản demo 15 phút", kết quả bộ đánh giá (Task 11).
 - CHANGELOG: mục `[Unreleased]` liệt kê các tính năng của kế hoạch này.

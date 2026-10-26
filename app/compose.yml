@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Tier 2: approvals app (web + BFF + AI agent) on top of Tier 1.
+# Tier 2: certificate app (web + BFF + AI workers) for student confirmation letters on top of Tier 1.
 # Loaded through COMPOSE_FILE in .env; paths are relative to the project root.
 services:
   app-migrate:
