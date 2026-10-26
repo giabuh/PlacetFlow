@@ -2,6 +2,8 @@
 # No LLM or e2e here: GitHub runners have no GPU, so ollama and the app image are never started.
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
 
 jobs:
   unit:
