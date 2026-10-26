@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+// Screening evaluation: runs the real ai-screen handler (real DB rules, real LLM) on labelled cases.
+// Read-only: no process is started and no document is issued. Report goes to stderr, JSON result to stdout.
+// Usage: docker compose exec -T app node eval/screening.js > eval/results/screening-DATE.json (see scripts/eval-screening.sh)
+import { readFileSync } from 'node:fs'
+import { gw, bffToken } from '../server/platform.js'
+import { screenHandler } from '../server/screening.js'
+
+const cases = JSON.parse(readFileSync(new URL('./screening-cases.json', import.meta.url), 'utf8'))
+const say = (s = '') => console.error(s)
+const pct = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null)
+const aiErrors = []
+const log = { info() {}, error: (o) => aiErrors.push(o.err?.message ?? 'error') }
+
+const svc = await bffToken()
+const defs = await gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true')
+if (!defs.data[0]) throw new Error('process xac-nhan-sinh-vien is not deployed')
+const handle = screenHandler(log)
+
+const results = []
+for (const c of cases) {
+  const t0 = performance.now()
+  const vars = { initiator: c.studentId, docType: c.docType, note: c.note, title: c.title, screeningRule: 'check_eligibility' }
+  const out = Object.fromEntries((await handle({ id: `eval-${c.id}`, processDefinitionId: defs.data[0].id }, vars)).map((v) => [v.name, v.value]))
+  const seconds = Math.round((performance.now() - t0) / 10) / 100
+  results.push({ ...c, actual: out.aiVerdict, ruleOk: out.ruleOk, review: out.aiReview, seconds, ok: out.aiVerdict === c.expected })
+  say(`${results.at(-1).ok ? 'ok  ' : 'MISS'} ${c.id.padEnd(8)} ${c.expected} -> ${out.aiVerdict} (${seconds}s)`)
+}
+
+const groups = {}
+for (const r of results) {
+  const g = (groups[r.group] ??= { total: 0, correct: 0 })
+  g.total++
+  if (r.ok) g.correct++
+}
+for (const g of Object.values(groups)) g.accuracy = pct(g.correct, g.total)
+
+// AI stats: only on cases the rule lets through (otherwise the AI cannot change the verdict) and that carry a note.
+const noted = results.filter((r) => r.expected !== 'khong-du-dieu-kien' && r.note.trim())
+const tp = noted.filter((r) => r.expected === 'can-luu-y' && r.actual === 'can-luu-y').length
+const flagged = noted.filter((r) => r.actual === 'can-luu-y').length
+const positives = noted.filter((r) => r.expected === 'can-luu-y').length
+const correct = results.filter((r) => r.ok).length
+const summary = {
+  date: new Date().toISOString().slice(0, 10),
+  model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct',
+  cases: results.length,
+  verdictAccuracy: pct(correct, results.length),
+  groups,
+  ai: { notedCases: noted.length, precision: pct(tp, flagged), recall: pct(tp, positives), truePositives: tp, flagged, positives },
+  meanSeconds: Math.round((100 * results.reduce((s, r) => s + r.seconds, 0)) / results.length) / 100,
+  aiErrors: aiErrors.length,
+  misses: results.filter((r) => !r.ok).map(({ id, group, expected, actual, note, review }) => ({ id, group, expected, actual, note, review })),
+}
+
+say(`\nVerdict accuracy: ${correct}/${results.length} = ${summary.verdictAccuracy}%`)
+for (const [name, g] of Object.entries(groups)) say(`  ${name.padEnd(8)} ${g.correct}/${g.total} = ${g.accuracy}%`)
+say(`AI on noted eligible cases (${noted.length}): precision ${summary.ai.precision}% (${tp}/${flagged}), recall ${summary.ai.recall}% (${tp}/${positives})`)
+say(`Mean seconds per case: ${summary.meanSeconds}; AI errors: ${aiErrors.length}`)
+for (const m of summary.misses) say(`MISS ${m.id}: expected ${m.expected}, got ${m.actual} | ${m.note} | ${m.review}`)
+
+process.stdout.write(JSON.stringify({ summary, results }, null, 2) + '\n')
