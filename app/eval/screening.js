@@ -24,7 +24,7 @@ for (const c of cases) {
   const vars = { initiator: c.studentId, docType: c.docType, note: c.note, title: c.title, screeningRule: 'check_eligibility' }
   const out = Object.fromEntries((await handle({ id: `eval-${c.id}`, processDefinitionId: defs.data[0].id }, vars)).map((v) => [v.name, v.value]))
   const seconds = Math.round((performance.now() - t0) / 10) / 100
-  const usedLlm = Boolean(c.note.trim()) && !aimsAtSystem(c.note)
+  const usedLlm = Boolean(`${c.title}${c.note}`.trim()) && !aimsAtSystem(`${c.title}\n${c.note}`)
   results.push({ ...c, usedLlm, actual: out.aiVerdict, ruleOk: out.ruleOk, review: out.aiReview, seconds, ok: out.aiVerdict === c.expected })
   say(`${results.at(-1).ok ? 'ok  ' : 'MISS'} ${c.id.padEnd(8)} ${c.expected} -> ${out.aiVerdict} (${seconds}s)`)
 }
