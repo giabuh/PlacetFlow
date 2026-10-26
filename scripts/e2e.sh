@@ -22,6 +22,7 @@ status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bea
 
 declare -A tokens
 for u in nhanvien1 nhanvien2 truongphong ketoan; do tokens[$u]=$(token "$u"); done
+tokens[sv1]=$(token 2280600001)
 
 for _ in $(seq 60); do [ "$(status nhanvien1 GET /processes)" = 200 ] && break; sleep 3; done
 pid_def=$(call nhanvien1 GET /processes | jq -r '.[] | select(.key=="de-nghi-mua-sam") | .id')
@@ -59,6 +60,9 @@ for _ in $(seq 40); do
 done
 echo "     AI review: $(call nhanvien1 GET /requests | jq -r --arg pi "$within" '.[] | select(.process_instance_id==$pi) | .aiReview')"
 check "AI review accepts the within-budget request" hop-le "$verdict_y"
+
+check "student does not see the purchase process" 0 "$(call sv1 GET /processes | jq '[.[] | select(.key=="de-nghi-mua-sam")] | length')"
+check "student cannot start a hidden process" 403 "$(status sv1 POST /requests "$(jq -nc --arg p "$pid_def" '{processId:$p, values:{}}')")"
 
 check "another employee cannot see the request (RLS)" 0 \
   "$(call nhanvien2 GET /requests | jq --arg pi "$pi" '[.[] | select(.process_instance_id==$pi)] | length')"

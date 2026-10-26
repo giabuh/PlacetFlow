@@ -8,6 +8,7 @@ import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import { HttpError, toVariables, describe } from './forms.js'
 import { verifyUser, bffToken, gw, ensureBucket, putFile, getFile } from './platform.js'
+import { canStart } from './catalog.js'
 import { draftForm, startReviewWorker } from './agent.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -44,25 +45,41 @@ async function allowedTask(svc, user, taskId) {
   throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
 }
 
+// Returns the definition when the user may start it; hidden processes answer 403 on every route.
+async function startableDefinition(svc, user, processId) {
+  const [def, links] = await Promise.all([
+    gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`),
+    gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}/identitylinks`),
+  ])
+  if (!canStart(links, user.roles)) throw new HttpError(403, 'Bạn không được khởi tạo quy trình này')
+  return def
+}
+
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
 
-app.get('/api/processes', async () => {
+app.get('/api/processes', async (req) => {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
-  return Promise.all(defs.data.map(async (d) => ({ id: d.id, key: d.key, name: d.name, fields: await startForm(svc, d.id) })))
+  // shortcut: one identity-link call per definition; fine for a handful of processes.
+  const rows = await Promise.all(defs.data.map(async (d) => {
+    const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
+    return canStart(links, req.user.roles) ? { id: d.id, key: d.key, name: d.name, fields: await startForm(svc, d.id) } : null
+  }))
+  return rows.filter(Boolean)
 })
 
 app.post('/api/agent/draft', async (req) => {
   const { processId, text } = req.body ?? {}
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
   const svc = await bffToken()
-  const def = await gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`)
+  const def = await startableDefinition(svc, req.user, processId)
   return draftForm(def.name, await startForm(svc, def.id), text)
 })
 
 app.post('/api/requests', async (req) => {
   const { processId, values } = req.body ?? {}
   const svc = await bffToken()
+  await startableDefinition(svc, req.user, processId)
   const props = await startForm(svc, String(processId))
   const variables = [...toVariables(props, values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
