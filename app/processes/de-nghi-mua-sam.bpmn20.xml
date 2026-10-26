@@ -5,7 +5,7 @@
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:flowable="http://flowable.org/bpmn"
              targetNamespace="https://dxos.local/processes">
-  <process id="de-nghi-mua-sam" name="Đề nghị mua sắm" isExecutable="true">
+  <process id="de-nghi-mua-sam" name="Đề nghị mua sắm" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
 
     <startEvent id="start">
       <extensionElements>
