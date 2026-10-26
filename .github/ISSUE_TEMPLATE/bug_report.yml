@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Cảm ơn bạn đã báo lỗi. Đừng dán nội dung `.env`, mật khẩu, token hay dữ liệu thật của sinh viên.
-        Lỗ hổng bảo mật: không đăng ở đây, hãy dùng "Report a vulnerability" ở tab Security của kho mã (báo riêng tư).
+        Lỗ hổng bảo mật: không đăng ở đây, hãy báo riêng tư theo SECURITY.md (https://github.com/anhnguyen888/olp-2026-os/blob/main/SECURITY.md).
   - type: textarea
     id: summary
     attributes:

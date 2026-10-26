@@ -45,4 +45,4 @@ CI trên GitHub chạy unit test, `reuse lint`, và smoke Tầng 1 cùng kiểm 
 
 ## Báo lỗi, đề xuất
 
-Dùng mẫu trong mục Issues. Lỗ hổng bảo mật: không đăng công khai, hãy dùng "Report a vulnerability" ở tab Security của kho mã (báo riêng tư).
+Dùng mẫu trong mục Issues. Lỗ hổng bảo mật: không đăng công khai, hãy báo riêng tư theo [SECURITY.md](SECURITY.md).
