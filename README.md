@@ -10,7 +10,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 Hệ thống trả lời ba câu hỏi mà một Phòng Công tác sinh viên (CTSV) sẽ đặt ra.
 
-**1. Nỗi đau cụ thể là gì?** Ngay cả trường đã số hóa vẫn còn hai khoảng trống. Thứ nhất, đăng ký trực tuyến nhưng giấy vẫn phải đến nhận bản in: HUTECH hướng dẫn "3 bước" đăng nhập, đăng ký, nhận giấy tại cơ sở đã chọn, bản giấy nhận "sau tối đa 02 ngày làm việc" [1]. Thứ hai, bên nhận (ngân hàng chính sách xã hội, Ban Chỉ huy quân sự phường) không có cách nào tự kiểm tra giấy thật hay giả, trong khi giấy tờ giả để trốn nghĩa vụ quân sự là có thật [2]; phía trường cũng phải kiểm tra từng hồ sơ bằng tay. Hướng kiểm chứng trực tuyến đã có ở văn bằng, chứng chỉ (cổng của Đại học Kinh tế Quốc dân [3]); dự án áp dụng cho giấy xác nhận sinh viên.
+**1. Nỗi đau cụ thể là gì?** Ngay cả trường đã số hóa vẫn còn hai khoảng trống. Thứ nhất, đăng ký trực tuyến nhưng giấy vẫn phải đến nhận bản in: HUTECH hướng dẫn "3 bước" đăng nhập, đăng ký, nhận giấy tại cơ sở đã chọn, bản giấy nhận "sau tối đa 02 ngày làm việc" [1]. Thứ hai, bên nhận (ngân hàng chính sách xã hội, Ban Chỉ huy quân sự phường) không có cách nào tự kiểm tra giấy thật hay giả, trong khi giấy tờ giả để trốn nghĩa vụ quân sự là có thật [2]; phía trường cũng phải kiểm tra từng hồ sơ bằng tay. Đã có trường đưa việc quản lý và tra cứu văn bằng, chứng chỉ lên hệ thống trực tuyến (Đại học Kinh tế Quốc dân [3]); dự án làm điều tương tự cho giấy xác nhận sinh viên, kèm kiểm chứng bằng mã QR.
 
 **2. Có gì mới?**
 
@@ -25,7 +25,7 @@ Nguồn (truy cập 26/10/2026):
 1. HUTECH, [Hướng dẫn 3 bước thực hiện giấy xác nhận sinh viên trực tuyến](https://www.hutech.edu.vn/homepage/tin-hutech/14627824-huong-dan-3-buoc-thuc-hien-giay-xac-nhan-sinh-vien-truc-tuyen).
 2. Tuổi Trẻ TP.HCM, [video về giấy tờ giả dùng để trốn nghĩa vụ quân sự](https://www.facebook.com/tuoitreTPHCMyeunuoc/videos/1039239621581382/) (Facebook).
 3. Đại học Kinh tế Quốc dân, [Hệ thống quản lý văn bằng chứng chỉ](https://vbcc.neu.edu.vn/).
-4. Nguyễn Duy Hiệu, [Chuyển đổi số trong các trường đại học công lập: Thực trạng và giải pháp](https://nghiencuu.tapchikinhtetaichinh.vn/chuyen-doi-so-trong-cac-truong-dai-hoc-cong-lap-thuc-trang-va-giai-phap-170527.html), Tạp chí Kinh tế - Tài chính (số 470 và hai nhận định trích từ bài này).
+4. Nguyễn Duy Hiệu, [Chuyển đổi số trong các trường đại học công lập: Thực trạng và giải pháp](https://nghiencuu.tapchikinhtetaichinh.vn/chuyen-doi-so-trong-cac-truong-dai-hoc-cong-lap-thuc-trang-va-giai-phap-170527.html), Tạp chí Kinh tế - Tài chính (470 cơ sở trên HEMIS, bảng 1, và hai nhận định trích từ bài này).
 
 Phạm vi và quyết định thiết kế: [docs/superpowers/specs/2026-10-26-xac-nhan-sinh-vien-design.md](docs/superpowers/specs/2026-10-26-xac-nhan-sinh-vien-design.md).
 
@@ -134,7 +134,7 @@ docker compose up -d                                   # áp dụng PUBLIC_URL c
 - Mở cổng 8000 trên tường lửa của laptop (ví dụ `sudo ufw allow 8000/tcp`) và thử mở `http://192.168.1.20:8000/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông.
 - `PUBLIC_URL` được ghi vào QR **lúc cấp giấy**; đổi sau thì giấy đã cấp không đổi theo.
 - Hàng việc sạch: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data && docker compose up -d` (giữ volume model). Các lần chạy `scripts/e2e.sh` để lại hồ sơ trong hàng việc.
-- Khởi động model: gửi trước một đề nghị bất kỳ để lượt đầu không chậm. Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`.
+- Khởi động model: đăng nhập `2280600002` (đang bảo lưu, hồ sơ không được tính vào nút duyệt) và gửi một đề nghị có ghi chú (ví dụ "Em cảm ơn"; ghi chú trống không gọi model), hoặc chỉ bấm **Điền giúp** một lần; không gửi đề nghị bằng `2280600001` vì sẽ làm nút ở phút 5:30 thành "Duyệt 2 hồ sơ hợp lệ". Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`.
 
 | Phút | Việc làm | Người xem thấy |
 |---|---|---|
@@ -150,8 +150,9 @@ docker compose up -d                                   # áp dụng PUBLIC_URL c
 **Đường lui.**
 
 - **Điện thoại không vào được mạng LAN:** trên laptop, mở `http://localhost:8000/v/<mã giấy>`. Mã giấy là phần cuối của địa chỉ in dưới mã QR trong PDF (cũng thấy ở dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop và quét QR bằng điện thoại chỉ để minh họa.
-- **Cấp giấy trước một bản dự phòng:** làm đủ luồng với `2280600001` trước giờ demo để có sẵn một mã giấy thật; thu hồi bản đó nếu trùng thao tác thu hồi trên sân khấu.
-- **AI chậm hoặc tắt:** sau 2 phút hồ sơ tự sang cán bộ kèm ghi chú "Trợ lý AI không khả dụng"; luật vẫn quyết định nên luồng không đứt.
+- **Một giấy dự phòng cấp sẵn:** trước giờ demo, cấp riêng một giấy (loại "Đi xe buýt") cho `2280600001` và giữ lại mã của nó. Đó là bản dự phòng cho cả hai đường lui trên; không thu hồi nó trước hoặc trong demo (giấy thu hồi ở phút 12:00 là giấy cấp ngay trong buổi). Duyệt xong giấy này trước giờ demo để nó không nằm trong hàng việc và không làm nút ở phút 5:30 đếm thừa.
+- **AI (Ollama) tắt hoặc chậm:** worker vẫn chạy, lượt gọi model bị hủy sau 60 giây; luật SQL vẫn quyết định và hồ sơ ghi "Trợ lý AI không khả dụng", cán bộ tự đọc ghi chú.
+- **Worker không chạy (BFF lỗi):** sau 2 phút bộ hẹn giờ trong BPMN đẩy hồ sơ sang cán bộ, nhưng không có kết quả luật và nhãn AI; cán bộ xem hồ sơ và quyết định bằng tay. Kiểm tra `docker compose logs app`.
 
 ## Nạp danh sách sinh viên
 
@@ -176,7 +177,7 @@ Dòng đầu của tệp CSV là tên cột của bảng `students`: `student_id
 ## Mô hình AI
 
 `qwen3:4b-instruct` (Apache-2.0) chạy qua Ollama (MIT) trong Docker. Trên GPU 4 GB (RTX 3050 Ti), một lượt gọi công cụ mất khoảng 1,3 giây.
-Không dùng các model có giấy phép không được OSI phê duyệt (Llama, Gemma).
+Không dùng các model có giấy phép không được OSI phê duyệt (Llama Community License; Gemma 1 đến 3 dùng điều khoản riêng của Google). Gemma 4 theo Apache-2.0 nên không bị loại vì giấy phép, nhưng `qwen3:4b-instruct` được chọn vì vừa GPU 4 GB, đủ tiếng Việt và gọi công cụ ổn định (xem [ADR 0006](docs/adr/0006-ollama-qwen3.md)).
 
 ### Đánh giá sàng lọc
 

@@ -97,7 +97,7 @@ export function screenHandler(log) {
       gw(svc, `/data/students?student_id=eq.${encodeURIComponent(String(vars.initiator ?? ''))}`),
       docTypeNames(svc, job.processDefinitionId),
     ])
-    const label = names[vars.docType] ?? vars.docType
+    const label = names[vars.docType] ?? vars.docType ?? ''
     let ai
     try {
       ai = await reviewNote(vars.note, label, student)

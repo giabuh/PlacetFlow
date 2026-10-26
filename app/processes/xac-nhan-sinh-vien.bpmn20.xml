@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Student confirmation letter. The data objects become process variables: the screening worker calls the
-     SQL rule named by screeningRule, and the issuing step uses documentTemplate. -->
+     SQL rule named by screeningRule. documentTemplate is declared but no code reads it yet (one PDF template). -->
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:xsd="http://www.w3.org/2001/XMLSchema"
