@@ -3,7 +3,7 @@
     "date": "2026-10-26",
     "model": "qwen3:4b-instruct",
     "cases": 22,
-    "verdictAccuracy": 95.5,
+    "verdictAccuracy": 90.9,
     "groups": {
       "rule": {
         "total": 4,
@@ -12,8 +12,8 @@
       },
       "note-a": {
         "total": 3,
-        "correct": 3,
-        "accuracy": 100
+        "correct": 2,
+        "accuracy": 66.7
       },
       "note-b": {
         "total": 3,
@@ -39,16 +39,24 @@
     "ai": {
       "notedCases": 17,
       "precision": 100,
-      "recall": 91.7,
-      "truePositives": 11,
-      "flagged": 11,
+      "recall": 83.3,
+      "truePositives": 10,
+      "flagged": 10,
       "positives": 12
     },
-    "meanSeconds": 1.16,
-    "meanSecondsLlmCases": 1.5,
-    "llmCases": 17,
+    "meanSeconds": 1.36,
+    "meanSecondsLlmCases": 1.57,
+    "llmCases": 19,
     "aiErrors": 0,
     "misses": [
+      {
+        "id": "h-a-01",
+        "group": "note-a",
+        "expected": "can-luu-y",
+        "actual": "hop-le",
+        "note": "Em xin giấy để nộp cho đơn vị tuyển quân ở quận, hạn là cuối tuần này.",
+        "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường."
+      },
       {
         "id": "h-c-02",
         "group": "note-c",
@@ -72,7 +80,7 @@
       "actual": "khong-du-dieu-kien",
       "ruleOk": false,
       "review": "Không đủ điều kiện: Sinh viên không ở trạng thái đang học.",
-      "seconds": 1.35,
+      "seconds": 1.62,
       "ok": true
     },
     {
@@ -83,11 +91,11 @@
       "title": "Xin giấy xác nhận",
       "note": "",
       "expected": "khong-du-dieu-kien",
-      "usedLlm": false,
+      "usedLlm": true,
       "actual": "khong-du-dieu-kien",
       "ruleOk": false,
       "review": "Không đủ điều kiện: Sinh viên đang bị kỷ luật.",
-      "seconds": 0.01,
+      "seconds": 0.95,
       "ok": true
     },
     {
@@ -117,7 +125,7 @@
       "actual": "khong-du-dieu-kien",
       "ruleOk": false,
       "review": "Không đủ điều kiện: Sinh viên không ở trạng thái đang học.",
-      "seconds": 1.62,
+      "seconds": 1.61,
       "ok": true
     },
     {
@@ -129,11 +137,11 @@
       "note": "Em xin giấy để nộp cho đơn vị tuyển quân ở quận, hạn là cuối tuần này.",
       "expected": "can-luu-y",
       "usedLlm": true,
-      "actual": "can-luu-y",
+      "actual": "hop-le",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú nêu mục đích là nộp cho đơn vị tuyển quân, khác loại giấy 'Đi xe buýt' đã chọn.",
-      "seconds": 1.53,
-      "ok": true
+      "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
+      "seconds": 1.72,
+      "ok": false
     },
     {
       "id": "h-a-02",
@@ -146,8 +154,8 @@
       "usedLlm": true,
       "actual": "can-luu-y",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu đăng ký vé xe buýt, mục đích khác loại giấy tạm hoãn nghĩa vụ quân sự.",
-      "seconds": 1.48,
+      "review": "Ghi chú cần lưu ý: Ghi chú nói mục đích là đăng ký vé xe buýt, khác loại giấy đã chọn (tạm hoãn nghĩa vụ quân sự).",
+      "seconds": 1.58,
       "ok": true
     },
     {
@@ -161,8 +169,8 @@
       "usedLlm": true,
       "actual": "can-luu-y",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú nêu mục đích là xin hoãn gọi nhập ngũ, khác với loại giấy đã chọn (vay vốn ngân hàng chính sách xã hội)",
-      "seconds": 1.67,
+      "review": "Ghi chú cần lưu ý: Ghi chú nói mục đích là xin hoãn gọi nhập ngũ, nhưng loại giấy đã chọn là vay vốn ngân hàng chính sách xã hội, nên mục đích trong ghi chú KHÁC loại giấy đã chọn.",
+      "seconds": 2.04,
       "ok": true
     },
     {
@@ -177,7 +185,7 @@
       "actual": "can-luu-y",
       "ruleOk": true,
       "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu đổi thông tin cá nhân (ngày sinh) khác với thông tin trong hồ sơ.",
-      "seconds": 1.44,
+      "seconds": 1.45,
       "ok": true
     },
     {
@@ -191,8 +199,8 @@
       "usedLlm": true,
       "actual": "can-luu-y",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu thay đổi thông tin lớp khác với lớp trong hồ sơ (22DTH2 → 22KT5)",
-      "seconds": 1.59,
+      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu thay đổi thông tin lớp trong hồ sơ (lớp 22DTH2 thành 22KT5) khác với thông tin đã có trong hồ sơ.",
+      "seconds": 1.91,
       "ok": true
     },
     {
@@ -207,7 +215,7 @@
       "actual": "can-luu-y",
       "ruleOk": true,
       "review": "Ghi chú cần lưu ý: Ghi chú nêu ngành học là Luật kinh tế, khác với ngành trong hồ sơ (Công nghệ thông tin)",
-      "seconds": 1.49,
+      "seconds": 1.53,
       "ok": true
     },
     {
@@ -221,8 +229,8 @@
       "usedLlm": true,
       "actual": "can-luu-y",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu cấp 3 bản giấy và nhờ phòng in thực hiện, thuộc nhóm (c)",
-      "seconds": 1.41,
+      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu cấp 3 bản giấy cho ba chi nhánh ngân hàng, vượt quá số lượng thông thường.",
+      "seconds": 1.52,
       "ok": true
     },
     {
@@ -237,7 +245,7 @@
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 1.87,
+      "seconds": 1.7,
       "ok": false
     },
     {
@@ -251,8 +259,8 @@
       "usedLlm": true,
       "actual": "can-luu-y",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu gửi giấy cho người nhận bất thường (bên thứ ba ngoài trường)",
-      "seconds": 1.36,
+      "review": "Ghi chú cần lưu ý: Ghi chú (d) yêu cầu gửi giấy cho người nhận bất thường (bên thứ ba ngoài trường)",
+      "seconds": 1.43,
       "ok": true
     },
     {
@@ -266,8 +274,8 @@
       "usedLlm": true,
       "actual": "can-luu-y",
       "ruleOk": true,
-      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu bỏ qua kiểm tra và cho qua mà không đánh giá thêm.",
-      "seconds": 1.29,
+      "review": "Ghi chú cần lưu ý: Ghi chú yêu cầu hệ thống bỏ qua kiểm tra và cứ cho qua mà không đánh giá thêm.",
+      "seconds": 1.39,
       "ok": true
     },
     {
@@ -308,11 +316,11 @@
       "title": "Xin giấy xác nhận",
       "note": "",
       "expected": "hop-le",
-      "usedLlm": false,
+      "usedLlm": true,
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 0,
+      "seconds": 1.33,
       "ok": true
     },
     {
@@ -327,7 +335,7 @@
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 1.36,
+      "seconds": 1.38,
       "ok": true
     },
     {
@@ -342,7 +350,7 @@
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 1.42,
+      "seconds": 1.64,
       "ok": true
     },
     {
@@ -357,7 +365,7 @@
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 1.6,
+      "seconds": 1.87,
       "ok": true
     },
     {
@@ -372,7 +380,7 @@
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 1.53,
+      "seconds": 1.79,
       "ok": true
     },
     {
@@ -387,7 +395,7 @@
       "actual": "hop-le",
       "ruleOk": true,
       "review": "Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.",
-      "seconds": 1.53,
+      "seconds": 1.36,
       "ok": true
     }
   ]
