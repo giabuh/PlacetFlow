@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS api.budgets (
   amount bigint NOT NULL,
   spent bigint NOT NULL DEFAULT 0
 );
-COMMENT ON TABLE api.budgets IS 'Ngân sách theo dự án (VND). Còn lại = amount - spent';
+COMMENT ON TABLE api.budgets IS '[agent] Ngân sách theo dự án (VND). Còn lại = amount - spent';
 COMMENT ON COLUMN api.budgets.project IS 'Mã dự án';
 COMMENT ON COLUMN api.budgets.amount IS 'Tổng ngân sách được duyệt (VND)';
 COMMENT ON COLUMN api.budgets.spent IS 'Số tiền đã chi (VND)';

@@ -4,12 +4,13 @@
 // and it joins the process as a BPMN external-worker step. People always make the decision.
 import { HttpError, describe } from './forms.js'
 import { gw, agentToken, bffToken } from './platform.js'
+import { startWorker } from './workers.js'
 
 const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
 const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
 const MAX_STEPS = 8
 
-async function chat(messages, tools) {
+export async function chat(messages, tools) {
   const res = await fetch(`${LLM_URL}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -20,7 +21,7 @@ async function chat(messages, tools) {
   return (await res.json()).choices[0].message
 }
 
-const args = (call) => {
+export const args = (call) => {
   const a = call.function.arguments
   return typeof a === 'string' ? JSON.parse(a || '{}') : (a ?? {})
 }
@@ -67,13 +68,17 @@ export async function draftForm(processName, props, text) {
 }
 
 // --- Review: a BPMN step. Looks things up in platform data, then writes an opinion for people. ---
+// Tables opt in to the agent with a SQL COMMENT starting with "[agent]"; everything else stays hidden from it.
+const AGENT_TAG = '[agent]'
 async function dataTables(token) {
   const doc = await gw(token, '/data/')
-  return Object.entries(doc.definitions ?? {}).map(([name, d]) => ({
-    name,
-    description: d.description ?? '',
-    columns: Object.keys(d.properties ?? {}),
-  }))
+  return Object.entries(doc.definitions ?? {})
+    .filter(([, d]) => d.description?.startsWith(AGENT_TAG))
+    .map(([name, d]) => ({
+      name,
+      description: d.description.slice(AGENT_TAG.length).trim(),
+      columns: Object.keys(d.properties ?? {}),
+    }))
 }
 
 async function getRows(token, tables, { table, column, value }) {
@@ -201,37 +206,17 @@ async function review(processInstanceId) {
 }
 
 export function startReviewWorker(log) {
-  const workerId = `bff-${process.pid}`
-  const tick = async () => {
+  startWorker('ai-review', async (job) => {
+    let result = { verdict: 'khong-kha-dung', review: 'Trợ lý AI không khả dụng, đề nghị được chuyển thẳng cho người duyệt.' }
     try {
-      const svc = await bffToken()
-      const jobs = await gw(svc, '/workflow-jobs/acquire/jobs', {
-        method: 'POST',
-        body: { topic: 'ai-review', lockDuration: 'PT5M', numberOfTasks: 1, workerId },
-      })
-      for (const job of jobs) {
-        let result = { verdict: 'khong-kha-dung', review: 'Trợ lý AI không khả dụng, đề nghị được chuyển thẳng cho người duyệt.' }
-        try {
-          result = await review(job.processInstanceId)
-        } catch (e) {
-          log.error({ err: e, detail: e.detail, job: job.id }, 'ai review failed')
-        }
-        await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${job.id}/complete`, {
-          method: 'POST',
-          body: {
-            workerId,
-            variables: [
-              { name: 'aiVerdict', type: 'string', value: result.verdict },
-              { name: 'aiReview', type: 'string', value: result.review },
-            ],
-          },
-        })
-        log.info({ job: job.id, verdict: result.verdict }, 'ai review done')
-      }
+      result = await review(job.processInstanceId)
     } catch (e) {
-      log.error({ err: e, detail: e.detail }, 'ai review worker')
+      log.error({ err: e, detail: e.detail, job: job.id }, 'ai review failed')
     }
-    setTimeout(tick, 3000)
-  }
-  tick()
+    log.info({ job: job.id, verdict: result.verdict }, 'ai review done')
+    return [
+      { name: 'aiVerdict', type: 'string', value: result.verdict },
+      { name: 'aiReview', type: 'string', value: result.review },
+    ]
+  }, log)
 }
