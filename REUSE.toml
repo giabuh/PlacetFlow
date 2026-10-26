@@ -3,6 +3,6 @@
 version = 1
 
 [[annotations]]
-path = ["**/*.json", ".gitignore", "**/.dockerignore"]
+path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
