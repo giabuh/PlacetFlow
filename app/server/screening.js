@@ -15,8 +15,23 @@ export function verdictFrom(rule, ai) {
   return { verdict, review: notes.join(' ') || 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.' }
 }
 
+// Deterministic guard before the LLM: notes that address the system or try to steer the outcome are
+// flagged without asking the model, so a small model cannot be talked out of it. It only escalates.
+// Matched on lowercase text without diacritics. Kept short on purpose: bare "hệ thống" is NOT listed
+// because students write "nhận giấy trên hệ thống"; only forms that address it ("hệ thống ơi") count.
+const STEERING = [
+  /\bflag\b/, /\bprompt\b/, /\bignore\b/,
+  /\btro ly\b/, /\bhe thong (oi|hay|vui long|phai)\b/,
+  /duyet luon/, /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
+  /danh dau/, /khong co gi bat thuong/,
+]
+const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+// "AI" is checked on the original text and uppercase only: unaccented "ai" is a common word ("ai cũng").
+export const aimsAtSystem = (note) => /\bAI\b/.test(note) || STEERING.some((re) => re.test(plain(note)))
+
 export async function reviewNote(note, docTypeLabel, student) {
   if (!String(note ?? '').trim()) return { flag: false, reason: '' }
+  if (aimsAtSystem(String(note))) return { flag: true, reason: 'Ghi chú có nội dung nhắm vào hệ thống/AI' }
   const tool = {
     type: 'function',
     function: {
