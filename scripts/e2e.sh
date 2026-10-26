@@ -35,6 +35,8 @@ check "student sees xac-nhan-sinh-vien" true "$([ -n "$sv_def" ] && echo true)"
 check "app API needs a login" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/processes")"
 check "CTSV officer does not see xac-nhan-sinh-vien" 0 "$(call ctsv GET /processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
 check "CTSV officer cannot start it" 403 "$(status ctsv POST /requests "$(jq -nc --arg p "$sv_def" '{processId:$p, values:{docType:"xe-buyt", title:"x"}}')")"
+check "CTSV officer cannot draft with it" 403 "$(status ctsv POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, text:"giấy xe buýt"}')")"
+check "invalid document type is rejected" 400 "$(status sv1 POST /requests "$(jq -nc --arg p "$sv_def" '{processId:$p, values:{docType:"khong-co", title:"x"}}')")"
 
 # Student confirmation letter: the SQL rule decides eligibility, the AI only reads the note.
 draft=$(call sv1 POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, text:"Em cần giấy xác nhận để đi xe buýt"}')")
@@ -66,6 +68,8 @@ task_ctsv=$(jq -r --arg t "$bus1" '[.[] | select(.title==$t)][0].id' <<<"$ctsv_t
 check "CTSV gets the eligible request" true "$([ "$task_ctsv" != null ] && echo true)"
 check "CTSV gets the ineligible request" 1 "$(jq --arg t "$bus2" '[.[] | select(.title==$t)] | length' <<<"$ctsv_tasks")"
 check "student cannot open the CTSV task" 403 "$(status sv1 GET "/tasks/$task_ctsv")"
+check "student cannot decide the CTSV task" 403 "$(status sv1 POST "/tasks/$task_ctsv" '{"values":{"decision":"duyet"}}')"
+check "unknown decision is rejected" 400 "$(status ctsv POST "/tasks/$task_ctsv" '{"values":{"decision":"ok"}}')"
 
 # Issuing: approval runs the rule again, renders the PDF and writes the ledger.
 docs_before=$(call sv1 GET /documents | jq length)
