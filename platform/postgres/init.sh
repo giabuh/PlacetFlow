@@ -16,11 +16,12 @@ CREATE DATABASE flowable OWNER flowable;
 CREATE ROLE authenticator LOGIN NOINHERIT PASSWORD :'authenticator_pw';
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE app_user NOLOGIN;
-GRANT anon, app_user TO authenticator;
+CREATE ROLE app_service NOLOGIN;
+GRANT anon, app_user, app_service TO authenticator;
 
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE SCHEMA api;
-GRANT USAGE ON SCHEMA api TO anon, app_user;
+GRANT USAGE ON SCHEMA api TO anon, app_user, app_service;
 -- Tables added later by apps get row-level security; app_user gets access by default.
 ALTER DEFAULT PRIVILEGES IN SCHEMA api GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;
 ALTER DEFAULT PRIVILEGES IN SCHEMA api GRANT USAGE ON SEQUENCES TO app_user;
