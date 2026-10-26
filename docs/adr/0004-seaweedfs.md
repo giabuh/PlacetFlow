@@ -13,7 +13,7 @@ Dùng SeaweedFS 3.80 chạy `server -s3` với một volume `dxos_s3data`. BFF g
 
 ## Phương án đã cân nhắc
 
-- **MinIO và Garage:** cùng giao diện S3 nhưng giấy phép AGPL-3.0, không hợp với yêu cầu giấy phép dễ dùng cho trường và doanh nghiệp.
+- **MinIO và Garage:** cùng giao diện S3 nhưng theo AGPL-3.0, copyleft mạnh, ràng buộc khi cung cấp dịch vụ qua mạng; Apache-2.0 của SeaweedFS ít ràng buộc hơn cho trường và doanh nghiệp tự triển khai.
 - **Lưu PDF trong PostgreSQL (bytea):** gọn hơn nhưng làm phình cơ sở dữ liệu và không tách được tầng phi cấu trúc mà đề thi yêu cầu.
 - **Hệ thống tệp trên đĩa:** đơn giản nhưng không có giao diện S3.
 

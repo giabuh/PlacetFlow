@@ -98,7 +98,7 @@ Form thì tự do, nhưng một số id được mã BFF và giao diện dùng c
 | Biến `initiator` | BFF tự thêm khi sinh viên gửi: là username (MSSV) của người gửi. Hàm luật dùng để tra hồ sơ |
 | `title` | Tiêu đề trong "Đề nghị của tôi" và hàng việc. Thiếu thì dùng tên quy trình |
 | `note` | Ghi chú mà bước `ai-screen` cho AI đọc. Thiếu thì AI không có gì để đọc |
-| `docType` | Nhãn loại giấy đưa cho AI để đối chiếu với ghi chú. Ví dụ trên không có nên AI nhận nhãn rỗng; muốn AI đối chiếu loại giấy với ghi chú thì thêm `docType` kiểu `enum` |
+| `docType` | Nhãn loại giấy đưa cho AI để đối chiếu với ghi chú. Ví dụ trên không có nên nhãn loại giấy để trống; muốn AI đối chiếu loại giấy với ghi chú thì thêm `docType` kiểu `enum` |
 | `decision` (`duyet`/`tu-choi`) | Nút "Duyệt N hồ sơ hợp lệ" gửi `decision = duyet` cho mọi hồ sơ có nhãn `hop-le`, ở mọi quy trình |
 | Mã kết thúc `end-approved` | "Đề nghị của tôi" hiện "Đã duyệt" khi quy trình kết thúc ở đây, mọi mã khác hiện "Từ chối" |
 | `topic` `ai-screen`, `issue-document` | Worker của BFF nhận việc theo topic này |
