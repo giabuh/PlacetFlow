@@ -112,3 +112,14 @@ button:disabled { opacity: 0.55; cursor: progress; }
   .who { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { .doc-type { transition: none; } }
+
+/* Public verification page (/v/<id>). */
+.verify { max-width: 36rem; }
+.verdict { margin: 1.25rem 0; padding: 1.1rem 1rem; text-align: center; font-family: var(--serif); font-weight: 700; font-size: clamp(1.8rem, 8vw, 2.6rem); letter-spacing: 0.04em; color: #fff; background: var(--ink-soft); border-radius: var(--radius); }
+[data-status='hop-le'] .verdict { background: var(--ok); }
+[data-status='het-han'] .verdict { background: var(--warn); }
+[data-status='da-thu-hoi'] .verdict { background: var(--seal); }
+.verify .details { font-size: 1.1rem; }
+.match { font-weight: 600; margin: 0; }
+.match.ok { color: var(--ok); }
+.match.bad { color: var(--seal); }

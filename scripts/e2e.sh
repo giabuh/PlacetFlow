@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-APP=http://localhost:8000/api
+PUB=http://localhost:8000
+APP=$PUB/api
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
@@ -85,9 +86,18 @@ check "student downloads the PDF" 200 "$(curl -s -o "$pdf" -w '%{http_code}' -H 
 check "the download is a PDF" %PDF "$(head -c 4 "$pdf")"
 rm -f "$pdf"
 check "another student cannot download it" 404 "$(status sv2 GET "/documents/$doc_id/pdf")"
+
+# Public verification: no login, and only the abbreviated name and last 4 digits of the student id.
+check "verify: issued certificate is valid" hop-le "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .status)"
+check "verify: no full name or full student id leaks" false \
+  "$(curl -s "$PUB/public/verify/$doc_id" | grep -qE 'Nguyễn Văn An|2280600001' && echo true || echo false)"
+check "verify: malformed id" khong-ton-tai "$(curl -s "$PUB/public/verify/not-a-uuid" | jq -r .status)"
+check "verify: unknown id" khong-ton-tai "$(curl -s "$PUB/public/verify/$(cat /proc/sys/kernel/random/uuid)" | jq -r .status)"
+check "verify page is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/v/$doc_id")"
 check "student cannot revoke" 403 "$(status sv1 POST "/documents/$doc_id/revoke" '{"reason":"x"}')"
 check "revoking needs a reason" 400 "$(status ctsv POST "/documents/$doc_id/revoke" '{}')"
 check "CTSV revokes with a reason" 200 "$(status ctsv POST "/documents/$doc_id/revoke" '{"reason":"Kiểm thử e2e"}')"
 check "revoked letter shows as revoked" da-thu-hoi "$(call sv1 GET /documents | jq -r --arg id "$doc_id" '.[] | select(.id==$id) | .status')"
+check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .status)"
 
 exit $fail

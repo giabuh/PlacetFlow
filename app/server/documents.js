@@ -7,7 +7,7 @@ import QRCode from 'qrcode'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
-const SCHOOL_NAME = process.env.SCHOOL_NAME ?? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
+export const SCHOOL_NAME = process.env.SCHOOL_NAME ?? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
 const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const PAGE = { width: 595.28, height: 841.89 } // A4 in points
 const MARGIN = 64
