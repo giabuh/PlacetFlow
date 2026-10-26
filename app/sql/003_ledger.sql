@@ -59,7 +59,25 @@ $$;
 CREATE OR REPLACE FUNCTION api.document_event_hash(prev_hash text, document_id uuid, kind text, reason text, actor text, at timestamptz)
 RETURNS text LANGUAGE sql STABLE AS $$
   SELECT encode(sha256(convert_to(concat_ws('|', prev_hash, document_id, kind, coalesce(reason, ''), actor,
-    to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')), 'UTF8')), 'hex')
+    to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
+    -- 'cap' also seals the document row, so rewriting api.documents breaks the chain (NULL is skipped for thu-hoi).
+    CASE WHEN kind = 'cap' THEN (
+      SELECT encode(sha256(convert_to(concat_ws('|', d.process_instance_id, d.student_id, d.doc_type, d.pdf_sha256,
+        to_char(d.issued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
+        to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
+        d.is_exception, d.approved_by, coalesce(d.exception_note, '')), 'UTF8')), 'hex')
+      FROM api.documents d WHERE d.id = document_event_hash.document_id) END), 'UTF8')), 'hex')
+$$;
+
+-- vay-von/nvqs: is there an issued, unrevoked document of this type for the student this semester?
+CREATE OR REPLACE FUNCTION api.quota_used(student text, type text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT type IN ('vay-von', 'nvqs') AND EXISTS (
+    SELECT 1 FROM api.documents d, api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) sem
+    WHERE d.student_id = student AND d.doc_type = type
+      AND d.issued_at >= sem.starts::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
+      AND d.issued_at < (sem.ends + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
+      AND NOT EXISTS (SELECT 1 FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi'))
 $$;
 
 -- Appends one chained event. Internal: only called from the definer functions below.
@@ -89,6 +107,9 @@ BEGIN
   SELECT d.id INTO existing FROM api.documents d WHERE d.process_instance_id = p ->> 'process_instance_id';
   IF FOUND THEN
     RETURN existing;
+  END IF;
+  IF NOT coalesce((p ->> 'is_exception')::boolean, false) AND api.quota_used(p ->> 'student_id', p ->> 'doc_type') THEN
+    RAISE EXCEPTION 'quota: sinh viên % đã có giấy % còn hiệu lực trong học kỳ', p ->> 'student_id', p ->> 'doc_type';
   END IF;
   ts := clock_timestamp();
   INSERT INTO api.documents (id, process_instance_id, student_id, doc_type, issued_at, expires_at,
@@ -170,9 +191,7 @@ LANGUAGE plpgsql STABLE AS $$
 DECLARE
   s api.students;
   reasons text[] := '{}';
-  sem record;
 BEGIN
-  SELECT * INTO sem FROM api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date);
   SELECT * INTO s FROM api.students WHERE student_id = p ->> 'initiator';
   IF NOT FOUND THEN
     reasons := array_append(reasons, 'Không tìm thấy sinh viên');
@@ -184,12 +203,7 @@ BEGIN
       reasons := array_append(reasons, 'Sinh viên đang bị kỷ luật');
     END IF;
   END IF;
-  IF p ->> 'docType' IN ('vay-von', 'nvqs') AND EXISTS (
-    SELECT 1 FROM api.documents d
-    WHERE d.student_id = p ->> 'initiator' AND d.doc_type = p ->> 'docType'
-      AND d.issued_at >= sem.starts::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
-      AND d.issued_at < (sem.ends + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
-      AND NOT EXISTS (SELECT 1 FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi')) THEN
+  IF api.quota_used(p ->> 'initiator', p ->> 'docType') THEN
     reasons := array_append(reasons, 'Đã dùng hết lượt cấp loại giấy này trong học kỳ');
   END IF;
   RETURN jsonb_build_object('ok', cardinality(reasons) = 0, 'reasons', to_jsonb(reasons));
@@ -215,25 +229,22 @@ REVOKE ALL ON SEQUENCE api.document_events_seq_seq FROM app_user;
 GRANT SELECT ON api.document_list TO app_user;
 GRANT SELECT ON api.documents, api.document_events TO app_service;
 
-REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz),
+REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz), api.quota_used(text, text),
   api.document_event_hash(text, uuid, text, text, text, timestamptz),
   api.append_document_event(uuid, text, text, text, timestamptz),
   api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(),
   api.check_eligibility(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz), api.issue_document(jsonb), api.revoke_document(jsonb),
+GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz), api.quota_used(text, text), api.issue_document(jsonb), api.revoke_document(jsonb),
   api.verify_document(jsonb), api.verify_ledger(), api.check_eligibility(jsonb) TO app_service;
 
--- Demo: 2280600003 already holds a vay-von letter this semester (quota used). Only if none yet.
+-- Demo: 2280600003 already holds a vay-von letter this semester (quota used). Only if none live yet;
+-- the per-semester process id makes issue_document return the existing one on reruns.
 DO $$
-DECLARE
-  sem record;
 BEGIN
-  SELECT * INTO sem FROM api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date);
-  IF NOT EXISTS (SELECT 1 FROM api.documents
-                 WHERE student_id = '2280600003' AND doc_type = 'vay-von'
-                   AND issued_at >= sem.starts::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') THEN
+  IF NOT api.quota_used('2280600003', 'vay-von') THEN
     PERFORM api.issue_document(jsonb_build_object(
-      'process_instance_id', 'seed-vay-von-2280600003-' || sem.starts,
+      'process_instance_id', 'seed-vay-von-2280600003-' ||
+        (SELECT starts FROM api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)),
       'student_id', '2280600003', 'doc_type', 'vay-von',
       'pdf_sha256', encode(sha256(convert_to('seed', 'UTF8')), 'hex'),
       'approved_by', 'canbo.ctsv', 'is_exception', false));
