@@ -4,9 +4,6 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
-      { "name": "nhan-vien", "description": "Nhân viên" },
-      { "name": "truong-phong", "description": "Trưởng phòng" },
-      { "name": "ke-toan", "description": "Kế toán" },
       { "name": "sinh-vien", "description": "Sinh viên" },
       { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" }
     ]
@@ -67,73 +64,9 @@
           }
         }
       ]
-    },
-    {
-      "clientId": "dxos-agent",
-      "description": "AI agent identity: reads data through the gateway under row-level security",
-      "publicClient": false,
-      "secret": "${AGENT_CLIENT_SECRET}",
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "protocolMappers": [
-        {
-          "name": "postgrest-role",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-hardcoded-claim-mapper",
-          "config": {
-            "claim.name": "role",
-            "claim.value": "app_user",
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "userinfo.token.claim": "false"
-          }
-        }
-      ]
     }
   ],
   "users": [
-    {
-      "username": "nhanvien1",
-      "email": "nhanvien1@dxos.local",
-      "firstName": "An",
-      "lastName": "Nguyễn",
-      "enabled": true,
-      "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien"],
-      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
-    },
-    {
-      "username": "nhanvien2",
-      "email": "nhanvien2@dxos.local",
-      "firstName": "Bình",
-      "lastName": "Trần",
-      "enabled": true,
-      "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien"],
-      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
-    },
-    {
-      "username": "truongphong",
-      "email": "truongphong@dxos.local",
-      "firstName": "Cường",
-      "lastName": "Lê",
-      "enabled": true,
-      "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien", "truong-phong"],
-      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
-    },
-    {
-      "username": "ketoan",
-      "email": "ketoan@dxos.local",
-      "firstName": "Dung",
-      "lastName": "Phạm",
-      "enabled": true,
-      "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien", "ke-toan"],
-      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
-    },
     {
       "username": "2280600001",
       "email": "2280600001@dxos.local",

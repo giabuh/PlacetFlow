@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Deploys a BPMN file to the platform. The app shows the new process without any code change.
-# Usage: scripts/deploy-process.sh app/processes/extra/dang-ky-cong-tac.bpmn20.xml
+# Usage: scripts/deploy-process.sh app/processes/xac-nhan-sinh-vien.bpmn20.xml
 set -euo pipefail
 cd "$(dirname "$0")/.."
 file=${1:?usage: $0 <file.bpmn20.xml>}
