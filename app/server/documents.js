@@ -32,7 +32,7 @@ function wrap(text, font, size, maxWidth) {
       line = word
     } else line = next
   }
-  return line ? [...lines, line] : lines
+  return [...lines, line]
 }
 
 export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy }) {
@@ -57,7 +57,8 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   let y = 600
   const row = (label, value) => {
     page.drawText(label, { x: MARGIN, y, size: 12, font: regular })
-    const lines = wrap(value, bold, 12, contentWidth - 150)
+    // CSV-imported students may lack class, faculty or birth date: print an empty value.
+    const lines = wrap(String(value ?? ''), bold, 12, contentWidth - 150)
     lines.forEach((l, i) => page.drawText(l, { x: MARGIN + 150, y: y - i * 17, size: 12, font: bold }))
     y -= 24 + (lines.length - 1) * 17
   }
@@ -65,7 +66,7 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   y -= 22
   row('Họ và tên:', student.full_name)
   row('Mã số sinh viên:', student.student_id)
-  row('Ngày sinh:', formatDate(student.birth_date))
+  row('Ngày sinh:', student.birth_date && formatDate(student.birth_date))
   row('Lớp:', student.class_name)
   row('Khoa:', student.faculty)
   page.drawText('Hiện là sinh viên của trường.', { x: MARGIN, y, size: 12, font: regular })

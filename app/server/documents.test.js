@@ -14,6 +14,13 @@ test('certificate renders Vietnamese text and embeds the verify URL', { skip }, 
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 
+test('certificate renders when class, faculty and birth date are missing', { skip }, async () => {
+  const bytes = await renderCertificate({ id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
+    student: { student_id: '2280600009', full_name: 'Trần Văn B', birth_date: null, class_name: null, faculty: null },
+    docTypeLabel: 'Đi xe buýt', purpose: 'Làm vé tháng', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' })
+  assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
+})
+
 test('verifyUrl, sha256Hex and formatDate', () => {
   assert.equal(verifyUrl('abc', 'http://192.168.1.5:8000'), 'http://192.168.1.5:8000/v/abc')
   assert.equal(sha256Hex(new TextEncoder().encode('a')), 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb')

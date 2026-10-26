@@ -80,11 +80,19 @@ button:disabled { opacity: 0.55; cursor: progress; }
 .pending b { color: var(--ink); font-size: 0.9rem; }
 .stamp[data-status='Đã duyệt'] { border-color: var(--ok); color: var(--ok); }
 .stamp[data-status='Từ chối'] { border-color: var(--seal); color: var(--seal); }
+.stamp[data-status='Hợp lệ'] { border-color: var(--ok); color: var(--ok); }
+.stamp[data-status='Đã thu hồi'] { border-color: var(--seal); color: var(--seal); }
+
+.doc-actions { display: flex; gap: 1.25rem; margin-top: 0.5rem; }
+.link.danger, .comment.warn { color: var(--seal); }
+.revoke { display: grid; gap: 0.4rem; margin-top: 0.75rem; max-width: 32rem; }
+.revoke label { font-size: 0.85rem; font-weight: 600; }
 
 .pill { flex-shrink: 0; font-size: 0.8rem; padding: 0.2rem 0.6rem; border-radius: 1em; border: 1px solid currentColor; }
 [data-verdict='hop-le'] { --verdict: var(--ok); }
 [data-verdict='can-luu-y'] { --verdict: var(--warn); }
 [data-verdict='khong-kha-dung'] { --verdict: var(--ink-soft); }
+[data-verdict='khong-du-dieu-kien'] { --verdict: var(--seal); }
 .pill[data-verdict] { color: var(--verdict); }
 
 .details { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1.5rem; margin: 0 0 1.25rem; }
