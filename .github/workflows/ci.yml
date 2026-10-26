@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# No LLM or e2e here: GitHub runners have no GPU, so ollama and the app image are never started.
+name: ci
+on: [push, pull_request]
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # Vietnamese TTF for the PDF render test (otherwise it is skipped).
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-core
+      - run: cd app && npm ci && npm test
+
+  reuse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: fsfe/reuse-action@v5
+
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.yml
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/init-env.sh
+      - run: docker compose up -d
+      - run: ./scripts/smoke.sh
+      - run: docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
+        env:
+          COMPOSE_FILE: ""
+      - run: ./scripts/test-sql.sh
+      - if: failure()
+        run: docker compose logs --tail=80

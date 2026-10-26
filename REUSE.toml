@@ -2,6 +2,12 @@
 # Declares licenses for files that cannot carry a comment header (https://reuse.software).
 version = 1
 
+# Copyright for every file without editing each one; licences come from file headers or the entry below.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
+
 [[annotations]]
 path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"

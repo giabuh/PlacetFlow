@@ -14,7 +14,9 @@
 ## Global Constraints
 
 - Hạn PoF 17:00 06/12/2026; mọi task giữ `npm test`, `scripts/smoke.sh`, `scripts/e2e.sh` xanh.
+<!-- REUSE-IgnoreStart -->
 - Thành phần mới phải có giấy phép OSI; mọi tệp mới có header `SPDX-License-Identifier: Apache-2.0` (JSON/CSV khai báo trong `REUSE.toml`); không đưa mã nguồn dự án khác vào repo.
+<!-- REUSE-IgnoreEnd -->
 - Cài từ sạch: `./scripts/init-env.sh && docker compose up -d`. Thay đổi realm/vai trò DB chỉ áp dụng khi volume trống: kiểm thử bằng `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data` (giữ `dxos_ollama`).
 - Không đưa logic CTSV vào Tầng 1 (`docker-compose.yml`, `platform/`).
 - Sản phẩm chỉ còn "Giấy xác nhận sinh viên": luồng "Đề nghị mua sắm" đã gỡ theo quyết định của đội (Task R).
