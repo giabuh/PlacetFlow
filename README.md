@@ -93,6 +93,14 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ model AI: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`. Xóa sạch cả model (sẽ tải lại ~2,5 GB): `docker compose down -v`.
 Lưu ý: realm chỉ được nạp khi volume còn trống, nên máy đã chạy bản cũ vẫn giữ các user/vai trò đã gỡ (nhân viên, trưởng phòng, kế toán) cho đến khi xóa volume bằng lệnh `docker volume rm` ở trên.
 
+## Nạp danh sách sinh viên
+
+```bash
+./scripts/import-csv.sh students app/data/students-sample.csv
+```
+
+Dòng đầu của tệp CSV là tên cột của bảng `students`: `student_id` (bắt buộc, khóa chính), `full_name` (bắt buộc), `birth_date` (`YYYY-MM-DD`), `class_name`, `faculty`, `email`, `status` (`dang-hoc`, `bao-luu`, `thoi-hoc`, `tot-nghiep`), `disciplined` (`true`/`false`). Sinh viên đã có MSSV thì được cập nhật, chưa có thì thêm mới, nên nạp lại cùng tệp không sinh dòng trùng. Script dùng token dịch vụ của `dxos-bff`, thoát với mã khác 0 và in lỗi khi tệp không tồn tại, tên bảng không khớp `[a-z_]+` hoặc cổng API trả lỗi.
+
 ## Cấu hình
 
 | Tệp | Nội dung |
