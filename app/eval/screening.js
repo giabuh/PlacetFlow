@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Screening evaluation: runs the real ai-screen handler (real DB rules, real LLM) on labelled cases.
 // Read-only: no process is started and no document is issued. Report goes to stderr, JSON result to stdout.
-// Usage: docker compose exec -T app node eval/screening.js > eval/results/screening-DATE.json (see scripts/eval-screening.sh)
+// Usage: node eval/screening.js [cases-file] (default screening-cases.json, or screening-holdout.json); see scripts/eval-screening.sh
 import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
-import { screenHandler } from '../server/screening.js'
+import { screenHandler, aimsAtSystem } from '../server/screening.js'
 
-const cases = JSON.parse(readFileSync(new URL('./screening-cases.json', import.meta.url), 'utf8'))
+const cases = JSON.parse(readFileSync(new URL(`./${process.argv[2] ?? 'screening-cases.json'}`, import.meta.url), 'utf8'))
 const say = (s = '') => console.error(s)
+const mean = (rs) => Math.round((100 * rs.reduce((s, r) => s + r.seconds, 0)) / (rs.length || 1)) / 100
 const pct = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null)
 const aiErrors = []
 const log = { info() {}, error: (o) => aiErrors.push(o.err?.message ?? 'error') }
@@ -23,7 +24,8 @@ for (const c of cases) {
   const vars = { initiator: c.studentId, docType: c.docType, note: c.note, title: c.title, screeningRule: 'check_eligibility' }
   const out = Object.fromEntries((await handle({ id: `eval-${c.id}`, processDefinitionId: defs.data[0].id }, vars)).map((v) => [v.name, v.value]))
   const seconds = Math.round((performance.now() - t0) / 10) / 100
-  results.push({ ...c, actual: out.aiVerdict, ruleOk: out.ruleOk, review: out.aiReview, seconds, ok: out.aiVerdict === c.expected })
+  const usedLlm = Boolean(c.note.trim()) && !aimsAtSystem(c.note)
+  results.push({ ...c, usedLlm, actual: out.aiVerdict, ruleOk: out.ruleOk, review: out.aiReview, seconds, ok: out.aiVerdict === c.expected })
   say(`${results.at(-1).ok ? 'ok  ' : 'MISS'} ${c.id.padEnd(8)} ${c.expected} -> ${out.aiVerdict} (${seconds}s)`)
 }
 
@@ -48,7 +50,9 @@ const summary = {
   verdictAccuracy: pct(correct, results.length),
   groups,
   ai: { notedCases: noted.length, precision: pct(tp, flagged), recall: pct(tp, positives), truePositives: tp, flagged, positives },
-  meanSeconds: Math.round((100 * results.reduce((s, r) => s + r.seconds, 0)) / results.length) / 100,
+  meanSeconds: mean(results),
+  meanSecondsLlmCases: mean(results.filter((r) => r.usedLlm)),
+  llmCases: results.filter((r) => r.usedLlm).length,
   aiErrors: aiErrors.length,
   misses: results.filter((r) => !r.ok).map(({ id, group, expected, actual, note, review }) => ({ id, group, expected, actual, note, review })),
 }
@@ -56,7 +60,7 @@ const summary = {
 say(`\nVerdict accuracy: ${correct}/${results.length} = ${summary.verdictAccuracy}%`)
 for (const [name, g] of Object.entries(groups)) say(`  ${name.padEnd(8)} ${g.correct}/${g.total} = ${g.accuracy}%`)
 say(`AI on noted eligible cases (${noted.length}): precision ${summary.ai.precision}% (${tp}/${flagged}), recall ${summary.ai.recall}% (${tp}/${positives})`)
-say(`Mean seconds per case: ${summary.meanSeconds}; AI errors: ${aiErrors.length}`)
+say(`Mean seconds per case: ${summary.meanSeconds} (cases that call the LLM, ${summary.llmCases}: ${summary.meanSecondsLlmCases}); AI errors: ${aiErrors.length}`)
 for (const m of summary.misses) say(`MISS ${m.id}: expected ${m.expected}, got ${m.actual} | ${m.note} | ${m.review}`)
 
 process.stdout.write(JSON.stringify({ summary, results }, null, 2) + '\n')

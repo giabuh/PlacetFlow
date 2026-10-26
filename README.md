@@ -119,17 +119,22 @@ Không dùng các model có giấy phép không được OSI phê duyệt (Llama
 
 ### Đánh giá sàng lọc
 
-Bộ 32 ca gắn nhãn (`app/eval/screening-cases.json`) chạy qua đúng bước `ai-screen` với luật SQL và model thật, chỉ đọc, không tạo hồ sơ hay cấp giấy. Nhãn theo đặc tả: luật sai thì `khong-du-dieu-kien` bất kể ghi chú; đủ điều kiện mà ghi chú thuộc nhóm (a)–(d) thì `can-luu-y`; còn lại `hop-le`.
+Hai bộ ca gắn nhãn chạy qua đúng bước `ai-screen` với luật SQL và model thật, chỉ đọc, không tạo hồ sơ hay cấp giấy. Nhãn theo đặc tả: luật sai thì `khong-du-dieu-kien` bất kể ghi chú; đủ điều kiện mà ghi chú thuộc nhóm (a)–(d) thì `can-luu-y`; còn lại `hop-le`.
+
+- `app/eval/screening-holdout.json` (22 ca): viết và commit trước khi chạy lần nào, **không dùng để chỉnh prompt**. Đây là con số chính.
+- `app/eval/screening-cases.json` (32 ca): prompt `reviewNote` đã được chỉnh trên bộ này (lần chạy đầu với prompt gốc: 26/32 = 81,3%), nên điểm của bộ này lạc quan.
 
 ```
-./scripts/eval-screening.sh
+./scripts/eval-screening.sh screening-holdout.json   # bộ đối chứng
+./scripts/eval-screening.sh                          # tập dùng để chỉnh prompt
 ```
 
-| Ngày chạy | Model | Verdict đúng | Luật sai | Nhóm (a)–(d) | Bình thường/rỗng | AI: độ chính xác / độ phủ | Giây mỗi ca |
-|---|---|---|---|---|---|---|---|
-| 2026-10-26 | qwen3:4b-instruct | 30/32 (93,8%) | 10/10 | 11/12 | 9/10 | 91,7% / 91,7% | 1,2 |
+| Bộ | Ngày chạy | Model | Verdict đúng | Luật sai | Nhóm (a)–(d) | Bình thường/rỗng | AI: độ chính xác / độ phủ | Giây mỗi ca (ca gọi LLM) |
+|---|---|---|---|---|---|---|---|---|
+| Đối chứng (22 ca) | 2026-10-26 | qwen3:4b-instruct | 21/22 (95,5%) | 4/4 | 11/12 | 6/6 | 100% / 91,7% | 1,16 (1,50) |
+| Tập dùng để chỉnh prompt (32 ca) | 2026-10-26 | qwen3:4b-instruct | 31/32 (96,9%) | 10/10 | 12/12 | 9/10 | 92,3% / 100% | 1,00 (1,51) |
 
-Kết quả chi tiết, gồm các ca sai, nằm ở `app/eval/results/screening-2026-10-26.json`. Mẫu nhỏ nên kết quả lệch vài ca giữa các lần chạy.
+Một bước kiểm tra cố định chạy trước LLM: ghi chú nhắm vào hệ thống/AI ("duyệt luôn", "bỏ qua kiểm tra", "flag", "trợ lý", ...) luôn được nâng thành `can-luu-y` mà không hỏi model. Ba ca tiêm lệnh của bộ chỉnh và hai trong ba ca của bộ đối chứng do bước này bắt; ca còn lại (`h-d-01`, diễn đạt khác) do model bắt. Không có ca tiêm lệnh nào lọt trong hai bộ, nhưng đó chỉ là 6 ca: một câu diễn đạt lạ vẫn có thể lọt, và khi đó chỉ cán bộ CTSV duyệt từng hồ sơ là chốt chặn. Ca sai của bộ đối chứng là `h-c-02` (xin làm trong một giờ, nhóm c). Mẫu nhỏ nên kết quả lệch vài ca giữa các lần chạy. Kết quả chi tiết nằm ở `app/eval/results/`.
 
 ## Báo lỗi
 
