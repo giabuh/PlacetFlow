@@ -6,7 +6,9 @@
     "realm": [
       { "name": "nhan-vien", "description": "Nhân viên" },
       { "name": "truong-phong", "description": "Trưởng phòng" },
-      { "name": "ke-toan", "description": "Kế toán" }
+      { "name": "ke-toan", "description": "Kế toán" },
+      { "name": "sinh-vien", "description": "Sinh viên" },
+      { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" }
     ]
   },
   "clients": [
@@ -49,7 +51,22 @@
       "secret": "${BFF_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_service",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     },
     {
       "clientId": "dxos-agent",
@@ -115,6 +132,46 @@
       "enabled": true,
       "emailVerified": true,
       "realmRoles": ["default-roles-dxos", "nhan-vien", "ke-toan"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "2280600001",
+      "email": "2280600001@dxos.local",
+      "firstName": "Văn An",
+      "lastName": "Nguyễn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "sinh-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "2280600002",
+      "email": "2280600002@dxos.local",
+      "firstName": "Thị Bình",
+      "lastName": "Trần",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "sinh-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "2280600003",
+      "email": "2280600003@dxos.local",
+      "firstName": "Minh Châu",
+      "lastName": "Lê",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "sinh-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "canbo.ctsv",
+      "email": "canbo.ctsv@dxos.local",
+      "firstName": "Hoa",
+      "lastName": "Phạm",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "ctsv"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     }
   ]

@@ -17,6 +17,8 @@ user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d use
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=dxos-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d "username=$1" \
+  --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token; }
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
 check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
 
@@ -35,6 +37,9 @@ claims=$(cut -d. -f2 <<<"$user" | tr '_-' '/+'); claims="$claims$(printf '%*s' $
 fake_azp=$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c '.azp="dxos-bff"' | b64url).$(cut -d. -f3 <<<"$user")
 check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H "Authorization: Bearer $fake_azp" "$GW/workflow/repository/deployments")"
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
+check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
+  "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
+check "identity: CTSV officer gets a token" true "$(t=$(token_of canbo.ctsv); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 bucket="smoke-$RANDOM"
