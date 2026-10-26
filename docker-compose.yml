@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+# Tier 1: headless core platform. No end-user UI.
+# Public entry points: gateway :9080, Keycloak :8080 (login pages). Everything else stays internal.
+name: dxos
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh}
+      AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      FLOWABLE_DB_PASSWORD: ${FLOWABLE_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./platform/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: http://localhost:8080
+      # Tokens keep the public issuer; services inside the network fetch keys via keycloak:8080.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
+    volumes:
+      - ./platform/keycloak/realm-dxos.json:/opt/keycloak/data/import/realm-dxos.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      retries: 40
+
+  # Copies Keycloak's public keys to a file so PostgREST can verify tokens itself.
+  jwks:
+    image: curlimages/curl:8.11.1
+    user: "0" # the fresh volume is owned by root
+    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/realms/dxos/protocol/openid-connect/certs"]
+    volumes:
+      - jwks:/shared
+    depends_on:
+      keycloak: { condition: service_healthy }
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@postgres:5432/postgres
+      PGRST_DB_SCHEMAS: api
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: "@/shared/jwks.json"
+      PGRST_OPENAPI_SERVER_PROXY_URI: http://localhost:9080/data
+    volumes:
+      - jwks:/shared:ro
+    depends_on:
+      jwks: { condition: service_completed_successfully }
+
+  flowable:
+    image: flowable/flowable-rest:7.1.0
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/flowable
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_USERNAME: flowable
+      SPRING_DATASOURCE_PASSWORD: ${FLOWABLE_DB_PASSWORD}
+      FLOWABLE_REST_APP_ADMIN_USER_ID: rest-admin
+      FLOWABLE_REST_APP_ADMIN_PASSWORD: ${FLOWABLE_ADMIN_PASSWORD:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  storage:
+    image: chrislusf/seaweedfs:3.80
+    command: server -dir=/data -s3 -s3.port=8333
+    volumes:
+      - s3data:/data
+    # shortcut: S3 runs without its own auth and is reachable only from inside the network
+    # and from this machine; add an S3 identity config before exposing it anywhere.
+    ports:
+      - "127.0.0.1:8333:8333"
+
+  gateway:
+    image: apache/apisix:3.11.0-debian
+    environment:
+      GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET}
+      FLOWABLE_BASIC_AUTH: ${FLOWABLE_BASIC_AUTH:?}
+    volumes:
+      - ./platform/apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./platform/apisix/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
+    ports:
+      - "9080:9080"
+    depends_on:
+      keycloak: { condition: service_healthy }
+      postgrest: { condition: service_started }
+      flowable: { condition: service_started }
+
+volumes:
+  pgdata:
+  jwks:
+  s3data:
