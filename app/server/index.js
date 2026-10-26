@@ -10,6 +10,8 @@ import { HttpError, toVariables, describe } from './forms.js'
 import { verifyUser, bffToken, gw, ensureBucket, putFile, getFile } from './platform.js'
 import { canStart } from './catalog.js'
 import { draftForm, startReviewWorker } from './agent.js'
+import { startWorker } from './workers.js'
+import { screenHandler } from './screening.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -209,3 +211,4 @@ async function waitForPlatform() {
 await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
 await waitForPlatform()
 startReviewWorker(app.log)
+startWorker('ai-screen', screenHandler(app.log), app.log)

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Student confirmation letter. The data objects become process variables: the screening worker calls the
+     SQL rule named by screeningRule, and the issuing step uses documentTemplate. -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="https://dxos.local/processes">
+  <process id="xac-nhan-sinh-vien" name="Giấy xác nhận sinh viên" isExecutable="true" flowable:candidateStarterGroups="sinh-vien">
+
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>check_eligibility</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>xac-nhan-sinh-vien</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start">
+      <extensionElements>
+        <flowable:formProperty id="docType" name="Loại giấy" type="enum" required="true">
+          <flowable:value id="vay-von" name="Vay vốn ngân hàng chính sách xã hội"/>
+          <flowable:value id="nvqs" name="Tạm hoãn nghĩa vụ quân sự"/>
+          <flowable:value id="xe-buyt" name="Đi xe buýt"/>
+          <flowable:value id="bo-sung" name="Bổ sung hồ sơ"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="title" name="Mục đích cụ thể" type="string" required="true"/>
+        <flowable:formProperty id="note" name="Ghi chú cho phòng CTSV" type="string"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow sourceRef="start" targetRef="screen"/>
+
+    <serviceTask id="screen" name="Sàng lọc điều kiện" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <!-- If the worker is down, staff still get the request after 2 minutes. -->
+    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow sourceRef="screen" targetRef="ctsvReview"/>
+    <sequenceFlow sourceRef="screenTimeout" targetRef="ctsvReview"/>
+
+    <userTask id="ctsvReview" name="Phòng CTSV duyệt" flowable:candidateGroups="ctsv">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow sourceRef="ctsvReview" targetRef="gwDecision"/>
+
+    <exclusiveGateway id="gwDecision"/>
+    <sequenceFlow sourceRef="gwDecision" targetRef="issue">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow sourceRef="gwDecision" targetRef="end-rejected">
+      <conditionExpression xsi:type="tFormalExpression">${decision != 'duyet'}</conditionExpression>
+    </sequenceFlow>
+
+    <serviceTask id="issue" name="Cấp giấy" flowable:type="external-worker" flowable:topic="issue-document"/>
+    <sequenceFlow sourceRef="issue" targetRef="gwIssued"/>
+
+    <!-- Not issued (e.g. quota used up meanwhile): back to staff. -->
+    <exclusiveGateway id="gwIssued" default="notIssued"/>
+    <sequenceFlow sourceRef="gwIssued" targetRef="end-approved">
+      <conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="notIssued" sourceRef="gwIssued" targetRef="ctsvReview"/>
+
+    <endEvent id="end-approved" name="Đã cấp giấy"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>
