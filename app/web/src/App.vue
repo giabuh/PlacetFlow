@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { kc, api } from './api.js'
+import { mergeDraft } from './assistance.js'
 import Fields from './Fields.vue'
 import Documents from './Documents.vue'
 
@@ -17,6 +18,8 @@ const processes = ref([])
 const selected = ref(null)
 const values = ref({})
 const prompt = ref('')
+const preflight = ref(null)
+const insights = ref(null)
 
 const requests = ref([])
 const tasks = ref([])
@@ -24,6 +27,9 @@ const task = ref(null)
 const taskValues = ref({})
 
 const VERDICT = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-kha-dung': 'AI không khả dụng', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
+const isReview = computed(() => isStaff && task.value?.taskDefinitionKey === 'ctsvReview')
+
+watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
 async function run(label, fn) {
   error.value = ''
@@ -45,11 +51,24 @@ function pick(p) {
   selected.value = p
   values.value = {}
   prompt.value = ''
+  preflight.value = null
 }
 
+async function checkDraft() {
+  const processId = selected.value.id
+  const snapshot = JSON.stringify(values.value)
+  const result = await api('/agent/preflight', { method: 'POST', body: { processId, values: JSON.parse(snapshot) } })
+  if (selected.value?.id === processId && JSON.stringify(values.value) === snapshot) preflight.value = result
+}
+
+const check = () => run('Đang kiểm tra hồ sơ…', checkDraft)
+
 const draft = () => run('Trợ lý AI đang điền…', async () => {
-  const filled = await api('/agent/draft', { method: 'POST', body: { processId: selected.value.id, text: prompt.value } })
-  values.value = { ...values.value, ...filled }
+  const processId = selected.value.id
+  const filled = await api('/agent/draft', { method: 'POST', body: { processId, text: prompt.value } })
+  if (selected.value?.id !== processId) return
+  values.value = mergeDraft(values.value, filled)
+  await checkDraft()
 })
 
 const upload = (event, id) => run('Đang tải tệp…', async () => {
@@ -69,6 +88,23 @@ const submit = () => run('Đang gửi…', async () => {
 const openTask = (id) => run('Đang mở…', async () => {
   task.value = await api(`/tasks/${id}`)
   taskValues.value = Object.fromEntries(task.value.form.filter((f) => f.writable).map((f) => [f.id, f.value ?? '']))
+  tab.value = 'tasks'
+})
+
+const clarify = () => run('Đang soạn câu hỏi…', async () => {
+  const id = task.value.id
+  const snapshot = JSON.stringify(taskValues.value)
+  const { comment } = await api(`/tasks/${id}/clarification`, { method: 'POST', body: {} })
+  if (task.value?.id !== id) return
+  if (JSON.stringify(taskValues.value) !== snapshot) throw new Error('Bạn vừa sửa biểu mẫu. Hãy bấm soạn lại nếu vẫn cần câu hỏi gợi ý.')
+  taskValues.value = { ...taskValues.value, decision: 'bo-sung', comment }
+})
+
+const loadInsights = () => run('Đang tổng hợp vướng mắc…', async () => {
+  tab.value = 'insights'
+  task.value = null
+  insights.value = null
+  insights.value = await api('/insights')
 })
 
 const decide = () => run('Đang lưu…', async () => {
@@ -83,7 +119,7 @@ const download = (key) => run('Đang tải…', async () => {
 })
 
 const openCount = computed(() => tasks.value.length)
-const validTasks = computed(() => tasks.value.filter((t) => t.aiVerdict === 'hop-le'))
+const validTasks = computed(() => isStaff ? tasks.value.filter((t) => t.taskDefinitionKey === 'ctsvReview' && t.aiVerdict === 'hop-le') : [])
 const batchResult = ref('')
 
 const approveValid = () => run('Đang duyệt…', async () => {
@@ -114,6 +150,7 @@ onMounted(refresh)
       Việc cần xử lý <span v-if="openCount" class="badge">{{ openCount }}</span>
     </button>
     <button v-if="hasDocuments" :aria-current="tab === 'docs'" @click="tab = 'docs'; task = null">Giấy tờ</button>
+    <button v-if="isStaff" :aria-current="tab === 'insights'" :disabled="!!busy" @click="loadInsights">Vướng mắc</button>
     <button class="link refresh" :disabled="!!busy" @click="refresh">Làm mới</button>
   </nav>
 
@@ -139,12 +176,28 @@ onMounted(refresh)
         <div class="assist">
           <label for="assist">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="assist-row">
-            <textarea id="assist" v-model="prompt" rows="2" placeholder="Ví dụ: Em cần giấy xác nhận để đi xe buýt"></textarea>
+            <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" placeholder="Ví dụ: Ngân hàng cần giấy xác nhận đang học để vay vốn, thứ Sáu em phải nộp"></textarea>
             <button type="button" :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</button>
           </div>
+          <small>Trợ lý chỉ điền các trường còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
         </div>
 
         <div class="grid"><Fields v-model="values" :fields="selected.fields" @upload="upload" /></div>
+
+        <div class="preflight-control">
+          <button type="button" class="secondary" :disabled="!!busy" @click="check">Kiểm tra trước khi gửi</button>
+          <small>Kiểm tra điều kiện và thông tin còn thiếu trước khi tạo hồ sơ.</small>
+        </div>
+        <aside v-if="preflight" class="ai-card preflight" :data-verdict="preflight.verdict" aria-live="polite" aria-label="Kết quả kiểm tra bản nháp">
+          <h3>{{ preflight.missing.length ? 'Cần bổ sung thông tin' : (VERDICT[preflight.verdict] ?? 'Kết quả kiểm tra') }}</h3>
+          <p v-if="preflight.missing.length">Bạn bổ sung <a :href="`#f-${preflight.missing[0].id}`">{{ preflight.missing[0].name }}</a> trước nhé.</p>
+          <ul v-if="preflight.missing.length > 1">
+            <li v-for="field in preflight.missing.slice(1)" :key="field.id">Còn thiếu: <a :href="`#f-${field.id}`">{{ field.name }}</a></li>
+          </ul>
+          <p>{{ preflight.review }}</p>
+          <ul v-if="preflight.nextSteps.length"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
+          <small>Kết quả áp dụng cho bản nháp hiện tại. Hồ sơ được kiểm tra lại sau khi gửi và do cán bộ quyết định.</small>
+        </aside>
 
         <div class="actions">
           <button type="button" class="link" @click="selected = null">Quay lại</button>
@@ -162,6 +215,12 @@ onMounted(refresh)
           <h3>{{ r.title }}</h3>
           <p v-if="r.aiReview" class="ai" :data-verdict="r.aiVerdict"><b>AI · {{ VERDICT[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
           <p v-if="r.comment" class="comment">Ý kiến: {{ r.comment }}</p>
+          <div v-if="r.guidance" class="guidance">
+            <p>{{ r.guidance.summary }}</p>
+            <button v-if="r.guidance.nextAction === 'supplement' && r.taskId" type="button" class="secondary" :disabled="!!busy" @click="openTask(r.taskId)">{{ r.guidance.label }}</button>
+            <button v-else-if="r.guidance.nextAction === 'documents' && hasDocuments" type="button" class="secondary" :disabled="!!busy" @click="tab = 'docs'; task = null">{{ r.guidance.label }}</button>
+            <small v-else>{{ r.guidance.label }}</small>
+          </div>
         </div>
         <span v-if="r.done" class="stamp" :data-status="r.status">{{ r.status }}</span>
         <span v-else class="pending">Đang chờ<br /><b>{{ r.status }}</b></span>
@@ -173,7 +232,7 @@ onMounted(refresh)
       <p v-if="!tasks.length && !busy">Không có việc nào đang chờ bạn.</p>
       <button v-if="validTasks.length" type="button" class="primary" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} hồ sơ hợp lệ</button>
       <p aria-live="polite">{{ batchResult }}</p>
-      <button v-for="t in tasks" :key="t.id" class="row as-button" @click="openTask(t.id)">
+      <button v-for="t in tasks" :key="t.id" class="row as-button" :disabled="!!busy" @click="openTask(t.id)">
         <div>
           <p class="doc-meta">{{ t.name }} · từ {{ t.initiator }}</p>
           <h3>{{ t.title }}</h3>
@@ -186,7 +245,7 @@ onMounted(refresh)
       <p class="kicker">{{ task.process }} · người đề nghị: {{ task.initiator }}</p>
       <h2>{{ task.name }}</h2>
 
-      <dl class="details">
+      <dl v-if="isReview" class="details">
         <template v-for="d in task.details" :key="d.id">
           <dt>{{ d.name }}</dt>
           <dd v-if="d.id === 'attachment'"><button type="button" class="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</button></dd>
@@ -203,14 +262,64 @@ onMounted(refresh)
       <p v-if="task.ruleReasons" class="comment">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
       <p v-if="task.lastComment" class="comment">Ý kiến trước: {{ task.lastComment }}</p>
 
+      <section v-if="isReview && task.changes?.length" class="changes" aria-labelledby="h-changes">
+        <h3 id="h-changes">Sinh viên đã bổ sung</h3>
+        <dl>
+          <template v-for="change in task.changes" :key="change.id">
+            <dt>{{ change.name }}</dt>
+            <dd><span class="change-before">Trước: {{ change.before || '(trống)' }}</span><br />Sau: {{ change.after || '(trống)' }}</dd>
+          </template>
+        </dl>
+      </section>
+      <details v-if="task.revisions?.length" class="revisions">
+        <summary>Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
+        <article v-for="(revision, index) in task.revisions" :key="index">
+          <p><b>Lượt {{ index + 1 }}</b><span v-if="revision.at"> · {{ new Date(revision.at).toLocaleString('vi-VN') }}</span></p>
+          <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
+          <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
+        </article>
+      </details>
+
+      <div v-if="isReview && task.form.some((f) => f.id === 'decision' && f.enumValues?.some((v) => v.id === 'bo-sung'))" class="clarification">
+        <button type="button" class="secondary" :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</button>
+        <small>Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
+      </div>
       <div class="grid"><Fields v-model="taskValues" :fields="task.form" /></div>
+      <p v-if="isReview && taskValues.decision === 'bo-sung'" class="comment">Nêu rõ thông tin sinh viên cần bổ sung trong ô Ý kiến. Hồ sơ sẽ được trả về để sinh viên cập nhật.</p>
 
       <div class="actions">
         <button type="button" class="link" @click="task = null">Quay lại</button>
-        <button type="submit" class="primary" :disabled="!!busy">Xác nhận</button>
+        <button type="submit" class="primary" :disabled="!!busy">{{ task.taskDefinitionKey === 'supplement' ? 'Gửi bổ sung' : 'Xác nhận' }}</button>
       </div>
     </form>
 
     <Documents v-if="tab === 'docs'" :staff="isStaff" />
+
+    <section v-if="tab === 'insights' && isStaff" class="sheet" aria-labelledby="h-insights">
+      <h2 id="h-insights">Vướng mắc trong xử lý hồ sơ</h2>
+      <p>Những điểm cần làm rõ thường gặp, kèm hồ sơ nguồn để cán bộ đối chiếu và cải thiện hướng dẫn.</p>
+      <template v-if="insights">
+        <p class="doc-meta">{{ insights.scope }}</p>
+        <dl class="insight-counts">
+          <div><dt>Hồ sơ được xem</dt><dd>{{ insights.total }}</dd></div>
+          <div><dt>Cần bổ sung</dt><dd>{{ insights.needsSupplement }}</dd></div>
+          <div><dt>Đã từ chối</dt><dd>{{ insights.rejected }}</dd></div>
+        </dl>
+        <p v-if="!insights.aiAvailable" class="status">Trợ lý AI chưa tổng hợp được nhóm vướng mắc. Các số đếm vẫn lấy từ hồ sơ thực tế.</p>
+        <p v-else-if="!insights.groups.length">Chưa ghi nhận nhóm vướng mắc trong các hồ sơ được xem.</p>
+        <article v-for="(group, index) in insights.groups" :key="index" class="obstacle">
+          <h3>{{ group.title }} <small>({{ group.count }} hồ sơ)</small></h3>
+          <p>{{ group.suggestion }}</p>
+          <details>
+            <summary>Xem minh chứng từ hồ sơ</summary>
+            <div v-for="example in group.examples" :key="example.id" class="evidence">
+              <blockquote>{{ example.excerpt }}</blockquote>
+              <button v-if="example.taskId" type="button" class="link" :disabled="!!busy" @click="openTask(example.taskId)">Mở hồ sơ đang xử lý</button>
+              <small v-else>Mã hồ sơ: {{ example.id }}</small>
+            </div>
+          </details>
+        </article>
+      </template>
+    </section>
   </main>
 </template>

@@ -2,7 +2,7 @@
 // "ai-screen" step: a SQL rule decides eligibility; the AI only reads the student's purpose and note and may
 // raise a warning on top of it. It never approves or rejects; CTSV staff decide.
 import { gw, bffToken } from './platform.js'
-import { chat, args } from './agent.js'
+import { chat, toolArgs } from './agent.js'
 
 const AI_DOWN = 'Trợ lý AI không khả dụng, cán bộ tự đọc ghi chú.'
 
@@ -11,7 +11,7 @@ export function verdictFrom(rule, ai) {
   if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
   if (ai === null) notes.push(AI_DOWN)
   else if (ai.flag) notes.push(`Ghi chú cần lưu ý: ${ai.reason}`)
-  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai?.flag ? 'can-luu-y' : 'hop-le'
+  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai.flag ? 'can-luu-y' : 'hop-le'
   return { verdict, review: notes.join(' ') || 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.' }
 }
 
@@ -76,10 +76,11 @@ export async function reviewNote({ title, note }, docTypeLabel, student) {
         `Mục đích:\n<muc_dich>\n${purpose}\n</muc_dich>\nGhi chú:\n<ghi_chu>\n${text}\n</ghi_chu>`,
     },
   ], [tool])
-  const call = msg.tool_calls?.find((c) => c.function.name === 'submit_note_review')
-  if (!call) throw new Error('note review: no tool call')
-  const a = args(call)
-  return { flag: a.flag === true || a.flag === 'true', reason: String(a.reason ?? '').slice(0, 500) }
+  const a = toolArgs(msg, 'submit_note_review')
+  if (typeof a.flag !== 'boolean' || typeof a.reason !== 'string' || a.reason.length > 500 || (a.flag && !a.reason.trim())) {
+    throw new Error('note review: invalid result')
+  }
+  return { flag: a.flag, reason: a.reason.trim() }
 }
 
 // Calls the SQL rule the BPMN names in screeningRule with all process variables.

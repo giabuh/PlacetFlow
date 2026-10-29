@@ -85,7 +85,8 @@ services:
 
   storage:
     image: chrislusf/seaweedfs:3.80
-    command: server -dir=/data -s3 -s3.port=8333
+    # each bucket grows 7 volumes; the 30GB default limit reserves ~1GB of disk per volume
+    command: server -dir=/data -s3 -s3.port=8333 -master.volumeSizeLimitMB=64
     volumes:
       - s3data:/data
     # shortcut: S3 runs without its own auth and is reachable only from inside the network
