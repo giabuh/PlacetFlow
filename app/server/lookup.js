@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+// "lookup" step: reads department data through the registered api views a BPMN names. Every registered column is
+// always set, with a typed default when there is no row: Flowable DMN fails on a variable it has never seen.
+import { parseLookups } from './definition.js'
+import { gw, bffToken } from './platform.js'
+
+const DEFAULTS = { text: '', number: 0, boolean: false }
+
+export function typed(name, value, kind) {
+  if (kind === 'boolean') return { name, type: 'boolean', value: value === true || value === 'true' }
+  if (kind === 'number') {
+    const n = Number(value)
+    // NaN/Infinity have no DMN meaning: they become the number default, 0 (a long).
+    if (!Number.isFinite(n)) return { name, type: 'long', value: 0 }
+    return { name, type: Number.isSafeInteger(n) ? 'long' : 'double', value: n }
+  }
+  return { name, type: 'string', value: String(value) }
+}
+
+const MAX_KEY = 200
+
+// A key that cannot match its column is "not found" without a query: PostgREST answers a non-numeric key on a
+// number column with 400, and a very long key overflows the gateway's URI limit (502).
+function canMatch(key, kind) {
+  const s = String(key)
+  if (s.length > MAX_KEY) return false
+  // Registered number columns are whole counts and VND amounts; Postgres rejects "1.5", "1e3" and " " for them.
+  if (kind === 'number') return typeof key === 'number' ? Number.isSafeInteger(key) : /^-?\d{1,15}$/.test(s)
+  if (kind === 'boolean') return s === 'true' || s === 'false'
+  return true
+}
+
+export const loadSources = async (gw, svc) => Object.fromEntries((await gw(svc, '/data/nguon_du_lieu')).map((s) => [s.view, s]))
+
+export async function runLookups(gw, svc, vars, sources) {
+  const values = { ...vars }
+  const out = []
+  for (const l of parseLookups(vars)) {
+    // Own properties only: a view or column named "constructor" must not resolve through the prototype.
+    const source = Object.hasOwn(sources, l.view) ? sources[l.view] : undefined
+    if (!source?.cot || !Object.hasOwn(source.cot, l.column)) throw new Error(`lookup ${l.name}: ${l.view}.${l.column} is not a registered source`)
+    for (const [col, { kieu }] of Object.entries(source.cot)) {
+      if (!Object.hasOwn(DEFAULTS, kieu)) throw new Error(`lookup ${l.name}: ${l.view}.${col} has unknown kind ${kieu}`)
+    }
+    const key = values[l.from]
+    const skip = key === undefined || key === null || key === '' || !canMatch(key, source.cot[l.column].kieu)
+    // limit=2: a key column that is not unique must fail the job, not route on an arbitrary row.
+    const rows = skip ? [] : await gw(svc, `/data/${l.view}?${l.column}=eq.${encodeURIComponent(String(key))}&limit=2`)
+    if (rows.length > 1) throw new Error(`lookup ${l.name}: ${l.view}.${l.column} matched more than one row`)
+    const [row] = rows
+    const found = { name: `${l.name}_found`, type: 'boolean', value: Boolean(row) }
+    const columns = Object.entries(source.cot).map(([col, { kieu }]) => {
+      const value = row && Object.hasOwn(row, col) ? row[col] : undefined
+      return typed(`${l.name}_${col}`, value ?? DEFAULTS[kieu], kieu)
+    })
+    for (const v of [found, ...columns]) { out.push(v); values[v.name] = v.value }
+  }
+  return out
+}
+
+export function lookupHandler(log, deps = { gw, bffToken }) {
+  return async (job, vars) => {
+    const svc = await deps.bffToken()
+    const out = await runLookups(deps.gw, svc, vars, await loadSources(deps.gw, svc))
+    log.info({ job: job.id, variables: out.length }, 'lookup done')
+    return out
+  }
+}

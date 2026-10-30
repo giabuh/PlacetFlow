@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Flowable external-worker loop shared by the BFF's background steps. A failing handler never leaves
-// the job hanging: it is completed with workerError and the process moves on to people.
+// the job hanging: it is completed with workerError (or, for retry workers, handed back to Flowable for a retry)
+// and the process moves on.
 import { gw, bffToken } from './platform.js'
 
-export function startWorker(topic, handler, log) {
+export function startWorker(topic, handler, log, { retry = false } = {}) {
   const workerId = `bff-${process.pid}`
   const tick = async () => {
     try {
@@ -19,6 +20,20 @@ export function startWorker(topic, handler, log) {
           variables = await handler(job, Object.fromEntries(list.map((v) => [v.name, v.value])))
         } catch (e) {
           log.error({ err: e, detail: e.detail, job: job.id, topic }, 'worker failed')
+          if (retry) {
+            // Completing without the handler's variables would break the next step (a DMN on missing lookups):
+            // hand the job back; Flowable retries it a minute later, then parks it as a dead-letter job.
+            try {
+              await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${job.id}/fail`, {
+                method: 'POST',
+                body: { workerId, errorMessage: String(e.message).slice(0, 500), retries: Math.max((job.retries ?? 3) - 1, 0), retryTimeout: 'PT1M' },
+              })
+            } catch (failErr) {
+              // The lock expires on its own (lockDuration): the job comes back then, without a retry being spent.
+              log.error({ err: failErr, detail: failErr.detail, job: job.id, topic }, 'worker fail report')
+            }
+            continue
+          }
           variables = [{ name: 'workerError', type: 'string', value: String(e.message).slice(0, 500) }]
         }
         await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${job.id}/complete`, {
