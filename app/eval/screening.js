@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Screening evaluation: runs the real ai-screen handler (real DB rules, real LLM) on labelled cases.
+// Screening evaluation: runs the real ai-screen handler (real lookups, the deployed DMN table, real LLM) on labelled cases.
 // Read-only: no process is started and no document is issued. Report goes to stderr, JSON result to stdout.
 // Usage: node eval/screening.js [cases-file] (default screening-cases.json, or screening-holdout.json); see scripts/eval-screening.sh
 import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
 import { screenHandler, aimsAtSystem } from '../server/screening.js'
+import { definitionConfig } from '../server/definition.js'
+import { runLookups, loadSources } from '../server/lookup.js'
+import { executeDecision } from '../server/rules.js'
 
 const cases = JSON.parse(readFileSync(new URL(`./${process.argv[2] ?? 'screening-cases.json'}`, import.meta.url), 'utf8'))
 const say = (s = '') => console.error(s)
@@ -16,12 +19,19 @@ const log = { info() {}, error: (o) => aiErrors.push(o.err?.message ?? 'error') 
 const svc = await bffToken()
 const defs = await gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true')
 if (!defs.data[0]) throw new Error('process xac-nhan-sinh-vien is not deployed')
+const config = await definitionConfig(gw, svc, defs.data[0].id)
+const sources = await loadSources(gw, svc)
 const handle = screenHandler(log)
 
 const results = []
 for (const c of cases) {
   const t0 = performance.now()
-  const vars = { initiator: c.studentId, docType: c.docType, note: c.note, title: c.title, screeningRule: 'check_eligibility' }
+  const form = [{ name: 'initiator', type: 'string', value: c.studentId }, { name: 'docType', type: 'string', value: c.docType },
+    { name: 'title', type: 'string', value: c.title }, { name: 'note', type: 'string', value: c.note }]
+  const base = { ...config, ...Object.fromEntries(form.map((v) => [v.name, v.value])) }
+  const looked = await runLookups(gw, svc, base, sources)
+  const rows = await executeDecision(gw, svc, config.screeningRule, [...form, ...looked])
+  const vars = { ...base, ...Object.fromEntries(looked.map((v) => [v.name, v.value])), [config.screeningRule]: rows }
   const out = Object.fromEntries((await handle({ id: `eval-${c.id}`, processDefinitionId: defs.data[0].id }, vars)).map((v) => [v.name, v.value]))
   const seconds = Math.round((performance.now() - t0) / 10) / 100
   const usedLlm = Boolean(`${c.title}${c.note}`.trim()) && !aimsAtSystem(`${c.title}\n${c.note}`)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { verdictFrom, reviewNote, aimsAtSystem, runRule, docTypeNames, screenHandler } from './screening.js'
+import { verdictFrom, reviewNote, aimsAtSystem, docTypeNames, screenHandler, lookupProfile } from './screening.js'
 
 test('rules decide; AI may only escalate', () => {
   assert.equal(verdictFrom({ ok: false, reasons: ['Đang bảo lưu'] }, { flag: false }).verdict, 'khong-du-dieu-kien')
@@ -66,25 +66,6 @@ test('malformed model reviews never become a clean screening verdict', async (t)
   }
 })
 
-test('SQL screening receives typed process variables at the named rule', async (t) => {
-  const variables = { screeningRule: 'check_eligibility', initiator: '2280600001', docType: 'xe-buyt' }
-  t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    assert.equal(new URL(url).pathname, '/data/rpc/check_eligibility')
-    assert.equal(opts.method, 'POST')
-    assert.equal(opts.headers.Authorization, 'Bearer service-token')
-    assert.deepEqual(JSON.parse(opts.body), { p: variables })
-    return Response.json({ ok: false, reasons: ['Sinh viên đang bảo lưu'] })
-  })
-  assert.deepEqual(await runRule('service-token', variables), { ok: false, reasons: ['Sinh viên đang bảo lưu'] })
-})
-
-test('invalid SQL rule names reject before making a network request', (t) => {
-  t.mock.method(globalThis, 'fetch', async () => { assert.fail('Invalid rule must not reach the gateway') })
-  for (const name of ['', '../students', 'check_eligibility?x=1', 'check eligibility']) {
-    assert.throws(() => runRule('service-token', { screeningRule: name }), /invalid screening rule/)
-  }
-})
-
 test('document labels come from the encoded process definition form', async (t) => {
   const processId = 'xac-nhan:2:id/with space'
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -104,20 +85,19 @@ test('a process without a document type has no document labels', async (t) => {
 })
 
 const job = { id: 'job-1', processDefinitionId: 'xac-nhan:2:def-1' }
-const variables = { screeningRule: 'check_eligibility', initiator: '2280600001', docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Em cảm ơn' }
+const variables = {
+  screeningRule: 'xacNhanSV_dieuKien__abcd1234', aiNoteReview: 'true', lookup_1_sv: 'students:student_id=initiator',
+  initiator: '2280600001', docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Em cảm ơn',
+  sv_found: true, sv_status: 'dang-hoc', sv_faculty: 'Công nghệ thông tin',
+}
+const withRule = (reasons) => ({ ...variables, xacNhanSV_dieuKien__abcd1234: reasons.map((reason) => ({ reason })) })
 
-function screeningFetch(t, rule, review) {
+function screeningFetch(t, review) {
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const endpoint = new URL(url)
     switch (endpoint.pathname) {
       case '/realms/dxos/protocol/openid-connect/token':
         return Response.json({ access_token: 'worker-token', expires_in: 0 })
-      case '/data/rpc/check_eligibility':
-        assert.deepEqual(JSON.parse(opts.body), { p: variables })
-        return Response.json(rule)
-      case '/data/students':
-        assert.equal(endpoint.searchParams.get('student_id'), 'eq.2280600001')
-        return Response.json([{ student_id: '2280600001', status: 'dang-hoc', faculty: 'Công nghệ thông tin' }])
       case '/workflow/form/form-data':
         assert.equal(endpoint.searchParams.get('processDefinitionId'), job.processDefinitionId)
         return Response.json({ formProperties: [{ id: 'docType', enumValues: [{ id: 'xe-buyt', name: 'Đi xe buýt' }] }] })
@@ -125,6 +105,7 @@ function screeningFetch(t, rule, review) {
         const body = JSON.parse(opts.body)
         assert.match(body.messages.at(-1).content, /Loại giấy: Đi xe buýt/)
         assert.match(body.messages.at(-1).content, /Công nghệ thông tin/)
+        assert.doesNotMatch(body.messages.at(-1).content, /lookup_1_sv|screeningRule/)
         if (review === 'transport-error') return new Response('Model unavailable', { status: 503 })
         return Response.json({ choices: [{ message: { tool_calls: [{ function: {
           name: 'submit_note_review', arguments: JSON.stringify(review),
@@ -136,9 +117,9 @@ function screeningFetch(t, rule, review) {
   })
 }
 
-test('screening worker preserves SQL eligibility and escalates an AI warning', async (t) => {
-  screeningFetch(t, { ok: true, reasons: [] }, { flag: true, reason: 'Cần làm rõ mục đích' })
-  const result = await screenHandler({ info() {}, error() {} })(job, variables)
+test('screening worker preserves rule eligibility and escalates an AI warning', async (t) => {
+  screeningFetch(t, { flag: true, reason: 'Cần làm rõ mục đích' })
+  const result = await screenHandler({ info() {}, error() {} })(job, withRule([]))
   assert.deepEqual(result, [
     { name: 'ruleOk', type: 'boolean', value: true },
     { name: 'ruleReasons', type: 'string', value: '' },
@@ -147,9 +128,9 @@ test('screening worker preserves SQL eligibility and escalates an AI warning', a
   ])
 })
 
-test('a clean AI response cannot override failed SQL eligibility in the worker', async (t) => {
-  screeningFetch(t, { ok: false, reasons: ['Sinh viên đang bảo lưu'] }, { flag: false, reason: '' })
-  const result = await screenHandler({ info() {}, error() {} })(job, variables)
+test('a clean AI response cannot override failed rule eligibility in the worker', async (t) => {
+  screeningFetch(t, { flag: false, reason: '' })
+  const result = await screenHandler({ info() {}, error() {} })(job, withRule(['Sinh viên đang bảo lưu']))
   const values = Object.fromEntries(result.map((v) => [v.name, v.value]))
   assert.equal(values.ruleOk, false)
   assert.equal(values.ruleReasons, 'Sinh viên đang bảo lưu')
@@ -159,12 +140,26 @@ test('a clean AI response cannot override failed SQL eligibility in the worker',
 
 test('AI transport errors and malformed outputs become unavailable, never clean, in the worker', async (t) => {
   for (const review of ['transport-error', { flag: 'false', reason: '' }]) {
-    screeningFetch(t, { ok: true, reasons: [] }, review)
-    const result = await screenHandler({ info() {}, error() {} })(job, variables)
+    screeningFetch(t, review)
+    const result = await screenHandler({ info() {}, error() {} })(job, withRule([]))
     const values = Object.fromEntries(result.map((v) => [v.name, v.value]))
     assert.equal(values.ruleOk, true)
     assert.equal(values.aiVerdict, 'khong-kha-dung')
     assert.match(values.aiReview, /không khả dụng/)
     t.mock.restoreAll()
   }
+})
+
+test('a process without AI screening gets a rule-only verdict and never calls the model', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('no network call expected'))
+  const { aiNoteReview, ...noAi } = withRule(['Không tìm thấy cán bộ'])
+  const values = Object.fromEntries((await screenHandler({ info() {}, error() {} })(job, noAi)).map((v) => [v.name, v.value]))
+  assert.equal(values.aiVerdict, 'khong-du-dieu-kien')
+  const clean = Object.fromEntries((await screenHandler({ info() {}, error() {} })(job, { ...noAi, xacNhanSV_dieuKien__abcd1234: [] })).map((v) => [v.name, v.value]))
+  assert.equal(clean.aiVerdict, 'hop-le')
+  assert.equal(clean.aiReview, 'Đủ điều kiện theo luật của quy trình.')
+})
+
+test('the AI profile holds only looked-up columns', () => {
+  assert.deepEqual(lookupProfile(variables), { sv_found: true, sv_status: 'dang-hoc', sv_faculty: 'Công nghệ thông tin' })
 })

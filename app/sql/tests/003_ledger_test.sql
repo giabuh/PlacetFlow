@@ -2,19 +2,19 @@
 BEGIN;
 SET LOCAL ROLE app_service;
 DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
-  a := api.issue_document('{"process_instance_id":"t1","student_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ab","approved_by":"canbo.ctsv","is_exception":false}');
-  b := api.issue_document('{"process_instance_id":"t1","student_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ab","approved_by":"canbo.ctsv","is_exception":false}');
+  a := api.issue_document('{"process_instance_id":"t1","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ab","approved_by":"canbo.ctsv","is_exception":false}');
+  b := api.issue_document('{"process_instance_id":"t1","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ab","approved_by":"canbo.ctsv","is_exception":false}');
   ASSERT a = b, 'idempotent per process';
-  ASSERT NOT (api.check_eligibility('{"initiator":"2280600001","docType":"vay-von"}')->>'ok')::bool, 'quota used';
-  ASSERT (api.check_eligibility('{"initiator":"2280600001","docType":"xe-buyt"}')->>'ok')::bool, 'no quota for bus';
+  ASSERT api.quota_used('2280600001', 'vay-von'), 'quota used';
   v := api.verify_document(jsonb_build_object('id', a));
   ASSERT v->>'status' = 'hop-le' AND v->>'student_tail' = '0001' AND v ? 'name_short' AND NOT v ? 'full_name';
   ASSERT api.verify_document(jsonb_build_object('id', a, 'at', now() + interval '31 days'))->>'status' = 'het-han';
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'test', 'actor', 'canbo.ctsv'));
   ASSERT api.verify_document(jsonb_build_object('id', a))->>'status' = 'da-thu-hoi';
-  ASSERT (api.check_eligibility('{"initiator":"2280600001","docType":"vay-von"}')->>'ok')::bool, 'revoke frees quota';
+  ASSERT NOT api.quota_used('2280600001', 'vay-von'), 'revoke frees quota';
   ASSERT api.verify_document(jsonb_build_object('id', gen_random_uuid()))->>'status' = 'khong-ton-tai';
   ASSERT (api.verify_ledger()->>'ok')::bool;
+  ASSERT NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'document_list' AND column_name = 'student_id');
   ASSERT api.document_expiry('2026-12-20T10:00:00Z') < '2027-01-01T00:00:00+07';
   BEGIN UPDATE api.document_events SET reason = 'x'; ASSERT false, 'update must fail';
   EXCEPTION WHEN others THEN NULL; END;
@@ -46,8 +46,8 @@ DO $$ DECLARE a uuid; q uuid; v jsonb; BEGIN
   ASSERT (SELECT count(*) FROM api.documents d, api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) sem
           WHERE d.holder_id = '2280600003' AND d.doc_type = 'vay-von'
             AND d.issued_at >= sem.starts::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') = 1;
-  ASSERT NOT (api.check_eligibility('{"initiator":"2280600003","docType":"vay-von"}')->>'ok')::bool;
-  ASSERT (api.check_eligibility('{"initiator":"2280600003","docType":"nvqs"}')->>'ok')::bool;
+  ASSERT api.quota_used('2280600003', 'vay-von');
+  ASSERT NOT api.quota_used('2280600003', 'nvqs');
   -- issue_document enforces the quota itself (t1 was revoked above, so one vay-von is free again).
   q := api.issue_document('{"process_instance_id":"t3","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
   ASSERT api.issue_document('{"process_instance_id":"t3","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}') = q,
@@ -64,7 +64,7 @@ SET LOCAL ROLE app_user;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"2280600001"}', true);
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM api.document_list) >= 2;
-  ASSERT (SELECT count(*) FROM api.document_list WHERE student_id <> '2280600001') = 0;
+  ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id <> '2280600001') = 0;
   BEGIN PERFORM count(*) FROM api.document_events; ASSERT false, 'app_user reads raw events';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   ASSERT (SELECT bool_and(status = 'da-thu-hoi') FROM api.document_list WHERE id = 'b6a1c0de-0000-4000-8000-000000000001');
@@ -81,14 +81,14 @@ SELECT set_config('request.jwt.claims', '{"preferred_username":"2280600002"}', t
 DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list) = 0; END $$;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"canbo.ctsv","realm_access":{"roles":["ctsv"]}}', true);
 DO $$ BEGIN
-  ASSERT (SELECT count(*) FROM api.document_list WHERE student_id = '2280600003') >= 1;
+  ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id = '2280600003') >= 1;
 END $$;
 
 -- Owner level: the trigger itself blocks UPDATE/DELETE; tampering breaks the chain.
 RESET ROLE;
 -- student_changed: a live document whose student became disciplined is flagged (claims are still ctsv).
 DO $$ DECLARE a uuid; BEGIN
-  a := api.issue_document('{"process_instance_id":"t7","student_id":"2280600004","doc_type":"xe-buyt","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
+  a := api.issue_document('{"process_instance_id":"t7","holder_id":"2280600004","doc_type":"xe-buyt","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
   ASSERT NOT (SELECT student_changed FROM api.document_list WHERE id = a);
   INSERT INTO ctsv.ho_so (mssv, bi_ky_luat) VALUES ('2280600004', true) ON CONFLICT (mssv) DO UPDATE SET bi_ky_luat = true;
   ASSERT (SELECT student_changed FROM api.document_list WHERE id = a);

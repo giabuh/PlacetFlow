@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Issued certificates: students see and download their own; CTSV staff see all and may revoke. -->
+<!-- Issued documents: holders see and download their own; the issuing group sees what it issued and may revoke. -->
 <script setup>
 import { ref, onMounted } from 'vue'
-import { api } from './api.js'
+import { kc, api } from './api.js'
 
-const props = defineProps({ staff: { type: Boolean, default: false } })
+const me = kc.tokenParsed?.preferred_username
 
 const STATUS = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 const docs = ref([])
@@ -50,24 +50,24 @@ onMounted(load)
 
 <template>
   <section aria-labelledby="h-docs">
-    <h2 id="h-docs" class="sr-only">Giấy tờ</h2>
+    <h2 id="h-docs" class="sr-only">Văn bản</h2>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="busy" class="status" role="status">{{ busy }}</p>
-    <p v-if="!docs.length && !busy">{{ props.staff ? 'Chưa cấp giấy nào.' : 'Bạn chưa có giấy xác nhận nào.' }}</p>
+    <p v-if="!docs.length && !busy">Chưa có văn bản nào.</p>
 
     <article v-for="d in docs" :key="d.id" class="row" :class="{ done: d.status !== 'hop-le' }">
       <div>
         <p class="doc-meta">
           Cấp ngày {{ day(d.issued_at) }} · có giá trị đến hết {{ day(d.expires_at) }}
-          <template v-if="props.staff"> · {{ d.full_name }} ({{ d.student_id }})</template>
+          <template v-if="d.holder_id !== me"> · {{ d.full_name }} ({{ d.holder_id }})</template>
         </p>
         <h3>{{ d.doc_type_label }}</h3>
-        <p v-if="props.staff && d.student_changed" class="comment warn">
+        <p v-if="d.student_changed && d.can_revoke" class="comment warn">
           Hồ sơ sinh viên đã thay đổi sau khi cấp (không còn đang học hoặc bị kỷ luật): cân nhắc thu hồi.
         </p>
         <div class="doc-actions">
           <button type="button" class="link" :disabled="!!busy" @click="download(d)">Tải PDF</button>
-          <button v-if="props.staff && d.status !== 'da-thu-hoi' && revoking !== d.id" type="button" class="link danger"
+          <button v-if="d.can_revoke && revoking !== d.id" type="button" class="link danger"
             :disabled="!!busy" @click="startRevoke(d)">Thu hồi</button>
         </div>
         <form v-if="revoking === d.id" class="revoke" @submit.prevent="revoke">

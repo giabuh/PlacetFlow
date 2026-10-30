@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateDraft, requestGuidance, revisionVariables, parseRevisions, readScreeningRule } from './assistance.js'
+import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 
 const fields = [
   { id: 'docType', name: 'Loại giấy', writable: true, required: true, type: 'enum', enumValues: [{ id: 'xe-buyt', name: 'Đi xe buýt' }] },
@@ -21,8 +21,8 @@ test('incomplete drafts report missing fields and discard injected workflow vari
 test('guidance only offers documents when a real document was issued', () => {
   assert.equal(requestGuidance({ endTime: 'now', endActivityId: 'end-approved' }, {}, null).nextAction, 'contact')
   assert.equal(requestGuidance({ endTime: 'now', endActivityId: 'end-approved' }, { documentId: 'doc' }, null).nextAction, 'documents')
-  assert.equal(requestGuidance({}, {}, { taskDefinitionKey: 'supplement' }).nextAction, 'supplement')
-  assert.equal(requestGuidance({}, { issueError: 'Quota' }, { taskDefinitionKey: 'ctsvReview' }).nextAction, 'wait')
+  assert.equal(requestGuidance({}, { initiator: 'sv1' }, { assignee: 'sv1', name: 'Bổ sung thông tin' }).nextAction, 'supplement')
+  assert.equal(requestGuidance({}, { initiator: 'sv1', issueError: 'Quota' }, { assignee: null, name: 'Phòng CTSV duyệt' }).nextAction, 'wait')
   assert.match(requestGuidance({}, {}, null).summary, /kiểm tra|xử lý/)
 })
 
@@ -39,10 +39,4 @@ test('revision history keeps before and after and clears stale screening and app
   assert.equal(byName.ruleOk, false)
   assert.equal(byName.note, '')
   assert.throws(() => parseRevisions('{'), /lịch sử/)
-})
-
-test('screening rule comes from the trusted process XML only', () => {
-  assert.equal(readScreeningRule('<dataObject id="screeningRule"><extensionElements><flowable:value>check_eligibility</flowable:value></extensionElements></dataObject>'), 'check_eligibility')
-  assert.equal(readScreeningRule('<dataObject id="other"><flowable:value>bad</flowable:value></dataObject>'), null)
-  assert.throws(() => readScreeningRule('<dataObject id="screeningRule"><flowable:value>../secrets</flowable:value></dataObject>'), /quy tắc/)
 })

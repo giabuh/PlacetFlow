@@ -132,7 +132,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   existing uuid;
   new_id uuid := coalesce((p ->> 'id')::uuid, gen_random_uuid());
-  holder text := coalesce(p ->> 'holder_id', p ->> 'student_id');  -- student_id: callers before layer 3
+  holder text := p ->> 'holder_id';
   tmpl text := coalesce(p ->> 'template', 'giay-xac-nhan');
   amount bigint := (p -> 'metadata' ->> 'so_tien')::bigint;
   left_amount bigint;
@@ -241,31 +241,11 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'events', n, 'first_broken_seq', NULL);
 END $$;
 
--- Rules plus quota for the student letter, kept until the process uses its DMN table (removed in layer 3).
-CREATE OR REPLACE FUNCTION api.check_eligibility(p jsonb) RETURNS jsonb
-LANGUAGE plpgsql STABLE AS $$
-DECLARE
-  s api.students;
-  reasons text[] := '{}';
-BEGIN
-  SELECT * INTO s FROM api.students WHERE student_id = p ->> 'initiator';
-  IF NOT FOUND THEN
-    reasons := array_append(reasons, 'Không tìm thấy sinh viên');
-  ELSE
-    IF s.status <> 'dang-hoc' THEN reasons := array_append(reasons, 'Sinh viên không ở trạng thái đang học'); END IF;
-    IF s.disciplined THEN reasons := array_append(reasons, 'Sinh viên đang bị kỷ luật'); END IF;
-  END IF;
-  IF api.quota_used(p ->> 'initiator', p ->> 'docType') THEN
-    reasons := array_append(reasons, 'Đã dùng hết lượt cấp loại giấy này trong học kỳ');
-  END IF;
-  RETURN jsonb_build_object('ok', cardinality(reasons) = 0, 'reasons', to_jsonb(reasons));
-END $$;
-
 -- Owner-rights view: holders see their own documents, the issuing group sees what it issued (rows issued before
 -- issuer_group existed belong to ctsv). app_user has no grant on the tables, so hashes and actors stay hidden.
 DROP VIEW IF EXISTS api.document_list;
 CREATE VIEW api.document_list WITH (security_barrier = true) AS
-SELECT d.id, d.holder_id, d.holder_id AS student_id, coalesce(c.ho_ten, s.ho_ten) AS full_name, d.doc_type,
+SELECT d.id, d.holder_id, coalesce(c.ho_ten, s.ho_ten) AS full_name, d.doc_type,
        coalesce(d.process_key, 'xac-nhan-sinh-vien') AS process_key, coalesce(d.template, 'giay-xac-nhan') AS template,
        d.issued_at, d.expires_at,
        CASE WHEN r.at IS NOT NULL THEN 'da-thu-hoi' WHEN now() > d.expires_at THEN 'het-han' ELSE 'hop-le' END AS status,
@@ -289,10 +269,9 @@ GRANT SELECT ON api.documents, api.document_events TO app_service;
 REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz, text), api.quota_used(text, text),
   api.document_event_hash(text, uuid, text, text, text, timestamptz),
   api.append_document_event(uuid, text, text, text, timestamptz),
-  api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(),
-  api.check_eligibility(jsonb) FROM PUBLIC;
+  api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz, text), api.quota_used(text, text), api.issue_document(jsonb),
-  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(), api.check_eligibility(jsonb) TO app_service;
+  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger() TO app_service;
 
 -- Demo: 2280600003 already holds a vay-von letter this semester (quota used). Only if none live yet;
 -- the per-semester process id makes issue_document return the existing one on reruns.

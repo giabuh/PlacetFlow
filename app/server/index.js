@@ -2,7 +2,6 @@
 // BFF for the approvals app (Tier 2). Users talk to /data with their own token (row-level security);
 // workflow calls use the platform service token, so every access check on tasks happens here.
 import { randomUUID } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
@@ -16,7 +15,11 @@ import { startWorker } from './workers.js'
 import { screenHandler, docTypeNames, reviewNote as screenNote, verdictFrom } from './screening.js'
 import { issueHandler } from './issuing.js'
 import { SCHOOL_NAME } from './documents.js'
-import { validateDraft, requestGuidance, revisionVariables, parseRevisions, readScreeningRule } from './assistance.js'
+import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
+import { definitionConfig, parseXml, byTag, NS } from './definition.js'
+import { runLookups, loadSources, lookupHandler } from './lookup.js'
+import { executeDecision } from './rules.js'
+import { deployBundled } from './deploy.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -54,14 +57,22 @@ const startForm = async (svc, processId) =>
   (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`)).formProperties
 const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
 
-// A task is visible to its assignee or to members of its candidate groups.
+// A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
-  const task = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`)
-  if (task.assignee === user.username) return task
-  const links = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`)
-  if (links.some((l) => l.type === 'candidate' && user.roles.includes(l.group))) return task
+  const [task, links] = await Promise.all([
+    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`),
+    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`),
+  ])
+  task.groups = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
+  if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g))) return task
   throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
 }
+
+// A review step is any user task whose form has a writable `decision` field (BPMN convention).
+const isReview = (form) => form.some((p) => p.id === 'decision' && p.writable)
+const parseTrail = (value) => { try { const t = JSON.parse(value || '[]'); return Array.isArray(t) ? t : [] } catch { return [] } }
+// Shown when a later rule check moved an already-approved request to a higher level.
+const escalationOf = (v, current) => (current && v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null)
 
 // Returns the definition when the user may start it; hidden processes answer 403 on every route.
 async function startableDefinition(svc, user, processId) {
@@ -101,25 +112,30 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   const props = await startForm(svc, def.id)
   const draft = validateDraft(props, values)
   const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name.toLowerCase()}.`)
-  // Only bundled definitions have a trusted rule known to this app; never accept a client-supplied RPC name.
-  const file = /^[a-z0-9-]+$/.test(def.key) ? join(ROOT, 'processes', `${def.key}.bpmn20.xml`) : null
-  let ruleName = null
-  try { if (file) ruleName = readScreeningRule(readFileSync(file, 'utf8')) } catch (e) { if (e.code !== 'ENOENT') throw e }
-  if (!ruleName) return { ...draft, rule: null, ai: null, verdict: 'khong-kha-dung', review: 'Chưa có bước kiểm tra trước cho quy trình này.', nextSteps }
-  const p = { ...draft.values, initiator: req.user.username }
-  const [rule, [student]] = await Promise.all([
-    gw(svc, `/data/rpc/${ruleName}`, { method: 'POST', body: { p } }),
-    gw(svc, `/data/students?student_id=eq.${enc(req.user.username)}`),
-  ])
-  const label = props.find((f) => f.id === 'docType')?.enumValues?.find((v) => v.id === p.docType)?.name
-  let ai = null
-  if (label && p.title) {
-    try { ai = await reviewNote(p, label, student) } catch (e) { req.log.error({ err: e }, 'preflight AI unavailable') }
+  const config = await definitionConfig(gw, svc, def.id)
+  // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
+  if (!config.screeningRule || draft.missing.length) {
+    const review = config.screeningRule ? 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
+    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
+  }
+  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), draft.values),
+    { name: 'initiator', type: 'string', value: req.user.username }]
+  const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
+  const looked = await runLookups(gw, svc, vars, await loadSources(gw, svc))
+  const reasons = (await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked])).map((r) => r.reason).filter(Boolean)
+  const rule = { ok: !reasons.length, reasons }
+  let ai
+  if (config.aiNoteReview === 'true') {
+    const label = props.find((f) => f.id === 'docType')?.enumValues?.find((v) => v.id === draft.values.docType)?.name ?? ''
+    try { ai = await reviewNote(draft.values, label, Object.fromEntries(looked.map((v) => [v.name, v.value]))) } catch (e) {
+      req.log.error({ err: e }, 'preflight AI unavailable')
+      ai = null
+    }
   }
   const verdict = verdictFrom(rule, ai)
-  if (!rule.ok) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ phòng CTSV để kiểm tra hoặc làm rõ.')
-  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại mục đích và ghi chú theo cảnh báo; cán bộ CTSV sẽ quyết định.')
-  if (label && p.title && ai === null) nextSteps.push('AI chưa kiểm tra được nội dung; bạn vẫn có thể gửi để cán bộ đọc.')
+  if (!rule.ok) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.')
+  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại mục đích và ghi chú theo cảnh báo; người duyệt sẽ quyết định.')
+  if (ai === null) nextSteps.push('AI chưa kiểm tra được nội dung; bạn vẫn có thể gửi để người duyệt đọc.')
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 })
 
@@ -165,7 +181,8 @@ app.get('/api/requests', async (req) => {
       status = currentTask?.name ?? 'Hồ sơ đang được xử lý'
     }
     return { ...r, title: v.title ?? r.title, process: hist.processDefinitionName, status, done: Boolean(hist.endTime), aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment,
-      taskId: currentTask?.taskDefinitionKey === 'supplement' && currentTask.assignee === req.user.username ? currentTask.id : null,
+      taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
+      escalation: escalationOf(v, currentTask),
       guidance: requestGuidance(hist, v, currentTask), revisions: parseRevisions(v.revisionHistory),
     }
   })).then((list) => list.filter(Boolean))
@@ -178,7 +195,8 @@ app.get('/api/tasks', async (req) => {
   const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
   return [...tasks.values()].map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
-    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict }
+    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
+      escalation: escalationOf(v, t) }
   })
 })
 
@@ -202,6 +220,7 @@ app.get('/api/tasks/:id', async (req) => {
     ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null,
     issueError: v.issueError || null,
+    escalation: escalationOf(v, task),
     lastComment: v.comment ?? null,
     changes: v.supplementChanges ? JSON.parse(v.supplementChanges) : [],
     revisions: parseRevisions(v.revisionHistory),
@@ -211,7 +230,10 @@ app.get('/api/tasks/:id', async (req) => {
 app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, req.params.id)
-  if (task.taskDefinitionKey !== 'ctsvReview' || !req.user.roles.includes('ctsv')) throw new HttpError(403, 'Chỉ cán bộ CTSV được soạn yêu cầu bổ sung')
+  const form = await taskForm(svc, task.id)
+  if (!isReview(form) || !form.find((p) => p.id === 'decision')?.enumValues?.some((v) => v.id === 'bo-sung')) {
+    throw new HttpError(403, 'Bước này không có yêu cầu bổ sung')
+  }
   const [vars, pi] = await Promise.all([
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
@@ -224,25 +246,34 @@ async function completeTask(svc, user, task, values) {
   const props = await taskForm(svc, task.id)
   const draft = validateDraft(props, values, false)
   let variables = toVariables(props, draft.values)
-  if (task.taskDefinitionKey === 'supplement' || (task.taskDefinitionKey === 'ctsvReview' && draft.values.decision === 'bo-sung')) {
-    const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
-    const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
-    if (task.taskDefinitionKey === 'supplement') {
-      if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, 'Chỉ người gửi được bổ sung hồ sơ')
-      variables = revisionVariables(props, previous, draft.values, user.username)
-    } else {
-      if (!draft.values.comment?.trim()) throw new HttpError(400, 'Hãy nêu rõ thông tin sinh viên cần bổ sung')
-      if (parseRevisions(previous.revisionHistory).length >= 50) throw new HttpError(409, 'Hồ sơ đã bổ sung 50 lần; hãy liên hệ phòng CTSV')
+  const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
+  const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
+  if (!isReview(props)) {
+    // The only non-review user task is the submitter's supplement step.
+    if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, 'Chỉ người gửi được bổ sung hồ sơ')
+    variables = revisionVariables(props, previous, draft.values, user.username)
+  } else {
+    if (draft.values.decision === 'bo-sung') {
+      if (!draft.values.comment?.trim()) throw new HttpError(400, 'Hãy nêu rõ thông tin người gửi cần bổ sung')
+      if (parseRevisions(previous.revisionHistory).length >= 50) throw new HttpError(409, 'Hồ sơ đã bổ sung 50 lần; hãy liên hệ đơn vị xử lý')
       const pi = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`)
       const start = await startForm(svc, pi.processDefinitionId)
       const before = Object.fromEntries(start.filter((p) => p.writable).map((p) => [p.id, previous[p.id] ?? '']))
       variables = [...variables, { name: 'supplementBefore', type: 'string', value: JSON.stringify(before) }]
     }
-  }
-  if (task.taskDefinitionKey === 'ctsvReview') {
     for (const name of ['comment', 'exceptionNote']) {
       if (props.some((p) => p.id === name && p.writable) && !variables.some((v) => v.name === name)) variables = [...variables, { name, type: 'string', value: '' }]
     }
+    const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ''
+    const trail = [...parseTrail(previous.approvalTrail), {
+      step: task.name, by: user.username, group, at: new Date().toISOString(), decision: draft.values.decision, comment: draft.values.comment ?? '',
+    }].slice(-50)
+    variables = [...variables,
+      { name: 'lastApprover', type: 'string', value: user.username },
+      { name: 'lastApproverGroup', type: 'string', value: group },
+      { name: 'approvalTrail', type: 'string', value: JSON.stringify(trail) },
+      { name: 'approvers', type: 'string', value: (previous.approvers || ',').includes(`,${user.username},`) ? previous.approvers : `${previous.approvers || ','}${user.username},` },
+    ]
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
@@ -258,7 +289,6 @@ const MAX_BATCH = 100
 
 // Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.
 app.post('/api/tasks/batch', async (req) => {
-  if (!req.user.roles.includes('ctsv')) throw new HttpError(403, 'Chỉ cán bộ CTSV được duyệt hàng loạt')
   const { ids, values } = req.body ?? {}
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BATCH || !ids.every((i) => typeof i === 'string' && i)) {
     throw new HttpError(400, `Hãy chọn từ 1 đến ${MAX_BATCH} hồ sơ`)
@@ -271,8 +301,9 @@ app.post('/api/tasks/batch', async (req) => {
   // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
   for (const task of tasks) {
     try {
-      const verdict = (await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)).find((v) => v.name === 'aiVerdict')?.value
-      if (task.taskDefinitionKey !== 'ctsvReview' || verdict !== 'hop-le') {
+      const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
+      const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
+      if (!isReview(form) || verdict !== 'hop-le') {
         skipped.push({ id: task.id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
         continue
       }
@@ -286,12 +317,46 @@ app.post('/api/tasks/batch', async (req) => {
   return { done, skipped }
 })
 
-app.get('/api/insights', aiLimit, async (req) => {
-  if (!req.user.roles.includes('ctsv')) throw new HttpError(403, 'Chỉ phòng CTSV được xem tổng hợp vướng mắc')
+// Requests this user approved that are still running, with where they wait (e.g. moved up to Ban Giám đốc).
+app.get('/api/handled', async (req) => {
   const svc = await bffToken()
+  const list = await gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
+    finished: false, includeProcessVariables: true, size: 50, sort: 'startTime', order: 'desc',
+    variables: [{ name: 'approvers', value: `%,${req.user.username},%`, operation: 'like', type: 'string' }],
+  } })
+  return Promise.all(list.data.map(async (h) => {
+    const v = Object.fromEntries((h.variables ?? []).map((x) => [x.name, x.value]))
+    const current = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id)}`)).data[0] ?? null
+    return { processInstanceId: h.id, process: h.processDefinitionName, title: v.title ?? null, waitingFor: current?.name ?? 'Đang xử lý tự động',
+      escalation: escalationOf(v, current), issueError: v.issueError || null }
+  }))
+})
+
+// Fixed candidate groups of a process's review steps (from its deployed BPMN). Groups taken from data
+// (${...}) are not known in advance and do not grant access to the aggregate view.
+async function reviewGroups(svc, definitionId) {
+  const xml = await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })
+  return byTag(parseXml(xml), NS.bpmn, 'userTask')
+    .filter((t) => byTag(t, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision'))
+    .flatMap((t) => (t.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(','))
+    .filter((g) => /^[a-z0-9-]+$/.test(g))
+}
+async function analyzable(svc, user) {
+  const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
+  const rows = await Promise.all(defs.data.map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: d.name } : null)))
+  return rows.filter(Boolean)
+}
+
+app.get('/api/insights/processes', async (req) => analyzable(await bffToken(), req.user))
+
+app.get('/api/insights', aiLimit, async (req) => {
+  const svc = await bffToken()
+  const processKey = String(req.query.processKey ?? '')
+  const process = (await analyzable(svc, req.user)).find((p) => p.key === processKey)
+  if (!process) throw new HttpError(403, 'Bạn không phụ trách duyệt quy trình này')
   const [history, current] = await Promise.all([
-    gw(svc, '/workflow/history/historic-process-instances?processDefinitionKey=xac-nhan-sinh-vien&sort=startTime&order=desc&size=100'),
-    gw(svc, '/workflow/query/tasks', { method: 'POST', body: { candidateGroupIn: ['ctsv'], size: 100 } }),
+    gw(svc, `/workflow/history/historic-process-instances?processDefinitionKey=${enc(processKey)}&sort=startTime&order=desc&size=100`),
+    gw(svc, '/workflow/query/tasks', { method: 'POST', body: { candidateGroupIn: req.user.roles, size: 100 } }),
   ])
   const rows = await Promise.all(history.data.map(async (h) => {
     const vars = await gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(h.id)}&size=100`)
@@ -321,33 +386,35 @@ app.get('/api/insights', aiLimit, async (req) => {
   }
   return { total: rows.length, needsSupplement: rows.filter(({ v, revisions }) => v.decision === 'bo-sung' || revisions.length).length,
     rejected: rows.filter(({ h }) => h.endActivityId === 'end-rejected').length,
-    groups, aiAvailable, analyzed: cases.length, scope: `Số đếm trên tối đa 100 hồ sơ giấy xác nhận sinh viên gần nhất (${rows.length}/${history.total ?? rows.length} hồ sơ); AI nhóm ${cases.length} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
+    groups, aiAvailable, analyzed: cases.length, scope: `Số đếm trên tối đa 100 hồ sơ "${process.name}" gần nhất (${rows.length}/${history.total ?? rows.length} hồ sơ); AI nhóm ${cases.length} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
 })
 
-// Certificates. Users read the list through RLS (students: their own, ctsv: all); writes go through the ledger RPCs.
+// Documents. Users read the list through RLS (holders: their own, issuing groups: what they issued); writes go through the ledger RPCs.
+// Label per document: the enum label of its process's docType field, else the process name.
+async function docLabels(svc, keys) {
+  return Object.fromEntries(await Promise.all([...new Set(keys)].map(async (key) => {
+    const def = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data[0]
+    return [key, def ? { name: def.name, types: await docTypeNames(svc, def.id) } : { name: key, types: {} }]
+  })))
+}
+const labelOf = (labels, doc) => labels[doc.process_key]?.types[doc.doc_type] ?? labels[doc.process_key]?.name ?? doc.doc_type
+
 app.get('/api/documents', async (req) => {
   const svc = await bffToken()
-  const [rows, names] = await Promise.all([gw(req.user.token, '/data/document_list?order=issued_at.desc'), docLabels(svc)])
-  return rows.map((r) => ({ ...r, doc_type_label: names[r.doc_type] ?? r.doc_type }))
+  const rows = await gw(req.user.token, '/data/document_list?order=issued_at.desc')
+  const labels = await docLabels(svc, rows.map((r) => r.process_key))
+  return rows.map((r) => ({ ...r, doc_type_label: labelOf(labels, r), can_revoke: r.status !== 'da-thu-hoi' && req.user.roles.includes(r.issuer_group) }))
 })
-
-// docType id -> label from the latest certificate process.
-async function docLabels(svc) {
-  const defs = await gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true')
-  return defs.data[0] ? docTypeNames(svc, defs.data[0].id) : {}
-}
 
 // Public: no login. verify_document returns only the abbreviated name and the last 4 digits of the student id.
 app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
   reply.header('Cache-Control', 'no-store')
   if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
   const svc = await bffToken()
-  const [doc, names] = await Promise.all([
-    gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } }),
-    docLabels(svc).catch(() => ({})),
-  ])
+  const doc = await gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } })
   if (doc.status === 'khong-ton-tai') return { status: doc.status }
-  return { ...doc, doc_type_label: names[doc.doc_type] ?? doc.doc_type, school_name: SCHOOL_NAME }
+  const labels = await docLabels(svc, [doc.process_key]).catch(() => ({}))
+  return { ...doc, doc_type_label: labelOf(labels, doc), school_name: SCHOOL_NAME }
 })
 
 app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))
@@ -369,10 +436,10 @@ app.get('/api/documents/:id/pdf', async (req, reply) => {
 })
 
 app.post('/api/documents/:id/revoke', async (req) => {
-  if (!req.user.roles.includes('ctsv')) throw new HttpError(403, 'Chỉ phòng CTSV được thu hồi giấy')
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
   if (!reason || reason.length > 500) throw new HttpError(400, 'Hãy nhập lý do thu hồi (tối đa 500 ký tự)')
   const doc = await visibleDocument(req.user, req.params.id)
+  if (!req.user.roles.includes(doc.issuer_group)) throw new HttpError(403, 'Chỉ đơn vị đã cấp văn bản được thu hồi')
   if (doc.status === 'da-thu-hoi') throw new HttpError(409, 'Giấy này đã bị thu hồi')
   try {
     await gw(await bffToken(), '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason, actor: req.user.username } } })
@@ -407,26 +474,11 @@ app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app
 }
 
-// Deploy bundled processes that the platform does not know yet. New versions go through scripts/deploy-process.sh.
-async function deployProcesses(app) {
-  const { gw, bffToken } = platform
-  const dir = join(ROOT, 'processes')
-  const svc = await bffToken()
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.bpmn20.xml'))) {
-    const xml = readFileSync(join(dir, file), 'utf8')
-    const key = xml.match(/<process\s+id="([^"]+)"/)?.[1]
-    if (!key || (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}`)).total > 0) continue
-    const form = new FormData()
-    form.append('file', new Blob([xml], { type: 'text/xml' }), file)
-    await gw(svc, '/workflow/repository/deployments', { method: 'POST', form })
-    app.log.info({ key }, 'process deployed')
-  }
-}
-
 async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
-      await deployProcesses(app)
+      const svc = await platform.bffToken()
+      await deployBundled(platform.gw, svc, join(ROOT, 'processes'), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
       return
     } catch (e) {
@@ -441,6 +493,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
+  startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log)
 }

@@ -1,48 +1,75 @@
 // SPDX-License-Identifier: Apache-2.0
-// "issue-document" step: checks the rule again at issue time, renders the PDF, stores it and writes the
-// ledger. It always answers with `issued`, so the BPMN gateway can hand a failed issue back to CTSV staff.
+// "issue-document" step: the BPMN has just re-run its lookups and DMN rule. Renders the template the BPMN names,
+// stores the PDF and writes the ledger. Always answers with `issued`, so the BPMN can route a failure to people.
 import { randomUUID } from 'node:crypto'
-import { gw, bffToken, putFile } from './platform.js'
-import { runRule, docTypeNames } from './screening.js'
-import { renderCertificate, sha256Hex } from './documents.js'
+import { gw, bffToken, putFile, getFile } from './platform.js'
+import { docTypeNames } from './screening.js'
+import { reasonsOf } from './rules.js'
+import { describe } from './forms.js'
+import { renderDocument, sha256Hex } from './documents.js'
 
-const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại'
+const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại'
 const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +
   'Hãy từ chối, hoặc ghi lý do duyệt ngoại lệ rồi duyệt lại.'
+const BUDGET_ERROR = 'Định mức còn lại của đơn vị không còn đủ (vừa có tờ trình khác được duyệt). ' +
+  'Hồ sơ tự động chuyển Ban Giám đốc phê duyệt vượt khung.'
+const enc = encodeURIComponent
 
-// Approving an ineligible request needs a written exception (spec 6.2).
+// Approving an ineligible request needs a written exception.
 export function ruleBlock(rule, exceptionNote) {
   if (rule.ok || exceptionNote) return null
   return `Không còn đủ điều kiện: ${rule.reasons.join('; ')}. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.`
 }
 
-// issue_document raises 'quota: …'; gw keeps the PostgREST body in err.detail.
-export const errorMessage = (err) => (String(err?.detail ?? '').includes('"message":"quota:') ? QUOTA_ERROR : SYSTEM_ERROR)
+// issue_document raises 'quota: …' or 'dinh-muc: …'; gw keeps the PostgREST body in err.detail.
+export function errorMessage(err) {
+  const detail = String(err?.detail ?? '')
+  if (detail.includes('"message":"quota:')) return QUOTA_ERROR
+  if (detail.includes('"message":"dinh-muc:')) return BUDGET_ERROR
+  return SYSTEM_ERROR
+}
 
 const issued = (id) => [{ name: 'issued', type: 'boolean', value: true }, { name: 'documentId', type: 'string', value: id }]
 const notIssued = (message) => [
   { name: 'issued', type: 'boolean', value: false },
   { name: 'issueError', type: 'string', value: message },
 ]
+const trailOf = (vars) => { try { return JSON.parse(vars.approvalTrail || '[]') } catch { return [] } }
 
-async function issue(job, vars) {
-  const svc = await bffToken()
+export async function issue(job, vars, { render = renderDocument } = {}) {
+  const reasons = reasonsOf(vars[vars.screeningRule])
   const exceptionNote = String(vars.exceptionNote ?? '').trim()
-  const rule = await runRule(svc, vars)
-  const blocked = ruleBlock(rule, exceptionNote)
+  const blocked = ruleBlock({ ok: !reasons.length, reasons }, exceptionNote)
   if (blocked) return notIssued(blocked)
 
+  const svc = await bffToken()
+  const template = vars.documentTemplate || 'phieu-xac-nhan-chung'
   const issuedAt = new Date()
-  const [[student], names, expiry] = await Promise.all([
-    gw(svc, `/data/students?student_id=eq.${encodeURIComponent(String(vars.initiator ?? ''))}`),
-    docTypeNames(svc, job.processDefinitionId),
-    gw(svc, '/data/rpc/document_expiry', { method: 'POST', body: { issued: issuedAt.toISOString() } }),
+  const [def, form, expiry] = await Promise.all([
+    gw(svc, `/workflow/repository/process-definitions/${enc(job.processDefinitionId)}`),
+    gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(job.processDefinitionId)}`),
+    gw(svc, '/data/rpc/document_expiry', { method: 'POST', body: { issued: issuedAt.toISOString(), template } }),
   ])
-  if (!student) throw new Error(`student ${vars.initiator} not found`)
+  const fields = describe(form.formProperties, Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment)).arrayBuffer())) : null
+  let student = null
+  let docType = def.key
+  let docLabel = def.name
+  if (template === 'giay-xac-nhan') {
+    const [rows, names] = await Promise.all([
+      gw(svc, `/data/students?student_id=eq.${enc(String(vars.initiator ?? ''))}`),
+      docTypeNames(svc, job.processDefinitionId),
+    ])
+    student = rows[0]
+    if (!student) throw new Error(`student ${vars.initiator} not found`)
+    docType = vars.docType
+    docLabel = names[vars.docType] ?? vars.docType
+  }
+  const metadata = vars.ledgerAmount ? { don_vi: String(vars[vars.ledgerUnit] ?? ''), so_tien: Number(vars[vars.ledgerAmount]) } : null
   const generated = randomUUID()
-  const pdf = await renderCertificate({
-    id: generated, student, docTypeLabel: names[vars.docType] ?? vars.docType, purpose: String(vars.title ?? ''),
-    issuedAt, expiresAt: new Date(expiry), approvedBy: String(vars.ctsvReview_by ?? ''),
+  const pdf = await render(template, {
+    id: generated, issuedAt, expiresAt: new Date(expiry), processName: def.name, docLabel, fields, trail: trailOf(vars),
+    sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars,
   })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
@@ -51,17 +78,19 @@ async function issue(job, vars) {
     method: 'POST',
     body: {
       p: {
-        id: generated, process_instance_id: job.processInstanceId, student_id: student.student_id, doc_type: vars.docType,
-        pdf_sha256: sha256Hex(pdf), approved_by: vars.ctsvReview_by, is_exception: !rule.ok, exception_note: rule.ok ? null : exceptionNote,
+        id: generated, process_instance_id: job.processInstanceId, holder_id: String(vars.initiator ?? ''), doc_type: docType,
+        pdf_sha256: sha256Hex(pdf), approved_by: String(vars.lastApprover ?? ''), issuer_group: vars.lastApproverGroup || null,
+        process_key: def.key, template, metadata, source_sha256: sourceSha256,
+        is_exception: reasons.length > 0, exception_note: reasons.length ? exceptionNote : null,
       },
     },
   })
   return issued(id)
 }
 
-// A retry after a committed issue must not re-run the rule: the request's own document would count as quota.
+// A retry after a committed issue must not re-run anything: the request's own document would count against it.
 async function findIssued(job) {
-  const [doc] = await gw(await bffToken(), `/data/documents?process_instance_id=eq.${encodeURIComponent(job.processInstanceId)}&select=id`)
+  const [doc] = await gw(await bffToken(), `/data/documents?process_instance_id=eq.${enc(job.processInstanceId)}&select=id`)
   return doc?.id ?? null
 }
 
