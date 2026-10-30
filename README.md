@@ -121,6 +121,16 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ model AI: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`. Xóa sạch cả model (sẽ tải lại ~2,5 GB): `docker compose down -v`.
 Lưu ý: realm chỉ được nạp khi volume còn trống, nên máy đã chạy bản cũ vẫn giữ các user/vai trò đã gỡ (nhân viên, trưởng phòng, kế toán) cho đến khi xóa volume bằng lệnh `docker volume rm` ở trên.
 
+### Nâng cấp bản cài cũ
+
+`--import-realm` chỉ nhập realm khi chưa có; bản cài trước 30/10/2026 cần nhập lại để có vai trò và tài khoản mới (mật khẩu demo không đổi).
+
+```bash
+docker compose stop keycloak
+docker compose run --rm keycloak import --file /opt/keycloak/data/import/realm-dxos.json --override true
+docker compose up -d keycloak gateway app
+```
+
 ## Kịch bản demo 15 phút
 
 **Chuẩn bị (trước giờ demo, không tính vào 15 phút).** Laptop và điện thoại của người xem cùng một mạng wifi.

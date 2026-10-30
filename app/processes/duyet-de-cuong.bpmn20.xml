@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Course syllabus approval: lecturer submits the file, the DMN checks it against Phòng Đào tạo's catalogue,
+     the head of the course's department and then Phòng Đào tạo approve; the original file's hash goes on the ledger. -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="https://dxos.local/processes">
+  <process id="duyet-de-cuong" name="Duyệt đề cương học phần" isExecutable="true" flowable:candidateStarterGroups="giang-vien">
+
+    <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="lookup_2_hp" name="lookup_2_hp" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>hoc_phan:ma_hp=maHocPhan</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>deCuong_dieuKien</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ban-hanh-de-cuong</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start">
+      <extensionElements>
+        <flowable:formProperty id="maHocPhan" name="Mã học phần" type="string" required="true"/>
+        <flowable:formProperty id="namHoc" name="Năm học áp dụng" type="enum" required="true">
+          <flowable:value id="2026-2027" name="2026-2027"/>
+          <flowable:value id="2027-2028" name="2027-2028"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="soTinChi" name="Số tín chỉ" type="long" required="true"/>
+        <flowable:formProperty id="title" name="Tên đề cương" type="string" required="true"/>
+        <flowable:formProperty id="note" name="Ghi chú cho người duyệt" type="string"/>
+        <flowable:formProperty id="attachment" name="Tệp đề cương (PDF)" type="string" required="true"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
+
+    <serviceTask id="lookup" name="Tra danh mục và hồ sơ giảng viên" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" name="Luật điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>deCuong_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toScreen" sourceRef="rule" targetRef="screen"/>
+    <serviceTask id="screen" name="Sàng lọc" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="screenDone" sourceRef="screen" targetRef="gwRoute"/>
+    <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="gwRoute"/>
+
+    <!-- Unknown course: no department head to ask, Phòng Đào tạo looks first. -->
+    <exclusiveGateway id="gwRoute" default="toPdtFirst"/>
+    <sequenceFlow id="toTbm" sourceRef="gwRoute" targetRef="tbmReview">
+      <conditionExpression xsi:type="tFormalExpression">${hp_found == true}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="toPdtFirst" sourceRef="gwRoute" targetRef="pdtReview"/>
+
+    <userTask id="tbmReview" name="Trưởng bộ môn duyệt" flowable:candidateGroups="${hp_nhom_truong_bo_mon}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/><flowable:value id="tu-choi" name="Từ chối"/><flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="tbmDone" sourceRef="tbmReview" targetRef="gwTbm"/>
+    <exclusiveGateway id="gwTbm"/>
+    <sequenceFlow id="tbmApproved" sourceRef="gwTbm" targetRef="pdtReview"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="tbmRejected" sourceRef="gwTbm" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="tbmMore" sourceRef="gwTbm" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+
+    <userTask id="pdtReview" name="Phòng Đào tạo duyệt" flowable:candidateGroups="phong-dao-tao">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt và ban hành"/><flowable:value id="tu-choi" name="Từ chối"/><flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="pdtDone" sourceRef="pdtReview" targetRef="gwPdt"/>
+    <exclusiveGateway id="gwPdt"/>
+    <sequenceFlow id="pdtApproved" sourceRef="gwPdt" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="pdtRejected" sourceRef="gwPdt" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="pdtMore" sourceRef="gwPdt" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+
+    <userTask id="supplement" name="Bổ sung đề cương" flowable:assignee="${initiator}">
+      <extensionElements>
+        <flowable:formProperty id="maHocPhan" name="Mã học phần" type="string" required="true"/>
+        <flowable:formProperty id="namHoc" name="Năm học áp dụng" type="enum" required="true">
+          <flowable:value id="2026-2027" name="2026-2027"/>
+          <flowable:value id="2027-2028" name="2027-2028"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="soTinChi" name="Số tín chỉ" type="long" required="true"/>
+        <flowable:formProperty id="title" name="Tên đề cương" type="string" required="true"/>
+        <flowable:formProperty id="note" name="Ghi chú cho người duyệt" type="string"/>
+        <flowable:formProperty id="attachment" name="Tệp đề cương (PDF)" type="string" required="true"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
+
+    <serviceTask id="recheckLookup" name="Tra lại" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRecheckRule" sourceRef="recheckLookup" targetRef="recheckRule"/>
+    <serviceTask id="recheckRule" name="Kiểm tra lại luật" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>deCuong_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toIssue" sourceRef="recheckRule" targetRef="issue"/>
+    <serviceTask id="issue" name="Ban hành đề cương" flowable:type="external-worker" flowable:topic="issue-document"/>
+    <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
+    <exclusiveGateway id="gwIssued" default="notIssued"/>
+    <sequenceFlow id="issuedOk" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="notIssued" sourceRef="gwIssued" targetRef="pdtReview"/>
+
+    <endEvent id="end-approved" name="Đã ban hành"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>

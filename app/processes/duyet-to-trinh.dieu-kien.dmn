@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="toTrinhDk" name="Tờ trình: điều kiện" namespace="https://dxos.local/dmn">
+  <decision id="toTrinh_dieuKien" name="Điều kiện gửi tờ trình">
+    <decisionTable id="toTrinh_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Có cán bộ"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input>
+      <input id="i2" label="Có định mức"><inputExpression id="e2" typeRef="boolean"><text>dm_found</text></inputExpression></input>
+      <output id="o1" name="reason" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry>
+        <outputEntry id="r1o"><text>"Không tìm thấy cán bộ trong hồ sơ Phòng Tổ chức - Nhân sự"</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>== true</text></inputEntry><inputEntry id="r2i2"><text>== false</text></inputEntry>
+        <outputEntry id="r2o"><text>"Đơn vị chưa có định mức ngân sách năm nay"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

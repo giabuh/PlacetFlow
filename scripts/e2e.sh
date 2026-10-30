@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # End-to-end check of the demo flow through the app API (Tier 2 -> gateway -> Tier 1):
-# AI draft, submit, AI screening, CTSV decision, issuing, and the access rules that must hold.
+# AI draft, submit, AI screening, CTSV decision, issuing, the syllabus and spending-request approvals,
+# and the access rules that must hold.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
@@ -144,5 +145,70 @@ check "CSV import: restoring the sample restores the field" "$(sed -n 2p app/dat
 rm -f "$changed"
 check "CSV import: bad table name fails" 1 "$(./scripts/import-csv.sh 'students;x' app/data/students-sample.csv >/dev/null 2>&1; echo $?)"
 check "CSV import: missing file fails" 1 "$(./scripts/import-csv.sh dt_sinh_vien /nonexistent.csv >/dev/null 2>&1; echo $?)"
+
+# --- Duyệt đề cương: Đào tạo + Nhân sự silos, two review levels, the original file's hash on the ledger.
+sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
+for u in gv.an gv.binh tbm.cntt pdt.lan nv.qtvt tp.qtvt bgd.hieutruong; do tokens[$u]=$(token "$u"); done
+wait_task() { # user title -> task id
+  local id=
+  for _ in $(seq 40); do
+    id=$(call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty')
+    [ -n "$id" ] && break; sleep 3
+  done
+  echo "$id"
+}
+dc_def=$(call gv.an GET /processes | jq -r '.[] | select(.key=="duyet-de-cuong") | .id')
+check "lecturer sees duyet-de-cuong" true "$([ -n "$dc_def" ] && echo true)"
+check "student does not see duyet-de-cuong" 0 "$(call sv1 GET /processes | jq '[.[] | select(.key=="duyet-de-cuong")] | length')"
+syllabus=$(mktemp --suffix=.pdf); printf '%%PDF-1.4\n%% De cuong INT3306 %s\n' "$run" >"$syllabus"
+upload() { curl -s -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/pdf' -H 'X-File-Name: de-cuong.pdf' --data-binary "@$2" "$APP/files" | jq -r .key; }
+dc_key=$(upload gv.an "$syllabus")
+dc_ok="Đề cương INT3306 ($run)"
+pi_dc=$(call gv.an POST /requests "$(jq -nc --arg p "$dc_def" --arg k "$dc_key" --arg t "$dc_ok" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:3, title:$t, attachment:$k}}')" | jq -r .process_instance_id)
+check "valid syllabus: hop-le" hop-le "$(wait_verdict gv.an "$pi_dc")"
+dc_bad="Đề cương sai tín chỉ ($run)"
+pi_bad=$(call gv.binh POST /requests "$(jq -nc --arg p "$dc_def" --arg k "$dc_key" --arg t "$dc_bad" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:4, title:$t, attachment:$k}}')" | jq -r .process_instance_id)
+check "wrong department and credits: khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict gv.binh "$pi_bad")"
+check "rule reasons name both problems" 2 "$(call gv.binh GET /requests | jq -r --arg pi "$pi_bad" '.[] | select(.process_instance_id==$pi) | .aiReview' | grep -oE 'không thuộc bộ môn|khác danh mục' | wc -l)"
+t_tbm=$(wait_task tbm.cntt "$dc_ok")
+check "head of CNTT gets the syllabus" true "$([ -n "$t_tbm" ] && echo true)"
+check "Phòng Đào tạo cannot open it yet" 403 "$(status pdt.lan GET "/tasks/$t_tbm")"
+check "head approves" 200 "$(status tbm.cntt POST "/tasks/$t_tbm" '{"values":{"decision":"duyet","comment":"Đạt"}}')"
+t_pdt=$(wait_task pdt.lan "$dc_ok")
+check "Phòng Đào tạo approves" 200 "$(status pdt.lan POST "/tasks/$t_pdt" '{"values":{"decision":"duyet"}}')"
+dc_doc=
+for _ in $(seq 40); do
+  dc_doc=$(call gv.an GET /documents | jq -r '[.[] | select(.process_key=="duyet-de-cuong")][0].id // empty'); [ -n "$dc_doc" ] && break; sleep 3
+done
+check "syllabus is issued to the lecturer" true "$([ -n "$dc_doc" ] && echo true)"
+check "verify: the original file's hash is on the ledger" "$(sha256sum "$syllabus" | cut -d' ' -f1)" "$(curl -s "$PUB/public/verify/$dc_doc" | jq -r .source_sha256)"
+printf 'x' >>"$syllabus"
+check "verify: a changed syllabus no longer matches" false "$([ "$(sha256sum "$syllabus" | cut -d' ' -f1)" = "$(curl -s "$PUB/public/verify/$dc_doc" | jq -r .source_sha256)" ] && echo true || echo false)"
+check "verify: lecturer shown by name" "Nguyễn Văn An" "$(curl -s "$PUB/public/verify/$dc_doc" | jq -r .holder_name)"
+
+# --- Duyệt tờ trình: live budget decides the level; after the head approves, a spent budget moves it up.
+# The test unit gets a fresh budget each run: 15M left, head threshold 10M.
+spent=$(sql "SELECT coalesce(da_duyet,0) FROM api.dinh_muc_con_lai WHERE don_vi='qtvt'")
+sql "UPDATE tai_chinh.dinh_muc SET han_muc = ${spent:-0} + 15000000, nguong_truong_phong = 10000000 WHERE don_vi='qtvt' AND nam = extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')" >/dev/null
+tt_def=$(call nv.qtvt GET /processes | jq -r '.[] | select(.key=="duyet-to-trinh") | .id')
+submit_tt() { call nv.qtvt POST /requests "$(jq -nc --arg p "$tt_def" --arg t "$1" --argjson m "$2" '{processId:$p, values:{title:$t, hangMuc:"thiet-bi", soTien:$m}}')" | jq -r .process_instance_id; }
+tt_a="Máy chiếu A ($run)"; tt_b="Máy chiếu B ($run)"; tt_c="Hệ thống âm thanh ($run)"
+pi_a=$(submit_tt "$tt_a" 9000000); pi_b=$(submit_tt "$tt_b" 9000000); pi_c=$(submit_tt "$tt_c" 12000000)
+check "tờ trình A: hop-le" hop-le "$(wait_verdict nv.qtvt "$pi_a")"
+t_a=$(wait_task tp.qtvt "$tt_a"); t_b=$(wait_task tp.qtvt "$tt_b")
+check "under threshold goes to the head of QTVT" true "$([ -n "$t_a" ] && [ -n "$t_b" ] && echo true)"
+check "head of HCTH does not see QTVT requests" 0 "$(call tp.hcth GET /tasks | jq --arg t "$tt_a" '[.[] | select(.title==$t)] | length')"
+t_c=$(wait_task bgd.hieutruong "$tt_c")
+check "over the head's threshold goes straight to Ban Giám đốc" true "$([ -n "$t_c" ] && echo true)"
+check "head approves A" 200 "$(status tp.qtvt POST "/tasks/$t_a" '{"values":{"decision":"duyet"}}')"
+for _ in $(seq 40); do [ "$(call nv.qtvt GET /documents | jq --arg t "$tt_a" '[.[] | select(.process_key=="duyet-to-trinh")] | length')" -ge 1 ] && break; sleep 3; done
+check "head approves B" 200 "$(status tp.qtvt POST "/tasks/$t_b" '{"values":{"decision":"duyet"}}')"
+t_b2=$(wait_task bgd.hieutruong "$tt_b")
+check "B moves up to Ban Giám đốc once A spent the budget" true "$([ -n "$t_b2" ] && echo true)"
+check "Ban Giám đốc sees why" "Vượt định mức còn lại của đơn vị" "$(call bgd.hieutruong GET /tasks | jq -r --arg t "$tt_b" '.[] | select(.title==$t) | .escalation')"
+check "the head sees B waiting upstairs" "Ban Giám đốc duyệt" "$(call tp.qtvt GET /handled | jq -r --arg t "$tt_b" '.[] | select(.title==$t) | .waitingFor')"
+check "Ban Giám đốc rejects C" 200 "$(status bgd.hieutruong POST "/tasks/$t_c" '{"values":{"decision":"tu-choi","comment":"Chưa cần"}}')"
+check "Ban Giám đốc rejects B" 200 "$(status bgd.hieutruong POST "/tasks/$t_b2" '{"values":{"decision":"tu-choi","comment":"Hết ngân sách"}}')"
+check "remaining budget counts only A" 6000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi='qtvt'")"
 
 exit $fail
