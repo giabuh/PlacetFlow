@@ -96,7 +96,7 @@ DO $$ DECLARE a uuid; BEGIN
   ASSERT NOT (SELECT student_changed FROM api.document_list WHERE id = a), 'revoked documents are not flagged';
 END $$;
 -- Generalised ledger: any holder, process and template; new columns are sealed by the chain.
-DO $$ DECLARE a uuid; v jsonb; BEGIN
+DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   a := api.issue_document(jsonb_build_object('process_instance_id', 't-gen-1', 'holder_id', 'gv.an', 'doc_type', 'duyet-de-cuong',
     'pdf_sha256', 'aa', 'approved_by', 'pdt.lan', 'issuer_group', 'phong-dao-tao', 'process_key', 'duyet-de-cuong',
     'template', 'ban-hanh-de-cuong', 'source_sha256', 'bb'));
@@ -114,6 +114,15 @@ DO $$ DECLARE a uuid; v jsonb; BEGIN
   UPDATE api.documents SET issuer_group = NULL, source_sha256 = 'phong-dao-tao|bb' WHERE id = a;
   ASSERT NOT (api.verify_ledger()->>'ok')::bool, 'values must not shift between sealed columns';
   UPDATE api.documents SET issuer_group = 'phong-dao-tao', source_sha256 = 'bb' WHERE id = a;
+  ASSERT (api.verify_ledger()->>'ok')::bool;
+  -- Metadata is sealed exactly as stored: adding a key with a null value is a change.
+  ALTER TABLE api.documents ENABLE TRIGGER append_only;
+  b := api.issue_document(jsonb_build_object('process_instance_id', 't-gen-3', 'holder_id', 'gv.an', 'doc_type', 'x',
+    'pdf_sha256', 'aa', 'approved_by', 'pdt.lan', 'metadata', jsonb_build_object('ghi_chu', 'y')));
+  ALTER TABLE api.documents DISABLE TRIGGER append_only;
+  UPDATE api.documents SET metadata = metadata || '{"them": null}' WHERE id = b;
+  ASSERT NOT (api.verify_ledger()->>'ok')::bool, 'nested nulls in metadata must be sealed';
+  UPDATE api.documents SET metadata = '{"ghi_chu": "y"}' WHERE id = b;
   ASSERT (api.verify_ledger()->>'ok')::bool;
   ALTER TABLE api.documents ENABLE TRIGGER append_only;
   -- Bus letters still need a student; quota still applies only to certificates.
