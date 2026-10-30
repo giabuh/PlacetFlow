@@ -1,20 +1,40 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Append-only, hash-chained ledger of issued student confirmations. Safe to run many times.
+-- Append-only, hash-chained ledger of every document a process issues. Safe to run many times.
 -- Writes go only through the SECURITY DEFINER functions below (EXECUTE for app_service only).
 
 CREATE TABLE IF NOT EXISTS api.documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   process_instance_id text NOT NULL UNIQUE,
-  student_id text NOT NULL REFERENCES api.students,
-  doc_type text NOT NULL CHECK (doc_type IN ('vay-von','nvqs','xe-buyt','bo-sung')),
+  holder_id text NOT NULL,
+  doc_type text NOT NULL CONSTRAINT documents_doc_type_nonempty CHECK (doc_type <> ''),
   issued_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL,
   pdf_sha256 text NOT NULL,
   approved_by text NOT NULL,
   is_exception boolean NOT NULL DEFAULT false,
-  exception_note text
+  exception_note text,
+  process_key text,
+  template text,
+  issuer_group text,
+  metadata jsonb,
+  source_sha256 text
 );
-COMMENT ON TABLE api.documents IS 'Giấy xác nhận đã cấp; chỉ thêm, không sửa, không xóa';
+COMMENT ON TABLE api.documents IS 'Văn bản đã phát hành; chỉ thêm, không sửa, không xóa';
+
+-- Ledgers created for student letters only: DDL only (the append-only triggers fire on DML, never on ALTER),
+-- so no row changes and the stored hashes stay valid.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'api' AND table_name = 'documents' AND column_name = 'student_id') THEN
+    ALTER TABLE api.documents RENAME COLUMN student_id TO holder_id;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'documents_doc_type_nonempty') THEN
+    ALTER TABLE api.documents DROP CONSTRAINT IF EXISTS documents_doc_type_check;
+    ALTER TABLE api.documents ADD CONSTRAINT documents_doc_type_nonempty CHECK (doc_type <> '');
+  END IF;
+END $$;
+ALTER TABLE api.documents DROP CONSTRAINT IF EXISTS documents_student_id_fkey;
+ALTER TABLE api.documents ADD COLUMN IF NOT EXISTS process_key text, ADD COLUMN IF NOT EXISTS template text,
+  ADD COLUMN IF NOT EXISTS issuer_group text, ADD COLUMN IF NOT EXISTS metadata jsonb, ADD COLUMN IF NOT EXISTS source_sha256 text;
 
 CREATE TABLE IF NOT EXISTS api.document_events (
   seq bigserial PRIMARY KEY,
@@ -30,7 +50,7 @@ COMMENT ON TABLE api.document_events IS 'Sự kiện cấp/thu hồi, nối chu�
 
 CREATE OR REPLACE FUNCTION api.forbid_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'append-only: % on api.% is not allowed', TG_OP, TG_TABLE_NAME;
+  RAISE EXCEPTION 'append-only: % on % is not allowed', TG_OP, TG_TABLE_NAME;
 END $$;
 DROP TRIGGER IF EXISTS append_only ON api.documents;
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON api.documents FOR EACH ROW EXECUTE FUNCTION api.forbid_change();
@@ -41,7 +61,6 @@ CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON api.document_events FOR EA
 DROP TRIGGER IF EXISTS append_only_truncate ON api.document_events;
 CREATE TRIGGER append_only_truncate BEFORE TRUNCATE ON api.document_events FOR EACH STATEMENT EXECUTE FUNCTION api.forbid_change();
 
--- RLS: only app_service reads the tables directly; users read through api.document_list.
 ALTER TABLE api.documents ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS service_read ON api.documents;
 CREATE POLICY service_read ON api.documents FOR SELECT TO app_service USING (true);
@@ -49,38 +68,47 @@ ALTER TABLE api.document_events ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS service_read ON api.document_events;
 CREATE POLICY service_read ON api.document_events FOR SELECT TO app_service USING (true);
 
--- 30 days from issue, capped at the semester's last second (Vietnam time).
-CREATE OR REPLACE FUNCTION api.document_expiry(issued timestamptz) RETURNS timestamptz
+-- Validity by template, in Vietnam time: certificates 30 days capped at the semester end; syllabi until 31/07 of the
+-- academic year; approval slips and generic records until 31/12 of the year issued.
+DROP FUNCTION IF EXISTS api.document_expiry(timestamptz);
+CREATE OR REPLACE FUNCTION api.document_expiry(issued timestamptz, template text DEFAULT 'giay-xac-nhan') RETURNS timestamptz
 LANGUAGE sql STABLE AS $$
-  SELECT least(issued + interval '30 days',
-    ((api.semester_bounds((issued AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)).ends + time '23:59:59') AT TIME ZONE 'Asia/Ho_Chi_Minh')
+  SELECT CASE coalesce(template, 'giay-xac-nhan')
+    WHEN 'giay-xac-nhan' THEN least(issued + interval '30 days',
+      ((SELECT sb.ends FROM api.semester_bounds((issued AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) sb) + time '23:59:59') AT TIME ZONE 'Asia/Ho_Chi_Minh')
+    WHEN 'ban-hanh-de-cuong' THEN (make_date(extract(year FROM issued AT TIME ZONE 'Asia/Ho_Chi_Minh')::int
+      + CASE WHEN extract(month FROM issued AT TIME ZONE 'Asia/Ho_Chi_Minh') >= 8 THEN 1 ELSE 0 END, 7, 31) + time '23:59:59') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+    ELSE (make_date(extract(year FROM issued AT TIME ZONE 'Asia/Ho_Chi_Minh')::int, 12, 31) + time '23:59:59') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+  END
 $$;
 
+-- The 'cap' event seals the whole document row. Columns added after the first release come last: concat_ws skips
+-- NULL, so rows issued before them hash exactly as they did.
 CREATE OR REPLACE FUNCTION api.document_event_hash(prev_hash text, document_id uuid, kind text, reason text, actor text, at timestamptz)
 RETURNS text LANGUAGE sql STABLE AS $$
   SELECT encode(sha256(convert_to(concat_ws('|', prev_hash, document_id, kind, coalesce(reason, ''), actor,
     to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
-    -- 'cap' also seals the document row, so rewriting api.documents breaks the chain (NULL is skipped for thu-hoi).
     CASE WHEN kind = 'cap' THEN (
-      SELECT encode(sha256(convert_to(concat_ws('|', d.process_instance_id, d.student_id, d.doc_type, d.pdf_sha256,
+      SELECT encode(sha256(convert_to(concat_ws('|', d.process_instance_id, d.holder_id, d.doc_type, d.pdf_sha256,
         to_char(d.issued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
         to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
-        d.is_exception, d.approved_by, coalesce(d.exception_note, '')), 'UTF8')), 'hex')
+        d.is_exception, d.approved_by, coalesce(d.exception_note, ''),
+        d.process_key, d.template, d.issuer_group, d.metadata::text, d.source_sha256), 'UTF8')), 'hex')
       FROM api.documents d WHERE d.id = document_event_hash.document_id) END), 'UTF8')), 'hex')
 $$;
 
--- vay-von/nvqs: is there an issued, unrevoked document of this type for the student this semester?
-CREATE OR REPLACE FUNCTION api.quota_used(student text, type text) RETURNS boolean
+-- vay-von/nvqs certificates: is there an issued, unrevoked one of this type for the student this semester?
+DROP FUNCTION IF EXISTS api.quota_used(text, text);
+CREATE OR REPLACE FUNCTION api.quota_used(holder text, type text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT type IN ('vay-von', 'nvqs') AND EXISTS (
     SELECT 1 FROM api.documents d, api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) sem
-    WHERE d.student_id = student AND d.doc_type = type
+    WHERE d.holder_id = holder AND d.doc_type = type AND coalesce(d.template, 'giay-xac-nhan') = 'giay-xac-nhan'
       AND d.issued_at >= sem.starts::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
       AND d.issued_at < (sem.ends + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
       AND NOT EXISTS (SELECT 1 FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi'))
 $$;
 
--- Appends one chained event. Internal: only called from the definer functions below.
 CREATE OR REPLACE FUNCTION api.append_document_event(doc uuid, ev_kind text, ev_reason text, ev_actor text, ev_at timestamptz)
 RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -100,6 +128,10 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   existing uuid;
   new_id uuid := coalesce((p ->> 'id')::uuid, gen_random_uuid());
+  holder text := coalesce(p ->> 'holder_id', p ->> 'student_id');  -- student_id: callers before layer 3
+  tmpl text := coalesce(p ->> 'template', 'giay-xac-nhan');
+  amount bigint := (p -> 'metadata' ->> 'so_tien')::bigint;
+  left_amount bigint;
   ts timestamptz;
 BEGIN
   -- Lock before the idempotency check so concurrent retries of one process see each other.
@@ -108,14 +140,26 @@ BEGIN
   IF FOUND THEN
     RETURN existing;
   END IF;
-  IF NOT coalesce((p ->> 'is_exception')::boolean, false) AND api.quota_used(p ->> 'student_id', p ->> 'doc_type') THEN
-    RAISE EXCEPTION 'quota: sinh viên % đã có giấy % còn hiệu lực trong học kỳ', p ->> 'student_id', p ->> 'doc_type';
+  IF tmpl = 'giay-xac-nhan' AND NOT coalesce((p ->> 'is_exception')::boolean, false) AND api.quota_used(holder, p ->> 'doc_type') THEN
+    RAISE EXCEPTION 'quota: sinh viên % đã có giấy % còn hiệu lực trong học kỳ', holder, p ->> 'doc_type';
+  END IF;
+  -- The only business rule in the ledger: under the ledger lock, so two approvals at the same moment cannot both
+  -- spend the same budget. Above the remaining budget only Ban Giám đốc may approve; the BPMN re-routes otherwise.
+  IF amount IS NOT NULL AND amount <= 0 THEN  -- a negative amount would grow the remaining budget
+    RAISE EXCEPTION 'dinh-muc: số tiền phải lớn hơn 0';
+  END IF;
+  IF amount IS NOT NULL AND coalesce(p ->> 'issuer_group', '') <> 'ban-giam-doc' THEN
+    SELECT m.con_lai INTO left_amount FROM api.dinh_muc_con_lai m WHERE m.don_vi = p -> 'metadata' ->> 'don_vi';
+    IF left_amount IS NULL OR amount > left_amount THEN
+      RAISE EXCEPTION 'dinh-muc: đơn vị % còn % đ, tờ trình % đ', p -> 'metadata' ->> 'don_vi', coalesce(left_amount, 0), amount;
+    END IF;
   END IF;
   ts := clock_timestamp();
-  INSERT INTO api.documents (id, process_instance_id, student_id, doc_type, issued_at, expires_at,
-                             pdf_sha256, approved_by, is_exception, exception_note)
-  VALUES (new_id, p ->> 'process_instance_id', p ->> 'student_id', p ->> 'doc_type', ts, api.document_expiry(ts),
-          p ->> 'pdf_sha256', p ->> 'approved_by', coalesce((p ->> 'is_exception')::boolean, false), p ->> 'exception_note');
+  INSERT INTO api.documents (id, process_instance_id, holder_id, doc_type, issued_at, expires_at, pdf_sha256, approved_by,
+                             is_exception, exception_note, process_key, template, issuer_group, metadata, source_sha256)
+  VALUES (new_id, p ->> 'process_instance_id', holder, p ->> 'doc_type', ts, api.document_expiry(ts, tmpl),
+          p ->> 'pdf_sha256', p ->> 'approved_by', coalesce((p ->> 'is_exception')::boolean, false), p ->> 'exception_note',
+          p ->> 'process_key', p ->> 'template', p ->> 'issuer_group', p -> 'metadata', p ->> 'source_sha256');
   PERFORM api.append_document_event(new_id, 'cap', NULL, p ->> 'approved_by', ts);
   RETURN new_id;
 END $$;
@@ -138,12 +182,14 @@ BEGIN
   PERFORM api.append_document_event(doc, 'thu-hoi', p ->> 'reason', p ->> 'actor', clock_timestamp());
 END $$;
 
--- Public verification: never returns full_name or the full student id.
+-- Public verification: students appear abbreviated with the last 4 digits only; staff by full name (their name is
+-- printed on what they issue anyway). Never returns metadata (amounts stay inside the document itself).
 CREATE OR REPLACE FUNCTION api.verify_document(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   d api.documents;
   names text[];
+  staff text;
   revoked timestamptz;
   as_of timestamptz := coalesce((p ->> 'at')::timestamptz, now());
 BEGIN
@@ -155,17 +201,23 @@ BEGIN
     RETURN jsonb_build_object('status', 'khong-ton-tai');
   END IF;
   SELECT e.at INTO revoked FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi';
-  SELECT regexp_split_to_array(trim(s.full_name), '\s+') INTO names FROM api.students s WHERE s.student_id = d.student_id;
-  RETURN jsonb_build_object(
+  SELECT c.ho_ten INTO staff FROM nhan_su.can_bo c WHERE c.ma_cb = d.holder_id;
+  IF staff IS NULL THEN
+    SELECT regexp_split_to_array(trim(s.ho_ten), '\s+') INTO names FROM dao_tao.sinh_vien s WHERE s.mssv = d.holder_id;
+  END IF;
+  RETURN jsonb_strip_nulls(jsonb_build_object(
     'status', CASE WHEN revoked IS NOT NULL THEN 'da-thu-hoi' WHEN as_of > d.expires_at THEN 'het-han' ELSE 'hop-le' END,
     'doc_type', d.doc_type,
+    'process_key', coalesce(d.process_key, 'xac-nhan-sinh-vien'),
+    'template', coalesce(d.template, 'giay-xac-nhan'),
     'issued_at', d.issued_at,
     'expires_at', d.expires_at,
-    'name_short', concat_ws(' ', names[1], (SELECT string_agg(left(w, 1) || '.', ' ' ORDER BY i)
-                                            FROM unnest(names[2:]) WITH ORDINALITY u(w, i))),
-    'student_tail', right(d.student_id, 4),
-    'revoked_at', revoked,
-    'pdf_sha256', d.pdf_sha256);
+    'holder_name', staff,
+    'name_short', CASE WHEN staff IS NULL THEN concat_ws(' ', names[1], (SELECT string_agg(left(w, 1) || '.', ' ' ORDER BY i)
+                                            FROM unnest(names[2:]) WITH ORDINALITY u(w, i))) END,
+    'student_tail', CASE WHEN staff IS NULL THEN right(d.holder_id, 4) END,
+    'pdf_sha256', d.pdf_sha256,
+    'source_sha256', d.source_sha256)) || jsonb_build_object('revoked_at', revoked);
 END $$;
 
 CREATE OR REPLACE FUNCTION api.verify_ledger() RETURNS jsonb
@@ -185,7 +237,7 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'events', n, 'first_broken_seq', NULL);
 END $$;
 
--- Task 2 rules plus quota: vay-von/nvqs at most one unrevoked document per semester.
+-- Rules plus quota for the student letter, kept until the process uses its DMN table (removed in layer 3).
 CREATE OR REPLACE FUNCTION api.check_eligibility(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -196,12 +248,8 @@ BEGIN
   IF NOT FOUND THEN
     reasons := array_append(reasons, 'Không tìm thấy sinh viên');
   ELSE
-    IF s.status <> 'dang-hoc' THEN
-      reasons := array_append(reasons, 'Sinh viên không ở trạng thái đang học');
-    END IF;
-    IF s.disciplined THEN
-      reasons := array_append(reasons, 'Sinh viên đang bị kỷ luật');
-    END IF;
+    IF s.status <> 'dang-hoc' THEN reasons := array_append(reasons, 'Sinh viên không ở trạng thái đang học'); END IF;
+    IF s.disciplined THEN reasons := array_append(reasons, 'Sinh viên đang bị kỷ luật'); END IF;
   END IF;
   IF api.quota_used(p ->> 'initiator', p ->> 'docType') THEN
     reasons := array_append(reasons, 'Đã dùng hết lượt cấp loại giấy này trong học kỳ');
@@ -209,33 +257,38 @@ BEGIN
   RETURN jsonb_build_object('ok', cardinality(reasons) = 0, 'reasons', to_jsonb(reasons));
 END $$;
 
--- Owner-rights view filtered like api.students' policies (student: own rows, ctsv: all), so app_user
--- needs no grant on the tables; that keeps event hashes, actors and exception notes away from users.
+-- Owner-rights view: holders see their own documents, the issuing group sees what it issued (rows issued before
+-- issuer_group existed belong to ctsv). app_user has no grant on the tables, so hashes and actors stay hidden.
 DROP VIEW IF EXISTS api.document_list;
 CREATE VIEW api.document_list WITH (security_barrier = true) AS
-SELECT d.id, d.student_id, s.full_name, d.doc_type, d.issued_at, d.expires_at,
+SELECT d.id, d.holder_id, d.holder_id AS student_id, coalesce(c.ho_ten, s.ho_ten) AS full_name, d.doc_type,
+       coalesce(d.process_key, 'xac-nhan-sinh-vien') AS process_key, coalesce(d.template, 'giay-xac-nhan') AS template,
+       d.issued_at, d.expires_at,
        CASE WHEN r.at IS NOT NULL THEN 'da-thu-hoi' WHEN now() > d.expires_at THEN 'het-han' ELSE 'hop-le' END AS status,
-       (r.at IS NULL AND now() <= d.expires_at AND (s.status <> 'dang-hoc' OR s.disciplined)) AS student_changed
+       (r.at IS NULL AND now() <= d.expires_at AND s.mssv IS NOT NULL
+        AND (s.tinh_trang <> 'dang-hoc' OR coalesce(h.bi_ky_luat, false))) AS student_changed,
+       coalesce(d.issuer_group, 'ctsv') AS issuer_group
 FROM api.documents d
-JOIN api.students s USING (student_id)
+LEFT JOIN dao_tao.sinh_vien s ON s.mssv = d.holder_id
+LEFT JOIN ctsv.ho_so h ON h.mssv = d.holder_id
+LEFT JOIN nhan_su.can_bo c ON c.ma_cb = d.holder_id
 LEFT JOIN api.document_events r ON r.document_id = d.id AND r.kind = 'thu-hoi'
-WHERE d.student_id = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username'
-   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? 'ctsv';
-COMMENT ON VIEW api.document_list IS 'Giấy xác nhận sinh viên đã cấp; sinh viên chỉ thấy giấy của mình, CTSV thấy tất cả';
+WHERE d.holder_id = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username'
+   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? coalesce(d.issuer_group, 'ctsv');
+COMMENT ON VIEW api.document_list IS 'Văn bản đã phát hành; người giữ thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp';
 
--- Default privileges give app_user CRUD on new api tables: app_user only reads the view.
 REVOKE ALL ON api.documents, api.document_events, api.document_list FROM app_user;
 REVOKE ALL ON SEQUENCE api.document_events_seq_seq FROM app_user;
 GRANT SELECT ON api.document_list TO app_user;
 GRANT SELECT ON api.documents, api.document_events TO app_service;
 
-REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz), api.quota_used(text, text),
+REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz, text), api.quota_used(text, text),
   api.document_event_hash(text, uuid, text, text, text, timestamptz),
   api.append_document_event(uuid, text, text, text, timestamptz),
   api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(),
   api.check_eligibility(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz), api.quota_used(text, text), api.issue_document(jsonb), api.revoke_document(jsonb),
-  api.verify_document(jsonb), api.verify_ledger(), api.check_eligibility(jsonb) TO app_service;
+GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz, text), api.quota_used(text, text), api.issue_document(jsonb),
+  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(), api.check_eligibility(jsonb) TO app_service;
 
 -- Demo: 2280600003 already holds a vay-von letter this semester (quota used). Only if none live yet;
 -- the per-semester process id makes issue_document return the existing one on reruns.
@@ -245,7 +298,7 @@ BEGIN
     PERFORM api.issue_document(jsonb_build_object(
       'process_instance_id', 'seed-vay-von-2280600003-' ||
         (SELECT starts FROM api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)),
-      'student_id', '2280600003', 'doc_type', 'vay-von',
+      'holder_id', '2280600003', 'doc_type', 'vay-von',
       'pdf_sha256', encode(sha256(convert_to('seed', 'UTF8')), 'hex'),
       'approved_by', 'canbo.ctsv', 'is_exception', false));
   END IF;

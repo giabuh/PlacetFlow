@@ -132,17 +132,17 @@ check "batch skips the ineligible request" 1 "$(jq '.skipped | length' <<<"$resu
 
 # CSV import: the service token loads rows into a platform table; a re-import updates instead of duplicating.
 csv_get() { curl -s -H "Authorization: Bearer ${tokens[ctsv]}" "http://localhost:9080/data/students?student_id=eq.2280600101&select=$1" | jq -r '.[0].'"$1"' // empty'; }
-./scripts/import-csv.sh students app/data/students-sample.csv >/dev/null 2>&1 || true
+./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv >/dev/null 2>&1 || true
 check "CSV import: new student is readable by CTSV" 1 "$(curl -s -H "Authorization: Bearer ${tokens[ctsv]}" 'http://localhost:9080/data/students?student_id=eq.2280600101' | jq length)"
-./scripts/import-csv.sh students app/data/students-sample.csv >/dev/null 2>&1 || true
+./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv >/dev/null 2>&1 || true
 check "CSV import: second import does not duplicate" 1 "$(curl -s -H "Authorization: Bearer ${tokens[ctsv]}" 'http://localhost:9080/data/students?student_id=eq.2280600101' | jq length)"
 changed=$(mktemp); sed 's/^\(2280600101,[^,]*,[^,]*,\)[^,]*/\1LỚP-ĐỔI/' app/data/students-sample.csv >"$changed"
-./scripts/import-csv.sh students "$changed" >/dev/null 2>&1 || true
+./scripts/import-csv.sh dt_sinh_vien "$changed" >/dev/null 2>&1 || true
 check "CSV import: re-import updates a changed field" LỚP-ĐỔI "$(csv_get class_name)"
-./scripts/import-csv.sh students app/data/students-sample.csv >/dev/null 2>&1 || true
+./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv >/dev/null 2>&1 || true
 check "CSV import: restoring the sample restores the field" "$(sed -n 2p app/data/students-sample.csv | cut -d, -f4)" "$(csv_get class_name)"
 rm -f "$changed"
 check "CSV import: bad table name fails" 1 "$(./scripts/import-csv.sh 'students;x' app/data/students-sample.csv >/dev/null 2>&1; echo $?)"
-check "CSV import: missing file fails" 1 "$(./scripts/import-csv.sh students /nonexistent.csv >/dev/null 2>&1; echo $?)"
+check "CSV import: missing file fails" 1 "$(./scripts/import-csv.sh dt_sinh_vien /nonexistent.csv >/dev/null 2>&1; echo $?)"
 
 exit $fail

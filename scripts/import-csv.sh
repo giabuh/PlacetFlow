@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Loads a CSV file into a platform table (header row = column names). Rows with an existing primary key are updated.
-# Usage: scripts/import-csv.sh students app/data/students-sample.csv
+# Usage: scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv
 set -euo pipefail
 cd "$(dirname "$0")/.."
 table=${1:?usage: $0 <table> <file.csv>}
