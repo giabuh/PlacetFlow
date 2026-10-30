@@ -83,7 +83,8 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- The 'cap' event seals the whole document row. Columns added after the first release are sealed as one JSON object
--- (keyed, so values cannot shift between columns); it is NULL when all are empty, and concat_ws skips NULL, so rows
+-- (keyed, so values cannot shift between columns; only top-level empty columns are dropped, metadata is sealed as
+-- stored); it is NULL when all are empty, and concat_ws skips NULL, so rows
 -- issued before them hash exactly as they did.
 CREATE OR REPLACE FUNCTION api.document_event_hash(prev_hash text, document_id uuid, kind text, reason text, actor text, at timestamptz)
 RETURNS text LANGUAGE sql STABLE AS $$
@@ -94,8 +95,9 @@ RETURNS text LANGUAGE sql STABLE AS $$
         to_char(d.issued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
         to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
         d.is_exception, d.approved_by, coalesce(d.exception_note, ''),
-        nullif(jsonb_strip_nulls(jsonb_build_object('process_key', d.process_key, 'template', d.template,
-          'issuer_group', d.issuer_group, 'metadata', d.metadata, 'source_sha256', d.source_sha256))::text, '{}')), 'UTF8')), 'hex')
+        (SELECT jsonb_object_agg(k, v)::text FROM jsonb_each(jsonb_build_object('process_key', d.process_key,
+          'template', d.template, 'issuer_group', d.issuer_group, 'metadata', d.metadata, 'source_sha256', d.source_sha256)) e(k, v)
+         WHERE v <> 'null'::jsonb)), 'UTF8')), 'hex')
       FROM api.documents d WHERE d.id = document_event_hash.document_id) END), 'UTF8')), 'hex')
 $$;
 
