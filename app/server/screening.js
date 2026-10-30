@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// "ai-screen" step: a SQL rule decides eligibility; the AI only reads the student's purpose and note and may
-// raise a warning on top of it. It never approves or rejects; CTSV staff decide.
+// "ai-screen" step: the DMN rule (run by the BPMN just before) decides eligibility; for processes that enable it
+// the AI reads the purpose and note and may raise a warning on top. It never approves or rejects; people decide.
 import { gw, bffToken } from './platform.js'
 import { chat, toolArgs } from './agent.js'
+import { reasonsOf } from './rules.js'
+import { parseLookups } from './definition.js'
 
 const AI_DOWN = 'Trợ lý AI không khả dụng, cán bộ tự đọc ghi chú.'
 
+// ai: undefined = the process has no AI step, null = the AI was unavailable, else {flag, reason}.
 export function verdictFrom(rule, ai) {
   const notes = []
   if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
   if (ai === null) notes.push(AI_DOWN)
-  else if (ai.flag) notes.push(`Ghi chú cần lưu ý: ${ai.reason}`)
-  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai.flag ? 'can-luu-y' : 'hop-le'
-  return { verdict, review: notes.join(' ') || 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.' }
+  else if (ai?.flag) notes.push(`Ghi chú cần lưu ý: ${ai.reason}`)
+  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
+  const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.'
+  return { verdict, review: notes.join(' ') || clean }
 }
 
 // Deterministic guard before the LLM: text that addresses the system or tries to steer the outcome is
@@ -72,7 +76,7 @@ export async function reviewNote({ title, note }, docTypeLabel, student) {
     },
     {
       role: 'user',
-      content: `Loại giấy: ${docTypeLabel}\nHồ sơ: ${JSON.stringify(student ?? {})}\n` +
+      content: `Loại giấy: ${docTypeLabel}\nHồ sơ (dữ liệu tra từ phòng ban): ${JSON.stringify(student ?? {})}\n` +
         `Mục đích:\n<muc_dich>\n${purpose}\n</muc_dich>\nGhi chú:\n<ghi_chu>\n${text}\n</ghi_chu>`,
     },
   ], [tool])
@@ -83,14 +87,6 @@ export async function reviewNote({ title, note }, docTypeLabel, student) {
   return { flag: a.flag, reason: a.reason.trim() }
 }
 
-// Calls the SQL rule the BPMN names in screeningRule with all process variables.
-export function runRule(svc, vars) {
-  const name = String(vars.screeningRule ?? '')
-  // The rule name comes from the BPMN; still keep it to a bare identifier before it goes into a URL.
-  if (!/^[a-z_]+$/.test(name)) throw new Error(`invalid screening rule "${name}"`)
-  return gw(svc, `/data/rpc/${name}`, { method: 'POST', body: { p: vars } })
-}
-
 // docType id -> label, read from the start form so the BPMN stays the only copy.
 export async function docTypeNames(svc, processDefinitionId) {
   const form = await gw(svc, `/workflow/form/form-data?processDefinitionId=${encodeURIComponent(processDefinitionId)}`)
@@ -98,21 +94,25 @@ export async function docTypeNames(svc, processDefinitionId) {
   return Object.fromEntries(values.map((e) => [e.id, e.name]))
 }
 
+// The looked-up department data of this instance, which the AI compares the note with.
+export function lookupProfile(vars) {
+  const prefixes = parseLookups(vars).map((l) => `${l.name}_`)
+  return Object.fromEntries(Object.entries(vars).filter(([k]) => prefixes.some((p) => k.startsWith(p))))
+}
+
 export function screenHandler(log) {
   return async (job, vars) => {
-    const svc = await bffToken()
-    const [rule, [student], names] = await Promise.all([
-      runRule(svc, vars),
-      gw(svc, `/data/students?student_id=eq.${encodeURIComponent(String(vars.initiator ?? ''))}`),
-      docTypeNames(svc, job.processDefinitionId),
-    ])
-    const label = names[vars.docType] ?? vars.docType ?? ''
+    const reasons = reasonsOf(vars[vars.screeningRule])
+    const rule = { ok: !reasons.length, reasons }
     let ai
-    try {
-      ai = await reviewNote({ title: vars.title, note: vars.note }, label, student)
-    } catch (e) {
-      log.error({ err: e, job: job.id }, 'note review failed')
-      ai = null
+    if (vars.aiNoteReview === 'true') {
+      try {
+        const names = await docTypeNames(await bffToken(), job.processDefinitionId)
+        ai = await reviewNote({ title: vars.title, note: vars.note }, names[vars.docType] ?? vars.docType ?? '', lookupProfile(vars))
+      } catch (e) {
+        log.error({ err: e, job: job.id }, 'note review failed')
+        ai = null
+      }
     }
     const { verdict, review } = verdictFrom(rule, ai)
     log.info({ job: job.id, verdict }, 'screening done')

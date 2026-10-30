@@ -8,7 +8,7 @@ const STATUS = {
   'da-thu-hoi': 'ĐÃ THU HỒI',
   'khong-ton-tai': 'KHÔNG TỒN TẠI',
 }
-const MISSING = 'Mã giấy không có trong sổ ghi của trường. Hãy kiểm tra lại mã hoặc mã QR.'
+const MISSING = 'Mã văn bản không có trong sổ ghi của trường. Hãy kiểm tra lại mã hoặc mã QR.'
 const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
 const date = (v) => new Intl.DateTimeFormat('en-GB', DAY).format(new Date(v))
 const dateTime = (v) => new Intl.DateTimeFormat('en-GB', { ...DAY, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(v))
@@ -33,10 +33,12 @@ function render(doc) {
     out.append(el('p', { className: 'status', textContent: MISSING }))
     return out
   }
+  // Staff holders are shown by name; students only by abbreviated name and the last digits of their id.
+  const holder = doc.holder_name ? [['Người nhận', doc.holder_name]]
+    : [['Sinh viên', doc.name_short], ['Mã số sinh viên', `******${doc.student_tail}`]]
   const rows = [
-    ['Loại giấy', doc.doc_type_label],
-    ['Sinh viên', doc.name_short],
-    ['Mã số sinh viên', `******${doc.student_tail}`],
+    ['Loại văn bản', doc.doc_type_label],
+    ...holder,
     ['Trường', doc.school_name],
     ['Ngày cấp', date(doc.issued_at)],
     ['Hạn dùng', date(doc.expires_at)],
@@ -44,11 +46,12 @@ function render(doc) {
   ]
   const dl = el('dl', { className: 'details' })
   for (const [k, v] of rows) dl.append(el('dt', { textContent: k }), el('dd', { textContent: v }))
-  out.append(dl, checker(doc.pdf_sha256))
+  out.append(dl, checker([doc.pdf_sha256, doc.source_sha256].filter(Boolean)))
   return out
 }
 
-// The file never leaves the browser: only its SHA-256 is compared with the ledger.
+// The file never leaves the browser: only its SHA-256 is compared with the ledger. expected[0] is the issued PDF,
+// expected[1] (when present) the original file the process approved.
 function checker(expected) {
   const result = el('p', { className: 'status', role: 'status' })
   // crypto.subtle only exists in a secure context (HTTPS or localhost), not on a LAN http:// address.
@@ -59,13 +62,13 @@ function checker(expected) {
   const compare = async (file) => {
     if (!file) return
     const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
-    const match = hex === expected
-    result.textContent = match ? 'Khớp với bản gốc' : 'File đã bị thay đổi'
+    const match = expected.includes(hex)
+    result.textContent = match ? (hex === expected[0] ? 'Khớp với bản gốc' : 'Khớp với tệp gốc đã được ban hành') : 'File đã bị thay đổi'
     result.className = match ? 'match ok' : 'match bad'
   }
-  const input = el('input', { type: 'file', id: 'pdf', accept: 'application/pdf' })
+  const input = el('input', { type: 'file', id: 'pdf' })
   input.addEventListener('change', () => compare(input.files[0]))
-  const zone = el('div', { className: 'assist drop' }, el('label', { htmlFor: 'pdf', textContent: 'Thả file PDF vào đây hoặc chọn file để đối chiếu' }), input, result)
+  const zone = el('div', { className: 'assist drop' }, el('label', { htmlFor: 'pdf', textContent: 'Thả văn bản PDF hoặc tệp gốc vào đây hoặc chọn file để đối chiếu' }), input, result)
   // The whole page is the drop target, so a file that misses the box is still checked.
   window.addEventListener('dragover', () => zone.classList.add('over'))
   window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) zone.classList.remove('over') })

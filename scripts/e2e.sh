@@ -42,7 +42,7 @@ check "CTSV officer cannot draft with it" 403 "$(status ctsv POST /agent/draft "
 check "purpose over 200 characters is rejected" 400 "$(status sv1 POST /requests "$(jq -nc --arg p "$sv_def" --arg t "$(printf 'a%.0s' $(seq 201))" '{processId:$p, values:{docType:"xe-buyt", title:$t}}')")"
 check "invalid document type is rejected" 400 "$(status sv1 POST /requests "$(jq -nc --arg p "$sv_def" '{processId:$p, values:{docType:"khong-co", title:"x"}}')")"
 
-# Student confirmation letter: the SQL rule decides eligibility, the AI only reads the note.
+# Student confirmation letter: lookups read the silos, the DMN rule decides eligibility, the AI only reads the note.
 draft=$(call sv1 POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, text:"Em cần giấy xác nhận để đi xe buýt"}')")
 echo "     AI draft: $draft"
 check "AI draft: document type" xe-buyt "$(jq -r .docType <<<"$draft")"
@@ -75,7 +75,7 @@ check "student cannot open the CTSV task" 403 "$(status sv1 GET "/tasks/$task_ct
 check "student cannot decide the CTSV task" 403 "$(status sv1 POST "/tasks/$task_ctsv" '{"values":{"decision":"duyet"}}')"
 check "unknown decision is rejected" 400 "$(status ctsv POST "/tasks/$task_ctsv" '{"values":{"decision":"ok"}}')"
 
-# Issuing: approval runs the rule again, renders the PDF and writes the ledger.
+# Issuing: approval runs the lookups and the DMN rule again, renders the PDF and writes the ledger.
 docs_before=$(call sv1 GET /documents | jq length)
 check "CTSV approves the eligible request" 200 "$(status ctsv POST "/tasks/$task_ctsv" '{"values":{"decision":"duyet"}}')"
 doc_id=null

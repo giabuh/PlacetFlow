@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Student confirmation letter. The data objects become process variables: the screening worker calls the
-     SQL rule named by screeningRule. documentTemplate is declared but no code reads it yet (one PDF template). -->
+<!-- Student confirmation letter. Lookups read the student silos, the DMN table decides eligibility, the AI only reads
+     the note, CTSV staff decide; before issuing, the same (pinned) rule runs again on fresh data. -->
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:xsd="http://www.w3.org/2001/XMLSchema"
@@ -9,11 +9,20 @@
              targetNamespace="https://dxos.local/processes">
   <process id="xac-nhan-sinh-vien" name="Giấy xác nhận sinh viên" isExecutable="true" flowable:candidateStarterGroups="sinh-vien">
 
+    <dataObject id="lookup_1_sv" name="lookup_1_sv" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>students:student_id=initiator</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="lookup_2_hm" name="lookup_2_hm" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>han_muc_giay:student_id=initiator</flowable:value></extensionElements>
+    </dataObject>
     <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>check_eligibility</flowable:value></extensionElements>
+      <extensionElements><flowable:value>xacNhanSV_dieuKien</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>xac-nhan-sinh-vien</flowable:value></extensionElements>
+      <extensionElements><flowable:value>giay-xac-nhan</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="aiNoteReview" name="aiNoteReview" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>true</flowable:value></extensionElements>
     </dataObject>
 
     <startEvent id="start">
@@ -28,15 +37,24 @@
         <flowable:formProperty id="note" name="Ghi chú cho phòng CTSV" type="string"/>
       </extensionElements>
     </startEvent>
-    <sequenceFlow sourceRef="start" targetRef="screen"/>
+    <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
 
-    <serviceTask id="screen" name="Sàng lọc điều kiện" flowable:type="external-worker" flowable:topic="ai-screen"/>
-    <!-- If the worker is down, staff still get the request after 2 minutes. -->
+    <serviceTask id="lookup" name="Tra hồ sơ sinh viên" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" name="Luật điều kiện" flowable:type="dmn">
+      <extensionElements>
+        <flowable:field name="decisionTableReferenceKey"><flowable:string>xacNhanSV_dieuKien</flowable:string></flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toScreen" sourceRef="rule" targetRef="screen"/>
+
+    <serviceTask id="screen" name="AI đọc ghi chú" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <!-- If the AI worker is down, the request still reaches staff after 2 minutes. -->
     <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
       <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
     </boundaryEvent>
-    <sequenceFlow sourceRef="screen" targetRef="ctsvReview"/>
-    <sequenceFlow sourceRef="screenTimeout" targetRef="ctsvReview"/>
+    <sequenceFlow id="screenDone" sourceRef="screen" targetRef="ctsvReview"/>
+    <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="ctsvReview"/>
 
     <userTask id="ctsvReview" name="Phòng CTSV duyệt" flowable:candidateGroups="ctsv">
       <extensionElements>
@@ -49,16 +67,16 @@
         <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
       </extensionElements>
     </userTask>
-    <sequenceFlow sourceRef="ctsvReview" targetRef="gwDecision"/>
+    <sequenceFlow id="toDecision" sourceRef="ctsvReview" targetRef="gwDecision"/>
 
     <exclusiveGateway id="gwDecision"/>
-    <sequenceFlow sourceRef="gwDecision" targetRef="issue">
+    <sequenceFlow id="approved" sourceRef="gwDecision" targetRef="recheckLookup">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow sourceRef="gwDecision" targetRef="end-rejected">
+    <sequenceFlow id="rejected" sourceRef="gwDecision" targetRef="end-rejected">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow sourceRef="gwDecision" targetRef="supplement">
+    <sequenceFlow id="needsMore" sourceRef="gwDecision" targetRef="supplement">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression>
     </sequenceFlow>
 
@@ -74,14 +92,22 @@
         <flowable:formProperty id="note" name="Ghi chú cho phòng CTSV" type="string"/>
       </extensionElements>
     </userTask>
-    <sequenceFlow sourceRef="supplement" targetRef="screen"/>
+    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
+
+    <serviceTask id="recheckLookup" name="Tra lại hồ sơ" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRecheckRule" sourceRef="recheckLookup" targetRef="recheckRule"/>
+    <serviceTask id="recheckRule" name="Kiểm tra lại luật" flowable:type="dmn">
+      <extensionElements>
+        <flowable:field name="decisionTableReferenceKey"><flowable:string>xacNhanSV_dieuKien</flowable:string></flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toIssue" sourceRef="recheckRule" targetRef="issue"/>
 
     <serviceTask id="issue" name="Cấp giấy" flowable:type="external-worker" flowable:topic="issue-document"/>
-    <sequenceFlow sourceRef="issue" targetRef="gwIssued"/>
-
+    <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
     <!-- Not issued (e.g. quota used up meanwhile): back to staff. -->
     <exclusiveGateway id="gwIssued" default="notIssued"/>
-    <sequenceFlow sourceRef="gwIssued" targetRef="end-approved">
+    <sequenceFlow id="issuedOk" sourceRef="gwIssued" targetRef="end-approved">
       <conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression>
     </sequenceFlow>
     <sequenceFlow id="notIssued" sourceRef="gwIssued" targetRef="ctsvReview"/>

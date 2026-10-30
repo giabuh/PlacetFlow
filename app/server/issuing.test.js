@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ruleBlock, errorMessage, issueHandler } from './issuing.js'
+import { ruleBlock, errorMessage, issueHandler, issue } from './issuing.js'
 
 test('an ineligible request is issued only with an exception note', () => {
   assert.equal(ruleBlock({ ok: true, reasons: [] }, ''), null)
@@ -11,7 +11,7 @@ test('an ineligible request is issued only with an exception note', () => {
 
 test('quota errors get their own message, everything else the generic one', () => {
   assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"quota: sinh viên 1 đã có giấy"}' }), /tối đa 1 giấy/)
-  assert.equal(errorMessage(new Error('S3 put: HTTP 500')), 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại')
+  assert.equal(errorMessage(new Error('S3 put: HTTP 500')), 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại')
 })
 
 const log = { info() {}, error() {} }
@@ -21,7 +21,7 @@ test('a failing issue still answers issued=false with a message', async () => {
   const handler = issueHandler(log, { findIssued: async () => null, issue: async () => { throw new Error('S3 put: HTTP 500') } })
   assert.deepEqual(await handler(job, {}), [
     { name: 'issued', type: 'boolean', value: false },
-    { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp giấy, vui lòng duyệt lại' },
+    { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại' },
   ])
 })
 
@@ -31,4 +31,45 @@ test('a retry after a committed issue returns the existing document without re-r
     { name: 'issued', type: 'boolean', value: true },
     { name: 'documentId', type: 'string', value: 'doc-1' },
   ])
+})
+
+test('budget errors explain the automatic escalation', () => {
+  assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị hcth còn 0 đ"}' }), /Ban Giám đốc/)
+})
+
+test('issue renders the declared template and writes holder, group, metadata and the source hash', async (t) => {
+  let ledger
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const u = { pathname: decodeURIComponent(new URL(url).pathname) }  // gw callers URL-encode ids
+    if (u.pathname.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
+    if (u.pathname === '/workflow/repository/process-definitions/duyet-to-trinh:1:x') return Response.json({ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' })
+    if (u.pathname === '/workflow/form/form-data') return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', writable: true }, { id: 'soTien', name: 'Số tiền', writable: true }] })
+    if (u.pathname === '/data/rpc/document_expiry') { assert.equal(JSON.parse(opts.body).template, 'phieu-phe-duyet'); return Response.json('2026-12-31T16:59:59Z') }
+    if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
+    if (u.pathname.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
+    if (u.pathname === '/data/rpc/issue_document') { ledger = JSON.parse(opts.body).p; return Response.json(ledger.id) }
+    assert.fail(`unexpected ${u.pathname}`)
+  })
+  const vars = {
+    initiator: 'nv.hcth', title: 'Mua máy chiếu', soTien: 9000000, attachment: 'f1/bao-gia.pdf', documentTemplate: 'phieu-phe-duyet',
+    screeningRule: 'toTrinh_dieuKien__1', toTrinh_dieuKien__1: [], ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth',
+    lastApprover: 'tp.hcth', lastApproverGroup: 'tp-hcth', approvalTrail: JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'tp.hcth', group: 'tp-hcth', at: '2026-10-30T03:00:00Z', decision: 'duyet' }]),
+  }
+  const out = await issue({ id: 'j', processInstanceId: 'pi-1', processDefinitionId: 'duyet-to-trinh:1:x' }, vars, { render: async () => new Uint8Array([1, 2, 3]) })
+  assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: true })
+  assert.equal(ledger.holder_id, 'nv.hcth')
+  assert.equal(ledger.issuer_group, 'tp-hcth')
+  assert.equal(ledger.template, 'phieu-phe-duyet')
+  assert.equal(ledger.process_key, 'duyet-to-trinh')
+  assert.equal(ledger.doc_type, 'duyet-to-trinh')
+  assert.deepEqual(ledger.metadata, { don_vi: 'hcth', so_tien: 9000000 })
+  assert.match(ledger.source_sha256, /^[0-9a-f]{64}$/)
+  assert.equal('student_id' in ledger, false)
+})
+
+test('a rule that fails again before issuing blocks without an exception note', async () => {
+  const out = await issue({ id: 'j', processInstanceId: 'pi', processDefinitionId: 'p' },
+    { screeningRule: 'k', k: [{ reason: 'Sinh viên đang bị kỷ luật' }] }, {})
+  assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: false })
+  assert.match(out[1].value, /Sinh viên đang bị kỷ luật/)
 })

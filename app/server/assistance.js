@@ -19,28 +19,23 @@ export function validateDraft(props, raw, partial = true) {
   return { values, missing }
 }
 
-export function readScreeningRule(xml) {
-  const object = xml.match(/<dataObject\b[^>]*\bid="screeningRule"[^>]*>([\s\S]*?)<\/dataObject>/)?.[1]
-  const name = object?.match(/<flowable:value>([^<]+)<\/flowable:value>/)?.[1]?.trim() ?? null
-  if (name && !/^[a-z_]+$/.test(name)) throw new Error('Tên quy tắc không hợp lệ')
-  return name
-}
-
+// The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
 export function requestGuidance(history, vars, task) {
-  if (task?.taskDefinitionKey === 'supplement') return {
-    summary: 'Phòng CTSV đang chờ bạn bổ sung thông tin trên hồ sơ này.', nextAction: 'supplement', label: 'Bổ sung thông tin',
+  if (task && task.assignee && task.assignee === vars.initiator) return {
+    summary: `Hồ sơ đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name,
   }
   if (history.endTime) {
     if (history.endActivityId === 'end-approved' && vars.documentId) return {
-      summary: 'Giấy đã được cấp. Bạn có thể xem và tải tại mục Giấy tờ.', nextAction: 'documents', label: 'Xem giấy tờ',
+      summary: 'Văn bản đã được cấp. Bạn có thể xem và tải tại mục Văn bản.', nextAction: 'documents', label: 'Xem văn bản',
     }
     return {
-      summary: history.endActivityId === 'end-rejected' ? 'Hồ sơ đã bị từ chối. Hãy đọc ý kiến cán bộ; liên hệ phòng CTSV nếu cần làm rõ.' : 'Quy trình đã kết thúc nhưng chưa ghi nhận giấy được cấp. Hãy liên hệ phòng CTSV.',
-      nextAction: 'contact', label: 'Xem ý kiến cán bộ',
+      summary: history.endActivityId === 'end-rejected' ? 'Hồ sơ đã bị từ chối. Hãy đọc ý kiến người duyệt; liên hệ đơn vị xử lý nếu cần làm rõ.' : 'Quy trình đã kết thúc nhưng chưa ghi nhận văn bản được cấp. Hãy liên hệ đơn vị xử lý.',
+      nextAction: 'contact', label: 'Xem ý kiến người duyệt',
     }
   }
   return {
-    summary: vars.issueError ? 'Chưa cấp được giấy; cán bộ CTSV đang cần kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.' : task ? 'Hồ sơ đang chờ cán bộ CTSV xử lý. Hiện bạn chưa cần bổ sung thông tin.' : 'Hồ sơ đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.',
+    summary: vars.issueError ? 'Chưa cấp được văn bản; người duyệt đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.'
+      : task ? `Hồ sơ đang chờ: ${task.name}. Hiện bạn chưa cần bổ sung thông tin.` : 'Hồ sơ đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.',
     nextAction: 'wait', label: 'Đang xử lý',
   }
 }

@@ -75,25 +75,11 @@ LANGUAGE sql IMMUTABLE AS $$
               ELSE make_date(extract(year FROM at)::int, 7, 31) END
 $$;
 
--- Kept until the process uses its DMN table (removed in layer 3). 003_ledger.sql adds the quota check.
-CREATE OR REPLACE FUNCTION api.check_eligibility(p jsonb) RETURNS jsonb
-LANGUAGE plpgsql STABLE AS $$
-DECLARE
-  s api.students;
-  reasons text[] := '{}';
-BEGIN
-  SELECT * INTO s FROM api.students WHERE student_id = p ->> 'initiator';
-  IF NOT FOUND THEN
-    reasons := array_append(reasons, 'Không tìm thấy sinh viên');
-  ELSE
-    IF s.status <> 'dang-hoc' THEN reasons := array_append(reasons, 'Sinh viên không ở trạng thái đang học'); END IF;
-    IF s.disciplined THEN reasons := array_append(reasons, 'Sinh viên đang bị kỷ luật'); END IF;
-  END IF;
-  RETURN jsonb_build_object('ok', cardinality(reasons) = 0, 'reasons', to_jsonb(reasons));
-END $$;
+-- Eligibility now lives in the process's DMN table (app/processes/xac-nhan-sinh-vien.dieu-kien.dmn).
+DROP FUNCTION IF EXISTS api.check_eligibility(jsonb);
 
-REVOKE EXECUTE ON FUNCTION api.semester_bounds(date), api.check_eligibility(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION api.semester_bounds(date), api.check_eligibility(jsonb) TO app_service;
+REVOKE EXECUTE ON FUNCTION api.semester_bounds(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION api.semester_bounds(date) TO app_service;
 
 -- Sample data (each silo seeds only rows it does not have yet).
 INSERT INTO dao_tao.sinh_vien (mssv, ho_ten, ngay_sinh, lop, khoa, email, tinh_trang)

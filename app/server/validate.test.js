@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { validateBpmn, validateDmn, validatePackage } from './validate.js'
 import { SOURCES } from './test-sources.js'
@@ -227,4 +228,16 @@ test('attribute and table-setting gaps', () => {
   rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:assignee="#{initiator}"/>'), SOURCES), /Biểu thức/)
   rejects(() => validateBpmn(bpmn('<userTask id="u" name="&#36;{a.b()}" flowable:candidateGroups="ctsv"/>'), SOURCES), /Biểu thức không được phép: "\$\{a\.b\(\)\}"/)
   rejects(() => validateBpmn(bpmn('<serviceTask id="j" xmlns:activiti="http://activiti.org/bpmn" activiti:class="org.Evil" flowable:type="external-worker" flowable:topic="lookup"/>'), SOURCES), /activiti:class/)
+})
+
+test('every bundled process package passes the validator', () => {
+  const dir = new URL('../processes/', import.meta.url)
+  const names = readdirSync(dir)
+  const bundles = names.filter((f) => f.endsWith('.bpmn20.xml'))
+  assert.ok(bundles.length >= 1)
+  for (const file of bundles) {
+    const key = file.slice(0, -'.bpmn20.xml'.length)
+    const dmns = names.filter((f) => f.startsWith(`${key}.`) && f.endsWith('.dmn')).map((f) => readFileSync(new URL(f, dir), 'utf8'))
+    assert.equal(validatePackage({ bpmn: readFileSync(new URL(file, dir), 'utf8'), dmns }, SOURCES).key, key, file)
+  }
 })

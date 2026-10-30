@@ -8,8 +8,6 @@ import Documents from './Documents.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
-const isStaff = roles.includes('ctsv')
-const hasDocuments = isStaff || roles.includes('sinh-vien')
 const tab = ref('new')
 const error = ref('')
 const busy = ref('')
@@ -27,7 +25,11 @@ const task = ref(null)
 const taskValues = ref({})
 
 const VERDICT = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-kha-dung': 'AI không khả dụng', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
-const isReview = computed(() => isStaff && task.value?.taskDefinitionKey === 'ctsvReview')
+// A review step is any task whose form has a writable `decision` field (the BPMN convention the BFF uses).
+const isReview = computed(() => task.value?.form?.some((f) => f.id === 'decision' && f.writable) ?? false)
+const handled = ref([])
+const insightProcesses = ref([])
+const insightKey = ref('')
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -44,7 +46,9 @@ async function run(label, fn) {
 }
 
 const refresh = () => run('Đang tải…', async () => {
-  ;[processes.value, requests.value, tasks.value] = await Promise.all([api('/processes'), api('/requests'), api('/tasks')])
+  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value] = await Promise.all([
+    api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes')])
+  if (!insightKey.value && insightProcesses.value.length) insightKey.value = insightProcesses.value[0].key
 })
 
 function pick(p) {
@@ -104,7 +108,7 @@ const loadInsights = () => run('Đang tổng hợp vướng mắc…', async () 
   tab.value = 'insights'
   task.value = null
   insights.value = null
-  insights.value = await api('/insights')
+  insights.value = await api(`/insights?processKey=${encodeURIComponent(insightKey.value)}`)
 })
 
 const decide = () => run('Đang lưu…', async () => {
@@ -119,7 +123,8 @@ const download = (key) => run('Đang tải…', async () => {
 })
 
 const openCount = computed(() => tasks.value.length)
-const validTasks = computed(() => isStaff ? tasks.value.filter((t) => t.taskDefinitionKey === 'ctsvReview' && t.aiVerdict === 'hop-le') : [])
+// The BFF skips anything that is not a review step.
+const validTasks = computed(() => tasks.value.filter((t) => t.aiVerdict === 'hop-le'))
 const batchResult = ref('')
 
 const approveValid = () => run('Đang duyệt…', async () => {
@@ -149,8 +154,8 @@ onMounted(refresh)
     <button :aria-current="tab === 'tasks'" @click="tab = 'tasks'">
       Việc cần xử lý <span v-if="openCount" class="badge">{{ openCount }}</span>
     </button>
-    <button v-if="hasDocuments" :aria-current="tab === 'docs'" @click="tab = 'docs'; task = null">Giấy tờ</button>
-    <button v-if="isStaff" :aria-current="tab === 'insights'" :disabled="!!busy" @click="loadInsights">Vướng mắc</button>
+    <button :aria-current="tab === 'docs'" @click="tab = 'docs'; task = null">Văn bản</button>
+    <button v-if="insightProcesses.length" :aria-current="tab === 'insights'" :disabled="!!busy" @click="loadInsights">Vướng mắc</button>
     <button class="link refresh" :disabled="!!busy" @click="refresh">Làm mới</button>
   </nav>
 
@@ -214,11 +219,12 @@ onMounted(refresh)
           <p class="doc-meta">{{ r.process }} · {{ new Date(r.created_at).toLocaleString('vi-VN') }}</p>
           <h3>{{ r.title }}</h3>
           <p v-if="r.aiReview" class="ai" :data-verdict="r.aiVerdict"><b>AI · {{ VERDICT[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
+          <p v-if="r.escalation" class="comment warn">Tự động chuyển cấp: {{ r.escalation }}</p>
           <p v-if="r.comment" class="comment">Ý kiến: {{ r.comment }}</p>
           <div v-if="r.guidance" class="guidance">
             <p>{{ r.guidance.summary }}</p>
             <button v-if="r.guidance.nextAction === 'supplement' && r.taskId" type="button" class="secondary" :disabled="!!busy" @click="openTask(r.taskId)">{{ r.guidance.label }}</button>
-            <button v-else-if="r.guidance.nextAction === 'documents' && hasDocuments" type="button" class="secondary" :disabled="!!busy" @click="tab = 'docs'; task = null">{{ r.guidance.label }}</button>
+            <button v-else-if="r.guidance.nextAction === 'documents'" type="button" class="secondary" :disabled="!!busy" @click="tab = 'docs'; task = null">{{ r.guidance.label }}</button>
             <small v-else>{{ r.guidance.label }}</small>
           </div>
         </div>
@@ -236,9 +242,22 @@ onMounted(refresh)
         <div>
           <p class="doc-meta">{{ t.name }} · từ {{ t.initiator }}</p>
           <h3>{{ t.title }}</h3>
+          <p v-if="t.escalation" class="comment warn">Tự động chuyển cấp: {{ t.escalation }}</p>
         </div>
         <span v-if="t.aiVerdict" class="pill" :data-verdict="t.aiVerdict">AI: {{ VERDICT[t.aiVerdict] }}</span>
       </button>
+      <section v-if="handled.length" aria-labelledby="h-handled">
+        <h3 id="h-handled">Đã xử lý, đang chờ bước sau</h3>
+        <article v-for="h in handled" :key="h.processInstanceId" class="row">
+          <div>
+            <p class="doc-meta">{{ h.process }}</p>
+            <h3>{{ h.title }}</h3>
+            <p v-if="h.escalation" class="comment warn">Tự động chuyển cấp: {{ h.escalation }}</p>
+            <p v-if="h.issueError" class="comment warn">{{ h.issueError }}</p>
+          </div>
+          <span class="pending">Đang chờ<br /><b>{{ h.waitingFor }}</b></span>
+        </article>
+      </section>
     </section>
 
     <form v-if="tab === 'tasks' && task" class="sheet" @submit.prevent="decide">
@@ -258,12 +277,13 @@ onMounted(refresh)
         <p>{{ task.ai.review }}</p>
         <small>AI chỉ góp ý. Quyết định thuộc về bạn.</small>
       </aside>
-      <p v-if="task.issueError" class="error">Chưa cấp được giấy: {{ task.issueError }}</p>
+      <p v-if="task.issueError" class="error">Chưa cấp được văn bản: {{ task.issueError }}</p>
+      <p v-if="task.escalation" class="comment warn">Tự động chuyển cấp: {{ task.escalation }}</p>
       <p v-if="task.ruleReasons" class="comment">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
       <p v-if="task.lastComment" class="comment">Ý kiến trước: {{ task.lastComment }}</p>
 
       <section v-if="isReview && task.changes?.length" class="changes" aria-labelledby="h-changes">
-        <h3 id="h-changes">Sinh viên đã bổ sung</h3>
+        <h3 id="h-changes">Người gửi đã bổ sung</h3>
         <dl>
           <template v-for="change in task.changes" :key="change.id">
             <dt>{{ change.name }}</dt>
@@ -285,18 +305,22 @@ onMounted(refresh)
         <small>Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
       </div>
       <div class="grid"><Fields v-model="taskValues" :fields="task.form" /></div>
-      <p v-if="isReview && taskValues.decision === 'bo-sung'" class="comment">Nêu rõ thông tin sinh viên cần bổ sung trong ô Ý kiến. Hồ sơ sẽ được trả về để sinh viên cập nhật.</p>
+      <p v-if="isReview && taskValues.decision === 'bo-sung'" class="comment">Nêu rõ thông tin người gửi cần bổ sung trong ô Ý kiến. Hồ sơ sẽ được trả về để người gửi cập nhật.</p>
 
       <div class="actions">
         <button type="button" class="link" @click="task = null">Quay lại</button>
-        <button type="submit" class="primary" :disabled="!!busy">{{ task.taskDefinitionKey === 'supplement' ? 'Gửi bổ sung' : 'Xác nhận' }}</button>
+        <button type="submit" class="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : 'Gửi bổ sung' }}</button>
       </div>
     </form>
 
-    <Documents v-if="tab === 'docs'" :staff="isStaff" />
+    <Documents v-if="tab === 'docs'" />
 
-    <section v-if="tab === 'insights' && isStaff" class="sheet" aria-labelledby="h-insights">
+    <section v-if="tab === 'insights'" class="sheet" aria-labelledby="h-insights">
       <h2 id="h-insights">Vướng mắc trong xử lý hồ sơ</h2>
+      <label for="insight-process">Quy trình</label>
+      <select id="insight-process" v-model="insightKey" @change="loadInsights">
+        <option v-for="p in insightProcesses" :key="p.key" :value="p.key">{{ p.name }}</option>
+      </select>
       <p>Những điểm cần làm rõ thường gặp, kèm hồ sơ nguồn để cán bộ đối chiếu và cải thiện hướng dẫn.</p>
       <template v-if="insights">
         <p class="doc-meta">{{ insights.scope }}</p>

@@ -78,6 +78,18 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   page.drawText('Người duyệt:', { x: PAGE.width - MARGIN - 160, y, size: 12, font: regular })
   page.drawText(approvedBy, { x: PAGE.width - MARGIN - 160, y: y - 20, size: 12, font: bold })
 
+  await drawQrFooter(pdf, page, regular, bold, id)
+
+  return pdf.save()
+}
+
+const DATE_TIME = { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+export const formatDateTime = (value) => new Intl.DateTimeFormat('en-GB', DATE_TIME).format(new Date(value)).replace(',', '')
+
+const MAX_VALUE = 500
+const DECISIONS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+
+async function drawQrFooter(pdf, page, regular, bold, id) {
   const url = verifyUrl(id)
   const qr = await pdf.embedPng(await QRCode.toBuffer(url, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
   const qrSize = 110
@@ -86,7 +98,73 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   page.drawText('Kiểm tra tính xác thực tại:', { x: textX, y: MARGIN + 80, size: 10, font: regular })
   wrap(url, regular, 10, PAGE.width - MARGIN - textX).forEach((l, i) =>
     page.drawText(l, { x: textX, y: MARGIN + 64 - i * 13, size: 10, font: bold, color: rgb(0.1, 0.2, 0.6) }))
-  page.drawText(`Mã giấy: ${id}`, { x: textX, y: MARGIN + 14, size: 9, font: regular })
+  page.drawText(`Mã văn bản: ${id}`, { x: textX, y: MARGIN + 14, size: 9, font: regular })
+}
 
+// Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
+// shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
+export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [] }) {
+  const pdf = await PDFDocument.create()
+  pdf.registerFontkit(fontkit)
+  const [regular, bold] = await Promise.all([
+    pdf.embedFont(await readFile(FONT_PATH), { subset: true }),
+    pdf.embedFont(await readFile(FONT_BOLD_PATH), { subset: true }),
+  ])
+  let page = pdf.addPage([PAGE.width, PAGE.height])
+  const center = (text, y, size, font = regular) =>
+    page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
+  center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
+  center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
+  page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
+  center(schoolName, 725, 13, bold)
+  center(title, 680, 16, bold)
+  center(processName, 660, 12)
+
+  let y = 620
+  const labelWidth = 170
+  const valueWidth = PAGE.width - 2 * MARGIN - labelWidth
+  // The QR footer needs the bottom of the last page; start a new page instead of writing into it.
+  const room = (lines) => {
+    if (y - lines * 17 >= MARGIN + 130) return
+    page = pdf.addPage([PAGE.width, PAGE.height])
+    y = PAGE.height - MARGIN
+  }
+  const row = (label, value) => {
+    const text = String(value ?? '')
+    const lines = wrap(text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text, bold, 11, valueWidth)
+    room(lines.length)
+    page.drawText(label, { x: MARGIN, y, size: 11, font: regular })
+    lines.forEach((l, i) => page.drawText(l, { x: MARGIN + labelWidth, y: y - i * 15, size: 11, font: bold }))
+    y -= 20 + (lines.length - 1) * 15
+  }
+  const heading = (text) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
+
+  heading('Nội dung hồ sơ')
+  for (const f of fields) row(`${f.name}:`, f.id === 'attachment' ? String(f.value).split('/').pop() : f.value)
+  if (sourceSha256) row('Mã băm tệp gốc (SHA-256):', sourceSha256)
+  for (const [label, value] of extra) row(label, value)
+  heading('Các cấp đã duyệt')
+  for (const t of trail) row(`${t.step}:`, `${DECISIONS[t.decision] ?? t.decision} · ${t.by}${t.group ? ` (${t.group})` : ''} · ${formatDateTime(t.at)}${t.comment ? ` · ${t.comment}` : ''}`)
+  row('Ngày cấp:', formatDate(issuedAt))
+  row('Có giá trị đến hết ngày:', formatDate(expiresAt))
+
+  await drawQrFooter(pdf, page, regular, bold, id)
   return pdf.save()
+}
+
+const TITLES = {
+  'phieu-xac-nhan-chung': 'PHIẾU XÁC NHẬN KẾT QUẢ XỬ LÝ',
+  'ban-hanh-de-cuong': 'PHIẾU BAN HÀNH ĐỀ CƯƠNG HỌC PHẦN',
+  'phieu-phe-duyet': 'PHIẾU PHÊ DUYỆT TỜ TRÌNH',
+}
+
+export async function renderDocument(template, ctx) {
+  if (template === 'giay-xac-nhan') {
+    return renderCertificate({ id: ctx.id, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
+      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy })
+  }
+  if (!TITLES[template]) throw new Error(`unknown document template ${template}`)
+  const extra = template === 'phieu-phe-duyet' && ctx.vars?.dm_con_lai !== undefined
+    ? [['Định mức còn lại lúc duyệt:', `${Number(ctx.vars.dm_con_lai).toLocaleString('vi-VN')} đ`]] : []
+  return renderRecord({ ...ctx, title: TITLES[template], extra })
 }
