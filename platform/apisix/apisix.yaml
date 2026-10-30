@@ -83,4 +83,19 @@ routes:
       type: roundrobin
       nodes:
         "flowable:8080": 1
+
+  # DMN tables: deployed by the BFF (DMN first, then the BPMN) and executed for preflight checks.
+  - id: workflow-dmn
+    uri: /workflow-dmn/*
+    plugin_config_id: service-only
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/workflow-dmn/(.*)", "/flowable-rest/dmn-api/$1"]
+        headers:
+          set:
+            Authorization: ${{FLOWABLE_BASIC_AUTH}}
+    upstream:
+      type: roundrobin
+      nodes:
+        "flowable:8080": 1
 #END

@@ -37,7 +37,7 @@ export async function serviceToken(clientId, secret) {
 }
 export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
 
-export async function gw(token, path, { method = 'GET', body, form } = {}) {
+export async function gw(token, path, { method = 'GET', body, form, raw = false } = {}) {
   const headers = { Authorization: `Bearer ${token}` }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (path.startsWith('/data/') && method === 'POST') headers.Prefer = 'return=representation'
@@ -49,9 +49,12 @@ export async function gw(token, path, { method = 'GET', body, form } = {}) {
   const text = await res.text()
   if (!res.ok) {
     const err = new HttpError(res.status === 404 || res.status === 403 ? res.status : 502, 'Nền tảng từ chối yêu cầu')
-    err.detail = `${method} ${path} -> ${res.status} ${text.slice(0, 300)}`
+    // The path can carry a user-typed key: keep the log line bounded.
+    const shown = path.length > 200 ? `${path.slice(0, 200)}…` : path
+    err.detail = `${method} ${shown} -> ${res.status} ${text.slice(0, 300)}`
     throw err
   }
+  if (raw) return text
   return text ? JSON.parse(text) : null
 }
 

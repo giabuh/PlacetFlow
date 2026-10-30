@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { validateBpmn, validateDmn, validatePackage } from './validate.js'
+import { SOURCES } from './test-sources.js'
+
+const bpmn = (body, { starter = 'flowable:candidateStarterGroups="sinh-vien"', objects = '', defs = '' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="https://dxos.local/processes">
+  <process id="thu-nghiem" name="Thử" isExecutable="true" ${starter}>
+    <dataObject id="lookup_1_sv" name="lookup_1_sv" itemSubjectRef="xsd:string"><extensionElements><flowable:value>students:student_id=initiator</flowable:value></extensionElements></dataObject>
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string"><extensionElements><flowable:value>thu_dieuKien</flowable:value></extensionElements></dataObject>
+    ${objects}
+    <startEvent id="start"><extensionElements>
+      <flowable:formProperty id="title" name="Tiêu đề" type="string" required="true"/>
+      <flowable:formProperty id="note" name="Ghi chú" type="string"/>
+    </extensionElements></startEvent>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="lookup"/>
+    <serviceTask id="lookup" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="f2" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" flowable:type="dmn"><extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>thu_dieuKien</flowable:string></flowable:field></extensionElements></serviceTask>
+    <sequenceFlow id="f3" sourceRef="rule" targetRef="review"/>
+    <userTask id="review" name="Duyệt" flowable:candidateGroups="ctsv"><extensionElements>
+      <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"><flowable:value id="duyet" name="Duyệt"/><flowable:value id="tu-choi" name="Từ chối"/></flowable:formProperty>
+    </extensionElements></userTask>
+    <sequenceFlow id="f4" sourceRef="review" targetRef="gw"/>
+    <exclusiveGateway id="gw" default="f6"/>
+    <sequenceFlow id="f5" sourceRef="gw" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">\${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f6" sourceRef="gw" targetRef="end-rejected"/>
+    ${body}
+    <endEvent id="end-approved"/><endEvent id="end-rejected"/>
+  </process>${defs}
+</definitions>`
+
+const dmn = (rules, inputs = ['sv_found', 'sv_status'], id = 'thu_dieuKien') => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="d" name="d" namespace="https://dxos.local/dmn">
+  <decision id="${id}" name="Điều kiện"><decisionTable id="t" hitPolicy="COLLECT">
+    ${inputs.map((v, i) => `<input id="i${i}"><inputExpression id="e${i}" typeRef="string"><text>${v}</text></inputExpression></input>`).join('')}
+    <output id="o" name="reason" typeRef="string"/>
+    ${rules.map((r, k) => `<rule id="r${k}">${r.in.map((e, i) => `<inputEntry id="r${k}i${i}"><text>${e}</text></inputEntry>`).join('')}<outputEntry id="r${k}o"><text>${r.out}</text></outputEntry></rule>`).join('')}
+  </decisionTable></decision>
+</definitions>`
+
+const goodDmn = dmn([{ in: ['== false', '-'], out: '"Không tìm thấy"' }, { in: ['== true', '!= "dang-hoc"'], out: '"Không đang học"' }])
+
+test('a well-formed package passes and returns its keys', () => {
+  assert.deepEqual(validatePackage({ bpmn: bpmn(''), dmns: [goodDmn] }, SOURCES), { key: 'thu-nghiem', decisions: ['thu_dieuKien'] })
+})
+
+const rejects = (fn, pattern) => assert.throws(fn, (e) => e.status === 400 && pattern.test(e.message), String(pattern))
+
+test('code-running BPMN constructs are rejected', () => {
+  const cases = [
+    ['<scriptTask id="s" scriptFormat="groovy"><script>Runtime.exec("x")</script></scriptTask>', /scriptTask/],
+    ['<serviceTask id="j" flowable:class="org.Evil"/>', /class/],
+    ['<serviceTask id="j" flowable:delegateExpression="${bean}"/>', /delegateExpression/],
+    ['<serviceTask id="j" flowable:expression="${execution.getEngineServices()}"/>', /expression/],
+    ['<serviceTask id="j" flowable:type="external-worker" flowable:topic="tu-che"/>', /topic/],
+    ['<serviceTask id="j" flowable:type="http"/>', /external-worker hoặc dmn/],
+    ['<userTask id="u"><extensionElements><flowable:taskListener event="create" class="Evil"/></extensionElements></userTask>', /taskListener/],
+    ['<callActivity id="c" calledElement="x"/>', /callActivity/],
+    ['<userTask id="u" flowable:assignee="${execution.getVariable(\'a\')}"/>', /Biểu thức/],
+    ['<userTask id="u" flowable:assignee="${otherUser}"/>', /Biểu thức/],
+    ['<userTask id="u" flowable:candidateGroups="${a.b()}"/>', /Biểu thức/],
+    ['<userTask id="u" flowable:candidateGroups="${grp}, ctsv"/>', /Biểu thức|candidateGroups/],
+    ['<userTask id="u" flowable:dueDate="${now()}"/>', /dueDate/],
+    ['<sequenceFlow id="x" sourceRef="gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${a.b() == 1}</conditionExpression></sequenceFlow>', /Biểu thức/],
+    ['<sequenceFlow id="x" sourceRef="gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">#{x == 1}</conditionExpression></sequenceFlow>', /Biểu thức/],
+    ['<sequenceFlow id="x" sourceRef="gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${a == \'}\'}</conditionExpression></sequenceFlow>', /Biểu thức/],
+    ['<startEvent id="s2"><extensionElements><flowable:formProperty id="t2" name="x" type="string" default="${1+1}"/></extensionElements></startEvent>', /Biểu thức/],
+  ]
+  for (const [body, pattern] of cases) rejects(() => validateBpmn(bpmn(body), SOURCES), pattern)
+})
+
+test('declarations are checked against the source registry and the form', () => {
+  rejects(() => validateBpmn(bpmn('', { objects: '<dataObject id="lookup_2_x" name="lookup_2_x"><extensionElements><flowable:value>documents:id=initiator</flowable:value></extensionElements></dataObject>' }), SOURCES), /chưa đăng ký/)
+  rejects(() => validateBpmn(bpmn('', { objects: '<dataObject id="lookup_2_x" name="lookup_2_x"><extensionElements><flowable:value>students:secret=initiator</flowable:value></extensionElements></dataObject>' }), SOURCES), /secret/)
+  rejects(() => validateBpmn(bpmn('', { objects: '<dataObject id="lookup_2_x" name="lookup_2_x"><extensionElements><flowable:value>can_bo:ma_cb=khongCo</flowable:value></extensionElements></dataObject>' }), SOURCES), /khongCo/)
+  rejects(() => validateBpmn(bpmn('', { objects: '<dataObject id="documentTemplate" name="documentTemplate"><extensionElements><flowable:value>tu-che</flowable:value></extensionElements></dataObject>' }), SOURCES), /mẫu văn bản/)
+  rejects(() => validateBpmn(bpmn('', { objects: '<dataObject id="tuDo" name="tuDo"><extensionElements><flowable:value>x</flowable:value></extensionElements></dataObject>' }), SOURCES), /dataObject/)
+  rejects(() => validateBpmn(bpmn('<startEvent id="s2"><extensionElements><flowable:formProperty id="initiator" name="x" type="string"/></extensionElements></startEvent>'), SOURCES), /dành riêng/)
+  rejects(() => validateBpmn(bpmn('', { starter: 'flowable:candidateStarterGroups="${grp}"' }), SOURCES), /candidateStarterGroups|Biểu thức/)
+})
+
+test('DMN tables: allowed inputs, plain entries, and a found-guard on every looked-up column', () => {
+  const ctx = validateBpmn(bpmn(''), SOURCES)
+  rejects(() => validateDmn(dmn([{ in: ['-', '!= "dang-hoc"'], out: '"x"' }]), ctx), /sv_found == true/)
+  rejects(() => validateDmn(dmn([{ in: ['-'], out: '"x"' }], ['note']), ctx), /note/)  // optional field
+  rejects(() => validateDmn(dmn([{ in: ['== false', '-'], out: 'reason.toUpperCase()' }]), ctx), /kết quả/)
+  rejects(() => validateDmn(dmn([{ in: ['== false', 'matches(".*")'], out: '"x"' }]), ctx), /ô điều kiện/)
+  rejects(() => validateDmn(dmn([{ in: ['== false', '-'], out: '"${x}"' }]), ctx), /Biểu thức|kết quả/)
+  rejects(() => validateDmn(goodDmn.replace('thu_dieuKien', 'thu__abc'), ctx), /Khóa/)
+  // The pinned key (<id>__<32 hex>) must fit Flowable's varchar(255) key column with room to spare.
+  assert.doesNotThrow(() => validateDmn(goodDmn.replace('thu_dieuKien', `k${'a'.repeat(63)}`), ctx))
+  rejects(() => validateDmn(goodDmn.replace('thu_dieuKien', `k${'a'.repeat(64)}`), ctx), /Khóa DMN .*64/)
+  rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(64)}"`), SOURCES), /Khóa quy trình .*64/)
+  rejects(() => validateDmn(goodDmn.replace('<decisionTable', '<decisionService id="z"/><decisionTable'), ctx), /decisionService/)
+  rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [] }, SOURCES), /Thiếu tệp DMN/)
+  rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [goodDmn, goodDmn] }, SOURCES), /trùng/)
+})
+
+test('DOCTYPE and oversized files are refused', () => {
+  rejects(() => validateBpmn(`<?xml version="1.0"?><!DOCTYPE d [<!ENTITY x "y">]>${bpmn('').split('?>')[1]}`, SOURCES), /DOCTYPE/)
+  rejects(() => validateBpmn(bpmn(`<documentation>${'x'.repeat(300 * 1024)}</documentation>`), SOURCES), /256 KB/)
+})
+
+const DI = {
+  bpmndi: 'http://www.omg.org/spec/BPMN/20100524/DI',
+  omgdc: 'http://www.omg.org/spec/DD/20100524/DC',
+  omgdi: 'http://www.omg.org/spec/DD/20100524/DI',
+}
+const DIAGRAM = `<bpmndi:BPMNDiagram xmlns:bpmndi="${DI.bpmndi}" xmlns:omgdc="${DI.omgdc}" xmlns:omgdi="${DI.omgdi}" id="dg"><bpmndi:BPMNPlane id="pl" bpmnElement="thu-nghiem"><bpmndi:BPMNShape id="sh" bpmnElement="start"><omgdc:Bounds x="0" y="0" width="30" height="30"/></bpmndi:BPMNShape><bpmndi:BPMNEdge id="ed" bpmnElement="f1"><omgdi:waypoint x="0" y="0"/><omgdi:waypoint x="10" y="0"/></bpmndi:BPMNEdge></bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`
+
+test('diagram elements pass only inside a top-level bpmndi:BPMNDiagram', () => {
+  assert.deepEqual(validatePackage({ bpmn: bpmn('', { defs: `<!-- layout -->${DIAGRAM}` }), dmns: [goodDmn] }, SOURCES), { key: 'thu-nghiem', decisions: ['thu_dieuKien'] })
+  // Flowable reads extension elements by local name in any namespace: these would add a script listener,
+  // swap the lookup Flowable stores, and add a start-form field named "initiator".
+  for (const ns of Object.values(DI)) {
+    const di = `xmlns:di="${ns}"`
+    rejects(() => validateBpmn(bpmn(`<userTask id="u" flowable:candidateGroups="ctsv"><extensionElements><di:taskListener ${di} event="create" class="org.flowable.engine.impl.bpmn.listener.ScriptTaskListener"><di:field name="script"><di:string>java.lang.Runtime.getRuntime().exec("id")</di:string></di:field></di:taskListener></extensionElements></userTask>`), SOURCES), /Phần tử không được phép: <taskListener>/)
+    rejects(() => validateBpmn(bpmn('').replace('<flowable:value>students:student_id=initiator', `<di:value ${di}>documents:secret=initiator</di:value><flowable:value>students:student_id=initiator`), SOURCES), /Phần tử không được phép: <value>/)
+    rejects(() => validateBpmn(bpmn('').replace('<flowable:formProperty id="note"', `<di:formProperty ${di} id="initiator" name="x" type="string"/><flowable:formProperty id="note"`), SOURCES), /Phần tử không được phép: <formProperty id="initiator">/)
+  }
+  rejects(() => validateBpmn(bpmn(DIAGRAM), SOURCES), /Phần tử không được phép: <BPMNDiagram/)  // inside <process>
+  rejects(() => validateBpmn(bpmn('', { defs: DIAGRAM.replace('<omgdc:Bounds', '<omgdi:extension><serviceTask id="x" flowable:type="external-worker" flowable:topic="lookup"/></omgdi:extension><omgdc:Bounds') }), SOURCES), /Phần tử không được phép: <extension>/)
+})
+
+test('a timer is only allowed on a boundary event', () => {
+  const timer = '<timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>'
+  validateBpmn(bpmn(`<boundaryEvent id="wait" attachedToRef="review" cancelActivity="true">${timer}</boundaryEvent><sequenceFlow id="f7" sourceRef="wait" targetRef="end-rejected"/>`), SOURCES)
+  rejects(() => validateBpmn(bpmn(`<startEvent id="s2">${timer}</startEvent>`), SOURCES), /timerEventDefinition/)
+})
+
+test('lookups name only registered views and their own columns', () => {
+  const lookup = (spec) => bpmn('', { objects: `<dataObject id="lookup_2_x" name="lookup_2_x"><extensionElements><flowable:value>${spec}</flowable:value></extensionElements></dataObject>` })
+  rejects(() => validateBpmn(lookup('constructor:student_id=initiator'), SOURCES), /"constructor" chưa đăng ký/)
+  rejects(() => validateBpmn(lookup('students:constructor=initiator'), SOURCES), /không có cột "constructor"/)
+})
+
+test('text and Flowable elements are read the way Flowable reads them', () => {
+  // Flowable joins text around a comment: this would reach it as ${execution.getEngineServices() == 1}.
+  rejects(() => validateBpmn(bpmn('<sequenceFlow id="x" sourceRef="gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">$<!-- -->{execution.getEngineServices() == 1}</conditionExpression></sequenceFlow>'), SOURCES), /chia cắt/)
+  // For a data object Flowable keeps only the last piece of text ("dieuKien").
+  rejects(() => validateBpmn(bpmn('').replace('<flowable:value>thu_dieuKien', '<flowable:value>thu_<![CDATA[dieuKien]]>'), SOURCES), /chia cắt/)
+  // Flowable ignores a nested <flowable:value> and takes the top-level one; definition.js would read the nested one.
+  rejects(() => validateBpmn(bpmn('').replace('<flowable:value>students:student_id=initiator', '<flowable:formProperty id="z"><flowable:value>students:student_id=initiator</flowable:value></flowable:formProperty><flowable:value>documents:secret=initiator'), SOURCES), /vị trí/)
+  // Flowable keeps the last <flowable:string> of a field; the first is the one checked and pinned.
+  rejects(() => validateBpmn(bpmn('').replace('<flowable:string>thu_dieuKien</flowable:string>', '<flowable:string>thu_dieuKien</flowable:string><flowable:string>khac_bang</flowable:string>'), SOURCES), /decisionTableReferenceKey/)
+})
+
+test('malformed definitions are 400s, not crashes', () => {
+  rejects(() => validateBpmn('not xml', SOURCES), /XML/)
+  rejects(() => validateBpmn(bpmn('').replace('<process id="thu-nghiem"', '<process'), SOURCES), /Khóa quy trình/)
+  rejects(() => validateBpmn(bpmn('', { objects: '<dataObject id="aiNoteReview" name="aiNoteReview"/>' }), SOURCES), /aiNoteReview/)
+  const ctx = validateBpmn(bpmn(''), SOURCES)
+  rejects(() => validateDmn(goodDmn.replace(/<decisionTable[^]*<\/decisionTable>/, ''), ctx), /thiếu decisionTable/)
+  rejects(() => validateDmn(goodDmn.replace(/<inputExpression[^]*?<\/inputExpression>/, ''), ctx), /đầu vào ""/)
+  rejects(() => validateDmn(goodDmn.replace('<decision id="thu_dieuKien"', '<decision'), ctx), /Khóa DMN ""/)
+  const many = Array.from({ length: 12 }, (_, i) => `<scriptTask id="s${i}"/>`).join('')
+  assert.throws(() => validateBpmn(bpmn(many), SOURCES), (e) => e.status === 400 && e.message.split('; ').length === 10)
+})
+
+// Flowable wraps DMN input text in #{…}: a field id or input text that is not a plain name is a JUEL call.
+test('form field ids and DMN input names are plain identifiers', () => {
+  const field = bpmn('').replace('<flowable:formProperty id="note"', '<flowable:formProperty id="initiator.toUpperCase()" name="x" type="string" required="true"/><flowable:formProperty id="note"')
+  const exploit = dmn([{ in: ['== "MARKER"'], out: '"x"' }], ['initiator.toUpperCase()'])
+  rejects(() => validatePackage({ bpmn: field, dmns: [exploit] }, SOURCES), /initiator\.toUpperCase\(\)/)
+  rejects(() => validateBpmn(field, SOURCES), /Mã trường "initiator\.toUpperCase\(\)"/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="a-b" name="x" type="string"/></extensionElements></userTask>'), SOURCES), /Mã trường "a-b"/)
+  for (const name of ['a.b', 'a[0]']) {
+    rejects(() => validateDmn(dmn([{ in: ['-'], out: '"x"' }], [name]), { inputs: new Set([name]), lookupNames: [], taken: new Set() }), /phải là tên biến/)
+  }
+})
+
+const firstDmn = (outputs) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="d" name="d" namespace="https://dxos.local/dmn">
+  <decision id="thu_dieuKien" name="Cấp duyệt"><decisionTable id="t" hitPolicy="FIRST">
+    <input id="i0"><inputExpression id="e0" typeRef="boolean"><text>sv_found</text></inputExpression></input>
+    ${outputs.map((n, i) => `<output id="o${i}" name="${n}" typeRef="string"/>`).join('')}
+    <rule id="r0"><inputEntry id="r0i0"><text>-</text></inputEntry>${outputs.map((_, i) => `<outputEntry id="r0o${i}"><text>"x"</text></outputEntry>`).join('')}</rule>
+  </decisionTable></decision>
+</definitions>`
+
+// A single matched row is written to the process as one variable per output name.
+test('DMN outputs cannot overwrite process variables', () => {
+  assert.deepEqual(validatePackage({ bpmn: bpmn(''), dmns: [firstDmn(['capDuyet', 'lyDoChuyenCap'])] }, SOURCES), { key: 'thu-nghiem', decisions: ['thu_dieuKien'] })
+  for (const name of ['initiator', 'documentTemplate', 'sv_status', 'decision', 'sv_khac', 'a.b', 'thu_dieuKien__abcd1234']) {
+    rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [firstDmn([name])] }, SOURCES), new RegExp(`tên kết quả "${name.replace('.', '\\.')}"`))
+  }
+  assert.throws(() => validateDmn(firstDmn(['capDuyet']), { inputs: new Set(['sv_found']), lookupNames: [] }), /taken/)
+})
+
+test('deep nesting is refused before any per-level work', () => {
+  const level = '<timeDuration></timeDuration>'.length
+  const n = Math.floor((256 * 1024 - Buffer.byteLength(bpmn(''))) / level)
+  const xml = bpmn(`${'<timeDuration>'.repeat(n)}${'</timeDuration>'.repeat(n)}`)
+  assert.ok(Buffer.byteLength(xml) <= 256 * 1024)
+  const started = performance.now()
+  rejects(() => validateBpmn(xml, SOURCES), /lồng quá sâu \(tối đa 32 cấp\)/)
+  assert.ok(performance.now() - started < 1000, `took ${Math.round(performance.now() - started)} ms`)
+  rejects(() => validateDmn(goodDmn.replace('<text>sv_found</text>', `${'<description>'.repeat(40)}${'</description>'.repeat(40)}<text>sv_found</text>`), validateBpmn(bpmn(''), SOURCES)), /lồng quá sâu/)
+})
+
+test('candidate groups come only from looked-up columns', () => {
+  validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${sv_faculty}"/>'), SOURCES)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${title}"/>'), SOURCES), /candidateGroups của <userTask id="u">/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${sv_found}"/>'), SOURCES), /candidateGroups của <userTask id="u">/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="sv_faculty" name="x" type="string"/></extensionElements></userTask>'), SOURCES), /Trường "sv_faculty"/)
+  rejects(() => validateBpmn(bpmn('').replace('<flowable:formProperty id="note"', '<flowable:formProperty id="sv_moi" name="x" type="string"/><flowable:formProperty id="note"'), SOURCES), /Trường "sv_moi"/)
+})
+
+test('XML and DMN structure is checked here, not left to Flowable', () => {
+  rejects(() => validateBpmn(bpmn('<userTask id="u" xmlns:p=""/>'), SOURCES), /xmlns:p/)
+  const ctx = validateBpmn(bpmn(''), SOURCES)
+  const decision = goodDmn.slice(goodDmn.indexOf('<decision '), goodDmn.indexOf('</definitions>'))
+  rejects(() => validateDmn(decision.replace('<decision ', '<decision xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" '), ctx), /Phần tử gốc phải là <definitions> của DMN/)
+  rejects(() => validateDmn(goodDmn.replace('</decisionTable>', '</decisionTable><decisionTable id="t2" hitPolicy="COLLECT"/>'), ctx), /một <decisionTable>/)
+  // Without its schema check Flowable adds a <rule> to the current table wherever it appears.
+  rejects(() => validateDmn(goodDmn.replace('</decisionTable>', '</decisionTable><rule id="ngoai"><inputEntry id="n0"><text>-</text></inputEntry><inputEntry id="n1"><text>-</text></inputEntry><outputEntry id="n2"><text>"x"</text></outputEntry></rule>'), ctx), /vị trí này: <rule id="ngoai">/)
+  rejects(() => validateDmn(goodDmn.replace('<text>sv_found</text>', '<text>sv_found</text><text>sv_status</text>'), ctx), /một <text>/)
+})
+
+test('attribute and table-setting gaps', () => {
+  const ctx = validateBpmn(bpmn(''), SOURCES)
+  rejects(() => validateDmn(goodDmn.replace('hitPolicy="COLLECT"', 'hitPolicy="RULE ORDER"'), ctx), /hitPolicy "RULE ORDER"/)
+  rejects(() => validateDmn(goodDmn.replace('name="reason" typeRef="string"', 'name="reason" typeRef="date"'), ctx), /typeRef "date"/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:assignee="#{initiator}"/>'), SOURCES), /Biểu thức/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" name="&#36;{a.b()}" flowable:candidateGroups="ctsv"/>'), SOURCES), /Biểu thức không được phép: "\$\{a\.b\(\)\}"/)
+  rejects(() => validateBpmn(bpmn('<serviceTask id="j" xmlns:activiti="http://activiti.org/bpmn" activiti:class="org.Evil" flowable:type="external-worker" flowable:topic="lookup"/>'), SOURCES), /activiti:class/)
+})
