@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Syllabus checks against Phòng Đào tạo's course catalogue and Nhân sự's staff record. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="deCuong" name="Duyệt đề cương" namespace="https://dxos.local/dmn">
+  <decision id="deCuong_dieuKien" name="Điều kiện trình đề cương">
+    <decisionTable id="deCuong_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Có học phần"><inputExpression id="e1" typeRef="boolean"><text>hp_found</text></inputExpression></input>
+      <input id="i2" label="Có giảng viên"><inputExpression id="e2" typeRef="boolean"><text>cb_found</text></inputExpression></input>
+      <input id="i3" label="Bộ môn giảng viên"><inputExpression id="e3" typeRef="string"><text>cb_bo_mon</text></inputExpression></input>
+      <input id="i4" label="Tín chỉ danh mục"><inputExpression id="e4" typeRef="number"><text>hp_so_tin_chi</text></inputExpression></input>
+      <input id="i5" label="Số chuẩn đầu ra"><inputExpression id="e5" typeRef="number"><text>hp_so_clo</text></inputExpression></input>
+      <output id="o1" name="reason" typeRef="string"/>
+      <rule id="r1">
+        <inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><inputEntry id="r1i3"><text>-</text></inputEntry><inputEntry id="r1i4"><text>-</text></inputEntry><inputEntry id="r1i5"><text>-</text></inputEntry>
+        <outputEntry id="r1o"><text>"Mã học phần không có trong danh mục của Phòng Đào tạo"</text></outputEntry>
+      </rule>
+      <rule id="r2">
+        <inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>== false</text></inputEntry><inputEntry id="r2i3"><text>-</text></inputEntry><inputEntry id="r2i4"><text>-</text></inputEntry><inputEntry id="r2i5"><text>-</text></inputEntry>
+        <outputEntry id="r2o"><text>"Không tìm thấy giảng viên trong hồ sơ Phòng Tổ chức - Nhân sự"</text></outputEntry>
+      </rule>
+      <rule id="r3">
+        <inputEntry id="r3i1"><text>== true</text></inputEntry><inputEntry id="r3i2"><text>== true</text></inputEntry><inputEntry id="r3i3"><text>!= hp_bo_mon</text></inputEntry><inputEntry id="r3i4"><text>-</text></inputEntry><inputEntry id="r3i5"><text>-</text></inputEntry>
+        <outputEntry id="r3o"><text>"Giảng viên không thuộc bộ môn phụ trách học phần"</text></outputEntry>
+      </rule>
+      <rule id="r4">
+        <inputEntry id="r4i1"><text>== true</text></inputEntry><inputEntry id="r4i2"><text>-</text></inputEntry><inputEntry id="r4i3"><text>-</text></inputEntry><inputEntry id="r4i4"><text>!= soTinChi</text></inputEntry><inputEntry id="r4i5"><text>-</text></inputEntry>
+        <outputEntry id="r4o"><text>"Số tín chỉ khai báo khác danh mục học phần"</text></outputEntry>
+      </rule>
+      <rule id="r5">
+        <inputEntry id="r5i1"><text>== true</text></inputEntry><inputEntry id="r5i2"><text>-</text></inputEntry><inputEntry id="r5i3"><text>-</text></inputEntry><inputEntry id="r5i4"><text>-</text></inputEntry><inputEntry id="r5i5"><text>== 0</text></inputEntry>
+        <outputEntry id="r5o"><text>"Học phần chưa khai báo chuẩn đầu ra"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

@@ -5,7 +5,16 @@
   "roles": {
     "realm": [
       { "name": "sinh-vien", "description": "Sinh viên" },
-      { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" }
+      { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" },
+      { "name": "giang-vien", "description": "Giảng viên" },
+      { "name": "phong-dao-tao", "description": "Chuyên viên Phòng Đào tạo" },
+      { "name": "nhan-vien", "description": "Nhân viên gửi tờ trình" },
+      { "name": "ban-giam-doc", "description": "Ban Giám đốc" },
+      { "name": "quan-tri-quy-trinh", "description": "Quản trị quy trình (tải BPMN/DMN)" },
+      { "name": "tbm-cntt", "description": "Trưởng bộ môn Công nghệ phần mềm" },
+      { "name": "tbm-qtkd", "description": "Trưởng bộ môn Quản trị kinh doanh" },
+      { "name": "tp-hcth", "description": "Trưởng phòng Hành chính - Tổng hợp" },
+      { "name": "tp-qtvt", "description": "Trưởng phòng Quản trị - Vật tư" }
     ]
   },
   "clients": [
@@ -105,6 +114,106 @@
       "enabled": true,
       "emailVerified": true,
       "realmRoles": ["default-roles-dxos", "ctsv"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "gv.an",
+      "email": "gv.an@dxos.local",
+      "firstName": "An",
+      "lastName": "Nguyễn Văn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "giang-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "gv.binh",
+      "email": "gv.binh@dxos.local",
+      "firstName": "Bình",
+      "lastName": "Lê Thị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "giang-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tbm.cntt",
+      "email": "tbm.cntt@dxos.local",
+      "firstName": "Cường",
+      "lastName": "Trần Quốc",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "giang-vien", "tbm-cntt"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "pdt.lan",
+      "email": "pdt.lan@dxos.local",
+      "firstName": "Lan",
+      "lastName": "Phạm Thị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "phong-dao-tao"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "nv.hcth",
+      "email": "nv.hcth@dxos.local",
+      "firstName": "Hải",
+      "lastName": "Đỗ Minh",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "nhan-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "nv.qtvt",
+      "email": "nv.qtvt@dxos.local",
+      "firstName": "Trang",
+      "lastName": "Vũ Thu",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "nhan-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tp.hcth",
+      "email": "tp.hcth@dxos.local",
+      "firstName": "Dũng",
+      "lastName": "Hoàng Văn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "nhan-vien", "tp-hcth"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tp.qtvt",
+      "email": "tp.qtvt@dxos.local",
+      "firstName": "Mai",
+      "lastName": "Ngô Thị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "nhan-vien", "tp-qtvt"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "bgd.hieutruong",
+      "email": "bgd.hieutruong@dxos.local",
+      "firstName": "Thắng",
+      "lastName": "Bùi Đức",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "ban-giam-doc"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "qt.quytrinh",
+      "email": "qt.quytrinh@dxos.local",
+      "firstName": "Tùng",
+      "lastName": "Đặng Thanh",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     }
   ]
