@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { HttpError } from './forms.js'
-import { NS, parseXml, serializeXml, byTag } from './definition.js'
+import { NS, parseXml, serializeXml, byTag, all } from './definition.js'
 import { validatePackage } from './validate.js'
 import { sha256Hex } from './documents.js'
 
@@ -16,10 +16,17 @@ const hash = (text) => sha256Hex(Buffer.from(text)).slice(0, HASH_HEX)
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 const isBpmn = (f) => f.name.endsWith('.bpmn20.xml')
 
+// Flowable picks the DMN schema from the first node it reads: a comment before <definitions> (an SPDX header) makes
+// it validate against DMN 1.1 and refuse the file. Only the root element is sent.
+function onlyRoot(doc) {
+  for (const n of all(doc.childNodes)) if (n !== doc.documentElement) doc.removeChild(n)
+  return doc
+}
+
 export function pinDecisions(bpmn, dmns) {
   const pinned = new Map()
   const outDmns = dmns.map(({ name, xml }) => {
-    const doc = parseXml(xml)
+    const doc = onlyRoot(parseXml(xml))
     const suffix = hash(xml)
     const keys = byTag(doc, NS.dmn, 'decision').map((d) => {
       const key = `${d.getAttribute('id')}__${suffix}`
