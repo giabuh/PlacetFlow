@@ -211,4 +211,11 @@ check "Ban Giám đốc rejects C" 200 "$(status bgd.hieutruong POST "/tasks/$t_
 check "Ban Giám đốc rejects B" 200 "$(status bgd.hieutruong POST "/tasks/$t_b2" '{"values":{"decision":"tu-choi","comment":"Hết ngân sách"}}')"
 check "remaining budget counts only A" 6000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi='qtvt'")"
 
+# --- Process upload: validated, refuses code-running BPMN.
+tokens[qt]=$(token qt.quytrinh)
+evil=$(jq -nc '{files:[{name:"x.bpmn20.xml", content:"<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"><process id=\"x\"><scriptTask id=\"s\"/></process></definitions>"}]}')
+check "student cannot upload a process" 403 "$(status sv1 POST /admin/processes "$evil")"
+check "a scriptTask is refused" 400 "$(status qt POST /admin/processes "$evil")"
+check "re-uploading a bundled process works" duyet-de-cuong "$(./scripts/deploy-process.sh app/processes/duyet-de-cuong.bpmn20.xml app/processes/duyet-de-cuong.dieu-kien.dmn | jq -r .key)"
+
 exit $fail

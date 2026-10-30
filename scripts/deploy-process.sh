@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Deploys a BPMN file to the platform. The app shows the new process without any code change.
-# Usage: scripts/deploy-process.sh app/processes/xac-nhan-sinh-vien.bpmn20.xml
+# Uploads a process package (one .bpmn20.xml plus its .dmn files) through the app, which validates and pins it.
+# Usage: scripts/deploy-process.sh app/processes/duyet-to-trinh.bpmn20.xml app/processes/duyet-to-trinh.*.dmn
+# Signs in as a process administrator: ADMIN_USER (default qt.quytrinh), ADMIN_PASSWORD (default DEMO_USER_PASSWORD).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-file=${1:?usage: $0 <file.bpmn20.xml>}
-[ -f "$file" ] || { echo "No such file: $file" >&2; exit 1; }
+[ $# -ge 1 ] || { echo "usage: $0 <file.bpmn20.xml> [file.dmn ...]" >&2; exit 1; }
+for f in "$@"; do [ -f "$f" ] || { echo "No such file: $f" >&2; exit 1; }; done
 set -a; . ./.env; set +a
 
-token=$(curl -sf http://localhost:8080/realms/dxos/protocol/openid-connect/token \
-  -d grant_type=client_credentials -d client_id=dxos-bff \
-  --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
-curl -sf -H "Authorization: Bearer $token" -F "file=@$file" \
-  http://localhost:9080/workflow/repository/deployments | jq '{id, name, deploymentTime}'
+token=$(curl -sf http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=password -d client_id=dxos-web \
+  -d "username=${ADMIN_USER:-qt.quytrinh}" --data-urlencode "password=${ADMIN_PASSWORD:-$DEMO_USER_PASSWORD}" | jq -r .access_token) \
+  || { echo "Could not sign in as ${ADMIN_USER:-qt.quytrinh}" >&2; exit 1; }
+# Piped, not passed as an argument: one argument is capped at 128 KB and a BPMN may be 256 KB.
+for f in "$@"; do jq -n --arg name "$(basename "$f")" --rawfile content "$f" '{name: $name, content: $content}'; done | jq -s '{files: .}' |
+  curl -s --fail-with-body -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- \
+    http://localhost:8000/api/admin/processes | jq .

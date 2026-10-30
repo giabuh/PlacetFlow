@@ -39,7 +39,7 @@ test('decision keys get a content-hash suffix everywhere the BPMN names them', (
 })
 
 test('a DMN goes to Flowable without the comments before its root element', () => {
-  const xml = pinDecisions(BPMN, [{ name: 'thu.dmn', xml: DMN.replace('?>\n', '?>\n<!-- SPDX-License-Identifier: Apache-2.0 -->\n') }]).dmns[0].xml
+  const xml = pinDecisions(BPMN, [{ name: 'thu.dmn', xml: DMN.replace('?>\n', '?>\n<!-- license header -->\n') }]).dmns[0].xml
   assert.match(xml, /^<definitions /)
   assert.match(pinDecisions(BPMN, [{ name: 'thu.dmn', xml: DMN.replace('<decision ', '<!-- kept --><decision ') }]).dmns[0].xml, /<!-- kept -->/)
 })

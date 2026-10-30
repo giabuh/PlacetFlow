@@ -48,7 +48,7 @@ Về tờ trình: commit `e5a94d6` từng xóa luồng mua sắm vì "quá chung
 
 ## 3. Ràng buộc
 
-- Mỗi file mới có dòng `SPDX-License-Identifier: Apache-2.0`; cập nhật `CHANGELOG.md`, `README.md`,
+- Mỗi file mới có dòng `SPDX-License-Identifier` (giá trị `Apache-2.0`); cập nhật `CHANGELOG.md`, `README.md`,
   `docs/guides/them-quy-trinh.md`, `docs/architecture.md`.
 - Migration chạy lại nhiều lần an toàn (mỗi lần `docker compose up`).
 - Không sửa dòng nào của `api.documents`/`api.document_events` (append-only).
@@ -330,3 +330,28 @@ ngày cấp, trạng thái; không hiện số tiền.
 5. `005_ledger_general.sql` + mẫu văn bản + `verify.html`.
 6. Hai quy trình mới + Keycloak + dữ liệu mẫu + e2e.
 7. Trang quản lý quy trình + tài liệu (`them-quy-trinh.md` viết lại theo DMN, README, CHANGELOG, architecture).
+
+## 9. Điều chỉnh khi lập plan (30/10/2026)
+
+Các điểm dưới đây phát hiện khi đọc code lúc lập plan ([plan phần A](../plans/2026-10-30-da-quy-trinh.md)) và đã làm theo cột "Plan".
+
+| # | Spec | Plan | Lý do |
+|---|---|---|---|
+| 1 | File mới `004_silos.sql`, `005_ledger_general.sql` | Đổi tên `002_students.sql` → `002_silos.sql` (mọi silo); sửa `003_ledger.sql` tại chỗ; `004_lien_thong.sql` cho view cần sổ ghi | Mọi file chạy lại mỗi lần `up`: `002`/`003` cũ sẽ lỗi trên `api.students` dạng view và cột `holder_id` |
+| 2 | Cột `so_giay_vay_von`, `so_giay_nvqs` trong `api.students` | View riêng `api.han_muc_giay`, tra bằng lookup thứ hai | `api.students` tạo ở `002`, trước bảng sổ ghi |
+| 3 | DMN lý do "đơn vị/bộ môn chưa có trưởng" | View trả nhóm dự phòng (`phong-dao-tao`, `ban-giam-doc`); không tìm thấy học phần/cán bộ thì BPMN/DMN chuyển thẳng cấp trên | Task có `candidateGroups` rỗng không ai thấy, hồ sơ kẹt mãi |
+| 4 | — | Đầu vào DMN chỉ được là trường **bắt buộc** của form, `initiator`, biến tra cứu; preflight chỉ chạy DMN khi đủ trường bắt buộc | Trường tùy chọn để trống không thành biến ⇒ DMN gãy (đã thử) |
+| 5 | Tên lookup `^[a-z_]+$`; `nguon_du_lieu.cot_khoa` | Tên lookup `^[a-z]+$`; bỏ `cot_khoa` | Để `<ten>_<cột>` không mơ hồ; `cot_khoa` không ai dùng |
+| 6 | `assignee="${bien}"` | Chỉ `${initiator}` | Chỉ có một cách dùng; hẹp hơn thì an toàn hơn |
+| 7 | AI theo tiêu chí ở phần B | Cờ tạm `dataObject aiNoteReview = "true"` cho xác nhận sinh viên | Giữ AI cũ mà không gắn khóa quy trình vào JS; phần B thay bằng `screeningCriteria` |
+| 8 | `metadata = {don_vi, so_tien}` | Lấy qua `dataObject ledgerAmount`, `ledgerUnit` (tên biến) | Không đưa tên biến của tờ trình vào JS |
+| 9 | Lớp 5 riêng cho mẫu văn bản | Mẫu văn bản làm ở lớp 3; `ban-hanh-de-cuong`, `phieu-phe-duyet` là biến thể có tiêu đề của mẫu chung | Lớp 3 đã phải sửa `issuing.js`; ít mã hơn |
+| 10 | "Đã xử lý" của Trưởng phòng | Biến quy trình `approvers` (`,u1,u2,`) + `approvalTrail` (JSON), không claim task | Claim rồi lỗi khi complete sẽ giấu task khỏi cả nhóm |
+| 11 | Lỗi worker → `workerError` | Worker `lookup` báo `fail` cho Flowable (thử lại), không hoàn thành job | Hoàn thành job thiếu biến làm DMN phía sau gãy |
+| 12 | Cấp lỗi khác → về bước duyệt vừa xong | Tờ trình: mọi lỗi cấp → Ban Giám đốc | Tránh vòng lặp kiểm tra lại ↔ cấp khi lỗi hệ thống kéo dài |
+| 13 | Tải lên multipart | JSON `{files:[{name, content}]}`; `deploy-process.sh` gọi API này bằng tài khoản quản trị | Không thêm thư viện multipart; script không còn đi vòng qua bộ kiểm tra |
+| 14 | Khởi động chỉ deploy khóa chưa có | Deploy lại gói đóng sẵn khi nội dung đổi (`deploymentName = <key>@<băm>`) | Bản cài cũ đã có `xac-nhan-sinh-vien` dùng hàm SQL |
+| 15 | — | Nhập lại realm Keycloak cho bản cài cũ (`--import-realm` không ghi đè realm đã có) | Vai trò/tài khoản mới không tự xuất hiện |
+| 16 | Hạn mẫu chung chưa nêu | `phieu-xac-nhan-chung` hết hạn 31/12 năm cấp | Cần một giá trị cho cột `expires_at NOT NULL` |
+
+Phát hiện thêm khi kiểm thử trên engine Flowable 7.1.0: Flowable chọn schema DMN theo nút đầu tiên của tệp, nên một chú thích (dòng SPDX) đứng trước `<definitions>` làm tệp bị kiểm tra theo DMN 1.1 và bị từ chối. Bộ triển khai chỉ gửi phần tử gốc của mỗi tệp DMN; tệp trong kho mã giữ nguyên dòng SPDX.

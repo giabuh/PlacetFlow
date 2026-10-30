@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # AI Assistance Implementation Plan
 
 > **For agentic workers:** Implement the assigned tasks with TDD; shared contracts below are authoritative. Execution is authorized by the user's “đồng ý, làm tất cả”.

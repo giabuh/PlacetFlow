@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Trợ lý hoàn thiện hồ sơ CTSV
 
 ## Mục tiêu

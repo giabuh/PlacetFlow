@@ -5,6 +5,7 @@ import { kc, api } from './api.js'
 import { mergeDraft } from './assistance.js'
 import Fields from './Fields.vue'
 import Documents from './Documents.vue'
+import Admin from './Admin.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -156,6 +157,7 @@ onMounted(refresh)
     </button>
     <button :aria-current="tab === 'docs'" @click="tab = 'docs'; task = null">Văn bản</button>
     <button v-if="insightProcesses.length" :aria-current="tab === 'insights'" :disabled="!!busy" @click="loadInsights">Vướng mắc</button>
+    <button v-if="roles.includes('quan-tri-quy-trinh')" :aria-current="tab === 'admin'" @click="tab = 'admin'; task = null">Quản lý quy trình</button>
     <button class="link refresh" :disabled="!!busy" @click="refresh">Làm mới</button>
   </nav>
 
@@ -314,6 +316,7 @@ onMounted(refresh)
     </form>
 
     <Documents v-if="tab === 'docs'" />
+    <Admin v-if="tab === 'admin'" />
 
     <section v-if="tab === 'insights'" class="sheet" aria-labelledby="h-insights">
       <h2 id="h-insights">Vướng mắc trong xử lý hồ sơ</h2>
