@@ -24,7 +24,7 @@ END $$;
 DO $$ DECLARE a uuid; q uuid; v jsonb; BEGIN
   -- BFF-supplied id is kept; name is shortened; no full id leaks.
   a := api.issue_document(jsonb_build_object('id', 'b6a1c0de-0000-4000-8000-000000000001', 'process_instance_id', 't2',
-    'student_id', '2280600001', 'doc_type', 'xe-buyt', 'pdf_sha256', 'cd', 'approved_by', 'canbo.ctsv', 'is_exception', false));
+    'holder_id', '2280600001', 'doc_type', 'xe-buyt', 'pdf_sha256', 'cd', 'approved_by', 'canbo.ctsv', 'is_exception', false));
   ASSERT a = 'b6a1c0de-0000-4000-8000-000000000001';
   v := api.verify_document(jsonb_build_object('id', a));
   ASSERT v->>'name_short' = 'Nguyễn V. A.', v->>'name_short';
@@ -44,19 +44,19 @@ DO $$ DECLARE a uuid; q uuid; v jsonb; BEGIN
   ASSERT api.document_expiry('2027-07-20T10:00:00Z') = timestamptz '2027-07-31T23:59:59+07';
   -- Seed exists once for 2280600003 this semester.
   ASSERT (SELECT count(*) FROM api.documents d, api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) sem
-          WHERE d.student_id = '2280600003' AND d.doc_type = 'vay-von'
+          WHERE d.holder_id = '2280600003' AND d.doc_type = 'vay-von'
             AND d.issued_at >= sem.starts::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') = 1;
   ASSERT NOT (api.check_eligibility('{"initiator":"2280600003","docType":"vay-von"}')->>'ok')::bool;
   ASSERT (api.check_eligibility('{"initiator":"2280600003","docType":"nvqs"}')->>'ok')::bool;
   -- issue_document enforces the quota itself (t1 was revoked above, so one vay-von is free again).
-  q := api.issue_document('{"process_instance_id":"t3","student_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
-  ASSERT api.issue_document('{"process_instance_id":"t3","student_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}') = q,
+  q := api.issue_document('{"process_instance_id":"t3","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
+  ASSERT api.issue_document('{"process_instance_id":"t3","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}') = q,
     'idempotency is checked before quota';
-  BEGIN PERFORM api.issue_document('{"process_instance_id":"t4","student_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
+  BEGIN PERFORM api.issue_document('{"process_instance_id":"t4","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
     ASSERT false, 'second live vay-von must fail';
   EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'quota:%', SQLERRM; END;
-  PERFORM api.issue_document('{"process_instance_id":"t5","student_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":true,"exception_note":"ngoại lệ"}');
-  PERFORM api.issue_document('{"process_instance_id":"t6","student_id":"2280600001","doc_type":"xe-buyt","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
+  PERFORM api.issue_document('{"process_instance_id":"t5","holder_id":"2280600001","doc_type":"vay-von","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":true,"exception_note":"ngoại lệ"}');
+  PERFORM api.issue_document('{"process_instance_id":"t6","holder_id":"2280600001","doc_type":"xe-buyt","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
 END $$;
 
 -- app_user: reads own documents through the view, never writes, cannot call ledger functions.
@@ -68,7 +68,7 @@ DO $$ BEGIN
   BEGIN PERFORM count(*) FROM api.document_events; ASSERT false, 'app_user reads raw events';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   ASSERT (SELECT bool_and(status = 'da-thu-hoi') FROM api.document_list WHERE id = 'b6a1c0de-0000-4000-8000-000000000001');
-  BEGIN INSERT INTO api.documents (process_instance_id, student_id, doc_type, issued_at, expires_at, pdf_sha256, approved_by, is_exception)
+  BEGIN INSERT INTO api.documents (process_instance_id, holder_id, doc_type, issued_at, expires_at, pdf_sha256, approved_by, is_exception)
     VALUES ('x', '2280600001', 'xe-buyt', now(), now(), 'x', 'x', false); ASSERT false, 'app_user insert';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN INSERT INTO api.document_events (document_id, kind, actor, at, prev_hash, hash)
@@ -90,11 +90,42 @@ RESET ROLE;
 DO $$ DECLARE a uuid; BEGIN
   a := api.issue_document('{"process_instance_id":"t7","student_id":"2280600004","doc_type":"xe-buyt","pdf_sha256":"ef","approved_by":"canbo.ctsv","is_exception":false}');
   ASSERT NOT (SELECT student_changed FROM api.document_list WHERE id = a);
-  UPDATE api.students SET disciplined = true WHERE student_id = '2280600004';
+  INSERT INTO ctsv.ho_so (mssv, bi_ky_luat) VALUES ('2280600004', true) ON CONFLICT (mssv) DO UPDATE SET bi_ky_luat = true;
   ASSERT (SELECT student_changed FROM api.document_list WHERE id = a);
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'r', 'actor', 'canbo.ctsv'));
   ASSERT NOT (SELECT student_changed FROM api.document_list WHERE id = a), 'revoked documents are not flagged';
 END $$;
+-- Generalised ledger: any holder, process and template; new columns are sealed by the chain.
+DO $$ DECLARE a uuid; v jsonb; BEGIN
+  a := api.issue_document(jsonb_build_object('process_instance_id', 't-gen-1', 'holder_id', 'gv.an', 'doc_type', 'duyet-de-cuong',
+    'pdf_sha256', 'aa', 'approved_by', 'pdt.lan', 'issuer_group', 'phong-dao-tao', 'process_key', 'duyet-de-cuong',
+    'template', 'ban-hanh-de-cuong', 'source_sha256', 'bb'));
+  v := api.verify_document(jsonb_build_object('id', a));
+  ASSERT v->>'status' = 'hop-le' AND v->>'template' = 'ban-hanh-de-cuong' AND v->>'source_sha256' = 'bb', v::text;
+  ASSERT v->>'holder_name' = 'Nguyễn Văn An' AND NOT v ? 'student_tail', v::text;
+  ASSERT (SELECT expires_at FROM api.documents WHERE id = a) >= make_timestamptz(extract(year FROM now())::int, 7, 31, 0, 0, 0, 'Asia/Ho_Chi_Minh');
+  ASSERT (api.verify_ledger()->>'ok')::bool;
+  -- Rewriting a sealed new column breaks the chain (simulated as the owner, bypassing the trigger).
+  ALTER TABLE api.documents DISABLE TRIGGER append_only;
+  UPDATE api.documents SET source_sha256 = 'cc' WHERE id = a;
+  ASSERT NOT (api.verify_ledger()->>'ok')::bool, 'source hash must be sealed';
+  UPDATE api.documents SET source_sha256 = 'bb' WHERE id = a;
+  ALTER TABLE api.documents ENABLE TRIGGER append_only;
+  -- Bus letters still need a student; quota still applies only to certificates.
+  ASSERT api.document_expiry('2026-12-20T10:00:00Z', 'phieu-phe-duyet') = make_timestamptz(2026, 12, 31, 23, 59, 59, 'Asia/Ho_Chi_Minh');
+  ASSERT api.document_expiry('2026-09-01T10:00:00Z', 'ban-hanh-de-cuong') = make_timestamptz(2027, 7, 31, 23, 59, 59, 'Asia/Ho_Chi_Minh');
+  BEGIN PERFORM api.issue_document('{"process_instance_id":"t-gen-2","holder_id":"x","doc_type":"","pdf_sha256":"a","approved_by":"b"}');
+    ASSERT false, 'empty doc_type'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+-- The issuing group sees what it issued; another group does not.
+SET LOCAL ROLE app_user;
+SELECT set_config('request.jwt.claims', '{"preferred_username":"pdt.lan","realm_access":{"roles":["phong-dao-tao"]}}', true);
+DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list WHERE process_key = 'duyet-de-cuong') >= 1; END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username":"gv.an","realm_access":{"roles":["giang-vien"]}}', true);
+DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id = 'gv.an') >= 1; END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username":"nv.hcth","realm_access":{"roles":["nhan-vien"]}}', true);
+DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list WHERE process_key = 'duyet-de-cuong') = 0; END $$;
+RESET ROLE;
 -- Rewriting a document row breaks the chain at its 'cap' event.
 DO $$ DECLARE v jsonb; target bigint; BEGIN
   SELECT e.seq INTO target FROM api.document_events e JOIN api.documents d ON d.id = e.document_id

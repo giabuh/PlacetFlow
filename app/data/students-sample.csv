@@ -1,4 +1,4 @@
-student_id,full_name,birth_date,class_name,faculty,email,status,disciplined
-2280600101,Phạm Thị Hồng Nhung,2004-03-12,22CNTT1,Công nghệ thông tin,sv2280600101@example.edu.vn,dang-hoc,false
-2280600102,Đặng Quốc Bảo,2004-07-25,22KTPM2,Công nghệ thông tin,sv2280600102@example.edu.vn,dang-hoc,false
-2280600103,Võ Minh Châu,2003-11-02,22QTKD1,Quản trị kinh doanh,sv2280600103@example.edu.vn,dang-hoc,false
+student_id,full_name,birth_date,class_name,faculty,email,status
+2280600101,Phạm Thị Hồng Nhung,2004-03-12,22CNTT1,Công nghệ thông tin,sv2280600101@example.edu.vn,dang-hoc
+2280600102,Đặng Quốc Bảo,2004-07-25,22KTPM2,Công nghệ thông tin,sv2280600102@example.edu.vn,dang-hoc
+2280600103,Võ Minh Châu,2003-11-02,22QTKD1,Quản trị kinh doanh,sv2280600103@example.edu.vn,dang-hoc
