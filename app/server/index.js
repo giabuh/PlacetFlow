@@ -19,7 +19,7 @@ import { validateDraft, requestGuidance, revisionVariables, parseRevisions } fro
 import { definitionConfig, parseXml, byTag, NS } from './definition.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
-import { deployBundled } from './deploy.js'
+import { deployBundled, deployPackage } from './deploy.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -449,6 +449,37 @@ app.post('/api/documents/:id/revoke', async (req) => {
     throw e
   }
   return { ok: true }
+})
+
+// Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator.
+const ADMIN = 'quan-tri-quy-trinh'
+const requireAdmin = (user) => { if (!user.roles.includes(ADMIN)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
+const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
+
+app.get('/api/admin/processes', async (req) => {
+  requireAdmin(req.user)
+  const svc = await bffToken()
+  const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
+  return Promise.all(defs.data.map(async (d) => {
+    const [running, dep] = await Promise.all([
+      gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`),
+      gw(svc, `/workflow/repository/deployments/${enc(d.deploymentId)}`),
+    ])
+    return { key: d.key, name: d.name, version: d.version, deployedAt: dep.deploymentTime, running: running.total }
+  }))
+})
+
+// Text bodies, not multipart: the files are small XML and this avoids another dependency.
+app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => {
+  requireAdmin(req.user)
+  const files = req.body?.files
+  if (!Array.isArray(files) || !files.length || files.length > 10 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string' && FILE_NAME.test(f.name))) {
+    throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
+  }
+  const svc = await bffToken()
+  const result = await deployPackage(gw, svc, files.map((f) => ({ name: f.name, xml: f.content })), await loadSources(gw, svc))
+  req.log.info({ key: result.key, by: req.user.username }, 'process uploaded')
+  return result
 })
 
 app.post('/api/files', async (req) => {

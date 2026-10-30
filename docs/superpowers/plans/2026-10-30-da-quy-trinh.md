@@ -13,7 +13,7 @@
 
 ## Global Constraints
 
-- Mỗi file mới có dòng `SPDX-License-Identifier: Apache-2.0` (comment theo cú pháp của file).
+- Mỗi file mới có dòng `SPDX-License-Identifier` (giá trị `Apache-2.0`) (comment theo cú pháp của file).
 - Code, định danh, comment, commit message bằng tiếng Anh; chữ hiện cho người dùng bằng tiếng Việt.
 - Migration trong `app/sql/*.sql` chạy lại **mỗi lần** `docker compose up` theo thứ tự tên file: mọi câu lệnh phải chạy lại được (`IF NOT EXISTS`, `CREATE OR REPLACE`, khối `DO` có kiểm tra).
 - Không sửa/xóa dòng nào của `api.documents` và `api.document_events` (append-only; chỉ DDL).

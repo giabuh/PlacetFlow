@@ -51,7 +51,7 @@ nhưng điểm khác biệt nằm ở chỗ e-Office không làm: định mức 
 
 ## 3. Ràng buộc chung
 
-- Mỗi file mới có dòng `SPDX-License-Identifier: Apache-2.0` (file dữ liệu/PDF mẫu khai trong `REUSE.toml`); cập nhật
+- Mỗi file mới có dòng `SPDX-License-Identifier` (giá trị `Apache-2.0`) (file dữ liệu/PDF mẫu khai trong `REUSE.toml`); cập nhật
   `CHANGELOG.md`, `README.md`, `docs/guides/them-quy-trinh.md`, `docs/architecture.md` theo từng phần.
 - Thư viện mới chỉ dùng giấy phép OSI tương thích Apache-2.0; ghi vào README mục thư viện.
 - Migration chạy lại nhiều lần an toàn (mỗi lần `docker compose up`).

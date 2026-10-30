@@ -310,3 +310,15 @@ test('insights list only processes whose review groups the user holds', async (t
   assert.deepEqual((await call('/api/insights/processes', undefined, 'GET')).json(), [])
   assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 403)
 })
+
+test('only process administrators upload, and every upload goes through the validator', async (t) => {
+  const { state, call } = await fixture(t)
+  const files = { files: [{ name: 'x.bpmn20.xml', content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="x"><scriptTask id="s"/></process></definitions>' }] }
+  assert.equal((await call('/api/admin/processes', files)).statusCode, 403)
+  state.user = { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh'] }
+  const bad = await call('/api/admin/processes', files)
+  assert.equal(bad.statusCode, 400)
+  assert.match(bad.json().message, /scriptTask/)
+  assert.equal(state.writes.some((w) => w.path.includes('deployments')), false)
+  assert.equal((await call('/api/admin/processes', { files: [{ name: '../evil.sh', content: 'x' }] })).statusCode, 400)
+})

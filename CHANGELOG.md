@@ -24,9 +24,24 @@
   - Bộ đánh giá sàng lọc `scripts/eval-screening.sh` với tập chỉnh prompt (32 ca) và tập đối chứng (22 ca); kết quả trong README.
   - CI GitHub Actions (unit test, `reuse lint`, smoke Tầng 1 và kiểm thử SQL), tuân thủ REUSE.
 - Tài liệu và cộng đồng: `docs/architecture.md`, bảy ADR trong `docs/adr/`, hướng dẫn thêm quy trình và đăng nhập Google, `CONTRIBUTING.md`, mẫu issue báo lỗi và đề xuất tính năng.
+- Lõi đa quy trình (phần A):
+  - Silo dữ liệu phòng ban (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`) và view liên thông trong `api` đăng ký ở `api.nguon_du_lieu` (`students`, `han_muc_giay`, `can_bo`, `hoc_phan`, `dinh_muc_con_lai`); bước `lookup` khai báo trong BPMN.
+  - Bảng luật DMN thay hàm luật SQL; khóa DMN ghim theo băm nội dung (`<khóa>__<băm>`), hồ sơ đang chạy giữ luật cũ; kiểm tra trước khi gửi chạy cùng bảng DMN.
+  - Bộ kiểm tra BPMN/DMN theo danh sách cho phép (không script, lớp Java, listener, biểu thức tùy ý; giới hạn kích thước và độ sâu).
+  - Sổ văn bản dùng chung (`holder_id`, nhóm cấp, quy trình, mẫu, metadata, băm tệp gốc; chặn vượt định mức dưới khóa sổ) và mẫu văn bản chung `phieu-xac-nhan-chung`, `ban-hanh-de-cuong`, `phieu-phe-duyet`; trang kiểm chứng đối chiếu được cả tệp gốc.
+  - Quy trình "Duyệt đề cương học phần" (giảng viên → trưởng bộ môn của học phần → Phòng Đào tạo) và "Duyệt tờ trình" (trưởng phòng hoặc Ban Giám đốc theo ngưỡng và định mức còn lại; tự chuyển cấp khi định mức vừa bị dùng hết), kèm 9 vai trò và 10 tài khoản thử.
+  - Trang "Quản lý quy trình" (vai trò `quan-tri-quy-trinh`): xem quy trình đã triển khai, tải BPMN + DMN qua bộ kiểm tra.
+  - Mục "Đã xử lý, đang chờ bước sau" cho người duyệt; nhãn "Tự động chuyển cấp"; vết duyệt nhiều cấp in trên văn bản; thu hồi theo nhóm đã cấp; tổng hợp vướng mắc theo từng quy trình.
+
+### Changed
+- `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
+- `scripts/deploy-process.sh` tải gói (1 BPMN + các DMN) qua API của ứng dụng bằng tài khoản quản trị quy trình, không gọi thẳng Flowable.
+- Bước duyệt, quyền xem việc, thu hồi và tổng hợp vướng mắc không còn gắn cứng với `ctsv`: bước duyệt là `userTask` có trường `decision`, nhóm lấy từ `candidateGroups`.
+- Tab "Giấy tờ" đổi thành "Văn bản".
 
 ### Removed
-- Luồng "Đề nghị mua sắm" và mọi thứ chỉ phục vụ luồng này: quy trình `de-nghi-mua-sam` và `dang-ky-cong-tac`, bảng `api.budgets`, worker thẩm định `ai-review`, client `dxos-agent` và `AGENT_CLIENT_SECRET`, vai trò `nhan-vien`/`truong-phong`/`ke-toan` và các tài khoản thử tương ứng. Sản phẩm chỉ còn "Giấy xác nhận sinh viên".
+- Hàm luật SQL `api.check_eligibility` (thay bằng bảng DMN `xac-nhan-sinh-vien.dieu-kien.dmn`) và cột bí danh `student_id` của `api.document_list`.
+- Luồng "Đề nghị mua sắm" và mọi thứ chỉ phục vụ luồng này: quy trình `de-nghi-mua-sam` và `dang-ky-cong-tac`, bảng `api.budgets`, worker thẩm định `ai-review`, client `dxos-agent` và `AGENT_CLIENT_SECRET`, vai trò `truong-phong`/`ke-toan` và các tài khoản thử tương ứng (vai trò `nhan-vien` được thêm lại cho quy trình "Duyệt tờ trình").
 
 ### Security
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
