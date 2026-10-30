@@ -110,6 +110,11 @@ DO $$ DECLARE a uuid; v jsonb; BEGIN
   UPDATE api.documents SET source_sha256 = 'cc' WHERE id = a;
   ASSERT NOT (api.verify_ledger()->>'ok')::bool, 'source hash must be sealed';
   UPDATE api.documents SET source_sha256 = 'bb' WHERE id = a;
+  -- Moving a value into the neighbouring column (issuer_group -> source_sha256) must break the chain too.
+  UPDATE api.documents SET issuer_group = NULL, source_sha256 = 'phong-dao-tao|bb' WHERE id = a;
+  ASSERT NOT (api.verify_ledger()->>'ok')::bool, 'values must not shift between sealed columns';
+  UPDATE api.documents SET issuer_group = 'phong-dao-tao', source_sha256 = 'bb' WHERE id = a;
+  ASSERT (api.verify_ledger()->>'ok')::bool;
   ALTER TABLE api.documents ENABLE TRIGGER append_only;
   -- Bus letters still need a student; quota still applies only to certificates.
   ASSERT api.document_expiry('2026-12-20T10:00:00Z', 'phieu-phe-duyet') = make_timestamptz(2026, 12, 31, 23, 59, 59, 'Asia/Ho_Chi_Minh');
