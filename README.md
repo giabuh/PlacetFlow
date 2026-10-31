@@ -123,7 +123,7 @@ Chỉ chạy Tầng 1: `docker compose -f docker-compose.yml up -d`.
 | http://localhost:9080 | Cổng API |
 | http://localhost:8080 | Keycloak: trang đăng nhập; trang quản trị dùng user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env` |
 
-Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000). Unit test: `npm test`.
+Phát triển giao diện: `cd app && npm install && npm run dev` (http://localhost:5173, gọi API qua BFF đang chạy ở :8000). Xem giao diện không cần cả hệ thống: `npm run dev:mock` (dữ liệu giả). Unit test: `npm test`. Chuẩn giao diện: [docs/design/he-thong-giao-dien.md](docs/design/he-thong-giao-dien.md).
 
 Lấy token và gọi API dữ liệu trực tiếp:
 
@@ -234,6 +234,7 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 | [docs/adr/](docs/adr/) | Bảy quyết định công nghệ: Keycloak, APISIX, PostgREST, SeaweedFS, Flowable, Ollama + Qwen3, sổ ghi trong PostgreSQL |
 | [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) | Thêm một quy trình mới: một tệp BPMN + các bảng luật DMN |
 | [docs/guides/sso-google.md](docs/guides/sso-google.md) | Đăng nhập bằng Google Workspace, username = MSSV |
+| [docs/design/he-thong-giao-dien.md](docs/design/he-thong-giao-dien.md) | Hệ thống giao diện: token, component, cách xem thử |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Cách đóng góp, quy ước, kiểm thử |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi |
 
@@ -244,9 +245,12 @@ Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất 
 ## Giấy phép
 
 Apache License 2.0, xem [LICENSE](LICENSE). Các thành phần bên thứ ba được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
-Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue (MIT); keycloak-js (Apache-2.0).
+Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js (Apache-2.0).
 
-### Font giấy xác nhận
+### Font
+
+Giao diện dùng font Inter (gói `@fontsource-variable/inter`), giấy phép SIL OFL-1.1, bản quyền The Inter Project Authors. Font cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.
+
 
 Giấy PDF nhúng font Noto Serif (Regular, Bold), giấy phép SIL OFL-1.1 (OSI phê duyệt), bản quyền The Noto Project Authors. Font không nằm trong kho mã nguồn: `app/Dockerfile` tải từ kho chính thức [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`.
 Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt. Mặc định là `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf` (`fonts-noto-core` trên Debian/Ubuntu), nếu không có thì test bị bỏ qua. Ví dụ: `cd app && FONT_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf FONT_BOLD_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf npm test`.

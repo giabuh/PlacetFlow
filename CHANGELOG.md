@@ -32,12 +32,14 @@
   - Quy trình "Duyệt đề cương học phần" (giảng viên → trưởng bộ môn của học phần → Phòng Đào tạo) và "Duyệt tờ trình" (trưởng phòng hoặc Ban Giám đốc theo ngưỡng và định mức còn lại; tự chuyển cấp khi định mức vừa bị dùng hết), kèm 9 vai trò và 10 tài khoản thử.
   - Trang "Quản lý quy trình" (vai trò `quan-tri-quy-trinh`): xem quy trình đã triển khai, tải BPMN + DMN qua bộ kiểm tra.
   - Mục "Đã xử lý, đang chờ bước sau" cho người duyệt; nhãn "Tự động chuyển cấp"; vết duyệt nhiều cấp in trên văn bản; thu hồi theo nhóm đã cấp; tổng hợp vướng mắc theo từng quy trình.
+- Tài liệu hệ thống giao diện `docs/design/he-thong-giao-dien.md`, chế độ xem thử `npm run dev:mock` (dữ liệu giả, không cần Keycloak), trang trưng bày component và script chụp ảnh giao diện.
 
 ### Changed
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
 - `scripts/deploy-process.sh` tải gói (1 BPMN + các DMN) qua API của ứng dụng bằng tài khoản quản trị quy trình, không gọi thẳng Flowable.
 - Bước duyệt, quyền xem việc, thu hồi và tổng hợp vướng mắc không còn gắn cứng với `ctsv`: bước duyệt là `userTask` có trường `decision`, nhóm lấy từ `candidateGroups`.
 - Tab "Giấy tờ" đổi thành "Văn bản".
+- Giao diện mới: thanh bên và thanh trên cùng, bảng có tìm kiếm và phân trang (thành khối xếp dọc trên điện thoại), hộp thoại thu hồi, thông báo ngắn sau mỗi thao tác; dựng trên token Tailwind v4 và component dùng chung. Nút "Làm mới" tải lại cả màn hình đang mở. Font giao diện Inter, không tải từ máy chủ ngoài.
 
 ### Removed
 - Hàm luật SQL `api.check_eligibility` (thay bằng bảng DMN `xac-nhan-sinh-vien.dieu-kien.dmn`) và cột bí danh `student_id` của `api.document_list`.
