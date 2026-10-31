@@ -4,7 +4,7 @@
 import { ref, watch, inject } from 'vue'
 import { api } from '../api.js'
 import { mergeDraft } from '../assistance.js'
-import { RUN } from '../run.js'
+import { RUN, REFRESH } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import { area } from '../ui/classes.js'
 import Fields from '../Fields.vue'
@@ -15,6 +15,7 @@ import UiBadge from '../ui/UiBadge.vue'
 defineProps({ processes: { type: Array, required: true }, busy: String })
 const emit = defineEmits(['submitted'])
 const run = inject(RUN)
+const refresh = inject(REFRESH)
 
 const selected = ref(null)
 const values = ref({})
@@ -57,6 +58,7 @@ const upload = (event, id) => run('Đang tải tệp…', async () => {
 const submit = () => run('Đang gửi…', async () => {
   await api('/requests', { method: 'POST', body: { processId: selected.value.id, values: values.value } })
   selected.value = null
+  await refresh()
   emit('submitted')
 })
 </script>

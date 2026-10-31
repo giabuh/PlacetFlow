@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Screenshots every screen of the mock app (start it first: `npm run dev:mock`) and checks what a picture cannot:
-// no sideways page scroll, keyboard behaviour. Usage: node web/dev/shots.mjs [screen ...]  → web/dev/shots/*.png
+// no sideways page scroll, keyboard behaviour. Usage: node web/dev/shots.mjs [screen ... | behaviour]  → web/dev/shots/*.png
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -84,9 +84,101 @@ const CHECKS = {
   }],
 }
 
+async function open(browser, query, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  await page.goto(`${BASE}/${query}`)
+  await settle(page)
+  return page
+}
+const focused = (page) => page.evaluate(() => {
+  const el = document.activeElement
+  return { label: el?.getAttribute('aria-label') ?? el?.textContent.trim(), inDrawer: !!el?.closest('aside'), inDialog: !!el?.closest('[aria-modal]'), body: el === document.body }
+})
+
+// Behaviour a screenshot cannot show: locks while loading, kept input, keyboard focus, widths between the two shots.
+async function behaviour(browser) {
+  let page = await open(browser, '?as=ctsv', 1440)
+  await go(page, 'Việc cần xử lý')
+  const batch = page.getByRole('button', { name: /hồ sơ hợp lệ/ })
+  await batch.click()
+  let early = false
+  for (let i = 0; i < 24; i++) {
+    await page.waitForTimeout(25)
+    const stale = (await page.getByRole('button', { name: 'Mở', exact: true }).count()) > 4
+    if (stale && (await batch.evaluateAll((els) => els.some((e) => !e.disabled)))) early = true
+  }
+  report(!early, 'duyệt hàng loạt: nút còn khóa đến khi danh sách tải lại xong')
+  await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await settle(page)
+  await page.locator('#f-decision').selectOption('duyet')
+  await page.getByRole('button', { name: 'Xác nhận' }).click()
+  early = false
+  for (let i = 0; i < 24; i++) {
+    await page.waitForTimeout(25)
+    const rows = page.getByRole('button', { name: 'Mở', exact: true })
+    if ((await rows.count()) > 3 && (await rows.evaluateAll((els) => els.some((e) => !e.disabled)))) early = true
+  }
+  report(!early, 'xác nhận hồ sơ: danh sách cũ không mở được trong lúc tải lại')
+  await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await settle(page)
+  await page.locator('#f-comment').fill('Ý kiến đang soạn')
+  await go(page, 'Việc cần xử lý')
+  report((await page.locator('#f-comment').inputValue().catch(() => '')) === 'Ý kiến đang soạn', 'bấm lại "Việc cần xử lý" không mất ý kiến đang soạn')
+  await page.close()
+
+  page = await open(browser, '?as=sv', 1440)
+  await page.getByRole('button', { name: /Giấy xác nhận sinh viên/ }).click()
+  await page.locator('#f-title').fill('Giữ lại khi chuyển trang')
+  await go(page, 'Đề nghị của tôi')
+  await go(page, 'Tạo đề nghị')
+  report((await page.locator('#f-title').inputValue().catch(() => '')) === 'Giữ lại khi chuyển trang', 'biểu mẫu đang điền còn nguyên khi quay lại')
+  await page.close()
+
+  page = await open(browser, '?as=ctsv', 390)
+  await page.keyboard.press('Tab')
+  report((await focused(page)).label === 'Mở menu', '390: Tab đầu tiên tới nút ☰, không vào ngăn kéo đang đóng')
+  await page.keyboard.press('Enter')
+  await settle(page)
+  report((await focused(page)).inDrawer, '390: mở ngăn kéo bằng bàn phím thì focus vào ngăn kéo')
+  await page.keyboard.press('Escape')
+  await settle(page)
+  report((await focused(page)).label === 'Mở menu', '390: Esc đóng ngăn kéo và trả focus về ☰')
+  await page.close()
+
+  page = await open(browser, '?as=ctsv', 1440)
+  await go(page, 'Văn bản')
+  await page.getByRole('button', { name: 'Thu hồi' }).first().click()
+  await settle(page)
+  let trapped = true
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab')
+    const f = await focused(page)
+    if (!f.inDialog && !f.body) trapped = false
+  }
+  report(trapped, 'hộp thoại giữ focus bên trong khi bấm Tab')
+  await page.keyboard.press('Escape')
+  await settle(page)
+  report(!(await page.getByRole('alertdialog').count()), 'Esc đóng hộp thoại cả khi focus không ở trong hộp thoại')
+  await page.close()
+
+  for (const id of ['docs', 'tasks', 'mine']) {
+    page = await open(browser, '?as=ctsv', 820)
+    await go(page, SCREENS[id])
+    await noSideScroll(page, `ctsv/${id}/820`)
+    await page.close()
+  }
+  for (const w of [390, 1440]) {
+    page = await open(browser, '?as=ctsv&many=1', w)
+    await go(page, SCREENS.tasks)
+    await noSideScroll(page, `ctsv/400 việc/${w}`)
+    await page.close()
+  }
+}
+
 mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()
 try {
+  if (want('behaviour')) await behaviour(browser)
   for (const [w, h] of WIDTHS) {
     for (const as of ['sv', 'ctsv', 'admin']) {
       const page = await browser.newPage({ viewport: { width: w, height: h } })

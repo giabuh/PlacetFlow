@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { filterRows, pageOf, plain } from './table.js'
+import { filterRows, pageOf, pageWindow, plain } from './table.js'
 
 const rows = [{ t: 'Duyệt đề cương' }, { t: 'Giấy xác nhận' }, { t: null }]
 
@@ -21,4 +21,12 @@ test('page is clamped and numbered from 1', () => {
   assert.equal(pageOf(many, 9, 10).page, 3)
   assert.equal(pageOf(many, 0, 10).page, 1)
   assert.deepEqual(pageOf([], 1, 10), { rows: [], page: 1, pages: 1, from: 0, to: 0, total: 0 })
+})
+
+test('page buttons show a window with gaps', () => {
+  assert.deepEqual(pageWindow(1, 5), [1, 2, 3, 4, 5])
+  assert.deepEqual(pageWindow(5, 40), [1, null, 4, 5, 6, null, 40])
+  assert.deepEqual(pageWindow(1, 40), [1, 2, null, 40])
+  assert.deepEqual(pageWindow(40, 40), [1, null, 39, 40])
+  assert.deepEqual(pageWindow(3, 40), [1, 2, 3, 4, null, 40])
 })

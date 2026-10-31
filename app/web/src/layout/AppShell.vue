@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Page frame: sidebar, top bar, the page heading row, the shared error, then the screen. -->
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
 import UiAlert from '../ui/UiAlert.vue'
@@ -20,23 +20,53 @@ defineProps({
   error: String,
 })
 const emit = defineEmits(['navigate', 'refresh', 'create', 'logout'])
-const drawer = ref(false)
 
-function navigate(id) {
+// Below 760px the sidebar is a drawer: while closed it is inert (no Tab stops, hidden from screen readers);
+// opening moves focus into it and closing gives focus back to the ☰ button.
+const drawer = ref(false)
+const desktop = ref(true)
+const sidebar = ref(null)
+let opener = null
+let wide = null
+
+function openDrawer(event) {
+  opener = event?.currentTarget ?? null
+  drawer.value = true
+  nextTick(() => sidebar.value?.$el.querySelector('nav button')?.focus())
+}
+function closeDrawer() {
+  if (!drawer.value) return
   drawer.value = false
+  opener?.focus()
+}
+function navigate(id) {
+  closeDrawer()
   emit('navigate', id)
 }
-const escape = (event) => { if (event.key === 'Escape') drawer.value = false }
-onMounted(() => document.addEventListener('keydown', escape))
-onBeforeUnmount(() => document.removeEventListener('keydown', escape))
+const escape = (event) => { if (event.key === 'Escape') closeDrawer() }
+const resize = (event) => {
+  desktop.value = event.matches
+  if (event.matches) drawer.value = false
+}
+onMounted(() => {
+  wide = matchMedia('(min-width: 760px)')
+  desktop.value = wide.matches
+  wide.addEventListener('change', resize)
+  document.addEventListener('keydown', escape)
+})
+onBeforeUnmount(() => {
+  wide?.removeEventListener('change', resize)
+  document.removeEventListener('keydown', escape)
+})
 </script>
 
 <template>
   <div class="min-h-screen">
-    <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/32 md:hidden" aria-hidden="true" @click="drawer = false"></div>
-    <Sidebar :groups="groups" :current="current" :user="user" :open="drawer" @navigate="navigate" @logout="emit('logout')" @close="drawer = false" />
+    <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/32 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
+    <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :open="drawer" :inert="(!drawer && !desktop) || undefined"
+      @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
     <div class="min-w-0 md:pl-60">
-      <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" @menu="drawer = true" @refresh="emit('refresh')" @create="emit('create')" />
+      <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @refresh="emit('refresh')" @create="emit('create')" />
       <main class="mx-auto max-w-page p-3.5 md:p-7">
         <div class="mb-5.5 flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0">

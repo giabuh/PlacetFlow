@@ -3,7 +3,7 @@
      the `primary` column on top, other columns as "label: value", the `actions` column last. -->
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { filterRows, pageOf } from './table.js'
+import { filterRows, pageOf, pageWindow } from './table.js'
 
 const props = defineProps({
   columns: { type: Array, required: true },
@@ -38,7 +38,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
     </div>
 
     <template v-if="view.total">
-      <div class="hidden overflow-x-auto md:block">
+      <div class="relative hidden overflow-x-auto md:block">
       <table class="w-full border-collapse">
         <thead>
           <tr>
@@ -51,7 +51,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
         <tbody>
           <tr v-for="row in view.rows" :key="keyOf(row)">
             <td v-for="c in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
-              :class="[c.primary ? 'w-full min-w-60' : 'whitespace-nowrap', c.class]">
+              :class="[c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap', c.class]">
               <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
               <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
             </td>
@@ -61,7 +61,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
       </div>
 
       <ul class="md:hidden">
-        <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small">
+        <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small wrap-anywhere">
           <template v-for="c in stacked" :key="c.key">
             <div v-if="c.primary" class="min-w-0"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
             <div v-else-if="c.actions" class="flex flex-wrap items-center gap-3"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
@@ -77,10 +77,13 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
 
     <nav v-if="view.pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
       <span class="text-micro text-fog">Hiển thị {{ view.from }}–{{ view.to }} trên {{ view.total }}</span>
-      <div class="flex gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" :class="pager" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
-        <button v-for="n in view.pages" :key="n" type="button" :class="[pager, n === view.page ? 'border-ink bg-ink text-canvas hover:bg-ink' : '']"
-          :aria-current="n === view.page ? 'page' : undefined" @click="page = n">{{ n }}</button>
+        <template v-for="(n, i) in pageWindow(view.page, view.pages)" :key="n ?? `gap-${i}`">
+          <span v-if="n === null" class="w-4 text-center text-fog" aria-hidden="true">…</span>
+          <button v-else type="button" :class="[pager, n === view.page ? 'border-ink bg-ink text-canvas hover:bg-ink' : '']"
+            :aria-current="n === view.page ? 'page' : undefined" @click="page = n">{{ n }}</button>
+        </template>
         <button type="button" :class="pager" :disabled="view.page === view.pages" aria-label="Trang sau" @click="page = view.page + 1">→</button>
       </div>
     </nav>
