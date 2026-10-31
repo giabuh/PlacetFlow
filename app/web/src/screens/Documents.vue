@@ -4,14 +4,22 @@
 import { ref, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../api.js'
 import { RUN, RELOAD } from '../run.js'
-import { DOCUMENT_LABEL as STATUS } from '../ui/status.js'
+import { DOCUMENT_LABEL as STATUS, toneOf } from '../ui/status.js'
+import { control } from '../ui/classes.js'
+import { toast } from '../ui/toast.js'
+import UiPanel from '../ui/UiPanel.vue'
+import UiTable from '../ui/UiTable.vue'
+import UiBadge from '../ui/UiBadge.vue'
+import UiButton from '../ui/UiButton.vue'
+import UiDialog from '../ui/UiDialog.vue'
+import UiField from '../ui/UiField.vue'
 
 defineProps({ busy: String })
 const run = inject(RUN)
 const me = kc.tokenParsed?.preferred_username
 
 const docs = ref([])
-const revoking = ref(null)
+const revoking = ref(null) // the document being revoked
 const reason = ref('')
 
 const load = () => run('Đang tải…', async () => { docs.value = await api('/documents') })
@@ -22,15 +30,29 @@ const download = (d) => run('Đang tải PDF…', async () => {
 })
 
 function startRevoke(d) {
-  revoking.value = d.id
+  revoking.value = d
   reason.value = ''
 }
 
 const revoke = () => run('Đang thu hồi…', async () => {
-  await api(`/documents/${revoking.value}/revoke`, { method: 'POST', body: { reason: reason.value } })
-  revoking.value = null
+  const d = revoking.value
+  // Close the dialog whatever happens, so an error shows on the page instead of behind the overlay.
+  try {
+    await api(`/documents/${d.id}/revoke`, { method: 'POST', body: { reason: reason.value } })
+  } finally {
+    revoking.value = null
+  }
   docs.value = await api('/documents')
+  toast({ title: 'Đã thu hồi văn bản', message: d.doc_type_label })
 })
+
+const columns = [
+  { key: 'doc', label: 'Văn bản', primary: true },
+  { key: 'issued', label: 'Ngày cấp' },
+  { key: 'expires', label: 'Có giá trị đến' },
+  { key: 'status', label: 'Trạng thái' },
+  { key: 'action', label: 'Hành động', actions: true },
+]
 
 const day = (t) => new Date(t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -39,35 +61,33 @@ watch(inject(RELOAD), load)
 </script>
 
 <template>
-  <section aria-labelledby="h-docs">
-    <h2 id="h-docs" class="sr-only">Văn bản</h2>
-    <p v-if="!docs.length && !busy">Chưa có văn bản nào.</p>
-
-    <article v-for="d in docs" :key="d.id" class="row" :class="{ done: d.status !== 'hop-le' }">
-      <div>
-        <p class="doc-meta">
-          Cấp ngày {{ day(d.issued_at) }} · có giá trị đến hết {{ day(d.expires_at) }}
-          <template v-if="d.holder_id !== me"> · {{ d.full_name }} ({{ d.holder_id }})</template>
-        </p>
-        <h3>{{ d.doc_type_label }}</h3>
-        <p v-if="d.student_changed && d.can_revoke" class="comment warn">
-          Hồ sơ sinh viên đã thay đổi sau khi cấp (không còn đang học hoặc bị kỷ luật): cân nhắc thu hồi.
-        </p>
-        <div class="doc-actions">
-          <button type="button" class="link" :disabled="!!busy" @click="download(d)">Tải PDF</button>
-          <button v-if="d.can_revoke && revoking !== d.id" type="button" class="link danger"
-            :disabled="!!busy" @click="startRevoke(d)">Thu hồi</button>
+  <UiPanel title="Văn bản đã cấp" flush>
+    <UiTable :columns="columns" :rows="docs" :search="(d) => [d.doc_type_label, d.full_name, d.holder_id]"
+      search-label="Tìm theo loại văn bản, họ tên, mã…" :empty="busy ? 'Đang tải…' : 'Chưa có văn bản nào.'">
+      <template #cell-doc="{ row: d }">
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="wrap-anywhere font-medium">{{ d.doc_type_label }}</span>
+          <span v-if="d.holder_id !== me" class="text-micro text-fog">{{ d.full_name }} ({{ d.holder_id }})</span>
+          <p v-if="d.student_changed && d.can_revoke" class="text-amber">
+            Hồ sơ sinh viên đã thay đổi sau khi cấp (không còn đang học hoặc bị kỷ luật): cân nhắc thu hồi.
+          </p>
         </div>
-        <form v-if="revoking === d.id" class="revoke" @submit.prevent="revoke">
-          <label :for="`reason-${d.id}`">Lý do thu hồi<span class="req" aria-label="bắt buộc">*</span></label>
-          <input :id="`reason-${d.id}`" v-model="reason" required maxlength="500" />
-          <div class="assist-row">
-            <button type="button" class="link" @click="revoking = null">Hủy</button>
-            <button type="submit" class="primary" :disabled="!reason.trim() || !!busy">Xác nhận thu hồi</button>
-          </div>
-        </form>
-      </div>
-      <span class="stamp" :data-status="STATUS[d.status]">{{ STATUS[d.status] ?? d.status }}</span>
-    </article>
-  </section>
+      </template>
+      <template #cell-issued="{ row: d }">{{ day(d.issued_at) }}</template>
+      <template #cell-expires="{ row: d }">{{ day(d.expires_at) }}</template>
+      <template #cell-status="{ row: d }"><UiBadge :tone="toneOf('document', d.status)">{{ STATUS[d.status] ?? d.status }}</UiBadge></template>
+      <template #cell-action="{ row: d }">
+        <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
+        <UiButton v-if="d.can_revoke" variant="link-danger" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
+      </template>
+    </UiTable>
+  </UiPanel>
+
+  <UiDialog :open="!!revoking" danger title="Thu hồi văn bản"
+    :description="revoking ? `${revoking.doc_type_label} — ${revoking.full_name} (${revoking.holder_id})` : ''"
+    confirm-label="Xác nhận thu hồi" :confirm-disabled="!reason.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
+    <UiField id="revoke-reason" label="Lý do thu hồi" required>
+      <input id="revoke-reason" v-model="reason" required maxlength="500" :class="control" />
+    </UiField>
+  </UiDialog>
 </template>
