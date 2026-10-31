@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Bordered card: the container of every screen. `flush` drops the body padding so a table can fill it. -->
+<script setup>
+import { useId } from 'vue'
+
+defineProps({ title: String, description: String, flush: Boolean })
+const id = useId()
+</script>
+
+<template>
+  <section class="min-w-0 rounded-card border border-ash bg-canvas" :aria-labelledby="title ? id : undefined">
+    <header v-if="title || $slots.actions" class="flex flex-wrap items-start justify-between gap-3 px-4.5 pt-4.5"
+      :class="flush ? 'border-b border-ash pb-4.5' : ''">
+      <div v-if="title" class="min-w-0">
+        <h3 :id="id" class="text-title font-semibold">{{ title }}</h3>
+        <p v-if="description" class="mt-1 text-small text-fog">{{ description }}</p>
+      </div>
+      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>
+    </header>
+    <div class="wrap-anywhere" :class="flush ? '' : 'p-4.5'"><slot /></div>
+    <footer v-if="$slots.footer" class="flex flex-wrap items-center justify-between gap-2 border-t border-ash px-4.5 py-3.5">
+      <slot name="footer" />
+    </footer>
+  </section>
+</template>

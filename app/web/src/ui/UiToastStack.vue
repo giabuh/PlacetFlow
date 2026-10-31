@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Renders the toast queue (ui/toast.js) bottom right; mounted once by the app shell. -->
+<script setup>
+import { toasts, dismiss } from './toast.js'
+</script>
+
+<template>
+  <div aria-live="polite" class="fixed inset-x-3.5 bottom-3.5 z-60 flex flex-col items-end gap-2 sm:left-auto sm:right-5 sm:bottom-5">
+    <div v-for="t in toasts" :key="t.id" class="flex w-full items-start gap-2.5 rounded-button border border-ash bg-canvas p-3 shadow-pop sm:w-toast">
+      <span class="grid size-6.5 shrink-0 place-items-center rounded-input" aria-hidden="true"
+        :class="t.tone === 'bad' ? 'bg-red-tint text-red' : 'bg-green-tint text-green'">{{ t.tone === 'bad' ? '!' : '✓' }}</span>
+      <p class="min-w-0 flex-1 text-small wrap-anywhere"><b class="font-semibold">{{ t.title }}</b><template v-if="t.message"><br />{{ t.message }}</template></p>
+      <button type="button" class="cursor-pointer text-fog hover:text-charcoal" aria-label="Đóng thông báo" @click="dismiss(t.id)">×</button>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,43 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Requests the signed-in user started, with what happens next. -->
+<script setup>
+import { VERDICT_LABEL, toneOf } from '../ui/status.js'
+import UiPanel from '../ui/UiPanel.vue'
+import UiTable from '../ui/UiTable.vue'
+import UiBadge from '../ui/UiBadge.vue'
+import UiButton from '../ui/UiButton.vue'
+
+defineProps({ requests: { type: Array, required: true }, busy: String })
+const emit = defineEmits(['open-task', 'go-docs'])
+const columns = [
+  { key: 'request', label: 'Đề nghị', primary: true },
+  { key: 'status', label: 'Trạng thái' },
+  { key: 'action', label: 'Hành động', actions: true },
+]
+const when = (t) => new Date(t).toLocaleString('vi-VN')
+</script>
+
+<template>
+  <UiPanel title="Đề nghị đã gửi" flush>
+    <UiTable :columns="columns" :rows="requests" :search="(r) => [r.title, r.process, r.status]" search-label="Tìm theo tiêu đề, quy trình, trạng thái…"
+      :empty="busy ? 'Đang tải…' : 'Bạn chưa gửi đề nghị nào.'">
+      <template #cell-request="{ row: r }">
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="wrap-anywhere font-medium">{{ r.title }}</span>
+          <span class="text-micro text-fog">{{ r.process }} · {{ when(r.created_at) }}</span>
+          <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
+          <p v-if="r.escalation" class="text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
+          <p v-if="r.comment" class="text-steel">Ý kiến: {{ r.comment }}</p>
+          <p v-if="r.guidance" class="text-steel">{{ r.guidance.summary }}</p>
+        </div>
+      </template>
+      <template #cell-status="{ row: r }">
+        <UiBadge :tone="toneOf('request', r)">{{ r.done ? r.status : `Đang chờ ${r.status}` }}</UiBadge>
+      </template>
+      <template #cell-action="{ row: r }">
+        <UiButton v-if="r.guidance?.nextAction === 'supplement' && r.taskId" size="sm" :disabled="!!busy" @click="emit('open-task', r.taskId)">{{ r.guidance.label }}</UiButton>
+        <UiButton v-else-if="r.guidance?.nextAction === 'documents'" size="sm" :disabled="!!busy" @click="emit('go-docs')">{{ r.guidance.label }}</UiButton>
+      </template>
+    </UiTable>
+  </UiPanel>
+</template>

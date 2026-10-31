@@ -1,0 +1,121 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Living style guide: every token and shared component in one page. Add each new component here. -->
+<script setup>
+import { ref } from 'vue'
+import UiButton from '../src/ui/UiButton.vue'
+import UiPanel from '../src/ui/UiPanel.vue'
+import UiStatCard from '../src/ui/UiStatCard.vue'
+import UiBadge from '../src/ui/UiBadge.vue'
+import UiTable from '../src/ui/UiTable.vue'
+import UiField from '../src/ui/UiField.vue'
+import UiAlert from '../src/ui/UiAlert.vue'
+import UiDialog from '../src/ui/UiDialog.vue'
+import UiToastStack from '../src/ui/UiToastStack.vue'
+import { control, area } from '../src/ui/classes.js'
+import { toast } from '../src/ui/toast.js'
+
+const variants = ['primary', 'secondary', 'danger', 'link', 'link-danger']
+const tones = ['good', 'wait', 'bad', 'neutral', 'info']
+const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
+const rows = Array.from({ length: 23 }, (_, i) => ({ id: i + 1, title: i === 0 ? LONG : `Đề nghị số ${i + 1}`, who: ['Nguyễn Văn An', 'Phạm Thu Hà', 'Đỗ Quang Huy'][i % 3], state: ['Đã duyệt', 'Đang chờ', 'Từ chối'][i % 3] }))
+const columns = [{ key: 'title', label: 'Đề nghị', primary: true }, { key: 'who', label: 'Người gửi' }, { key: 'state', label: 'Trạng thái' }, { key: 'act', label: 'Hành động', actions: true }]
+const open = ref(false)
+const reason = ref('')
+const choice = ref('')
+const colors = [
+  ['bg-canvas', 'canvas'], ['bg-paper', 'paper'], ['bg-paper-soft', 'paper-soft'], ['bg-ash', 'ash'], ['bg-smoke', 'smoke'],
+  ['bg-ink', 'ink'], ['bg-charcoal', 'charcoal'], ['bg-slate', 'slate'], ['bg-steel', 'steel'], ['bg-fog', 'fog'], ['bg-silver', 'silver'],
+  ['bg-blue', 'blue'], ['bg-blue-deep', 'blue-deep'], ['bg-blue-tint', 'blue-tint'], ['bg-green', 'green'], ['bg-green-tint', 'green-tint'],
+  ['bg-amber', 'amber'], ['bg-amber-tint', 'amber-tint'], ['bg-red', 'red'], ['bg-red-deep', 'red-deep'], ['bg-red-tint', 'red-tint'], ['bg-violet', 'violet'],
+]
+const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '24px'], ['text-stat', '30px']]
+</script>
+
+<template>
+  <main class="mx-auto flex max-w-page flex-col gap-10 p-4 md:p-7">
+    <header>
+      <p class="text-micro uppercase text-fog">DX-OS · hệ thống giao diện</p>
+      <h1 class="text-page font-semibold">Trưng bày giao diện</h1>
+    </header>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Màu</h2>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+        <div v-for="[cls, name] in colors" :key="name" class="overflow-hidden rounded-card border border-ash">
+          <div class="h-12" :class="cls"></div>
+          <p class="px-3 py-2 text-small">{{ name }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Chữ</h2>
+      <p v-for="[cls, px] in sizes" :key="cls" :class="cls">{{ px }} · Trình duyệt số cho phòng ban</p>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Nút (UiButton)</h2>
+      <div v-for="size in ['md', 'sm']" :key="size" class="flex flex-wrap items-center gap-3">
+        <UiButton v-for="v in variants" :key="v" :variant="v" :size="size">{{ v }} {{ size }}</UiButton>
+        <UiButton variant="primary" :size="size" disabled>đang tải</UiButton>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Nhãn (UiBadge) và thẻ số liệu (UiStatCard)</h2>
+      <div class="flex flex-wrap gap-2"><UiBadge v-for="t in tones" :key="t" :tone="t">{{ t }}</UiBadge></div>
+      <div class="grid gap-3 md:grid-cols-3">
+        <UiStatCard label="Hồ sơ được xem" :value="100" note="100 hồ sơ gần nhất" />
+        <UiStatCard label="Cần bổ sung" :value="18" />
+        <UiStatCard label="Đã từ chối" :value="7" />
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Thẻ (UiPanel) và cảnh báo (UiAlert)</h2>
+      <UiPanel title="Tiêu đề thẻ" description="Mô tả ngắn dưới tiêu đề.">
+        <template #actions><UiButton size="sm">Phụ</UiButton><UiButton variant="primary" size="sm">Chính</UiButton></template>
+        <div class="flex flex-col gap-3">
+          <UiAlert tone="error">Không tải được danh sách văn bản.</UiAlert>
+          <UiAlert>Trợ lý AI chưa tổng hợp được nhóm vướng mắc.</UiAlert>
+        </div>
+        <template #footer><UiButton variant="link">Quay lại</UiButton><UiButton variant="primary">Xác nhận</UiButton></template>
+      </UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Ô nhập (UiField)</h2>
+      <UiPanel>
+        <div class="grid gap-4 md:grid-cols-2">
+          <UiField id="g-type" label="Loại giấy" required>
+            <select id="g-type" v-model="choice" :class="control"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
+          </UiField>
+          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="control" inputmode="numeric" /></UiField>
+          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="area"></textarea></UiField>
+        </div>
+      </UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Bảng (UiTable)</h2>
+      <UiPanel title="Đề nghị" flush>
+        <UiTable :columns="columns" :rows="rows" :search="(r) => [r.title, r.who]" search-label="Tìm theo tiêu đề, người gửi…" empty="Chưa có đề nghị.">
+          <template #cell-title="{ row }"><span class="wrap-anywhere font-medium">{{ row.title }}</span></template>
+          <template #cell-state="{ row }"><UiBadge :tone="row.state === 'Đã duyệt' ? 'good' : row.state === 'Từ chối' ? 'bad' : 'wait'">{{ row.state }}</UiBadge></template>
+          <template #cell-act><UiButton size="sm">Mở</UiButton></template>
+        </UiTable>
+      </UiPanel>
+    </section>
+
+    <section class="flex flex-wrap gap-3">
+      <UiButton variant="link-danger" @click="open = true">Mở hộp thoại thu hồi</UiButton>
+      <UiButton @click="toast({ title: 'Đã thu hồi văn bản', message: 'Giấy xác nhận sinh viên · Vay vốn' })">Bắn toast</UiButton>
+      <UiButton @click="toast({ title: 'Không gửi được', tone: 'bad' })">Toast lỗi</UiButton>
+    </section>
+    <UiDialog :open="open" danger title="Thu hồi văn bản" description="Giấy xác nhận sinh viên · Vay vốn — Nguyễn Văn An"
+      confirm-label="Xác nhận thu hồi" :confirm-disabled="!reason.trim()" @close="open = false" @confirm="open = false">
+      <UiField id="g-reason" label="Lý do thu hồi" required><input id="g-reason" v-model="reason" maxlength="500" :class="control" /></UiField>
+    </UiDialog>
+    <UiToastStack />
+  </main>
+</template>

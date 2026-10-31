@@ -2,6 +2,7 @@
 .omc/
 node_modules/
 app/dist/
+app/web/dev/shots/
 .playwright-mcp/
 docs/notes/
 .superpowers/
