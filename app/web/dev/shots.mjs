@@ -41,10 +41,10 @@ async function noSideScroll(page, label) {
 
 // The sidebar is a drawer below 760px: open it first when its toggle is visible.
 async function go(page, title) {
-  const toggle = page.getByRole('button', { name: 'Mở menu' })
-  if (await toggle.isVisible().catch(() => false)) await toggle.click()
   const item = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: title })
   if (!(await item.count())) return false
+  const toggle = page.getByRole('button', { name: 'Mở menu' })
+  if (await toggle.isVisible().catch(() => false)) await toggle.click()
   await item.first().click()
   await settle(page)
   return true
@@ -66,6 +66,14 @@ try {
       const page = await browser.newPage({ viewport: { width: w, height: h } })
       await page.goto(`${BASE}/?as=${as}`)
       await settle(page)
+      if (w < 760) {
+        await page.getByRole('button', { name: 'Mở menu' }).click()
+        await settle(page)
+        await page.keyboard.press('Escape')
+        await settle(page)
+        const box = await page.locator('aside').boundingBox()
+        report(box.x + box.width <= 0, `${as}/${w}: Esc đóng ngăn kéo thanh bên`)
+      }
       for (const [id, title] of Object.entries(SCREENS)) {
         if (!want(id) || !(await go(page, title))) continue
         await shoot(page, `${as}-${id}-${w}`, `${as}/${id}/${w}`)

@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup>
-import { ref, provide, onMounted } from 'vue'
+import { ref, computed, provide, onMounted } from 'vue'
 import { kc, api } from './api.js'
 import { RUN, RELOAD } from './run.js'
+import { PAGES, navGroups, crumbOf } from './layout/nav.js'
+import AppShell from './layout/AppShell.vue'
 import NewRequest from './screens/NewRequest.vue'
 import MyRequests from './screens/MyRequests.vue'
 import Tasks from './screens/Tasks.vue'
@@ -24,6 +26,11 @@ const tasks = ref([])
 const handled = ref([])
 const insightProcesses = ref([])
 const task = ref(null)
+
+const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0 }))
+const page = computed(() => PAGES[tab.value])
+const taskName = computed(() => (tab.value === 'tasks' ? task.value?.name : undefined))
+const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
 
 async function run(label, fn) {
   error.value = ''
@@ -74,33 +81,9 @@ onMounted(refresh)
 </script>
 
 <template>
-  <header class="masthead">
-    <div>
-      <p class="kicker">DX-OS Open-Core · Không gian Quy trình số</p>
-      <h1>Trình duyệt số</h1>
-    </div>
-    <div class="who">
-      <span>{{ me.name }} <small>({{ me.preferred_username }})</small></span>
-      <button class="link" @click="kc.logout()">Đăng xuất</button>
-    </div>
-  </header>
-
-  <nav class="tabs" aria-label="Chức năng">
-    <button :aria-current="tab === 'new'" @click="go('new')">Tạo đề nghị</button>
-    <button :aria-current="tab === 'mine'" @click="go('mine')">Đề nghị của tôi</button>
-    <button :aria-current="tab === 'tasks'" @click="tab = 'tasks'">
-      Việc cần xử lý <span v-if="tasks.length" class="badge">{{ tasks.length }}</span>
-    </button>
-    <button :aria-current="tab === 'docs'" @click="go('docs')">Văn bản</button>
-    <button v-if="insightProcesses.length" :aria-current="tab === 'insights'" :disabled="!!busy" @click="go('insights')">Vướng mắc</button>
-    <button v-if="roles.includes('quan-tri-quy-trinh')" :aria-current="tab === 'admin'" @click="go('admin')">Quản lý quy trình</button>
-    <button class="link refresh" :disabled="!!busy" @click="reloadAll">Làm mới</button>
-  </nav>
-
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <p v-if="busy" class="status" role="status">{{ busy }}</p>
-
-  <main>
+  <AppShell :groups="groups" :current="tab" :title="taskName ?? page.title" :heading="page.title" :desc="page.desc"
+    :crumb="crumbOf(tab, taskName)" :busy="busy" :user="user" :can-start="processes.length > 0" :error="error"
+    @navigate="go" @refresh="reloadAll" @create="go('new')" @logout="kc.logout()">
     <NewRequest v-if="tab === 'new'" :processes="processes" :busy="busy" @submitted="afterSubmit" />
     <MyRequests v-if="tab === 'mine'" :requests="requests" :busy="busy" @open-task="openTask" @go-docs="go('docs')" />
     <Tasks v-if="tab === 'tasks' && !task" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" @changed="refresh" />
@@ -108,5 +91,5 @@ onMounted(refresh)
     <Documents v-if="tab === 'docs'" :busy="busy" />
     <Insights v-if="tab === 'insights'" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="tab === 'admin'" :busy="busy" />
-  </main>
+  </AppShell>
 </template>
