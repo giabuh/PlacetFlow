@@ -1,29 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Issued documents: holders see and download their own; the issuing group sees what it issued and may revoke. -->
 <script setup>
-import { ref, onMounted } from 'vue'
-import { kc, api } from './api.js'
+import { ref, inject, watch, onMounted } from 'vue'
+import { kc, api } from '../api.js'
+import { RUN, RELOAD } from '../run.js'
+import { DOCUMENT_LABEL as STATUS } from '../ui/status.js'
 
+defineProps({ busy: String })
+const run = inject(RUN)
 const me = kc.tokenParsed?.preferred_username
 
-const STATUS = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 const docs = ref([])
-const error = ref('')
-const busy = ref('')
 const revoking = ref(null)
 const reason = ref('')
-
-async function run(label, fn) {
-  error.value = ''
-  busy.value = label
-  try {
-    await fn()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = ''
-  }
-}
 
 const load = () => run('Đang tải…', async () => { docs.value = await api('/documents') })
 
@@ -46,13 +35,12 @@ const revoke = () => run('Đang thu hồi…', async () => {
 const day = (t) => new Date(t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 onMounted(load)
+watch(inject(RELOAD), load)
 </script>
 
 <template>
   <section aria-labelledby="h-docs">
     <h2 id="h-docs" class="sr-only">Văn bản</h2>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="busy" class="status" role="status">{{ busy }}</p>
     <p v-if="!docs.length && !busy">Chưa có văn bản nào.</p>
 
     <article v-for="d in docs" :key="d.id" class="row" :class="{ done: d.status !== 'hop-le' }">
