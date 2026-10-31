@@ -18,7 +18,9 @@ export const kc = {
 }
 
 const state = {
-  tasks: list(F.tasks()),
+  // A student only gets the supplement step of their own request.
+  tasks: list(who === 'sv' ? [{ id: 'task-supp', name: 'Bổ sung hồ sơ', taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
+    title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: user.preferred_username, aiVerdict: 'can-luu-y', escalation: null }] : F.tasks()),
   documents: list(F.documents(user.preferred_username)),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
