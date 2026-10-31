@@ -56,7 +56,33 @@ async function shoot(page, name, label) {
 }
 
 // Extra checks per screen; each gets the page at the given width.
-const CHECKS = {}
+const CHECKS = {
+  tasks: [async (page, label) => {
+    const open = page.getByRole('button', { name: 'Mở', exact: true })
+    if (!(await open.count())) return
+    await open.first().click()
+    await settle(page)
+    await shoot(page, label.replaceAll('/', '-') + '-detail', `${label}/hồ sơ`)
+    await page.getByRole('button', { name: 'Quay lại' }).click()
+    await settle(page)
+  }],
+  docs: [async (page, label, w) => {
+    const revoke = page.getByRole('button', { name: 'Thu hồi' })
+    if (!(await revoke.count())) return
+    await revoke.first().click()
+    await settle(page)
+    report(await page.evaluate(() => document.activeElement?.id === 'revoke-reason'), `${label}: mở hộp thoại thì ô lý do được focus`)
+    await page.screenshot({ path: `${OUT}${label.replaceAll('/', '-')}-dialog.png` })
+    await page.keyboard.press('Escape')
+    await settle(page)
+    report(!(await page.getByRole('alertdialog').count()), `${label}: Esc đóng hộp thoại`)
+    report(await page.evaluate(() => document.activeElement?.textContent.trim() === 'Thu hồi'), `${label}: focus trở về nút Thu hồi`)
+    if (w < 760) {
+      const box = await page.locator('aside').boundingBox()
+      report(box.x + box.width <= 0, `${label}: Esc không mở lại ngăn kéo`)
+    }
+  }],
+}
 
 mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()

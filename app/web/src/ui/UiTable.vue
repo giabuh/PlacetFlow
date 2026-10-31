@@ -41,7 +41,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
         <thead>
           <tr>
             <th v-for="c in columns" :key="c.key" scope="col"
-              class="border-b border-ash bg-paper-soft px-4 py-3 text-left text-micro font-medium uppercase text-fog" :class="c.class">
+              class="whitespace-nowrap border-b border-ash bg-paper-soft px-4 py-3 text-left text-micro font-medium uppercase text-fog" :class="c.class">
               <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
             </th>
           </tr>
@@ -50,7 +50,8 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
           <tr v-for="row in view.rows" :key="keyOf(row)">
             <td v-for="c in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
               :class="[c.primary ? 'w-full min-w-60' : 'whitespace-nowrap', c.class]">
-              <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
+              <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
+              <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
             </td>
           </tr>
         </tbody>
@@ -61,7 +62,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
         <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small">
           <template v-for="c in columns" :key="c.key">
             <div v-if="c.primary" class="min-w-0"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
-            <div v-else-if="c.actions" class="flex flex-wrap gap-2"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
+            <div v-else-if="c.actions" class="flex flex-wrap items-center gap-3"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
             <div v-else class="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span class="text-micro text-fog">{{ c.label }}:</span>
               <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
