@@ -1,32 +1,43 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Requests the signed-in user started, with what happens next. -->
 <script setup>
-import { VERDICT_LABEL } from '../ui/status.js'
+import { VERDICT_LABEL, toneOf } from '../ui/status.js'
+import UiPanel from '../ui/UiPanel.vue'
+import UiTable from '../ui/UiTable.vue'
+import UiBadge from '../ui/UiBadge.vue'
+import UiButton from '../ui/UiButton.vue'
 
 defineProps({ requests: { type: Array, required: true }, busy: String })
 const emit = defineEmits(['open-task', 'go-docs'])
+const columns = [
+  { key: 'request', label: 'Đề nghị', primary: true },
+  { key: 'status', label: 'Trạng thái' },
+  { key: 'action', label: 'Hành động', actions: true },
+]
+const when = (t) => new Date(t).toLocaleString('vi-VN')
 </script>
 
 <template>
-  <section aria-labelledby="h-mine">
-    <h2 id="h-mine" class="sr-only">Đề nghị của tôi</h2>
-    <p v-if="!requests.length && !busy">Bạn chưa gửi đề nghị nào.</p>
-    <article v-for="r in requests" :key="r.id" class="row" :class="{ done: r.done }">
-      <div>
-        <p class="doc-meta">{{ r.process }} · {{ new Date(r.created_at).toLocaleString('vi-VN') }}</p>
-        <h3>{{ r.title }}</h3>
-        <p v-if="r.aiReview" class="ai" :data-verdict="r.aiVerdict"><b>AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
-        <p v-if="r.escalation" class="comment warn">Tự động chuyển cấp: {{ r.escalation }}</p>
-        <p v-if="r.comment" class="comment">Ý kiến: {{ r.comment }}</p>
-        <div v-if="r.guidance" class="guidance">
-          <p>{{ r.guidance.summary }}</p>
-          <button v-if="r.guidance.nextAction === 'supplement' && r.taskId" type="button" class="secondary" :disabled="!!busy" @click="emit('open-task', r.taskId)">{{ r.guidance.label }}</button>
-          <button v-else-if="r.guidance.nextAction === 'documents'" type="button" class="secondary" :disabled="!!busy" @click="emit('go-docs')">{{ r.guidance.label }}</button>
-          <small v-else>{{ r.guidance.label }}</small>
+  <UiPanel title="Đề nghị đã gửi" flush>
+    <UiTable :columns="columns" :rows="requests" :search="(r) => [r.title, r.process, r.status]" search-label="Tìm theo tiêu đề, quy trình, trạng thái…"
+      :empty="busy ? 'Đang tải…' : 'Bạn chưa gửi đề nghị nào.'">
+      <template #cell-request="{ row: r }">
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="wrap-anywhere font-medium">{{ r.title }}</span>
+          <span class="text-micro text-fog">{{ r.process }} · {{ when(r.created_at) }}</span>
+          <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
+          <p v-if="r.escalation" class="text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
+          <p v-if="r.comment" class="text-steel">Ý kiến: {{ r.comment }}</p>
+          <p v-if="r.guidance" class="text-steel">{{ r.guidance.summary }}</p>
         </div>
-      </div>
-      <span v-if="r.done" class="stamp" :data-status="r.status">{{ r.status }}</span>
-      <span v-else class="pending">Đang chờ<br /><b>{{ r.status }}</b></span>
-    </article>
-  </section>
+      </template>
+      <template #cell-status="{ row: r }">
+        <UiBadge :tone="toneOf('request', r)">{{ r.done ? r.status : `Đang chờ ${r.status}` }}</UiBadge>
+      </template>
+      <template #cell-action="{ row: r }">
+        <UiButton v-if="r.guidance?.nextAction === 'supplement' && r.taskId" size="sm" :disabled="!!busy" @click="emit('open-task', r.taskId)">{{ r.guidance.label }}</UiButton>
+        <UiButton v-else-if="r.guidance?.nextAction === 'documents'" size="sm" :disabled="!!busy" @click="emit('go-docs')">{{ r.guidance.label }}</UiButton>
+      </template>
+    </UiTable>
+  </UiPanel>
 </template>
