@@ -1,0 +1,85 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Table of loaded rows with optional search and paging. Below 760px each row becomes a stacked block:
+     the `primary` column on top, other columns as "label: value", the `actions` column last. -->
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { filterRows, pageOf } from './table.js'
+
+const props = defineProps({
+  columns: { type: Array, required: true },
+  rows: { type: Array, required: true },
+  rowKey: { type: [String, Function], default: 'id' },
+  search: Function,
+  searchLabel: { type: String, default: 'Tìm kiếm…' },
+  pageSize: { type: Number, default: 10 },
+  empty: { type: String, default: 'Chưa có dữ liệu.' },
+})
+
+const query = ref('')
+const page = ref(1)
+watch(query, () => { page.value = 1 })
+const filtered = computed(() => (props.search ? filterRows(props.rows, query.value, props.search) : props.rows))
+const view = computed(() => pageOf(filtered.value, page.value, props.pageSize))
+const keyOf = (row) => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey])
+const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
+</script>
+
+<template>
+  <div class="min-w-0">
+    <div v-if="search" class="flex flex-wrap items-center gap-3 border-b border-ash px-4.5 py-3">
+      <label class="flex h-9 w-full items-center gap-2 rounded-button border border-ash bg-canvas px-2.5 focus-within:border-charcoal sm:w-75">
+        <span class="text-fog" aria-hidden="true">⌕</span>
+        <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
+          class="min-w-0 flex-1 border-0 bg-transparent text-body outline-none" />
+      </label>
+      <span class="ml-auto text-micro text-fog" aria-live="polite">{{ view.total }} kết quả</span>
+    </div>
+
+    <template v-if="view.total">
+      <div class="hidden overflow-x-auto md:block">
+      <table class="w-full border-collapse">
+        <thead>
+          <tr>
+            <th v-for="c in columns" :key="c.key" scope="col"
+              class="border-b border-ash bg-paper-soft px-4 py-3 text-left text-micro font-medium uppercase text-fog" :class="c.class">
+              <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in view.rows" :key="keyOf(row)">
+            <td v-for="c in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
+              :class="[c.primary ? 'w-full min-w-60' : 'whitespace-nowrap', c.class]">
+              <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+
+      <ul class="md:hidden">
+        <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small">
+          <template v-for="c in columns" :key="c.key">
+            <div v-if="c.primary" class="min-w-0"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
+            <div v-else-if="c.actions" class="flex flex-wrap gap-2"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
+            <div v-else class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span class="text-micro text-fog">{{ c.label }}:</span>
+              <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
+            </div>
+          </template>
+        </li>
+      </ul>
+    </template>
+    <p v-else class="px-4.5 py-10 text-center text-fog">{{ query.trim() ? 'Không có kết quả khớp từ khóa.' : empty }}</p>
+
+    <nav v-if="view.pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
+      <span class="text-micro text-fog">Hiển thị {{ view.from }}–{{ view.to }} trên {{ view.total }}</span>
+      <div class="flex gap-1.5">
+        <button type="button" :class="pager" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
+        <button v-for="n in view.pages" :key="n" type="button" :class="[pager, n === view.page ? 'border-ink bg-ink text-canvas hover:bg-ink' : '']"
+          :aria-current="n === view.page ? 'page' : undefined" @click="page = n">{{ n }}</button>
+        <button type="button" :class="pager" :disabled="view.page === view.pages" aria-label="Trang sau" @click="page = view.page + 1">→</button>
+      </div>
+    </nav>
+  </div>
+</template>
