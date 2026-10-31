@@ -4,9 +4,11 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: 'web',
   plugins: [vue(), tailwindcss()],
+  // `vite --mode mock` swaps the API client for sample data (web/dev/), so the UI runs without Keycloak or the BFF.
+  resolve: mode === 'mock' ? { alias: [{ find: /^(\.{1,2}\/)+api\.js$/, replacement: resolve('web/dev/api.mock.js') }] } : {},
   build: {
     outDir: '../dist',
     emptyOutDir: true,
@@ -14,4 +16,4 @@ export default defineConfig({
     rollupOptions: { input: { main: resolve('web/index.html'), verify: resolve('web/verify.html') } },
   },
   server: { port: 5173, proxy: { '/api': 'http://localhost:8000' } },
-})
+}))
