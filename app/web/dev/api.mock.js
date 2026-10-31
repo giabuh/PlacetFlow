@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin picks the user,
-// ?empty=1 empties every list, ?fail=<path> makes that path fail.
+// ?empty=1 empties every list, ?many=1 gives 400 tasks, ?fail=<path> makes that path fail.
 import * as F from './fixtures.js'
 
 const params = new URLSearchParams(location.search)
@@ -66,5 +66,8 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (route === '/admin/processes') return { key: 'quy-trinh-moi', deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'] }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
+
+// ?many=1: 400 tasks, to see paging with many pages.
+if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && user.realm_access.roles.includes(d.issuer_group)

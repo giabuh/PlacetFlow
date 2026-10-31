@@ -2,7 +2,7 @@
 <script setup>
 import { ref, computed, provide, onMounted } from 'vue'
 import { kc, api } from './api.js'
-import { RUN, RELOAD } from './run.js'
+import { RUN, REFRESH, RELOAD, createRun } from './run.js'
 import { PAGES, navGroups, crumbOf } from './layout/nav.js'
 import AppShell from './layout/AppShell.vue'
 import NewRequest from './screens/NewRequest.vue'
@@ -32,17 +32,7 @@ const page = computed(() => PAGES[tab.value])
 const taskName = computed(() => (tab.value === 'tasks' ? task.value?.name : undefined))
 const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
 
-async function run(label, fn) {
-  error.value = ''
-  busy.value = label
-  try {
-    await fn()
-  } catch (e) {
-    error.value = e.message
-  } finally {
-    busy.value = ''
-  }
-}
+const run = createRun({ busy, error })
 provide(RUN, run)
 provide(RELOAD, reloads)
 
@@ -50,6 +40,7 @@ const refresh = () => run('Đang tải…', async () => {
   ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value] = await Promise.all([
     api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes')])
 })
+provide(REFRESH, refresh)
 
 // "Làm mới" also reloads the data a screen loads by itself (documents, insights, process list).
 async function reloadAll() {
@@ -57,9 +48,10 @@ async function reloadAll() {
   reloads.value++
 }
 
+// Going back to "Việc cần xử lý" keeps an open task (and what was typed into it), as the old tab did.
 function go(id) {
   tab.value = id
-  task.value = null
+  if (id !== 'tasks') task.value = null
 }
 
 const openTask = (id) => run('Đang mở…', async () => {
@@ -67,14 +59,12 @@ const openTask = (id) => run('Đang mở…', async () => {
   tab.value = 'tasks'
 })
 
-async function afterTask() {
+function afterTask() {
   task.value = null
-  await refresh()
 }
 
-async function afterSubmit() {
+function afterSubmit() {
   tab.value = 'mine'
-  await refresh()
 }
 
 onMounted(refresh)
@@ -84,9 +74,10 @@ onMounted(refresh)
   <AppShell :groups="groups" :current="tab" :title="taskName ?? page.title" :heading="page.title" :desc="page.desc"
     :crumb="crumbOf(tab, taskName)" :busy="busy" :user="user" :can-start="processes.length > 0" :error="error"
     @navigate="go" @refresh="reloadAll" @create="go('new')" @logout="kc.logout()">
-    <NewRequest v-if="tab === 'new'" :processes="processes" :busy="busy" @submitted="afterSubmit" />
+    <!-- Kept alive so a half-filled form survives a visit to another page. -->
+    <KeepAlive><NewRequest v-if="tab === 'new'" :processes="processes" :busy="busy" @submitted="afterSubmit" /></KeepAlive>
     <MyRequests v-if="tab === 'mine'" :requests="requests" :busy="busy" @open-task="openTask" @go-docs="go('docs')" />
-    <Tasks v-if="tab === 'tasks' && !task" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" @changed="refresh" />
+    <Tasks v-if="tab === 'tasks' && !task" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="tab === 'tasks' && task" :task="task" :busy="busy" @back="task = null" @done="afterTask" />
     <Documents v-if="tab === 'docs'" :busy="busy" />
     <Insights v-if="tab === 'insights'" :processes="insightProcesses" :busy="busy" @open-task="openTask" />

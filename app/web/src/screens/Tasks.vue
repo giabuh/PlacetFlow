@@ -3,7 +3,7 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { api } from '../api.js'
-import { RUN } from '../run.js'
+import { RUN, REFRESH } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import { toast } from '../ui/toast.js'
 import UiPanel from '../ui/UiPanel.vue'
@@ -12,16 +12,17 @@ import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 
 const props = defineProps({ tasks: { type: Array, required: true }, handled: { type: Array, required: true }, busy: String })
-const emit = defineEmits(['open-task', 'changed'])
+const emit = defineEmits(['open-task'])
 const run = inject(RUN)
+const refresh = inject(REFRESH)
 
 // The BFF skips anything that is not a review step.
 const validTasks = computed(() => props.tasks.filter((t) => t.aiVerdict === 'hop-le'))
 
 const approveValid = () => run('Đang duyệt…', async () => {
   const { done, skipped } = await api('/tasks/batch', { method: 'POST', body: { ids: validTasks.value.map((t) => t.id), values: { decision: 'duyet' } } })
+  await refresh()
   toast({ title: `Đã duyệt ${done.length}, bỏ qua ${skipped.length}` })
-  emit('changed')
 })
 
 const taskColumns = [

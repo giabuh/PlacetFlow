@@ -3,7 +3,7 @@
 <script setup>
 import { ref, computed, watch, inject } from 'vue'
 import { api } from '../api.js'
-import { RUN } from '../run.js'
+import { RUN, REFRESH } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import Fields from '../Fields.vue'
 import UiPanel from '../ui/UiPanel.vue'
@@ -14,6 +14,7 @@ import UiAlert from '../ui/UiAlert.vue'
 const props = defineProps({ task: { type: Object, required: true }, busy: String })
 const emit = defineEmits(['back', 'done'])
 const run = inject(RUN)
+const refresh = inject(REFRESH)
 
 const taskValues = ref({})
 watch(() => props.task, (t) => {
@@ -35,6 +36,7 @@ const clarify = () => run('Đang soạn câu hỏi…', async () => {
 
 const decide = () => run('Đang lưu…', async () => {
   await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: taskValues.value } })
+  await refresh()
   emit('done')
 })
 

@@ -17,7 +17,7 @@ const id = useId()
       </div>
       <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>
     </header>
-    <div :class="flush ? '' : 'p-4.5'"><slot /></div>
+    <div class="wrap-anywhere" :class="flush ? '' : 'p-4.5'"><slot /></div>
     <footer v-if="$slots.footer" class="flex flex-wrap items-center justify-between gap-2 border-t border-ash px-4.5 py-3.5">
       <slot name="footer" />
     </footer>
