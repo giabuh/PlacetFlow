@@ -20,6 +20,8 @@ const page = ref(1)
 watch(query, () => { page.value = 1 })
 const filtered = computed(() => (props.search ? filterRows(props.rows, query.value, props.search) : props.rows))
 const view = computed(() => pageOf(filtered.value, page.value, props.pageSize))
+// Stacked blocks put the primary column first and the actions last, whatever the table order.
+const stacked = computed(() => [...props.columns.filter((c) => c.primary), ...props.columns.filter((c) => !c.primary && !c.actions), ...props.columns.filter((c) => c.actions)])
 const keyOf = (row) => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey])
 const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 </script>
@@ -60,7 +62,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
 
       <ul class="md:hidden">
         <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small">
-          <template v-for="c in columns" :key="c.key">
+          <template v-for="c in stacked" :key="c.key">
             <div v-if="c.primary" class="min-w-0"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
             <div v-else-if="c.actions" class="flex flex-wrap items-center gap-3"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
             <div v-else class="flex min-w-0 flex-wrap items-baseline gap-x-2">
