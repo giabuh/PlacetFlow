@@ -4,8 +4,12 @@
 import { ref, computed, watch, inject } from 'vue'
 import { api } from '../api.js'
 import { RUN } from '../run.js'
-import { VERDICT_LABEL } from '../ui/status.js'
+import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import Fields from '../Fields.vue'
+import UiPanel from '../ui/UiPanel.vue'
+import UiButton from '../ui/UiButton.vue'
+import UiBadge from '../ui/UiBadge.vue'
+import UiAlert from '../ui/UiAlert.vue'
 
 const props = defineProps({ task: { type: Object, required: true }, busy: String })
 const emit = defineEmits(['back', 'done'])
@@ -41,56 +45,61 @@ const download = (key) => run('Đang tải…', async () => {
 </script>
 
 <template>
-  <form class="sheet" @submit.prevent="decide">
-    <p class="kicker">{{ task.process }} · người đề nghị: {{ task.initiator }}</p>
-    <h2>{{ task.name }}</h2>
+  <form @submit.prevent="decide">
+    <UiPanel :title="task.name" :description="`${task.process} · người đề nghị: ${task.initiator}`">
+      <div class="flex flex-col gap-4">
+        <dl v-if="isReview" class="grid gap-x-6 gap-y-1 sm:grid-cols-4 sm:gap-y-2.5">
+          <template v-for="d in task.details" :key="d.id">
+            <dt class="text-small text-fog">{{ d.name }}</dt>
+            <dd class="mb-2 font-medium wrap-anywhere sm:col-span-3 sm:mb-0">
+              <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
+              <template v-else>{{ d.value }}</template>
+            </dd>
+          </template>
+        </dl>
 
-    <dl v-if="isReview" class="details">
-      <template v-for="d in task.details" :key="d.id">
-        <dt>{{ d.name }}</dt>
-        <dd v-if="d.id === 'attachment'"><button type="button" class="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</button></dd>
-        <dd v-else>{{ d.value }}</dd>
+        <aside v-if="task.ai" class="flex flex-col gap-2 rounded-lg bg-paper-soft p-4" aria-label="Ý kiến trợ lý AI">
+          <p class="flex flex-wrap items-center gap-2">
+            <span class="text-micro uppercase text-fog">Trợ lý AI thẩm định</span> <UiBadge :tone="toneOf('verdict', task.ai.verdict)">{{ VERDICT_LABEL[task.ai.verdict] }}</UiBadge>
+          </p>
+          <p>{{ task.ai.review }}</p>
+          <small class="text-micro text-fog">AI chỉ góp ý. Quyết định thuộc về bạn.</small>
+        </aside>
+        <UiAlert v-if="task.issueError" tone="error">Chưa cấp được văn bản: {{ task.issueError }}</UiAlert>
+        <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
+        <p v-if="task.ruleReasons" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
+        <p v-if="task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
+
+        <section v-if="isReview && task.changes?.length" class="rounded-card border border-ash p-4" aria-labelledby="h-changes">
+          <h4 id="h-changes" class="text-title font-semibold">Người gửi đã bổ sung</h4>
+          <dl class="mt-2 flex flex-col gap-2">
+            <div v-for="change in task.changes" :key="change.id">
+              <dt class="font-medium">{{ change.name }}</dt>
+              <dd class="wrap-anywhere"><span class="text-fog">Trước: {{ change.before || '(trống)' }}</span><br />Sau: {{ change.after || '(trống)' }}</dd>
+            </div>
+          </dl>
+        </section>
+        <details v-if="task.revisions?.length" class="rounded-card border border-ash p-4">
+          <summary class="cursor-pointer font-medium">Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
+          <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-l-2 border-ash pl-3 wrap-anywhere">
+            <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ new Date(revision.at).toLocaleString('vi-VN') }}</span></p>
+            <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
+            <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
+          </article>
+        </details>
+
+        <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">
+          <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
+          <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="task.form" /></div>
+        <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin người gửi cần bổ sung trong ô Ý kiến. Hồ sơ sẽ được trả về để người gửi cập nhật.</p>
+      </div>
+
+      <template #footer>
+        <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
+        <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : 'Gửi bổ sung' }}</UiButton>
       </template>
-    </dl>
-
-    <aside v-if="task.ai" class="ai-card" :data-verdict="task.ai.verdict" aria-label="Ý kiến trợ lý AI">
-      <p class="kicker">Trợ lý AI thẩm định · {{ VERDICT_LABEL[task.ai.verdict] }}</p>
-      <p>{{ task.ai.review }}</p>
-      <small>AI chỉ góp ý. Quyết định thuộc về bạn.</small>
-    </aside>
-    <p v-if="task.issueError" class="error">Chưa cấp được văn bản: {{ task.issueError }}</p>
-    <p v-if="task.escalation" class="comment warn">Tự động chuyển cấp: {{ task.escalation }}</p>
-    <p v-if="task.ruleReasons" class="comment">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
-    <p v-if="task.lastComment" class="comment">Ý kiến trước: {{ task.lastComment }}</p>
-
-    <section v-if="isReview && task.changes?.length" class="changes" aria-labelledby="h-changes">
-      <h3 id="h-changes">Người gửi đã bổ sung</h3>
-      <dl>
-        <template v-for="change in task.changes" :key="change.id">
-          <dt>{{ change.name }}</dt>
-          <dd><span class="change-before">Trước: {{ change.before || '(trống)' }}</span><br />Sau: {{ change.after || '(trống)' }}</dd>
-        </template>
-      </dl>
-    </section>
-    <details v-if="task.revisions?.length" class="revisions">
-      <summary>Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
-      <article v-for="(revision, index) in task.revisions" :key="index">
-        <p><b>Lượt {{ index + 1 }}</b><span v-if="revision.at"> · {{ new Date(revision.at).toLocaleString('vi-VN') }}</span></p>
-        <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
-        <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
-      </article>
-    </details>
-
-    <div v-if="canAskBack" class="clarification">
-      <button type="button" class="secondary" :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</button>
-      <small>Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
-    </div>
-    <div class="grid"><Fields v-model="taskValues" :fields="task.form" /></div>
-    <p v-if="isReview && taskValues.decision === 'bo-sung'" class="comment">Nêu rõ thông tin người gửi cần bổ sung trong ô Ý kiến. Hồ sơ sẽ được trả về để người gửi cập nhật.</p>
-
-    <div class="actions">
-      <button type="button" class="link" @click="emit('back')">Quay lại</button>
-      <button type="submit" class="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : 'Gửi bổ sung' }}</button>
-    </div>
+    </UiPanel>
   </form>
 </template>
