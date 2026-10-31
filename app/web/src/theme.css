@@ -49,6 +49,8 @@
   --text-stat: 30px;
   --text-stat--line-height: 1.2;
 
+  --tracking-stat: -0.03em;
+
   --font-weight-*: initial;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -74,7 +76,7 @@
   --container-page: 1200px;
   --container-dialog: 420px;
   --container-verify: 560px;
-  --width-toast: 320px;
+  --container-toast: 320px;
 }
 
 @layer base {
