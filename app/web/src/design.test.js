@@ -2,7 +2,7 @@
 // Design values live in theme.css only; screens and components use the token classes it generates.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,4 +22,8 @@ test('templates use theme tokens only', () => {
     assert.doesNotMatch(text, /\brgba?\(/, `${file}: rgb() colour`)
     assert.doesNotMatch(text, /[a-z]-\[[^\]]+\]/, `${file}: arbitrary Tailwind value`)
   }
+})
+
+test('the old stylesheet is gone', () => {
+  assert.equal(existsSync(new URL('./style.css', import.meta.url)), false)
 })
