@@ -64,6 +64,12 @@ function navigate(name, params = {}, query = {}) {
 }
 provide(NAVIGATE, navigate)
 
+// The shared error belongs to the page it happened on: opening another page (another name or id) clears it, so an alert
+// never follows the user. A new query on the same page (the inbox filters) or the hashchange that repeats a navigate()
+// keeps it.
+const samePage = (a, b) => a.name === b.name && JSON.stringify(a.params) === JSON.stringify(b.params)
+watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
+
 // Pages the user may not open go to the overview; replace() leaves no history entry to come Back to.
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
@@ -92,7 +98,7 @@ watch(taskId, (id) => {
       const found = await api(`/tasks/${encodeURIComponent(id)}`)
       if (taskId.value === id) task.value = found
     } catch (e) {
-      if (taskId.value === id) taskError.value = e.message
+      if (taskId.value === id) taskError.value = e?.message || 'Lỗi không rõ'
     }
   })
 }, { immediate: true })
