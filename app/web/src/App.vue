@@ -3,7 +3,7 @@
 import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue'
 import { kc, api } from './api.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
-import { parseRoute, routeOf } from './router.js'
+import { knownRoute, parseRoute, routeOf } from './router.js'
 import { PAGES, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
 import AppShell from './layout/AppShell.vue'
 import UiButton from './ui/UiButton.vue'
@@ -52,9 +52,15 @@ async function reloadAll() {
   reloads.value++
 }
 
-// The page lives in location.hash, so a reload keeps it and Back returns to the previous page.
+// The page lives in location.hash, so a reload keeps it and Back returns to the previous page. An address that names no
+// page shows the overview under the overview's own address; replace() leaves no history entry to come Back to.
+const toKnown = () => { if (!knownRoute(location.hash)) location.replace(routeOf('overview')) }
+toKnown()
 const route = ref(parseRoute(location.hash))
-const onHash = () => { route.value = parseRoute(location.hash) }
+const onHash = () => {
+  toKnown()
+  route.value = parseRoute(location.hash)
+}
 provide(ROUTE, route)
 // The route changes at once (not on the later hashchange), so a screen that navigates at the end of a run is gone
 // before the busy lock lifts.
