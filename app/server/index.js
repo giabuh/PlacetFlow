@@ -669,7 +669,8 @@ app.get('/api/overview', async (req) => {
   const [labels, quotas, sources] = await Promise.all([
     docLabels(svc, documents.map((d) => d.process_key)),
     view === 'leader' ? gw(svc, '/data/dinh_muc_con_lai') : null,
-    view === 'leader' ? loadSources(gw, svc) : null,
+    // As on the review card: an unreachable registry must not hide the budgets; the units then show their codes.
+    view === 'leader' ? loadSources(gw, svc).catch((e) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
   ])
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))
   const ids = new Set(documents.map((d) => d.id))

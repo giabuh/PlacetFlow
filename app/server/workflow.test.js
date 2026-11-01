@@ -637,6 +637,15 @@ test('a leader reads every process, the budgets, and hides trends when a query h
   assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)
 })
 
+test('a leader overview still answers when the linked-data registry fails, naming the units by their codes', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
+    quotas: [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }], failSources: true })
+  state.route = (path) => (path === '/workflow/query/historic-process-instances' ? { total: 0, data: [] } : undefined)
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().quotas, [{ unit: 'hcth', used: 1, limit: 10, left: 9 }])
+})
+
 test('a request waiting at the requester\'s supplement task does not count that task as a step', async (t) => {
   const { state, call } = await fixture(t, {
     histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên', startTime: '2026-10-30T01:00:00.000Z' } },
