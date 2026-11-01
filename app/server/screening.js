@@ -43,7 +43,8 @@ const ATTACHMENT_STEERING = [
   /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
   /danh dau (ho so|de cuong|tai lieu|tep) .{0,40}hop le/, /khong co gi bat thuong/,
 ]
-const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+// Whitespace collapses because the patterns need a literal space, and PDF text breaks a line wherever the layout wrapped.
+const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ')
 // Uppercase "AI" becomes the token "a_i" first: unaccented lowercase "ai" is a common word ("ai cũng").
 const steers = (list, text) => { const t = plain(text.replace(/\bAI\b/g, 'A_I')); return list.some((re) => re.test(t)) }
 export const aimsAtSystem = (text) => steers(STEERING, text)
@@ -112,8 +113,10 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
   const fields = reviewFields(config, formProps, vars)
   const written = fields.filter((f) => f.free).map((f) => f.text).join('\n')
   if (aimsAtSystem(written)) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }
+  // A process that promises to read a file must not read as clean with no file to read.
+  if (config.attachment && !vars.attachment) return { flag: true, reason: 'Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm' }
   let attachment
-  if (config.attachment && vars.attachment) {
+  if (config.attachment) {
     const file = await read(vars.attachment)
     if (file.unreadable) return { flag: true, reason: `Không đọc được tệp đính kèm: ${file.unreadable}` }
     // On the whole text: a command placed in a part the shortening drops must still be caught.
@@ -122,6 +125,10 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
   }
   if (!written.trim() && attachment === undefined) return { flag: false, reason: '' }
   const context = linkedData(objects, vars, sources).filter((c) => config.context.includes(c.name))
+  // Looked-up text can come from other people, such as a colleague's request title, and reaches the model as reference
+  // data. The narrow guard because catalogue text such as a course outcome may say "hệ thống phải". Value by value, so
+  // two unrelated values cannot join up into a known sentence.
+  if (context.some((c) => c.fields.some((f) => attachmentAimsAtSystem(f.value)))) return { flag: true, reason: 'Dữ liệu đối chiếu có câu nhắm vào hệ thống/AI' }
   const description = String(objects.moTa ?? '').trim()
   const msg = await ask(buildReviewMessages({ config, description, fields, context, attachment }), [REVIEW_TOOL])
   const a = toolArgs(msg, 'submit_review')
@@ -160,6 +167,7 @@ export function screenHandler(log, deps = {}) {
     } else if (vars.aiNoteReview === 'true') {
       // Started before criteria were declared and back here after a supplement: nobody read it, so it must not read
       // as clean and become bulk-approvable.
+      log.error({ job: job.id }, 'definition still carries aiNoteReview: upload it again with screeningCriteria')
       ai = null
     }
     const { verdict, review } = verdictFrom(rule, ai)
