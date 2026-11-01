@@ -9,6 +9,15 @@
              targetNamespace="https://dxos.local/processes">
   <process id="duyet-de-cuong" name="Duyệt đề cương học phần" isExecutable="true" flowable:candidateStarterGroups="giang-vien">
 
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Giảng viên gửi đề cương học phần. Trưởng bộ môn phụ trách học phần duyệt chuyên môn, Phòng Đào tạo ban hành; phiếu ban hành có mã QR, đối chiếu được với tệp đề cương gốc.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Phòng Đào tạo</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>phong-dao-tao</flowable:value></extensionElements>
+    </dataObject>
     <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
     </dataObject>

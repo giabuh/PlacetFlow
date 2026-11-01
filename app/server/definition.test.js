@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseXml, dataObjects, startForm, parseLookups, walk } from './definition.js'
+import { parseXml, dataObjects, startForm, parseLookups, processMeta, walk } from './definition.js'
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
@@ -84,4 +84,11 @@ test('the start form comes from the none start event of the process', () => {
   const none = '<startEvent id="start"><extensionElements><flowable:formProperty id="title" type="string" required="true"/></extensionElements></startEvent>'
   assert.deepEqual(startForm(definitions(timer + none)), [{ id: 'title', type: 'string', required: true }])
   assert.deepEqual(startForm(definitions(timer)), [])
+})
+
+test('processMeta reads the description, owning office and managing groups', () => {
+  assert.deepEqual(processMeta({ moTa: 'Mô tả', phongBan: 'Phòng Đào tạo', quanLyNhom: ' ctsv , phong-dao-tao ,' }),
+    { description: 'Mô tả', department: 'Phòng Đào tạo', managers: ['ctsv', 'phong-dao-tao'] })
+  assert.deepEqual(processMeta({}), { description: '', department: '', managers: [] })
+  assert.deepEqual(processMeta({ moTa: '', phongBan: '', quanLyNhom: '' }), { description: '', department: '', managers: [] })
 })

@@ -9,6 +9,15 @@
              targetNamespace="https://dxos.local/processes">
   <process id="xac-nhan-sinh-vien" name="Giấy xác nhận sinh viên" isExecutable="true" flowable:candidateStarterGroups="sinh-vien">
 
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Sinh viên xin giấy xác nhận đang học để vay vốn, hoãn nghĩa vụ quân sự hoặc đi xe buýt. Hồ sơ được đối chiếu với dữ liệu Phòng Đào tạo và Phòng CTSV; giấy có mã QR để bên nhận kiểm tra.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Phòng Công tác sinh viên</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ctsv</flowable:value></extensionElements>
+    </dataObject>
     <dataObject id="lookup_1_sv" name="lookup_1_sv" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>students:student_id=initiator</flowable:value></extensionElements>
     </dataObject>

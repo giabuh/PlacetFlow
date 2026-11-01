@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { validateBpmn, validateDmn, validatePackage } from './validate.js'
+import { parseXml, dataObjects, processMeta } from './definition.js'
 import { SOURCES } from './test-sources.js'
 
 const bpmn = (body, { starter = 'flowable:candidateStarterGroups="sinh-vien"', objects = '', defs = '' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -230,6 +231,20 @@ test('attribute and table-setting gaps', () => {
   rejects(() => validateBpmn(bpmn('<serviceTask id="j" xmlns:activiti="http://activiti.org/bpmn" activiti:class="org.Evil" flowable:type="external-worker" flowable:topic="lookup"/>'), SOURCES), /activiti:class/)
 })
 
+test('a process may declare its description, owning office and managing groups', () => {
+  const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const meta = (moTa, phongBan, quanLyNhom) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) + data('quanLyNhom', quanLyNhom) })
+  assert.equal(validateBpmn(meta('Mô tả ngắn', 'Phòng Đào tạo', 'ctsv,phong-dao-tao'), SOURCES).key, 'thu-nghiem')
+  assert.equal(validateBpmn(meta('x'.repeat(300), 'y'.repeat(80), 'ctsv'), SOURCES).key, 'thu-nghiem')
+  rejects(() => validateBpmn(meta('x'.repeat(301), 'Phòng Đào tạo', 'ctsv'), SOURCES), /moTa tối đa 300 ký tự/)
+  rejects(() => validateBpmn(meta('Mô tả', 'y'.repeat(81), 'ctsv'), SOURCES), /phongBan tối đa 80 ký tự/)
+  for (const bad of ['ctsv, phong-dao-tao', 'ctsv, ${x}', 'ctsv,', 'CTSV', '${grp}', '']) {
+    rejects(() => validateBpmn(meta('Mô tả', 'Phòng Đào tạo', bad), SOURCES), /quanLyNhom phải là danh sách nhóm cố định, cách nhau bằng dấu phẩy/)
+  }
+  // The same expression guard applies to the new texts: a description is not a place for JUEL.
+  rejects(() => validateBpmn(meta('${execution.getEngineServices()}', 'Phòng Đào tạo', 'ctsv'), SOURCES), /Biểu thức/)
+})
+
 test('every bundled process package passes the validator', () => {
   const dir = new URL('../processes/', import.meta.url)
   const names = readdirSync(dir)
@@ -238,6 +253,9 @@ test('every bundled process package passes the validator', () => {
   for (const file of bundles) {
     const key = file.slice(0, -'.bpmn20.xml'.length)
     const dmns = names.filter((f) => f.startsWith(`${key}.`) && f.endsWith('.dmn')).map((f) => readFileSync(new URL(f, dir), 'utf8'))
-    assert.equal(validatePackage({ bpmn: readFileSync(new URL(file, dir), 'utf8'), dmns }, SOURCES).key, key, file)
+    const xml = readFileSync(new URL(file, dir), 'utf8')
+    assert.equal(validatePackage({ bpmn: xml, dmns }, SOURCES).key, key, file)
+    const meta = processMeta(dataObjects(parseXml(xml)))
+    assert.ok(meta.description && meta.department && meta.managers.length, `${file} declares moTa, phongBan and quanLyNhom`)
   }
 })
