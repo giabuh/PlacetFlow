@@ -368,6 +368,36 @@ export function insights(key) {
     scope: `Số đếm trên tối đa 100 hồ sơ "${NAME[key] ?? key}" gần nhất (${total}/${total} hồ sơ); AI nhóm ${analyzed} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
 }
 
+// GET /api/insights: 403 unless the process (processKey, '' when missing) is one the user reviews.
+export function insightsFor(who, processKey) {
+  const key = String(processKey ?? '')
+  if (!insightProcesses(who).some((p) => p.key === key)) throw new Error(NOT_REVIEWER)
+  return insights(key)
+}
+
+// POST /api/tasks/batch over the given open tasks: only review steps the AI screened 'hop-le' are approved; every other
+// id is reported in skipped with the BFF's message. (The BFF also refuses the whole batch with 403 when one id is not the
+// user's; the mock's tasks are always the user's own.)
+export function batch(open, ids) {
+  const MAX = 100
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX || !ids.every((i) => typeof i === 'string' && i)) throw new Error(`Hãy chọn từ 1 đến ${MAX} hồ sơ`)
+  const done = []
+  const skipped = []
+  for (const id of new Set(ids)) {
+    const t = open.find((x) => x.id === id)
+    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le') done.push(id)
+    else skipped.push({ id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+  }
+  return { done, skipped }
+}
+
+// POST /api/tasks/:id/clarification: the assistant's draft question for a review step that can ask for a supplement;
+// the BFF answers 403 on the requester's own supplement step.
+export function clarification(id) {
+  if (taskDetail(id).taskDefinitionKey === 'supplement') throw new Error('Bước này không có yêu cầu bổ sung')
+  return { comment: 'Bạn ghi rõ phường, xã cư trú hiện tại để Phòng CTSV xác nhận.' }
+}
+
 // managers is the BPMN's quanLyNhom. /api/admin/processes lists only what the user manages (server/ownership.js manages);
 // anyone without quan-tri-quy-trinh gets the route's 403.
 const ADMIN_PROCESSES = [

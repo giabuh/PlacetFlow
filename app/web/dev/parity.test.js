@@ -137,6 +137,7 @@ async function real(user, { empty = false, other = false, flagNote = false } = {
       assert.equal(res.statusCode, 200, `${url}: ${res.body}`)
       return res.json()
     },
+    inject: (url, payload) => app.inject({ method: payload ? 'POST' : 'GET', url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) }),
     close: async () => { globalThis.fetch = fetch; await app.close() },
   }
 }
@@ -296,7 +297,40 @@ test('the mock assistant answers in the BFF shapes: preflight (complete, incompl
 test('the mock answers sending a request and batch approval in the BFF shapes', async () => {
   const [created] = await realAll('sv', [['/api/requests', { processId: 'xac-nhan-sinh-vien:1:1', values: { docType: 'vay-von', title: 'Vay vốn' } }]])
   sameShape([created], [F.created(F.processes[0].id, { docType: 'vay-von', title: 'Vay vốn' })])
-  const [batch] = await realAll('ctsv', [['/api/tasks/batch', { ids: ['t1'], values: { decision: 'duyet' } }]])
-  const skipped = [{ id: 'task-4', message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' }]
-  sameShape([{ ...batch, skipped }], [{ done: ['task-1'], skipped }])
+})
+
+test('the mock batch approval and clarification answers have the BFF shapes, with an item skipped on both sides', async () => {
+  // t1 was screened hop-le, t6 can-luu-y: the BFF approves one and skips the other.
+  const reviewer = { username: 'canbo.ctsv', name: 'Trần Thị Bình', roles: ['ctsv', 'tp-hcth'] }
+  const app = await real(reviewer)
+  let realBatch, realClarification, refusal
+  try {
+    realBatch = await app.get('/api/tasks/batch', { ids: ['t1', 't6'], values: { decision: 'duyet' } })
+    realClarification = await app.get('/api/tasks/t1/clarification', {})
+  } finally { await app.close() }
+  assert.deepEqual([realBatch.done.length, realBatch.skipped.length], [1, 1])
+  const open = F.tasks('ctsv')
+  const mockBatch = F.batch(open, open.slice(2, 5).map((t) => t.id))
+  assert.ok(mockBatch.done.length && mockBatch.skipped.length, JSON.stringify(mockBatch))
+  sameShape([realBatch], [mockBatch])
+  assert.deepEqual(new Set(mockBatch.skipped.map((s) => s.message)), new Set(realBatch.skipped.map((s) => s.message)))
+  sameShape([realClarification], [F.clarification('task-1')])
+  // The requester's supplement step has no clarification, in both.
+  const student = await real(USER.sv)
+  try {
+    refusal = await student.inject('/api/tasks/t2/clarification', {})
+  } finally { await student.close() }
+  assert.equal(refusal.statusCode, 403)
+  assert.throws(() => F.clarification('task-supp'), { message: refusal.json().message })
+})
+
+test('the mock insights refuse a missing or foreign processKey as the BFF does', async () => {
+  const app = await real(USER.ctsv)
+  try {
+    for (const query of ['', '?processKey=duyet-de-cuong']) {
+      const res = await app.inject(`/api/insights${query}`)
+      assert.equal(res.statusCode, 403)
+      assert.throws(() => F.insightsFor('ctsv', new URLSearchParams(query).get('processKey')), { message: res.json().message })
+    }
+  } finally { await app.close() }
 })
