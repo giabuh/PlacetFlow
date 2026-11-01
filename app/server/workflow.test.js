@@ -6,6 +6,7 @@ import { HttpError } from './forms.js'
 import { readFileSync } from 'node:fs'
 import { SOURCES } from './test-sources.js'
 import { NOT_ADMIN } from './ownership.js'
+import { validateBpmn } from './validate.js'
 
 const BPMN_XML = readFileSync(new URL('../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url), 'utf8')
 
@@ -839,4 +840,73 @@ test('the requester\'s supplement step keeps their earlier answers to edit', asy
   const res = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(Object.fromEntries(res.json().form.map((p) => [p.id, p.value])), { docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ' })
+})
+
+// A fourth process nobody wrote code for: what the catalog shows of it must all come from its BPMN.
+const LIBRARY_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="https://dxos.local/processes">
+  <process id="muon-phong-hoc" name="Mượn phòng học" isExecutable="true" flowable:candidateStarterGroups="sinh-vien,giang-vien">
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string"><extensionElements><flowable:value>Mượn phòng học cho sinh hoạt lớp hoặc hội thảo; quá 50 người thì Ban Giám đốc duyệt thêm.</flowable:value></extensionElements></dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string"><extensionElements><flowable:value>Phòng Quản trị - Vật tư</flowable:value></extensionElements></dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>tp-qtvt</flowable:value></extensionElements></dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string"><extensionElements><flowable:value>phieu-xac-nhan-chung</flowable:value></extensionElements></dataObject>
+    <startEvent id="start"><extensionElements>
+      <flowable:formProperty id="title" name="Mục đích" type="string" required="true"/>
+      <flowable:formProperty id="soNguoi" name="Số người" type="long" required="true"/>
+    </extensionElements></startEvent>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="qtvtReview"/>
+    <userTask id="qtvtReview" name="Phòng Quản trị - Vật tư duyệt" flowable:candidateGroups="tp-qtvt"><extensionElements>
+      <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"><flowable:value id="duyet" name="Duyệt"/><flowable:value id="tu-choi" name="Từ chối"/></flowable:formProperty>
+    </extensionElements></userTask>
+    <sequenceFlow id="f2" sourceRef="qtvtReview" targetRef="gwDecision"/>
+    <exclusiveGateway id="gwDecision" default="f4"/>
+    <sequenceFlow id="f3" sourceRef="gwDecision" targetRef="gwSize"><conditionExpression xsi:type="tFormalExpression">\${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f4" sourceRef="gwDecision" targetRef="end-rejected"/>
+    <exclusiveGateway id="gwSize" default="f6"/>
+    <sequenceFlow id="f5" sourceRef="gwSize" targetRef="bgdReview"><conditionExpression xsi:type="tFormalExpression">\${soNguoi > 50}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f6" sourceRef="gwSize" targetRef="issue"/>
+    <userTask id="bgdReview" name="Ban Giám đốc duyệt" flowable:candidateGroups="ban-giam-doc"><extensionElements>
+      <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"><flowable:value id="duyet" name="Duyệt"/><flowable:value id="tu-choi" name="Từ chối"/></flowable:formProperty>
+    </extensionElements></userTask>
+    <sequenceFlow id="f7" sourceRef="bgdReview" targetRef="gwBgd"/>
+    <exclusiveGateway id="gwBgd" default="f9"/>
+    <sequenceFlow id="f8" sourceRef="gwBgd" targetRef="issue"><conditionExpression xsi:type="tFormalExpression">\${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f9" sourceRef="gwBgd" targetRef="end-rejected"/>
+    <serviceTask id="issue" name="Cấp phiếu mượn phòng" flowable:type="external-worker" flowable:topic="issue-document"/>
+    <sequenceFlow id="f10" sourceRef="issue" targetRef="end-approved"/>
+    <endEvent id="end-approved"/><endEvent id="end-rejected"/>
+  </process>
+</definitions>`
+const LIBRARY_NAMELESS = LIBRARY_XML.replace('<process id="muon-phong-hoc" name="Mượn phòng học"', '<process id="muon-phong-khac"')
+
+test('the catalog derives a new process from its BPMN alone: description, office, starters, steps, document, and a nameless one by key', async (t) => {
+  assert.equal(validateBpmn(LIBRARY_XML, SOURCES).key, 'muon-phong-hoc')
+  assert.equal(validateBpmn(LIBRARY_NAMELESS, SOURCES).key, 'muon-phong-khac')
+  const { state, call } = await fixture(t)
+  const xml = { 'muon-phong-hoc:1:9': LIBRARY_XML, 'muon-phong-khac:1:9': LIBRARY_NAMELESS }
+  const form = [{ id: 'title', name: 'Mục đích', type: 'string', writable: true, required: true }, { id: 'soNguoi', name: 'Số người', type: 'long', writable: true, required: true }]
+  state.route = (path, opts) => {
+    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name') {
+      return { total: 2, data: [{ id: 'muon-phong-khac:1:9', key: 'muon-phong-khac', name: null }, { id: 'muon-phong-hoc:1:9', key: 'muon-phong-hoc', name: 'Mượn phòng học' }] }
+    }
+    const id = Object.keys(xml).find((k) => path.includes(`/process-definitions/${encodeURIComponent(k)}/`) || path.endsWith(`processDefinitionId=${encodeURIComponent(k)}`))
+    if (!id) return undefined
+    if (opts.raw) return xml[id]
+    if (path.endsWith('/identitylinks')) return [{ type: 'candidate', group: 'sinh-vien', user: null }, { type: 'candidate', group: 'giang-vien', user: null }]
+    if (path.startsWith('/workflow/form/form-data?')) return { formProperties: form }
+  }
+  const res = await call('/api/processes', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const [nameless, p] = res.json()
+  assert.deepEqual(p, {
+    id: 'muon-phong-hoc:1:9', key: 'muon-phong-hoc', name: 'Mượn phòng học', fields: form,
+    description: 'Mượn phòng học cho sinh hoạt lớp hoặc hội thảo; quá 50 người thì Ban Giám đốc duyệt thêm.',
+    department: 'Phòng Quản trị - Vật tư', starters: ['sinh-vien', 'giang-vien'],
+    steps: [{ id: 'qtvtReview', name: 'Phòng Quản trị - Vật tư duyệt', state: 'next' }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe' },
+      { id: 'issue', name: 'Cấp phiếu mượn phòng', state: 'next' }],
+    document: 'Phiếu xác nhận kết quả xử lý',
+  })
+  assert.equal('managers' in p, false)
+  assert.deepEqual([nameless.key, nameless.name], ['muon-phong-khac', 'muon-phong-khac'])
 })
