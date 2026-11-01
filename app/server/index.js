@@ -14,6 +14,7 @@ import * as agent from './agent.js'
 import { startWorker } from './workers.js'
 import { screenHandler, docTypeNames, reviewNote as screenNote, verdictFrom } from './screening.js'
 import { issueHandler } from './issuing.js'
+import { parseAnchor } from './anchors.js'
 import { SCHOOL_NAME, TEMPLATE_LABEL } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
@@ -506,9 +507,17 @@ app.get('/api/documents', async (req) => {
 app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
   reply.header('Cache-Control', 'no-store')
   if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
+  // Anchors are optional. A malformed paper anchor (even an empty or repeated one) is a mismatch without asking
+  // the ledger; a malformed browser anchor is ignored. Absent anchors are omitted: SQL treats a JSON null as malformed.
+  const query = req.query ?? {}
+  const has = (key) => Object.prototype.hasOwnProperty.call(query, key)
+  const moc = parseAnchor(query.moc)
+  if (has('moc') && !moc) return { status: 'khong-xac-minh', khong_khop: ['moc'] }
+  const nho = parseAnchor(query.nho)
   const svc = await bffToken()
-  const doc = await gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } })
-  if (doc.status === 'khong-ton-tai') return { status: doc.status }
+  const doc = await gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id, ...(moc && { moc }), ...(nho && { nho }) } } })
+  if (doc.status === 'khong-ton-tai') return { status: doc.status, ...(doc.dau_so && { dau_so: doc.dau_so }) }
+  if (doc.status === 'khong-xac-minh') return { status: doc.status, khong_khop: doc.khong_khop }
   const labels = await docLabels(svc, [doc.process_key]).catch(() => ({}))
   return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), school_name: SCHOOL_NAME }
 })

@@ -476,6 +476,57 @@ test('public verification names the document template', async (t) => {
   assert.equal(res.json().template_label, 'Giấy xác nhận sinh viên')
 })
 
+const VID = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+const ANCHOR_A = 'ab'.repeat(16)
+const ANCHOR_C = 'cd'.repeat(16)
+const verifyCalls = (state) => state.paths.filter((p) => p.path === '/data/rpc/verify_document')
+
+test('public verification passes the paper and browser anchors to the ledger', async (t) => {
+  const { app, state } = await fixture(t, { publicDocument: { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', template: 'giay-xac-nhan', moc_khop: true, nho_khop: true, dau_so: { seq: 9, hash: ANCHOR_C } } })
+  const res = await app.inject({ method: 'GET', url: `/public/verify/${VID}?moc=7.${ANCHOR_A}&nho=9.${ANCHOR_C}` })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(verifyCalls(state)[0].body, { p: { id: VID, moc: { seq: 7, hash: ANCHOR_A }, nho: { seq: 9, hash: ANCHOR_C } } })
+  const body = res.json()
+  assert.equal(body.moc_khop, true)
+  assert.equal(body.nho_khop, true)
+  assert.deepEqual(body.dau_so, { seq: 9, hash: ANCHOR_C })
+  assert.equal(body.template_label, 'Giấy xác nhận sinh viên')
+})
+
+test('a malformed paper anchor is reported without asking the ledger', async (t) => {
+  const { app, state } = await fixture(t, { publicDocument: { status: 'hop-le', template: 'giay-xac-nhan' } })
+  for (const query of [`moc=07.${ANCHOR_A}`, 'moc=', `moc=1.${ANCHOR_A}&moc=2.${ANCHOR_A}`]) {
+    const res = await app.inject({ method: 'GET', url: `/public/verify/${VID}?${query}` })
+    assert.deepEqual(res.json(), { status: 'khong-xac-minh', khong_khop: ['moc'] }, query)
+  }
+  assert.equal(verifyCalls(state).length, 0)
+})
+
+test('a malformed id is unknown even with a malformed paper anchor', async (t) => {
+  const { app, state } = await fixture(t)
+  const res = await app.inject({ method: 'GET', url: '/public/verify/not-a-uuid?moc=x' })
+  assert.deepEqual(res.json(), { status: 'khong-ton-tai' })
+  assert.equal(verifyCalls(state).length, 0)
+})
+
+test('a malformed browser anchor is ignored', async (t) => {
+  const { app, state } = await fixture(t, { publicDocument: { status: 'hop-le', template: 'giay-xac-nhan' } })
+  await app.inject({ method: 'GET', url: `/public/verify/${VID}?nho=x` })
+  assert.deepEqual(verifyCalls(state)[0].body.p, { id: VID })
+})
+
+test('a mismatch answers only the status and the failing anchors', async (t) => {
+  const { app } = await fixture(t, { publicDocument: { status: 'khong-xac-minh', khong_khop: ['nho'], process_key: 'leak' } })
+  const res = await app.inject({ method: 'GET', url: `/public/verify/${VID}?nho=9.${ANCHOR_C}` })
+  assert.deepEqual(res.json(), { status: 'khong-xac-minh', khong_khop: ['nho'] })
+})
+
+test('an unknown document still hands the browser the ledger head', async (t) => {
+  const { app } = await fixture(t, { publicDocument: { status: 'khong-ton-tai', dau_so: { seq: 9, hash: ANCHOR_C } } })
+  const res = await app.inject({ method: 'GET', url: `/public/verify/${VID}` })
+  assert.deepEqual(res.json(), { status: 'khong-ton-tai', dau_so: { seq: 9, hash: ANCHOR_C } })
+})
+
 const PROCESS_XML = Object.fromEntries(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
   .map((key) => [key, readFileSync(new URL(`../processes/${key}.bpmn20.xml`, import.meta.url), 'utf8')]))
 const NAMES = { 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
