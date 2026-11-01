@@ -35,6 +35,8 @@ const templateLabel = (template) => (Object.hasOwn(TEMPLATE_LABEL, String(templa
 const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 // Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
 const QUERY_LIMIT = 1000
+// Document ids per PostgREST id=in.(…) read: 100 UUIDs keep the URL near 4 KB.
+const ID_CHUNK = 100
 const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
 const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)
@@ -627,8 +629,11 @@ app.get('/api/overview', async (req) => {
     documents = await gw(req.user.token, `/data/document_list?select=${columns},status&holder_id=eq.${enc(username)}`)
   } else {
     const ids = [...new Set(events.map((e) => e.document_id))].filter((id) => UUID.test(String(id)))
-    const filter = ids.length ? `or=(issued_at.gt.${enc(since)},id.in.(${ids.join(',')}))` : `issued_at=gt.${enc(since)}`
-    documents = (await gw(svc, `/data/documents?select=${columns},process_instance_id&${filter}`))
+    // Documents issued in the time, plus the older ones an event names, read in id lists short enough for a URL.
+    const read = (filter) => gw(svc, `/data/documents?select=${columns},process_instance_id&${filter}`)
+    const chunks = Array.from({ length: Math.ceil(ids.length / ID_CHUNK) }, (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK))
+    const pages = await Promise.all([read(`issued_at=gt.${enc(since)}`), ...chunks.map((c) => read(`id=in.(${c.join(',')})`))])
+    documents = [...new Map(pages.flat().map((d) => [d.id, d])).values()]
       .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
       .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
   }
