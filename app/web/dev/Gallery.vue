@@ -11,6 +11,9 @@ import UiField from '../src/ui/UiField.vue'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
 import UiToastStack from '../src/ui/UiToastStack.vue'
+import UiLineChart from '../src/ui/UiLineChart.vue'
+import UiBarList from '../src/ui/UiBarList.vue'
+import UiStepper from '../src/ui/UiStepper.vue'
 import { control, area } from '../src/ui/classes.js'
 import { toast } from '../src/ui/toast.js'
 
@@ -19,6 +22,34 @@ const tones = ['good', 'wait', 'bad', 'neutral', 'info']
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
 const rows = Array.from({ length: 23 }, (_, i) => ({ id: i + 1, title: i === 0 ? LONG : `Đề nghị số ${i + 1}`, who: ['Nguyễn Văn An', 'Phạm Thu Hà', 'Đỗ Quang Huy'][i % 3], state: ['Đã duyệt', 'Đang chờ', 'Từ chối'][i % 3] }))
 const columns = [{ key: 'title', label: 'Đề nghị', primary: true }, { key: 'who', label: 'Người gửi' }, { key: 'state', label: 'Trạng thái' }, { key: 'act', label: 'Hành động', actions: true }]
+// 30 days ending 2026-11-01, as YYYY-MM-DD.
+const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 9, 3 + i)).toISOString().slice(0, 10))
+const incoming = days.map((_, i) => 6 + ((i * 7) % 11) + (i > 20 ? i - 20 : 0))
+const handled = days.map((_, i) => 4 + ((i * 5) % 9))
+const lineSeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: incoming }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: handled }]
+const emptySeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: days.map(() => 0) }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: days.map(() => 0) }]
+const segment = (tone, label) => (value) => ({ value, tone, label })
+const approved = segment('good', 'Đã duyệt')
+const rejected = segment('bad', 'Từ chối')
+const running = segment('wait', 'Đang chạy')
+const barRows = [
+  { key: 'xac-nhan', label: 'Giấy xác nhận sinh viên', segments: [approved(24), rejected(3), running(5)] },
+  { key: 'hoc-bong', label: 'Xét học bổng khuyến khích học tập, kèm đơn xin gia hạn nộp hồ sơ minh chứng', segments: [approved(9), rejected(6), running(4)] },
+  { key: 'ky-tuc-xa', label: 'Đăng ký ký túc xá', segments: [approved(2), rejected(0), running(1)] },
+]
+const steps = [
+  { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-28T02:15:00Z' },
+  { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-28T08:40:00Z', decision: 'bo-sung' },
+  { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', at: '2026-10-29T03:05:00Z', decision: 'duyet' },
+  { id: 'bgh', name: 'Ban giám hiệu ký', state: 'current' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'luu', name: 'Bổ sung hồ sơ lưu trữ', state: 'maybe' },
+]
+const rejectedSteps = [
+  { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-30T01:00:00Z' },
+  { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-30T09:20:00Z', decision: 'tu-choi' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+]
 const open = ref(false)
 const reason = ref('')
 const choice = ref('')
@@ -69,6 +100,43 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
         <UiStatCard label="Cần bổ sung" :value="18" />
         <UiStatCard label="Đã từ chối" :value="7" />
       </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Thẻ số liệu có xu hướng (UiStatCard trend)</h2>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <UiStatCard label="Hồ sơ kết thúc trong kỳ" :value="48" :trend="{ pct: 17.5, prev: 41 }" />
+        <UiStatCard label="Văn bản đã cấp trong kỳ" :value="21" :trend="{ pct: -12, prev: 24 }" />
+        <UiStatCard label="Tôi đã xử lý trong kỳ" :value="14" :trend="{ pct: 0, prev: 14 }" note="3 việc quá 3 ngày" />
+        <UiStatCard label="Hồ sơ kết thúc trong kỳ" :value="6" :trend="{ pct: null, prev: 0 }" />
+      </div>
+      <UiStatCard label="Nhãn so sánh khác" :value="9" :trend="{ pct: 50, prev: 6 }" compare-label="so với 7 ngày trước" />
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Biểu đồ đường (UiLineChart)</h2>
+      <div class="grid gap-3 lg:grid-cols-2">
+        <UiPanel title="Hồ sơ đến và đã xử lý" description="30 ngày gần nhất">
+          <UiLineChart :labels="days" :series="lineSeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày trong 30 ngày" />
+        </UiPanel>
+        <UiPanel title="Chưa có dữ liệu" description="Toàn số 0">
+          <UiLineChart :labels="days" :series="emptySeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày" />
+        </UiPanel>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Danh sách cột (UiBarList)</h2>
+      <div class="grid gap-3 lg:grid-cols-2">
+        <UiPanel title="Hồ sơ theo quy trình"><UiBarList :rows="barRows" empty="Chưa có hồ sơ nào." /></UiPanel>
+        <UiPanel title="Danh sách rỗng"><UiBarList :rows="[]" empty="Chưa có hồ sơ nào." /></UiPanel>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Thanh tiến trình (UiStepper)</h2>
+      <UiPanel title="Xin giấy xác nhận sinh viên" description="Đã xong, đang chờ, sắp tới, nếu cần; bước CTSV xem xét xong hai lần"><UiStepper :steps="steps" /></UiPanel>
+      <UiPanel title="Đề nghị bị từ chối"><UiStepper :steps="rejectedSteps" /></UiPanel>
     </section>
 
     <section class="flex flex-col gap-3">
