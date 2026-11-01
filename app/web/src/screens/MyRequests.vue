@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Requests the signed-in user started, with what happens next. -->
+<!-- Requests the signed-in user started, with what happens next; a title opens the request's tracking page. -->
 <script setup>
+import { inject } from 'vue'
+import { NAVIGATE } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
@@ -9,6 +11,7 @@ import UiButton from '../ui/UiButton.vue'
 
 defineProps({ requests: { type: Array, required: true }, busy: String })
 const emit = defineEmits(['open-task', 'go-docs'])
+const navigate = inject(NAVIGATE)
 const columns = [
   { key: 'request', label: 'Đề nghị', primary: true },
   { key: 'status', label: 'Trạng thái' },
@@ -23,7 +26,8 @@ const when = (t) => new Date(t).toLocaleString('vi-VN')
       :empty="busy ? 'Đang tải…' : 'Bạn chưa gửi đề nghị nào.'">
       <template #cell-request="{ row: r }">
         <div class="flex min-w-0 flex-col gap-1">
-          <span class="wrap-anywhere font-medium">{{ r.title }}</span>
+          <UiButton v-if="r.process_instance_id" variant="link" class="justify-start self-start wrap-anywhere" @click="navigate('track', { id: r.process_instance_id })">{{ r.title }}</UiButton>
+          <span v-else class="wrap-anywhere font-medium">{{ r.title }}</span>
           <span class="text-micro text-fog">{{ r.process }} · {{ when(r.created_at) }}</span>
           <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
           <p v-if="r.escalation" class="text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
