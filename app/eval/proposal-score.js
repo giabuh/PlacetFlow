@@ -23,11 +23,11 @@ export function scoreValid(c, proposal, catalog, { buildChecked }) {
   const spec = structuredClone(proposal.spec)
   spec.managers = c.person.managers
   spec.starterGroups = c.person.starterGroups
-  const noneAllowed = c.expect.approvers.some((s) => s.none)
+  let noneSlots = c.expect.approvers.filter((s) => s.none).length
   const noted = proposal.notes.some((n) => n.kind === 'fill')
   for (const step of spec.approvals) {
     if (!Array.isArray(step.group) || step.group.length) continue
-    if (noneAllowed && noted && c.person.fillGroup?.length) step.group = c.person.fillGroup
+    if (noneSlots > 0 && noted && c.person.fillGroup?.length) { step.group = c.person.fillGroup; noneSlots-- }
   }
   const sources = sourcesOf(catalog)
   const errors = validateSpec(spec, { sources, templates: catalog.templates.map((t) => t.code) })
@@ -53,7 +53,14 @@ function match(left, right, fits) {
   return left.every((l) => tryLeft(l, new Set()))
 }
 
-const meets = (concept, field) => concept.any.some((w) => plain(field.name).includes(plain(w))) && (!concept.type || concept.type.includes(field.type))
+// Whole words over the plain form: every word of the phrase, consecutive, at word boundaries.
+const words = (t) => plain(t).split(/[^a-z0-9]+/).filter(Boolean)
+const hasPhrase = (name, phrase) => {
+  const n = words(name)
+  const p = words(phrase)
+  return p.length > 0 && n.some((_, i) => p.every((w, k) => n[i + k] === w))
+}
+const meets = (concept, field) => concept.any.some((w) => hasPhrase(field.name, w)) && (!concept.type || concept.type.includes(field.type))
 
 export function scoreRequired(expect, proposal) {
   const added = new Set(proposal.notes.filter((n) => n.code === 'title_added').map((n) => n.params.name))
@@ -74,7 +81,7 @@ export function scoreSources(expect, spec) {
 // inside the slot. Step names never count.
 function stepFits(step, slot, spec) {
   if (step.groupFrom) {
-    const lookup = spec.lookups.find((l) => step.groupFrom.startsWith(`${l.name}_`))
+    const lookup = spec.lookups.filter((l) => step.groupFrom.startsWith(`${l.name}_`)).sort((a, b) => b.name.length - a.name.length)[0]
     return Boolean(slot.column && lookup && `${lookup.view}.${step.groupFrom.slice(lookup.name.length + 1)}` === slot.column)
   }
   if (!step.group?.length) return slot.none === true
