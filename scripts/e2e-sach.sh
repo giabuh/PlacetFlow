@@ -63,6 +63,13 @@ admin_ready() {
 POLL_TRIES=60 poll admin_ready >/dev/null
 tokens[admin]=$(token quan.tri)
 present "quan.tri signs in with DEMO_USER_PASSWORD" "${tokens[admin]}"
+# The stored name and words persist in the volume and this script promises to be safe to rerun: start from the defaults.
+restore() { status admin PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}'; }
+check "settings: back to the defaults" 200 "$(restore)"
+check "settings: the name is ORG_NAME again" "$ORG" "$(call admin GET /config | jq -r .orgName)"
+check "registry: 3 roles on a clean deployment, plus what this script imported" true \
+  "$(sql "SELECT string_agg(ma, ',' ORDER BY ma) FROM api.vai_tro" | grep -qE '^ban-giam-doc,nhan-vien,quan-tri-quy-trinh(,tp-hanh-chinh)?$' && echo true || echo false)"
+check "registry: 2 sources on a clean deployment" can_bo,dinh_muc_con_lai "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
 
 # --- 1. Nothing of the demo.
 first=$([ "$(sql 'SELECT (SELECT count(*) FROM nhan_su.don_vi) + (SELECT count(*) FROM nhan_su.can_bo)')" = 0 ] && echo 1 || echo 0)
@@ -205,5 +212,44 @@ check "verify: a changed anchor is not verifiable" khong-xac-minh "$(curl -s "$P
 # --- 8. The ledger.
 check "the ledger verifies" true "$(sql 'SELECT api.verify_ledger()' | jq -r .ok)"
 
+# --- 9. The wording guard: nothing a company can reach holds a school word.
+title4="Đề nghị kiểm tra từ ngữ ($run)"
+call nv.minh POST /requests "$(jq -nc --arg p "$def" --arg t "$title4" '{processId:$p, values:{title:$t, note:"Kiểm tra từ ngữ."}}')" >/dev/null
+task4=$(wait_task tp.hung "$title4")
+present "the guard has an open task to read" "$task4"
+pdf=$(mktemp)
+curl -s -o "$pdf" -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc_id/pdf"
+if ADMIN_TOKEN=${tokens[admin]} STAFF_TOKEN=${tokens[nv.minh]} TASK_TOKEN=${tokens[tp.hung]} TASK_ID=$task4 DOC_ID=$doc_id PDF_FILE=$pdf node scripts/wording-guard.mjs; then
+  check "no school word anywhere" true true
+else
+  check "no school word anywhere" true false
+fi
+rm -f "$pdf"
+check "the head closes the guard's task" 200 "$(status tp.hung POST "/tasks/$task4" '{"values":{"decision":"tu-choi","comment":"Chỉ để kiểm tra"}}')"
+# --- 10. A rename: a new paper carries the new name and word, and an old one keeps its own.
+check "settings: staff may not change them" 403 "$(status nv.minh PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}')"
+NEW_ORG="Công ty Đổi Tên ($run)"
+check "settings: ban-giam-doc changes them" 200 "$(status admin PUT /admin/config "$(jq -nc --arg n "$NEW_ORG" '{orgName:$n, terms:{hoSo:"phiếu yêu cầu"}, printNationalHeader:false}')")"
+check "settings: a bad name is refused" 400 "$(status admin PUT /admin/config '{"orgName":"a\"b","terms":{},"printNationalHeader":true}')"
+check "settings: everyone reads the new name" "$NEW_ORG" "$(call nv.minh GET /config | jq -r .orgName)"
+title5="Đề nghị sau khi đổi tên ($run)"
+docs_now=$(call nv.minh GET /documents | jq length)
+call nv.minh POST /requests "$(jq -nc --arg p "$def" --arg t "$title5" '{processId:$p, values:{title:$t, note:"Giấy mới mang tên mới."}}')" >/dev/null
+task5=$(wait_task tp.hung "$title5")
+check "the head approves after the rename" 200 "$(status tp.hung POST "/tasks/$task5" '{"values":{"decision":"duyet"}}')"
+doc5=$(newest_doc nv.minh "$docs_now")
+present "the paper after the rename" "$doc5"
+pdf=$(mktemp)
+curl -s -o "$pdf" -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc5/pdf"
+text5=$(pdftotext -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
+rm -f "$pdf"
+check "the new paper shows the new name" true "$(grep -qF "$NEW_ORG" <<<"$text5" && echo true || echo false)"
+check "the new paper shows the new word" true "$(grep -qF 'Nội dung phiếu yêu cầu' <<<"$text5" && echo true || echo false)"
+check "the new paper has no national header when switched off" false "$(grep -qF 'CỘNG HÒA' <<<"$text5" && echo true || echo false)"
+check "its verification page shows the same name" "$NEW_ORG" "$(curl -s "$PUB/public/verify/$doc5" | jq -r .org_name)"
+check "the older paper keeps its name" "$ORG" "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .org_name)"
+check "the ledger still verifies" true "$(sql 'SELECT api.verify_ledger()' | jq -r .ok)"
+check "settings: restored at the end" 200 "$(restore)"
+check "settings: the name is ORG_NAME after the restore" "$ORG" "$(call admin GET /config | jq -r .orgName)"
 [ "$fail" = 0 ] && echo "All checks passed" || echo "Some checks FAILED"
 exit $fail
