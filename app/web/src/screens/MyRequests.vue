@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Requests the signed-in user started, with what happens next; a title opens the request's tracking page. -->
+<!-- Requests the signed-in user started, with what happens next; a title opens the request's tracking page. Every way
+     out goes through NAVIGATE and is disabled while something runs, like the tracking page's "Quay lại". -->
 <script setup>
 import { inject } from 'vue'
 import { NAVIGATE } from '../run.js'
@@ -11,7 +12,6 @@ import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 
 defineProps({ requests: { type: Array, required: true }, busy: String })
-const emit = defineEmits(['open-task', 'go-docs'])
 const navigate = inject(NAVIGATE)
 const columns = [
   { key: 'request', label: 'Đề nghị', primary: true },
@@ -26,7 +26,7 @@ const columns = [
       :empty="busy ? 'Đang tải…' : 'Bạn chưa gửi đề nghị nào.'">
       <template #cell-request="{ row: r }">
         <div class="flex min-w-0 flex-col gap-1">
-          <UiButton v-if="r.process_instance_id" variant="link" class="justify-start self-start wrap-anywhere" @click="navigate('track', { id: r.process_instance_id })">{{ r.title }}</UiButton>
+          <UiButton v-if="r.process_instance_id" variant="link" class="justify-start self-start wrap-anywhere" :disabled="!!busy" @click="navigate('track', { id: r.process_instance_id })">{{ r.title }}</UiButton>
           <span v-else class="wrap-anywhere font-medium">{{ r.title }}</span>
           <span class="text-micro text-fog">{{ [r.process, dateTime(r.created_at)].filter(Boolean).join(' · ') }}</span>
           <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
@@ -39,8 +39,8 @@ const columns = [
         <UiBadge :tone="toneOf('request', r)">{{ requestStatus(r) }}</UiBadge>
       </template>
       <template #cell-action="{ row: r }">
-        <UiButton v-if="r.guidance?.nextAction === 'supplement' && r.taskId" size="sm" :disabled="!!busy" @click="emit('open-task', r.taskId)">{{ r.guidance.label }}</UiButton>
-        <UiButton v-else-if="r.guidance?.nextAction === 'documents'" size="sm" :disabled="!!busy" @click="emit('go-docs')">{{ r.guidance.label }}</UiButton>
+        <UiButton v-if="r.guidance?.nextAction === 'supplement' && r.taskId" size="sm" :disabled="!!busy" @click="navigate('task', { id: r.taskId })">{{ r.guidance.label }}</UiButton>
+        <UiButton v-else-if="r.guidance?.nextAction === 'documents'" size="sm" :disabled="!!busy" @click="navigate('docs')">{{ r.guidance.label }}</UiButton>
       </template>
     </UiTable>
   </UiPanel>

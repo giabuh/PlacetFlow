@@ -145,7 +145,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />
     </KeepAlive>
-    <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" @open-task="openTask" @go-docs="navigate('docs')" />
+    <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" />
     <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
