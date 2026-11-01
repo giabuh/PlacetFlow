@@ -574,7 +574,9 @@ app.get('/api/overview', async (req) => {
     const [byGroup, mine, approved] = await Promise.all([
       roles.length ? taskQuery({ candidateGroupIn: roles }) : [],
       taskQuery({ assignee: username }),
-      historic({ variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] }),
+      // A scope probe, not a figure: it only finds which processes the user approved in, so its size does not set `limited`.
+      gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { includeProcessVariables: true, size: QUERY_LIMIT,
+        variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] } }).then((r) => r?.data ?? []),
     ])
     tasks = unique([byGroup, mine]).map(taskOf)
     const reviews = tasks.filter((t) => t.review)
@@ -586,7 +588,7 @@ app.get('/api/overview', async (req) => {
       ...approved.map(instanceOf).filter((i) => hasApprover(i.approvers, username)).map((i) => i.processKey)].filter(Boolean))
     view = chooseView(roles, keys.size)
     if (view === 'reviewer') {
-      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key }))
+      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key })).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
       instances = (await perProcess(scope, instancesWhere))
         .filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id))
     } else {
