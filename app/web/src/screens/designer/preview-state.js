@@ -45,5 +45,11 @@ export function createPreview({ wireOf, ask, onAnswer, onFail, alive = () => tru
     inFlight = send(wire)
     return inFlight
   }
+  // The form was replaced wholesale (a newer version opened, a draft restored): what was asked or answered says nothing about it.
+  // An answer still on its way no longer counts, since its wire is not the latest question.
+  preview.forget = () => {
+    asked = null
+    inFlight = null
+  }
   return preview
 }
