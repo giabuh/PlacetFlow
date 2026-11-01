@@ -148,7 +148,7 @@ check "CSV import: missing file fails" 1 "$(./scripts/import-csv.sh dt_sinh_vien
 
 # --- Duyệt đề cương: Đào tạo + Nhân sự silos, two review levels, the original file's hash on the ledger.
 sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
-for u in gv.an gv.binh tbm.cntt pdt.lan nv.qtvt tp.qtvt bgd.hieutruong; do tokens[$u]=$(token "$u"); done
+for u in gv.an gv.binh tbm.cntt pdt.lan nv.qtvt tp.qtvt tp.hcth bgd.hieutruong; do tokens[$u]=$(token "$u"); done
 wait_task() { # user title -> task id
   local id=
   for _ in $(seq 40); do
