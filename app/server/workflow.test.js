@@ -750,3 +750,18 @@ test('the overview reads the documents of many events in bounded id lists, once 
   assert.equal(body.cards.find((c) => c.id === 'issued').value, 1)
   assert.equal(body.activity.filter((a) => a.text.startsWith('Thu hồi ')).length, 8)
 })
+
+test('a timeline for a request Flowable does not know answers 404 in the user\'s words; another person\'s stays 403', async (t) => {
+  const { state, call } = await fixture(t)
+  state.route = (path) => {
+    if (path === '/workflow/history/historic-process-instances/khong-co') throw new HttpError(404, 'Nền tảng từ chối yêu cầu')
+    if (path.startsWith('/workflow/history/historic-variable-instances?processInstanceId=khong-co')) return { total: 0, data: [] }
+  }
+  const missing = await call('/api/requests/khong-co/timeline', undefined, 'GET')
+  assert.equal(missing.statusCode, 404, missing.body)
+  assert.equal(missing.json().message, 'Không tìm thấy hồ sơ')
+  state.user = { username: 'sv2', roles: ['sinh-vien'], token: 'user' }
+  const foreign = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(foreign.statusCode, 403)
+  assert.equal(foreign.json().message, 'Bạn không có quyền xem hồ sơ này')
+})

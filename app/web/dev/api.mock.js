@@ -49,9 +49,9 @@ async function respond(path, { method = 'GET', body } = {}) {
   }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
     const timeline = F.timeline(route.split('/')[2])
-    // An unknown id is Flowable's 404, which the BFF passes on with the gateway's words.
-    if (!timeline) throw new Error('Nền tảng từ chối yêu cầu')
-    if (who !== 'sv') throw new Error('Bạn không có quyền xem hồ sơ này')
+    // As the BFF: an unknown id is a 404, someone else's request a 403.
+    if (!timeline) throw new Error(F.NO_REQUEST)
+    if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
   }
   if (get && route === '/requests') return state.requests

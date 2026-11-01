@@ -174,6 +174,10 @@ function plan(r, i) {
   return { trail: [decide(at, approved ? 'duyet' : 'tu-choi', r.comment ?? '')], ended: ago(at - 0.1), approved, after: approved ? [issued] : [] }
 }
 
+// The BFF's refusals of a timeline: an id Flowable does not know (404), a request someone else sent (403).
+export const NO_REQUEST = 'Không tìm thấy hồ sơ'
+export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
+
 export function timeline(pid) {
   const all = requests()
   const i = all.findIndex((r) => r.process_instance_id === pid)

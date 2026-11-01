@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../server/index.js'
+import { HttpError } from '../../server/forms.js'
 import { parseXml, byTag, NS } from '../../server/definition.js'
 import { flowGraph, planSteps } from '../../server/progress.js'
 import { SOURCES } from '../../server/test-sources.js'
@@ -86,8 +87,12 @@ async function real(user, { empty = false, other = false, flagNote = false } = {
     if ((m = path.match(/^\/workflow\/runtime\/tasks\/([^/?]+)$/))) { const { groups, ...t } = tasks.find((x) => x.id === m[1]); return t }
     if ((m = path.match(/^\/workflow\/runtime\/process-instances\/([^/?]+)\/variables$/))) return vars(instances[m[1]].vars)
     if ((m = path.match(/^\/workflow\/runtime\/process-instances\/([^/?]+)$/))) return instances[m[1]].hist
-    if ((m = path.match(/^\/workflow\/history\/historic-process-instances\/([^/?]+)$/))) return instances[m[1]].hist
-    if (path.startsWith('/workflow/history/historic-variable-instances?')) return { data: vars(instances[q.get('processInstanceId')].vars).map((variable) => ({ variable })) }
+    // As platform.js gw: Flowable's 404 for an unknown instance; its variable query is then just empty.
+    if ((m = path.match(/^\/workflow\/history\/historic-process-instances\/([^/?]+)$/))) {
+      if (!instances[m[1]]) throw new HttpError(404, 'Nền tảng từ chối yêu cầu')
+      return instances[m[1]].hist
+    }
+    if (path.startsWith('/workflow/history/historic-variable-instances?')) return { data: vars(instances[q.get('processInstanceId')]?.vars ?? {}).map((variable) => ({ variable })) }
     if (path.startsWith('/workflow/runtime/tasks?')) { const t = tasks.find((x) => x.processInstanceId === q.get('processInstanceId')); return { total: t ? 1 : 0, data: t ? [t] : [] } }
     if (path === '/workflow/query/tasks') {
       const b = opts.body
@@ -214,6 +219,18 @@ test('mock timelines have the BFF shape at a review, at the supplement step, whi
   const mocks = F.requests().map((r) => F.timeline(r.process_instance_id))
   sameShape(reals, mocks)
   assert.ok(mocks.some((t) => t.progress === null && !t.done), 'an open request with no current step')
+})
+
+test('the mock refuses an unknown or foreign timeline with the BFF\'s status words', async () => {
+  for (const [who, pid, status, message] of [['sv', 'khong-co', 404, F.NO_REQUEST], ['ctsv', 'p1', 403, F.NOT_OWNER]]) {
+    const app = await real(USER[who])
+    try {
+      const res = await app.inject(`/api/requests/${pid}/timeline`)
+      assert.equal(res.statusCode, status, res.body)
+      assert.equal(res.json().message, message)
+    } finally { await app.close() }
+  }
+  assert.equal(F.timeline('khong-co'), null)
 })
 
 test('mock task details have the BFF shape: reviews with linked data and a rule, the supplement step with neither', async () => {

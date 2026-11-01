@@ -221,7 +221,8 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const svc = await bffToken()
   const pid = enc(req.params.pid)
   const [hist, vars] = await Promise.all([
-    gw(svc, `/workflow/history/historic-process-instances/${pid}`),
+    // Flowable answers 404 for an id it does not know; the user reads that the request does not exist.
+    gw(svc, `/workflow/history/historic-process-instances/${pid}`).catch((e) => { throw e.status === 404 ? new HttpError(404, 'Không tìm thấy hồ sơ') : e }),
     gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
   ])
   const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
