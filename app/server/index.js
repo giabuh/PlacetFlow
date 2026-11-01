@@ -20,7 +20,8 @@ import { DEMO_DATA, ORG_NAME } from './documents.js'
 import { templateLabel } from './templates.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
-import { flowGraph, planSteps, progressOf } from './progress.js'
+import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
+import { builderRoutes } from './builder-routes.js'
 import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
@@ -300,7 +301,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, graph: requesterGraph(graphJson(graph)) }
 })
 
 app.get('/api/tasks', async (req) => {
@@ -782,6 +783,8 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => 
   req.log.info({ key: result.key, by: req.user.username }, 'process uploaded')
   return result
 })
+
+builderRoutes(app, { gw, bffToken, definitionXml, managersOf })
 
 app.post('/api/files', async (req) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')

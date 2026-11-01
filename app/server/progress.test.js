@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseXml } from './definition.js'
-import { flowGraph, planSteps, progressOf } from './progress.js'
+import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
 import { build } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { SOURCES } from './test-sources.js'
@@ -154,3 +154,24 @@ test('planSteps keeps the plans of the example process and the company spec', ()
   assert.deepEqual(ids(planSteps(company)), [['buoc1Review', 'maybe'], ['buoc2Review', 'maybe'], ['issue', 'next']])
 })
 
+
+test('graphJson holds what a Map cannot carry through JSON, with no condition text', () => {
+  const g = JSON.parse(JSON.stringify(graphJson(tt)))
+  assert.equal(g.start, 'start')
+  assert.deepEqual(Object.keys(g.nodes[0]).sort(), ['id', 'issue', 'kind', 'name', 'review', 'supplement'])
+  assert.deepEqual(g.nodes.find((n) => n.id === 'tpReview').review, true)
+  assert.ok(g.edges.some((e) => e.from === 'screen' && e.to === 'screenTimeout'), 'the boundary edge is kept')
+  assert.ok(g.edges.every((e) => Object.keys(e).length === 2))
+})
+
+test('requesterGraph keeps only start, people, paper and ends, contracting edges through the rest', () => {
+  const r = requesterGraph(graphJson(tt))
+  assert.deepEqual(r.nodes.map((n) => n.id).sort(), ['bgdReview', 'end-approved', 'end-rejected', 'issue', 'start', 'tpReview'])
+  const has = (from, to) => r.edges.some((e) => e.from === from && e.to === to)
+  assert.ok(has('start', 'tpReview') && has('start', 'bgdReview'))
+  assert.ok(has('tpReview', 'bgdReview') && has('tpReview', 'issue') && has('tpReview', 'end-rejected'))
+  assert.ok(has('issue', 'end-approved') && has('issue', 'bgdReview'), 'a failed issue returns to the last person')
+  assert.ok(r.edges.every((e) => e.from !== e.to), 'a loop through the supplement step leaves no edge to itself')
+  assert.equal(new Set(r.edges.map((e) => `${e.from}>${e.to}`)).size, r.edges.length)
+  assert.ok(!r.nodes.some((n) => n.supplement), 'the supplement step is a task of the requester, not a step of the picture')
+})

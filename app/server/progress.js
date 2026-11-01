@@ -43,6 +43,37 @@ export function flowGraph(doc) {
   return { start, nodes, next }
 }
 
+// flowGraph holds Maps, which JSON encodes as {}. This is the shape the designer and the tracking page draw from.
+// Edges carry no condition text: conditions are for the form, not for a picture a requester can open.
+export function graphJson({ start, nodes, next }) {
+  return {
+    start,
+    nodes: [...nodes.values()].map(({ id, kind, name, review, supplement, issue }) => ({ id, kind, name, review, supplement, issue })),
+    edges: [...next].flatMap(([from, targets]) => targets.map((to) => ({ from, to }))),
+  }
+}
+
+// What a requester sees of a graphJson: the start, the people, the paper and the ends, with edges contracted through
+// everything else, so automated steps stay out of the picture (spec §9.4).
+export function requesterGraph({ start, nodes, edges }) {
+  const kept = new Set(nodes.filter((n) => n.review || n.issue || n.kind === 'startEvent' || n.kind === 'endEvent').map((n) => n.id))
+  const after = new Map()
+  for (const { from, to } of edges) after.set(from, [...(after.get(from) ?? []), to])
+  const contracted = []
+  for (const from of kept) {
+    const seen = new Set()
+    const stack = [...(after.get(from) ?? [])]
+    while (stack.length) {
+      const id = stack.pop()
+      if (seen.has(id)) continue
+      seen.add(id)
+      if (!kept.has(id)) stack.push(...(after.get(id) ?? []))
+      else if (id !== from) contracted.push({ from, to: id })
+    }
+  }
+  return { start, nodes: nodes.filter((n) => kept.has(n.id)), edges: contracted }
+}
+
 export function planSteps(graph, { trail = [], current = null, ended = false, approved = false } = {}) {
   const { nodes, next, start } = graph
   const firstReview = new Map()
