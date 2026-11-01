@@ -16,7 +16,7 @@ const fields = [
 
 async function fixture(t, options = {}) {
   const state = {
-    writes: [], user: { username: 'sv1', roles: ['sinh-vien'], token: 'user' },
+    writes: [], user: { username: 'sv1', name: 'Nguyễn Văn An', roles: ['sinh-vien'], token: 'user' },
     task: { id: 't1', taskDefinitionKey: 'ctsvReview', processInstanceId: 'p1', assignee: null, name: 'Phòng CTSV duyệt' },
     vars: { initiator: 'sv1', docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ', aiVerdict: 'hop-le', comment: 'Nêu rõ tuyến xe' },
     ...options,
@@ -62,7 +62,11 @@ async function fixture(t, options = {}) {
       if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.currentTasks ?? [state.task] }
       if (path.startsWith('/data/document_list?')) return state.documents ?? []
       if (path === '/data/rpc/verify_document') return state.publicDocument ?? { status: 'khong-ton-tai' }
-      if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
+      if (path === '/data/nguon_du_lieu') {
+        if (state.failSources) throw new Error('registry down')
+        return Object.values(SOURCES)
+      }
+      if (path === '/data/vai_tro?order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
       if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
       if (path === '/workflow/query/historic-process-instances') { state.handledQuery = opts.body; return { data: state.handled ?? [] } }
@@ -321,4 +325,140 @@ test('only process administrators upload, and every upload goes through the vali
   assert.match(bad.json().message, /scriptTask/)
   assert.equal(state.writes.some((w) => w.path.includes('deployments')), false)
   assert.equal((await call('/api/admin/processes', { files: [{ name: '../evil.sh', content: 'x' }] })).statusCode, 400)
+})
+
+test('roles are read from the role registry for anyone signed in', async (t) => {
+  const { app, call } = await fixture(t)
+  const res = await call('/api/roles', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }])
+  assert.equal((await app.inject({ method: 'GET', url: '/api/roles' })).statusCode, 401)
+})
+
+test('catalog entries describe the process, who may send it, its steps and its document, without managers', async (t) => {
+  const { call } = await fixture(t)
+  const res = await call('/api/processes', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const [p] = res.json()
+  assert.match(p.description, /^Sinh viên xin giấy xác nhận/)
+  assert.equal(p.department, 'Phòng Công tác sinh viên')
+  assert.equal('managers' in p, false)
+  assert.deepEqual(p.starters, ['sinh-vien'])
+  assert.deepEqual(p.steps, [{ id: 'ctsvReview', name: 'Phòng CTSV duyệt', state: 'next' }, { id: 'issue', name: 'Cấp giấy', state: 'next' }])
+  assert.equal(p.document, 'Giấy xác nhận sinh viên')
+  assert.equal(p.fields.length, 3)
+})
+
+test('inbox rows carry the process key and the latest name of that process', async (t) => {
+  const { call } = await fixture(t, {
+    user: { username: 'officer', roles: ['ctsv'] },
+    queryTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', variables: [] }],
+  })
+  const res = await call('/api/tasks', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json()[0].processKey, 'xac-nhan-sinh-vien')
+  assert.equal(res.json()[0].process, 'Giấy xác nhận sinh viên')
+})
+
+const LOOKED_UP = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
+  hm_found: false, ruleOk: false, ruleReasons: 'Đã đủ số giấy vay vốn; Đang bị kỷ luật' }
+
+test('a review task shows the linked department data and the rule result', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.vars = { ...state.vars, ...LOOKED_UP }
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const { linked, rule } = res.json()
+  assert.deepEqual(linked.map((l) => [l.name, l.source, l.department, l.found]), [
+    ['sv', 'Hồ sơ sinh viên', 'Phòng Đào tạo + Phòng CTSV', true], ['hm', 'Giấy xác nhận còn hiệu lực trong học kỳ', 'Sổ văn bản', false]])
+  assert.deepEqual(linked[0].fields.slice(0, 2), [{ label: 'Mã số sinh viên', value: 'sv1' }, { label: 'Họ tên', value: 'Nguyễn Văn An' }])
+  assert.deepEqual(linked[0].fields.at(-1), { label: 'Đang bị kỷ luật', value: 'Không' })
+  assert.deepEqual(linked[1].fields, [])
+  assert.deepEqual(rule, { ok: false, reasons: ['Đã đủ số giấy vay vốn', 'Đang bị kỷ luật'] })
+})
+
+test('the requester never receives linked data on their supplement task', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1', name: 'Bổ sung thông tin' } })
+  state.vars = { ...state.vars, ...LOOKED_UP }
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().linked, [])
+  assert.equal(res.json().rule, null)
+  assert.equal(res.body.includes('Hồ sơ sinh viên'), false)
+})
+
+test('a malformed lookup declaration or a registry outage leaves the task readable with no linked data', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, bpmnXml: BPMN_XML.replace('students:student_id=initiator', 'not a lookup') })
+  state.vars = { ...state.vars, ...LOOKED_UP }
+  const bad = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(bad.statusCode, 200, bad.body)
+  assert.deepEqual(bad.json().linked, [])
+  assert.deepEqual(bad.json().rule, { ok: false, reasons: ['Đã đủ số giấy vay vốn', 'Đang bị kỷ luật'] })
+  state.bpmnXml = undefined
+  state.failSources = true
+  const down = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(down.statusCode, 200, down.body)
+  assert.deepEqual(down.json().linked, [])
+  assert.equal(down.json().rule.ok, false)
+})
+
+test('the timeline shows the initiator where the request stands and what happened, in order', async (t) => {
+  const { state, call } = await fixture(t, {
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên', startTime: '2026-10-30T01:00:00.000Z' } },
+  })
+  state.vars = { ...state.vars,
+    revisionHistory: JSON.stringify([{ at: '2026-10-30T03:00:00.000Z', actor: 'sv1', changes: [] }]),
+    approvalTrail: JSON.stringify([]),
+  }
+  const res = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.processInstanceId, 'p1')
+  assert.equal(body.process, 'Giấy xác nhận sinh viên')
+  assert.equal(body.title, 'Đi xe buýt')
+  assert.equal(body.status, 'Phòng CTSV duyệt')
+  assert.equal(body.done, false)
+  assert.equal(body.taskId, null)
+  assert.equal(body.documentId, null)
+  assert.deepEqual(body.steps.map((s) => [s.id, s.state]), [['ctsvReview', 'current'], ['issue', 'next']])
+  assert.deepEqual(body.progress, { at: 1, of: 2 })
+  assert.deepEqual(body.events, [{ at: '2026-10-30T01:00:00.000Z', text: 'Gửi đề nghị' }, { at: '2026-10-30T03:00:00.000Z', text: 'Bổ sung hồ sơ' }])
+  state.user = { username: 'sv2', roles: ['sinh-vien'] }
+  const other = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(other.statusCode, 403)
+  assert.equal(other.json().message, 'Bạn không có quyền xem hồ sơ này')
+})
+
+test('a finished timeline lists the decisions by name, then the issued document', async (t) => {
+  const { state, call } = await fixture(t, {
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên',
+      startTime: '2026-10-30T01:00:00.000Z', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved' } },
+  })
+  state.vars = { ...state.vars, documentId: 'doc1', approvalTrail: JSON.stringify([
+    { step: 'Phòng CTSV duyệt', by: 'canbo', at: '2026-10-30T02:00:00.000Z', decision: 'bo-sung' },
+    { step: 'Phòng CTSV duyệt', by: 'canbo', byName: 'Trần Thị Bình', at: '2026-10-31T01:00:00.000Z', decision: 'duyet' },
+  ]) }
+  const res = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.status, 'Đã duyệt')
+  assert.equal(body.done, true)
+  assert.equal(body.documentId, 'doc1')
+  assert.deepEqual(body.steps.map((s) => [s.id, s.state]), [['ctsvReview', 'done'], ['ctsvReview', 'done'], ['issue', 'done']])
+  assert.equal(body.progress, null)
+  assert.deepEqual(body.events.map((e) => e.text), ['Gửi đề nghị', 'Phòng CTSV duyệt: canbo yêu cầu bổ sung', 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt', 'Đã cấp văn bản'])
+  assert.equal(body.events.at(-1).at, '2026-10-31T02:00:00.000Z')
+})
+
+test('a completed review records the reviewer\'s full name in the trail', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Trần Thị Bình', roles: ['ctsv'] } })
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
+  assert.equal(JSON.parse(state.vars.approvalTrail)[0].byName, 'Trần Thị Bình')
+})
+
+test('public verification names the document template', async (t) => {
+  const { app } = await fixture(t, { publicDocument: { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', template: 'giay-xac-nhan' } })
+  const res = await app.inject({ method: 'GET', url: '/public/verify/1b4e28ba-2fa1-11d2-883f-0016d3cca427' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().template_label, 'Giấy xác nhận sinh viên')
 })

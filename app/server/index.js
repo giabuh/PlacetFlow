@@ -14,9 +14,11 @@ import * as agent from './agent.js'
 import { startWorker } from './workers.js'
 import { screenHandler, docTypeNames, reviewNote as screenNote, verdictFrom } from './screening.js'
 import { issueHandler } from './issuing.js'
-import { SCHOOL_NAME } from './documents.js'
+import { SCHOOL_NAME, TEMPLATE_LABEL } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
-import { definitionConfig, parseXml, byTag, NS } from './definition.js'
+import { definitionConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
+import { flowGraph, planSteps, progressOf } from './progress.js'
+import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage } from './deploy.js'
@@ -26,6 +28,9 @@ const MAX_UPLOAD = 10 * 1024 * 1024
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 const enc = encodeURIComponent
+// Own keys only: a template named "constructor" must not resolve through the prototype.
+const templateLabel = (template) => (Object.hasOwn(TEMPLATE_LABEL, String(template)) ? TEMPLATE_LABEL[template] : null)
+const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
@@ -56,6 +61,8 @@ app.addHook('preHandler', async (req) => {
 const startForm = async (svc, processId) =>
   (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`)).formProperties
 const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
+const definitionXml = async (svc, definitionId) =>
+  parseXml(await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true }))
 
 // A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
@@ -86,13 +93,23 @@ async function startableDefinition(svc, user, processId) {
 
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
 
+app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?order=ma'))
+
+// The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
+// managers (quanLyNhom) stays on the server: it only decides who administers the process.
 app.get('/api/processes', async (req) => {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
-  // shortcut: one identity-link call per definition; fine for a handful of processes.
+  // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all(defs.data.map(async (d) => {
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-    return canStart(links, req.user.roles) ? { id: d.id, key: d.key, name: d.name, fields: await startForm(svc, d.id) } : null
+    if (!canStart(links, req.user.roles)) return null
+    const [fields, doc] = await Promise.all([startForm(svc, d.id), definitionXml(svc, d.id)])
+    const objects = dataObjects(doc)
+    const { description, department } = processMeta(objects)
+    const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
+    const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
+    return { id: d.id, key: d.key, name: d.name, fields, description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
   }))
   return rows.filter(Boolean)
 })
@@ -188,15 +205,49 @@ app.get('/api/requests', async (req) => {
   })).then((list) => list.filter(Boolean))
 })
 
+// Where one request stands: its planned steps (done from the approval trail, the open task, what is still ahead)
+// and what happened to it. Only its initiator may read it, as in /api/requests.
+app.get('/api/requests/:pid/timeline', async (req) => {
+  const svc = await bffToken()
+  const pid = enc(req.params.pid)
+  const [hist, vars] = await Promise.all([
+    gw(svc, `/workflow/history/historic-process-instances/${pid}`),
+    gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
+  ])
+  const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
+  if (v.initiator !== req.user.username) throw new HttpError(403, 'Bạn không có quyền xem hồ sơ này')
+  const done = Boolean(hist.endTime)
+  const [task, doc] = await Promise.all([
+    done ? null : gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`).then((r) => r.data[0] ?? null),
+    definitionXml(svc, hist.processDefinitionId),
+  ])
+  const trail = parseTrail(v.approvalTrail)
+  const steps = planSteps(flowGraph(doc), { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: hist.endActivityId === 'end-approved' })
+  const documentId = v.documentId || null
+  const events = [
+    { at: hist.startTime, text: 'Gửi đề nghị' },
+    ...parseRevisions(v.revisionHistory).map((r) => ({ at: r.at, text: 'Bổ sung hồ sơ' })),
+    ...trail.map((r) => ({ at: r.at, text: `${r.step}: ${r.byName ?? r.by} ${VERBS[r.decision] ?? r.decision}` })),
+    ...(documentId && hist.endTime ? [{ at: hist.endTime, text: 'Đã cấp văn bản' }] : []),
+  ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  const status = done ? (hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? 'Hồ sơ đang được xử lý'
+  return { processInstanceId: req.params.pid, process: hist.processDefinitionName, title: v.title ?? null, status, done,
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps), events }
+})
+
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
   const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
-  const [byGroup, mine] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username })])
+  const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
+    gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
+  // A task of an older version is named after the latest version of its process.
+  const names = new Map(defs.data.map((d) => [d.key, d.name]))
   const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
   return [...tasks.values()].map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
+    const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
-      escalation: escalationOf(v, t) }
+      escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null }
   })
 })
 
@@ -209,6 +260,17 @@ app.get('/api/tasks/:id', async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
+  // Department data is for reviewers only: the requester's supplement step gets none.
+  let linked = [], rule = null
+  if (isReview(form)) {
+    rule = ruleOf(v)
+    try {
+      linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await loadSources(gw, svc))
+    } catch (e) {
+      // A bad lookup declaration or an unreachable registry must not hide the task itself.
+      req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
+    }
+  }
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -224,6 +286,8 @@ app.get('/api/tasks/:id', async (req) => {
     lastComment: v.comment ?? null,
     changes: v.supplementChanges ? JSON.parse(v.supplementChanges) : [],
     revisions: parseRevisions(v.revisionHistory),
+    linked,
+    rule,
   }
 })
 
@@ -266,7 +330,7 @@ async function completeTask(svc, user, task, values) {
     }
     const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ''
     const trail = [...parseTrail(previous.approvalTrail), {
-      step: task.name, by: user.username, group, at: new Date().toISOString(), decision: draft.values.decision, comment: draft.values.comment ?? '',
+      step: task.name, by: user.username, byName: user.name, group, at: new Date().toISOString(), decision: draft.values.decision, comment: draft.values.comment ?? '',
     }].slice(-50)
     variables = [...variables,
       { name: 'lastApprover', type: 'string', value: user.username },
@@ -414,7 +478,7 @@ app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 m
   const doc = await gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id } } })
   if (doc.status === 'khong-ton-tai') return { status: doc.status }
   const labels = await docLabels(svc, [doc.process_key]).catch(() => ({}))
-  return { ...doc, doc_type_label: labelOf(labels, doc), school_name: SCHOOL_NAME }
+  return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), school_name: SCHOOL_NAME }
 })
 
 app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))
