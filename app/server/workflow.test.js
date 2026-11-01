@@ -625,16 +625,44 @@ test('administrators list only the processes their groups manage, with the manag
   state.route = definitions(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'], (path) => {
     if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 4, data: [] }
     if (path.startsWith('/workflow/repository/deployments/')) return { deploymentTime: '2026-10-01T00:00:00.000Z' }
+    if (path.startsWith('/workflow/management/deadletter-jobs?')) return { total: 0, data: [] }
   })
   const res = await call('/api/admin/processes', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), [{ key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', version: 1, deployedAt: '2026-10-01T00:00:00.000Z', running: 4, managers: ['phong-dao-tao'] }])
+  assert.deepEqual(res.json(), [{ key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', version: 1, deployedAt: '2026-10-01T00:00:00.000Z', running: 4, managers: ['phong-dao-tao'], hasSpec: true, health: { deadLetters: 0, oldestReviewDays: null } }])
   const overview = await call('/api/overview?days=7', undefined, 'GET')
   assert.equal(overview.statusCode, 200, overview.body)
   assert.equal(overview.json().view, 'admin')
   assert.deepEqual(overview.json().table.map((r) => r.key), ['duyet-de-cuong'])
   const asked = state.paths.filter((p) => p.path === '/workflow/query/historic-process-instances' || p.path === '/workflow/query/tasks')
   assert.ok(asked.length > 0 && asked.every((p) => p.body.processDefinitionKey === 'duyet-de-cuong'))
+})
+
+test('the admin list adds stuck indicators: dead letters over every version, the oldest review task, and null on a failed read', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
+  const asked = []
+  let failing = false
+  state.route = definitions(['duyet-de-cuong'], (path, opts) => {
+    if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 0, data: [] }
+    if (path.startsWith('/workflow/repository/deployments/')) return { deploymentTime: '2026-10-01T00:00:00.000Z' }
+    if (path === '/workflow/repository/process-definitions?key=duyet-de-cuong&size=100') return { total: 2, data: [{ id: 'duyet-de-cuong:1:1' }, { id: 'duyet-de-cuong:2:1' }] }
+    if (path.startsWith('/workflow/management/deadletter-jobs?')) {
+      if (failing) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+      asked.push(path)
+      return { total: path.includes('%3A1%3A') ? 2 : 1, data: [] }
+    }
+    if (path === '/workflow/query/tasks' && opts.body.unassigned === true) {
+      assert.deepEqual(opts.body, { processDefinitionKey: 'duyet-de-cuong', unassigned: true, sort: 'createTime', order: 'asc', size: 1 })
+      return { total: 1, data: [{ createTime: new Date(Date.now() - 5.5 * 864e5).toISOString() }] }
+    }
+  })
+  const [row] = (await call('/api/admin/processes', undefined, 'GET')).json()
+  assert.deepEqual(asked, ['/workflow/management/deadletter-jobs?processDefinitionId=duyet-de-cuong%3A1%3A1&size=1', '/workflow/management/deadletter-jobs?processDefinitionId=duyet-de-cuong%3A2%3A1&size=1'])
+  assert.deepEqual(row.health, { deadLetters: 3, oldestReviewDays: 6 })
+  failing = true
+  const down = await call('/api/admin/processes', undefined, 'GET')
+  assert.equal(down.statusCode, 200, 'a failed read does not fail the list')
+  assert.equal(down.json()[0].health, null)
 })
 
 test('an upload over a process another group manages is refused with that group\'s name, before deploying', async (t) => {

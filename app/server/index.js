@@ -744,19 +744,40 @@ app.get('/api/overview', async (req) => {
 // Each administrator sees and changes only the processes their groups manage (quanLyNhom, spec §5.7).
 const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, NOT_ADMIN) }
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
+const DAY_MS = 864e5
+
+// Nothing else tells anyone that a process has left requests where nobody sees them. Dead letters count every version,
+// since running instances stay on older ones. unassigned leaves out the requester's supplement tasks, so a slow requester
+// does not mark a process stuck. A failed read says "not known" on its row, not a failed list.
+async function processHealth(svc, log, key) {
+  try {
+    const definitions = await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&size=100`)
+    const counts = await Promise.all(definitions.data.map((d) => gw(svc, `/workflow/management/deadletter-jobs?processDefinitionId=${enc(d.id)}&size=1`)))
+    const oldest = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, unassigned: true, sort: 'createTime', order: 'asc', size: 1 } })
+    const at = oldest.data?.[0]?.createTime
+    // Rounded up, so a task older than 3 days reads as more than 3.
+    return { deadLetters: counts.reduce((n, c) => n + c.total, 0), oldestReviewDays: at ? Math.ceil((Date.now() - Date.parse(at)) / DAY_MS) : null }
+  } catch (err) {
+    log.warn({ err, detail: err.detail, key }, 'process health unavailable')
+    return null
+  }
+}
 
 app.get('/api/admin/processes', async (req) => {
   requireAdmin(req.user)
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
   const rows = await Promise.all(defs.data.map(async (d) => {
-    const managers = managersOf(await definitionXml(svc, d.id))
+    const doc = await definitionXml(svc, d.id)
+    const managers = managersOf(doc)
     if (!manages(req.user.roles, managers)) return null
-    const [running, dep] = await Promise.all([
+    const [running, dep, health] = await Promise.all([
       gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`),
       gw(svc, `/workflow/repository/deployments/${enc(d.deploymentId)}`),
+      processHealth(svc, req.log, d.key),
     ])
-    return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers }
+    return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers,
+      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health }
   }))
   return rows.filter(Boolean)
 })
