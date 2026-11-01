@@ -128,3 +128,18 @@ test('cleanup deletes only exact draft names older than 10 minutes', async () =>
   await cleanupDrafts(gw, 's', silent, now)
   assert.deepEqual(deleted, ['gone1', 'gone2'])
 })
+
+test('cleanup: one failed delete is logged and does not stop the others', async () => {
+  const hex = 'a'.repeat(32)
+  const old = '2026-11-02T09:00:00Z'
+  const deleted = []
+  const warned = []
+  const gw = async (_s, path, opts = {}) => {
+    if (opts.method !== 'DELETE') return { data: [{ id: 'bad', name: `nhap_${hex}_dieuKien.dmn`, deploymentTime: old }, { id: 'good', name: `nhap_${hex}_capDuyet.dmn`, deploymentTime: old }] }
+    if (path.endsWith('/bad')) throw new Error('flowable down')
+    deleted.push(path.split('/').at(-1))
+    return null
+  }
+  await cleanupDrafts(gw, 's', { ...silent, warn: (o) => warned.push(o.id) }, Date.parse('2026-11-02T10:00:00Z'))
+  assert.deepEqual([deleted, warned], [['good'], ['bad']])
+})
