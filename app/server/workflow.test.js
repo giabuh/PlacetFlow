@@ -5,6 +5,7 @@ import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
 import { readFileSync } from 'node:fs'
 import { SOURCES } from './test-sources.js'
+import { NOT_ADMIN } from './ownership.js'
 
 const BPMN_XML = readFileSync(new URL('../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url), 'utf8')
 
@@ -326,7 +327,10 @@ test('insights list only processes whose review groups the user holds', async (t
 test('only process administrators upload, and every upload goes through the validator', async (t) => {
   const { state, call } = await fixture(t)
   const files = { files: [{ name: 'x.bpmn20.xml', content: '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="x"><scriptTask id="s"/></process></definitions>' }] }
-  assert.equal((await call('/api/admin/processes', files)).statusCode, 403)
+  const refused = await call('/api/admin/processes', files)
+  assert.equal(refused.statusCode, 403)
+  assert.equal(refused.json().message, NOT_ADMIN)
+  assert.equal((await call('/api/admin/processes', undefined, 'GET')).json().message, NOT_ADMIN)
   state.user = { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh'] }
   const bad = await call('/api/admin/processes', files)
   assert.equal(bad.statusCode, 400)

@@ -22,7 +22,7 @@ import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage } from './deploy.js'
-import { ADMIN_ROLE, manages, uploadRefusal } from './ownership.js'
+import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 import { summarize, chooseView, periodBounds, DAYS } from './overview.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -643,7 +643,7 @@ app.get('/api/overview', async (req) => {
 
 // Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator.
 // Each administrator sees and changes only the processes their groups manage (quanLyNhom, spec §5.7).
-const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
+const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, NOT_ADMIN) }
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 
 app.get('/api/admin/processes', async (req) => {

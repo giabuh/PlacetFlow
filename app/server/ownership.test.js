@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ADMIN_ROLE, manages, uploadRefusal } from './ownership.js'
+import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 
 const label = (g) => ({ ctsv: 'Cán bộ Công tác sinh viên', 'ban-giam-doc': 'Ban Giám đốc' }[g] ?? g)
 
@@ -32,4 +32,9 @@ test('a new process cannot be given to a group the uploader is not in', () => {
     'Quy trình mới chỉ được giao cho nhóm bạn thuộc về (Ban Giám đốc)')
   assert.equal(uploadRefusal({ roles: ['quan-tri-quy-trinh', 'ctsv'], key: 'moi', deployedManagers: null, uploadedManagers: [] }), null)
   assert.equal(uploadRefusal({ roles: ['quan-tri-quy-trinh', 'ctsv'], key: 'moi', deployedManagers: null, uploadedManagers: ['ctsv', 'ban-giam-doc'] }), null)
+})
+
+test('a non-administrator is refused with the one shared sentence', () => {
+  assert.equal(NOT_ADMIN, 'Chỉ quản trị quy trình được dùng chức năng này')
+  assert.equal(uploadRefusal({ roles: ['ctsv'], key: 'moi', deployedManagers: null, uploadedManagers: [] }), NOT_ADMIN)
 })
