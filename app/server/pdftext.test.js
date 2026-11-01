@@ -188,35 +188,47 @@ const script = (code) => new URL(`data:text/javascript,${encodeURIComponent(`imp
 const answers = (text) => script(`parentPort.postMessage(${JSON.stringify(text)})`)
 const hangs = script('setInterval(() => {}, 1000)')
 const one = new Uint8Array(1)
+// Under load a worker thread can take seconds to start: any worker that must answer gets this long. Only a worker that
+// hangs on purpose times out, and a test always waits for everything it started, so one failure stays one failure.
+const PATIENT_MS = 15_000
+const drain = (...started) => Promise.allSettled(started.flat())
 
 test('one extraction runs at a time, and the wait does not count against the time limit', async () => {
   const order = []
   const track = (name, p) => p.then((v) => { order.push(name); return v }, (e) => { order.push(name); throw e })
-  const first = track('first', extractInWorker(one, { timeoutMs: 300, workerUrl: hangs }))
-  // Far shorter than the first one's life: this limit would have passed already if the wait counted.
-  const second = track('second', extractInWorker(one, { timeoutMs: 200, workerUrl: script('setTimeout(() => parentPort.postMessage("hai"), 50)') }))
-  const third = track('third', extractInWorker(one, { workerUrl: answers('ba') }))
-  await assert.rejects(first, /timed out/)
-  assert.equal(await second, 'hai')
-  assert.equal(await third, 'ba')
-  assert.deepEqual(order, ['first', 'second', 'third'])
+  const first = track('first', extractInWorker(one, { timeoutMs: 1500, workerUrl: hangs }))
+  // Shorter than the first one's whole life: this limit would have passed already if the wait counted.
+  const second = track('second', extractInWorker(one, { timeoutMs: 1000, workerUrl: script('setTimeout(() => parentPort.postMessage("hai"), 20)') }))
+  const third = track('third', extractInWorker(one, { timeoutMs: PATIENT_MS, workerUrl: answers('ba') }))
+  try {
+    await assert.rejects(first, /timed out/)
+    assert.equal(await second, 'hai')
+    assert.equal(await third, 'ba')
+    assert.deepEqual(order, ['first', 'second', 'third'])
+  } finally {
+    await drain(first, second, third)
+  }
 })
 
 test('at most two wait: a further call is refused at once, which is not the file\'s fault', async () => {
-  const first = extractInWorker(one, { timeoutMs: 200, workerUrl: hangs })
-  const waiting = [extractInWorker(one, { workerUrl: answers('hai') }), extractInWorker(one, { workerUrl: answers('ba') })]
+  const first = extractInWorker(one, { timeoutMs: 1000, workerUrl: hangs })
+  const waiting = [extractInWorker(one, { timeoutMs: PATIENT_MS, workerUrl: answers('hai') }), extractInWorker(one, { timeoutMs: PATIENT_MS, workerUrl: answers('ba') })]
   let refused = false
   const over = extractInWorker(one, { workerUrl: answers('bon') })
   over.catch(() => { refused = true })
-  await new Promise((r) => setImmediate(r))
-  assert.equal(refused, true, 'rejected before the running extraction ended')
-  await assert.rejects(over, QueueFullError)
-  await assert.rejects(readAttachment(KEY, { getFile: pdfResponse }), QueueFullError)
-  // A failure whose message merely sounds like it is still the file's: the mark decides, not the words.
-  const lookalike = await readAttachment(KEY, { getFile: pdfResponse, extract: async () => { throw new Error('pdf extraction queue is full') } })
-  assert.equal(lookalike.unreadable, 'tệp hỏng hoặc đọc quá lâu')
-  await assert.rejects(first, /timed out/)
-  assert.deepEqual(await Promise.all(waiting), ['hai', 'ba'])
+  try {
+    await new Promise((r) => setImmediate(r))
+    assert.equal(refused, true, 'rejected before the running extraction ended')
+    await assert.rejects(over, QueueFullError)
+    await assert.rejects(readAttachment(KEY, { getFile: pdfResponse }), QueueFullError)
+    // A failure whose message merely sounds like it is still the file's: the mark decides, not the words.
+    const lookalike = await readAttachment(KEY, { getFile: pdfResponse, extract: async () => { throw new Error('pdf extraction queue is full') } })
+    assert.equal(lookalike.unreadable, 'tệp hỏng hoặc đọc quá lâu')
+    await assert.rejects(first, /timed out/)
+    assert.deepEqual(await Promise.all(waiting), ['hai', 'ba'])
+  } finally {
+    await drain(first, waiting, over)
+  }
 })
 
 test('a job that fails in any way does not stall the next', async () => {
@@ -228,9 +240,13 @@ test('a job that fails in any way does not stall the next', async () => {
     { memoryBudgetMb: 0, workerUrl: hangs },
   ]) {
     const failed = extractInWorker(one, failing)
-    const next = extractInWorker(one, { workerUrl: answers('sau') })
-    await assert.rejects(failed)
-    assert.equal(await next, 'sau')
+    const next = extractInWorker(one, { timeoutMs: PATIENT_MS, workerUrl: answers('sau') })
+    try {
+      await assert.rejects(failed)
+      assert.equal(await next, 'sau')
+    } finally {
+      await drain(failed, next)
+    }
   }
 })
 
