@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
-// ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail.
+// ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
+// ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec.
 import * as F from './fixtures.js'
+import * as B from './builder-fixtures.js'
 import { apiError } from '../src/api-error.js'
 import { validateConfig, configFrom } from '../../server/terms.js'
 import { DAYS } from '../../server/overview.js'
@@ -25,10 +27,11 @@ const state = {
   tasks: list(F.tasks(who)),
   documents: list(F.documents(user.preferred_username)),
   staleForm: false,
+  versions: {},
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
-const pause = () => new Promise((r) => setTimeout(r, 150))
+const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
@@ -79,7 +82,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/documents') return state.documents
   if (get && route === '/admin/processes') {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
-    return list(F.adminProcesses(who))
+    return list(B.adminRows(who))
   }
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
@@ -112,7 +115,23 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route === '/admin/processes') {
     const refusal = F.uploadRefusal(who, body.files)
     if (refusal) throw new Error(refusal)
-    return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: null }
+    return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: params.has('stripped') ? B.STRIPPED : null }
+  }
+  if (route.startsWith('/admin/builder/') && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if (get && route === '/admin/builder/catalog') return B.catalog()
+  if (get && route.startsWith('/admin/builder/spec/')) {
+    const answer = B.specAnswer(decodeURIComponent(route.split('/')[4]))
+    return { ...answer, version: state.versions[answer.spec?.key] ?? answer.version }
+  }
+  if (route === '/admin/builder/preview') return B.previewAnswer(body.spec, who)
+  if (route === '/admin/builder/try') return B.tryAnswer(body)
+  if (route === '/admin/builder/deploy') {
+    const key = body.spec.key ?? B.previewAnswer(body.spec, who).spec.key
+    const latest = state.versions[key] ?? (B.adminRows(who).some((r) => r.key === key) ? 4 : null)
+    // ?stale=1: someone else deployed version 5 while this form was open.
+    if (params.has('stale') && latest === 4) state.versions[key] = 5
+    if ((state.versions[key] ?? latest) !== body.baseVersion) throw apiError(409, B.conflictBody(state.versions[key] ?? latest))
+    return { key, version: (body.baseVersion ?? 0) + 1 }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }

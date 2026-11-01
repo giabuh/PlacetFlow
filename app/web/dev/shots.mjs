@@ -245,6 +245,21 @@ async function behaviour(browser) {
   report((await focused(page)).label === 'Tải PDF', 'thu hồi xong: focus về nút "Tải PDF" cùng dòng')
   await page.close()
 
+  // An upload that loses its spec says so on the screen until it is dismissed or the next upload; the toast is only for the deploy.
+  page = await open(browser, `?as=admin&stripped=1${routeOf('admin')}`, 1440)
+  const uploadPackage = async () => {
+    await page.locator('#process-files').setInputFiles(fileURLToPath(new URL('../../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url)))
+    await page.getByRole('button', { name: 'Kiểm tra và triển khai' }).click()
+    await settle(page)
+  }
+  const strippedAlert = page.getByRole('alert').filter({ hasText: 'không giữ bản biểu mẫu' })
+  await uploadPackage()
+  await page.waitForTimeout(4500)
+  report(await strippedAlert.isVisible(), 'tải lên mất bản biểu mẫu: báo còn trên màn hình sau khi toast hết giờ')
+  await strippedAlert.getByRole('button', { name: 'Đóng' }).click()
+  report(!(await strippedAlert.isVisible()), 'tải lên mất bản biểu mẫu: bấm Đóng thì báo biến mất')
+  await page.close()
+
   // Insights lists the processes the account reviews (fixed review groups): the memory check picks the second one, and
   // is skipped when the account has only one to choose from.
   page = await open(browser, '?as=admin', 1440)

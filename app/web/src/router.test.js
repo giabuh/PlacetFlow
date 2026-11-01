@@ -52,3 +52,9 @@ test('knownRoute tells a page of the app from an address that leads nowhere', ()
   for (const h of ['', '#', '#/', '#/tong-quan', '#/viec?ai=hop-le', '#/viec/', '#/de-nghi/pi-1', undefined]) assert.equal(knownRoute(h), true, String(h))
   for (const h of ['#/khong-co', '#/khong-co?ai=hop-le', '#/viec/a/b', '#/viec/%E0%A4%A', '#/tong-quan/x']) assert.equal(knownRoute(h), false, h)
 })
+
+test('the designer routes', () => {
+  assert.deepEqual(parseRoute('#/thiet-ke'), { name: 'designer', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/thiet-ke/de-nghi-mua-sam'), { name: 'designerOpen', params: { key: 'de-nghi-mua-sam' }, query: {} })
+  assert.equal(routeOf('designerOpen', { key: 'a' }), '#/thiet-ke/a')
+})

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pages, navGroups, crumbOf, initials, itemOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
+import { pages, navGroups, crumbOf, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
 
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
 const route = (name, params = {}, query = {}) => ({ name, params, query })
@@ -130,4 +130,13 @@ test('the settings page is for ban-giam-doc only, under Quản lý', () => {
   assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).label, 'Quản lý')
   assert.equal(crumbOf(route('settings')), 'Quản lý / Cài đặt')
   assert.equal(itemOf(route('settings')), 'settings')
+})
+
+test('the designer is a page of its own, lit and named under process administration', () => {
+  for (const name of ['designer', 'designerOpen']) {
+    const r = route(name, name === 'designerOpen' ? { key: 'a' } : {})
+    assert.equal(pageOf(r), 'designer')
+    assert.equal(itemOf(r), 'admin')
+    assert.match(crumbOf(r), /^Quản lý \//)
+  }
 })
