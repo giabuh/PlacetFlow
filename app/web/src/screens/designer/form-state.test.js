@@ -440,3 +440,28 @@ test('the switch is writable only on the next-to-last step, and the way out of a
   assert.equal('escalateIf' in out.approvals[0], false)
   assert.deepEqual(out.approvals[0].onlyIf, hand.approvals[0].onlyIf)
 })
+
+test('a column writes "approved here is enough" only right before the last step, and never takes it from a step holding it', () => {
+  const COLUMN = 'hs_nhom_truong'
+  const three = () => S.addApproval(staff())
+  const first = S.setMarkedColumn(three(), 0, COLUMN)
+  assert.equal('escalateIf' in first.approvals[0], false, 'first of three: no switch written')
+  assert.deepEqual(first.approvals[0].onlyIf, { var: 'hs_found', value: true }, 'the guard is')
+  assert.deepEqual(S.formErrors(first), [], 'so "staff, unit head, paper" simply builds')
+  assert.equal('escalateIf' in S.setMarkedColumn(three(), 0, COLUMN, { done: true }).approvals[0], false, 'whatever is remembered')
+
+  assert.deepEqual(S.setMarkedColumn(staff(), 0, COLUMN).approvals[0].escalateIf, { var: 'hs_found', value: false }, 'next-to-last: on by default')
+  assert.equal('escalateIf' in S.setMarkedColumn(staff(), 0, COLUMN, { done: false }).approvals[0], false, 'next-to-last: a switch turned off stays off')
+  assert.equal('escalateIf' in S.setMarkedColumn(staff(), 1, COLUMN).approvals[1], false, 'last: none')
+
+  const holding = S.addApproval(S.setMarkedColumn(staff(), 0, COLUMN))
+  const other = S.setMarkedColumn(holding, 0, 'hs_ten')
+  assert.deepEqual(other.approvals[0].escalateIf, { var: 'hs_found', value: false }, 'a step holding the switch keeps it')
+  assert.equal('escalateIf' in S.setMarkedColumn(S.setDoneIsEnough(S.setMarkedColumn(staff(), 0, COLUMN), 0, false), 0, COLUMN).approvals[0], false, 'and off stays off')
+
+  assert.deepEqual(S.formErrors(holding).map((e) => e.field), ['approvals.1.name'], 'adding a step behind it still names the error')
+  const moved = S.moveApproval(S.addApproval(S.setMarkedColumn(three(), 1, COLUMN)), 1, -1)
+  assert.equal(moved.approvals[0].groupFrom, COLUMN)
+  assert.deepEqual(S.formErrors(moved).map((e) => e.field), ['approvals.1.name'], 'so does a move')
+  assert.deepEqual(S.formErrors(S.removeEscalateIf(moved, 0)), [], 'and taking it off clears it')
+})
