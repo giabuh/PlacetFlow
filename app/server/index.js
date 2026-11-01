@@ -591,7 +591,9 @@ app.get('/api/overview', async (req) => {
         .filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id))
     } else {
       // The requester's own requests: initiator is set by the BFF at start, as /api/requests and the timeline rely on.
-      instances = await instancesWhere({ variables: [{ name: 'initiator', value: username, operation: 'equals', type: 'string' }] })
+      // Re-checked here as well: another person's request must never reach a requester's overview.
+      instances = (await instancesWhere({ variables: [{ name: 'initiator', value: username, operation: 'equals', type: 'string' }] }))
+        .filter((i) => i.initiator === username)
     }
   }
   const scopeKeys = new Set(scope.map((p) => p.key))
@@ -612,21 +614,24 @@ app.get('/api/overview', async (req) => {
     }))
   }
 
-  // Requesters count all their documents, whenever issued, with the status the ledger view computes; the other views
-  // read the register since the previous period began. Rows from before the ledger had these columns default as
-  // api.document_list does.
+  // Requesters count all their documents, whenever issued, with the status the ledger view computes. The other views
+  // read the documents issued since the previous period began, plus older ones issued or revoked in that time (so a
+  // revocation shows in activity; summarize counts as issued only what was issued in a period). Rows from before the
+  // ledger had these columns default as api.document_list does.
   const columns = 'id,process_key,issuer_group,holder_id,issued_at,doc_type,template'
+  const events = await gw(svc, `/data/document_events?select=document_id,kind,at&at=gt.${enc(since)}`)
   let documents
   if (view === 'requester') {
     documents = await gw(req.user.token, `/data/document_list?select=${columns},status&holder_id=eq.${enc(username)}`)
   } else {
-    documents = (await gw(svc, `/data/documents?select=${columns},process_instance_id&issued_at=gt.${enc(since)}`))
+    const ids = [...new Set(events.map((e) => e.document_id))].filter((id) => UUID.test(String(id)))
+    const filter = ids.length ? `or=(issued_at.gt.${enc(since)},id.in.(${ids.join(',')}))` : `issued_at=gt.${enc(since)}`
+    documents = (await gw(svc, `/data/documents?select=${columns},process_instance_id&${filter}`))
       .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
       .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
   }
-  const [labels, events, quotas] = await Promise.all([
+  const [labels, quotas] = await Promise.all([
     docLabels(svc, documents.map((d) => d.process_key)),
-    documents.length ? gw(svc, `/data/document_events?select=document_id,kind,at&at=gt.${enc(since)}`) : [],
     view === 'leader' ? gw(svc, '/data/dinh_muc_con_lai') : null,
   ])
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))

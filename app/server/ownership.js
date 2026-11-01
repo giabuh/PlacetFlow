@@ -21,5 +21,5 @@ export function uploadRefusal({ roles, key, deployedManagers, uploadedManagers, 
   }
   // A new key: nobody may create a process and assign it to a department they are not in.
   if (uploadedManagers.length === 0 || uploadedManagers.some((g) => roles.includes(g))) return null
-  return `Quy trình mới chỉ được giao cho nhóm bạn thuộc về (${uploadedManagers.join(', ')})`
+  return `Quy trình mới chỉ được giao cho nhóm bạn thuộc về (${uploadedManagers.map(label).join(', ')})`
 }

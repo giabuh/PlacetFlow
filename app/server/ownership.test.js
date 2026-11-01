@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ADMIN_ROLE, manages, uploadRefusal } from './ownership.js'
 
-const label = (g) => ({ ctsv: 'Cán bộ Công tác sinh viên' }[g] ?? g)
+const label = (g) => ({ ctsv: 'Cán bộ Công tác sinh viên', 'ban-giam-doc': 'Ban Giám đốc' }[g] ?? g)
 
 test('the admin role is the process administrator group', () => {
   assert.equal(ADMIN_ROLE, 'quan-tri-quy-trinh')
@@ -29,7 +29,7 @@ test('a deployed process can be replaced only by a group that manages it', () =>
 test('a new process cannot be given to a group the uploader is not in', () => {
   assert.equal(
     uploadRefusal({ roles: ['quan-tri-quy-trinh', 'ctsv'], key: 'moi', deployedManagers: null, uploadedManagers: ['ban-giam-doc'], label }),
-    'Quy trình mới chỉ được giao cho nhóm bạn thuộc về (ban-giam-doc)')
+    'Quy trình mới chỉ được giao cho nhóm bạn thuộc về (Ban Giám đốc)')
   assert.equal(uploadRefusal({ roles: ['quan-tri-quy-trinh', 'ctsv'], key: 'moi', deployedManagers: null, uploadedManagers: [] }), null)
   assert.equal(uploadRefusal({ roles: ['quan-tri-quy-trinh', 'ctsv'], key: 'moi', deployedManagers: null, uploadedManagers: ['ctsv', 'ban-giam-doc'] }), null)
 })
