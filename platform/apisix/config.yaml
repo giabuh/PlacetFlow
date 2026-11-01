@@ -7,3 +7,6 @@ deployment:
 apisix:
   node_listen: 9080
   enable_admin: false
+  # IPv4 only: the gateway is reached through Docker's IPv4 network and published ports; listening on [::] fails to
+  # start on hosts with IPv6 turned off.
+  enable_ipv6: false
