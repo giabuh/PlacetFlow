@@ -85,3 +85,23 @@ test('a rule that fails again before issuing blocks without an exception note', 
   assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: false })
   assert.match(out[1].value, /Sinh viên đang bị kỷ luật/)
 })
+
+test('a nameless process is issued under its key: the record never gets a null process name', async (t) => {
+  let rendered
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const path = decodeURIComponent(new URL(url).pathname)
+    if (path.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
+    if (path === '/workflow/repository/process-definitions/de-nghi-chung:1:x') return Response.json({ key: 'de-nghi-chung', name: null })
+    if (path === '/workflow/form/form-data') return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true }] })
+    if (path === '/data/rpc/document_expiry') return Response.json('2026-12-31T16:59:59Z')
+    if (path.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
+    if (path === '/data/rpc/issue_document') return Response.json(JSON.parse(opts.body).p.id)
+    assert.fail(`unexpected ${path}`)
+  })
+  const out = await issue({ id: 'j', processInstanceId: 'pi-2', processDefinitionId: 'de-nghi-chung:1:x' },
+    { initiator: 'nv1', title: 'Đề nghị', documentTemplate: 'phieu-xac-nhan-chung', lastApprover: 'tp' },
+    { render: async (_template, ctx) => { rendered = ctx; return new Uint8Array([1]) } })
+  assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: true })
+  assert.equal(rendered.processName, 'de-nghi-chung')
+  assert.equal(rendered.docLabel, 'de-nghi-chung')
+})

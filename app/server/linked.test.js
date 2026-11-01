@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { linkedData, ruleOf } from './linked.js'
 import { SOURCES } from './test-sources.js'
 
-// Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use; test-sources.js has no labels.
+// Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use, without value labels (gia_tri);
+// test-sources.js carries the full registry, labels included.
 // Each source lists its columns in the registered order (thu_tu 1, 2, 3...), as api.nguon_du_lieu does.
 const cols = (spec) => Object.fromEntries(Object.entries(spec).map(([name, [nhan, kieu]], i) => [name, { nhan, kieu, thu_tu: i + 1 }]))
 const sources = {

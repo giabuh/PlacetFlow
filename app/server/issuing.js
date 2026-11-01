@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile, getFile } from './platform.js'
 import { docTypeNames } from './screening.js'
 import { reasonsOf } from './rules.js'
-import { describe } from './forms.js'
+import { describe, processName } from './forms.js'
 import { renderDocument, sha256Hex } from './documents.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại'
@@ -54,7 +54,7 @@ export async function issue(job, vars, { render = renderDocument } = {}) {
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment)).arrayBuffer())) : null
   let student = null
   let docType = def.key
-  let docLabel = def.name
+  let docLabel = processName(def)
   if (template === 'giay-xac-nhan') {
     const [rows, names] = await Promise.all([
       gw(svc, `/data/students?student_id=eq.${enc(String(vars.initiator ?? ''))}`),
@@ -68,7 +68,7 @@ export async function issue(job, vars, { render = renderDocument } = {}) {
   const metadata = vars.ledgerAmount ? { don_vi: String(vars[vars.ledgerUnit] ?? ''), so_tien: Number(vars[vars.ledgerAmount]) } : null
   const generated = randomUUID()
   const pdf = await render(template, {
-    id: generated, issuedAt, expiresAt: new Date(expiry), processName: def.name, docLabel, fields, trail: trailOf(vars),
+    id: generated, issuedAt, expiresAt: new Date(expiry), processName: processName(def), docLabel, fields, trail: trailOf(vars),
     sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars,
   })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the

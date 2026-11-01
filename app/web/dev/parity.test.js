@@ -44,6 +44,8 @@ const changes = [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', aft
 const LOOKED = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
   hm_found: true, hm_student_id: 'sv1', hm_so_giay_vay_von: 1, hm_so_giay_nvqs: 0, ruleOk: false, ruleReasons: 'Đã dùng hết 1 giấy vay vốn trong học kỳ' }
 const DOC = '00000000-0000-4000-8000-000000000000'
+// A tờ trình back from a supplement round: changes are stored raw, as entered.
+const TT_CHANGES = [{ id: 'hangMuc', name: 'Hạng mục', before: 'dich-vu', after: 'thiet-bi' }, { id: 'soTien', name: 'Số tiền (đồng)', before: '9000000', after: '12500000' }]
 const INSTANCES = {
   p1: { hist: H('p1', XN, 3), vars: { ...base, ...LOOKED, comment: 'Bảng điểm', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 2, 'bo-sung', 'Bảng điểm')]),
     revisionHistory: JSON.stringify([{ at: ago(1), actor: 'sv1', question: 'Bảng điểm', comment: 'Bảng điểm', changes }]), supplementChanges: JSON.stringify(changes) } },
@@ -53,6 +55,7 @@ const INSTANCES = {
   p4: { hist: H('p4', XN, 10, [8, 'end-approved']), vars: { ...base, documentId: DOC, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 8.1, 'duyet')]) } },
   p5: { hist: H('p5', XN, 12, [11, 'end-rejected']), vars: { ...base, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 11.1, 'tu-choi', 'Đã đủ')]) } },
   p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
+    supplementChanges: JSON.stringify(TT_CHANGES), revisionHistory: JSON.stringify([{ at: ago(0.5), actor: 'nv1', question: 'Hạng mục', comment: 'Hạng mục', changes: TT_CHANGES }]),
     approvers: ',canbo,', lyDoChuyenCap: 'Vượt ngưỡng', cb_found: true, cb_ma_cb: 'nv1', dm_found: true, dm_han_muc: 50000000, ruleOk: true, ruleReasons: '' } },
   p7: { hist: H('p7', 'duyet-de-cuong', 40), vars: { initiator: 'gv1', title: 'Đề cương', maHocPhan: 'INT3306', soTinChi: 3, cb_found: true, hp_found: false, ruleOk: false, ruleReasons: 'Không có học phần' } },
 }
@@ -253,6 +256,18 @@ test('mock task details have the BFF shape: reviews with linked data and a rule,
   const status = (d) => d.linked.flatMap((l) => l.fields).find((f) => f.label === 'Tình trạng học tập')?.value
   assert.equal(status(reviews[0]), 'Đang học')
   assert.ok(mockReviews.some((d) => status(d) === 'Đang học') && !mockReviews.some((d) => status(d) === 'dang-hoc'))
+  // Supplement changes read like the details on both sides: labels and vi-VN numbers, never the stored codes.
+  for (const d of [...reviews, ...mockReviews]) {
+    for (const c of [...d.changes, ...d.revisions.flatMap((r) => r.changes)]) {
+      const f = start[d.process].find((p) => p.id === c.id)
+      for (const x of [c.before, c.after].filter(Boolean)) {
+        if (f?.type === 'enum') assert.ok(f.enumValues.some((e) => e.name === x), `${d.id}.${c.id} = ${x}`)
+        if (f?.type === 'long') assert.match(x, /^\d{1,3}(\.\d{3})+$/, `${d.id}.${c.id}`)
+      }
+    }
+  }
+  const tt = (list) => list.find((d) => d.changes.some((c) => c.id === 'soTien'))
+  assert.ok(tt(reviews) && tt(mockReviews), 'a tờ trình with number and option changes on both sides')
   const writable = (d) => d.form.filter((p) => p.writable).map((p) => p.value)
   for (const d of [...reviews, ...mockReviews]) assert.ok(writable(d).every((x) => x === ''), `${d.id} decision prefilled`)
   assert.equal(reviews[0].lastComment, 'Bảng điểm')

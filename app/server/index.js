@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
-import { HttpError, toVariables, describe } from './forms.js'
+import { HttpError, toVariables, describe, shownValue, processName } from './forms.js'
 import * as platform from './platform.js'
 import { canStart } from './catalog.js'
 import * as agent from './agent.js'
@@ -37,10 +37,10 @@ const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung':
 const QUERY_LIMIT = 1000
 // Document ids per PostgREST id=in.(…) read: 100 UUIDs keep the URL near 4 KB.
 const ID_CHUNK = 100
+const ID_READS = 4
 const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
-// The BFF is the one place a process without a name gets one: its key. Flowable gives name null for a nameless BPMN.
-const processName = (def) => def?.name || def?.key || null
+// A nameless process is called by its key (forms.js processName); an instance carries only its definition id.
 const instanceProcess = (h) => h?.processDefinitionName || keyOf(h?.processDefinitionId)
 const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)
 const managersOf = (doc) => processMeta(dataObjects(doc)).managers
@@ -74,8 +74,8 @@ app.addHook('preHandler', async (req) => {
 const startForm = async (svc, processId) =>
   (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`)).formProperties
 const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
-const definitionXml = async (svc, definitionId) =>
-  parseXml(await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true }))
+const rawXml = (svc, definitionId) => gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })
+const definitionXml = async (svc, definitionId) => parseXml(await rawXml(svc, definitionId))
 
 // A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
@@ -87,6 +87,12 @@ async function allowedTask(svc, user, taskId) {
   if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g))) return task
   throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
 }
+
+// Supplement changes are stored raw (as entered); people read them like the details, field by field.
+const shownChanges = (props, changes) => (Array.isArray(changes) ? changes : []).map((c) => {
+  const p = props.find((x) => x.id === c?.id)
+  return p ? { ...c, before: shownValue(p, c.before), after: shownValue(p, c.after) } : c
+})
 
 // A review step is any user task whose form has a writable `decision` field (BPMN convention).
 const isReview = (form) => form.some((p) => p.id === 'decision' && p.writable)
@@ -115,17 +121,20 @@ app.get('/api/processes', async (req) => {
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all(defs.data.map(async (d) => {
+    // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
+    // read or derived is skipped.
+    const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
+    if (!canStart(links, req.user.roles)) return null
+    const [fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
     try {
-      const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-      if (!canStart(links, req.user.roles)) return null
-      const [fields, doc] = await Promise.all([startForm(svc, d.id), definitionXml(svc, d.id)])
+      const doc = parseXml(xml)
       const objects = dataObjects(doc)
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
       const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
       return { id: d.id, key: d.key, name: processName(d), fields, description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
     } catch (err) {
-      // One definition that cannot be read (bad XML, a failing call) must not empty the whole catalog.
+      // One definition whose BPMN cannot be read must not empty the whole catalog.
       req.log.warn({ err, definition: d.id }, 'process skipped in the catalog')
       return null
     }
@@ -280,6 +289,7 @@ app.get('/api/tasks/:id', async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
+  const start = await startForm(svc, pi.processDefinitionId)
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
   // Department data is for reviewers only: the requester's supplement step gets none.
   let linked = [], rule = null
@@ -303,14 +313,14 @@ app.get('/api/tasks/:id', async (req) => {
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
     form: form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })),
-    details: describe(await startForm(svc, pi.processDefinitionId), vars),
+    details: describe(start, vars),
     ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null,
     issueError: v.issueError || null,
     escalation: escalationOf(v, task),
     lastComment: v.comment ?? null,
-    changes: v.supplementChanges ? JSON.parse(v.supplementChanges) : [],
-    revisions: parseRevisions(v.revisionHistory),
+    changes: shownChanges(start, v.supplementChanges ? JSON.parse(v.supplementChanges) : []),
+    revisions: parseRevisions(v.revisionHistory).map((r) => ({ ...r, changes: shownChanges(start, r?.changes) })),
     linked,
     rule,
   }
@@ -572,8 +582,10 @@ app.get('/api/overview', async (req) => {
       createTime: t.createTime, aiVerdict: v.aiVerdict ?? null, review: !(t.assignee && t.assignee === v.initiator) }
   }
   const unique = (lists) => [...new Map(lists.flat().map((x) => [x.id, x])).values()]
-  const historic = async (body) => capped(await gw(svc, '/workflow/query/historic-process-instances',
-    { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } }))
+  // One request shape for every history read; figures go through capped, the approver probe does not.
+  const historicPage = (body) => gw(svc, '/workflow/query/historic-process-instances',
+    { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } })
+  const historic = async (body) => capped(await historicPage(body))
   // Started or finished since the previous period began, plus every request still open whenever it started.
   const instancesWhere = async (filter) => unique(await Promise.all([{ startedAfter: since }, { finishedAfter: since }, { finished: false }]
     .map((q) => historic({ ...filter, ...q })))).map(instanceOf)
@@ -591,8 +603,7 @@ app.get('/api/overview', async (req) => {
       roles.length ? taskQuery({ candidateGroupIn: roles }) : [],
       taskQuery({ assignee: username }),
       // A scope probe, not a figure: it only finds which processes the user approved in, so its size does not set `limited`.
-      gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { includeProcessVariables: true, size: QUERY_LIMIT,
-        variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] } }).then((r) => r?.data ?? []),
+      historicPage({ variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] }).then((r) => r?.data ?? []),
     ])
     tasks = unique([byGroup, mine]).map(taskOf)
     const reviews = tasks.filter((t) => t.review)
@@ -604,7 +615,7 @@ app.get('/api/overview', async (req) => {
       ...approved.map(instanceOf).filter((i) => hasApprover(i.approvers, username)).map((i) => i.processKey)].filter(Boolean))
     view = chooseView(roles, keys.size)
     if (view === 'reviewer') {
-      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key })).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key }))
       instances = (await perProcess(scope, instancesWhere))
         .filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id))
     } else {
@@ -614,6 +625,8 @@ app.get('/api/overview', async (req) => {
         .filter((i) => i.initiator === username)
     }
   }
+  // Every view's table in Vietnamese name order: Flowable's sort=name follows the database collation.
+  scope = [...scope].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
   const scopeKeys = new Set(scope.map((p) => p.key))
 
   let progress = null
@@ -646,7 +659,9 @@ app.get('/api/overview', async (req) => {
     // Documents issued in the time, plus the older ones an event names, read in id lists short enough for a URL.
     const read = (filter) => gw(svc, `/data/documents?select=${columns},process_instance_id&${filter}`)
     const chunks = Array.from({ length: Math.ceil(ids.length / ID_CHUNK) }, (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK))
-    const pages = await Promise.all([read(`issued_at=gt.${enc(since)}`), ...chunks.map((c) => read(`id=in.(${c.join(',')})`))])
+    const pages = [await read(`issued_at=gt.${enc(since)}`)]
+    // At most ID_READS id lists in flight at a time.
+    for (let i = 0; i < chunks.length; i += ID_READS) pages.push(...await Promise.all(chunks.slice(i, i + ID_READS).map((c) => read(`id=in.(${c.join(',')})`))))
     documents = [...new Map(pages.flat().map((d) => [d.id, d])).values()]
       .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
       .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
