@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ruleBlock, errorMessage, issueHandler, issue } from './issuing.js'
+import { EMPTY_ANCHOR } from './anchors.js'
 
 test('an ineligible request is issued only with an exception note', () => {
   assert.equal(ruleBlock({ ok: true, reasons: [] }, ''), null)
@@ -37,10 +38,14 @@ test('budget errors explain the automatic escalation', () => {
   assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị hcth còn 0 đ"}' }), /Ban Giám đốc/)
 })
 
-test('issue renders the declared template and writes holder, group, metadata and the source hash', async (t) => {
-  let ledger
+const HEAD = [{ seq: 41, hash: 'ab'.repeat(32) }]
+const HEAD_QUERY = 'select=seq,hash&order=seq.desc&limit=1'
+
+// `head` is the ledger-head answer: an array (JSON) or a ready Response. Records the head request and the issue_document body.
+function mockIssuing(t, head, seen = {}) {
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    const u = { pathname: decodeURIComponent(new URL(url).pathname) }  // gw callers URL-encode ids
+    const parsed = new URL(url)
+    const u = { pathname: decodeURIComponent(parsed.pathname) }  // gw callers URL-encode ids
     if (u.pathname.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
     if (u.pathname === '/workflow/repository/process-definitions/duyet-to-trinh:1:x') return Response.json({ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' })
     if (u.pathname === '/workflow/form/form-data') {
@@ -49,25 +54,41 @@ test('issue renders the declared template and writes holder, group, metadata and
         { id: 'soTien', name: 'Số tiền', type: 'long', writable: true }, { id: 'attachment', name: 'Báo giá', type: 'string', writable: true }] })
     }
     if (u.pathname === '/data/rpc/document_expiry') { assert.equal(JSON.parse(opts.body).template, 'phieu-phe-duyet'); return Response.json('2026-12-31T16:59:59Z') }
+    if (u.pathname === '/data/document_events') {
+      seen.head = { search: decodeURIComponent(parsed.search), method: opts.method ?? 'GET', authorization: opts.headers.Authorization }
+      return head instanceof Response ? head : Response.json(head)
+    }
     if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
     if (u.pathname.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
-    if (u.pathname === '/data/rpc/issue_document') { ledger = JSON.parse(opts.body).p; return Response.json(ledger.id) }
+    if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts.body).p; return Response.json(seen.ledger.id) }
     assert.fail(`unexpected ${u.pathname}`)
   })
-  const vars = {
-    initiator: 'nv.hcth', title: 'Mua máy chiếu', hangMuc: 'thiet-bi', soTien: 9000000, attachment: 'f1/bao-gia.pdf', documentTemplate: 'phieu-phe-duyet',
-    screeningRule: 'toTrinh_dieuKien__1', toTrinh_dieuKien__1: [], ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth',
-    lastApprover: 'tp.hcth', lastApproverGroup: 'tp-hcth', approvalTrail: JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'tp.hcth', group: 'tp-hcth', at: '2026-10-30T03:00:00Z', decision: 'duyet' }]),
-  }
+  return seen
+}
+
+const ISSUE_VARS = {
+  initiator: 'nv.hcth', title: 'Mua máy chiếu', hangMuc: 'thiet-bi', soTien: 9000000, attachment: 'f1/bao-gia.pdf', documentTemplate: 'phieu-phe-duyet',
+  screeningRule: 'toTrinh_dieuKien__1', toTrinh_dieuKien__1: [], ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth',
+  lastApprover: 'tp.hcth', lastApproverGroup: 'tp-hcth', approvalTrail: JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'tp.hcth', group: 'tp-hcth', at: '2026-10-30T03:00:00Z', decision: 'duyet' }]),
+}
+const ISSUE_JOB = { id: 'j', processInstanceId: 'pi-1', processDefinitionId: 'duyet-to-trinh:1:x' }
+
+test('issue renders the declared template and writes holder, group, metadata and the source hash', async (t) => {
+  const seen = mockIssuing(t, HEAD)
+  const vars = ISSUE_VARS
   let rendered
-  const out = await issue({ id: 'j', processInstanceId: 'pi-1', processDefinitionId: 'duyet-to-trinh:1:x' }, vars,
+  const out = await issue(ISSUE_JOB, vars,
     { render: async (template, ctx) => { rendered = { template, ...ctx }; return new Uint8Array([1, 2, 3]) } })
+  const ledger = seen.ledger
   // The document prints what a person reads: the category's label and the amount with separators, in form order;
   // the attachment keeps its storage key (the template prints its file name) and the ledger keeps the plain number.
   assert.equal(rendered.template, 'phieu-phe-duyet')
   assert.deepEqual(rendered.fields, [{ id: 'title', name: 'Nội dung', value: 'Mua máy chiếu' }, { id: 'hangMuc', name: 'Hạng mục', value: 'Mua sắm thiết bị' },
     { id: 'soTien', name: 'Số tiền', value: '9.000.000' }, { id: 'attachment', name: 'Báo giá', value: 'f1/bao-gia.pdf' }])
   assert.equal(rendered.vars.soTien, 9000000)
+  // The anchor is the newest ledger line: without order=seq.desc it would be the wrong one. Read with the service token.
+  assert.deepEqual(rendered.anchor, { seq: 41, hash: 'ab'.repeat(32) })
+  assert.deepEqual(seen.head, { search: `?${HEAD_QUERY}`, method: 'GET', authorization: 'Bearer w' })
   assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: true })
   assert.equal(ledger.holder_id, 'nv.hcth')
   assert.equal(ledger.issuer_group, 'tp-hcth')
@@ -77,6 +98,21 @@ test('issue renders the declared template and writes holder, group, metadata and
   assert.deepEqual(ledger.metadata, { don_vi: 'hcth', so_tien: 9000000 })
   assert.match(ledger.source_sha256, /^[0-9a-f]{64}$/)
   assert.equal('student_id' in ledger, false)
+})
+
+test('an empty ledger gives the empty anchor', async (t) => {
+  mockIssuing(t, [])
+  let rendered
+  await issue(ISSUE_JOB, ISSUE_VARS, { render: async (_template, ctx) => { rendered = ctx; return new Uint8Array([1]) } })
+  assert.deepEqual(rendered.anchor, EMPTY_ANCHOR)
+})
+
+test('issue does not issue when the ledger head cannot be read', async (t) => {
+  const seen = mockIssuing(t, new Response('down', { status: 500 }))
+  let rendered = false
+  await assert.rejects(issue(ISSUE_JOB, ISSUE_VARS, { render: async () => { rendered = true; return new Uint8Array([1]) } }))
+  assert.equal(rendered, false)
+  assert.equal(seen.ledger, undefined)
 })
 
 test('a rule that fails again before issuing blocks without an exception note', async () => {
@@ -94,6 +130,7 @@ test('a nameless process is issued under its key: the record never gets a null p
     if (path === '/workflow/repository/process-definitions/de-nghi-chung:1:x') return Response.json({ key: 'de-nghi-chung', name: null })
     if (path === '/workflow/form/form-data') return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true }] })
     if (path === '/data/rpc/document_expiry') return Response.json('2026-12-31T16:59:59Z')
+    if (path === '/data/document_events') return Response.json([])
     if (path.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
     if (path === '/data/rpc/issue_document') return Response.json(JSON.parse(opts.body).p.id)
     assert.fail(`unexpected ${path}`)
