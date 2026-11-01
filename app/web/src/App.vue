@@ -4,7 +4,7 @@ import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount 
 import { kc, api } from './api.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
 import { parseRoute, routeOf } from './router.js'
-import { PAGES, navGroups, crumbOf, pageOf, itemOf, routeOfItem, roleLabel } from './layout/nav.js'
+import { PAGES, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
 import AppShell from './layout/AppShell.vue'
 import UiButton from './ui/UiButton.vue'
 import UiPanel from './ui/UiPanel.vue'
@@ -107,7 +107,7 @@ const openTask = (id) => { if (id) navigate('task', { id }) }
 
 const page = computed(() => PAGES[pageOf(route.value)])
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
-const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && (started.value.name || started.value.key)))
+const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 const title = computed(() => extra.value ?? page.value.title)
 watchEffect(() => { document.title = `${title.value} · DX-OS` })
 

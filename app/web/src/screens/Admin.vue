@@ -9,7 +9,7 @@ import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiButton from '../ui/UiButton.vue'
-import { roleName } from '../layout/nav.js'
+import { processTitle, roleName } from '../layout/nav.js'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
 const props = defineProps({ roles: Array, busy: String })
@@ -69,7 +69,7 @@ watch(inject(RELOAD), load)
     <UiPanel title="Quy trình đã triển khai" flush>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : 'Chưa có quy trình nào.'">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
-        <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
+        <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
         <template #cell-managers="{ row }"><span class="inline-block min-w-48 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
       </UiTable>

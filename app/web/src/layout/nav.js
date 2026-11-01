@@ -17,11 +17,14 @@ const WORKSPACE = 'Không gian'
 const PROCESS = 'Quy trình'
 const MANAGE = 'Quản lý'
 const START = 'start:'
+// The title of a process ({ key, name }): a BPMN without a name is shown by its key, never as a blank title.
+export const processTitle = (p) => p?.name || p?.key || ''
+
 const item = (id, extra = {}) => ({ id, title: PAGES[id].title, icon: PAGES[id].icon, ...extra })
 
 export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
   const workspace = ['overview', 'mine', 'tasks', 'docs'].map((id) => item(id, id === 'tasks' && taskCount > 0 ? { count: taskCount } : {}))
-  const starts = processes.map((p) => ({ id: START + p.key, title: p.name || p.key, icon: '◦' }))
+  const starts = processes.map((p) => ({ id: START + p.key, title: processTitle(p), icon: '◦' }))
   const manage = [hasInsights && item('insights'), roles.includes('quan-tri-quy-trinh') && item('admin')].filter(Boolean)
   return [
     { label: WORKSPACE, items: workspace },

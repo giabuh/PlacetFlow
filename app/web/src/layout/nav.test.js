@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PAGES, navGroups, crumbOf, initials, itemOf, routeOfItem, roleLabel, roleName } from './nav.js'
+import { PAGES, navGroups, crumbOf, initials, itemOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
 
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
 const route = (name, params = {}, query = {}) => ({ name, params, query })
@@ -21,6 +21,13 @@ test('student sees the workspace and process groups', () => {
 test('a process without a name is listed by its key', () => {
   const groups = navGroups({ roles: ['sinh-vien'], taskCount: 0, hasInsights: false, processes: [{ key: 'de-nghi-khac', name: '' }, { key: 'khac', name: null }] })
   assert.deepEqual(groups[1].items.slice(0, 2).map((i) => i.title), ['de-nghi-khac', 'khac'])
+})
+
+test('process title: the name, else the key', () => {
+  assert.equal(processTitle({ key: 'a', name: 'Bê' }), 'Bê')
+  assert.equal(processTitle({ key: 'a', name: '' }), 'a')
+  assert.equal(processTitle({ key: 'a' }), 'a')
+  assert.equal(processTitle(undefined), '')
 })
 
 test('no process to start: the process group is hidden', () => {

@@ -8,6 +8,7 @@ import { mergeDraft } from '../assistance.js'
 import { RUN, REFRESH, NAVIGATE } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import { area } from '../ui/classes.js'
+import { processTitle } from '../layout/nav.js'
 import Fields from '../Fields.vue'
 import UiPanel from '../ui/UiPanel.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -83,7 +84,7 @@ const submit = () => run('Đang gửi…', async () => {
     </UiPanel>
 
     <form v-else-if="selected" @submit.prevent="submit">
-      <UiPanel :title="selected.name" description="Mẫu đề nghị">
+      <UiPanel :title="processTitle(selected)" description="Mẫu đề nghị">
         <div class="flex flex-col gap-2 rounded-lg bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
