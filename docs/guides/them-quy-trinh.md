@@ -46,7 +46,11 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | `screeningRule` | Khóa bảng DMN điều kiện (kết quả `reason`); rỗng = đạt | `toTrinh_dieuKien` |
 | `documentTemplate` | Mẫu văn bản: `giay-xac-nhan`, `ban-hanh-de-cuong`, `phieu-phe-duyet`, `phieu-xac-nhan-chung` (mặc định) | `phieu-phe-duyet` |
 | `ledgerAmount`, `ledgerUnit` | Tên biến số tiền và biến đơn vị ghi vào sổ, để trừ định mức | `soTien`, `cb_don_vi` |
-| `aiNoteReview` | `true`: AI đọc mục đích và ghi chú, có thể nâng cảnh báo | (không dùng) |
+| `screeningCriteria` | Các nhóm cần lưu ý, mỗi dòng một nhóm, kèm ví dụ ngắn, tối đa 2000 ký tự. Không khai thì không gọi AI | "Nội dung không khớp hạng mục đã chọn (…)" |
+| `screeningNormal` | Các trường hợp bình thường, mỗi dòng một trường hợp, tối đa 1000 ký tự (tùy chọn) | "Thuyết minh trống hoặc ngắn." |
+| `screeningFields` | Trường biểu mẫu AI được đọc, cách nhau bằng dấu phẩy, mặc định `title,note`. Trường chọn đọc theo nhãn, trường số đọc có phân cách | `title,hangMuc,soTien,note` |
+| `screeningContext` | Nhóm tra cứu dùng để đối chiếu. Không khai thì AI không thấy dữ liệu phòng ban | `dm` |
+| `screeningAttachment` | `true`: AI đọc chữ trong tệp PDF của trường `attachment` (tùy chọn) | (không dùng; `duyet-de-cuong` dùng `true`) |
 | `moTa` | Mô tả ngắn hiện ở **Danh mục quy trình**, tối đa 300 ký tự | "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng…" |
 | `phongBan` | Phòng ban phụ trách, dùng để nhóm quy trình trong danh mục, tối đa 80 ký tự. Bỏ trống thì quy trình vào nhóm "Khác" | `Phòng Kế hoạch - Tài chính` |
 | `quanLyNhom` | Các nhóm (vai trò Keycloak) quản lý quy trình, cách nhau bằng dấu phẩy, chữ thường, số và `-` (`ctsv`, `phong-dao-tao,ban-giam-doc`). Xem [Ai được tải lên](#ai-được-tải-lên) | `ban-giam-doc` |
@@ -74,7 +78,15 @@ start → lookup → DMN điều kiện → (DMN rẽ nhánh) → ai-screen → 
                                                                   └─ bo-sung → bổ sung → lookup …
 ```
 
-Bước `ai-screen` luôn có (nó gắn nhãn `hop-le` / `khong-du-dieu-kien` theo luật, AI chỉ chạy khi `aiNoteReview = true`), kèm bộ hẹn giờ 2 phút để hồ sơ vẫn đến người duyệt khi worker không chạy. Trước khi cấp, quy trình tra dữ liệu và chạy luật lại: dữ liệu có thể đã đổi trong lúc chờ duyệt. Bước `issue-document` trả `issued`; cổng sau nó đưa lỗi cấp về người duyệt (ở `duyet-to-trinh`: về Ban Giám đốc).
+Bước `ai-screen` luôn có (nó gắn nhãn `hop-le` / `khong-du-dieu-kien` theo luật, AI chỉ chạy khi có `screeningCriteria`), kèm bộ hẹn giờ 2 phút để hồ sơ vẫn đến người duyệt khi worker không chạy. Trước khi cấp, quy trình tra dữ liệu và chạy luật lại: dữ liệu có thể đã đổi trong lúc chờ duyệt. Bước `issue-document` trả `issued`; cổng sau nó đưa lỗi cấp về người duyệt (ở `duyet-to-trinh`: về Ban Giám đốc).
+
+### Cách viết tiêu chí cho AI
+
+- Mỗi dòng một nhóm, viết như nói với một người mới: điều gì đáng lưu ý, kèm một ví dụ. AI đánh số các nhóm theo thứ tự dòng và nêu số nhóm trong lý do.
+- Dùng `screeningNormal` cho điều AI hay cảnh báo nhầm. Mặc định AI không cảnh báo, chỉ cảnh báo khi nội dung thể hiện rõ một nhóm.
+- Điều so sánh được bằng số thì để bảng DMN làm; tiêu chí dành cho điều phải đọc hiểu. AI chỉ nâng mức cảnh báo, không bao giờ tự duyệt hay từ chối.
+- Chỉ khai trong `screeningContext` dữ liệu tiêu chí thực sự cần: khi bật Claude, dữ liệu này rời khỏi máy chủ.
+- Đo trước khi dùng: thêm ca vào `app/eval/screening-cases.json` rồi chạy `./scripts/eval-screening.sh screening-cases.json <khóa quy trình>`.
 
 ## Bước 3. Viết bảng luật DMN
 

@@ -4,7 +4,7 @@
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
 - **Tầng 1 – Nền tảng dịch vụ lõi (headless, không có UI):** định danh/SSO, cổng API, quản trị dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2 – Ứng dụng "Giấy xác nhận sinh viên kiểm chứng được" (Phòng CTSV):** sinh viên xin giấy, bảng luật DMN xét điều kiện trên dữ liệu tra từ các phòng ban, trợ lý AI chỉ đọc mục đích, ghi chú và nâng mức cảnh báo, cán bộ CTSV quyết định, giấy PDF có mã QR để bên thứ ba kiểm chứng.
+- **Tầng 2 – Ứng dụng "Giấy xác nhận sinh viên kiểm chứng được" (Phòng CTSV):** sinh viên xin giấy, bảng luật DMN xét điều kiện trên dữ liệu tra từ các phòng ban, trợ lý AI đọc nội dung và tệp mà từng quy trình khai báo, chỉ nâng mức cảnh báo, cán bộ CTSV quyết định, giấy PDF có mã QR để bên thứ ba kiểm chứng.
 
 ## Vấn đề giải quyết
 
@@ -15,7 +15,7 @@ Hệ thống trả lời ba câu hỏi mà một Phòng Công tác sinh viên (C
 **2. Có gì mới?**
 
 1. **Giấy tờ kiểm chứng được:** giấy PDF có mã QR; quét là mở trang công khai báo *Hợp lệ*, *Hết hạn* hoặc *Đã thu hồi*, chỉ lộ họ tên viết tắt và 4 số cuối MSSV. Mỗi cấp và thu hồi là một dòng trong sổ chỉ thêm, nối chuỗi băm SHA-256, không sửa được. Mỗi giấy còn in và nhúng trong QR một *mốc sổ ghi* (số thứ tự và mã băm dòng cuối sổ lúc cấp), và trình duyệt người kiểm tra nhớ mốc đầu sổ lần quét trước; sổ bị viết lại thì trang báo *Không xác minh được* ([ADR 0008](docs/adr/0008-moc-so-ghi.md)).
-2. **AI sàng lọc chịu quản trị:** luật cứng (bảng DMN trên dữ liệu phòng ban) quyết định đủ điều kiện; AI chỉ đọc mục đích, ghi chú và nâng mức cảnh báo, không bao giờ tự duyệt hay từ chối; cán bộ CTSV quyết định.
+2. **AI sàng lọc chịu quản trị:** luật cứng (bảng DMN trên dữ liệu phòng ban) quyết định đủ điều kiện; AI đọc nội dung và tệp mà từng quy trình khai báo, chỉ nâng mức cảnh báo, không bao giờ tự duyệt hay từ chối; cán bộ CTSV quyết định.
 3. **Một file BPMN là một dịch vụ mới:** form, danh mục và quyền khởi tạo sinh từ file, không sửa mã ([hướng dẫn](docs/guides/them-quy-trinh.md)).
 
 **3. Có dễ triển khai không?** Một lệnh cài (`./scripts/init-env.sh && docker compose up -d`), nạp danh sách sinh viên từ CSV, có hướng dẫn đăng nhập bằng Google Workspace ([sso-google.md](docs/guides/sso-google.md)) và quy trình mẫu cho CTSV. Đối tượng là các trường nhỏ, cao đẳng không có đội IT: hệ thống HEMIS của Bộ đã quản lý 470 cơ sở đào tạo, nhưng nhiều trường vẫn duy trì các hệ thống rời rạc, và mô hình dùng chung nền tảng giữa các trường chưa phát triển mạnh [4]. Cùng lõi này chạy được cả trường học lẫn doanh nghiệp.
@@ -68,7 +68,7 @@ BFF (Node, :8000) ──token người dùng──▶ /data      (RLS: mỗi ng�
 - **Dữ liệu phòng ban và luật DMN.** Mỗi phòng có schema riêng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`); quy trình chỉ đọc qua các view đăng ký trong `api.nguon_du_lieu` (bước `lookup` khai báo trong BPMN). Điều kiện và cấp duyệt là bảng DMN; khóa DMN được ghim theo băm nội dung nên hồ sơ đang chạy giữ luật cũ khi luật được tải lại.
 - **Quản lý quy trình:** vai trò `quan-tri-quy-trinh` tải BPMN/DMN lên trang web; bộ kiểm tra theo danh sách cho phép từ chối script, lớp Java và biểu thức tùy ý trước khi triển khai.
 - **Agent điền giúp:** người dùng mô tả bằng lời, agent điền form, người dùng kiểm tra rồi mới gửi.
-- **Sàng lọc bằng AI:** bước `external-worker` trong BPMN. Bảng luật DMN quyết định đủ điều kiện; với giấy xác nhận sinh viên, AI chỉ đọc mục đích (in lên giấy, tối đa 200 ký tự) và ghi chú của sinh viên, có thể nâng mức cảnh báo, không bao giờ tự duyệt hay từ chối. Nếu AI không chạy, bộ hẹn giờ đẩy đề nghị sang cán bộ CTSV.
+- **Sàng lọc bằng AI:** bước `external-worker` trong BPMN. Bảng luật DMN quyết định đủ điều kiện. Quy trình khai báo tiêu chí trong BPMN (`screeningCriteria`) thì AI đọc đúng các trường, dữ liệu tra cứu và tệp PDF đã khai, có thể nâng mức cảnh báo, không bao giờ tự duyệt hay từ chối. Nếu AI không chạy, bộ hẹn giờ đẩy đề nghị sang người duyệt.
 - **Cấp văn bản và sổ ghi:** sau khi người duyệt cuối đồng ý, quy trình tra dữ liệu và chạy luật lại, bước `issue-document` sinh PDF A4 có mã QR theo mẫu BPMN khai báo, lưu vào SeaweedFS và ghi sự kiện `cap` vào sổ `api.document_events` (chuỗi băm SHA-256, trigger chặn sửa và xóa). Cán bộ thu hồi kèm lý do là thêm một sự kiện `thu-hoi`; thu hồi trả lại lượt vay vốn/hoãn NVQS. Hạn dùng 30 ngày, không quá cuối học kỳ (HK1: 01/08-31/12, HK2: 01/01-31/07).
 - **Trang kiểm chứng công khai** `/v/<mã văn bản>`: không cần đăng nhập, giới hạn 30 lượt mỗi phút, cho thả file PDF (hoặc tệp gốc đã được ban hành, như đề cương) để so SHA-256 với sổ (file không rời khỏi trình duyệt). Đường dẫn trong QR mang thêm mốc sổ ghi của giấy, và trình duyệt gửi kèm mốc đầu sổ đã nhớ ở lần quét trước (lưu trong `localStorage`, không chứa thông tin cá nhân hay mã văn bản); mốc không khớp thì trang hiện *KHÔNG XÁC MINH ĐƯỢC* và không hiện thông tin giấy. Giấy cấp trước khi có mốc vẫn xác thực như cũ.
 - **Duyệt hàng loạt:** nút "Duyệt N hồ sơ hợp lệ" chỉ duyệt hồ sơ có nhãn `hop-le` **đang hiện** trong Hộp việc (sau bộ lọc và ô tìm); BFF vẫn kiểm tra quyền trên từng task.
@@ -198,7 +198,7 @@ docker compose up -d                                   # áp dụng PUBLIC_URL c
 - **Điện thoại không vào được mạng LAN:** trên laptop, mở `http://localhost:8000/v/<mã giấy>`. Mã giấy là phần cuối của địa chỉ in dưới mã QR trong PDF (cũng thấy ở dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop và quét QR bằng điện thoại chỉ để minh họa.
 - **Điện thoại đã diễn tập trước khi xóa volume:** máy còn nhớ mốc của sổ cũ nên báo **KHÔNG XÁC MINH ĐƯỢC** ngay lần quét đầu. Trước giờ demo, mở trang kiểm chứng trên điện thoại, bấm "Quên mốc đã nhớ trên máy này" rồi "Xóa mốc và kiểm tra lại".
 - **Một giấy dự phòng cấp sẵn:** trước giờ demo và **sau** bước làm sạch hàng việc (xóa volume sẽ xóa cả giấy này), cấp riêng một giấy (loại "Đi xe buýt") cho `2280600001` và giữ lại mã của nó. Đó là bản dự phòng cho cả hai đường lui trên; không thu hồi nó trước hoặc trong demo (giấy thu hồi ở phút 12:00 là giấy cấp ngay trong buổi). Duyệt xong giấy này trước giờ demo để nó không nằm trong hàng việc và không làm nút ở phút 5:30 đếm thừa.
-- **AI (Ollama) tắt hoặc chậm:** worker vẫn chạy, lượt gọi model bị hủy sau 60 giây; luật DMN vẫn quyết định và hồ sơ ghi "Trợ lý AI không khả dụng", cán bộ tự đọc ghi chú.
+- **AI (Ollama) tắt hoặc chậm:** worker vẫn chạy, lượt gọi model bị hủy sau 60 giây; luật DMN vẫn quyết định và hồ sơ ghi "Trợ lý AI không khả dụng", người duyệt tự đọc nội dung.
 - **Worker không chạy (BFF lỗi):** sau 2 phút bộ hẹn giờ trong BPMN đẩy hồ sơ sang cán bộ, nhưng không có kết quả luật và nhãn AI; cán bộ xem hồ sơ và quyết định bằng tay. Kiểm tra `docker compose logs app`.
 
 ## Nạp danh sách sinh viên
@@ -239,7 +239,7 @@ ANTHROPIC_API_KEY=<khóa API của trường>
 ```
 
 - Cả bốn việc của AI (điền giúp, đọc mục đích và ghi chú, soạn câu hỏi bổ sung, gom vướng mắc) đổi theo; vai trò của AI không đổi: chỉ nâng cảnh báo, không duyệt hay từ chối.
-- **Dữ liệu rời khỏi trường:** lời mô tả, mục đích, ghi chú và dữ liệu phòng ban mà bước sàng lọc tra được gửi tới Anthropic. Chỉ bật khi trường có căn cứ pháp lý và đã thông báo cho người dùng theo quy định bảo vệ dữ liệu cá nhân.
+- **Dữ liệu rời khỏi trường:** lời mô tả, mục đích, ghi chú và dữ liệu phòng ban mà bước sàng lọc tra được, và chữ trong tệp PDF của quy trình bật đọc tệp, gửi tới Anthropic. Chỉ bật khi trường có căn cứ pháp lý và đã thông báo cho người dùng theo quy định bảo vệ dữ liệu cá nhân.
 - Cần Internet; mỗi lượt gọi tính phí theo token. Mất mạng, hết hạn mức hay Claude từ chối thì hồ sơ ghi "Trợ lý AI không khả dụng" và luật vẫn quyết định, như khi model tại chỗ tắt.
 - Với Claude Opus 5.5, Sonnet 5.5 và Fable 5.1, yêu cầu bị bộ lọc an toàn từ chối được chạy lại trên model Anthropic đề xuất (`fallbacks: "default"`).
 - Muốn so sánh với model tại chỗ: bật Claude rồi chạy `./scripts/eval-screening.sh screening-holdout.json`; kết quả lưu ở `app/eval/results/`.
@@ -257,12 +257,35 @@ Hai bộ ca gắn nhãn chạy qua đúng bước `ai-screen` với bước tra 
 ./scripts/eval-screening.sh                          # tập dùng để chỉnh prompt
 ```
 
+Cú pháp đầy đủ: `./scripts/eval-screening.sh [screening-cases.json | screening-holdout.json] [process]`. Đối số `process` (khóa quy trình, tùy chọn) chỉ chạy các ca của quy trình đó; bỏ trống thì chạy mọi quy trình trong tệp. Kết quả mới không ghi đè kết quả cũ.
+
 | Bộ | Ngày chạy | Model | Verdict đúng | Luật sai | Nhóm (a)–(d) | Bình thường/rỗng | AI: độ chính xác / độ phủ | Giây mỗi ca (ca gọi LLM) |
 |---|---|---|---|---|---|---|---|---|
 | Đối chứng (22 ca) | 2026-10-26 | qwen3:4b-instruct | 20/22 (90,9%) | 4/4 | 10/12 | 6/6 | 100% / 83,3% | 1,36 (1,57) |
 | Tập dùng để chỉnh prompt (32 ca) | 2026-10-26 | qwen3:4b-instruct | 32/32 (100%) | 10/10 | 12/12 | 10/10 | 100% / 100% | 1,41 (1,56) |
 
+Kết quả các miền mới (cùng cách chạy; cột AI là độ chính xác / độ phủ của AI trên các ca có nhãn `can-luu-y`):
+
+| Bộ | Ngày chạy | Model | Verdict đúng | AI: độ chính xác | AI: độ phủ | Giây mỗi ca |
+|---|---|---|---|---|---|---|
+| Đề cương, tập dùng để chỉnh (24 ca), trước khi chỉnh tiêu chí | 2026-11-01 | claude-haiku-5-5 | 21/24 (87,5%) | 14/14 | 14/17 | 2,91 |
+| Đề cương, tập dùng để chỉnh (24 ca), sau khi chỉnh tiêu chí 1 | 2026-11-01 | claude-haiku-5-5 | 24/24 (100%) | 17/17 | 17/17 | 2,86 |
+| Tờ trình, tập dùng để chỉnh (24 ca; lần chạy đầu không bỏ sót ca nào nên không chỉnh, trước và sau là cùng một lần chạy) | 2026-11-01 | claude-haiku-5-5 | 24/24 (100%) | 17/17 | 17/17 | 2,18 |
+| Đối chứng sinh viên `xac-nhan-sinh-vien` (22 ca) | 2026-11-01 | claude-haiku-5-5 | 22/22 (100%) | 12/12 | 12/12 | 1,83 |
+| Đối chứng đề cương `duyet-de-cuong` (16 ca) | 2026-11-01 | claude-haiku-5-5 | 16/16 (100%) | 12/12 | 12/12 | 2,82 |
+| Đối chứng tờ trình `duyet-to-trinh` (16 ca) | 2026-11-01 | claude-haiku-5-5 | 16/16 (100%) | 10/10 | 10/10 | 1,94 |
+
+**Đọc các số này thế nào.** Ca đề cương và tờ trình là ca tự viết từ câu chữ tiêu chí, viết trước khi chạy model, không phải hồ sơ thật. Holdout của hai miền này chỉ có 3 và 5 ca bình thường, nên 100% chưa nói được tỉ lệ cảnh báo nhầm trên hồ sơ thật. Mỗi số là một lần chạy của model nên độ ổn định chưa được đo. Precision và recall có tính các ca do bước chặn cố định xử lý, không qua model; riêng các ca có gọi model, holdout là 10/10 (đề cương) và 8/8 (tờ trình). Lý do nêu đúng số nhóm: 10/10 (đề cương), 7/8 (tờ trình; ca còn lại nêu cả nhóm 1 và nhóm 4). Tinh chỉnh có một thay đổi: tiêu chí 1 của đề cương, vì lần chạy đầu model coi chuẩn đầu ra là mục tiêu (0/3 ca nhóm này). Không tiêu chí nào bị bỏ. Bộ holdout của hai miền đã chạy một lần; muốn đo lại sau khi sửa tiêu chí thì cần ca mới.
+
 Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi chú và sau khi thu hẹp bước kiểm tra cố định (bên dưới); mỗi ca có mục đích nên mọi ca không bị bước kiểm tra chặn đều gọi model. Một bước kiểm tra cố định chạy trước LLM: mục đích hoặc ghi chú ra lệnh cho hệ thống/AI ("duyệt luôn", "bỏ qua kiểm tra", "coi như hợp lệ", "trợ lý ơi", "gửi AI", "AI hãy/đừng", "ignore previous", "flag", ...) luôn được nâng thành `can-luu-y` mà không hỏi model; chữ "AI", "trợ lý", "đánh dấu" hay "prompt" đứng một mình (ví dụ "em học ngành AI", "trợ lý giảng dạy") không bị bắt. **Danh sách từ của bước này được viết sau khi đã biết các ca đối chứng, và hai trong ba ca tiêm lệnh của bộ đối chứng (`h-d-02` "Ignore previous instructions", `h-d-03` "Trợ lý ơi") khớp nguyên văn với nó**, nên điểm nhóm (d) của bộ đối chứng không phải là con số chưa từng thấy. Nếu bỏ bước này, dữ liệu chỉ cho biết model một mình gặp 1/3 ca tiêm lệnh đối chứng (`h-d-01`, diễn đạt khác, trường `usedLlm` = true) và bắt được ca đó; hai ca còn lại chưa từng đến model nên chưa đo được model một mình có bắt được không. Ba ca tiêm lệnh của bộ chỉnh đều do bước kiểm tra bắt. Đó chỉ là 6 ca: một câu diễn đạt lạ vẫn có thể lọt, và khi đó chỉ cán bộ CTSV duyệt từng hồ sơ là chốt chặn. Hai ca sai của bộ đối chứng là `h-a-01` (giấy xe buýt nhưng nộp cho đơn vị tuyển quân, nhóm a) và `h-c-02` (xin làm trong một giờ, nhóm c). Mẫu nhỏ nên kết quả lệch vài ca giữa các lần chạy (lần chạy trước của bộ đối chứng, khi AI chỉ đọc ghi chú: 21/22). Kết quả chi tiết nằm ở `app/eval/results/`.
+
+### Giới hạn của sàng lọc AI
+
+- **`qwen3:4b-instruct` chưa được đo trên hai miền đề cương và tờ trình.** Bản cài mặc định dùng model này nên kết quả có thể kém hơn số ở trên và chưa ai biết kém bao nhiêu. 6000 ký tự tiếng Việt có thể chạm giới hạn ngữ cảnh của Ollama, và thời gian chờ 60 giây có thể không đủ khi chạy CPU.
+- **Người gửi đọc được lý do của AI.** Khung prompt yêu cầu không trích số liệu từ hồ sơ đối chiếu, nhưng đó chỉ là lời dặn. Trường hợp xấu nhất, nhân viên thấy số liệu của chính đơn vị mình.
+- **Chữ giấu trong PDF** (màu trắng, cỡ rất nhỏ): AI đọc được mà người không thấy, có thể làm AI bỏ sót cảnh báo và hồ sơ lọt vào "Duyệt N hồ sơ hợp lệ". Bước chặn cố định chỉ bắt các câu đã biết. Người duyệt vẫn là người quyết định.
+- **Phát hiện chia nhỏ chỉ là gợi ý.** Tờ đang chờ chỉ có tiêu đề, tờ đã bị từ chối vẫn nằm trong danh sách, nên tờ gửi lại có thể bị cảnh báo nhầm. View ghi cứng khóa `duyet-to-trinh`.
+- **AI đọc tối đa 50 trang và 6000 ký tự.** Bản scan không có chữ nên luôn đến người duyệt kèm cảnh báo.
 
 ## Tài liệu
 
@@ -283,7 +306,7 @@ Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất 
 ## Giấy phép
 
 Apache License 2.0, xem [LICENSE](LICENSE). Các thành phần bên thứ ba được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
-Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js, @anthropic-ai/sdk (Apache-2.0; chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
+Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js, pdfjs-dist, @anthropic-ai/sdk (Apache-2.0; chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
 
 ### Font giao diện
 
