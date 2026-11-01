@@ -66,7 +66,7 @@ test('an invalid mark sits on the control the error names', async () => {
 
 test('the shell keeps each step alive and has a way back and a way to retry, whatever state it is in', () => {
   const shell = readFileSync(new URL('../Designer.vue', import.meta.url), 'utf8')
-  assert.match(shell, /<KeepAlive>\s*<component :is="STEPS\[step - 1\]"/)
+  assert.match(shell, /<KeepAlive :key="generation">\s*<component :is="STEPS\[step - 1\]"/)
   assert.equal(shell.match(/Về danh sách/g).length, 1, 'one way back, above every state')
   assert.match(shell, /^ {2}<div class="flex flex-col gap-4">\s*<div[^>]*>\s*<UiButton[^>]*navigate\('admin'\)[^>]*>Về danh sách/m)
   assert.match(shell, /@click="open">Thử lại</)

@@ -113,3 +113,16 @@ test('nothing to ask without a spec, and nothing happens after the screen has go
   await bad
   assert.deepEqual([form.applied, other.failed], [[], 0])
 })
+
+test('forget: after the form is replaced wholesale an answer already on its way is dropped, and the same text is asked again', async () => {
+  const { form, preview } = harness()
+  const old = preview()
+  preview.forget()
+  form.current = { name: 'a' }
+  const fresh = preview()
+  assert.equal(form.asks.length, 2, 'the same wire is asked again, not taken as answered')
+  form.asks[0].resolve({ spec: { name: 'a' }, from: 'old' })
+  form.asks[1].resolve({ spec: { name: 'a' }, from: 'new' })
+  await Promise.all([old, fresh])
+  assert.deepEqual(form.applied.map((a) => a.from), ['new'])
+})
