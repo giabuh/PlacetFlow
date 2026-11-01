@@ -347,13 +347,28 @@ const PER_PROCESS = {
   'duyet-to-trinh': [2, 7, 1, 33.8, 25],
   'de-nghi-khac': [1, 0, 0, null, null],
 }
-const ACTIVITY = {
-  reviewer: [[1, 'Trần Thị Bình đã duyệt "Giấy xác nhận vay vốn ngân hàng chính sách"'], [3, 'Cấp Giấy xác nhận sinh viên · Vay vốn'], [6, 'Trần Thị Bình yêu cầu bổ sung "Giấy xác nhận để hoãn nghĩa vụ quân sự"'],
-    [20, 'Trần Thị Bình đã từ chối "Giấy xác nhận vay vốn học kỳ 1"'], [26, 'Thu hồi Giấy xác nhận sinh viên · Vay vốn'], [40, 'Trần Thị Bình đã duyệt "Giấy xác nhận đi xe buýt"']],
-  leader: [[1, 'Phạm Trưởng Phòng đã duyệt "Tờ trình mua văn phòng phẩm quý 3"'], [2, 'Trần Thị Bình đã duyệt "Giấy xác nhận vay vốn ngân hàng chính sách"'], [4, 'Cấp Phiếu phê duyệt tờ trình'],
-    [7, 'Quản trị Đào tạo đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'], [9, 'Cấp Quyết định ban hành đề cương học phần'], [15, 'Nguyễn Hiệu Trưởng đã từ chối "Tờ trình thuê xe đưa đón hội thảo"'],
-    [21, 'Trần Thị Bình yêu cầu bổ sung "Giấy xác nhận để hoãn nghĩa vụ quân sự"'], [26, 'Thu hồi Giấy xác nhận sinh viên · Vay vốn'], [30, 'Trần Thị Bình đã duyệt "Giấy xác nhận đi xe buýt"']],
-}
+// Decisions and document events, each tagged with its process: an account sees only those of the processes in its
+// scope (overview.js activityOf reads the instances and documents already narrowed to that scope).
+const XN = 'xac-nhan-sinh-vien'
+const DC = 'duyet-de-cuong'
+const TT = 'duyet-to-trinh'
+const ACTIVITY = [
+  [1, TT, 'Phạm Trưởng Phòng đã duyệt "Tờ trình mua văn phòng phẩm quý 3"'],
+  [1.5, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận vay vốn ngân hàng chính sách"'],
+  [3, XN, 'Cấp Giấy xác nhận sinh viên · Vay vốn'],
+  [4, TT, 'Cấp Phiếu phê duyệt tờ trình'],
+  [6, XN, 'Trần Thị Bình yêu cầu bổ sung "Giấy xác nhận để hoãn nghĩa vụ quân sự"'],
+  [7, DC, 'Quản trị Đào tạo đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
+  [9, DC, 'Cấp Quyết định ban hành đề cương học phần'],
+  [12, DC, 'Lê Văn Cường đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
+  [15, TT, 'Nguyễn Hiệu Trưởng đã từ chối "Tờ trình thuê xe đưa đón hội thảo"'],
+  [20, XN, 'Trần Thị Bình đã từ chối "Giấy xác nhận vay vốn học kỳ 1"'],
+  [24, TT, 'Phạm Trưởng Phòng yêu cầu bổ sung "Tờ trình sửa điều hòa phòng họp tầng 3"'],
+  [26, XN, 'Thu hồi Giấy xác nhận sinh viên · Vay vốn'],
+  [30, DC, 'Quản trị Đào tạo yêu cầu bổ sung "Đề cương học phần Quản trị dự án phần mềm (INT3117)"'],
+  [40, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận đi xe buýt"'],
+]
+const scopedActivity = (scope) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8).map(([h, , text]) => ({ at: ago(h), text }))
 
 // The requester's milestones, worded like overview.js activityOf, from the same timelines the tracking page shows.
 function requesterActivity() {
@@ -379,10 +394,10 @@ export function overview(who, days, empty = false) {
     const value = period(cur30)
     return statCard(id, label, value, { trend: trendOf(value, period(prev30)) })
   }
-  const activity = empty ? [] : view === 'requester' ? requesterActivity() : (ACTIVITY[view] ?? ACTIVITY.leader).slice(0, 8).map(([h, text]) => ({ at: ago(h), text }))
   const scope = view === 'leader' ? Object.keys(PER_PROCESS)
     : view === 'admin' ? adminProcesses(who).map((p) => p.key)
     : REVIEWER_SCOPE[who] ?? []
+  const activity = empty ? [] : view === 'requester' ? requesterActivity() : scopedActivity(scope)
   const names = Object.fromEntries(processes.map((p) => [p.key, p.name]))
   const table = scope.map((key) => {
     const [running, approved, rejected, avgHours, aiWarnRate] = PER_PROCESS[key]
