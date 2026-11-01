@@ -140,6 +140,167 @@ DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id = 'gv
 SELECT set_config('request.jwt.claims', '{"preferred_username":"nv.hcth","realm_access":{"roles":["nhan-vien"]}}', true);
 DO $$ BEGIN ASSERT (SELECT count(*) FROM api.document_list WHERE process_key = 'duyet-de-cuong') = 0; END $$;
 RESET ROLE;
+-- Ledger anchors. Each block undoes itself: the blocks below this one need the chain intact.
+-- Right anchors match; a wrong or malformed one is a mismatch, and none of them raises.
+DO $$ DECLARE h jsonb; z text := repeat('0', 32); one text := repeat('1', 32); bad jsonb; BEGIN
+  BEGIN
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO h FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+    ASSERT api.check_anchors(jsonb_build_object('moc', h)) = '{}';
+    ASSERT api.check_anchors(jsonb_build_object('nho', h)) = '{}';
+    ASSERT api.check_anchors(jsonb_build_object('moc', jsonb_build_object('seq', 0, 'hash', z))) = '{}', 'empty-ledger anchor';
+    ASSERT api.check_anchors('{}') = '{}';
+    FOREACH bad IN ARRAY ARRAY[
+      jsonb_build_object('seq', 0, 'hash', one),
+      jsonb_build_object('seq', (h->>'seq')::bigint + 1000, 'hash', h->'hash'),
+      jsonb_build_object('seq', h->'seq', 'hash', upper(h->>'hash')),
+      jsonb_build_object('seq', -1, 'hash', z),
+      jsonb_build_object('seq', h->'seq', 'hash', (SELECT e.hash FROM api.document_events e WHERE e.seq = (h->>'seq')::bigint)),
+      jsonb_build_object('seq', h->>'seq', 'hash', h->'hash'),
+      '"x"',
+      jsonb_build_object('seq', 1.5, 'hash', z),
+      jsonb_build_object('seq', (h->>'seq')::numeric + 0.4, 'hash', h->'hash'),  -- a bigint cast would round it onto the head
+      jsonb_build_object('seq', 1e30, 'hash', z),
+      'null',
+      jsonb_build_array(h),
+      jsonb_build_object('seq', h->'seq'),
+      jsonb_build_object('hash', h->'hash'),
+      jsonb_build_object('seq', h->'seq', 'hash', (h->>'hash') || E'\n'),
+      jsonb_build_object('seq', h->'seq', 'hash', jsonb_build_array(h->'hash')),
+      jsonb_build_object('seq', 9223372036854775808, 'hash', z)
+    ]::jsonb[] LOOP
+      ASSERT api.check_anchors(jsonb_build_object('moc', bad)) = '{moc}', bad::text;
+    END LOOP;
+    -- A number written with a zero fraction is still that integer, and must not trip a text-to-bigint cast.
+    ASSERT api.check_anchors(jsonb_build_object('moc', jsonb_build_object('seq', (h->>'seq')::numeric(20, 1), 'hash', h->'hash'))) = '{}';
+    ASSERT api.check_anchors(jsonb_build_object('moc', jsonb_build_object('seq', 9223372036854775807, 'hash', z))) = '{moc}', 'largest bigint';
+    ASSERT api.check_anchors(jsonb_build_object('moc', h, 'nho', jsonb_build_object('seq', 0, 'hash', one))) = '{nho}';
+    ASSERT api.check_anchors(jsonb_build_object('moc', jsonb_build_object('seq', 0, 'hash', one), 'nho', h)) = '{moc}';
+    ASSERT api.check_anchors(jsonb_build_object('moc', 'null'::jsonb, 'nho', jsonb_build_object('seq', 0, 'hash', one))) = '{moc,nho}', 'report order';
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
+END $$;
+-- verify_document with anchors: the shapes the BFF and the page rely on.
+DO $$ DECLARE h jsonb; t3 uuid; v jsonb; one jsonb := jsonb_build_object('seq', 0, 'hash', repeat('1', 32)); BEGIN
+  BEGIN
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO h FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+    SELECT d.id INTO t3 FROM api.documents d WHERE d.process_instance_id = 't3';
+    v := api.verify_document(jsonb_build_object('id', t3, 'moc', h));
+    ASSERT v->'moc_khop' = 'true'::jsonb AND v->'dau_so' = h AND NOT v ? 'nho_khop' AND v->>'status' = 'hop-le' AND v->>'pdf_sha256' = 'ef', v::text;
+    v := api.verify_document(jsonb_build_object('id', t3, 'nho', h));
+    ASSERT v->'nho_khop' = 'true'::jsonb AND v->'dau_so' = h AND NOT v ? 'moc_khop', v::text;
+    v := api.verify_document(jsonb_build_object('id', t3));
+    ASSERT NOT v ? 'moc_khop' AND NOT v ? 'nho_khop' AND v->'dau_so' = h AND v ? 'revoked_at', v::text;
+    v := api.verify_document(jsonb_build_object('id', gen_random_uuid(), 'moc', h));
+    ASSERT v = jsonb_build_object('status', 'khong-ton-tai', 'dau_so', h), v::text;
+    v := api.verify_document(jsonb_build_object('id', gen_random_uuid()));
+    ASSERT v = jsonb_build_object('status', 'khong-ton-tai', 'dau_so', h), v::text;
+    ASSERT api.verify_document(jsonb_build_object('id', gen_random_uuid(), 'moc', one))
+      = '{"status":"khong-xac-minh","khong_khop":["moc"]}'::jsonb;
+    ASSERT api.verify_document(jsonb_build_object('id', t3, 'nho', one))
+      = '{"status":"khong-xac-minh","khong_khop":["nho"]}'::jsonb;
+    ASSERT api.verify_document(jsonb_build_object('id', t3, 'moc', one, 'nho', '"x"'::jsonb))
+      = '{"status":"khong-xac-minh","khong_khop":["moc","nho"]}'::jsonb;
+    ASSERT api.verify_document(jsonb_build_object('id', 'not-a-uuid', 'moc', one)) = '{"status":"khong-ton-tai"}'::jsonb, 'id is checked first';
+    SET LOCAL ROLE app_service;
+    ASSERT api.verify_document(jsonb_build_object('id', t3, 'moc', h))->'moc_khop' = 'true'::jsonb;
+    ASSERT api.check_anchors(jsonb_build_object('moc', h)) = '{}';
+    SET LOCAL ROLE app_user;
+    BEGIN PERFORM api.check_anchors('{}'); ASSERT false, 'app_user must not check anchors';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
+END $$;
+-- An empty ledger answers with the empty anchor.
+DO $$ DECLARE empty jsonb := jsonb_build_object('seq', 0, 'hash', repeat('0', 32)); BEGIN
+  BEGIN
+    ALTER TABLE api.document_events DISABLE TRIGGER USER;
+    DELETE FROM api.document_events;
+    ALTER TABLE api.document_events ENABLE TRIGGER USER;
+    ASSERT api.verify_document(jsonb_build_object('id', gen_random_uuid()))->'dau_so' = empty;
+    ASSERT api.check_anchors(jsonb_build_object('moc', empty)) = '{}';
+    ASSERT api.check_anchors(jsonb_build_object('moc', jsonb_build_object('seq', 1, 'hash', repeat('0', 32)))) = '{moc}';
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
+END $$;
+-- An edit that leaves the stored hashes alone: only recomputing the chain sees it, from the edited line onwards.
+DO $$ DECLARE target bigint; before_it jsonb; at_it jsonb; h jsonb; BEGIN
+  BEGIN
+    SELECT e.seq, jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO target, at_it
+    FROM api.document_events e JOIN api.documents d ON d.id = e.document_id WHERE d.process_instance_id = 't3' AND e.kind = 'cap';
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO before_it FROM api.document_events e WHERE e.seq < target ORDER BY e.seq DESC LIMIT 1;
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO h FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+    ASSERT api.check_anchors(jsonb_build_object('moc', at_it, 'nho', h)) = '{}';
+    ALTER TABLE api.document_events DISABLE TRIGGER USER;
+    UPDATE api.document_events SET actor = 'gia mao' WHERE seq = target;
+    ALTER TABLE api.document_events ENABLE TRIGGER USER;
+    ASSERT api.check_anchors(jsonb_build_object('moc', at_it)) = '{moc}', 'the edited line itself';
+    ASSERT api.check_anchors(jsonb_build_object('nho', h)) = '{nho}', 'a line after it';
+    ASSERT api.check_anchors(jsonb_build_object('moc', before_it)) = '{}', 'a line before it';
+    ASSERT api.check_anchors(jsonb_build_object('moc', before_it, 'nho', h)) = '{nho}', 'one walk, two answers';
+    -- A deleted line with nothing recomputed: every remaining line still hashes correctly, only prev_hash shows the gap.
+    ALTER TABLE api.document_events DISABLE TRIGGER USER;
+    DELETE FROM api.document_events WHERE seq = target;
+    ALTER TABLE api.document_events ENABLE TRIGGER USER;
+    ASSERT api.check_anchors(jsonb_build_object('nho', h)) = '{nho}', 'a line after the gap';
+    ASSERT api.check_anchors(jsonb_build_object('moc', before_it)) = '{}', 'a line before the gap';
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
+END $$;
+-- The attack in spec section 1: delete a revocation, recompute every later line. verify_ledger cannot see it; an
+-- anchor from after the deleted line can.
+DO $$ DECLARE a uuid; b uuid; gone bigint; gone_anchor jsonb; paper_a jsonb; witness jsonb; r api.document_events; prev text; next_hash text; BEGIN
+  BEGIN
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO paper_a FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+    a := api.issue_document(jsonb_build_object('process_instance_id', 't-moc-a', 'holder_id', 'nv.hcth', 'doc_type', 'phieu-xac-nhan-chung',
+      'template', 'phieu-xac-nhan-chung', 'pdf_sha256', 'aa', 'approved_by', 'tp.hcth'));
+    PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'phat hanh nham', 'actor', 'tp.hcth'));
+    SELECT e.seq, jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO gone, gone_anchor
+    FROM api.document_events e WHERE e.document_id = a AND e.kind = 'thu-hoi';
+    b := api.issue_document(jsonb_build_object('process_instance_id', 't-moc-b', 'holder_id', 'nv.hcth', 'doc_type', 'phieu-xac-nhan-chung',
+      'template', 'phieu-xac-nhan-chung', 'pdf_sha256', 'aa', 'approved_by', 'tp.hcth'));
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO witness FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+    ASSERT api.check_anchors(jsonb_build_object('moc', paper_a, 'nho', witness)) = '{}', 'both match before the rewrite';
+    ASSERT api.verify_document(jsonb_build_object('id', a, 'moc', paper_a, 'nho', witness))->>'status' = 'da-thu-hoi';
+
+    ALTER TABLE api.document_events DISABLE TRIGGER USER;
+    DELETE FROM api.document_events WHERE seq = gone;
+    SELECT e.hash INTO prev FROM api.document_events e WHERE e.seq < gone ORDER BY e.seq DESC LIMIT 1;
+    FOR r IN SELECT * FROM api.document_events e WHERE e.seq > gone ORDER BY e.seq LOOP
+      next_hash := api.document_event_hash(prev, r.document_id, r.kind, r.reason, r.actor, r.at);
+      UPDATE api.document_events SET prev_hash = prev, hash = next_hash WHERE seq = r.seq;
+      prev := next_hash;
+    END LOOP;
+    ALTER TABLE api.document_events ENABLE TRIGGER USER;
+
+    ASSERT api.verify_ledger()->>'ok' = 'true', 'the old weakness: a recomputed chain looks intact';
+    ASSERT api.check_anchors(jsonb_build_object('moc', paper_a)) = '{}', 'an anchor from before the deleted line still matches';
+    ASSERT api.check_anchors(jsonb_build_object('nho', witness)) = '{nho}', 'an anchor from after it does not';
+    ASSERT api.check_anchors(jsonb_build_object('nho', gone_anchor)) = '{nho}', 'an anchor on the deleted line does not';
+    -- The limit we document: A's own paper predates its revocation, so alone it cannot see the deletion.
+    ASSERT api.verify_document(jsonb_build_object('id', a, 'moc', paper_a))->>'status' = 'hop-le';
+    ASSERT api.verify_document(jsonb_build_object('id', a, 'moc', paper_a, 'nho', witness))
+      = '{"status":"khong-xac-minh","khong_khop":["nho"]}'::jsonb;
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
+END $$;
+-- Spec target: under 200 ms for 10 000 events. Fails only above a second, so a loaded CI machine does not flake.
+DO $$ DECLARE d uuid; h jsonb; n bigint; t0 timestamptz; ms numeric; BEGIN
+  BEGIN
+    FOR i IN 1 .. 5000 LOOP
+      d := api.issue_document(jsonb_build_object('process_instance_id', 'perf-' || i, 'holder_id', 'nv.hcth', 'doc_type', 'phieu-xac-nhan-chung',
+        'template', 'phieu-xac-nhan-chung', 'pdf_sha256', 'aa', 'approved_by', 'tp.hcth'));
+      PERFORM api.append_document_event(d, 'thu-hoi', 'perf', 'tp.hcth', clock_timestamp());
+    END LOOP;
+    SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO h FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+    SELECT count(*) INTO n FROM api.document_events;
+    t0 := clock_timestamp();
+    ASSERT api.check_anchors(jsonb_build_object('moc', h)) = '{}';
+    ms := extract(epoch FROM clock_timestamp() - t0) * 1000;
+    RAISE NOTICE 'check_anchors over % events: % ms', n, round(ms);
+    ASSERT ms < 1000, format('check_anchors took %s ms', round(ms));
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
+END $$;
 -- Rewriting a document row breaks the chain at its 'cap' event.
 DO $$ DECLARE v jsonb; target bigint; BEGIN
   SELECT e.seq INTO target FROM api.document_events e JOIN api.documents d ON d.id = e.document_id
