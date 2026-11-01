@@ -21,7 +21,7 @@ const DOT = {
 }
 
 // The time is dd/mm HH:MM in Vietnam time, left out when the step has no usable timestamp.
-const doneLine = (step) => [step.byName ?? step.by, shortDateTime(step.at)].filter(Boolean).join(' · ')
+const doneLine = (step) => [step.byName || step.by, shortDateTime(step.at)].filter(Boolean).join(' · ')
 </script>
 
 <template>
