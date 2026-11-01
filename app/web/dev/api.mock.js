@@ -59,9 +59,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
   if (get && route === '/insights') {
-    const key = new URLSearchParams(query).get('processKey') ?? ''
-    if (!F.insightProcesses(who).some((p) => p.key === key)) throw new Error(F.NOT_REVIEWER)
-    return F.insights(key)
+    return F.insightsFor(who, new URLSearchParams(query).get('processKey'))
   }
   if (get && route === '/documents') return state.documents
   if (get && route === '/admin/processes') {
@@ -78,12 +76,11 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route === '/files') return { key: `mock/${crypto.randomUUID()}/tep-dinh-kem.pdf` }
   if (route === '/requests') return F.created(body.processId, body.values)
   if (route === '/tasks/batch') {
-    const done = body.ids.filter((id) => state.tasks.find((t) => t.id === id)?.aiVerdict === 'hop-le')
-    state.tasks = state.tasks.filter((t) => !done.includes(t.id))
-    const skipped = body.ids.filter((id) => !done.includes(id)).map((id) => ({ id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' }))
-    return { done, skipped }
+    const result = F.batch(state.tasks, body.ids)
+    state.tasks = state.tasks.filter((t) => !result.done.includes(t.id))
+    return result
   }
-  if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return { comment: 'Bạn ghi rõ phường, xã cư trú hiện tại để Phòng CTSV xác nhận.' }
+  if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
   if (/^\/tasks\/[\w-]+$/.test(route)) {
     state.tasks = state.tasks.filter((t) => t.id !== route.split('/')[2])
     return { ok: true }
