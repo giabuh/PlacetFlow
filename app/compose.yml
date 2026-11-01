@@ -11,7 +11,7 @@ services:
       DEMO_DATA: ${DEMO_DATA:-true}
     volumes:
       - ./app/sql:/sql:ro
-    entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done; if [ \"$$DEMO_DATA\" != false ]; then for f in /sql/demo/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done; fi"]
+    entrypoint: ["sh", "/sql/migrate.sh"]
     depends_on:
       postgres: { condition: service_healthy }
 

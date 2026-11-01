@@ -12,6 +12,13 @@ DO $$ DECLARE left_before bigint; a uuid; BEGIN
   ASSERT (SELECT so_giay_vay_von FROM api.han_muc_giay WHERE student_id = '2280600001') = 0;
   ASSERT (SELECT count(*) FROM api.dinh_muc_con_lai WHERE don_vi IN ('hcth', 'qtvt')) = 2;
   ASSERT (SELECT count(*) FROM api.nguon_du_lieu) = 5;
+  -- The demo reads exactly as the eval measured (spec §4.1): these rows enter the prompt or the review card.
+  ASSERT (SELECT string_agg(concat_ws('|', view, nhan, phong_ban, md5(cot::text)), E'\n' ORDER BY view) FROM api.nguon_du_lieu) = concat_ws(E'\n',
+    'can_bo|Hồ sơ cán bộ|Phòng Tổ chức - Nhân sự|7a0657b083018545f9d42a4f19bbc319',
+    'dinh_muc_con_lai|Định mức ngân sách còn lại|Phòng Kế hoạch - Tài chính|efca82d983b25cb325d78ef369465a8d',
+    'han_muc_giay|Giấy xác nhận còn hiệu lực trong học kỳ|Sổ văn bản|9e6eaa187cb5abd9ae1307843e2fd86f',
+    'hoc_phan|Danh mục học phần|Phòng Đào tạo|4ee10cbc5dbbb2b80efb137a3d3630dc',
+    'students|Hồ sơ sinh viên|Phòng Đào tạo + Phòng CTSV|40cdab43f195a2d7629110bb76831844'), 'the demo registry is byte-identical';
   ASSERT (SELECT cot -> 'so_tin_chi' ->> 'kieu' FROM api.nguon_du_lieu WHERE view = 'hoc_phan') = 'number';
   -- Every registered column has its place: thu_tu runs 1..n in each view, in the order the interface shows them.
   ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu n

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Test copy of api.nguon_du_lieu (app/sql/004_lien_thong.sql), keyed by view. Keep both in sync.
+// Test copies of api.nguon_du_lieu, keyed by view: SOURCES is a demo database (app/sql/demo/003_nguon_truong.sql), BASE_SOURCES a clean one (app/sql/004_lien_thong.sql). Keep them in sync.
 const t = 'text', n = 'number', b = 'boolean'
 // Value labels of the columns that hold codes (cot.<column>.gia_tri), as 004 registers them.
 const STATUS = { 'dang-hoc': 'Đang học', 'bao-luu': 'Bảo lưu', 'thoi-hoc': 'Thôi học', 'tot-nghiep': 'Đã tốt nghiệp' }
@@ -24,4 +24,11 @@ export const SOURCES = {
   dinh_muc_con_lai: source('dinh_muc_con_lai', 'Định mức ngân sách còn lại', 'Phòng Kế hoạch - Tài chính', [['don_vi', 'Đơn vị', t, UNITS], ['han_muc', 'Hạn mức năm', n],
     ['nguong_truong_phong', 'Ngưỡng Trưởng phòng duyệt', n], ['da_duyet', 'Đã duyệt', n], ['con_lai', 'Còn lại', n],
     ['so_to_trinh_7_ngay', 'Số tờ trình của đơn vị trong 7 ngày', n], ['to_trinh_7_ngay', 'Tờ trình của đơn vị trong 7 ngày', t]]),
+}
+
+export const BASE_SOURCES = {
+  can_bo: source('can_bo', 'Hồ sơ nhân viên', 'Nhân sự', [['ma_cb', 'Mã nhân viên', t], ['ho_ten', 'Họ tên', t], ['don_vi', 'Đơn vị', t],
+    ['bo_mon', 'Bộ phận', t], ['chuc_vu', 'Chức vụ', t], ['nhom_truong_don_vi', 'Nhóm duyệt của đơn vị', t, { 'ban-giam-doc': 'Ban Giám đốc' }]]),
+  dinh_muc_con_lai: source('dinh_muc_con_lai', 'Định mức ngân sách còn lại', 'Tài chính', [['don_vi', 'Đơn vị', t], ['han_muc', 'Hạn mức năm', n],
+    ['nguong_truong_phong', 'Ngưỡng trưởng đơn vị duyệt', n], ['da_duyet', 'Đã duyệt', n], ['con_lai', 'Còn lại', n]]),
 }

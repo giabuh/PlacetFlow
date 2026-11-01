@@ -73,7 +73,7 @@ async function fixture(t, options = {}) {
         if (state.failSources) throw new Error('registry down')
         return Object.values(SOURCES)
       }
-      if (path === '/data/vai_tro?order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
+      if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
       if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
       if (path === '/workflow/query/historic-process-instances') { state.handledQuery = opts.body; return { data: state.handled ?? [] } }
@@ -1073,4 +1073,11 @@ test('the chunked document reads run at most four at a time', async (t) => {
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(reads, 11)
   assert.ok(peak <= 4, `peak ${peak}`)
+})
+
+test('role labels reach the browser without the migration markers', async (t) => {
+  const { call } = await fixture(t)
+  const res = await call('/api/roles', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(Object.keys(res.json()[0]).sort(), ['ma', 'phong_ban', 'ten'])
 })
