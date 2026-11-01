@@ -1,0 +1,30 @@
+ĐỀ CƯƠNG HỌC PHẦN: PHÂN TÍCH VÀ THIẾT KẾ HƯỚNG ĐỐI TƯỢNG (INT3110)
+Số tín chỉ: 3 | Năm học: 2026-2027
+
+Mục tiêu học phần
+Học phần giúp sinh viên hiểu kiến thức nền tảng của môn học, vận dụng vào bài tập tình huống và đánh giá được các phương án giải quyết, theo tinh thần của chương trình đào tạo ngành.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Phân tích và thiết kế hướng đối tượng.
+CLO2: Vận dụng được Phân tích và thiết kế hướng đối tượng.
+CLO3: Đánh giá được giải pháp trong Phân tích và thiết kế hướng đối tượng.
+
+Phân bổ giờ: 45 tiết lý thuyết, 15 tuần.
+
+Nội dung chi tiết từng tuần
+Tuần 1: Lịch sử và các trường phái bóng chuyền; luật thi đấu bóng chuyền 6 người.
+Tuần 2: Kỹ thuật chuyền bóng thấp tay, chuyền bóng cao tay.
+Tuần 3: Kỹ thuật phát bóng thấp tay và phát bóng cao tay.
+Tuần 4-5: Kỹ thuật đệm bóng, bài tập phối hợp hai người.
+Tuần 6-7: Kỹ thuật đập bóng và chắn bóng.
+Tuần 8: Kiểm tra giữa kỳ, đánh giá kỹ thuật cơ bản.
+Tuần 9-11: Chiến thuật phòng thủ đội hình 3-2-1 và 5-1.
+Tuần 12-13: Chiến thuật tấn công, phối hợp chuyền hai.
+Tuần 14: Thi đấu giao hữu giữa các lớp.
+Tuần 15: Tổng kết.
+
+Phương pháp đánh giá
+Chuyên cần 10%, kiểm tra kỹ thuật giữa kỳ 30%, thi kỹ thuật và thi đấu cuối kỳ 60%.
+
+Tài liệu
+Giáo trình Bóng chuyền, Nhà xuất bản Thể dục thể thao.

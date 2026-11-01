@@ -1,0 +1,25 @@
+Trường Đại học - Khoa Công nghệ thông tin
+BẢN MÔ TẢ HỌC PHẦN
+
+Học phần: Cơ sở dữ liệu (INT2211)
+Số tín chỉ: 4 (45 tiết lý thuyết, 30 tiết thực hành)
+Áp dụng từ năm học 2026-2027
+
+PHẦN A. KẾT QUẢ HỌC TẬP MONG ĐỢI
+- CLO1. Trình bày được kiến thức nền tảng của Cơ sở dữ liệu: mô hình quan hệ, khóa, ràng buộc toàn vẹn, chuẩn hóa đến dạng chuẩn 3NF.
+- CLO2. Vận dụng được Cơ sở dữ liệu vào việc thiết kế lược đồ và viết truy vấn SQL gồm kết nối, gom nhóm, truy vấn con.
+- CLO3. Đánh giá được giải pháp trong Cơ sở dữ liệu, so sánh phương án chỉ mục và giao dịch về hiệu năng và tính nhất quán.
+
+PHẦN B. NỘI DUNG GIẢNG DẠY
+Chương 1. Tổng quan về hệ quản trị cơ sở dữ liệu (3 tiết).
+Chương 2. Mô hình thực thể - liên kết và chuyển sang mô hình quan hệ (6 tiết).
+Chương 3. Đại số quan hệ và SQL (12 tiết lý thuyết, 15 tiết thực hành).
+Chương 4. Phụ thuộc hàm và chuẩn hóa (9 tiết).
+Chương 5. Chỉ mục, tối ưu truy vấn (8 tiết, 8 tiết thực hành).
+Chương 6. Giao dịch và điều khiển đồng thời (7 tiết, 7 tiết thực hành).
+
+PHẦN C. CÁCH TÍNH ĐIỂM
+Kiểm tra giữa kỳ bằng viết truy vấn trên máy: 30%. Bài tập lớn thiết kế cơ sở dữ liệu cho một bài toán thực tế: 30%. Thi cuối kỳ: 40%. Sinh viên được xem lại bài thi trong 5 ngày sau khi có điểm.
+
+PHẦN D. GIÁO TRÌNH
+Silberschatz, Database System Concepts; tài liệu thực hành PostgreSQL do bộ môn biên soạn.

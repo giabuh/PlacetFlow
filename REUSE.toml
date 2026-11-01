@@ -12,3 +12,8 @@ SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "app/eval/fixtures/**"
+SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
+SPDX-License-Identifier = "Apache-2.0"

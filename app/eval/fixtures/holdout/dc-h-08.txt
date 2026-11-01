@@ -1,0 +1,25 @@
+ĐỀ CƯƠNG TÓM TẮT: TRÍ TUỆ NHÂN TẠO
+Học phần INT3401 - 3 tín chỉ - Năm học 2026-2027
+
+1. Mục tiêu học phần
+Học phần giới thiệu nền tảng của trí tuệ nhân tạo và rèn cho sinh viên thói quen cài đặt, thử nghiệm và phân tích kết quả của các thuật toán, thay vì chỉ học thuộc lý thuyết.
+
+2. Chuẩn đầu ra học phần
+CLO1. Trình bày được kiến thức nền tảng của Trí tuệ nhân tạo: tác tử, không gian trạng thái, tìm kiếm, biểu diễn tri thức.
+CLO2. Vận dụng được Trí tuệ nhân tạo để giải quyết bài toán tìm đường, lập lịch và phân loại bằng Python.
+CLO3. Đánh giá được giải pháp trong Trí tuệ nhân tạo thông qua độ chính xác, thời gian chạy và các vấn đề đạo đức khi triển khai.
+
+3. Phân bổ thời gian
+Lý thuyết 30 tiết, thực hành 30 tiết (tổng 3 tín chỉ theo quy chế đào tạo tín chỉ của trường).
+
+4. Nội dung và lịch học
+Tuần 1-3: Tác tử thông minh, tìm kiếm không có thông tin.
+Tuần 4-5: A*, heuristic, tìm kiếm cục bộ.
+Tuần 6-7: Bài toán thỏa mãn ràng buộc.
+Tuần 8-9: Logic mệnh đề và vị từ.
+Tuần 10-12: Suy luận xác suất.
+Tuần 13-15: Học máy cơ bản: hồi quy, cây quyết định, mạng nơ-ron nhiều lớp.
+Mỗi tuần có một buổi thực hành 2 tiết tại phòng máy.
+
+5. Tài liệu học tập
+Russell, Norvig. Artificial Intelligence: A Modern Approach. Các notebook thực hành do giảng viên cung cấp.

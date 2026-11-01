@@ -1,0 +1,27 @@
+ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN
+Mã học phần: INT3306 - Tên học phần: Phát triển ứng dụng web
+Số tín chỉ: 3 - Khoa Công nghệ thông tin - Năm học 2026-2027
+
+1. Thông tin chung
+Học phần thuộc khối kiến thức ngành, mở cho sinh viên năm thứ ba. Điều kiện tiên quyết là đã học Lập trình hướng đối tượng và Cơ sở dữ liệu. Ngôn ngữ giảng dạy là tiếng Việt, tài liệu tham khảo bằng tiếng Anh.
+
+2. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web, gồm mô hình máy khách - máy chủ, giao thức HTTP và vòng đời một yêu cầu.
+CLO2: Vận dụng được Phát triển ứng dụng web để xây dựng một ứng dụng có giao diện, API và cơ sở dữ liệu.
+CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web về hiệu năng, khả năng bảo trì và an toàn thông tin.
+
+3. Phân bổ thời gian
+Lý thuyết: 30 tiết. Thực hành tại phòng máy: 30 tiết. Tổng cộng 60 tiết, tương ứng 3 tín chỉ.
+
+4. Nội dung chính
+Tuần 1-3: HTML, CSS, bố cục đáp ứng nhiều kích thước màn hình.
+Tuần 4-6: JavaScript phía trình duyệt, thao tác DOM, gọi API bằng fetch.
+Tuần 7-10: Máy chủ Node.js, định tuyến, xác thực phiên và phân quyền.
+Tuần 11-13: Lưu trữ dữ liệu, truy vấn, kiểm thử tích hợp.
+Tuần 14-15: Triển khai, theo dõi lỗi, bảo mật cơ bản.
+
+5. Phương pháp đánh giá
+Chuyên cần 10%, bài thực hành hằng tuần 20%, đồ án nhóm 30%, thi cuối kỳ 40%. Đồ án chấm theo rubric công bố từ tuần 4.
+
+6. Tài liệu
+Giáo trình nội bộ của bộ môn; MDN Web Docs; bộ tài liệu của Node.js.

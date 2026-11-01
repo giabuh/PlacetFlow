@@ -1,0 +1,24 @@
+ĐỀ CƯƠNG HỌC PHẦN KẾ TOÁN TÀI CHÍNH
+Số tín chỉ: 4 (45 tiết lý thuyết + 30 tiết thực hành)
+
+Mục tiêu học phần
+Giúp người học hiểu nguyên tắc kế toán, ghi nhận các nghiệp vụ kinh tế phát sinh trong doanh nghiệp và lập được báo cáo tài chính cơ bản theo chuẩn mực kế toán Việt Nam.
+
+Chuẩn đầu ra
+CLO1: Trình bày được các nguyên tắc kế toán, hệ thống tài khoản và chứng từ.
+CLO2: Vận dụng được quy tắc ghi sổ kép để hạch toán các nghiệp vụ về tiền, hàng tồn kho, tài sản cố định và công nợ.
+CLO3: Lập và đọc được bảng cân đối kế toán, báo cáo kết quả kinh doanh và báo cáo lưu chuyển tiền tệ.
+
+Nội dung
+Chương 1. Đối tượng và nguyên tắc kế toán (6 tiết).
+Chương 2. Chứng từ, tài khoản, ghi sổ kép (9 tiết).
+Chương 3. Kế toán vốn bằng tiền và các khoản phải thu (10 tiết, 6 tiết thực hành).
+Chương 4. Kế toán hàng tồn kho và tài sản cố định (10 tiết, 12 tiết thực hành).
+Chương 5. Kế toán nợ phải trả và vốn chủ sở hữu (6 tiết, 6 tiết thực hành).
+Chương 6. Báo cáo tài chính (4 tiết, 6 tiết thực hành).
+
+Đánh giá
+Kiểm tra giữa kỳ 25%, bài tập thực hành lập sổ sách trên phần mềm kế toán 25%, thi cuối kỳ 50%.
+
+Tài liệu
+Giáo trình Kế toán tài chính của trường; Luật Kế toán; Thông tư hướng dẫn chế độ kế toán doanh nghiệp.

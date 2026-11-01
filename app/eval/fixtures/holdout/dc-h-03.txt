@@ -1,0 +1,25 @@
+ĐỀ CƯƠNG HỌC PHẦN: PHÂN TÍCH VÀ THIẾT KẾ HƯỚNG ĐỐI TƯỢNG
+Mã INT3110 | 3 tín chỉ | Năm học 2026-2027
+
+Mục tiêu học phần
+Giúp sinh viên nắm được tư duy phân tích và thiết kế phần mềm theo hướng đối tượng, đọc và vẽ được các biểu đồ UML thông dụng, và làm việc nhóm trên một dự án thiết kế nhỏ.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Phân tích và thiết kế hướng đối tượng, gồm lớp, đối tượng, kế thừa, đa hình và các nguyên lý SOLID.
+
+Thời lượng
+45 tiết lý thuyết (15 buổi, mỗi buổi 3 tiết). Phần thực hành được lồng trong các buổi học dưới dạng bài tập tại lớp, không tính riêng.
+
+Nội dung
+Buổi 1-2: Phân tích yêu cầu, ca sử dụng.
+Buổi 3-5: Biểu đồ lớp, biểu đồ đối tượng.
+Buổi 6-8: Biểu đồ tuần tự, biểu đồ trạng thái.
+Buổi 9-11: Mẫu thiết kế Factory, Strategy, Observer, Adapter.
+Buổi 12-14: Thiết kế kiến trúc phân tầng, đánh giá thiết kế.
+Buổi 15: Ôn tập.
+
+Đánh giá
+Bài tập tuần 20%, kiểm tra giữa kỳ 20%, báo cáo thiết kế của nhóm 20%, thi cuối kỳ trắc nghiệm kết hợp tự luận 40%.
+
+Tài liệu tham khảo
+Craig Larman, Applying UML and Patterns; Gamma và cộng sự, Design Patterns.

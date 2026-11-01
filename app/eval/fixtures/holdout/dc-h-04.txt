@@ -1,0 +1,22 @@
+ĐỀ CƯƠNG HỌC PHẦN TRÍ TUỆ NHÂN TẠO
+(Mã học phần INT3401, 3 tín chỉ, học kỳ 1 năm học 2026-2027)
+
+I. MỤC TIÊU HỌC PHẦN
+Cung cấp cho sinh viên cái nhìn có hệ thống về trí tuệ nhân tạo: tìm kiếm trong không gian trạng thái, biểu diễn tri thức, suy diễn xác suất và học máy cơ bản. Sau học phần, sinh viên có thể cài đặt các thuật toán cơ bản và hiểu giới hạn của chúng.
+
+II. CHUẨN ĐẦU RA CỦA HỌC PHẦN
+CLO1: Cấu hình và quản trị được hệ thống mạng cục bộ gồm bộ định tuyến, bộ chuyển mạch và dịch vụ DHCP.
+CLO2: Thiết lập được tường lửa, quy tắc truy cập và giám sát lưu lượng mạng của một đơn vị nhỏ.
+CLO3: Xử lý được sự cố kết nối thường gặp và lập tài liệu vận hành mạng.
+
+III. KẾ HOẠCH GIẢNG DẠY
+Lý thuyết 45 tiết: tìm kiếm mù và tìm kiếm có thông tin (9 tiết), thỏa mãn ràng buộc (6 tiết), logic và suy diễn (9 tiết), mạng Bayes (9 tiết), học có giám sát và mạng nơ-ron (12 tiết).
+Mỗi chương có bài tập lập trình bằng Python nộp qua hệ thống của khoa.
+
+IV. HÌNH THỨC KIỂM TRA, ĐÁNH GIÁ
+- Bài tập lập trình (4 bài): 30%.
+- Kiểm tra giữa kỳ: 20%.
+- Thi cuối kỳ: 50%. Đề thi gồm câu lý thuyết và một bài thiết kế thuật toán.
+
+V. TÀI LIỆU
+Russell và Norvig, Artificial Intelligence: A Modern Approach.

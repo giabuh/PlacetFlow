@@ -1,0 +1,26 @@
+Khoa Công nghệ thông tin
+ĐỀ CƯƠNG HỌC PHẦN CƠ SỞ DỮ LIỆU
+Mã học phần: INT2211        Số tín chỉ: 4        Năm học: 2026-2027
+
+1. Mục tiêu
+Giúp sinh viên hiểu cách tổ chức, truy vấn và bảo vệ dữ liệu trong hệ quản trị cơ sở dữ liệu quan hệ, và áp dụng vào bài toán quản lý của một tổ chức.
+
+2. Chuẩn đầu ra
+(1) Trình bày được kiến thức nền tảng của Cơ sở dữ liệu: mô hình dữ liệu, khóa, phụ thuộc hàm, các dạng chuẩn.
+(2) Vận dụng được Cơ sở dữ liệu để thiết kế lược đồ quan hệ và viết truy vấn SQL từ đơn giản đến nâng cao.
+(3) Đánh giá được giải pháp trong Cơ sở dữ liệu, lựa chọn chỉ mục và mức cô lập giao dịch phù hợp.
+
+3. Thời lượng và hình thức
+Toàn bộ 45 tiết lý thuyết, học trên giảng đường 15 tuần, mỗi tuần 3 tiết. Sinh viên tự thực hành SQL ở nhà theo bộ bài tập do giảng viên phát.
+
+4. Nội dung
+- Tuần 1-2: Khái niệm cơ bản, kiến trúc hệ quản trị.
+- Tuần 3-4: Mô hình thực thể - liên kết.
+- Tuần 5-8: Mô hình quan hệ, đại số quan hệ, SQL.
+- Tuần 9-10: Chuẩn hóa.
+- Tuần 11-12: Chỉ mục, tối ưu truy vấn.
+- Tuần 13-14: Giao dịch, khóa, phục hồi.
+- Tuần 15: Tổng kết.
+
+5. Đánh giá
+Hai bài kiểm tra trên lớp, mỗi bài 15%. Bài tập lớn 20%. Thi cuối kỳ viết 50%. Điểm học phần là tổng có trọng số của các thành phần trên.

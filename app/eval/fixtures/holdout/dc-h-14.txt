@@ -1,0 +1,26 @@
+ĐỀ CƯƠNG HỌC PHẦN TRÍ TUỆ NHÂN TẠO
+Mã học phần INT3401. 3 tín chỉ. Năm học 2026-2027.
+
+1. Mục tiêu học phần
+Cung cấp kiến thức nền tảng về các phương pháp tìm kiếm, suy luận và học máy, giúp sinh viên chọn đúng kỹ thuật cho một bài toán cụ thể.
+
+2. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Trí tuệ nhân tạo.
+CLO2: Vận dụng được Trí tuệ nhân tạo vào bài toán thực tế bằng ngôn ngữ Python.
+CLO3: Đánh giá được giải pháp trong Trí tuệ nhân tạo bằng các độ đo phù hợp.
+
+3. Thời lượng
+Lý thuyết 45 tiết (3 tiết mỗi tuần trong 15 tuần).
+
+4. Nội dung
+Tuần 1-2: Tác tử và môi trường.
+Tuần 3-5: Tìm kiếm, A*, trò chơi đối kháng.
+Tuần 6-8: Biểu diễn tri thức và suy diễn.
+Tuần 9-11: Xác suất và mạng Bayes.
+Tuần 12-15: Học máy: hồi quy, phân loại, mạng nơ-ron.
+
+5. Đánh giá
+Bài tập 25%, giữa kỳ 25%, cuối kỳ 50%.
+
+6. Tài liệu
+Russell, Norvig. Artificial Intelligence: A Modern Approach, bản 4.
