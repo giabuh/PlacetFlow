@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a reviewer sees of a case's looked-up department data: each lookup the process declares, with the
+// department and source it came from, plus the result of its screening rule. Read from the instance's variables
+// (the lookup step wrote them as <name>_found and <name>_<column>); nothing is stored or computed here.
+import { parseLookups } from './definition.js'
+
+const GAP = '—'
+const NUMBER = new Intl.NumberFormat('vi-VN')
+const isTrue = (v) => v === true || v === 'true'
+const isFalse = (v) => v === false || v === 'false'
+
+// One registered column as the text a person reads. A value that is missing or unreadable is a gap, never a guess.
+function show(value, kind) {
+  if (kind === 'boolean') return isTrue(value) ? 'Có' : isFalse(value) ? 'Không' : GAP
+  if (kind === 'number') {
+    if (typeof value === 'string' && !value.trim()) return GAP
+    const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN
+    return Number.isFinite(n) ? NUMBER.format(n) : GAP
+  }
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return GAP
+  return String(value).trim() ? String(value) : GAP
+}
+
+// objects: the process's data objects (lookup_<n>_<name>); sources: api.nguon_du_lieu rows keyed by view.
+// A lookup whose view is not registered is skipped; a lookup that found no row has no fields to show.
+export function linkedData(objects, vars, sources) {
+  return parseLookups(objects ?? {}).flatMap((l) => {
+    const source = Object.hasOwn(sources ?? {}, l.view) ? sources[l.view] : undefined
+    if (!source?.cot) return []
+    const found = isTrue(vars?.[`${l.name}_found`])
+    const fields = found
+      ? Object.entries(source.cot).map(([column, { nhan, kieu }]) => ({ label: nhan, value: show(vars[`${l.name}_${column}`], kieu) }))
+      : []
+    return [{ name: l.name, source: source.nhan, department: source.phong_ban, found, fields }]
+  })
+}
+
+// The screening rule's verdict (screening.js stores ruleReasons joined by "; "); null when no rule ran.
+export function ruleOf(vars) {
+  if (vars?.ruleOk === undefined || vars.ruleOk === null) return null
+  const reasons = typeof vars.ruleReasons === 'string' ? vars.ruleReasons.split('; ').map((r) => r.trim()).filter(Boolean) : []
+  return { ok: isTrue(vars.ruleOk), reasons }
+}
