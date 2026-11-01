@@ -171,6 +171,15 @@ wait_task() { # user title -> task id
   done
   echo "$id"
 }
+doc_ids() { call "$1" GET /documents | jq -r --arg k "$2" '.[]? | select(.process_key==$k) | .id' 2>/dev/null || true; } # user key
+wait_new_doc() { # user key earlier-ids -> the id of a document not in earlier-ids
+  local id=
+  for _ in $(seq 40); do
+    id=$(doc_ids "$1" "$2" | grep -vxF -f <(printf '%s\n' "$3" x) | head -1 || true)
+    [ -n "$id" ] && break; sleep 3
+  done
+  echo "$id"
+}
 dc_def=$(call gv.an GET /processes | jq -r '.[] | select(.key=="duyet-de-cuong") | .id')
 check "lecturer sees duyet-de-cuong" true "$([ -n "$dc_def" ] && echo true)"
 check "student does not see duyet-de-cuong" 0 "$(call sv1 GET /processes | jq '[.[] | select(.key=="duyet-de-cuong")] | length')"
@@ -191,11 +200,9 @@ check "head approves" 200 "$(status tbm.cntt POST "/tasks/$t_tbm" '{"values":{"d
 t_pdt=$(wait_task pdt.lan "$dc_ok")
 check "the Phòng Đào tạo task is pdtReview" pdtReview "$(call pdt.lan GET /tasks | jq -r --arg id "$t_pdt" '.[] | select(.id==$id) | .taskDefinitionKey')"
 check "pdtReview shows Phòng Đào tạo's linked data" true "$(call pdt.lan GET "/tasks/$t_pdt" | jq 'any(.linked[]?; .department=="Phòng Đào tạo")')"
+dc_seen=$(doc_ids gv.an duyet-de-cuong)
 check "Phòng Đào tạo approves" 200 "$(status pdt.lan POST "/tasks/$t_pdt" '{"values":{"decision":"duyet"}}')"
-dc_doc=
-for _ in $(seq 40); do
-  dc_doc=$(call gv.an GET /documents | jq -r '[.[] | select(.process_key=="duyet-de-cuong")][0].id // empty'); [ -n "$dc_doc" ] && break; sleep 3
-done
+dc_doc=$(wait_new_doc gv.an duyet-de-cuong "$dc_seen")
 check "syllabus is issued to the lecturer" true "$([ -n "$dc_doc" ] && echo true)"
 # Tracking: the lecturer's timeline lists both review steps as done.
 dc_timeline=$(call gv.an GET "/requests/$pi_dc/timeline")
@@ -224,8 +231,9 @@ check "under threshold goes to the head of QTVT" true "$([ -n "$t_a" ] && [ -n "
 check "head of HCTH does not see QTVT requests" 0 "$(call tp.hcth GET /tasks | jq --arg t "$tt_a" '[.[] | select(.title==$t)] | length')"
 t_c=$(wait_task bgd.hieutruong "$tt_c")
 check "over the head's threshold goes straight to Ban Giám đốc" true "$([ -n "$t_c" ] && echo true)"
+tt_seen=$(doc_ids nv.qtvt duyet-to-trinh)
 check "head approves A" 200 "$(status tp.qtvt POST "/tasks/$t_a" '{"values":{"decision":"duyet"}}')"
-for _ in $(seq 40); do [ "$(call nv.qtvt GET /documents | jq --arg t "$tt_a" '[.[] | select(.process_key=="duyet-to-trinh")] | length')" -ge 1 ] && break; sleep 3; done
+wait_new_doc nv.qtvt duyet-to-trinh "$tt_seen" >/dev/null
 check "head approves B" 200 "$(status tp.qtvt POST "/tasks/$t_b" '{"values":{"decision":"duyet"}}')"
 t_b2=$(wait_task bgd.hieutruong "$tt_b")
 check "B moves up to Ban Giám đốc once A spent the budget" true "$([ -n "$t_b2" ] && echo true)"
