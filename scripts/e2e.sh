@@ -226,7 +226,8 @@ tokens[qt]=$(token qt.quytrinh)
 evil=$(jq -nc '{files:[{name:"x.bpmn20.xml", content:"<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"><process id=\"x\"><scriptTask id=\"s\"/></process></definitions>"}]}')
 check "student cannot upload a process" 403 "$(status sv1 POST /admin/processes "$evil")"
 check "a scriptTask is refused" 400 "$(status qt POST /admin/processes "$evil")"
-check "re-uploading a bundled process works" duyet-de-cuong "$(./scripts/deploy-process.sh app/processes/duyet-de-cuong.bpmn20.xml app/processes/duyet-de-cuong.dieu-kien.dmn | jq -r .key)"
+# duyet-de-cuong is managed by phong-dao-tao: its administrator re-uploads it.
+check "re-uploading a bundled process works" duyet-de-cuong "$(ADMIN_USER=qt.daotao ./scripts/deploy-process.sh app/processes/duyet-de-cuong.bpmn20.xml app/processes/duyet-de-cuong.dieu-kien.dmn | jq -r .key)"
 
 # --- Overview: one view per role over the last 30 days (the default); the leader also gets the units' quotas.
 check "overview: days defaults to 30" 30 "$(call sv1 GET /overview | jq .days)"
