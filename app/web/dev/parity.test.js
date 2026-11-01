@@ -17,9 +17,11 @@ const KEYS = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
 const XML = Object.fromEntries(KEYS.map((k) => [k, readFileSync(new URL(`../../processes/${k}.bpmn20.xml`, import.meta.url), 'utf8')]))
 // A process with no department and no document template, like the mock's de-nghi-khac (only listed when asked for).
 const drop = (xml, id) => xml.replace(new RegExp(`<dataObject id="${id}"[\\s\\S]*?</dataObject>`), '')
+// Its review step is that of Phòng Hành chính - Tổng hợp, whose fixed group is tp-hcth, like the mock's hcthReview.
 XML['de-nghi-khac'] = drop(drop(XML['xac-nhan-sinh-vien'], 'documentTemplate'), 'phongBan')
   .replace('<process id="xac-nhan-sinh-vien"', '<process id="de-nghi-khac"').replace('candidateStarterGroups="sinh-vien"', 'candidateStarterGroups="sinh-vien,giang-vien,nhan-vien"')
-const NAMES = { 'de-nghi-khac': 'Đề nghị khác', 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
+  .replaceAll('ctsvReview', 'hcthReview').replace('name="Phòng CTSV duyệt" flowable:candidateGroups="ctsv"', 'name="Phòng Hành chính - Tổng hợp duyệt" flowable:candidateGroups="tp-hcth"')
+const NAMES = { 'de-nghi-khac': 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
 const DAY = 864e5
 const ago = (d) => new Date(Date.now() - d * DAY).toISOString()
 const keyFrom = (path) => [...KEYS, 'de-nghi-khac'].find((k) => path.includes(`${k}%3A`) || path.includes(`${k}:`))
@@ -58,12 +60,15 @@ const INSTANCES = {
   p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
     supplementChanges: JSON.stringify(TT_CHANGES), revisionHistory: JSON.stringify([{ at: ago(0.5), actor: 'nv1', question: 'Hạng mục', comment: 'Hạng mục', changes: TT_CHANGES }]),
     approvers: ',canbo,', lyDoChuyenCap: 'Vượt ngưỡng', cb_found: true, cb_ma_cb: 'nv1', dm_found: true, dm_han_muc: 50000000, ruleOk: true, ruleReasons: '' } },
+  // A đề nghị khác at Phòng Hành chính - Tổng hợp: no screening rule ran, so the review has rule null.
+  p9: { hist: H('p9', 'de-nghi-khac', 0.4), vars: { initiator: 'nv2', title: 'Mượn hội trường', note: '', aiVerdict: 'hop-le', aiReview: 'Không có điểm bất thường' } },
   p7: { hist: H('p7', 'duyet-de-cuong', 40), vars: { initiator: 'gv1', title: 'Đề cương', maHocPhan: 'INT3306', soTinChi: 3, cb_found: true, hp_found: false, ruleOk: false, ruleReasons: 'Không có học phần' } },
 }
 const task = (id, pid, tdk, name, assignee, groups) => ({ id, name, taskDefinitionKey: tdk, processInstanceId: pid, processDefinitionId: INSTANCES[pid].hist.processDefinitionId,
   createTime: ago(pid === 'p1' ? 4 : 0.5), assignee, groups })
 const TASKS = [task('t1', 'p1', 'ctsvReview', 'Phòng CTSV duyệt', null, ['ctsv']), task('t2', 'p2', 'supplement', 'Bổ sung thông tin', 'sv1', []),
-  task('t6', 'p6', 'tpReview', 'Trưởng phòng duyệt', null, ['tp-hcth']), task('t7', 'p7', 'pdtReview', 'Phòng Đào tạo duyệt', null, ['phong-dao-tao'])]
+  task('t6', 'p6', 'tpReview', 'Trưởng phòng duyệt', null, ['tp-hcth']), task('t7', 'p7', 'pdtReview', 'Phòng Đào tạo duyệt', null, ['phong-dao-tao']),
+  task('t8', 'p9', 'hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', null, ['tp-hcth'])]
 const vars = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
 // api.document_list rows (app/sql/003_ledger.sql).
 const DOCS = [
@@ -205,7 +210,9 @@ const sameShape = (reals, mocks) => assert.deepEqual(diff(reals.map(shape).reduc
 
 for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 'ctsv', ['ctsv', 'tp']], ['leader', 'lead', ['lead']], ['admin', 'admin', ['admin', 'qtdt']]]) {
   test(`the ${view} overview of the mock has the BFF's shape, with and without history`, async () => {
-    const reals = await realAll(who, ['/api/overview?days=7', '/api/overview?days=30'])
+    // tp also reviews de-nghi-khac through its fixed group, a process with nothing started yet (avgHours, aiWarnRate null).
+    const reals = [...await realAll(who, ['/api/overview?days=7', '/api/overview?days=30']),
+      ...(view === 'reviewer' ? await realAll('tp', ['/api/overview?days=30'], { other: true }) : [])]
     assert.ok(reals.every((r) => r.view === view))
     const mocks = mockUsers.flatMap((u) => [7, 30, 90].map((days) => F.overview(u, days)))
     assert.ok(mocks.every((m) => m.view === view), `mock view of ${mockUsers}`)
@@ -242,7 +249,7 @@ test('the mock refuses an unknown or foreign timeline with the BFF\'s status wor
 })
 
 test('mock task details have the BFF shape: reviews with linked data and a rule, the supplement step with neither', async () => {
-  const reviews = [...await realAll('ctsv', ['/api/tasks/t1']), ...await realAll('tp', ['/api/tasks/t6']), ...await realAll('qtdt', ['/api/tasks/t7'])]
+  const reviews = [...await realAll('ctsv', ['/api/tasks/t1']), ...await realAll('tp', ['/api/tasks/t6', '/api/tasks/t8']), ...await realAll('qtdt', ['/api/tasks/t7'])]
   const mockReviews = ['ctsv', 'tp', 'qtdt', 'lead'].flatMap((u) => F.tasks(u)).map((t) => F.taskDetail(t.id))
   sameShape(reviews, mockReviews)
   // After a supplement round (p1 holds the earlier question in comment) both start the decision empty and keep the
@@ -328,7 +335,7 @@ test('mock insights have the BFF shape and list the processes the BFF lists', as
   sameShape([processesReal], [F.insightProcesses('ctsv')])
   sameShape([report], [F.insights('xac-nhan-sinh-vien')])
   for (const who of ['sv', 'ctsv', 'admin', 'qtdt', 'lead', 'tp']) {
-    const [list] = await realAll(who, ['/api/insights/processes'])
+    const [list] = await realAll(who, ['/api/insights/processes'], { other: true })
     assert.deepEqual(F.insightProcesses(who).map((p) => p.key), list.map((p) => p.key), who)
   }
 })
