@@ -692,3 +692,36 @@ test('a revocation in the period of a document issued earlier shows in activity 
   assert.deepEqual(body.cards.find((c) => c.id === 'issued').trend, { prev: 0, pct: null })
   assert.ok(body.activity.some((a) => a.text.startsWith('Thu hồi ')), JSON.stringify(body.activity))
 })
+
+test('the reviewer table lists its processes by name, like the leader and admin tables', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' } })
+  const row = (id, key) => ({ id, processDefinitionId: `${key}:1:1`, processDefinitionKey: key, startTime: daysAgo(2), endTime: null,
+    variables: vars({ title: id, initiator: 'nv1', approvers: ',tp.hcth,' }) })
+  // Flowable's order: Duyệt tờ trình before Duyệt đề cương học phần.
+  state.route = definitions(['duyet-to-trinh', 'duyet-de-cuong'], (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    const rows = [row('p1', 'duyet-to-trinh'), row('p2', 'duyet-de-cuong')]
+    const data = opts.body.processDefinitionKey ? rows.filter((r) => r.processDefinitionKey === opts.body.processDefinitionKey) : rows
+    return { total: data.length, data }
+  })
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().view, 'reviewer')
+  assert.deepEqual(res.json().table.map((r) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình'])
+})
+
+test('the approver probe only finds the reviewer\'s processes: past 1000 matches it does not mark the figures limited', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' } })
+  const p1 = { id: 'p1', processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(2), endTime: null,
+    variables: vars({ title: 'Máy chiếu', initiator: 'nv1', approvers: ',tp.hcth,' }) }
+  state.route = definitions(['duyet-to-trinh'], (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    // The probe (approvers like, no date bound, no process key) matches more than one page; the period queries do not.
+    return opts.body.variables && !opts.body.processDefinitionKey ? { total: 1001, data: [p1] } : { total: 1, data: [p1] }
+  })
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().view, 'reviewer')
+  assert.equal(res.json().limited, false)
+  assert.ok(res.json().cards.find((c) => c.id === 'handled').trend !== null)
+})
