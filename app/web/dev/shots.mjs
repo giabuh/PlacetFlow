@@ -33,6 +33,12 @@ const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: '
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
 let failures = 0
+// Checks that could not run on this data: printed when skipped and named again in the summary, never hidden.
+const skipped = []
+const skip = (label, why) => {
+  console.log(`SKIP ${label} (${why})`)
+  skipped.push(label)
+}
 
 const report = (ok, label) => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`)
@@ -210,7 +216,7 @@ async function behaviour(browser) {
   await clickNav(page, 'Vướng mắc')
   const insightOptions = page.locator('#insight-process option')
   if ((await insightOptions.count()) < 2) {
-    console.log('SKIP Vướng mắc nhớ quy trình đã chọn (tài khoản chỉ có một quy trình để chọn)')
+    skip('Vướng mắc nhớ quy trình đã chọn', 'tài khoản chỉ có một quy trình để chọn')
   } else {
     const second = await insightOptions.nth(1).getAttribute('value')
     await page.locator('#insight-process').selectOption(second)
@@ -346,5 +352,6 @@ try {
 } finally {
   await browser.close()
 }
-console.log(failures ? `${failures} kiểm tra lỗi` : 'Tất cả kiểm tra đạt')
+const skipNote = skipped.length ? ` (${skipped.length} bỏ qua: ${skipped.join('; ')})` : ''
+console.log(`${failures ? `${failures} kiểm tra lỗi` : 'Tất cả kiểm tra đạt'}${skipNote}`)
 process.exit(failures ? 1 : 0)
