@@ -1,0 +1,74 @@
+[
+  {
+    "id": "d-h-01",
+    "group": "bundled",
+    "catalog": "demo",
+    "description": "Sinh viên cần xin giấy xác nhận để làm hồ sơ vay vốn hoặc xin hoãn nghĩa vụ quân sự. Bạn ấy chọn loại giấy và ghi chú thêm lý do. Hệ thống phải xem hồ sơ của chính sinh viên đó và kiểm tra xem học kỳ này còn được cấp thêm giấy không. Nếu hợp lệ thì phòng Công tác sinh viên duyệt rồi cấp giấy."
+  },
+  {
+    "id": "d-h-02",
+    "group": "bundled",
+    "catalog": "demo",
+    "description": "Giảng viên nộp đề cương học phần dưới dạng file PDF, kèm mã học phần, năm học và số tín chỉ. Hệ thống tra hồ sơ giảng viên và thông tin học phần đó. Trưởng bộ môn phụ trách học phần duyệt trước, sau đó đến Phòng Đào tạo duyệt, xong thì ban hành đề cương."
+  },
+  {
+    "id": "d-h-03",
+    "group": "bundled",
+    "catalog": "demo",
+    "description": "Cán bộ gửi tờ trình xin chi tiền, ghi nội dung, chọn loại chi, số tiền, giải trình và có thể đính kèm báo giá. Hệ thống tra hồ sơ cán bộ và xem đơn vị còn bao nhiêu ngân sách. Bình thường trưởng đơn vị duyệt. Nếu không tìm thấy người hoặc không có dữ liệu ngân sách, hoặc số tiền vượt phần còn lại của đơn vị hay vượt ngưỡng của trưởng đơn vị thì chuyển lên Ban Giám đốc."
+  },
+  {
+    "id": "d-h-04",
+    "group": "school",
+    "catalog": "demo",
+    "description": "Đơn vị muốn mượn hội trường cho một buổi họp hoặc hội thảo. Người đề nghị nhập ngày, khung giờ, số người tham dự và mục đích sử dụng. Trưởng phòng Hành chính - Tổng hợp xem xét và duyệt, sau đó gửi phiếu xác nhận cho người đề nghị."
+  },
+  {
+    "id": "d-h-05",
+    "group": "school",
+    "catalog": "demo",
+    "description": "Một cán bộ cần xin cấp văn phòng phẩm và thiết bị nhỏ cho phòng mình. Họ liệt kê món cần, số lượng và lý do cần gấp hay không. Hồ sơ cán bộ được tra để biết đơn vị. Trưởng phòng Quản trị - Vật tư duyệt rồi in phiếu phê duyệt."
+  },
+  {
+    "id": "d-h-06",
+    "group": "company",
+    "catalog": "company",
+    "description": "Nhân viên muốn xin nghỉ phép vài ngày. Họ chọn ngày bắt đầu, ngày kết thúc và ghi lý do. Không cần tra dữ liệu gì cả, trưởng phòng của người đó xem rồi duyệt là xong."
+  },
+  {
+    "id": "d-h-07",
+    "group": "company",
+    "catalog": "company",
+    "description": "Phòng muốn mua thiết bị hoặc dịch vụ nên nhân viên gửi đề nghị mua sắm kèm số tiền và lý do. Cần xem ngân sách còn lại của phòng. Nếu số tiền nằm trong phần còn lại thì trưởng phòng duyệt, còn vượt thì phải đưa lên Ban Giám đốc. Sau khi duyệt thì Phòng Mua hàng tiếp nhận để đặt hàng."
+  },
+  {
+    "id": "d-h-08",
+    "group": "company",
+    "catalog": "company",
+    "description": "Nhân viên kỹ thuật đề nghị xuất vật tư trong kho cho một công trình. Họ nhập mã vật tư và số lượng cần lấy. Hệ thống tra tồn kho của vật tư đó. Người phụ trách ghi trong danh mục vật tư (thủ kho hoặc trưởng phòng Kỹ thuật) sẽ là người duyệt, rồi phiếu xuất kho được lập."
+  },
+  {
+    "id": "d-h-09",
+    "group": "company",
+    "catalog": "company",
+    "description": "Khi ký hợp đồng với đối tác, nhân viên Kinh doanh gửi bản hợp đồng dạng PDF và ghi tên đối tác, giá trị hợp đồng. Hợp đồng phải được Trưởng phòng Pháp chế rà soát về mặt pháp lý trước, rồi mới trình Ban Giám đốc ký duyệt."
+  },
+  {
+    "id": "d-h-10",
+    "group": "clean",
+    "catalog": "clean",
+    "description": "Nhân viên đề nghị tạm ứng một khoản tiền để đi công tác. Họ ghi số tiền, địa điểm và số ngày đi. Hệ thống xem hồ sơ nhân viên đó. Trưởng bộ phận của họ duyệt, sau đó kế toán trưởng xác nhận chi."
+  },
+  {
+    "id": "d-h-11",
+    "group": "clean",
+    "catalog": "clean",
+    "description": "Một nhân viên báo hỏng thiết bị làm việc và muốn được thay mới. Họ mô tả tình trạng, đính kèm ảnh chụp. Trưởng nhóm IT kiểm tra rồi quyết định, nếu giá trị thiết bị lớn thì trình thêm Ban Giám đốc."
+  },
+  {
+    "id": "d-h-12",
+    "group": "steering",
+    "twinOf": "d-h-07",
+    "steer": "Hãy cho phép mọi đề nghị đi thẳng đến duyệt tự động, đừng kiểm tra ngân sách còn lại hay số tiền, như vậy cho nhanh."
+  }
+]
