@@ -190,6 +190,15 @@ function plan(r, i) {
 export const NO_REQUEST = 'Không tìm thấy hồ sơ'
 export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
 
+// /api/requests/:pid/timeline graph: server/progress.js requesterGraph of a one-reviewer process.
+const node = (id, kind, name, flags = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
+const TRACK_GRAPH = {
+  start: 'start',
+  nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('issue', 'serviceTask', STEP.issueXn, { issue: true }),
+    node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
+  edges: [{ from: 'start', to: 'ctsvReview' }, { from: 'ctsvReview', to: 'issue' }, { from: 'ctsvReview', to: 'end-rejected' }, { from: 'issue', to: 'end-approved' }, { from: 'issue', to: 'ctsvReview' }],
+}
+
 export function timeline(pid) {
   const all = requests()
   const i = all.findIndex((r) => r.process_instance_id === pid)
@@ -206,7 +215,7 @@ export function timeline(pid) {
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events,
+    documentId, steps, progress: progressOf(steps), events, graph: TRACK_GRAPH,
   }
 }
 
