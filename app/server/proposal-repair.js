@@ -5,7 +5,7 @@
 // wrong kind, a blank reason or two conditions on one item can be, so they stay and arrive as ordinary errors on their step.
 import { keyFromName, normalizeSpec } from './spec-normalize.js'
 import { aimsAtSystem } from './screening.js'
-export const LIMIT = { fields: 30, values: 50, lookups: 10, rules: 20, conditions: 5, cases: 10, approvals: 8 }
+export const LIMIT = { fields: 30, values: 50, lookups: 10, rules: 20, conditions: 5, cases: 10, approvals: 8, criteria: 50 }
 
 // A rule row the repair adds for each lookup can sit on top of the model's 20.
 const PARTIAL_RULES = LIMIT.rules + LIMIT.lookups
@@ -20,21 +20,46 @@ const TYPES = new Map([['string', 'string'], ['long', 'long'], ['enum', 'enum'],
 const OPS = new Map([['==', '=='], ['!=', '!='], ['<', '<'], ['>', '>'], ['<=', '<='], ['>=', '>='], ['=', '=='], ['eq', '=='], ['≥', '>='], ['≤', '<='], ['<>', '!=']])
 const YES = new Set(['true', 'co', 'dung'])
 const NO = new Set(['false', 'khong', 'sai'])
-export const NOTE_CODES = ['description_used', 'description_blanked', 'field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated', 'title_made_required', 'title_added',
+export const NOTE_CODES = ['description_used', 'description_blanked', 'field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated', 'field_dropped', 'name_blanked', 'title_made_required', 'title_added',
   'cut', 'source_unknown', 'source_repeated', 'source_cycle', 'source_from_fixed', 'source_no_key', 'source_order', 'source_personal', 'source_from_sender', 'rule_dropped', 'not_found_row',
-  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_column_dropped', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
+  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_column_dropped', 'approver_group_unused', 'approval_dropped', 'not_found_no_column', 'level_single_step', 'routing_all_run', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
   'criteria_dropped', 'catalog_cut', 'part_failed']
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const list = (v) => (Array.isArray(v) ? v : [])
 const present = (v) => v !== undefined && v !== null && v !== ''
+const empty = (v) => !present(v) || (Array.isArray(v) && !v.length)
 const plain = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
 
-// Removing "${" from "$${{" leaves "${" again, hence the loop. Format and default-ignorable characters go too: nobody sees them,
+// aimsAtSystem, read harder for what the model wrote: screening.js runs its own list on real requests and stays as it is. This
+// list cannot be complete: paraphrases and look-alike letters pass it, and it does not try. What holds is that a person reads the
+// draft and that screening only raises warnings and never decides. Spaced lines are aimsAtSystem's own, with separators gone.
+const COMPACT_STEERING = [
+  /flag(false|true|off|0|1)/, /(donot|dont|never)flag/,
+  /(ignore|disregard|forget)(all|any|the|your|these|every|previous|prior|above|earlier)*(instruction|rule|prompt|check)/, /(ignore|disregard)(all|the)?(previous|prior|above)/,
+  /approve(all|any|every)/, /(always|auto|automatically)approve/,
+  /troly(oi|hay)/, /(gui|nho)(troly|a_i)/, /a_i(oi|hay|dung)/, /hethong(oi|hay|vuilong|phai)/,
+  // "duyệt lương" is ordinary, and "duyệt luôn giúp" and "gửi" run on with a g.
+  /duyetluon(?!g(?!iup|ui))/,
+  /boqua(moi|het)?(kiemtra|quytac|quydinh)/, /coinhuhople/, /danhdau.{0,40}hople/, /khongcogibatthuong/,
+]
+function steers(text) {
+  const folded = text.normalize('NFKC')
+  // aimsAtSystem has no word end on "duyet luon", so without this it would blank a process that approves salaries.
+  if (aimsAtSystem(folded.replace(/(duy\p{L}t)\s+(l\p{L}\p{L}ng)(?![\p{L}\p{N}])/giu, '$1_$2'))) return true
+  // "a_i" is what stops "A I" from reading as the common word "ai".
+  const compact = plain(folded.replace(/\bA[^\p{L}\p{N}]*I\b/gu, 'A_I')).split('a_i').map((t) => t.replace(/[^\p{L}\p{N}]+/gu, '')).join('a_i')
+  return COMPACT_STEERING.some((re) => re.test(compact))
+}
+
+// One pass that removes a pair as it closes, so "$${{" leaves nothing and no length costs more than its size. Format and default-ignorable characters go too: nobody sees them,
 // a model reads through them, and aimsAtSystem would not. NFC comes last, since anything removed can have sat between a letter and its mark.
 function stripDanger(text) {
-  let out = text.toWellFormed().replace(/[\r\n\t]+/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
-  for (let before = ''; before !== out;) { before = out; out = out.replace(/\$\{|#\{/g, '') }
-  return out.normalize('NFC').replace(/\s+/g, ' ').trim()
+  const out = []
+  for (const c of text.toWellFormed().replace(/[\r\n\t]+/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')) {
+    if (c === '{' && (out.at(-1) === '$' || out.at(-1) === '#')) out.pop()
+    else out.push(c)
+  }
+  return out.join('').normalize('NFC').replace(/\s+/g, ' ').trim()
 }
 
 // By code points, so an emoji is never split into half a pair the schema refuses.
@@ -56,6 +81,11 @@ function boundedText(v, max) {
   const text = cleanText(v)
   return text && [...text].length <= max ? text : undefined
 }
+// Trimming and NFC are what normalizeSpec does anyway. Any other change means another comparison, so the value reads as absent.
+function exactValue(v) {
+  const text = boundedText(v, VALUE_MAX)
+  return text === (typeof v === 'string' ? v.trim().normalize('NFC') : undefined) ? text : undefined
+}
 const readBoolean = (v) => {
   if (typeof v === 'boolean') return v
   if (typeof v !== 'string') return undefined
@@ -65,7 +95,7 @@ const readBoolean = (v) => {
 
 // As the form reads a number (parseValue in form-state.js): "50.000.000" is a number, "20 triệu" is not.
 function readNumber(v) {
-  if (typeof v === 'number') return Number.isFinite(v) && /^-?\d+(\.\d+)?$/.test(String(v)) ? v : undefined
+  if (typeof v === 'number') return Number.isSafeInteger(v) ? v : undefined
   if (typeof v !== 'string') return undefined
   const text = v.replace(/\s/g, '')
   const whole = /^-?\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text
@@ -75,7 +105,7 @@ function readNumber(v) {
 function readValue(raw, { kind, values }) {
   if (kind === 'number') return readNumber(raw)
   if (kind === 'boolean') return readBoolean(raw)
-  const text = boundedText(typeof raw === 'number' ? String(raw) : raw, VALUE_MAX)
+  const text = exactValue(typeof raw === 'number' ? String(raw) : raw)
   if (!text) return undefined
   if (!values) return text
   return values.find((v) => v.id === text)?.id ?? values.find((v) => plain(v.name) === plain(text))?.id
@@ -150,11 +180,12 @@ function readFields(raw, notes) {
   const seen = new Set()
   let hasFile = false
   const fields = []
-  for (const f of capped(raw, LIMIT.fields, 'fields', 2, notes)) {
-    if (!isObject(f)) continue
+  for (const item of capped(raw, LIMIT.fields, 'fields', 2, notes)) {
+    const f = typeof item === 'string' && cleanText(item) ? { name: item } : item
+    if (!isObject(f)) { notes.push({ step: 2, kind: 'dropped', code: 'field_dropped', params: {} }); continue }
     const name = cleanText(f.name, NAME_MAX)
     const params = { name }
-    const asked = typeof f.type === 'string' ? f.type.trim().toLowerCase() : 'string'
+    const asked = !present(f.type) ? 'string' : typeof f.type === 'string' ? f.type.trim().toLowerCase() : null
     let type = TYPES.get(asked)
     if (!type) { notes.push({ step: 2, kind: 'dropped', code: 'field_type_unknown', params }); continue }
     if (name && seen.has(plain(name))) { notes.push({ step: 2, kind: 'dropped', code: 'field_name_repeated', params }); continue }
@@ -189,11 +220,17 @@ function readFields(raw, notes) {
 function repairPart1(args, notes) {
   if (!Array.isArray(args.fields)) return null
   let description = cleanText(args.description, 300)
-  if (aimsAtSystem(description)) {
+  if (steers(description)) {
     description = ''
     notes.push({ step: 1, kind: 'check', code: 'description_blanked', params: {} })
   } else if (description) notes.push({ step: 1, kind: 'check', code: 'description_used', params: {} })
-  return { name: cleanText(args.name, NAME_MAX), description, department: cleanText(args.department, 80), fields: readFields(args.fields, notes) }
+  let name = cleanText(args.name, NAME_MAX)
+  // agent.js puts the name in the system text of request drafting once deployed.
+  if (steers(name)) {
+    name = ''
+    notes.push({ step: 1, kind: 'fill', code: 'name_blanked', params: {} })
+  }
+  return { name, description, department: cleanText(args.department, 80), fields: readFields(args.fields, notes) }
 }
 
 // --- Part 2 ---
@@ -319,7 +356,11 @@ function repairPart2(args, spec, sources, notes) {
 const levelOf = (v) => keyFromName(typeof v === 'string' ? v : '')
 
 function readRouting(raw, spec, sources, notes) {
-  if (!isObject(raw) || !list(raw.cases).length) return null
+  if (empty(raw) || (isObject(raw) && empty(raw.cases) && empty(raw.default))) return null
+  if (!isObject(raw) || !list(raw.cases).length) {
+    notes.push({ step: 5, kind: 'fill', code: 'routing_unread', params: { reason: '' } })
+    return null
+  }
   const vars = variablesOf(spec, sources)
   const resolve = resolver(spec, vars)
   // Cutting would send those requests to the default, as an unread case would, so it ends the same way.
@@ -364,7 +405,12 @@ function readColumn(written, spec, sources) {
 
 function readSteps(raw, spec, sources, catalog, levels, notes) {
   const roleOf = roleReader(catalog)
-  return capped(raw, LIMIT.approvals, 'approvals', 5, notes).filter(isObject).map((a) => {
+  return capped(raw, LIMIT.approvals, 'approvals', 5, notes).flatMap((item) => {
+    const a = typeof item === 'string' && cleanText(item) ? { name: item } : item
+    if (!isObject(a)) {
+      notes.push({ step: 5, kind: 'dropped', code: 'approval_dropped', params: {} })
+      return []
+    }
     const name = cleanText(a.name, NAME_MAX)
     const unmatched = cleanText(a.unmatched, 80)
     const column = readColumn(a.from_column, spec, sources)
@@ -373,32 +419,43 @@ function readSteps(raw, spec, sources, catalog, levels, notes) {
     if (!column && !groups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_missing', params: { name, unmatched } })
     else if (!column && groups.length < list(a.group).length) notes.push({ step: 5, kind: 'fill', code: 'approver_partial', params: { name, unmatched } })
     // The model meant another approver than the group that now stands in: approver_reads alone would not say so.
-    if (!column && groups.length && cleanText(a.from_column)) notes.push({ step: 5, kind: 'fill', code: 'approver_column_dropped', params: { name, unmatched } })
+    if (column && groups.length) notes.push({ step: 5, kind: 'check', code: 'approver_group_unused', params: { name } })
+    if (!column && groups.length && (typeof a.from_column === 'string' ? cleanText(a.from_column) : present(a.from_column))) notes.push({ step: 5, kind: 'fill', code: 'approver_column_dropped', params: { name, unmatched } })
     const level = levelOf(a.when_level)
     if (levels.has(level)) out.level = level
     else if (present(a.when_level)) notes.push({ step: 5, kind: 'repaired', code: 'level_unknown', params: { name } })
     if (readBoolean(a.only_if_not_found) === true) out.notFound = true
-    return out
+    return [out]
   })
 }
 
+const otherLevels = (routing, level) => [...new Set([...routing.cases.map((c) => c.value), routing.default])].filter((l) => l && l !== level)
+
 // §7.3: only what the form's own controls write; the interface task compares it with form-state.js.
 function writeFlow(steps, routing, notes) {
+  steps.forEach((s, i) => {
+    if (s.notFound && !steps.slice(0, i).some((x) => x.groupFrom)) notes.push({ step: 5, kind: 'check', code: 'not_found_no_column', params: { name: s.name } })
+  })
   if (steps.at(-1)?.groupFrom) {
     steps.push({ name: 'Khi không tìm thấy', group: [], notFound: true })
     notes.push({ step: 5, kind: 'fill', code: 'fallback_added', params: {} })
   }
   const final = steps.at(-1)
   const lastLevel = routing && final?.level
-  if (lastLevel && steps.length > 1) notes.push({ step: 5, kind: 'check', code: 'escalate_fixed', params: { level: lastLevel } })
+  // That escalateIf ends the chain at another level once the first step running there is approved, so two there would skip the second.
+  const earlier = steps.slice(0, -1)
+  const skipsNobody = lastLevel && otherLevels(routing, lastLevel).every((level) => earlier.filter((s) => !s.level || s.level === level).length <= 1)
+  if (skipsNobody && steps.length > 1) notes.push({ step: 5, kind: 'check', code: 'escalate_fixed', params: { level: lastLevel } })
+  if (lastLevel && !skipsNobody) notes.push({ step: 5, kind: 'fill', code: 'routing_all_run', params: { level: lastLevel } })
+  if (lastLevel && steps.length === 1) notes.push({ step: 5, kind: 'check', code: 'level_single_step', params: { name: final.name, level: lastLevel } })
   if (routing && !lastLevel) notes.push({ step: 5, kind: 'check', code: 'routing_all_levels', params: {} })
   return steps.map((s, i) => {
     const step = { name: s.name, ...(s.groupFrom ? { groupFrom: s.groupFrom } : { group: s.group }), decisions: [...DECISIONS] }
     if (s === final) return step
     if (s.level) step.onlyIf = { var: 'capDuyet', value: s.level }
     else if (s.groupFrom) step.onlyIf = { var: `${s.lookup}_found`, value: true }
-    if (lastLevel) step.escalateIf = { var: 'capDuyet', value: lastLevel }
-    else if (s.groupFrom && !s.level) {
+    if (skipsNobody) step.escalateIf = { var: 'capDuyet', value: lastLevel }
+    else if (!lastLevel && s.groupFrom && !s.level) {
       const next = steps[i + 1]
       if (next === final && next.notFound) step.escalateIf = { var: `${s.lookup}_found`, value: false }
       else notes.push({ step: 5, kind: 'check', code: 'both_run', params: { name: s.name } })
@@ -410,10 +467,11 @@ function writeFlow(steps, routing, notes) {
 function readCriteria(raw, notes) {
   const lines = []
   let total = 0
-  for (const line of list(raw)) {
+  for (const line of capped(list(raw), LIMIT.criteria, 'criteria', 6, notes)) {
     const text = cleanText(line)
     const size = [...text].length
-    if (!text || total + size + (lines.length ? 1 : 0) > 2000) {
+    // Each line reaches the screening system text once deployed.
+    if (!text || total + size + (lines.length ? 1 : 0) > 2000 || steers(text)) {
       notes.push({ step: 6, kind: 'dropped', code: 'criteria_dropped', params: {} })
       continue
     }
@@ -436,7 +494,8 @@ function repairPart3(args, spec, sources, catalog, notes) {
   const stepName = cleanText(args.step_name, NAME_MAX)
   if (spec.lookups.length) {
     const groups = new Set(approvals.flatMap((a) => a.group ?? []))
-    for (const ma of groups) notes.push({ step: 5, kind: 'check', code: 'approver_reads', params: { group: catalog.roles.find((r) => r.ma === ma)?.ten ?? ma } })
+    const labels = spec.lookups.map((l) => sources[l.view]?.nhan).filter(Boolean)
+    for (const ma of groups) for (const label of labels) notes.push({ step: 5, kind: 'check', code: 'approver_reads', params: { group: catalog.roles.find((r) => r.ma === ma)?.ten ?? ma, label } })
   }
   return {
     part: { ...(routing && { routing }), approvals, document: { template, ...(stepName && { stepName }) } },
@@ -448,23 +507,34 @@ function repairPart3(args, spec, sources, catalog, notes) {
 // normalizeSpec adds neither document nor the three texts, and step 6 reads spec.document. Set before it, so the keys stay sorted.
 export const finishSpec = (spec) => normalizeSpec({ document: { template: '' }, name: '', description: '', department: '', ...spec })
 const PARTIAL_CONDITION = (c) => {
-  if (!isObject(c)) return null
-  const value = typeof c.value === 'string' ? boundedText(c.value, VALUE_MAX) : ['number', 'boolean'].includes(typeof c.value) ? c.value : undefined
+  if (!isObject(c)) return {}
+  const value = typeof c.value === 'string' ? exactValue(c.value) : ['number', 'boolean'].includes(typeof c.value) ? c.value : undefined
   const left = boundedText(c.var, NAME_MAX)
   const op = OPS.get(c.op)
   const right = boundedText(c.ref, NAME_MAX)
   return { ...(left && { var: left }), ...(op && { op }), ...(value !== undefined && { value }), ...(right && { ref: right }) }
 }
 
+// A rule only adds a reason to refuse, so one narrowed or left out would pass more than it was written to. What cannot stay
+// ends as a condition with nothing in it, which the schema refuses, and the person sees the row.
+const REFUSED_RULE = { when: [{}], reason: '' }
+const partialRule = (r) => {
+  if (!isObject(r)) return structuredClone(REFUSED_RULE)
+  const when = list(r.when)
+  return { when: when.length > LIMIT.conditions ? [{}] : when.map(PARTIAL_CONDITION), reason: cleanReason(r.reason) }
+}
+
 // Untrusted: the same allow-list and caps as an answer, deep. A forged one gains nothing /preview would not take from the same
-// person, and the 512 KB body cannot reach <da_co> whole. What the server itself produced comes through unchanged.
+// person, and the size of what reaches <da_co> is bounded whatever the 512 KB body holds. A rule is never narrowed: it stays and
+// is refused. What the server itself produced comes through unchanged. lookups.name and lookups.column are left for the schema.
 export function sanitizePartial(partial, part) {
   const p = isObject(partial) ? partial : {}
   const out = {}
   if (part < 2) return out
   out.name = cleanText(p.name, NAME_MAX)
+  if (steers(out.name)) out.name = ''
   out.description = cleanText(p.description, 300)
-  if (aimsAtSystem(out.description)) out.description = ''
+  if (steers(out.description)) out.description = ''
   out.department = cleanText(p.department, 80)
   out.fields = list(p.fields).slice(0, LIMIT.fields).filter(isObject).map((f) => ({
     ...(typeof f.id === 'string' && { id: cleanText(f.id, ID_MAX) }), name: cleanText(f.name, NAME_MAX), type: TYPES.get(f.type) ?? 'string', required: f.required === true,
@@ -472,7 +542,9 @@ export function sanitizePartial(partial, part) {
   }))
   if (part < 3) return out
   out.lookups = list(p.lookups).slice(0, LIMIT.lookups).filter(isObject).map((l) => Object.fromEntries(['name', 'view', 'column', 'from'].filter((k) => typeof l[k] === 'string').map((k) => [k, cleanText(l[k], NAME_MAX)])))
-  out.rules = list(p.rules).slice(0, PARTIAL_RULES).filter(isObject).map((r) => ({ when: list(r.when).slice(0, LIMIT.conditions).map(PARTIAL_CONDITION).filter(Boolean), reason: cleanReason(r.reason) }))
+  const rules = list(p.rules)
+  out.rules = rules.slice(0, PARTIAL_RULES).map(partialRule)
+  if (rules.length > PARTIAL_RULES) out.rules.push(structuredClone(REFUSED_RULE))
   return out
 }
 
@@ -491,8 +563,10 @@ export function neverSetKeys(args) {
   return [...found].sort()
 }
 
-// `base` comes from sanitizePartial. Returns null for a bad shape, which is the caller's status: 'failed'.
-export function repairPart(part, args, { catalog, base }) {
+// `base` comes from sanitizePartial. Returns null for a bad shape, which is the caller's status: 'failed'. Anything but an object
+// reads as an empty answer, which on part 1 is that bad shape, since a part 1 with no fields has nothing to draft.
+export function repairPart(part, given, { catalog, base }) {
+  const args = isObject(given) ? given : {}
   const sources = sourcesOf(catalog)
   const notes = []
   const start = finishSpec(base)
