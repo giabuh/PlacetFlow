@@ -33,12 +33,29 @@
   - Trang "Quản lý quy trình" (vai trò `quan-tri-quy-trinh`): xem quy trình đã triển khai, tải BPMN + DMN qua bộ kiểm tra.
   - Mục "Đã xử lý, đang chờ bước sau" cho người duyệt; nhãn "Tự động chuyển cấp"; vết duyệt nhiều cấp in trên văn bản; thu hồi theo nhóm đã cấp; tổng hợp vướng mắc theo từng quy trình.
 - Tài liệu hệ thống giao diện `docs/design/he-thong-giao-dien.md`, chế độ xem thử `npm run dev:mock` (dữ liệu giả, không cần Keycloak), trang trưng bày component và script chụp ảnh giao diện.
+- Giao diện trực quan (phần C):
+  - Trang **Tổng quan** theo vai trò (`GET /api/overview?days=7|30|90`): người gửi, người duyệt, Ban Giám đốc (thêm định mức còn lại theo đơn vị), quản trị quy trình; thẻ số liệu có so sánh với kỳ trước, biểu đồ đường và thanh SVG viết tay, bảng theo quy trình, hoạt động mới nhất. Số liệu đọc từ lịch sử Flowable và sổ văn bản, ngày theo giờ Việt Nam; quá 1000 hồ sơ thì ghi rõ và bỏ so sánh.
+  - Trang **Theo dõi hồ sơ** (`#/de-nghi/<mã>`, `GET /api/requests/:pid/timeline`): các bước đã qua (ai, khi nào, quyết định), bước đang chờ, bước còn lại hoặc "nếu cần", các mốc; chỉ người gửi xem được (người khác 403, mã không có 404 "Không tìm thấy hồ sơ").
+  - **Dữ liệu liên thông** trong chi tiết hồ sơ của người duyệt: mỗi tra cứu một thẻ ghi phòng ban và nguồn, mã đổi thành nhãn theo `gia_tri` của `api.nguon_du_lieu`, kết quả luật điều kiện; người gửi không nhận dữ liệu này.
+  - **Danh mục quy trình** (`#/quy-trinh`) nhóm theo phòng ban, kèm mô tả, người được gửi, các bước và văn bản sẽ cấp; nhóm "Quy trình" trên thanh bên.
+  - Hộp việc lọc theo quy trình và nhãn AI, bộ lọc nằm trong địa chỉ (`#/viec?quy-trinh=…&ai=…`); mọi trang mở thẳng bằng địa chỉ, giữ khi tải lại, Back quay về trang trước.
+  - **Quản lý quy trình theo nhóm:** dataObject `moTa`, `phongBan`, `quanLyNhom` trong BPMN; mỗi quản trị viên chỉ thấy và chỉ tải lại quy trình của nhóm mình, quy trình mới chỉ giao cho nhóm mình thuộc về. Tài khoản thử `qt.daotao` (quản trị quy trình của Phòng Đào tạo).
+  - Bảng nhãn vai trò `api.vai_tro` (`GET /api/roles`): giao diện hiện tên vai trò thay cho mã.
+  - Component `UiLineChart`, `UiBarList`, `UiStepper`, `trend` của `UiStatCard`; hàm định dạng dùng chung `format.js`.
+  - Kiểm tra giao diện (`web/dev/shots.mjs`) cho các màn mới và mọi tài khoản thử; `scripts/e2e.sh` kiểm Tổng quan theo vai trò, theo dõi hồ sơ, dữ liệu liên thông và quyền tải quy trình theo nhóm.
 
 ### Changed
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
 - `scripts/deploy-process.sh` tải gói (1 BPMN + các DMN) qua API của ứng dụng bằng tài khoản quản trị quy trình, không gọi thẳng Flowable.
 - Bước duyệt, quyền xem việc, thu hồi và tổng hợp vướng mắc không còn gắn cứng với `ctsv`: bước duyệt là `userTask` có trường `decision`, nhóm lấy từ `candidateGroups`.
 - Tab "Giấy tờ" đổi thành "Văn bản".
+- "Việc cần xử lý" đổi thành "Hộp việc".
+- Trang kiểm chứng ghi loại văn bản (`template_label`).
+- `qt.quytrinh` thêm vai trò `ctsv`: quản trị các quy trình của nhóm CTSV.
+- Văn bản đã cấp và chi tiết hồ sơ hiện nhãn của lựa chọn thay cho mã, số theo kiểu Việt Nam (`12.500.000`).
+- Mỗi vòng duyệt bắt đầu với ô quyết định trống (không giữ quyết định của vòng trước).
+- Quy trình không có tên được hiện và cấp văn bản dưới khóa của nó.
+- Địa chỉ không thuộc trang nào được thay bằng `#/tong-quan`; Danh mục và thanh bên chỉ có quy trình người dùng được gửi (cả ở chế độ xem thử).
 - Giao diện mới: thanh bên và thanh trên cùng, bảng có tìm kiếm và phân trang (thành khối xếp dọc trên điện thoại), hộp thoại thu hồi, thông báo ngắn sau mỗi thao tác; dựng trên token Tailwind v4 và component dùng chung. Nút "Làm mới" tải lại cả màn hình đang mở. Font giao diện Inter, không tải từ máy chủ ngoài.
 
 ### Removed

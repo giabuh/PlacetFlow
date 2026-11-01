@@ -117,6 +117,39 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
 
 **Kiểm tra và ghim.** Mọi gói BPMN/DMN (đóng sẵn trong `app/processes/` hay tải lên ở trang Quản lý quy trình) đi qua bộ kiểm tra theo danh sách cho phép (`app/server/validate.js`): không script, lớp Java, listener hay biểu thức tùy ý. Bộ triển khai (`app/server/deploy.js`) đổi mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo đó, deploy DMN qua DMN API rồi mới tới BPMN: hồ sơ đang chạy giữ bảng luật nó bắt đầu với.
 
+## Số liệu Tổng quan
+
+Trang **Tổng quan** gọi `GET /api/overview?days=7|30|90` (thiếu `days` thì 30, giá trị khác trả 400 "Kỳ thống kê chỉ nhận 7, 30, 90 ngày"). Không có bảng số liệu riêng: mỗi lần gọi, BFF đọc thẳng từ Flowable và sổ văn bản bằng token `dxos-bff`, lọc theo phạm vi của người dùng, rồi chuyển cho hàm thuần `summarize` trong `app/server/overview.js`.
+
+```mermaid
+flowchart LR
+  subgraph FL["Flowable (/workflow)"]
+    DEF["Định nghĩa mới nhất + BPMN<br/>(quanLyNhom, nhóm duyệt cố định)"]
+    HIST["Lịch sử hồ sơ<br/>query/historic-process-instances"]
+    TASK["Việc đang mở<br/>query/tasks"]
+  end
+  subgraph DB["Sổ văn bản (/data)"]
+    DOC["documents / document_list"]
+    EV["document_events (cap, thu-hoi)"]
+    DM["dinh_muc_con_lai"]
+  end
+  DEF --> CV["chooseView: góc nhìn + phạm vi"]
+  CV --> BFF["BFF /api/overview"]
+  HIST --> BFF
+  TASK --> BFF
+  DOC --> BFF
+  EV --> BFF
+  DM -->|"chỉ leader"| BFF
+  BFF --> SUM["overview.js summarize"]
+  SUM --> UI["Overview.vue"]
+```
+
+- **Góc nhìn.** `chooseView(roles, n)` chọn theo thứ tự: có `quan-tri-quy-trinh` là `admin`; có `ban-giam-doc` là `leader`; còn lại là `reviewer` nếu người dùng duyệt ít nhất một quy trình (`n` > 0), nếu không là `requester`. Người có nhiều vai trò thấy góc nhìn cao nhất.
+- **Phạm vi.** `admin`: các quy trình nhóm mình quản lý (`quanLyNhom`, cùng luật với trang Quản lý quy trình). `leader`: mọi quy trình. `reviewer`: quy trình có nhóm duyệt cố định mà người dùng thuộc về (thấy cả quy trình), cộng quy trình có việc duyệt đang chờ họ hoặc họ đã từng duyệt (chỉ thấy các hồ sơ đó). `requester`: hồ sơ có `initiator` là chính họ, kiểm lại sau khi đọc.
+- **Đọc gì.** Lịch sử hồ sơ bắt đầu hoặc kết thúc từ đầu kỳ trước (để so sánh), cộng mọi hồ sơ còn mở; việc đang mở của phạm vi (người duyệt: việc của nhóm mình và việc giao đích danh). Với người gửi, BFF đọc thêm việc đang mở và BPMN của từng hồ sơ đang chạy để tính tiến độ "bước a/b". Văn bản: người gửi đọc mọi văn bản của mình qua `document_list` (bằng token của chính họ, kèm trạng thái); góc nhìn khác đọc văn bản cấp từ đầu kỳ trước cộng văn bản cũ hơn có sự kiện trong thời gian đó (để thu hồi hiện trong hoạt động), người duyệt chỉ giữ văn bản do nhóm mình cấp. `leader` đọc thêm `dinh_muc_con_lai` cho khối định mức.
+- **Tính gì.** `summarize` chỉ đếm những gì được truyền vào: thẻ số liệu theo góc nhìn, xu hướng so với kỳ trước (`pct` là `null` khi kỳ trước bằng 0), biểu đồ (đường theo ngày cho người duyệt, thanh theo quy trình cho `leader`/`admin`), bảng theo quy trình (thời gian xử lý trung bình, tỉ lệ AI cảnh báo, `null` khi không có gì để chia), tiến độ của người gửi và 8 hoạt động mới nhất. Ngày tính theo giờ Việt Nam (`Asia/Ho_Chi_Minh`); không có `NaN`, `Infinity` hay số ước đoán.
+- **`limited`.** Mỗi truy vấn lịch sử và việc lấy tối đa 1000 dòng. Khi Flowable báo tổng lớn hơn, `limited = true`: số liệu tính trên 1000 hồ sơ gần nhất, giao diện ghi rõ "tính trên 1000 hồ sơ gần nhất" và mọi xu hướng bị bỏ (`trend = null`) thay vì so hai kỳ không đầy đủ.
+
 ## Địa chỉ công khai
 
 URL trong mã QR và dòng "Kiểm tra tại" của PDF lấy từ biến `PUBLIC_URL` (mặc định `http://localhost:8000`) tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
