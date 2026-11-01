@@ -8,18 +8,21 @@ import { toast } from '../ui/toast.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiButton from '../ui/UiButton.vue'
+import { roleName } from '../layout/nav.js'
 
-defineProps({ busy: String })
+// `roles`: /api/roles as App.vue loaded it, null until it arrives.
+const props = defineProps({ roles: Array, busy: String })
 const run = inject(RUN)
 
 const list = ref([])
 const files = ref([])
 
-// Role labels from api.vai_tro; without the list (still loading or failed) the role codes are shown.
-const roleList = ref([])
-const roleName = (code) => roleList.value.find((r) => r.ma === code)?.ten || code
-// A process that declares no managing group (quanLyNhom) can be changed by every process administrator.
-const managersOf = (row) => (row.managers?.length ? row.managers.map(roleName).join(', ') : 'Mọi quản trị')
+// A process that declares no managing group (quanLyNhom) can be changed by every process administrator. Until the role
+// list arrives the cell stays empty, so a role code never shows before its label.
+const managersOf = (row) => {
+  if (!row.managers?.length) return 'Mọi quản trị'
+  return props.roles ? row.managers.map((r) => roleName(r, props.roles)).join(', ') : ''
+}
 
 const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
 
@@ -41,10 +44,7 @@ const columns = [
   { key: 'running', label: 'Đang chạy' },
 ]
 
-onMounted(() => {
-  load()
-  api('/roles').then((rows) => { roleList.value = rows }, () => {})
-})
+onMounted(load)
 watch(inject(RELOAD), load)
 </script>
 
@@ -69,7 +69,7 @@ watch(inject(RELOAD), load)
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : 'Chưa có quy trình nào.'">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
-        <template #cell-managers="{ row }">{{ managersOf(row) }}</template>
+        <template #cell-managers="{ row }"><span class="inline-block min-w-48 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }">{{ new Date(row.deployedAt).toLocaleString('vi-VN') }}</template>
       </UiTable>
     </UiPanel>
