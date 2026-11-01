@@ -642,3 +642,49 @@ test('a request waiting at the requester\'s supplement task does not count that 
   assert.ok(res.json().steps.some((s) => s.id === 'supplement' && s.state === 'current'))
   assert.deepEqual(res.json().progress, { at: 1, of: 2 })
 })
+
+test('a new process handed to a group the uploader is not in is refused with that group\'s name, before deploying', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
+  const content = PROCESS_XML['xac-nhan-sinh-vien'].replace('<process id="xac-nhan-sinh-vien"', '<process id="xac-nhan-moi"')
+  const res = await call('/api/admin/processes', { files: [{ name: 'xac-nhan-moi.bpmn20.xml', content }] })
+  assert.equal(res.statusCode, 403, res.body)
+  assert.match(res.json().message, /Phòng Công tác sinh viên/)
+  assert.equal(/\bctsv\b/.test(res.json().message), false)
+  assert.equal(state.paths.some((p) => p.path.includes('dmn-repository') || p.path.includes('/deployments')), false)
+})
+
+test('the requester overview keeps only requests they started, whatever Flowable returns', async (t) => {
+  const { state, call } = await fixture(t, { currentTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', assignee: null }] })
+  const row = (id, title, initiator) => ({ id, processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
+    startTime: daysAgo(2), endTime: null, variables: vars({ title, initiator }) })
+  state.route = (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    if (!opts.body.variables?.some((v) => v.name === 'initiator')) return { total: 0, data: [] }
+    return { total: 2, data: [row('p1', 'Của tôi', 'sv1'), row('p9', 'Hồ sơ người khác', 'sv2')] }
+  }
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().view, 'requester')
+  assert.equal(res.json().cards.find((c) => c.id === 'running').value, 1)
+  assert.deepEqual(res.json().progress.map((p) => p.processInstanceId), ['p1'])
+  assert.equal(res.body.includes('Hồ sơ người khác'), false)
+  assert.equal(res.body.includes('p9'), false)
+})
+
+test('a revocation in the period of a document issued earlier shows in activity without counting as issued', async (t) => {
+  const OLD = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
+    docEvents: [{ document_id: OLD, kind: 'thu-hoi', at: daysAgo(2) }] })
+  state.route = (path) => {
+    if (!path.startsWith('/data/documents?')) return undefined
+    return path.includes(`id.in.(${OLD})`)
+      ? [{ id: OLD, process_key: 'xac-nhan-sinh-vien', issuer_group: 'ctsv', holder_id: 'sv1', issued_at: daysAgo(300), doc_type: 'xe-buyt', template: 'giay-xac-nhan' }]
+      : []
+  }
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.cards.find((c) => c.id === 'issued').value, 0)
+  assert.deepEqual(body.cards.find((c) => c.id === 'issued').trend, { prev: 0, pct: null })
+  assert.ok(body.activity.some((a) => a.text.startsWith('Thu hồi ')), JSON.stringify(body.activity))
+})
