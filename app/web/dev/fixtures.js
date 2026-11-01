@@ -324,7 +324,7 @@ function instanceVars(row) {
   const missing = row.id === 'task-pdt2'
   return { ...own, maHocPhan: missing ? 'INT3117' : 'INT3306', namHoc: '2026-2027', soTinChi: 3, note: '', attachment: 'f4/de-cuong.pdf',
     ...staff(row.initiator, 'khoa-cntt', 'cntt', 'Giảng viên', 'ban-giam-doc'),
-    ...looked('hp', !missing, { ma_hp: 'INT3306', ten_hp: 'Phát triển ứng dụng web', so_tin_chi: 3, bo_mon: 'cntt', so_clo: 5, nhom_truong_bo_mon: 'tbm-cntt',
+    ...looked('hp', !missing, { ma_hp: 'INT3306', ten_hp: 'Phát triển ứng dụng web', so_tin_chi: 3, bo_mon: 'cntt', so_clo: 3, nhom_truong_bo_mon: 'tbm-cntt',
       chuan_dau_ra: 'CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web; CLO2: Vận dụng được Phát triển ứng dụng web; CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web' }),
     ...rule(missing ? 'Mã học phần không có trong danh mục' : null) }
 }
