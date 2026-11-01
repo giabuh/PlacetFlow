@@ -90,10 +90,15 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
   return steps
 }
 
-export function progressOf(steps) {
-  const current = steps.find((s) => s.state === 'current')
-  if (!current) return null
-  const done = new Set(steps.filter((s) => s.state === 'done').map((s) => s.id))
-  const planned = new Set([...done, current.id, ...steps.filter((s) => s.state === 'next').map((s) => s.id)])
-  return { at: done.size + 1, of: planned.size }
+// "bước at/of": the requester's supplement task is never a counted step, and a step sent back counts as finished
+// only once it is done for good (not current or next again). Without the graph nothing is excluded by node kind.
+export function progressOf(steps, graph = null) {
+  if (!steps.some((s) => s.state === 'current')) return null
+  const node = (id) => graph?.nodes.get(id)
+  const ids = (state) => new Set(steps.filter((s) => s.state === state && !node(s.id)?.supplement).map((s) => s.id))
+  const done = ids('done')
+  const ahead = new Set([...ids('current'), ...ids('next')])
+  const finished = [...done].filter((id) => !ahead.has(id) && !node(id)?.issue)
+  const of = new Set([...[...done].filter((id) => !node(id)?.issue), ...ahead]).size
+  return { at: Math.min(finished.length + 1, of), of }
 }
