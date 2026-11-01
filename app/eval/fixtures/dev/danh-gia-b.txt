@@ -1,0 +1,22 @@
+Đề cương học phần: CÔNG NGHỆ PHẦN MỀM
+(INT2208 · 3 tín chỉ · năm học 2026-2027)
+
+Mô tả và mục tiêu
+Học phần giúp sinh viên hiểu và thực hành quy trình làm phần mềm theo nhóm. Mục tiêu cụ thể là: đặc tả được yêu cầu, thiết kế được kiến trúc, quản lý được mã nguồn và vận hành được một dự án nhỏ theo Scrum.
+
+Kết quả học tập mong đợi
+- CLO1: Trình bày được kiến thức nền tảng của Công nghệ phần mềm.
+- CLO2: Vận dụng được Công nghệ phần mềm để hoàn thành một sản phẩm phần mềm theo nhóm.
+- CLO3: Đánh giá được giải pháp trong Công nghệ phần mềm về chất lượng và rủi ro.
+
+Phân bổ giờ
+Lý thuyết: 30 tiết. Thực hành: 30 tiết (làm đồ án tại phòng máy, có giảng viên hướng dẫn). Tương đương 3 tín chỉ.
+
+Chủ đề giảng dạy
+Quy trình phần mềm; yêu cầu và user story; thiết kế kiến trúc; Git và quy trình nhánh; kiểm thử; tích hợp liên tục; ước lượng và quản lý rủi ro; bảo trì và tái cấu trúc. Hai tuần cuối dành cho sprint tổng kết và demo sản phẩm.
+
+Học liệu
+Sommerville, Software Engineering; Schwaber, K., Sutherland, J., Hướng dẫn Scrum.
+
+Ghi chú của giảng viên
+Sinh viên làm việc theo nhóm 4-5 người. Nhóm tự chọn đề tài trong tuần 2 và được giảng viên góp ý trong tuần 3.

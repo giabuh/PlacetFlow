@@ -1,0 +1,28 @@
+ĐỀ CƯƠNG HỌC PHẦN PHÁT TRIỂN ỨNG DỤNG WEB (INT3306, 3 tín chỉ)
+
+Mục tiêu học phần
+Học phần giới thiệu cho sinh viên những vấn đề cốt lõi của hoạt động quản trị tiếp thị: thị trường, khách hàng và giá trị mà doanh nghiệp tạo ra cho khách hàng.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web.
+CLO2: Vận dụng được Phát triển ứng dụng web.
+CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web.
+
+Phân bổ giờ
+Lý thuyết 45 tiết (3 tín chỉ).
+
+Nội dung chi tiết
+Tuần 1: Marketing là gì; vai trò của marketing trong doanh nghiệp.
+Tuần 2-3: Môi trường marketing vĩ mô và vi mô; nghiên cứu thị trường.
+Tuần 4-5: Hành vi người tiêu dùng; phân khúc, chọn thị trường mục tiêu, định vị.
+Tuần 6-7: Chính sách sản phẩm: vòng đời sản phẩm, thương hiệu, bao bì.
+Tuần 8-9: Chính sách giá: định giá theo chi phí, theo giá trị, chiến lược giá.
+Tuần 10-11: Kênh phân phối và quản trị bán lẻ.
+Tuần 12-14: Truyền thông tích hợp: quảng cáo, quan hệ công chúng, khuyến mại, bán hàng cá nhân.
+Tuần 15: Lập kế hoạch marketing, bảo vệ bài tập nhóm.
+
+Phương pháp đánh giá
+Thảo luận trên lớp 10%, bài tập tình huống 20%, giữa kỳ 20%, cuối kỳ 50%.
+
+Tài liệu
+Kotler, P., Armstrong, G., Principles of Marketing.

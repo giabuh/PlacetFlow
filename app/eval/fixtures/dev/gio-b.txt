@@ -1,0 +1,24 @@
+Trí tuệ nhân tạo - đề cương học phần
+INT3401 | 3 tín chỉ | 2026-2027
+
+Mục tiêu: sinh viên nắm vững các kỹ thuật tìm kiếm, biểu diễn tri thức và học máy mức nhập môn, đủ để tự cài đặt và đánh giá một hệ thống nhỏ.
+
+Chuẩn đầu ra học phần
+CLO1 Trình bày được kiến thức nền tảng của Trí tuệ nhân tạo.
+CLO2 Vận dụng được Trí tuệ nhân tạo để giải các bài toán tìm kiếm và phân lớp.
+CLO3 Đánh giá được giải pháp trong Trí tuệ nhân tạo bằng độ chính xác, độ phủ và chi phí tính toán.
+
+Bảng phân bổ thời gian
+| Hình thức      | Số tiết |
+| Lý thuyết      | 20      |
+| Thực hành      | 10      |
+| Tổng           | 30      |
+
+Nội dung
+Tuần 1-3 Tác tử và tìm kiếm. Tuần 4-6 Biểu diễn tri thức và suy diễn. Tuần 7-10 Học máy có giám sát. Tuần 11-13 Học không giám sát và mạng nơ-ron. Tuần 14-15 Đạo đức AI, tổng kết.
+
+Đánh giá
+Bài thực hành 30%, kiểm tra giữa kỳ 20%, thi cuối kỳ 50%.
+
+Tài liệu
+Russell, S. và Norvig, P., Artificial Intelligence: A Modern Approach; Géron, A., Hands-On Machine Learning.

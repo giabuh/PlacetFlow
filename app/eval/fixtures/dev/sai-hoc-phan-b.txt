@@ -1,0 +1,28 @@
+ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN CÔNG NGHỆ PHẦN MỀM
+Mã INT2208 - 3 tín chỉ - Năm học 2026-2027
+
+1. Mục tiêu học phần
+Trang bị cho người học hiểu biết về quy trình, phương pháp và công cụ để tạo ra phần mềm có chất lượng trong điều kiện nguồn lực giới hạn.
+
+2. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Công nghệ phần mềm.
+CLO2: Vận dụng được Công nghệ phần mềm vào dự án nhỏ.
+CLO3: Đánh giá được giải pháp trong Công nghệ phần mềm.
+
+3. Phân bổ thời gian
+45 tiết lý thuyết = 3 tín chỉ.
+
+4. Nội dung giảng dạy (thực tế triển khai của học phần)
+Tuần 1-2: Đặc điểm của ngành dịch vụ ăn uống; cơ cấu thực đơn; tiêu chuẩn vệ sinh an toàn thực phẩm.
+Tuần 3-4: Sơ chế nguyên liệu: rau củ, thịt, thủy hải sản; kỹ thuật cắt thái cơ bản.
+Tuần 5-7: Các phương pháp chế biến nhiệt: luộc, hấp, xào, kho, nướng, rán.
+Tuần 8-9: Nước dùng, nước sốt và gia vị cơ bản của ẩm thực Việt Nam.
+Tuần 10-11: Xây dựng thực đơn theo dinh dưỡng; tính giá thành món ăn.
+Tuần 12-13: Trang trí món ăn và trình bày bàn tiệc.
+Tuần 14-15: Tổ chức bữa tiệc mẫu, đánh giá của khách mời.
+
+5. Đánh giá
+Chuyên cần 10%, thực hành chế biến 40%, bài thi cuối kỳ 50%.
+
+6. Tài liệu
+Giáo trình Kỹ thuật chế biến món ăn Việt Nam; Quy chuẩn an toàn thực phẩm hiện hành.

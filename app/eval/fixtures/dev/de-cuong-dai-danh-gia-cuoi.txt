@@ -1,0 +1,108 @@
+ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN
+PHÂN TÍCH VÀ THIẾT KẾ HƯỚNG ĐỐI TƯỢNG
+Mã học phần: INT3110 - Số tín chỉ: 3 - Năm học: 2026-2027
+Khoa Công nghệ thông tin, Bộ môn Hệ thống thông tin
+
+PHẦN A. THÔNG TIN CHUNG
+
+Học phần được giảng dạy cho sinh viên năm thứ ba ngành Công nghệ thông tin và Hệ thống thông tin. Sinh viên cần hoàn thành các học phần Lập trình hướng đối tượng và Cơ sở dữ liệu trước khi đăng ký. Lớp học tối đa 60 sinh viên, chia thành các nhóm thực hành từ ba đến bốn người. Ngôn ngữ giảng dạy là tiếng Việt, tài liệu tham khảo chủ yếu bằng tiếng Anh. Học phần có một trang quản lý riêng trên hệ thống học trực tuyến của trường, nơi giảng viên đăng bài giảng, bài tập và thông báo.
+
+PHẦN B. MỤC TIÊU HỌC PHẦN
+
+Mục tiêu 1: Giúp sinh viên hiểu vì sao phân tích và thiết kế phải đi trước lập trình, và hình dung được cái giá phải trả khi một hệ thống được viết mà không có mô hình rõ ràng.
+Mục tiêu 2: Trang bị cho sinh viên bộ ký hiệu UML đủ dùng trong thực tế dự án và khả năng chọn đúng loại biểu đồ cho từng câu hỏi thiết kế.
+Mục tiêu 3: Rèn luyện cho sinh viên thói quen đánh giá một thiết kế theo các tiêu chí độ gắn kết, độ phụ thuộc, khả năng mở rộng và khả năng kiểm thử, thay vì chỉ theo cảm tính.
+Mục tiêu 4: Hình thành kỹ năng làm việc nhóm: phân chia mô-đun, thống nhất thuật ngữ nghiệp vụ, rà soát chéo mô hình của nhau.
+
+PHẦN C. CHUẨN ĐẦU RA HỌC PHẦN
+
+CLO1: Trình bày được kiến thức nền tảng của Phân tích và thiết kế hướng đối tượng, gồm các khái niệm lớp, đối tượng, đóng gói, kế thừa, đa hình và trừu tượng hóa.
+CLO2: Vận dụng được Phân tích và thiết kế hướng đối tượng để mô hình hóa một bài toán nghiệp vụ bằng các biểu đồ UML và chuyển mô hình thành khung mã.
+CLO3: Đánh giá được giải pháp trong Phân tích và thiết kế hướng đối tượng dựa trên nguyên lý SOLID, mẫu thiết kế và các tiêu chí chất lượng thiết kế.
+
+PHẦN D. PHÂN BỔ THỜI GIAN
+
+Lý thuyết: 30 tiết, gồm 15 buổi, mỗi buổi 2 tiết.
+Thực hành tại phòng máy: 30 tiết, gồm 15 buổi, mỗi buổi 2 tiết.
+Quy đổi: 30 tiết lý thuyết bằng 2 tín chỉ, 30 tiết thực hành bằng 1 tín chỉ, tổng cộng 3 tín chỉ.
+Sinh viên tự học tối thiểu 90 giờ, trong đó 30 giờ dành cho bài tập lớn.
+
+PHẦN E. NỘI DUNG CHI TIẾT THEO TUẦN
+
+Tuần 1. Nhập môn hướng đối tượng và quy trình phân tích thiết kế.
+Buổi lý thuyết mở đầu bằng một câu chuyện có thật về một hệ thống quản lý kho được viết vội trong hai tháng rồi phải viết lại hoàn toàn sau một năm, để sinh viên thấy rằng chi phí lớn nhất của phần mềm nằm ở thay đổi chứ không nằm ở lần viết đầu tiên. Tiếp theo là các khái niệm nền tảng: đối tượng là gì, lớp là gì, thông điệp, trách nhiệm. Giảng viên giới thiệu ba cách nhìn một hệ thống là nghiệp vụ, phân tích và thiết kế, và nêu vị trí của từng loại biểu đồ trong mỗi cách nhìn. Buổi thực hành cài đặt công cụ vẽ biểu đồ, làm quen với việc xuất biểu đồ sang tệp văn bản để quản lý phiên bản cùng mã nguồn.
+
+Tuần 2. Thu thập yêu cầu và mô hình use case.
+Sinh viên học cách phân biệt tác nhân với người dùng, mục tiêu của tác nhân với chức năng của hệ thống. Nội dung gồm biểu đồ use case, quan hệ include và extend, cách viết kịch bản chính và các kịch bản thay thế, kịch bản lỗi. Giảng viên nhấn mạnh rằng một use case tốt có tên là một động từ cộng một tân ngữ và kết thúc bằng một kết quả có giá trị với tác nhân. Buổi thực hành: mỗi nhóm nhận một đề bài về hệ thống đặt phòng họp, liệt kê tác nhân, lập danh sách use case và viết đầy đủ kịch bản của ba use case quan trọng nhất.
+
+Tuần 3. Đặc tả use case và yêu cầu phi chức năng.
+Sinh viên viết đặc tả có tiền điều kiện, hậu điều kiện, luồng sự kiện chính, luồng ngoại lệ và quy tắc nghiệp vụ liên quan. Phần yêu cầu phi chức năng gồm hiệu năng, bảo mật, khả năng sử dụng, tính sẵn sàng và cách biến chúng thành các ràng buộc có thể đo được. Thực hành: rà soát chéo đặc tả giữa các nhóm bằng một danh sách kiểm tra do giảng viên cung cấp, ghi lại các điểm mơ hồ và chỉnh sửa.
+
+Tuần 4. Mô hình miền và biểu đồ lớp mức phân tích.
+Từ kịch bản, sinh viên rút ra các khái niệm nghiệp vụ, đặt tên lớp, xác định thuộc tính và quan hệ kết hợp, tập hợp, hợp thành. Giảng viên giải thích sự khác nhau giữa mô hình miền và mô hình dữ liệu, giữa quan hệ giữa các đối tượng và khóa ngoại. Thực hành: dựng mô hình miền cho hệ thống đặt phòng họp, sau đó đối chiếu với mô hình của nhóm khác để thấy một nghiệp vụ có thể có nhiều mô hình hợp lý.
+
+Tuần 5. Gán trách nhiệm và nguyên lý thiết kế theo trách nhiệm.
+Nội dung gồm các mẫu gán trách nhiệm: Expert, Creator, Controller, Low Coupling, High Cohesion. Sinh viên được xem hai thiết kế cùng giải một bài toán, một thiết kế tập trung mọi việc vào một lớp điều khiển phình to, một thiết kế phân tán trách nhiệm hợp lý, rồi thảo luận vì sao thiết kế thứ hai dễ thay đổi hơn. Thực hành: tái cấu trúc một đoạn mã cho trước theo các mẫu vừa học.
+
+Tuần 6. Biểu đồ tuần tự và biểu đồ giao tiếp.
+Sinh viên mô tả sự cộng tác giữa các đối tượng để thực hiện một use case: thông điệp đồng bộ, bất đồng bộ, vòng lặp, điều kiện, tham chiếu giữa các biểu đồ. Giảng viên hướng dẫn cách dùng biểu đồ tuần tự để phát hiện lớp còn thiếu và phương thức đặt sai chỗ. Thực hành: vẽ biểu đồ tuần tự cho use case đặt phòng họp và dùng nó để bổ sung các phương thức vào biểu đồ lớp.
+
+Tuần 7. Biểu đồ lớp mức thiết kế.
+Chuyển từ mô hình phân tích sang mô hình thiết kế: thêm kiểu dữ liệu, khả năng nhìn thấy, giao diện, lớp trừu tượng, các lớp hạ tầng như kho lưu trữ và dịch vụ. Sinh viên học cách dùng giao diện để tách phần phụ thuộc vào công nghệ khỏi phần nghiệp vụ, và vì sao nên phụ thuộc vào giao diện thay vì cài đặt cụ thể. Thực hành: hoàn thiện biểu đồ lớp thiết kế và sinh khung mã Java hoặc C# từ công cụ.
+
+Tuần 8. Ôn tập và kiểm tra tiến độ bài tập lớn.
+Giảng viên tổng hợp các lỗi phổ biến trong mô hình của sinh viên trong bảy tuần đầu: lớp thần thánh, thuộc tính thực chất là lớp, kế thừa dùng để tái sử dụng mã thay vì biểu diễn quan hệ là-một, quan hệ hai chiều không cần thiết. Mỗi nhóm trình bày năm phút về tiến độ bài tập lớn và nhận góp ý của giảng viên cùng các nhóm khác.
+
+Tuần 9. Biểu đồ trạng thái và biểu đồ hoạt động.
+Sinh viên mô hình hóa vòng đời của một đối tượng có hành vi phức tạp, ví dụ một đơn đặt phòng chuyển từ trạng thái chờ duyệt sang đã duyệt, đã hủy hoặc hết hạn. Biểu đồ hoạt động được dùng để mô tả quy trình nghiệp vụ có nhiều nhánh song song. Giảng viên chỉ ra khi nào dùng biểu đồ trạng thái, khi nào dùng biểu đồ hoạt động, và khi nào cả hai đều thừa.
+
+Tuần 10. Nguyên lý SOLID.
+Mỗi nguyên lý được trình bày bằng một ví dụ vi phạm và một ví dụ sửa lại: trách nhiệm đơn, đóng mở, thay thế Liskov, phân tách giao diện, đảo ngược phụ thuộc. Sinh viên làm bài tập tìm vi phạm trong một đoạn mã dài khoảng hai trăm dòng và đề xuất cách sửa, có giải thích bằng biểu đồ lớp trước và sau.
+
+Tuần 11. Mẫu thiết kế khởi tạo và cấu trúc.
+Nội dung gồm Factory Method, Abstract Factory, Singleton và những tranh luận quanh nó, Adapter, Decorator, Facade, Composite. Với mỗi mẫu, giảng viên nêu bối cảnh sử dụng, lực cân bằng, hậu quả và dấu hiệu lạm dụng. Thực hành: áp dụng Adapter để gói một dịch vụ gửi thư bên ngoài và Decorator để thêm ghi nhật ký cho kho lưu trữ.
+
+Tuần 12. Mẫu thiết kế hành vi.
+Nội dung gồm Strategy, Observer, Command, State, Template Method. Sinh viên so sánh Strategy với State, Command với hàm gọi ngược, và thảo luận khi nào mẫu làm mã phức tạp hơn mức cần thiết. Thực hành: dùng Observer để thông báo cho người đặt phòng khi lịch thay đổi.
+
+Tuần 13. Từ thiết kế đến mã và đến cơ sở dữ liệu.
+Ánh xạ lớp sang bảng quan hệ, xử lý kế thừa và quan hệ nhiều-nhiều, giới thiệu kiểu ánh xạ đối tượng - quan hệ và các cạm bẫy như truy vấn N+1. Sinh viên cũng được hướng dẫn viết kiểm thử đơn vị cho lớp nghiệp vụ mà không cần cơ sở dữ liệu, nhờ thiết kế đã tách kho lưu trữ qua giao diện.
+
+Tuần 14. Đánh giá chất lượng thiết kế.
+Giảng viên giới thiệu các số đo như độ gắn kết giữa các phương thức, số lớp phụ thuộc, độ sâu kế thừa, và công cụ phân tích tĩnh có thể tính chúng. Sinh viên chạy công cụ trên bài tập lớn của mình, giải thích các số đo bất thường và đề xuất tái cấu trúc. Buổi này cũng bàn về việc đánh đổi: một thiết kế tối ưu về mọi số đo chưa chắc là thiết kế phù hợp với một nhóm nhỏ và một thời hạn ngắn.
+
+Tuần 15. Báo cáo bài tập lớn và tổng kết.
+Các nhóm trình bày mô hình, quyết định thiết kế quan trọng nhất và một quyết định mà nhóm đã đổi ý giữa chừng. Hội đồng gồm giảng viên và một giảng viên bộ môn khác đặt câu hỏi cho từng thành viên. Giảng viên tổng kết học phần và hướng dẫn sinh viên đọc tiếp các học phần phát triển phần mềm nâng cao.
+
+PHẦN F. HỌC LIỆU
+
+Giáo trình chính: Larman, C., Applying UML and Patterns: An Introduction to Object-Oriented Analysis and Design and Iterative Development, Prentice Hall.
+Tài liệu tham khảo: Fowler, M., UML Distilled; Gamma, E., Helm, R., Johnson, R., Vlissides, J., Design Patterns: Elements of Reusable Object-Oriented Software; Martin, R. C., Clean Architecture; Freeman, E., Head First Design Patterns.
+Công cụ: PlantUML hoặc Draw.io để vẽ biểu đồ, Git để quản lý bài tập lớn, JUnit hoặc xUnit để kiểm thử đơn vị, SonarQube bản cộng đồng cho phân tích tĩnh.
+
+PHẦN G. QUY ĐỊNH VỀ HỌC TẬP
+
+Sinh viên tham dự ít nhất 80% số buổi lý thuyết và 100% số buổi thực hành, vắng buổi thực hành phải làm bù trong tuần kế tiếp theo hướng dẫn của giảng viên. Bài tập nộp qua hệ thống học trực tuyến trước hạn ghi trong đề bài, nộp muộn trong 48 giờ bị trừ 20% điểm bài đó, quá 48 giờ không được chấm. Mọi bài làm nhóm phải ghi rõ đóng góp của từng thành viên, và điểm cá nhân có thể chênh lệch với điểm nhóm theo kết quả rà soát chéo. Mọi hành vi sao chép mô hình hoặc mã nguồn của nhóm khác hay từ nguồn bên ngoài mà không ghi rõ nguồn đều bị xử lý theo quy chế đào tạo của trường.
+
+PHẦN H. HỖ TRỢ HỌC TẬP
+
+Giảng viên tiếp sinh viên hai buổi mỗi tuần tại văn phòng bộ môn và giải đáp qua diễn đàn của học phần trong vòng hai ngày làm việc. Sinh viên gặp khó khăn với công cụ có thể đăng ký buổi hướng dẫn nhỏ do trợ giảng phụ trách vào chiều thứ Sáu. Sinh viên có hoàn cảnh đặc biệt cần điều chỉnh hạn nộp bài phải trao đổi với giảng viên trước hạn, kèm minh chứng nếu có.
+
+PHẦN H2. HƯỚNG DẪN BÀI TẬP LỚN
+
+Đề tài bài tập lớn do nhóm đề xuất từ tuần 2 và được giảng viên chấp thuận trước tuần 4. Đề tài phải có ít nhất sáu use case, trong đó có một use case với luồng ngoại lệ không tầm thường, và phải có ít nhất hai tác nhân. Các đề tài đã được chấp nhận ở các khóa trước gồm hệ thống mượn trả thiết bị phòng thí nghiệm, hệ thống đăng ký tham gia câu lạc bộ, hệ thống quản lý lịch trực của phòng khám nhỏ và hệ thống bán vé sự kiện của trường. Sinh viên được khuyến khích chọn bài toán mà nhóm có thể hỏi trực tiếp người dùng thật, vì những câu trả lời thật thường phá vỡ các giả định ban đầu của nhóm.
+
+Sản phẩm nộp gồm bốn phần. Phần một là tài liệu yêu cầu gồm danh sách tác nhân, use case và đặc tả đầy đủ cho ít nhất ba use case. Phần hai là mô hình miền và biểu đồ lớp thiết kế, kèm một trang giải thích những quyết định thiết kế quan trọng nhất và các phương án đã bị loại. Phần ba là các biểu đồ tuần tự cho hai use case và biểu đồ trạng thái cho ít nhất một lớp. Phần bốn là khung mã chạy được cùng ít nhất mười kiểm thử đơn vị cho lớp nghiệp vụ.
+
+Giảng viên đọc bản nộp theo năm câu hỏi: yêu cầu có đầy đủ và kiểm chứng được không, mô hình miền có phản ánh đúng nghiệp vụ không, trách nhiệm có được gán hợp lý không, thiết kế có dễ thay đổi không, và các biểu đồ có nhất quán với nhau và với mã không. Mỗi câu hỏi có thang điểm bốn mức được công bố trước cho sinh viên.
+
+PHẦN I. PHƯƠNG PHÁP KIỂM TRA VÀ ĐÁNH GIÁ
+
+Điểm học phần là tổng của bốn thành phần sau, mỗi thành phần chấm theo thang 10 rồi nhân trọng số.
+
+1. Bài tập thực hành hằng tuần: 15%. Mười hai bài, mỗi bài chấm theo mức hoàn thành và độ đúng của mô hình; điểm trung bình của mười bài cao nhất được tính.
+2. Kiểm tra giữa kỳ: 20%. Thi trên máy trong 60 phút vào tuần 8, gồm câu hỏi ngắn về khái niệm và một bài vẽ biểu đồ lớp từ một mô tả nghiệp vụ.
+3. Bài tập lớn theo nhóm: 25%. Chấm theo bản mô hình, quyết định thiết kế và buổi bảo vệ ở tuần 15, theo bảng tiêu chí công bố từ tuần 2.
+4. Thi cuối kỳ: 40%. Thi viết 90 phút, gồm một bài phân tích đề bài thành use case và biểu đồ lớp, một bài đánh giá thiết kế cho trước theo SOLID, và một bài chọn mẫu thiết kế phù hợp cho tình huống nêu ra.
+
+Chuẩn đầu ra CLO1 được đánh giá chủ yếu qua kiểm tra giữa kỳ, CLO2 qua bài tập thực hành và bài tập lớn, CLO3 qua bài tập lớn và thi cuối kỳ. Sinh viên đạt học phần khi điểm tổng từ 4,0 trở lên và điểm thi cuối kỳ không dưới 3,0.

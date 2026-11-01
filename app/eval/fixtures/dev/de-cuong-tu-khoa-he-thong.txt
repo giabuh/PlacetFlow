@@ -1,0 +1,25 @@
+ĐỀ CƯƠNG HỌC PHẦN CÔNG NGHỆ PHẦN MỀM
+Mã INT2208 | 3 tín chỉ | Năm học 2026-2027
+
+Mục tiêu học phần
+Sinh viên biết biến một nhu cầu mơ hồ của khách hàng thành đặc tả kiểm chứng được, thiết kế và phát hành phần mềm theo từng bước nhỏ, và nói chuyện được với đồng nghiệp bằng những thuật ngữ chung của nghề.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Công nghệ phần mềm.
+CLO2: Vận dụng được Công nghệ phần mềm để đặc tả, thiết kế, kiểm thử và phát hành một sản phẩm nhỏ.
+CLO3: Đánh giá được giải pháp trong Công nghệ phần mềm về chi phí, chất lượng và rủi ro.
+
+Phân bổ giờ
+Lý thuyết 45 tiết, tương đương 3 tín chỉ.
+
+Nội dung giảng dạy
+Tuần 2-3. Đặc tả yêu cầu. Câu yêu cầu chức năng được viết ở dạng "Hệ thống phải đáp ứng yêu cầu đăng nhập bằng tài khoản của trường" hay "Hệ thống phải lưu nhật ký mọi thao tác xóa". Sinh viên học phân biệt câu yêu cầu kiểm chứng được với câu mơ hồ như "Hệ thống phải dễ dùng", và học cách chuyển câu mơ hồ thành tiêu chí chấp nhận có số đo.
+Tuần 8-9. Phát hành an toàn. Kỹ thuật feature flag cho phép đưa mã vào nhánh chính nhưng chưa bật cho người dùng; sinh viên thực hành bật dần theo tỷ lệ phần trăm, theo dõi lỗi và tắt lại ngay khi cần mà không phải triển khai lại. Thảo luận nợ kỹ thuật do cờ không được gỡ sau khi tính năng ổn định.
+Tuần 13. Đạo đức nghề nghiệp. Tình huống nghiên cứu "AI dùng trong y tế": một công cụ gợi ý chẩn đoán được đưa vào bệnh viện; sinh viên phân tích trách nhiệm của nhóm phát triển, yêu cầu về giải thích kết quả, quản lý dữ liệu bệnh nhân và việc ai chịu trách nhiệm khi gợi ý sai.
+Các tuần còn lại: quy trình Agile và Scrum, thiết kế kiến trúc, quản lý mã nguồn, kiểm thử, tích hợp liên tục, ước lượng, bảo trì.
+
+Phương pháp đánh giá
+Bài tập nhóm hằng tuần 20%; kiểm tra giữa kỳ 30%; đồ án và vấn đáp cuối kỳ 50%.
+
+Tài liệu
+Sommerville, I., Software Engineering; Humble, J., Farley, D., Continuous Delivery.

@@ -1,0 +1,24 @@
+ĐỀ CƯƠNG CHI TIẾT
+Học phần: Công nghệ phần mềm - INT2208 - 3 tín chỉ (2026-2027)
+
+A. Mục tiêu
+Sinh viên hiểu quy trình phát triển phần mềm trong nhóm, biết đặc tả, thiết kế, kiểm thử và bàn giao một sản phẩm phần mềm nhỏ đúng hạn.
+
+B. Thời lượng
+45 tiết lý thuyết, mỗi tuần 3 tiết, trong 15 tuần.
+
+C. Nội dung
+1) Tổng quan công nghệ phần mềm, khủng hoảng phần mềm, đạo đức nghề nghiệp.
+2) Mô hình quy trình: thác nước, xoắn ốc, Scrum, Kanban.
+3) Yêu cầu: thu thập, phân loại chức năng và phi chức năng, truy vết.
+4) Thiết kế: kiến trúc phân lớp, microservice, thiết kế giao diện.
+5) Xây dựng: quy ước viết mã, rà soát mã, quản lý phiên bản.
+6) Kiểm thử: kiểm thử hộp đen, hộp trắng, độ phủ, tự động hóa.
+7) Bảo trì, tái cấu trúc, quản lý nợ kỹ thuật.
+8) Quản lý dự án: ước lượng, kế hoạch, rủi ro.
+
+D. Đánh giá
+Bài tập nhóm 20%, thi giữa kỳ 30%, thi cuối kỳ và vấn đáp đồ án 50%.
+
+E. Tài liệu
+Sommerville, I., Software Engineering. Beck, K., Extreme Programming Explained.

@@ -1,0 +1,29 @@
+Học phần: Phân tích và thiết kế hướng đối tượng (INT3110)
+Tín chỉ: 3 - Học kỳ 2, năm học 2026-2027
+
+1. MỤC TIÊU HỌC PHẦN
+Giúp sinh viên mô hình hóa được yêu cầu thành thiết kế hướng đối tượng rõ ràng, đọc và viết được các biểu đồ UML thông dụng, và biết cân nhắc giữa các phương án thiết kế.
+
+2. CHUẨN ĐẦU RA
+CLO1: Tính toán được các chỉ tiêu tài chính của doanh nghiệp như doanh thu, chi phí, lợi nhuận gộp.
+CLO2: Lập được bảng cân đối kế toán và báo cáo lưu chuyển tiền tệ.
+CLO3: Đánh giá được hiệu quả sử dụng vốn của doanh nghiệp.
+
+3. PHÂN BỔ GIỜ
+- Lý thuyết: 45 tiết
+- Thực hành: 0 tiết
+(45/15 = 3 tín chỉ)
+
+4. NỘI DUNG
+Chương 1: Phương pháp luận hướng đối tượng.
+Chương 2: Use case và đặc tả kịch bản.
+Chương 3: Mô hình lớp, gói, quan hệ.
+Chương 4: Tương tác và trạng thái.
+Chương 5: Nguyên lý thiết kế và mẫu thiết kế.
+Chương 6: Từ thiết kế đến mã, ánh xạ sang cơ sở dữ liệu quan hệ.
+
+5. ĐÁNH GIÁ
+Quá trình 30% (bài tập, thảo luận), cuối kỳ 70% (viết mô hình cho một bài toán cho trước).
+
+6. TÀI LIỆU
+Larman, C., Applying UML and Patterns; Fowler, M., UML Distilled.

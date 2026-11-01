@@ -1,0 +1,28 @@
+ĐỀ CƯƠNG HỌC PHẦN CÔNG NGHỆ PHẦN MỀM (INT2208)
+Số tín chỉ: 3 | Năm học 2026-2027
+
+Mục tiêu học phần
+Cung cấp kiến thức về vòng đời phát triển phần mềm và rèn kỹ năng làm việc nhóm trong dự án.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Công nghệ phần mềm.
+CLO2: Vận dụng được Công nghệ phần mềm để hoàn thành một sản phẩm nhỏ theo nhóm.
+CLO3: Đánh giá được giải pháp trong Công nghệ phần mềm.
+
+Phân bổ giờ
+Lý thuyết 30 tiết, thực hành 30 tiết (3 tín chỉ).
+
+Nội dung
+Tuần 1-2: Phần mềm và quy trình phát triển; mô hình thác nước, Scrum.
+Tuần 3-4: Thu thập yêu cầu, user story, tiêu chí chấp nhận.
+Tuần 5-7: Thiết kế kiến trúc phân lớp, thiết kế giao diện, mẫu thiết kế thông dụng.
+Tuần 8-9: Quản lý mã nguồn bằng Git, rà soát mã, tích hợp liên tục.
+Tuần 10-12: Kiểm thử đơn vị, tích hợp và chấp nhận; đo độ phủ.
+Tuần 13-14: Bảo trì, tái cấu trúc, ước lượng và quản lý rủi ro dự án.
+Tuần 15: Trình bày sản phẩm nhóm trước giảng viên.
+
+Đánh giá
+Bài tập nhóm 25%, giữa kỳ 25%, cuối kỳ 50%.
+
+Tài liệu
+Sommerville, I., Software Engineering. Pressman, R., Software Engineering: A Practitioner's Approach.
