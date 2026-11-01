@@ -17,7 +17,8 @@ const KEYS = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
 const XML = Object.fromEntries(KEYS.map((k) => [k, readFileSync(new URL(`../../processes/${k}.bpmn20.xml`, import.meta.url), 'utf8')]))
 // A process with no department and no document template, like the mock's de-nghi-khac (only listed when asked for).
 const drop = (xml, id) => xml.replace(new RegExp(`<dataObject id="${id}"[\\s\\S]*?</dataObject>`), '')
-XML['de-nghi-khac'] = drop(drop(XML['xac-nhan-sinh-vien'], 'documentTemplate'), 'phongBan').replace('<process id="xac-nhan-sinh-vien"', '<process id="de-nghi-khac"')
+XML['de-nghi-khac'] = drop(drop(XML['xac-nhan-sinh-vien'], 'documentTemplate'), 'phongBan')
+  .replace('<process id="xac-nhan-sinh-vien"', '<process id="de-nghi-khac"').replace('candidateStarterGroups="sinh-vien"', 'candidateStarterGroups="sinh-vien,giang-vien,nhan-vien"')
 const NAMES = { 'de-nghi-khac': 'Đề nghị khác', 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
 const DAY = 864e5
 const ago = (d) => new Date(Date.now() - d * DAY).toISOString()
@@ -72,13 +73,17 @@ const DOCS = [
 // api.requests rows (app/sql/001_app.sql).
 const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, owner: 'sv1', process_instance_id: pid, process_key: XN, title: 'Vay vốn', created_at: ago(i + 1) }))
 
-async function real(user, { empty = false, other = false, flagNote = false } = {}) {
+// starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
+const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
+  .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
+async function real(user, { empty = false, other = false, flagNote = false, starters = false } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     let m
     if (opts.raw) return XML[keyFrom(path)]
+    if (starters && path.includes('/identitylinks') && path.includes('process-definitions')) return starterLinks(keyFrom(path))
     if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
     if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')] }] } : { total: 0, data: [] }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 3, data: (other ? [...KEYS, 'de-nghi-khac'] : KEYS).map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
@@ -307,6 +312,15 @@ test('mock requests and documents have the BFF shape (the api.requests and api.d
   sameShape(await realAll('sv', ['/api/requests']), [F.requests()])
   sameShape([...await realAll('ctsv', ['/api/documents']), ...await realAll('sv', ['/api/documents'])],
     ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false }))))
+})
+
+test('the mock catalog lists, per account, the processes the BFF lets that account start', async () => {
+  for (const who of Object.keys(USER)) {
+    const [catalog] = await realAll(who, ['/api/processes'], { other: true, starters: true })
+    assert.deepEqual(F.startable(who).map((p) => p.key), catalog.map((p) => p.key), who)
+  }
+  assert.deepEqual(F.startable('sv').map((p) => p.key), ['xac-nhan-sinh-vien', 'de-nghi-khac'])
+  assert.deepEqual(F.startable('ctsv'), [])
 })
 
 test('mock insights have the BFF shape and list the processes the BFF lists', async () => {

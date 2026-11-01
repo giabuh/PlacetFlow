@@ -8,6 +8,7 @@ import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
 import { chooseView } from '../../server/overview.js'
+import { canStart } from '../../server/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
 
@@ -115,6 +116,8 @@ export const processes = [
   steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null },
 ]
 const NAME = Object.fromEntries(processes.map((p) => [p.key, p.name]))
+// /api/processes for one mock user: the BFF lists only what server/catalog.js canStart allows over the starter groups.
+export const startable = (who) => processes.filter((p) => canStart(p.starters.map((group) => ({ type: 'candidate', group })), USERS[who].realm_access.roles))
 
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được Phòng Công tác sinh viên xem xét sớm giúp em'
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString()
