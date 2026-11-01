@@ -530,9 +530,16 @@ export function created(processId, values) {
   return { id: 99, owner: USERS.sv.preferred_username, process_instance_id: 'pi-new', process_key: p.key, title: v.title ?? p.name, created_at: new Date().toISOString() }
 }
 
-export const verify = (status) => status === 'khong-ton-tai' ? { status } : {
-  status, doc_type_label: 'Giấy xác nhận sinh viên · Vay vốn', name_short: 'Nguyễn V. A.', student_tail: '0001', school_name: 'Trường Đại học Mẫu',
-  issued_at: ago(240), expires_at: ago(status === 'het-han' ? 24 : -480), revoked_at: status === 'da-thu-hoi' ? ago(5) : null, pdf_sha256: 'a'.repeat(64),
+// GET /public/verify/:id (server/index.js): moc / nho say which anchors the page sent and matched; khongKhop which failed.
+export const DAU_SO = { seq: 128, hash: '3f9a1c2e' + '0'.repeat(24) }
+export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'] } = {}) => {
+  if (status === 'khong-xac-minh') return { status, khong_khop: khongKhop }
+  if (status === 'khong-ton-tai') return { status, dau_so: DAU_SO }
+  return {
+    status, doc_type: 'vay-von', process_key: 'xac-nhan-sinh-vien', template: 'giay-xac-nhan', template_label: 'Giấy xác nhận sinh viên', doc_type_label: 'Giấy xác nhận sinh viên · Vay vốn', name_short: 'Nguyễn V. A.', student_tail: '0001', school_name: 'Trường Đại học Mẫu',
+    issued_at: ago(240), expires_at: ago(status === 'het-han' ? 24 : -480), revoked_at: status === 'da-thu-hoi' ? ago(5) : null, pdf_sha256: 'a'.repeat(64),
+    dau_so: DAU_SO, ...(moc && { moc_khop: true }), ...(nho && { nho_khop: true }),
+  }
 }
 
 // /api/overview for the four views (server/overview.js summarize). Figures for the period scale with days / 30, so the

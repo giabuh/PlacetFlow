@@ -81,7 +81,7 @@ const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, ow
 // starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
-async function real(user, { empty = false, other = false, flagNote = false, starters = false } = {}) {
+async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
@@ -128,6 +128,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path === '/data/requests' && opts.method === 'POST') return [{ id: 9, owner: user.username, ...opts.body, created_at: ago(0) }]
     if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'pnew', processDefinitionKey: keyFrom(opts.body.processDefinitionId) }
     if ((m = path.match(/^\/data\/(students|han_muc_giay|can_bo|hoc_phan)\?/))) return m[1] === 'hoc_phan' ? [] : [{ student_id: 'sv1', ma_cb: 'gv1', status: 'dang-hoc', so_giay_vay_von: 0 }]
+    if (path === '/data/rpc/verify_document') return ledgerRow
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
     if (path.startsWith('/workflow/history/historic-process-instances?')) {
       const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
@@ -207,6 +208,26 @@ function diff(r, m, path = '$', out = []) {
   return out
 }
 const sameShape = (reals, mocks) => assert.deepEqual(diff(reals.map(shape).reduce(merge), mocks.map(shape).reduce(merge)), [])
+
+test('mock verification answers have the BFF shape', async () => {
+  const H = '3f9a1c2e' + '0'.repeat(24)
+  const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  const ask = async (ledgerRow, query = '') => {
+    const app = await real(USER.sv, { ledgerRow })
+    try {
+      const res = await app.inject(`/public/verify/${id}${query}`)
+      assert.equal(res.statusCode, 200, res.body)
+      return res.json()
+    } finally { await app.close() }
+  }
+  const paper = { status: 'hop-le', doc_type: 'vay-von', process_key: 'xac-nhan-sinh-vien', template: 'giay-xac-nhan', issued_at: ago(10), expires_at: ago(-20), name_short: 'Nguyễn V. A.',
+    student_tail: '0001', pdf_sha256: 'a'.repeat(64), dau_so: { seq: 128, hash: H }, moc_khop: true, nho_khop: true, revoked_at: null }
+  const found = await ask(paper, `?moc=128.${H}&nho=128.${H}`)
+  assert.equal(found.moc_khop, true)
+  sameShape([found], [F.verify('hop-le', { moc: true, nho: true })])
+  sameShape([await ask({ status: 'khong-ton-tai', dau_so: { seq: 128, hash: H } })], [F.verify('khong-ton-tai')])
+  sameShape([await ask({ status: 'khong-xac-minh', khong_khop: ['moc', 'nho'], process_key: 'leak' }, `?moc=128.${H}&nho=128.${H}`)], [F.verify('khong-xac-minh', { khongKhop: ['moc', 'nho'] })])
+})
 
 for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 'ctsv', ['ctsv', 'tp']], ['leader', 'lead', ['lead']], ['admin', 'admin', ['admin', 'qtdt']]]) {
   test(`the ${view} overview of the mock has the BFF's shape, with and without history`, async () => {
