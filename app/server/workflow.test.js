@@ -681,7 +681,7 @@ test('a revocation in the period of a document issued earlier shows in activity 
     docEvents: [{ document_id: OLD, kind: 'thu-hoi', at: daysAgo(2) }] })
   state.route = (path) => {
     if (!path.startsWith('/data/documents?')) return undefined
-    return path.includes(`id.in.(${OLD})`)
+    return path.includes(`id=in.(${OLD})`)
       ? [{ id: OLD, process_key: 'xac-nhan-sinh-vien', issuer_group: 'ctsv', holder_id: 'sv1', issued_at: daysAgo(300), doc_type: 'xe-buyt', template: 'giay-xac-nhan' }]
       : []
   }
@@ -724,4 +724,29 @@ test('the approver probe only finds the reviewer\'s processes: past 1000 matches
   assert.equal(res.json().view, 'reviewer')
   assert.equal(res.json().limited, false)
   assert.ok(res.json().cards.find((c) => c.id === 'handled').trend !== null)
+})
+
+test('the overview reads the documents of many events in bounded id lists, once each', async (t) => {
+  const ids = Array.from({ length: 250 }, (_, i) => `1b4e28ba-2fa1-11d2-883f-${String(i).padStart(12, '0')}`)
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
+    docEvents: ids.map((id) => ({ document_id: id, kind: 'thu-hoi', at: daysAgo(2) })) })
+  const recent = { id: 'aaaaaaaa-0000-4000-8000-000000000000', process_key: 'xac-nhan-sinh-vien', issuer_group: 'ctsv', holder_id: 'sv1', issued_at: daysAgo(1), doc_type: 'xe-buyt', template: 'giay-xac-nhan' }
+  state.route = (path) => {
+    if (!path.startsWith('/data/documents?')) return undefined
+    const m = path.match(/id=in\.\(([^)]*)\)/)
+    const asked = m ? m[1].split(',') : []
+    return [...(path.includes('issued_at=gt.') ? [recent] : []),
+      ...asked.filter((id) => id.endsWith('7')).map((id) => ({ ...recent, id, issued_at: daysAgo(300) }))]
+  }
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const reads = state.paths.filter((p) => p.path.startsWith('/data/documents?')).map((p) => p.path)
+  const lists = reads.map((p) => p.match(/id=in\.\(([^)]*)\)/)?.[1].split(',') ?? [])
+  assert.ok(lists.every((l) => l.length <= 100), lists.map((l) => l.length).join())
+  assert.deepEqual(lists.flat().sort(), [...ids].sort())
+  assert.ok(reads.every((p) => p.length < 4200), String(Math.max(...reads.map((p) => p.length))))
+  assert.equal(reads.filter((p) => p.includes('issued_at=gt.')).length, 1)
+  const body = res.json()
+  assert.equal(body.cards.find((c) => c.id === 'issued').value, 1)
+  assert.equal(body.activity.filter((a) => a.text.startsWith('Thu hồi ')).length, 8)
 })
