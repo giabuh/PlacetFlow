@@ -2,6 +2,7 @@
 // Public verification page: no framework, no login. Text is always set with textContent.
 import '@fontsource-variable/inter'
 import './theme.css'
+import { date, dateTime } from './format.js'
 
 // Token classes for the nodes built below (Tailwind reads them from this file).
 const CLS = {
@@ -29,9 +30,6 @@ const STATUS = {
   'khong-ton-tai': 'KHÔNG TỒN TẠI',
 }
 const MISSING = 'Mã văn bản không có trong sổ ghi của trường. Hãy kiểm tra lại mã hoặc mã QR.'
-const DAY = { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }
-const date = (v) => new Intl.DateTimeFormat('en-GB', DAY).format(new Date(v))
-const dateTime = (v) => new Intl.DateTimeFormat('en-GB', { ...DAY, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(v))
 const NO_HASH = 'Đối chiếu file cần HTTPS hoặc mở trên chính máy chủ (localhost)'
 
 // A file dropped anywhere must never replace the page (the browser default is to open it).

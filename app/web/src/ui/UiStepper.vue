@@ -4,6 +4,7 @@
      The same step may be `done` more than once (a request sent back for more information). -->
 <script setup>
 import UiBadge from './UiBadge.vue'
+import { shortDateTime } from '../format.js'
 
 defineProps({ steps: { type: Array, required: true } })
 
@@ -19,15 +20,8 @@ const DOT = {
   maybe: 'border-2 border-dashed border-smoke bg-canvas',
 }
 
-const FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-// dd/mm HH:MM in Vietnam time; '' when the step has no usable timestamp.
-function when(at) {
-  const date = new Date(at)
-  if (!at || Number.isNaN(date.getTime())) return ''
-  const part = Object.fromEntries(FORMAT.formatToParts(date).map((p) => [p.type, p.value]))
-  return `${part.day}/${part.month} ${part.hour}:${part.minute}`
-}
-const doneLine = (step) => [step.byName ?? step.by, when(step.at)].filter(Boolean).join(' · ')
+// The time is dd/mm HH:MM in Vietnam time, left out when the step has no usable timestamp.
+const doneLine = (step) => [step.byName ?? step.by, shortDateTime(step.at)].filter(Boolean).join(' · ')
 </script>
 
 <template>
