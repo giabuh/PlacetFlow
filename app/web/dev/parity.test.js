@@ -12,6 +12,10 @@ import { parseXml, byTag, NS } from '../../server/definition.js'
 import { flowGraph, planSteps } from '../../server/progress.js'
 import { SOURCES } from '../../server/test-sources.js'
 import * as F from './fixtures.js'
+import * as B from './builder-fixtures.js'
+import { normalizeSpec } from '../../server/spec-normalize.js'
+import { validateSpec } from '../../server/spec.js'
+import { checkUploadedSpec } from '../../server/builder-routes.js'
 
 const KEYS = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
 const XML = Object.fromEntries(KEYS.map((k) => [k, readFileSync(new URL(`../../processes/${k}.bpmn20.xml`, import.meta.url), 'utf8')]))
@@ -81,7 +85,7 @@ const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, ow
 // starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
-async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null } = {}) {
+async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
@@ -90,7 +94,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (opts.raw) return XML[keyFrom(path)]
     if (starters && path.includes('/identitylinks') && path.includes('process-definitions')) return starterLinks(keyFrom(path))
     if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
-    if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')] }] } : { total: 0, data: [] }
+    if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')], version: 1 }] } : { total: 0, data: [] }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 3, data: (other ? [...KEYS, 'de-nghi-khac'] : KEYS).map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
     if (path.startsWith('/workflow/repository/process-definitions/')) { const key = keyFrom(path); return { id: `${key}:1:1`, key, name: NAMES[key] } }
     if (path.startsWith('/workflow/repository/deployments/')) return { id: 'dep', deploymentTime: ago(2) }
@@ -129,6 +133,10 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'pnew', processDefinitionKey: keyFrom(opts.body.processDefinitionId) }
     if ((m = path.match(/^\/data\/(students|han_muc_giay|can_bo|hoc_phan)\?/))) return m[1] === 'hoc_phan' ? [] : [{ student_id: 'sv1', ma_cb: 'gv1', status: 'dang-hoc', so_giay_vay_von: 0 }]
     if (path === '/data/rpc/verify_document') return ledgerRow
+    if (path.startsWith('/workflow/management/deadletter-jobs?')) {
+      if (healthUnread) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+      return { total: 0, data: [] }
+    }
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
     if (path.startsWith('/workflow/history/historic-process-instances?')) {
       const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
@@ -499,4 +507,93 @@ test('the mock refuses the settings as the BFF does', async () => {
   try { await app.call('PUT', '/api/admin/config', { orgName: null, terms: {}, printNationalHeader: true }, 403) } finally { await app.close() }
   assert.equal(F.canConfigure('admin'), false)
   assert.equal(F.canConfigure('lead'), true)
+})
+
+// The builder routes. A process whose BPMN embeds its spec opens in the form; the embedded text is written here, so this
+// holds whether or not the bundled files embed one.
+const MINIMAL = { specVersion: 1, name: 'Đề nghị thử', description: 'Mô tả', department: 'Hành chính', managers: ['ctsv'], starterGroups: ['nhan-vien'], lookups: [], rules: [],
+  fields: [{ name: 'Nội dung', type: 'string', required: true }], approvals: [{ name: 'Trưởng nhóm duyệt', group: ['ctsv'], decisions: ['duyet', 'tu-choi'] }], document: { template: 'phieu-phe-duyet' } }
+const escXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const embed = (xml, spec) => (xml.includes('https://dxos.local/spec') ? xml
+  : xml.replace(/<process\b[^>]*>/, (open) => `${open}<extensionElements><dxos:spec xmlns:dxos="https://dxos.local/spec">${escXml(JSON.stringify(spec))}</dxos:spec></extensionElements>`))
+const BUILDER = '/api/admin/builder'
+
+test('the mock catalog and administration rows have the BFF shape', async () => {
+  const [catalog, rows] = await realAll('admin', [`${BUILDER}/catalog`, '/api/admin/processes'])
+  sameShape([catalog], [B.catalog()])
+  // A row with a waiting review, one with none, and one whose health could not be read: the mock lists all three.
+  const [none] = await realAll('admin', ['/api/admin/processes'], { empty: true })
+  const [unread] = await realAll('admin', ['/api/admin/processes'], { healthUnread: true })
+  assert.equal(unread[0].health, null)
+  sameShape([rows, none, unread], [B.adminRows('admin')])
+})
+
+test('the mock preview has the BFF shape, valid and with errors', async () => {
+  const [good, bad] = await realAll('admin', [[`${BUILDER}/preview`, { spec: MINIMAL }], [`${BUILDER}/preview`, { spec: { ...MINIMAL, name: '' } }]])
+  assert.deepEqual(good.errors, [])
+  assert.ok(good.graph)
+  assert.equal(good.keyStatus, 'new')
+  assert.ok(bad.errors.some((e) => e.step === 1 && e.field === 'name'))
+  assert.equal(bad.graph, null)
+  sameShape([good, bad], [B.previewAnswer(MINIMAL, 'admin'), B.previewAnswer({ ...MINIMAL, name: '' }, 'admin')])
+})
+
+test('renaming a refused name gets a new key', async () => {
+  const app = await real(USER.admin)
+  try {
+    const named = (name) => app.get(`${BUILDER}/preview`, { spec: { ...MINIMAL, name } })
+    const [one, two] = [await named('Đề nghị thử'), await named('Đề nghị khác')]
+    assert.notEqual(one.spec.key, two.spec.key)
+  } finally { await app.close() }
+})
+
+test('the mock spec answer has the BFF shape, opened in the form and view-only', async () => {
+  const key = 'xac-nhan-sinh-vien'
+  const saved = XML[key]
+  const spec = JSON.parse(readFileSync(new URL(`../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
+  try {
+    const [plain] = await realAll('admin', [`${BUILDER}/spec/${key}`])
+    XML[key] = embed(saved, spec)
+    const [open] = await realAll('admin', [`${BUILDER}/spec/${key}`])
+    assert.ok(open.spec)
+    assert.equal(open.viewOnlyReason, null)
+    XML[key] = saved.replace(/https:\/\/dxos\.local\/spec/g, 'x').replace(/<\w+:spec[\s\S]*?<\/\w+:spec>/, '')
+    const [none] = await realAll('admin', [`${BUILDER}/spec/${key}`])
+    assert.equal(none.spec, null)
+    // A spec's optional keys differ per process and no single process has them all, so its body is held to the schema below.
+    const answer = ({ spec, ...rest }) => ({ ...rest, spec: spec && {} })
+    sameShape([open, none, plain].map(answer), [B.specAnswer('de-nghi-mua-sam'), B.specAnswer('de-nghi-chung')].map(answer))
+  } finally { XML[key] = saved }
+})
+
+test('the mock try answer has the BFF shape', async () => {
+  const [answer] = await realAll('admin', [[`${BUILDER}/try`, { spec: MINIMAL, values: { title: 'Mua máy in' }, looked: {} }]])
+  assert.deepEqual(answer.reasons, [])
+  sameShape([answer], [B.tryAnswer({ spec: MINIMAL, values: { title: 'Mua máy in' }, looked: {} })])
+})
+
+test('the mock upload loses its spec with the reason the BFF gives', () => {
+  const key = 'xac-nhan-sinh-vien'
+  const spec = JSON.parse(readFileSync(new URL(`../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
+  const { specStripped } = checkUploadedSpec([{ name: `${key}.bpmn20.xml`, xml: embed(XML[key].replace('<process ', '<!-- sửa tay --><process '), spec) }], SOURCES)
+  assert.equal(specStripped, B.STRIPPED)
+})
+
+test('a stale deploy answers 409 with the newer version, on both sides', async () => {
+  const app = await real(USER.admin)
+  try {
+    const key = 'xac-nhan-sinh-vien'
+    const spec = JSON.parse(readFileSync(new URL(`../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
+    const res = await app.inject(`${BUILDER}/deploy`, { spec, baseVersion: 0 })
+    assert.equal(res.statusCode, 409, res.body)
+    assert.equal(typeof res.json().version, 'number')
+    sameShape([res.json()], [B.conflictBody(2)])
+  } finally { await app.close() }
+})
+
+test('the mock specs are what normalizeSpec gives back, so the mock opens them as the BFF would', () => {
+  for (const key of ['de-nghi-mua-sam', 'de-nghi-chi-phi']) {
+    assert.deepEqual(normalizeSpec(B.specAnswer(key).spec), B.specAnswer(key).spec)
+    assert.deepEqual(validateSpec(B.specAnswer(key).spec, { sources: SOURCES }), [])
+  }
 })

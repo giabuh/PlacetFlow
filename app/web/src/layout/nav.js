@@ -15,6 +15,7 @@ export const pages = () => ({
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.`, icon: '◉' },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức và các từ ngữ dùng trên giao diện.', icon: '⚙' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Triển khai ${t('quyTrinh')} mới và xem các ${t('quyTrinh')} đang chạy.`, icon: '⚙' },
+  designer: { title: `Thiết kế ${t('quyTrinh')}`, desc: `Điền biểu mẫu 6 bước, chạy thử rồi triển khai ${t('quyTrinh')} mà không cần viết tệp.`, icon: '✎' },
 })
 
 const WORKSPACE = 'Không gian'
@@ -37,12 +38,12 @@ export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route) => ({ task: 'tasks', start: 'new' })[route.name] ?? route.name
+export const pageOf = (route) => ({ task: 'tasks', start: 'new', designerOpen: 'designer' })[route.name] ?? route.name
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
   if (route.name === 'start') return START + route.params.key
-  return ({ task: 'tasks', track: 'mine' })[route.name] ?? route.name
+  return ({ task: 'tasks', track: 'mine', designer: 'admin', designerOpen: 'admin' })[route.name] ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.
@@ -58,7 +59,7 @@ export function crumbOf(route, extra) {
   if (route.name === 'catalog') return `${T('quyTrinh')} / ${page}`
   if (route.name === 'track') return `${pages().mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`
-  return `${['insights', 'admin', 'settings'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
+  return `${['insights', 'admin', 'settings', 'designer', 'designerOpen'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
 }
 
 // Roles Keycloak gives every account: never shown as the user's unit.

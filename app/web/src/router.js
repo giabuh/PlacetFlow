@@ -12,6 +12,8 @@ export const ROUTES = {
   docs: 'van-ban',
   insights: 'vuong-mac',
   admin: 'quan-ly',
+  designer: 'thiet-ke',
+  designerOpen: 'thiet-ke/:key',
   settings: 'cai-dat',
 }
 

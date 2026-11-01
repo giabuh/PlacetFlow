@@ -4,20 +4,25 @@
 import { ref, inject, watch, onMounted } from 'vue'
 import { api } from '../api.js'
 import { t, T } from '../terms.js'
-import { RUN, RELOAD } from '../run.js'
+import { NAVIGATE, RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
 import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiButton from '../ui/UiButton.vue'
+import UiAlert from '../ui/UiAlert.vue'
+import UiBadge from '../ui/UiBadge.vue'
 import { processTitle, roleName } from '../layout/nav.js'
+import { processHealth } from './admin-health.js'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
 const props = defineProps({ roles: Array, busy: String })
 const run = inject(RUN)
+const navigate = inject(NAVIGATE)
 
 const list = ref([])
 const files = ref([])
+const stripped = ref('')
 
 // A process that declares no managing group (quanLyNhom) can be changed by every process administrator. Until the role
 // list arrives the cell stays empty, so a role code never shows before its label.
@@ -29,13 +34,15 @@ const managersOf = (row) => {
 const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
 
 const upload = () => run('Đang kiểm tra và triển khai…', async () => {
+  stripped.value = ''
   const payload = await Promise.all([...files.value].map(async (f) => ({ name: f.name, content: await f.text() })))
   // A refusal (wrong files, or a process another group manages) says what failed before the BFF's reason.
   const result = await api('/admin/processes', { method: 'POST', body: { files: payload } })
     .catch((e) => { throw new Error(`Không triển khai được: ${e.message}`) })
   toast({ title: `Đã triển khai ${result.key}`, message: `Luật: ${result.decisions.join(', ')}` })
-  // The process runs; only the form cannot open it, and the uploader should know why.
-  if (result.specStripped) toast({ title: `${T('quyTrinh')} triển khai không kèm bản thiết kế`, message: result.specStripped })
+  // The process runs; only the form cannot open it. Inline and kept until dismissed or the next upload: a toast would be gone
+  // before the uploader has read why.
+  stripped.value = result.specStripped ?? ''
   list.value = await api('/admin/processes')
 })
 
@@ -46,6 +53,8 @@ const columns = [
   { key: 'version', label: 'Phiên bản' },
   { key: 'deployedAt', label: 'Triển khai' },
   { key: 'running', label: 'Đang chạy' },
+  { key: 'health', label: 'Tình trạng' },
+  { key: 'open', label: 'Mở', actions: true },
 ]
 
 onMounted(load)
@@ -64,17 +73,26 @@ watch(inject(RELOAD), load)
         </div>
         <template #footer>
           <span></span>
-          <UiButton type="submit" variant="primary" :disabled="!files.length || !!busy">Kiểm tra và triển khai</UiButton>
+          <UiButton type="submit" variant="secondary" :disabled="!files.length || !!busy">Kiểm tra và triển khai</UiButton>
         </template>
       </UiPanel>
     </form>
 
+    <UiAlert v-if="stripped" tone="error">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <span class="min-w-0">Đã triển khai nhưng không giữ bản biểu mẫu: {{ stripped }}. {{ T('quyTrinh') }} này mở ở chế độ chỉ xem.</span>
+        <UiButton variant="link" @click="stripped = ''">Đóng</UiButton>
+      </div>
+    </UiAlert>
     <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
+      <template #actions><UiButton variant="primary" @click="navigate('designer')">Tạo {{ t('quyTrinh') }}</UiButton></template>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
         <template #cell-managers="{ row }"><span class="inline-block min-w-48 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
+        <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
+        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Mở trong trình thiết kế' : 'Chỉ xem' }}</UiButton></template>
       </UiTable>
     </UiPanel>
   </div>
