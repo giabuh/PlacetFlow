@@ -234,6 +234,10 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 - Nếu đọc cấu hình lỗi đúng lúc cấp giấy, bước `issue` bị từ chối và đề nghị quay về người duyệt; không có thử lại tự động.
 - Hai cột "trong 7 ngày" của `dinh_muc_con_lai` chỉ đếm `duyet-to-trinh`, nên không được đăng ký cho tổ chức khác.
 - Mã đơn vị trên thẻ của người duyệt hiện nguyên mã ở bản sạch, trừ khi nguồn khai `gia_tri`.
+- Bước ghi sổ ngân sách hay nâng cấp duyệt sau phê duyệt trên quy trình mới không tạo được trong biểu mẫu, ngoài mẫu cột đánh dấu.
+- Người duyệt thấy mọi cột đã đăng ký của nguồn được chọn; biểu mẫu nói rõ điều này trước khi chọn.
+- Không kiểm tra vai trò có người giữ hay chưa; danh sách quản trị báo các dấu hiệu kẹt.
+- Trên bản demo không tài khoản nào mở được `duyet-to-trinh` trong trình thiết kế, vì không quản trị viên nào giữ `ban-giam-doc`.
 
 ## Mô hình AI
 

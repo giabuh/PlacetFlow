@@ -167,6 +167,8 @@ sử Flowable và `api.dinh_muc_con_lai`, lọc theo nhóm người xem).
 
 ## 8. Phần E — Trình thiết kế quy trình [Claude quyết]
 
+Xem thiết kế chốt: [Phần E](2026-11-01-trinh-thiet-ke-quy-trinh-design.md); không dùng DI, sơ đồ vẽ bằng SVG từ `flowGraph`.
+
 ### 8.1 Cấu trúc `ProcessSpec` (JSON, kiểm tra bằng schema)
 
 ```
@@ -262,7 +264,7 @@ hành → danh mục → sơ đồ chỉ xem.
 ## 13. Câu hỏi còn mở
 
 1. **Sơ đồ khi BPMN không có DI**: các BPMN hiện tại không có phần sơ đồ. Phương án đề xuất: sinh lại ba quy trình mẫu
-   bằng trình thiết kế (E) để có DI; trước khi có E, màn theo dõi chỉ dùng thanh tiến trình.
+   bằng trình thiết kế (E) để có DI; trước khi có E, màn theo dõi chỉ dùng thanh tiến trình. Xem thiết kế chốt: [Phần E](2026-11-01-trinh-thiet-ke-quy-trinh-design.md); không dùng DI, sơ đồ vẽ bằng SVG từ `flowGraph`.
 2. **Bảng điều hành ai xem được**: đề xuất người duyệt thấy quy trình nhóm mình tham gia, Ban Giám đốc thấy tất cả.
 3. **Đọc PDF**: giới hạn 6000 ký tự có thể bỏ sót phần cuối đề cương (phương pháp đánh giá thường ở cuối). Phương án:
    trích theo mục (tìm tiêu đề "Mục tiêu", "Chuẩn đầu ra", "Đánh giá") thay vì cắt đầu — quyết khi làm B, dựa trên eval. **Đã quyết:** chia 6000 ký tự theo đề mục (spec phần B §6.1).

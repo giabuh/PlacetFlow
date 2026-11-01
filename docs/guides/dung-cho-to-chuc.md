@@ -81,7 +81,7 @@ Quy trình mẫu: đăng nhập `quan.tri`, trang **Quản lý quy trình**, ch�
 ADMIN_USER=quan.tri scripts/deploy-process.sh app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml app/examples/de-nghi-chung/de-nghi-chung.*.dmn
 ```
 
-Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](them-quy-trinh.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên.
+Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](them-quy-trinh.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình thiết kế trong trình thiết kế chỉ chọn được vai trò có một dòng `vai_tro` (bước 5 và 6): vai trò tạo trong Keycloak mà chưa có dòng này sẽ không được đề xuất.
 
 ## Bước 8. Kiểm tra
 
@@ -105,11 +105,12 @@ CREATE OR REPLACE VIEW api.kho AS
 SELECT ma_hang, ten_hang, coalesce(so_luong, 0) AS so_luong FROM kho_hang.ton_kho;
 
 -- Cột đầu tiên (thu_tu 1) phải là cột khóa: biểu mẫu tra dòng theo cột này.
-INSERT INTO api.nguon_du_lieu (view, nhan, phong_ban, cot) VALUES ('kho', 'Tồn kho', 'Kho vận', '{
+INSERT INTO api.nguon_du_lieu (view, nhan, phong_ban, ca_nhan, cot_nhom_duyet, cot) VALUES ('kho', 'Tồn kho', 'Kho vận', false, '{}', '{
   "ma_hang": {"nhan": "Mã hàng", "kieu": "text", "thu_tu": 1},
   "ten_hang": {"nhan": "Tên hàng", "kieu": "text", "thu_tu": 2},
   "so_luong": {"nhan": "Số lượng", "kieu": "number", "thu_tu": 3}}')
-ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, cot = excluded.cot;
+ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, ca_nhan = excluded.ca_nhan,
+  cot_nhom_duyet = excluded.cot_nhom_duyet, cot = excluded.cot;
 
 -- Bắt buộc: schema api mặc định cấp mọi quyền cho app_user trên thứ tạo trong đó, và một view chạy với quyền của chủ nó,
 -- nên thiếu dòng này thì người dùng cuối đọc được dữ liệu qua PostgREST.
@@ -118,7 +119,7 @@ GRANT SELECT ON api.kho TO app_service;
 NOTIFY pgrst, 'reload schema';
 ```
 
-Chạy `docker compose up -d` để nạp. View không được trả `NULL`, vì Flowable không có kiểu biến null: dùng `coalesce`. Một tệp lỗi sẽ dừng `app-migrate` và ứng dụng không khởi động.
+`ca_nhan` cho biết nguồn chứa dữ liệu của từng người (mặc định `true`, phía an toàn); `cot_nhom_duyet` liệt kê các cột chứa tên nhóm duyệt (mặc định `{}`). Chạy `docker compose up -d` để nạp. View không được trả `NULL`, vì Flowable không có kiểu biến null: dùng `coalesce`. Một tệp lỗi sẽ dừng `app-migrate` và ứng dụng không khởi động.
 
 ## Bản sạch đang chạy từ trước
 
@@ -151,6 +152,8 @@ curl -s 'http://localhost:8080/realms/dxos/protocol/openid-connect/auth?client_i
 
 ## Giới hạn hiện tại
 
+- **Không kiểm tra vai trò có người giữ hay chưa.** Trang Quản lý quy trình báo bước duyệt chờ quá 3 ngày để phát hiện việc này.
+- **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
 - **Đăng nhập chỉ chạy ngay trên máy chủ.** Địa chỉ Keycloak là `localhost` ở bốn nơi: giao diện (`app/web/src/api.js:5`), `KC_HOSTNAME` trong `docker-compose.yml`, `TOKEN_ISSUER` trong `app/compose.yml` và `redirectUris` của realm; Keycloak chạy `start-dev` qua HTTP. Chạy nhiều máy cần HTTPS và một địa chỉ Keycloak thật, hướng dẫn này không bao quát. Quét mã QR bằng điện thoại thì dùng được, qua `PUBLIC_URL` trong `.env` (địa chỉ máy chủ mà điện thoại tới được).
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](them-quy-trinh.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.

@@ -43,7 +43,7 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | dataObject | Giá trị | Ví dụ ở `duyet-to-trinh` |
 |---|---|---|
 | `lookup_<n>_<ten>` | `view:cột=biến`: tra một dòng của `view` có `cột` bằng giá trị biến. Chạy theo thứ tự `<n>`; kết quả là các biến `<ten>_found` và `<ten>_<cột>` | `lookup_1_cb` = `can_bo:ma_cb=initiator`, `lookup_2_dm` = `dinh_muc_con_lai:don_vi=cb_don_vi` |
-| `screeningRule` | Khóa bảng DMN điều kiện (kết quả `reason`); rỗng = đạt | `toTrinh_dieuKien` |
+| `screeningRule` | Khóa bảng DMN điều kiện (kết quả `reason`); rỗng = đạt | `duyetToTrinh_dieuKien` |
 | `documentTemplate` | Mẫu văn bản: `phieu-xac-nhan-chung` (mặc định), `phieu-phe-duyet`; bản demo có thêm `giay-xac-nhan`, `ban-hanh-de-cuong` | `phieu-phe-duyet` |
 | `ledgerAmount`, `ledgerUnit` | Tên biến số tiền và biến đơn vị ghi vào sổ, để trừ định mức | `soTien`, `cb_don_vi` |
 | `screeningCriteria` | Các nhóm cần lưu ý, mỗi dòng một nhóm, kèm ví dụ ngắn, tối đa 2000 ký tự. Không khai thì không gọi AI | "Nội dung không khớp hạng mục đã chọn (…)" |
@@ -96,7 +96,7 @@ Bước `ai-screen` luôn có (nó gắn nhãn `hop-le` / `khong-du-dieu-kien` t
 - **Đầu vào:** chỉ trường **bắt buộc** của form, `initiator`, hoặc cột tra cứu. Trường tùy chọn để trống thì không thành biến, bảng luật sẽ lỗi.
 - **Cột tra cứu:** dòng nào đọc `<ten>_<cột>` phải có ô `<ten>_found == true` (khi không tìm thấy, cột là giá trị mặc định và sẽ khớp nhầm).
 
-Ba dòng đầu của `toTrinh_capDuyet` (đầu vào: `cb_found`, `dm_found`, `dm_con_lai`, `dm_nguong_truong_phong`):
+Ba dòng đầu của `duyetToTrinh_capDuyet` (đầu vào: `cb_found`, `dm_found`, `dm_con_lai`, `dm_nguong_truong_phong`):
 
 | `cb_found` | `dm_found` | `dm_con_lai` | `dm_nguong_truong_phong` | `capDuyet` | `lyDoChuyenCap` |
 |---|---|---|---|---|---|
@@ -143,8 +143,34 @@ Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi
 - Mã `dataObject` trùng mã một trường form hay tên một kết quả DMN (mỗi `dataObject` thành biến cùng tên, trường hay kết quả đó sẽ ghi đè nó).
 - `moTa` dài quá 300 ký tự, `phongBan` quá 80 ký tự, `quanLyNhom` không phải danh sách nhóm cách nhau bằng dấu phẩy.
 - DOCTYPE, processing instruction, tệp lớn hơn 256 KB, lồng quá 32 cấp.
+- Trường có tên là từ khóa JUEL (`le`, `ne`, `eq`, `lt`, `gt`, `ge`, `div`, `mod`, `and`, `or`, `not`, `empty`, `null`, `true`, `false`, `instanceof`); `decision`, `comment`, `exceptionNote` trên biểu mẫu bắt đầu hoặc bước bổ sung của người gửi.
+- `flowable:assignee` khác `${initiator}`. Tên tệp hoặc khóa DMN bắt đầu bằng `nhap_`: tên này dành cho bản chạy thử.
 
 Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật sai.
+
+## Tệp sinh từ bản thiết kế
+
+Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình chỉ xem được trong trình thiết kế.
+
+Có thể gửi thẳng một bản thiết kế, không cần XML:
+
+```bash
+token=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=password -d client_id=dxos-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+jq -c '{spec: ., baseVersion: null}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- http://localhost:8000/api/admin/builder/deploy | jq .
+```
+
+`baseVersion` là phiên bản đang sửa, `null` khi tạo mới; lệch phiên bản trả 409 kèm phiên bản mới hơn.
+
+## Hồ sơ dừng ở bước tự động
+
+Trang Quản lý quy trình báo "bước tự động bị kẹt" khi bước tra dữ liệu lỗi hết số lần thử, thường do nguồn dữ liệu bị bỏ đăng ký. Khôi phục nguồn, rồi đưa bước đó chạy lại bằng service token qua cổng (trả 204):
+
+```bash
+GW=http://localhost:9080
+svc=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+job=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/management/deadletter-jobs?processInstanceId=<mã hồ sơ>" | jq -r '.data[0].id // empty')
+curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -H 'Content-Type: application/json' -d '{"action":"move"}' "$GW/workflow/management/deadletter-jobs/$job"
+```
 
 ## Khi không thấy như mong đợi
 

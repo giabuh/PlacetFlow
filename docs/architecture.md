@@ -73,7 +73,7 @@ sequenceDiagram
   FL-->>BFF: Việc lookup (external worker)
   BFF->>DB: Tra view students, han_muc_giay (khai báo lookup_* trong BPMN)
   BFF->>FL: Hoàn thành lookup (sv_*, hm_*)
-  FL->>FL: Bảng DMN xacNhanSV_dieuKien__<băm> -> danh sách lý do
+  FL->>FL: Bảng DMN xacNhanSinhVien_dieuKien__<băm> -> danh sách lý do
   FL-->>BFF: Việc ai-screen (external worker)
   BFF->>AI: Đọc nội dung theo tiêu chí khai báo (sau bước chặn cố định)
   AI-->>BFF: flag, reason
@@ -119,6 +119,8 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
 **Silo → view → lookup → DMN → người duyệt → sổ ghi.** Dữ liệu của mỗi phòng nằm ở schema riêng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`), API không đọc thẳng được. Lớp điều phối chỉ thấy các view trong `api` đã đăng ký ở `api.nguon_du_lieu` (`students`, `han_muc_giay`, `can_bo`, `hoc_phan`, `dinh_muc_con_lai`). BPMN khai báo cần tra gì (`lookup_<n>_<ten> = view:cột=biến`); worker `lookup` tra và đặt biến `<ten>_found`, `<ten>_<cột>`, luôn đủ mọi cột kể cả khi không có dòng. Bảng DMN đọc các biến đó: bảng `COLLECT` cho lý do không đạt, bảng `FIRST` cho rẽ nhánh (ví dụ tờ trình vượt định mức còn lại thì lên Ban Giám đốc). Nhóm duyệt có thể lấy từ dữ liệu (`candidateGroups="${cb_nhom_truong_don_vi}"`). Người duyệt quyết định; vết duyệt (`approvalTrail`), người duyệt cuối và nhóm của họ đi vào văn bản. `issue-document` vẽ mẫu văn bản BPMN khai báo và ghi sổ chung `api.documents` với `holder_id`, `issuer_group`, `process_key`, `template`, `metadata` (đơn vị, số tiền) và băm tệp gốc. Định mức còn lại của một đơn vị tính trực tiếp từ sổ, và `issue_document` chặn vượt định mức dưới khóa của sổ (trừ khi nhóm cấp là Ban Giám đốc), nên hai lượt duyệt cùng lúc không tiêu trùng một khoản.
 
 **Kiểm tra và ghim.** Mọi gói BPMN/DMN (đóng sẵn trong `app/processes/` hay tải lên ở trang Quản lý quy trình) đi qua bộ kiểm tra theo danh sách cho phép (`app/server/validate.js`): không script, lớp Java, listener hay biểu thức tùy ý. Bộ triển khai (`app/server/deploy.js`) đổi mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo đó, deploy DMN qua DMN API rồi mới tới BPMN: hồ sơ đang chạy giữ bảng luật nó bắt đầu với.
+
+**Bản thiết kế → BPMN.** `normalizeSpec` (`app/server/spec-normalize.js`, không import gì để biểu mẫu dùng chung) điền mã, `validateSpec` (`app/server/spec.js`) báo lỗi theo bước và mục, `build` (`app/server/builder.js`) sinh BPMN và DMN thuần, không đọc nhãn trong sổ nguồn. BPMN luôn quyết định lúc chạy; `dxos:spec` chỉ là thứ biểu mẫu mở ra. Mọi đường triển khai vẫn qua `deployPackage`.
 
 ## Số liệu Tổng quan
 

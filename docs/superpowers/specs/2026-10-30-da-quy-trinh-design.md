@@ -236,8 +236,7 @@ lookup → DMN dieuKien → DMN capDuyet → ai-screen → ◇ capDuyet
   │                                                   ◇ capDuyet == 'ban-giam-doc' → Ban Giám đốc
   │                                                   ◇ còn lại → issue-document
   └─ ban-giam-doc → Ban Giám đốc duyệt ──(duyet)──► lookup → DMN dieuKien → issue-document
-issue-document: issued = false do 'dinh-muc:' → quay về [Kiểm tra lại] (không chạy lại ai-screen)
-                issued = false lỗi khác     → về bước duyệt vừa xong (như quy trình hiện tại)
+issue-document: issued = false, mọi lý do → về bước duyệt cuối (Ban Giám đốc); không chạy lại ai-screen
 ```
 Nhóm Trưởng phòng là `${cb_nhom_truong_don_vi}`. Luật điều kiện: không tìm thấy cán bộ; đơn vị chưa có định mức năm nay;
 đơn vị chưa có trưởng. Luật cấp duyệt (FIRST, hai cột kết quả `capDuyet`, `lyDoChuyenCap`):
