@@ -159,9 +159,10 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   const draft = validateDraft(props, values)
   const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name.toLowerCase()}.`)
   const config = await definitionConfig(gw, svc, def.id)
+  const screening = screeningConfig(config)
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
-  if (!config.screeningRule || draft.missing.length) {
-    const review = config.screeningRule ? 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
+  if ((!config.screeningRule && !screening) || draft.missing.length) {
+    const review = config.screeningRule || screening ? 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
   }
   const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), draft.values),
@@ -169,10 +170,12 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
   const sources = await loadSources(gw, svc)
   const looked = await runLookups(gw, svc, vars, sources)
-  const reasons = (await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked])).map((r) => r.reason).filter(Boolean)
+  // Criteria alone turn the AI on (the worker reads them with no rule too), so a missing rule only skips the DMN.
+  const decided = config.screeningRule ? await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked]) : []
+  const reasons = decided.map((r) => r.reason).filter(Boolean)
   const rule = { ok: !reasons.length, reasons }
   let ai
-  if (screeningConfig(config)) {
+  if (screening) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
     try {
       ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { readAttachment: (key) => readAttachment(key, { getFile }) })
@@ -180,6 +183,9 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
       req.log.error({ err: e }, 'preflight AI unavailable')
       ai = null
     }
+  } else if (config.aiNoteReview === 'true') {
+    // The worker answers khong-kha-dung on this definition: saying hop-le here would promise what it will not give.
+    ai = null
   }
   const verdict = verdictFrom(rule, ai)
   if (!rule.ok) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.')
@@ -198,9 +204,10 @@ app.post('/api/requests', async (req) => {
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
   try {
-    const [row] = await gw(req.user.token, '/data/requests', {
+    // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
+    const [row] = await gw(svc, '/data/requests', {
       method: 'POST',
-      body: { process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
+      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
     return row
   } catch (e) {
@@ -221,7 +228,7 @@ app.get('/api/requests', async (req) => {
       gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
     ])
     const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
-    // Users can write process_instance_id through /data, so the row only counts for the process's initiator.
+    // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
     let status, currentTask = null
     if (hist.endTime) status = hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối'

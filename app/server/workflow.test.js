@@ -256,6 +256,62 @@ test('request creation ignores injected initiator and rejects an incomplete form
   assert.equal((await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt' } })).statusCode, 400)
 })
 
+test('only the BFF writes the request row: through the service token, naming the signed-in user', async (t) => {
+  const { state, call } = await fixture(t)
+  const created = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', owner: 'sv2' } })
+  assert.equal(created.statusCode, 200, created.body)
+  const insert = state.paths.find((p) => p.path === '/data/requests')
+  assert.equal(insert.token, 'service')
+  assert.deepEqual(insert.body, { owner: 'sv1', process_instance_id: 'p1', process_key: 'xac-nhan-sinh-vien', title: 'Đi xe buýt' })
+  assert.deepEqual(created.json(), { id: 1, ...insert.body })
+})
+
+test('a request whose row cannot be written is undone; reading the list keeps the user\'s own token', async (t) => {
+  const { state, call } = await fixture(t, { failInsert: true })
+  const failed = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
+  assert.equal(failed.statusCode, 500)
+  assert.ok(state.writes.some((w) => w.path === '/workflow/runtime/process-instances/p1' && w.method === 'DELETE'))
+  await call('/api/requests', undefined, 'GET')
+  assert.equal(state.paths.find((p) => p.path.startsWith('/data/requests?')).token, 'user')
+})
+
+const dataObject = (id) => new RegExp(`<dataObject id="${id}"[^]*?</dataObject>`)
+const REVIEW_DRAFT = { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } }
+
+test('criteria without a rule still get the AI before submitting, with no DMN call', async (t) => {
+  let reviews = 0
+  const { state, call } = await fixture(t, { bpmnXml: BPMN_XML.replace(dataObject('screeningRule'), ''),
+    reviewContent: async () => { reviews++; return { flag: true, reason: 'Nhóm 1: khác loại giấy' } } })
+  const res = await call('/api/agent/preflight', REVIEW_DRAFT)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(reviews, 1)
+  assert.equal(state.dmnInput, undefined)
+  assert.deepEqual(res.json().rule, { ok: true, reasons: [] })
+  assert.equal(res.json().verdict, 'can-luu-y')
+  const partial = await call('/api/agent/preflight', { ...REVIEW_DRAFT, values: { docType: 'xe-buyt' } })
+  assert.equal(partial.json().review, 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.')
+  assert.equal(reviews, 1, 'an incomplete draft is not reviewed')
+})
+
+test('a process with neither a rule nor criteria keeps its message', async (t) => {
+  const bpmnXml = BPMN_XML.replace(dataObject('screeningRule'), '').replace(dataObject('screeningCriteria'), '')
+  const { state, call } = await fixture(t, { bpmnXml, reviewContent: async () => assert.fail('no review') })
+  const res = await call('/api/agent/preflight', REVIEW_DRAFT)
+  assert.equal(res.json().review, 'Chưa có bước kiểm tra trước cho quy trình này.')
+  assert.equal(res.json().verdict, 'khong-kha-dung')
+  assert.equal(state.dmnInput, undefined)
+})
+
+test('a definition still carrying the old flag answers unavailable before submitting, as the worker does', async (t) => {
+  const old = '<dataObject id="aiNoteReview" name="aiNoteReview" itemSubjectRef="xsd:string"><extensionElements><flowable:value>true</flowable:value></extensionElements></dataObject>'
+  const { call } = await fixture(t, { bpmnXml: BPMN_XML.replace(dataObject('screeningCriteria'), old), reviewContent: async () => assert.fail('no review') })
+  const res = await call('/api/agent/preflight', REVIEW_DRAFT)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().ai, null)
+  assert.equal(res.json().verdict, 'khong-kha-dung')
+  assert.deepEqual(res.json().rule, { ok: true, reasons: [] })
+})
+
 test('task lists return distinct tasks with supplement identity and current form values', async (t) => {
   const { call } = await fixture(t, {
     task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1' },
