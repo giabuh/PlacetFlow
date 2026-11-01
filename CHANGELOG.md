@@ -6,6 +6,11 @@
 ## [Unreleased]
 
 ### Added
+- Trang đăng nhập tiếng Việt.
+- Bản sạch không còn chữ của trường: đúng 3 vai trò, 2 nguồn dữ liệu, 2 mẫu văn bản; vai trò và nguồn của trường chuyển sang `app/sql/demo/`, bản demo giữ nguyên từng byte những gì AI đọc.
+- Màn hình **Cài đặt** cho `ban-giam-doc`: tên tổ chức, 10 từ ngữ, công tắc quốc hiệu, khôi phục mặc định. Tên được niêm phong trong sổ cùng từng giấy mới.
+- Nguồn dữ liệu riêng trong `app/sql/to-chuc/`. Nhãn vai trò và nguồn đã đổi không còn bị ghi đè khi khởi động lại.
+- Ghim lời nhắc AI (`app/eval/prompt-freeze.json`) và bộ kiểm tra từ ngữ trên bản sạch (`scripts/wording-guard.mjs`).
 - Tầng 1 chạy bằng một lệnh `docker compose up -d`: Keycloak, APISIX, PostgreSQL + PostgREST, SeaweedFS, Flowable.
 - Cổng APISIX bắt buộc access token Keycloak cho `/data` và `/workflow`.
 - `scripts/init-env.sh` sinh bí mật ngẫu nhiên; `scripts/smoke.sh` kiểm tra Tầng 1.

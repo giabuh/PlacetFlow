@@ -5,7 +5,7 @@ Hướng dẫn cho đơn vị muốn chạy bản riêng của DX-OS với dữ 
 
 ## Bạn nhận được gì, không nhận được gì
 
-Nhận được: nền tảng trống (không sinh viên, không cán bộ mẫu, không quy trình nào được triển khai sẵn), một tài khoản quản trị `quan.tri` có ba vai trò `nhan-vien`, `ban-giam-doc`, `quan-tri-quy-trinh`, tên đơn vị của bạn in trên giấy và trang kiểm chứng, sổ ghi văn bản có chuỗi băm và mốc sổ, và một quy trình mẫu trung tính "Đề nghị chung" ([`app/examples/de-nghi-chung/`](../../app/examples/de-nghi-chung/)).
+Nhận được: nền tảng trống (không sinh viên, không cán bộ mẫu, không quy trình nào được triển khai sẵn), một tài khoản quản trị `quan.tri` có ba vai trò `nhan-vien`, `ban-giam-doc`, `quan-tri-quy-trinh`, tên đơn vị của bạn in trên giấy và trang kiểm chứng, sổ ghi văn bản có chuỗi băm và mốc sổ, và một quy trình mẫu trung tính "Đề nghị chung" ([`app/examples/de-nghi-chung/`](../../app/examples/de-nghi-chung/)). Bản mới có đúng 3 vai trò, 2 nguồn dữ liệu (can_bo, dinh_muc_con_lai) và 2 mẫu văn bản (phieu-xac-nhan-chung, phieu-phe-duyet).
 
 Không nhận được: dữ liệu nhân sự và định mức của bạn (bạn nhập), tài khoản đăng nhập của nhân viên (bạn tạo trong Keycloak), quy trình riêng (bạn viết theo [Thêm một quy trình mới](them-quy-trinh.md)), và đăng nhập từ máy khác (xem [Giới hạn hiện tại](#giới-hạn-hiện-tại)). Chế độ mặc định của kho mã vẫn là bản demo của trường; chế độ trong hướng dẫn này chỉ bật khi bạn làm theo các bước dưới.
 
@@ -89,18 +89,72 @@ Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` c
 scripts/e2e-sach.sh
 ```
 
-Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay `ORG_NAME` bằng biến môi trường thay cho `.env`, hãy đặt cùng giá trị khi chạy script. Script từ chối chạy nếu container ứng dụng không có `DEMO_DATA=false`. Nó kiểm: không còn dữ liệu demo, nhập CSV, triển khai quy trình mẫu, tạo người dùng qua Keycloak, một đề nghị chạy tới khi cấp giấy, giấy PDF có tên đơn vị và `Mốc sổ ghi`, trang kiểm chứng công khai (`org_name`, `holder_name`, mốc sổ khớp và mốc bị đổi thì không xác minh được), và sổ nguyên vẹn. Nó tạo thêm người dùng `nv.minh`, `tp.hung`, `nv.lan`, `nv.hoa`, vai trò `tp-hanh-chinh` và dữ liệu mẫu ở trên: chạy trên hệ thống để thử, không chạy trên hệ thống đã có người dùng thật, và chạy lại được nhiều lần.
+Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay `ORG_NAME` bằng biến môi trường thay cho `.env`, hãy đặt cùng giá trị khi chạy script. Script từ chối chạy nếu container ứng dụng không có `DEMO_DATA=false`. Nó kiểm: không còn dữ liệu demo, nhập CSV, triển khai quy trình mẫu, tạo người dùng qua Keycloak, một đề nghị chạy tới khi cấp giấy, giấy PDF có tên đơn vị và `Mốc sổ ghi`, trang kiểm chứng công khai (`org_name`, `holder_name`, mốc sổ khớp và mốc bị đổi thì không xác minh được), và sổ nguyên vẹn, không còn từ ngữ của trường ở API, trang tĩnh, bundle, giấy và trang đăng nhập, và một lần đổi tên chỉ tới giấy mới. Nó tạo thêm người dùng `nv.minh`, `tp.hung`, `nv.lan`, `nv.hoa`, vai trò `tp-hanh-chinh` và dữ liệu mẫu ở trên: chạy trên hệ thống để thử, không chạy trên hệ thống đã có người dùng thật, và chạy lại được nhiều lần.
+
+## Đổi tên và từ ngữ
+
+Đăng nhập bằng tài khoản có vai trò `ban-giam-doc`, mở **Quản lý › Cài đặt**. Giữ `ORG_NAME` trong `.env`, vì ứng dụng cần nó khi khởi động, và đổi tên ở màn hình này. Đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên.
+
+## Thêm nguồn dữ liệu của riêng bạn
+
+Một nguồn là một tệp SQL trong `app/sql/to-chuc/`, thư mục được git bỏ qua và được nạp sau cùng, trên mọi bản cài. Ví dụ `app/sql/to-chuc/100_kho.sql`:
+
+```sql
+-- SPDX-License-Identifier: Apache-2.0
+CREATE OR REPLACE VIEW api.kho AS
+SELECT ma_hang, ten_hang, coalesce(so_luong, 0) AS so_luong FROM kho_hang.ton_kho;
+
+-- Cột đầu tiên (thu_tu 1) phải là cột khóa: biểu mẫu tra dòng theo cột này.
+INSERT INTO api.nguon_du_lieu (view, nhan, phong_ban, cot) VALUES ('kho', 'Tồn kho', 'Kho vận', '{
+  "ma_hang": {"nhan": "Mã hàng", "kieu": "text", "thu_tu": 1},
+  "ten_hang": {"nhan": "Tên hàng", "kieu": "text", "thu_tu": 2},
+  "so_luong": {"nhan": "Số lượng", "kieu": "number", "thu_tu": 3}}')
+ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, cot = excluded.cot;
+
+-- Bắt buộc: schema api mặc định cấp mọi quyền cho app_user trên thứ tạo trong đó, và một view chạy với quyền của chủ nó,
+-- nên thiếu dòng này thì người dùng cuối đọc được dữ liệu qua PostgREST.
+REVOKE ALL ON api.kho FROM app_user, anon;
+GRANT SELECT ON api.kho TO app_service;
+NOTIFY pgrst, 'reload schema';
+```
+
+Chạy `docker compose up -d` để nạp. View không được trả `NULL`, vì Flowable không có kiểu biến null: dùng `coalesce`. Một tệp lỗi sẽ dừng `app-migrate` và ứng dụng không khởi động.
+
+## Bản sạch đang chạy từ trước
+
+`can_bo` và `dinh_muc_con_lai` tự chuyển sang nhãn trung tính khi nâng cấp, trừ nhãn bạn đã đổi. Ba nguồn và tám vai trò của trường vẫn nằm lại, vì SQL không biết quy trình đã triển khai có còn dùng chúng không. Nếu chắc chắn không dùng, xóa một lần:
+
+```bash
+docker compose exec -T postgres psql -U postgres <<'SQL'
+DELETE FROM api.nguon_du_lieu WHERE view IN ('students', 'han_muc_giay', 'hoc_phan');
+DELETE FROM api.vai_tro WHERE ma IN ('sinh-vien', 'ctsv', 'giang-vien', 'phong-dao-tao', 'tbm-cntt', 'tbm-qtkd', 'tp-hcth', 'tp-qtvt');
+SQL
+```
+
+## Trang đăng nhập tiếng Việt
+
+Bản mới có sẵn. Bản đang chạy từ trước: Keycloak chỉ nạp realm một lần, nên chạy một lần:
+
+```bash
+docker compose up -d keycloak
+set -a; . ./.env; set +a
+KC=/opt/keycloak/bin/kcadm.sh
+docker compose exec -T keycloak $KC config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
+docker compose exec -T keycloak $KC update realms/dxos -s loginTheme=dxos -s internationalizationEnabled=true -s defaultLocale=vi -s 'supportedLocales=["vi"]'
+```
+
+Kiểm tra: lệnh dưới in ra một số từ 1 trở lên. Địa chỉ cần tham số PKCE, thiếu thì Keycloak trả trang lỗi.
+
+```bash
+curl -s 'http://localhost:8080/realms/dxos/protocol/openid-connect/auth?client_id=dxos-web&response_type=code&scope=openid&redirect_uri=http://localhost:8000/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
+```
 
 ## Giới hạn hiện tại
 
 - **Đăng nhập chỉ chạy ngay trên máy chủ.** Địa chỉ Keycloak là `localhost` ở bốn nơi: giao diện (`app/web/src/api.js:5`), `KC_HOSTNAME` trong `docker-compose.yml`, `TOKEN_ISSUER` trong `app/compose.yml` và `redirectUris` của realm; Keycloak chạy `start-dev` qua HTTP. Chạy nhiều máy cần HTTPS và một địa chỉ Keycloak thật, hướng dẫn này không bao quát. Quét mã QR bằng điện thoại thì dùng được, qua `PUBLIC_URL` trong `.env` (địa chỉ máy chủ mà điện thoại tới được).
-- **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một `ORG_NAME`, một realm.
+- **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](them-quy-trinh.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
-- **Mẫu văn bản và nguồn dữ liệu của trường vẫn có mặt nhưng trống.** Mẫu `giay-xac-nhan` và `ban-hanh-de-cuong`, nguồn `students`, `hoc_phan`, `han_muc_giay` chỉ dành cho trường; ở đây bảng của chúng rỗng. Quy trình của bạn dùng `phieu-xac-nhan-chung` hoặc `phieu-phe-duyet`.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.
 - **Vượt định mức cần nhóm tên đúng là `ban-giam-doc`** (`app/sql/003_ledger.sql`): phiếu có số tiền vượt định mức còn lại chỉ được ghi sổ khi do nhóm này duyệt, phiếu do nhóm khác duyệt bị sổ từ chối. Quy trình dùng định mức (như `duyet-to-trinh`) vì thế chuyển cấp lên đúng nhóm này.
-- **Quốc hiệu cố định.** Mọi giấy in dòng "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" và "Độc lập - Tự do - Hạnh phúc" (`app/server/documents.js`). Tổ chức không dùng mẫu này cần sửa mã.
 - **Tiêu đề giấy cố định theo mẫu.** "PHIẾU XÁC NHẬN KẾT QUẢ XỬ LÝ" của `phieu-xac-nhan-chung` nằm trong `TITLES` của `app/server/documents.js`, BPMN không đổi được; tiêu đề hay bố cục mới cần sửa mã.
 - **Vết duyệt in tên đăng nhập và mã nhóm**, ví dụ `Duyệt · tp.hung (tp-hanh-chinh)`, không phải họ tên hay nhãn vai trò.
-- **`documentTemplate` = `giay-xac-nhan` qua được bộ kiểm tra nhưng lỗi lúc cấp.** Mẫu này đòi người gửi là sinh viên (`app/server/issuing.js`, tìm trong `students`), nên với nhân viên người duyệt nhận "Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại". Dùng `phieu-xac-nhan-chung` hoặc `phieu-phe-duyet`.
-- **Mã đơn vị trong "Dữ liệu liên thông".** Nhãn của cột `don_vi` và `nhom_truong_don_vi` (`app/sql/004_lien_thong.sql`) là của trường demo. Kiểm trên hệ thống chạy với dữ liệu mẫu của hướng dẫn này, người duyệt thấy: Đơn vị = `hanh-chinh` (nguyên mã, không có nhãn); Nhóm duyệt của đơn vị = `tp-hanh-chinh` (nguyên mã) với đơn vị có trưởng, và "Ban Giám đốc" với đơn vị không có trưởng (nhãn của `ban-giam-doc`). Muốn hiện tên đơn vị hay nhóm của bạn phải sửa `gia_tri` trong `api.nguon_du_lieu`; điều đó cần sửa SQL.
