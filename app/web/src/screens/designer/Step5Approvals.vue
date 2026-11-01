@@ -95,6 +95,15 @@ const onlyError = (a, i) => {
   }).map((e) => e.message).join('; ')
 }
 const valueAttrs = (a, i) => (onlyValueError(a, i) ? { 'aria-invalid': 'true', 'aria-describedby': `d-step-${i}-only-value-error` } : {})
+// Where the switch is not offered. A last step has no step after it to speak of; the schema's error says what it needs.
+const fixedDone = (a, i) => {
+  if (isLast(i)) return ''
+  return markedPattern(a).done ? 'Duyệt xong là đủ: cấp sau chỉ chạy cho người không tìm thấy dữ liệu.' : 'Các cấp sau vẫn chạy cho mọi người sau cấp này.'
+}
+const fixedDoneHint = (a, i) => {
+  if (isLast(i)) return ''
+  return markedPattern(a).done ? 'Điều này chỉ đúng khi cấp sau là cấp cuối: chuyển cấp này tới ngay trước cấp cuối, hoặc bỏ điều kiện chuyển cấp.' : 'Muốn duyệt xong là đủ, chuyển cấp này tới ngay trước cấp cuối.'
+}
 const escalateStuck = (a, i) => under(`approvals.${i}.escalateIf`).length > 0 || (isLast(i) && !a.groupFrom)
 const footErrors = (i) => cardFootErrors(props.errors, props.spec, 'approvals', i)
 const pathOf = (e) => String(e.field ?? '').replace(/\[(\d+)\]/g, '.$1')
@@ -233,9 +242,10 @@ function branchInput(event) {
               </label>
               <small class="text-micro text-fog">Tắt thì cấp sau vẫn chạy cho mọi người sau cấp này.</small>
             </div>
-            <div v-else class="flex flex-col gap-1">
-              <p class="text-small text-steel">{{ markedPattern(a).done ? 'Duyệt xong là đủ: cấp sau chỉ chạy cho người không tìm thấy dữ liệu.' : 'Duyệt xong chưa đủ: các cấp sau vẫn chạy.' }}</p>
-              <small class="text-micro text-fog">Chỉ đổi được khi cấp này đứng ngay trước cấp cuối.</small>
+            <div v-else class="flex flex-col items-start gap-1">
+              <p v-if="fixedDone(a, i)" class="text-small text-steel">{{ fixedDone(a, i) }}</p>
+              <small v-if="fixedDoneHint(a, i)" class="text-micro text-fog">{{ fixedDoneHint(a, i) }}</small>
+              <UiButton v-if="markedPattern(a).done" :id="`d-step-${i}-escalate-remove`" variant="link-danger" @click="dropCondition(i, removeEscalateIf(spec, i))">Bỏ điều kiện chuyển cấp</UiButton>
             </div>
           </template>
           <p v-else-if="a.groupFrom && a.onlyIf" class="text-small text-steel">{{ `Cấp này chỉ chạy khi ${text(a.onlyIf)}.` }}</p>

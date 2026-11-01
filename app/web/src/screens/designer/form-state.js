@@ -334,8 +334,9 @@ export function rememberStep(approval, previous = null) {
   }
   return memory
 }
-// Choosing a column writes the found guard and, by default, "approved here is enough": a step already marked goes by what it
-// holds, then `remembered.done`, then on. A step with conditions of its own keeps them: only the column changes. What is not a
+// Choosing a column writes the found guard. A step already marked keeps what it holds, so nothing goes silently. Otherwise "approved
+// here is enough" is written only right before the last step, by `remembered.done`, then on: elsewhere the next step would have to
+// be last, an error the person did not ask for, so all the steps after it simply run. A step with conditions of its own keeps them: only the column changes. What is not a
 // column of a source is refused, since it would write `_found`.
 export const setMarkedColumn = (spec, i, column, remembered = null) => edit(spec, (s) => {
   if (!(String(column).indexOf('_') > 0)) return
@@ -347,7 +348,8 @@ export const setMarkedColumn = (spec, i, column, remembered = null) => edit(spec
   a.groupFrom = column
   if (custom) return
   a.onlyIf = { var: `${lookup}_found`, value: true }
-  if (pattern?.done ?? remembered?.done ?? true) a.escalateIf = { var: `${lookup}_found`, value: false }
+  const done = pattern ? pattern.done : i === s.approvals.length - 2 && (remembered?.done ?? true)
+  if (done) a.escalateIf = { var: `${lookup}_found`, value: false }
   else delete a.escalateIf
 })
 export const setDoneIsEnough = (spec, i, on) => edit(spec, (s) => {

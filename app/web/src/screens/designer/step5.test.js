@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
-import { emptySpec, setMarkedColumn, setDoneIsEnough, unplacedErrors } from './form-state.js'
+import { addApproval, emptySpec, formErrors, setMarkedColumn, setDoneIsEnough, unplacedErrors } from './form-state.js'
 import { CATALOG } from './test-catalog.js'
 
 const LOOKUPS = [{ name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }]
@@ -124,15 +124,21 @@ test('a condition offers its values by kind, and a value outside the list stays 
   assert.match(lost, /<option value="da-doi-ten"[^>]*>\(không còn dùng được\)</)
 })
 
-test('the switch is offered only right before the last step: elsewhere an escalateIf of that shape may not be the form\'s', async () => {
-  const three = { ...staff(), approvals: [...staff().approvals, { id: 'buoc3Review', name: 'C', group: ['hanh-chinh'], decisions: D }] }
-  const html = await render(setMarkedColumn(three, 0, 'hs_nhom_truong'))
-  assert.doesNotMatch(html, /id="d-step-0-done"/)
-  assert.match(html, /Duyệt xong là đủ: cấp sau chỉ chạy/)
-  assert.match(html, /Chỉ đổi được khi cấp này đứng ngay trước cấp cuối/)
+const threeSteps = () => ({ ...staff(), approvals: [...staff().approvals, { id: 'buoc3Review', name: 'C', group: ['hanh-chinh'], decisions: D }] })
+
+test('the switch is offered only right before the last step: elsewhere the card says what is true', async () => {
+  const built = await render(setMarkedColumn(threeSteps(), 0, 'hs_nhom_truong'))
+  assert.doesNotMatch(built, /id="d-step-0-done"/)
+  assert.match(built, /Các cấp sau vẫn chạy cho mọi người sau cấp này/)
+  assert.match(built, /Muốn duyệt xong là đủ, chuyển cấp này tới ngay trước cấp cuối/)
+  assert.doesNotMatch(built, /id="d-step-0-escalate-remove"/, 'nothing to take off')
+  const outOfPlace = await render(addApproval(setMarkedColumn(staff(), 0, 'hs_nhom_truong')))
+  assert.doesNotMatch(outOfPlace, /id="d-step-0-done"/)
+  assert.match(outOfPlace, /Điều này chỉ đúng khi cấp sau là cấp cuối/)
+  assert.match(outOfPlace, /id="d-step-0-escalate-remove"/)
   const last = await render({ approvals: [staff().approvals[1], { id: 'aReview', name: 'A', groupFrom: 'hs_nhom_truong', decisions: D, onlyIf: { var: 'hs_found', value: true } }] })
   assert.doesNotMatch(last, /id="d-step-1-done"/, 'the last step neither')
-  assert.match(last, /Duyệt xong chưa đủ/)
+  assert.doesNotMatch(last, /Các cấp sau vẫn chạy/, 'it has no step after it')
 })
 
 test('the administrator role is not offered as an approver', async () => {
@@ -254,6 +260,17 @@ test('click: the way out of a refused escalateIf takes off that and nothing else
   assert.deepEqual(page.spec.approvals[1].onlyIf, { var: 'hs_found', value: true })
   assert.equal(page.previews, 1)
   assert.equal(page.focused, 'd-step-1-more')
+})
+
+test('click: a step added after the switch leaves the error, and the way out clears it', async () => {
+  const page = await mounted(addApproval(setMarkedColumn(staff(), 0, COLUMN)))
+  assert.equal(formErrors(page.spec).length, 1)
+  await page.click('d-step-0-escalate-remove')
+  assert.equal('escalateIf' in page.spec.approvals[0], false)
+  assert.deepEqual(page.spec.approvals[0].onlyIf, { var: 'hs_found', value: true }, 'the guard stays')
+  assert.deepEqual(formErrors(page.spec), [])
+  assert.equal(page.previews, 1)
+  assert.equal(page.focused, 'd-step-0-more')
 })
 
 test('click: routing off and on keeps the cases', async () => {
