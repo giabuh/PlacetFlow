@@ -230,6 +230,8 @@ check "a scriptTask is refused" 400 "$(status qt POST /admin/processes "$evil")"
 check "re-uploading a bundled process works" duyet-de-cuong "$(ADMIN_USER=qt.daotao ./scripts/deploy-process.sh app/processes/duyet-de-cuong.bpmn20.xml app/processes/duyet-de-cuong.dieu-kien.dmn | jq -r .key)"
 
 # --- Overview: one view per role over the last 30 days (the default); the leader also gets the units' quotas.
+# Fresh tokens: the ones fetched at the start may have expired during the long waits above.
+for u in sv1:2280600001 ctsv:canbo.ctsv bgd.hieutruong:bgd.hieutruong qt:qt.quytrinh; do tokens[${u%%:*}]=$(token "${u#*:}"); done
 check "overview: days defaults to 30" 30 "$(call sv1 GET /overview | jq .days)"
 check "overview: other periods are refused" 400 "$(status sv1 GET '/overview?days=14')"
 check "overview: student is a requester" requester "$(call sv1 GET '/overview?days=30' | jq -r .view)"
