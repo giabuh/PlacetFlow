@@ -336,6 +336,7 @@ const withSpec = (spec = SPEC) => bpmn('').replace(/(<process [^>]*>)/, `$1${spe
 test('one dxos:spec under process/extensionElements passes, and only its text is exempt from the expression check', () => {
   assert.doesNotThrow(() => validateBpmn(withSpec(), SOURCES))
   assert.doesNotThrow(() => validateBpmn(withSpec(SPEC.replace('{"a":1}', '{"a":"\${x} #{y}"}')), SOURCES))
+  rejects(() => validateBpmn(withSpec(SPEC.replace('</extensionElements>', '${x}</extensionElements>')), SOURCES), /Biểu thức/)
 })
 
 test('dxos:spec is refused when repeated, with attributes or children, or anywhere else', () => {
@@ -397,4 +398,33 @@ test('one attribute written twice through two prefixes is refused in either orde
     rejects(() => validateDmn(goodDmn.replace('<decision ', `<decision xmlns:a="urn:x" xmlns:b="urn:x" ${attrs} `), validateBpmn(bpmn(''), SOURCES)), /viết hai lần/)
   }
   assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" ${F2} f2:assignee="\${initiator}"/>`), SOURCES))
+})
+
+test('an element id used twice in a process is refused by name, and once per id', () => {
+  const twice = bpmn('<sequenceFlow id="f4" sourceRef="gw" targetRef="end-rejected"/><endEvent id="end-rejected"/><endEvent id="end-rejected"/>')
+  assert.throws(() => validateBpmn(twice, SOURCES), (e) => {
+    assert.match(e.message, /Mã phần tử "f4" bị dùng nhiều lần/)
+    assert.equal(e.message.match(/"end-rejected" bị dùng nhiều lần/g).length, 1)
+    return true
+  })
+})
+
+// A key is free text to the schema: a process called "start" is not a process that repeats its start event.
+test('a process may share its id with one of its elements', () => {
+  const xml = bpmn('').replace('<process id="thu-nghiem"', '<process id="start"')
+  assert.equal(validateBpmn(xml, SOURCES).key, 'start')
+})
+
+test('a nhap_ decision key is refused whatever its case', () => {
+  const good = firstDmn(['capDuyet'])
+  for (const key of ['NHAP_x', 'Nhap_kho']) {
+    rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [good, good.replace('id="thu_dieuKien"', `id="${key}"`)] }, SOURCES), /không được bắt đầu bằng "nhap_"/)
+  }
+})
+
+// issuing.js reads these as an approval or an audit note, so a table must not write them even if no form declares them.
+test('a DMN output cannot be named as an approval field, even with no form declaring it', () => {
+  const context = { inputs: new Set(['sv_found', 'sv_status']), lookupNames: [], taken: new Set() }
+  assert.doesNotThrow(() => validateDmn(firstDmn(['ketQuaKhac']), context))
+  for (const name of ['decision', 'comment', 'exceptionNote']) rejects(() => validateDmn(firstDmn([name]), context), new RegExp(`tên kết quả "${name}"`))
 })

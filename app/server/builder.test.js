@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { build, packageFiles } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { parseXml, byTag, NS, dataObjects, startForm, all } from './definition.js'
-import { flowGraph, planSteps } from './progress.js'
+import { flowGraph } from './progress.js'
 import { validatePackage } from './validate.js'
 import { pinDecisions } from './deploy.js'
 import { SOURCES } from './test-sources.js'
@@ -91,6 +91,27 @@ test('no id is used twice, whatever the steps are called or how many escalate', 
   const seen = ids(out.bpmn)
   assert.deepEqual(seen.filter((id, i) => seen.indexOf(id) !== i), [])
   assert.ok(valid(out))
+})
+
+// The stems are legal to the schema, and a later recheck names its steps after the stem, so toReview makes the spine's flow ids.
+test('the validator refuses a built process that repeats an id, and names the id', () => {
+  const step = (id, extra = {}) => ({ id, name: id, group: ['a'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
+  const up = { escalateIf: { var: 'cb_found', value: false } }
+  const spec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'cb_found', op: '==', value: false }], reason: 'K' }],
+    approvals: [step('xReview', up), step('toReview', up), step('zReview')] }
+  assert.throws(() => valid(build(spec, SOURCES)), /"toLookup".*"toRule"/)
+})
+
+test('every bundled file, the example package and the example specs stay valid: form ids and values may repeat, element ids do not', () => {
+  const read = (dir, key) => {
+    const names = readdirSync(new URL(dir, import.meta.url)).filter((n) => n.startsWith(`${key}.`))
+    const text = (n) => readFileSync(new URL(`${dir}${n}`, import.meta.url), 'utf8')
+    return { bpmn: text(names.find((n) => n.endsWith('.bpmn20.xml'))), dmns: names.filter((n) => n.endsWith('.dmn')).map(text) }
+  }
+  for (const key of ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']) assert.equal(validatePackage(read('../processes/', key), SOURCES).key, key)
+  assert.equal(validatePackage(read('../examples/de-nghi-chung/', 'de-nghi-chung'), SOURCES).key, 'de-nghi-chung')
+  assert.ok(valid(build(minimal(), SOURCES)))
+  assert.ok(valid(build(company(), SOURCES)))
 })
 
 test('the _found guard goes before the first column of a lookup, unless the row already asks about found', () => {
