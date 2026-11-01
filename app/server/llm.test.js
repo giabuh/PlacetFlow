@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, toClaudeRequest, fromClaudeResponse, claudeChat } from './llm.js'
+import { providerOf, modelOf, toClaudeRequest, fromClaudeResponse, claudeChat } from './llm.js'
 import { toolArgs } from './agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -40,6 +40,13 @@ test('the local model stays the default; anthropic is opt-in and anything else i
   assert.equal(providerOf({ LLM_PROVIDER: 'ollama' }), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'anthropic' }), 'anthropic')
   assert.throws(() => providerOf({ LLM_PROVIDER: 'openai' }), /LLM_PROVIDER/)
+})
+
+test('the model named for a run is the one that answers: the provider decides which setting counts', () => {
+  assert.equal(modelOf({}), 'qwen3:4b-instruct')
+  assert.equal(modelOf({ LLM_MODEL: 'x' }), 'x')
+  assert.equal(modelOf({ LLM_PROVIDER: 'anthropic' }), 'claude-opus-5-5')
+  assert.equal(modelOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-haiku-5-5', LLM_MODEL: 'x' }), 'claude-haiku-5-5')
 })
 
 test('a chat request becomes a Messages request: system on top, tools with input_schema, no forced tool choice', () => {

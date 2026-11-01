@@ -8,6 +8,7 @@ import { screenHandler, aimsAtSystem } from '../server/screening.js'
 import { definitionConfig } from '../server/definition.js'
 import { runLookups, loadSources } from '../server/lookup.js'
 import { executeDecision } from '../server/rules.js'
+import { modelOf } from '../server/llm.js'
 
 const cases = JSON.parse(readFileSync(new URL(`./${process.argv[2] ?? 'screening-cases.json'}`, import.meta.url), 'utf8'))
 const say = (s = '') => console.error(s)
@@ -55,7 +56,7 @@ const positives = noted.filter((r) => r.expected === 'can-luu-y').length
 const correct = results.filter((r) => r.ok).length
 const summary = {
   date: new Date().toISOString().slice(0, 10),
-  model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct',
+  model: modelOf(),
   cases: results.length,
   verdictAccuracy: pct(correct, results.length),
   groups,
