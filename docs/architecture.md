@@ -91,7 +91,8 @@ sequenceDiagram
   SV->>BFF: Tải PDF từ "Văn bản"
   TP->>BFF: Quét QR -> /v/{id}?moc=... (trình duyệt gửi thêm nho = mốc đã nhớ)
   BFF->>DB: verify_document (kiểm moc, nho)
-  BFF-->>TP: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI / KHÔNG XÁC MINH ĐƯỢC (họ tên viết tắt, 4 số cuối MSSV)
+  BFF-->>TP: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (họ tên viết tắt, 4 số cuối MSSV)
+  BFF-->>TP: hoặc KHÔNG XÁC MINH ĐƯỢC (không kèm thông tin giấy)
   CB->>BFF: Thu hồi kèm lý do
   BFF->>DB: revoke_document -> sự kiện thu-hoi nối vào chuỗi
 ```
@@ -100,7 +101,7 @@ Các điểm cần nhớ:
 
 - **Luật quyết định, AI không quyết định.** Bảng DMN điều kiện trả danh sách lý do. Có lý do thì verdict là `khong-du-dieu-kien`; nếu đủ điều kiện mà ghi chú đáng lưu ý thì `can-luu-y`; còn lại `hop-le`. AI không hạ được mức cảnh báo và không duyệt hay từ chối. Khi AI lỗi, verdict vẫn có từ luật, kèm ghi chú "AI không khả dụng". Hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang cán bộ nếu worker không chạy.
 - **Cán bộ luôn là người quyết định.** Hồ sơ không qua luật vẫn đến cán bộ; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Trước khi cấp, quy trình tra dữ liệu và chạy bảng luật lại; nếu không còn đạt, hồ sơ quay về cán bộ kèm lý do.
-- **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong cả dòng giấy. `api.verify_ledger()` duyệt cả chuỗi và báo sự kiện đầu tiên bị phá. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md). Để người quản trị CSDL không viết lại được sổ mà không ai biết, mỗi giấy in và nhúng trong QR một mốc (số thứ tự và mã băm dòng cuối sổ lúc cấp), trình duyệt người kiểm tra nhớ mốc đầu sổ, và `verify_document` so cả hai bằng `api.check_anchors`; không khớp thì trả "không xác minh được". Xem [ADR 0008](adr/0008-moc-so-ghi.md).
+- **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong cả dòng giấy. `api.verify_ledger()` duyệt cả chuỗi và báo sự kiện đầu tiên bị phá. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md). Để việc viết lại sổ khó giấu hơn, mỗi giấy in và nhúng trong QR một mốc (số thứ tự và mã băm dòng cuối sổ lúc cấp), trình duyệt người kiểm tra nhớ mốc đầu sổ, và `verify_document` so cả hai bằng `api.check_anchors`; không khớp thì trả "không xác minh được". Xem [ADR 0008](adr/0008-moc-so-ghi.md), gồm các giới hạn.
 - **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng. Trang kiểm chứng còn cho thả file PDF để so SHA-256 với sổ (file không rời khỏi trình duyệt).
 - **Một file BPMN là một dịch vụ.** Form, danh mục và quyền khởi tạo (`flowable:candidateStarterGroups`) đều đọc từ BPMN. Xem [hướng dẫn thêm quy trình](guides/them-quy-trinh.md).
 

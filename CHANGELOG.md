@@ -51,7 +51,7 @@
 ### Fixed
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
 - Cổng APISIX chỉ nghe IPv4, nên khởi động được trên máy tắt IPv6.
-- Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler và Ghostscript. Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ.
+- Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler, Ghostscript và PDFium (bộ dựng PDF của Chrome, thử qua thư viện pypdfium2). Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ, nên muốn đọc được phải cấp lại.
 
 ### Changed
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
