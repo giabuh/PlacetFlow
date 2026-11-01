@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ruleBlock, errorMessage, issueHandler, issue } from './issuing.js'
 import { EMPTY_ANCHOR } from './anchors.js'
+import { ORG_NAME } from './documents.js'
 
 test('an ineligible request is issued only with an exception note', () => {
   assert.equal(ruleBlock({ ok: true, reasons: [] }, ''), null)
@@ -61,6 +62,7 @@ function mockIssuing(t, head, seen = {}) {
     if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
     if (u.pathname.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts.body).p; return Response.json(seen.ledger.id) }
+    if (u.pathname === '/data/cau_hinh') return seen.configDown ? new Response('down', { status: 500 }) : Response.json(seen.configRow ?? [])
     assert.fail(`unexpected ${u.pathname}`)
   })
   return seen
@@ -95,7 +97,7 @@ test('issue renders the declared template and writes holder, group, metadata and
   assert.equal(ledger.template, 'phieu-phe-duyet')
   assert.equal(ledger.process_key, 'duyet-to-trinh')
   assert.equal(ledger.doc_type, 'duyet-to-trinh')
-  assert.deepEqual(ledger.metadata, { don_vi: 'hcth', so_tien: 9000000 })
+  assert.deepEqual(ledger.metadata, { don_vi: 'hcth', so_tien: 9000000, org_name: ORG_NAME })
   assert.match(ledger.source_sha256, /^[0-9a-f]{64}$/)
   assert.equal('student_id' in ledger, false)
 })
@@ -131,6 +133,7 @@ test('a nameless process is issued under its key: the record never gets a null p
     if (path === '/workflow/form/form-data') return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true }] })
     if (path === '/data/rpc/document_expiry') return Response.json('2026-12-31T16:59:59Z')
     if (path === '/data/document_events') return Response.json([])
+    if (path === '/data/cau_hinh') return Response.json([])
     if (path.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
     if (path === '/data/rpc/issue_document') return Response.json(JSON.parse(opts.body).p.id)
     assert.fail(`unexpected ${path}`)
@@ -141,4 +144,29 @@ test('a nameless process is issued under its key: the record never gets a null p
   assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: true })
   assert.equal(rendered.processName, 'de-nghi-chung')
   assert.equal(rendered.docLabel, 'de-nghi-chung')
+})
+
+test('the name on the paper is the name sealed in the ledger, read fresh at issue', async (t) => {
+  const seen = mockIssuing(t, [], { configRow: [{ ten_to_chuc: 'Công ty Đổi Tên', thuat_ngu: { hoSo: 'phiếu' }, in_quoc_hieu: false }] })
+  let rendered
+  await issue(ISSUE_JOB, ISSUE_VARS, { render: async (_t, ctx) => { rendered = ctx; return new Uint8Array([1]) } })
+  assert.equal(rendered.orgName, 'Công ty Đổi Tên')
+  assert.equal(rendered.printNationalHeader, false)
+  assert.equal(rendered.terms.hoSo, 'phiếu')
+  assert.equal(seen.ledger.metadata.org_name, 'Công ty Đổi Tên')
+})
+
+test('a process with no ledger amount still seals the name', async (t) => {
+  const seen = mockIssuing(t, [])
+  const { ledgerAmount, ledgerUnit, ...vars } = ISSUE_VARS
+  await issue(ISSUE_JOB, vars, { render: async () => new Uint8Array([1]) })
+  assert.deepEqual(seen.ledger.metadata, { org_name: ORG_NAME })
+})
+
+test('settings that cannot be read stop the paper: a wrong name could not be corrected', async (t) => {
+  const seen = mockIssuing(t, [], { configDown: true })
+  let rendered = false
+  await assert.rejects(issue(ISSUE_JOB, ISSUE_VARS, { render: async () => { rendered = true; return new Uint8Array([1]) } }))
+  assert.equal(rendered, false)
+  assert.equal(seen.ledger, undefined)
 })

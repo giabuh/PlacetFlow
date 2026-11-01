@@ -135,6 +135,8 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       return { total: rows.length, data: rows }
     }
     if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return F.roles()
+    if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
+    if (path.startsWith('/data/cau_hinh?')) return []
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }]
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
@@ -154,6 +156,11 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     get: async (url, payload) => {
       const res = await app.inject({ method: payload ? 'POST' : 'GET', url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
       assert.equal(res.statusCode, 200, `${url}: ${res.body}`)
+      return res.json()
+    },
+    call: async (method, url, payload, expected = 200) => {
+      const res = await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+      assert.equal(res.statusCode, expected, `${method} ${url}: ${res.body}`)
       return res.json()
     },
     inject: (url, payload) => app.inject({ method: payload ? 'POST' : 'GET', url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) }),
@@ -475,5 +482,14 @@ test('the mock insights refuse a missing or foreign processKey as the BFF does',
       assert.equal(res.statusCode, 403)
       assert.throws(() => F.insightsFor('ctsv', new URLSearchParams(query).get('processKey')), { message: res.json().message })
     }
+  } finally { await app.close() }
+})
+
+test('the mock config has the BFF shape, read and after saving', async () => {
+  const app = await real(USER.lead)
+  try {
+    sameShape([await app.call('GET', '/api/config')], [F.config(), F.config(true)])
+    sameShape([await app.call('PUT', '/api/admin/config', { orgName: 'Công ty', terms: { hoSo: 'phiếu' }, printNationalHeader: false })], [F.config()])
+    await app.call('PUT', '/api/admin/config', { orgName: 'a"b', terms: {}, printNationalHeader: true }, 400)
   } finally { await app.close() }
 })

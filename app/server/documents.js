@@ -55,6 +55,46 @@ function wrap(text, font, size, maxWidth) {
 // Whole fonts, not subsets: the subsetter drops glyphs from the pinned Noto Serif, and a person has to read this paper.
 const embedFonts = async pdf => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
 
+const NAME_SIZE = 13
+const NAME_SMALLEST = 4
+const graphemes = new Intl.Segmenter('vi', { granularity: 'grapheme' })
+
+// Words, and inside a word too long for a line, letters: a name need not have spaces.
+function breakLines(text, widthOf, maxWidth) {
+  const lines = []
+  let line = ''
+  for (const word of text.trim().split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word
+    if (widthOf(next) <= maxWidth) { line = next; continue }
+    if (line) lines.push(line)
+    line = ''
+    if (widthOf(word) <= maxWidth) { line = word; continue }
+    for (const { segment } of graphemes.segment(word)) {
+      if (line && widthOf(line + segment) > maxWidth) { lines.push(line); line = '' }
+      line += segment
+    }
+  }
+  return [...lines, line]
+}
+
+// At most 2 lines inside the margins, lowering the size only as far as that needs: 10 pt is enough for any 100 letters
+// of Vietnamese. Letters such as 100 W need less (1067 pt at 10 pt, two lines hold 935), and for a name sealed on a paper
+// leaving the page or losing letters is worse than small print.
+export function fitOrgName(name, font, maxWidth) {
+  for (let size = NAME_SIZE; size > NAME_SMALLEST; size -= 0.25) {
+    const lines = breakLines(name, (s) => font.widthOfTextAtSize(s, size), maxWidth)
+    if (lines.length <= 2) return { size, lines }
+  }
+  return { size: NAME_SMALLEST, lines: breakLines(name, (s) => font.widthOfTextAtSize(s, NAME_SMALLEST), maxWidth).slice(0, 2) }
+}
+
+const NAME_LINES_Y = [725, 708]
+
+function drawOrgName(page, font, name) {
+  const { size, lines } = fitOrgName(name, font, PAGE.width - 2 * MARGIN)
+  lines.forEach((line, i) => page.drawText(line, { x: (PAGE.width - font.widthOfTextAtSize(line, size)) / 2, y: NAME_LINES_Y[i], size, font }))
+}
+
 export async function renderCertificate({ id, orgName = ORG_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
@@ -67,7 +107,7 @@ export async function renderCertificate({ id, orgName = ORG_NAME, student, docTy
   center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
   center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
   page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
-  center(orgName, 725, 13, bold)
+  drawOrgName(page, bold, orgName)
   center('GIẤY XÁC NHẬN SINH VIÊN', 670, 18, bold)
   center(docTypeLabel, 648, 12)
 
@@ -122,17 +162,19 @@ async function drawQrFooter(pdf, page, regular, bold, id, anchor) {
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, orgName = ORG_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
+export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
   let page = pdf.addPage([PAGE.width, PAGE.height])
   const center = (text, y, size, font = regular) =>
     page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
-  center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
-  center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
-  page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
-  center(orgName, 725, 13, bold)
+  if (printNationalHeader) {
+    center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
+    center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
+    page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
+  }
+  drawOrgName(page, bold, orgName)
   center(title, 680, 16, bold)
   center(processName, 660, 12)
 
@@ -170,7 +212,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, title, processName,
 
 export async function renderDocument(template, ctx) {
   if (template === 'giay-xac-nhan') {
-    return renderCertificate({ id: ctx.id, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
+    return renderCertificate({ id: ctx.id, orgName: ctx.orgName, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
       issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy, anchor: ctx.anchor })
   }
   if (!templateTitle(template)) throw new Error(`unknown document template ${template}`)

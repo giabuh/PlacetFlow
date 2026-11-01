@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
-// ?empty=1 empties every list, ?many=1 gives 400 tasks, ?fail=<path> makes that path fail.
+// ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail.
 import * as F from './fixtures.js'
 import { DAYS } from '../../server/overview.js'
 
@@ -19,6 +19,7 @@ export const kc = {
 }
 
 const state = {
+  config: F.config(params.has('long')),
   tasks: list(F.tasks(who)),
   documents: list(F.documents(user.preferred_username)),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
@@ -42,6 +43,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') return list(F.startable(who))
   if (get && route === '/roles') return F.roles()
+  if (get && route === '/config') return state.config
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))

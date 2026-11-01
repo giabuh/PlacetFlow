@@ -27,6 +27,8 @@ import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage } from './deploy.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
+import { validateConfig, configFrom } from './terms.js'
+import { loadConfig, clearConfigCache, CONFIG_ROLE } from './config.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -47,6 +49,8 @@ const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
+// A test's fake gateway must not meet another test's value.
+clearConfigCache()
 const { draftForm, suggestClarification, summarizeObstacles } = { ...agent, ...deps }
 const reviewContent = deps.reviewContent ?? screenContent
 const app = Fastify({ logger: deps.logger ?? true })
@@ -113,6 +117,23 @@ async function startableDefinition(svc, user, processId) {
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
 
 app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban&order=ma'))
+
+app.get('/api/config', async (req) => loadConfig(gw, await bffToken(), req.log))
+
+// The whole organization's name and words: not for a process administrator (spec §4.6).
+app.put('/api/admin/config', async (req) => {
+  if (!req.user.roles.includes(CONFIG_ROLE)) throw new HttpError(403, 'Bạn không có quyền đổi cài đặt của tổ chức')
+  const fields = validateConfig(req.body, ORG_NAME)
+  const [row] = await gw(await bffToken(), '/data/cau_hinh?on_conflict=id', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=representation',
+    body: { id: true, ...fields, cap_nhat_luc: new Date().toISOString(), cap_nhat_boi: req.user.username },
+  })
+  const config = configFrom(row, ORG_NAME)
+  clearConfigCache(config)
+  req.log.info({ by: req.user.username }, 'settings changed')
+  return config
+})
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -528,7 +549,7 @@ app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 m
   if (doc.status === 'khong-ton-tai') return { status: doc.status, ...(doc.dau_so && { dau_so: doc.dau_so }) }
   if (doc.status === 'khong-xac-minh') return { status: doc.status, khong_khop: doc.khong_khop }
   const labels = await docLabels(svc, [doc.process_key]).catch(() => ({}))
-  return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), org_name: ORG_NAME }
+  return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), org_name: doc.org_name ?? ORG_NAME }
 })
 
 app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))

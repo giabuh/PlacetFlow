@@ -8,6 +8,7 @@ import { reasonsOf } from './rules.js'
 import { describe, processName } from './forms.js'
 import { renderDocument, sha256Hex } from './documents.js'
 import { EMPTY_ANCHOR } from './anchors.js'
+import { readConfig } from './config.js'
 
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại'
 const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +
@@ -47,11 +48,12 @@ export async function issue(job, vars, { render = renderDocument } = {}) {
   const template = vars.documentTemplate || 'phieu-xac-nhan-chung'
   const issuedAt = new Date()
   // The ledger head is read just before rendering so the paper prints the newest line it can.
-  const [def, form, expiry, [head]] = await Promise.all([
+  const [def, form, expiry, [head], config] = await Promise.all([
     gw(svc, `/workflow/repository/process-definitions/${enc(job.processDefinitionId)}`),
     gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(job.processDefinitionId)}`),
     gw(svc, '/data/rpc/document_expiry', { method: 'POST', body: { issued: issuedAt.toISOString(), template } }),
     gw(svc, '/data/document_events?select=seq,hash&order=seq.desc&limit=1'),
+    readConfig(gw, svc),
   ])
   const fields = describe(form.formProperties, Object.entries(vars).map(([name, value]) => ({ name, value })))
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment)).arrayBuffer())) : null
@@ -68,10 +70,11 @@ export async function issue(job, vars, { render = renderDocument } = {}) {
     docType = vars.docType
     docLabel = names[vars.docType] ?? vars.docType
   }
-  const metadata = vars.ledgerAmount ? { don_vi: String(vars[vars.ledgerUnit] ?? ''), so_tien: Number(vars[vars.ledgerAmount]) } : null
+  // Sealed by the event hash: the paper and its verification page must name the same organization for good.
+  const metadata = { ...(vars.ledgerAmount && { don_vi: String(vars[vars.ledgerUnit] ?? ''), so_tien: Number(vars[vars.ledgerAmount]) }), org_name: config.orgName }
   const generated = randomUUID()
   const pdf = await render(template, {
-    id: generated, issuedAt, expiresAt: new Date(expiry), processName: processName(def), docLabel, fields, trail: trailOf(vars),
+    id: generated, orgName: config.orgName, terms: config.terms, printNationalHeader: config.printNationalHeader, issuedAt, expiresAt: new Date(expiry), processName: processName(def), docLabel, fields, trail: trailOf(vars),
     anchor: head ? { seq: head.seq, hash: head.hash } : EMPTY_ANCHOR,
     sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars,
   })

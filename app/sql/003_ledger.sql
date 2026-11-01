@@ -187,7 +187,7 @@ BEGIN
 END $$;
 
 -- Public verification: students appear abbreviated with the last 4 digits only; staff by full name (their name is
--- printed on what they issue anyway). Never returns metadata (amounts stay inside the document itself).
+-- printed on what they issue anyway). Of the metadata it returns only the sealed org_name (amounts stay inside the document itself).
 -- p.moc (printed on the paper) and p.nho (remembered by the verifier's browser) are ledger anchors, see check_anchors.
 -- A mismatch answers with nothing but the mismatching keys: a ledger that failed its anchor says nothing about a paper.
 CREATE OR REPLACE FUNCTION api.verify_document(p jsonb) RETURNS jsonb
@@ -224,6 +224,7 @@ BEGIN
     'doc_type', d.doc_type,
     'process_key', coalesce(d.process_key, 'xac-nhan-sinh-vien'),
     'template', coalesce(d.template, 'giay-xac-nhan'),
+    'org_name', d.metadata ->> 'org_name',
     'issued_at', d.issued_at,
     'expires_at', d.expires_at,
     'holder_name', staff,

@@ -324,6 +324,21 @@ DO $$ DECLARE v jsonb; target bigint; BEGIN
   EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'undo', SQLERRM; END;
   ASSERT (api.verify_ledger()->>'ok')::bool, 'undone';
 END $$;
+-- The organization's name is sealed with the paper; a row from before it answers none, and hashes do not move.
+SET LOCAL ROLE app_service;
+DO $$ DECLARE a uuid; v jsonb; BEGIN
+  a := api.issue_document(jsonb_build_object('process_instance_id', 'org-1', 'holder_id', 'nobody', 'doc_type', 'khac', 'pdf_sha256', 'ab',
+    'approved_by', 'x', 'template', 'phieu-xac-nhan-chung', 'metadata', jsonb_build_object('org_name', 'Công ty Ánh Dương')));
+  v := api.verify_document(jsonb_build_object('id', a));
+  ASSERT v ->> 'org_name' = 'Công ty Ánh Dương', v::text;
+  ASSERT NOT (v ? 'metadata'), 'only the name leaves the metadata';
+  a := api.issue_document(jsonb_build_object('process_instance_id', 'org-2', 'holder_id', 'nobody', 'doc_type', 'khac', 'pdf_sha256', 'ab',
+    'approved_by', 'x', 'template', 'phieu-xac-nhan-chung'));
+  v := api.verify_document(jsonb_build_object('id', a));
+  ASSERT NOT (v ? 'org_name'), 'an older paper has no sealed name: ' || v::text;
+  ASSERT (api.verify_ledger() ->> 'ok')::bool;
+END $$;
+RESET ROLE;
 DO $$ DECLARE v jsonb; BEGIN
   BEGIN UPDATE api.document_events SET reason = 'x'; ASSERT false, 'update must fail';
   EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE '%append-only%'; END;
