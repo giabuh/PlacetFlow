@@ -60,13 +60,12 @@ export function defaultManager(userRoles, catalogRoles) {
 export const typeLocked = (field) => field.id === 'title' || field.id === 'attachment'
 export const requiredLocked = (field) => field.id === 'title'
 export const hasFileField = (spec, except = -1) => spec.fields.some((f, i) => i !== except && f.type === 'file')
+const conditionsOf = (spec) => [...(spec.rules ?? []), ...(spec.routing?.cases ?? [])].flatMap((r) => r.when ?? [])
 function renameVar(spec, from, to) {
-  const swap = (when) => when?.forEach((c) => {
+  for (const c of conditionsOf(spec)) {
     if (c.var === from) c.var = to
     if (c.ref === from) c.ref = to
-  })
-  spec.rules?.forEach((r) => swap(r.when))
-  spec.routing?.cases?.forEach((c) => swap(c.when))
+  }
   spec.lookups?.forEach((l) => { if (l.from === from) l.from = to })
   if (spec.ai?.fields) spec.ai.fields = spec.ai.fields.map((f) => (f === from ? to : f))
 }
@@ -79,30 +78,59 @@ function ensureTitle(spec) {
   renameVar(spec, next.id, 'title')
   next.id = 'title'
 }
+// What read a deleted title must not read the item that inherits the id, so it moves to an id never given out again and is
+// reported as dangling, as with any deleted item. The counter only goes up, so no later item takes that id.
+function retireTitle(spec) {
+  const read = conditionsOf(spec).some((c) => c.var === 'title' || c.ref === 'title') || spec.lookups?.some((l) => l.from === 'title')
+  if (!read) return
+  const used = spec.fields.map((f) => /^muc(\d+)$/.exec(f.id ?? '')?.[1]).filter(Boolean).map(Number)
+  const given = Number.isSafeInteger(spec.nextFieldNo) && spec.nextFieldNo > 0 ? spec.nextFieldNo : 1
+  const n = Math.max(given, ...used.map((u) => u + 1))
+  renameVar(spec, 'title', `muc${n}`)
+  spec.nextFieldNo = n + 1
+}
+// Conditions on an enum compare with a choice id, which nothing typed into a text item ever equals: the rule would stop firing
+// with no error. Only a value naming a choice in `pairs` moves.
+function swapChoiceValues(spec, id, pairs) {
+  if (!id) return
+  for (const c of conditionsOf(spec)) {
+    const pair = c.var === id && pairs.find(([value]) => value === c.value)
+    if (pair) c.value = pair[1]
+  }
+}
 const dropFromAi = (spec, id) => { if (spec.ai?.fields) spec.ai.fields = spec.ai.fields.filter((f) => f !== id) }
 export const addField = (spec) => edit(spec, (s) => { s.fields.push({ name: '', type: 'string', required: true }) })
 export const patchField = (spec, i, patch) => edit(spec, (s) => {
   Object.assign(s.fields[i], patch)
+  // The schema lets AI read only a required file, and step 6 hides that choice otherwise, so its error would have nothing to show on.
+  if (patch.required === false && s.fields[i].type === 'file' && s.ai) delete s.ai.attachment
   ensureTitle(s)
 })
 export const moveField = mover('fields')
 export const removeField = (spec, i) => edit(spec, (s) => {
   const [gone] = s.fields.splice(i, 1)
   dropFromAi(s, gone.id)
-  if (gone.id === 'attachment' && s.ai) delete s.ai.attachment
+  if (gone.type === 'file' && s.ai) delete s.ai.attachment
+  if (gone.id === 'title') retireTitle(s)
   ensureTitle(s)
 })
-export const setFieldType = (spec, i, type) => edit(spec, (s) => {
+// `remembered`: the item's `values` from before it left enum. The schema refuses `values` on any other type, so the caller
+// holds them, as with setAiOn. Coming back with them restores the choices and the conditions on them.
+export const setFieldType = (spec, i, type, remembered = null) => edit(spec, (s) => {
   const field = s.fields[i]
   if (typeLocked(field) || field.type === type) return
+  if (field.type === 'enum') swapChoiceValues(s, field.id, (field.values ?? []).map((v) => [v.id, v.name]))
+  if (field.type === 'file' && s.ai) delete s.ai.attachment
   // normalizeSpec names the file field only when no id is set; a generated id on a file is refused by the schema.
   if (type === 'file') {
     dropFromAi(s, field.id)
     delete field.id
   }
   field.type = type
-  if (type === 'enum') field.values ??= []
-  else delete field.values
+  if (type === 'enum') {
+    field.values = remembered ? clone(remembered) : field.values ?? []
+    swapChoiceValues(s, field.id, field.values.map((v) => [v.name, v.id]))
+  } else delete field.values
   ensureTitle(s)
 })
 // A choice id is what a rule compares with. It is never reused, so a rule on a deleted choice is reported as dangling instead
@@ -117,7 +145,18 @@ const columnsIn = (source) => Object.entries(source?.cot ?? {}).map(([id, c]) =>
 const sourceOf = (catalog, view) => catalog.sources.find((s) => s.view === view)
 export const columnLabels = (source) => columnsIn(source).map((c) => c.nhan)
 export const addLookup = (spec, view, catalog) => edit(spec, (s) => { s.lookups.push({ view, column: columnsIn(sourceOf(catalog, view))[0].id, from: 'initiator' }) })
-export const patchLookup = patcher('lookups')
+// A new view takes that source's first column (`thu_tu` 1). A column of the old view may exist there too and still validate, read
+// by another key, so without `sources` (the catalog's list) it goes, and the schema names it.
+export const patchLookup = (spec, i, patch, sources = []) => edit(spec, (s) => {
+  const l = s.lookups[i]
+  const moved = 'view' in patch && patch.view !== l.view && !('column' in patch)
+  Object.assign(l, patch)
+  if (!moved) return
+  const first = columnsIn(sources.find((x) => x.view === l.view))[0]
+  if (first) l.column = first.id
+  else delete l.column
+})
+export const setLookupView = (spec, i, view, sources) => patchLookup(spec, i, { view }, sources)
 const foundFalse = (name) => (c) => c.var === `${name}_found` && c.op === '==' && c.value === false
 const isNotFoundRow = (name) => (rule) => rule.when.length === 1 && foundFalse(name)(rule.when[0])
 export const removeLookup = (spec, i) => edit(spec, (s) => {
@@ -126,11 +165,11 @@ export const removeLookup = (spec, i) => edit(spec, (s) => {
   s.rules = s.rules.filter((r) => !isNotFoundRow(gone.name)(r))
   if (s.ai?.context) s.ai.context = s.ai.context.filter((n) => n !== gone.name)
 })
-// §6.5: 'reason' when a rule row covers a person not found, 'skip' for missingOk, null while not chosen.
+// §6.5: 'skip' for missingOk, 'reason' when a rule row covers a person not found, null while not chosen.
 export function notFoundChoice(spec, i) {
   const { name, missingOk } = spec.lookups[i]
-  if (name && spec.rules.some((r) => r.when.some(foundFalse(name)))) return 'reason'
-  return missingOk ? 'skip' : null
+  if (missingOk) return 'skip'
+  return name && spec.rules.some((r) => r.when.some(foundFalse(name))) ? 'reason' : null
 }
 export const notFoundRow = (spec, i) => spec.rules.findIndex(isNotFoundRow(spec.lookups[i].name))
 // "Bỏ qua" removes only the row the form wrote: a row that also says more is the author's. A row reads `<name>_found`, and a
@@ -199,13 +238,20 @@ export function parseValue(kind, raw) {
   return /^-?\d+$/.test(plain) && Number.isSafeInteger(Number(plain)) ? Number(plain) : raw
 }
 const GONE = '(không còn dùng được)'
+// A removed choice has no name to show, and its id must not show. A source's value labels are not a closed list: a value without
+// a label is still the value.
+function valueText(left, value) {
+  const hit = left.values?.find((v) => v.id === value)
+  if (hit) return hit.name
+  return left.values && !left.lookup && value !== '' ? GONE : String(value)
+}
 // A condition as words, for read-only summaries. No id ever shows.
 export function conditionText(cond, variables) {
   const left = variables.find((v) => v.id === cond.var)
   if (!left) return GONE
   const right = 'ref' in cond ? variables.find((v) => v.id === cond.ref)?.label ?? GONE
     : typeof cond.value === 'boolean' ? (cond.value ? 'có' : 'không')
-    : left.values?.find((v) => v.id === cond.value)?.name ?? String(cond.value)
+    : valueText(left, cond.value)
   return `${left.label} ${OP_LABEL[cond.op] ?? cond.op} ${right}`
 }
 const emptyCondition = () => ({ var: '', op: '==', value: '' })
@@ -226,9 +272,10 @@ export const addRule = (spec) => edit(spec, (s) => { s.rules.push({ when: [empty
 export const patchRule = patcher('rules')
 export const removeRule = remover('rules')
 
-export const setRoutingOn = (spec, on) => edit(spec, (s) => {
+// `remembered`: the routing from before it was turned off, as with setAiOn. What the spec holds now wins.
+export const setRoutingOn = (spec, on, remembered = null) => edit(spec, (s) => {
   if (!on) delete s.routing
-  else s.routing ??= { cases: [], default: '' }
+  else s.routing ??= remembered ? clone(remembered) : { cases: [], default: '' }
 })
 export const addCase = (spec) => edit(spec, (s) => { s.routing.cases.push({ when: [emptyCondition()], value: '', reason: '' }) })
 export const patchCase = patcher('routing.cases')
@@ -272,9 +319,26 @@ export function markedColumns(spec, catalog) {
     return columnsIn(source).filter((c) => source.cot_nhom_duyet?.includes(c.id)).map((c) => ({ id: `${l.name}_${c.id}`, label: `${source.nhan}: ${c.nhan}`, lookup: l.name }))
   })
 }
-// Choosing a column writes the found guard and, by default, "approved here is enough". A step with conditions of its own
-// keeps them: only the column changes.
-export const setMarkedColumn = (spec, i, column) => edit(spec, (s) => {
+// What a step's card holds on to across going to fixed groups and back, kept by the caller, which passes it to setMarkedColumn and
+// setFixedGroups and updates it before each switch: { groupFrom, done } from its marked side, { onlyIf, escalateIf } from its fixed
+// side. The two kinds of guard look the same in the spec, so only this can tell a hand-chosen onlyIf from one the pattern wrote.
+export function rememberStep(approval, previous = null) {
+  const memory = { ...previous }
+  if (approval.groupFrom) {
+    const pattern = markedPattern(approval)
+    return { ...memory, groupFrom: approval.groupFrom, ...(pattern && { done: pattern.done }) }
+  }
+  for (const key of ['onlyIf', 'escalateIf']) {
+    if (approval[key]) memory[key] = clone(approval[key])
+    else delete memory[key]
+  }
+  return memory
+}
+// Choosing a column writes the found guard and, by default, "approved here is enough": a step already marked goes by what it
+// holds, then `remembered.done`, then on. A step with conditions of its own keeps them: only the column changes. What is not a
+// column of a source is refused, since it would write `_found`.
+export const setMarkedColumn = (spec, i, column, remembered = null) => edit(spec, (s) => {
+  if (!(String(column).indexOf('_') > 0)) return
   const a = s.approvals[i]
   const lookup = lookupOfVar(column)
   const pattern = markedPattern(a)
@@ -283,7 +347,7 @@ export const setMarkedColumn = (spec, i, column) => edit(spec, (s) => {
   a.groupFrom = column
   if (custom) return
   a.onlyIf = { var: `${lookup}_found`, value: true }
-  if (pattern?.done ?? true) a.escalateIf = { var: `${lookup}_found`, value: false }
+  if (pattern?.done ?? remembered?.done ?? true) a.escalateIf = { var: `${lookup}_found`, value: false }
   else delete a.escalateIf
 })
 export const setDoneIsEnough = (spec, i, on) => edit(spec, (s) => {
@@ -292,12 +356,14 @@ export const setDoneIsEnough = (spec, i, on) => edit(spec, (s) => {
   if (on) s.approvals[i].escalateIf = { var: `${pattern.lookup}_found`, value: false }
   else delete s.approvals[i].escalateIf
 })
-// Going back to fixed groups removes what the pattern wrote, and only that.
-export const setFixedGroups = (spec, i, groups) => edit(spec, (s) => {
+// Going back to fixed groups removes what the pattern wrote, and only that: conditions the step had while fixed come back from
+// `remembered`.
+export const setFixedGroups = (spec, i, groups, remembered = null) => edit(spec, (s) => {
   const a = s.approvals[i]
   if (markedPattern(a)) {
     delete a.onlyIf
     delete a.escalateIf
+    for (const key of ['onlyIf', 'escalateIf']) if (remembered?.[key]) a[key] = clone(remembered[key])
   }
   delete a.groupFrom
   a.group = groups
@@ -318,7 +384,7 @@ export function formErrors(spec) {
 }
 
 export const setAiOn = (spec, on, remembered = null) => edit(spec, (s) => {
-  if (on) s.ai = remembered ? clone(remembered) : { criteria: [], fields: [], context: [] }
+  if (on) s.ai ??= remembered ? clone(remembered) : { criteria: [], fields: [], context: [] }
   else delete s.ai
 })
 export const patchAi = (spec, patch) => edit(spec, (s) => { Object.assign(s.ai, patch) })
@@ -334,7 +400,7 @@ export const toggled = (list, id, on) => (on ? [...(list ?? []).filter((x) => x 
 const PLACED = {
   1: /^(name|description|department|managers|starterGroups)$/,
   2: /^fields(\.\d+(\.(name|type|required|values)(\.\d+)?)?)?$/,
-  3: /^lookups(\.\d+(\.(view|from|missingOk))?)?$/,
+  3: /^lookups(\.\d+(\.(view|from|missingOk|column))?)?$/,
   4: /^rules(\.\d+(\.(reason|when)(\.\d+(\.\w+)?)?)?)?$/,
   5: /^(approvals(\.\d+(\.(name|group|groupFrom|decisions|onlyIf)(\.\w+)?)?)?|routing(\.default|\.cases(\.\d+(\.(value|reason|when)(\.\d+(\.\w+)?)?)?)?)?)$/,
   6: /^(ai(\.(criteria|normal|fields|context|attachment))?|document(\.(template|stepName))?)$/,
@@ -345,6 +411,19 @@ export const countErrors = (errors, step) => errorsOfStep(errors, step).length
 export const errorAt = (errors, path) => errors.filter((e) => pathOf(e) === path).map((e) => e.message).join('; ')
 export const errorsUnder = (errors, prefix) => errors.filter((e) => pathOf(e).startsWith(`${prefix}.`)).map((e) => e.message)
 export const unplacedErrors = (errors, step) => errorsOfStep(errors, step).filter((e) => !PLACED[step].test(pathOf(e)))
+// PLACED says a path has a home on the step, not that the card's current branch renders it. These go in the card's foot: on a step
+// with a column, the group it has no control for and the conditions it shows read-only; on a fixed step, a column it has no
+// control for; on a source, the not-found and column errors, which name no control of their own. `list` is 'approvals' or 'lookups'.
+const FOOT_OF_STEP = { column: /^(\.group(\.\w+)?|\.onlyIf(\.\w+)?)?$/, fixed: /^(\.groupFrom(\.\w+)?)?$/ }
+const FOOT_OF_SOURCE = /^(\.missingOk|\.column)?$/
+export function cardFootErrors(errors, spec, list, i) {
+  const foot = list === 'lookups' ? FOOT_OF_SOURCE : spec.approvals[i].groupFrom ? FOOT_OF_STEP.column : FOOT_OF_STEP.fixed
+  const prefix = `${list}.${i}`
+  return errors.filter((e) => {
+    const path = pathOf(e)
+    return (path === prefix || path.startsWith(`${prefix}.`)) && foot.test(path.slice(prefix.length))
+  }).map((e) => e.message)
+}
 export function mergeErrors(...lists) {
   const seen = new Set()
   return lists.flat().filter((e) => {

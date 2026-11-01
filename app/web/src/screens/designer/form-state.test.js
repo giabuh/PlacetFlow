@@ -248,3 +248,156 @@ test('a whole number too large to hold exactly stays as typed, and the schema re
   const spec = normalizeSpec(base({ fields: [TITLE, { id: 'tien', name: 'Tiền', type: 'long', required: true }], rules: [{ when: [{ var: 'tien', op: '>', value: S.parseValue('number', '12345678901234567890') }], reason: 'R' }] }))
   assert.ok(validateSpec(spec, { sources: SOURCES }).some((e) => e.step === 4 && e.field === 'rules.0.when.0.value'))
 })
+
+// After review: each of these silently changed who approves or what a rule reads on a spec that still validated.
+const bundled = (name) => normalizeSpec(SPECS.find(([f]) => f === name)[1])
+const real = (s) => { const n = normalizeSpec(S.toWire(s)); return S.mergeErrors(S.formErrors(n), validateSpec(n, { sources: SOURCES })) }
+const at = (errors, field) => errors.some((e) => e.field === field)
+
+test('deleting the title: what read it is reported as dangling, what read the heir keeps working', () => {
+  const spec = normalizeSpec({ ...base({ key: 'de-nghi', managers: ['hanh-chinh'], starterGroups: ['nhan-vien'], document: { template: 'phieu-phe-duyet', stepName: 'Cấp' } }),
+    fields: [TITLE, { id: 'muc2', name: 'B', type: 'string', required: true }],
+    lookups: [{ name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'title' }],
+    rules: [{ when: [{ var: 'title', op: '==', value: 'cam' }], reason: 'Cấm' }, { when: [{ var: 'hp_found', op: '==', value: false }], reason: 'Không có' }, { when: [{ var: 'muc2', op: '==', value: 'x' }], reason: 'Của mục kia' }, { when: [{ var: 'muc2', op: '!=', ref: 'title' }], reason: 'Hai mục' }],
+    routing: { cases: [{ when: [{ var: 'title', op: '==', value: 'y' }], value: 'cao', reason: 'R' }], default: 'thuong' },
+    approvals: [{ name: 'A', group: ['ban-giam-doc'], decisions: ['duyet', 'tu-choi'] }] })
+  assert.equal(spec.nextFieldNo, 3)
+  const gone = S.removeField(spec, 0)
+  assert.deepEqual([gone.fields[0].id, gone.rules[0].when[0].var, gone.lookups[0].from, gone.routing.cases[0].when[0].var, gone.nextFieldNo], ['title', 'muc3', 'muc3', 'muc3', 4])
+  assert.deepEqual(gone.rules[2].when[0].var, 'title', 'a reader of the heir follows it')
+  assert.deepEqual(gone.rules[3].when[0], { var: 'title', op: '!=', ref: 'muc3' })
+  const errors = real(gone)
+  for (const field of ['rules.0.when.0.var', 'lookups.0.from', 'rules.3.when.0.ref', 'routing.cases.0.when.0.var']) assert.ok(at(errors, field), field)
+  assert.equal(at(errors, 'rules.2.when.0.var'), false)
+  assert.equal(normalizeSpec(S.patchField(S.addField(gone), 1, { name: 'Mới' })).fields[1].id, 'muc4', 'the retired id is never given out again')
+  const alone = S.removeField({ ...spec, fields: [TITLE], rules: [spec.rules[0]], lookups: [], routing: undefined }, 0)
+  assert.equal(alone.rules[0].when[0].var, 'muc3')
+  assert.deepEqual(normalizeSpec(S.patchField(S.addField(alone), 0, { name: 'Mới' })).fields[0].id, 'title', 'a new title does not pick the old readers up')
+  assert.equal(S.removeField({ ...spec, lookups: [], rules: [], routing: undefined }, 0).nextFieldNo, 3, 'nothing read it, so no id is spent')
+})
+
+test('leaving an enum: conditions move to the words a person will type; coming back with the remembered choices restores them', () => {
+  const s = bundled('xac-nhan-sinh-vien.json')
+  const rule = s.rules.findIndex((r) => r.when.some((c) => c.var === 'docType'))
+  const cond = s.rules[rule].when.findIndex((c) => c.var === 'docType')
+  const id = s.rules[rule].when[cond].value
+  const name = s.fields[0].values.find((v) => v.id === id).name
+  const text = S.setFieldType(s, 0, 'string')
+  assert.equal(text.rules[rule].when[cond].value, name)
+  assert.equal('values' in text.fields[0], false, 'the schema refuses values on a text item')
+  assert.deepEqual(S.setFieldType(text, 0, 'enum', s.fields[0].values), s)
+  assert.deepEqual(S.setFieldType(text, 0, 'enum').fields[0].values, [], 'with nothing remembered there are no choices')
+  const routed = base({ fields: [TITLE, { id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a', name: 'Một' }] }, { id: 'khac', name: 'Khác', type: 'string', required: true }],
+    rules: [{ when: [{ var: 'khac', op: '==', value: 'a' }, { var: 'loai', op: '!=', ref: 'khac' }], reason: 'R' }], routing: { cases: [{ when: [{ var: 'loai', op: '!=', value: 'a' }, { var: 'title', op: '==', value: 'a' }], value: 'x', reason: 'R' }], default: 'y' } })
+  const out = S.setFieldType(routed, 1, 'string')
+  assert.deepEqual(out.routing.cases[0].when, [{ var: 'loai', op: '!=', value: 'Một' }, { var: 'title', op: '==', value: 'a' }], 'only the conditions on this item')
+  assert.deepEqual(out.rules, routed.rules)
+  assert.deepEqual(routed.routing.cases[0].when[0].value, 'a', 'an edit never touches its input')
+})
+
+test('marked to fixed and back keeps the switch: an off switch stays off, so the next step still runs for everyone', () => {
+  const s = bundled('duyet-de-cuong.json')
+  const memory = S.rememberStep(s.approvals[0])
+  assert.deepEqual(memory, { groupFrom: 'hp_nhom_truong_bo_mon', done: false })
+  const fixed = S.setFixedGroups(s, 0, ['hanh-chinh'], memory)
+  const back = S.setMarkedColumn(fixed, 0, memory.groupFrom, memory)
+  assert.deepEqual(back, s)
+  assert.equal(S.isFallbackStep(back, 1), false)
+  assert.equal(S.setMarkedColumn(fixed, 0, memory.groupFrom).approvals[0].escalateIf.value, false, 'with nothing remembered the default is on')
+  const company = bundled('company.json')
+  const m = S.rememberStep(company.approvals[0])
+  assert.equal(m.done, true)
+  assert.deepEqual(S.setMarkedColumn(S.setFixedGroups(company, 0, ['x']), 0, m.groupFrom, m), company)
+  assert.equal(S.setMarkedColumn(company, 0, m.groupFrom, { done: false }).approvals[0].escalateIf.value, false, 'a step already marked goes by what it holds now')
+})
+
+test('a hand-chosen condition on a fixed step survives going to a column and back', () => {
+  const company = bundled('company.json')
+  const column = company.approvals[0].groupFrom
+  const hand = S.setOnlyIf(S.setFixedGroups(company, 0, ['hanh-chinh']), 0, { var: 'cb_found', value: true })
+  const first = S.rememberStep(hand.approvals[0])
+  const marked = S.setMarkedColumn(hand, 0, column, first)
+  const back = S.setFixedGroups(marked, 0, ['hanh-chinh'], S.rememberStep(marked.approvals[0], first))
+  assert.deepEqual(back.approvals[0].onlyIf, { var: 'cb_found', value: true })
+  assert.deepEqual(back, hand)
+  const cleared = S.setOnlyIf(hand, 0, null)
+  assert.equal('onlyIf' in S.rememberStep(cleared.approvals[0], first), false, 'a condition taken away is forgotten')
+  assert.equal('onlyIf' in S.setFixedGroups(marked, 0, ['x']).approvals[0], false, 'with nothing remembered, what the pattern wrote goes')
+})
+
+test('the file item stops being required, or goes away: AI no longer reads it, so step 6 counts no error it cannot show', () => {
+  const s = bundled('duyet-de-cuong.json')
+  const i = s.fields.findIndex((f) => f.id === 'attachment')
+  assert.equal(s.ai.attachment, true)
+  const t = S.patchField(s, i, { required: false })
+  assert.equal('attachment' in t.ai, false)
+  assert.equal(S.countErrors(real(t), 6), S.countErrors(real(s), 6))
+  assert.equal(S.patchField(s, i, { name: 'Tệp khác' }).ai.attachment, true, 'another edit of the item leaves it')
+  const unnamed = base({ fields: [{ name: 'Tệp', type: 'file', required: true }], ai: { criteria: ['x'], fields: [], context: [], attachment: true } })
+  assert.equal('attachment' in S.removeField(unnamed, 0).ai, false)
+  assert.equal('attachment' in S.setFieldType(unnamed, 0, 'string').ai, false)
+})
+
+test('a card foot lists what its branch does not render, so no count goes without a message', () => {
+  const s = S.setRoutingOn(bundled('duyet-to-trinh.json'), false)
+  const errors = real(s)
+  assert.equal(S.markedPattern(s.approvals[0]), null)
+  const foot = S.cardFootErrors(errors, s, 'approvals', 0)
+  const onStep = (field) => errors.filter((e) => e.field === field).map((e) => e.message)
+  assert.deepEqual(foot, [...onStep('approvals.0.onlyIf'), ...onStep('approvals.0.onlyIf.var')])
+  assert.equal(foot.length, 2)
+  const shown = new Set([...foot, ...S.unplacedErrors(errors, 5).map((e) => e.message)])
+  for (const e of S.errorsOfStep(errors, 5)) assert.ok(shown.has(e.message), e.field)
+  const one = (field) => [{ step: 5, field, message: 'M' }]
+  const marked = S.setMarkedColumn(staff(), 0, 'hs_nhom_truong')
+  assert.deepEqual(S.cardFootErrors(one('approvals.0.group'), marked, 'approvals', 0), ['M'], 'a marked step has no group control')
+  assert.deepEqual(S.cardFootErrors(one('approvals.0.onlyIf.value'), marked, 'approvals', 0), ['M'], 'it shows its guard read-only')
+  assert.deepEqual(S.cardFootErrors(one('approvals.0.groupFrom'), marked, 'approvals', 0), [], 'its column has a control')
+  assert.deepEqual(S.cardFootErrors(one('approvals.1.group'), marked, 'approvals', 1), [], 'a fixed step has the group control')
+  assert.deepEqual(S.cardFootErrors(one('approvals.1.onlyIf.var'), marked, 'approvals', 1), [], 'and an editable condition')
+  assert.deepEqual(S.cardFootErrors(one('approvals.0.group'), marked, 'approvals', 1), [], 'another card')
+  const look = (field) => [{ step: 3, field, message: 'L' }]
+  for (const field of ['lookups.0.missingOk', 'lookups.0.column']) {
+    assert.deepEqual(S.cardFootErrors(look(field), staff(), 'lookups', 0), ['L'], field)
+    assert.deepEqual(S.unplacedErrors(look(field), 3), [], `${field} is not also in the alert`)
+  }
+  assert.deepEqual(S.cardFootErrors(look('lookups.0.from'), staff(), 'lookups', 0), [])
+  assert.deepEqual(S.cardFootErrors([{ step: 3, field: 'lookups[0].column', message: 'L' }], staff(), 'lookups', 0), ['L'], 'both path spellings')
+})
+
+test('a source changing view takes that source\'s first column, or none so the schema can name it', () => {
+  const s = bundled('duyet-to-trinh.json')
+  const i = s.lookups.findIndex((l) => l.view === 'dinh_muc_con_lai')
+  const sources = Object.values(SOURCES)
+  assert.deepEqual([S.setLookupView(s, i, 'can_bo', sources).lookups[i].view, S.setLookupView(s, i, 'can_bo', sources).lookups[i].column], ['can_bo', 'ma_cb'])
+  assert.deepEqual(S.setLookupView(s, i, s.lookups[i].view, sources), s, 'the same view changes nothing')
+  assert.deepEqual(S.patchLookup(s, i, { view: 'can_bo' }, sources), S.setLookupView(s, i, 'can_bo', sources))
+  assert.equal(S.patchLookup(s, i, { from: 'initiator' }).lookups[i].column, s.lookups[i].column)
+  const blind = S.patchLookup(s, i, { view: 'can_bo' })
+  assert.equal('column' in blind.lookups[i], false, 'without the sources a column of the old view must not stay and still validate')
+  assert.ok(at(real(blind), `lookups.${i}.column`))
+})
+
+test('both a row and missingOk read as "bỏ qua"', () => {
+  const spec = base({ lookups: [{ ...HS, missingOk: true }], rules: [{ when: [{ var: 'hs_found', op: '==', value: false }], reason: 'R' }] })
+  assert.equal(S.notFoundChoice(spec, 0), 'skip')
+})
+
+test('turning routing or AI back on keeps what was there', () => {
+  const s = bundled('duyet-to-trinh.json')
+  assert.deepEqual(S.setRoutingOn(S.setRoutingOn(s, false), true, s.routing), s)
+  assert.deepEqual(S.setRoutingOn(S.setRoutingOn(s, false), true).routing, { cases: [], default: '' })
+  assert.deepEqual(S.setRoutingOn(s, true), s, 'already on')
+  const ai = base({ ai: { criteria: ['Giữ'], fields: [], context: [] } })
+  assert.deepEqual(S.setAiOn(ai, true), ai)
+  assert.deepEqual(S.setAiOn(ai, true, { criteria: ['Cũ'], fields: [], context: [] }), ai, 'what it holds now wins')
+})
+
+test('a removed choice never shows its id; a column with no underscore is refused', () => {
+  const spec = base({ fields: [{ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'chon-1', name: 'Một' }] }], lookups: [HS] })
+  const vars = S.variablesOf(spec, CATALOG, { found: 'có' })
+  assert.equal(S.conditionText({ var: 'loai', op: '==', value: 'chon-1' }, vars), 'Loại bằng Một')
+  assert.equal(S.conditionText({ var: 'loai', op: '==', value: 'chon-2' }, vars), 'Loại bằng (không còn dùng được)')
+  assert.equal(S.conditionText({ var: 'hs_nhom_truong', op: '==', value: 'khac' }, vars), 'Hồ sơ nhân viên: Nhóm duyệt bằng khac', 'a source\'s labels are not a list of choices')
+  for (const column of ['abc', '', '_x']) assert.deepEqual(S.setMarkedColumn(staff(), 0, column), staff(), column)
+})
