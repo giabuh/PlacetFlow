@@ -1,0 +1,21 @@
+{
+  "specVersion": 1,
+  "key": "de-nghi-toi-gian",
+  "name": "Đề nghị tối giản",
+  "description": "Một biểu mẫu, một người duyệt, một phiếu xác nhận. Không tra dữ liệu, không có luật.",
+  "department": "Hành chính",
+  "nextFieldNo": 2,
+  "nextStepNo": 2,
+  "managers": ["ban-giam-doc"],
+  "starterGroups": ["nhan-vien"],
+  "fields": [
+    { "id": "title", "name": "Nội dung đề nghị", "type": "string", "required": true },
+    { "id": "muc1", "name": "Ghi chú", "type": "string", "required": false }
+  ],
+  "lookups": [],
+  "rules": [],
+  "approvals": [
+    { "id": "buoc1Review", "name": "Ban Giám đốc duyệt", "group": ["ban-giam-doc"], "decisions": ["duyet", "tu-choi", "bo-sung"] }
+  ],
+  "document": { "template": "phieu-xac-nhan-chung", "stepName": "Cấp phiếu xác nhận" }
+}

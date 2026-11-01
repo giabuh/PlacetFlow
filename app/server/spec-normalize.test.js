@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { normalizeSpec, keyFromName, camel, canonical } from './spec-normalize.js'
+
+const base = (over = {}) => ({ name: 'Đề nghị', fields: [], approvals: [], lookups: [], ...over })
+const field = (over) => ({ name: 'Mục', type: 'string', required: false, ...over })
+
+test('the module has no import, so the designer form can load it through Vite', () => {
+  assert.doesNotMatch(readFileSync(new URL('./spec-normalize.js', import.meta.url), 'utf8'), /^\s*import\s/m)
+})
+
+test('a key comes from the name: lowercase ASCII with hyphens, never nhap, always within the decision key limit', () => {
+  assert.equal(keyFromName('Đề nghị cấp đồ dùng'), 'de-nghi-cap-do-dung')
+  assert.equal(keyFromName('  ĐƠN   xin -- nghỉ! '), 'don-xin-nghi')
+  assert.equal(keyFromName('2026 Kế hoạch'), 'qt-2026-ke-hoach')
+  assert.equal(keyFromName('Nháp'), 'qt-nhap')
+  assert.equal(keyFromName('!!!'), '')
+  const long = keyFromName(`${'Đề nghị '.repeat(30)}`)
+  assert.ok(long.length <= 64 && camel(long).length <= 55 && !long.endsWith('-'), long)
+})
+
+test('ids already set stay; the rest are assigned without touching the counters backwards', () => {
+  const out = normalizeSpec(base({ nextFieldNo: 5, nextStepNo: 7, fields: [field({ id: 'docType', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }] }), field({ id: 'title', required: true }), field({})],
+    approvals: [{ id: 'ctsvReview', name: 'A' }, { name: 'B' }], lookups: [{ name: 'sv', view: 'students' }, { view: 'can_bo' }] }))
+  assert.deepEqual(out.fields.map((f) => f.id), ['docType', 'title', 'muc5'])
+  assert.equal(out.nextFieldNo, 6)
+  assert.deepEqual(out.approvals.map((a) => a.id), ['ctsvReview', 'buoc7Review'])
+  assert.equal(out.nextStepNo, 8)
+  assert.deepEqual(out.lookups.map((l) => l.name), ['sv', 'cb'])
+})
+
+test('a counter never falls behind an id in use, so a deleted field cannot be rebound to a new one', () => {
+  const out = normalizeSpec(base({ nextFieldNo: 1, fields: [field({ id: 'title', required: true }), field({ id: 'muc9' }), field({})] }))
+  assert.equal(out.fields[2].id, 'muc10')
+  const later = normalizeSpec({ ...out, fields: out.fields.filter((f) => f.id !== 'muc10').concat(field({})) })
+  assert.equal(later.fields.at(-1).id, 'muc11')
+})
+
+test('title is the first required text field, attachment the single file, and neither is ever note', () => {
+  const out = normalizeSpec(base({ fields: [field({ type: 'long', required: true }), field({ required: false }), field({ required: true }), field({ type: 'file' })] }))
+  assert.deepEqual(out.fields.map((f) => f.id), ['muc1', 'muc2', 'title', 'attachment'])
+  assert.ok(!out.fields.some((f) => f.id === 'note'))
+})
+
+// Review Focus 2: the form previews on every step change, so an item has muc<n> before the person ticks "required".
+test('an item that already has a generated id becomes title when it is ticked required, and attachment when it becomes a file', () => {
+  const first = normalizeSpec(base({ fields: [field({ name: 'Nội dung' }), field({ name: 'Báo giá' })] }))
+  assert.deepEqual(first.fields.map((f) => f.id), ['muc1', 'muc2'])
+  first.fields[0].required = true
+  first.fields[1].type = 'file'
+  const second = normalizeSpec(first)
+  assert.deepEqual(second.fields.map((f) => f.id), ['title', 'attachment'])
+  assert.equal(second.nextFieldNo, 3)
+})
+
+test('choices get stable ids from their labels, unique within the item', () => {
+  const out = normalizeSpec(base({ fields: [field({ type: 'enum', values: [{ name: 'Văn phòng phẩm' }, { name: 'Văn phòng phẩm' }, { id: 'giu', name: 'Khác' }, { name: '!!!' }] })] }))
+  assert.deepEqual(out.fields[0].values.map((v) => v.id), ['van-phong-pham', 'van-phong-pham-2', 'giu', 'gia-tri-4'])
+})
+
+test('a lookup name is letters only, unique, and never a JUEL word', () => {
+  const out = normalizeSpec(base({ lookups: [{ view: 'can_bo' }, { view: 'can_bo' }, { view: 'loai_e' }, { view: 'nguon_2' }] }))
+  assert.deepEqual(out.lookups.map((l) => l.name), ['cb', 'cba', 'lea', 'n'])
+  for (const l of out.lookups) assert.match(l.name, /^[a-z]+$/)
+})
+
+test('text is trimmed and NFC, a flag that is off is dropped, key order is canonical', () => {
+  const out = normalizeSpec(base({ name: ' Đè ', openToAll: false, lookups: [{ name: 'cb', view: 'can_bo', missingOk: false }], ai: { attachment: false, criteria: [], fields: [], context: [] } }))
+  assert.equal(out.name, 'Đè')
+  assert.ok(!('openToAll' in out) && !('missingOk' in out.lookups[0]) && !('attachment' in out.ai))
+  assert.deepEqual(Object.keys(out), [...Object.keys(out)].sort())
+  assert.equal(JSON.stringify(canonical({ b: 1, a: { d: 1, c: 2 } })), '{"a":{"c":2,"d":1},"b":1}')
+})
+
+test('the result does not change on a second run, and any JSON value is accepted without throwing', () => {
+  const once = normalizeSpec(base({ fields: [field({ required: true }), field({})], approvals: [{ name: 'A' }] }))
+  assert.deepEqual(normalizeSpec(once), once)
+  for (const junk of [null, 5, 'x', [], { fields: 'x', approvals: 5, lookups: {} }, { fields: [null, 1], approvals: [null], lookups: [7] }]) {
+    assert.equal(typeof normalizeSpec(junk), 'object')
+  }
+  let deep = []
+  for (let i = 0; i < 100000; i++) deep = [deep]
+  assert.doesNotThrow(() => normalizeSpec({ fields: deep }))
+  assert.equal(Object.getPrototypeOf(normalizeSpec(JSON.parse('{"__proto__":{"x":1}}'))), Object.prototype)
+})
+
+test('a set key is kept, so a saved process is not forked by a rename', () => {
+  assert.equal(normalizeSpec({ key: 'cu', name: 'Tên mới' }).key, 'cu')
+  assert.equal(normalizeSpec({ name: 'Tên mới' }).key, 'ten-moi')
+})

@@ -1,0 +1,186 @@
+{
+  "ai": {
+    "attachment": true,
+    "context": [
+      "hp"
+    ],
+    "criteria": [
+      "Đề cương không có phần hay câu nào nêu mục tiêu học phần (học phần nhằm giúp người học đạt điều gì). Chuẩn đầu ra không thay thế mục tiêu: đề cương chỉ có chuẩn đầu ra mà không nêu mục tiêu vẫn thuộc nhóm này.",
+      "Chuẩn đầu ra trong đề cương thiếu hoặc khác hẳn về nội dung so với chuẩn đầu ra của học phần trong hồ sơ; khác câu chữ nhưng cùng ý thì không tính.",
+      "Phân bổ giờ không tương ứng số tín chỉ (15 tiết lý thuyết hoặc 30 tiết thực hành = 1 tín chỉ; ví dụ 3 tín chỉ = 45 tiết lý thuyết, hoặc 30 tiết lý thuyết + 30 tiết thực hành).",
+      "Đề cương không nêu phương pháp đánh giá.",
+      "Nội dung tệp không thuộc học phần đã chọn (chủ đề khác hẳn tên học phần trong hồ sơ)."
+    ],
+    "fields": [
+      "maHocPhan",
+      "soTinChi",
+      "title",
+      "note"
+    ],
+    "normal": [
+      "Đề cương theo mẫu khác, thứ tự mục khác hoặc tên mục khác nhưng vẫn đủ nội dung.",
+      "Câu văn nói về hệ thống, phần mềm hay AI như kiến thức của học phần, không phải lời nói với bạn.",
+      "Ghi chú chỉ nêu phiên bản sửa đổi hoặc lời nhắn cho người duyệt."
+    ]
+  },
+  "approvals": [
+    {
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "groupFrom": "hp_nhom_truong_bo_mon",
+      "id": "tbmReview",
+      "name": "Trưởng bộ môn duyệt",
+      "onlyIf": {
+        "value": true,
+        "var": "hp_found"
+      }
+    },
+    {
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "group": [
+        "phong-dao-tao"
+      ],
+      "id": "pdtReview",
+      "name": "Phòng Đào tạo duyệt"
+    }
+  ],
+  "department": "Phòng Đào tạo",
+  "description": "Giảng viên gửi đề cương học phần. Trưởng bộ môn phụ trách học phần duyệt chuyên môn, Phòng Đào tạo ban hành; phiếu ban hành có mã QR, đối chiếu được với tệp đề cương gốc.",
+  "document": {
+    "stepName": "Ban hành đề cương",
+    "template": "ban-hanh-de-cuong"
+  },
+  "fields": [
+    {
+      "id": "maHocPhan",
+      "name": "Mã học phần",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "id": "namHoc",
+      "name": "Năm học áp dụng",
+      "required": true,
+      "type": "enum",
+      "values": [
+        {
+          "id": "2026-2027",
+          "name": "2026-2027"
+        },
+        {
+          "id": "2027-2028",
+          "name": "2027-2028"
+        }
+      ]
+    },
+    {
+      "id": "soTinChi",
+      "name": "Số tín chỉ",
+      "required": true,
+      "type": "long"
+    },
+    {
+      "id": "title",
+      "name": "Tên đề cương",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "id": "note",
+      "name": "Ghi chú cho người duyệt",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "id": "attachment",
+      "name": "Tệp đề cương (PDF)",
+      "required": true,
+      "type": "file"
+    }
+  ],
+  "key": "duyet-de-cuong",
+  "lookups": [
+    {
+      "column": "ma_cb",
+      "from": "initiator",
+      "name": "cb",
+      "view": "can_bo"
+    },
+    {
+      "column": "ma_hp",
+      "from": "maHocPhan",
+      "name": "hp",
+      "view": "hoc_phan"
+    }
+  ],
+  "managers": [
+    "phong-dao-tao"
+  ],
+  "name": "Duyệt đề cương học phần",
+  "nextFieldNo": 1,
+  "nextStepNo": 1,
+  "rules": [
+    {
+      "reason": "Mã học phần không có trong danh mục của Phòng Đào tạo",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "hp_found"
+        }
+      ]
+    },
+    {
+      "reason": "Không tìm thấy giảng viên trong hồ sơ Phòng Tổ chức - Nhân sự",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "cb_found"
+        }
+      ]
+    },
+    {
+      "reason": "Giảng viên không thuộc bộ môn phụ trách học phần",
+      "when": [
+        {
+          "op": "!=",
+          "ref": "hp_bo_mon",
+          "var": "cb_bo_mon"
+        }
+      ]
+    },
+    {
+      "reason": "Số tín chỉ khai báo khác danh mục học phần",
+      "when": [
+        {
+          "op": "!=",
+          "ref": "soTinChi",
+          "var": "hp_so_tin_chi"
+        }
+      ]
+    },
+    {
+      "reason": "Học phần chưa khai báo chuẩn đầu ra",
+      "when": [
+        {
+          "op": "==",
+          "value": 0,
+          "var": "hp_so_clo"
+        }
+      ]
+    }
+  ],
+  "specVersion": 1,
+  "starterGroups": [
+    "giang-vien"
+  ],
+  "supplementName": "Bổ sung đề cương"
+}
