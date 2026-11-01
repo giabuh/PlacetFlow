@@ -19,11 +19,12 @@ const ADMIN = { username: 'quan.tri', name: 'Q', roles: ['quan-tri-quy-trinh', '
 const xmlOf = (spec) => build(normalizeSpec(spec), SOURCES).bpmn
 
 // A small Flowable and PostgREST: `deployed` maps a key to { version, xml }.
-async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = false, fail = () => {} } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = false, fail = () => {}, down = () => false } = {}) {
   const calls = []
   const gw = async (_token, path, opts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
     fail(path, opts)
+    if (down(path, calls)) throw new Error('gateway down')
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/vai_tro')) return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc', phong_ban: '', ten_mau: 'x' }]
@@ -421,4 +422,116 @@ test('upload route: a mismatched spec deploys without it and answers specStrippe
   assert.equal(res.statusCode, 200, res.body)
   assert.match(res.json().specStripped, /Tệp BPMN khác/)
   assert.ok(second.calls.some((c) => c.path.startsWith('/workflow/repository/deployments?deploymentName=')))
+})
+
+const deploysOf = (calls) => calls.filter((c) => c.method === 'POST' && c.path.includes('/deployments'))
+const OTHER_ADMIN = { username: 'pk', name: 'P', roles: ['quan-tri-quy-trinh', 'phong-khac'], token: 'user' }
+const payloadOf = (list) => ({ files: list.map((f) => ({ name: f.name, content: f.xml })) })
+// The generated spec moved after the real quanLyNhom, with `inner` as its content: the data objects are read last wins.
+const managersFaked = (inner) => {
+  const files = filesOf(company())
+  const process = files[0].xml.replace(/<extensionElements><dxos:spec>[\s\S]*?<\/dxos:spec><\/extensionElements>/, '')
+  files[0].xml = process.replace(/(<dataObject id="quanLyNhom"[\s\S]*?<\/dataObject>)/, (real) => `${real}<extensionElements><dxos:spec>${inner}</dxos:spec></extensionElements>`)
+  return files
+}
+
+test('upload route: a data object hidden in a spec does not give a new key to a group the uploader is not in', async (t) => {
+  const fake = '<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>phong-khac</flowable:value></extensionElements></dataObject>'
+  const { call, calls, deployed } = await harness(t, { user: OTHER_ADMIN })
+  const res = await call('/api/admin/processes', payloadOf(managersFaked(`${fake}{`)))
+  assert.equal(res.statusCode, 400, res.body)
+  assert.match(res.json().message, /không nhận phần tử con/)
+  assert.deepEqual(deploysOf(calls), [])
+  assert.deepEqual(deployed, {})
+  const plain = await call('/api/admin/processes', payloadOf(managersFaked('{')))
+  assert.equal(plain.statusCode, 403, plain.body)
+  assert.deepEqual(deploysOf(calls), [])
+})
+
+for (const [name, open, inner, why] of [
+  ['an attribute', '<dxos:spec evil="1">', '{', /không nhận thuộc tính/],
+  ['a child element', '<dxos:spec>', '<a/>{', /không nhận phần tử con/],
+]) {
+  test(`upload check: a spec with ${name} is left for the validator to refuse`, () => {
+    const files = filesOf(company())
+    files[0].xml = files[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, () => `${open}${inner}</dxos:spec>`)
+    const out = checkUploadedSpec(files, SOURCES)
+    assert.equal(out.specStripped, null)
+    assert.equal(out.files[0].xml, files[0].xml)
+    assert.throws(() => validatePackage({ bpmn: out.files[0].xml, dmns: [out.files[1].xml] }, SOURCES), why)
+  })
+}
+
+test('upload check: a namespace declared on the spec element is not an attribute to refuse', () => {
+  const files = filesOf(company())
+  files[0].xml = files[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec xmlns:dxos="https://dxos.local/spec">{</dxos:spec>')
+  assert.match(checkUploadedSpec(files, SOURCES).specStripped, /không đọc được/)
+})
+
+test('deploy: a version read that fails after the deploy still answers success, with no version', async (t) => {
+  const down = (path, calls) => path.startsWith('/workflow/repository/process-definitions?') && calls.some((c) => c.path.startsWith('/workflow/repository/deployments?deploymentName='))
+  const { call, deployed } = await harness(t, { down })
+  const res = await call('/api/admin/builder/deploy', { spec: company(), baseVersion: null })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { key: 'de-nghi-cong-ty', version: null })
+  assert.equal(deployed['de-nghi-cong-ty'].version, 1)
+})
+
+test('deploy: the 409 says newer only when the platform really has a newer version', async (t) => {
+  const { call, calls } = await harness(t, { deployed: { 'de-nghi-cong-ty': { version: 3, xml: xmlOf(company()) } } })
+  for (const base of [2, null]) {
+    const res = await call('/api/admin/builder/deploy', { spec: company(), baseVersion: base })
+    assert.equal(res.statusCode, 409, res.body)
+    assert.deepEqual([res.json().version, /mới hơn/.test(res.json().message)], [3, true], String(base))
+  }
+  for (const base of [4, 0, -1]) {
+    const res = await call('/api/admin/builder/deploy', { spec: company(), baseVersion: base })
+    assert.equal(res.statusCode, 409, res.body)
+    assert.equal(res.json().version, 3)
+    assert.doesNotMatch(res.json().message, /mới hơn/)
+    assert.match(res.json().message, new RegExp(`phiên bản ${base}\\b`))
+  }
+  assert.deepEqual(deploysOf(calls), [])
+})
+
+test('deploy: ownership comes before the version check, so another group\'s process answers 403 whatever the base version', async (t) => {
+  const { call, calls } = await harness(t, { deployed: { 'duyet-de-cuong': { version: 2, xml: xmlOf(syllabus()) } } })
+  for (const baseVersion of [null, 1, 2]) {
+    assert.equal((await call('/api/admin/builder/deploy', { spec: syllabus(), baseVersion })).statusCode, 403, String(baseVersion))
+  }
+  assert.deepEqual(deploysOf(calls), [])
+})
+
+test('deploy: naming your own group in the spec does not take another group\'s process', async (t) => {
+  const { call, calls } = await harness(t, { deployed: { 'duyet-de-cuong': { version: 1, xml: xmlOf(syllabus()) } } })
+  assert.equal(ADMIN.roles.includes('ban-giam-doc') && !syllabus().managers.includes('ban-giam-doc'), true, 'the fixture is a real takeover')
+  for (const baseVersion of [null, 1]) {
+    const res = await call('/api/admin/builder/deploy', { spec: { ...syllabus(), managers: ['ban-giam-doc'] }, baseVersion })
+    assert.equal(res.statusCode, 403, res.body)
+  }
+  assert.deepEqual(deploysOf(calls), [])
+})
+
+test('deploy: a current owner may hand the process over to a group they are not in', async (t) => {
+  const { call, deployed } = await harness(t, { deployed: { 'de-nghi-cong-ty': { version: 1, xml: xmlOf(company()) } } })
+  const res = await call('/api/admin/builder/deploy', { spec: { ...company(), managers: ['phong-khac'] }, baseVersion: 1 })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().version, 2)
+  assert.equal(deployed['de-nghi-cong-ty'].version, 2)
+})
+
+test('deploy: a spec with no key takes it from the name, and meets the process already there', async (t) => {
+  const { key, ...rest } = company()
+  const free = 'de-nghi-trong-cong-ty'
+  const mine = await harness(t, { deployed: { [free]: { version: 2, xml: xmlOf({ ...company(), key: free }) } } })
+  const stale = await mine.call('/api/admin/builder/deploy', { spec: rest, baseVersion: null })
+  assert.equal(stale.statusCode, 409, stale.body)
+  assert.equal(stale.json().version, 2)
+  assert.deepEqual(deploysOf(mine.calls), [])
+  const ok = await mine.call('/api/admin/builder/deploy', { spec: rest, baseVersion: 2 })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.deepEqual(ok.json(), { key: free, version: 3 })
+  const theirs = await harness(t, { deployed: { [free]: { version: 2, xml: xmlOf({ ...company(), key: free, managers: ['phong-khac'] }) } } })
+  assert.equal((await theirs.call('/api/admin/builder/deploy', { spec: rest, baseVersion: 2 })).statusCode, 403)
+  assert.deepEqual(deploysOf(theirs.calls), [])
 })

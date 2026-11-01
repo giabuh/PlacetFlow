@@ -2,14 +2,14 @@
 // /api/admin/builder/*: the designer's routes. The browser never sends XML; the server builds from the spec, and
 // everything still goes through deployPackage, the validator and the ownership code an upload uses.
 import { HttpError } from './forms.js'
-import { NS, parseXml, serializeXml, byTag } from './definition.js'
+import { NS, parseXml, serializeXml, byTag, all } from './definition.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { validateSpec, openSpec } from './spec.js'
 import { build, packageFiles } from './builder.js'
 import { deployPackage } from './deploy.js'
 import { flowGraph, graphJson } from './progress.js'
 import { loadSources, readLookupRow } from './lookup.js'
-import { validateBpmn, validatePackage, MAX_FILE } from './validate.js'
+import { validateBpmn, validatePackage, MAX_FILE, isNamespaceDecl } from './validate.js'
 import { reasonsOf } from './rules.js'
 import { tryVariables, trySteps, runDrafts } from './builder-try.js'
 import { manages, ADMIN_ROLE } from './ownership.js'
@@ -54,13 +54,17 @@ export function checkUploadedSpec(files, sources) {
   const bpmn = files.filter((f) => f.name.endsWith('.bpmn20.xml'))
   if (bpmn.length !== 1) return none
   let doc
-  // Unreadable XML and a repeated or misplaced spec are refused by the validator with a better message.
+  // Unreadable XML and a repeated, misplaced or malformed spec are refused by the validator with a better message.
   try { doc = parseXml(bpmn[0].xml) } catch { return none }
   const elements = byTag(doc, NS.spec, 'spec')
   if (elements.length !== 1) return none
   const holder = elements[0].parentNode
   // Stripping would hide a misplaced spec from the validator, and removing the parent it empties would change the process.
   if (!isBpmnEl(holder, 'extensionElements') || !isBpmnEl(holder.parentNode, 'process')) return none
+  // The same for one the validator refuses by shape: a child element is markup the DOM readers see, such as a second
+  // quanLyNhom data object, so removing it would make what was checked differ from what deploys.
+  const { attributes, childNodes } = elements[0]
+  if (all(attributes).some((a) => !isNamespaceDecl(a)) || all(childNodes).some((c) => c.nodeType === 1)) return none
   const reason = embeddedSpecProblem(elements[0].textContent, bpmn[0].xml, files, sources)
   if (!reason) return none
   holder.removeChild(elements[0])
@@ -153,10 +157,16 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
     // Not atomic with the deploy: two deploys in the same moment are accepted as rare, and the later one is still a
     // complete, valid version.
     if (current ? current.version !== baseVersion : baseVersion !== null) {
-      return refused(reply, 409, current ? `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa` : 'Quy trình đã bị xóa khỏi nền tảng', { version: current?.version ?? null })
+      // A base version the platform never had is not "older": it comes from a broken or edited client.
+      const unknown = current && baseVersion !== null && (baseVersion < 1 || baseVersion > current.version)
+      const message = !current ? 'Quy trình đã bị xóa khỏi nền tảng'
+        : unknown ? `Không có phiên bản ${baseVersion} của quy trình này; phiên bản mới nhất là ${current.version}`
+          : `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa`
+      return refused(reply, 409, message, { version: current?.version ?? null })
     }
     await deployPackage(gw, svc, files, sources)
-    const latest = await latestOf(svc, spec.key)
+    // The version is live: a failed read of its number must not tell the author the deploy failed.
+    const latest = await latestOf(svc, spec.key).catch((err) => { req.log.warn({ err, detail: err.detail, key: spec.key }, 'deployed version unavailable'); return null })
     req.log.info({ key: spec.key, by: req.user.username, version: latest?.version }, 'process deployed from the designer')
     return { key: spec.key, version: latest?.version ?? null }
   })

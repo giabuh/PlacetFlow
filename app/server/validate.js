@@ -54,7 +54,7 @@ const OUTPUT = new RegExp(`^(${LITERAL})$`)
 const chars = (text) => [...String(text).normalize('NFC')].length
 const fail = (problems) => { throw new HttpError(400, [...new Set(problems)].slice(0, 10).join('; ')) }
 const where = (el) => `<${el.localName}${el.getAttribute?.('id') ? ` id="${el.getAttribute('id')}"` : ''}>`
-const isNamespaceDecl = (a) => a.namespaceURI === NS.xmlns || a.name === 'xmlns' || a.name.startsWith('xmlns:')
+export const isNamespaceDecl = (a) => a.namespaceURI === NS.xmlns || a.name === 'xmlns' || a.name.startsWith('xmlns:')
 const isEl = (node, ns, name) => node?.nodeType === 1 && node.namespaceURI === ns && node.localName === name
 const isText = (node) => node.nodeType === 3 || node.nodeType === 4
 const ownText = (el) => all(el.childNodes).filter(isText).map((t) => t.data).join('')

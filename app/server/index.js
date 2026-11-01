@@ -808,10 +808,11 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => 
     throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
   }
   const svc = await bffToken()
-  const refusal = await ownershipRefusal(svc, req.user, files)
-  if (refusal) throw new HttpError(403, refusal)
   const sources = await loadSources(gw, svc)
   const checked = checkUploadedSpec(files.map((f) => ({ name: f.name, xml: f.content })), sources)
+  // After the check: ownership must read the file that is deployed, not the one that was sent.
+  const refusal = await ownershipRefusal(svc, req.user, checked.files.map((f) => ({ name: f.name, content: f.xml })))
+  if (refusal) throw new HttpError(403, refusal)
   const result = await deployPackage(gw, svc, checked.files, sources)
   req.log.info({ key: result.key, by: req.user.username, specStripped: checked.specStripped }, 'process uploaded')
   return { ...result, specStripped: checked.specStripped }
