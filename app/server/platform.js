@@ -15,7 +15,7 @@ export async function verifyUser(header) {
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    return { token, username: payload.preferred_username, roles: payload.realm_access?.roles ?? [] }
+    return { token, username: payload.preferred_username, name: payload.name ?? payload.preferred_username, roles: payload.realm_access?.roles ?? [] }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }

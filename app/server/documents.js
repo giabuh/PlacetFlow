@@ -157,6 +157,13 @@ const TITLES = {
   'ban-hanh-de-cuong': 'PHIẾU BAN HÀNH ĐỀ CƯƠNG HỌC PHẦN',
   'phieu-phe-duyet': 'PHIẾU PHÊ DUYỆT TỜ TRÌNH',
 }
+// What each template is called where people read it: the catalog and the public verification page.
+export const TEMPLATE_LABEL = {
+  'giay-xac-nhan': 'Giấy xác nhận sinh viên',
+  'phieu-xac-nhan-chung': 'Phiếu xác nhận kết quả xử lý',
+  'ban-hanh-de-cuong': 'Phiếu ban hành đề cương học phần',
+  'phieu-phe-duyet': 'Phiếu phê duyệt tờ trình',
+}
 
 export async function renderDocument(template, ctx) {
   if (template === 'giay-xac-nhan') {
