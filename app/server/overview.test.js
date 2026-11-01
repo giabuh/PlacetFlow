@@ -368,3 +368,15 @@ test('summarize: malformed times are skipped instead of producing NaN', () => {
     if (o.table) assert.equal(o.table[0].avgHours, null)
   }
 })
+
+test('a request that ends before it starts (clock skew, bad import) is left out of the average duration', () => {
+  const end = ago(DAY)
+  const o = summarize(input({ instances: [
+    inst({ id: 'a', startTime: after(end, -2 * HOUR), endTime: end, endActivityId: 'end-approved' }),
+    inst({ id: 'b', startTime: after(end, 5 * HOUR), endTime: end, endActivityId: 'end-approved' }),
+  ] }))
+  assert.equal(o.table[0].approved, 2)
+  assert.equal(o.table[0].avgHours, 2)
+  const onlyNegative = summarize(input({ instances: [inst({ startTime: after(end, HOUR), endTime: end, endActivityId: 'end-rejected' })] }))
+  assert.equal(onlyNegative.table[0].avgHours, null)
+})

@@ -118,7 +118,8 @@ export function summarize(input) {
     const own = instances.filter((i) => i.processKey === p.key)
     const ended = own.filter((i) => inPeriod(i.endTime))
     const started = own.filter((i) => inPeriod(i.startTime))
-    const hours = ended.map((i) => (msOf(i.endTime) - msOf(i.startTime)) / HOUR).filter(Number.isFinite)
+    // A negative duration (an end before its start: clock skew, an imported row) is no duration at all.
+    const hours = ended.map((i) => (msOf(i.endTime) - msOf(i.startTime)) / HOUR).filter((h) => Number.isFinite(h) && h >= 0)
     return {
       key: p.key, name: p.name,
       running: count(own, running),
