@@ -148,6 +148,20 @@ check "CSV import: missing file fails" 1 "$(./scripts/import-csv.sh dt_sinh_vien
 
 # --- Duyệt đề cương: Đào tạo + Nhân sự silos, two review levels, the original file's hash on the ledger.
 sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
+# Ledger anchors: the paper's anchor is the ledger line just before the document's 'cap' event.
+paper=$(sql "SELECT coalesce((SELECT seq || '.' || left(hash, 32) FROM api.document_events WHERE seq < (SELECT seq FROM api.document_events WHERE document_id='$doc_id' AND kind='cap') ORDER BY seq DESC LIMIT 1), '0.' || repeat('0', 32))")
+zeros=$(printf '0%.0s' $(seq 32))
+check "verify: the paper's anchor matches" "true da-thu-hoi" "$(curl -s "$PUB/public/verify/$doc_id?moc=$paper" | jq -r '"\(.moc_khop) \(.status)"')"
+check "verify: without an anchor the holder's short name is shown" "Nguyễn V. A." "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .name_short)"
+if [ "${paper: -1}" = 0 ]; then bad_paper="${paper%?}1"; else bad_paper="${paper%?}0"; fi
+res=$(curl -s "$PUB/public/verify/$doc_id?moc=$bad_paper")
+check "verify: a changed anchor is not verifiable" khong-xac-minh "$(echo "$res" | jq -r .status)"
+check "verify: a changed anchor hides the document" false "$(echo "$res" | jq 'tostring | contains("Nguyễn V. A.")')"
+check "verify: a malformed anchor is not verifiable" khong-xac-minh "$(curl -s "$PUB/public/verify/$doc_id?moc=12x" | jq -r .status)"
+head=$(curl -s "$PUB/public/verify/$doc_id" | jq -r '"\(.dau_so.seq).\(.dau_so.hash)"')
+check "verify: the remembered head matches" true "$(curl -s "$PUB/public/verify/$doc_id?nho=$head" | jq -r .nho_khop)"
+check "verify: a remembered head the ledger lacks is not verifiable" khong-xac-minh "$(curl -s "$PUB/public/verify/$doc_id?nho=999999999.$zeros" | jq -r .status)"
+check "verify: a paper without an anchor checks only the status" "da-thu-hoi null" "$(curl -s "$PUB/public/verify/$doc_id" | jq -r '"\(.status) \(.moc_khop)"')"
 for u in gv.an gv.binh tbm.cntt pdt.lan nv.qtvt tp.qtvt tp.hcth bgd.hieutruong; do tokens[$u]=$(token "$u"); done
 wait_task() { # user title -> task id
   local id=
