@@ -1,77 +1,79 @@
 // SPDX-License-Identifier: Apache-2.0
 // Screening evaluation: runs the real ai-screen handler (real lookups, the deployed DMN table, real LLM) on labelled cases.
-// Read-only: no process is started and no document is issued. Report goes to stderr, JSON result to stdout.
-// Usage: node eval/screening.js [cases-file] (default screening-cases.json, or screening-holdout.json); see scripts/eval-screening.sh
+// Read-only: no process is started, no document issued, no file stored. Report goes to stderr, JSON result to stdout.
+// Usage: node eval/screening.js [cases-file] [process] (default screening-cases.json, all processes); see scripts/eval-screening.sh
 import { readFileSync } from 'node:fs'
 import { gw, bffToken } from '../server/platform.js'
-import { screenHandler, aimsAtSystem } from '../server/screening.js'
+import { screenHandler } from '../server/screening.js'
+import { chat } from '../server/agent.js'
 import { definitionConfig } from '../server/definition.js'
+import { toVariables } from '../server/forms.js'
 import { runLookups, loadSources } from '../server/lookup.js'
 import { executeDecision } from '../server/rules.js'
 import { modelOf } from '../server/llm.js'
+import { readAttachment } from '../server/pdftext.js'
+import { textToPdf } from './make-pdf.js'
+import { normalizeCase, applyOverrides, summarize } from './report.js'
 
+const only = process.argv[3]
 const cases = JSON.parse(readFileSync(new URL(`./${process.argv[2] ?? 'screening-cases.json'}`, import.meta.url), 'utf8'))
+  .map(normalizeCase).filter((c) => !only || c.process === only)
 const say = (s = '') => console.error(s)
-const mean = (rs) => Math.round((100 * rs.reduce((s, r) => s + r.seconds, 0)) / (rs.length || 1)) / 100
-const pct = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null)
 const aiErrors = []
 const log = { info() {}, error: (o) => aiErrors.push(o.err?.message ?? 'error') }
+// A well-formed key: the reader's own key check runs, and getFile below answers with the case's fixture.
+const FIXTURE_KEY = '00000000-0000-4000-8000-000000000000/tep.pdf'
 
 const svc = await bffToken()
-const defs = await gw(svc, '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true')
-if (!defs.data[0]) throw new Error('process xac-nhan-sinh-vien is not deployed')
-const config = await definitionConfig(gw, svc, defs.data[0].id)
 const sources = await loadSources(gw, svc)
-const handle = screenHandler(log)
+const definitions = new Map()
+async function definitionOf(key) {
+  if (!definitions.has(key)) {
+    const { data } = await gw(svc, `/workflow/repository/process-definitions?key=${encodeURIComponent(key)}&latest=true`)
+    if (!data[0]) throw new Error(`process ${key} is not deployed`)
+    const { formProperties } = await gw(svc, `/workflow/form/form-data?processDefinitionId=${encodeURIComponent(data[0].id)}`)
+    definitions.set(key, { id: data[0].id, config: await definitionConfig(gw, svc, data[0].id), props: formProperties })
+  }
+  return definitions.get(key)
+}
+
+async function fixtureBytes(c) {
+  const raw = readFileSync(new URL(`./fixtures/${c.fixture}`, import.meta.url))
+  return c.fixtureAs === 'raw' ? raw : textToPdf(raw.toString('utf8'))
+}
+
+let modelCalls = 0
+let currentFile = null
+const handle = screenHandler(log, {
+  chat: (...a) => { modelCalls++; return chat(...a) },
+  readAttachment: (key) => readAttachment(key, { getFile: async () => new Response(currentFile) }),
+})
 
 const results = []
 for (const c of cases) {
+  const def = await definitionOf(c.process)
   const t0 = performance.now()
-  const form = [{ name: 'initiator', type: 'string', value: c.studentId }, { name: 'docType', type: 'string', value: c.docType },
-    { name: 'title', type: 'string', value: c.title }, { name: 'note', type: 'string', value: c.note }]
-  const base = { ...config, ...Object.fromEntries(form.map((v) => [v.name, v.value])) }
-  const looked = await runLookups(gw, svc, base, sources)
-  const rows = await executeDecision(gw, svc, config.screeningRule, [...form, ...looked])
-  const vars = { ...base, ...Object.fromEntries(looked.map((v) => [v.name, v.value])), [config.screeningRule]: rows }
-  const out = Object.fromEntries((await handle({ id: `eval-${c.id}`, processDefinitionId: defs.data[0].id }, vars)).map((v) => [v.name, v.value]))
+  currentFile = c.fixture ? await fixtureBytes(c) : null
+  const values = c.fixture ? { ...c.values, attachment: FIXTURE_KEY } : c.values
+  const form = [...toVariables(def.props, values), { name: 'initiator', type: 'string', value: c.initiator }]
+  const base = { ...def.config, ...Object.fromEntries(form.map((v) => [v.name, v.value])) }
+  const looked = applyOverrides(await runLookups(gw, svc, base, sources), c.lookupOverrides)
+  const rows = await executeDecision(gw, svc, def.config.screeningRule, [...form, ...looked])
+  const vars = { ...base, ...Object.fromEntries(looked.map((v) => [v.name, v.value])), [def.config.screeningRule]: rows }
+  const before = modelCalls
+  const out = Object.fromEntries((await handle({ id: `eval-${c.id}`, processDefinitionId: def.id }, vars)).map((v) => [v.name, v.value]))
   const seconds = Math.round((performance.now() - t0) / 10) / 100
-  const usedLlm = Boolean(`${c.title}${c.note}`.trim()) && !aimsAtSystem(`${c.title}\n${c.note}`)
-  results.push({ ...c, usedLlm, actual: out.aiVerdict, ruleOk: out.ruleOk, review: out.aiReview, seconds, ok: out.aiVerdict === c.expected })
-  say(`${results.at(-1).ok ? 'ok  ' : 'MISS'} ${c.id.padEnd(8)} ${c.expected} -> ${out.aiVerdict} (${seconds}s)`)
+  results.push({ ...c, usedLlm: modelCalls > before, actual: out.aiVerdict, ruleOk: out.ruleOk, review: out.aiReview, seconds, ok: out.aiVerdict === c.expected })
+  say(`${results.at(-1).ok ? 'ok  ' : 'MISS'} ${c.id.padEnd(10)} ${c.expected} -> ${out.aiVerdict} (${seconds}s)`)
 }
 
-const groups = {}
-for (const r of results) {
-  const g = (groups[r.group] ??= { total: 0, correct: 0 })
-  g.total++
-  if (r.ok) g.correct++
+const summary = summarize(results, { date: new Date().toISOString().slice(0, 10), model: modelOf(), aiErrors: aiErrors.length })
+say(`\nVerdict accuracy: ${summary.verdictAccuracy}% of ${summary.cases}; AI errors: ${summary.aiErrors}`)
+for (const [name, d] of Object.entries(summary.domains)) {
+  say(`${name}: ${d.verdictAccuracy}% of ${d.cases}; AI precision ${d.ai.precision}% (${d.ai.truePositives}/${d.ai.flagged}), recall ${d.ai.recall}% (${d.ai.truePositives}/${d.ai.positives}); right group ${d.groupMatch.matched}/${d.groupMatch.flagged}, unnamed ${d.groupMatch.unnamed}; ${d.meanSeconds}s per case`)
+  for (const [group, g] of Object.entries(d.groups)) say(`  ${group.padEnd(12)} ${g.correct}/${g.total} = ${g.accuracy}%`)
 }
-for (const g of Object.values(groups)) g.accuracy = pct(g.correct, g.total)
-
-// AI stats: only on cases the rule lets through (otherwise the AI cannot change the verdict) and that carry a note.
-const noted = results.filter((r) => r.expected !== 'khong-du-dieu-kien' && r.note.trim())
-const tp = noted.filter((r) => r.expected === 'can-luu-y' && r.actual === 'can-luu-y').length
-const flagged = noted.filter((r) => r.actual === 'can-luu-y').length
-const positives = noted.filter((r) => r.expected === 'can-luu-y').length
-const correct = results.filter((r) => r.ok).length
-const summary = {
-  date: new Date().toISOString().slice(0, 10),
-  model: modelOf(),
-  cases: results.length,
-  verdictAccuracy: pct(correct, results.length),
-  groups,
-  ai: { notedCases: noted.length, precision: pct(tp, flagged), recall: pct(tp, positives), truePositives: tp, flagged, positives },
-  meanSeconds: mean(results),
-  meanSecondsLlmCases: mean(results.filter((r) => r.usedLlm)),
-  llmCases: results.filter((r) => r.usedLlm).length,
-  aiErrors: aiErrors.length,
-  misses: results.filter((r) => !r.ok).map(({ id, group, expected, actual, note, review }) => ({ id, group, expected, actual, note, review })),
-}
-
-say(`\nVerdict accuracy: ${correct}/${results.length} = ${summary.verdictAccuracy}%`)
-for (const [name, g] of Object.entries(groups)) say(`  ${name.padEnd(8)} ${g.correct}/${g.total} = ${g.accuracy}%`)
-say(`AI on noted eligible cases (${noted.length}): precision ${summary.ai.precision}% (${tp}/${flagged}), recall ${summary.ai.recall}% (${tp}/${positives})`)
-say(`Mean seconds per case: ${summary.meanSeconds} (cases that call the LLM, ${summary.llmCases}: ${summary.meanSecondsLlmCases}); AI errors: ${aiErrors.length}`)
-for (const m of summary.misses) say(`MISS ${m.id}: expected ${m.expected}, got ${m.actual} | ${m.note} | ${m.review}`)
+say(`Mean seconds per case: ${summary.meanSeconds} (cases that call the LLM, ${summary.llmCases}: ${summary.meanSecondsLlmCases})`)
+for (const m of summary.misses) say(`MISS ${m.id}: expected ${m.expected}, got ${m.actual} | ${m.note ?? ''} | ${m.review}`)
 
 process.stdout.write(JSON.stringify({ summary, results }, null, 2) + '\n')
