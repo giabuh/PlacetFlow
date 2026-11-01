@@ -11,10 +11,12 @@ const GENERATED_STEP = /^buoc(\d+)Review$/
 const JUEL = new Set(['le', 'ne', 'eq', 'lt', 'gt', 'ge', 'div', 'mod', 'and', 'or', 'not', 'empty', 'null', 'true', 'false', 'instanceof'])
 const MAX_DEPTH = 8
 
+// JSON can hold { "toString": 1 }, which String() and a regular expression throw on, so anything but a string reads as empty.
+const text = (v) => (typeof v === 'string' ? v : '')
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
-export const camel = (key) => String(key).split('-').map((p, i) => (i ? cap(p) : p)).join('')
+export const camel = (key) => text(key).split('-').map((p, i) => (i ? cap(p) : p)).join('')
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const slug = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+const slug = (value) => text(value).normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
 export function keyFromName(name) {
@@ -43,8 +45,13 @@ export function canonical(value, depth = 0) {
   return Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical(value[k], depth + 1)]))
 }
 
+// An id, name or key that is not a string is unset, and so generated like any other: the form never sends one.
+function unset(item, property) {
+  if (isObject(item) && typeof item[property] !== 'string') delete item[property]
+}
+
 const nextNumber = (given, ids, pattern) => {
-  const used = ids.map((id) => pattern.exec(String(id ?? ''))?.[1]).filter(Boolean).map(Number)
+  const used = ids.map((id) => pattern.exec(text(id))?.[1]).filter(Boolean).map(Number)
   return Math.max(Number.isSafeInteger(given) && given > 0 ? given : 1, ...used.map((n) => n + 1))
 }
 
@@ -65,6 +72,7 @@ function fieldIds(fields, start) {
 
 function enumIds(field) {
   if (!Array.isArray(field.values)) return
+  for (const v of field.values) unset(v, 'id')
   const used = new Set(field.values.map((v) => v?.id).filter(Boolean))
   field.values.forEach((v, i) => {
     if (!isObject(v) || v.id) return
@@ -77,7 +85,7 @@ function enumIds(field) {
 }
 
 function lookupName(view, used) {
-  const parts = String(view ?? '').split('_').map((p) => p.replace(/[^a-z]/g, '')).filter(Boolean)
+  const parts = text(view).split('_').map((p) => p.replace(/[^a-z]/g, '')).filter(Boolean)
   const base = parts.map((p) => p[0]).join('') || 'nguon'
   let name = base
   for (let i = 0; used.has(name) || JUEL.has(name); i++) name = `${base}${String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1)}`
@@ -93,9 +101,11 @@ export function normalizeSpec(input) {
   spec.specVersion ??= SPEC_VERSION
   for (const list of ['managers', 'starterGroups', 'fields', 'lookups', 'rules', 'approvals']) spec[list] ??= []
   if (spec.openToAll !== true) delete spec.openToAll
+  unset(spec, 'key')
   if (!spec.key) spec.key = keyFromName(spec.name)
 
   if (Array.isArray(spec.fields)) {
+    for (const f of spec.fields) unset(f, 'id')
     const first = nextNumber(spec.nextFieldNo, spec.fields.map((f) => f?.id), GENERATED_FIELD)
     for (const f of spec.fields) {
       if (!isObject(f)) continue
@@ -105,6 +115,7 @@ export function normalizeSpec(input) {
     spec.nextFieldNo = fieldIds(spec.fields, first)
   }
   if (Array.isArray(spec.lookups)) {
+    for (const l of spec.lookups) unset(l, 'name')
     const used = new Set(spec.lookups.map((l) => l?.name).filter(Boolean))
     for (const l of spec.lookups) {
       if (!isObject(l)) continue
@@ -113,6 +124,7 @@ export function normalizeSpec(input) {
     }
   }
   if (Array.isArray(spec.approvals)) {
+    for (const a of spec.approvals) unset(a, 'id')
     let n = nextNumber(spec.nextStepNo, spec.approvals.map((a) => a?.id), GENERATED_STEP)
     for (const a of spec.approvals) if (isObject(a) && !a.id) a.id = `buoc${n++}Review`
     spec.nextStepNo = n

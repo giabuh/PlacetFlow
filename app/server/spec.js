@@ -34,12 +34,18 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const blank = (v) => typeof v !== 'string' || !v.trim()
 const list = (v) => (Array.isArray(v) ? v : [])
 
-// Every string of the spec, wherever it sits: no expression may reach the XML, and the file must read the same to xmldom and Flowable.
+// Every string of the spec, values and keys, wherever it sits: no expression may reach the XML, and the file must read the same to xmldom and Flowable.
 function* strings(value, path, depth = 0) {
   if (typeof value === 'string') yield [path, value]
   else if (depth > 8) yield [path, null]
   else if (Array.isArray(value)) for (const [i, v] of value.entries()) yield* strings(v, `${path}[${i}]`, depth + 1)
-  else if (isObject(value)) for (const [k, v] of Object.entries(value)) yield* strings(v, path ? `${path}.${k}` : k, depth + 1)
+  else if (isObject(value)) {
+    for (const [k, v] of Object.entries(value)) {
+      const at = path ? `${path}.${k}` : k
+      yield [at, k]
+      yield* strings(v, at, depth + 1)
+    }
+  }
 }
 // Own keys only: a root key named "constructor" must not answer with a function as its step.
 const stepOfPath = (path) => {
@@ -215,6 +221,8 @@ function checkAi(spec, add) {
 function checkLookups(spec, sources, add) {
   if (!Array.isArray(spec.lookups)) { add(3, 'lookups', 'Danh sách nguồn không hợp lệ'); return }
   const earlier = new Set(['initiator'])
+  // What traces back to the sender: a column of a lookup keyed by a typed field is still chosen by whoever typed it.
+  const fromSender = new Set(['initiator'])
   const required = new Set(list(spec.fields).filter((f) => isObject(f) && f.required && f.type !== 'file').map((f) => f.id))
   const names = new Set()
   spec.lookups.forEach((l, i) => {
@@ -230,8 +238,12 @@ function checkLookups(spec, sources, add) {
     if (typeof l.from !== 'string') add(3, `${at}.from`, 'Hãy chọn tra theo gì')
     else if (!earlier.has(l.from) && !required.has(l.from)) add(3, `${at}.from`, 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước')
     // A requester must not read a colleague's row, or choose an approver, by typing a key.
-    else if (isPersonal(source) && !earlier.has(l.from)) add(3, `${at}.from`, 'Nguồn chứa dữ liệu cá nhân chỉ tra theo người gửi hoặc cột của nguồn trước')
-    if (typeof l.name === 'string') for (const c of Object.keys(source.cot)) earlier.add(`${l.name}_${c}`)
+    else if (isPersonal(source) && !fromSender.has(l.from)) add(3, `${at}.from`, 'Nguồn chứa dữ liệu cá nhân chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi')
+    if (typeof l.name !== 'string') return
+    for (const c of Object.keys(source.cot)) {
+      earlier.add(`${l.name}_${c}`)
+      if (fromSender.has(l.from)) fromSender.add(`${l.name}_${c}`)
+    }
   })
 }
 
@@ -268,9 +280,9 @@ function checkRouting(spec, vars, add) {
     if (typeof c.value !== 'string' || !FLOW_VALUE.test(c.value)) add(5, `${at}.value`, 'Cấp duyệt chỉ gồm chữ thường, số và dấu gạch ngang')
     checkReason(c.reason, `${at}.reason`, 5, add)
     for (const l of checkConditions(c.when, `${at}.when`, 5, vars, add)) {
-      const handled = cases.slice(0, i).some((e) => hasNotFound(e?.when, l)) || list(spec.lookups).some((x) => x?.name === l && x.missingOk)
+      const handled = cases.slice(0, i).some((e) => onlyNotFound(e?.when, l)) || list(spec.lookups).some((x) => x?.name === l && x.missingOk)
       // Otherwise a person with no record falls to the default, usually the lowest approver.
-      if (!handled) add(5, `${at}.when`, `Cần một trường hợp "không tìm thấy" của nguồn "${l}" đứng trước`)
+      if (!handled) add(5, `${at}.when`, `Cần một trường hợp chỉ hỏi "không tìm thấy" của nguồn "${l}" đứng trước`)
     }
   })
 }
@@ -404,9 +416,9 @@ export function validateSpec(spec, { sources, templates = availableTemplates() }
 export function openSpec(doc, { sources, templates }) {
   const element = byTag(doc, NS.spec, 'spec')[0]
   if (!element) return { spec: null, viewOnlyReason: 'Quy trình này được tải lên bằng tệp, không có bản thiết kế' }
-  let spec
-  // normalizeSpec is inside: an uploaded file's design can hold a value it cannot read as text.
-  try { spec = normalizeSpec(JSON.parse(element.textContent)) } catch { return { spec: null, viewOnlyReason: 'Bản thiết kế trong tệp không đọc được' } }
+  let raw
+  try { raw = JSON.parse(element.textContent) } catch { return { spec: null, viewOnlyReason: 'Bản thiết kế trong tệp không đọc được' } }
+  const spec = normalizeSpec(raw)
   if (spec.specVersion !== SPEC_VERSION) return { spec: null, viewOnlyReason: `Bản thiết kế dùng phiên bản ${shown(spec.specVersion)}, hệ thống này chưa hỗ trợ` }
   const errors = validateSpec(spec, { sources, ...(templates && { templates }) })
   if (errors.length) return { spec: null, viewOnlyReason: `Bản thiết kế không còn hợp lệ: ${errors[0].message}` }

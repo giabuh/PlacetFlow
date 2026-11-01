@@ -207,8 +207,33 @@ test('openSpec: a design that cannot become text opens view-only', () => {
   const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:dxos="https://dxos.local/spec"><process id="x"><extensionElements><dxos:spec>${text}</dxos:spec></extensionElements></process></definitions>`
   const open = (value) => openSpec(parseXml(xml(JSON.stringify(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'))), { sources: SOURCES })
   assert.equal(open({ specVersion: { toString: 1 } }).spec, null)
-  // normalizeSpec reads step ids as text.
-  const s = company()
-  s.approvals[0].id = { toString: 1 }
-  assert.match(open(s).viewOnlyReason, /không đọc được/)
 })
+
+// A personal source: the key must come from who is asking, however many lookups it passes through.
+refuses('a personal source through a typed key on an earlier lookup', company, (s) => {
+  s.lookups = [{ name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'title' }, { name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'hp_ten_hp' }]
+}, 3, 'lookups.1.from')
+refuses('a personal source through two lookups from a typed key', company, (s) => {
+  s.lookups = [{ name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'title' }, { name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'hp_bo_mon' },
+    { name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'dm_don_vi' }]
+}, 3, 'lookups.2.from')
+test('schema: a personal source may be read through a chain that starts at the sender', () => {
+  const s = company()
+  s.lookups = [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }, { name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' },
+    { name: 'nd', view: 'can_bo', column: 'ma_cb', from: 'dm_don_vi' }]
+  assert.deepEqual(check(s), [])
+  assert.deepEqual(check(budget()), [], 'dm from cb_don_vi')
+})
+
+// Review of Task 4: "not found and over 10 million" leaves the others to read a column's default and fall to the lowest approver.
+refuses('a routing case on a column after a not-found case that also asks something else', budget, (s) => { s.routing.cases[1].when.push({ var: 'soTien', op: '>', value: 10000000 }) }, 5, 'routing.cases.2.when')
+test('schema: a rule row may still ask for not found together with something else', () => {
+  const s = company()
+  s.rules = [{ when: [{ var: 'cb_found', op: '==', value: false }, { var: 'muc1', op: '>', value: 1 }], reason: 'L' }, { when: [{ var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: 'M' }]
+  assert.deepEqual(check(s), [])
+})
+
+// "No expression anywhere" covers the keys of an object too, since the whole spec reaches the BPMN.
+refuses('${ in a key of the ledger', budget, (s) => { s.document.ledger['${x}'] = 1 }, 6, 'document.ledger.${x}')
+refuses('#{ in a key of an enum value', budget, (s) => { s.fields[1].values[0]['#{x}'] = 1 }, 2, 'fields.1.values.0.#{x}')
+refuses('a lone surrogate in a key', budget, (s) => { s.document.ledger['a\ud800'] = 1 }, 6, 'document.ledger.a\ud800')
