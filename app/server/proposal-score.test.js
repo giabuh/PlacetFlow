@@ -111,3 +111,28 @@ test('a throwing build is an invalid case, not a crash; the summary counts per g
   assert.deepEqual([s.valid, s.validPct, s.groups.bundled.valid, s.meanSeconds, s.failedParts, s.repairs, s.triedNeverSet, s.stepsLeftEmpty, s.criteriaProposed, s.schoolWords, s.unavailable, s.voided], [1, 50, 0, 3, { 2: 1 }, { fill: 1 }, { ai: 1 }, 1, 1, [{ id: 'a', words: ['khoa'] }], ['b'], false])
   assert.equal(summarizeProposals([rows[1], { ...rows[1], id: 'c' }]).voided, true)
 })
+
+test('a concept meets whole words only, consecutive, over the plain form', () => {
+  const f = (name) => ({ name, type: 'string', required: true })
+  const ok = (any, name) => scoreRequired({ required: [{ any }] }, P({ ...SPEC, fields: [f(name)] })).ok
+  assert.equal(ok(['dien'], 'Điện thoại liên hệ'), true, 'the plain form of Điện is the word dien')
+  assert.equal(ok(['dien'], 'Sodienthoai'), false)
+  assert.equal(ok(['dien thoai'], 'Điện thoại liên hệ'), true)
+  assert.equal(ok(['dien'], 'Diện chính sách'), true)
+  assert.equal(ok(['so tien'], 'Số tiền đề nghị'), true)
+  assert.equal(ok(['tien so'], 'Số tiền đề nghị'), false)
+  assert.equal(ok(['mon'], 'monitor'), false)
+})
+test('groupFrom reads through the longest lookup name that matches', () => {
+  const spec = { lookups: [{ name: 'cb', view: 'can_bo' }, { name: 'cb_nhom', view: 'nhom' }], approvals: [{ groupFrom: 'cb_nhom_x' }] }
+  assert.equal(scoreApprovers({ approvers: [{ column: 'nhom.x' }] }, spec), true)
+  assert.equal(scoreApprovers({ approvers: [{ column: 'can_bo.nhom_x' }] }, spec), false)
+})
+test('a fill is credited only to as many empty steps as the case has none slots', () => {
+  const two = normalizeSpec({ ...SPEC, approvals: [STEP('A', { group: [] }), STEP('B', { group: [] })] })
+  const fill = [{ step: 1, kind: 'fill', code: 'approver_missing', params: {} }]
+  const one = { ...CASE, expect: { ...EXPECT, approvers: [{ group: ['ban-giam-doc'], none: true }, { group: ['ban-giam-doc'] }] } }
+  assert.equal(scoreCase(one, P(two, fill), CATALOG, DEPS).valid, false)
+  const both = { ...CASE, expect: { ...EXPECT, approvers: [{ none: true }, { none: true }] } }
+  assert.equal(scoreCase(both, P(two, fill), CATALOG, DEPS).valid, true)
+})
