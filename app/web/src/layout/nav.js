@@ -13,6 +13,7 @@ export const pages = () => ({
   tasks: { title: T('hopViec'), desc: `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.`, icon: '✓' },
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.`, icon: '▤' },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.`, icon: '◉' },
+  settings: { title: 'Cài đặt', desc: 'Tên tổ chức và các từ ngữ dùng trên giao diện.', icon: '⚙' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Triển khai ${t('quyTrinh')} mới và xem các ${t('quyTrinh')} đang chạy.`, icon: '⚙' },
 })
 
@@ -27,7 +28,7 @@ const item = (id, extra = {}) => { const page = pages()[id]; return { id, title:
 export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
   const workspace = ['overview', 'mine', 'tasks', 'docs'].map((id) => item(id, id === 'tasks' && taskCount > 0 ? { count: taskCount } : {}))
   const starts = processes.map((p) => ({ id: START + p.key, title: processTitle(p), icon: '◦' }))
-  const manage = [hasInsights && item('insights'), roles.includes('quan-tri-quy-trinh') && item('admin')].filter(Boolean)
+  const manage = [hasInsights && item('insights'), roles.includes('quan-tri-quy-trinh') && item('admin'), roles.includes('ban-giam-doc') && item('settings')].filter(Boolean)
   return [
     { label: WORKSPACE, items: workspace },
     ...(starts.length ? [{ label: T('quyTrinh'), items: [...starts, { id: 'catalog', title: `Tất cả ${t('quyTrinh')}`, icon: pages().catalog.icon }] }] : []),
@@ -57,7 +58,7 @@ export function crumbOf(route, extra) {
   if (route.name === 'catalog') return `${T('quyTrinh')} / ${page}`
   if (route.name === 'track') return `${pages().mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`
-  return `${['insights', 'admin'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
+  return `${['insights', 'admin', 'settings'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
 }
 
 // Roles Keycloak gives every account: never shown as the user's unit.

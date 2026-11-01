@@ -493,3 +493,10 @@ test('the mock config has the BFF shape, read and after saving', async () => {
     await app.call('PUT', '/api/admin/config', { orgName: 'a"b', terms: {}, printNationalHeader: true }, 400)
   } finally { await app.close() }
 })
+
+test('the mock refuses the settings as the BFF does', async () => {
+  const app = await real(USER.admin)
+  try { await app.call('PUT', '/api/admin/config', { orgName: null, terms: {}, printNationalHeader: true }, 403) } finally { await app.close() }
+  assert.equal(F.canConfigure('admin'), false)
+  assert.equal(F.canConfigure('lead'), true)
+})

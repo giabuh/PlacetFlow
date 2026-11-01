@@ -12,6 +12,7 @@ export const ROUTES = {
   docs: 'van-ban',
   insights: 'vuong-mac',
   admin: 'quan-ly',
+  settings: 'cai-dat',
 }
 
 const FALLBACK = 'overview'

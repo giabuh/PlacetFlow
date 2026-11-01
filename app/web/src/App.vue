@@ -20,6 +20,7 @@ import TaskDetail from './screens/TaskDetail.vue'
 import Documents from './screens/Documents.vue'
 import Insights from './screens/Insights.vue'
 import Admin from './screens/Admin.vue'
+import Settings from './screens/Settings.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -80,6 +81,7 @@ watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
 // Pages the user may not open go to the overview; replace() leaves no history entry to come Back to.
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   return true
 })
@@ -163,5 +165,6 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
+    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
   </AppShell>
 </template>

@@ -685,3 +685,6 @@ export function overview(who, days, empty = false) {
 export const config = (long = false) => (long
   ? { orgName: 'M'.repeat(100), terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])), printNationalHeader: true }
   : { orgName: 'Trường Đại học Mẫu', terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
+
+// As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
+export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')

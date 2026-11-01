@@ -2,6 +2,7 @@
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail.
 import * as F from './fixtures.js'
+import { validateConfig, configFrom } from '../../server/terms.js'
 import { DAYS } from '../../server/overview.js'
 
 const params = new URLSearchParams(location.search)
@@ -44,6 +45,12 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/processes') return list(F.startable(who))
   if (get && route === '/roles') return F.roles()
   if (get && route === '/config') return state.config
+  if (method === 'PUT' && route === '/admin/config') {
+    if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')
+    const f = validateConfig(body, F.config().orgName)
+    state.config = configFrom(f, F.config().orgName)
+    return state.config
+  }
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))

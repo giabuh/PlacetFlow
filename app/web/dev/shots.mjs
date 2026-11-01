@@ -35,6 +35,7 @@ const SCREENS = {
   // The first process the account may start; an account that starts none has no form to show.
   new: (as) => (startable(as).length ? ['start', { key: startable(as)[0].key }] : null),
   mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], insights: ['insights'], admin: ['admin'],
+  settings: (as) => (as === 'lead' ? ['settings'] : null),
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
@@ -140,6 +141,18 @@ const focused = (page) => page.evaluate(() => {
 
 // Behaviour a screenshot cannot show: locks while loading, kept input, keyboard focus, widths between the two shots.
 async function behaviour(browser) {
+  if (want('behaviour') || want('settings')) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    report(await go(page, '?as=lead', ['settings']), 'cài đặt: lead mở được')
+    await noSideScroll(page, 'cài đặt/lead/390')
+    await page.locator('#settings-word-hoSo').fill('phiếu yêu cầu')
+    await page.getByRole('button', { name: 'Lưu cài đặt' }).click()
+    await settle(page)
+    report(await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: 'Cài đặt' }).count() === 1, 'cài đặt: mục trên menu')
+    report(!(await go(page, '?as=sv', ['settings'])), 'cài đặt: sv bị chuyển về tổng quan')
+    report(!(await go(page, '?as=admin', ['settings'])), 'cài đặt: quản trị quy trình bị chuyển về tổng quan')
+    await page.close()
+  }
   let page = await open(browser, '?as=ctsv', 1440)
   await clickNav(page, TITLES.tasks)
   const batch = page.getByRole('button', { name: /hồ sơ hợp lệ/ })

@@ -121,3 +121,13 @@ test('initials', () => {
   assert.equal(initials('Nguyễn Văn An'), 'NA')
   assert.equal(initials('canbo.ctsv'), 'C')
 })
+
+test('the settings page is for ban-giam-doc only, under Quản lý', () => {
+  const ids = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
+  assert.ok(ids(['ban-giam-doc']).includes('settings'))
+  assert.ok(!ids(['quan-tri-quy-trinh']).includes('settings'))
+  assert.ok(!ids(['nhan-vien']).includes('settings'))
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).label, 'Quản lý')
+  assert.equal(crumbOf(route('settings')), 'Quản lý / Cài đặt')
+  assert.equal(itemOf(route('settings')), 'settings')
+})
