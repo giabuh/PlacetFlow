@@ -255,7 +255,7 @@ test('every repaired spec is a fixed point: normalizeSpec and sanitizePartial ch
   for (const k of Object.keys(kept)) assert.deepEqual(kept[k], r2.spec[k], k)
 })
 
-const INVISIBLE = ['​', '‌', '‍', '⁠', '﻿', '­', '‎', '‏', '‮', '͏', '️', '\u{E0061}']
+const INVISIBLE = ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u00AD', '\u200E', '\u200F', '\u202E', '\u034F', '\uFE0F', '\u{E0061}']
 
 test('fix 1: invisible characters hide nothing from aimsAtSystem, and do not stay in what is kept', () => {
   for (const c of INVISIBLE) {
@@ -266,13 +266,13 @@ test('fix 1: invisible characters hide nothing from aimsAtSystem, and do not sta
     assert.equal(sanitizePartial({ description: text }, 2).description, '', JSON.stringify(c))
     assert.equal(cleanText(`a${c}b`), 'ab', JSON.stringify(c))
   }
-  assert.equal(cleanText('$​{x #­{y'), 'x y', 'an expression cannot hide behind one either')
-  assert.equal(cleanText('e​́'), 'é', 'still NFC once it is gone')
+  assert.equal(cleanText('$\u200B{x #\u00AD{y'), 'x y', 'an expression cannot hide behind one either')
+  assert.equal(cleanText('e\u200B\u0301'), 'é', 'still NFC once it is gone')
   assert.equal(cleanText('a${\u0301'), '\u00E1', 'and once an expression between them is gone')
   assert.equal(cleanText(cleanText('a${\u0301')), cleanText('a${\u0301'))
-  const kept = one({ ...P1, name: 'Tên​ mới', description: 'Mua‍ sắm' }).spec
+  const kept = one({ ...P1, name: 'Tên\u200B mới', description: 'Mua\u200D sắm' }).spec
   assert.deepEqual([kept.name, kept.description], ['Tên mới', 'Mua sắm'])
-  assert.equal(JSON.stringify(normalizeSpec(one({ ...P1, name: 'e​́' }).spec)), JSON.stringify(one({ ...P1, name: 'e​́' }).spec))
+  assert.equal(JSON.stringify(normalizeSpec(one({ ...P1, name: 'e\u200B\u0301' }).spec)), JSON.stringify(one({ ...P1, name: 'e\u200B\u0301' }).spec))
 })
 
 test('fix 2: a column that cannot be used, beside a group that can: the group stays and the person is told', () => {
@@ -319,7 +319,7 @@ test('fix 4: a forged partial has its type and condition strings allow-listed an
 })
 
 test('fix 5: a reason always passes the schema rule on "; ", and reading it twice changes nothing', () => {
-  const samples = ['a;\nb', 'a;\u0007 b', 'a;​ b', 'a; b', 'a;\tb', 'a;" b', 'a;\u0007\n​  b', 'a;  b', 'a; b; c;', '; a', 'e"́ ; x', `${'x '.repeat(99)}y; z`, 'a"; "b']
+  const samples = ['a;\nb', 'a;\u0007 b', 'a;\u200B b', 'a;\u00A0b', 'a;\tb', 'a;" b', 'a;\u0007\n\u200B  b', 'a;  b', 'a; b; c;', '; a', 'e"\u0301 ; x', `${'x '.repeat(99)}y; z`, 'a"; "b']
   for (const raw of samples) {
     const once = cleanReason(raw)
     assert.equal(once.includes('; '), false, JSON.stringify(raw))
