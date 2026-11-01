@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
-import { renderCertificate, renderDocument, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from './documents.js'
+import fontkit from '@pdf-lib/fontkit'
+import { renderCertificate, renderDocument, renderRecord, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from './documents.js'
+import { extractInWorker } from './pdftext.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
@@ -106,4 +108,48 @@ test('every template embeds the whole font files, not a subset', { skip }, async
 
 test('formatDateTime uses Vietnam time', () => {
   assert.equal(formatDateTime('2026-10-30T03:05:00Z'), '30/10/2026 10:05')
+})
+
+const boldFont = async () => {
+  const pdf = await PDFDocument.create()
+  pdf.registerFontkit(fontkit)
+  return pdf.embedFont(readFileSync(process.env.FONT_BOLD_PATH ?? fontPath.replace(/Regular\.ttf$/, 'Bold.ttf')), { subset: false })
+}
+
+const WIDTH = 595.28 - 2 * 64
+
+const assertFits = (font, name, { size, lines }) => {
+  assert.ok(lines.length <= 2)
+  assert.ok(lines.every((l) => font.widthOfTextAtSize(l, size) <= WIDTH))
+  assert.equal(lines.join(''), name, 'no letter lost')
+}
+
+test('the name: one line when short; 100 wide Vietnamese capitals inside the margins at 10 pt or more', { skip }, async () => {
+  const font = await boldFont()
+  assert.deepEqual(fitOrgName('Công ty Ánh Dương', font, WIDTH), { size: 13, lines: ['Công ty Ánh Dương'] })
+  const fit = fitOrgName('Ử'.repeat(100), font, WIDTH)
+  assert.ok(fit.size >= 10, `size ${fit.size}`)
+  assertFits(font, 'Ử'.repeat(100), fit)
+})
+
+test('a name that cannot fit at 10 pt gives way on the size, never on the margins or its letters', { skip }, async () => {
+  // 100 W are 1067 pt at 10 pt and two lines hold 935.
+  const font = await boldFont()
+  assertFits(font, 'W'.repeat(100), fitOrgName('W'.repeat(100), font, WIDTH))
+})
+
+const paperText = async (over) => (await extractInWorker(await renderRecord({ ...record, title: 'PHIẾU', ...over }))).replace(/\s+/g, ' ')
+
+test('the record prints the name it was given, and the national header unless switched off', { skip }, async () => {
+  const on = await paperText({ orgName: 'Công ty Thử Nghiệm' })
+  assert.match(on, /Công ty Thử Nghiệm/)
+  assert.match(on, /CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM/)
+  assert.doesNotMatch(await paperText({ orgName: 'Công ty Thử Nghiệm', printNationalHeader: false }), /CỘNG HÒA/)
+})
+
+test('a name holding characters the font lacks still gives a paper, for every template', { skip }, async () => {
+  for (const template of ['phieu-xac-nhan-chung', 'phieu-phe-duyet', 'giay-xac-nhan']) {
+    const bytes = await renderDocument(template, { ...record, orgName: 'Công ty 📄 中文', student: certificate.student, docLabel: 'X', purpose: 'Y', approvedBy: 'z' })
+    assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF', template)
+  }
 })

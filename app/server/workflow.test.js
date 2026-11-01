@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs'
 import { SOURCES } from './test-sources.js'
 import { NOT_ADMIN } from './ownership.js'
 import { validateBpmn } from './validate.js'
+import { ORG_NAME } from './documents.js'
+import { DEFAULT_TERMS } from './terms.js'
+import { clearConfigCache } from './config.js'
 
 const BPMN_XML = readFileSync(new URL('../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url), 'utf8')
 
@@ -87,6 +90,11 @@ async function fixture(t, options = {}) {
       if (path.startsWith('/data/documents?')) return state.ledger ?? []
       if (path.startsWith('/data/document_events?')) return state.docEvents ?? []
       if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
+      if (path === '/data/cau_hinh?on_conflict=id') { state.configWrite = opts; return [opts.body] }
+      if (path.startsWith('/data/cau_hinh?')) {
+        if (state.failConfig) throw new Error('settings down')
+        return state.configRow ? [state.configRow] : []
+      }
       throw new Error(`Unexpected gateway request: ${path}`)
     },
   })
@@ -1080,4 +1088,56 @@ test('role labels reach the browser without the migration markers', async (t) =>
   const res = await call('/api/roles', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(Object.keys(res.json()[0]).sort(), ['ma', 'phong_ban', 'ten'])
+})
+
+test('GET /api/config: any signed-in user, defaults filled in, and it survives a read failure', async (t) => {
+  const { state, app, call } = await fixture(t)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).statusCode, 401)
+  const first = (await call('/api/config', undefined, 'GET')).json()
+  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: true })
+  clearConfigCache()
+  state.failConfig = true
+  assert.deepEqual((await call('/api/config', undefined, 'GET')).json(), first)
+})
+
+test('a stored config is cached, and PUT clears the cache', async (t) => {
+  const { state, call } = await fixture(t)
+  const name = async () => (await call('/api/config', undefined, 'GET')).json().orgName
+  state.user = { username: 'lead', roles: ['ban-giam-doc'] }
+  state.configRow = { ten_to_chuc: 'Một' }
+  assert.equal(await name(), 'Một')
+  state.configRow = { ten_to_chuc: 'Hai' }
+  assert.equal(await name(), 'Một', 'cached')
+  const put = await call('/api/admin/config', { orgName: 'Ba', terms: { hoSo: 'phiếu' }, printNationalHeader: false }, 'PUT')
+  assert.equal(put.statusCode, 200, put.body)
+  assert.equal(put.json().orgName, 'Ba')
+  assert.equal(put.json().terms.hoSo, 'phiếu')
+  assert.equal(state.configWrite.prefer, 'resolution=merge-duplicates,return=representation')
+  assert.equal(state.configWrite.body.id, true)
+  assert.equal(state.configWrite.body.cap_nhat_boi, 'lead')
+  state.configRow = { ten_to_chuc: 'Ba' }
+  assert.equal(await name(), 'Ba')
+})
+
+test('PUT /api/admin/config: only ban-giam-doc; a process administrator cannot', async (t) => {
+  const { state, call } = await fixture(t)
+  const good = { orgName: null, terms: {}, printNationalHeader: true }
+  for (const roles of [['quan-tri-quy-trinh'], ['nhan-vien'], []]) {
+    state.user = { username: 'x', roles }
+    assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 403, roles.join())
+  }
+  assert.equal(state.configWrite, undefined)
+  state.user = { username: 'lead', roles: ['ban-giam-doc'] }
+  assert.equal((await call('/api/admin/config', { ...good, terms: { khac: 'x' } }, 'PUT')).statusCode, 400)
+  assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 200)
+  assert.equal(state.configWrite.body.ten_to_chuc, null, 'restore clears the stored name')
+})
+
+test('the verification page answers the sealed name, and ORG_NAME for an older paper', async (t) => {
+  const { state, app } = await fixture(t)
+  const ask = async () => (await app.inject({ method: 'GET', url: '/public/verify/1b4e28ba-2fa1-11d2-883f-0016d3cca427' })).json().org_name
+  state.publicDocument = { status: 'hop-le', process_key: 'x', doc_type: 'y', template: 'phieu-xac-nhan-chung', org_name: 'Đã Niêm Phong' }
+  assert.equal(await ask(), 'Đã Niêm Phong')
+  delete state.publicDocument.org_name
+  assert.equal(await ask(), ORG_NAME)
 })

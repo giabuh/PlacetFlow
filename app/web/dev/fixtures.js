@@ -8,6 +8,7 @@ import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf, codeLabel } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
 import { chooseView, trailLine } from '../../server/overview.js'
+import { DEFAULT_TERMS } from '../../server/terms.js'
 import { canStart } from '../../server/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
@@ -679,3 +680,8 @@ export function overview(who, days, empty = false) {
       : null,
   }
 }
+
+// GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mjs long).
+export const config = (long = false) => (long
+  ? { orgName: 'M'.repeat(100), terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])), printNationalHeader: true }
+  : { orgName: 'Trường Đại học Mẫu', terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
