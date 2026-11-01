@@ -8,6 +8,7 @@ const CLS = {
   card: 'flex flex-col gap-4 rounded-lg border border-ash bg-canvas p-4',
   banner: 'rounded-card px-4 py-5 text-center text-stat font-semibold tracking-stat',
   tone: { 'hop-le': 'bg-green-tint text-green', 'het-han': 'bg-amber-tint text-amber', 'da-thu-hoi': 'bg-red-tint text-red-deep', 'khong-ton-tai': 'bg-red-tint text-red-deep' },
+  template: 'text-title font-semibold',
   note: 'text-fog',
   details: 'grid gap-x-6 gap-y-1 sm:grid-cols-3 sm:gap-y-2.5',
   dt: 'text-small text-fog',
@@ -47,6 +48,8 @@ function render(doc) {
   const known = doc.status !== 'khong-ton-tai'
   const banner = el('div', { className: `${CLS.banner} ${CLS.tone[doc.status] ?? CLS.tone['khong-ton-tai']}`, textContent: STATUS[doc.status] ?? doc.status })
   const out = el('section', { className: CLS.card }, banner)
+  // The kind of document (its template), right under the status, only when the ledger knows it.
+  if (doc.template_label) out.append(el('p', { className: CLS.template, textContent: doc.template_label }))
   out.dataset.status = doc.status
   if (!known) {
     out.append(el('p', { className: CLS.note, textContent: MISSING }))
