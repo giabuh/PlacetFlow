@@ -47,6 +47,13 @@
 - Mốc sổ ghi (số thứ tự và 32 ký tự hex đầu của mã băm dòng cuối sổ) in trên giấy và nhúng trong QR; trang kiểm chứng nhớ mốc đầu sổ trong trình duyệt và hiện trạng thái "Không xác minh được" khi sổ bị viết lại ([ADR 0008](docs/adr/0008-moc-so-ghi.md)).
 - `scripts/demo-sua-so.sh`: kịch bản demo viết lại sổ như quản trị viên CSDL rồi hoàn tác; `scripts/test-sql-local.sh`: chạy test SQL không cần cả hệ thống (PostgreSQL cài sẵn hoặc container tạm).
 - `scripts/e2e-ui.mjs`: kiểm giao diện trên hệ thống đang chạy (đăng nhập Keycloak thật, 7 tài khoản thử, mọi màn ở 1440 và 390 px).
+- Triển khai sạch cho tổ chức không phải trường:
+  - `DEMO_DATA=false`: `app-migrate` bỏ qua `app/sql/demo/`, ứng dụng không tự triển khai `app/processes/` và từ chối khởi động nếu thiếu `ORG_NAME`.
+  - Realm sạch `platform/keycloak/realm-sach.json` (cùng client, ba vai trò, một người dùng `quan.tri`) và `scripts/init-env.sh --sach "<Tên đơn vị>"`.
+  - View nhập liệu `api.ns_don_vi`, `api.ns_can_bo`, `api.tc_dinh_muc` cho `scripts/import-csv.sh`.
+  - Quy trình mẫu trung tính `app/examples/de-nghi-chung/` (BPMN, DMN, CSV đơn vị và cán bộ), kiểm bởi `app/server/example.test.js`.
+  - Người gửi không có trong danh sách nhân sự đi tới Ban Giám đốc (`gwApprover`), không treo; `api.vai_tro` nhập được qua `scripts/import-csv.sh vai_tro` (`app_service` có quyền ghi); `api.can_bo` coi nhóm trưởng rỗng như chưa có trưởng.
+  - `scripts/e2e-sach.sh` kiểm một hệ thống sạch từ nhập CSV đến giấy kiểm chứng được; hướng dẫn `docs/guides/dung-cho-to-chuc.md`.
 
 ### Fixed
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
@@ -58,6 +65,7 @@
 - `scripts/deploy-process.sh` tải gói (1 BPMN + các DMN) qua API của ứng dụng bằng tài khoản quản trị quy trình, không gọi thẳng Flowable.
 - Bước duyệt, quyền xem việc, thu hồi và tổng hợp vướng mắc không còn gắn cứng với `ctsv`: bước duyệt là `userTask` có trường `decision`, nhóm lấy từ `candidateGroups`.
 - Tab "Giấy tờ" đổi thành "Văn bản".
+- `ORG_NAME` thay `SCHOOL_NAME` (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`), API công khai trả `org_name`; trang kiểm chứng ghi "đơn vị cấp" thay cho "trường", và người nhận không phải cán bộ hay sinh viên không còn hiện như sinh viên.
 - "Việc cần xử lý" đổi thành "Hộp việc".
 - Trang kiểm chứng ghi loại văn bản (`template_label`).
 - `qt.quytrinh` thêm vai trò `ctsv`: quản trị các quy trình của nhóm CTSV.
@@ -66,6 +74,8 @@
 - Quy trình không có tên được hiện và cấp văn bản dưới khóa của nó.
 - Địa chỉ không thuộc trang nào được thay bằng `#/tong-quan`; Danh mục và thanh bên chỉ có quy trình người dùng được gửi (cả ở chế độ xem thử).
 - Giao diện mới: thanh bên và thanh trên cùng, bảng có tìm kiếm và phân trang (thành khối xếp dọc trên điện thoại), hộp thoại thu hồi, thông báo ngắn sau mỗi thao tác; dựng trên token Tailwind v4 và component dùng chung. Nút "Làm mới" tải lại cả màn hình đang mở. Font giao diện Inter, không tải từ máy chủ ngoài.
+- Nhãn vai trò `nhan-vien` đổi từ "Nhân viên gửi tờ trình" thành "Nhân viên".
+- Dữ liệu mẫu của trường chuyển từ `002_silos.sql` và `004_lien_thong.sql` sang `app/sql/demo/`, chỉ nạp khi `DEMO_DATA` không phải `false`.
 
 ### Removed
 - Hàm luật SQL `api.check_eligibility` (thay bằng bảng DMN `xac-nhan-sinh-vien.dieu-kien.dmn`) và cột bí danh `student_id` của `api.document_list`.

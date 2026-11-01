@@ -15,7 +15,7 @@ import { startWorker } from './workers.js'
 import { screenHandler, docTypeNames, reviewNote as screenNote, verdictFrom } from './screening.js'
 import { issueHandler } from './issuing.js'
 import { parseAnchor } from './anchors.js'
-import { SCHOOL_NAME, TEMPLATE_LABEL } from './documents.js'
+import { DEMO_DATA, ORG_NAME, TEMPLATE_LABEL } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, planSteps, progressOf } from './progress.js'
@@ -510,16 +510,15 @@ app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 m
   // Anchors are optional. A malformed paper anchor (even an empty or repeated one) is a mismatch without asking
   // the ledger; a malformed browser anchor is ignored. Absent anchors are omitted: SQL treats a JSON null as malformed.
   const query = req.query ?? {}
-  const has = (key) => Object.prototype.hasOwnProperty.call(query, key)
   const moc = parseAnchor(query.moc)
-  if (has('moc') && !moc) return { status: 'khong-xac-minh', khong_khop: ['moc'] }
+  if (Object.hasOwn(query, 'moc') && !moc) return { status: 'khong-xac-minh', khong_khop: ['moc'] }
   const nho = parseAnchor(query.nho)
   const svc = await bffToken()
   const doc = await gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id, ...(moc && { moc }), ...(nho && { nho }) } } })
   if (doc.status === 'khong-ton-tai') return { status: doc.status, ...(doc.dau_so && { dau_so: doc.dau_so }) }
   if (doc.status === 'khong-xac-minh') return { status: doc.status, khong_khop: doc.khong_khop }
   const labels = await docLabels(svc, [doc.process_key]).catch(() => ({}))
-  return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), school_name: SCHOOL_NAME }
+  return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), org_name: ORG_NAME }
 })
 
 app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))
@@ -770,7 +769,8 @@ async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
       const svc = await platform.bffToken()
-      await deployBundled(platform.gw, svc, join(ROOT, 'processes'), await loadSources(platform.gw, svc), app.log)
+      // The bundled demo processes are school content; a clean deployment starts with none.
+      if (DEMO_DATA) await deployBundled(platform.gw, svc, join(ROOT, 'processes'), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
       return
     } catch (e) {
@@ -782,6 +782,10 @@ async function waitForPlatform(app) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!ORG_NAME) {
+    console.error('ORG_NAME must be set in .env: a deployment without demo data must name the organization printed on its papers.')
+    process.exit(1)
+  }
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)

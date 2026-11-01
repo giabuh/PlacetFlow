@@ -27,7 +27,7 @@ export const roles = () => [
   ['ctsv', 'Cán bộ Công tác sinh viên', 'Phòng Công tác sinh viên'],
   ['giang-vien', 'Giảng viên', ''],
   ['phong-dao-tao', 'Chuyên viên Phòng Đào tạo', 'Phòng Đào tạo'],
-  ['nhan-vien', 'Nhân viên gửi tờ trình', ''],
+  ['nhan-vien', 'Nhân viên', ''],
   ['ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'],
   ['quan-tri-quy-trinh', 'Quản trị quy trình (tải BPMN/DMN)', ''],
   ['tbm-cntt', 'Trưởng bộ môn Công nghệ phần mềm', 'Bộ môn Công nghệ phần mềm'],
@@ -532,11 +532,11 @@ export function created(processId, values) {
 
 // GET /public/verify/:id (server/index.js): moc / nho say which anchors the page sent and matched; khongKhop which failed.
 export const DAU_SO = { seq: 128, hash: '3f9a1c2e' + '0'.repeat(24) }
-export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'] } = {}) => {
+export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], student = true } = {}) => {
   if (status === 'khong-xac-minh') return { status, khong_khop: khongKhop }
   if (status === 'khong-ton-tai') return { status, dau_so: DAU_SO }
   return {
-    status, doc_type: 'vay-von', process_key: 'xac-nhan-sinh-vien', template: 'giay-xac-nhan', template_label: 'Giấy xác nhận sinh viên', doc_type_label: 'Giấy xác nhận sinh viên · Vay vốn', name_short: 'Nguyễn V. A.', student_tail: '0001', school_name: 'Trường Đại học Mẫu',
+    status, doc_type: 'vay-von', process_key: 'xac-nhan-sinh-vien', template: 'giay-xac-nhan', template_label: 'Giấy xác nhận sinh viên', doc_type_label: 'Giấy xác nhận sinh viên · Vay vốn', ...(student && { name_short: 'Nguyễn V. A.', student_tail: '0001' }), org_name: 'Trường Đại học Mẫu',
     issued_at: ago(240), expires_at: ago(status === 'het-han' ? 24 : -480), revoked_at: status === 'da-thu-hoi' ? ago(5) : null, pdf_sha256: 'a'.repeat(64),
     dau_so: DAU_SO, ...(moc && { moc_khop: true }), ...(nho && { nho_khop: true }),
   }

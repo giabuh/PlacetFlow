@@ -95,6 +95,14 @@ DO $$ DECLARE a uuid; BEGIN
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'r', 'actor', 'canbo.ctsv'));
   ASSERT NOT (SELECT student_changed FROM api.document_list WHERE id = a), 'revoked documents are not flagged';
 END $$;
+-- A holder in neither nhan_su.can_bo nor dao_tao.sinh_vien: no name, no student fields, no masked id.
+DO $$ DECLARE a uuid; v jsonb; BEGIN
+  a := api.issue_document(jsonb_build_object('process_instance_id', 't-other-1', 'holder_id', 'khach.0987654321', 'doc_type', 'x',
+    'pdf_sha256', 'aa', 'approved_by', 'canbo.ctsv'));
+  v := api.verify_document(jsonb_build_object('id', a));
+  ASSERT v->>'status' = 'hop-le', v::text;
+  ASSERT NOT (v ? 'holder_name') AND NOT (v ? 'name_short') AND NOT (v ? 'student_tail'), v::text;
+END $$;
 -- Generalised ledger: any holder, process and template; new columns are sealed by the chain.
 DO $$ DECLARE a uuid; b uuid; v jsonb; BEGIN
   a := api.issue_document(jsonb_build_object('process_instance_id', 't-gen-1', 'holder_id', 'gv.an', 'doc_type', 'duyet-de-cuong',

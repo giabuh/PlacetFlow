@@ -5,6 +5,8 @@ Thêm một quy trình = một tệp BPMN + các bảng luật DMN, tải lên �
 
 Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-trinh`), có sẵn trong kho mã ở [`app/processes/duyet-to-trinh.bpmn20.xml`](../../app/processes/duyet-to-trinh.bpmn20.xml), [`duyet-to-trinh.dieu-kien.dmn`](../../app/processes/duyet-to-trinh.dieu-kien.dmn) và [`duyet-to-trinh.cap-duyet.dmn`](../../app/processes/duyet-to-trinh.cap-duyet.dmn). Nhân viên gửi tờ trình kèm số tiền; hệ thống tra đơn vị của người gửi và định mức còn lại của đơn vị, luật DMN chọn cấp duyệt (Trưởng phòng hay Ban Giám đốc), người duyệt quyết định, hệ thống cấp phiếu phê duyệt có mã QR.
 
+Các tài khoản thử trong hướng dẫn này (`qt.quytrinh`, `qt.daotao`, `tp.qtvt`…) chỉ có trong bản demo của trường. Đơn vị khác xem [Dùng cho một tổ chức khác](dung-cho-to-chuc.md): ở đó người quản trị là `quan.tri` và quy trình mẫu trung tính nằm ở `app/examples/de-nghi-chung/`.
+
 Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
 
 ## Bước 1. Chọn nguồn dữ liệu
@@ -19,7 +21,7 @@ Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký tro
 | `hoc_phan` | Phòng Đào tạo | `ma_hp`, `ten_hp`, `bo_mon`, `nhom_truong_bo_mon` (text); `so_tin_chi`, `so_clo` (number) |
 | `dinh_muc_con_lai` | Phòng Kế hoạch - Tài chính | `don_vi` (text); `han_muc`, `nguong_truong_phong`, `da_duyet`, `con_lai` (number) |
 
-`nhom_truong_*` là vai trò Keycloak của người đứng đầu; đơn vị hay bộ môn chưa có trưởng thì view trả nhóm cấp trên (`ban-giam-doc`, `phong-dao-tao`), nên bước duyệt không bao giờ có nhóm rỗng. `dinh_muc_con_lai` tính trực tiếp: định mức năm của Phòng Tài chính trừ các phiếu phê duyệt còn hiệu lực trong sổ văn bản.
+`nhom_truong_*` là vai trò Keycloak của người đứng đầu; đơn vị hay bộ môn chưa có trưởng thì view trả nhóm cấp trên (`ban-giam-doc`, `phong-dao-tao`), nên bước duyệt không có nhóm rỗng với đơn vị chưa có trưởng; nhưng khi tra cứu không tìm thấy dòng nào (`<ten>_found = false`) thì cột nhóm là chuỗi rỗng, nên BPMN phải rẽ nhánh theo `<ten>_found` trước khi dùng nó làm `candidateGroups` (xem `gwApprover` ở `app/examples/de-nghi-chung/`). `dinh_muc_con_lai` tính trực tiếp: định mức năm của Phòng Tài chính trừ các phiếu phê duyệt còn hiệu lực trong sổ văn bản.
 
 Cần nguồn mới: thêm một view trong `app/sql/004_lien_thong.sql` và một dòng đăng ký vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
 
@@ -142,6 +144,6 @@ Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật s
 | Quy trình nằm trong nhóm "Khác" của danh mục | BPMN chưa khai `phongBan` |
 | Hồ sơ đứng ở "Hồ sơ đang được xử lý" | Worker `lookup` lỗi và đang thử lại (mỗi phút, sau 3 lần thành job chết). Xem `docker compose logs app \| grep -E "worker failed\|lookup"` |
 | DMN lỗi "Unknown property" | Bảng luật đọc một biến không có: thường là trường tùy chọn bị để trống, hoặc cột tra cứu viết sai tên |
-| Không ai thấy việc | `candidateGroups` trỏ tới nhóm không ai có; kiểm tra vai trò trong Keycloak và giá trị `nhom_truong_*` của view |
+| Không ai thấy việc | `candidateGroups` trỏ tới nhóm không ai có; kiểm tra vai trò trong Keycloak và giá trị `nhom_truong_*` của view; hoặc `candidateGroups` lấy từ một tra cứu mà `<ten>_found = false` thì nhóm rỗng, BPMN phải rẽ nhánh theo `<ten>_found` trước |
 | Mọi hồ sơ đều "Không đủ điều kiện" | Khóa tra cứu không khớp dữ liệu (`<ten>_found = false`): kiểm tra biến dùng làm khóa và dữ liệu trong silo |
 | Hồ sơ có dòng "Trợ lý AI không khả dụng" | Ollama chưa tải xong model hoặc chưa chạy; luật vẫn quyết định, người duyệt tự đọc ghi chú |

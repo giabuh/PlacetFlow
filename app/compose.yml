@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Tier 2: certificate app (web + BFF + AI workers) for student confirmation letters on top of Tier 1.
+# Tier 2: document workflow app (web + BFF + AI workers) on top of Tier 1.
 # Loaded through COMPOSE_FILE in .env; paths are relative to the project root.
 services:
   app-migrate:
@@ -8,9 +8,10 @@ services:
       PGHOST: postgres
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      DEMO_DATA: ${DEMO_DATA:-true}
     volumes:
       - ./app/sql:/sql:ro
-    entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done"]
+    entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done; if [ \"$$DEMO_DATA\" != false ]; then for f in /sql/demo/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done; fi"]
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -33,7 +34,7 @@ services:
     environment:
       TOKEN_ISSUER: http://localhost:8080/realms/dxos
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
-      # AI: the local model (default) or, if the school opts in, Claude with its own key (README, "Mô hình AI").
+      # AI: the local model (default) or, if the organization opts in, Claude with its own key (README, "Mô hình AI").
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
@@ -42,7 +43,9 @@ services:
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
-      SCHOOL_NAME: ${SCHOOL_NAME:-TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)}
+      DEMO_DATA: ${DEMO_DATA:-true}
+      ORG_NAME: ${ORG_NAME:-}
+      SCHOOL_NAME: ${SCHOOL_NAME:-}
     ports:
       - "8000:8000"
     depends_on:

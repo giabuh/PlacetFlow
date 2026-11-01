@@ -14,7 +14,7 @@ INSERT INTO api.vai_tro (ma, ten, phong_ban) VALUES
   ('ctsv', 'Cán bộ Công tác sinh viên', 'Phòng Công tác sinh viên'),
   ('giang-vien', 'Giảng viên', ''),
   ('phong-dao-tao', 'Chuyên viên Phòng Đào tạo', 'Phòng Đào tạo'),
-  ('nhan-vien', 'Nhân viên gửi tờ trình', ''),
+  ('nhan-vien', 'Nhân viên', ''),
   ('ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'),
   ('quan-tri-quy-trinh', 'Quản trị quy trình (tải BPMN/DMN)', ''),
   ('tbm-cntt', 'Trưởng bộ môn Công nghệ phần mềm', 'Bộ môn Công nghệ phần mềm'),
@@ -24,6 +24,7 @@ INSERT INTO api.vai_tro (ma, ten, phong_ban) VALUES
 ON CONFLICT (ma) DO UPDATE SET ten = EXCLUDED.ten, phong_ban = EXCLUDED.phong_ban;
 
 REVOKE ALL ON api.vai_tro FROM app_user, app_service;
-GRANT SELECT ON api.vai_tro TO app_service;
+-- An organization labels its own roles through scripts/import-csv.sh vai_tro <file>; app_user never writes here.
+GRANT SELECT, INSERT, UPDATE ON api.vai_tro TO app_service;
 
 NOTIFY pgrst, 'reload schema';

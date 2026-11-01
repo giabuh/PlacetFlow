@@ -227,9 +227,9 @@ BEGIN
     'issued_at', d.issued_at,
     'expires_at', d.expires_at,
     'holder_name', staff,
-    'name_short', CASE WHEN staff IS NULL THEN concat_ws(' ', names[1], (SELECT string_agg(left(w, 1) || '.', ' ' ORDER BY i)
+    'name_short', CASE WHEN staff IS NULL AND names IS NOT NULL THEN concat_ws(' ', names[1], (SELECT string_agg(left(w, 1) || '.', ' ' ORDER BY i)
                                             FROM unnest(names[2:]) WITH ORDINALITY u(w, i))) END,
-    'student_tail', CASE WHEN staff IS NULL THEN right(d.holder_id, 4) END,
+    'student_tail', CASE WHEN staff IS NULL AND names IS NOT NULL THEN right(d.holder_id, 4) END,
     'pdf_sha256', d.pdf_sha256,
     'source_sha256', d.source_sha256,
     'dau_so', head,
@@ -336,19 +336,5 @@ REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz,
   api.check_anchors(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz, text), api.quota_used(text, text), api.issue_document(jsonb),
   api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(), api.check_anchors(jsonb) TO app_service;
-
--- Demo: 2280600003 already holds a vay-von letter this semester (quota used). Only if none live yet;
--- the per-semester process id makes issue_document return the existing one on reruns.
-DO $$
-BEGIN
-  IF NOT api.quota_used('2280600003', 'vay-von') THEN
-    PERFORM api.issue_document(jsonb_build_object(
-      'process_instance_id', 'seed-vay-von-2280600003-' ||
-        (SELECT starts FROM api.semester_bounds((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)),
-      'holder_id', '2280600003', 'doc_type', 'vay-von',
-      'pdf_sha256', encode(sha256(convert_to('seed', 'UTF8')), 'hex'),
-      'approved_by', 'canbo.ctsv', 'is_exception', false));
-  END IF;
-END $$;
 
 NOTIFY pgrst, 'reload schema';

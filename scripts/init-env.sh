@@ -1,8 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Creates or completes .env with random secrets. Existing values are never changed.
+#   scripts/init-env.sh                     the demo deployment (school sample data and demo accounts)
+#   scripts/init-env.sh --sach "<Tên đơn vị>"  a clean deployment: no sample data, one administrator (quan.tri), and the
+#                                           organization name printed on papers. Adds DEMO_DATA=false,
+#                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+sach=""
+if [ "${1:-}" = --sach ]; then
+  [ $# -eq 2 ] || { echo "usage: scripts/init-env.sh --sach \"<organization name>\"" >&2; exit 1; }
+  sach=$2
+  [ -n "${sach//[[:space:]]/}" ] || { echo "error: the organization name is empty" >&2; exit 1; }
+  case $sach in
+    *\"* | *\$* | *\`* | *\\*) echo 'error: the organization name may not contain " $ ` or \ (the file is sourced by the scripts)' >&2; exit 1 ;;
+  esac
+elif [ $# -gt 0 ]; then
+  echo "usage: scripts/init-env.sh [--sach \"<organization name>\"]" >&2; exit 1
+fi
 
 umask 077
 touch .env
@@ -22,5 +38,16 @@ add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_
 gpu=""
 docker info 2>/dev/null | grep -q nvidia && gpu=":app/compose.gpu.yml"
 add COMPOSE_FILE "docker-compose.yml:app/compose.yml$gpu"
+
+if [ -n "$sach" ]; then
+  current=$(get DEMO_DATA)
+  if [ -n "$current" ] && [ "$current" != false ]; then
+    echo "warning: .env already sets DEMO_DATA=$current; the clean-deployment values were not added, the file was left as it is" >&2
+  else
+    add DEMO_DATA false
+    add KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
+    add ORG_NAME "\"$sach\""
+  fi
+fi
 
 echo ".env ready"

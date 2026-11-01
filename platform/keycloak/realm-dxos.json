@@ -8,7 +8,7 @@
       { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" },
       { "name": "giang-vien", "description": "Giảng viên" },
       { "name": "phong-dao-tao", "description": "Chuyên viên Phòng Đào tạo" },
-      { "name": "nhan-vien", "description": "Nhân viên gửi tờ trình" },
+      { "name": "nhan-vien", "description": "Nhân viên" },
       { "name": "ban-giam-doc", "description": "Ban Giám đốc" },
       { "name": "quan-tri-quy-trinh", "description": "Quản trị quy trình (tải BPMN/DMN)" },
       { "name": "tbm-cntt", "description": "Trưởng bộ môn Công nghệ phần mềm" },

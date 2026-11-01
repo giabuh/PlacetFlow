@@ -8,7 +8,8 @@ import { formatAnchor } from './anchors.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
-export const SCHOOL_NAME = process.env.SCHOOL_NAME ?? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
+export const DEMO_DATA = process.env.DEMO_DATA !== 'false'
+export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO_DATA ? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)' : '')
 const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const PAGE = { width: 595.28, height: 841.89 } // A4 in points
 const MARGIN = 64
@@ -53,7 +54,7 @@ function wrap(text, font, size, maxWidth) {
 // Whole fonts, not subsets: the subsetter drops glyphs from the pinned Noto Serif, and a person has to read this paper.
 const embedFonts = async pdf => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
 
-export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
+export async function renderCertificate({ id, orgName = ORG_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -65,7 +66,7 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
   center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
   page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
-  center(schoolName, 725, 13, bold)
+  center(orgName, 725, 13, bold)
   center('GIẤY XÁC NHẬN SINH VIÊN', 670, 18, bold)
   center(docTypeLabel, 648, 12)
 
@@ -77,7 +78,7 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
     lines.forEach((l, i) => page.drawText(l, { x: MARGIN + 150, y: y - i * 17, size: 12, font: bold }))
     y -= 24 + (lines.length - 1) * 17
   }
-  page.drawText(`${schoolName} xác nhận:`, { x: MARGIN, y: y + 6, size: 12, font: regular })
+  page.drawText(`${orgName} xác nhận:`, { x: MARGIN, y: y + 6, size: 12, font: regular })
   y -= 22
   row('Họ và tên:', student.full_name)
   row('Mã số sinh viên:', student.student_id)
@@ -120,7 +121,7 @@ async function drawQrFooter(pdf, page, regular, bold, id, anchor) {
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
+export async function renderRecord({ id, orgName = ORG_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -130,7 +131,7 @@ export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, proces
   center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
   center('Độc lập - Tự do - Hạnh phúc', 763, 12, bold)
   page.drawLine({ start: { x: 215, y: 756 }, end: { x: 380, y: 756 }, thickness: 0.7 })
-  center(schoolName, 725, 13, bold)
+  center(orgName, 725, 13, bold)
   center(title, 680, 16, bold)
   center(processName, 660, 12)
 
