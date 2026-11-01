@@ -106,18 +106,21 @@ check "CTSV revokes with a reason" 200 "$(status ctsv POST "/documents/$doc_id/r
 check "revoked letter shows as revoked" da-thu-hoi "$(call sv1 GET /documents | jq -r --arg id "$doc_id" '.[] | select(.id==$id) | .status')"
 check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$doc_id" | jq -r .status)"
 
-# A student can write api.requests through /data, but a row pointing at someone else's process shows nothing.
-# sv1 removes its own row first (process_instance_id is unique), and gets it back at the end.
+# Only the BFF writes api.requests: the split check of the spending process reads these rows, so a token of the person
+# who sent them can change nothing. PostgREST answers 403 for an authenticated role without the privilege (42501).
 data() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' \
   ${4:+-d "$4"} "http://localhost:9080/data/requests$3"; }
-row=$(jq -nc --arg pi "$pi_sv1" --arg t "$bus1" '{process_instance_id:$pi, process_key:"xac-nhan-sinh-vien", title:$t}')
-data sv1 DELETE "?process_instance_id=eq.$pi_sv1" >/dev/null
-check "student can insert a row for another student's process" 201 "$(data sv2 POST '' "$row")"
-check "the forged row does not show the other student's request" 0 \
-  "$(call sv2 GET /requests | jq --arg pi "$pi_sv1" '[.[] | select(.process_instance_id==$pi)] | length')"
-data sv2 DELETE "?process_instance_id=eq.$pi_sv1" >/dev/null
-check "owner gets the row back" 201 "$(data sv1 POST '' "$row")"
-
+own_row() { curl -s -H "Authorization: Bearer ${tokens[sv1]}" "http://localhost:9080/data/requests?process_instance_id=eq.$pi_sv1"; }
+row_before=$(own_row)
+check "the student's own row is there through /data" 1 "$(jq length <<<"$row_before")"
+check "student cannot insert a row of their own" 403 "$(data sv1 POST '' "$(jq -nc --arg t "$bus1" '{process_instance_id:"gia-mao", process_key:"xac-nhan-sinh-vien", title:$t}')")"
+check "student cannot insert a row for another student's process" 403 \
+  "$(data sv2 POST '' "$(jq -nc --arg pi "$pi_sv1" --arg t "$bus1" '{process_instance_id:$pi, process_key:"xac-nhan-sinh-vien", title:$t}')")"
+check "student cannot backdate their own row" 403 "$(data sv1 PATCH "?process_instance_id=eq.$pi_sv1" '{"created_at":"2000-01-01T00:00:00Z"}')"
+check "student cannot delete their own row" 403 "$(data sv1 DELETE "?process_instance_id=eq.$pi_sv1")"
+check "the row is unchanged" "$row_before" "$(own_row)"
+check "student still sees their own request" 1 "$(call sv1 GET /requests | jq --arg pi "$pi_sv1" '[.[] | select(.process_instance_id==$pi)] | length')"
+check "another student does not see it" 0 "$(call sv2 GET /requests | jq --arg pi "$pi_sv1" '[.[] | select(.process_instance_id==$pi)] | length')"
 
 # Batch approval: only screened 'hop-le' requests are approved; one forbidden id rejects the whole batch.
 b1="Xe buýt lô 1 ($run)"; b2="Xe buýt lô 2 ($run)"; b3="Xe buýt lô 3 ($run)"

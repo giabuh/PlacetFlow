@@ -34,13 +34,14 @@ GROUP BY s.mssv;
 -- Live budget: spent = amounts of this year's unrevoked approval slips in the ledger. No second spending table.
 -- The recent-request columns read api.requests, not the ledger: requests sent in a row are all pending, and the
 -- ledger would show none of them. Pending requests have no amount in SQL, so the list holds titles only.
+-- Whitespace collapses so a title cannot forge a new line in the list the AI reads as reference data.
 CREATE OR REPLACE VIEW api.dinh_muc_con_lai AS
 SELECT m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong,
        coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0)::bigint AS da_duyet,
        (m.han_muc - coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0))::bigint AS con_lai,
        (SELECT count(*) FROM api.requests r JOIN nhan_su.can_bo c ON c.ma_cb = r.owner
         WHERE c.don_vi = m.don_vi AND r.process_key = 'duyet-to-trinh' AND r.created_at >= now() - interval '7 days')::int AS so_to_trinh_7_ngay,
-       coalesce(left((SELECT string_agg(g.title, '; ' ORDER BY g.created_at DESC)
+       coalesce(left((SELECT string_agg(regexp_replace(g.title, '\s+', ' ', 'g'), '; ' ORDER BY g.created_at DESC)
                       FROM (SELECT r.title, r.created_at FROM api.requests r JOIN nhan_su.can_bo c ON c.ma_cb = r.owner
                             WHERE c.don_vi = m.don_vi AND r.process_key = 'duyet-to-trinh' AND r.created_at >= now() - interval '7 days'
                             ORDER BY r.created_at DESC LIMIT 10) g), 1000), '') AS to_trinh_7_ngay

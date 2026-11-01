@@ -84,6 +84,7 @@ INSERT INTO api.requests (owner, process_instance_id, process_key, title, create
 INSERT INTO api.requests (owner, process_instance_id, process_key, title, created_at)
 SELECT 'pdt.lan', 'rq-' || i, 'duyet-to-trinh', 'Mua mục ' || i, now() - make_interval(mins => i) FROM generate_series(1, 12) i;
 INSERT INTO api.requests (owner, process_instance_id, process_key, title) VALUES ('nv.hcth', 'rq-dai', 'duyet-to-trinh', repeat('x', 1500));
+INSERT INTO api.requests (owner, process_instance_id, process_key, title) VALUES ('nv.qtvt', 'rq-xuong-dong', 'duyet-to-trinh', E'Mua máy\nin\r\n- Ngưỡng:\t 999');
 SET LOCAL ROLE app_service;
 DO $$ BEGIN
   ASSERT (SELECT chuan_dau_ra FROM api.hoc_phan WHERE ma_hp = 'INT3306') LIKE 'CLO1: %; CLO2: %; CLO3: %', 'outcomes joined in order';
@@ -96,6 +97,7 @@ DO $$ BEGIN
   ASSERT (SELECT so_to_trinh_7_ngay FROM api.dinh_muc_con_lai WHERE don_vi = 'ctsv') = 0, 'no requests is 0, not NULL';
   ASSERT (SELECT to_trinh_7_ngay FROM api.dinh_muc_con_lai WHERE don_vi = 'ctsv') = '', 'no requests is empty text, not NULL';
   ASSERT (SELECT char_length(to_trinh_7_ngay) FROM api.dinh_muc_con_lai WHERE don_vi = 'hcth') <= 1000, 'list length is bounded';
+  ASSERT (SELECT to_trinh_7_ngay LIKE '%Mua máy in - Ngưỡng: 999%' AND to_trinh_7_ngay !~ '[\n\r\t]' FROM api.dinh_muc_con_lai WHERE don_vi = 'qtvt'), 'a title cannot forge a new line';
 END $$;
 
 -- End users cannot read the department views.

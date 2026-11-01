@@ -8,6 +8,8 @@ DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM tai_chinh.dinh_muc), 'dinh_muc empty';
   ASSERT NOT EXISTS (SELECT 1 FROM api.documents), 'documents empty';
   ASSERT NOT EXISTS (SELECT 1 FROM api.document_events), 'document_events empty';
+  ASSERT has_table_privilege('app_user', 'api.requests', 'SELECT') AND NOT has_table_privilege('app_user', 'api.requests', 'INSERT, UPDATE, DELETE'), 'only the BFF writes requests';
+  ASSERT has_table_privilege('app_service', 'api.requests', 'INSERT') AND has_table_privilege('app_service', 'api.requests', 'SELECT'), 'the BFF writes requests';
 END $$;
 SET LOCAL ROLE app_service;
 DO $$ DECLARE a uuid; v jsonb; BEGIN
