@@ -188,6 +188,8 @@ END $$;
 
 -- Public verification: students appear abbreviated with the last 4 digits only; staff by full name (their name is
 -- printed on what they issue anyway). Never returns metadata (amounts stay inside the document itself).
+-- p.moc (printed on the paper) and p.nho (remembered by the verifier's browser) are ledger anchors, see check_anchors.
+-- A mismatch answers with nothing but the mismatching keys: a ledger that failed its anchor says nothing about a paper.
 CREATE OR REPLACE FUNCTION api.verify_document(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -196,13 +198,21 @@ DECLARE
   staff text;
   revoked timestamptz;
   as_of timestamptz := coalesce((p ->> 'at')::timestamptz, now());
+  mismatched text[];
+  head jsonb;
 BEGIN
   IF coalesce(p ->> 'id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
     RETURN jsonb_build_object('status', 'khong-ton-tai');
   END IF;
+  mismatched := api.check_anchors(p);
+  IF mismatched <> '{}' THEN
+    RETURN jsonb_build_object('status', 'khong-xac-minh', 'khong_khop', to_jsonb(mismatched));
+  END IF;
+  SELECT jsonb_build_object('seq', e.seq, 'hash', left(e.hash, 32)) INTO head FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
+  head := coalesce(head, jsonb_build_object('seq', 0, 'hash', repeat('0', 32)));
   SELECT * INTO d FROM api.documents x WHERE x.id = (p ->> 'id')::uuid;
   IF NOT FOUND THEN
-    RETURN jsonb_build_object('status', 'khong-ton-tai');
+    RETURN jsonb_build_object('status', 'khong-ton-tai', 'dau_so', head);
   END IF;
   SELECT e.at INTO revoked FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi';
   SELECT c.ho_ten INTO staff FROM nhan_su.can_bo c WHERE c.ma_cb = d.holder_id;
@@ -221,7 +231,10 @@ BEGIN
                                             FROM unnest(names[2:]) WITH ORDINALITY u(w, i))) END,
     'student_tail', CASE WHEN staff IS NULL THEN right(d.holder_id, 4) END,
     'pdf_sha256', d.pdf_sha256,
-    'source_sha256', d.source_sha256)) || jsonb_build_object('revoked_at', revoked);
+    'source_sha256', d.source_sha256,
+    'dau_so', head,
+    'moc_khop', CASE WHEN p ? 'moc' THEN true END,
+    'nho_khop', CASE WHEN p ? 'nho' THEN true END)) || jsonb_build_object('revoked_at', revoked);
 END $$;
 
 CREATE OR REPLACE FUNCTION api.verify_ledger() RETURNS jsonb
@@ -239,6 +252,56 @@ BEGIN
     prev := e.hash;
   END LOOP;
   RETURN jsonb_build_object('ok', true, 'events', n, 'first_broken_seq', NULL);
+END $$;
+
+-- Ledger anchors: a line number and the first 32 hex chars of that line's hash, kept outside the database (on paper, in
+-- a browser), so someone who deletes a line and recomputes the rest of the chain still cannot match one taken later.
+-- p = {"moc"?: anchor, "nho"?: anchor}; returns the keys that do not match, moc before nho. An anchor matches when it is
+-- the empty-ledger anchor (seq 0, 32 zeros), or when its line exists, every link up to that line recomputes, and the
+-- hash agrees. A malformed anchor is a mismatch and never an error: this input comes from a public URL.
+CREATE OR REPLACE FUNCTION api.check_anchors(p jsonb) RETURNS text[]
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  keys constant text[] := ARRAY['moc', 'nho'];
+  seqs bigint[] := ARRAY[NULL, NULL]::bigint[];  -- by position in keys; NULL when absent or malformed
+  a jsonb;
+  n numeric;
+  e api.document_events;
+  prev text := repeat('0', 64);
+  broken bigint;
+  mismatched text[] := '{}';
+BEGIN
+  FOR i IN 1 .. 2 LOOP
+    a := p -> keys[i];
+    IF jsonb_typeof(a) = 'object' AND jsonb_typeof(a -> 'seq') = 'number' AND jsonb_typeof(a -> 'hash') = 'string'
+       AND a ->> 'hash' ~ '^[0-9a-f]{32}$' THEN
+      n := (a ->> 'seq')::numeric;  -- range-checked before the bigint cast, which would raise on 1e30
+      IF n >= 0 AND n = trunc(n) AND n <= 9223372036854775807 THEN
+        seqs[i] := n::bigint;
+      END IF;
+    END IF;
+  END LOOP;
+
+  -- One walk up to the higher anchor, with the same checks as verify_ledger. greatest ignores a NULL.
+  FOR e IN SELECT * FROM api.document_events x WHERE x.seq <= greatest(seqs[1], seqs[2]) ORDER BY x.seq LOOP
+    IF e.prev_hash <> prev OR e.hash <> api.document_event_hash(e.prev_hash, e.document_id, e.kind, e.reason, e.actor, e.at) THEN
+      broken := e.seq;
+      EXIT;
+    END IF;
+    prev := e.hash;
+  END LOOP;
+
+  FOR i IN 1 .. 2 LOOP
+    CONTINUE WHEN p -> keys[i] IS NULL;
+    IF seqs[i] IS NULL OR NOT (CASE
+         WHEN seqs[i] = 0 THEN p -> keys[i] ->> 'hash' = repeat('0', 32)
+         ELSE (broken IS NULL OR seqs[i] < broken) AND EXISTS (SELECT 1 FROM api.document_events x
+                WHERE x.seq = seqs[i] AND left(x.hash, 32) = p -> keys[i] ->> 'hash')
+       END) THEN
+      mismatched := mismatched || keys[i];
+    END IF;
+  END LOOP;
+  RETURN mismatched;
 END $$;
 
 -- Owner-rights view: holders see their own documents, the issuing group sees what it issued (rows issued before
@@ -269,9 +332,10 @@ GRANT SELECT ON api.documents, api.document_events TO app_service;
 REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz, text), api.quota_used(text, text),
   api.document_event_hash(text, uuid, text, text, text, timestamptz),
   api.append_document_event(uuid, text, text, text, timestamptz),
-  api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger() FROM PUBLIC;
+  api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(),
+  api.check_anchors(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz, text), api.quota_used(text, text), api.issue_document(jsonb),
-  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger() TO app_service;
+  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(), api.check_anchors(jsonb) TO app_service;
 
 -- Demo: 2280600003 already holds a vay-von letter this semester (quota used). Only if none live yet;
 -- the per-semester process id makes issue_document return the existing one on reruns.
