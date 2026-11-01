@@ -31,23 +31,39 @@ function readDays() {
     return 30
   }
 }
-const days = ref(readDays())
-
-const data = ref(null)
-// An answer for a period the select has already left is dropped.
-const load = () => run('Đang tải…', async () => {
-  const asked = days.value
-  const answer = await api(`/overview?days=${asked}`)
-  if (days.value === asked) data.value = answer
-})
-
-watch(days, (n) => {
+function keepDays(n) {
   try {
     sessionStorage.setItem(STORE, String(n))
   } catch {
     // Not kept: the choice still applies to this page.
   }
-  load()
+}
+const days = ref(readDays())
+
+const data = ref(null)
+// Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
+// period fails, the select goes back to the period of the figures on screen, so it never names figures it does not show.
+let latest = 0
+let reverting = false
+const load = () => run('Đang tải…', async () => {
+  const token = ++latest
+  let answer
+  try {
+    answer = await api(`/overview?days=${days.value}`)
+  } catch (e) {
+    if (token === latest && data.value && days.value !== data.value.days) {
+      reverting = true
+      days.value = data.value.days
+    }
+    throw e
+  }
+  if (token === latest) data.value = answer
+})
+
+watch(days, (n) => {
+  keepDays(n)
+  if (reverting) reverting = false
+  else load()
 })
 onMounted(load)
 watch(inject(RELOAD), load)
@@ -63,13 +79,15 @@ const lineLabel = computed(() => {
   const series = chart.value?.kind === 'lines' ? chart.value.series : []
   return `Hồ sơ đến và đã xử lý mỗi ngày trong ${data.value.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
 })
+// Counts of a process: approved and rejected ended in the period, running is the number now.
+const LABEL = { approved: 'Đã duyệt', rejected: 'Từ chối', running: 'Đang chạy' }
 const barRows = computed(() => (chart.value?.kind === 'bars' ? chart.value.rows : []).map((r) => ({
   key: r.key,
   label: r.name,
   segments: [
-    { label: 'Đã duyệt', value: r.approved, tone: 'good' },
-    { label: 'Từ chối', value: r.rejected, tone: 'bad' },
-    { label: 'Đang chạy', value: r.running, tone: 'info' },
+    { label: LABEL.approved, value: r.approved, tone: 'good' },
+    { label: LABEL.rejected, value: r.rejected, tone: 'bad' },
+    { label: LABEL.running, value: r.running, tone: 'info' },
   ],
 })))
 
@@ -84,13 +102,16 @@ const openTrack = (id) => { if (id) navigate('track', { id }) }
 
 const processColumns = [
   { key: 'name', label: 'Quy trình', primary: true },
-  { key: 'running', label: 'Đang chạy' },
-  { key: 'approved', label: 'Đã duyệt' },
-  { key: 'rejected', label: 'Từ chối' },
-  { key: 'avgHours', label: 'Thời gian xử lý trung bình' },
-  { key: 'aiWarnRate', label: 'AI cảnh báo' },
+  { key: 'running', label: `${LABEL.running} (hiện tại)` },
+  { key: 'approved', label: `${LABEL.approved} trong kỳ` },
+  { key: 'rejected', label: `${LABEL.rejected} trong kỳ` },
+  { key: 'avgHours', label: 'Xử lý trung bình trong kỳ' },
+  { key: 'aiWarnRate', label: 'AI cảnh báo trong kỳ' },
 ]
+// Every figure on the screen is grouped the vi-VN way (1.234; 20,5).
 const number = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })
+const count = (n) => (Number.isFinite(n) ? number(n) : n)
+const trendOf = (t) => (t ? { ...t, prev: count(t.prev) } : null)
 const hours = (n) => (Number.isFinite(n) ? `${number(n)} giờ` : '—')
 const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
 
@@ -107,14 +128,18 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
 })))
 
 const relative = new Intl.RelativeTimeFormat('vi', { numeric: 'auto' })
-// [below this many seconds, unit, seconds per unit]; a year beyond the last.
-const UNITS = [[60, 'second', 1], [3600, 'minute', 60], [86400, 'hour', 3600], [2592000, 'day', 86400], [31536000, 'month', 2592000]]
-function ago(at) {
+// [unit, seconds per unit, units before the next one]. The first unit whose rounded amount stays below its limit is
+// used, so 59.6 seconds reads "1 phút trước", not "60 giây trước"; beyond months it is years.
+const UNITS = [['second', 1, 60], ['minute', 60, 60], ['hour', 3600, 24], ['day', 86400, 30], ['month', 2592000, 12]]
+function ago(at, now = Date.now()) {
   const ms = Date.parse(at)
   if (Number.isNaN(ms)) return ''
-  const s = (ms - Date.now()) / 1000
-  const [, unit, size] = UNITS.find(([limit]) => Math.abs(s) < limit) ?? [0, 'year', 31536000]
-  return relative.format(Math.round(s / size), unit)
+  const s = (ms - now) / 1000
+  for (const [unit, size, limit] of UNITS) {
+    const n = Math.round(s / size)
+    if (Math.abs(n) < limit) return relative.format(n, unit)
+  }
+  return relative.format(Math.round(s / 31536000), 'year')
 }
 const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }))
 </script>
@@ -127,7 +152,7 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <UiField id="overview-days" label="Khoảng thời gian">
-        <select id="overview-days" v-model.number="days" :class="control" class="sm:w-40">
+        <select id="overview-days" v-model.number="days" :disabled="!!busy" :class="control" class="sm:w-40">
           <option v-for="n in PERIODS" :key="n" :value="n">{{ n }} ngày</option>
         </select>
       </UiField>
@@ -135,8 +160,8 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
 
     <template v-if="data">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="c.value" :note="c.note ?? undefined"
-          :trend="c.trend" :compare-label="compareLabel" />
+        <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="count(c.value)" :note="c.note ?? undefined"
+          :trend="trendOf(c.trend)" :compare-label="compareLabel" />
       </div>
 
       <div class="grid gap-3 lg:grid-cols-3">
@@ -147,7 +172,7 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
               <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
             </div>
           </UiPanel>
-          <UiPanel v-else-if="chart?.kind === 'bars'" title="Hồ sơ theo quy trình" :description="`Bắt đầu trong ${data.days} ngày gần nhất`">
+          <UiPanel v-else-if="chart?.kind === 'bars'" title="Hồ sơ theo quy trình" :description="`${LABEL.approved}, ${LABEL.rejected.toLowerCase()}: kết thúc trong ${data.days} ngày gần nhất; ${LABEL.running.toLowerCase()}: số hiện tại`">
             <UiBarList :rows="barRows" empty="Chưa có hồ sơ nào trong kỳ." />
           </UiPanel>
           <UiPanel v-else-if="Array.isArray(data.progress)" title="Đề nghị đang chạy" flush>
@@ -177,6 +202,9 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
 
       <UiPanel v-if="Array.isArray(data.table)" title="Theo quy trình" flush>
         <UiTable :columns="processColumns" :rows="data.table" row-key="key" empty="Chưa có quy trình nào trong phạm vi.">
+          <template #cell-running="{ row }">{{ count(row.running) }}</template>
+          <template #cell-approved="{ row }">{{ count(row.approved) }}</template>
+          <template #cell-rejected="{ row }">{{ count(row.rejected) }}</template>
           <template #cell-avgHours="{ row }">{{ hours(row.avgHours) }}</template>
           <template #cell-aiWarnRate="{ row }">{{ percent(row.aiWarnRate) }}</template>
         </UiTable>
