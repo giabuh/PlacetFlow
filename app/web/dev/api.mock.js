@@ -39,7 +39,8 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
-  if (get && route === '/processes') return list(F.processes)
+  // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
+  if (get && route === '/processes') return list(F.startable(who))
   if (get && route === '/roles') return F.roles()
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
