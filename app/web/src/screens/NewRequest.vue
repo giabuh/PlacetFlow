@@ -2,10 +2,10 @@
 <!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
      so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
 <script setup>
-import { ref, watch, inject } from 'vue'
+import { ref, watch, inject, nextTick } from 'vue'
 import { api } from '../api.js'
 import { t, T } from '../terms.js'
-import { mergeDraft } from '../assistance.js'
+import { mergeDraft, keepValues } from '../assistance.js'
 import { RUN, REFRESH, NAVIGATE } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import { area } from '../ui/classes.js'
@@ -14,6 +14,7 @@ import Fields from '../Fields.vue'
 import UiPanel from '../ui/UiPanel.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiBadge from '../ui/UiBadge.vue'
+import UiAlert from '../ui/UiAlert.vue'
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String })
@@ -25,6 +26,7 @@ const selected = ref(null)
 const values = ref({})
 const prompt = ref('')
 const preflight = ref(null)
+const notice = ref('')
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -33,20 +35,46 @@ function pick(p) {
   values.value = {}
   prompt.value = ''
   preflight.value = null
+  notice.value = ''
 }
 
 // Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
 watch(() => [props.processKey, props.processes], ([key, list]) => {
-  if (selected.value?.key === key) return
   const found = list.find((p) => p.key === key)
+  if (selected.value?.key === key) {
+    if (found && found.id !== selected.value.id) adopt(found)
+    return
+  }
   if (found) pick(found)
   else selected.value = null
 }, { immediate: true })
 
+function adopt(fresh) {
+  const { values: kept, dropped } = keepValues(values.value, selected.value.fields, fresh.fields)
+  selected.value = fresh
+  values.value = kept
+  notice.value = dropped.length ? `Biểu mẫu vừa được cập nhật, các mục sau đã thay đổi nên cần điền lại: ${dropped.join(', ')}` : 'Biểu mẫu vừa được cập nhật. Những gì bạn đã điền vẫn còn.'
+}
+
+// A 409 reloads the list, and the watch above adopts the new version. The request is not resent: the person reads the
+// form first. If the list still has the old id, the refusal shows as it is.
+async function onStale(e, processId) {
+  if (e.status !== 409) throw e
+  await refresh()
+  await nextTick()
+  if (selected.value?.id === processId) throw e
+}
+
 async function checkDraft() {
   const processId = selected.value.id
   const snapshot = JSON.stringify(values.value)
-  const result = await api('/agent/preflight', { method: 'POST', body: { processId, values: JSON.parse(snapshot) } })
+  let result
+  try {
+    result = await api('/agent/preflight', { method: 'POST', body: { processId, values: JSON.parse(snapshot) } })
+  } catch (e) {
+    await onStale(e, processId)
+    return
+  }
   if (selected.value?.id === processId && JSON.stringify(values.value) === snapshot) preflight.value = result
 }
 
@@ -68,7 +96,13 @@ const upload = (event, id) => run('Đang tải tệp…', async () => {
 })
 
 const submit = () => run('Đang gửi…', async () => {
-  await api('/requests', { method: 'POST', body: { processId: selected.value.id, values: values.value } })
+  const processId = selected.value.id
+  try {
+    await api('/requests', { method: 'POST', body: { processId, values: values.value } })
+  } catch (e) {
+    await onStale(e, processId)
+    return
+  }
   pick(selected.value)
   await refresh()
   navigate('mine')
@@ -85,6 +119,7 @@ const submit = () => run('Đang gửi…', async () => {
     </UiPanel>
 
     <form v-else-if="selected" @submit.prevent="submit">
+      <UiAlert v-if="notice" class="mb-4">{{ notice }}</UiAlert>
       <UiPanel :title="processTitle(selected)" :description="`Mẫu ${t('deNghi')}`">
         <div class="flex flex-col gap-2 rounded-lg bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
