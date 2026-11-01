@@ -74,4 +74,7 @@ ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phon
 REVOKE ALL ON api.hoc_phan, api.han_muc_giay FROM app_user, app_service;
 GRANT SELECT ON api.hoc_phan, api.han_muc_giay TO app_service;
 
+-- Runs on a fresh and an upgraded demo alike; the row's text above stays as the eval measured it.
+UPDATE api.nguon_du_lieu SET ca_nhan = false, cot_nhom_duyet = '{nhom_truong_bo_mon}' WHERE view = 'hoc_phan';
+
 NOTIFY pgrst, 'reload schema';

@@ -8,6 +8,9 @@ DO $$ BEGIN
   ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Hồ sơ nhân viên|Nhân sự';
   ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai') = 'Định mức ngân sách còn lại|Tài chính';
   ASSERT (SELECT string_agg(n.view || '.' || c.key, ',') FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE c.value ? 'gia_tri') = 'can_bo.nhom_truong_don_vi', 'only the fallback code has a label';
+  ASSERT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'can_bo'), 'can_bo is personal on a clean deployment';
+  ASSERT NOT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'), 'dinh_muc_con_lai is not personal';
+  ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'can_bo') = ARRAY['nhom_truong_don_vi'], 'can_bo approver column on a clean deployment';
   ASSERT (SELECT cot -> 'nhom_truong_don_vi' -> 'gia_tri' ->> 'ban-giam-doc' FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Ban Giám đốc';
   ASSERT NOT (SELECT cot ? 'so_to_trinh_7_ngay' OR cot ? 'to_trinh_7_ngay' FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'), 'the 7-day columns count one school process only';
   ASSERT (SELECT cot ? 'bo_mon' FROM api.nguon_du_lieu WHERE view = 'can_bo'), 'bo_mon stays: duyet-de-cuong.dieu-kien.dmn reads cb_bo_mon';

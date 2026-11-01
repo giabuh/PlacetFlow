@@ -107,6 +107,15 @@ DO $$ BEGIN
   ASSERT (SELECT to_trinh_7_ngay LIKE '%Mua máy in - Ngưỡng: 999%' AND to_trinh_7_ngay !~ '[\n\r\t]' FROM api.dinh_muc_con_lai WHERE don_vi = 'qtvt'), 'a title cannot forge a new line';
 END $$;
 
+-- Registry flags on the demo (spec §7.3).
+DO $$ BEGIN
+  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu WHERE ca_nhan) = ARRAY['can_bo', 'han_muc_giay', 'students'], 'personal sources on the demo';
+  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu WHERE NOT ca_nhan) = ARRAY['dinh_muc_con_lai', 'hoc_phan'], 'non-personal sources on the demo';
+  ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'can_bo') = ARRAY['nhom_truong_don_vi'], 'can_bo approver column';
+  ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'hoc_phan') = ARRAY['nhom_truong_bo_mon'], 'hoc_phan approver column';
+  ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'students') = '{}', 'no approver column on students';
+END $$;
+
 -- End users cannot read the department views.
 SET LOCAL ROLE app_user;
 DO $$ BEGIN
