@@ -10,7 +10,9 @@ const isTrue = (v) => v === true || v === 'true'
 const isFalse = (v) => v === false || v === 'false'
 
 // One registered column as the text a person reads. A value that is missing or unreadable is a gap, never a guess.
-function show(value, kind) {
+// A text column may register labels for the codes it holds (gia_tri, e.g. "dang-hoc" → "Đang học"); a code without
+// a label is shown as stored.
+function show(value, kind, labels) {
   if (kind === 'boolean') return isTrue(value) ? 'Có' : isFalse(value) ? 'Không' : GAP
   if (kind === 'number') {
     if (typeof value === 'string' && !value.trim()) return GAP
@@ -18,7 +20,9 @@ function show(value, kind) {
     return Number.isFinite(n) ? NUMBER.format(n) : GAP
   }
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return GAP
-  return String(value).trim() ? String(value) : GAP
+  if (!String(value).trim()) return GAP
+  const label = labels && typeof labels === 'object' && Object.hasOwn(labels, String(value)) ? labels[String(value)] : null
+  return typeof label === 'string' && label.trim() ? label : String(value)
 }
 
 // Columns in the order they were registered (thu_tu): the stored jsonb does not keep key order. A column without a
@@ -33,7 +37,7 @@ export function linkedData(objects, vars, sources) {
     if (!source?.cot) return []
     const found = isTrue(vars?.[`${l.name}_found`])
     const fields = found
-      ? inOrder(source.cot).map(([column, { nhan, kieu }]) => ({ label: nhan, value: show(vars[`${l.name}_${column}`], kieu) }))
+      ? inOrder(source.cot).map(([column, { nhan, kieu, gia_tri }]) => ({ label: nhan, value: show(vars[`${l.name}_${column}`], kieu, gia_tri) }))
       : []
     return [{ name: l.name, source: source.nhan, department: source.phong_ban, found, fields }]
   })

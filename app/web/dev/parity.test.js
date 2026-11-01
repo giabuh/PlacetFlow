@@ -249,6 +249,10 @@ test('mock task details have the BFF shape: reviews with linked data and a rule,
       if (f.type === 'long') assert.match(x.value, /^\d{1,3}(\.\d{3})*$/, `${d.id}.${x.id}`)
     }
   }
+  // Linked data shows the registered labels of codes (api.nguon_du_lieu gia_tri), on both sides.
+  const status = (d) => d.linked.flatMap((l) => l.fields).find((f) => f.label === 'Tình trạng học tập')?.value
+  assert.equal(status(reviews[0]), 'Đang học')
+  assert.ok(mockReviews.some((d) => status(d) === 'Đang học') && !mockReviews.some((d) => status(d) === 'dang-hoc'))
   const writable = (d) => d.form.filter((p) => p.writable).map((p) => p.value)
   for (const d of [...reviews, ...mockReviews]) assert.ok(writable(d).every((x) => x === ''), `${d.id} decision prefilled`)
   assert.equal(reviews[0].lastComment, 'Bảng điểm')
