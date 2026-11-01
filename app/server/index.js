@@ -22,6 +22,7 @@ import { validateDraft, requestGuidance, revisionVariables, parseRevisions } fro
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
 import { builderRoutes } from './builder-routes.js'
+import { cleanupDrafts } from './builder-try.js'
 import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
@@ -784,7 +785,7 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => 
   return result
 })
 
-builderRoutes(app, { gw, bffToken, definitionXml, managersOf })
+builderRoutes(app, { gw, bffToken, definitionXml, managersOf, aiLimit })
 
 app.post('/api/files', async (req) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
@@ -816,6 +817,8 @@ async function waitForPlatform(app) {
       // The bundled demo processes are school content; a clean deployment starts with none.
       if (DEMO_DATA) await deployBundled(platform.gw, svc, join(ROOT, 'processes'), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
+      // On every deployment: a draft left by a crash is never used again, and it must not stop the app from starting.
+      await cleanupDrafts(platform.gw, svc, app.log).catch((err) => app.log.warn({ err, detail: err.detail }, 'draft cleanup failed'))
       return
     } catch (e) {
       if (attempt >= 60) throw e

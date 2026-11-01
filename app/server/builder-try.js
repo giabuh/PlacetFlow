@@ -111,7 +111,12 @@ export async function cleanupDrafts(gw, svc, log, now = Date.now()) {
   const found = await gw(svc, '/workflow-dmn/dmn-repository/deployments?nameLike=nhap%25&size=1000')
   for (const d of found.data ?? []) {
     if (!DRAFT_FILE.test(String(d.name)) || !(now - Date.parse(d.deploymentTime) > STALE_MS)) continue
-    await gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(d.id)}`, { method: 'DELETE' })
-    log.info({ name: d.name }, 'stale draft table deleted')
+    try {
+      await gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(d.id)}`, { method: 'DELETE' })
+      log.info({ name: d.name }, 'stale draft table deleted')
+    } catch (err) {
+      // One that cannot be deleted must not keep the others; the next start tries it again.
+      log.warn({ err, detail: err.detail, id: d.id }, 'stale draft table not deleted')
+    }
   }
 }
