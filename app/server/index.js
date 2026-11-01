@@ -170,6 +170,14 @@ app.get('/api/processes', async (req) => {
   return rows.filter(Boolean)
 })
 
+// A form opened on an old version still names it: without this, a process that just gained an approver would keep
+// accepting requests on the old path. Only these two routes: an old id on /agent/draft is harmless.
+// Staff read this, so the message follows the organization's word for a process.
+async function requireLatest(svc, def) {
+  const latest = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(def.key)}&latest=true`)).data?.[0]
+  if (latest && latest.id !== def.id) throw new HttpError(409, `${await W('quyTrinh')} vừa được cập nhật, hãy tải lại biểu mẫu`)
+}
+
 app.post('/api/agent/draft', aiLimit, async (req) => {
   const { processId, text } = req.body ?? {}
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
@@ -182,6 +190,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   const { processId, values } = req.body ?? {}
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
+  await requireLatest(svc, def)
   const props = await startForm(svc, def.id)
   const draft = validateDraft(props, values)
   const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name.toLowerCase()}.`)
@@ -224,7 +233,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
 app.post('/api/requests', async (req) => {
   const { processId, values } = req.body ?? {}
   const svc = await bffToken()
-  await startableDefinition(svc, req.user, processId)
+  await requireLatest(svc, await startableDefinition(svc, req.user, processId))
   const props = await startForm(svc, String(processId))
   const draft = validateDraft(props, values, false)
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
