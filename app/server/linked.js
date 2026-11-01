@@ -21,6 +21,10 @@ function show(value, kind) {
   return String(value).trim() ? String(value) : GAP
 }
 
+// Columns in the order they were registered (thu_tu): the stored jsonb does not keep key order. A column without a
+// usable thu_tu goes after the numbered ones, in its key order (Array.sort is stable).
+const inOrder = (cot) => Object.entries(cot).sort(([, a], [, b]) => (Number.isFinite(a?.thu_tu) ? a.thu_tu : Infinity) - (Number.isFinite(b?.thu_tu) ? b.thu_tu : Infinity) || 0)
+
 // objects: the process's data objects (lookup_<n>_<name>); sources: api.nguon_du_lieu rows keyed by view.
 // A lookup whose view is not registered is skipped; a lookup that found no row has no fields to show.
 export function linkedData(objects, vars, sources) {
@@ -29,7 +33,7 @@ export function linkedData(objects, vars, sources) {
     if (!source?.cot) return []
     const found = isTrue(vars?.[`${l.name}_found`])
     const fields = found
-      ? Object.entries(source.cot).map(([column, { nhan, kieu }]) => ({ label: nhan, value: show(vars[`${l.name}_${column}`], kieu) }))
+      ? inOrder(source.cot).map(([column, { nhan, kieu }]) => ({ label: nhan, value: show(vars[`${l.name}_${column}`], kieu) }))
       : []
     return [{ name: l.name, source: source.nhan, department: source.phong_ban, found, fields }]
   })
