@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify } from './fixtures.js'
+import { verify, USERS, tasks as tasksOf, requests, startable } from './fixtures.js'
 import { routeOf } from '../src/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
@@ -24,11 +24,21 @@ if (!chromium) {
 const BASE = process.env.BASE ?? 'http://localhost:5173'
 const OUT = fileURLToPath(new URL('./shots/', import.meta.url))
 const WIDTHS = [[1440, 900], [390, 844]]
-// Screens to photograph: file id → route (routeOf name and params). The behaviour checks click through the sidebar instead.
+// Every mock account (api.mock.js ?as=) is photographed.
+const ACCOUNTS = Object.keys(USERS)
+// The student's first request: the one request page (#/de-nghi/:id) the tracking screen is photographed on.
+const TRACKED = requests()[0].process_instance_id
+// Screens to photograph: file id → route (routeOf name and params), or a function of the account giving one (null: the
+// screen does not apply to it). The behaviour checks click through the sidebar instead.
 const SCREENS = {
-  overview: ['overview'], catalog: ['catalog'], new: ['start', { key: 'xac-nhan-sinh-vien' }], mine: ['mine'], tasks: ['tasks'],
-  docs: ['docs'], insights: ['insights'], admin: ['admin'],
+  overview: ['overview'], catalog: ['catalog'],
+  // The first process the account may start; an account that starts none has no form to show.
+  new: (as) => (startable(as).length ? ['start', { key: startable(as)[0].key }] : null),
+  mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], insights: ['insights'], admin: ['admin'],
 }
+const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
+// Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
+const NEW_SCREENS = ['overview', 'catalog', 'track']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -287,16 +297,138 @@ async function behaviour(browser) {
   }
   await page.close()
 
-  // A process name cut short in the sidebar is still whole in its accessible name and its tooltip.
+  // A process name cut short in the sidebar is still whole in its accessible name and its tooltip: the longest one the
+  // student may start.
   page = await open(browser, '?as=sv', 1440)
-  const long = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: 'Duyệt đề cương học phần' })
-  report((await long.count()) === 1 && (await long.getAttribute('title')) === 'Duyệt đề cương học phần', 'thanh bên: tên quy trình dài có đủ tên khi rê chuột (title)')
+  const longest = startable('sv').map((p) => p.name).sort((a, b) => b.length - a.length)[0]
+  const long = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: longest, exact: true })
+  report((await long.count()) === 1 && (await long.getAttribute('title')) === longest, `thanh bên: tên quy trình dài có đủ tên khi rê chuột (title "${longest}")`)
+  await page.close()
+
+  // The "Quy trình" group lists what the account may start (as /api/processes does), then "Tất cả quy trình"; an account
+  // that starts nothing has no such group.
+  const groupItems = (p) => p.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Chức năng"]')
+    const label = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
+    if (!label) return null
+    const items = []
+    for (let el = label.nextElementSibling; el && el.tagName === 'BUTTON'; el = el.nextElementSibling) items.push(el.getAttribute('title'))
+    return items
+  })
+  for (const as of ['sv', 'ctsv']) {
+    page = await open(browser, `?as=${as}`, 1440)
+    const items = await groupItems(page)
+    const names = startable(as).map((p) => p.name)
+    if (names.length) {
+      const expected = [...names, 'Tất cả quy trình']
+      report(JSON.stringify(items) === JSON.stringify(expected), `${as}: thanh bên có nhóm "Quy trình" ${names.length} mục + "Tất cả quy trình" (${JSON.stringify(items)})`)
+    } else {
+      report(items === null, `${as}: thanh bên không có nhóm "Quy trình" (không gửi được quy trình nào)`)
+    }
+    await page.close()
+  }
+
+  // An address the router does not know is replaced by the overview's, with its sidebar item lit; also when it is
+  // reached by a link inside the running app, and Back then skips it.
+  page = await open(browser, '?as=ctsv#/khong-co', 1440)
+  const lit = page.getByRole('navigation', { name: 'Chức năng' }).locator('[aria-current="page"]')
+  report((await hash(page)) === routeOf('overview') && (await heading(page)) === 'Tổng quan' && (await lit.innerText()).includes('Tổng quan'),
+    '#/khong-co về #/tong-quan, thanh bên sáng mục Tổng quan')
+  await page.goto(`${BASE}/?as=ctsv${routeOf('docs')}`)
+  await settle(page)
+  await page.evaluate(() => { location.hash = '#/khong-co' })
+  await settle(page)
+  const replaced = await hash(page)
+  await page.goBack()
+  await settle(page)
+  report(replaced === routeOf('overview') && (await hash(page)) === routeOf('docs'), 'liên kết #/khong-co trong ứng dụng về #/tong-quan, Back về trang trước đó')
+  await page.close()
+
+  // An account that may start nothing: the catalog says so, a process address says it is not theirs, and the top bar
+  // has no "Tạo đề nghị".
+  const none = ACCOUNTS.find((as) => !startable(as).length)
+  page = await open(browser, `?as=${none}${routeOf('catalog')}`, 1440)
+  const noCreate = async () => !(await page.getByRole('banner').getByRole('button', { name: /Tạo đề nghị/ }).count())
+  report((await page.getByText('Hiện chưa có quy trình nào bạn được gửi đề nghị.').count()) === 1 && (await noCreate()),
+    `${none} ${routeOf('catalog')}: báo chưa có quy trình được gửi, không có "Tạo đề nghị"`)
+  const someKey = requests()[0].process_key
+  await page.goto(`${BASE}/?as=${none}${routeOf('start', { key: someKey })}`)
+  await settle(page)
+  report((await page.getByText('Bạn không được gửi quy trình này').count()) === 1 && !(await page.locator('form').count()) && (await noCreate()),
+    `${none} ${routeOf('start', { key: someKey })}: báo không được gửi, không có biểu mẫu`)
+  await page.goto(`${BASE}/?as=${none}${routeOf('overview')}`)
+  await settle(page)
+  report(await noCreate(), `${none} ${routeOf('overview')}: không có "Tạo đề nghị" trên thanh trên`)
+  await page.close()
+
+  // The inbox filter lives in the address: opened directly it shows only that process, a reload keeps it.
+  const tpKey = 'duyet-to-trinh'
+  const tpExpected = tasksOf('tp').filter((t) => t.processKey === tpKey).length
+  const tpHash = routeOf('tasks', {}, { 'quy-trinh': tpKey })
+  page = await open(browser, `?as=tp${tpHash}`, 1440)
+  const openRows = () => page.getByRole('button', { name: 'Mở', exact: true }).count()
+  const tpState = async () => [await hash(page), await page.locator('#tasks-process').inputValue(), await openRows()]
+  let st = await tpState()
+  report(st[0] === tpHash && st[1] === tpKey && st[2] === tpExpected, `tp mở thẳng ${tpHash}: đúng ${tpExpected} việc, bộ lọc chọn sẵn (${st[2]})`)
+  await page.reload()
+  await settle(page)
+  st = await tpState()
+  report(st[0] === tpHash && st[1] === tpKey && st[2] === tpExpected, `tp: F5 giữ bộ lọc ${tpHash} (${st[2]} việc)`)
+  await page.close()
+
+  // Bulk approval sends only the AI-valid tasks shown: with the process filter set and a search that leaves one valid
+  // task, that one is approved and the other valid tasks stay in the inbox.
+  const ctsvTasks = tasksOf('ctsv')
+  const valid = ctsvTasks.filter((t) => t.aiVerdict === 'hop-le')
+  const target = valid[1]
+  const filteredHash = routeOf('tasks', {}, { 'quy-trinh': target.processKey })
+  page = await open(browser, `?as=ctsv${filteredHash}`, 1440)
+  const search = page.getByRole('searchbox')
+  await search.fill(target.initiator)
+  await settle(page)
+  await page.getByRole('button', { name: 'Duyệt 1 hồ sơ hợp lệ' }).click()
+  await page.waitForTimeout(800)
+  await search.fill('')
+  await settle(page)
+  const left = await openRows()
+  const stillValid = await page.getByRole('button', { name: `Duyệt ${valid.length - 1} hồ sơ hợp lệ` }).count()
+  report(left === ctsvTasks.length - 1 && stillValid === 1 && (await hash(page)) === filteredHash,
+    `duyệt hàng loạt khi đang lọc: chỉ duyệt việc đang hiện (còn ${left}/${ctsvTasks.length} việc, ${valid.length - 1} việc hợp lệ chưa duyệt)`)
+  await page.close()
+
+  // Back from a task, and the return after confirming it, land on the inbox with the filters it was opened from.
+  const twoFilters = routeOf('tasks', {}, { 'quy-trinh': 'xac-nhan-sinh-vien', ai: 'hop-le' })
+  page = await open(browser, `?as=ctsv${twoFilters}`, 1440)
+  await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await settle(page)
+  await page.goBack()
+  await settle(page)
+  report((await hash(page)) === twoFilters && (await page.locator('#tasks-ai').inputValue()) === 'hop-le', `Back từ hồ sơ về ${twoFilters}`)
+  await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await settle(page)
+  await page.locator('#f-decision').selectOption('duyet')
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click()
+  await page.waitForTimeout(800)
+  report((await hash(page)) === twoFilters && (await page.locator('#tasks-process').inputValue()) === 'xac-nhan-sinh-vien', `xác nhận một việc thì về ${twoFilters} với bộ lọc cũ`)
+  await page.close()
+
+  // A reviewer with nothing in the period sees the chart say so, not an empty frame.
+  page = await open(browser, `?as=ctsv&empty=1${routeOf('overview')}`, 1440)
+  report((await page.getByText('Chưa có dữ liệu trong kỳ').count()) === 1, 'Tổng quan ctsv ?empty=1: hiện "Chưa có dữ liệu trong kỳ"')
   await page.close()
 
   for (const id of ['docs', 'tasks', 'mine']) {
     page = await open(browser, '?as=ctsv', 820)
     await clickNav(page, TITLES[id])
     await noSideScroll(page, `ctsv/${id}/820`)
+    await page.close()
+  }
+  // The new screens at 820px for every account (1440 and 390 are the shot widths).
+  for (const as of ACCOUNTS) {
+    page = await browser.newPage({ viewport: { width: 820, height: 900 } })
+    for (const id of NEW_SCREENS) {
+      if (await go(page, `?as=${as}`, targetOf(id, as))) await noSideScroll(page, `${as}/${id}/820`)
+    }
     await page.close()
   }
   for (const w of [390, 1440]) {
@@ -312,7 +444,7 @@ const browser = await chromium.launch()
 try {
   if (want('behaviour')) await behaviour(browser)
   for (const [w, h] of WIDTHS) {
-    for (const as of ['sv', 'ctsv', 'admin']) {
+    for (const as of ACCOUNTS) {
       const page = await browser.newPage({ viewport: { width: w, height: h } })
       await page.goto(`${BASE}/?as=${as}`)
       await settle(page)
@@ -324,14 +456,15 @@ try {
         const box = await page.locator('aside').boundingBox()
         report(box.x + box.width <= 0, `${as}/${w}: Esc đóng ngăn kéo thanh bên`)
       }
-      for (const [id, target] of Object.entries(SCREENS)) {
-        if (!want(id) || !(await go(page, `?as=${as}`, target))) continue
+      for (const id of Object.keys(SCREENS)) {
+        const target = targetOf(id, as)
+        if (!want(id) || !target || !(await go(page, `?as=${as}`, target))) continue
         await shoot(page, `${as}-${id}-${w}`, `${as}/${id}/${w}`)
         for (const check of CHECKS[id] ?? []) await check(page, `${as}/${id}/${w}`, w)
       }
       await page.close()
     }
-    for (const [flag, id] of [['empty=1', 'tasks'], ['fail=/documents', 'docs']]) {
+    for (const [flag, id] of [['empty=1', 'tasks'], ['empty=1', 'overview'], ['fail=/documents', 'docs']]) {
       if (!want(id)) continue
       const page = await browser.newPage({ viewport: { width: w, height: h } })
       await go(page, `?as=ctsv&${flag}`, SCREENS[id])

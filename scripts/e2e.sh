@@ -175,12 +175,22 @@ check "head of CNTT gets the syllabus" true "$([ -n "$t_tbm" ] && echo true)"
 check "Phòng Đào tạo cannot open it yet" 403 "$(status pdt.lan GET "/tasks/$t_tbm")"
 check "head approves" 200 "$(status tbm.cntt POST "/tasks/$t_tbm" '{"values":{"decision":"duyet","comment":"Đạt"}}')"
 t_pdt=$(wait_task pdt.lan "$dc_ok")
+check "the Phòng Đào tạo task is pdtReview" pdtReview "$(call pdt.lan GET /tasks | jq -r --arg id "$t_pdt" '.[] | select(.id==$id) | .taskDefinitionKey')"
+check "pdtReview shows Phòng Đào tạo's linked data" true "$(call pdt.lan GET "/tasks/$t_pdt" | jq 'any(.linked[]?; .department=="Phòng Đào tạo")')"
 check "Phòng Đào tạo approves" 200 "$(status pdt.lan POST "/tasks/$t_pdt" '{"values":{"decision":"duyet"}}')"
 dc_doc=
 for _ in $(seq 40); do
   dc_doc=$(call gv.an GET /documents | jq -r '[.[] | select(.process_key=="duyet-de-cuong")][0].id // empty'); [ -n "$dc_doc" ] && break; sleep 3
 done
 check "syllabus is issued to the lecturer" true "$([ -n "$dc_doc" ] && echo true)"
+# Tracking: the lecturer's timeline lists both review steps as done.
+dc_timeline=$(call gv.an GET "/requests/$pi_dc/timeline")
+check "timeline: tbmReview is done" done "$(jq -r '.steps[] | select(.id=="tbmReview") | .state' <<<"$dc_timeline")"
+check "timeline: pdtReview is done" done "$(jq -r '.steps[] | select(.id=="pdtReview") | .state' <<<"$dc_timeline")"
+check "timeline: someone else's request is refused" 403 "$(status gv.binh GET "/requests/$pi_dc/timeline")"
+unknown_pi=$(cat /proc/sys/kernel/random/uuid)
+check "timeline: an unknown request is a 404" 404 "$(status gv.an GET "/requests/$unknown_pi/timeline")"
+check "timeline: an unknown request says so" "Không tìm thấy hồ sơ" "$(call gv.an GET "/requests/$unknown_pi/timeline" | jq -r .message)"
 check "verify: the original file's hash is on the ledger" "$(sha256sum "$syllabus" | cut -d' ' -f1)" "$(curl -s "$PUB/public/verify/$dc_doc" | jq -r .source_sha256)"
 printf 'x' >>"$syllabus"
 check "verify: a changed syllabus no longer matches" false "$([ "$(sha256sum "$syllabus" | cut -d' ' -f1)" = "$(curl -s "$PUB/public/verify/$dc_doc" | jq -r .source_sha256)" ] && echo true || echo false)"
@@ -217,5 +227,22 @@ evil=$(jq -nc '{files:[{name:"x.bpmn20.xml", content:"<definitions xmlns=\"http:
 check "student cannot upload a process" 403 "$(status sv1 POST /admin/processes "$evil")"
 check "a scriptTask is refused" 400 "$(status qt POST /admin/processes "$evil")"
 check "re-uploading a bundled process works" duyet-de-cuong "$(./scripts/deploy-process.sh app/processes/duyet-de-cuong.bpmn20.xml app/processes/duyet-de-cuong.dieu-kien.dmn | jq -r .key)"
+
+# --- Overview: one view per role over the last 30 days (the default); the leader also gets the units' quotas.
+check "overview: days defaults to 30" 30 "$(call sv1 GET /overview | jq .days)"
+check "overview: other periods are refused" 400 "$(status sv1 GET '/overview?days=14')"
+check "overview: student is a requester" requester "$(call sv1 GET '/overview?days=30' | jq -r .view)"
+check "overview: CTSV officer is a reviewer" reviewer "$(call ctsv GET '/overview?days=30' | jq -r .view)"
+leader=$(call bgd.hieutruong GET '/overview?days=30')
+check "overview: Ban Giám đốc is a leader" leader "$(jq -r .view <<<"$leader")"
+check "overview: the leader gets the quotas" array "$(jq -r '.quotas | type' <<<"$leader")"
+check "overview: process administrator is an admin" admin "$(call qt GET '/overview?days=30' | jq -r .view)"
+
+# --- Process ownership: an administrator of Phòng Đào tạo cannot replace the CTSV process.
+tokens[qtdt]=$(token qt.daotao)
+xn_pkg=$(for f in app/processes/xac-nhan-sinh-vien.bpmn20.xml app/processes/xac-nhan-sinh-vien.*.dmn; do
+  jq -n --arg name "$(basename "$f")" --rawfile content "$f" '{name: $name, content: $content}'; done | jq -sc '{files: .}')
+check "qt.daotao cannot upload xac-nhan-sinh-vien" 403 "$(status qtdt POST /admin/processes "$xn_pkg")"
+check "qt.daotao does not list xac-nhan-sinh-vien" 0 "$(call qtdt GET /admin/processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
 
 exit $fail
