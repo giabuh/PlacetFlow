@@ -146,7 +146,9 @@ Copying by allow-list makes these unreachable: a model that writes them is ignor
 | `null` on an optional key; `required` as text; `values` on a non-enum field; `step_name` blank or absent | Absent; read as boolean; removed; left out | None |
 | Field type `number`/`integer`, `select`, `text`/`textarea`/`date`; another unknown type; `enum` with no values; a second file field; a repeated name | `long`, `enum`, `string`; dropped; `string`; dropped; dropped | `repaired`/`dropped` |
 | No required text field, which leaves no `title` | First text field made required; if none, `{ name: 'Nội dung', type: 'string', required: true }` first | `repaired` |
-| Over 30 fields, 50 values per field, 10 lookups, 20 rules, 5 conditions per row, 10 routing cases, 8 approvals (all under the schema's own limits, E §6.4) | Cut | `dropped` |
+| Over 30 fields, 50 values per field, 10 lookups, 20 rules, 8 approvals (all under the schema's own limits, E §6.4) | Cut | `dropped` |
+| Over 5 conditions in a row | Unreadable: a rule drops whole, routing is removed | `dropped`, or `fill` for routing |
+| Over 10 routing cases | `routing` and every `when_level` removed, so all steps run: cutting would send those requests to the default | `fill` |
 | Unknown `view`, or a second lookup on one view | Lookup dropped, then every reference to it, in cascade | `dropped`: `Nguồn "x" không có trong danh mục, đã bỏ.` |
 | Personal source, `from` a form field, unknown, or a column that does not trace back to `initiator` | `from` becomes `initiator` | `repaired`. Otherwise E §6.4 refuses it: a requester must not read a colleague's row |
 | Non-personal source, `from` unknown | Lookup dropped | `dropped` |
