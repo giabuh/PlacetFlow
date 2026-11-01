@@ -9,8 +9,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if compgen -G '/usr/lib/postgresql/*/bin' >/dev/null; then
-  BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
+if compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
+  BIN=$(dirname "$(ls -d /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)")
   D=$(mktemp -d); chown postgres "$D"
   su postgres -c "$BIN/initdb -D $D/data -U postgres -A trust >/dev/null"
   su postgres -c "$BIN/pg_ctl -D $D/data -o '-p 55432 -k $D' -l $D/log start >/dev/null"
