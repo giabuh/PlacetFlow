@@ -2,15 +2,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { normalizeSpec } from './spec-normalize.js'
+import { normalizeSpec, keyFromName, LIMITS } from './spec-normalize.js'
 import { validateSpec, openSpec } from './spec.js'
 import { parseXml } from './definition.js'
 import { SOURCES } from './test-sources.js'
+import { build } from './builder.js'
+import { validatePackage } from './validate.js'
 
 const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const company = () => load('../examples/specs/company.json')
 const budget = () => load('../processes/specs/duyet-to-trinh.json')
-const check = (spec, options = {}) => validateSpec(spec, { sources: SOURCES, ...options })
+// Every spec this file sees accepted is built and validated by the last test: passing the schema promises the validator passes too.
+const accepted = []
+const check = (spec, options = {}) => {
+  const errors = validateSpec(spec, { sources: SOURCES, ...options })
+  if (!errors.length) accepted.push(structuredClone(spec))
+  return errors
+}
 
 // Each case: a change to a valid spec, and the step and field the error must be reported on.
 function refuses(name, start, change, step, field) {
@@ -78,6 +86,12 @@ refuses('an optional field as a rule input', company, (s) => { s.fields[1].requi
 refuses('a rule naming a deleted field', company, (s) => { s.fields.splice(1, 1) }, 4, 'rules.1.when.0.var')
 refuses('a column and "not found" in one row', company, (s) => { s.rules[1].when = [{ var: 'cb_found', op: '==', value: false }, { var: 'cb_chuc_vu', op: '==', value: 'x' }] }, 4, 'rules.1.when')
 
+// A required text is never blank, so such a rule never fires. Number and enum refuse a blank already.
+for (const [op, value] of [['==', ''], ['!=', ''], ['==', '  ']]) {
+  refuses(`a blank text value: ${op} "${value}"`, company, (s) => { s.rules[1].when = [{ var: 'title', op, value }] }, 4, 'rules.1.when.0.value')
+}
+refuses('a blank text value in a routing case', budget, (s) => { s.routing.cases.push({ when: [{ var: 'title', op: '==', value: '' }], value: 'ban-giam-doc', reason: 'L' }) }, 5, 'routing.cases.4.when.0.value')
+
 // Reasons
 refuses('a blank reason', company, (s) => { s.rules[0].reason = '  ' }, 4, 'rules.0.reason')
 refuses('"; " in a reason', company, (s) => { s.rules[0].reason = 'a; b' }, 4, 'rules.0.reason')
@@ -97,6 +111,7 @@ test('schema: a non-personal source may be read by a typed key, and a later look
   const s = budget()
   assert.deepEqual(check(s), [])
   s.lookups[1].from = 'title'
+  s.document.ledger.unit = 'dm_don_vi'
   assert.deepEqual(check(s), [])
 })
 
@@ -237,3 +252,307 @@ test('schema: a rule row may still ask for not found together with something els
 refuses('${ in a key of the ledger', budget, (s) => { s.document.ledger['${x}'] = 1 }, 6, 'document.ledger.${x}')
 refuses('#{ in a key of an enum value', budget, (s) => { s.fields[1].values[0]['#{x}'] = 1 }, 2, 'fields.1.values.0.#{x}')
 refuses('a lone surrogate in a key', budget, (s) => { s.document.ledger['a\ud800'] = 1 }, 6, 'document.ledger.a\ud800')
+
+// The ledger writes this value as don_vi, and issue_document looks the budget up by it: only the value the budget lookup itself reads will do.
+for (const unit of ['dm_khong_co', 'dm_found', 'dm_han_muc', 'cb_ho_ten', 'cb_khong_co', 'title', 5]) {
+  refuses(`the ledger unit ${unit}`, budget, (s) => { s.document.ledger.unit = unit }, 6, 'document.ledger.unit')
+}
+test('schema: the ledger unit may be what the budget lookup reads by, or the column it matched', () => {
+  const s = budget()
+  assert.equal(s.document.ledger.unit, 'cb_don_vi')
+  assert.deepEqual(check(s), [])
+  s.document.ledger.unit = 'dm_don_vi'
+  assert.deepEqual(check(s), [])
+})
+
+// AI lists: build reads both.
+refuses('ai.fields that is not a list', withAi({ fields: 'title' }), () => {}, 6, 'ai.fields')
+refuses('ai.context that is not a list', withAi({ context: 'cb' }), () => {}, 6, 'ai.context')
+refuses('ai.fields left out of a spec not normalized', withAi({}), (s) => { delete s.ai.fields }, 6, 'ai.fields')
+refuses('ai.context left out of a spec not normalized', withAi({}), (s) => { delete s.ai.context }, 6, 'ai.context')
+test('schema: AI with only criteria passes once normalized, and builds', () => {
+  const s = normalizeSpec({ ...company(), ai: { criteria: ['Nhóm một'] } })
+  assert.deepEqual(s.ai.fields, [])
+  assert.deepEqual(s.ai.context, [])
+  assert.deepEqual(check(s), [])
+})
+
+// A key whose camel form is nhap in any case makes the decision key nhap_…, which the validator keeps for try-outs.
+for (const key of ['nhap-', 'nhap--', 'n-hap', 'nh-ap', 'nha-p', 'n-h-a-p', 'a-', 'a--b', 'de-nghi-']) {
+  refuses(`the key ${key}`, company, (s) => { s.key = key }, 1, 'name')
+}
+test('a name that would give such a key gets the prefix', () => {
+  for (const [name, key] of [['Nháp', 'qt-nhap'], ['Nhà P', 'qt-nha-p'], ['N hap', 'qt-n-hap'], ['Nh Ap', 'qt-nh-ap'], ['N H A P', 'qt-n-h-a-p']]) {
+    assert.equal(keyFromName(name), key, name)
+    assert.deepEqual(check({ ...company(), key: keyFromName(name) }), [], name)
+  }
+  assert.equal(keyFromName('Nhập kho'), 'nhap-kho')
+  assert.deepEqual(check({ ...company(), key: 'nhap1' }), [])
+})
+
+// Step ids the builder also makes. Each pair is legal by the id rule and repeats an element id once built.
+const up = { escalateIf: { var: 'cb_found', value: true } }
+const stepCalled = (id, extra = {}) => ({ id, name: id, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
+for (const [first, second, step] of [[stepCalled('reviewReview'), stepCalled('doneReview'), 1], [stepCalled('gwDecisionReview'), stepCalled('reviewReview'), 1],
+  [stepCalled('aReview', up), stepCalled('toReview'), 1], [stepCalled('toReview', up), stepCalled('bReview'), null], [stepCalled('aReview', up), stepCalled('buocReview'), null]]) {
+  const name = `${first.id} then ${second.id}`
+  if (step === null) {
+    test(`schema: ${name} repeats nothing`, () => {
+      const s = company()
+      s.approvals = [first, second]
+      assert.deepEqual(check(s), [])
+    })
+    continue
+  }
+  test(`schema: ${name} repeats an element id, reported on a step`, () => {
+    const s = company()
+    s.approvals = [first, second]
+    const errors = check(s)
+    assert.ok(errors.length > 0, 'refused')
+    for (const e of errors) {
+      assert.equal(e.step, 5)
+      assert.match(e.field, /^approvals\.[01]\.id$/)
+      assert.ok(!/Lookup|Review|gw/.test(e.message), e.message)
+    }
+  })
+}
+test('schema: a repeat names the step that causes it', () => {
+  const s = company()
+  s.approvals = [stepCalled('aReview', up), stepCalled('toReview')]
+  assert.deepEqual(check(s).map((e) => e.field), ['approvals.1.id'])
+})
+test('schema: generated step ids never repeat', () => {
+  const s = company()
+  s.approvals = Array.from({ length: 12 }, (_, i) => stepCalled(`buoc${i + 1}Review`, i < 11 ? up : {}))
+  assert.deepEqual(check(s), [])
+})
+
+// A column other than the key can match several rows, and that dead-letters the job.
+refuses('a lookup by a column that is not the first', company, (s) => { s.lookups[0].column = 'ho_ten' }, 3, 'lookups.0.column')
+
+// Limits. Over one, the schema answers on the list and looks no further.
+const many = (n, item) => Array.from({ length: n }, () => structuredClone(item))
+const condition = { var: 'muc1', op: '>', value: 1 }
+for (const [name, change, step, field] of [
+  ['fields', (s) => { s.fields.push(...many(LIMITS.fields - 1, { id: 'x', name: 'x', type: 'string', required: false })) }, 2, 'fields'],
+  ['enum values', (s) => { s.fields[1] = { id: 'loai', name: 'L', type: 'enum', required: true, values: many(LIMITS.values + 1, { id: 'a', name: 'a' }) } }, 2, 'fields.1.values'],
+  ['lookups', (s) => { s.lookups = many(LIMITS.lookups + 1, s.lookups[0]) }, 3, 'lookups'],
+  ['rules', (s) => { s.rules = many(LIMITS.rules + 1, s.rules[1]) }, 4, 'rules'],
+  ['conditions of a rule', (s) => { s.rules[1].when = many(LIMITS.when + 1, condition) }, 4, 'rules.1.when'],
+  ['routing cases', (s) => { s.routing = { default: 'a', cases: many(LIMITS.cases + 1, { when: [condition], value: 'a', reason: 'L' }) } }, 5, 'routing.cases'],
+  ['conditions of a case', (s) => { s.routing = { default: 'a', cases: [{ when: many(LIMITS.when + 1, condition), value: 'a', reason: 'L' }] } }, 5, 'routing.cases.0.when'],
+  ['approvals', (s) => { s.approvals = many(LIMITS.approvals + 1, s.approvals[1]) }, 5, 'approvals'],
+]) refuses(`too many ${name}`, company, change, step, field)
+
+test('the limits are as agreed', () => {
+  assert.deepEqual(LIMITS, { fields: 100, values: 200, lookups: 20, rules: 200, when: 10, cases: 100, approvals: 30 })
+})
+
+// A 256 KB upload must not hold the event loop: every list a spec can carry, filled to the size of the file.
+const SIZE = 256 * 1024
+const filled = (item) => { const one = JSON.stringify(item).length + 1; return many(Math.ceil(SIZE / one), item) }
+const longKey = 'k'.repeat(128 * 1024)
+const LONG_SHAPES = {
+  fields: () => ({ fields: filled({ name: 'a', type: 'enum', values: [{ name: 'a' }] }) }),
+  'fields without ids': () => ({ fields: filled({}) }),
+  'enum values of one name': () => ({ fields: [{ id: 'a', name: 'a', type: 'enum', values: filled({ name: 'a' }) }] }),
+  'lookups of one view': () => ({ lookups: filled({ view: 'can_bo' }) }),
+  rules: () => ({ rules: filled({ when: [], reason: 'a' }) }),
+  'conditions of a rule': () => ({ rules: [{ when: filled({ var: 'title', op: '==', value: 'a' }), reason: 'a' }] }),
+  'routing cases': () => ({ routing: { default: 'a', cases: filled({ when: [{ var: 'title', op: '==', value: 'a' }], value: 'a', reason: 'a' }) } }),
+  'not-found routing cases': () => ({ lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], routing: { default: 'a', cases: filled({ when: [{ var: 'cb_ho_ten', op: '==', value: 'a' }], value: 'a', reason: 'a' }) } }),
+  'conditions of a case': () => ({ routing: { default: 'a', cases: [{ when: filled({ var: 'title', op: '==', value: 'a' }), value: 'a', reason: 'a' }] } }),
+  approvals: () => ({ approvals: filled({ name: 'a' }) }),
+  managers: () => ({ managers: filled('a') }),
+  starters: () => ({ starterGroups: filled('A') }),
+  'a step\'s group': () => ({ approvals: [{ id: 'aReview', name: 'a', group: filled('A'), decisions: ['duyet', 'tu-choi'] }] }),
+  'a step\'s decisions': () => ({ approvals: [{ id: 'aReview', name: 'a', group: ['a'], decisions: filled('x') }] }),
+  'AI criteria': () => ({ ai: { criteria: filled('a') } }),
+  'AI fields': () => ({ fields: many(LIMITS.fields, { id: 'a', name: 'a', type: 'string' }), ai: { criteria: ['a'], fields: filled('x') } }),
+  'AI context': () => ({ lookups: many(LIMITS.lookups, { name: 'a' }), ai: { criteria: ['a'], context: filled('x') } }),
+  expressions: () => ({ managers: filled('${') }),
+  'a list under a long key': () => ({ fields: [{ [longKey]: many(40000, '') }] }),
+  'expressions under a long key': () => ({ fields: [{ [longKey]: many(26000, '${') }] }),
+}
+for (const [name, shape] of Object.entries(LONG_SHAPES)) {
+  test(`a 256 KB spec of ${name} is answered within a second`, () => {
+    const text = JSON.stringify({ specVersion: 1, name: 'a', ...shape() })
+    assert.ok(text.length >= SIZE * 0.9, `only ${text.length} bytes`)
+    let best = Infinity
+    let errors
+    // The best of three: tests run side by side, and it is the work being measured, not the machine's other load.
+    for (let i = 0; i < 3; i++) {
+      const body = JSON.parse(text)
+      const start = performance.now()
+      errors = validateSpec(normalizeSpec(body), { sources: SOURCES })
+      best = Math.min(best, performance.now() - start)
+    }
+    assert.ok(errors.length > 0)
+    assert.ok(best < 1000, `${Math.round(best)} ms`)
+  })
+}
+test('a list of bad items gets a form\'s worth of answers, and an over-limit list still stops the check', () => {
+  assert.equal(check({ ...company(), managers: many(5000, 'A') }).length, 100)
+  const errors = check({ ...company(), managers: many(5000, 'A'), approvals: many(LIMITS.approvals + 1, {}) })
+  assert.ok(errors.length <= 100)
+})
+
+test('normalizeSpec survives 300,000 items of every list, and generates nothing over a limit', () => {
+  const huge = (item) => Array.from({ length: 300000 }, () => item)
+  const out = normalizeSpec({ fields: huge({}), lookups: huge({}), approvals: huge({}) })
+  assert.equal(out.fields[0].id, undefined)
+  assert.equal(out.lookups[0].name, undefined)
+  assert.equal(out.approvals[0].id, undefined)
+  const counters = normalizeSpec({ fields: huge({ id: 'muc7' }), approvals: huge({ id: 'buoc7Review' }) })
+  assert.equal(counters.fields.length, 300000)
+  assert.equal(counters.approvals.length, 300000)
+})
+
+// Not XML 1.0: Flowable's parser would refuse the BPMN, though xmldom reads it.
+for (const c of ['￾', '￿']) {
+  refuses(`U+${c.codePointAt(0).toString(16)} in a text`, company, (s) => { s.fields[0].name = `a${c}b` }, 2, 'fields.0.name')
+}
+
+test('schema: the name of the issuing step is optional, and checked when given', () => {
+  const s = company()
+  delete s.document.stepName
+  assert.deepEqual(check(s), [])
+  s.document.stepName = ' '
+  assert.deepEqual(check(s).map((e) => e.field), ['document.stepName'])
+})
+
+refuses('an unknown key on an enum value', budget, (s) => { s.fields[1].values[0].mau = 'do' }, 2, 'fields.1.values.0.mau')
+refuses('__proto__ on an enum value', budget, (s) => { s.fields[1].values[0] = JSON.parse('{"id":"a","name":"A","__proto__":{"x":1}}') }, 2, 'fields.1.values.0.__proto__')
+refuses('an unknown key on the ledger', budget, (s) => { s.document.ledger.mau = 'do' }, 6, 'document.ledger.mau')
+refuses('__proto__ on the ledger', budget, (s) => { s.document.ledger = JSON.parse('{"amount":"soTien","unit":"cb_don_vi","__proto__":{"x":1}}') }, 6, 'document.ledger.__proto__')
+for (const value of [false, 'true', 1, null]) refuses(`openToAll ${value}`, company, (s) => { s.openToAll = value }, 1, 'openToAll')
+
+test('openSpec: a version that is not a whole number is unknown, and is not printed', () => {
+  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:dxos="https://dxos.local/spec"><process id="x"><extensionElements><dxos:spec>${text}</dxos:spec></extensionElements></process></definitions>`
+  for (const text of ['{"specVersion":"1"}', '{"specVersion":1e999}', '{"specVersion":1.5}', '{"specVersion":[1]}']) {
+    const { spec, viewOnlyReason } = openSpec(parseXml(xml(text)), { sources: SOURCES })
+    assert.equal(spec, null, text)
+    assert.match(viewOnlyReason, /phiên bản không rõ/, text)
+    assert.doesNotMatch(viewOnlyReason, /Infinity|1\.5/, text)
+  }
+})
+
+// What the schema accepts, in shapes the designer can produce. Each one goes through the last test.
+const stepWith = (id, extra = {}) => ({ id, name: `Bước ${id}`, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'], ...extra })
+const lastStep = stepWith('cuoiReview')
+const ACCEPTED = {
+  'no description or department': (s) => { delete s.description; delete s.department },
+  'empty description and department': (s) => { s.description = ''; s.department = '' },
+  'open to everyone': (s) => { s.starterGroups = []; s.openToAll = true },
+  'several managers and starters': (s) => { s.managers = ['a', 'b-c', '1']; s.starterGroups = ['d', 'e'] },
+  'no issuing step name': (s) => { delete s.document.stepName },
+  'a supplement name': (s) => { s.supplementName = 'Bổ sung & sửa' },
+  'every template': (s) => { s.document.template = 'giay-xac-nhan' },
+  'awkward text everywhere': (s) => {
+    const text = 'a"b<c>d&e\'f]]>g$h#i{j}k%l'
+    Object.assign(s, { name: text, description: text, department: text, supplementName: text })
+    s.fields[0].name = text
+    s.approvals[0].name = text
+    s.document.stepName = text
+    s.ai = { criteria: [text, text], normal: [text], fields: [], context: [] }
+  },
+  'a literal $ and # beside a brace': (s) => { s.name = '$ {a} # {b} $x #y' },
+  'emoji and marks': (s) => { s.name = 'Đề nghị ệ 😀' },
+  'the longest texts': (s) => { s.name = 'ệ'.repeat(100); s.description = 'ệ'.repeat(300); s.department = 'ệ'.repeat(80) },
+  'the longest key': (s) => { s.key = `${'a'.repeat(47)}-b-c-d-e-f-g-h-i` },
+  'a key that only looks like nhap': (s) => { s.key = 'qt-nhap' },
+  'a key with digits': (s) => { s.key = 'a1-2b-3' },
+  'every field type': (s) => {
+    s.fields.push({ id: 'attachment', name: 'Tệp', type: 'file', required: false }, { id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a-b_1', name: 'A' }, { id: '2', name: 'B' }] }, { id: 'ghi_chu_2', name: 'Ghi', type: 'string', required: false }, { id: 'so', name: 'Số', type: 'long', required: false })
+  },
+  'the most fields and values': (s) => {
+    for (let i = s.fields.length; i < LIMITS.fields; i++) s.fields.push({ id: `m${i}`, name: 'M', type: 'string', required: false })
+    s.fields[2] = { id: 'loai', name: 'L', type: 'enum', required: false, values: Array.from({ length: LIMITS.values }, (_, i) => ({ id: `v${i}`, name: 'V' })) }
+  },
+  'rules on every kind': (s) => {
+    s.fields.push({ id: 'loai', name: 'L', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }] }, { id: 'so', name: 'S', type: 'long', required: true })
+    s.lookups.push({ name: 'sv', view: 'students', column: 'student_id', from: 'initiator', missingOk: true })
+    s.rules.push({ when: [{ var: 'loai', op: '==', value: 'a' }], reason: 'A' }, { when: [{ var: 'loai', op: '!=', value: 'a' }, { var: 'title', op: '!=', value: 'a\'b&<c>' }], reason: 'B\'&<' },
+      { when: [{ var: 'muc1', op: '<', value: -5 }, { var: 'so', op: '>=', value: 1.5 }], reason: 'C' }, { when: [{ var: 'muc1', op: '<=', ref: 'so' }], reason: 'D' }, { when: [{ var: 'title', op: '==', ref: 'initiator' }], reason: 'E' },
+      { when: [{ var: 'initiator', op: '==', value: 'x' }], reason: 'F' }, { when: [{ var: 'sv_disciplined', op: '==', value: true }], reason: 'G' }, { when: [{ var: 'sv_found', op: '==', value: true }, { var: 'sv_status', op: '!=', value: 'dang-hoc' }], reason: 'H' },
+      { when: [{ var: 'cb_found', op: '!=', value: true }], reason: 'I' }, { when: [{ var: 'sv_full_name', op: '==', ref: 'cb_ho_ten' }], reason: 'J' })
+  },
+  'a rule with the most conditions': (s) => {
+    for (let i = 0; i < LIMITS.when - 1; i++) s.fields.push({ id: `so${i}`, name: 'S', type: 'long', required: true })
+    s.rules.push({ when: Array.from({ length: LIMITS.when - 1 }, (_, i) => ({ var: `so${i}`, op: '>', value: i })).concat({ var: 'muc1', op: '>', value: 1 }), reason: 'R' })
+  },
+  'the most rules': (s) => { s.rules = Array.from({ length: LIMITS.rules }, (_, i) => ({ when: [{ var: 'muc1', op: '>', value: i }], reason: `R${i}` })) },
+  'no rules': (s) => { s.rules = [] },
+  'no lookups and no not-found': (s) => {
+    s.lookups = []
+    s.rules = [{ when: [{ var: 'muc1', op: '<=', value: 0 }], reason: 'R' }]
+    s.approvals = [stepWith('aReview'), lastStep]
+  },
+  'every source, chained': (s) => {
+    s.fields.push({ id: 'maHp', name: 'Mã', type: 'string', required: true })
+    s.lookups.push({ name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi', missingOk: true }, { name: 'nguoi', view: 'can_bo', column: 'ma_cb', from: 'dm_don_vi' },
+      { name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'maHp' }, { name: 'sv', view: 'students', column: 'student_id', from: 'initiator', missingOk: true }, { name: 'hm', view: 'han_muc_giay', column: 'student_id', from: 'sv_student_id', missingOk: true })
+  },
+  'the most lookups': (s) => {
+    const names = 'abcdefghijklmnopqrs'.split('').map((c) => `x${c}`)
+    s.lookups.push(...names.map((name) => ({ name, view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true })))
+  },
+  'groupFrom on found, in the middle': (s) => {
+    s.fields.push({ id: 'maHp', name: 'Mã', type: 'string', required: true })
+    s.lookups.push({ name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'maHp' })
+    s.approvals = [stepWith('dauReview'), { id: 'bmReview', name: 'Bộ môn', groupFrom: 'hp_nhom_truong_bo_mon', decisions: ['duyet', 'tu-choi', 'bo-sung'], onlyIf: { var: 'hp_found', value: true } }, s.approvals[0], lastStep]
+  },
+  'step conditions on every kind': (s) => {
+    s.lookups.push({ name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'initiator', missingOk: true }, { name: 'sv', view: 'students', column: 'student_id', from: 'initiator', missingOk: true })
+    s.approvals = [stepWith('aReview', { onlyIf: { var: 'hp_so_tin_chi', value: -3 } }), stepWith('bReview', { escalateIf: { var: 'cb_chuc_vu', value: 'a-1' } }), stepWith('cReview', { onlyIf: { var: 'sv_disciplined', value: false }, escalateIf: { var: 'hp_so_clo', value: 2 } }), lastStep]
+  },
+  'the most steps, none escalating': (s) => { s.approvals = Array.from({ length: LIMITS.approvals }, (_, i) => stepWith(`b${i}Review`, { decisions: ['duyet', 'tu-choi', 'bo-sung'] })) },
+  'many steps, each escalating': (s) => { s.approvals = [...Array.from({ length: LIMITS.approvals - 1 }, (_, i) => stepWith(`b${i}Review`, { escalateIf: { var: 'cb_found', value: true }, ...(i % 2 && { onlyIf: { var: 'cb_found', value: true } }) })), lastStep] },
+  'steps with only supplement on some': (s) => { s.approvals = [stepWith('aReview', { decisions: ['tu-choi', 'duyet'] }), stepWith('bReview', { decisions: ['bo-sung', 'tu-choi', 'duyet'] }), lastStep] },
+  'AI with only criteria, reading title': (s) => { s.ai = { criteria: ['Một'], fields: [], context: [] } },
+  'AI at its longest': (s) => { s.ai = { criteria: ['a'.repeat(999), 'b'.repeat(1000)], normal: ['c'.repeat(499), 'd'.repeat(500)], fields: ['title', 'muc1'], context: ['cb'] } },
+  'AI reading a required file': (s) => {
+    s.fields.push({ id: 'attachment', name: 'Tệp', type: 'file', required: true })
+    s.ai = { criteria: ['Một'], fields: ['muc1'], context: [], attachment: true }
+  },
+}
+for (const [name, change] of Object.entries(ACCEPTED)) {
+  test(`schema accepts ${name}`, () => {
+    const s = company()
+    change(s)
+    assert.deepEqual(check(s), [])
+  })
+}
+const BUDGET_ACCEPTED = {
+  'routing to steps through capDuyet': (s) => { s.approvals[0].escalateIf = { var: 'capDuyet', value: 'truong-phong' } },
+  'routing with missingOk': (s) => { s.lookups[1].missingOk = true; s.routing.cases.splice(1, 1) },
+  'routing on every kind': (s) => {
+    s.routing.cases.push({ when: [{ var: 'hangMuc', op: '==', value: 'dich-vu' }, { var: 'soTien', op: '>', value: 1.5 }], value: 'ban-giam-doc', reason: 'A&<\'' }, { when: [{ var: 'cb_found', op: '==', value: true }, { var: 'cb_chuc_vu', op: '!=', value: 'x' }], value: 'cap-3', reason: 'B' })
+    s.approvals.splice(1, 0, stepWith('capReview', { onlyIf: { var: 'capDuyet', value: 'cap-3' } }))
+  },
+  'the most routing cases': (s) => { s.routing.cases.push(...Array.from({ length: LIMITS.cases - s.routing.cases.length }, (_, i) => ({ when: [{ var: 'soTien', op: '>', value: i }], value: 'ban-giam-doc', reason: `L${i}` }))) },
+  'the ledger by the matched column': (s) => { s.document.ledger.unit = 'dm_don_vi' },
+  'a budget looked up by a typed key': (s) => { s.lookups[1].from = 'title'; s.document.ledger.unit = 'dm_don_vi' },
+  'no stepName with a ledger': (s) => { delete s.document.stepName },
+  'AI reading no list at all': (s) => { s.ai = { criteria: ['Một'], fields: [], context: [] } },
+}
+for (const [name, change] of Object.entries(BUDGET_ACCEPTED)) {
+  test(`schema accepts ${name}`, () => {
+    const s = budget()
+    change(s)
+    assert.deepEqual(check(s), [])
+  })
+}
+
+// The promise of the schema (§6.4): what it accepts the validator never refuses. Runs last, so `accepted` holds the whole file's.
+test('every spec accepted in this file builds and passes the validator', () => {
+  for (const f of ['../processes/specs/xac-nhan-sinh-vien.json', '../processes/specs/duyet-de-cuong.json', '../processes/specs/duyet-to-trinh.json', '../examples/specs/minimal.json', '../examples/specs/company.json']) {
+    const spec = normalizeSpec(load(f))
+    assert.deepEqual(check(spec), [], f)
+  }
+  assert.ok(accepted.length >= Object.keys(ACCEPTED).length + Object.keys(BUDGET_ACCEPTED).length + 5, `only ${accepted.length}`)
+  for (const spec of accepted) {
+    const { bpmn, dmns } = build(spec, SOURCES)
+    assert.equal(validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES).key, spec.key, JSON.stringify(spec).slice(0, 200))
+  }
+})

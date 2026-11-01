@@ -10,6 +10,9 @@ const GENERATED_STEP = /^buoc(\d+)Review$/
 // A lookup name becomes the left side of a JUEL comparison, so these words cannot be one.
 const JUEL = new Set(['le', 'ne', 'eq', 'lt', 'gt', 'ge', 'div', 'mod', 'and', 'or', 'not', 'empty', 'null', 'true', 'false', 'instanceof'])
 const MAX_DEPTH = 8
+// The most of each list the schema accepts. Over one, ids are not generated and the schema refuses: a 256 KB upload holds
+// tens of thousands of items, and the event loop must not spend seconds naming a spec that will be refused.
+export const LIMITS = { fields: 100, values: 200, lookups: 20, rules: 200, when: 10, cases: 100, approvals: 30 }
 
 // JSON can hold { "toString": 1 }, which String() and a regular expression throw on, so anything but a string reads as empty.
 const text = (v) => (typeof v === 'string' ? v : '')
@@ -22,7 +25,8 @@ const slug = (value) => text(value).normalize('NFD').replace(/\p{M}/gu, '').repl
 export function keyFromName(name) {
   let key = slug(name)
   if (!key) return ''
-  if (!/^[a-z]/.test(key) || key === 'nhap') key = `qt-${key}`
+  // camel(key)_dieuKien must not start with nhap_ in any case, which the validator keeps for try-outs: "Nhà P" gives nhaP.
+  if (!/^[a-z]/.test(key) || camel(key).toLowerCase() === 'nhap') key = `qt-${key}`
   while (key.length > MAX_KEY || camel(key).length > MAX_CAMEL) key = key.slice(0, -1)
   return key.replace(/-+$/, '')
 }
@@ -45,14 +49,20 @@ export function canonical(value, depth = 0) {
   return Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical(value[k], depth + 1)]))
 }
 
+const within = (list, max) => Array.isArray(list) && list.length <= max
+
 // An id, name or key that is not a string is unset, and so generated like any other: the form never sends one.
 function unset(item, property) {
   if (isObject(item) && typeof item[property] !== 'string') delete item[property]
 }
 
 const nextNumber = (given, ids, pattern) => {
-  const used = ids.map((id) => pattern.exec(text(id))?.[1]).filter(Boolean).map(Number)
-  return Math.max(Number.isSafeInteger(given) && given > 0 ? given : 1, ...used.map((n) => n + 1))
+  let next = Number.isSafeInteger(given) && given > 0 ? given : 1
+  for (const id of ids) {
+    const used = pattern.exec(text(id))?.[1]
+    if (used) next = Math.max(next, Number(used) + 1)
+  }
+  return next
 }
 
 function fieldIds(fields, start) {
@@ -71,24 +81,33 @@ function fieldIds(fields, start) {
 }
 
 function enumIds(field) {
-  if (!Array.isArray(field.values)) return
+  if (!Array.isArray(field.values) || field.values.length > LIMITS.values) return
   for (const v of field.values) unset(v, 'id')
   const used = new Set(field.values.map((v) => v?.id).filter(Boolean))
+  // Where each name's numbering got to: used only grows, so what was taken before stays taken.
+  const reached = new Map()
   field.values.forEach((v, i) => {
     if (!isObject(v) || v.id) return
     const base = slug(v.name) || `gia-tri-${i + 1}`
     let id = base
-    for (let k = 2; used.has(id); k++) id = `${base}-${k}`
+    let k = reached.get(base) ?? 2
+    while (used.has(id)) id = `${base}-${k++}`
+    reached.set(base, k)
     used.add(id)
     v.id = id
   })
 }
 
-function lookupName(view, used) {
+function lookupName(view, used, reached) {
   const parts = text(view).split('_').map((p) => p.replace(/[^a-z]/g, '')).filter(Boolean)
   const base = parts.map((p) => p[0]).join('') || 'nguon'
   let name = base
-  for (let i = 0; used.has(name) || JUEL.has(name); i++) name = `${base}${String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1)}`
+  let i = reached.get(base) ?? 0
+  while (used.has(name) || JUEL.has(name)) {
+    name = `${base}${String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1)}`
+    i++
+  }
+  reached.set(base, i)
   used.add(name)
   return name
 }
@@ -104,7 +123,7 @@ export function normalizeSpec(input) {
   unset(spec, 'key')
   if (!spec.key) spec.key = keyFromName(spec.name)
 
-  if (Array.isArray(spec.fields)) {
+  if (within(spec.fields, LIMITS.fields)) {
     for (const f of spec.fields) unset(f, 'id')
     const first = nextNumber(spec.nextFieldNo, spec.fields.map((f) => f?.id), GENERATED_FIELD)
     for (const f of spec.fields) {
@@ -114,21 +133,26 @@ export function normalizeSpec(input) {
     }
     spec.nextFieldNo = fieldIds(spec.fields, first)
   }
-  if (Array.isArray(spec.lookups)) {
+  if (within(spec.lookups, LIMITS.lookups)) {
     for (const l of spec.lookups) unset(l, 'name')
     const used = new Set(spec.lookups.map((l) => l?.name).filter(Boolean))
+    const reached = new Map()
     for (const l of spec.lookups) {
       if (!isObject(l)) continue
-      if (!l.name) l.name = lookupName(l.view, used)
+      if (!l.name) l.name = lookupName(l.view, used, reached)
       if (l.missingOk !== true) delete l.missingOk
     }
   }
-  if (Array.isArray(spec.approvals)) {
+  if (within(spec.approvals, LIMITS.approvals)) {
     for (const a of spec.approvals) unset(a, 'id')
     let n = nextNumber(spec.nextStepNo, spec.approvals.map((a) => a?.id), GENERATED_STEP)
     for (const a of spec.approvals) if (isObject(a) && !a.id) a.id = `buoc${n++}Review`
     spec.nextStepNo = n
   }
-  if (isObject(spec.ai) && spec.ai.attachment !== true) delete spec.ai.attachment
+  if (isObject(spec.ai)) {
+    if (spec.ai.attachment !== true) delete spec.ai.attachment
+    spec.ai.fields ??= []
+    spec.ai.context ??= []
+  }
   return canonical(spec)
 }
