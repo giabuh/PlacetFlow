@@ -12,21 +12,72 @@ const WORKER = new URL('./pdftext-worker.js', import.meta.url)
 const TIME_LIMIT_MS = 20_000
 const HEAP_MB = 256
 const MAX_PAGES = 50
+const MAX_TEXT = 1_000_000
 const MIN_TEXT = 200
+// pdf.js inflates streams into buffers outside the worker's heap limit: a 10 MB file can ask for 10 GB, and the kernel
+// then kills the whole BFF. Measured on the image on 2026-11-01: a 50-page text PDF adds about 50 MB; a bomb grows about
+// 450 MB/s and this budget stops it near 600 MB, with the process back at its starting size once the thread is gone.
+const MEMORY_BUDGET_MB = 512
+const MEMORY_POLL_MS = 100
+const MAX_WAITING = 2
+// A killed thread normally exits at once. If it ever does not, the queue must still move on.
+const EXIT_GRACE_MS = 5000
 
-export function extractInWorker(bytes, { timeoutMs = TIME_LIMIT_MS, workerUrl = WORKER } = {}) {
+function runWorker(bytes, { timeoutMs = TIME_LIMIT_MS, workerUrl = WORKER, memoryBudgetMb = MEMORY_BUDGET_MB } = {}) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(workerUrl, {
-      workerData: { bytes, maxPages: MAX_PAGES },
+      workerData: { bytes, maxPages: MAX_PAGES, maxText: MAX_TEXT },
+      // Not inherited: a parent's flag such as --input-type would make every file fail as unreadable.
+      execArgv: [],
       resourceLimits: { maxOldGenerationSizeMb: HEAP_MB },
       // pdf.js warns about the canvas package it does not need here: keep that out of the BFF's log.
       stdout: true,
       stderr: true,
     })
-    const timer = setTimeout(() => { worker.terminate(); reject(new Error('pdf extraction timed out')) }, timeoutMs)
-    worker.once('message', (text) => { clearTimeout(timer); resolve(text); worker.terminate() })
-    worker.once('error', (e) => { clearTimeout(timer); reject(e) })
-    worker.once('exit', (code) => { clearTimeout(timer); reject(new Error(`pdf worker exited with ${code}`)) })
+    let settle
+    let grace
+    // Settling waits for the thread to be gone, so the next job starts only after this one's buffers are freed.
+    const stop = (done, value) => {
+      if (settle) return
+      settle = () => done(value)
+      clearTimeout(timer)
+      clearInterval(watch)
+      grace = setTimeout(settle, EXIT_GRACE_MS)
+      worker.terminate()
+    }
+    const timer = setTimeout(() => stop(reject, new Error('pdf extraction timed out')), timeoutMs)
+    // rss because it is the only process-wide figure that includes those buffers; the worker cannot report them itself
+    // while parsing synchronously. Other work in the BFF counts too, and at worst that makes one file read as unreadable.
+    const start = process.memoryUsage.rss()
+    const watch = setInterval(() => {
+      if (process.memoryUsage.rss() - start > memoryBudgetMb * 1024 * 1024) stop(reject, new Error('pdf extraction passed its memory budget'))
+    }, MEMORY_POLL_MS)
+    worker.once('message', (text) => stop(resolve, text))
+    worker.once('error', (e) => stop(reject, e))
+    worker.once('exit', (code) => {
+      stop(reject, new Error(`pdf worker exited with ${code}`))
+      clearTimeout(grace)
+      settle()
+    })
+  })
+}
+
+// One at a time, or concurrent uploads add up past any single budget. The time limit starts when a job's worker starts.
+let running = false
+const waiting = []
+
+function startNext() {
+  const next = waiting.shift()
+  running = Boolean(next)
+  next?.()
+}
+
+export function extractInWorker(bytes, options) {
+  if (running && waiting.length >= MAX_WAITING) return Promise.reject(new Error('pdf extraction queue is full'))
+  return new Promise((resolve, reject) => {
+    const job = () => { runWorker(bytes, options).then(resolve, reject).finally(startNext) }
+    if (running) waiting.push(job)
+    else { running = true; job() }
   })
 }
 

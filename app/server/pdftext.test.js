@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { promisify } from 'node:util'
+import { deflateSync } from 'node:zlib'
 import { selectText, readAttachment, extractInWorker } from './pdftext.js'
 import { HttpError } from './forms.js'
 import { textToPdf } from '../eval/make-pdf.js'
@@ -115,4 +118,124 @@ test('a worker that hangs is killed, one that dies is reported', async () => {
   const bytes = new Uint8Array(1)
   await assert.rejects(extractInWorker(bytes, { timeoutMs: 50, workerUrl: new URL('data:text/javascript,setInterval(()=>{},1000)') }), /timed out/)
   await assert.rejects(extractInWorker(bytes, { workerUrl: new URL('data:text/javascript,process.exit(3)') }), /exited/)
+})
+
+// A minimal PDF with one page per stream, written by hand so a test controls exactly what the parser has to inflate.
+function handmadePdf(streams) {
+  const pages = streams.map((_, i) => 4 + i * 2)
+  const objects = [
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((n) => `${n} 0 R`).join(' ')}] >>`),
+    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
+    ...streams.flatMap(({ data, filter }, i) => [
+      Buffer.from(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pages[i] + 1} 0 R >>`),
+      Buffer.concat([Buffer.from(`<< /Length ${data.length}${filter ? ` /Filter /${filter}` : ''} >>\nstream\n`), data, Buffer.from('\nendstream')]),
+    ]),
+  ]
+  const parts = [Buffer.from('%PDF-1.7\n')]
+  let at = parts[0].length
+  const offsets = objects.map((body, i) => {
+    const chunk = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), body, Buffer.from('\nendobj\n')])
+    parts.push(chunk)
+    const own = at
+    at += chunk.length
+    return own
+  })
+  const entries = offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  parts.push(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`))
+  return new Uint8Array(Buffer.concat(parts))
+}
+const textStream = (text) => ({ data: Buffer.from(`BT /F1 1 Tf 10 10 Td (${text}) Tj ET`) })
+// Blanks inflate to nothing a reader would see, and compress about 1000 to 1.
+const MB = 1024 * 1024
+const bombStream = (mb) => ({ data: deflateSync(Buffer.alloc(mb * MB, ' '), { level: 1 }), filter: 'FlateDecode' })
+const BOMB_MB = 600
+const BUDGET_MB = 160
+// pdf.js and what it loads stay in the process after the first worker. On a dev machine with the optional canvas package
+// that is over 300 MB, which a lowered budget would blame on the file under test.
+const warmUp = () => extractInWorker(handmadePdf([textStream('x')]))
+// glibc keeps a dead thread's freed memory in its arenas, so rss stays high on a dev machine. The image's musl gives it
+// back at once (measured: 92 MB after each of 8 kills of a 10 GB bomb, under a 2 GB container limit), so only there can
+// a test demand it.
+const returnsFreedMemory = !process.report.getReport().header.glibcVersionRuntime
+
+test('a Flate bomb is killed on the memory budget, memory comes back and the file reads as unreadable', async () => {
+  await warmUp()
+  const bytes = handmadePdf([bombStream(BOMB_MB)])
+  assert.ok(bytes.length < 10 * MB, 'small enough for the upload limit')
+  const extract = (b) => extractInWorker(b, { memoryBudgetMb: BUDGET_MB })
+  const before = process.memoryUsage.rss()
+  let peak = before
+  const watch = setInterval(() => { peak = Math.max(peak, process.memoryUsage.rss()) }, 10)
+  await assert.rejects(extract(bytes), /memory budget/)
+  clearInterval(watch)
+  assert.ok(peak - before < BOMB_MB * MB, `stopped well before the file was inflated: grew ${Math.round((peak - before) / MB)} MB`)
+  if (returnsFreedMemory) assert.ok(process.memoryUsage.rss() - before < BUDGET_MB * MB, 'the buffers went with the worker')
+  const out = await readAttachment(KEY, { getFile: async () => new Response(bytes), extract })
+  assert.equal(out.unreadable, 'tệp hỏng hoặc đọc quá lâu')
+})
+
+test('text stops at a million characters: the pages after that are not read', async () => {
+  await warmUp()
+  // The second page would pass the budget if it were read. pdf.js cuts one very long string, so many short ones.
+  const lines = Array.from({ length: 1100 }, () => `BT /F1 1 Tf 10 10 Td (${'a'.repeat(1000)}) Tj ET`).join('\n')
+  const bytes = handmadePdf([{ data: Buffer.from(lines) }, bombStream(BOMB_MB)])
+  const text = await extractInWorker(bytes, { memoryBudgetMb: BUDGET_MB })
+  assert.equal(text.length, 1_000_000)
+})
+
+const script = (code) => new URL(`data:text/javascript,${encodeURIComponent(`import { parentPort } from 'node:worker_threads'\n${code}`)}`)
+const answers = (text) => script(`parentPort.postMessage(${JSON.stringify(text)})`)
+const hangs = script('setInterval(() => {}, 1000)')
+const one = new Uint8Array(1)
+
+test('one extraction runs at a time, and the wait does not count against the time limit', async () => {
+  const order = []
+  const track = (name, p) => p.then((v) => { order.push(name); return v }, (e) => { order.push(name); throw e })
+  const first = track('first', extractInWorker(one, { timeoutMs: 300, workerUrl: hangs }))
+  // Far shorter than the first one's life: this limit would have passed already if the wait counted.
+  const second = track('second', extractInWorker(one, { timeoutMs: 200, workerUrl: script('setTimeout(() => parentPort.postMessage("hai"), 50)') }))
+  const third = track('third', extractInWorker(one, { workerUrl: answers('ba') }))
+  await assert.rejects(first, /timed out/)
+  assert.equal(await second, 'hai')
+  assert.equal(await third, 'ba')
+  assert.deepEqual(order, ['first', 'second', 'third'])
+})
+
+test('at most two wait: a further call is refused at once and reads as unreadable', async () => {
+  const first = extractInWorker(one, { timeoutMs: 200, workerUrl: hangs })
+  const waiting = [extractInWorker(one, { workerUrl: answers('hai') }), extractInWorker(one, { workerUrl: answers('ba') })]
+  let refused = false
+  const over = extractInWorker(one, { workerUrl: answers('bon') })
+  over.catch(() => { refused = true })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(refused, true, 'rejected before the running extraction ended')
+  await assert.rejects(over, /queue/)
+  const out = await readAttachment(KEY, { getFile: pdfResponse })
+  assert.equal(out.unreadable, 'tệp hỏng hoặc đọc quá lâu')
+  await assert.rejects(first, /timed out/)
+  assert.deepEqual(await Promise.all(waiting), ['hai', 'ba'])
+})
+
+test('a job that fails in any way does not stall the next', async () => {
+  for (const failing of [
+    { workerUrl: script('process.exit(3)') },
+    { workerUrl: script('throw new Error("hỏng")') },
+    { workerUrl: 'not a url' },
+    { timeoutMs: 50, workerUrl: hangs },
+    { memoryBudgetMb: 0, workerUrl: hangs },
+  ]) {
+    const failed = extractInWorker(one, failing)
+    const next = extractInWorker(one, { workerUrl: answers('sau') })
+    await assert.rejects(failed)
+    assert.equal(await next, 'sau')
+  }
+})
+
+test('the parent\'s flags do not reach the worker', async () => {
+  const pdf = Buffer.from(handmadePdf([textStream('doc duoc')])).toString('base64')
+  const code = `import { extractInWorker } from ${JSON.stringify(new URL('./pdftext.js', import.meta.url).href)}
+    console.log(await extractInWorker(new Uint8Array(Buffer.from('${pdf}', 'base64'))))`
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code])
+  assert.equal(stdout.trim(), 'doc duoc')
 })

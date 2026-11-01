@@ -31,6 +31,10 @@ services:
 
   app:
     build: ./app
+    # One process serves HTTP and runs the workers: if memory ever runs out despite the watch on PDF extraction, the
+    # kernel should stop this container, not its neighbours, and it should come back by itself.
+    restart: unless-stopped
+    mem_limit: 2g
     environment:
       TOKEN_ISSUER: http://localhost:8080/realms/dxos
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
