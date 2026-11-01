@@ -252,3 +252,8 @@ test('a bundled package that Flowable itself refuses is logged and skipped, not 
     assert.equal(log.errors[0][0].err.status, 422)
   } finally { rmSync(dir, { recursive: true }) }
 })
+
+test('a file named nhap_ is refused before anything reaches the platform: the startup cleanup deletes by that prefix', async () => {
+  const gw = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
+  await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name: 'nhap_kho.dmn', xml: DMN }], SOURCES), (e) => e.status === 400 && /nhap_/.test(e.message))
+})

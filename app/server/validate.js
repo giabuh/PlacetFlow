@@ -26,7 +26,11 @@ const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'names
 const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
-const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement)/
+// le, ne, not and the rest: a DMN input is evaluated as #{<input> <entry>}, where a JUEL word is an operator, not a variable.
+export const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement|(?:le|ne|eq|lt|gt|ge|div|mod|and|or|not|empty|null|true|false|instanceof)$)/
+// The platform's own approval fields: a start form or the requester's supplement step must not write them (decision
+// would turn the step into a review, exceptionNote would unlock issuing). A task with candidate groups may declare them.
+const APPROVAL_FIELDS = new Set(['decision', 'comment', 'exceptionNote'])
 // The reserved names a DMN table is meant to write (the approval level of a spending request).
 const DMN_OUTPUTS = new Set(['capDuyet', 'lyDoChuyenCap'])
 // Real BPMN, DMN and diagram files nest about 6 deep; deeper only makes per-level work (textContent) quadratic.
@@ -39,6 +43,7 @@ const COMPARE = new RegExp(`^\\$\\{\\s*${IDENT}\\s*(==|!=|<=|>=|<|>)\\s*('[^'$#{
 const VARIABLE = new RegExp(`^\\$\\{${IDENT}\\}$`)
 const GROUPS = /^[a-z0-9-]+(,[a-z0-9-]+)*$/
 const DECISION_KEY = /^[a-zA-Z][a-zA-Z0-9]*(_[a-zA-Z0-9]+)*$/
+const DRAFT_KEY = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet)$/
 const PROCESS_KEY = /^[a-z][a-z0-9-]*$/
 const DURATION = /^P(?=\d|T\d)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 const LITERAL = '"[^"$#{}\\\\]*"|-?\\d+(\\.\\d+)?|true|false'
@@ -102,6 +107,13 @@ function readDoc(xml, problems) {
 }
 
 function checkBpmnElement(el, inDiagram, problems) {
+  if (el.namespaceURI === NS.spec) {
+    const place = el.localName === 'spec' && isEl(el.parentNode, NS.bpmn, 'extensionElements') && isEl(el.parentNode.parentNode, NS.bpmn, 'process')
+    if (!place) problems.push(`Phần tử không được phép: ${where(el)}`)
+    if (all(el.attributes).some((a) => !isNamespaceDecl(a))) problems.push('dxos:spec không nhận thuộc tính')
+    if (all(el.childNodes).some((c) => c.nodeType === 1)) problems.push('dxos:spec không nhận phần tử con')
+    return
+  }
   if (inDiagram || DI_NS.has(el.namespaceURI)) {
     // Attributes inside the diagram are left to Flowable's schema check.
     if (!inDiagram || !DI_NS.has(el.namespaceURI) || !DI_TAGS.has(el.localName)) problems.push(`Phần tử không được phép: ${where(el)}`)
@@ -128,7 +140,8 @@ function checkExpressions(doc, problems) {
   for (const el of walk(doc)) {
     if (el.nodeType !== 1) continue
     const values = all(el.attributes).map((a) => [a, a.value])
-    values.push([null, ownText(el)])
+    // A spec is data in a form: nothing in it reaches Flowable as an expression, and uploads are rebuilt from it.
+    if (!isEl(el, NS.spec, 'spec')) values.push([null, ownText(el)])
     for (const [a, value] of values) {
       if (!/[$#]\{/.test(value)) continue
       const ok = !value.includes('#{') && (
@@ -191,6 +204,7 @@ export function validateBpmn(xml, sources, templates = availableTemplates()) {
   }
   checkExpressions(doc, problems)
 
+  if (byTag(doc, NS.spec, 'spec').length > 1) problems.push('Chỉ được có một dxos:spec')
   const processes = byTag(doc, NS.bpmn, 'process')
   if (processes.length !== 1) fail(['Tệp BPMN phải có đúng một <process>'])
   const key = processes[0].getAttribute('id')
@@ -236,6 +250,16 @@ export function validateBpmn(xml, sources, templates = availableTemplates()) {
     if (!['string', 'long', 'enum'].includes(p.getAttribute('type') || 'string')) problems.push(`Kiểu trường "${p.getAttribute('type')}" chưa hỗ trợ`)
   }
 
+  // The two forms a requester fills in.
+  for (const owner of [...byTag(doc, NS.bpmn, 'startEvent'), ...byTag(doc, NS.bpmn, 'userTask').filter((t) => t.hasAttributeNS(NS.flowable, 'assignee'))]) {
+    for (const p of byTag(owner, NS.flowable, 'formProperty')) {
+      if (APPROVAL_FIELDS.has(p.getAttribute('id'))) problems.push(`Biểu mẫu của ${where(owner)} không được khai báo trường "${p.getAttribute('id')}"`)
+    }
+  }
+  for (const t of byTag(doc, NS.bpmn, 'userTask')) {
+    // A fixed person would bypass the candidate groups a reviewer is checked against; only the requester's own step has an assignee.
+    if (t.hasAttributeNS(NS.flowable, 'assignee') && t.getAttributeNS(NS.flowable, 'assignee') !== '${initiator}') problems.push(`flowable:assignee của ${where(t)} chỉ được là \${initiator}`)
+  }
   const form = startForm(doc)
   const known = new Set(['initiator', ...form.map((f) => f.id)])
   const inputs = new Set(['initiator', ...form.filter((f) => f.required).map((f) => f.id)])
@@ -362,10 +386,19 @@ export function validateDmn(xml, { inputs, lookupNames, taken }) {
   return { keys }
 }
 
+// The tables of a try-out only (§7.6). They reach Flowable through this and never through validatePackage, so the name a
+// startup cleanup deletes by can never belong to a real process.
+export function validateDraftDmn(xml, context) {
+  const { keys } = validateDmn(xml, context)
+  if (!keys.length || keys.some((k) => !DRAFT_KEY.test(k))) fail(['Bảng chạy thử chỉ được mang khóa nhap_<32 hex>_dieuKien hoặc nhap_<32 hex>_capDuyet'])
+  return { keys }
+}
+
 export function validatePackage({ bpmn, dmns }, sources, templates = availableTemplates()) {
   if (dmns.length > 9) fail(['Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)'])
   const process = validateBpmn(bpmn, sources, templates)
   const keys = dmns.flatMap((xml) => validateDmn(xml, process).keys)
+  if (keys.some((k) => k.startsWith('nhap_'))) fail(['Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử'])
   if (new Set(keys).size !== keys.length) fail(['Khóa DMN bị trùng giữa các tệp'])
   const missing = process.decisions.filter((k) => !keys.includes(k))
   if (missing.length) fail([`Thiếu tệp DMN cho: ${missing.join(', ')}`])
