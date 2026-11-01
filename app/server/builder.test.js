@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { build, packageFiles } from './builder.js'
+import { normalizeSpec } from './spec-normalize.js'
+import { parseXml, byTag, NS, dataObjects, startForm, all } from './definition.js'
+import { flowGraph, planSteps } from './progress.js'
+import { validatePackage } from './validate.js'
+import { pinDecisions } from './deploy.js'
+import { SOURCES } from './test-sources.js'
+
+const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const minimal = () => normalizeSpec(load('../examples/specs/minimal.json'))
+const company = () => normalizeSpec(load('../examples/specs/company.json'))
+const graphOf = (bpmn) => flowGraph(parseXml(bpmn))
+const ids = (bpmn) => byTag(parseXml(bpmn), NS.bpmn, '*').map((e) => e.getAttribute('id')).filter(Boolean)
+const valid = ({ bpmn, dmns }) => validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES)
+const flowTo = (g, from) => g.next.get(from)
+
+test('the minimal spec has no lookup, rule or recheck step, no DMN, and keeps the screening step', () => {
+  const out = build(minimal(), SOURCES)
+  assert.deepEqual(out.dmns, {})
+  assert.deepEqual(valid(out), { key: 'de-nghi-toi-gian', decisions: [] })
+  const g = graphOf(out.bpmn)
+  for (const gone of ['lookup', 'rule', 'route', 'recheckLookup', 'recheckRule']) assert.ok(!g.nodes.has(gone), gone)
+  assert.deepEqual(flowTo(g, 'start'), ['screen'])
+  assert.equal(dataObjects(parseXml(out.bpmn)).screeningRule, undefined)
+})
+
+// Review Focus 1: the first process a company makes. The prototype sent this to a lookup step that does not exist.
+test('a process with no data still offers a supplement that returns to screening, and goes from the last person to the paper', () => {
+  const g = graphOf(build(minimal(), SOURCES).bpmn)
+  assert.deepEqual(flowTo(g, 'supplement'), ['screen'])
+  assert.deepEqual(flowTo(g, 'gwDecisionBuoc1'), ['issue', 'end-rejected', 'supplement'])
+  assert.deepEqual(flowTo(g, 'gwIssued'), ['end-approved', 'buoc1Review'])
+})
+
+test('omission: rules without lookups, lookups without rules, routing alone', () => {
+  const rules = { ...minimal(), fields: [...minimal().fields, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }], rules: [{ when: [{ var: 'soTien', op: '>', value: 5 }], reason: 'Lớn' }] }
+  const a = build(rules, SOURCES)
+  assert.deepEqual(Object.keys(a.dmns), ['dieu-kien'])
+  assert.ok(valid(a))
+  assert.deepEqual(flowTo(graphOf(a.bpmn), 'start'), ['rule'])
+  assert.deepEqual(flowTo(graphOf(a.bpmn), 'recheckRule'), ['issue'])
+  assert.ok(!graphOf(a.bpmn).nodes.has('lookup'))
+
+  const looked = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] }
+  const b = build(looked, SOURCES)
+  assert.deepEqual(b.dmns, {})
+  assert.ok(valid(b))
+  assert.deepEqual(flowTo(graphOf(b.bpmn), 'lookup'), ['screen'])
+  assert.deepEqual(flowTo(graphOf(b.bpmn), 'recheckLookup'), ['issue'])
+
+  const routed = { ...rules, rules: [], routing: { cases: [{ when: [{ var: 'soTien', op: '>', value: 5 }], value: 'cao', reason: 'Lớn' }], default: 'thap' } }
+  const c = build(routed, SOURCES)
+  assert.deepEqual(Object.keys(c.dmns), ['cap-duyet'])
+  assert.ok(valid(c))
+  assert.deepEqual(flowTo(graphOf(c.bpmn), 'start'), ['route'])
+  assert.deepEqual(flowTo(graphOf(c.bpmn), 'route'), ['screen'])
+})
+
+test('escalateIf rechecks, then goes on only if it matches, otherwise straight to issuing; a route reruns only if it reads capDuyet', () => {
+  const g = graphOf(build(company(), SOURCES).bpmn)
+  assert.deepEqual(flowTo(g, 'gwDecisionBuoc1'), ['recheckLookup', 'end-rejected', 'supplement'])
+  assert.deepEqual(flowTo(g, 'recheckLookup'), ['recheckRule'])
+  assert.deepEqual(flowTo(g, 'recheckRule'), ['gwAfterBuoc1'])
+  assert.deepEqual(flowTo(g, 'gwAfterBuoc1'), ['buoc2Review', 'issue'])
+  assert.deepEqual(flowTo(g, 'buoc2Lookup'), ['buoc2Rule'], 'the second recheck has its own steps')
+  const routed = normalizeSpec(load('../processes/specs/duyet-to-trinh.json'))
+  assert.deepEqual(flowTo(graphOf(build(routed, SOURCES).bpmn), 'recheckRule'), ['recheckRoute'])
+  routed.approvals[0].escalateIf = { var: 'cb_found', value: false }
+  assert.deepEqual(flowTo(graphOf(build(routed, SOURCES).bpmn), 'recheckRule'), ['gwAfterTp'], 'no route unless escalateIf reads capDuyet')
+})
+
+test('exceptionNote is on the last step and on a step with escalateIf, not on any other', () => {
+  const spec = company()
+  spec.approvals.unshift({ id: 'dauReview', name: 'Đầu', group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'] })
+  const doc = parseXml(build(spec, SOURCES).bpmn)
+  const has = (id) => byTag(byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === id), NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'exceptionNote')
+  assert.deepEqual(['dauReview', 'buoc1Review', 'buoc2Review'].map(has), [false, true, true])
+})
+
+test('no id is used twice, whatever the steps are called or how many escalate', () => {
+  const step = (id, extra = {}) => ({ id, name: id, group: ['a'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
+  const up = { escalateIf: { var: 'cb_found', value: false } }
+  const spec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'cb_found', op: '==', value: false }], reason: 'K' }],
+    approvals: [step('ruleReview', { onlyIf: { var: 'cb_found', value: true }, ...up }), step('routeReview', { onlyIf: { var: 'cb_found', value: true }, ...up }), step('screenReview', up), step('lookupReview', up),
+      step('xReview', { onlyIf: { var: 'cb_found', value: true } }), step('entryXReview', { onlyIf: { var: 'cb_found', value: true } }), step('afterXReview', up), step('decisionXReview'), step('lastReview')] }
+  const out = build(spec, SOURCES)
+  const seen = ids(out.bpmn)
+  assert.deepEqual(seen.filter((id, i) => seen.indexOf(id) !== i), [])
+  assert.ok(valid(out))
+})
+
+test('the _found guard goes before the first column of a lookup, unless the row already asks about found', () => {
+  const spec = { ...company(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true }],
+    rules: [{ when: [{ var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: 'A' }, { when: [{ var: 'cb_found', op: '==', value: true }, { var: 'cb_ho_ten', op: '==', value: 'y' }], reason: 'B' }] }
+  const dmn = parseXml(build(spec, SOURCES).dmns['dieu-kien'])
+  const text = (e) => byTag(e, NS.dmn, 'text')[0].textContent
+  assert.deepEqual(byTag(dmn, NS.dmn, 'inputExpression').map(text), ['cb_found', 'cb_chuc_vu', 'cb_ho_ten'])
+  assert.deepEqual(byTag(dmn, NS.dmn, 'rule').map((r) => byTag(r, NS.dmn, 'inputEntry').map(text)), [['== true', '== "x"', '-'], ['== true', '-', '== "y"']])
+})
+
+test('what is built is deterministic and does not depend on key order or on registry labels', () => {
+  const spec = company()
+  const shuffled = Object.fromEntries(Object.entries(spec).reverse())
+  assert.equal(build(shuffled, SOURCES).bpmn, build(spec, SOURCES).bpmn)
+  const relabelled = structuredClone(SOURCES)
+  relabelled.can_bo.nhan = 'Tên khác'
+  relabelled.can_bo.cot.ma_cb.nhan = 'Nhãn khác'
+  assert.deepEqual(build(spec, relabelled), build(spec, SOURCES))
+})
+
+test('every string survives the XML: quote, <, &, ${ and a line end read back as they went in', () => {
+  const nasty = 'a"b<c>d&e${f}\ng\th'
+  const spec = { ...minimal(), name: nasty, description: nasty, department: nasty, managers: ['m'], starterGroups: ['s'],
+    fields: [{ id: 'title', name: nasty, type: 'string', required: true }, { id: 'loai', name: nasty, type: 'enum', required: true, values: [{ id: 'a', name: nasty }] }],
+    rules: [{ when: [{ var: 'title', op: '==', value: nasty }], reason: nasty }],
+    routing: { cases: [{ when: [{ var: 'title', op: '!=', value: nasty }], value: 'v', reason: nasty }], default: 'd' },
+    approvals: [{ id: 'aReview', name: nasty, group: ['g'], decisions: ['duyet', 'tu-choi', 'bo-sung'] }], supplementName: nasty,
+    ai: { criteria: [nasty.replace('\n', ' ')], normal: [nasty.replace('\n', ' ')], fields: ['title'], context: [] }, document: { template: 'phieu-phe-duyet', stepName: nasty } }
+  const { bpmn, dmns } = build(spec, SOURCES)
+  const doc = parseXml(bpmn)
+  const proc = byTag(doc, NS.bpmn, 'process')[0]
+  assert.equal(proc.getAttribute('name'), nasty)
+  const byId = (id) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)
+  for (const id of ['aReview', 'supplement', 'issue']) assert.equal(byId(id).getAttribute('name'), nasty, id)
+  for (const p of byTag(byId('start'), NS.flowable, 'formProperty')) assert.equal(p.getAttribute('name'), nasty)
+  assert.equal(byTag(byId('start'), NS.flowable, 'value')[0].getAttribute('name'), nasty)
+  const objects = dataObjects(doc)
+  assert.equal(objects.moTa, nasty)
+  assert.equal(objects.phongBan, nasty)
+  assert.equal(objects.screeningCriteria, nasty.replace('\n', ' '))
+  assert.equal(objects.screeningNormal, nasty.replace('\n', ' '))
+  assert.deepEqual(JSON.parse(byTag(doc, NS.spec, 'spec')[0].textContent).name, nasty)
+  const rule = parseXml(dmns['dieu-kien'])
+  assert.equal(byTag(rule, NS.dmn, 'decision')[0].getAttribute('name'), `${nasty}: điều kiện`)
+  const texts = byTag(rule, NS.dmn, 'text').map((t) => t.textContent)
+  assert.ok(texts.includes(`== "${nasty}"`) && texts.includes(`"${nasty}"`), JSON.stringify(texts))
+  assert.equal(byTag(rule, NS.dmn, 'input')[0].getAttribute('label'), nasty)
+})
+
+test('a crafted group stays a value of one attribute: it cannot add flowable:assignee', () => {
+  const spec = minimal()
+  spec.approvals[0].group = ['a" flowable:assignee="b']
+  const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')
+  assert.equal(task.getAttributeNS(NS.flowable, 'assignee'), '')
+  assert.equal(task.getAttributeNS(NS.flowable, 'candidateGroups'), 'a" flowable:assignee="b')
+})
+
+test('the spec is embedded canonically and survives pinning, the way a deployed file is stored', () => {
+  const spec = company()
+  const out = build(spec, SOURCES)
+  const pinned = pinDecisions(out.bpmn, packageFiles(spec.key, out).slice(1))
+  const back = byTag(parseXml(pinned.bpmn), NS.spec, 'spec')[0].textContent
+  assert.deepEqual(JSON.parse(back), spec)
+  assert.deepEqual(packageFiles(spec.key, out).map((f) => f.name), ['de-nghi-cong-ty.bpmn20.xml', 'de-nghi-cong-ty.dieu-kien.dmn'])
+  assert.equal(all(parseXml(out.bpmn).documentElement.childNodes).filter((n) => n.nodeType === 1).length, 1)
+  assert.deepEqual(startForm(parseXml(out.bpmn)).map((f) => f.id), ['title', 'muc1'])
+})
