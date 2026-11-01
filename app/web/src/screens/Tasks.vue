@@ -4,6 +4,7 @@
 <script setup>
 import { computed, inject, ref } from 'vue'
 import { api } from '../api.js'
+import { t, T } from '../terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../run.js'
 import { AI_FILTERS, approveInBatches, filterQuery, filterTasks, processName, processOptions, readFilter } from '../inbox.js'
 import { control } from '../ui/classes.js'
@@ -51,13 +52,13 @@ const approveValid = () => run('Đang duyệt…', async () => {
 })
 
 const taskColumns = [
-  { key: 'task', label: 'Hồ sơ', primary: true },
-  { key: 'process', label: 'Quy trình' },
+  { key: 'task', label: T('hoSo'), primary: true },
+  { key: 'process', label: T('quyTrinh') },
   { key: 'ai', label: 'AI' },
   { key: 'action', label: 'Hành động', actions: true },
 ]
 const handledColumns = [
-  { key: 'request', label: 'Hồ sơ', primary: true },
+  { key: 'request', label: T('hoSo'), primary: true },
   { key: 'waiting', label: 'Đang chờ' },
 ]
 </script>
@@ -66,12 +67,12 @@ const handledColumns = [
   <div class="flex flex-col gap-4">
     <UiPanel title="Việc đang chờ" flush>
       <template v-if="validTasks.length" #actions>
-        <UiButton variant="primary" size="sm" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} hồ sơ hợp lệ</UiButton>
+        <UiButton variant="primary" size="sm" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} {{ t('hoSo') }} hợp lệ</UiButton>
       </template>
-      <UiTable v-model:query="query" :columns="taskColumns" :rows="filtered" :search="searchFields" search-label="Tìm theo tiêu đề, người đề nghị…"
+      <UiTable v-model:query="query" :columns="taskColumns" :rows="filtered" :search="searchFields" :search-label="`Tìm theo tiêu đề, ${t('nguoiGui')}…`"
         :empty="busy ? 'Đang tải…' : hasFilter && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
-          <UiField id="tasks-process" label="Quy trình" class="w-full sm:w-72">
+          <UiField id="tasks-process" :label="T('quyTrinh')" class="w-full sm:w-72">
             <select id="tasks-process" :value="filter.process" :class="control" @change="setFilter({ process: $event.target.value })">
               <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>

@@ -86,6 +86,18 @@ async function shoot(page, name, label) {
   await noSideScroll(page, label)
 }
 
+// The longest name and words the settings screen accepts, with no spaces (mock ?long=1): nothing may push the page sideways.
+async function longWords(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  for (const as of ACCOUNTS) {
+    for (const id of Object.keys(SCREENS)) {
+      const target = targetOf(id, as)
+      if (target && await go(page, `?as=${as}&long=1`, target)) await noSideScroll(page, `long/${as}/${id}`)
+    }
+  }
+  await page.close()
+}
+
 // Extra checks per screen; each gets the page at the given width.
 const CHECKS = {
   tasks: [async (page, label) => {
@@ -517,6 +529,7 @@ async function anchorCases(browser, w, h) {
 mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()
 try {
+  if (wanted.includes('long')) { await longWords(browser); console.log(failures ? 'long: lỗi' : 'long: đạt'); await browser.close(); process.exit(failures ? 1 : 0) }
   if (want('behaviour')) await behaviour(browser)
   for (const [w, h] of WIDTHS) {
     for (const as of ACCOUNTS) {

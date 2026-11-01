@@ -12,10 +12,10 @@ const id = useId()
     <header v-if="title || $slots.actions" class="flex flex-wrap items-start justify-between gap-3 px-4.5 pt-4.5"
       :class="flush ? 'border-b border-ash pb-4.5' : ''">
       <div v-if="title" class="min-w-0">
-        <h3 :id="id" class="text-title font-semibold">{{ title }}</h3>
-        <p v-if="description" class="mt-1 text-small text-fog">{{ description }}</p>
+        <h3 :id="id" class="min-w-0 text-title font-semibold wrap-anywhere">{{ title }}</h3>
+        <p v-if="description" class="mt-1 text-small text-fog wrap-anywhere">{{ description }}</p>
       </div>
-      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>
+      <div v-if="$slots.actions" class="flex min-w-0 max-w-full flex-wrap items-center gap-2"><slot name="actions" /></div>
     </header>
     <div class="wrap-anywhere" :class="flush ? '' : 'p-4.5'"><slot /></div>
     <footer v-if="$slots.footer" class="flex flex-wrap items-center justify-between gap-2 border-t border-ash px-4.5 py-3.5">

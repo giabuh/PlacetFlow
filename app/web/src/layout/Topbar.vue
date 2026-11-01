@@ -3,6 +3,7 @@
      each screen keeps its one primary button for its own decisive action. -->
 <script setup>
 import UiButton from '../ui/UiButton.vue'
+import { t } from '../terms.js'
 
 defineProps({ title: String, crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean })
 const emit = defineEmits(['menu', 'refresh', 'create'])
@@ -21,7 +22,7 @@ const emit = defineEmits(['menu', 'refresh', 'create'])
     <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
       <UiButton :disabled="!!busy" @click="emit('refresh')">Làm mới</UiButton>
-      <UiButton v-if="canStart" class="max-sm:hidden" @click="emit('create')">＋ Tạo đề nghị</UiButton>
+      <UiButton v-if="canStart" class="max-sm:hidden" @click="emit('create')">＋ Tạo {{ t('deNghi') }}</UiButton>
     </div>
   </header>
 </template>

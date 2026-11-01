@@ -37,3 +37,18 @@ test('templates use theme tokens only', () => {
 test('the old stylesheet is gone', () => {
   assert.equal(existsSync(new URL('./style.css', import.meta.url)), false)
 })
+
+// Spec §11: a word of the dictionary written literally is a word the organization cannot change. The public verification
+// page keeps fixed words on purpose (spec §4.6), so verify.js is not scanned. An entry here needs a reason.
+const DICTIONARY = /hồ sơ|đề nghị|văn bản|quy trình|người gửi|người duyệt|người nhận|đơn vị|phòng ban|hộp việc/i
+const LITERAL_ALLOWED = []
+const uncommented = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')
+
+test('no dictionary word is written literally on a screen', () => {
+  for (const [file, text] of sources()) {
+    if (!file.endsWith('.vue') && !['layout/nav.js', 'inbox.js', 'ui/status.js'].includes(file)) continue
+    uncommented(text).split('\n').forEach((line, i) => {
+      if (DICTIONARY.test(line) && !LITERAL_ALLOWED.some((a) => line.includes(a))) assert.fail(`${file}:${i + 1}: ${line.trim()}`)
+    })
+  }
+})

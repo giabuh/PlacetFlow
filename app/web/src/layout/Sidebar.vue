@@ -2,11 +2,14 @@
 <!-- Left navigation, 240px. Below 760px it is a drawer the shell opens and closes (with its own right border); from 760px
      the line beside it is AppShell's, so it spans long pages. `unit` is the user's role label. -->
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { initials } from './nav.js'
+import { config } from '../terms.js'
 
 defineProps({ groups: { type: Array, required: true }, current: String, user: { type: Object, required: true }, unit: String, open: Boolean })
 const emit = defineEmits(['navigate', 'logout', 'close'])
+const org = computed(() => config.value.orgName)
+const orgInitial = computed(() => ([...org.value][0] ?? '').toLocaleUpperCase('vi'))
 const menu = ref(false)
 const footer = ref(null)
 
@@ -32,9 +35,9 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     </div>
 
     <div class="mt-3 mb-4.5 flex items-center gap-2.25 rounded-button border border-ash p-2.25">
-      <span class="grid size-7.5 shrink-0 place-items-center rounded-button bg-ink text-small font-semibold text-canvas" aria-hidden="true">T</span>
+      <span class="grid size-7.5 shrink-0 place-items-center rounded-button bg-ink text-small font-semibold text-canvas" aria-hidden="true">{{ orgInitial }}</span>
       <span class="min-w-0">
-        <span class="block truncate font-medium">Trình duyệt số</span>
+        <span class="block truncate font-medium" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
         <!-- A blank line until the role list arrives, so the block does not change height. -->
         <span class="block truncate text-micro text-fog">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
       </span>

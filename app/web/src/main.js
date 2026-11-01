@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createApp } from 'vue'
 import App from './App.vue'
-import { kc } from './api.js'
+import { kc, api } from './api.js'
+import { startupConfig } from './terms.js'
 import '@fontsource-variable/inter'
 import './theme.css'
 
 await kc.init({ onLoad: 'login-required', pkceMethod: 'S256', checkLoginIframe: false })
+await startupConfig(api)
 createApp(App).mount('#app')

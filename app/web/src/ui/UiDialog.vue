@@ -65,7 +65,7 @@ onBeforeUnmount(release)
         @submit.prevent="emit('confirm')">
         <div class="flex flex-col gap-3 p-5.5">
           <div v-if="danger" class="grid size-10.5 place-items-center rounded-pill bg-red-tint font-semibold text-red" aria-hidden="true">!</div>
-          <h3 :id="id" class="text-title font-semibold">{{ title }}</h3>
+          <h3 :id="id" class="min-w-0 text-title font-semibold wrap-anywhere">{{ title }}</h3>
           <p v-if="description" :id="`${id}-desc`" class="text-body text-fog">{{ description }}</p>
           <slot />
         </div>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&ai=<verdict> query.
 import { VERDICT_LABEL } from './ui/status.js'
+import { t, T } from './terms.js'
 
 // The verdict names are those of the badges (ui/status.js), so the filter and the table say the same thing.
 export const AI_FILTERS = [
@@ -46,8 +47,8 @@ export const filterQuery = ({ process = '', ai = '' } = {}) => ({ 'quy-trinh': p
 // A selected key that no task has gets a readable placeholder, never the raw key.
 export function processOptions(tasks, selected = '') {
   const counts = processCounts(tasks)
-  const options = [{ value: '', label: `Tất cả quy trình (${tasks.length})` }, ...counts.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))]
-  if (selected && !counts.some((p) => p.key === selected)) options.push({ value: selected, label: 'Quy trình đã chọn (0)' })
+  const options = [{ value: '', label: `Tất cả ${t('quyTrinh')} (${tasks.length})` }, ...counts.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))]
+  if (selected && !counts.some((p) => p.key === selected)) options.push({ value: selected, label: `${T('quyTrinh')} đã chọn (0)` })
   return options
 }
 
