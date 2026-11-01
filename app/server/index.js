@@ -12,12 +12,13 @@ import * as platform from './platform.js'
 import { canStart } from './catalog.js'
 import * as agent from './agent.js'
 import { startWorker } from './workers.js'
-import { screenHandler, docTypeNames, reviewNote as screenNote, verdictFrom } from './screening.js'
+import { readAttachment } from './pdftext.js'
+import { screenHandler, docTypeNames, reviewContent as screenContent, verdictFrom } from './screening.js'
 import { issueHandler } from './issuing.js'
 import { parseAnchor } from './anchors.js'
 import { DEMO_DATA, ORG_NAME, TEMPLATE_LABEL } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
-import { definitionConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
+import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, planSteps, progressOf } from './progress.js'
 import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
@@ -48,7 +49,7 @@ const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
 const { draftForm, suggestClarification, summarizeObstacles } = { ...agent, ...deps }
-const reviewNote = deps.reviewNote ?? screenNote
+const reviewContent = deps.reviewContent ?? screenContent
 const app = Fastify({ logger: deps.logger ?? true })
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
@@ -166,20 +167,23 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), draft.values),
     { name: 'initiator', type: 'string', value: req.user.username }]
   const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
-  const looked = await runLookups(gw, svc, vars, await loadSources(gw, svc))
+  const sources = await loadSources(gw, svc)
+  const looked = await runLookups(gw, svc, vars, sources)
   const reasons = (await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked])).map((r) => r.reason).filter(Boolean)
   const rule = { ok: !reasons.length, reasons }
   let ai
-  if (config.aiNoteReview === 'true') {
-    const label = props.find((f) => f.id === 'docType')?.enumValues?.find((v) => v.id === draft.values.docType)?.name ?? ''
-    try { ai = await reviewNote(draft.values, label, Object.fromEntries(looked.map((v) => [v.name, v.value]))) } catch (e) {
+  if (screeningConfig(config)) {
+    const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
+    try {
+      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { readAttachment: (key) => readAttachment(key, { getFile }) })
+    } catch (e) {
       req.log.error({ err: e }, 'preflight AI unavailable')
       ai = null
     }
   }
   const verdict = verdictFrom(rule, ai)
   if (!rule.ok) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.')
-  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại mục đích và ghi chú theo cảnh báo; người duyệt sẽ quyết định.')
+  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
   if (ai === null) nextSteps.push('AI chưa kiểm tra được nội dung; bạn vẫn có thể gửi để người duyệt đọc.')
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 })

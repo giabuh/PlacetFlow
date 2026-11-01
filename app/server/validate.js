@@ -23,10 +23,10 @@ const PLAIN_ATTRS = new Set(['id', 'name', 'sourceRef', 'targetRef', 'attachedTo
   'default', 'itemSubjectRef', 'targetNamespace', 'type', 'required', 'readable', 'writable', 'exporter', 'exporterVersion'])
 const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateStarterGroups', 'assignee'])
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|aiNoteReview|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
+const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
-const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|aiNoteReview$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement)/
+const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement)/
 // The reserved names a DMN table is meant to write (the approval level of a spending request).
 const DMN_OUTPUTS = new Set(['capDuyet', 'lyDoChuyenCap'])
 // Real BPMN, DMN and diagram files nest about 6 deep; deeper only makes per-level work (textContent) quadratic.
@@ -267,7 +267,6 @@ export function validateBpmn(xml, sources) {
   }
   if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
   if (objects.documentTemplate !== undefined && !TEMPLATES.has(objects.documentTemplate)) problems.push(`Không có mẫu văn bản "${objects.documentTemplate}"`)
-  if (objects.aiNoteReview !== undefined && objects.aiNoteReview !== 'true') problems.push('aiNoteReview chỉ nhận "true"')
   problems.push(...screeningProblems(objects, form.map((f) => f.id), lookupNames,
     byTag(doc, NS.bpmn, 'serviceTask').some((t) => t.getAttributeNS(NS.flowable, 'topic') === 'ai-screen')))
   if (objects.moTa !== undefined && chars(objects.moTa) > 300) problems.push('moTa tối đa 300 ký tự')

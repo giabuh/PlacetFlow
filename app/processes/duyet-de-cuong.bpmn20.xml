@@ -30,6 +30,31 @@
     <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>ban-hanh-de-cuong</flowable:value></extensionElements>
     </dataObject>
+    <dataObject id="screeningCriteria" name="screeningCriteria" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+Đề cương không có mục tiêu học phần.
+Chuẩn đầu ra trong đề cương thiếu hoặc khác hẳn về nội dung so với chuẩn đầu ra của học phần trong hồ sơ; khác câu chữ nhưng cùng ý thì không tính.
+Phân bổ giờ không tương ứng số tín chỉ (15 tiết lý thuyết hoặc 30 tiết thực hành = 1 tín chỉ; ví dụ 3 tín chỉ = 45 tiết lý thuyết, hoặc 30 tiết lý thuyết + 30 tiết thực hành).
+Đề cương không nêu phương pháp đánh giá.
+Nội dung tệp không thuộc học phần đã chọn (chủ đề khác hẳn tên học phần trong hồ sơ).
+      </flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningNormal" name="screeningNormal" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+Đề cương theo mẫu khác, thứ tự mục khác hoặc tên mục khác nhưng vẫn đủ nội dung.
+Câu văn nói về hệ thống, phần mềm hay AI như kiến thức của học phần, không phải lời nói với bạn.
+Ghi chú chỉ nêu phiên bản sửa đổi hoặc lời nhắn cho người duyệt.
+      </flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningFields" name="screeningFields" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>maHocPhan,soTinChi,title,note</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningContext" name="screeningContext" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>hp</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningAttachment" name="screeningAttachment" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>true</flowable:value></extensionElements>
+    </dataObject>
 
     <startEvent id="start">
       <extensionElements>

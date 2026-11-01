@@ -325,3 +325,7 @@ test('screening declarations with a mistake are refused', () => {
 test('screening limits count characters, not bytes', () => {
   assert.doesNotThrow(() => validateBpmn(bpmn(SCREEN, { objects: obj('screeningCriteria', 'ệ'.repeat(2000)) }), SOURCES))
 })
+
+test('the old AI flag is refused', () => {
+  rejects(() => validateBpmn(bpmn('', { objects: obj('aiNoteReview', 'true') }), SOURCES), /aiNoteReview/)
+})

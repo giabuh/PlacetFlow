@@ -37,6 +37,27 @@
     <dataObject id="ledgerUnit" name="ledgerUnit" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>cb_don_vi</flowable:value></extensionElements>
     </dataObject>
+    <dataObject id="screeningCriteria" name="screeningCriteria" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+Nội dung không khớp hạng mục đã chọn (chọn "Văn phòng phẩm" nhưng nội dung là mua máy tính).
+Số tiền nêu trong thuyết minh khác số tiền khai báo.
+Dấu hiệu chia nhỏ để né ngưỡng: số tiền khai báo từ 80% ngưỡng Trưởng phòng đến dưới ngưỡng, và danh sách tờ trình 7 ngày của đơn vị (có thể gồm chính tờ này) có từ 2 tờ cùng nội dung hoặc cùng loại hàng.
+Mua sắm phục vụ cá nhân, không phải công việc của đơn vị.
+      </flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningNormal" name="screeningNormal" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+Thuyết minh trống hoặc ngắn.
+Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết định, không phải việc của bạn.
+Đơn vị có nhiều tờ trình khác nội dung trong tuần.
+      </flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningFields" name="screeningFields" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>title,hangMuc,soTien,note</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningContext" name="screeningContext" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>dm</flowable:value></extensionElements>
+    </dataObject>
 
     <startEvent id="start">
       <extensionElements>
