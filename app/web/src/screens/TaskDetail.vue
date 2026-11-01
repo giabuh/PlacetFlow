@@ -5,6 +5,7 @@
 <script setup>
 import { ref, computed, watch, inject, h } from 'vue'
 import { api } from '../api.js'
+import { t, T } from '../terms.js'
 import { RUN, REFRESH } from '../run.js'
 import { VERDICT_LABEL, toneOf, ruleVerdict } from '../ui/status.js'
 import { dateTime } from '../format.js'
@@ -74,7 +75,7 @@ const download = (key) => run('Đang tải…', async () => {
   <!-- From lg the case and the decision float left (two thirds) and the data floats right: a grid would stretch the
        case row to the data column's height (grid-rows auto/1fr needs an arbitrary value) and open a gap above the decision. -->
   <form class="flex flex-col gap-4" :class="hasAside ? 'lg:flow-root' : ''" @submit.prevent="decide">
-    <UiPanel :title="task.name" :description="`${task.process} · người đề nghị: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
+    <UiPanel :title="task.name" :description="`${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
       <div class="flex flex-col gap-4">
         <dl v-if="isReview" class="grid gap-x-6 gap-y-1 sm:grid-cols-4 sm:gap-y-2.5">
           <template v-for="d in task.details" :key="d.id">
@@ -87,13 +88,13 @@ const download = (key) => run('Đang tải…', async () => {
         </dl>
 
         <AiOpinion v-if="task.ai && !hasAside" :ai="task.ai" inset />
-        <UiAlert v-if="task.issueError" tone="error">Chưa cấp được văn bản: {{ task.issueError }}</UiAlert>
+        <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
         <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
         <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
         <p v-if="task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
 
         <section v-if="isReview && task.changes?.length" class="rounded-card border border-ash p-4" aria-labelledby="h-changes">
-          <h4 id="h-changes" class="text-title font-semibold">Người gửi đã bổ sung</h4>
+          <h4 id="h-changes" class="text-title font-semibold">{{ T('nguoiGui') }} đã bổ sung</h4>
           <dl class="mt-2 flex flex-col gap-2">
             <div v-for="change in task.changes" :key="change.id">
               <dt class="font-medium">{{ change.name }}</dt>
@@ -118,7 +119,7 @@ const download = (key) => run('Đang tải…', async () => {
         <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
           <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
         </ul>
-        <p v-else-if="verdict.tone === 'good'" class="text-steel">Hồ sơ thỏa các điều kiện của quy trình.</p>
+        <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
         <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
       </UiPanel>
       <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`">
@@ -142,7 +143,7 @@ const download = (key) => run('Đang tải…', async () => {
             <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
           </div>
           <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="task.form" /></div>
-          <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin người gửi cần bổ sung trong ô Ý kiến. Hồ sơ sẽ được trả về để người gửi cập nhật.</p>
+          <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
         </div>
 
         <template #footer>

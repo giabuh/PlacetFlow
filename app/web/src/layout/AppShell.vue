@@ -73,8 +73,8 @@ onBeforeUnmount(() => {
       <main class="mx-auto max-w-page p-3.5 md:p-7">
         <div class="mb-5.5 flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0">
-            <h2 class="text-page font-semibold">{{ heading }}</h2>
-            <p class="mt-1.5 text-fog">{{ desc }}</p>
+            <h2 class="text-page font-semibold wrap-anywhere">{{ heading }}</h2>
+            <p class="mt-1.5 text-fog wrap-anywhere">{{ desc }}</p>
           </div>
           <slot name="page-actions" />
         </div>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, ruleVerdict, requestStatus, RUNNING, VERDICT_LABEL, DOCUMENT_LABEL } from './status.js'
+import { toneOf, ruleVerdict, requestStatus, VERDICT_LABEL, DOCUMENT_LABEL } from './status.js'
 
 test('request tone', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
@@ -12,8 +12,8 @@ test('request tone', () => {
 test('request status line', () => {
   assert.equal(requestStatus({ done: false, status: 'Phòng CTSV duyệt' }), 'Đang chờ Phòng CTSV duyệt')
   assert.equal(requestStatus({ done: false, status: 'Bổ sung hồ sơ', taskId: 'task-1' }), 'Đang chờ bạn: Bổ sung hồ sơ')
-  assert.equal(requestStatus({ done: false, status: RUNNING }), 'Hồ sơ đang được xử lý')
-  assert.equal(requestStatus({ done: false, status: RUNNING, taskId: 'task-1' }), RUNNING)
+  assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý' }), 'Hồ sơ đang được xử lý')
+  assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý', taskId: 'task-1' }), 'Hồ sơ đang được xử lý')
   assert.equal(requestStatus({ done: true, status: 'Đã duyệt' }), 'Đã duyệt')
   assert.equal(requestStatus({ done: true, status: 'Từ chối', taskId: null }), 'Từ chối')
 })

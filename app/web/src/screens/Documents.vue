@@ -3,6 +3,7 @@
 <script setup>
 import { ref, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../api.js'
+import { t, T } from '../terms.js'
 import { RUN, RELOAD } from '../run.js'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../ui/status.js'
 import { control } from '../ui/classes.js'
@@ -57,11 +58,11 @@ async function revoke() {
   })
   if (!done) return
   revoking.value = null
-  toast({ title: 'Đã thu hồi văn bản', message: d.doc_type_label })
+  toast({ title: `Đã thu hồi ${t('vanBan')}`, message: d.doc_type_label })
 }
 
 const columns = [
-  { key: 'doc', label: 'Văn bản', primary: true },
+  { key: 'doc', label: T('vanBan'), primary: true },
   { key: 'issued', label: 'Ngày cấp' },
   { key: 'expires', label: 'Có giá trị đến' },
   { key: 'status', label: 'Trạng thái' },
@@ -73,15 +74,15 @@ watch(inject(RELOAD), load)
 </script>
 
 <template>
-  <UiPanel title="Văn bản đã cấp" flush>
+  <UiPanel :title="`${T('vanBan')} đã cấp`" flush>
     <UiTable :columns="columns" :rows="docs" :search="(d) => [d.doc_type_label, d.full_name, d.holder_id]"
-      search-label="Tìm theo loại văn bản, họ tên, mã…" :empty="busy ? 'Đang tải…' : 'Chưa có văn bản nào.'">
+      :search-label="`Tìm theo loại ${t('vanBan')}, họ tên, mã…`" :empty="busy ? 'Đang tải…' : `Chưa có ${t('vanBan')} nào.`">
       <template #cell-doc="{ row: d }">
         <div class="flex min-w-0 flex-col gap-1">
           <span class="wrap-anywhere font-medium">{{ d.doc_type_label }}</span>
           <span v-if="d.holder_id !== me" class="text-micro text-fog">{{ d.full_name }} ({{ d.holder_id }})</span>
           <p v-if="d.student_changed && d.can_revoke" class="text-amber">
-            Hồ sơ của người nhận đã thay đổi sau khi cấp (có thể không còn đủ điều kiện): cân nhắc thu hồi.
+            {{ T('hoSo') }} của {{ t('nguoiNhan') }} đã thay đổi sau khi cấp (có thể không còn đủ điều kiện): cân nhắc thu hồi.
           </p>
         </div>
       </template>
@@ -95,7 +96,7 @@ watch(inject(RELOAD), load)
     </UiTable>
   </UiPanel>
 
-  <UiDialog :open="!!revoking" danger title="Thu hồi văn bản"
+  <UiDialog :open="!!revoking" danger :title="`Thu hồi ${t('vanBan')}`"
     :description="revoking ? `${revoking.doc_type_label} — ${revoking.full_name} (${revoking.holder_id})` : ''"
     confirm-label="Xác nhận thu hồi" :confirm-disabled="!reason.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
     <UiAlert v-if="revokeError" tone="error">{{ revokeError }}</UiAlert>

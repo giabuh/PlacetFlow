@@ -3,6 +3,7 @@
 <script setup>
 import { ref, inject, watch, onMounted } from 'vue'
 import { api } from '../api.js'
+import { t, T } from '../terms.js'
 import { RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
 import { dateTime } from '../format.js'
@@ -52,12 +53,12 @@ watch(inject(RELOAD), load)
 <template>
   <div class="flex flex-col gap-4">
     <form @submit.prevent="upload">
-      <UiPanel title="Triển khai quy trình" description="Tải lên 1 tệp .bpmn20.xml và các tệp .dmn của nó.">
+      <UiPanel :title="`Triển khai ${t('quyTrinh')}`" description="Tải lên 1 tệp .bpmn20.xml và các tệp .dmn của nó.">
         <div class="flex flex-col gap-2">
-          <label for="process-files" class="text-small font-medium">Tệp quy trình</label>
+          <label for="process-files" class="text-small font-medium">Tệp {{ t('quyTrinh') }}</label>
           <input id="process-files" type="file" multiple accept=".xml,.dmn" @change="files = $event.target.files"
             class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper" />
-          <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. Hồ sơ đang chạy giữ luật cũ.</small>
+          <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. {{ T('hoSo') }} đang chạy giữ luật cũ.</small>
         </div>
         <template #footer>
           <span></span>
@@ -66,8 +67,8 @@ watch(inject(RELOAD), load)
       </UiPanel>
     </form>
 
-    <UiPanel title="Quy trình đã triển khai" flush>
-      <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : 'Chưa có quy trình nào.'">
+    <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
+      <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
         <template #cell-managers="{ row }"><span class="inline-block min-w-48 whitespace-normal">{{ managersOf(row) }}</span></template>

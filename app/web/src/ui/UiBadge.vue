@@ -12,8 +12,8 @@ const TONE = {
 </script>
 
 <template>
-  <span class="inline-flex w-fit items-center gap-1.5 rounded-pill px-2 py-1 text-micro font-medium" :class="TONE[tone]">
+  <span class="inline-flex w-fit max-w-full items-center gap-1.5 rounded-pill px-2 py-1 text-micro font-medium" :class="TONE[tone]">
     <span class="size-1.25 shrink-0 rounded-pill bg-current" aria-hidden="true"></span>
-    <span><slot /></span>
+    <span class="min-w-0 wrap-anywhere"><slot /></span>
   </span>
 </template>

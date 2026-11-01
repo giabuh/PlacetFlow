@@ -4,6 +4,7 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { NAVIGATE } from '../run.js'
+import { t, T } from '../terms.js'
 import { processTitle, roleName } from '../layout/nav.js'
 import UiButton from '../ui/UiButton.vue'
 
@@ -37,8 +38,8 @@ const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name
 
 <template>
   <div class="flex flex-col gap-6">
-    <p v-if="(!loaded && busy) || (loaded && !ready)" class="text-fog">Đang tải danh mục quy trình…</p>
-    <p v-else-if="ready && !processes.length" class="text-fog">Hiện chưa có quy trình nào bạn được gửi đề nghị.</p>
+    <p v-if="(!loaded && busy) || (loaded && !ready)" class="text-fog">Đang tải danh mục {{ t('quyTrinh') }}…</p>
+    <p v-else-if="ready && !processes.length" class="text-fog wrap-anywhere">Hiện chưa có {{ t('quyTrinh') }} nào bạn được gửi {{ t('deNghi') }}.</p>
 
     <section v-for="g in ready ? groups : []" :key="g.office" class="flex flex-col gap-3" :aria-label="g.office">
       <h3 class="text-heading font-semibold">{{ g.office }}</h3>
@@ -53,10 +54,10 @@ const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name
           <dl class="flex flex-col gap-1 text-small">
             <div><dt class="inline text-fog">Ai được gửi: </dt><dd class="inline">{{ starters(p) }}</dd></div>
             <div v-if="p.steps?.length"><dt class="inline text-fog">Các bước: </dt><dd class="inline">{{ steps(p) }}</dd></div>
-            <div><dt class="inline text-fog">Văn bản: </dt><dd class="inline">{{ p.document ?? 'Không cấp văn bản' }}</dd></div>
+            <div><dt class="inline text-fog">{{ T('vanBan') }}: </dt><dd class="inline">{{ p.document ?? `Không cấp ${t('vanBan')}` }}</dd></div>
           </dl>
-          <UiButton size="sm" class="mt-auto" :aria-label="`Gửi đề nghị: ${processTitle(p)}`"
-            @click="navigate('start', { key: p.key })">Gửi đề nghị</UiButton>
+          <UiButton size="sm" class="mt-auto" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
+            @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
         </article>
       </div>
     </section>

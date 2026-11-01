@@ -4,6 +4,7 @@
 <script setup>
 import { inject } from 'vue'
 import { NAVIGATE } from '../run.js'
+import { t, T } from '../terms.js'
 import { VERDICT_LABEL, toneOf, requestStatus } from '../ui/status.js'
 import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
@@ -14,16 +15,16 @@ import UiButton from '../ui/UiButton.vue'
 defineProps({ requests: { type: Array, required: true }, busy: String })
 const navigate = inject(NAVIGATE)
 const columns = [
-  { key: 'request', label: 'Đề nghị', primary: true },
+  { key: 'request', label: T('deNghi'), primary: true },
   { key: 'status', label: 'Trạng thái' },
   { key: 'action', label: 'Hành động', actions: true },
 ]
 </script>
 
 <template>
-  <UiPanel title="Đề nghị đã gửi" flush>
-    <UiTable :columns="columns" :rows="requests" :search="(r) => [r.title, r.process, r.status]" search-label="Tìm theo tiêu đề, quy trình, trạng thái…"
-      :empty="busy ? 'Đang tải…' : 'Bạn chưa gửi đề nghị nào.'">
+  <UiPanel :title="`${T('deNghi')} đã gửi`" flush>
+    <UiTable :columns="columns" :rows="requests" :search="(r) => [r.title, r.process, r.status]" :search-label="`Tìm theo tiêu đề, ${t('quyTrinh')}, trạng thái…`"
+      :empty="busy ? 'Đang tải…' : `Bạn chưa gửi ${t('deNghi')} nào.`">
       <template #cell-request="{ row: r }">
         <div class="flex min-w-0 flex-col gap-1">
           <UiButton v-if="r.process_instance_id" variant="link" class="justify-start self-start wrap-anywhere" :disabled="!!busy" @click="navigate('track', { id: r.process_instance_id })">{{ r.title }}</UiButton>

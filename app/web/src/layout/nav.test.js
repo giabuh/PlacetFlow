@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PAGES, navGroups, crumbOf, initials, itemOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
+import { pages, navGroups, crumbOf, initials, itemOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
 
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
 const route = (name, params = {}, query = {}) => ({ name, params, query })
@@ -15,7 +15,7 @@ test('student sees the workspace and process groups', () => {
   assert.deepEqual(groups[1].items, [
     { id: 'start:xac-nhan-sinh-vien', title: 'Giấy xác nhận sinh viên', icon: '◦' },
     { id: 'start:duyet-de-cuong', title: 'Duyệt đề cương học phần', icon: '◦' },
-    { id: 'catalog', title: 'Tất cả quy trình', icon: PAGES.catalog.icon }])
+    { id: 'catalog', title: 'Tất cả quy trình', icon: pages().catalog.icon }])
 })
 
 test('a process without a name is listed by its key', () => {
@@ -40,8 +40,8 @@ test('manager group follows roles and insights', () => {
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Không gian', 'Quy trình', 'Quản lý'])
   assert.deepEqual(groups[2], { label: 'Quản lý', items: [
-    { id: 'insights', title: 'Vướng mắc', icon: PAGES.insights.icon },
-    { id: 'admin', title: 'Quản lý quy trình', icon: PAGES.admin.icon }] })
+    { id: 'insights', title: 'Vướng mắc', icon: pages().insights.icon },
+    { id: 'admin', title: 'Quản lý quy trình', icon: pages().admin.icon }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['insights'])
 })

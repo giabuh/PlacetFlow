@@ -5,6 +5,7 @@
 <script setup>
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../api.js'
+import { t, T } from '../terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { control } from '../ui/classes.js'
 import { ago, dateTime, hours, money, number, vietnamHour } from '../format.js'
@@ -71,14 +72,14 @@ watch(inject(RELOAD), load)
 
 const hour = vietnamHour()
 const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${me.name ?? me.preferred_username ?? 'bạn'}`
-const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ' · tính trên 1000 hồ sơ gần nhất' : ''}`)
+const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ` · tính trên 1000 ${t('hoSo')} gần nhất` : ''}`)
 const compareLabel = computed(() => `so với ${data.value.days} ngày trước`)
 
 const chart = computed(() => data.value?.chart ?? null)
 const sum = (values) => (values ?? []).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
 const lineLabel = computed(() => {
   const series = chart.value?.kind === 'lines' ? chart.value.series : []
-  return `Hồ sơ đến và đã xử lý mỗi ngày trong ${data.value.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
+  return `${T('hoSo')} đến và đã xử lý mỗi ngày trong ${data.value.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
 })
 // Counts of a process: approved and rejected ended in the period, running is the number now.
 const LABEL = { approved: 'Đã duyệt', rejected: 'Từ chối', running: 'Đang chạy' }
@@ -94,7 +95,7 @@ const barRows = computed(() => (chart.value?.kind === 'bars' ? chart.value.rows 
 
 // Requester: the step is null while an automated step runs, and a step count is shown only when the answer has one.
 const progressColumns = [
-  { key: 'title', label: 'Đề nghị', primary: true },
+  { key: 'title', label: T('deNghi'), primary: true },
   { key: 'current', label: 'Bước hiện tại' },
   { key: 'step', label: 'Tiến độ' },
 ]
@@ -102,7 +103,7 @@ const stepOf = (p) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of > 
 const openTrack = (id) => { if (id) navigate('track', { id }) }
 
 const processColumns = [
-  { key: 'name', label: 'Quy trình', primary: true },
+  { key: 'name', label: T('quyTrinh'), primary: true },
   { key: 'running', label: `${LABEL.running} (hiện tại)` },
   { key: 'approved', label: `${LABEL.approved} trong kỳ` },
   { key: 'rejected', label: `${LABEL.rejected} trong kỳ` },
@@ -148,15 +149,15 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
 
       <div class="grid gap-3 lg:grid-cols-3">
         <div class="min-w-0 lg:col-span-2">
-          <UiPanel v-if="chart?.kind === 'lines'" title="Hồ sơ đến và đã xử lý" :description="`${data.days} ngày gần nhất`">
+          <UiPanel v-if="chart?.kind === 'lines'" :title="`${T('hoSo')} đến và đã xử lý`" :description="`${data.days} ngày gần nhất`">
             <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
           </UiPanel>
-          <UiPanel v-else-if="chart?.kind === 'bars'" title="Hồ sơ theo quy trình" :description="`${LABEL.approved}, ${LABEL.rejected.toLowerCase()}: kết thúc trong ${data.days} ngày gần nhất; ${LABEL.running.toLowerCase()}: số hiện tại`">
-            <UiBarList :rows="barRows" empty="Chưa có hồ sơ nào trong kỳ." />
+          <UiPanel v-else-if="chart?.kind === 'bars'" :title="`${T('hoSo')} theo ${t('quyTrinh')}`" :description="`${LABEL.approved}, ${LABEL.rejected.toLowerCase()}: kết thúc trong ${data.days} ngày gần nhất; ${LABEL.running.toLowerCase()}: số hiện tại`">
+            <UiBarList :rows="barRows" :empty="`Chưa có ${t('hoSo')} nào trong kỳ.`" />
           </UiPanel>
-          <UiPanel v-else-if="Array.isArray(data.progress)" title="Đề nghị đang chạy" flush>
+          <UiPanel v-else-if="Array.isArray(data.progress)" :title="`${T('deNghi')} đang chạy`" flush>
             <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
-              empty="Không có đề nghị nào đang chạy.">
+              :empty="`Không có ${t('deNghi')} nào đang chạy.`">
               <template #cell-title="{ row }">
                 <UiButton v-if="row.processInstanceId" variant="link" @click="openTrack(row.processInstanceId)">{{ row.title || row.process }}</UiButton>
                 <span v-else>{{ row.title || row.process }}</span>
@@ -179,8 +180,8 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
         </UiPanel>
       </div>
 
-      <UiPanel v-if="Array.isArray(data.table)" title="Theo quy trình" flush>
-        <UiTable :columns="processColumns" :rows="data.table" row-key="key" empty="Chưa có quy trình nào trong phạm vi.">
+      <UiPanel v-if="Array.isArray(data.table)" :title="`Theo ${t('quyTrinh')}`" flush>
+        <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
           <template #cell-running="{ row }">{{ number(row.running) }}</template>
           <template #cell-approved="{ row }">{{ number(row.approved) }}</template>
           <template #cell-rejected="{ row }">{{ number(row.rejected) }}</template>
@@ -189,7 +190,7 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
         </UiTable>
       </UiPanel>
 
-      <UiPanel v-if="Array.isArray(data.quotas)" title="Định mức theo đơn vị" description="Đã dùng so với hạn mức">
+      <UiPanel v-if="Array.isArray(data.quotas)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức">
         <UiBarList :rows="quotaRows" :format="money" empty="Chưa có định mức." />
       </UiPanel>
     </template>

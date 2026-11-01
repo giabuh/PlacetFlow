@@ -14,6 +14,7 @@ const APP = process.env.APP_URL ?? 'http://localhost:8000'
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
+const ORG = process.env.ORG_NAME || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
 const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
@@ -68,7 +69,7 @@ async function look(page, hash, tag, account, width, errors) {
   check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
   check(`${name}: no sideways scroll`, !seen.wide)
   check(`${name}: no undefined/NaN on screen`, seen.bad.length === 0, seen.bad.join(', '))
-  check(`${name}: title names the page`, /· DX-OS$/.test(seen.title), seen.title)
+  check(`${name}: title names the page and the organization`, seen.title.endsWith(` · ${ORG}`), seen.title)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${account.user}-${tag.replace(/[^a-z0-9-]/gi, '_')}-${width}.png`, fullPage: true })
   return seen
 }

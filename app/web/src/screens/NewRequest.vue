@@ -4,6 +4,7 @@
 <script setup>
 import { ref, watch, inject } from 'vue'
 import { api } from '../api.js'
+import { t, T } from '../terms.js'
 import { mergeDraft } from '../assistance.js'
 import { RUN, REFRESH, NAVIGATE } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
@@ -49,7 +50,7 @@ async function checkDraft() {
   if (selected.value?.id === processId && JSON.stringify(values.value) === snapshot) preflight.value = result
 }
 
-const check = () => run('Đang kiểm tra hồ sơ…', checkDraft)
+const check = () => run(`Đang kiểm tra ${t('hoSo')}…`, checkDraft)
 
 const draft = () => run('Trợ lý AI đang điền…', async () => {
   const processId = selected.value.id
@@ -75,16 +76,16 @@ const submit = () => run('Đang gửi…', async () => {
 </script>
 
 <template>
-  <section aria-label="Tạo đề nghị">
-    <UiPanel v-if="!selected && loaded" title="Bạn không được gửi quy trình này">
-      <p class="text-fog">Quy trình không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
+  <section :aria-label="`Tạo ${t('deNghi')}`">
+    <UiPanel v-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
+      <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
       <template #footer>
-        <UiButton @click="navigate('catalog')">Về danh mục quy trình</UiButton>
+        <UiButton @click="navigate('catalog')">Về danh mục {{ t('quyTrinh') }}</UiButton>
       </template>
     </UiPanel>
 
     <form v-else-if="selected" @submit.prevent="submit">
-      <UiPanel :title="processTitle(selected)" description="Mẫu đề nghị">
+      <UiPanel :title="processTitle(selected)" :description="`Mẫu ${t('deNghi')}`">
         <div class="flex flex-col gap-2 rounded-lg bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -99,7 +100,7 @@ const submit = () => run('Đang gửi…', async () => {
 
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <UiButton :disabled="!!busy" @click="check">Kiểm tra trước khi gửi</UiButton>
-          <small class="text-small text-fog">Kiểm tra điều kiện và thông tin còn thiếu trước khi tạo hồ sơ.</small>
+          <small class="text-small text-fog">Kiểm tra điều kiện và thông tin còn thiếu trước khi tạo {{ t('hoSo') }}.</small>
         </div>
         <aside v-if="preflight" class="mt-4 flex flex-col gap-2 rounded-card border border-ash p-4" aria-live="polite" aria-label="Kết quả kiểm tra bản nháp">
           <h4 class="flex flex-wrap items-center gap-2 text-title font-semibold">
@@ -113,12 +114,12 @@ const submit = () => run('Đang gửi…', async () => {
           </ul>
           <p>{{ preflight.review }}</p>
           <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
-          <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. Hồ sơ được kiểm tra lại sau khi gửi và do người duyệt quyết định.</small>
+          <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. {{ T('hoSo') }} được kiểm tra lại sau khi gửi và do {{ t('nguoiDuyet') }} quyết định.</small>
         </aside>
 
         <template #footer>
           <UiButton variant="link" @click="navigate('catalog')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy">Gửi đề nghị</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!!busy">Gửi {{ t('deNghi') }}</UiButton>
         </template>
       </UiPanel>
     </form>

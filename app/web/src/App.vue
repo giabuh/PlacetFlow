@@ -4,7 +4,8 @@ import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount 
 import { kc, api } from './api.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
 import { knownRoute, parseRoute, routeOf } from './router.js'
-import { PAGES, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
+import { pages, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
+import { config, t } from './terms.js'
 import AppShell from './layout/AppShell.vue'
 import UiButton from './ui/UiButton.vue'
 import UiPanel from './ui/UiPanel.vue'
@@ -111,11 +112,11 @@ watch(taskId, (id) => {
 
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
-const page = computed(() => PAGES[pageOf(route.value)])
+const page = computed(() => pages()[pageOf(route.value)])
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 const title = computed(() => extra.value ?? page.value.title)
-watchEffect(() => { document.title = `${title.value} · DX-OS` })
+watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'DX-OS'}` })
 
 const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
 const current = computed(() => itemOf(route.value))
@@ -156,8 +157,8 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">
-      <UiAlert tone="error">Không mở được hồ sơ này: {{ taskError }}</UiAlert>
-      <UiButton variant="primary" class="mt-4" @click="toInbox">Về hộp việc</UiButton>
+      <UiAlert tone="error">Không mở được {{ t('hoSo') }} này: {{ taskError }}</UiAlert>
+      <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />

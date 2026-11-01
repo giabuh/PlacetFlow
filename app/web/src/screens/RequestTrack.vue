@@ -4,6 +4,7 @@
 <script setup>
 import { ref, inject, watch, onBeforeUnmount } from 'vue'
 import { api } from '../api.js'
+import { t, T } from '../terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { toneOf, requestStatus } from '../ui/status.js'
 import { dateTime } from '../format.js'
@@ -48,7 +49,7 @@ const hasProgress = (p) => p?.at != null && p?.of != null
 <template>
   <div class="flex flex-col gap-4">
     <template v-if="timeline">
-      <UiPanel :title="timeline.title || timeline.process || 'Đề nghị'" :description="timeline.title ? timeline.process : undefined">
+      <UiPanel :title="timeline.title || timeline.process || T('deNghi')" :description="timeline.title ? timeline.process : undefined">
         <div class="flex flex-col gap-4">
           <p class="flex flex-wrap items-center gap-2">
             <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
@@ -60,7 +61,7 @@ const hasProgress = (p) => p?.at != null && p?.of != null
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="timeline.taskId || timeline.documentId" class="flex flex-wrap items-center gap-2">
             <UiButton v-if="timeline.taskId" variant="primary" :disabled="!!busy" @click="navigate('task', { id: timeline.taskId })">Bổ sung</UiButton>
-            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem văn bản</UiButton>
+            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem {{ t('vanBan') }}</UiButton>
           </div>
         </template>
       </UiPanel>
@@ -78,7 +79,7 @@ const hasProgress = (p) => p?.at != null && p?.of != null
 
     <!-- Loading, or the timeline could not be loaded (the reason is in the shared error): the way back stays. -->
     <UiPanel v-else>
-      <p class="text-fog">{{ busy ? 'Đang tải…' : 'Không hiển thị được hồ sơ này.' }}</p>
+      <p class="text-fog">{{ busy ? 'Đang tải…' : `Không hiển thị được ${t('hoSo')} này.` }}</p>
       <UiButton class="mt-4" :disabled="!!busy" @click="back">Quay lại</UiButton>
     </UiPanel>
   </div>
