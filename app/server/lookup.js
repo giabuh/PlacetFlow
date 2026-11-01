@@ -4,7 +4,7 @@
 import { parseLookups } from './definition.js'
 import { gw, bffToken } from './platform.js'
 
-const DEFAULTS = { text: '', number: 0, boolean: false }
+export const DEFAULTS = { text: '', number: 0, boolean: false }
 
 export function typed(name, value, kind) {
   if (kind === 'boolean') return { name, type: 'boolean', value: value === true || value === 'true' }
@@ -32,6 +32,15 @@ function canMatch(key, kind) {
 
 export const loadSources = async (gw, svc) => Object.fromEntries((await gw(svc, '/data/nguon_du_lieu')).map((s) => [s.view, s]))
 
+// One row of a registered source by key, or undefined. limit=2: a key column that is not unique must fail, not route on
+// an arbitrary row. The /try route reads through this too, so it can never query what the lookup step would not.
+export async function readLookupRow(gw, svc, l, source, key) {
+  const skip = key === undefined || key === null || key === '' || !canMatch(key, source.cot[l.column].kieu)
+  const rows = skip ? [] : await gw(svc, `/data/${l.view}?${l.column}=eq.${encodeURIComponent(String(key))}&limit=2`)
+  if (rows.length > 1) throw new Error(`lookup ${l.name}: ${l.view}.${l.column} matched more than one row`)
+  return rows[0]
+}
+
 export async function runLookups(gw, svc, vars, sources) {
   const values = { ...vars }
   const out = []
@@ -42,12 +51,7 @@ export async function runLookups(gw, svc, vars, sources) {
     for (const [col, { kieu }] of Object.entries(source.cot)) {
       if (!Object.hasOwn(DEFAULTS, kieu)) throw new Error(`lookup ${l.name}: ${l.view}.${col} has unknown kind ${kieu}`)
     }
-    const key = values[l.from]
-    const skip = key === undefined || key === null || key === '' || !canMatch(key, source.cot[l.column].kieu)
-    // limit=2: a key column that is not unique must fail the job, not route on an arbitrary row.
-    const rows = skip ? [] : await gw(svc, `/data/${l.view}?${l.column}=eq.${encodeURIComponent(String(key))}&limit=2`)
-    if (rows.length > 1) throw new Error(`lookup ${l.name}: ${l.view}.${l.column} matched more than one row`)
-    const [row] = rows
+    const row = await readLookupRow(gw, svc, l, source, values[l.from])
     const found = { name: `${l.name}_found`, type: 'boolean', value: Boolean(row) }
     const columns = Object.entries(source.cot).map(([col, { kieu }]) => {
       const value = row && Object.hasOwn(row, col) ? row[col] : undefined
