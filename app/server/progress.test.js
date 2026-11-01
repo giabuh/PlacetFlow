@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseXml } from './definition.js'
 import { flowGraph, planSteps, progressOf } from './progress.js'
+import { build } from './builder.js'
+import { normalizeSpec } from './spec-normalize.js'
+import { SOURCES } from './test-sources.js'
 
 const load = (file) => flowGraph(parseXml(readFileSync(new URL(`../processes/${file}`, import.meta.url))))
 const xn = load('xac-nhan-sinh-vien.bpmn20.xml')
@@ -119,3 +122,35 @@ test('planSteps stops on a pure loop (A -> gateway -> A) and on a loop of gatewa
   assert.deepEqual(progressOf(planSteps(loop, { current: 'A' })), { at: 1, of: 1 })
   assert.deepEqual(ids(planSteps(loop, { trail: [{ step: 'A', decision: 'duyet' }] })), [['A', 'done']])
 })
+
+// A step that escalates has a gateway going straight to issuing, so breadth first reaches issuing ahead of the steps after it.
+const shaped = (...steps) => {
+  const spec = normalizeSpec(JSON.parse(readFileSync(new URL('../examples/specs/company.json', import.meta.url))))
+  const step = (id, extra) => ({ id: `${id}Review`, name: id, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'], ...extra })
+  spec.approvals = [...steps.map(([id, extra]) => step(id, extra)), step('c')]
+  return flowGraph(parseXml(build(spec, SOURCES).bpmn))
+}
+const up = { escalateIf: { var: 'cb_found', value: false } }
+const only = { onlyIf: { var: 'cb_found', value: true } }
+
+test('planSteps lists issuing after every approval: two steps that escalate', () => {
+  const g = shaped(['a', up], ['b', up])
+  assert.deepEqual(ids(planSteps(g)), [['aReview', 'next'], ['bReview', 'maybe'], ['cReview', 'maybe'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(g, { current: 'aReview' })), [['aReview', 'current'], ['bReview', 'maybe'], ['cReview', 'maybe'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(g, { current: 'bReview' })), [['bReview', 'current'], ['cReview', 'maybe'], ['issue', 'next']])
+})
+
+test('planSteps lists issuing after every approval: an escalating step, then one that only some requests pass', () => {
+  const g = shaped(['a', up], ['b', only])
+  assert.deepEqual(ids(planSteps(g)), [['aReview', 'next'], ['bReview', 'maybe'], ['cReview', 'maybe'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(g, { current: 'aReview' })), [['aReview', 'current'], ['bReview', 'maybe'], ['cReview', 'maybe'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(g, { current: 'bReview' })), [['bReview', 'current'], ['cReview', 'next'], ['issue', 'next']])
+})
+
+test('planSteps keeps the plans of the example process and the company spec', () => {
+  const chung = flowGraph(parseXml(readFileSync(new URL('../examples/de-nghi-chung/de-nghi-chung.bpmn20.xml', import.meta.url))))
+  const company = flowGraph(parseXml(build(normalizeSpec(JSON.parse(readFileSync(new URL('../examples/specs/company.json', import.meta.url)))), SOURCES).bpmn))
+  assert.deepEqual(ids(planSteps(chung)), [['review', 'maybe'], ['reviewLeader', 'maybe'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(company)), [['buoc1Review', 'maybe'], ['buoc2Review', 'maybe'], ['issue', 'next']])
+})
+

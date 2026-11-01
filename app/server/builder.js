@@ -60,7 +60,7 @@ function table({ id, decisionId, name, hit, rows, outputs, spec, kinds }) {
   const guarded = rows.map((r) => ({ ...r, when: withGuards(spec, r.when) }))
   const cols = []
   for (const r of guarded) for (const c of r.when) if (!cols.includes(c.var)) cols.push(c.var)
-  const inputs = cols.map((v, i) => `      <input id="i${i + 1}" label="${esc(labelOf(spec, v))}"><inputExpression id="e${i + 1}" typeRef="${kinds.get(v)}"><text>${esc(v)}</text></inputExpression></input>`)
+  const inputs = cols.map((v, i) => `      <input id="i${i + 1}" label="${esc(labelOf(spec, v))}"><inputExpression id="e${i + 1}" typeRef="${esc(kinds.get(v))}"><text>${esc(v)}</text></inputExpression></input>`)
   const outs = outputs.map((o, i) => `      <output id="o${i + 1}" name="${o.name}" typeRef="string"/>`)
   const body = guarded.map((r, n) => {
     const cells = cols.map((v, i) => {
@@ -154,7 +154,7 @@ function flowXml(spec, ruleKey, routeKey) {
       p.push(gateway(`gwEntry${S}`, `skip${S}`))
       p.push(flow(`enter${S}`, `gwEntry${S}`, a.id, `${a.onlyIf.var} == ${litFlow(a.onlyIf.value)}`), flow(`skip${S}`, `gwEntry${S}`, entry(i + 1)))
     }
-    const decisions = a.decisions.map((d) => `          <flowable:value id="${d}" name="${esc(DEFAULT_LABELS[d])}"/>`).join('\n')
+    const decisions = a.decisions.map((d) => `          <flowable:value id="${esc(d)}" name="${esc(DEFAULT_LABELS[d])}"/>`).join('\n')
     const needsException = i === last || Boolean(a.escalateIf)
     const groups = a.groupFrom ? `\${${esc(a.groupFrom)}}` : esc(a.group.join(','))
     p.push(`    <userTask id="${esc(a.id)}" name="${esc(a.name)}" flowable:candidateGroups="${groups}">\n      <extensionElements>\n        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">\n${decisions}\n        </flowable:formProperty>\n        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>${needsException ? '\n        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>' : ''}\n      </extensionElements>\n    </userTask>`)

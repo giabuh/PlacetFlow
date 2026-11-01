@@ -82,7 +82,8 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
   const target = issue?.id ?? (nodes.get('end-approved')?.kind === 'endEvent' ? 'end-approved' : null)
   // A step is certain (next) when the target cannot be reached without it; with no known target nothing is certain.
   const certain = target !== null && ahead.some((n) => n.id === target)
-  for (const n of ahead) {
+  // Issuing goes last whatever the walk met first: an escalating step's gateway goes straight to it, ahead of the steps after.
+  for (const n of [...ahead.filter((m) => !m.issue), ...ahead.filter((m) => m.issue)]) {
     if (!n.review && !n.issue) continue
     const must = n.issue ? certain : certain && !reach(n.id).some((m) => m.id === target)
     steps.push({ id: n.id, name: n.name, state: must ? 'next' : 'maybe' })

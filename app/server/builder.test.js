@@ -5,8 +5,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { build, packageFiles } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { parseXml, byTag, NS, dataObjects, startForm, all } from './definition.js'
-import { flowGraph } from './progress.js'
+import { flowGraph, planSteps } from './progress.js'
 import { validatePackage } from './validate.js'
+import { validateSpec } from './spec.js'
 import { pinDecisions } from './deploy.js'
 import { SOURCES } from './test-sources.js'
 
@@ -160,6 +161,8 @@ test('every string survives the XML: quote, <, &, ${ and a line end read back as
   const texts = byTag(rule, NS.dmn, 'text').map((t) => t.textContent)
   assert.ok(texts.includes(`== "${nasty}"`) && texts.includes(`"${nasty}"`), JSON.stringify(texts))
   assert.equal(byTag(rule, NS.dmn, 'input')[0].getAttribute('label'), nasty)
+  // The escaper keeps the XML honest and no more: an expression that reads back as written is for the validator to stop.
+  assert.throws(() => validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES), (e) => e.status === 400 && /Biểu thức/.test(e.message))
 })
 
 test('a crafted group stays a value of one attribute: it cannot add flowable:assignee', () => {
@@ -168,6 +171,103 @@ test('a crafted group stays a value of one attribute: it cannot add flowable:ass
   const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')
   assert.equal(task.getAttributeNS(NS.flowable, 'assignee'), '')
   assert.equal(task.getAttributeNS(NS.flowable, 'candidateGroups'), 'a" flowable:assignee="b')
+})
+
+test('a crafted decision stays a value of one attribute: it cannot add a form field or flowable:assignee', () => {
+  const crafted = 'duyet" name="x"/><flowable:formProperty id="them" flowable:assignee="b"/><flowable:value id="y'
+  const spec = minimal()
+  spec.approvals[0].decisions = ['duyet', 'tu-choi', crafted]
+  const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')
+  assert.equal(task.getAttributeNS(NS.flowable, 'assignee'), '')
+  assert.deepEqual(byTag(task, NS.flowable, 'formProperty').map((p) => p.getAttribute('id')), ['decision', 'comment', 'exceptionNote'])
+  assert.deepEqual(byTag(task, NS.flowable, 'value').map((v) => v.getAttribute('id')), ['duyet', 'tu-choi', crafted])
+})
+
+test('a crafted kind in the registry stays a value of one attribute: it cannot add an input or a rule', () => {
+  const crafted = 'string"/></input><input id="them'
+  const sources = structuredClone(SOURCES)
+  sources.can_bo.cot.chuc_vu.kieu = crafted
+  const spec = { ...company(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true }], rules: [{ when: [{ var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: 'A' }] }
+  const doc = parseXml(build(spec, sources).dmns['dieu-kien'])
+  assert.deepEqual(byTag(doc, NS.dmn, 'input').map((i) => i.getAttribute('id')), ['i1', 'i2'])
+  assert.deepEqual(byTag(doc, NS.dmn, 'inputExpression').map((e) => e.getAttribute('typeRef')), ['boolean', crafted])
+})
+
+// What a process must be whatever the designer chose. Returns the problems, so that a failure names the case.
+function structuralProblems(bpmn, approvals) {
+  const doc = parseXml(bpmn)
+  const g = flowGraph(doc)
+  const problems = []
+  const seen = ids(bpmn)
+  for (const id of new Set(seen.filter((id, i) => seen.indexOf(id) !== i))) problems.push(`id used twice: ${id}`)
+  const flows = byTag(doc, NS.bpmn, 'sequenceFlow')
+  for (const f of flows) for (const end of ['sourceRef', 'targetRef']) if (!g.nodes.has(f.getAttribute(end))) problems.push(`flow ${f.getAttribute('id')}: no ${f.getAttribute(end)}`)
+  for (const b of byTag(doc, NS.bpmn, 'boundaryEvent')) if (!g.nodes.has(b.getAttribute('attachedToRef'))) problems.push(`boundary ${b.getAttribute('id')} is attached to nothing`)
+  for (const gw of byTag(doc, NS.bpmn, 'exclusiveGateway')) {
+    const id = gw.getAttribute('id')
+    const out = flows.filter((f) => f.getAttribute('sourceRef') === id)
+    const fallback = gw.getAttribute('default')
+    if (out.length < 2 && !fallback) problems.push(`gateway ${id} has one way out and no default`)
+    if (fallback && !out.some((f) => f.getAttribute('id') === fallback)) problems.push(`gateway ${id}: default ${fallback} is not one of its flows`)
+  }
+  const walk = (from, nextOf, blocked = () => false) => {
+    const reached = new Set()
+    const stack = [...from]
+    while (stack.length) {
+      const id = stack.pop()
+      if (reached.has(id) || blocked(id)) continue
+      reached.add(id)
+      stack.push(...(nextOf.get(id) ?? []))
+    }
+    return reached
+  }
+  const fromStart = walk([g.start], g.next)
+  const back = new Map()
+  for (const [from, tos] of g.next) for (const to of tos) back.set(to, [...(back.get(to) ?? []), from])
+  const ends = [...g.nodes.values()].filter((n) => n.kind === 'endEvent').map((n) => n.id)
+  const reachesEnd = walk(ends, back)
+  for (const id of g.nodes.keys()) {
+    if (!fromStart.has(id)) problems.push(`${id} cannot be reached from start`)
+    if (!reachesEnd.has(id)) problems.push(`${id} reaches no end`)
+  }
+  const unapproved = walk([g.start], g.next, (id) => g.nodes.get(id).review)
+  for (const id of ['issue', 'end-approved']) if (unapproved.has(id)) problems.push(`${id} can be reached without an approver`)
+  const plan = planSteps(g).map((s) => s.id)
+  if (plan.join() !== [...approvals.map((a) => a.id), 'issue'].join()) problems.push(`plan out of order: ${plan}`)
+  return problems
+}
+
+test('every combination of steps gives a sound process', () => {
+  const base = { ...minimal(), fields: [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }] }
+  const onOff = [false, true]
+  let built = 0
+  for (const lookups of onOff) for (const rules of onOff) for (const routing of onOff) for (const more of onOff) {
+    const decisions = more ? ['duyet', 'tu-choi', 'bo-sung'] : ['duyet', 'tu-choi']
+    const step = (id, extra = {}) => ({ id: `${id}Review`, name: id, group: ['nhan-vien'], decisions, ...extra })
+    const last = step('cuoi')
+    // onlyIf and escalateIf read a lookup or capDuyet (§6.4): with neither there is nothing for them to read.
+    const read = lookups ? { var: 'cb_found', value: true } : routing ? { var: 'capDuyet', value: 'cao' } : null
+    const shapes = { one: [last], plain: [step('a'), last] }
+    if (read) {
+      Object.assign(shapes, { onlyIf: [step('a', { onlyIf: read }), last], escalateIf: [step('a', { escalateIf: read }), last], both: [step('a', { onlyIf: read, escalateIf: read }), last],
+        'esc,esc': [step('a', { escalateIf: read }), step('b', { escalateIf: read }), last], 'esc,only': [step('a', { escalateIf: read }), step('b', { onlyIf: read }), last] })
+    }
+    if (lookups) shapes.marked = [{ id: 'aReview', name: 'a', groupFrom: 'cb_nhom_truong_don_vi', decisions, onlyIf: read }, last]
+    for (const [shape, approvals] of Object.entries(shapes)) {
+      const spec = { ...base, approvals,
+        lookups: lookups ? [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] : [],
+        rules: rules ? [{ when: [lookups ? { var: 'cb_found', op: '==', value: false } : { var: 'soTien', op: '<=', value: 0 }], reason: 'Không đạt' }] : [],
+        ...(routing && { routing: { cases: [{ when: [{ var: 'soTien', op: '>', value: 5 }], value: 'cao', reason: 'Lớn' }], default: 'thap' } }) }
+      const name = JSON.stringify({ lookups, rules, routing, more, shape })
+      assert.deepEqual(validateSpec(spec, { sources: SOURCES }), [], `${name}: the matrix must hold specs the schema accepts`)
+      const out = build(spec, SOURCES)
+      assert.deepEqual(structuralProblems(out.bpmn, approvals), [], name)
+      assert.equal(graphOf(out.bpmn).nodes.has('supplement'), more, name)
+      assert.ok(valid(out), name)
+      built++
+    }
+  }
+  assert.equal(built, 100)
 })
 
 test('the spec is embedded canonically and survives pinning, the way a deployed file is stored', () => {
