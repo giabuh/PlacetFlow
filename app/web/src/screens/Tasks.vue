@@ -5,7 +5,7 @@
 import { computed, inject, ref } from 'vue'
 import { api } from '../api.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../run.js'
-import { AI_FILTERS, batches, filterQuery, filterTasks, processName, processOptions, readFilter } from '../inbox.js'
+import { AI_FILTERS, approveInBatches, filterQuery, filterTasks, processName, processOptions, readFilter } from '../inbox.js'
 import { control } from '../ui/classes.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import { filterRows } from '../ui/table.js'
@@ -39,20 +39,14 @@ const shown = computed(() => filterRows(filtered.value, query.value, searchField
 // says how many earlier calls had already approved or skipped.
 const validTasks = computed(() => shown.value.filter((t) => t.aiVerdict === 'hop-le'))
 const approveValid = () => run('Đang duyệt…', async () => {
-  let done = 0
-  let skipped = 0
+  let counts
   try {
-    for (const ids of batches(validTasks.value.map((t) => t.id))) {
-      const result = await api('/tasks/batch', { method: 'POST', body: { ids, values: { decision: 'duyet' } } })
-      done += result.done.length
-      skipped += result.skipped.length
-    }
-  } catch (e) {
-    if (!done && !skipped) throw e
-    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
+    counts = await approveInBatches(validTasks.value.map((t) => t.id),
+      (ids) => api('/tasks/batch', { method: 'POST', body: { ids, values: { decision: 'duyet' } } }))
   } finally {
     await refresh()
   }
+  const { done, skipped } = counts
   toast({ title: `Đã duyệt ${done}, bỏ qua ${skipped}` })
 })
 

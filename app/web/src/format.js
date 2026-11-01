@@ -40,6 +40,13 @@ export function date(at) {
   return `${p.day}/${p.month}/${p.year}`
 }
 
+const HOUR = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', hourCycle: 'h23' })
+// The hour (0-23) in Vietnam, whatever the machine's own time zone; NaN for an unusable time.
+export function vietnamHour(at = new Date()) {
+  const d = toDate(at)
+  return d ? Number(parts(HOUR, d).hour) : NaN
+}
+
 const RELATIVE = new Intl.RelativeTimeFormat('vi', { numeric: 'auto' })
 // [unit, seconds per unit, units before the next one]. The first unit whose rounded amount stays below its limit is
 // used, so 59.6 seconds reads "1 phút trước", not "60 giây trước"; beyond months it is years.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, BATCH_LIMIT, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter } from './inbox.js'
+import { AI_FILTERS, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter } from './inbox.js'
 import { routeOf } from './router.js'
 
 const tasks = [
@@ -83,4 +83,29 @@ test('batches splits ids into calls of at most BATCH_LIMIT', () => {
   assert.deepEqual(batches(ids).flat(), ids)
   assert.deepEqual(batches([]), [])
   assert.deepEqual(batches([1, 2, 3], 2), [[1, 2], [3]])
+})
+
+test('approveInBatches sends chunks and adds up the answers', async () => {
+  const sent = []
+  const send = async (ids) => { sent.push(ids); return { done: ids.slice(1), skipped: ids.slice(0, 1).map((id) => ({ id })) } }
+  assert.deepEqual(await approveInBatches(['a', 'b', 'c', 'd', 'e'], send, 2), { done: 2, skipped: 3 })
+  assert.deepEqual(sent, [['a', 'b'], ['c', 'd'], ['e']])
+})
+
+test('approveInBatches: a failure part-way says what already went through', async () => {
+  let calls = 0
+  const send = async (ids) => {
+    if (++calls === 3) throw new Error('Mất kết nối')
+    return { done: ids.slice(1), skipped: ids.slice(0, 1).map((id) => ({ id })) }
+  }
+  await assert.rejects(approveInBatches(['a', 'b', 'c', 'd', 'e', 'f'], send, 2), { message: 'Đã duyệt 2, bỏ qua 2 trước khi gặp lỗi: Mất kết nối' })
+  // An error without a message still reads as a sentence.
+  let n = 0
+  const empty = async (ids) => { if (++n === 2) throw new Error(''); return { done: ids, skipped: [] } }
+  await assert.rejects(approveInBatches(['a', 'b', 'c'], empty, 2), { message: 'Đã duyệt 2, bỏ qua 0 trước khi gặp lỗi: Lỗi không rõ' })
+})
+
+test('approveInBatches: a failure on the first call is passed on as it is', async () => {
+  const boom = new Error('Hãy chọn từ 1 đến 100 hồ sơ')
+  await assert.rejects(approveInBatches(['a'], async () => { throw boom }), (e) => e === boom)
 })

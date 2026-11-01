@@ -37,8 +37,8 @@ function load(fresh) {
 watch(() => props.id, () => load(true), { immediate: true })
 watch(inject(RELOAD), () => load(false))
 
-// Leaving through a run clears the shared error, so a 403/404 of this request does not follow the user to the list.
-// The button is disabled while busy, so no other run is going and this one starts the error afresh.
+// The way back to the list. App.vue clears the shared error on the route change, so a 403/404 of this request does not
+// follow the user; the run keeps the busy lock while the page changes (the button is disabled while busy).
 const back = () => run('Đang mở…', async () => navigate('mine'))
 
 // While an automated step runs, progress may come with no position yet.
