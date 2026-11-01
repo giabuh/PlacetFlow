@@ -32,12 +32,19 @@ const linked = computed(() => props.task.linked ?? [])
 const verdict = computed(() => ruleVerdict(props.task.rule))
 const hasAside = computed(() => isReview.value && !!(verdict.value || linked.value.length || props.task.ai))
 
-// The AI opinion, as a card like the others; rendered beside the case for a reviewer, inside it otherwise.
-const AiOpinion = (p) => h(UiPanel, { title: 'Trợ lý AI thẩm định' }, {
-  actions: () => h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict),
-  default: () => [h('p', p.ai.review), h('small', { class: 'mt-2 block text-micro text-fog' }, 'AI chỉ góp ý. Quyết định thuộc về bạn.')],
-})
-AiOpinion.props = ['ai']
+// The AI opinion: a card like the others beside the case for a reviewer. Inside the case card (`inset`, the requester's
+// supplement step) it is a tinted block with the same heading and badge, so there is no card in a card.
+const AiOpinion = (p) => {
+  const title = 'Trợ lý AI thẩm định'
+  const badge = () => h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict)
+  const body = () => [h('p', p.ai.review), h('small', { class: 'mt-2 block text-micro text-fog' }, 'AI chỉ góp ý. Quyết định thuộc về bạn.')]
+  if (!p.inset) return h(UiPanel, { title }, { actions: badge, default: body })
+  return h('section', { class: 'rounded-card bg-paper-soft p-4', 'aria-labelledby': 'h-ai' }, [
+    h('div', { class: 'mb-2 flex flex-wrap items-start justify-between gap-3' }, [h('h4', { id: 'h-ai', class: 'text-title font-semibold' }, title), badge()]),
+    ...body(),
+  ])
+}
+AiOpinion.props = { ai: { type: Object, required: true }, inset: Boolean }
 const canAskBack = computed(() => isReview.value && props.task.form.some((f) => f.id === 'decision' && f.enumValues?.some((v) => v.id === 'bo-sung')))
 
 const clarify = () => run('Đang soạn câu hỏi…', async () => {
@@ -77,7 +84,7 @@ const download = (key) => run('Đang tải…', async () => {
           </template>
         </dl>
 
-        <AiOpinion v-if="task.ai && !hasAside" :ai="task.ai" />
+        <AiOpinion v-if="task.ai && !hasAside" :ai="task.ai" inset />
         <UiAlert v-if="task.issueError" tone="error">Chưa cấp được văn bản: {{ task.issueError }}</UiAlert>
         <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
         <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
