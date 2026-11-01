@@ -213,7 +213,17 @@
       "lastName": "Đặng Thanh",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh"],
+      "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh", "ctsv"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "qt.daotao",
+      "email": "qt.daotao@dxos.local",
+      "firstName": "Quản trị",
+      "lastName": "Đào tạo",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh", "phong-dao-tao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     }
   ]
