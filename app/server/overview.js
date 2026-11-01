@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+// Overview figures per role (spec §5.3, §9.3). Pure: the BFF reads process history, open tasks and the document
+// register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
+// to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
+
+export const DAYS = [7, 30, 90]
+
+const HOUR = 3600 * 1000
+const DAY = 24 * HOUR
+const STALE_AFTER = 72 * HOUR
+const ACTIVITY_LIMIT = 8
+const AI_WARNING = new Set(['can-luu-y', 'khong-du-dieu-kien'])
+const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
+const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+// Admin first, then leader, then reviewer; a person with several roles sees the highest view.
+export function chooseView(roles, reviewerProcessCount) {
+  const has = (role) => Array.isArray(roles) && roles.includes(role)
+  if (has('quan-tri-quy-trinh')) return 'admin'
+  if (has('ban-giam-doc')) return 'leader'
+  return reviewerProcessCount > 0 ? 'reviewer' : 'requester'
+}
+
+export function periodBounds(now, days) {
+  const to = now.getTime()
+  return { from: new Date(to - days * DAY), prevFrom: new Date(to - 2 * days * DAY), to: new Date(to) }
+}
+
+// Milliseconds of an ISO string or Date; NaN for anything else, which fails every comparison below.
+const msOf = (value) => {
+  if (value instanceof Date) return value.getTime()
+  if (typeof value === 'string' && value) return Date.parse(value)
+  return NaN
+}
+
+// Calendar day in Vietnam (UTC+7): 23:30 UTC is already the next day. null when the value is not a time.
+export function vnDay(value) {
+  const t = msOf(value)
+  if (!Number.isFinite(t)) return null
+  const part = Object.fromEntries(VN_DAY.formatToParts(t).map(({ type, value: v }) => [type, v]))
+  return `${part.year}-${part.month}-${part.day}`
+}
+
+// `days` consecutive Vietnam days ending today. Vietnam has no daylight saving, so whole UTC days step through it.
+function dayLabels(now, days) {
+  const [y, m, d] = vnDay(now).split('-').map(Number)
+  const last = Date.UTC(y, m - 1, d)
+  return Array.from({ length: days }, (_, i) => new Date(last - (days - 1 - i) * DAY).toISOString().slice(0, 10))
+}
+
+const count = (list, keep) => list.reduce((n, x) => n + (keep(x) ? 1 : 0), 0)
+const card = (id, label, value, { note = null, trend = null } = {}) => ({ id, label, value, note, trend })
+
+export function summarize(input) {
+  const { view, username, days, now } = input
+  const roles = input.roles ?? []
+  const limited = Boolean(input.limited)
+  const processes = input.processes ?? []
+  const keys = new Set(processes.map((p) => p.key))
+  const names = new Map(processes.map((p) => [p.key, p.name]))
+
+  const bounds = periodBounds(now, days)
+  const [from, prevFrom, to] = [bounds.from.getTime(), bounds.prevFrom.getTime(), bounds.to.getTime()]
+  const inPeriod = (value) => { const t = msOf(value); return from < t && t <= to }
+  const inPrevious = (value) => { const t = msOf(value); return prevFrom < t && t <= from }
+  const trend = (list, timeOf) => {
+    if (limited) return null
+    const cur = count(list, (x) => inPeriod(timeOf(x)))
+    const prev = count(list, (x) => inPrevious(timeOf(x)))
+    return { prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null }
+  }
+  const periodCard = (id, label, list, timeOf) => card(id, label, count(list, (x) => inPeriod(timeOf(x))), { trend: trend(list, timeOf) })
+
+  // Defence in depth: outside the requester view only the processes in scope count, whatever else was passed.
+  const scoped = (list) => (view === 'requester' ? list : list.filter((x) => keys.has(x.processKey)))
+  const instances = scoped(input.instances ?? [])
+  const tasks = scoped(input.tasks ?? [])
+  const documents = input.documents ?? []
+  const running = (i) => !i.endTime
+  const reviews = tasks.filter((t) => t.review)
+  const stale = count(reviews, (t) => msOf(t.createTime) < now.getTime() - STALE_AFTER)
+  const ownRows = instances.flatMap((i) => (i.trail ?? []).filter((r) => r.by === username))
+  const endTime = (i) => i.endTime
+  const issuedAt = (d) => d.issued_at
+  const rowAt = (r) => r.at
+
+  let cards, scopeDocuments
+  if (view === 'requester') {
+    scopeDocuments = []
+    cards = [
+      card('running', 'Đề nghị đang xử lý', count(instances, running)),
+      card('supplement', 'Cần tôi bổ sung', count(tasks, (t) => !t.review)),
+      card('validDocs', 'Văn bản còn hiệu lực', count(documents, (d) => d.holder_id === username && d.status === 'hop-le')),
+      periodCard('finished', 'Đề nghị kết thúc trong kỳ', instances, endTime),
+    ]
+  } else if (view === 'reviewer') {
+    scopeDocuments = documents.filter((d) => roles.includes(d.issuer_group))
+    cards = [
+      card('waiting', 'Việc đang chờ tôi', reviews.length, { note: stale > 0 ? `${stale} việc quá 3 ngày` : null }),
+      card('quick', 'AI đánh giá "Hợp lệ", duyệt nhanh được', count(reviews, (t) => t.aiVerdict === 'hop-le')),
+      periodCard('handled', 'Tôi đã xử lý trong kỳ', ownRows, rowAt),
+      periodCard('issued', 'Văn bản nhóm tôi cấp trong kỳ', scopeDocuments, issuedAt),
+    ]
+  } else if (view === 'leader' || view === 'admin') {
+    scopeDocuments = documents.filter((d) => keys.has(d.process_key))
+    cards = [
+      card('running', 'Hồ sơ đang chạy', count(instances, running)),
+      card('stale', 'Hồ sơ chờ quá 3 ngày', stale),
+      periodCard('finished', 'Hồ sơ kết thúc trong kỳ', instances, endTime),
+      periodCard('issued', 'Văn bản đã cấp trong kỳ', scopeDocuments, issuedAt),
+    ]
+  } else {
+    throw new Error(`Unknown overview view: ${view}`)
+  }
+
+  // Approved and rejected count by end time (spec §9.3); running is the current number.
+  const perProcess = processes.map((p) => {
+    const own = instances.filter((i) => i.processKey === p.key)
+    const ended = own.filter((i) => inPeriod(i.endTime))
+    const started = own.filter((i) => inPeriod(i.startTime))
+    const hours = ended.map((i) => (msOf(i.endTime) - msOf(i.startTime)) / HOUR).filter(Number.isFinite)
+    return {
+      key: p.key, name: p.name,
+      running: count(own, running),
+      approved: count(ended, (i) => i.endActivityId === 'end-approved'),
+      rejected: count(ended, (i) => i.endActivityId === 'end-rejected'),
+      avgHours: hours.length ? Math.round((hours.reduce((a, b) => a + b, 0) / hours.length) * 10) / 10 : null,
+      aiWarnRate: started.length ? Math.round((100 * count(started, (i) => AI_WARNING.has(i.aiVerdict))) / started.length) : null,
+    }
+  })
+
+  let chart = null
+  if (view === 'reviewer') {
+    const labels = dayLabels(now, days)
+    const index = new Map(labels.map((day, i) => [day, i]))
+    const perDay = (times) => {
+      const values = labels.map(() => 0)
+      for (const t of times) {
+        const i = index.get(vnDay(t))
+        if (i !== undefined) values[i] += 1
+      }
+      return values
+    }
+    chart = {
+      kind: 'lines', labels,
+      series: [
+        { id: 'incoming', label: 'Hồ sơ đến', values: perDay(instances.map((i) => i.startTime)) },
+        { id: 'handled', label: 'Đã xử lý', values: perDay(ownRows.map(rowAt)) },
+      ],
+    }
+  } else if (view !== 'requester') {
+    const total = (r) => r.approved + r.rejected + r.running
+    chart = {
+      kind: 'bars',
+      rows: [...perProcess].sort((a, b) => total(b) - total(a))
+        .map((r) => ({ key: r.key, name: r.name, approved: r.approved, rejected: r.rejected, running: r.running })),
+    }
+  }
+
+  return {
+    view, days, limited, cards, chart,
+    progress: view === 'requester' ? input.progress ?? null : null,
+    table: view === 'requester' ? null : perProcess,
+    quotas: view === 'leader' && Array.isArray(input.quotas)
+      ? input.quotas.map((q) => ({ unit: q.don_vi, used: q.da_duyet, limit: q.han_muc, left: q.con_lai }))
+      : null,
+    activity: activityOf(view, instances, scopeDocuments, input.docEvents ?? [], names),
+  }
+}
+
+// The newest milestones first. Requesters read their own requests; everyone else reads the decisions on the requests
+// in scope and the issuing or revoking of the documents counted on their cards.
+function activityOf(view, instances, documents, docEvents, names) {
+  const items = []
+  const add = (at, text) => {
+    const t = msOf(at)
+    if (Number.isFinite(t)) items.push({ t, text })
+  }
+  const person = (r) => r.byName || r.by
+  const verb = (decision) => VERBS[decision] ?? decision
+  const titleOf = (i) => i.title || names.get(i.processKey) || i.processKey || ''
+
+  for (const i of instances) {
+    const title = titleOf(i)
+    if (view === 'requester') {
+      add(i.startTime, `Bạn gửi "${title}"`)
+      for (const r of i.trail ?? []) add(r.at, `${r.step ? `${r.step}: ` : ''}${person(r)} ${verb(r.decision)}`)
+      for (const r of i.revisions ?? []) add(r?.at, `Bạn bổ sung "${title}"`)
+      if (i.endTime) add(i.endTime, `"${title}" đã kết thúc`)
+    } else {
+      for (const r of i.trail ?? []) add(r.at, `${person(r)} ${verb(r.decision)} "${title}"`)
+    }
+  }
+  const labels = new Map(documents.map((d) => [d.id, d.doc_type_label || 'văn bản']))
+  for (const e of docEvents) {
+    const label = labels.get(e.document_id)
+    if (label === undefined) continue
+    if (e.kind === 'cap') add(e.at, `Cấp ${label}`)
+    else if (e.kind === 'thu-hoi') add(e.at, `Thu hồi ${label}`)
+  }
+  return items.sort((a, b) => b.t - a.t).slice(0, ACTIVITY_LIMIT).map(({ t, text }) => ({ at: new Date(t).toISOString(), text }))
+}
