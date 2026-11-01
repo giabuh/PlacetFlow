@@ -18,7 +18,7 @@ const isBpmn = (f) => f.name.endsWith('.bpmn20.xml')
 
 // Flowable picks the DMN schema from the first node it reads: a comment before <definitions> (an SPDX header) makes
 // it validate against DMN 1.1 and refuse the file. Only the root element is sent.
-function onlyRoot(doc) {
+export function onlyRoot(doc) {
   for (const n of all(doc.childNodes)) if (n !== doc.documentElement) doc.removeChild(n)
   return doc
 }
@@ -47,7 +47,7 @@ export function pinDecisions(bpmn, dmns) {
 export const bundleName = (key, files) =>
   `${key}@${hash([...files.filter(isBpmn), ...files.filter((f) => !isBpmn(f)).sort(byName)].map((f) => f.xml).join('\u0000'))}`
 
-const upload = (name, xml) => {
+export const upload = (name, xml) => {
   const form = new FormData()
   form.append('file', new Blob([xml], { type: 'text/xml' }), name)
   return form
