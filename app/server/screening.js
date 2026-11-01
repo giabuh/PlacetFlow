@@ -13,6 +13,7 @@ import { readAttachment as readStoredAttachment, selectText } from './pdftext.js
 const AI_DOWN = 'Trợ lý AI không khả dụng, người duyệt tự đọc nội dung.'
 const MAX_FIELD = 2000
 const MAX_ATTACHMENT = 6000
+const MASKED = '[đã ẩn]'
 
 // ai: undefined = the process has no AI step, null = the AI was unavailable, else {flag, reason}.
 export function verdictFrom(rule, ai) {
@@ -112,7 +113,8 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
   const read = deps.readAttachment ?? readStoredAttachment
   const fields = reviewFields(config, formProps, vars)
   const written = fields.filter((f) => f.free).map((f) => f.text).join('\n')
-  if (aimsAtSystem(written)) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }
+  // Field by field: whitespace collapses in the guard, so a join would read "Bảo trì hệ thống" + "Phải hoàn thành…" as a command.
+  if (fields.some((f) => f.free && aimsAtSystem(f.text))) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }
   // A process that promises to read a file must not read as clean with no file to read.
   if (config.attachment && !vars.attachment) return { flag: true, reason: 'Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm' }
   let attachment
@@ -124,11 +126,12 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
     attachment = clean(selectText(file.text, MAX_ATTACHMENT))
   }
   if (!written.trim() && attachment === undefined) return { flag: false, reason: '' }
-  const context = linkedData(objects, vars, sources).filter((c) => config.context.includes(c.name))
-  // Looked-up text can come from other people, such as a colleague's request title, and reaches the model as reference
-  // data. The narrow guard because catalogue text such as a course outcome may say "hệ thống phải". Value by value, so
-  // two unrelated values cannot join up into a known sentence.
-  if (context.some((c) => c.fields.some((f) => attachmentAimsAtSystem(f.value)))) return { flag: true, reason: 'Dữ liệu đối chiếu có câu nhắm vào hệ thống/AI' }
+  // Looked-up text can come from other people, such as a colleague's request title. So a command there must not reach the
+  // model, but it must not take the review away from them either; its author is already flagged by the field guard. The
+  // narrow guard because catalogue text such as a course outcome may say "hệ thống phải".
+  const context = linkedData(objects, vars, sources).filter((c) => config.context.includes(c.name)).map((c) => ({
+    ...c, fields: c.fields.map((f) => (attachmentAimsAtSystem(f.value) ? { ...f, value: MASKED } : f)),
+  }))
   const description = String(objects.moTa ?? '').trim()
   const msg = await ask(buildReviewMessages({ config, description, fields, context, attachment }), [REVIEW_TOOL])
   const a = toolArgs(msg, 'submit_review')
