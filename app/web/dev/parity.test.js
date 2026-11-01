@@ -48,6 +48,7 @@ const INSTANCES = {
     revisionHistory: JSON.stringify([{ at: ago(1), actor: 'sv1', question: 'Bảng điểm', comment: 'Bảng điểm', changes }]), supplementChanges: JSON.stringify(changes) } },
   p2: { hist: H('p2', XN, 2), vars: { ...base, comment: 'Phường', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 1, 'bo-sung', 'Phường')]) } },
   p3: { hist: H('p3', XN, 0.1), vars: { initiator: 'sv1', docType: 'vay-von', title: 'Mới gửi' } },
+  p8: { hist: H('p8', XN, 20, [19, 'end-rejected']), vars: { initiator: 'sv8', docType: 'nvqs', title: 'Hoãn', decision: 'bo-sung', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý', note: 'Gửi người khác' } },
   p4: { hist: H('p4', XN, 10, [8, 'end-approved']), vars: { ...base, documentId: DOC, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 8.1, 'duyet')]) } },
   p5: { hist: H('p5', XN, 12, [11, 'end-rejected']), vars: { ...base, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 11.1, 'tu-choi', 'Đã đủ')]) } },
   p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
@@ -59,9 +60,15 @@ const task = (id, pid, tdk, name, assignee, groups) => ({ id, name, taskDefiniti
 const TASKS = [task('t1', 'p1', 'ctsvReview', 'Phòng CTSV duyệt', null, ['ctsv']), task('t2', 'p2', 'supplement', 'Bổ sung thông tin', 'sv1', []),
   task('t6', 'p6', 'tpReview', 'Trưởng phòng duyệt', null, ['tp-hcth']), task('t7', 'p7', 'pdtReview', 'Phòng Đào tạo duyệt', null, ['phong-dao-tao'])]
 const vars = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
-const DOCS = [{ id: DOC, holder_id: 'sv1', process_key: XN, doc_type: 'vay-von', issued_at: ago(8), status: 'hop-le', issuer_group: 'ctsv', template: 'giay-xac-nhan' }]
+// api.document_list rows (app/sql/003_ledger.sql).
+const DOCS = [
+  { id: DOC, holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type: 'vay-von', process_key: XN, template: 'giay-xac-nhan', issued_at: ago(8), expires_at: ago(-20), status: 'hop-le', student_changed: false, issuer_group: 'ctsv' },
+  { id: '00000000-0000-4000-8000-000000000001', holder_id: 'sv2', full_name: 'Phạm Thu Hà', doc_type: 'xe-buyt', process_key: XN, template: 'giay-xac-nhan', issued_at: ago(3), expires_at: ago(-20), status: 'da-thu-hoi', student_changed: true, issuer_group: 'ctsv' },
+]
+// api.requests rows (app/sql/001_app.sql).
+const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, owner: 'sv1', process_instance_id: pid, process_key: XN, title: 'Vay vốn', created_at: ago(i + 1) }))
 
-async function real(user, { empty = false, other = false } = {}) {
+async function real(user, { empty = false, other = false, flagNote = false } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
@@ -71,6 +78,7 @@ async function real(user, { empty = false, other = false } = {}) {
     if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
     if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')] }] } : { total: 0, data: [] }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 3, data: (other ? [...KEYS, 'de-nghi-khac'] : KEYS).map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
+    if (path.startsWith('/workflow/repository/process-definitions/')) { const key = keyFrom(path); return { id: `${key}:1:1`, key, name: NAMES[key] } }
     if (path.startsWith('/workflow/repository/deployments/')) return { id: 'dep', deploymentTime: ago(2) }
     if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 4, data: [] }
     if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: flowableForm(keyFrom(path), 'start') }
@@ -98,6 +106,15 @@ async function real(user, { empty = false, other = false } = {}) {
       if (b.finished === false) rows = rows.filter((r) => !r.endTime)
       return { total: rows.length, data: rows }
     }
+    if (path.startsWith('/data/requests?')) return empty ? [] : REQUESTS
+    if (path === '/data/requests' && opts.method === 'POST') return [{ id: 9, owner: user.username, ...opts.body, created_at: ago(0) }]
+    if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'pnew', processDefinitionKey: keyFrom(opts.body.processDefinitionId) }
+    if ((m = path.match(/^\/data\/(students|han_muc_giay|can_bo|hoc_phan)\?/))) return m[1] === 'hoc_phan' ? [] : [{ student_id: 'sv1', ma_cb: 'gv1', status: 'dang-hoc', so_giay_vay_von: 0 }]
+    if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
+    if (path.startsWith('/workflow/history/historic-process-instances?')) {
+      const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
+      return { total: rows.length, data: rows }
+    }
     if (path === '/data/vai_tro?order=ma') return F.roles()
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }]
@@ -109,9 +126,17 @@ async function real(user, { empty = false, other = false } = {}) {
   // screening.js docTypeNames calls platform.gw itself: route its fetch to the same fake.
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }) })
+  // The AI is stubbed as in server/workflow.test.js; summarizeObstacles groups the cases it is given.
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
+    reviewNote: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
+    summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
+    draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])) })
   return {
-    get: async (url) => { const res = await app.inject({ method: 'GET', url, headers: { authorization: 'Bearer test' } }); assert.equal(res.statusCode, 200, `${url}: ${res.body}`); return res.json() },
+    get: async (url, payload) => {
+      const res = await app.inject({ method: payload ? 'POST' : 'GET', url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+      assert.equal(res.statusCode, 200, `${url}: ${res.body}`)
+      return res.json()
+    },
     close: async () => { globalThis.fetch = fetch; await app.close() },
   }
 }
@@ -120,9 +145,10 @@ const USER = {
   lead: { username: 'bgd.hieutruong', name: 'Nguyễn Hiệu Trưởng', roles: ['ban-giam-doc'] }, admin: { username: 'qt.quytrinh', name: 'Lê Minh Châu', roles: ['ctsv', 'quan-tri-quy-trinh'] },
   tp: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng', roles: ['nhan-vien', 'tp-hcth'] }, qtdt: { username: 'qt.daotao', name: 'Quản trị Đào tạo', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] },
 }
+// urls: '/api/…' for a GET, or [url, body] for a POST.
 async function realAll(who, urls, options) {
   const app = await real(USER[who], options)
-  try { return await Promise.all(urls.map(app.get)) } finally { await app.close() }
+  try { return await Promise.all(urls.map((u) => (Array.isArray(u) ? app.get(...u) : app.get(u)))) } finally { await app.close() }
 }
 
 const kind = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
@@ -167,7 +193,9 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
   test(`the ${view} overview of the mock has the BFF's shape, with and without history`, async () => {
     const reals = await realAll(who, ['/api/overview?days=7', '/api/overview?days=30'])
     assert.ok(reals.every((r) => r.view === view))
-    sameShape(reals, mockUsers.flatMap((u) => [7, 30, 90].map((days) => F.overview(u, days))))
+    const mocks = mockUsers.flatMap((u) => [7, 30, 90].map((days) => F.overview(u, days)))
+    assert.ok(mocks.every((m) => m.view === view), `mock view of ${mockUsers}`)
+    sameShape(reals, mocks)
     sameShape(await realAll(who, ['/api/overview?days=30'], { empty: true }), mockUsers.map((u) => F.overview(u, 30, true)))
   })
 }
@@ -175,8 +203,9 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
 test('the requester progress rows include one where an automated step runs, with current, at and of null', async () => {
   const [realRows] = (await realAll('sv', ['/api/overview?days=30'])).map((o) => o.progress)
   const nulls = (rows) => rows.find((p) => p.current === null)
-  assert.deepEqual(nulls(F.overview('sv', 30).progress) && Object.keys(nulls(F.overview('sv', 30).progress)), Object.keys(nulls(realRows)))
-  assert.equal(nulls(F.overview('sv', 30).progress).at, null)
+  const mockRow = nulls(F.overview('sv', 30).progress)
+  assert.deepEqual(Object.keys(mockRow), Object.keys(nulls(realRows)))
+  assert.deepEqual([mockRow.current, mockRow.at, mockRow.of], [null, null, null])
 })
 
 test('mock timelines have the BFF shape at a review, at the supplement step, while automated, and ended', async () => {
@@ -218,4 +247,56 @@ test('the mock catalog, forms and step names are those of the bundled BPMNs', as
     assert.equal(t.name, element(t.processKey, t.taskDefinitionKey).getAttribute('name'), `${t.id} name`)
     assert.ok(detail.form.every((p) => typeof p.value === 'string'), `${t.id} form values are text`)
   }
+})
+
+test('mock requests and documents have the BFF shape (the api.requests and api.document_list rows plus what the routes add)', async () => {
+  sameShape(await realAll('sv', ['/api/requests']), [F.requests()])
+  sameShape([...await realAll('ctsv', ['/api/documents']), ...await realAll('sv', ['/api/documents'])],
+    ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false }))))
+})
+
+test('mock insights have the BFF shape and list the processes the BFF lists', async () => {
+  const [processesReal, report] = await realAll('ctsv', ['/api/insights/processes', '/api/insights?processKey=xac-nhan-sinh-vien'])
+  sameShape([processesReal], [F.insightProcesses('ctsv')])
+  sameShape([report], [F.insights('xac-nhan-sinh-vien')])
+  for (const who of ['sv', 'ctsv', 'admin', 'qtdt', 'lead', 'tp']) {
+    const [list] = await realAll(who, ['/api/insights/processes'])
+    assert.deepEqual(F.insightProcesses(who).map((p) => p.key), list.map((p) => p.key), who)
+  }
+})
+
+test('the mock assistant answers in the BFF shapes: preflight (complete, incomplete, without an AI step), draft, clarification', async () => {
+  const XNID = 'xac-nhan-sinh-vien:1:1'
+  const full = { docType: 'vay-von', title: 'Vay vốn', note: 'Không' }
+  const deCuong = { maHocPhan: 'INT3306', namHoc: '2026-2027', soTinChi: 3, title: 'Đề cương', attachment: 'f/x.pdf' }
+  const [complete, missing, noAi, missingDc, draft] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }],
+    ['/api/agent/preflight', { processId: XNID, values: { title: 'x' } }], ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: deCuong }],
+    ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: { title: 'x' } }], ['/api/agent/draft', { processId: XNID, text: 'vay vốn' }]])
+  const id = (key) => F.processes.find((p) => p.key === key).id
+  const [flagged] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }]], { flagNote: true })
+  sameShape([complete, flagged], [F.preflight(id(XN), full), F.preflight(id(XN), { ...full, note: 'gửi công ty' })])
+  sameShape([missing, missingDc], [F.preflight(id(XN), { title: 'x' }), F.preflight(id('duyet-de-cuong'), { title: 'x' })])
+  sameShape([noAi], [F.preflight(id('duyet-de-cuong'), deCuong)])
+  assert.equal('ai' in noAi, false)
+  sameShape([draft], [F.draft(id(XN))])
+  // The draft holds only what the assistant filled: start-form fields other than the attachment, typed as the form says.
+  for (const key of KEYS) {
+    const fields = F.processes.find((p) => p.key === key).fields
+    for (const [k, v] of Object.entries(F.draft(id(key)))) {
+      const f = fields.find((x) => x.id === k)
+      assert.ok(f && k !== 'attachment', `${key}.${k}`)
+      assert.equal(typeof v, f.type === 'long' ? 'number' : 'string', `${key}.${k}`)
+      if (f.type === 'enum') assert.ok(f.enumValues.some((e) => e.id === v), `${key}.${k}`)
+    }
+  }
+  const [clarification] = await realAll('ctsv', [['/api/tasks/t1/clarification', {}]])
+  assert.deepEqual(Object.keys(clarification), ['comment'])
+})
+
+test('the mock answers sending a request and batch approval in the BFF shapes', async () => {
+  const [created] = await realAll('sv', [['/api/requests', { processId: 'xac-nhan-sinh-vien:1:1', values: { docType: 'vay-von', title: 'Vay vốn' } }]])
+  sameShape([created], [F.created(F.processes[0].id, { docType: 'vay-von', title: 'Vay vốn' })])
+  const [batch] = await realAll('ctsv', [['/api/tasks/batch', { ids: ['t1'], values: { decision: 'duyet' } }]])
+  const skipped = [{ id: 'task-4', message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' }]
+  sameShape([{ ...batch, skipped }], [{ done: ['task-1'], skipped }])
 })
