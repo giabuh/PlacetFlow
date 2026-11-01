@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin picks the user,
+// Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?fail=<path> makes that path fail.
 import * as F from './fixtures.js'
 
@@ -18,9 +18,7 @@ export const kc = {
 }
 
 const state = {
-  // A student only gets the supplement step of their own request.
-  tasks: list(who === 'sv' ? [{ id: 'task-supp', name: 'Bổ sung hồ sơ', taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-    title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: user.preferred_username, aiVerdict: 'can-luu-y', escalation: null }] : F.tasks()),
+  tasks: list(F.tasks(who)),
   documents: list(F.documents(user.preferred_username)),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
@@ -41,13 +39,25 @@ async function respond(path, { method = 'GET', body } = {}) {
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
   if (get && route === '/processes') return list(F.processes)
+  if (get && route === '/roles') return F.roles()
+  if (get && route === '/overview') {
+    const days = Number(new URLSearchParams(query).get('days'))
+    if (![7, 30, 90].includes(days)) throw new Error('Khoảng thời gian không hợp lệ')
+    return F.overview(who, days, empty)
+  }
+  if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
+    const timeline = F.timeline(route.split('/')[2])
+    if (!timeline) throw new Error('Không tìm thấy hồ sơ')
+    if (who !== 'sv') throw new Error('Bạn không có quyền xem hồ sơ này')
+    return timeline
+  }
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(who === 'sv' ? [] : F.insightProcesses())
   if (get && route === '/insights') return F.insights(new URLSearchParams(query).get('processKey'))
   if (get && route === '/documents') return state.documents
-  if (get && route === '/admin/processes') return list(F.adminProcesses())
+  if (get && route === '/admin/processes') return list(F.adminProcesses(who))
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (route === '/agent/preflight') return F.preflight(body.values)
@@ -69,7 +79,11 @@ async function respond(path, { method = 'GET', body } = {}) {
     Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false })
     return { ok: true }
   }
-  if (route === '/admin/processes') return { key: 'quy-trinh-moi', deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'] }
+  if (route === '/admin/processes') {
+    const refusal = F.uploadRefusal(who, body.files)
+    if (refusal) throw new Error(refusal)
+    return { key: 'quy-trinh-moi', deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'] }
+  }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
 
