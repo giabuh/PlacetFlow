@@ -44,11 +44,14 @@
   - Component `UiLineChart`, `UiBarList`, `UiStepper`, `trend` của `UiStatCard`; hàm định dạng dùng chung `format.js`.
   - Kiểm tra giao diện (`web/dev/shots.mjs`) cho các màn mới và mọi tài khoản thử; `scripts/e2e.sh` kiểm Tổng quan theo vai trò, theo dõi hồ sơ, dữ liệu liên thông và quyền tải quy trình theo nhóm.
 - Tùy chọn dùng Claude của Anthropic thay cho model tại chỗ (`LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT` trong `.env`), qua SDK chính thức `@anthropic-ai/sdk`; tắt sẵn, model tại chỗ vẫn là mặc định.
+- Mốc sổ ghi (số thứ tự và 32 ký tự hex đầu của mã băm dòng cuối sổ) in trên giấy và nhúng trong QR; trang kiểm chứng nhớ mốc đầu sổ trong trình duyệt và hiện trạng thái "Không xác minh được" khi sổ bị viết lại ([ADR 0008](docs/adr/0008-moc-so-ghi.md)).
+- `scripts/demo-sua-so.sh`: kịch bản demo viết lại sổ như quản trị viên CSDL rồi hoàn tác; `scripts/test-sql-local.sh`: chạy test SQL không cần cả hệ thống (PostgreSQL cài sẵn hoặc container tạm).
 - `scripts/e2e-ui.mjs`: kiểm giao diện trên hệ thống đang chạy (đăng nhập Keycloak thật, 7 tài khoản thử, mọi màn ở 1440 và 390 px).
 
 ### Fixed
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
 - Cổng APISIX chỉ nghe IPv4, nên khởi động được trên máy tắt IPv6.
+- Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler và Ghostscript. Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ.
 
 ### Changed
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
