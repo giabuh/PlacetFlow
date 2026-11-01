@@ -106,6 +106,8 @@ watchEffect(() => { document.title = `${title.value} · DX-OS` })
 
 const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
 const current = computed(() => itemOf(route.value))
+// The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would be a second primary.
+const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
 const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
@@ -127,10 +129,10 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
 
 <template>
   <AppShell :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
-    :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="processes.length > 0" :error="error"
+    :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
-    <Catalog v-if="route.name === 'catalog'" :processes="processes" :busy="busy" />
+    <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />

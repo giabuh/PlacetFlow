@@ -4,7 +4,8 @@
 <script setup>
 import UiPanel from '../ui/UiPanel.vue'
 
-defineProps({ processes: { type: Array, required: true }, busy: String })
+// `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
+defineProps({ processes: { type: Array, required: true }, loaded: Boolean, busy: String })
 </script>
 
 <template>
