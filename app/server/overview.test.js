@@ -405,3 +405,10 @@ test('summarize: a document without a type label reads "Đã cấp văn bản" /
     assert.deepEqual(o.activity.map((a) => a.text), ['Đã thu hồi văn bản', 'Đã cấp văn bản'])
   }
 })
+
+test('card labels follow the organization\'s words', () => {
+  const words = { hoSo: 'phiếu', deNghi: 'yêu cầu', vanBan: 'giấy tờ' }
+  const requester = summarize(input({ view: 'requester', processes: [], progress: [], terms: words })).cards.map((c) => c.label)
+  assert.ok(requester.includes('Yêu cầu đang xử lý') && requester.includes('Giấy tờ còn hiệu lực'))
+  assert.ok(summarize(input({ view: 'leader', terms: words })).cards.some((c) => c.label === 'Phiếu đang chạy'))
+})

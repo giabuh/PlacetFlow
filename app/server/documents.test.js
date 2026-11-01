@@ -153,3 +153,13 @@ test('a name holding characters the font lacks still gives a paper, for every te
     assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF', template)
   }
 })
+
+test('PDF labels follow the words, and the longest word still gives a paper', { skip }, async () => {
+  const terms = { hoSo: 'phiếu yêu cầu', vanBan: 'giấy tờ' }
+  const text = await paperText({ terms, anchor })
+  assert.match(text, /Nội dung phiếu yêu cầu/)
+  assert.match(text, /Mã giấy tờ:/)
+  assert.equal(footerText('abc', null, 'http://h').code, 'Mã văn bản: abc')
+  const bytes = await renderRecord({ ...record, title: 'PHIẾU', terms: { vanBan: 'ờ'.repeat(40) } })
+  assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
+})

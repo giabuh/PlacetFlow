@@ -40,3 +40,11 @@ test('revision history keeps before and after and clears stale screening and app
   assert.equal(byName.note, '')
   assert.throws(() => parseRevisions('{'), /lịch sử/)
 })
+
+test('guidance follows the organization\'s words, and the default words read as before', () => {
+  const words = { hoSo: 'phiếu', vanBan: 'giấy tờ', donVi: 'bộ phận', nguoiDuyet: 'quản lý' }
+  assert.equal(requestGuidance({}, {}, null, words).summary, 'Phiếu đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.')
+  assert.equal(requestGuidance({}, {}, null).summary, 'Hồ sơ đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.')
+  assert.match(requestGuidance({ endTime: 'x', endActivityId: 'end-rejected' }, {}, null, words).summary, /^Phiếu đã bị từ chối\. Hãy đọc ý kiến quản lý; liên hệ bộ phận xử lý/)
+  assert.equal(requestGuidance({ endTime: 'x', endActivityId: 'end-approved' }, { documentId: 'd' }, null, words).label, 'Xem giấy tờ')
+})

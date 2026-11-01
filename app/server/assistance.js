@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { HttpError, toVariables } from './forms.js'
+import { DEFAULT_TERMS, t, T } from './terms.js'
 
 export function validateDraft(props, raw, partial = true) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
@@ -20,40 +21,40 @@ export function validateDraft(props, raw, partial = true) {
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history, vars, task) {
+export function requestGuidance(history, vars, task, terms = DEFAULT_TERMS) {
   if (task && task.assignee && task.assignee === vars.initiator) return {
-    summary: `Hồ sơ đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name,
+    summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name,
   }
   if (history.endTime) {
     if (history.endActivityId === 'end-approved' && vars.documentId) return {
-      summary: 'Văn bản đã được cấp. Bạn có thể xem và tải tại mục Văn bản.', nextAction: 'documents', label: 'Xem văn bản',
+      summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải tại mục ${T(terms, 'vanBan')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
     return {
-      summary: history.endActivityId === 'end-rejected' ? 'Hồ sơ đã bị từ chối. Hãy đọc ý kiến người duyệt; liên hệ đơn vị xử lý nếu cần làm rõ.' : 'Quy trình đã kết thúc nhưng chưa ghi nhận văn bản được cấp. Hãy liên hệ đơn vị xử lý.',
-      nextAction: 'contact', label: 'Xem ý kiến người duyệt',
+      summary: history.endActivityId === 'end-rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
+      nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,
     }
   }
   return {
-    summary: vars.issueError ? 'Chưa cấp được văn bản; người duyệt đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.'
-      : task ? `Hồ sơ đang chờ: ${task.name}. Hiện bạn chưa cần bổ sung thông tin.` : 'Hồ sơ đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.',
+    summary: vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.`
+      : task ? `${T(terms, 'hoSo')} đang chờ: ${task.name}. Hiện bạn chưa cần bổ sung thông tin.` : `${T(terms, 'hoSo')} đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.`,
     nextAction: 'wait', label: 'Đang xử lý',
   }
 }
 
-export function parseRevisions(value) {
+export function parseRevisions(value, terms = DEFAULT_TERMS) {
   if (!value) return []
   try {
     const rows = JSON.parse(value)
     if (!Array.isArray(rows)) throw new Error('not array')
     return rows
   } catch {
-    throw new HttpError(409, 'Không đọc được lịch sử bổ sung; hãy liên hệ đơn vị xử lý hồ sơ')
+    throw new HttpError(409, `Không đọc được lịch sử bổ sung; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
   }
 }
 
-export function revisionVariables(props, previous, next, actor) {
-  const revisions = parseRevisions(previous.revisionHistory)
-  if (revisions.length >= 50) throw new HttpError(409, 'Hồ sơ đã bổ sung 50 lần; hãy liên hệ đơn vị xử lý hồ sơ')
+export function revisionVariables(props, previous, next, actor, terms = DEFAULT_TERMS) {
+  const revisions = parseRevisions(previous.revisionHistory, terms)
+  if (revisions.length >= 50) throw new HttpError(409, `${T(terms, 'hoSo')} đã bổ sung 50 lần; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
   let before
   try { before = JSON.parse(previous.supplementBefore || '{}') } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
   const fields = props.filter((p) => p.writable)

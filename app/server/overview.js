@@ -3,6 +3,7 @@
 // register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from './linked.js'
+import { DEFAULT_TERMS, t, T } from './terms.js'
 
 export const DAYS = [7, 30, 90]
 
@@ -60,6 +61,7 @@ const card = (id, label, value, { note = null, trend = null } = {}) => ({ id, la
 
 export function summarize(input) {
   const { view, username, days, now } = input
+  const terms = input.terms ?? DEFAULT_TERMS
   const roles = input.roles ?? []
   const limited = Boolean(input.limited)
   const processes = input.processes ?? []
@@ -95,10 +97,10 @@ export function summarize(input) {
   if (view === 'requester') {
     scopeDocuments = documents
     cards = [
-      card('running', 'Đề nghị đang xử lý', count(instances, running)),
+      card('running', `${T(terms, 'deNghi')} đang xử lý`, count(instances, running)),
       card('supplement', 'Cần tôi bổ sung', count(tasks, (t) => !t.review)),
-      card('validDocs', 'Văn bản còn hiệu lực', count(documents, (d) => d.holder_id === username && d.status === 'hop-le')),
-      periodCard('finished', 'Đề nghị kết thúc trong kỳ', instances, endTime),
+      card('validDocs', `${T(terms, 'vanBan')} còn hiệu lực`, count(documents, (d) => d.holder_id === username && d.status === 'hop-le')),
+      periodCard('finished', `${T(terms, 'deNghi')} kết thúc trong kỳ`, instances, endTime),
     ]
   } else if (view === 'reviewer') {
     scopeDocuments = documents.filter((d) => roles.includes(d.issuer_group))
@@ -106,15 +108,15 @@ export function summarize(input) {
       card('waiting', 'Việc đang chờ tôi', reviews.length, { note: stale > 0 ? `${stale} việc quá 3 ngày` : null }),
       card('quick', 'AI đánh giá "Hợp lệ", duyệt nhanh được', count(reviews, (t) => t.aiVerdict === 'hop-le')),
       periodCard('handled', 'Tôi đã xử lý trong kỳ', ownRows, rowAt),
-      periodCard('issued', 'Văn bản nhóm tôi cấp trong kỳ', scopeDocuments, issuedAt),
+      periodCard('issued', `${T(terms, 'vanBan')} nhóm tôi cấp trong kỳ`, scopeDocuments, issuedAt),
     ]
   } else if (view === 'leader' || view === 'admin') {
     scopeDocuments = documents.filter((d) => keys.has(d.process_key))
     cards = [
-      card('running', 'Hồ sơ đang chạy', count(instances, running)),
-      card('stale', 'Hồ sơ chờ quá 3 ngày', stale),
-      periodCard('finished', 'Hồ sơ kết thúc trong kỳ', instances, endTime),
-      periodCard('issued', 'Văn bản đã cấp trong kỳ', scopeDocuments, issuedAt),
+      card('running', `${T(terms, 'hoSo')} đang chạy`, count(instances, running)),
+      card('stale', `${T(terms, 'hoSo')} chờ quá 3 ngày`, stale),
+      periodCard('finished', `${T(terms, 'hoSo')} kết thúc trong kỳ`, instances, endTime),
+      periodCard('issued', `${T(terms, 'vanBan')} đã cấp trong kỳ`, scopeDocuments, issuedAt),
     ]
   } else {
     throw new Error(`Unknown overview view: ${view}`)
@@ -152,7 +154,7 @@ export function summarize(input) {
     chart = {
       kind: 'lines', labels,
       series: [
-        { id: 'incoming', label: 'Hồ sơ đến', values: perDay(instances.map((i) => i.startTime)) },
+        { id: 'incoming', label: `${T(terms, 'hoSo')} đến`, values: perDay(instances.map((i) => i.startTime)) },
         { id: 'handled', label: 'Đã xử lý', values: perDay(ownRows.map(rowAt)) },
       ],
     }
@@ -173,13 +175,13 @@ export function summarize(input) {
     quotas: view === 'leader' && Array.isArray(input.quotas)
       ? input.quotas.map((q) => ({ unit: codeLabel(q.don_vi, input.unitLabels), used: q.da_duyet, limit: q.han_muc, left: q.con_lai }))
       : null,
-    activity: activityOf(view, instances, scopeDocuments, input.docEvents ?? [], names),
+    activity: activityOf(view, instances, scopeDocuments, input.docEvents ?? [], names, terms),
   }
 }
 
 // The newest milestones first. Requesters read their own requests; everyone else reads the decisions on the requests
 // in scope. Every view also reads the issuing or revoking of its documents (for requesters, the documents passed in).
-function activityOf(view, instances, documents, docEvents, names) {
+function activityOf(view, instances, documents, docEvents, names, terms) {
   const items = []
   const add = (at, text) => {
     const t = msOf(at)
@@ -204,8 +206,8 @@ function activityOf(view, instances, documents, docEvents, names) {
   for (const e of docEvents) {
     const label = labels.get(e.document_id)
     if (label === undefined) continue
-    if (e.kind === 'cap') add(e.at, `Đã cấp văn bản${label}`)
-    else if (e.kind === 'thu-hoi') add(e.at, `Đã thu hồi văn bản${label}`)
+    if (e.kind === 'cap') add(e.at, `Đã cấp ${t(terms, 'vanBan')}${label}`)
+    else if (e.kind === 'thu-hoi') add(e.at, `Đã thu hồi ${t(terms, 'vanBan')}${label}`)
   }
   return items.sort((a, b) => b.t - a.t).slice(0, ACTIVITY_LIMIT).map(({ t, text }) => ({ at: new Date(t).toISOString(), text }))
 }

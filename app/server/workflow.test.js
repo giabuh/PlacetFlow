@@ -1141,3 +1141,19 @@ test('the verification page answers the sealed name, and ORG_NAME for an older p
   delete state.publicDocument.org_name
   assert.equal(await ask(), ORG_NAME)
 })
+
+test('a request with no open task reads running, in the organization\'s words', async (t) => {
+  const { state, call } = await fixture(t)
+  state.configRow = { thuat_ngu: { hoSo: 'phiếu yêu cầu' } }
+  state.user = { username: 'sv1', roles: ['sinh-vien'] }
+  state.requests = [{ id: 1, process_instance_id: 'p1', title: 'T', process_key: 'xac-nhan-sinh-vien' }]
+  state.histories = { p1: { processDefinitionName: 'X' } }
+  state.variablesByProcess = { p1: { initiator: 'sv1' } }
+  state.currentTasks = []
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(row.running, true)
+  assert.equal(row.status, 'Phiếu yêu cầu đang được xử lý')
+  assert.match(row.guidance.summary, /^Phiếu yêu cầu đang được kiểm tra/)
+  state.currentTasks = [{ id: 't9', name: 'Duyệt', assignee: null }]
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].running, false)
+})
