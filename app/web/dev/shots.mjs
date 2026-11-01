@@ -297,12 +297,14 @@ async function behaviour(browser) {
   }
   await page.close()
 
-  // A process name cut short in the sidebar is still whole in its accessible name and its tooltip: the longest one the
-  // student may start.
+  // A process name cut short in the sidebar (truncated at its 240px width) is still whole in its accessible name and its
+  // tooltip: the longest name the student may start.
   page = await open(browser, '?as=sv', 1440)
   const longest = startable('sv').map((p) => p.name).sort((a, b) => b.length - a.length)[0]
   const long = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: longest, exact: true })
-  report((await long.count()) === 1 && (await long.getAttribute('title')) === longest, `thanh bên: tên quy trình dài có đủ tên khi rê chuột (title "${longest}")`)
+  const cutShort = await long.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth).catch(() => false)
+  report((await long.count()) === 1 && cutShort && (await long.getAttribute('title')) === longest,
+    `thanh bên: tên quy trình bị cắt ("${longest}") vẫn đủ tên khi rê chuột (title)`)
   await page.close()
 
   // The "Quy trình" group lists what the account may start (as /api/processes does), then "Tất cả quy trình"; an account
@@ -361,23 +363,48 @@ async function behaviour(browser) {
   report(await noCreate(), `${none} ${routeOf('overview')}: không có "Tạo đề nghị" trên thanh trên`)
   await page.close()
 
-  // The inbox filter lives in the address: opened directly it shows only that process, a reload keeps it.
+  // The inbox filter lives in the address: opened directly it shows only that process (tp also has đề nghị khác tasks),
+  // a reload keeps it.
   const tpKey = 'duyet-to-trinh'
-  const tpExpected = tasksOf('tp').filter((t) => t.processKey === tpKey).length
+  const tpAll = tasksOf('tp')
+  const tpIn = tpAll.filter((t) => t.processKey === tpKey)
+  const tpOut = tpAll.filter((t) => t.processKey !== tpKey)
   const tpHash = routeOf('tasks', {}, { 'quy-trinh': tpKey })
   page = await open(browser, `?as=tp${tpHash}`, 1440)
   const openRows = () => page.getByRole('button', { name: 'Mở', exact: true }).count()
-  const tpState = async () => [await hash(page), await page.locator('#tasks-process').inputValue(), await openRows()]
+  // Rows of the waiting table only (they have "Mở"): the handled list below may repeat a title.
+  const taskRow = (title) => page.locator('tr').filter({ has: page.getByRole('button', { name: 'Mở', exact: true }) }).filter({ has: page.getByText(title, { exact: true }) })
+  const shownTitles = async (list) => (await Promise.all(list.map((t) => taskRow(t.title).count()))).filter(Boolean).length
+  const tpState = async () => ({ hash: await hash(page), select: await page.locator('#tasks-process').inputValue(), rows: await openRows(),
+    inside: await shownTitles(tpIn), outside: await shownTitles(tpOut) })
+  const tpOk = (st) => st.hash === tpHash && st.select === tpKey && st.rows === tpIn.length && st.inside === tpIn.length && st.outside === 0
   let st = await tpState()
-  report(st[0] === tpHash && st[1] === tpKey && st[2] === tpExpected, `tp mở thẳng ${tpHash}: đúng ${tpExpected} việc, bộ lọc chọn sẵn (${st[2]})`)
+  report(tpOut.length > 0 && tpOk(st), `tp mở thẳng ${tpHash}: đúng ${tpIn.length}/${tpAll.length} việc, chỉ tờ trình, bộ lọc chọn sẵn (${JSON.stringify(st)})`)
   await page.reload()
   await settle(page)
   st = await tpState()
-  report(st[0] === tpHash && st[1] === tpKey && st[2] === tpExpected, `tp: F5 giữ bộ lọc ${tpHash} (${st[2]} việc)`)
+  report(tpOk(st), `tp: F5 giữ bộ lọc ${tpHash} (${st.rows} việc, ${st.outside} việc ngoài bộ lọc)`)
+
+  // Bulk approval while filtered: "Duyệt N" counts only the valid tasks of the filtered process, and only those are
+  // approved; the valid task of the other process stays. The page is not reloaded (the mock keeps state in memory).
+  const validIn = tpIn.filter((t) => t.aiVerdict === 'hop-le')
+  const validOut = tpOut.filter((t) => t.aiVerdict === 'hop-le')
+  const batchButton = (n) => page.getByRole('button', { name: `Duyệt ${n} hồ sơ hợp lệ` })
+  const counted = await batchButton(validIn.length).count()
+  await batchButton(validIn.length).click()
+  await page.waitForTimeout(800)
+  const afterIn = await shownTitles(validIn)
+  await page.evaluate((h) => { location.hash = h }, routeOf('tasks'))
+  await settle(page)
+  const left = await openRows()
+  const outLeft = await shownTitles(tpOut)
+  const validLeft = await batchButton(validOut.length).count()
+  report(validOut.length > 0 && counted === 1 && afterIn === 0 && left === tpAll.length - validIn.length && outLeft === tpOut.length && validLeft === 1,
+    `duyệt hàng loạt khi lọc ${tpKey}: nút đếm ${validIn.length} việc hợp lệ của quy trình đã lọc, chỉ chúng được duyệt (còn ${left}/${tpAll.length} việc, ${validOut.length} việc hợp lệ của quy trình khác chưa duyệt)`)
   await page.close()
 
-  // Bulk approval sends only the AI-valid tasks shown: with the process filter set and a search that leaves one valid
-  // task, that one is approved and the other valid tasks stay in the inbox.
+  // Bulk approval while searching: with the process filter and a search that leaves one valid task, only that one is
+  // approved and the other valid tasks stay in the inbox.
   const ctsvTasks = tasksOf('ctsv')
   const valid = ctsvTasks.filter((t) => t.aiVerdict === 'hop-le')
   const target = valid[1]
@@ -390,10 +417,10 @@ async function behaviour(browser) {
   await page.waitForTimeout(800)
   await search.fill('')
   await settle(page)
-  const left = await openRows()
+  const ctsvLeft = await openRows()
   const stillValid = await page.getByRole('button', { name: `Duyệt ${valid.length - 1} hồ sơ hợp lệ` }).count()
-  report(left === ctsvTasks.length - 1 && stillValid === 1 && (await hash(page)) === filteredHash,
-    `duyệt hàng loạt khi đang lọc: chỉ duyệt việc đang hiện (còn ${left}/${ctsvTasks.length} việc, ${valid.length - 1} việc hợp lệ chưa duyệt)`)
+  report(ctsvLeft === ctsvTasks.length - 1 && stillValid === 1 && (await hash(page)) === filteredHash,
+    `duyệt hàng loạt khi đang tìm: chỉ duyệt việc đang hiện (còn ${ctsvLeft}/${ctsvTasks.length} việc, ${valid.length - 1} việc hợp lệ chưa duyệt)`)
   await page.close()
 
   // Back from a task, and the return after confirming it, land on the inbox with the filters it was opened from.

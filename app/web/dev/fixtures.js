@@ -63,6 +63,10 @@ const START_FORM = {
     field('note', 'Thuyết minh'),
     field('attachment', 'Báo giá (nếu có)'),
   ],
+  'de-nghi-khac': [
+    field('title', 'Nội dung đề nghị', 'string', { required: true }),
+    field('note', 'Ghi chú'),
+  ],
 }
 // Each review step's form; every supplement step repeats its process's start form.
 const reviewForm = (approve, more, exception = true) => [
@@ -76,6 +80,7 @@ const TASK_FORM = {
   pdtReview: reviewForm('Duyệt và ban hành', 'Yêu cầu bổ sung'),
   tpReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
   bgdReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
+  hcthReview: reviewForm('Duyệt', 'Yêu cầu bổ sung thông tin'),
 }
 // /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
@@ -107,10 +112,7 @@ export const processes = [
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
   steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt tờ trình' },
-  { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác', fields: [
-    field('title', 'Nội dung đề nghị', 'string', { required: true }),
-    field('note', 'Ghi chú'),
-  ],
+  { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
   department: '', starters: ['sinh-vien', 'giang-vien', 'nhan-vien'],
   steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null },
@@ -209,7 +211,7 @@ export function timeline(pid) {
 }
 
 // Open work per mock user. ctsv (and admin, who also holds ctsv) review Giấy xác nhận; tp gets tờ trình through the dynamic group
-// tp-hcth; qtdt is the Phòng Đào tạo step of đề cương; lead is the Ban Giám đốc step of tờ trình. A student only gets the
+// tp-hcth, and the đề nghị khác of every unit through its fixed group tp-hcth (so tp's inbox holds two processes); qtdt is the Phòng Đào tạo step of đề cương; lead is the Ban Giám đốc step of tờ trình. A student only gets the
 // supplement step of their own request. As in /api/tasks, initiator is the username; PEOPLE holds the full names the
 // department records (the linked data) know them by.
 const TASK_AGES = [1, 6, 11, 20, 30, 80, 100]
@@ -232,6 +234,9 @@ export function tasks(who = 'ctsv') {
       reviewTask('task-tp1', 'Trưởng phòng duyệt', 'tpReview', 3, { ...base, title: 'Tờ trình mua máy chiếu phòng B2.04', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
       reviewTask('task-tp2', 'Trưởng phòng duyệt', 'tpReview', 26, { ...base, title: 'Tờ trình sửa điều hòa phòng họp tầng 3', initiator: 'nv.hcth', aiVerdict: 'can-luu-y' }),
       reviewTask('task-tp3', 'Trưởng phòng duyệt', 'tpReview', 50, { ...base, title: 'Tờ trình mua văn phòng phẩm quý 4', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
+      ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'],
+        ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y']].map(([id, hours, title, initiator, aiVerdict]) =>
+        reviewTask(id, 'Phòng Hành chính - Tổng hợp duyệt', 'hcthReview', hours, { processKey: 'de-nghi-khac', process: NAME['de-nghi-khac'], title, initiator, aiVerdict })),
     ]
   }
   if (who === 'qtdt') {
@@ -312,6 +317,10 @@ function instanceVars(row) {
     return { ...own, hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
       ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule('Số tiền vượt định mức còn lại của đơn vị') }
   }
+  if (row.taskDefinitionKey === 'hcthReview') {
+    // de-nghi-khac declares no lookup and no screening rule: the reviewer reads the request and the AI opinion only.
+    return { ...own, note: row.id === 'task-hc2' ? 'Nhờ phòng gửi giấy mời cho khách ngoài trường.' : '' }
+  }
   const missing = row.id === 'task-pdt2'
   return { ...own, maHocPhan: missing ? 'INT3117' : 'INT3306', namHoc: '2026-2027', soTinChi: 3, note: '', attachment: 'f4/de-cuong.pdf',
     ...staff(row.initiator, 'khoa-cntt', 'cntt', 'Giảng viên', 'ban-giam-doc'),
@@ -364,7 +373,7 @@ export function documents(username) {
 
 // /api/insights/processes: the processes whose review steps have a fixed candidate group the user holds (groups read
 // from data, like tp-hcth, do not count).
-const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'] }
+const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'], 'de-nghi-khac': ['tp-hcth'] }
 export const insightProcesses = (who) => Object.entries(FIXED_REVIEW_GROUPS)
   .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
 export const NOT_REVIEWER = 'Bạn không phụ trách duyệt quy trình này'
@@ -514,13 +523,14 @@ const dayLabels = (days) => {
 }
 const trendOf = (cur, prev) => ({ prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null })
 const statCard = (id, label, value, { note = null, trend = null } = {}) => ({ id, label, value, note, trend })
-const REVIEWER_SCOPE = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh'] }
-// Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. de-nghi-khac has ended nothing yet.
+const REVIEWER_SCOPE = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
+// Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. de-nghi-khac has ended nothing yet (no
+// average time); its one running request was screened "Hợp lệ" (0% AI warnings).
 const PER_PROCESS = {
   'xac-nhan-sinh-vien': [12, 46, 9, 20.5, 18],
   'duyet-de-cuong': [4, 11, 2, 61.2, 9],
   'duyet-to-trinh': [2, 7, 1, 33.8, 25],
-  'de-nghi-khac': [1, 0, 0, null, null],
+  'de-nghi-khac': [1, 0, 0, null, 0],
 }
 // Decisions and document events, each tagged with its process: an account sees only those of the processes in its
 // scope (overview.js activityOf reads the instances and documents already narrowed to that scope).
