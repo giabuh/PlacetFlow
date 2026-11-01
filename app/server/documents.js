@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
+import { formatAnchor } from './anchors.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
@@ -12,7 +13,21 @@ const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const PAGE = { width: 595.28, height: 841.89 } // A4 in points
 const MARGIN = 64
 
-export const verifyUrl = (id, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000') => `${publicUrl}/v/${id}`
+// `anchor` ({ seq, hash }) is the ledger line the paper was issued against; the QR link carries it as ?moc=.
+export const verifyUrl = (id, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000', anchor = null) =>
+  `${publicUrl}/v/${id}${anchor ? `?moc=${formatAnchor(anchor)}` : ''}`
+
+// What the footer says: the QR link (with the anchor), the printed link (without it, easier to read and type),
+// the document code and, when there is an anchor, its human-readable line.
+export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000') {
+  const [seq, hash] = anchor ? formatAnchor(anchor).split('.') : []
+  return {
+    qrUrl: verifyUrl(id, publicUrl, anchor),
+    url: verifyUrl(id, publicUrl),
+    code: `Mã văn bản: ${id}`,
+    anchor: anchor ? `Mốc sổ ghi: #${seq} · ${hash}` : null,
+  }
+}
 
 export const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
@@ -35,7 +50,7 @@ function wrap(text, font, size, maxWidth) {
   return [...lines, line]
 }
 
-export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy }) {
+export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await Promise.all([
@@ -78,7 +93,7 @@ export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student,
   page.drawText('Người duyệt:', { x: PAGE.width - MARGIN - 160, y, size: 12, font: regular })
   page.drawText(approvedBy, { x: PAGE.width - MARGIN - 160, y: y - 20, size: 12, font: bold })
 
-  await drawQrFooter(pdf, page, regular, bold, id)
+  await drawQrFooter(pdf, page, regular, bold, id, anchor)
 
   return pdf.save()
 }
@@ -89,21 +104,23 @@ export const formatDateTime = (value) => new Intl.DateTimeFormat('en-GB', DATE_T
 const MAX_VALUE = 500
 const DECISIONS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
-async function drawQrFooter(pdf, page, regular, bold, id) {
-  const url = verifyUrl(id)
-  const qr = await pdf.embedPng(await QRCode.toBuffer(url, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
+async function drawQrFooter(pdf, page, regular, bold, id, anchor) {
+  const text = footerText(id, anchor)
+  const qr = await pdf.embedPng(await QRCode.toBuffer(text.qrUrl, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
   const qrSize = 110
   page.drawImage(qr, { x: MARGIN, y: MARGIN, width: qrSize, height: qrSize })
   const textX = MARGIN + qrSize + 14
   page.drawText('Kiểm tra tính xác thực tại:', { x: textX, y: MARGIN + 80, size: 10, font: regular })
-  wrap(url, regular, 10, PAGE.width - MARGIN - textX).forEach((l, i) =>
+  wrap(text.url, regular, 10, PAGE.width - MARGIN - textX).forEach((l, i) =>
     page.drawText(l, { x: textX, y: MARGIN + 64 - i * 13, size: 10, font: bold, color: rgb(0.1, 0.2, 0.6) }))
-  page.drawText(`Mã văn bản: ${id}`, { x: textX, y: MARGIN + 14, size: 9, font: regular })
+  // With an anchor the code moves up one line to make room; every line stays within the QR's height.
+  page.drawText(text.code, { x: textX, y: MARGIN + (text.anchor ? 28 : 14), size: 9, font: regular })
+  if (text.anchor) page.drawText(text.anchor, { x: textX, y: MARGIN + 14, size: 9, font: regular })
 }
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [] }) {
+export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await Promise.all([
@@ -148,7 +165,7 @@ export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, proces
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 
-  await drawQrFooter(pdf, page, regular, bold, id)
+  await drawQrFooter(pdf, page, regular, bold, id, anchor)
   return pdf.save()
 }
 
@@ -168,7 +185,7 @@ export const TEMPLATE_LABEL = {
 export async function renderDocument(template, ctx) {
   if (template === 'giay-xac-nhan') {
     return renderCertificate({ id: ctx.id, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
-      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy })
+      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy, anchor: ctx.anchor })
   }
   if (!TITLES[template]) throw new Error(`unknown document template ${template}`)
   const extra = template === 'phieu-phe-duyet' && ctx.vars?.dm_con_lai !== undefined

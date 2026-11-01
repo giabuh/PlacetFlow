@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { PDFDocument } from 'pdf-lib'
-import { renderCertificate, renderDocument, verifyUrl, sha256Hex, formatDate, formatDateTime } from './documents.js'
+import { renderCertificate, renderDocument, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from './documents.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
@@ -22,11 +22,34 @@ test('certificate renders when class, faculty and birth date are missing', { ski
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 
+const anchor = { seq: 7, hash: 'cd'.repeat(32) }
+const certificate = { id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
+  student: { student_id: '2280600009', full_name: 'Trần Văn B', birth_date: null, class_name: null, faculty: null },
+  docTypeLabel: 'Đi xe buýt', purpose: 'Làm vé tháng', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' }
+
 test('verifyUrl, sha256Hex and formatDate', () => {
   assert.equal(verifyUrl('abc', 'http://192.168.1.5:8000'), 'http://192.168.1.5:8000/v/abc')
+  assert.equal(verifyUrl('abc', 'http://192.168.1.5:8000', anchor), 'http://192.168.1.5:8000/v/abc?moc=7.' + 'cd'.repeat(16))
   assert.equal(sha256Hex(new TextEncoder().encode('a')), 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb')
   assert.equal(formatDate(new Date('2026-12-31T20:00:00Z')), '01/01/2027') // Vietnam is UTC+7
   assert.equal(formatDate('2004-05-01'), '01/05/2004')
+})
+
+test('footerText puts the anchor in the QR link only, and prints it on its own line', () => {
+  assert.deepEqual(footerText('abc', anchor, 'http://h'), {
+    qrUrl: 'http://h/v/abc?moc=7.' + 'cd'.repeat(16),
+    url: 'http://h/v/abc',
+    code: 'Mã văn bản: abc',
+    anchor: 'Mốc sổ ghi: #7 · ' + 'cd'.repeat(16),
+  })
+  const bare = footerText('abc', null, 'http://h')
+  assert.equal(bare.anchor, null)
+  assert.equal(bare.qrUrl, bare.url)
+  assert.deepEqual(footerText('abc', undefined, 'http://h'), bare)
+})
+
+test('footerText prints the empty ledger anchor too', () => {
+  assert.equal(footerText('abc', { seq: 0, hash: '0'.repeat(64) }, 'http://h').anchor, 'Mốc sổ ghi: #0 · ' + '0'.repeat(32))
 })
 
 const record = {
@@ -46,6 +69,18 @@ test('every template renders; the generic one handles long forms over several pa
   const bytes = await renderDocument('phieu-xac-nhan-chung', long)
   assert.ok((await PDFDocument.load(bytes)).getPageCount() > 1, 'paginates')
   await assert.rejects(renderDocument('khong-co', record), /template/)
+})
+
+test('every template renders with a ledger anchor, a large sequence number included', { skip }, async () => {
+  for (const template of ['giay-xac-nhan', 'phieu-xac-nhan-chung', 'phieu-phe-duyet', 'ban-hanh-de-cuong']) {
+    for (const a of [anchor, { seq: 999999, hash: 'f0'.repeat(32) }]) {
+      const bytes = await renderDocument(template, { ...record, anchor: a, student: certificate.student, docLabel: 'Đi xe buýt',
+        purpose: 'Làm vé tháng', approvedBy: 'canbo.ctsv' })
+      assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF', template)
+    }
+  }
+  const bytes = await renderCertificate({ ...certificate, anchor })
+  assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
 })
 
 test('formatDateTime uses Vietnam time', () => {
