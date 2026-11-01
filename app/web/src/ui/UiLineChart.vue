@@ -2,7 +2,9 @@
 <!-- Hand-drawn SVG line chart: one or two series over a run of days (labels are YYYY-MM-DD). The first series is blue
      with a tinted area, the second green. The SVG is stretched to the card width (`preserveAspectRatio="none"`), so
      strokes use `vector-effect="non-scaling-stroke"` and the axis labels are HTML, not SVG text.
-     A screen reader gets the `ariaLabel` plus a table with every day. All zeros: a sentence replaces the chart. -->
+     A screen reader gets the `ariaLabel` plus a table with every day. The table sits in an sr-only box, not sr-only
+     itself: a table never shrinks below its content, so on its own it would widen a narrow page.
+     All zeros: a sentence replaces the chart. -->
 <script setup>
 import { computed } from 'vue'
 
@@ -90,21 +92,23 @@ const fullDay = (iso) => {
         <span v-for="t in ticks" :key="t.key" class="absolute top-0 whitespace-nowrap text-micro text-fog" :class="t.shift" :style="{ left: `${t.left}%` }">{{ t.text }}</span>
       </div>
 
-      <table class="sr-only">
-        <caption>{{ ariaLabel }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Ngày</th>
-            <th v-for="l in lines" :key="l.id" scope="col">{{ l.label }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(day, d) in labels" :key="d">
-            <th scope="row">{{ fullDay(day) }}</th>
-            <td v-for="l in lines" :key="l.id">{{ l.values[d] }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="sr-only">
+        <table>
+          <caption>{{ ariaLabel }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Ngày</th>
+              <th v-for="l in lines" :key="l.id" scope="col">{{ l.label }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(day, d) in labels" :key="d">
+              <th scope="row">{{ fullDay(day) }}</th>
+              <td v-for="l in lines" :key="l.id">{{ l.values[d] }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </template>
   </div>
 </template>

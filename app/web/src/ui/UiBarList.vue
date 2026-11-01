@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One stacked bar per row. A bar is as long as its row total compared with the biggest row; inside it the segments
      are sized by value. Colour is the tone (good green, bad red, wait amber, info blue); each segment carries a
-     `title` and the numbers are repeated as text for screen readers, so colour is never the only carrier. -->
+     `title` and the numbers are repeated as text for screen readers, so colour is never the only carrier.
+     `format` writes a total or a segment value (for example money from format.js); the bar widths use the raw numbers. -->
 <script setup>
 import { computed } from 'vue'
 
 const props = defineProps({
   rows: { type: Array, required: true },
   empty: { type: String, default: 'Chưa có dữ liệu.' },
+  format: { type: Function, default: (v) => v },
 })
 
 const FILL = { good: 'bg-green', bad: 'bg-red', wait: 'bg-amber', info: 'bg-blue' }
@@ -22,8 +24,9 @@ const view = computed(() => {
   return rows.map((r) => ({
     ...r,
     width: share(r.total, biggest),
-    text: r.segments.map((s) => `${s.label}: ${s.value}`).join(', '),
-    parts: r.segments.filter((s) => s.value > 0).map((s) => ({ ...s, width: share(s.value, r.total) })),
+    shown: props.format(r.total),
+    text: r.segments.map((s) => `${s.label}: ${props.format(s.value)}`).join(', '),
+    parts: r.segments.filter((s) => s.value > 0).map((s) => ({ ...s, width: share(s.value, r.total), title: `${s.label}: ${props.format(s.value)}` })),
   }))
 })
 // One legend entry per tone, named after the first segment that uses it.
@@ -42,11 +45,11 @@ const legend = computed(() => {
         <li v-for="r in view" :key="r.key">
           <div class="flex items-baseline justify-between gap-3 text-body">
             <span class="min-w-0 wrap-anywhere">{{ r.label }}</span>
-            <b class="shrink-0 font-semibold tabular-nums">{{ r.total }}</b>
+            <b class="shrink-0 font-semibold tabular-nums">{{ r.shown }}</b>
           </div>
           <div class="mt-1.5 h-2 rounded-pill bg-paper" aria-hidden="true">
             <div class="flex h-full overflow-hidden rounded-pill" :style="{ width: `${r.width}%` }">
-              <span v-for="(s, i) in r.parts" :key="i" class="h-full" :class="fill(s.tone)" :style="{ width: `${s.width}%` }" :title="`${s.label}: ${s.value}`"></span>
+              <span v-for="(s, i) in r.parts" :key="i" class="h-full" :class="fill(s.tone)" :style="{ width: `${s.width}%` }" :title="s.title"></span>
             </div>
           </div>
           <span class="sr-only">{{ r.text }}</span>
