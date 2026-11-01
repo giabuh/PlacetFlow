@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { promptSha256 } from './proposal-prompts.js'
 import { holdoutRefusal, HOLDOUT_MODEL, runCase, sourceSha256, stubChat } from '../eval/proposal.js'
 const SCRIPT = fileURLToPath(new URL('../../scripts/eval-proposal.sh', import.meta.url))
+// The image's test run has neither the repository's scripts folder nor bash, and a failing test there stops the build.
+const NO_SCRIPT = !existsSync(SCRIPT) || spawnSync('bash', ['--version']).status !== 0
 const catalogs = JSON.parse(readFileSync(new URL('../eval/proposal-catalogs.json', import.meta.url), 'utf8'))
 const CASE = { id: 'x', group: 'clean', catalog: 'clean', description: 'Đề nghị nghỉ phép có số ngày', person: { managers: ['ban-giam-doc'], starterGroups: ['nhan-vien'] }, expect: { required: [{ any: ['so ngay'], type: ['long'] }], approvers: [{ group: ['ban-giam-doc'] }] } }
 function run(args, env, { files = [] } = {}) {
@@ -25,14 +27,14 @@ function run(args, env, { files = [] } = {}) {
   const res = spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: `${dir}${delimiter}${process.env.PATH}`, PROPOSAL_RESULTS_DIR: results, CALLS: calls, ...env } })
   return { ...res, called: existsSync(calls) ? readFileSync(calls, 'utf8') : '', saved: readdirSync(results) }
 }
-test('a dev run reaches the container, with the words on stdin and DEMO_DATA for the templates', () => {
+test('a dev run reaches the container, with the words on stdin and DEMO_DATA for the templates', { skip: NO_SCRIPT }, () => {
   const r = run([], {})
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.called, /exec -T -e DEMO_DATA=true app node eval\/proposal\.js proposal-cases\.json/)
   assert.equal(r.saved.length, 1)
   assert.match(r.saved[0], /^proposal-\d{4}-\d\d-\d\d\.json$/)
 })
-test('the holdout: no model call without the word, with an earlier result or claim, or on a dirty tree', () => {
+test('the holdout: no model call without the word, with an earlier result or claim, or on a dirty tree', { skip: NO_SCRIPT }, () => {
   const holdout = ['proposal-holdout.json']
   assert.match(run(holdout, {}).stderr, /PROPOSAL_HOLDOUT=once/)
   assert.equal(run(holdout, {}).called, '')
