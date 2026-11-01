@@ -2,7 +2,7 @@
 <!-- Tracking of one request (`id` is its processInstanceId): steps done, the current one and those left, and the
      milestones so far. Loads its own timeline; a refusal (403) or an unknown id (404) shows in the shared error. -->
 <script setup>
-import { ref, inject, watch } from 'vue'
+import { ref, inject, watch, onBeforeUnmount } from 'vue'
 import { api } from '../api.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { toneOf } from '../ui/status.js'
@@ -16,18 +16,37 @@ const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 
 const timeline = ref(null)
+let mounted = true
+onBeforeUnmount(() => { mounted = false })
 
-// An answer for an id the route has already left is dropped.
-function load() {
+// A new id clears the page; "Làm mới" keeps the last good timeline on screen, also when the reload fails. A failure
+// for an id the route has already left (or after the page closed) is dropped, so its error never shows on another page.
+function load(fresh) {
   const id = props.id
-  timeline.value = null
+  if (fresh) timeline.value = null
   run('Đang tải…', async () => {
-    const found = await api(`/requests/${encodeURIComponent(id)}/timeline`)
-    if (props.id === id) timeline.value = found
+    try {
+      const found = await api(`/requests/${encodeURIComponent(id)}/timeline`)
+      if (props.id === id) timeline.value = found
+    } catch (e) {
+      if (mounted && props.id === id) throw e
+    }
   })
 }
-watch(() => props.id, load, { immediate: true })
-watch(inject(RELOAD), load)
+watch(() => props.id, () => load(true), { immediate: true })
+watch(inject(RELOAD), () => load(false))
+
+// Leaving through a run clears the shared error, so a 403/404 of this request does not follow the user to the list.
+// The button is disabled while busy, so no other run is going and this one starts the error afresh.
+const back = () => run('Đang mở…', async () => navigate('mine'))
+
+// The BFF's status is the open step's name, 'Hồ sơ đang được xử lý' while an automated step runs, or the outcome.
+const RUNNING = 'Hồ sơ đang được xử lý'
+function statusLine(t) {
+  if (t.done || t.status === RUNNING) return t.status
+  if (t.taskId) return `Đang chờ bạn: ${t.status}`
+  return `Đang chờ ${t.status}`
+}
 
 const FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 // dd/mm/yyyy HH:MM in Vietnam time; '' when the event has no usable timestamp.
@@ -44,16 +63,16 @@ const hasProgress = (p) => p?.at != null && p?.of != null
 <template>
   <div class="flex flex-col gap-4">
     <template v-if="timeline">
-      <UiPanel :title="timeline.title" :description="timeline.process">
+      <UiPanel :title="timeline.title || timeline.process || 'Đề nghị'" :description="timeline.title ? timeline.process : undefined">
         <div class="flex flex-col gap-4">
           <p class="flex flex-wrap items-center gap-2">
-            <UiBadge :tone="toneOf('request', timeline)">{{ timeline.done ? timeline.status : `Đang chờ ${timeline.status}` }}</UiBadge>
+            <UiBadge :tone="toneOf('request', timeline)">{{ statusLine(timeline) }}</UiBadge>
             <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
           </p>
           <UiStepper :steps="timeline.steps" />
         </div>
         <template #footer>
-          <UiButton :disabled="!!busy" @click="navigate('mine')">Quay lại</UiButton>
+          <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="timeline.taskId || timeline.documentId" class="flex flex-wrap items-center gap-2">
             <UiButton v-if="timeline.taskId" variant="primary" :disabled="!!busy" @click="navigate('task', { id: timeline.taskId })">Bổ sung</UiButton>
             <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem văn bản</UiButton>
@@ -75,7 +94,7 @@ const hasProgress = (p) => p?.at != null && p?.of != null
     <!-- Loading, or the timeline could not be loaded (the reason is in the shared error): the way back stays. -->
     <UiPanel v-else>
       <p class="text-fog">{{ busy ? 'Đang tải…' : 'Không hiển thị được hồ sơ này.' }}</p>
-      <UiButton class="mt-4" :disabled="!!busy" @click="navigate('mine')">Quay lại</UiButton>
+      <UiButton class="mt-4" :disabled="!!busy" @click="back">Quay lại</UiButton>
     </UiPanel>
   </div>
 </template>
