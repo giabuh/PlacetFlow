@@ -60,6 +60,14 @@ export function* walk(root) {
 export const dataObjects = (doc) => Object.fromEntries(byTag(doc, NS.bpmn, 'dataObject')
   .map((d) => [d.getAttribute('id'), byTag(d, NS.flowable, 'value')[0]?.textContent.trim() ?? '']))
 
+// What a process says about itself: moTa (description), phongBan (owning office), quanLyNhom (comma-separated groups
+// that manage it). An undeclared entry reads as '' / [].
+export const processMeta = (objects) => ({
+  description: String(objects.moTa ?? '').trim(),
+  department: String(objects.phongBan ?? '').trim(),
+  managers: String(objects.quanLyNhom ?? '').split(',').map((g) => g.trim()).filter(Boolean),
+})
+
 const childElements = (node) => all(node?.childNodes).filter((n) => n.nodeType === 1)
 
 // Flowable takes the start form from the process's none start event (no *EventDefinition child).

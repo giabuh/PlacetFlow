@@ -10,6 +10,15 @@
              targetNamespace="https://dxos.local/processes">
   <process id="duyet-to-trinh" name="Duyệt tờ trình" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
 
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Phòng Kế hoạch - Tài chính</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
+    </dataObject>
     <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
     </dataObject>
