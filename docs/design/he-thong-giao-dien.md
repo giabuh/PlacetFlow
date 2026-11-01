@@ -55,7 +55,7 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
 | `text-small` | 12px | Mô tả phụ, nhãn ô nhập |
 | `text-body` | 14px | Chữ thân (mặc định) |
 | `text-title` | 15px | Tiêu đề thẻ |
-| `text-heading` | 18px | Tiêu đề thanh trên |
+| `text-heading` | 18px | Tiêu đề thanh trên; tiêu đề nhóm trong một trang (nhóm phòng ban của danh mục quy trình, lời chào ở Tổng quan) |
 | `text-page` | 24px | Tiêu đề trang |
 | `text-stat` | 30px | Số lớn trên thẻ số liệu, kết luận kiểm chứng (kèm `tracking-stat`) |
 
@@ -81,6 +81,9 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
   báo, ô chọn ngày không lọc gì.
 - Không dùng logo, tên hay hình ảnh của sản phẩm khác.
 - Giữ `label for`, `aria-*`, `role="alert"` cho lỗi và viền focus bàn phím.
+- Viền `border-2` chỉ dùng cho vòng trạng thái của `UiStepper` (mẫu mới, xem dưới); khối và ô nhập vẫn viền 1px.
+- Màu không bao giờ là cách duy nhất để báo trạng thái: kèm hình dạng (dấu ✓, vòng liền, vòng đứt), chữ, hoặc chữ ẩn
+  cho trình đọc màn hình (`sr-only`).
 
 ## Component (`app/web/src/ui/`)
 
@@ -88,13 +91,27 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
 |---|---|---|
 | `UiButton` | `variant`: `primary`, `secondary`, `danger`, `link`, `link-danger`; `size`: `md`, `sm`; `disabled` | Mọi nút. `danger` cho bước không hoàn tác; `link-danger` cho liên kết như "Thu hồi". |
 | `UiPanel` | `title`, `description`, `flush`; slot `actions`, `footer` | Khung của mọi khối nội dung. `flush` khi thẻ chứa bảng. |
-| `UiTable` | `columns` (`primary`, `actions`), `rows`, `rowKey`, `search`, `pageSize`, `empty`; slot `cell-<key>` | Danh sách. Tìm kiếm và phân trang trên dữ liệu đã tải. Dưới 760px mỗi dòng là một khối. |
+| `UiTable` | `columns` (`primary`, `actions`), `rows`, `rowKey`, `search`, `searchLabel`, `pageSize`, `empty`, `v-model:query`; slot `cell-<key>`, `toolbar` | Danh sách. Tìm kiếm và phân trang trên dữ liệu đã tải. `v-model:query` cho màn hình đọc chữ đang tìm (Hộp việc chỉ duyệt hàng loạt các dòng đang hiện); slot `toolbar` đặt bộ lọc của màn hình cùng hàng với ô tìm. Bảng rộng hơn thẻ thì cuộn ngang trong thẻ, mép phải có dải mờ báo còn cột bị che cho tới khi cuộn hết. Dưới 760px mỗi dòng là một khối. |
 | `UiBadge` | `tone`: `good`, `wait`, `bad`, `neutral`, `info` | Trạng thái. Lấy `tone` từ `toneOf()` trong `status.js`. |
-| `UiStatCard` | `label`, `value`, `note` | Một con số thật. Không có dòng tăng/giảm. |
-| `UiField` + `control`/`area` (`classes.js`) | `id`, `label`, `required`, `hint`, `wide` | Ô nhập, ô chọn, vùng văn bản. |
+| `UiStatCard` | `label`, `value`, `note`, `trend` (`{ pct, prev }`), `compareLabel` (mặc định "so với kỳ trước") | Một con số thật. `trend` thêm mức đổi so với kỳ trước: nhãn xanh `↗ n%` khi tăng, đỏ `↘ n%` khi giảm, xám `0%`; mũi tên ẩn với trình đọc màn hình, thay bằng chữ ẩn "Tăng"/"Giảm". `pct` là `null` khi kỳ trước không có gì để so thì chỉ ghi "Kỳ trước: n". Không có `trend` thì không có dòng này, không bịa số. |
+| `UiLineChart` | `labels` (ngày `YYYY-MM-DD`), `series` (tối đa 2: `{ id, label, values }`), `ariaLabel` | Số theo ngày trong kỳ (Tổng quan của người duyệt: hồ sơ đến và đã xử lý). SVG viết tay, dãy thứ nhất xanh có nền nhạt, dãy thứ hai xanh lá; ngày dưới trục là HTML (tối đa 6 mốc). Trình đọc màn hình nhận `ariaLabel` và một bảng đủ mọi ngày. Ít hơn 2 ngày hoặc toàn số 0 thì thay bằng câu "Chưa có dữ liệu trong kỳ". |
+| `UiBarList` | `rows` (`{ key, label, segments: [{ label, value, tone }] }`), `empty`, `format` | Thanh xếp chồng, một dòng một thanh: độ dài theo tổng của dòng so với dòng lớn nhất, đoạn màu theo `tone` (`good`, `bad`, `wait`, `info`). `format` viết tổng và từng đoạn (ví dụ `money` của `format.js` cho định mức); độ rộng vẫn tính trên số gốc. Mỗi đoạn có `title`, số được nhắc lại bằng chữ ẩn, có chú giải theo màu. |
+| `UiStepper` | `steps` (`{ id, name, state, by?, byName?, at?, decision? }`, `state`: `done`, `current`, `next`, `maybe`) | Các bước của một hồ sơ (trang Theo dõi hồ sơ): ngang từ 760px, dọc bên dưới. Chấm không đánh số (một bước có thể xong hai lần khi hồ sơ bị trả về bổ sung). Mỗi trạng thái khác nhau về hình dạng, không chỉ màu: `done` dấu ✓ trên nền xanh lá nhạt, `current` vòng `border-2` xanh quanh chấm xanh, `next` vòng `border-2` liền xám, `maybe` vòng `border-2` đứt xám ("Nếu cần"). Trước tên bước có chữ ẩn nói trạng thái. Bước đã xong ghi người và giờ Việt Nam, kèm nhãn quyết định. |
+| `UiField` + `control`/`area` (`classes.js`) | `id`, `label`, `required`, `hint`, `wide` | Ô nhập, ô chọn, vùng văn bản. `control`, `area` là chuỗi class cho thẻ gốc (`input`, `select`, `textarea`): khi focus viền đậm lên và có `shadow-ring`; khi focus bằng bàn phím (`:focus-visible`) có thêm viền xanh 2px của `theme.css`, giống nút. Đừng tắt viền focus này. |
 | `UiAlert` | `tone`: `error`, `info` | Thông báo nằm trên trang. Lỗi dùng `error` (`role="alert"`). |
 | `UiDialog` | `open`, `title`, `description`, `danger`, `confirmLabel`, `confirmDisabled`, `busy` | Xác nhận một hành động, ví dụ thu hồi. Trang phía sau bị khóa (`inert`), Esc đóng, focus trở về nút đã mở hoặc nút đầu tiên còn lại trong dòng đó. Lỗi của hành động hiện bằng `UiAlert` ngay trong hộp thoại. |
 | `toast()` + `UiToastStack` | `title`, `message`, `tone` | Báo một hành động đã xong. Lỗi thì dùng `UiAlert`, không dùng toast. |
+
+Ngày giờ và số trên mọi màn hình viết qua `app/web/src/format.js`, không tự gọi `toLocaleString`:
+
+| Hàm | Kết quả |
+|---|---|
+| `dateTime(at)`, `shortDateTime(at)`, `date(at)` | `dd/mm/yyyy HH:MM`, `dd/mm HH:MM`, `dd/mm/yyyy`, luôn theo giờ Việt Nam (`Asia/Ho_Chi_Minh`) dù máy đặt múi giờ nào |
+| `vietnamHour(at)` | Giờ (0-23) ở Việt Nam, ví dụ để chọn lời chào |
+| `ago(at)` | "5 phút trước", "hôm qua" |
+| `number(n, digits)`, `money(n)`, `hours(n)` | Số kiểu Việt Nam (`1.234`; `20,5`), `50.000.000 đ`, `20,5 giờ` |
+
+Giá trị không dùng được thì trả `''` (ngày) hoặc `—` (tiền, giờ), không bao giờ hiện "Invalid Date" hay "NaN".
 
 Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`. Trang kiểm chứng công khai
 (`verify.html`, `verify.js`) không dùng Vue nhưng dùng cùng token.
@@ -106,9 +123,13 @@ cd app && npm install && npm run dev:mock
 ```
 
 Lệnh trên chạy giao diện với dữ liệu giả, không cần Keycloak hay BFF (http://localhost:5173). Tham số URL:
-`?as=sv|ctsv|admin` chọn người đăng nhập, `?empty=1` để mọi danh sách rỗng, `?fail=/documents` làm một đường dẫn API
+`?as=sv|ctsv|admin|qtdt|lead|tp` chọn người đăng nhập (sinh viên, cán bộ CTSV, quản trị quy trình CTSV, quản trị quy trình Phòng Đào tạo, Ban Giám đốc, trưởng phòng HCTH), `?empty=1` để mọi danh sách rỗng, `?fail=/documents` làm một đường dẫn API
 báo lỗi. Dữ liệu giả nằm trong `app/web/dev/` và không vào bản build.
 
 - `http://localhost:5173/dev/gallery.html`: trang trưng bày mọi token và component. Thêm component mới thì thêm vào đây.
-- `node web/dev/shots.mjs [màn hình…]`: chụp mọi màn hình ở 1440px và 390px vào `app/web/dev/shots/`, kiểm tra trang
-  không cuộn ngang, Esc đóng ngăn kéo và hộp thoại, focus trở về đúng chỗ. Cần Playwright cài sẵn trên máy.
+- `node web/dev/shots.mjs [màn hình…]`: chụp mọi màn hình của mọi tài khoản thử ở 1440px và 390px vào
+  `app/web/dev/shots/`, kiểm tra trang không cuộn ngang (các màn Tổng quan, Danh mục, Theo dõi hồ sơ thêm 820px), Esc
+  đóng ngăn kéo và hộp thoại, focus trở về đúng chỗ, bộ lọc Hộp việc nằm trong địa chỉ, địa chỉ lạ về `#/tong-quan`.
+  Mỗi kiểm tra in `OK`, `FAIL` hoặc `SKIP` (kiểm tra không chạy được trên dữ liệu này, được nêu lại ở dòng tổng kết).
+  Cần Playwright cài sẵn trên máy. Dữ liệu giả giữ đúng hình dạng của BFF thật nhờ `web/dev/parity.test.js` (chạy trong
+  `npm test`).

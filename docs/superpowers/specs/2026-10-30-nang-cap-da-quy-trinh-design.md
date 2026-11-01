@@ -141,7 +141,7 @@ giữ nguyên cho mọi quy trình. Kết quả vẫn chỉ nâng mức (`can-lu
 
 ## 7. Phần C — Giao diện trực quan [Claude quyết]
 
-Giữ phong cách "công văn" hiện có (giấy, mực, dấu đỏ). `App.vue` (325 dòng) tách thành màn hình riêng:
+Đã làm theo spec [2026-11-01](2026-11-01-giao-dien-truc-quan-design.md); sơ đồ chỉ xem chuyển sang phần E. `App.vue` (325 dòng) tách thành màn hình riêng:
 `Catalog.vue`, `Requests.vue`, `Inbox.vue`, `TaskDetail.vue`, `Documents.vue` (có sẵn), `Admin.vue`, `Dashboard.vue`;
 điều hướng bằng hash (`#/hop-viec`) để mở thẳng được, không thêm router.
 

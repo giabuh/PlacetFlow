@@ -5,7 +5,7 @@ Thêm một quy trình = một tệp BPMN + các bảng luật DMN, tải lên �
 
 Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-trinh`), có sẵn trong kho mã ở [`app/processes/duyet-to-trinh.bpmn20.xml`](../../app/processes/duyet-to-trinh.bpmn20.xml), [`duyet-to-trinh.dieu-kien.dmn`](../../app/processes/duyet-to-trinh.dieu-kien.dmn) và [`duyet-to-trinh.cap-duyet.dmn`](../../app/processes/duyet-to-trinh.cap-duyet.dmn). Nhân viên gửi tờ trình kèm số tiền; hệ thống tra đơn vị của người gửi và định mức còn lại của đơn vị, luật DMN chọn cấp duyệt (Trưởng phòng hay Ban Giám đốc), người duyệt quyết định, hệ thống cấp phiếu phê duyệt có mã QR.
 
-Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` (tài khoản thử `qt.quytrinh`).
+Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
 
 ## Bước 1. Chọn nguồn dữ liệu
 
@@ -21,7 +21,18 @@ Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký tro
 
 `nhom_truong_*` là vai trò Keycloak của người đứng đầu; đơn vị hay bộ môn chưa có trưởng thì view trả nhóm cấp trên (`ban-giam-doc`, `phong-dao-tao`), nên bước duyệt không bao giờ có nhóm rỗng. `dinh_muc_con_lai` tính trực tiếp: định mức năm của Phòng Tài chính trừ các phiếu phê duyệt còn hiệu lực trong sổ văn bản.
 
-Cần nguồn mới: thêm một view trong `app/sql/004_lien_thong.sql` và một dòng đăng ký vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột kèm kiểu `text`/`number`/`boolean`). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
+Cần nguồn mới: thêm một view trong `app/sql/004_lien_thong.sql` và một dòng đăng ký vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
+
+Mỗi cột đăng ký là `{"nhan", "kieu", "thu_tu", "gia_tri"?}`:
+
+| Khóa | Ý nghĩa |
+|---|---|
+| `nhan` | Nhãn cột người duyệt đọc trong khối **Dữ liệu liên thông** của hồ sơ |
+| `kieu` | `text`, `number` (in theo kiểu Việt Nam, `12.500.000`) hoặc `boolean` (in "Có"/"Không") |
+| `thu_tu` | Thứ tự hiện cột (jsonb không giữ thứ tự khóa); cột không có `thu_tu` đứng sau |
+| `gia_tri` | Tùy chọn, cho cột `text` chứa mã: bảng `{mã: nhãn}` để người duyệt đọc nhãn thay cho mã, ví dụ cột `status` của `students` có `"dang-hoc": "Đang học"`, cột `don_vi` của `can_bo` có `"hcth": "Phòng Hành chính - Tổng hợp"`. Mã chưa có nhãn hiện nguyên mã |
+
+Khối **Dữ liệu liên thông** chỉ hiện cho người duyệt (bước bổ sung của người gửi không có), mỗi tra cứu một thẻ có tiêu đề "phòng ban · tên nguồn". Tra cứu không tìm thấy dòng nào thì thẻ ghi "Không tìm thấy dữ liệu"; giá trị thiếu hiện "—", không đoán.
 
 ## Bước 2. Khai báo trong BPMN
 
@@ -34,8 +45,11 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | `documentTemplate` | Mẫu văn bản: `giay-xac-nhan`, `ban-hanh-de-cuong`, `phieu-phe-duyet`, `phieu-xac-nhan-chung` (mặc định) | `phieu-phe-duyet` |
 | `ledgerAmount`, `ledgerUnit` | Tên biến số tiền và biến đơn vị ghi vào sổ, để trừ định mức | `soTien`, `cb_don_vi` |
 | `aiNoteReview` | `true`: AI đọc mục đích và ghi chú, có thể nâng cảnh báo | (không dùng) |
+| `moTa` | Mô tả ngắn hiện ở **Danh mục quy trình**, tối đa 300 ký tự | "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng…" |
+| `phongBan` | Phòng ban phụ trách, dùng để nhóm quy trình trong danh mục, tối đa 80 ký tự. Bỏ trống thì quy trình vào nhóm "Khác" | `Phòng Kế hoạch - Tài chính` |
+| `quanLyNhom` | Các nhóm (vai trò Keycloak) quản lý quy trình, cách nhau bằng dấu phẩy, chữ thường, số và `-` (`ctsv`, `phong-dao-tao,ban-giam-doc`). Xem [Ai được tải lên](#ai-được-tải-lên) | `ban-giam-doc` |
 
-`<ten>` chỉ gồm chữ thường `a-z`. Tra cứu sau dùng được cột của tra cứu trước (`lookup_2_dm` dùng `cb_don_vi`). Không có dòng nào khớp thì `<ten>_found = false` và mọi cột nhận giá trị mặc định (`''`, `0`, `false`).
+Độ dài của `moTa` và `phongBan` tính theo ký tự (chữ có dấu tính là một ký tự), không theo byte. `<ten>` chỉ gồm chữ thường `a-z`. Tra cứu sau dùng được cột của tra cứu trước (`lookup_2_dm` dùng `cb_don_vi`). Không có dòng nào khớp thì `<ten>_found = false` và mọi cột nhận giá trị mặc định (`''`, `0`, `false`).
 
 Quy ước mà BFF và giao diện dựa vào:
 
@@ -48,6 +62,8 @@ Quy ước mà BFF và giao diện dựa vào:
 | `flowable:candidateStarterGroups` trên `<process>` | Ai được khởi tạo |
 | Trường `title`, `note`, `attachment` | Tiêu đề trong danh sách; ghi chú cho người duyệt; tệp đính kèm (băm SHA-256 của tệp gốc được ghi vào sổ) |
 | Kết thúc `end-approved` | "Đã duyệt"; mọi kết thúc khác là "Từ chối" |
+| Trường kiểu `long` | Một **số lượng** (số tiền, số tín chỉ): chi tiết hồ sơ và văn bản đã cấp in theo kiểu Việt Nam (`12.500.000`). Năm học, mã số thì khai là `enum` hoặc `string`, nếu không sẽ in thành `2.026` |
+| Trường kiểu `enum` | Chi tiết hồ sơ và văn bản đã cấp in nhãn của lựa chọn, không in mã |
 
 Luồng chuẩn:
 
@@ -84,7 +100,21 @@ Trên giao diện: đăng nhập `qt.quytrinh`, mục **Quản lý quy trình**,
 ./scripts/deploy-process.sh app/processes/duyet-to-trinh.bpmn20.xml app/processes/duyet-to-trinh.*.dmn
 ```
 
-Hệ thống kiểm tra gói, rồi **ghim** mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo khóa đã ghim trước khi triển khai (DMN trước, BPMN sau). Hồ sơ đang chạy giữ luật nó bắt đầu với; tải bảng luật mới chỉ áp dụng cho hồ sơ mới. Tệp đặt trong `app/processes/` (tên `<khóa>.bpmn20.xml`, `<khóa>.<tên>.dmn`) được ứng dụng tự triển khai khi khởi động nếu nội dung đổi.
+Lệnh đăng nhập bằng `qt.quytrinh`; đặt `ADMIN_USER=qt.daotao` để tải quy trình của Phòng Đào tạo.
+
+Hệ thống kiểm tra quyền tải lên, kiểm tra gói, rồi **ghim** mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo khóa đã ghim trước khi triển khai (DMN trước, BPMN sau). Hồ sơ đang chạy giữ luật nó bắt đầu với; tải bảng luật mới chỉ áp dụng cho hồ sơ mới. Tệp đặt trong `app/processes/` (tên `<khóa>.bpmn20.xml`, `<khóa>.<tên>.dmn`) được ứng dụng tự triển khai khi khởi động nếu nội dung đổi.
+
+### Ai được tải lên
+
+Mỗi quản trị viên (vai trò `quan-tri-quy-trinh`) chỉ thấy và chỉ thay được quy trình của nhóm mình. "Nhóm mình" là một trong các nhóm `quanLyNhom` mà tài khoản có vai trò; quy trình cũ không khai `quanLyNhom` thì mọi quản trị viên đều quản lý được. Khi tải lên, hệ thống đọc khóa `<process id>` của tệp BPMN rồi:
+
+| Trường hợp | Quy tắc | Thông báo khi bị từ chối (403) |
+|---|---|---|
+| Không có vai trò `quan-tri-quy-trinh` | Từ chối mọi thao tác quản trị | "Chỉ quản trị quy trình được dùng chức năng này" |
+| Khóa đã có phiên bản đang chạy | Nhóm quản lý **của phiên bản đang chạy** quyết định; phiên bản mới được khai nhóm khác (bàn giao quy trình) | "Quy trình `<khóa>` do nhóm `<nhãn nhóm>` quản lý" |
+| Khóa mới | `quanLyNhom` của tệp phải có ít nhất một nhóm bạn thuộc về (hoặc bỏ trống) | "Quy trình mới chỉ được giao cho nhóm bạn thuộc về (`<nhãn nhóm>`)" |
+
+Nhãn nhóm lấy từ `api.vai_tro`. Ví dụ: `qt.daotao` (nhóm `phong-dao-tao`) tải `xac-nhan-sinh-vien` (nhóm `ctsv`) nhận "Quy trình xac-nhan-sinh-vien do nhóm Cán bộ Công tác sinh viên quản lý". Trang **Quản lý quy trình** cũng chỉ liệt kê quy trình của nhóm mình, kèm nhóm quản lý.
 
 ## Bộ kiểm tra từ chối gì
 
@@ -95,6 +125,8 @@ Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi
 - `serviceTask` khác `external-worker` (topic `lookup`, `ai-screen`, `issue-document`) hoặc `dmn`.
 - Biểu thức khác phép so sánh một biến với hằng (`${decision == 'duyet'}`) hoặc một biến trần (`${initiator}`).
 - `dataObject` lạ, tra cứu vào view chưa đăng ký hay cột không có, trường form trùng tên biến của nền tảng.
+- Mã `dataObject` trùng mã một trường form hay tên một kết quả DMN (mỗi `dataObject` thành biến cùng tên, trường hay kết quả đó sẽ ghi đè nó).
+- `moTa` dài quá 300 ký tự, `phongBan` quá 80 ký tự, `quanLyNhom` không phải danh sách nhóm cách nhau bằng dấu phẩy.
 - DOCTYPE, processing instruction, tệp lớn hơn 256 KB, lồng quá 32 cấp.
 
 Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật sai.
@@ -105,6 +137,8 @@ Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật s
 |---|---|
 | Tải lên báo lỗi | Đọc thông báo: bộ kiểm tra nêu phần tử, thuộc tính hoặc ô DMN bị từ chối. Lỗi "Flowable từ chối …" là nền tảng không nhận tệp (XML hợp lệ nhưng sai mô hình) |
 | Quy trình không hiện trong "Tạo đề nghị" | Vai trò của bạn không nằm trong `candidateStarterGroups`; nhấn **Làm mới** |
+| Tải lên báo "Quy trình … do nhóm … quản lý" | Khóa đó thuộc nhóm khác; nhờ quản trị viên của nhóm đó tải, hoặc đổi khóa nếu đây là quy trình mới |
+| Quy trình nằm trong nhóm "Khác" của danh mục | BPMN chưa khai `phongBan` |
 | Hồ sơ đứng ở "Hồ sơ đang được xử lý" | Worker `lookup` lỗi và đang thử lại (mỗi phút, sau 3 lần thành job chết). Xem `docker compose logs app \| grep -E "worker failed\|lookup"` |
 | DMN lỗi "Unknown property" | Bảng luật đọc một biến không có: thường là trường tùy chọn bị để trống, hoặc cột tra cứu viết sai tên |
 | Không ai thấy việc | `candidateGroups` trỏ tới nhóm không ai có; kiểm tra vai trò trong Keycloak và giá trị `nhom_truong_*` của view |
