@@ -27,6 +27,7 @@ import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage } from './deploy.js'
+import { suggestRoutes } from './builder-suggest.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
 import { validateConfig, configFrom, t, T } from './terms.js'
@@ -744,6 +745,7 @@ app.get('/api/overview', async (req) => {
 // Each administrator sees and changes only the processes their groups manage (quanLyNhom, spec §5.7).
 const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, NOT_ADMIN) }
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
+suggestRoutes(app, { gw, bffToken, chat: deps.chat, ...(deps.provider && { provider: deps.provider }) })
 const DAY_MS = 864e5
 
 // Nothing else tells anyone that a process has left requests where nobody sees them. Dead letters count every version,
