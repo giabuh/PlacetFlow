@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// BFF for the approvals app (Tier 2). Users talk to /data with their own token (row-level security);
+// BFF for the approvals app (Tier 2). Users read /data with their own token (row-level security);
 // workflow calls use the platform service token, so every access check on tasks happens here.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'

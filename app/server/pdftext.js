@@ -62,6 +62,9 @@ function runWorker(bytes, { timeoutMs = TIME_LIMIT_MS, workerUrl = WORKER, memor
   })
 }
 
+// A full queue says nothing about the file: the caller reports the AI as unavailable, as when storage is down.
+export class QueueFullError extends Error {}
+
 // One at a time, or concurrent uploads add up past any single budget. The time limit starts when a job's worker starts.
 let running = false
 const waiting = []
@@ -73,7 +76,7 @@ function startNext() {
 }
 
 export function extractInWorker(bytes, options) {
-  if (running && waiting.length >= MAX_WAITING) return Promise.reject(new Error('pdf extraction queue is full'))
+  if (running && waiting.length >= MAX_WAITING) return Promise.reject(new QueueFullError('pdf extraction queue is full'))
   return new Promise((resolve, reject) => {
     const job = () => { runWorker(bytes, options).then(resolve, reject).finally(startNext) }
     if (running) waiting.push(job)
@@ -95,7 +98,8 @@ export async function readAttachment(key, { getFile = storedFile, extract = extr
   let text
   try {
     text = await extract(bytes)
-  } catch {
+  } catch (e) {
+    if (e instanceof QueueFullError) throw e
     return { unreadable: 'tệp hỏng hoặc đọc quá lâu' }
   }
   if (text.replace(/\s/g, '').length < MIN_TEXT) return { unreadable: 'không trích được chữ, có thể là bản scan' }

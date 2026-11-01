@@ -32,8 +32,9 @@ services:
   app:
     build: ./app
     # One process serves HTTP and runs the workers: if memory ever runs out despite the watch on PDF extraction, the
-    # kernel should stop this container, not its neighbours, and it should come back by itself.
-    restart: unless-stopped
+    # kernel should stop this container, not its neighbours, and it should come back by itself. Only a few times: a config
+    # error such as a missing ORG_NAME must stop rather than loop forever, and the app must not start alone after a reboot.
+    restart: on-failure:5
     mem_limit: 2g
     environment:
       TOKEN_ISSUER: http://localhost:8080/realms/dxos
