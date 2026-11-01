@@ -811,3 +811,32 @@ test('one unreadable BPMN is skipped with a warning; the catalog lists the other
   assert.ok(warning, JSON.stringify(logs))
   assert.equal(warning.definition, 'hong:1:1')
 })
+
+// Flowable's form-data fills a property's value from the variable of the same name, so after a supplement round a
+// review form arrives holding the previous round's decision, question and exception note.
+const roundForm = (props, v) => ({ formProperties: props.map((p) => ({ ...p, value: v[p.id] == null ? null : String(v[p.id]) })) })
+const REVIEW_PROPS = [
+  { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'bo-sung' }, { id: 'tu-choi' }] },
+  { id: 'comment', name: 'Ý kiến', type: 'string', writable: true },
+  { id: 'exceptionNote', name: 'Lý do duyệt ngoại lệ', type: 'string', writable: true },
+  { id: 'aiReview', name: 'Nhận xét AI', type: 'string', writable: false },
+]
+
+test('a review after a supplement round starts with an empty decision; the earlier question stays in lastComment', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.vars = { ...state.vars, decision: 'bo-sung', comment: 'Nêu rõ tuyến xe', exceptionNote: 'Đã có quyết định', aiReview: 'Đủ điều kiện' }
+  state.route = (path) => (path.startsWith('/workflow/form/form-data?taskId') ? roundForm(REVIEW_PROPS, state.vars) : undefined)
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const value = Object.fromEntries(res.json().form.map((p) => [p.id, p.value]))
+  assert.deepEqual(value, { decision: '', comment: '', exceptionNote: '', aiReview: 'Đủ điều kiện' })
+  assert.equal(res.json().lastComment, 'Nêu rõ tuyến xe')
+})
+
+test('the requester\'s supplement step keeps their earlier answers to edit', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1', name: 'Bổ sung thông tin' } })
+  state.route = (path) => (path.startsWith('/workflow/form/form-data?taskId') ? roundForm(fields, state.vars) : undefined)
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(Object.fromEntries(res.json().form.map((p) => [p.id, p.value])), { docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ' })
+})
