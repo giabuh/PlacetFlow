@@ -85,12 +85,23 @@ test('planSteps: an approved request without an issue node adds no step', () => 
 })
 
 test('progressOf: distinct done + current + next, maybe excluded', () => {
+  assert.deepEqual(progressOf(planSteps(xn, { current: 'ctsvReview' }), xn), { at: 1, of: 2 })
+  assert.deepEqual(progressOf(planSteps(dc, { trail: [tbmOk], current: 'pdtReview' }), dc), { at: 2, of: 3 })
+  assert.deepEqual(progressOf(planSteps(tt, { current: 'tpReview' }), tt), { at: 1, of: 2 })
+  assert.equal(progressOf(planSteps(xn, { trail: [ask, ok], ended: true, approved: true }), xn), null)
+  assert.equal(progressOf(planSteps(xn), xn), null, 'no current step, no progress')
+})
+
+test('progressOf: a step sent back for supplement is not finished until it is done for good', () => {
+  // waiting at the requester's supplement task: it is current (so not null) but not a counted step
+  assert.deepEqual(progressOf(planSteps(xn, { trail: [ask], current: 'supplement' }), xn), { at: 1, of: 2 })
+  // back at CTSV after one supplement round, with "Cấp giấy" still to come
+  assert.deepEqual(progressOf(planSteps(xn, { trail: [ask], current: 'ctsvReview' }), xn), { at: 1, of: 2 })
+})
+
+test('progressOf: without the graph nothing is excluded by node kind', () => {
+  assert.deepEqual(progressOf(planSteps(xn, { trail: [ask], current: 'supplement' })), { at: 1, of: 3 })
   assert.deepEqual(progressOf(planSteps(dc, { trail: [tbmOk], current: 'pdtReview' })), { at: 2, of: 3 })
-  assert.deepEqual(progressOf(planSteps(tt, { current: 'tpReview' })), { at: 1, of: 2 })
-  assert.equal(progressOf(planSteps(xn, { trail: [ask, ok], ended: true, approved: true })), null)
-  assert.equal(progressOf(planSteps(xn)), null, 'no current step, no progress')
-  // the same step done twice counts once
-  assert.deepEqual(progressOf(planSteps(xn, { trail: [ask], current: 'ctsvReview' })), { at: 2, of: 2 })
 })
 
 test('planSteps stops on a pure loop (A -> gateway -> A) and on a loop of gateways', () => {
