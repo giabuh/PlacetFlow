@@ -268,6 +268,8 @@ test('fix 1: invisible characters hide nothing from aimsAtSystem, and do not sta
   }
   assert.equal(cleanText('$​{x #­{y'), 'x y', 'an expression cannot hide behind one either')
   assert.equal(cleanText('e​́'), 'é', 'still NFC once it is gone')
+  assert.equal(cleanText('a${\u0301'), '\u00E1', 'and once an expression between them is gone')
+  assert.equal(cleanText(cleanText('a${\u0301')), cleanText('a${\u0301'))
   const kept = one({ ...P1, name: 'Tên​ mới', description: 'Mua‍ sắm' }).spec
   assert.deepEqual([kept.name, kept.description], ['Tên mới', 'Mua sắm'])
   assert.equal(JSON.stringify(normalizeSpec(one({ ...P1, name: 'e​́' }).spec)), JSON.stringify(one({ ...P1, name: 'e​́' }).spec))
