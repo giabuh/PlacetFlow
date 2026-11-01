@@ -59,6 +59,9 @@
   - Duyệt đề cương: AI đọc chữ trong tệp PDF (trích trong luồng riêng, tối đa 50 trang, 20 giây; rút gọn còn 6000 ký tự theo đề mục). Tệp không đọc được đi tới người duyệt với nhãn `can-luu-y`.
   - Duyệt tờ trình: AI đối chiếu hạng mục, số tiền trong thuyết minh, dấu hiệu chia nhỏ và mua sắm cá nhân. View thêm `api.hoc_phan.chuan_dau_ra`, `api.dinh_muc_con_lai.so_to_trinh_7_ngay`, `to_trinh_7_ngay`.
   - Bộ đánh giá chạy được mọi quy trình, có tệp mẫu, ghi đè dữ liệu tra cứu và báo cáo theo miền; `scripts/eval-screening.sh` không ghi đè kết quả cũ.
+  - Trích chữ PDF có giám sát bộ nhớ: mỗi lần một tệp, tối đa 2 tệp chờ, bộ nhớ tiến trình tăng quá 512 MB thì dừng và coi tệp là không đọc được; lấy tối đa 1.000.000 ký tự. Dịch vụ `app` có `mem_limit: 2g` và `restart: unless-stopped`.
+  - `api.requests` chỉ BFF ghi được: token người dùng chỉ còn đọc dòng của mình. Tiêu đề trong `to_trinh_7_ngay` được gộp khoảng trắng; dữ liệu đối chiếu có câu nhắm vào hệ thống/AI thì nâng `can-luu-y` mà không gọi model. Quy trình khai `screeningAttachment` mà hồ sơ không có tệp cũng nhận `can-luu-y`.
+  - **Khi nâng cấp:** định nghĩa đã triển khai còn cờ `aiNoteReview` làm mọi hồ sơ mới nhận `khong-kha-dung` cho tới khi được tải lại với các khai báo `screening*`.
 
 ### Fixed
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.

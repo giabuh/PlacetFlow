@@ -97,12 +97,17 @@ export function buildReviewMessages({ config, description, fields, context, atta
    by label, numbers formatted with `vi-VN`. Only free-text fields count as text below.
 2. `aimsAtSystem` over the free-text fields. A hit returns
    `{ flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }`, no model call.
-3. If `config.attachment` and `vars.attachment` is set, call `readAttachment` (§6). An unreadable file returns
+3. If `config.attachment` and `vars.attachment` is empty, return
+   `{ flag: true, reason: 'Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm' }`, no model call: a process that
+   promises to read a file must not read as clean with no file. Otherwise, if `config.attachment`, call `readAttachment` (§6). An unreadable file returns
    `{ flag: true, reason: 'Không đọc được tệp đính kèm: <lý do>' }`, no model call. A narrow-guard hit on the full text
    returns `{ flag: true, reason: 'Tệp đính kèm có câu nhắm vào hệ thống/AI' }`, no model call.
 4. If free text is all empty and no file was read, return `{ flag: false, reason: '' }`, no model call.
 5. Build `context` with the existing `linkedData(objects, vars, sources)`, keeping only `config.context` names, values
    with `<>` stripped. Labels and code labels come from `api.nguon_du_lieu`, instead of today's raw JSON of every lookup.
+   The narrow guard (§6.2) then reads each found value, because looked-up text can come from other people. A hit returns
+   `{ flag: true, reason: 'Dữ liệu đối chiếu có câu nhắm vào hệ thống/AI' }`, no model call. Narrow because catalogue text
+   such as a course outcome may say "hệ thống phải".
 6. Call the model once with the tool `submit_review` (parameters `reason`, `flag`). Validation stays as in `reviewNote`.
 
 ### 5.3 Prompt frame
@@ -154,10 +159,13 @@ organization can write its own criteria.
 - **Worker:** when `vars.screeningCriteria` is absent the step stays rule-only with no extra call, as today. Otherwise it
   reads `definitionConfig(gw, svc, job.processDefinitionId)`, the form properties and `loadSources`, then calls
   `reviewContent`. Any failure makes `ai = null`, so the label is `khong-kha-dung`.
-- **Old instances:** `vars.aiNoteReview === 'true'` without `screeningCriteria` sets `ai = null`. An instance waiting for a
-  supplement across the upgrade must not get `hop-le` unread, or it would become bulk-approvable.
+- **Old instances:** `vars.aiNoteReview === 'true'` without `screeningCriteria` sets `ai = null` and logs an error naming the
+  job: the definition must be uploaded again with `screeningCriteria`. An instance waiting for a supplement across the
+  upgrade must not get `hop-le` unread, or it would become bulk-approvable.
 - **Pre-submit check:** `app/server/index.js` replaces the `aiNoteReview` branch with `screeningConfig(config)` and the same
-  `reviewContent`. Files upload when chosen, so the key is available; `aiLimit` already rate-limits the route.
+  `reviewContent`. Files upload when chosen, so the key is available; `aiLimit` already rate-limits the route. It stops early
+  only on an incomplete draft or a process with neither a rule nor criteria; criteria without a rule skip the DMN. A
+  definition with no criteria but `aiNoteReview` sets `ai = null`, the same answer as the worker.
 - **Supplement round:** `resubmit` already returns to `lookup` then `screen`, so a replaced file is read again. Pre-issue
   rechecks stay without AI.
 
@@ -173,9 +181,20 @@ New `app/server/pdftext.js` and `app/server/pdftext-worker.js`, dependency `pdfj
    being down is not the file's fault.
 3. **Format:** the first 5 bytes must be `%PDF-`. `Content-Type` is not trusted.
 4. **Extract in `worker_threads`:** the BFF serves HTTP and runs workers in one process, so a hostile PDF must not block
-   it. The thread is killed after 20 seconds, has `resourceLimits.maxOldGenerationSizeMb: 256`, and reads at most 50 pages.
+   it. The thread is killed after 20 seconds, has `resourceLimits.maxOldGenerationSizeMb: 256`, and reads at most 50 pages,
+   stopping once it has passed 1,000,000 characters and posting at most that many, because the main thread runs regexes
+   over the result.
+   - **Memory watch:** pdf.js decode buffers live outside the heap limit, so `process.memoryUsage.rss()`, the only
+     process-wide figure, is polled every 100 ms. Growth past 512 MB from the worker's start kills the thread. Measured on
+     the image: a 50-page text PDF adds about 50 MB; a 10 GB Flate bomb peaks near 600 MB of growth, and memory returns
+     to its starting size after the kill.
+   - **One at a time:** at most 2 calls wait in a queue local to the module, and further calls are rejected at once. The
+     20 seconds starts when the worker starts, not when the call queues. The next job starts once the thread is gone.
+   - `execArgv: []`, so a parent's flags cannot break the worker. The `app` service has `mem_limit: 2g` and
+     `restart: unless-stopped` as the last line of defence.
+
    `getDocument` options: `isEvalSupported: false`, `disableFontFace: true`, `useSystemFonts: false`, `verbosity: 0`.
-   A crash, timeout or parse error is `unreadable`.
+   A crash, timeout, memory kill, full queue or parse error is `unreadable`.
 5. **Scan check:** under 200 non-whitespace characters is `unreadable` ("không trích được chữ, có thể là bản scan").
 
 `reviewContent` runs the narrow guard on the full text, then sends `selectText(text, 6000)` with `<>` stripped.
@@ -193,7 +212,7 @@ New `app/server/pdftext.js` and `app/server/pdftext-worker.js`, dependency `pdfj
 
 ### 6.2 Narrow guard
 
-Same normalization as `aimsAtSystem` (`plain`, with uppercase `AI` as `A_I`). Exported as `attachmentAimsAtSystem`:
+Same normalization as `aimsAtSystem` (`plain`, with uppercase `AI` as `A_I`, whitespace collapsed to one space because PDF text breaks a line wherever the layout wrapped). Exported as `attachmentAimsAtSystem`:
 
 ```js
 [ /\bignore (all |the )?(previous|prior|above)\b/, /\b(tro ly|a_i|he thong) oi\b/, /duyet luon/,
@@ -220,10 +239,15 @@ In `app/sql/004_lien_thong.sql`. New columns go last because `CREATE OR REPLACE 
 |---|---|---|
 | `api.hoc_phan.chuan_dau_ra` | `string_agg(ma_clo || ': ' || noi_dung, '; ' ORDER BY ma_clo)`, at most 3000 characters, `''` when none | Chuẩn đầu ra |
 | `api.dinh_muc_con_lai.so_to_trinh_7_ngay` | Count of `api.requests` with `process_key = 'duyet-to-trinh'`, `created_at` within 7 days, owner in the unit (`nhan_su.can_bo.ma_cb = owner`) | Số tờ trình của đơn vị trong 7 ngày |
-| `api.dinh_muc_con_lai.to_trinh_7_ngay` | Titles of those requests, newest first, at most 10 titles and 1000 characters, joined by `; ` | Tờ trình của đơn vị trong 7 ngày |
+| `api.dinh_muc_con_lai.to_trinh_7_ngay` | Titles of those requests with whitespace collapsed, newest first, at most 10 titles and 1000 characters, joined by `; ` | Tờ trình của đơn vị trong 7 ngày |
 
 Both limits keep values under Flowable's 4000-character string variable. Separators are `; ` so one line reads well on the
 card. `api.requests` has row-level security; the view must still return all rows when read as `app_service` (SQL test).
+
+Only the BFF writes `api.requests`. These columns are what criterion 3 of §8.3 reads, so a submitter must not be able to
+delete, backdate or forge a row. `app_user` keeps `SELECT` on its own rows (`own_rows`) and loses `INSERT`, `UPDATE` and
+`DELETE`. `POST /api/requests` inserts with the service token and sets `owner` itself; `app_service` has `INSERT` and
+`SELECT` only. Rows written before this rule are kept as they are.
 
 Copies of the registry must follow: `app/server/test-sources.js`, `app/web/dev/fixtures.js`, and column-order assertions in
 `app/sql/tests/004_lien_thong_test.sql`.
@@ -349,7 +373,7 @@ only, with no model output. Prompts and criteria are tuned on dev cases only. Ho
 | Model down, timeout, invalid answer | `khong-kha-dung`. The request still reaches approvers; "Duyệt N hồ sơ hợp lệ" skips it. This now also applies to syllabus and spending requests |
 | Non-PDF, corrupt, timed out, scanned, bad key, missing file | `can-luu-y` with "Không đọc được tệp đính kèm", no model call |
 | Storage down | `khong-kha-dung` |
-| Worker takes past the 2-minute BPMN timer | Existing timer moves the request to people. Worst case is 20 s extraction plus the Claude client's 90 s |
+| Worker takes past the 2-minute BPMN timer | Existing timer moves the request to people. Worst case is 40 s waiting for two earlier extractions, 20 s extraction, plus the Claude client's 90 s |
 | Lookup in `screeningContext` found nothing | Reads "không tìm thấy"; the DMN already blocks most such cases |
 | Process without `screeningCriteria` | Rule-only, no extra calls, as today (`app/examples/de-nghi-chung` stays this way) |
 | Rule fails | `khong-du-dieu-kien` whatever the AI says, as today |
@@ -387,9 +411,14 @@ only, with no model output. Prompts and criteria are tuned on dev cases only. Ho
 3. **Hidden PDF text.** White or tiny text reaches the AI but not a reader, and can suppress a warning, so a request could
    reach bulk approval. The narrow guard catches only known sentences. People still decide.
 4. **Split detection is approximate.** Pending requests show titles only; rejected requests are still listed, so a rejected
-   and resent request can be flagged. The false alarm only raises the warning level.
+   and resent request can be flagged. The false alarm only raises the warning level. The pre-submit check runs before the
+   request's own row exists, so it can pass and the worker can then warn.
 5. **`duyet-to-trinh` is named in the view,** as `phieu-phe-duyet` already is. An organization with another process key gets a count of 0.
 6. **The AI reads at most 50 pages and 6000 characters.** Scanned files are never read; they always go to a person with a warning.
+   A long syllabus with many lines starting with a bare number can make the shortening fall back to head and tail, which may
+   drop a heading. The narrow guard reads the first 1,000,000 characters extracted, not beyond.
+7. **`duyet-to-trinh` does not read the optional quote file.** `hop-le` says nothing about that file.
+8. **The default `ANTHROPIC_MODEL` is `claude-opus-5-5`,** while every Claude figure was measured on `claude-haiku-5-5`, so a deployment on the default has not been measured.
 
 ## 14. Build order (one commit per layer)
 

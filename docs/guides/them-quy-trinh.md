@@ -50,7 +50,7 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | `screeningNormal` | Các trường hợp bình thường, mỗi dòng một trường hợp, tối đa 1000 ký tự (tùy chọn) | "Thuyết minh trống hoặc ngắn." |
 | `screeningFields` | Trường biểu mẫu AI được đọc, cách nhau bằng dấu phẩy, mặc định `title,note`. Trường chọn đọc theo nhãn, trường số đọc có phân cách | `title,hangMuc,soTien,note` |
 | `screeningContext` | Nhóm tra cứu dùng để đối chiếu. Không khai thì AI không thấy dữ liệu phòng ban | `dm` |
-| `screeningAttachment` | `true`: AI đọc chữ trong tệp PDF của trường `attachment` (tùy chọn) | (không dùng; `duyet-de-cuong` dùng `true`) |
+| `screeningAttachment` | `true`: AI đọc chữ trong tệp PDF của trường `attachment` (tùy chọn). Hồ sơ không có tệp luôn nhận `can-luu-y`, nên hãy đặt trường này là bắt buộc | (không dùng; `duyet-de-cuong` dùng `true`) |
 | `moTa` | Mô tả ngắn hiện ở **Danh mục quy trình**, tối đa 300 ký tự | "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng…" |
 | `phongBan` | Phòng ban phụ trách, dùng để nhóm quy trình trong danh mục, tối đa 80 ký tự. Bỏ trống thì quy trình vào nhóm "Khác" | `Phòng Kế hoạch - Tài chính` |
 | `quanLyNhom` | Các nhóm (vai trò Keycloak) quản lý quy trình, cách nhau bằng dấu phẩy, chữ thường, số và `-` (`ctsv`, `phong-dao-tao,ban-giam-doc`). Xem [Ai được tải lên](#ai-được-tải-lên) | `ban-giam-doc` |
