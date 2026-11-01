@@ -95,12 +95,15 @@ const CTSV = { by: 'canbo.ctsv', byName: USERS.ctsv.name }
 const VERB = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 const ISSUED_DOC = '00000000-0000-4000-8000-000000000000'
 
+// Ruling R6: the requester's supplement step is not counted; a step is finished when it is done and not current or
+// next again; of counts the distinct ids still in play (a done issue never is); null when nothing is current.
 function progressOf(steps) {
-  const current = steps.find((st) => st.state === 'current')
-  if (!current) return null
-  const done = new Set(steps.filter((st) => st.state === 'done').map((st) => st.id))
-  const plan = new Set([...done, current.id, ...steps.filter((st) => st.state === 'next').map((st) => st.id)])
-  return { at: done.size + 1, of: plan.size }
+  if (!steps.some((st) => st.state === 'current')) return null
+  const counted = steps.filter((st) => st.id !== 'supplement' && !(st.id === 'issue' && st.state === 'done'))
+  const ahead = new Set(counted.filter((st) => st.state === 'current' || st.state === 'next').map((st) => st.id))
+  const finished = new Set(counted.filter((st) => st.state === 'done' && !ahead.has(st.id)).map((st) => st.id))
+  const of = new Set(counted.filter((st) => ['done', 'current', 'next'].includes(st.state)).map((st) => st.id)).size
+  return { at: Math.min(finished.size + 1, of), of }
 }
 
 // pi-1 waits at CTSV after one supplement round, pi-2 is back with the student, pi-3 was issued, pi-4 rejected,
