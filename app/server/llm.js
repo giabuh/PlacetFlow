@@ -15,13 +15,18 @@ export function providerOf(env = process.env) {
   return name
 }
 
+// The model each provider uses unless .env names one; the eval result is labelled with the same answer.
+const localModel = (env) => env.LLM_MODEL ?? 'qwen3:4b-instruct'
+const claudeModel = (env) => env.ANTHROPIC_MODEL || 'claude-opus-5-5'
+export const modelOf = (env = process.env) => (providerOf(env) === 'anthropic' ? claudeModel(env) : localModel(env))
+
 // --- ollama: an OpenAI-compatible /chat/completions endpoint (Ollama, vLLM). ---
 async function ollamaChat(messages, tools) {
   const url = process.env.LLM_URL ?? 'http://ollama:11434/v1'
   const res = await fetch(`${url}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: process.env.LLM_MODEL ?? 'qwen3:4b-instruct', messages, tools, temperature: 0.2 }),
+    body: JSON.stringify({ model: localModel(process.env), messages, tools, temperature: 0.2 }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
@@ -66,7 +71,7 @@ const sharedClient = () => (shared ??= new Anthropic({ timeout: 45_000, maxRetri
 
 export async function claudeChat(messages, tools, {
   client = sharedClient(),
-  model = process.env.ANTHROPIC_MODEL || 'claude-opus-5-5',
+  model = claudeModel(process.env),
   // These are short, structured calls (fill a form, read a note); raise to medium/high in .env for more depth.
   effort = process.env.ANTHROPIC_EFFORT || 'low',
 } = {}) {
