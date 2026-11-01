@@ -3,12 +3,13 @@
 import '@fontsource-variable/inter'
 import './theme.css'
 import { date, dateTime } from './format.js'
+import { readMemory, writeMemory, forgetMemory, verifyQuery, nextMemory, shownAnchor } from './anchor-memory.js'
 
 // Token classes for the nodes built below (Tailwind reads them from this file).
 const CLS = {
   card: 'flex flex-col gap-4 rounded-lg border border-ash bg-canvas p-4',
   banner: 'rounded-card px-4 py-5 text-center text-stat font-semibold tracking-stat',
-  tone: { 'hop-le': 'bg-green-tint text-green', 'het-han': 'bg-amber-tint text-amber', 'da-thu-hoi': 'bg-red-tint text-red-deep', 'khong-ton-tai': 'bg-red-tint text-red-deep' },
+  tone: { 'hop-le': 'bg-green-tint text-green', 'het-han': 'bg-amber-tint text-amber', 'da-thu-hoi': 'bg-red-tint text-red-deep', 'khong-xac-minh': 'bg-red-tint text-red-deep', 'khong-ton-tai': 'bg-red-tint text-red-deep' },
   template: 'text-title font-semibold',
   note: 'text-fog',
   details: 'grid gap-x-6 gap-y-1 sm:grid-cols-3 sm:gap-y-2.5',
@@ -18,6 +19,8 @@ const CLS = {
   zoneOver: 'flex flex-col gap-2 rounded-card border border-blue bg-blue-tint p-4',
   label: 'text-small font-medium',
   file: 'w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium',
+  forget: 'h-9 w-fit cursor-pointer rounded-button border border-ash bg-canvas px-3.5 text-body font-medium transition-colors hover:bg-paper',
+  reason: 'flex flex-col items-start gap-3',
   ok: 'font-semibold text-green',
   bad: 'font-semibold text-red',
   error: 'rounded-button border-l-3 border-red bg-red-tint px-3.5 py-2.5 text-red-deep',
@@ -27,13 +30,25 @@ const STATUS = {
   'hop-le': 'HỢP LỆ',
   'het-han': 'HẾT HẠN',
   'da-thu-hoi': 'ĐÃ THU HỒI',
+  'khong-xac-minh': 'KHÔNG XÁC MINH ĐƯỢC',
   'khong-ton-tai': 'KHÔNG TỒN TẠI',
 }
 const MISSING = 'Mã văn bản không có trong sổ ghi của trường. Hãy kiểm tra lại mã hoặc mã QR.'
 const NO_HASH = 'Đối chiếu file cần HTTPS hoặc mở trên chính máy chủ (localhost)'
 
+// The file box on screen, if any. The window listeners below are added once and look it up, so a screen that replaces
+// another (the forget button runs main() again) never leaves behaviour of the old one behind.
+let dropTarget = null
 // A file dropped anywhere must never replace the page (the browser default is to open it).
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault())
+window.addEventListener('dragover', () => { if (dropTarget) dropTarget.zone.className = CLS.zoneOver })
+window.addEventListener('dragleave', (e) => { if (dropTarget && !e.relatedTarget) dropTarget.zone.className = CLS.zone })
+// The whole page is the drop target, so a file that misses the box is still checked.
+window.addEventListener('drop', (e) => {
+  if (!dropTarget) return
+  dropTarget.zone.className = CLS.zone
+  dropTarget.compare(e.dataTransfer?.files[0])
+})
 
 const root = document.getElementById('result')
 function el(tag, props = {}, ...kids) {
@@ -42,7 +57,27 @@ function el(tag, props = {}, ...kids) {
   return node
 }
 
-function render(doc) {
+// Why the ledger could not be verified: one paragraph per anchor that did not match. `sent` is the memory that was
+// actually sent with the request, `moc` the paper anchor of the address when it has exactly one.
+function mismatch(doc, { sent, moc, forget }) {
+  const out = el('section', { className: CLS.card }, el('div', { className: `${CLS.banner} ${CLS.tone['khong-xac-minh']}`, textContent: STATUS['khong-xac-minh'] }))
+  out.dataset.status = doc.status
+  for (const which of doc.khong_khop ?? []) {
+    if (which === 'moc') {
+      out.append(el('p', { className: CLS.note, textContent: `Sổ ghi của trường không khớp với mốc in trên giấy (${shownAnchor(moc)}). Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã bị thay đổi sau khi in giấy: đề nghị liên hệ trường.` }))
+    } else if (which === 'nho') {
+      const where = sent ? ` (#${sent.seq}, lúc ${dateTime(sent.at)})` : ''
+      const button = el('button', { type: 'button', className: CLS.forget, textContent: 'Quên mốc đã nhớ trên máy này' })
+      button.addEventListener('click', forget)
+      out.append(el('div', { className: CLS.reason }, el('p', { className: CLS.note, textContent: `Sổ ghi khác với lần kiểm tra trước trên máy này${where}. Sổ có thể đã bị thay đổi: đề nghị liên hệ trường.` }), button))
+    }
+  }
+  return out
+}
+
+function render(doc, ctx) {
+  dropTarget = null
+  if (doc.status === 'khong-xac-minh') return mismatch(doc, ctx)
   const known = doc.status !== 'khong-ton-tai'
   const banner = el('div', { className: `${CLS.banner} ${CLS.tone[doc.status] ?? CLS.tone['khong-ton-tai']}`, textContent: STATUS[doc.status] ?? doc.status })
   const out = el('section', { className: CLS.card }, banner)
@@ -62,12 +97,19 @@ function render(doc) {
     ['Trường', doc.school_name],
     ['Ngày cấp', date(doc.issued_at)],
     ['Hạn dùng', date(doc.expires_at)],
+    ['Sổ ghi', ledgerNote(doc, ctx.moc)],
     ...(doc.revoked_at ? [['Thu hồi lúc', dateTime(doc.revoked_at)]] : []),
   ]
   const dl = el('dl', { className: CLS.details })
   for (const [k, v] of rows) dl.append(el('dt', { className: CLS.dt, textContent: k }), el('dd', { className: CLS.dd, textContent: v }))
   out.append(dl, checker([doc.pdf_sha256, doc.source_sha256].filter(Boolean)))
   return out
+}
+
+// The "Sổ ghi" row: what the paper anchor and the remembered one said about the ledger.
+function ledgerNote(doc, moc) {
+  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${String(moc ?? '').split('.')[0]})` : 'Giấy không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
+  return doc.nho_khop ? `${paper} · khớp lần kiểm tra trước trên máy này` : paper
 }
 
 // The file never leaves the browser: only its SHA-256 is compared with the ledger. expected[0] is the issued PDF,
@@ -77,6 +119,7 @@ function checker(expected) {
   // crypto.subtle only exists in a secure context (HTTPS or localhost), not on a LAN http:// address.
   if (!globalThis.crypto?.subtle) {
     result.textContent = NO_HASH
+    dropTarget = null
     return el('div', { className: CLS.zone }, result)
   }
   const compare = async (file) => {
@@ -89,24 +132,35 @@ function checker(expected) {
   const input = el('input', { type: 'file', id: 'pdf', className: CLS.file })
   input.addEventListener('change', () => compare(input.files[0]))
   const zone = el('div', { className: CLS.zone }, el('label', { htmlFor: 'pdf', className: CLS.label, textContent: 'Thả văn bản PDF hoặc tệp gốc vào đây hoặc chọn file để đối chiếu' }), input, result)
-  // The whole page is the drop target, so a file that misses the box is still checked.
-  window.addEventListener('dragover', () => { zone.className = CLS.zoneOver })
-  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) zone.className = CLS.zone })
-  window.addEventListener('drop', (e) => {
-    zone.className = CLS.zone
-    compare(e.dataTransfer?.files[0])
-  })
+  dropTarget = { zone, compare }
   return zone
 }
 
+const storageOf = () => {
+  try { return window.localStorage } catch { return null }
+}
+// Answers of a check that a newer one has overtaken (the forget button) are dropped.
+let latest = 0
+
 async function main() {
+  const mine = ++latest
   const id = location.pathname.split('/').filter(Boolean).pop() ?? ''
+  const storage = storageOf()
+  const sent = readMemory(storage)
+  const mocs = new URLSearchParams(location.search).getAll('moc')
   try {
-    const res = await fetch(`/public/verify/${encodeURIComponent(id)}`)
+    const res = await fetch(`/public/verify/${encodeURIComponent(id)}${verifyQuery(location.search, sent)}`)
     if (res.status === 429) throw new Error('Bạn kiểm tra quá nhanh, hãy thử lại sau một phút.')
     if (!res.ok) throw new Error('Không kiểm tra được lúc này, hãy thử lại sau.')
-    root.replaceChildren(render(await res.json()))
+    const result = await res.json()
+    if (mine !== latest) return
+    // Another tab may have written since the read above: look again right before writing, and never write on a mismatch.
+    const next = nextMemory(readMemory(storage), result, new Date())
+    if (next) writeMemory(storage, next)
+    root.replaceChildren(render(result, { sent, moc: mocs.length === 1 ? mocs[0] : null, forget: () => { forgetMemory(storage); main() } }))
   } catch (e) {
+    if (mine !== latest) return
+    dropTarget = null
     root.replaceChildren(el('p', { className: CLS.error, role: 'alert', textContent: e.message }))
   }
 }
