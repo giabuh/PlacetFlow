@@ -31,6 +31,8 @@ const isReview = computed(() => props.task.form.some((f) => f.id === 'decision' 
 const linked = computed(() => props.task.linked ?? [])
 const verdict = computed(() => ruleVerdict(props.task.rule))
 const hasAside = computed(() => isReview.value && !!(verdict.value || linked.value.length || props.task.ai))
+// A list of outcomes or recent titles is unreadable in half a card at 390 px.
+const isLong = (field) => String(field.value).length > 60
 
 // The AI opinion: a card like the others beside the case for a reviewer. Inside the case card (`inset`, the requester's
 // supplement step) it is a tinted block with the same heading and badge, so there is no card in a card.
@@ -124,8 +126,8 @@ const download = (key) => run('Đang tải…', async () => {
         <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
         <dl v-else class="grid grid-cols-2 gap-x-3 gap-y-2">
           <template v-for="(field, index) in card.fields" :key="index">
-            <dt class="text-small text-fog">{{ field.label }}</dt>
-            <dd class="font-medium wrap-anywhere">{{ field.value }}</dd>
+            <dt class="text-small text-fog" :class="isLong(field) && 'col-span-2'">{{ field.label }}</dt>
+            <dd class="font-medium wrap-anywhere" :class="isLong(field) && 'col-span-2'">{{ field.value }}</dd>
           </template>
         </dl>
       </UiPanel>

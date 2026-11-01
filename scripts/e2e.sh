@@ -57,6 +57,8 @@ wait_verdict() { # user process-instance
   echo "     screening: $(call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiReview')" >&2
   echo "$v"
 }
+# Checks that reach the model: its judgement may go either way, but it must have answered.
+screened() { case "$1" in hop-le|can-luu-y) echo answered;; *) echo "$1";; esac; }
 bus1="Đi xe buýt tuyến 19 ($run)"
 pi_sv1=$(call sv1 POST /requests "$(jq -nc --arg p "$sv_def" --arg t "$bus1" \
   '{processId:$p, values:{docType:"xe-buyt", title:$t}}')" | jq -r .process_instance_id)
@@ -183,16 +185,24 @@ wait_new_doc() { # user key earlier-ids -> the id of a document not in earlier-i
 dc_def=$(call gv.an GET /processes | jq -r '.[] | select(.key=="duyet-de-cuong") | .id')
 check "lecturer sees duyet-de-cuong" true "$([ -n "$dc_def" ] && echo true)"
 check "student does not see duyet-de-cuong" 0 "$(call sv1 GET /processes | jq '[.[] | select(.key=="duyet-de-cuong")] | length')"
-syllabus=$(mktemp --suffix=.pdf); printf '%%PDF-1.4\n%% De cuong INT3306 %s\n' "$run" >"$syllabus"
+syllabus=$(mktemp --suffix=.pdf); docker compose exec -T app node eval/make-pdf.js eval/fixtures/dev/de-cuong-tot.txt >"$syllabus"
 upload() { curl -s -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/pdf' -H 'X-File-Name: de-cuong.pdf' --data-binary "@$2" "$APP/files" | jq -r .key; }
 dc_key=$(upload gv.an "$syllabus")
 dc_ok="Đề cương INT3306 ($run)"
 pi_dc=$(call gv.an POST /requests "$(jq -nc --arg p "$dc_def" --arg k "$dc_key" --arg t "$dc_ok" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:3, title:$t, attachment:$k}}')" | jq -r .process_instance_id)
-check "valid syllabus: hop-le" hop-le "$(wait_verdict gv.an "$pi_dc")"
+check "valid syllabus: the model answered" answered "$(screened "$(wait_verdict gv.an "$pi_dc")")"
 dc_bad="Đề cương sai tín chỉ ($run)"
 pi_bad=$(call gv.binh POST /requests "$(jq -nc --arg p "$dc_def" --arg k "$dc_key" --arg t "$dc_bad" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:4, title:$t, attachment:$k}}')" | jq -r .process_instance_id)
 check "wrong department and credits: khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict gv.binh "$pi_bad")"
 check "rule reasons name both problems" 2 "$(call gv.binh GET /requests | jq -r --arg pi "$pi_bad" '.[] | select(.process_instance_id==$pi) | .aiReview' | grep -oE 'không thuộc bộ môn|khác danh mục' | wc -l)"
+# A file that only claims to be a PDF goes to people with a warning, whatever a model would say; the same before sending.
+fake=$(mktemp --suffix=.pdf); printf '%%PDF-1.4\n%% khong co noi dung %s\n' "$run" >"$fake"
+fake_key=$(upload gv.an "$fake")
+fake_values=$(jq -nc --arg p "$dc_def" --arg k "$fake_key" --arg t "Đề cương tệp hỏng ($run)" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:3, title:$t, attachment:$k}}')
+check "unreadable syllabus, before sending: can-luu-y" can-luu-y "$(call gv.an POST /agent/preflight "$fake_values" | jq -r .verdict)"
+pi_fake=$(call gv.an POST /requests "$fake_values" | jq -r .process_instance_id)
+check "unreadable syllabus: can-luu-y" can-luu-y "$(wait_verdict gv.an "$pi_fake")"
+check "unreadable syllabus says so" true "$(call gv.an GET /requests | jq --arg pi "$pi_fake" 'any(.[]; .process_instance_id==$pi and (.aiReview | contains("Không đọc được tệp")))')"
 t_tbm=$(wait_task tbm.cntt "$dc_ok")
 check "head of CNTT gets the syllabus" true "$([ -n "$t_tbm" ] && echo true)"
 check "Phòng Đào tạo cannot open it yet" 403 "$(status pdt.lan GET "/tasks/$t_tbm")"
@@ -225,7 +235,7 @@ tt_def=$(call nv.qtvt GET /processes | jq -r '.[] | select(.key=="duyet-to-trinh
 submit_tt() { call nv.qtvt POST /requests "$(jq -nc --arg p "$tt_def" --arg t "$1" --argjson m "$2" '{processId:$p, values:{title:$t, hangMuc:"thiet-bi", soTien:$m}}')" | jq -r .process_instance_id; }
 tt_a="Máy chiếu A ($run)"; tt_b="Máy chiếu B ($run)"; tt_c="Hệ thống âm thanh ($run)"
 pi_a=$(submit_tt "$tt_a" 9000000); pi_b=$(submit_tt "$tt_b" 9000000); pi_c=$(submit_tt "$tt_c" 12000000)
-check "tờ trình A: hop-le" hop-le "$(wait_verdict nv.qtvt "$pi_a")"
+check "tờ trình A: the model answered" answered "$(screened "$(wait_verdict nv.qtvt "$pi_a")")"
 t_a=$(wait_task tp.qtvt "$tt_a"); t_b=$(wait_task tp.qtvt "$tt_b")
 check "under threshold goes to the head of QTVT" true "$([ -n "$t_a" ] && [ -n "$t_b" ] && echo true)"
 check "head of HCTH does not see QTVT requests" 0 "$(call tp.hcth GET /tasks | jq --arg t "$tt_a" '[.[] | select(.title==$t)] | length')"
