@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+// One-off, read-only: records the prompt pin from the running demo stack, with the real lookups and real PDF extraction.
+// No process is started and no model is called. Prints { inputs, freeze } as JSON to stdout. It was run once, at the commit
+// before part E0, and is kept to show how the pin was made; running it again later would pin later code.
+import { readFileSync } from 'node:fs'
+import { gw, bffToken } from '../server/platform.js'
+import { definitionConfig } from '../server/definition.js'
+import { toVariables } from '../server/forms.js'
+import { runLookups, loadSources } from '../server/lookup.js'
+import { readAttachment } from '../server/pdftext.js'
+import { textToPdf } from './make-pdf.js'
+import { normalizeCase, applyOverrides } from './report.js'
+import { pinOf, FIXTURE_KEY } from './prompt-pin.js'
+
+const svc = await bffToken()
+const sources = await loadSources(gw, svc)
+const definitions = new Map()
+
+async function definitionOf(key) {
+  if (!definitions.has(key)) {
+    const { data } = await gw(svc, `/workflow/repository/process-definitions?key=${encodeURIComponent(key)}&latest=true`)
+    if (!data[0]) throw new Error(`process ${key} is not deployed`)
+    const { formProperties } = await gw(svc, `/workflow/form/form-data?processDefinitionId=${encodeURIComponent(data[0].id)}`)
+    definitions.set(key, { config: await definitionConfig(gw, svc, data[0].id), props: formProperties })
+  }
+  return definitions.get(key)
+}
+
+const cases = {}
+const freeze = {}
+for (const file of ['screening-cases.json', 'screening-holdout.json']) {
+  for (const raw of JSON.parse(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'))) {
+    const c = normalizeCase(raw)
+    const def = await definitionOf(c.process)
+    let attachment
+    if (c.fixture) {
+      const bytes = readFileSync(new URL(`./fixtures/${c.fixture}`, import.meta.url))
+      const body = c.fixtureAs === 'raw' ? bytes : await textToPdf(bytes.toString('utf8'))
+      attachment = await readAttachment(FIXTURE_KEY, { getFile: async () => new Response(body) })
+    }
+    const values = c.fixture ? { ...c.values, attachment: FIXTURE_KEY } : c.values
+    const form = [...toVariables(def.props, values), { name: 'initiator', type: 'string', value: c.initiator }]
+    const base = { ...def.config, ...Object.fromEntries(form.map((v) => [v.name, v.value])) }
+    const looked = Object.fromEntries(applyOverrides(await runLookups(gw, svc, base, sources), c.lookupOverrides).map((v) => [v.name, v.value]))
+    cases[c.id] = { looked, ...(attachment && { attachment }) }
+    freeze[c.id] = await pinOf({ objects: def.config, formProps: def.props, vars: { ...base, ...looked }, sources, attachment })
+  }
+}
+
+const registry = Object.fromEntries(Object.entries(sources).map(([view, s]) => [view, { nhan: s.nhan, phong_ban: s.phong_ban, cot: s.cot }]))
+process.stdout.write(JSON.stringify({ inputs: { sources: registry, cases }, freeze }))

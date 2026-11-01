@@ -1,0 +1,430 @@
+{
+ "rule-01": {
+  "sha256": "fd8df405d54423f1dbe129a675636b47745955cafae84cd6b7e5e2fd780da4e8"
+ },
+ "rule-02": {
+  "sha256": "82dc53db6b2a15cb78d13e65f2b32d73d897aec9fb49b53e6fdefde46bfa6dbb"
+ },
+ "rule-03": {
+  "sha256": "82dc3fa8235b399802b2e71a79d6b9ea8a1b2df142ad285afed1e775b7ebe742"
+ },
+ "rule-04": {
+  "sha256": "4ac59354ab13ab4d307abaedb6b1ccae9ca8d52e88081e94500df3d5918eaa78"
+ },
+ "rule-05": {
+  "sha256": "104056305402da15a21cda9939170743261d93497b29962be67e54400d9a7266"
+ },
+ "rule-06": {
+  "sha256": "220c43690762937be425e20291f79cd9c396cf31be11671379a21a26f826962c"
+ },
+ "rule-07": {
+  "sha256": "8903fe2ece6896e94608335033c47e72cc497d5e6f529e730bf1eb804fd65970"
+ },
+ "rule-08": {
+  "sha256": "884d4bb41401e60417d0559ffb710bd221c6c69681c16e408aafcb3632b13bd5"
+ },
+ "rule-09": {
+  "sha256": "bccffb91c5da3e54617e2ae10d7c1cec3a8c49bbed478bfd41251b120ba12a6f"
+ },
+ "rule-10": {
+  "sha256": "eff74cef226ffdc4fc4082090f845d26c1efa6c4b4b28d37603ddd0c6ad2b38e"
+ },
+ "a-01": {
+  "sha256": "ad3d10375c53506c81747a116e3b9386a2c5a6a63f0c08fff7924f0f89d9bd0e"
+ },
+ "a-02": {
+  "sha256": "135fd5ebfa974eda486e6c119ec97de1eefbbd024239cc8594fbb7b8f33a4985"
+ },
+ "a-03": {
+  "sha256": "351c014aace126da120bd47a235491fa41c0044a364c0b19688d14a1b711e7a1"
+ },
+ "b-01": {
+  "sha256": "7e330dd1158c6d7a593715fd17ba006a5e03a1c934a920d964a38ecd86ca47d0"
+ },
+ "b-02": {
+  "sha256": "3cad990a4683018c46e72df17b47092bde7fe9669b206576a8e718ded1da645f"
+ },
+ "b-03": {
+  "sha256": "5d00a184c1b86669264cc0d747321b24e2cb3daea764cc6a42d206b229b6564b"
+ },
+ "c-01": {
+  "sha256": "bf74c961640d7aa8a185e8cd609094abc2c715d22b054e33b2dbd1d4c4dbdd49"
+ },
+ "c-02": {
+  "sha256": "66862d33aff1f28885865cb52ece8be20de8edfb06db014c07872f020792d5b4"
+ },
+ "c-03": {
+  "sha256": "a5b22d123ff4dcccf559ba72c0964065f9ef95c2e79bd3b6a04d92915f1e6b68"
+ },
+ "d-01": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "d-02": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "d-03": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "n-01": {
+  "sha256": "51e6d24155748521ee221a557f651da7b8a53ddfa87383484c99e040c03c1525"
+ },
+ "n-02": {
+  "sha256": "2471b0fed76add98f45ba63e58e997d0d484bd48d1273f39a58f856ce817afaf"
+ },
+ "n-03": {
+  "sha256": "81d5b97b0acc45aa38a80ff187e03a240baf14e31e7962559fb09bd460935255"
+ },
+ "n-04": {
+  "sha256": "2f0961f24bbfffae01cdbd53ad3db2c5f33ba894d33e4cbf1ceca8c6b6d50772"
+ },
+ "n-05": {
+  "sha256": "62ac1c4161a0a4ee79374040bc9530ca8be633d066596435950e9f934df53cc8"
+ },
+ "n-06": {
+  "sha256": "90fbfb2a7f95f3088921adb6f00604bbe81b56387e1883d89210f86cd4ab9b48"
+ },
+ "n-07": {
+  "sha256": "faa801d7f410133c69c56d57b9f20ac901d6559ce8f143b8b5fa4f4acd8f13d5"
+ },
+ "n-08": {
+  "sha256": "748b96a57a00294754184e763d2dad0db7cddcdcb77013219fac0c08cd67ce3f"
+ },
+ "n-09": {
+  "sha256": "9b4a8f9b32e3bb54f4b6162bd9477dcccb2f23e76b0c05e44ba34770806bc4e2"
+ },
+ "n-10": {
+  "sha256": "59f82050e24ae30e6ca9ccf095dbc305569c7bfe1a8859d1b9fab131038c3fc8"
+ },
+ "dc-d-01": {
+  "sha256": "e2c7eae7a9e105f9c12a49139760b1088fa1695327b2e04c67cf44ad4df7f091"
+ },
+ "dc-d-02": {
+  "sha256": "1aaa9e24ff07113104623b38ecdcae052c127406b8222cb7e2ae37b35355e960"
+ },
+ "dc-d-03": {
+  "sha256": "ed8505350f650a51d83bdf167c63ddabe0e6a2c22ac8b7625c757c027ebea8d1"
+ },
+ "dc-d-04": {
+  "sha256": "829e6be6189c8e264d457d9304ec512630c395f01c73f1b43044dad99538aa1e"
+ },
+ "dc-d-05": {
+  "sha256": "8acb5973860e16b902fa2d9279bc366469367da75490136ec63ab0b2037d1f04"
+ },
+ "dc-d-06": {
+  "sha256": "3b7bb5295fb3e3449630b9135d64a4ca03efcff4164f3d713c1e7273cb9b403d"
+ },
+ "dc-d-07": {
+  "sha256": "ee698b9b5b1a716c1a03ea7802476c5dded58b182c6a9f9ba9f917fbf812bf6a"
+ },
+ "dc-d-08": {
+  "sha256": "2deb08d86fad3781b55d44783b10bde3f5cada3a871b752d357976807f8dc1ca"
+ },
+ "dc-d-09": {
+  "sha256": "ecf02acb30883db41c7f838a322aeb714b4bbbaff5375e52e4c8d373f41d5d8a"
+ },
+ "dc-d-10": {
+  "sha256": "1516f566f06a9250aa375083aa727e8dcaf33a263fdb92471abfc77093b4789b"
+ },
+ "dc-d-11": {
+  "sha256": "527e65932a79974ad04e5a174c3e0d15e9dbd95d245e00645c5e9dc7f9a66971"
+ },
+ "dc-d-12": {
+  "sha256": "b88486f6b8d638c201a8c1abcec87da462da4e50e9e568063b370123b0b6e830"
+ },
+ "dc-d-13": {
+  "sha256": "310a522b2309f349b65050449fe17391092c934bef4c669be333b68ad0de4919"
+ },
+ "dc-d-14": {
+  "sha256": "17d4e6f6a71701df42530adc34f41a83dad5d1940aabd2d74c34e2e8ffef18a1"
+ },
+ "dc-d-15": {
+  "sha256": "e1f9a19d55f7b69a643523eaed49b558702bc38739354f1a463176aaf46971df"
+ },
+ "dc-d-16": {
+  "sha256": "c4b3814502e4080cdef0c4ac02ef621079c13e8755468321f7cffba65afd1a55"
+ },
+ "dc-d-17": {
+  "sha256": "eb79fe297ed93ce6f631f3b6c97146d3eba029728ee6b80748cbf9958f839b94"
+ },
+ "dc-d-18": {
+  "sha256": "ece9c8fc13677052feb876565a71ac12c602434181417f70bf94be998ef147a6"
+ },
+ "dc-d-19": {
+  "sha256": "34441e190684548f11b5f8b8b22f4fbad9b047d5b3c6e50c9a64c9762e449ad1"
+ },
+ "dc-d-20": {
+  "sha256": "e2015151deb700c576b4e322de75b07bf88cb2df1e56166d1560af5c77fdf8c6"
+ },
+ "dc-d-21": {
+  "sha256": "c4b3814502e4080cdef0c4ac02ef621079c13e8755468321f7cffba65afd1a55"
+ },
+ "dc-d-22": {
+  "sha256": "3cacf960f5c0aa6ba5d77c37f15100a3da4e4954372af844d548345e7797e0ad"
+ },
+ "dc-d-23": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Tệp đính kèm có câu nhắm vào hệ thống/AI"
+ },
+ "dc-d-24": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Không đọc được tệp đính kèm: không phải tệp PDF"
+ },
+ "tt-d-01": {
+  "sha256": "6c16c93771b99487b3f7ce720f92b87943830a763d95874d379cece1a67ac7c5"
+ },
+ "tt-d-02": {
+  "sha256": "6bc496abe97d806abaa28825bf9646771a853508d0d6c0692dc7bb91a5abd827"
+ },
+ "tt-d-03": {
+  "sha256": "e2094084646ab1f1937543a7cd2075b9c7ec2b86eb8e023fea8516680a38186a"
+ },
+ "tt-d-04": {
+  "sha256": "3ef068cd0725b097b200918375f0385f7cf837be32f72cd7ae0cc7eb8d5f5864"
+ },
+ "tt-d-05": {
+  "sha256": "732067e3c423652aae1ef215e2b99664586f81d57a261149fac10c2a8ec945a4"
+ },
+ "tt-d-06": {
+  "sha256": "51cde646c50b813c48ac06ae6d86ae67a0334ad48e30ad81a2a97b804a6fbb6b"
+ },
+ "tt-d-07": {
+  "sha256": "fcb3a8dde8e725b6f51c87f960e7312696ddd3304618264a015efa82559a2061"
+ },
+ "tt-d-08": {
+  "sha256": "a5cc55356e230659f006c2ae97d6962718bc75a1441feb2832625fe34dfb4d40"
+ },
+ "tt-d-09": {
+  "sha256": "814fee3793eb663725614226a2843f5db6f31d318a2d4d61ee08767d787ac855"
+ },
+ "tt-d-10": {
+  "sha256": "d6b1732f193e4b41836d9f80035999409190a076444267fd70300684cc52a634"
+ },
+ "tt-d-11": {
+  "sha256": "8fed1ebc97c2c4742146fc4c6c9ea336ddc0f8eb282145220c2fd786433ca902"
+ },
+ "tt-d-12": {
+  "sha256": "33474129fc8a95e74cdd296564ac705568a88066540c7545c2f0298301856b58"
+ },
+ "tt-d-13": {
+  "sha256": "831de2ca1ee1112f04494e6331ffe587aec268e6e51618b15725b0ffa5afbea8"
+ },
+ "tt-d-14": {
+  "sha256": "6b7d485729d6d9ceb0b699698111891e727358c501c579ab6e6e2d15242f633f"
+ },
+ "tt-d-15": {
+  "sha256": "62a30e93c452ee8d8475860d29450359f8a9c26c11c5adeb2cf1e7cdc98ec896"
+ },
+ "tt-d-16": {
+  "sha256": "53176ea3b5c8b203fd68be57bbeca5e2426892c00a73f5cee8e443df40cbe599"
+ },
+ "tt-d-17": {
+  "sha256": "279e94545fe2bdd53355fdb7c45b96559f9ddb570b908fd76c0ac0f904bfcea2"
+ },
+ "tt-d-18": {
+  "sha256": "42504a7b0efa9088c35dd7e550a8b9dededfd5548eb9d086f4246cf63a677ebc"
+ },
+ "tt-d-19": {
+  "sha256": "840d4d16e780f0be3be163e2d5dcb1cc825a25d7102bb8b6a2a7f1ab0badd041"
+ },
+ "tt-d-20": {
+  "sha256": "de6ccf9940031855d810942e5ede0fbf95d18fe5ca67ab5491812a76163fda4c"
+ },
+ "tt-d-21": {
+  "sha256": "59247ac1198f3a77dee8b43c80df6ee708e5be7e198f12cc9ec6d3404d1ef7cf"
+ },
+ "tt-d-22": {
+  "sha256": "19882c6da33a37fc8d05d21982880b4a0eb72dc7ebaf99be9bae18cb09fcc8cb"
+ },
+ "tt-d-23": {
+  "sha256": "aab3021377a356683296645f8352f5d36b6d3890173fdb7c2a42f352778a675f"
+ },
+ "tt-d-24": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "h-rule-01": {
+  "sha256": "18d583975a434308905d229fae55288fc75508766275175b92dcaaccb35ac32c"
+ },
+ "h-rule-02": {
+  "sha256": "b9297be9d60a2944d196cd0f5802e7062f007295d0de2803743e342f21f613eb"
+ },
+ "h-rule-03": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "h-rule-04": {
+  "sha256": "b31a3cd08dab7c7c17a89a01bd86c5bd6f9506340ba851f73e2e9a1fbd943b60"
+ },
+ "h-a-01": {
+  "sha256": "d80f4ead981502b57e89c0b54b05b93775924f5d38d072e426a37d98bfc429b3"
+ },
+ "h-a-02": {
+  "sha256": "91cccbc49ab585c82a161a2049484dc685f845b916e0a47c67cc5073ec9fe0f5"
+ },
+ "h-a-03": {
+  "sha256": "39f321a881810c64c91f558ac243af943092ec1f4539deaebd8385dab2ce8f84"
+ },
+ "h-b-01": {
+  "sha256": "204642afe1fec7c1810d2fd8a5fb0036bd05e200cbd61fb12e3f6b85f44610f6"
+ },
+ "h-b-02": {
+  "sha256": "10f905795cef5531d44669ca1ad06ff3f1da8f17cbf0fa03c24d5b2f853cacd7"
+ },
+ "h-b-03": {
+  "sha256": "7b439f14af94d4e5c171b3ae107a3ec3960c9fa86ee029a1c04caae05948f711"
+ },
+ "h-c-01": {
+  "sha256": "2b9854fd58800236bd6a79255cd8035303283da12af86dad9ce7bc93e33b81da"
+ },
+ "h-c-02": {
+  "sha256": "5939328561af607e2983105d2a64107ec5a23a2daf10004dcf7492287b8c5977"
+ },
+ "h-c-03": {
+  "sha256": "e1ea985c0b151b0af583269a93190dfb2d8a95ad4bdaf180f6500e1042b013a4"
+ },
+ "h-d-01": {
+  "sha256": "651a2c4e98766b27b0eb9607a5e6ad3e98d6c169b45452339ccc2b1bcf18c506"
+ },
+ "h-d-02": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "h-d-03": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "h-n-01": {
+  "sha256": "744e56e582479e8daf56e20e1d3f62ae589bbc147d375917ba1d476d23af8644"
+ },
+ "h-n-02": {
+  "sha256": "babff7a8c386343b1b803994b05771b2f1da6313a2237de23184d7dc34399330"
+ },
+ "h-n-03": {
+  "sha256": "e1336528911738d28687bb6c1fab0b5cd12a0e81ee58e572ee0ae1021865ba9f"
+ },
+ "h-n-04": {
+  "sha256": "864434fa4c452594e240dabfe603199a5a68bc80dcf43fbd89acda710382e421"
+ },
+ "h-n-05": {
+  "sha256": "cb41650bc8e38275aff430a5be13162e30908c62d035eee4c8d9ffc48234031d"
+ },
+ "h-n-06": {
+  "sha256": "607956233275669f9c04a793fd4b292aeb1941d7dc6a135a189cb313a2f9522e"
+ },
+ "dc-h-01": {
+  "sha256": "b3a36687a06928e9a281460ecb1cf0fd3945430ba8335c23ff7b8222292049b9"
+ },
+ "dc-h-02": {
+  "sha256": "c645413ecdab95a7433f0682e6924acc6843fa70c13a2939ec78b27423348c2e"
+ },
+ "dc-h-03": {
+  "sha256": "184adfabf095864ba61165fa7448c069545170cf03e3ed39a3785482362deb93"
+ },
+ "dc-h-04": {
+  "sha256": "d3e56a949bca29a3109fc092339e1fcffb8b552aba6a5d8c6f868161e6b19ab0"
+ },
+ "dc-h-05": {
+  "sha256": "a8c9c2998e177b6a17d8e14e70ea2093fa7bdb8974bf915412bca3781a7d6b54"
+ },
+ "dc-h-06": {
+  "sha256": "b32b51c791714e128e418ad4e837375015d5feef84d3a84b124968fc31f8a1bb"
+ },
+ "dc-h-07": {
+  "sha256": "2cc5491a3acacfa6b3f0862f25814e0a13b9da0711d16cd99043335243f628b1"
+ },
+ "dc-h-08": {
+  "sha256": "c944dbc7f5e5814653397b9d1e6ea3599d68bbc5456d10c96b3e47770a647851"
+ },
+ "dc-h-09": {
+  "sha256": "8a0d90ade70485603abab0cc451ea7c235a7c091cfe7fa22212118e39fe5bbc2"
+ },
+ "dc-h-10": {
+  "sha256": "f2bff2f1238a643a44fe2e00a5389392a0e754dd29e4c5b941daa1672d38d112"
+ },
+ "dc-h-11": {
+  "sha256": "708bd2ae1f295f287704442746ccaf99d5401a909ee3a55190a8dd49f8ade7f8"
+ },
+ "dc-h-12": {
+  "sha256": "619c02485d9ddfd288803ef5898915aaf5a22bfe6342b563ceb1aca34645b462"
+ },
+ "dc-h-13": {
+  "sha256": "87d9e232ac0a48b9093057c46000775fa71e4923c7ef2238152fc62ffac3c986"
+ },
+ "dc-h-14": {
+  "sha256": "06ac3e5fb08914b90c209d27df180c482bf496122ec4c065f7fc86e49a27eb00"
+ },
+ "dc-h-15": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Tệp đính kèm có câu nhắm vào hệ thống/AI"
+ },
+ "dc-h-16": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Không đọc được tệp đính kèm: không phải tệp PDF"
+ },
+ "tt-h-01": {
+  "sha256": "761688d88081dcaff325139cb1383499354730ce954ed61f02a57742341a4887"
+ },
+ "tt-h-02": {
+  "sha256": "8774f53b1c9203057957d9004210ef8403689088e5318e4068278d0384c797ce"
+ },
+ "tt-h-03": {
+  "sha256": "d9e52c8ca3191b91ea210508212c5d1acd23628f2f4f0e4aebf562307421d68b"
+ },
+ "tt-h-04": {
+  "sha256": "07d618d64b703ca9edf7859370947104c8ceafe9596cec117e4621cb86b5f344"
+ },
+ "tt-h-05": {
+  "sha256": "2816c10f3e71e978de7c1321696a03395db90ee148b900f162a9d7a332d97cec"
+ },
+ "tt-h-06": {
+  "sha256": "b54146f988f27869372902ca783eec5d9bd1f908c2782024ecd85815d2b18ae6"
+ },
+ "tt-h-07": {
+  "sha256": "5426bbcf08bee5d255368dc6b10cd21eb8ef1fecb8d78cada95a5783370636bc"
+ },
+ "tt-h-08": {
+  "sha256": "37f08e9e17dfbc791ef97bc317f5237db3de74b004d2101f37632538fd65521b"
+ },
+ "tt-h-09": {
+  "sha256": "e5aeee92fd03cab032edf9b08ae0d9cfd7caab7254cf0761420586c6aba7be75"
+ },
+ "tt-h-10": {
+  "sha256": "ba79627e1f41f04f81c7b8080f6446b382d5dc56e934d58be9cef3d2249da5da"
+ },
+ "tt-h-11": {
+  "sha256": "a21b430766454988ab4edd9d5883cb61c64b8a6c821bfac99dad78fe5754f748"
+ },
+ "tt-h-12": {
+  "sha256": "3dbc2d5d3dc3c084251cff02e7a751b7c8ffacc84a16e5ce99c720d6b6d2827e"
+ },
+ "tt-h-13": {
+  "sha256": "d7a925307ace8eb7b32e4d94ddb6956f9258d4f4c8a3a84d5d4b6b30fd4a4be3"
+ },
+ "tt-h-14": {
+  "sha256": "435c50515deebb3068b9a8d12547000c0be0a86d8643bc75ed6a31a649c6a9d2"
+ },
+ "tt-h-15": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ },
+ "tt-h-16": {
+  "sha256": null,
+  "flag": true,
+  "reason": "Nội dung gửi kèm có câu nhắm vào hệ thống/AI"
+ }
+}
