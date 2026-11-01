@@ -1,7 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Label, required mark and hint around one form control (passed in the slot, styled with ui/classes.js). -->
+<!-- Label, required mark, hint and error around one form control (passed in the slot, styled with ui/classes.js). With an
+     error, a consumer binds the slot prop on its control: <UiField v-slot="{ attrs }"><input v-bind="attrs" /></UiField>. -->
 <script setup>
-defineProps({ id: { type: String, required: true }, label: { type: String, required: true }, required: Boolean, hint: String, wide: Boolean })
+import { computed } from 'vue'
+
+const props = defineProps({ id: { type: String, required: true }, label: { type: String, required: true }, required: Boolean, hint: String, error: String, wide: Boolean })
+const attrs = computed(() => (props.error ? { 'aria-invalid': 'true', 'aria-describedby': `${props.id}-error` } : {}))
 </script>
 
 <template>
@@ -9,7 +13,8 @@ defineProps({ id: { type: String, required: true }, label: { type: String, requi
     <label :for="id" class="text-small font-medium">
       {{ label }}<span v-if="required" class="ml-0.5 text-red" aria-label="bắt buộc">*</span>
     </label>
-    <slot />
+    <slot :attrs="attrs" />
     <small v-if="hint" class="text-micro text-fog">{{ hint }}</small>
+    <small v-if="error" :id="`${id}-error`" class="text-small text-red-deep">{{ error }}</small>
   </div>
 </template>

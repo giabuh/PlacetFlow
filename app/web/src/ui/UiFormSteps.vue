@@ -1,0 +1,35 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Steps of a long form, free to move between: each is a real button with its error count as text. Not UiStepper, which is
+     a read-only list whose spoken states ("Đã xong") would be false here. Below 760px a one-row strip that scrolls inside
+     its own frame, so the page never scrolls sideways. -->
+<script setup>
+import { ref, watch, nextTick } from 'vue'
+
+const props = defineProps({ steps: { type: Array, required: true }, current: { type: String, required: true } })
+const emit = defineEmits(['select'])
+const strip = ref(null)
+
+// The strip follows the current step; scrollIntoView is not used because it would also scroll the page.
+watch(() => props.current, async () => {
+  await nextTick()
+  const box = strip.value
+  const on = box?.querySelector('[aria-current="step"]')
+  if (on) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2
+})
+</script>
+
+<template>
+  <nav aria-label="Các bước của biểu mẫu">
+    <ol ref="strip" class="flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
+      <li v-for="(step, i) in steps" :key="step.id" class="shrink-0">
+        <button type="button" :aria-current="step.id === current ? 'step' : undefined"
+          class="flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-button border px-3 text-body font-medium"
+          :class="step.id === current ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'"
+          @click="emit('select', step.id)">
+          <span>{{ i + 1 }}. {{ step.name }}</span>
+          <span v-if="step.errors" class="rounded-pill bg-red-tint px-2 text-small text-red-deep">{{ step.errors }} lỗi</span>
+        </button>
+      </li>
+    </ol>
+  </nav>
+</template>
