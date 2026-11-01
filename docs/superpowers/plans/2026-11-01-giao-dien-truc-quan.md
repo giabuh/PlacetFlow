@@ -494,7 +494,7 @@ assert.deepEqual(processCounts(tasks), [{ key: 'b', name: 'An', count: 1 }, { ke
 ### Task 12: Điều hướng hash, thanh bên "Quy trình", màn hình rỗng
 
 **Files:**
-- Modify: `app/web/src/App.vue`, `app/web/src/run.js`, `app/web/src/layout/nav.js`, `app/web/src/layout/nav.test.js`, `app/web/src/layout/Sidebar.vue`, `app/web/src/layout/AppShell.vue`, `app/web/dev/shots.mjs`
+- Modify: `app/web/src/App.vue`, `app/web/src/run.js`, `app/web/src/layout/nav.js`, `app/web/src/layout/nav.test.js`, `app/web/src/layout/Sidebar.vue`, `app/web/src/layout/AppShell.vue`, `app/web/src/screens/NewRequest.vue`, `app/web/dev/shots.mjs`
 - Create: `app/web/src/screens/Overview.vue`, `app/web/src/screens/RequestTrack.vue`, `app/web/src/screens/Catalog.vue` (mỗi tệp chỉ có tiêu đề "Đang làm" trong `UiPanel`; Task 13, 14, 17 viết nội dung)
 
 **Interfaces:**
