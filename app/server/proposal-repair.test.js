@@ -490,3 +490,25 @@ test('review 16: approver_reads carries the label of the source its sentence nam
   assert.deepEqual(note(r, 'approver_reads').params, { group: 'Ban Giám đốc', label: 'Hồ sơ cán bộ' })
   assert.equal(note(three({ approvals: [{ name: 'A', group: ['ban-giam-doc'] }] }, first), 'approver_reads'), undefined, 'no source, nothing read')
 })
+
+test('a group written as a plain string is read, and one that loses to a valid column is told', () => {
+  const beside = three({ approvals: [{ name: 'T', from_column: 'can_bo.nhom_truong_don_vi', group: 'ban-giam-doc' }, { name: 'B', group: ['hanh-chinh'] }] }, withCb)
+  assert.equal(beside.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
+  assert.deepEqual([note(beside, 'approver_group_unused').kind, note(beside, 'approver_group_unused').params.name], ['check', 'T'])
+  const unknown = three({ approvals: [{ name: 'T', from_column: 'can_bo.nhom_truong_don_vi', group: ['khong-co'] }, { name: 'B', group: ['hanh-chinh'] }] }, withCb)
+  assert.equal(note(unknown, 'approver_group_unused').params.name, 'T', 'an unknown role lost to the column is still a group the person wanted to see')
+  for (const group of ['', ' ', [], [''], null]) assert.equal(note(three({ approvals: [{ name: 'T', from_column: 'can_bo.nhom_truong_don_vi', group }, { name: 'B', group: ['hanh-chinh'] }] }, withCb), 'approver_group_unused'), undefined, JSON.stringify(group))
+  const alone = three({ approvals: [{ name: 'A', group: 'ban-giam-doc' }] }, withCb)
+  assert.deepEqual(alone.spec.approvals[0].group, ['ban-giam-doc'])
+  assert.equal(note(alone, 'approver_missing'), undefined)
+})
+
+test('only_if_not_found that cannot be read stays off, so both steps run, and the person is told', () => {
+  const steps = (flag) => [{ name: 'T', from_column: 'can_bo.nhom_truong_don_vi' }, { name: 'B', group: ['ban-giam-doc'], only_if_not_found: flag }]
+  for (const flag of [1, 'yes', 0, { x: 1 }]) {
+    const r = three({ approvals: steps(flag) }, withCb)
+    assert.deepEqual([note(r, 'not_found_unread')?.kind, note(r, 'not_found_unread')?.params.name], ['check', 'B'], JSON.stringify(flag))
+    assert.equal(r.spec.approvals[0].escalateIf, undefined, 'a value that cannot be read never skips a step')
+  }
+  for (const flag of [true, false, 'true', 'không', null, '', undefined]) assert.equal(note(three({ approvals: steps(flag) }, withCb), 'not_found_unread'), undefined, String(flag))
+})

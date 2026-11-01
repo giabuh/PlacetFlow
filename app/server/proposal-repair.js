@@ -22,7 +22,7 @@ const YES = new Set(['true', 'co', 'dung'])
 const NO = new Set(['false', 'khong', 'sai'])
 export const NOTE_CODES = ['description_used', 'description_blanked', 'field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated', 'field_dropped', 'name_blanked', 'title_made_required', 'title_added',
   'cut', 'source_unknown', 'source_repeated', 'source_cycle', 'source_from_fixed', 'source_no_key', 'source_order', 'source_personal', 'source_from_sender', 'rule_dropped', 'not_found_row',
-  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_column_dropped', 'approver_group_unused', 'approval_dropped', 'not_found_no_column', 'level_single_step', 'routing_all_run', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
+  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_column_dropped', 'approver_group_unused', 'approval_dropped', 'not_found_no_column', 'not_found_unread', 'level_single_step', 'routing_all_run', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
   'criteria_dropped', 'catalog_cut', 'part_failed']
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const list = (v) => (Array.isArray(v) ? v : [])
@@ -414,17 +414,21 @@ function readSteps(raw, spec, sources, catalog, levels, notes) {
     const name = cleanText(a.name, NAME_MAX)
     const unmatched = cleanText(a.unmatched, 80)
     const column = readColumn(a.from_column, spec, sources)
-    const groups = [...new Set(list(a.group).map(roleOf).filter(Boolean))]
+    const askedGroups = Array.isArray(a.group) ? a.group : present(a.group) ? [a.group] : []
+    const groups = [...new Set(askedGroups.map(roleOf).filter(Boolean))]
     const out = { name, ...(column ? { groupFrom: column.groupFrom, lookup: column.lookup } : { group: groups }) }
     if (!column && !groups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_missing', params: { name, unmatched } })
-    else if (!column && groups.length < list(a.group).length) notes.push({ step: 5, kind: 'fill', code: 'approver_partial', params: { name, unmatched } })
+    else if (!column && groups.length < askedGroups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_partial', params: { name, unmatched } })
     // The model meant another approver than the group that now stands in: approver_reads alone would not say so.
-    if (column && groups.length) notes.push({ step: 5, kind: 'check', code: 'approver_group_unused', params: { name } })
+    if (column && askedGroups.some((g) => typeof g !== 'string' || cleanText(g))) notes.push({ step: 5, kind: 'check', code: 'approver_group_unused', params: { name } })
     if (!column && groups.length && (typeof a.from_column === 'string' ? cleanText(a.from_column) : present(a.from_column))) notes.push({ step: 5, kind: 'fill', code: 'approver_column_dropped', params: { name, unmatched } })
     const level = levelOf(a.when_level)
     if (levels.has(level)) out.level = level
     else if (present(a.when_level)) notes.push({ step: 5, kind: 'repaired', code: 'level_unknown', params: { name } })
-    if (readBoolean(a.only_if_not_found) === true) out.notFound = true
+    const notFound = readBoolean(a.only_if_not_found)
+    if (notFound === true) out.notFound = true
+    // It can skip a step, so a value that cannot be read leaves both steps running: more approval, never less.
+    else if (notFound === undefined && present(a.only_if_not_found)) notes.push({ step: 5, kind: 'check', code: 'not_found_unread', params: { name } })
     return [out]
   })
 }
