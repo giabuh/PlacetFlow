@@ -1,0 +1,633 @@
+{
+ "demo": {
+  "sources": [
+   {
+    "view": "students",
+    "nhan": "Hồ sơ sinh viên",
+    "phong_ban": "Phòng Đào tạo + Phòng CTSV",
+    "cot": {
+     "student_id": {
+      "nhan": "Mã số sinh viên",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "full_name": {
+      "nhan": "Họ tên",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "class_name": {
+      "nhan": "Lớp",
+      "kieu": "text",
+      "thu_tu": 3
+     },
+     "faculty": {
+      "nhan": "Khoa",
+      "kieu": "text",
+      "thu_tu": 4
+     },
+     "status": {
+      "nhan": "Tình trạng học tập",
+      "kieu": "text",
+      "thu_tu": 5,
+      "gia_tri": {
+       "dang-hoc": "Đang học",
+       "bao-luu": "Bảo lưu",
+       "thoi-hoc": "Thôi học",
+       "tot-nghiep": "Đã tốt nghiệp"
+      }
+     },
+     "disciplined": {
+      "nhan": "Đang bị kỷ luật",
+      "kieu": "boolean",
+      "thu_tu": 6
+     }
+    },
+    "ca_nhan": true,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "han_muc_giay",
+    "nhan": "Giấy xác nhận còn hiệu lực trong học kỳ",
+    "phong_ban": "Sổ văn bản",
+    "cot": {
+     "student_id": {
+      "nhan": "Mã số sinh viên",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "so_giay_vay_von": {
+      "nhan": "Số giấy vay vốn",
+      "kieu": "number",
+      "thu_tu": 2
+     },
+     "so_giay_nvqs": {
+      "nhan": "Số giấy hoãn NVQS",
+      "kieu": "number",
+      "thu_tu": 3
+     }
+    },
+    "ca_nhan": true,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "can_bo",
+    "nhan": "Hồ sơ cán bộ",
+    "phong_ban": "Phòng Tổ chức - Nhân sự",
+    "cot": {
+     "ma_cb": {
+      "nhan": "Mã cán bộ",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "ho_ten": {
+      "nhan": "Họ tên",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "don_vi": {
+      "nhan": "Đơn vị",
+      "kieu": "text",
+      "thu_tu": 3,
+      "gia_tri": {
+       "hcth": "Phòng Hành chính - Tổng hợp",
+       "qtvt": "Phòng Quản trị - Vật tư",
+       "khoa-cntt": "Khoa Công nghệ thông tin",
+       "pdt": "Phòng Đào tạo",
+       "ctsv": "Phòng Công tác sinh viên",
+       "bgd": "Ban Giám đốc"
+      }
+     },
+     "bo_mon": {
+      "nhan": "Bộ môn",
+      "kieu": "text",
+      "thu_tu": 4,
+      "gia_tri": {
+       "cntt": "Bộ môn Công nghệ phần mềm",
+       "qtkd": "Bộ môn Quản trị kinh doanh",
+       "kt": "Bộ môn Kế toán"
+      }
+     },
+     "chuc_vu": {
+      "nhan": "Chức vụ",
+      "kieu": "text",
+      "thu_tu": 5
+     },
+     "nhom_truong_don_vi": {
+      "nhan": "Nhóm duyệt của đơn vị",
+      "kieu": "text",
+      "thu_tu": 6,
+      "gia_tri": {
+       "tp-hcth": "Trưởng phòng Hành chính - Tổng hợp",
+       "tp-qtvt": "Trưởng phòng Quản trị - Vật tư",
+       "ban-giam-doc": "Ban Giám đốc",
+       "tbm-cntt": "Trưởng bộ môn Công nghệ phần mềm",
+       "tbm-qtkd": "Trưởng bộ môn Quản trị kinh doanh",
+       "phong-dao-tao": "Phòng Đào tạo"
+      }
+     }
+    },
+    "ca_nhan": true,
+    "cot_nhom_duyet": [
+     "nhom_truong_don_vi"
+    ]
+   },
+   {
+    "view": "hoc_phan",
+    "nhan": "Danh mục học phần",
+    "phong_ban": "Phòng Đào tạo",
+    "cot": {
+     "ma_hp": {
+      "nhan": "Mã học phần",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "ten_hp": {
+      "nhan": "Tên học phần",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "so_tin_chi": {
+      "nhan": "Số tín chỉ",
+      "kieu": "number",
+      "thu_tu": 3
+     },
+     "bo_mon": {
+      "nhan": "Bộ môn phụ trách",
+      "kieu": "text",
+      "thu_tu": 4,
+      "gia_tri": {
+       "cntt": "Bộ môn Công nghệ phần mềm",
+       "qtkd": "Bộ môn Quản trị kinh doanh",
+       "kt": "Bộ môn Kế toán"
+      }
+     },
+     "so_clo": {
+      "nhan": "Số chuẩn đầu ra",
+      "kieu": "number",
+      "thu_tu": 5
+     },
+     "nhom_truong_bo_mon": {
+      "nhan": "Nhóm duyệt của bộ môn",
+      "kieu": "text",
+      "thu_tu": 6,
+      "gia_tri": {
+       "tp-hcth": "Trưởng phòng Hành chính - Tổng hợp",
+       "tp-qtvt": "Trưởng phòng Quản trị - Vật tư",
+       "ban-giam-doc": "Ban Giám đốc",
+       "tbm-cntt": "Trưởng bộ môn Công nghệ phần mềm",
+       "tbm-qtkd": "Trưởng bộ môn Quản trị kinh doanh",
+       "phong-dao-tao": "Phòng Đào tạo"
+      }
+     },
+     "chuan_dau_ra": {
+      "nhan": "Chuẩn đầu ra",
+      "kieu": "text",
+      "thu_tu": 7
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": [
+     "nhom_truong_bo_mon"
+    ]
+   },
+   {
+    "view": "dinh_muc_con_lai",
+    "nhan": "Định mức ngân sách còn lại",
+    "phong_ban": "Phòng Kế hoạch - Tài chính",
+    "cot": {
+     "don_vi": {
+      "nhan": "Đơn vị",
+      "kieu": "text",
+      "thu_tu": 1,
+      "gia_tri": {
+       "hcth": "Phòng Hành chính - Tổng hợp",
+       "qtvt": "Phòng Quản trị - Vật tư",
+       "khoa-cntt": "Khoa Công nghệ thông tin",
+       "pdt": "Phòng Đào tạo",
+       "ctsv": "Phòng Công tác sinh viên",
+       "bgd": "Ban Giám đốc"
+      }
+     },
+     "han_muc": {
+      "nhan": "Hạn mức năm",
+      "kieu": "number",
+      "thu_tu": 2
+     },
+     "nguong_truong_phong": {
+      "nhan": "Ngưỡng Trưởng phòng duyệt",
+      "kieu": "number",
+      "thu_tu": 3
+     },
+     "da_duyet": {
+      "nhan": "Đã duyệt",
+      "kieu": "number",
+      "thu_tu": 4
+     },
+     "con_lai": {
+      "nhan": "Còn lại",
+      "kieu": "number",
+      "thu_tu": 5
+     },
+     "so_to_trinh_7_ngay": {
+      "nhan": "Số tờ trình của đơn vị trong 7 ngày",
+      "kieu": "number",
+      "thu_tu": 6
+     },
+     "to_trinh_7_ngay": {
+      "nhan": "Tờ trình của đơn vị trong 7 ngày",
+      "kieu": "text",
+      "thu_tu": 7
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   }
+  ],
+  "roles": [
+   {
+    "ma": "ban-giam-doc",
+    "ten": "Ban Giám đốc",
+    "phong_ban": "Ban Giám đốc"
+   },
+   {
+    "ma": "nhan-vien",
+    "ten": "Nhân viên",
+    "phong_ban": ""
+   },
+   {
+    "ma": "quan-tri-quy-trinh",
+    "ten": "Quản trị quy trình (tải BPMN/DMN)",
+    "phong_ban": ""
+   },
+   {
+    "ma": "sinh-vien",
+    "ten": "Sinh viên",
+    "phong_ban": ""
+   },
+   {
+    "ma": "ctsv",
+    "ten": "Cán bộ Công tác sinh viên",
+    "phong_ban": "Phòng Công tác sinh viên"
+   },
+   {
+    "ma": "giang-vien",
+    "ten": "Giảng viên",
+    "phong_ban": ""
+   },
+   {
+    "ma": "phong-dao-tao",
+    "ten": "Chuyên viên Phòng Đào tạo",
+    "phong_ban": "Phòng Đào tạo"
+   },
+   {
+    "ma": "tbm-cntt",
+    "ten": "Trưởng bộ môn Công nghệ phần mềm",
+    "phong_ban": "Bộ môn Công nghệ phần mềm"
+   },
+   {
+    "ma": "tbm-qtkd",
+    "ten": "Trưởng bộ môn Quản trị kinh doanh",
+    "phong_ban": "Bộ môn Quản trị kinh doanh"
+   },
+   {
+    "ma": "tp-hcth",
+    "ten": "Trưởng phòng Hành chính - Tổng hợp",
+    "phong_ban": "Phòng Hành chính - Tổng hợp"
+   },
+   {
+    "ma": "tp-qtvt",
+    "ten": "Trưởng phòng Quản trị - Vật tư",
+    "phong_ban": "Phòng Quản trị - Vật tư"
+   }
+  ],
+  "templates": [
+   {
+    "code": "giay-xac-nhan",
+    "label": "Giấy xác nhận sinh viên"
+   },
+   {
+    "code": "phieu-xac-nhan-chung",
+    "label": "Phiếu xác nhận kết quả xử lý"
+   },
+   {
+    "code": "ban-hanh-de-cuong",
+    "label": "Phiếu ban hành đề cương học phần"
+   },
+   {
+    "code": "phieu-phe-duyet",
+    "label": "Phiếu phê duyệt"
+   }
+  ]
+ },
+ "clean": {
+  "sources": [
+   {
+    "view": "can_bo",
+    "nhan": "Hồ sơ nhân viên",
+    "phong_ban": "Nhân sự",
+    "cot": {
+     "ma_cb": {
+      "nhan": "Mã nhân viên",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "ho_ten": {
+      "nhan": "Họ tên",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "don_vi": {
+      "nhan": "Đơn vị",
+      "kieu": "text",
+      "thu_tu": 3
+     },
+     "bo_mon": {
+      "nhan": "Bộ phận",
+      "kieu": "text",
+      "thu_tu": 4
+     },
+     "chuc_vu": {
+      "nhan": "Chức vụ",
+      "kieu": "text",
+      "thu_tu": 5
+     },
+     "nhom_truong_don_vi": {
+      "nhan": "Nhóm duyệt của đơn vị",
+      "kieu": "text",
+      "thu_tu": 6,
+      "gia_tri": {
+       "ban-giam-doc": "Ban Giám đốc"
+      }
+     }
+    },
+    "ca_nhan": true,
+    "cot_nhom_duyet": [
+     "nhom_truong_don_vi"
+    ]
+   },
+   {
+    "view": "dinh_muc_con_lai",
+    "nhan": "Định mức ngân sách còn lại",
+    "phong_ban": "Tài chính",
+    "cot": {
+     "don_vi": {
+      "nhan": "Đơn vị",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "han_muc": {
+      "nhan": "Hạn mức năm",
+      "kieu": "number",
+      "thu_tu": 2
+     },
+     "nguong_truong_phong": {
+      "nhan": "Ngưỡng trưởng đơn vị duyệt",
+      "kieu": "number",
+      "thu_tu": 3
+     },
+     "da_duyet": {
+      "nhan": "Đã duyệt",
+      "kieu": "number",
+      "thu_tu": 4
+     },
+     "con_lai": {
+      "nhan": "Còn lại",
+      "kieu": "number",
+      "thu_tu": 5
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   }
+  ],
+  "roles": [
+   {
+    "ma": "ban-giam-doc",
+    "ten": "Ban Giám đốc",
+    "phong_ban": "Ban Giám đốc"
+   },
+   {
+    "ma": "nhan-vien",
+    "ten": "Nhân viên",
+    "phong_ban": ""
+   },
+   {
+    "ma": "quan-tri-quy-trinh",
+    "ten": "Quản trị quy trình (tải BPMN/DMN)",
+    "phong_ban": ""
+   }
+  ],
+  "templates": [
+   {
+    "code": "phieu-xac-nhan-chung",
+    "label": "Phiếu xác nhận kết quả xử lý"
+   },
+   {
+    "code": "phieu-phe-duyet",
+    "label": "Phiếu phê duyệt"
+   }
+  ]
+ },
+ "company": {
+  "sources": [
+   {
+    "view": "can_bo",
+    "nhan": "Hồ sơ nhân viên",
+    "phong_ban": "Nhân sự",
+    "ca_nhan": true,
+    "cot_nhom_duyet": [
+     "nhom_truong_don_vi"
+    ],
+    "cot": {
+     "ma_cb": {
+      "nhan": "Mã nhân viên",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "ho_ten": {
+      "nhan": "Họ tên",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "don_vi": {
+      "nhan": "Phòng",
+      "kieu": "text",
+      "thu_tu": 3
+     },
+     "chuc_vu": {
+      "nhan": "Chức vụ",
+      "kieu": "text",
+      "thu_tu": 4
+     },
+     "nhom_truong_don_vi": {
+      "nhan": "Nhóm duyệt của phòng",
+      "kieu": "text",
+      "thu_tu": 5,
+      "gia_tri": {
+       "tp-kinh-doanh": "Trưởng phòng Kinh doanh",
+       "tp-ky-thuat": "Trưởng phòng Kỹ thuật",
+       "hanh-chinh": "Phòng Hành chính",
+       "ban-giam-doc": "Ban Giám đốc"
+      }
+     }
+    }
+   },
+   {
+    "view": "dinh_muc_con_lai",
+    "nhan": "Ngân sách còn lại của phòng",
+    "phong_ban": "Kế toán",
+    "ca_nhan": false,
+    "cot_nhom_duyet": [],
+    "cot": {
+     "don_vi": {
+      "nhan": "Phòng",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "han_muc": {
+      "nhan": "Hạn mức năm",
+      "kieu": "number",
+      "thu_tu": 2
+     },
+     "da_duyet": {
+      "nhan": "Đã duyệt",
+      "kieu": "number",
+      "thu_tu": 3
+     },
+     "con_lai": {
+      "nhan": "Còn lại",
+      "kieu": "number",
+      "thu_tu": 4
+     }
+    }
+   },
+   {
+    "view": "nha_cung_cap",
+    "nhan": "Danh sách nhà cung cấp",
+    "phong_ban": "Mua hàng",
+    "ca_nhan": false,
+    "cot_nhom_duyet": [],
+    "cot": {
+     "ma_ncc": {
+      "nhan": "Mã nhà cung cấp",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "ten_ncc": {
+      "nhan": "Tên nhà cung cấp",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "xep_hang": {
+      "nhan": "Xếp hạng",
+      "kieu": "text",
+      "thu_tu": 3,
+      "gia_tri": {
+       "a": "Ưu tiên",
+       "b": "Bình thường",
+       "c": "Cần xem xét"
+      }
+     }
+    }
+   },
+   {
+    "view": "kho_vat_tu",
+    "nhan": "Tồn kho vật tư",
+    "phong_ban": "Kho",
+    "ca_nhan": false,
+    "cot_nhom_duyet": [
+     "nhom_phu_trach"
+    ],
+    "cot": {
+     "ma_vt": {
+      "nhan": "Mã vật tư",
+      "kieu": "text",
+      "thu_tu": 1
+     },
+     "ten_vt": {
+      "nhan": "Tên vật tư",
+      "kieu": "text",
+      "thu_tu": 2
+     },
+     "ton_kho": {
+      "nhan": "Số lượng tồn",
+      "kieu": "number",
+      "thu_tu": 3
+     },
+     "nhom_phu_trach": {
+      "nhan": "Nhóm phụ trách",
+      "kieu": "text",
+      "thu_tu": 4,
+      "gia_tri": {
+       "thu-kho": "Thủ kho",
+       "tp-ky-thuat": "Trưởng phòng Kỹ thuật"
+      }
+     }
+    }
+   }
+  ],
+  "roles": [
+   {
+    "ma": "ban-giam-doc",
+    "ten": "Ban Giám đốc",
+    "phong_ban": "Ban Giám đốc"
+   },
+   {
+    "ma": "nhan-vien",
+    "ten": "Nhân viên",
+    "phong_ban": ""
+   },
+   {
+    "ma": "quan-tri-quy-trinh",
+    "ten": "Quản trị quy trình (tải BPMN/DMN)",
+    "phong_ban": ""
+   },
+   {
+    "ma": "hanh-chinh",
+    "ten": "Phòng Hành chính",
+    "phong_ban": "Hành chính"
+   },
+   {
+    "ma": "ke-toan",
+    "ten": "Phòng Kế toán",
+    "phong_ban": "Kế toán"
+   },
+   {
+    "ma": "nhan-su",
+    "ten": "Phòng Nhân sự",
+    "phong_ban": "Nhân sự"
+   },
+   {
+    "ma": "mua-hang",
+    "ten": "Phòng Mua hàng",
+    "phong_ban": "Mua hàng"
+   },
+   {
+    "ma": "thu-kho",
+    "ten": "Thủ kho",
+    "phong_ban": "Kho"
+   },
+   {
+    "ma": "tp-kinh-doanh",
+    "ten": "Trưởng phòng Kinh doanh",
+    "phong_ban": "Kinh doanh"
+   },
+   {
+    "ma": "tp-ky-thuat",
+    "ten": "Trưởng phòng Kỹ thuật",
+    "phong_ban": "Kỹ thuật"
+   }
+  ],
+  "templates": [
+   {
+    "code": "phieu-xac-nhan-chung",
+    "label": "Phiếu xác nhận kết quả xử lý"
+   },
+   {
+    "code": "phieu-phe-duyet",
+    "label": "Phiếu phê duyệt"
+   }
+  ]
+ }
+}
