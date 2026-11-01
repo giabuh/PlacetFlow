@@ -19,7 +19,9 @@ export const SOURCES = {
   can_bo: source('can_bo', 'Hồ sơ cán bộ', 'Phòng Tổ chức - Nhân sự', [['ma_cb', 'Mã cán bộ', t], ['ho_ten', 'Họ tên', t], ['don_vi', 'Đơn vị', t, UNITS],
     ['bo_mon', 'Bộ môn', t, DEPARTMENTS], ['chuc_vu', 'Chức vụ', t], ['nhom_truong_don_vi', 'Nhóm duyệt của đơn vị', t, HEADS]]),
   hoc_phan: source('hoc_phan', 'Danh mục học phần', 'Phòng Đào tạo', [['ma_hp', 'Mã học phần', t], ['ten_hp', 'Tên học phần', t],
-    ['so_tin_chi', 'Số tín chỉ', n], ['bo_mon', 'Bộ môn phụ trách', t, DEPARTMENTS], ['so_clo', 'Số chuẩn đầu ra', n], ['nhom_truong_bo_mon', 'Nhóm duyệt của bộ môn', t, HEADS]]),
+    ['so_tin_chi', 'Số tín chỉ', n], ['bo_mon', 'Bộ môn phụ trách', t, DEPARTMENTS], ['so_clo', 'Số chuẩn đầu ra', n], ['nhom_truong_bo_mon', 'Nhóm duyệt của bộ môn', t, HEADS],
+    ['chuan_dau_ra', 'Chuẩn đầu ra', t]]),
   dinh_muc_con_lai: source('dinh_muc_con_lai', 'Định mức ngân sách còn lại', 'Phòng Kế hoạch - Tài chính', [['don_vi', 'Đơn vị', t, UNITS], ['han_muc', 'Hạn mức năm', n],
-    ['nguong_truong_phong', 'Ngưỡng Trưởng phòng duyệt', n], ['da_duyet', 'Đã duyệt', n], ['con_lai', 'Còn lại', n]]),
+    ['nguong_truong_phong', 'Ngưỡng Trưởng phòng duyệt', n], ['da_duyet', 'Đã duyệt', n], ['con_lai', 'Còn lại', n],
+    ['so_to_trinh_7_ngay', 'Số tờ trình của đơn vị trong 7 ngày', n], ['to_trinh_7_ngay', 'Tờ trình của đơn vị trong 7 ngày', t]]),
 }

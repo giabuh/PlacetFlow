@@ -281,7 +281,8 @@ const LOOKUPS = {
 const looked = (name, found, row = {}) => ({ [`${name}_found`]: found, ...(found ? Object.fromEntries(Object.entries(row).map(([k, v]) => [`${name}_${k}`, v])) : {}) })
 const staff = (ma_cb, don_vi, bo_mon, chuc_vu, nhom_truong_don_vi) => looked('cb', true, { ma_cb, ho_ten: PEOPLE[ma_cb], don_vi, bo_mon, chuc_vu, nhom_truong_don_vi })
 const BUDGET = { hcth: [50000000, 20000000, 18500000], qtvt: [30000000, 10000000, 29200000] }
-const budget = (unit) => { const [han_muc, nguong_truong_phong, da_duyet] = BUDGET[unit]; return looked('dm', true, { don_vi: unit, han_muc, nguong_truong_phong, da_duyet, con_lai: han_muc - da_duyet }) }
+const budget = (unit) => { const [han_muc, nguong_truong_phong, da_duyet] = BUDGET[unit]; return looked('dm', true, { don_vi: unit, han_muc, nguong_truong_phong, da_duyet, con_lai: han_muc - da_duyet,
+    so_to_trinh_7_ngay: 2, to_trinh_7_ngay: 'Tờ trình mua máy chiếu phòng B2.04; Tờ trình mua văn phòng phẩm quý IV' }) }
 const rule = (reason) => ({ ruleOk: !reason, ruleReasons: reason ?? '' })
 const ASKED = 'Bạn ghi rõ phường cư trú hiện tại.'
 const CHANGES = [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Em ở phường 7, quận Gò Vấp' }]
@@ -323,7 +324,8 @@ function instanceVars(row) {
   const missing = row.id === 'task-pdt2'
   return { ...own, maHocPhan: missing ? 'INT3117' : 'INT3306', namHoc: '2026-2027', soTinChi: 3, note: '', attachment: 'f4/de-cuong.pdf',
     ...staff(row.initiator, 'khoa-cntt', 'cntt', 'Giảng viên', 'ban-giam-doc'),
-    ...looked('hp', !missing, { ma_hp: 'INT3306', ten_hp: 'Phát triển ứng dụng web', so_tin_chi: 3, bo_mon: 'cntt', so_clo: 5, nhom_truong_bo_mon: 'tbm-cntt' }),
+    ...looked('hp', !missing, { ma_hp: 'INT3306', ten_hp: 'Phát triển ứng dụng web', so_tin_chi: 3, bo_mon: 'cntt', so_clo: 5, nhom_truong_bo_mon: 'tbm-cntt',
+      chuan_dau_ra: 'CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web; CLO2: Vận dụng được Phát triển ứng dụng web; CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web' }),
     ...rule(missing ? 'Mã học phần không có trong danh mục' : null) }
 }
 

@@ -12,7 +12,9 @@ COMMENT ON VIEW api.can_bo IS 'Cán bộ (Phòng Tổ chức - Nhân sự); đơ
 CREATE OR REPLACE VIEW api.hoc_phan AS
 SELECT h.ma_hp, h.ten_hp, h.so_tin_chi, h.bo_mon,
        (SELECT count(*) FROM dao_tao.chuan_dau_ra c WHERE c.ma_hp = h.ma_hp)::int AS so_clo,
-       coalesce(bm.nhom_truong, 'phong-dao-tao') AS nhom_truong_bo_mon
+       coalesce(bm.nhom_truong, 'phong-dao-tao') AS nhom_truong_bo_mon,
+       coalesce(left((SELECT string_agg(c.ma_clo || ': ' || c.noi_dung, '; ' ORDER BY c.ma_clo)
+                      FROM dao_tao.chuan_dau_ra c WHERE c.ma_hp = h.ma_hp), 3000), '') AS chuan_dau_ra
 FROM dao_tao.hoc_phan h JOIN dao_tao.bo_mon bm ON bm.ma_bm = h.bo_mon;
 COMMENT ON VIEW api.hoc_phan IS 'Danh mục học phần (Phòng Đào tạo); bộ môn không có trưởng thì Phòng Đào tạo duyệt';
 
@@ -30,10 +32,18 @@ LEFT JOIN api.documents d ON d.holder_id = s.mssv AND coalesce(d.template, 'giay
 GROUP BY s.mssv;
 
 -- Live budget: spent = amounts of this year's unrevoked approval slips in the ledger. No second spending table.
+-- The recent-request columns read api.requests, not the ledger: requests sent in a row are all pending, and the
+-- ledger would show none of them. Pending requests have no amount in SQL, so the list holds titles only.
 CREATE OR REPLACE VIEW api.dinh_muc_con_lai AS
 SELECT m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong,
        coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0)::bigint AS da_duyet,
-       (m.han_muc - coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0))::bigint AS con_lai
+       (m.han_muc - coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0))::bigint AS con_lai,
+       (SELECT count(*) FROM api.requests r JOIN nhan_su.can_bo c ON c.ma_cb = r.owner
+        WHERE c.don_vi = m.don_vi AND r.process_key = 'duyet-to-trinh' AND r.created_at >= now() - interval '7 days')::int AS so_to_trinh_7_ngay,
+       coalesce(left((SELECT string_agg(g.title, '; ' ORDER BY g.created_at DESC)
+                      FROM (SELECT r.title, r.created_at FROM api.requests r JOIN nhan_su.can_bo c ON c.ma_cb = r.owner
+                            WHERE c.don_vi = m.don_vi AND r.process_key = 'duyet-to-trinh' AND r.created_at >= now() - interval '7 days'
+                            ORDER BY r.created_at DESC LIMIT 10) g), 1000), '') AS to_trinh_7_ngay
 FROM tai_chinh.dinh_muc m
 LEFT JOIN api.documents d ON d.template = 'phieu-phe-duyet' AND d.metadata ->> 'don_vi' = m.don_vi
   AND extract(year FROM d.issued_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = m.nam
@@ -81,14 +91,17 @@ INSERT INTO api.nguon_du_lieu VALUES
     "so_clo": {"nhan": "Số chuẩn đầu ra", "kieu": "number", "thu_tu": 5},
     "nhom_truong_bo_mon": {"nhan": "Nhóm duyệt của bộ môn", "kieu": "text", "thu_tu": 6, "gia_tri": {
       "tp-hcth": "Trưởng phòng Hành chính - Tổng hợp", "tp-qtvt": "Trưởng phòng Quản trị - Vật tư", "ban-giam-doc": "Ban Giám đốc",
-      "tbm-cntt": "Trưởng bộ môn Công nghệ phần mềm", "tbm-qtkd": "Trưởng bộ môn Quản trị kinh doanh", "phong-dao-tao": "Phòng Đào tạo"}}}'),
+      "tbm-cntt": "Trưởng bộ môn Công nghệ phần mềm", "tbm-qtkd": "Trưởng bộ môn Quản trị kinh doanh", "phong-dao-tao": "Phòng Đào tạo"}},
+    "chuan_dau_ra": {"nhan": "Chuẩn đầu ra", "kieu": "text", "thu_tu": 7}}'),
   ('dinh_muc_con_lai', 'Định mức ngân sách còn lại', 'Phòng Kế hoạch - Tài chính', '{
     "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 1, "gia_tri": {
       "hcth": "Phòng Hành chính - Tổng hợp", "qtvt": "Phòng Quản trị - Vật tư", "khoa-cntt": "Khoa Công nghệ thông tin",
       "pdt": "Phòng Đào tạo", "ctsv": "Phòng Công tác sinh viên", "bgd": "Ban Giám đốc"}},
     "han_muc": {"nhan": "Hạn mức năm", "kieu": "number", "thu_tu": 2},
     "nguong_truong_phong": {"nhan": "Ngưỡng Trưởng phòng duyệt", "kieu": "number", "thu_tu": 3},
-    "da_duyet": {"nhan": "Đã duyệt", "kieu": "number", "thu_tu": 4}, "con_lai": {"nhan": "Còn lại", "kieu": "number", "thu_tu": 5}}')
+    "da_duyet": {"nhan": "Đã duyệt", "kieu": "number", "thu_tu": 4}, "con_lai": {"nhan": "Còn lại", "kieu": "number", "thu_tu": 5},
+    "so_to_trinh_7_ngay": {"nhan": "Số tờ trình của đơn vị trong 7 ngày", "kieu": "number", "thu_tu": 6},
+    "to_trinh_7_ngay": {"nhan": "Tờ trình của đơn vị trong 7 ngày", "kieu": "text", "thu_tu": 7}}')
 ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, cot = excluded.cot;
 
 REVOKE ALL ON api.can_bo, api.hoc_phan, api.han_muc_giay, api.dinh_muc_con_lai, api.nguon_du_lieu FROM app_user, app_service;

@@ -25,7 +25,7 @@ test('lookups run in order, a later one keyed by an earlier column, every regist
   assert.deepEqual(byName.cb_found, { name: 'cb_found', type: 'boolean', value: true })
   assert.deepEqual(byName.dm_con_lai, { name: 'dm_con_lai', type: 'long', value: 50000000 })
   assert.equal(byName.cb_extra, undefined, 'only registered columns')
-  assert.equal(out.length, 2 + 6 + 5)
+  assert.equal(out.length, 2 + 6 + 7)
 })
 
 test('a missing row or a null value still sets every column, with a typed default', async () => {
