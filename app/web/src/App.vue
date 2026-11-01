@@ -1,12 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup>
-import { ref, computed, provide, onMounted } from 'vue'
+import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue'
 import { kc, api } from './api.js'
-import { RUN, REFRESH, RELOAD, createRun } from './run.js'
-import { PAGES, navGroups, crumbOf } from './layout/nav.js'
+import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
+import { parseRoute, routeOf } from './router.js'
+import { PAGES, navGroups, crumbOf, pageOf, itemOf, routeOfItem, roleLabel } from './layout/nav.js'
 import AppShell from './layout/AppShell.vue'
+import UiButton from './ui/UiButton.vue'
+import Overview from './screens/Overview.vue'
+import Catalog from './screens/Catalog.vue'
 import NewRequest from './screens/NewRequest.vue'
 import MyRequests from './screens/MyRequests.vue'
+import RequestTrack from './screens/RequestTrack.vue'
 import Tasks from './screens/Tasks.vue'
 import TaskDetail from './screens/TaskDetail.vue'
 import Documents from './screens/Documents.vue'
@@ -15,7 +20,6 @@ import Admin from './screens/Admin.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
-const tab = ref('new')
 const error = ref('')
 const busy = ref('')
 const reloads = ref(0)
@@ -25,12 +29,9 @@ const requests = ref([])
 const tasks = ref([])
 const handled = ref([])
 const insightProcesses = ref([])
-const task = ref(null)
-
-const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0 }))
-const page = computed(() => PAGES[tab.value])
-const taskName = computed(() => (tab.value === 'tasks' ? task.value?.name : undefined))
-const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
+const roleCatalog = ref(null)
+// The shared lists arrived once: until then an empty list means "not loaded yet", not "nothing there".
+const loaded = ref(false)
 
 const run = createRun({ busy, error })
 provide(RUN, run)
@@ -39,6 +40,7 @@ provide(RELOAD, reloads)
 const refresh = () => run('Đang tải…', async () => {
   ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value] = await Promise.all([
     api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes')])
+  loaded.value = true
 })
 provide(REFRESH, refresh)
 
@@ -48,39 +50,98 @@ async function reloadAll() {
   reloads.value++
 }
 
-// Going back to "Việc cần xử lý" keeps an open task (and what was typed into it), as the old tab did.
-function go(id) {
-  tab.value = id
-  if (id !== 'tasks') task.value = null
+// The page lives in location.hash, so a reload keeps it and Back returns to the previous page.
+const route = ref(parseRoute(location.hash))
+const onHash = () => { route.value = parseRoute(location.hash) }
+provide(ROUTE, route)
+// The route changes at once (not on the later hashchange), so a screen that navigates at the end of a run is gone
+// before the busy lock lifts.
+function navigate(name, params = {}, query = {}) {
+  location.hash = routeOf(name, params, query)
+  onHash()
 }
+provide(NAVIGATE, navigate)
 
-const openTask = (id) => run('Đang mở…', async () => {
-  task.value = await api(`/tasks/${id}`)
-  tab.value = 'tasks'
+// Pages the user may not open go to the overview; replace() leaves no history entry to come Back to.
+const allowed = computed(() => {
+  if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
+  return true
 })
+watch(allowed, (ok) => { if (!ok) location.replace(routeOf('overview')) }, { immediate: true })
 
-function afterTask() {
+// The inbox filters a task was opened from, so "Quay lại" and a decision return to the same list.
+const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
+watch(route, (r) => { if (r.name === 'tasks') inboxQuery.value = r.query })
+const toInbox = () => navigate('tasks', {}, inboxQuery.value)
+
+// The open task follows the route's id: loaded inside a run so the busy lock holds, an answer for an id the route has
+// already left is dropped, and a failure shows the shared error with a way back to the inbox.
+const taskId = computed(() => (route.value.name === 'task' ? route.value.params.id : null))
+const task = ref(null)
+const taskFailed = ref(false)
+watch(taskId, (id) => {
   task.value = null
+  taskFailed.value = false
+  if (!id) return
+  run('Đang mở…', async () => {
+    try {
+      const found = await api(`/tasks/${encodeURIComponent(id)}`)
+      if (taskId.value === id) task.value = found
+    } catch (e) {
+      if (taskId.value !== id) return
+      taskFailed.value = true
+      throw e
+    }
+  })
+}, { immediate: true })
+
+const openTask = (id) => { if (id) navigate('task', { id }) }
+
+const page = computed(() => PAGES[pageOf(route.value)])
+const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
+const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value?.name))
+const title = computed(() => extra.value ?? page.value.title)
+watchEffect(() => { document.title = `${title.value} · DX-OS` })
+
+const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
+const current = computed(() => itemOf(route.value))
+const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
+const unit = computed(() => roleLabel(roles, roleCatalog.value))
+
+// A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
+function openItem(id) {
+  if (id === current.value) return
+  const { name, params } = routeOfItem(id)
+  navigate(name, params)
 }
 
-function afterSubmit() {
-  tab.value = 'mine'
-}
-
-onMounted(refresh)
+onMounted(() => {
+  addEventListener('hashchange', onHash)
+  refresh()
+  // Only the label under the logo needs it: without the list the user's role code is shown.
+  api('/roles').then((list) => { roleCatalog.value = list }, () => { roleCatalog.value = [] })
+})
+onBeforeUnmount(() => removeEventListener('hashchange', onHash))
 </script>
 
 <template>
-  <AppShell :groups="groups" :current="tab" :title="taskName ?? page.title" :heading="page.title" :desc="page.desc"
-    :crumb="crumbOf(tab, taskName)" :busy="busy" :user="user" :can-start="processes.length > 0" :error="error"
-    @navigate="go" @refresh="reloadAll" @create="go('new')" @logout="kc.logout()">
+  <AppShell :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
+    :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="processes.length > 0" :error="error"
+    @navigate="openItem" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
+    <Overview v-if="route.name === 'overview'" :busy="busy" />
+    <Catalog v-if="route.name === 'catalog'" :processes="processes" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
-    <KeepAlive><NewRequest v-if="tab === 'new'" :processes="processes" :busy="busy" @submitted="afterSubmit" /></KeepAlive>
-    <MyRequests v-if="tab === 'mine'" :requests="requests" :busy="busy" @open-task="openTask" @go-docs="go('docs')" />
-    <Tasks v-if="tab === 'tasks' && !task" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
-    <TaskDetail v-if="tab === 'tasks' && task" :task="task" :busy="busy" @back="task = null" @done="afterTask" />
-    <Documents v-if="tab === 'docs'" :busy="busy" />
-    <Insights v-if="tab === 'insights'" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
-    <Admin v-if="tab === 'admin'" :busy="busy" />
+    <KeepAlive>
+      <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />
+    </KeepAlive>
+    <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" @open-task="openTask" @go-docs="navigate('docs')" />
+    <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" />
+    <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
+    <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
+    <UiButton v-if="route.name === 'task' && taskFailed" @click="toInbox">Về hộp việc</UiButton>
+    <Documents v-if="route.name === 'docs'" :busy="busy" />
+    <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
+    <Admin v-if="route.name === 'admin' && allowed" :busy="busy" />
   </AppShell>
 </template>
