@@ -252,7 +252,7 @@ Chữ "đang học" hay "bảo lưu" chỉ đáng chú ý khi sinh viên đòi g
 ### 8.2 `duyet-de-cuong`
 
 ```
-Đề cương không có mục tiêu học phần.
+Đề cương không có phần hay câu nào nêu mục tiêu học phần (học phần nhằm giúp người học đạt điều gì). Chuẩn đầu ra không thay thế mục tiêu: đề cương chỉ có chuẩn đầu ra mà không nêu mục tiêu vẫn thuộc nhóm này.
 Chuẩn đầu ra trong đề cương thiếu hoặc khác hẳn về nội dung so với chuẩn đầu ra của học phần trong hồ sơ; khác câu chữ nhưng cùng ý thì không tính.
 Phân bổ giờ không tương ứng số tín chỉ (15 tiết lý thuyết hoặc 30 tiết thực hành = 1 tín chỉ; ví dụ 3 tín chỉ = 45 tiết lý thuyết, hoặc 30 tiết lý thuyết + 30 tiết thực hành).
 Đề cương không nêu phương pháp đánh giá.
