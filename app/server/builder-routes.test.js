@@ -19,10 +19,11 @@ const ADMIN = { username: 'quan.tri', name: 'Q', roles: ['quan-tri-quy-trinh', '
 const xmlOf = (spec) => build(normalizeSpec(spec), SOURCES).bpmn
 
 // A small Flowable and PostgREST: `deployed` maps a key to { version, xml }.
-async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = false } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = false, fail = () => {} } = {}) {
   const calls = []
   const gw = async (_token, path, opts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
+    fail(path, opts)
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/vai_tro')) return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc', phong_ban: '', ten_mau: 'x' }]
@@ -44,7 +45,7 @@ async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = fal
     for (const [view, row] of Object.entries(rows)) if (path.startsWith(`/data/${view}?`)) return row ? [row] : []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const app = await buildApp({ logger, gw, bffToken: async () => 'service', verifyUser: async () => user })
+  const app = await buildApp({ logger, gw, bffToken: async () => 'service', verifyUser: async () => (typeof user === 'function' ? user() : user) })
   t.after(() => app.close())
   const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
   return { call, calls, deployed }
@@ -181,6 +182,15 @@ test('try: an invalid spec answers its errors, before any read', async (t) => {
   assert.equal(calls.some((c) => c.path.startsWith('/data/khong_co')), false)
 })
 
+test('try: a body of the wrong shape answers its errors, not a failure', async (t) => {
+  const { call } = await harness(t)
+  for (const spec of [5, null, [], 'x', undefined]) {
+    const res = await call('/api/admin/builder/try', { spec })
+    assert.equal(res.statusCode, 400, `${spec}: ${res.body}`)
+    assert.ok(res.json().errors.length > 0)
+  }
+})
+
 test('try: a lookup named like an Object member is not given a key nobody sent', async (t) => {
   const { call, calls } = await harness(t, { rows: { hoc_phan: { ma_hp: 'A' } } })
   const spec = { ...company(), fields: [{ id: 'title', name: 'T', type: 'string', required: true }, { id: 'maHp', name: 'Mã', type: 'string', required: true }], lookups: [{ name: 'constructor', view: 'hoc_phan', column: 'ma_hp', from: 'maHp', missingOk: true }], rules: [], approvals: [company().approvals[1]] }
@@ -196,7 +206,8 @@ test('try: who read which view is logged, also when the answer is a refusal', as
   const res = await call('/api/admin/builder/try', { spec, values: { title: 'x', maHp: 'A' }, looked: {}, readKeys: { hp: 'A', cb: 'nguoi.khac' } })
   assert.equal(res.statusCode, 400, res.body)
   const logged = lines.filter((l) => l.msg === 'designer try')
-  assert.deepEqual(logged.map((l) => [l.by, l.key, l.views]), [['quan.tri', company().key, ['hoc_phan']]])
+  assert.deepEqual(logged.map((l) => [l.by, l.key, l.outcome, l.views]), [['quan.tri', company().key, 'personal-key', ['hoc_phan']]])
+  assert.equal(JSON.stringify(logged).includes('nguoi.khac'), false, 'never the key that was typed')
 })
 
 test('try: ten calls a minute', async (t) => {
@@ -204,6 +215,106 @@ test('try: ten calls a minute', async (t) => {
   const codes = []
   for (let i = 0; i < 11; i++) codes.push((await call('/api/admin/builder/try', { spec: load('../examples/specs/minimal.json'), values: { title: 'x' }, looked: {} })).statusCode)
   assert.deepEqual([codes.slice(0, 10).every((c) => c === 200), codes[10]], [true, 429])
+})
+
+test('try: the limit is per person, so someone else\'s refused calls on the same address do not lock out an administrator', async (t) => {
+  let who = { username: 'nv', roles: ['nhan-vien'], token: 'u' }
+  const { call } = await harness(t, { user: () => who })
+  const codes = []
+  for (let i = 0; i < 11; i++) codes.push((await call('/api/admin/builder/try', {})).statusCode)
+  assert.deepEqual([codes.slice(0, 10).every((c) => c === 403), codes[10]], [true, 429])
+  who = ADMIN
+  assert.equal((await call('/api/admin/builder/try', { spec: load('../examples/specs/minimal.json'), values: { title: 'x' }, looked: {} })).statusCode, 200)
+})
+
+test('try: a spec that cannot be built reads nothing', async (t) => {
+  const { call, calls } = await harness(t, { rows: { can_bo: { ma_cb: 'quan.tri' } } })
+  const spec = company()
+  // Inside every limit of the schema, so only the size of the generated file refuses it.
+  const values = Array.from({ length: 40 }, (_, i) => ({ id: `gia-tri-${i}`, name: `Giá trị ${i} `.padEnd(80, 'x') }))
+  spec.fields.push(...Array.from({ length: 60 }, (_, i) => ({ id: `chonThu${i}`, name: `Chọn ${i}`, type: 'enum', required: false, values })))
+  assert.deepEqual(validateSpec(normalizeSpec(spec), { sources: SOURCES }), [])
+  const res = await call('/api/admin/builder/try', { spec, values: { title: 'x', muc1: 5 }, looked: {}, useOwnRecord: true })
+  assert.equal(res.statusCode, 400, res.body)
+  assert.match(res.json().errors[0].message, /256 KB/)
+  assert.equal(calls.some((c) => c.path.startsWith('/data/can_bo')), false)
+})
+
+test('try: a new process for a group you are not in is refused as on preview, before any read', async (t) => {
+  const { call, calls } = await harness(t, { rows: { can_bo: { ma_cb: 'quan.tri' } } })
+  const res = await call('/api/admin/builder/try', tryBody({ spec: { ...company(), managers: ['phong-khac'] }, useOwnRecord: true, looked: {} }))
+  assert.equal(res.statusCode, 400, res.body)
+  assert.deepEqual(res.json().errors.map((e) => [e.step, e.field]), [[1, 'managers']])
+  assert.equal(calls.some((c) => c.path.startsWith('/data/can_bo')), false)
+})
+
+test('try: a refused call is logged with who, the key and the outcome, and no values', async (t) => {
+  const lines = []
+  let who = ADMIN
+  const { call } = await harness(t, { user: () => who, deployed: { 'duyet-de-cuong': { version: 1, xml: xmlOf(syllabus()) } }, logger: { level: 'info', stream: { write: (s) => lines.push(JSON.parse(s)) } } })
+  const url = '/api/admin/builder/try'
+  const secret = 'gia-tri-bi-mat'
+  const asked = [
+    [{ spec: { ...company(), name: '' }, values: { title: secret }, looked: {} }, 400],
+    [{ spec: syllabus(), values: { title: secret }, looked: {} }, 403],
+    [tryBody({ spec: { ...company(), managers: ['phong-khac'] }, values: { title: secret } }), 400],
+    [tryBody({ values: { title: secret } }), 400],
+    [tryBody(), 200],
+  ]
+  for (const [body, status] of asked) assert.equal((await call(url, body)).statusCode, status)
+  who = { username: 'nv', roles: ['nhan-vien'], token: 'u' }
+  assert.equal((await call(url, tryBody())).statusCode, 403)
+  const logged = lines.filter((l) => l.msg === 'designer try')
+  assert.deepEqual(logged.map((l) => [l.by, l.outcome]), [['quan.tri', 'invalid-spec'], ['quan.tri', 'other-group'], ['quan.tri', 'not-your-group'], ['quan.tri', 'missing-input'], ['quan.tri', 'ok'], ['nv', 'not-admin']])
+  assert.equal(logged[1].key, 'duyet-de-cuong')
+  assert.equal(JSON.stringify(logged).includes(secret), false)
+})
+
+test('try: a key that is not well-formed text is not found without a query, not a failure', async (t) => {
+  const { call, calls } = await harness(t, { rows: { hoc_phan: { ma_hp: 'A' } } })
+  const spec = { ...company(), fields: [{ id: 'title', name: 'T', type: 'string', required: true }, { id: 'maHp', name: 'Mã', type: 'string', required: true }], lookups: [{ name: 'hp', view: 'hoc_phan', column: 'ma_hp', from: 'maHp', missingOk: true }], rules: [], approvals: [company().approvals[1]] }
+  const res = await call('/api/admin/builder/try', { spec, values: { title: 'x', maHp: 'A' }, looked: {}, readKeys: { hp: '\ud800' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(calls.some((c) => c.path.startsWith('/data/hoc_phan')), false)
+})
+
+test('try: an object or array typed for a column answers 400 on that column', async (t) => {
+  const { call } = await harness(t)
+  for (const bad of [{ toString: 1 }, ['a'], {}]) {
+    const res = await call('/api/admin/builder/try', tryBody({ looked: { cb_found: true, cb_ho_ten: bad } }))
+    assert.equal(res.statusCode, 400, res.body)
+    assert.deepEqual(res.json().errors.map((e) => e.field), ['looked.cb_ho_ten'])
+  }
+})
+
+test('try: a personal source keyed by a column of the caller\'s record is never read: its key would be typed or someone else\'s', async (t) => {
+  const { call, calls } = await harness(t, { rows: { can_bo: { ma_cb: 'quan.tri', nhom_truong_don_vi: 'tp-x' } } })
+  const spec = { ...company(), lookups: [...company().lookups, { name: 'sep', view: 'can_bo', column: 'ma_cb', from: 'cb_chuc_vu', missingOk: true }] }
+  assert.deepEqual(validateSpec(normalizeSpec(spec), { sources: SOURCES }), [])
+  const reads = () => calls.filter((c) => c.path.startsWith('/data/can_bo')).map((c) => c.path)
+  const body = { spec, values: { title: 'x', muc1: 5 } }
+  const typed = await call('/api/admin/builder/try', { ...body, useOwnRecord: true, looked: {}, readKeys: { sep: 'nguoi.khac' } })
+  assert.equal(typed.statusCode, 400, typed.body)
+  assert.deepEqual(reads(), ['/data/can_bo?ma_cb=eq.quan.tri&limit=2'], 'only the caller, before the refusal')
+  calls.length = 0
+  const own = await call('/api/admin/builder/try', { ...body, useOwnRecord: true, looked: { sep_found: false } })
+  assert.equal(own.statusCode, 200, own.body)
+  assert.deepEqual(reads(), ['/data/can_bo?ma_cb=eq.quan.tri&limit=2'], 'the chained one takes what was typed in looked')
+  calls.length = 0
+  const none = await call('/api/admin/builder/try', { ...body, looked: { cb_found: true, sep_found: true, sep_ma_cb: 'nguoi.khac' } })
+  assert.equal(none.statusCode, 200, none.body)
+  assert.deepEqual(reads(), [])
+})
+
+test('try: drafts are deleted after a failed call, and the failure is logged as such', async (t) => {
+  const lines = []
+  const { call, calls } = await harness(t, { logger: { level: 'info', stream: { write: (s) => lines.push(JSON.parse(s)) } }, fail: (path) => { if (path === '/workflow-dmn/dmn-rule/execute') throw new Error('flowable down') } })
+  const res = await call('/api/admin/builder/try', tryBody())
+  assert.equal(res.statusCode, 500, res.body)
+  const posted = calls.filter((c) => c.method === 'POST' && c.path === '/workflow-dmn/dmn-repository/deployments').length
+  assert.equal(posted, 1)
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, posted)
+  assert.deepEqual(lines.filter((l) => l.msg === 'designer try').map((l) => l.outcome), ['failed'])
 })
 
 test('deploy: builds on the server, through the validator, in the right order; 409 on a stale base version', async (t) => {

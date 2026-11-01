@@ -17,10 +17,13 @@ import { loadCatalog } from './builder-catalog.js'
 
 const enc = encodeURIComponent
 const BODY_LIMIT = 512 * 1024
+const MAX_KEY = 64
 const BUILDER_BUG = 'Không tạo được quy trình từ bản thiết kế này. Hãy báo quản trị hệ thống.'
 const HAS_ERRORS = 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại'
 const isObject = (x) => typeof x === 'object' && x !== null
 const refused = (reply, status, message, extra = {}) => reply.code(status).send({ message, ...extra })
+// Per person, after sign-in: counted per address, ten refused calls by anyone at an office would lock out its administrators.
+const TRY_LIMIT = { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username }
 const TOO_BIG = [{ step: 1, field: 'name', message: 'Quy trình quá lớn: tệp sinh ra vượt 256 KB. Hãy bớt mục hoặc bước duyệt.' }]
 
 // A validator refusal after a passing schema is a bug of the builder, not the author's to fix: a short message for them,
@@ -80,7 +83,7 @@ function embeddedSpecProblem(text, bpmnXml, files, sources) {
   return null
 }
 
-export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal, aiLimit }) {
+export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal }) {
   const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
 
   const latestOf = async (svc, key) => (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0] ?? null
@@ -158,50 +161,63 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
     return { key: spec.key, version: latest?.version ?? null }
   })
 
-  app.post('/api/admin/builder/try', { ...aiLimit, bodyLimit: BODY_LIMIT }, async (req, reply) => {
+  async function tryRun(req, reply, audit) {
+    const refuse = (outcome, status, message, extra) => { audit.outcome = outcome; return refused(reply, status, message, extra) }
+    audit.outcome = 'not-admin'
     requireAdmin(req.user)
+    audit.outcome = 'failed'
     const { spec: raw, values, looked, useOwnRecord, readKeys } = req.body ?? {}
     const svc = await bffToken()
     const sources = await loadSources(gw, svc)
     const spec = normalizeSpec(raw)
+    if (typeof spec.key === 'string') audit.key = spec.key.slice(0, MAX_KEY)
     const errors = validateSpec(spec, { sources })
-    if (errors.length) return refused(reply, 400, HAS_ERRORS, { errors })
+    if (errors.length) return refuse('invalid-spec', 400, HAS_ERRORS, { errors })
     const { status } = await keyStatus(svc, req.user.roles, spec.key)
-    if (status === 'other') throw new HttpError(403, 'Quy trình này do nhóm khác quản lý')
+    if (status === 'other') return refuse('other-group', 403, 'Quy trình này do nhóm khác quản lý')
+    const author = authorErrors(spec, req.user.roles, status)
+    if (author.length) return refuse('not-your-group', 400, HAS_ERRORS, { errors: author })
+
+    // Before any read: a spec that cannot run must not read anyone's record, not even the caller's.
+    const { built, errors: size } = buildChecked(spec, sources)
+    if (!built) return refuse('too-big', 400, HAS_ERRORS, { errors: size })
+    const context = validateBpmn(built.bpmn, sources)
 
     // Typed values by default. A real row is read only for the caller's own record, or from a non-personal source. A
     // personal source is never read with a typed key: the answer would reveal that person's record.
     const rows = {}
-    const viewsRead = []
-    try {
-      for (const l of spec.lookups) {
-        const source = sources[l.view]
-        // Own properties only: a lookup may be named "constructor".
-        const key = isObject(readKeys) && Object.hasOwn(readKeys, l.name) ? readKeys[l.name] : undefined
-        if (key !== undefined && key !== null && key !== '') {
-          if (source.ca_nhan !== false) throw new HttpError(400, `Nguồn "${source.nhan}" chứa dữ liệu cá nhân: không đọc được theo mã nhập tay`)
-          if (typeof key !== 'string' && typeof key !== 'number') throw new HttpError(400, 'Mã tra không hợp lệ')
-          viewsRead.push(l.view)
-          rows[l.name] = (await readLookupRow(gw, svc, l, source, key)) ?? null
-        } else if (useOwnRecord === true && l.from === 'initiator') {
-          viewsRead.push(l.view)
-          rows[l.name] = (await readLookupRow(gw, svc, l, source, req.user.username)) ?? null
-        }
+    for (const l of spec.lookups) {
+      const source = sources[l.view]
+      // Own properties only: a lookup may be named "constructor".
+      const key = isObject(readKeys) && Object.hasOwn(readKeys, l.name) ? readKeys[l.name] : undefined
+      if (key !== undefined && key !== null && key !== '') {
+        if (source.ca_nhan !== false) return refuse('personal-key', 400, `Nguồn "${source.nhan}" chứa dữ liệu cá nhân: không đọc được theo mã nhập tay`)
+        if (typeof key !== 'string' && typeof key !== 'number') return refuse('bad-key', 400, 'Mã tra không hợp lệ')
+        audit.views.push(l.view)
+        rows[l.name] = (await readLookupRow(gw, svc, l, source, key)) ?? null
+      } else if (useOwnRecord === true && l.from === 'initiator') {
+        audit.views.push(l.view)
+        rows[l.name] = (await readLookupRow(gw, svc, l, source, req.user.username)) ?? null
       }
-    } finally {
-      // Every call, also one refused halfway: a refused typed key on a personal source is what an audit looks for.
-      req.log.info({ by: req.user.username, key: spec.key, views: viewsRead }, 'designer try')
     }
     const { variables, defaults, errors: inputs } = tryVariables(spec, sources, { values, looked, username: req.user.username, rows })
-    if (inputs.length) return refused(reply, 400, 'Hãy điền đủ giá trị để chạy thử', { errors: inputs })
+    if (inputs.length) return refuse('missing-input', 400, 'Hãy điền đủ giá trị để chạy thử', { errors: inputs })
 
-    const { built, errors: size } = buildChecked(spec, sources)
-    if (!built) return refused(reply, 400, HAS_ERRORS, { errors: size })
-    const results = Object.keys(built.dmns).length
-      ? await runDrafts(gw, svc, built.dmns, validateBpmn(built.bpmn, sources), variables, req.log) : {}
+    const results = Object.keys(built.dmns).length ? await runDrafts(gw, svc, built.dmns, context, variables, req.log) : {}
     const route = results.capDuyet?.[0] ?? null
     const vars = Object.fromEntries(variables.map((v) => [v.name, v.value]))
     if (route) vars.capDuyet = route.capDuyet
+    audit.outcome = 'ok'
     return { reasons: reasonsOf(results.dieuKien ?? []), capDuyet: route?.capDuyet ?? null, steps: trySteps(spec, vars), defaults }
+  }
+
+  app.post('/api/admin/builder/try', { config: { rateLimit: TRY_LIMIT }, bodyLimit: BODY_LIMIT }, async (req, reply) => {
+    // Every call, whatever it answered: who, which process, what happened, which views. Never a typed value or key.
+    const audit = { by: req.user.username, key: null, outcome: 'failed', views: [] }
+    try {
+      return await tryRun(req, reply, audit)
+    } finally {
+      req.log.info(audit, 'designer try')
+    }
   })
 }

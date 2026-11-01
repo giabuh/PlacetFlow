@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { tryVariables, trySteps, runDrafts, cleanupDrafts } from './builder-try.js'
+import { tryVariables, trySteps, runDrafts, cleanupDrafts, cleanupDraftsLater } from './builder-try.js'
 import { build } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { validateBpmn } from './validate.js'
@@ -142,4 +142,65 @@ test('cleanup: one failed delete is logged and does not stop the others', async 
   }
   await cleanupDrafts(gw, 's', { ...silent, warn: (o) => warned.push(o.id) }, Date.parse('2026-11-02T10:00:00Z'))
   assert.deepEqual([deleted, warned], [['good'], ['bad']])
+})
+
+const never = () => new Promise(() => {})
+
+test('a draft call that never answers is given up on, and the table is still deleted', async () => {
+  const built = build(budget(), SOURCES)
+  const calls = []
+  const gw = async (_s, path, opts = {}) => {
+    calls.push(opts.method ?? 'GET')
+    if (path === '/workflow-dmn/dmn-rule/execute') return never()
+    if (opts.method === 'DELETE') return null
+    return { id: `dep${calls.length}` }
+  }
+  await assert.rejects(runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent, { timeoutMs: 20 }), (e) => e.status === 504 && /không trả lời/.test(e.message))
+  assert.deepEqual(calls, ['POST', 'POST', 'DELETE'])
+})
+
+test('a draft deployment that never answers is given up on', async () => {
+  const built = build(budget(), SOURCES)
+  await assert.rejects(runDrafts(never, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent, { timeoutMs: 20 }), (e) => e.status === 504)
+})
+
+test('a stuck delete does not hold the other one, and the answer still comes', async () => {
+  const built = build(budget(), SOURCES)
+  assert.equal(Object.keys(built.dmns).length, 2)
+  const deleted = []
+  const warned = []
+  let n = 0
+  const gw = async (_s, path, opts = {}) => {
+    if (opts.method === 'DELETE') { deleted.push(path.split('/').at(-1)); return deleted.length === 1 ? never() : null }
+    if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
+    return { id: `dep${++n}` }
+  }
+  await runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], { ...silent, warn: (o) => warned.push(o.id) }, { timeoutMs: 20 })
+  assert.deepEqual([deleted, warned], [['dep1', 'dep2'], ['dep1']])
+})
+
+test('cleanup later: a failed listing is retried, logged each time, with a fresh token', async () => {
+  let listed = 0
+  const tokens = []
+  const warned = []
+  const gw = async (svc) => {
+    tokens.push(svc)
+    if (++listed < 3) throw new Error('flowable not up')
+    return { data: [] }
+  }
+  let t = 0
+  await cleanupDraftsLater(gw, async () => `t${++t}`, { ...silent, warn: (o) => warned.push(o.attempt) }, { tries: 5, waitMs: 1 })
+  assert.deepEqual([tokens, warned], [['t1', 't2', 't3'], [1, 2]])
+})
+
+test('cleanup later: stops after its tries and never rejects, whether the listing fails, hangs or the token fails', async () => {
+  const warned = []
+  const log = { ...silent, warn: () => warned.push(1) }
+  let listed = 0
+  await cleanupDraftsLater(async () => { listed++; throw new Error('down') }, async () => 's', log, { tries: 3, waitMs: 1 })
+  assert.deepEqual([listed, warned.length], [3, 3])
+  await cleanupDraftsLater(never, async () => 's', log, { tries: 2, waitMs: 1, timeoutMs: 10 })
+  assert.equal(warned.length, 5)
+  await cleanupDraftsLater(async () => ({ data: [] }), async () => { throw new Error('no token') }, log, { tries: 1, waitMs: 1 })
+  assert.equal(warned.length, 6)
 })

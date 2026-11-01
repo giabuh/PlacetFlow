@@ -20,10 +20,11 @@ export function typed(name, value, kind) {
 const MAX_KEY = 200
 
 // A key that cannot match its column is "not found" without a query: PostgREST answers a non-numeric key on a
-// number column with 400, and a very long key overflows the gateway's URI limit (502).
+// number column with 400, a very long key overflows the gateway's URI limit (502), and encodeURIComponent throws on text
+// that is not well-formed (a lone surrogate, which JSON can carry).
 function canMatch(key, kind) {
   const s = String(key)
-  if (s.length > MAX_KEY) return false
+  if (s.length > MAX_KEY || !s.isWellFormed()) return false
   // Registered number columns are whole counts and VND amounts; Postgres rejects "1.5", "1e3" and " " for them.
   if (kind === 'number') return typeof key === 'number' ? Number.isSafeInteger(key) : /^-?\d{1,15}$/.test(s)
   if (kind === 'boolean') return s === 'true' || s === 'false'
