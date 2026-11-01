@@ -4,28 +4,29 @@ import assert from 'node:assert/strict'
 import { linkedData, ruleOf } from './linked.js'
 
 // Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use; test-sources.js has no labels.
-const col = (nhan, kieu) => ({ nhan, kieu })
+// Each source lists its columns in the registered order (thu_tu 1, 2, 3...), as api.nguon_du_lieu does.
+const cols = (spec) => Object.fromEntries(Object.entries(spec).map(([name, [nhan, kieu]], i) => [name, { nhan, kieu, thu_tu: i + 1 }]))
 const sources = {
   students: {
     view: 'students', nhan: 'Hồ sơ sinh viên', phong_ban: 'Phòng Đào tạo + Phòng CTSV',
-    cot: {
-      student_id: col('Mã số sinh viên', 'text'), full_name: col('Họ tên', 'text'), class_name: col('Lớp', 'text'),
-      faculty: col('Khoa', 'text'), status: col('Tình trạng học tập', 'text'), disciplined: col('Đang bị kỷ luật', 'boolean'),
-    },
+    cot: cols({
+      student_id: ['Mã số sinh viên', 'text'], full_name: ['Họ tên', 'text'], class_name: ['Lớp', 'text'],
+      faculty: ['Khoa', 'text'], status: ['Tình trạng học tập', 'text'], disciplined: ['Đang bị kỷ luật', 'boolean'],
+    }),
   },
   hoc_phan: {
     view: 'hoc_phan', nhan: 'Danh mục học phần', phong_ban: 'Phòng Đào tạo',
-    cot: {
-      ma_hp: col('Mã học phần', 'text'), ten_hp: col('Tên học phần', 'text'), so_tin_chi: col('Số tín chỉ', 'number'),
-      bo_mon: col('Bộ môn phụ trách', 'text'), so_clo: col('Số chuẩn đầu ra', 'number'), nhom_truong_bo_mon: col('Nhóm duyệt của bộ môn', 'text'),
-    },
+    cot: cols({
+      ma_hp: ['Mã học phần', 'text'], ten_hp: ['Tên học phần', 'text'], so_tin_chi: ['Số tín chỉ', 'number'],
+      bo_mon: ['Bộ môn phụ trách', 'text'], so_clo: ['Số chuẩn đầu ra', 'number'], nhom_truong_bo_mon: ['Nhóm duyệt của bộ môn', 'text'],
+    }),
   },
   dinh_muc_con_lai: {
     view: 'dinh_muc_con_lai', nhan: 'Định mức ngân sách còn lại', phong_ban: 'Phòng Kế hoạch - Tài chính',
-    cot: {
-      don_vi: col('Đơn vị', 'text'), han_muc: col('Hạn mức năm', 'number'), nguong_truong_phong: col('Ngưỡng Trưởng phòng duyệt', 'number'),
-      da_duyet: col('Đã duyệt', 'number'), con_lai: col('Còn lại', 'number'),
-    },
+    cot: cols({
+      don_vi: ['Đơn vị', 'text'], han_muc: ['Hạn mức năm', 'number'], nguong_truong_phong: ['Ngưỡng Trưởng phòng duyệt', 'number'],
+      da_duyet: ['Đã duyệt', 'number'], con_lai: ['Còn lại', 'number'],
+    }),
   },
 }
 
@@ -65,6 +66,27 @@ test('numbers use Vietnamese grouping, booleans read Có/Không, empty or missin
   assert.equal(sv({ sv_class_name: '' }).fields.find((f) => f.label === 'Lớp').value, '—')
   assert.equal(sv({}).fields.find((f) => f.label === 'Lớp').value, '—')
   assert.equal(sv({ sv_class_name: 'K65-CNTT' }).fields.find((f) => f.label === 'Lớp').value, 'K65-CNTT')
+})
+
+test('fields follow thu_tu even when the stored column object comes back in another key order', () => {
+  // jsonb returns keys shortest first, then bytewise: not the order they were written in.
+  const stored = { ...sources.hoc_phan, cot: Object.fromEntries(Object.entries(sources.hoc_phan.cot).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))) }
+  assert.notDeepEqual(Object.keys(stored.cot), Object.keys(sources.hoc_phan.cot), 'the fixture really is reordered')
+  assert.deepEqual(Object.keys(stored.cot)[0], 'ma_hp')
+  const all = { hp_found: true, hp_ma_hp: 'A', hp_ten_hp: 'B', hp_so_tin_chi: 3, hp_bo_mon: 'C', hp_so_clo: 5, hp_nhom_truong_bo_mon: 'D' }
+  const [hp] = linkedData({ lookup_1_hp: 'hoc_phan:ma_hp=x' }, all, { hoc_phan: stored })
+  assert.deepEqual(hp.fields.map((f) => f.label), ['Mã học phần', 'Tên học phần', 'Số tín chỉ', 'Bộ môn phụ trách', 'Số chuẩn đầu ra', 'Nhóm duyệt của bộ môn'])
+  assert.deepEqual(hp.fields.map((f) => f.value), ['A', 'B', '3', 'C', '5', 'D'])
+})
+
+test('a column without thu_tu goes after the numbered ones, in its key order', () => {
+  const cot = {
+    zz: { nhan: 'Chưa đánh số 1', kieu: 'text' }, b: { nhan: 'Thứ hai', kieu: 'text', thu_tu: 2 },
+    yy: { nhan: 'Chưa đánh số 2', kieu: 'text', thu_tu: null }, a: { nhan: 'Thứ nhất', kieu: 'text', thu_tu: 1 },
+    xx: { nhan: 'Chưa đánh số 3', kieu: 'text', thu_tu: 'abc' },
+  }
+  const [x] = linkedData({ lookup_1_x: 'v:a=k' }, { x_found: true, x_zz: 'z', x_b: 'b', x_yy: 'y', x_a: 'a', x_xx: 'x' }, { v: { nhan: 'V', phong_ban: 'P', cot } })
+  assert.deepEqual(x.fields.map((f) => f.value), ['a', 'b', 'z', 'y', 'x'])
 })
 
 test('found is true only for true or "true"; a row that was not found carries no fields', () => {

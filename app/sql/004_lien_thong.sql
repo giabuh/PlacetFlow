@@ -48,27 +48,27 @@ CREATE TABLE IF NOT EXISTS api.nguon_du_lieu (
   phong_ban text NOT NULL,
   cot jsonb NOT NULL
 );
-COMMENT ON TABLE api.nguon_du_lieu IS 'Nguồn dữ liệu BPMN được phép tra (bước lookup); cot = {tên cột: {nhan, kieu}}';
+COMMENT ON TABLE api.nguon_du_lieu IS 'Nguồn dữ liệu BPMN được phép tra (bước lookup); cot = {tên cột: {nhan, kieu, thu_tu}}';
 INSERT INTO api.nguon_du_lieu VALUES
   ('students', 'Hồ sơ sinh viên', 'Phòng Đào tạo + Phòng CTSV', '{
-    "student_id": {"nhan": "Mã số sinh viên", "kieu": "text"}, "full_name": {"nhan": "Họ tên", "kieu": "text"},
-    "class_name": {"nhan": "Lớp", "kieu": "text"}, "faculty": {"nhan": "Khoa", "kieu": "text"},
-    "status": {"nhan": "Tình trạng học tập", "kieu": "text"}, "disciplined": {"nhan": "Đang bị kỷ luật", "kieu": "boolean"}}'),
+    "student_id": {"nhan": "Mã số sinh viên", "kieu": "text", "thu_tu": 1}, "full_name": {"nhan": "Họ tên", "kieu": "text", "thu_tu": 2},
+    "class_name": {"nhan": "Lớp", "kieu": "text", "thu_tu": 3}, "faculty": {"nhan": "Khoa", "kieu": "text", "thu_tu": 4},
+    "status": {"nhan": "Tình trạng học tập", "kieu": "text", "thu_tu": 5}, "disciplined": {"nhan": "Đang bị kỷ luật", "kieu": "boolean", "thu_tu": 6}}'),
   ('han_muc_giay', 'Giấy xác nhận còn hiệu lực trong học kỳ', 'Sổ văn bản', '{
-    "student_id": {"nhan": "Mã số sinh viên", "kieu": "text"},
-    "so_giay_vay_von": {"nhan": "Số giấy vay vốn", "kieu": "number"}, "so_giay_nvqs": {"nhan": "Số giấy hoãn NVQS", "kieu": "number"}}'),
+    "student_id": {"nhan": "Mã số sinh viên", "kieu": "text", "thu_tu": 1},
+    "so_giay_vay_von": {"nhan": "Số giấy vay vốn", "kieu": "number", "thu_tu": 2}, "so_giay_nvqs": {"nhan": "Số giấy hoãn NVQS", "kieu": "number", "thu_tu": 3}}'),
   ('can_bo', 'Hồ sơ cán bộ', 'Phòng Tổ chức - Nhân sự', '{
-    "ma_cb": {"nhan": "Mã cán bộ", "kieu": "text"}, "ho_ten": {"nhan": "Họ tên", "kieu": "text"},
-    "don_vi": {"nhan": "Đơn vị", "kieu": "text"}, "bo_mon": {"nhan": "Bộ môn", "kieu": "text"},
-    "chuc_vu": {"nhan": "Chức vụ", "kieu": "text"}, "nhom_truong_don_vi": {"nhan": "Nhóm duyệt của đơn vị", "kieu": "text"}}'),
+    "ma_cb": {"nhan": "Mã cán bộ", "kieu": "text", "thu_tu": 1}, "ho_ten": {"nhan": "Họ tên", "kieu": "text", "thu_tu": 2},
+    "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 3}, "bo_mon": {"nhan": "Bộ môn", "kieu": "text", "thu_tu": 4},
+    "chuc_vu": {"nhan": "Chức vụ", "kieu": "text", "thu_tu": 5}, "nhom_truong_don_vi": {"nhan": "Nhóm duyệt của đơn vị", "kieu": "text", "thu_tu": 6}}'),
   ('hoc_phan', 'Danh mục học phần', 'Phòng Đào tạo', '{
-    "ma_hp": {"nhan": "Mã học phần", "kieu": "text"}, "ten_hp": {"nhan": "Tên học phần", "kieu": "text"},
-    "so_tin_chi": {"nhan": "Số tín chỉ", "kieu": "number"}, "bo_mon": {"nhan": "Bộ môn phụ trách", "kieu": "text"},
-    "so_clo": {"nhan": "Số chuẩn đầu ra", "kieu": "number"}, "nhom_truong_bo_mon": {"nhan": "Nhóm duyệt của bộ môn", "kieu": "text"}}'),
+    "ma_hp": {"nhan": "Mã học phần", "kieu": "text", "thu_tu": 1}, "ten_hp": {"nhan": "Tên học phần", "kieu": "text", "thu_tu": 2},
+    "so_tin_chi": {"nhan": "Số tín chỉ", "kieu": "number", "thu_tu": 3}, "bo_mon": {"nhan": "Bộ môn phụ trách", "kieu": "text", "thu_tu": 4},
+    "so_clo": {"nhan": "Số chuẩn đầu ra", "kieu": "number", "thu_tu": 5}, "nhom_truong_bo_mon": {"nhan": "Nhóm duyệt của bộ môn", "kieu": "text", "thu_tu": 6}}'),
   ('dinh_muc_con_lai', 'Định mức ngân sách còn lại', 'Phòng Kế hoạch - Tài chính', '{
-    "don_vi": {"nhan": "Đơn vị", "kieu": "text"}, "han_muc": {"nhan": "Hạn mức năm", "kieu": "number"},
-    "nguong_truong_phong": {"nhan": "Ngưỡng Trưởng phòng duyệt", "kieu": "number"},
-    "da_duyet": {"nhan": "Đã duyệt", "kieu": "number"}, "con_lai": {"nhan": "Còn lại", "kieu": "number"}}')
+    "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 1}, "han_muc": {"nhan": "Hạn mức năm", "kieu": "number", "thu_tu": 2},
+    "nguong_truong_phong": {"nhan": "Ngưỡng Trưởng phòng duyệt", "kieu": "number", "thu_tu": 3},
+    "da_duyet": {"nhan": "Đã duyệt", "kieu": "number", "thu_tu": 4}, "con_lai": {"nhan": "Còn lại", "kieu": "number", "thu_tu": 5}}')
 ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, cot = excluded.cot;
 
 REVOKE ALL ON api.can_bo, api.hoc_phan, api.han_muc_giay, api.dinh_muc_con_lai, api.nguon_du_lieu FROM app_user, app_service;
