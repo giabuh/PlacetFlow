@@ -209,6 +209,93 @@ check "verify: the paper's anchor matches" true "$(curl -s "$PUB/public/verify/$
 if [ "${paper: -1}" = 0 ]; then bad="${paper%?}1"; else bad="${paper%?}0"; fi
 check "verify: a changed anchor is not verifiable" khong-xac-minh "$(curl -s "$PUB/public/verify/$doc_id?moc=$bad" | jq -r .status)"
 
+# --- 7b. Processes made with the designer's routes: no XML from the browser, run on Flowable to a paper.
+GW=http://localhost:9080
+svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
+  --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+SPECS=app/examples/specs
+design() { # spec-file: deploys over the version now live, so the script stays safe to rerun
+  local base; base=$(call admin GET "/admin/builder/spec/$(jq -r .key "$1")" | jq '.version // null')
+  call admin POST /admin/builder/deploy "$(jq -c --argjson b "$base" '{spec: ., baseVersion: $b}' "$1")"
+}
+def_of() { call "$1" GET /processes | jq -r --arg k "$2" '.[] | select(.key==$k) | .id'; }
+docs_of() { call "$1" GET /documents | jq length; }
+
+check "designer: the catalog offers the staff source with its approver column" nhom_truong_don_vi "$(call admin GET /admin/builder/catalog | jq -r '.sources[] | select(.view=="can_bo") | .cot_nhom_duyet[0]')"
+check "designer: the minimal spec previews with no error" 0 "$(call admin POST /admin/builder/preview "$(jq -c '{spec: .}' $SPECS/minimal.json)" | jq '.errors | length')"
+check "designer: the minimal spec deploys" de-nghi-toi-gian "$(design $SPECS/minimal.json | jq -r .key)"
+check "designer: a stale base version answers 409" 409 "$(status admin POST /admin/builder/deploy "$(jq -c '{spec: ., baseVersion: 0}' $SPECS/minimal.json)")"
+check "designer: the deployed process opens in the form" null "$(call admin GET /admin/builder/spec/de-nghi-toi-gian | jq -r .viewOnlyReason)"
+check "designer: the admin list says it has a spec" true "$(call admin GET /admin/processes | jq -r '.[] | select(.key=="de-nghi-toi-gian") | .hasSpec')"
+
+# Minimal: form, one approver, paper; a supplement round returns to screening, since there is no lookup step.
+title4="Đề nghị tối giản ($run)"
+d4=$(def_of nv.minh de-nghi-toi-gian)
+before4=$(docs_of nv.minh)
+pi4=$(call nv.minh POST /requests "$(jq -nc --arg p "$d4" --arg t "$title4" '{processId:$p, values:{title:$t}}')" | jq -r .process_instance_id)
+present "designer, minimal: the request is started" "$pi4"
+check "designer, minimal: screened with no rule and no AI" hop-le "$(wait_verdict nv.minh "$pi4")"
+t4=$(wait_task admin "$title4")
+present "designer, minimal: ban-giam-doc gets the task" "$t4"
+check "designer, minimal: asks for a supplement" 200 "$(status admin POST "/tasks/$t4" '{"values":{"decision":"bo-sung","comment":"Ghi rõ hơn"}}')"
+supplement_of() { call nv.minh GET /requests | jq -r --arg pi "$pi4" '.[] | select(.process_instance_id==$pi) | .taskId // empty'; }
+s4=$(poll supplement_of)
+present "designer, minimal: the requester gets the supplement" "$s4"
+check "designer, minimal: resubmits" 200 "$(status nv.minh POST "/tasks/$s4" "$(jq -nc --arg t "$title4" '{values:{title:$t}}')")"
+next_task() { local id; id=$(task_titled admin "$title4"); [ "$id" != "$t4" ] && echo "$id"; }
+t4b=$(poll next_task)
+present "designer, minimal: back at the approver after screening" "$t4b"
+check "designer, minimal: approves" 200 "$(status admin POST "/tasks/$t4b" '{"values":{"decision":"duyet"}}')"
+present "designer, minimal: a paper is issued" "$(newest_doc nv.minh "$before4")"
+
+# Company shape: the staff member's unit head, or Ban Giám đốc for a person not in the staff list.
+check "designer: the company spec deploys" de-nghi-cong-ty "$(design $SPECS/company.json | jq -r .key)"
+title5="Đề nghị công ty ($run)"
+d5=$(def_of nv.minh de-nghi-cong-ty)
+before5=$(docs_of nv.minh)
+pi5=$(call nv.minh POST /requests "$(jq -nc --arg p "$d5" --arg t "$title5" '{processId:$p, values:{title:$t, muc1:1000}}')" | jq -r .process_instance_id)
+t5=$(wait_task tp.hung "$title5")
+present "designer, company: the head of the unit gets the task" "$t5"
+check "designer, company: the head approves" 200 "$(status tp.hung POST "/tasks/$t5" '{"values":{"decision":"duyet"}}')"
+present "designer, company: approved by the head is enough for a paper" "$(newest_doc nv.minh "$before5")"
+title6="Đề nghị người ngoài danh sách ($run)"
+before6=$(docs_of admin)
+pi6=$(call admin POST /requests "$(jq -nc --arg p "$d5" --arg t "$title6" '{processId:$p, values:{title:$t, muc1:1000}}')" | jq -r .process_instance_id)
+check "designer, company: not in the staff list reads khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi6")"
+t6=$(wait_task admin "$title6")
+present "designer, company: not in the staff list goes to ban-giam-doc" "$t6"
+check "designer, company: ban-giam-doc approves with a note" 200 "$(status admin POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
+present "designer, company: the exception issues a paper" "$(newest_doc admin "$before6")"
+
+# Try-out: typed values, own record, nothing left on the platform, and a personal source never read by a typed key.
+try5() { jq -c --argjson rest "$1" '{spec: .} + $rest' $SPECS/company.json; }
+values5='{"title":"x","muc1":1}'
+check "try: typed found goes to the head" buoc1Review "$(call admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{\"cb_found\":true,\"cb_nhom_truong_don_vi\":\"tp-x\"}}")" | jq -r '.steps[0].id')"
+check "try: my own record (none) goes to ban-giam-doc" buoc2Review "$(call admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | jq -r '.steps[0].id')"
+check "try: a personal source is not read by a typed key" 400 "$(status admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{},\"readKeys\":{\"cb\":\"nv.minh\"}}")")"
+check "try: no draft table stays behind" 0 "$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow-dmn/dmn-repository/deployments?nameLike=nhap%25&size=100" | jq .total)"
+
+# A source unregistered under a running process: three failed lookups, one dead-letter job, the list says so, and moving
+# the job back after restoring the source lets the request go on. About 3 minutes: the worker retries a minute apart.
+restore_source() { sql "UPDATE api.nguon_du_lieu SET view='can_bo' WHERE view='can_bo_tam'" >/dev/null; }
+trap restore_source EXIT
+sql "UPDATE api.nguon_du_lieu SET view='can_bo_tam' WHERE view='can_bo'" >/dev/null
+title7="Đề nghị khi mất nguồn ($run)"
+pi7=$(call nv.minh POST /requests "$(jq -nc --arg p "$d5" --arg t "$title7" '{processId:$p, values:{title:$t, muc1:1}}')" | jq -r .process_instance_id)
+# The wait outlives an access token, so each try signs in again.
+dead_letters() { local n; tokens[admin]=$(token quan.tri); n=$(call admin GET /admin/processes | jq '.[] | select(.key=="de-nghi-cong-ty") | .health.deadLetters'); [ "${n:-0}" -gt 0 ] 2>/dev/null && echo "$n"; }
+check "dead letter: the admin list marks the process with one job" 1 "$(POLL_TRIES=100 poll dead_letters)"
+restore_source
+# Everyone the rest of the script calls: their tokens may have expired during the wait.
+tokens[admin]=$(token quan.tri); tokens[tp.hung]=$(token tp.hung); tokens[nv.minh]=$(token nv.minh)
+svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+job=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/management/deadletter-jobs?processInstanceId=$pi7" | jq -r '.data[0].id // empty')
+present "dead letter: the job is found by its instance" "$job"
+check "dead letter: the job moves back" 204 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -H 'Content-Type: application/json' -d '{"action":"move"}' "$GW/workflow/management/deadletter-jobs/$job")"
+present "dead letter: the request reaches the head of the unit" "$(wait_task tp.hung "$title7")"
+check "dead letter: the admin list no longer marks the process" 0 "$(call admin GET /admin/processes | jq '.[] | select(.key=="de-nghi-cong-ty") | .health.deadLetters')"
+trap - EXIT
+
 # --- 8. The ledger.
 check "the ledger verifies" true "$(sql 'SELECT api.verify_ledger()' | jq -r .ok)"
 
