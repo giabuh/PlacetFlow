@@ -7,7 +7,7 @@ import { describe, shownValue } from '../../server/forms.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
-import { chooseView } from '../../server/overview.js'
+import { chooseView, trailLine } from '../../server/overview.js'
 import { canStart } from '../../server/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
@@ -162,7 +162,6 @@ const STEP = {
   tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', issueTt: 'Cấp phiếu phê duyệt',
 }
 const CTSV = { by: 'canbo.ctsv', byName: USERS.ctsv.name }
-const VERB = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 
 // server/progress.js progressOf, with the one part of the flow graph it reads: which ids are the requester's
 // supplement step and the issuing step.
@@ -201,7 +200,7 @@ export function timeline(pid) {
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
     ...r.revisions.map((rev) => ({ at: rev.at, text: 'Bổ sung hồ sơ' })),
-    ...p.trail.map((t) => ({ at: t.at, text: `${t.name}: ${t.byName ?? t.by} ${VERB[t.decision]}` })),
+    ...p.trail.map((t) => ({ at: t.at, text: trailLine({ ...t, step: t.name }) })),
     ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
@@ -562,7 +561,7 @@ function requesterActivity() {
     const steps = t.steps.filter((st) => st.state === 'done' && st.at)
     return [
       { at: r.created_at, text: `Bạn gửi "${r.title}"` },
-      ...steps.map((st) => ({ at: st.at, text: `${st.name}: ${st.byName ?? st.by} ${VERB[st.decision]}` })),
+      ...steps.map((st) => ({ at: st.at, text: trailLine({ ...st, step: st.name }) })),
       ...r.revisions.map((rev) => ({ at: rev.at, text: `Bạn bổ sung "${r.title}"` })),
       ...(r.done && steps.length ? [{ at: new Date(Date.parse(steps.at(-1).at) + 36e4).toISOString(), text: `"${r.title}" đã kết thúc` }] : []),
     ]

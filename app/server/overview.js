@@ -13,6 +13,12 @@ const AI_WARNING = new Set(['can-luu-y', 'khong-du-dieu-kien'])
 const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 
+// One approval-trail row as people read it, shared by the timeline (index.js), the activity below and the mock
+// (web/dev/fixtures.js): "<step>: <name> <verb>". The name falls back to the username, the verb to the decision code
+// (own keys only, so "constructor" is not read through the prototype).
+export const decisionVerb = (decision) => (Object.hasOwn(VERBS, String(decision)) ? VERBS[decision] : decision)
+export const trailLine = (r) => `${r.step ? `${r.step}: ` : ''}${r.byName || r.by} ${decisionVerb(r.decision)}`
+
 // Admin first, then leader, then reviewer; a person with several roles sees the highest view.
 export function chooseView(roles, reviewerProcessCount) {
   const has = (role) => Array.isArray(roles) && roles.includes(role)
@@ -178,18 +184,17 @@ function activityOf(view, instances, documents, docEvents, names) {
     if (Number.isFinite(t)) items.push({ t, text })
   }
   const person = (r) => r.byName || r.by
-  const verb = (decision) => VERBS[decision] ?? decision
   const titleOf = (i) => i.title || names.get(i.processKey) || i.processKey || ''
 
   for (const i of instances) {
     const title = titleOf(i)
     if (view === 'requester') {
       add(i.startTime, `Bạn gửi "${title}"`)
-      for (const r of i.trail ?? []) add(r.at, `${r.step ? `${r.step}: ` : ''}${person(r)} ${verb(r.decision)}`)
+      for (const r of i.trail ?? []) add(r.at, trailLine(r))
       for (const r of i.revisions ?? []) add(r?.at, `Bạn bổ sung "${title}"`)
       if (i.endTime) add(i.endTime, `"${title}" đã kết thúc`)
     } else {
-      for (const r of i.trail ?? []) add(r.at, `${person(r)} ${verb(r.decision)} "${title}"`)
+      for (const r of i.trail ?? []) add(r.at, `${person(r)} ${decisionVerb(r.decision)} "${title}"`)
     }
   }
   const labels = new Map(documents.map((d) => [d.id, d.doc_type_label || 'văn bản']))

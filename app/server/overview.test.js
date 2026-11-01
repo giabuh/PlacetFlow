@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DAYS, chooseView, periodBounds, vnDay, summarize } from './overview.js'
+import { DAYS, chooseView, periodBounds, vnDay, summarize, decisionVerb, trailLine } from './overview.js'
 
 const now = new Date('2026-10-31T12:00:00Z')
 const HOUR = 3600 * 1000
@@ -379,4 +379,15 @@ test('a request that ends before it starts (clock skew, bad import) is left out 
   assert.equal(o.table[0].avgHours, 2)
   const onlyNegative = summarize(input({ instances: [inst({ startTime: after(end, HOUR), endTime: end, endActivityId: 'end-rejected' })] }))
   assert.equal(onlyNegative.table[0].avgHours, null)
+})
+
+test('trail line: "<step>: <name> <verb>", the name falling back to the username and the verb to the decision code', () => {
+  assert.equal(decisionVerb('duyet'), 'đã duyệt')
+  assert.equal(decisionVerb('tu-choi'), 'đã từ chối')
+  assert.equal(decisionVerb('bo-sung'), 'yêu cầu bổ sung')
+  assert.equal(decisionVerb('khac'), 'khac')
+  assert.equal(decisionVerb('constructor'), 'constructor')
+  assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', byName: 'Trần Thị Bình', decision: 'duyet' }), 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt')
+  assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', decision: 'tu-choi' }), 'Phòng CTSV duyệt: canbo đã từ chối')
+  assert.equal(trailLine({ by: 'canbo', byName: '', decision: 'bo-sung' }), 'canbo yêu cầu bổ sung')
 })
