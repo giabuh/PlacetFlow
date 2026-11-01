@@ -38,6 +38,10 @@ jobs:
       - run: docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
         env:
           COMPOSE_FILE: ""
+      - name: Migrations run twice without error
+        run: docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
+        env:
+          COMPOSE_FILE: ""
       - run: ./scripts/test-sql.sh
       - if: failure()
         run: docker compose logs --tail=80

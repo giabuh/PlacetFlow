@@ -3,8 +3,8 @@
 BEGIN;
 
 -- Running the migration a second time must not fail or change the count. The file is only reachable when psql starts
--- in the repository root (scripts/test-sql.sh pipes the test into the container, where it is not mounted), so the
--- re-run is skipped there; app-migrate re-applies every migration on each `up` anyway.
+-- in the repository root, so this step runs for local runs only. scripts/test-sql.sh pipes the test into the container,
+-- where it is not mounted; there CI proves the re-run instead: the platform job runs app-migrate twice before this test.
 \set has_migration `[ -f app/sql/005_vai_tro.sql ] && echo 1 || echo 0`
 \if :has_migration
   UPDATE api.vai_tro SET ten = 'stale', phong_ban = 'stale' WHERE ma = 'tp-hcth';
@@ -28,8 +28,8 @@ DO $$ BEGIN
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'tbm-qtkd') = 'Bộ môn Quản trị kinh doanh';
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'tp-qtvt') = 'Phòng Quản trị - Vật tư';
   ASSERT (SELECT count(*) FROM api.vai_tro WHERE phong_ban = '') = 4, 'roles with no department stay empty, never NULL';
-  ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma IN ('sinh-vien', 'nhan-vien', 'quan-tri-quy-trinh', 'giang-vien')
-          GROUP BY phong_ban) = '';
+  ASSERT (SELECT count(*) FROM api.vai_tro WHERE ma IN ('sinh-vien', 'nhan-vien', 'quan-tri-quy-trinh', 'giang-vien')
+          AND phong_ban = '') = 4, 'the four roles without a department have an empty phong_ban';
 END $$;
 
 -- End users cannot read the registry; the service reads it through PostgREST.
