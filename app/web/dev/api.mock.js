@@ -2,6 +2,7 @@
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail.
 import * as F from './fixtures.js'
+import { apiError } from '../src/api-error.js'
 import { validateConfig, configFrom } from '../../server/terms.js'
 import { DAYS } from '../../server/overview.js'
 
@@ -23,6 +24,7 @@ const state = {
   config: F.config(params.has('long')),
   tasks: list(F.tasks(who)),
   documents: list(F.documents(user.preferred_username)),
+  staleForm: false,
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
@@ -42,7 +44,10 @@ async function respond(path, { method = 'GET', body } = {}) {
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
-  if (get && route === '/processes') return list(F.startable(who))
+  if (get && route === '/processes') {
+    const rows = list(F.startable(who))
+    return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
+  }
   if (get && route === '/roles') return F.roles()
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
@@ -78,6 +83,10 @@ async function respond(path, { method = 'GET', body } = {}) {
   }
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
+  if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
+    state.staleForm = true
+    throw apiError(409, { message: 'Quy trình vừa được cập nhật, hãy tải lại biểu mẫu' })
+  }
   if (route === '/agent/preflight') return F.preflight(body.processId, body.values)
   if (route === '/agent/draft') {
     if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 2000) throw new Error('Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
