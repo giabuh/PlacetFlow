@@ -122,7 +122,8 @@ app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.use
 
 app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban&order=ma'))
 
-app.get('/api/config', async (req) => loadConfig(gw, await bffToken(), req.log))
+// No service token is one more failed read for loadConfig, which warns and answers the last value or the defaults.
+app.get('/api/config', async (req) => loadConfig(gw, await bffToken().catch(() => null), req.log))
 
 // The whole organization's name and words: not for a process administrator (spec §4.6).
 app.put('/api/admin/config', async (req) => {

@@ -57,7 +57,6 @@ function wrap(text, font, size, maxWidth) {
 const embedFonts = async pdf => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
 
 const NAME_SIZE = 13
-const NAME_SMALLEST = 4
 const graphemes = new Intl.Segmenter('vi', { granularity: 'grapheme' })
 
 // Words, and inside a word too long for a line, letters: a name need not have spaces.
@@ -80,13 +79,15 @@ function breakLines(text, widthOf, maxWidth) {
 
 // At most 2 lines inside the margins, lowering the size only as far as that needs: 10 pt is enough for any 100 letters
 // of Vietnamese. Letters such as 100 W need less (1067 pt at 10 pt, two lines hold 935), and for a name sealed on a paper
-// leaving the page or losing letters is worse than small print.
+// leaving the page or losing letters is worse than small print, so there is no floor. Widths scale with the size, so this
+// ends for any name: below a quarter point the size halves, because a fixed step would reach zero.
 export function fitOrgName(name, font, maxWidth) {
-  for (let size = NAME_SIZE; size > NAME_SMALLEST; size -= 0.25) {
-    const lines = breakLines(name, (s) => font.widthOfTextAtSize(s, size), maxWidth)
-    if (lines.length <= 2) return { size, lines }
+  for (let size = NAME_SIZE; ; size = size > 0.25 ? size - 0.25 : size / 2) {
+    const widthOf = (s) => font.widthOfTextAtSize(s, size)
+    const lines = breakLines(name, widthOf, maxWidth)
+    // Every line too: a single letter wider than the line stays on it whole.
+    if (lines.length <= 2 && lines.every((line) => widthOf(line) <= maxWidth)) return { size, lines }
   }
-  return { size: NAME_SMALLEST, lines: breakLines(name, (s) => font.widthOfTextAtSize(s, NAME_SMALLEST), maxWidth).slice(0, 2) }
 }
 
 const NAME_LINES_Y = [725, 708]

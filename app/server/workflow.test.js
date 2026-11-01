@@ -28,7 +28,7 @@ async function fixture(t, options = {}) {
   }
   const app = await buildApp({ logger: state.logger ?? false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
-    bffToken: async () => 'service',
+    bffToken: async () => { if (state.tokenDown) throw new Error('keycloak down'); return 'service' },
     reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
     suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' }),
     summarizeObstacles: state.summarizeObstacles ?? (async () => ({ groups: [] })),
@@ -92,7 +92,7 @@ async function fixture(t, options = {}) {
       if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
       if (path === '/data/cau_hinh?on_conflict=id') { state.configWrite = opts; return [opts.body] }
       if (path.startsWith('/data/cau_hinh?')) {
-        if (state.failConfig) throw new Error('settings down')
+        if (state.failConfig || !token) throw new Error('settings down')
         return state.configRow ? [state.configRow] : []
       }
       throw new Error(`Unexpected gateway request: ${path}`)
@@ -1131,6 +1131,24 @@ test('PUT /api/admin/config: only ban-giam-doc; a process administrator cannot',
   assert.equal((await call('/api/admin/config', { ...good, terms: { khac: 'x' } }, 'PUT')).statusCode, 400)
   assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 200)
   assert.equal(state.configWrite.body.ten_to_chuc, null, 'restore clears the stored name')
+})
+
+test('GET /api/config survives a token failure: the last value, else the defaults; PUT may still fail', async (t) => {
+  const { state, call } = await fixture(t)
+  state.tokenDown = true
+  const cold = await call('/api/config', undefined, 'GET')
+  assert.equal(cold.statusCode, 200, cold.body)
+  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: true })
+  assert.equal(state.paths.at(-1).token, null, 'the read is tried without a token, so it fails and warns')
+  state.tokenDown = false
+  state.user = { username: 'lead', roles: ['ban-giam-doc'] }
+  const good = { orgName: 'Ba', terms: {}, printNationalHeader: true }
+  assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 200)
+  state.tokenDown = true
+  const held = await call('/api/config', undefined, 'GET')
+  assert.equal(held.statusCode, 200, held.body)
+  assert.equal(held.json().orgName, 'Ba')
+  assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 500)
 })
 
 test('the verification page answers the sealed name, and ORG_NAME for an older paper', async (t) => {

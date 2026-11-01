@@ -43,11 +43,16 @@ export const configFrom = (row, envName) => ({
   printNationalHeader: row?.in_quoc_hieu !== false,
 })
 
-// Controls, format characters (bidi overrides, zero-width), line separators and lone surrogates: the name is sealed on a
-// paper, so what a person reads must be what is stored.
-const unprintable = (s) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s) || !s.isWellFormed()
+// Controls, format characters (bidi overrides, zero-width), line separators, private-use and unassigned characters, what
+// renders as nothing (Hangul filler) and lone surrogates: the name is sealed on a paper, so what a person reads must be
+// what is stored.
+const unprintable = (s) => /[\p{Cc}\p{Cf}\p{Cn}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(s) || !s.isWellFormed()
+// A braille blank or a lone combining mark passes the test above and still looks blank.
+const readable = (s) => /[\p{L}\p{N}]/u.test(s)
 const clean = (s) => s.normalize('NFC').trim()
 const lengthOf = (s) => [...s].length
+// The paper prints a run of white space as one space, and the seal must hold what it prints.
+const oneSpace = (s) => s.replace(/\s+/g, ' ')
 
 function nameFrom(value, envName) {
   if (value === null) return null
@@ -55,10 +60,12 @@ function nameFrom(value, envName) {
   const name = clean(value)
   // The screen sends the name back unchanged when only a word was edited: that must not pin ORG_NAME as a stored name,
   // nor be refused because of what ORG_NAME holds.
-  if (name === clean(envName)) return null
-  if (!name || lengthOf(name) > 100) throw new HttpError(400, 'Tên tổ chức cần từ 1 đến 100 ký tự')
+  const printed = oneSpace(name)
+  if (printed === oneSpace(clean(envName))) return null
+  if (!name || lengthOf(printed) > 100) throw new HttpError(400, 'Tên tổ chức cần từ 1 đến 100 ký tự')
   if (unprintable(name) || /["$`\\]/.test(name)) throw new HttpError(400, 'Tên tổ chức không được chứa ký tự điều khiển hoặc các ký tự " $ ` \\')
-  return name
+  if (!readable(name)) throw new HttpError(400, 'Tên tổ chức cần có ít nhất một chữ hoặc số')
+  return printed
 }
 
 function termsFrom(value) {
@@ -69,8 +76,8 @@ function termsFrom(value) {
     if (typeof raw !== 'string') throw new HttpError(400, `Từ thay cho "${DEFAULT_TERMS[key]}" không hợp lệ`)
     const word = clean(raw)
     if (!word) continue
-    if (lengthOf(word) > 40 || unprintable(word) || /[<>]/.test(word)) {
-      throw new HttpError(400, `Từ thay cho "${DEFAULT_TERMS[key]}" cần tối đa 40 ký tự, không có ký tự điều khiển hoặc < >`)
+    if (lengthOf(word) > 40 || unprintable(word) || !readable(word) || /[<>]/.test(word)) {
+      throw new HttpError(400, `Từ thay cho "${DEFAULT_TERMS[key]}" cần có chữ hoặc số, tối đa 40 ký tự, không có ký tự điều khiển hoặc < >`)
     }
     out[key] = word
   }
