@@ -214,6 +214,53 @@ async function behaviour(browser) {
   report(/Đăng xuất/.test((await focused(page)).label ?? ''), 'menu tài khoản: Tab từ nút tới "Đăng xuất"')
   await page.close()
 
+  // Routes: a page opens from its address, survives a reload, Back returns, forbidden pages go to the overview.
+  const hash = (p) => p.evaluate(() => location.hash)
+  const heading = (p) => p.locator('h1').innerText()
+  page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
+  report((await hash(page)) === '#/viec' && (await heading(page)) === 'Hộp việc', 'mở thẳng #/viec ra Hộp việc')
+  await page.goto(`${BASE}/?as=ctsv${routeOf('docs')}`)
+  await settle(page)
+  report((await hash(page)) === '#/van-ban' && (await heading(page)) === 'Văn bản', 'mở thẳng #/van-ban ra Văn bản')
+  await page.reload()
+  await settle(page)
+  report((await hash(page)) === '#/van-ban' && (await heading(page)) === 'Văn bản', 'F5 giữ trang đang xem')
+  await clickNav(page, TITLES.tasks)
+  await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await settle(page)
+  await page.goBack()
+  await settle(page)
+  report((await hash(page)) === '#/viec' && (await heading(page)) === 'Hộp việc', 'Back từ hồ sơ về Hộp việc')
+  await page.goBack()
+  await settle(page)
+  report((await hash(page)) === '#/van-ban', 'Back lần nữa về Văn bản')
+  await page.close()
+
+  page = await open(browser, `?as=sv${routeOf('admin')}`, 1440)
+  report((await hash(page)) === '#/tong-quan' && (await heading(page)) === 'Tổng quan', 'sv mở #/quan-ly thì về #/tong-quan')
+  await page.close()
+
+  page = await open(browser, `?as=ctsv&fail=/tasks/task-1${routeOf('task', { id: 'task-1' })}`, 1440)
+  report((await page.locator('main [role="alert"]').innerText().catch(() => '')).includes('Lỗi thử nghiệm'), 'mở hồ sơ lỗi: hiện lỗi chung')
+  const back = page.getByRole('button', { name: 'Về hộp việc' })
+  report((await back.count()) === 1, 'mở hồ sơ lỗi: có nút "Về hộp việc"')
+  await back.click()
+  await settle(page)
+  report((await hash(page)) === '#/viec', '"Về hộp việc" mở Hộp việc')
+  await page.close()
+
+  // "Tạo đề nghị" in the top bar opens the catalog: absent where it would do nothing or be a second primary.
+  page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
+  const create = page.getByRole('banner').getByRole('button', { name: /Tạo đề nghị/ })
+  report((await create.count()) === 1, 'Tổng quan: có nút "Tạo đề nghị" trên thanh trên')
+  for (const [name, params] of [['catalog'], ['start', { key: 'xac-nhan-sinh-vien' }]]) {
+    await page.goto(`${BASE}/?as=sv${routeOf(name, params)}`)
+    await settle(page)
+    const primaries = await page.locator('button.bg-ink:visible').count()
+    report(!(await create.count()) && primaries <= 1, `${routeOf(name, params)}: không có "Tạo đề nghị" trên thanh trên, tối đa một nút chính (${primaries})`)
+  }
+  await page.close()
+
   for (const id of ['docs', 'tasks', 'mine']) {
     page = await open(browser, '?as=ctsv', 820)
     await clickNav(page, TITLES[id])
