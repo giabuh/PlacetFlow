@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toVariables, describe, HttpError } from './forms.js'
+import { toVariables, describe, shownValue, processName, HttpError } from './forms.js'
 
 const props = [
   { id: 'title', name: 'Nội dung', type: 'string', writable: true, required: true },
@@ -45,4 +45,13 @@ test('describe shows enum labels and vi-VN numbers in form order; text and file 
   assert.deepEqual(describe(start.slice(0, 2), [{ name: 'hangMuc', value: 'cu' }, { name: 'soTien', value: '3' }]).map((d) => d.value), ['cu', '3'])
   assert.deepEqual(describe(start.slice(1, 2), [{ name: 'soTien', value: 'abc' }]).map((d) => d.value), ['abc'])
   assert.deepEqual(describe(start.slice(1, 2), [{ name: 'soTien', value: '1234567' }]).map((d) => d.value), ['1.234.567'])
+})
+
+test('one field formatter for details and supplement changes; a process without a name is called by its key', () => {
+  const hangMuc = { id: 'hangMuc', type: 'enum', enumValues: [{ id: 'thiet-bi', name: 'Mua sắm thiết bị' }] }
+  assert.equal(shownValue(hangMuc, 'thiet-bi'), 'Mua sắm thiết bị')
+  assert.equal(shownValue({ id: 'soTien', type: 'long' }, '9000000'), '9.000.000')
+  assert.equal(shownValue({ id: 'soTien', type: 'long' }, ''), '')
+  assert.equal(processName({ key: 'k', name: null }), 'k')
+  assert.equal(processName({ key: 'k', name: 'Tên' }), 'Tên')
 })

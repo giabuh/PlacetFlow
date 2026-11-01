@@ -910,3 +910,50 @@ test('the catalog derives a new process from its BPMN alone: description, office
   assert.equal('managers' in p, false)
   assert.deepEqual([nameless.key, nameless.name], ['muon-phong-khac', 'muon-phong-khac'])
 })
+
+test('supplement changes read like the details: option labels and vi-VN numbers, storage stays raw', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  const changes = [{ id: 'docType', name: 'Loại giấy', before: 'khac', after: 'xe-buyt' }, { id: 'note', name: 'Ghi chú', before: '', after: 'Mới' }]
+  state.vars = { ...state.vars, supplementChanges: JSON.stringify(changes), revisionHistory: JSON.stringify([{ at: daysAgo(1), actor: 'sv1', question: 'q', comment: 'q', changes }]) }
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const shown = [{ id: 'docType', name: 'Loại giấy', before: 'khac', after: 'Đi xe buýt' }, { id: 'note', name: 'Ghi chú', before: '', after: 'Mới' }]
+  assert.deepEqual(res.json().changes, shown)
+  assert.deepEqual(res.json().revisions[0].changes, shown)
+  assert.equal(JSON.parse(state.vars.supplementChanges)[0].after, 'xe-buyt')
+})
+
+test('a gateway outage while building the catalog is an error, never an empty catalog', async (t) => {
+  const { state, call } = await fixture(t)
+  state.route = (path) => { if (path.endsWith('/identitylinks') && path.includes('process-definitions')) throw new HttpError(502, 'Nền tảng từ chối yêu cầu') }
+  assert.equal((await call('/api/processes', undefined, 'GET')).statusCode, 502)
+  state.route = (path, opts) => { if (opts.raw) throw new HttpError(502, 'Nền tảng từ chối yêu cầu') }
+  assert.equal((await call('/api/processes', undefined, 'GET')).statusCode, 502)
+})
+
+test('the leader and admin tables list processes by Vietnamese name order, whatever order Flowable sorts them in', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' } })
+  // A database collation may put "Giấy…" before "Duyệt…" (Đ/D compared by byte); Vietnamese order is D, Đ, …, G.
+  state.route = definitions(['xac-nhan-sinh-vien', 'duyet-to-trinh', 'duyet-de-cuong'])
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().table.map((r) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình', 'Giấy xác nhận sinh viên'])
+})
+
+test('the chunked document reads run at most four at a time', async (t) => {
+  const ids = Array.from({ length: 1000 }, (_, i) => `1b4e28ba-2fa1-11d2-883f-${String(i).padStart(12, '0')}`)
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
+    docEvents: ids.map((id) => ({ document_id: id, kind: 'thu-hoi', at: daysAgo(2) })) })
+  let open = 0, peak = 0, reads = 0
+  state.route = async (path) => {
+    if (!path.startsWith('/data/documents?')) return undefined
+    open++; reads++; peak = Math.max(peak, open)
+    await new Promise((r) => setTimeout(r, 5))
+    open--
+    return []
+  }
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(reads, 11)
+  assert.ok(peak <= 4, `peak ${peak}`)
+})

@@ -33,9 +33,14 @@ export function toVariables(props, values = {}) {
 
 const NUMBER = new Intl.NumberFormat('vi-VN')
 
+// The one place a process without a name gets one: its key. Flowable gives name null for a nameless BPMN.
+export const processName = (def) => def?.name || def?.key || null
+
 // A stored value as a person reads it: an enum's label, a whole number with vi-VN separators. Anything else, or a value
 // that is not one of the field's options or not a number, is shown as stored (text, file keys).
-function shown(p, value) {
+// A `long` form field means a quantity (an amount, a count) and is grouped "12.500.000": a year or a code must be
+// declared as enum or string, or it would read "2.026".
+export function shownValue(p, value) {
   if (p.type === 'enum') return (p.enumValues ?? []).find((e) => e.id === String(value))?.name ?? value
   if (p.type === 'long') {
     const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
@@ -50,5 +55,5 @@ export function describe(props, variables) {
   const byName = new Map(variables.map((v) => [v.name, v.value]))
   return props
     .filter((p) => byName.has(p.id))
-    .map((p) => ({ id: p.id, name: p.name, value: shown(p, byName.get(p.id)) }))
+    .map((p) => ({ id: p.id, name: p.name, value: shownValue(p, byName.get(p.id)) }))
 }

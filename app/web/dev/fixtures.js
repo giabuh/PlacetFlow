@@ -3,7 +3,7 @@
 // The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/parity.test.js checks the
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/assistance.js'
-import { describe } from '../../server/forms.js'
+import { describe, shownValue } from '../../server/forms.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
@@ -81,6 +81,11 @@ const TASK_FORM = {
 const filled = (form, vars = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
 // /api/tasks/:id details: server/forms.js describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
 const details = (key, vars) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
+// Supplement changes are stored raw; /api/tasks/:id shows before/after with the same formatter as the details.
+const shownChanges = (key, changes) => changes.map((c) => {
+  const p = START_FORM[key].find((x) => x.id === c.id)
+  return p ? { ...c, before: shownValue(p, c.before), after: shownValue(p, c.after) } : c
+})
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/definition.js,
 // server/progress.js planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
@@ -293,7 +298,10 @@ function instanceVars(row) {
   }
   if (row.taskDefinitionKey === 'tpReview') {
     const ok = row.id !== 'task-tp2'
-    return { ...own, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000, note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf',
+    // task-tp2 came back from a supplement round: the requester changed the category and raised the amount (stored raw).
+    const tpChanges = [{ id: 'hangMuc', name: 'Hạng mục', before: 'thiet-bi', after: 'dich-vu' }, { id: 'soTien', name: 'Số tiền (đồng)', before: '30000000', after: '36000000' }]
+    const round = ok ? {} : { supplementChanges: JSON.stringify(tpChanges), revisionHistory: JSON.stringify([revision(20, 'Bạn ghi rõ hạng mục chi.', tpChanges, row.initiator)]) }
+    return { ...own, ...round, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000, note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf',
       ...staff('nv.hcth', 'hcth', null, 'Chuyên viên', 'tp-hcth'), ...budget('hcth'), ...rule(ok ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'bgdReview') {
@@ -322,8 +330,8 @@ export function taskDetail(id) {
     ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null,
     lastComment: v.comment ?? null,
-    changes: v.supplementChanges ? JSON.parse(v.supplementChanges) : [],
-    revisions: v.revisionHistory ? JSON.parse(v.revisionHistory) : [],
+    changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges) : []),
+    revisions: (v.revisionHistory ? JSON.parse(v.revisionHistory) : []).map((r) => ({ ...r, changes: shownChanges(row.processKey, r.changes) })),
     // Department data is for reviewers only: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
