@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { normalizeSpec } from '../../../../server/spec-normalize.js'
 import { build } from '../../../../server/builder.js'
+import { validateSpec } from '../../../../server/spec.js'
 import { SOURCES } from '../../../../server/test-sources.js'
 import * as S from './form-state.js'
 import { CATALOG } from './test-catalog.js'
@@ -212,4 +213,38 @@ test('"Tra theo" on a personal source: only what traces back to the sender, as v
   const unmarked = { ...CATALOG, sources: [{ view: 'x', nhan: 'X', cot: { a: { nhan: 'A', kieu: 'text', thu_tu: 1 } } }] }
   assert.deepEqual(S.fromOptions(base({ fields: [TITLE], lookups: [{ view: 'x', column: 'a', from: 'initiator' }] }), 0, unmarked).map((o) => o.value), ['initiator'], 'the schema counts a source that does not say as personal')
   assert.deepEqual(S.fromOptions(base({ fields: [TITLE], lookups: [{ view: 'gone', column: 'a', from: 'initiator' }] }), 0, CATALOG).map((o) => o.value), ['initiator'], 'and one not in the catalog offers no form item either')
+})
+
+test('a new choice id needs no secure context: plain http has no crypto.randomUUID', () => {
+  const proto = Object.getPrototypeOf(crypto)
+  const saved = Object.getOwnPropertyDescriptor(proto, 'randomUUID')
+  delete proto.randomUUID
+  try {
+    assert.equal(crypto.randomUUID, undefined)
+    const ids = [0, 1].map(() => S.addChoice(base({ fields: [{ values: [] }] }), 0).fields[0].values[0].id)
+    for (const id of ids) assert.match(id, /^chon-[0-9a-f]{8}$/)
+    assert.notEqual(ids[0], ids[1])
+  } finally {
+    Object.defineProperty(proto, 'randomUUID', saved)
+  }
+})
+
+test('not found on a source with no name yet: "báo lý do" changes nothing, and works once the preview has named it', () => {
+  const added = S.addLookup(base({ fields: [TITLE] }), 'ho_so', CATALOG)
+  assert.equal('name' in added.lookups[0], false)
+  assert.deepEqual(S.setNotFound(added, 0, 'reason', 'Không có'), added)
+  assert.deepEqual([S.notFoundChoice(added, 0), S.notFoundRow(added, 0)], [null, -1])
+  assert.equal(S.notFoundChoice(normalizeSpec(S.setNotFound(added, 0, 'skip')), 0), 'skip', 'bỏ qua writes no variable, so it needs no name')
+  const named = normalizeSpec(S.toWire(added))
+  const reason = S.setNotFound(named, 0, 'reason', 'Không có')
+  assert.deepEqual(reason.rules, [{ when: [{ var: `${named.lookups[0].name}_found`, op: '==', value: false }], reason: 'Không có' }])
+  assert.deepEqual(normalizeSpec(S.toWire(reason)), reason)
+})
+
+test('a whole number too large to hold exactly stays as typed, and the schema reports it on the condition', () => {
+  assert.equal(S.parseValue('number', '9007199254740991'), Number.MAX_SAFE_INTEGER)
+  assert.equal(S.parseValue('number', '9.007.199.254.740.991'), Number.MAX_SAFE_INTEGER)
+  for (const raw of ['9007199254740992', '-9007199254740992', '12345678901234567890', '12.345.678.901.234.567.890']) assert.equal(S.parseValue('number', raw), raw)
+  const spec = normalizeSpec(base({ fields: [TITLE, { id: 'tien', name: 'Tiền', type: 'long', required: true }], rules: [{ when: [{ var: 'tien', op: '>', value: S.parseValue('number', '12345678901234567890') }], reason: 'R' }] }))
+  assert.ok(validateSpec(spec, { sources: SOURCES }).some((e) => e.step === 4 && e.field === 'rules.0.when.0.value'))
 })

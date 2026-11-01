@@ -107,7 +107,8 @@ export const setFieldType = (spec, i, type) => edit(spec, (s) => {
 })
 // A choice id is what a rule compares with. It is never reused, so a rule on a deleted choice is reported as dangling instead
 // of quietly binding to a new choice.
-const newChoiceId = () => `chon-${crypto.randomUUID().slice(0, 8)}`
+// getRandomValues, not randomUUID: plain http outside localhost has only the former, and deployments do run that way.
+const newChoiceId = () => `chon-${Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')}`
 export const addChoice = (spec, i, makeId = newChoiceId) => edit(spec, (s) => { s.fields[i].values.push({ id: makeId(), name: '' }) })
 export const patchChoice = (spec, i, c, name) => edit(spec, (s) => { s.fields[i].values[c].name = name })
 export const removeChoice = (spec, i, c) => edit(spec, (s) => { s.fields[i].values.splice(c, 1) })
@@ -132,7 +133,9 @@ export function notFoundChoice(spec, i) {
   return missingOk ? 'skip' : null
 }
 export const notFoundRow = (spec, i) => spec.rules.findIndex(isNotFoundRow(spec.lookups[i].name))
-// "Bỏ qua" removes only the row the form wrote: a row that also says more is the author's.
+// "Bỏ qua" removes only the row the form wrote: a row that also says more is the author's. A row reads `<name>_found`, and a
+// source has its name only after a preview, so until then "báo lý do" changes nothing and the step disables it. The name is not
+// made here: a second copy of what normalizeSpec does could disagree with it about an id a rule names.
 export const setNotFound = (spec, i, choice, reason = '') => edit(spec, (s) => {
   const l = s.lookups[i]
   if (choice === 'skip') {
@@ -140,6 +143,7 @@ export const setNotFound = (spec, i, choice, reason = '') => edit(spec, (s) => {
     l.missingOk = true
     return
   }
+  if (!l.name) return
   delete l.missingOk
   if (!s.rules.some((r) => r.when.some(foundFalse(l.name)))) s.rules.push({ when: [{ var: `${l.name}_found`, op: '==', value: false }], reason })
 })
@@ -186,13 +190,13 @@ export function variablesOf(spec, catalog, { initiator = '', found = '' } = {}) 
 export const OP_LABEL = { '==': 'bằng', '!=': 'khác', '<': 'nhỏ hơn', '>': 'lớn hơn', '<=': 'nhỏ hơn hoặc bằng', '>=': 'lớn hơn hoặc bằng' }
 // The schema's operators. One missing here would show blank on a spec that uses it, and choosing another item would turn it into "bằng".
 export const opsFor = (kind) => (kind === 'number' ? ['==', '!=', '<', '>', '<=', '>='] : ['==', '!='])
-// "50.000.000" is how a person here writes a number. What is not a whole number stays as typed: the schema then names the
-// problem on this condition, instead of the form dropping what was typed.
+// "50.000.000" is how a person here writes a number. What is not a whole number, or is too large to hold exactly, stays as
+// typed: the schema then names the problem on this condition, instead of the form dropping what was typed.
 export function parseValue(kind, raw) {
   if (kind !== 'number' || typeof raw !== 'string') return raw
   const text = raw.replace(/\s/g, '')
   const plain = /^-?\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text
-  return /^-?\d+$/.test(plain) ? Number(plain) : raw
+  return /^-?\d+$/.test(plain) && Number.isSafeInteger(Number(plain)) ? Number(plain) : raw
 }
 const GONE = '(không còn dùng được)'
 // A condition as words, for read-only summaries. No id ever shows.

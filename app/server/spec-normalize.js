@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pure and without imports: the BFF uses it and the designer form imports it through Vite, the one web import from
-// server/. Two copies could disagree about an id, and an id a rule names must be the same on both sides.
+// Pure and without imports. Only the BFF runs it: the designer form gets normalization through POST …/preview, since two
+// copies could disagree about an id, and an id a rule names must be the same on both sides.
 export const SPEC_VERSION = 1
 const MAX_KEY = 64
 // camel(key) + "_dieuKien" must fit the validator's 64-character decision key.
