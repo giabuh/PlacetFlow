@@ -370,24 +370,43 @@ export function documents(username) {
   })).filter((r) => username === 'canbo.ctsv' || username === 'qt.quytrinh' ? true : r.holder_id === username)
 }
 
-// /api/insights/processes: the processes whose review steps have a fixed candidate group the user holds (groups read
-// from data, like tp-hcth, do not count).
+// /api/insights/processes: the processes whose review steps have a fixed candidate group the user holds. A group read
+// from data does not count: tờ trình's Trưởng phòng step (candidateGroups="${cb_nhom_truong_don_vi}") gives tp no entry;
+// tp's one comes from de-nghi-khac's literal group tp-hcth.
 const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'], 'de-nghi-khac': ['tp-hcth'] }
 export const insightProcesses = (who) => Object.entries(FIXED_REVIEW_GROUPS)
   .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
 export const NOT_REVIEWER = 'Bạn không phụ trách duyệt quy trình này'
 
 // /api/insights: counts over the latest 100 instances; each AI group counts the request ids it cites, its examples are
-// the first three of them, with the open task of that request when the user can handle it.
+// the first three of them, with the open task of that request when the user can handle it. Each process has its own
+// obstacles; the task ids are those of the accounts that review it (tasks(): ctsv and admin, qtdt, lead, tp).
+const INSIGHT_GROUPS = {
+  'xac-nhan-sinh-vien': [
+    ['Thiếu thông tin nơi cư trú', 'Thêm ô "Phường/xã cư trú" bắt buộc vào biểu mẫu giấy hoãn nghĩa vụ quân sự.',
+      [['pi-1', 'Bạn ghi rõ phường cư trú hiện tại.', 'task-1'], ['pi-2', 'Thiếu địa chỉ thường trú.'], ['pi-21', 'Ghi rõ phường, xã.'], ['pi-22', 'Bổ sung nơi cư trú.']]],
+    ['Xin gửi giấy cho bên thứ ba', 'Ghi rõ trong hướng dẫn: giấy chỉ giao cho chính sinh viên.', [['pi-3', 'Nhờ trường gửi thẳng cho công ty.'], ['pi-23', 'Gửi giấy cho ngân hàng.']]],
+    ['Vượt hạn mức trong học kỳ', 'Hiện số giấy còn được cấp ngay trên biểu mẫu.', [['pi-4', 'Đã cấp 1 giấy trong học kỳ này.']]],
+  ],
+  'duyet-de-cuong': [
+    ['Chuẩn đầu ra chưa khớp danh mục học phần', 'Hiện số chuẩn đầu ra của học phần ngay trên biểu mẫu đề cương.',
+      [['pi-31', 'Đề cương ghi 5 chuẩn đầu ra, danh mục học phần có 4.', 'task-pdt2'], ['pi-32', 'Bổ sung chuẩn đầu ra còn thiếu.']]],
+    ['Thiếu tài liệu tham khảo', 'Thêm mục "Tài liệu tham khảo" bắt buộc vào biểu mẫu.', [['pi-33', 'Ghi rõ giáo trình chính và tài liệu đọc thêm.']]],
+  ],
+  'duyet-to-trinh': [
+    ['Thiếu báo giá kèm theo', 'Yêu cầu đính kèm ít nhất một báo giá khi số tiền vượt ngưỡng Trưởng phòng duyệt.',
+      [['pi-41', 'Đính kèm báo giá của đơn vị bảo trì.', 'task-bgd2'], ['pi-42', 'Thiếu báo giá thiết bị mạng.'], ['pi-43', 'Bổ sung báo giá thứ hai.']]],
+    ['Vượt định mức còn lại của đơn vị', 'Hiện định mức còn lại của đơn vị ngay trên biểu mẫu tờ trình.', [['pi-44', 'Số tiền vượt định mức còn lại của đơn vị.']]],
+  ],
+  'de-nghi-khac': [
+    ['Đề nghị có khách ngoài trường', 'Thêm ô "Khách mời ngoài trường" vào biểu mẫu để phòng chuẩn bị giấy mời.',
+      [['pi-51', 'Nhờ phòng gửi giấy mời cho khách ngoài trường.', 'task-hc2']]],
+  ],
+}
 export function insights(key) {
-  const group = (title, suggestion, cited) => ({ title, requestIds: cited.map(([id]) => id), suggestion, count: cited.length,
+  const group = ([title, suggestion, cited]) => ({ title, requestIds: cited.map(([id]) => id), suggestion, count: cited.length,
     examples: cited.slice(0, 3).map(([id, excerpt, taskId = null]) => ({ id, excerpt, taskId })) })
-  const groups = [
-    group('Thiếu thông tin nơi cư trú', 'Thêm ô "Phường/xã cư trú" bắt buộc vào biểu mẫu giấy hoãn nghĩa vụ quân sự.',
-      [['pi-1', 'Bạn ghi rõ phường cư trú hiện tại.', 'task-1'], ['pi-2', 'Thiếu địa chỉ thường trú.'], ['pi-21', 'Ghi rõ phường, xã.'], ['pi-22', 'Bổ sung nơi cư trú.']]),
-    group('Xin gửi giấy cho bên thứ ba', 'Ghi rõ trong hướng dẫn: giấy chỉ giao cho chính sinh viên.', [['pi-3', 'Nhờ trường gửi thẳng cho công ty.'], ['pi-23', 'Gửi giấy cho ngân hàng.']]),
-    group('Vượt hạn mức trong học kỳ', 'Hiện số giấy còn được cấp ngay trên biểu mẫu.', [['pi-4', 'Đã cấp 1 giấy trong học kỳ này.']]),
-  ]
+  const groups = (Object.hasOwn(INSIGHT_GROUPS, key) ? INSIGHT_GROUPS[key] : []).map(group)
   const [total, analyzed] = [100, 12]
   return { total, needsSupplement: 18, rejected: 7, groups, aiAvailable: true, analyzed,
     scope: `Số đếm trên tối đa 100 hồ sơ "${NAME[key] ?? key}" gần nhất (${total}/${total} hồ sơ); AI nhóm ${analyzed} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
@@ -523,13 +542,14 @@ const dayLabels = (days) => {
 const trendOf = (cur, prev) => ({ prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null })
 const statCard = (id, label, value, { note = null, trend = null } = {}) => ({ id, label, value, note, trend })
 const REVIEWER_SCOPE = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
-// Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. de-nghi-khac has ended nothing yet (no
-// average time); its one running request was screened "Hợp lệ" (0% AI warnings).
+// Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. running covers the open review tasks of
+// tasks() (tờ trình: three at tp, two at lead). de-nghi-khac has ended nothing yet (no average time); its two running
+// requests are tp's task-hc1 ("Hợp lệ") and task-hc2 ("Cần lưu ý"): 50% AI warnings.
 const PER_PROCESS = {
   'xac-nhan-sinh-vien': [12, 46, 9, 20.5, 18],
   'duyet-de-cuong': [4, 11, 2, 61.2, 9],
-  'duyet-to-trinh': [2, 7, 1, 33.8, 25],
-  'de-nghi-khac': [1, 0, 0, null, 0],
+  'duyet-to-trinh': [5, 7, 1, 33.8, 25],
+  'de-nghi-khac': [2, 0, 0, null, 50],
 }
 // Decisions and document events, each tagged with its process: an account sees only those of the processes in its
 // scope (overview.js activityOf reads the instances and documents already narrowed to that scope).
