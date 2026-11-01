@@ -259,3 +259,27 @@ test('every bundled process package passes the validator', () => {
     assert.ok(meta.description && meta.department && meta.managers.length, `${file} declares moTa, phongBan and quanLyNhom`)
   }
 })
+
+test('a form field or DMN output cannot reuse the id of a declared data object', () => {
+  const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const objects = data('moTa', 'Mô tả') + data('phongBan', 'Phòng Đào tạo') + data('quanLyNhom', 'ctsv')
+  const withField = (id, opts = { objects }) => bpmn('', opts).replace('<flowable:formProperty id="note"', `<flowable:formProperty id="${id}" name="x" type="string"/><flowable:formProperty id="note"`)
+  for (const id of ['moTa', 'phongBan', 'quanLyNhom']) {
+    rejects(() => validateBpmn(withField(id), SOURCES), new RegExp(`Trường "${id}" trùng mã dataObject`))
+    rejects(() => validatePackage({ bpmn: bpmn('', { objects }), dmns: [firstDmn([id])] }, SOURCES), new RegExp(`tên kết quả "${id}"`))
+  }
+  // A review step's field counts as well; an id no data object declares is a plain field.
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="moTa" name="x" type="string"/></extensionElements></userTask>', { objects }), SOURCES), /Trường "moTa" trùng mã dataObject/)
+  assert.equal(validateBpmn(withField('moTa', {}), SOURCES).key, 'thu-nghiem')
+  assert.deepEqual(validatePackage({ bpmn: bpmn(''), dmns: [firstDmn(['phongBan'])] }, SOURCES).decisions, ['thu_dieuKien'])
+})
+
+test('description and office lengths count characters as written (NFC code points), not UTF-16 units', () => {
+  const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const meta = (moTa, phongBan) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) })
+  const decomposed = 'ệ'.normalize('NFD') // 3 code points, 1 character
+  assert.equal(validateBpmn(meta(decomposed.repeat(300), decomposed.repeat(80)), SOURCES).key, 'thu-nghiem')
+  assert.equal(validateBpmn(meta('😀'.repeat(300), '😀'.repeat(80)), SOURCES).key, 'thu-nghiem')
+  rejects(() => validateBpmn(meta(decomposed.repeat(301), 'Phòng'), SOURCES), /moTa tối đa 300 ký tự/)
+  rejects(() => validateBpmn(meta('Mô tả', '😀'.repeat(81)), SOURCES), /phongBan tối đa 80 ký tự/)
+})

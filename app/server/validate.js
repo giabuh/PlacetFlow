@@ -44,6 +44,8 @@ const LITERAL = '"[^"$#{}\\\\]*"|-?\\d+(\\.\\d+)?|true|false'
 const ENTRY = new RegExp(`^(==|!=|<=|>=|<|>)\\s*(${LITERAL}|${IDENT})$`)
 const OUTPUT = new RegExp(`^(${LITERAL})$`)
 
+// Characters as a person counts them: "ệ" typed as e + two combining marks is one, an emoji is one.
+const chars = (text) => [...String(text).normalize('NFC')].length
 const fail = (problems) => { throw new HttpError(400, [...new Set(problems)].slice(0, 10).join('; ')) }
 const where = (el) => `<${el.localName}${el.getAttribute?.('id') ? ` id="${el.getAttribute('id')}"` : ''}>`
 const isNamespaceDecl = (a) => a.namespaceURI === NS.xmlns || a.name === 'xmlns' || a.name.startsWith('xmlns:')
@@ -194,6 +196,8 @@ export function validateBpmn(xml, sources) {
     // A field id becomes a variable name, and a DMN input naming it is evaluated as JUEL (see validateDmn).
     if (!NAME.test(p.getAttribute('id'))) problems.push(`Mã trường "${p.getAttribute('id')}" chỉ gồm chữ, số và "_", không bắt đầu bằng số`)
     if (RESERVED.test(p.getAttribute('id'))) problems.push(`Trường "${p.getAttribute('id')}" trùng tên biến dành riêng của nền tảng`)
+    // Every data object becomes a process variable of its id: a field of that id would overwrite it (moTa, phongBan, …).
+    else if (Object.hasOwn(objects, p.getAttribute('id'))) problems.push(`Trường "${p.getAttribute('id')}" trùng mã dataObject của quy trình`)
     if (!['string', 'long', 'enum'].includes(p.getAttribute('type') || 'string')) problems.push(`Kiểu trường "${p.getAttribute('type')}" chưa hỗ trợ`)
   }
 
@@ -229,15 +233,15 @@ export function validateBpmn(xml, sources) {
   if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
   if (objects.documentTemplate !== undefined && !TEMPLATES.has(objects.documentTemplate)) problems.push(`Không có mẫu văn bản "${objects.documentTemplate}"`)
   if (objects.aiNoteReview !== undefined && objects.aiNoteReview !== 'true') problems.push('aiNoteReview chỉ nhận "true"')
-  if (objects.moTa !== undefined && objects.moTa.length > 300) problems.push('moTa tối đa 300 ký tự')
-  if (objects.phongBan !== undefined && objects.phongBan.length > 80) problems.push('phongBan tối đa 80 ký tự')
+  if (objects.moTa !== undefined && chars(objects.moTa) > 300) problems.push('moTa tối đa 300 ký tự')
+  if (objects.phongBan !== undefined && chars(objects.phongBan) > 80) problems.push('phongBan tối đa 80 ký tự')
   if (objects.quanLyNhom !== undefined && !GROUPS.test(objects.quanLyNhom)) problems.push('quanLyNhom phải là danh sách nhóm cố định, cách nhau bằng dấu phẩy')
   for (const name of ['ledgerAmount', 'ledgerUnit']) {
     if (objects[name] !== undefined && !known.has(objects[name])) problems.push(`${name} trỏ tới biến "${objects[name]}" không có`)
   }
   if (problems.length) fail(problems)
-  // taken: every variable the process already has, which a DMN output must not overwrite.
-  return { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds]) }
+  // taken: every variable the process already has (data objects included), which a DMN output must not overwrite.
+  return { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)]) }
 }
 
 const kids = (el, name) => all(el.childNodes).filter((c) => c.nodeType === 1 && c.namespaceURI === NS.dmn && c.localName === name)
