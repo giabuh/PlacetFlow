@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added
+- Phần E1, nền của trình thiết kế quy trình: `ProcessSpec` kiểm tra bằng schema theo từng bước, bộ sinh BPMN/DMN, ba quy trình đóng sẵn sinh lại từ `app/processes/specs/` với prompt giữ nguyên từng byte; các route `/api/admin/builder/{catalog,spec,preview,try,deploy}`; danh sách quy trình báo bước tự động bị kẹt và bước duyệt chờ quá 3 ngày.
 - Trang đăng nhập tiếng Việt.
 - Bản sạch không còn chữ của trường: đúng 3 vai trò, 2 nguồn dữ liệu, 2 mẫu văn bản; vai trò và nguồn của trường chuyển sang `app/sql/demo/`, bản demo giữ nguyên từng byte những gì AI đọc.
 - Màn hình **Cài đặt** cho `ban-giam-doc`: tên tổ chức, 10 từ ngữ, công tắc quốc hiệu, khôi phục mặc định. Tên được niêm phong trong sổ cùng từng giấy mới.
@@ -74,6 +75,8 @@
 - Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler, Ghostscript và PDFium (bộ dựng PDF của Chrome, thử qua thư viện pypdfium2). Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ, nên muốn đọc được phải cấp lại.
 
 ### Changed
+- Gửi đề nghị trên phiên bản không còn mới nhất trả 409; biểu mẫu tự nạp bản mới và giữ các mục còn dùng được.
+- Bộ kiểm tra BPMN từ chối trường trùng từ khóa JUEL, trường `decision`, `comment`, `exceptionNote` trên biểu mẫu của người gửi, `flowable:assignee` khác `${initiator}`, tên tệp và khóa DMN bắt đầu bằng `nhap_`. Quy trình đã triển khai không bị ảnh hưởng.
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
 - `scripts/deploy-process.sh` tải gói (1 BPMN + các DMN) qua API của ứng dụng bằng tài khoản quản trị quy trình, không gọi thẳng Flowable.
 - Bước duyệt, quyền xem việc, thu hồi và tổng hợp vướng mắc không còn gắn cứng với `ctsv`: bước duyệt là `userTask` có trường `decision`, nhóm lấy từ `candidateGroups`.
