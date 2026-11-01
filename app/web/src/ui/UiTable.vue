@@ -2,9 +2,10 @@
 <!-- Table of loaded rows with optional search and paging. Below 760px each row becomes a stacked block:
      the `primary` column on top, other columns as "label: value", the `actions` column last.
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
-     rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search. -->
+     rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search. When the table is wider than
+     its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { filterRows, pageOf, pageWindow } from './table.js'
 
 const props = defineProps({
@@ -26,6 +27,26 @@ const filtered = computed(() => (props.search ? filterRows(props.rows, query.val
 const view = computed(() => pageOf(filtered.value, page.value, props.pageSize))
 // Stacked blocks put the primary column first and the actions last, whatever the table order.
 const stacked = computed(() => [...props.columns.filter((c) => c.primary), ...props.columns.filter((c) => !c.primary && !c.actions), ...props.columns.filter((c) => c.actions)])
+// The scroll box exists only while there are rows: watched so the observer follows it in and out.
+const scroller = ref(null)
+const more = ref(false)
+const measure = () => {
+  const el = scroller.value
+  more.value = !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+}
+let observer = null
+watch(scroller, (el) => {
+  observer?.disconnect()
+  observer = null
+  if (el && typeof ResizeObserver === 'function') {
+    observer = new ResizeObserver(measure)
+    observer.observe(el)
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
+  }
+  measure()
+}, { flush: 'post' })
+onBeforeUnmount(() => observer?.disconnect())
+
 const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 </script>
 
@@ -42,7 +63,8 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
     </div>
 
     <template v-if="view.total">
-      <div class="relative hidden overflow-x-auto md:block">
+      <div class="relative hidden md:block">
+      <div ref="scroller" class="relative overflow-x-auto" @scroll.passive="measure">
       <table class="w-full border-collapse">
         <thead>
           <tr>
@@ -62,6 +84,8 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
           </tr>
         </tbody>
       </table>
+      </div>
+      <div v-if="more" class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-smoke to-transparent" aria-hidden="true"></div>
       </div>
 
       <ul class="md:hidden">
