@@ -1,0 +1,26 @@
+ĐỀ CƯƠNG HỌC PHẦN
+Phát triển ứng dụng web (INT3306)
+3 tín chỉ - Năm học 2026-2027 - Bộ môn Công nghệ phần mềm
+
+MỤC TIÊU HỌC PHẦN
+Sinh viên làm chủ quy trình xây dựng một ứng dụng web hoàn chỉnh, từ thiết kế giao diện, viết API đến triển khai, và biết cân nhắc các yếu tố chất lượng của sản phẩm.
+
+CHUẨN ĐẦU RA
+CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web: HTTP, HTML, CSS, JavaScript và kiến trúc nhiều tầng.
+CLO2: Vận dụng được Phát triển ứng dụng web để dựng ứng dụng có đăng nhập, phân quyền và lưu trữ dữ liệu.
+CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web: so sánh render phía máy chủ và phía trình duyệt, đánh giá điểm yếu bảo mật phổ biến.
+
+TỔ CHỨC GIẢNG DẠY
+45 tiết lý thuyết, chia 15 tuần. Sinh viên làm đồ án theo nhóm 3-4 người xuyên suốt học kỳ, có buổi trao đổi tiến độ với giảng viên vào tuần 5, 9 và 13.
+
+NỘI DUNG
+Tuần 1: Tổng quan về web và công cụ làm việc.
+Tuần 2-4: Giao diện với HTML, CSS và bố cục linh hoạt.
+Tuần 5-7: JavaScript và gọi API.
+Tuần 8-10: Máy chủ, cơ sở dữ liệu, xác thực.
+Tuần 11-12: Kiểm thử và gỡ lỗi.
+Tuần 13-14: Triển khai, bảo mật.
+Tuần 15: Trình bày sản phẩm.
+
+TÀI LIỆU
+Giáo trình của bộ môn, MDN Web Docs, OWASP Top 10.

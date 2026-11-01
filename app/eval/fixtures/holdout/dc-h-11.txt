@@ -1,0 +1,100 @@
+ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN CƠ SỞ DỮ LIỆU
+Mã học phần: INT2211
+Số tín chỉ: 4
+Năm học: 2026-2027
+Đơn vị phụ trách: Bộ môn Hệ thống thông tin, Khoa Công nghệ thông tin
+
+PHẦN I. THÔNG TIN CHUNG
+Học phần Cơ sở dữ liệu là học phần bắt buộc của ngành Công nghệ thông tin, bố trí vào học kỳ thứ ba. Sinh viên cần có nền tảng về lập trình căn bản và toán rời rạc. Học phần là điều kiện cho các học phần về phát triển ứng dụng web, khai phá dữ liệu và hệ thống thông tin quản lý. Học phần được tổ chức theo hình thức kết hợp: giảng dạy trên lớp và thực hành tại phòng máy có cài sẵn hệ quản trị cơ sở dữ liệu PostgreSQL. Ngôn ngữ giảng dạy là tiếng Việt, một phần tài liệu đọc thêm bằng tiếng Anh.
+
+PHẦN II. MỤC TIÊU HỌC PHẦN
+Học phần giúp sinh viên hiểu bản chất của việc quản lý dữ liệu có cấu trúc, biết thiết kế một cơ sở dữ liệu quan hệ cho bài toán thực tế, khai thác dữ liệu bằng ngôn ngữ truy vấn có cấu trúc và hiểu các cơ chế bảo đảm dữ liệu đúng, nhất quán và an toàn khi nhiều người cùng sử dụng. Ngoài kiến thức, học phần rèn thói quen làm việc cẩn thận với dữ liệu: kiểm tra giả định, thử trên dữ liệu nhỏ trước, đọc kế hoạch thực thi trước khi tối ưu.
+
+PHẦN III. CHUẨN ĐẦU RA
+CLO1: Trình bày được kiến thức nền tảng của Cơ sở dữ liệu, gồm mô hình quan hệ, khóa, ràng buộc toàn vẹn, phụ thuộc hàm và các dạng chuẩn.
+CLO2: Vận dụng được Cơ sở dữ liệu để thiết kế lược đồ từ yêu cầu nghiệp vụ và viết truy vấn SQL gồm kết nối nhiều bảng, gom nhóm, truy vấn con và khung nhìn.
+CLO3: Đánh giá được giải pháp trong Cơ sở dữ liệu, so sánh các phương án chỉ mục, chuẩn hóa hay phi chuẩn hóa, và mức cô lập giao dịch về hiệu năng lẫn tính nhất quán.
+
+PHẦN IV. PHÂN BỔ THỜI GIAN
+Lý thuyết: 45 tiết, tương ứng 3 tín chỉ.
+Thực hành: 30 tiết, tương ứng 1 tín chỉ.
+Tổng cộng: 4 tín chỉ, giảng dạy trong 15 tuần. Mỗi tuần có 3 tiết lý thuyết và 2 tiết thực hành.
+
+PHẦN V. NỘI DUNG CHI TIẾT THEO TUẦN
+
+Tuần 1. Tổng quan về cơ sở dữ liệu (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: vì sao cần hệ quản trị cơ sở dữ liệu thay cho tệp thông thường; ba mức trừu tượng của dữ liệu; các vai trò gồm người quản trị, người thiết kế, lập trình viên và người dùng cuối; lịch sử từ mô hình phân cấp, mạng đến quan hệ. Thực hành: cài đặt PostgreSQL, làm quen công cụ dòng lệnh và công cụ đồ họa, nạp bộ dữ liệu mẫu về một cửa hàng sách. Sinh viên đọc tài liệu giới thiệu của chương 1 trước buổi học.
+
+Tuần 2. Mô hình thực thể - liên kết (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: thực thể, thuộc tính, khóa, liên kết một - một, một - nhiều, nhiều - nhiều; thực thể yếu; chuyên biệt hóa và tổng quát hóa. Thực hành: vẽ sơ đồ thực thể - liên kết cho bài toán quản lý thư viện trường, so sánh kết quả giữa các nhóm và thảo luận những chỗ khác nhau. Điểm nhấn là cách đọc kỹ đề bài để tìm ra các ràng buộc ngầm.
+
+Tuần 3. Mô hình quan hệ (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: quan hệ, bộ, miền giá trị; siêu khóa, khóa dự tuyển, khóa chính, khóa ngoại; ràng buộc toàn vẹn thực thể và tham chiếu; quy tắc chuyển từ sơ đồ thực thể - liên kết sang lược đồ quan hệ. Thực hành: tạo bảng, khai báo khóa và ràng buộc bằng lệnh định nghĩa dữ liệu; thử vi phạm ràng buộc và đọc thông báo lỗi.
+
+Tuần 4. Đại số quan hệ (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: phép chọn, phép chiếu, hợp, giao, hiệu, tích Descartes, phép kết nối và phép chia; biểu thức tương đương và ý tưởng tối ưu hóa dựa trên đại số. Thực hành: diễn đạt các yêu cầu truy vấn bằng đại số quan hệ trên giấy, sau đó đối chiếu với câu lệnh SQL tương ứng để thấy mối liên hệ giữa hai cách viết.
+
+Tuần 5. SQL cơ bản (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: lệnh chọn dữ liệu, điều kiện, sắp xếp, loại bỏ trùng lặp, xử lý giá trị rỗng và logic ba trị; lệnh thêm, sửa, xóa. Thực hành: bộ 25 câu truy vấn một bảng, trong đó có những câu cố ý dùng giá trị rỗng để sinh viên nhận ra kết quả khác với dự đoán.
+
+Tuần 6. SQL nhiều bảng (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: kết nối trong, kết nối ngoài trái, phải, đầy đủ; kết nối tự thân; thứ tự thực hiện logic của một câu truy vấn. Thực hành: viết các truy vấn báo cáo doanh thu theo thể loại và theo tháng; so sánh kết quả khi dùng kết nối trong và kết nối ngoài.
+
+Tuần 7. Gom nhóm và truy vấn con (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: hàm tổng hợp, mệnh đề gom nhóm và điều kiện sau gom nhóm; truy vấn con trong mệnh đề điều kiện và trong mệnh đề nguồn; truy vấn tương quan; biểu thức bảng tạm. Thực hành: các bài toán xếp hạng, tìm phần tử lớn nhất theo nhóm, tìm những khách chưa từng mua hàng.
+
+Tuần 8. Khung nhìn, thủ tục và kích hoạt (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: khung nhìn và việc cập nhật qua khung nhìn; hàm và thủ tục lưu trữ; cơ chế kích hoạt, ưu và nhược điểm khi đặt logic nghiệp vụ trong cơ sở dữ liệu. Thực hành: viết một kích hoạt ghi nhật ký thay đổi giá sách và một khung nhìn che bớt cột nhạy cảm cho nhóm người dùng báo cáo.
+
+Tuần 9. Phụ thuộc hàm (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: phụ thuộc hàm, tiên đề Armstrong, bao đóng của tập thuộc tính, phủ tối thiểu, tìm khóa của lược đồ. Thực hành: giải bài tập tìm bao đóng và khóa theo nhóm đôi; viết chương trình nhỏ tính bao đóng để kiểm tra đáp án.
+
+Tuần 10. Chuẩn hóa (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: các dị thường khi cập nhật, dạng chuẩn 1, 2, 3 và dạng chuẩn Boyce-Codd; phân rã bảo toàn thông tin và bảo toàn phụ thuộc. Thực hành: chuẩn hóa một bảng đơn chứa toàn bộ thông tin đơn hàng thành các bảng riêng, nạp lại dữ liệu và kiểm tra không mất thông tin.
+
+Tuần 11. Lưu trữ và chỉ mục (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: tổ chức tệp và trang đĩa; chỉ mục cây B+, chỉ mục băm, chỉ mục phủ; chi phí của chỉ mục khi ghi dữ liệu. Thực hành: tạo bảng một triệu dòng, đo thời gian truy vấn trước và sau khi tạo chỉ mục, ghi lại bảng số liệu.
+
+Tuần 12. Xử lý và tối ưu truy vấn (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: các bước xử lý truy vấn, thuật toán kết nối lặp lồng, kết nối băm và kết nối trộn; ước lượng số dòng; đọc kế hoạch thực thi. Thực hành: dùng lệnh giải thích kế hoạch để tìm lý do một truy vấn chậm và viết lại cho nhanh hơn. Mỗi sinh viên nộp một trang phân tích ngắn.
+
+Tuần 13. Giao dịch (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: bốn tính chất ACID, lịch thực hiện tuần tự hóa được, các hiện tượng đọc bẩn, đọc không lặp lại, đọc ma; các mức cô lập. Thực hành: mở hai phiên làm việc song song để tái hiện từng hiện tượng và quan sát kết quả ở mỗi mức cô lập.
+
+Tuần 14. Điều khiển đồng thời và phục hồi (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: khóa hai pha, bế tắc và cách phát hiện, nhật ký ghi trước, điểm kiểm tra và phục hồi sau sự cố. Thực hành: gây bế tắc có chủ đích, đọc thông báo của hệ quản trị, sao lưu và phục hồi một cơ sở dữ liệu.
+
+Tuần 15. Tổng kết và hướng nghiên cứu tiếp theo (3 tiết lý thuyết, 2 tiết thực hành)
+Lý thuyết: ôn tập toàn bộ học phần; giới thiệu cơ sở dữ liệu phân tán, cơ sở dữ liệu NoSQL và kho dữ liệu để sinh viên thấy bức tranh rộng hơn. Thực hành: các nhóm trình bày bài tập lớn trước lớp và nhận góp ý.
+
+PHẦN VI. TÀI LIỆU HỌC TẬP
+Tài liệu chính: Abraham Silberschatz, Henry Korth, S. Sudarshan, Database System Concepts, bản mới nhất. Tài liệu tham khảo: Elmasri và Navathe, Fundamentals of Database Systems; tài liệu PostgreSQL chính thức; tập bài tập và dữ liệu mẫu do bộ môn biên soạn, đăng trên hệ thống học tập của khoa.
+
+PHẦN VII. QUY ĐỊNH CỦA HỌC PHẦN
+Sinh viên tham dự ít nhất 80% số buổi. Bài tập nộp muộn bị trừ điểm theo thang công bố trong buổi đầu. Việc sao chép bài của nhau được xử lý theo quy chế của trường. Sinh viên cần mang máy tính cá nhân trong các buổi thực hành nếu muốn làm thêm ngoài phòng máy.
+
+PHẦN VII-B. HƯỚNG DẪN BÀI TẬP LỚN
+Bài tập lớn được làm theo nhóm 3 đến 4 sinh viên, kéo dài từ tuần 4 đến tuần 15 và chia thành bốn mốc. Ở mốc thứ nhất, vào cuối tuần 5, nhóm nộp bản mô tả bài toán gồm bối cảnh, danh sách thực thể, các quy tắc nghiệp vụ và ít nhất mười câu hỏi mà cơ sở dữ liệu phải trả lời được. Chủ đề do nhóm chọn, ví dụ quản lý phòng khám nhỏ, hệ thống đặt sân thể thao, quản lý kho của cửa hàng, ứng dụng theo dõi chi tiêu cá nhân hoặc hệ thống đăng ký câu lạc bộ; chủ đề phải được giảng viên đồng ý để tránh trùng lặp giữa các nhóm.
+Ở mốc thứ hai, vào cuối tuần 8, nhóm nộp sơ đồ thực thể - liên kết và lược đồ quan hệ ở dạng chuẩn 3, kèm giải thích những chỗ nhóm cố ý không chuẩn hóa đến cùng và lý do. Ở mốc thứ ba, vào cuối tuần 12, nhóm nộp tập lệnh tạo bảng, dữ liệu mẫu có ít nhất một nghìn dòng ở bảng lớn nhất, ít nhất hai mươi câu truy vấn phục vụ các câu hỏi đã nêu và bản phân tích hiệu năng cho năm truy vấn chậm nhất. Ở mốc cuối, vào tuần 15, nhóm bảo vệ trước lớp trong mười lăm phút, trong đó mỗi thành viên phải trả lời được câu hỏi về phần việc của chính mình và về một phần việc của thành viên khác.
+Các lỗi thường gặp mà giảng viên sẽ lưu ý khi chấm gồm: bảng thiếu khóa chính, khóa ngoại không khai báo, cột lưu nhiều giá trị trong một ô, dữ liệu mẫu quá ít nên không thấy được tác động của chỉ mục, truy vấn dùng kết nối tích Descartes ngoài ý muốn, và báo cáo chỉ liệt kê kết quả mà không giải thích vì sao chọn thiết kế đó.
+
+PHẦN VII-C. DANH MỤC BÀI THỰC HÀNH
+Bài 1. Cài đặt và làm quen. Sinh viên cài PostgreSQL, tạo cơ sở dữ liệu đầu tiên, nạp tập dữ liệu cửa hàng sách và chạy mười câu truy vấn mẫu. Kết quả nộp là ảnh chụp màn hình và một đoạn mô tả ngắn về cấu trúc dữ liệu quan sát được.
+Bài 2. Sơ đồ thực thể - liên kết. Từ mô tả quy trình mượn trả sách của thư viện, mỗi nhóm đôi vẽ sơ đồ, sau đó hai nhóm đổi bài và nhận xét chéo. Giảng viên tổng hợp những lỗi thường gặp như nhầm thuộc tính với thực thể hoặc bỏ sót liên kết nhiều - nhiều.
+Bài 3. Tạo lược đồ. Chuyển sơ đồ ở bài 2 thành các bảng, khai báo khóa chính, khóa ngoại, ràng buộc kiểm tra và giá trị mặc định. Sinh viên phải cố tình chèn dữ liệu sai để quan sát hệ quản trị từ chối.
+Bài 4. Đại số quan hệ và SQL. Mười hai yêu cầu truy vấn được viết bằng đại số quan hệ trước, rồi chuyển thành SQL; sinh viên kiểm tra hai cách viết cho cùng kết quả trên tập dữ liệu mẫu.
+Bài 5. Truy vấn một bảng. Hai mươi lăm câu hỏi về điều kiện, sắp xếp, mẫu chuỗi, ngày tháng và giá trị rỗng. Sinh viên ghi lại ba trường hợp kết quả khác với dự đoán ban đầu và giải thích nguyên nhân.
+Bài 6. Truy vấn nhiều bảng. Viết báo cáo doanh thu, báo cáo tồn kho và báo cáo khách hàng thân thiết bằng các loại kết nối khác nhau; so sánh số dòng kết quả giữa kết nối trong và kết nối ngoài.
+Bài 7. Gom nhóm và truy vấn con. Các bài toán xếp hạng, so sánh với giá trị trung bình của nhóm, tìm bản ghi trùng lặp và tìm khách chưa phát sinh giao dịch.
+Bài 8. Khung nhìn, thủ tục, kích hoạt. Xây dựng một khung nhìn báo cáo, một thủ tục đặt hàng có kiểm tra tồn kho và một kích hoạt ghi nhật ký; kiểm thử bằng các tình huống biên.
+Bài 9. Chuẩn hóa. Cho bảng đơn chứa toàn bộ thông tin đơn hàng gồm khách, sản phẩm, nhà cung cấp và địa chỉ giao hàng; sinh viên tìm phụ thuộc hàm, xác định dạng chuẩn hiện tại và phân rã đến dạng chuẩn 3.
+Bài 10. Chỉ mục. Đo thời gian trước và sau khi tạo chỉ mục đơn, chỉ mục ghép, chỉ mục phủ trên bảng một triệu dòng; vẽ biểu đồ và nhận xét khi nào chỉ mục không giúp ích.
+Bài 11. Kế hoạch thực thi. Với năm truy vấn chậm cho trước, đọc kế hoạch, chỉ ra nút tốn kém nhất, đề xuất cách viết lại hoặc chỉ mục và kiểm chứng đề xuất.
+Bài 12. Giao dịch. Tái hiện đọc bẩn, đọc không lặp lại và đọc ma bằng hai phiên song song, rồi chọn mức cô lập thấp nhất vẫn đủ an toàn cho một nghiệp vụ chuyển tiền giữa hai tài khoản.
+Bài 13. Bế tắc và phục hồi. Gây bế tắc có chủ đích giữa hai giao dịch, đọc thông báo lỗi, sửa thứ tự khóa để tránh bế tắc; sao lưu và phục hồi cơ sở dữ liệu của nhóm.
+
+PHẦN VII-D. CÂU HỎI ÔN TẬP GỢI Ý
+Giảng viên cung cấp danh sách câu hỏi ôn tập từ tuần 12 để sinh viên chuẩn bị cho kỳ thi. Các câu hỏi không phải để học thuộc mà để kiểm tra mức độ hiểu: vì sao khóa ngoại giúp bảo vệ tính toàn vẹn tham chiếu, khi nào nên phi chuẩn hóa một bảng, vì sao truy vấn có cùng kết quả lại có thể chạy với tốc độ rất khác nhau, một giao dịch chuyển tiền cần những tính chất nào để không làm mất hay nhân đôi tiền, và vì sao việc thêm chỉ mục có thể làm chậm thao tác ghi. Sinh viên được khuyến khích lập nhóm ôn tập, tự ra đề cho nhau và đối chiếu với đáp án mẫu do giảng viên đăng sau buổi ôn tập cuối.
+
+PHẦN VIII. PHƯƠNG PHÁP ĐÁNH GIÁ
+Điểm học phần gồm bốn thành phần. Chuyên cần và bài tập thực hành hằng tuần chiếm 20%. Bài kiểm tra giữa kỳ, làm trên máy vào tuần 8 với các câu truy vấn SQL, chiếm 20%. Bài tập lớn thiết kế và cài đặt cơ sở dữ liệu cho một bài toán do nhóm tự chọn, chấm theo rubric gồm đúng đắn của lược đồ, chất lượng truy vấn, phân tích hiệu năng và buổi bảo vệ, chiếm 25%. Thi cuối kỳ viết, thời gian 90 phút, gồm câu hỏi chuẩn hóa, truy vấn và giao dịch, chiếm 35%. Điểm tổng kết làm tròn đến một chữ số thập phân, quy đổi sang thang chữ theo quy chế đào tạo của trường.

@@ -1,0 +1,27 @@
+ĐỀ CƯƠNG CHI TIẾT
+Công nghệ phần mềm - INT2208 - 3 tín chỉ - 2026-2027
+
+Mục tiêu của học phần
+Trang bị cho sinh viên hiểu biết về quy trình phát triển phần mềm từ thu thập yêu cầu đến bảo trì, rèn kỹ năng làm việc theo nhóm, quản lý phiên bản và kiểm thử, để có thể tham gia một dự án phần mềm cỡ nhỏ.
+
+Chuẩn đầu ra
+CLO1 - Trình bày được kiến thức nền tảng của Công nghệ phần mềm: vòng đời phát triển, mô hình thác nước, mô hình lặp và Scrum.
+CLO2 - Vận dụng được Công nghệ phần mềm để lập kế hoạch, viết đặc tả yêu cầu, quản lý mã nguồn và kiểm thử một sản phẩm nhỏ.
+CLO3 - Đánh giá được giải pháp trong Công nghệ phần mềm dựa trên chất lượng sản phẩm và chi phí.
+
+Phân bổ giờ
+Lý thuyết: 45 tiết.
+Thực hành (dự án nhóm trên phòng máy): 30 tiết.
+Tổng: 75 tiết.
+
+Nội dung theo tuần
+1-2: Giới thiệu, các mô hình quy trình.
+3-4: Yêu cầu phần mềm và đặc tả.
+5-6: Thiết kế kiến trúc.
+7-8: Quản lý cấu hình, Git, tích hợp liên tục.
+9-11: Kiểm thử đơn vị, kiểm thử tích hợp, kiểm thử chấp nhận.
+12-13: Quản lý dự án, ước lượng.
+14-15: Bảo trì, tái cấu trúc, tổng kết.
+
+Phương pháp đánh giá
+Điểm quá trình gồm sản phẩm các sprint (30%) và vấn đáp nhóm (20%). Thi cuối kỳ viết (50%).

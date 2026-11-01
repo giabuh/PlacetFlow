@@ -1,0 +1,27 @@
+ĐỀ CƯƠNG HỌC PHẦN CÔNG NGHỆ PHẦN MỀM
+Mã học phần: INT2208. Số tín chỉ: 3. Năm học 2026-2027.
+
+Phần 1. Mục tiêu học phần
+Sinh viên nắm vững quy trình phát triển phần mềm hiện đại, biết đặc tả yêu cầu, thiết kế, kiểm thử và vận hành một sản phẩm, đồng thời nhìn nhận được trách nhiệm nghề nghiệp của người làm phần mềm.
+
+Phần 2. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Công nghệ phần mềm: vòng đời, quy trình, yêu cầu, kiến trúc, kiểm thử.
+CLO2: Vận dụng được Công nghệ phần mềm trong một dự án nhóm với kế hoạch, đặc tả, mã nguồn và bộ kiểm thử.
+CLO3: Đánh giá được giải pháp trong Công nghệ phần mềm, kể cả đánh giá rủi ro khi đưa tính năng mới vào vận hành.
+
+Phần 3. Phương pháp đánh giá
+Điểm dự án nhóm 40% (chấm theo sprint và buổi vấn đáp), bài kiểm tra giữa kỳ 20%, thi cuối kỳ 40%.
+
+Phần 4. Thời lượng
+Lý thuyết 30 tiết, thực hành 30 tiết, tương ứng 3 tín chỉ.
+
+Phần 5. Nội dung giảng dạy
+Chương 1. Quy trình phần mềm. Thảo luận mô hình thác nước, mô hình xoắn ốc và Scrum.
+Chương 2. Kỹ thuật yêu cầu. Một yêu cầu tốt phải kiểm chứng được, chẳng hạn "Hệ thống phải đáp ứng yêu cầu về thời gian phản hồi dưới 2 giây với 500 người dùng đồng thời". Sinh viên tập viết yêu cầu chức năng và phi chức năng theo cách này.
+Chương 3. Kiến trúc và thiết kế. Phân tầng, mô-đun hóa, giao diện giữa các thành phần.
+Chương 4. Kiểm thử. Kiểm thử đơn vị, tích hợp, hồi quy; tự động hóa trong quy trình tích hợp liên tục.
+Chương 5. Phát hành và vận hành. Kỹ thuật bật tắt tính năng (feature flag) cho phép phát hành từng phần và rút lại nhanh khi có lỗi; triển khai canary; theo dõi sau phát hành.
+Chương 6. Đạo đức nghề nghiệp. Phân tích tình huống "AI dùng trong y tế": phần mềm hỗ trợ chẩn đoán đưa ra gợi ý sai thì trách nhiệm thuộc về ai, người phát triển phải ghi nhận những yêu cầu an toàn nào.
+
+Phần 6. Tài liệu
+Sommerville, Software Engineering; Humble và Farley, Continuous Delivery.
