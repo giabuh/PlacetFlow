@@ -5,10 +5,12 @@ import { parentPort, workerData } from 'node:worker_threads'
 
 const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
 const pdf = await getDocument({ data: workerData.bytes, isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise
+const { maxPages, maxText } = workerData
 let text = ''
-for (let i = 1; i <= Math.min(pdf.numPages, workerData.maxPages); i++) {
+// The main thread runs regexes over the whole result: a tiny-font file with megabytes of text would stall its event loop.
+for (let i = 1; i <= Math.min(pdf.numPages, maxPages) && text.length <= maxText; i++) {
   const content = await (await pdf.getPage(i)).getTextContent()
   for (const item of content.items) text += (item.str ?? '') + (item.hasEOL ? '\n' : '')
   text += '\n'
 }
-parentPort.postMessage(text)
+parentPort.postMessage(text.slice(0, maxText))
