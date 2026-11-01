@@ -2,10 +2,11 @@
 // /api/admin/builder/*: the designer's routes. The browser never sends XML; the server builds from the spec, and
 // everything still goes through deployPackage, the validator and the ownership code an upload uses.
 import { HttpError } from './forms.js'
-import { parseXml } from './definition.js'
+import { NS, parseXml, serializeXml, byTag } from './definition.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { validateSpec, openSpec } from './spec.js'
-import { build } from './builder.js'
+import { build, packageFiles } from './builder.js'
+import { deployPackage } from './deploy.js'
 import { flowGraph, graphJson } from './progress.js'
 import { loadSources, readLookupRow } from './lookup.js'
 import { validateBpmn, validatePackage, MAX_FILE } from './validate.js'
@@ -40,7 +41,46 @@ export function buildChecked(spec, sources) {
   return { built, errors: [] }
 }
 
-export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, aiLimit }) {
+const isBpmnEl = (node, name) => node?.namespaceURI === NS.bpmn && node.localName === name
+
+// An upload may carry a spec, but only one the builder would turn into exactly this package (§6.7). Anything else
+// deploys without it: the form must never open a spec that says something else than the BPMN runs. This is in the upload
+// route and not in deployPackage, so bundled files and pinned XML are never compared.
+export function checkUploadedSpec(files, sources) {
+  const none = { files, specStripped: null }
+  const bpmn = files.filter((f) => f.name.endsWith('.bpmn20.xml'))
+  if (bpmn.length !== 1) return none
+  let doc
+  // Unreadable XML and a repeated or misplaced spec are refused by the validator with a better message.
+  try { doc = parseXml(bpmn[0].xml) } catch { return none }
+  const elements = byTag(doc, NS.spec, 'spec')
+  if (elements.length !== 1) return none
+  const holder = elements[0].parentNode
+  // Stripping would hide a misplaced spec from the validator, and removing the parent it empties would change the process.
+  if (!isBpmnEl(holder, 'extensionElements') || !isBpmnEl(holder.parentNode, 'process')) return none
+  const reason = embeddedSpecProblem(elements[0].textContent, bpmn[0].xml, files, sources)
+  if (!reason) return none
+  holder.removeChild(elements[0])
+  if (!holder.getElementsByTagName('*').length) holder.parentNode.removeChild(holder)
+  return { files: files.map((f) => (f === bpmn[0] ? { ...f, xml: serializeXml(doc) } : f)), specStripped: reason }
+}
+
+function embeddedSpecProblem(text, bpmnXml, files, sources) {
+  let raw
+  try { raw = JSON.parse(text) } catch { return 'Bản thiết kế trong tệp không đọc được' }
+  const spec = normalizeSpec(raw)
+  const errors = validateSpec(spec, { sources })
+  if (errors.length) return `Bản thiết kế trong tệp không hợp lệ: ${errors[0].message}`
+  let built
+  try { built = build(spec, sources) } catch { return 'Bản thiết kế trong tệp không dựng được quy trình' }
+  if (built.bpmn !== bpmnXml) return 'Tệp BPMN khác với quy trình dựng từ bản thiết kế'
+  const uploaded = files.filter((f) => f.name.endsWith('.dmn')).map((f) => f.xml).sort()
+  const expected = Object.values(built.dmns).sort()
+  if (uploaded.length !== expected.length || uploaded.some((x, i) => x !== expected[i])) return 'Tệp DMN khác với luật dựng từ bản thiết kế'
+  return null
+}
+
+export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal, aiLimit }) {
   const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
 
   const latestOf = async (svc, key) => (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0] ?? null
@@ -88,6 +128,34 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ai
       if (built) graph = graphJson(flowGraph(parseXml(built.bpmn)))
     }
     return { spec, errors, graph, keyStatus: status }
+  })
+
+  app.post('/api/admin/builder/deploy', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
+    requireAdmin(req.user)
+    const { spec: raw, baseVersion } = req.body ?? {}
+    if (baseVersion !== null && !Number.isSafeInteger(baseVersion)) throw new HttpError(400, 'Thiếu phiên bản gốc của bản thiết kế')
+    const svc = await bffToken()
+    const sources = await loadSources(gw, svc)
+    const spec = normalizeSpec(raw)
+    const errors = validateSpec(spec, { sources })
+    if (errors.length) return refused(reply, 400, HAS_ERRORS, { errors })
+    const { status, current } = await keyStatus(svc, req.user.roles, spec.key)
+    const author = authorErrors(spec, req.user.roles, status)
+    if (author.length) return refused(reply, 400, HAS_ERRORS, { errors: author })
+    const { built, errors: size } = buildChecked(spec, sources)
+    if (!built) return refused(reply, 400, HAS_ERRORS, { errors: size })
+    const files = packageFiles(spec.key, built)
+    const refusal = await ownershipRefusal(svc, req.user, files.map((f) => ({ name: f.name, content: f.xml })))
+    if (refusal) throw new HttpError(403, refusal)
+    // Not atomic with the deploy: two deploys in the same moment are accepted as rare, and the later one is still a
+    // complete, valid version.
+    if (current ? current.version !== baseVersion : baseVersion !== null) {
+      return refused(reply, 409, current ? `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa` : 'Quy trình đã bị xóa khỏi nền tảng', { version: current?.version ?? null })
+    }
+    await deployPackage(gw, svc, files, sources)
+    const latest = await latestOf(svc, spec.key)
+    req.log.info({ key: spec.key, by: req.user.username, version: latest?.version }, 'process deployed from the designer')
+    return { key: spec.key, version: latest?.version ?? null }
   })
 
   app.post('/api/admin/builder/try', { ...aiLimit, bodyLimit: BODY_LIMIT }, async (req, reply) => {
