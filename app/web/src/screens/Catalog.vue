@@ -4,7 +4,7 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { NAVIGATE } from '../run.js'
-import { roleName } from '../layout/nav.js'
+import { processTitle, roleName } from '../layout/nav.js'
 import UiButton from '../ui/UiButton.vue'
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
@@ -30,7 +30,6 @@ const groups = computed(() => {
 })
 
 // A BPMN may declare no process name: the key stands in for it.
-const nameOf = (p) => p.name || p.key
 // No starter group declared: every signed-in user may start the process.
 const starters = (p) => (p.starters?.length ? p.starters.map((r) => roleName(r, props.roles)).join(', ') : 'Mọi người dùng')
 const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name} (nếu cần)` : s.name)).join(' → ')
@@ -46,9 +45,9 @@ const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <article v-for="p in g.list" :key="p.key"
           class="flex min-w-0 flex-col items-start gap-3 rounded-card border border-ash bg-canvas p-4 wrap-anywhere">
-          <span class="grid size-8 place-items-center rounded-button bg-blue-tint font-semibold text-blue" aria-hidden="true">{{ nameOf(p)[0] }}</span>
+          <span class="grid size-8 place-items-center rounded-button bg-blue-tint font-semibold text-blue" aria-hidden="true">{{ processTitle(p)[0] }}</span>
           <div class="flex flex-col gap-1">
-            <h4 class="text-title font-semibold">{{ nameOf(p) }}</h4>
+            <h4 class="text-title font-semibold">{{ processTitle(p) }}</h4>
             <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
           </div>
           <dl class="flex flex-col gap-1 text-small">
@@ -56,7 +55,7 @@ const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name
             <div v-if="p.steps?.length"><dt class="inline text-fog">Các bước: </dt><dd class="inline">{{ steps(p) }}</dd></div>
             <div><dt class="inline text-fog">Văn bản: </dt><dd class="inline">{{ p.document ?? 'Không cấp văn bản' }}</dd></div>
           </dl>
-          <UiButton size="sm" class="mt-auto" :aria-label="`Gửi đề nghị: ${nameOf(p)}`"
+          <UiButton size="sm" class="mt-auto" :aria-label="`Gửi đề nghị: ${processTitle(p)}`"
             @click="navigate('start', { key: p.key })">Gửi đề nghị</UiButton>
         </article>
       </div>
