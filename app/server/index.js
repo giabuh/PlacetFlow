@@ -665,15 +665,18 @@ app.get('/api/overview', async (req) => {
       .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
       .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
   }
-  const [labels, quotas] = await Promise.all([
+  // Leaders read the budgets per unit, each unit named as the linked-data registry labels it (as on the review card).
+  const [labels, quotas, sources] = await Promise.all([
     docLabels(svc, documents.map((d) => d.process_key)),
     view === 'leader' ? gw(svc, '/data/dinh_muc_con_lai') : null,
+    view === 'leader' ? loadSources(gw, svc) : null,
   ])
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))
   const ids = new Set(documents.map((d) => d.id))
 
   return summarize({ view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
-    instances, tasks, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas, progress })
+    instances, tasks, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
+    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri, progress })
 })
 
 // Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator.

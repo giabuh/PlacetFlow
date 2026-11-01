@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkedData, ruleOf } from './linked.js'
+import { linkedData, ruleOf, codeLabel } from './linked.js'
 import { SOURCES } from './test-sources.js'
 
 // Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use, without value labels (gia_tri);
@@ -145,4 +145,14 @@ test('the shared test registry labels the codes the department views hold', () =
   assert.equal(label('hoc_phan', 'bo_mon', 'cntt'), 'Bộ môn Công nghệ phần mềm')
   assert.equal(label('hoc_phan', 'nhom_truong_bo_mon', 'tbm-cntt'), 'Trưởng bộ môn Công nghệ phần mềm')
   assert.equal(label('dinh_muc_con_lai', 'don_vi', 'qtvt'), 'Phòng Quản trị - Vật tư')
+})
+
+test('code label: the registered label of a code, else the code as stored', () => {
+  const units = SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri
+  assert.equal(codeLabel('hcth', units), 'Phòng Hành chính - Tổng hợp')
+  assert.equal(codeLabel('khoa-moi', units), 'khoa-moi')
+  assert.equal(codeLabel('constructor', units), 'constructor')
+  assert.equal(codeLabel('hcth', undefined), 'hcth')
+  assert.equal(codeLabel('hcth', { hcth: '  ' }), 'hcth')
+  assert.equal(codeLabel(7, { 7: 'Bảy' }), 'Bảy')
 })
