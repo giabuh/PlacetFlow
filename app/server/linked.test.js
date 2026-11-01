@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { linkedData, ruleOf } from './linked.js'
+import { SOURCES } from './test-sources.js'
 
 // Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use; test-sources.js has no labels.
 // Each source lists its columns in the registered order (thu_tu 1, 2, 3...), as api.nguon_du_lieu does.
@@ -120,4 +121,27 @@ test('ruleOf reads the screening result, and is null when no rule ran', () => {
   assert.equal(ruleOf({}), null)
   assert.equal(ruleOf({ ruleReasons: 'Hết định mức' }), null)
   assert.equal(ruleOf(undefined), null)
+})
+
+test('a column registered with value labels (gia_tri) shows the label of a code; an unknown code or a gap shows as before', () => {
+  const coded = { ...sources.students, cot: { ...sources.students.cot, status: { ...sources.students.cot.status, gia_tri: { 'dang-hoc': 'Đang học', 'bao-luu': 'Bảo lưu' } } } }
+  const show = (status) => linkedData({ lookup_1_sv: 'students:student_id=initiator' }, { sv_found: true, sv_status: status }, { students: coded })[0]
+    .fields.find((f) => f.label === 'Tình trạng học tập').value
+  assert.equal(show('dang-hoc'), 'Đang học')
+  assert.equal(show('bao-luu'), 'Bảo lưu')
+  assert.equal(show('khac'), 'khac')
+  assert.equal(show(''), '—')
+  // Own keys only, and only text labels: a code named like an Object.prototype member is not a label.
+  assert.equal(show('constructor'), 'constructor')
+  const odd = { students: { ...coded, cot: { status: { nhan: 'Tình trạng học tập', kieu: 'text', thu_tu: 1, gia_tri: { x: 5 } } } } }
+  assert.equal(linkedData({ lookup_1_sv: 'students:student_id=initiator' }, { sv_found: true, sv_status: 'x' }, odd)[0].fields[0].value, 'x')
+})
+
+test('the shared test registry labels the codes the department views hold', () => {
+  const label = (view, column, code) => SOURCES[view].cot[column].gia_tri?.[code]
+  assert.equal(label('students', 'status', 'dang-hoc'), 'Đang học')
+  assert.equal(label('can_bo', 'don_vi', 'hcth'), 'Phòng Hành chính - Tổng hợp')
+  assert.equal(label('hoc_phan', 'bo_mon', 'cntt'), 'Bộ môn Công nghệ phần mềm')
+  assert.equal(label('hoc_phan', 'nhom_truong_bo_mon', 'tbm-cntt'), 'Trưởng bộ môn Công nghệ phần mềm')
+  assert.equal(label('dinh_muc_con_lai', 'don_vi', 'qtvt'), 'Phòng Quản trị - Vật tư')
 })

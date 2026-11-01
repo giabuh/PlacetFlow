@@ -13,6 +13,35 @@ DO $$ DECLARE left_before bigint; a uuid; BEGIN
   ASSERT (SELECT count(*) FROM api.dinh_muc_con_lai WHERE don_vi IN ('hcth', 'qtvt')) = 2;
   ASSERT (SELECT count(*) FROM api.nguon_du_lieu) = 5;
   ASSERT (SELECT cot -> 'so_tin_chi' ->> 'kieu' FROM api.nguon_du_lieu WHERE view = 'hoc_phan') = 'number';
+  -- Every registered column has its place: thu_tu runs 1..n in each view, in the order the interface shows them.
+  ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu n
+    WHERE (SELECT array_agg((c.value ->> 'thu_tu')::int ORDER BY (c.value ->> 'thu_tu')::int) FROM jsonb_each(n.cot) c)
+       IS DISTINCT FROM (SELECT array_agg(i ORDER BY i) FROM generate_series(1, (SELECT count(*) FROM jsonb_each(n.cot))::int) i)), 'thu_tu 1..n';
+  ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'students')
+    = 'student_id,full_name,class_name,faculty,status,disciplined';
+  ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'han_muc_giay')
+    = 'student_id,so_giay_vay_von,so_giay_nvqs';
+  ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'can_bo')
+    = 'ma_cb,ho_ten,don_vi,bo_mon,chuc_vu,nhom_truong_don_vi';
+  ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'hoc_phan')
+    = 'ma_hp,ten_hp,so_tin_chi,bo_mon,so_clo,nhom_truong_bo_mon';
+  ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'dinh_muc_con_lai')
+    = 'don_vi,han_muc,nguong_truong_phong,da_duyet,con_lai';
+  -- Value labels: the columns that hold codes carry gia_tri, and every code those views hold has a label.
+  ASSERT (SELECT cot -> 'status' -> 'gia_tri' ->> 'dang-hoc' FROM api.nguon_du_lieu WHERE view = 'students') = 'Đang học';
+  ASSERT (SELECT string_agg(n.view || '.' || c.key, ',' ORDER BY n.view, c.key) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE c.value ? 'gia_tri')
+    = 'can_bo.bo_mon,can_bo.don_vi,can_bo.nhom_truong_don_vi,dinh_muc_con_lai.don_vi,hoc_phan.bo_mon,hoc_phan.nhom_truong_bo_mon,students.status';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu n, jsonb_each(n.cot) c, jsonb_each(c.value -> 'gia_tri') g
+    WHERE jsonb_typeof(g.value) <> 'string' OR g.value #>> '{}' = ''), 'labels are non-empty text';
+  ASSERT NOT EXISTS (SELECT status FROM api.students WHERE NOT ((SELECT cot -> 'status' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'students') ? status)), 'student status label';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.can_bo WHERE NOT ((SELECT cot -> 'don_vi' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'can_bo') ? don_vi)
+    OR (bo_mon <> '' AND NOT ((SELECT cot -> 'bo_mon' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'can_bo') ? bo_mon))
+    OR NOT ((SELECT cot -> 'nhom_truong_don_vi' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'can_bo') ? nhom_truong_don_vi)), 'staff labels';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.hoc_phan WHERE NOT ((SELECT cot -> 'bo_mon' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'hoc_phan') ? bo_mon)
+    OR NOT ((SELECT cot -> 'nhom_truong_bo_mon' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'hoc_phan') ? nhom_truong_bo_mon)), 'course labels';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.dinh_muc_con_lai WHERE NOT ((SELECT cot -> 'don_vi' -> 'gia_tri' FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai') ? don_vi)), 'budget unit labels';
+  -- The CHECK on dao_tao.sinh_vien.tinh_trang allows four codes: all four have a label, not only those seeded.
+  ASSERT (SELECT count(*) FROM api.nguon_du_lieu n, jsonb_each(n.cot -> 'status' -> 'gia_tri') g WHERE n.view = 'students') = 4;
 
   -- An approval slip spends the budget; above the remainder only Ban Giám đốc may approve.
   SELECT con_lai INTO left_before FROM api.dinh_muc_con_lai WHERE don_vi = 'hcth';

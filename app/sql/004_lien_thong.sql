@@ -48,25 +48,45 @@ CREATE TABLE IF NOT EXISTS api.nguon_du_lieu (
   phong_ban text NOT NULL,
   cot jsonb NOT NULL
 );
-COMMENT ON TABLE api.nguon_du_lieu IS 'Nguồn dữ liệu BPMN được phép tra (bước lookup); cot = {tên cột: {nhan, kieu, thu_tu}}';
+COMMENT ON TABLE api.nguon_du_lieu IS 'Nguồn dữ liệu BPMN được phép tra (bước lookup); cot = {tên cột: {nhan, kieu, thu_tu, gia_tri?}}; gia_tri = {mã: nhãn} của cột chứa mã';
+-- gia_tri: what a reviewer reads instead of a code the column holds (student status, unit, department, approving group).
+-- The labels follow the department tables (002_silos.sql) and api.vai_tro (005); tests/004_lien_thong_test.sql checks
+-- that every code the views hold has one.
 INSERT INTO api.nguon_du_lieu VALUES
   ('students', 'Hồ sơ sinh viên', 'Phòng Đào tạo + Phòng CTSV', '{
     "student_id": {"nhan": "Mã số sinh viên", "kieu": "text", "thu_tu": 1}, "full_name": {"nhan": "Họ tên", "kieu": "text", "thu_tu": 2},
     "class_name": {"nhan": "Lớp", "kieu": "text", "thu_tu": 3}, "faculty": {"nhan": "Khoa", "kieu": "text", "thu_tu": 4},
-    "status": {"nhan": "Tình trạng học tập", "kieu": "text", "thu_tu": 5}, "disciplined": {"nhan": "Đang bị kỷ luật", "kieu": "boolean", "thu_tu": 6}}'),
+    "status": {"nhan": "Tình trạng học tập", "kieu": "text", "thu_tu": 5, "gia_tri": {
+      "dang-hoc": "Đang học", "bao-luu": "Bảo lưu", "thoi-hoc": "Thôi học", "tot-nghiep": "Đã tốt nghiệp"}},
+    "disciplined": {"nhan": "Đang bị kỷ luật", "kieu": "boolean", "thu_tu": 6}}'),
   ('han_muc_giay', 'Giấy xác nhận còn hiệu lực trong học kỳ', 'Sổ văn bản', '{
     "student_id": {"nhan": "Mã số sinh viên", "kieu": "text", "thu_tu": 1},
     "so_giay_vay_von": {"nhan": "Số giấy vay vốn", "kieu": "number", "thu_tu": 2}, "so_giay_nvqs": {"nhan": "Số giấy hoãn NVQS", "kieu": "number", "thu_tu": 3}}'),
   ('can_bo', 'Hồ sơ cán bộ', 'Phòng Tổ chức - Nhân sự', '{
     "ma_cb": {"nhan": "Mã cán bộ", "kieu": "text", "thu_tu": 1}, "ho_ten": {"nhan": "Họ tên", "kieu": "text", "thu_tu": 2},
-    "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 3}, "bo_mon": {"nhan": "Bộ môn", "kieu": "text", "thu_tu": 4},
-    "chuc_vu": {"nhan": "Chức vụ", "kieu": "text", "thu_tu": 5}, "nhom_truong_don_vi": {"nhan": "Nhóm duyệt của đơn vị", "kieu": "text", "thu_tu": 6}}'),
+    "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 3, "gia_tri": {
+      "hcth": "Phòng Hành chính - Tổng hợp", "qtvt": "Phòng Quản trị - Vật tư", "khoa-cntt": "Khoa Công nghệ thông tin",
+      "pdt": "Phòng Đào tạo", "ctsv": "Phòng Công tác sinh viên", "bgd": "Ban Giám đốc"}},
+    "bo_mon": {"nhan": "Bộ môn", "kieu": "text", "thu_tu": 4, "gia_tri": {
+      "cntt": "Bộ môn Công nghệ phần mềm", "qtkd": "Bộ môn Quản trị kinh doanh", "kt": "Bộ môn Kế toán"}},
+    "chuc_vu": {"nhan": "Chức vụ", "kieu": "text", "thu_tu": 5},
+    "nhom_truong_don_vi": {"nhan": "Nhóm duyệt của đơn vị", "kieu": "text", "thu_tu": 6, "gia_tri": {
+      "tp-hcth": "Trưởng phòng Hành chính - Tổng hợp", "tp-qtvt": "Trưởng phòng Quản trị - Vật tư", "ban-giam-doc": "Ban Giám đốc",
+      "tbm-cntt": "Trưởng bộ môn Công nghệ phần mềm", "tbm-qtkd": "Trưởng bộ môn Quản trị kinh doanh", "phong-dao-tao": "Phòng Đào tạo"}}}'),
   ('hoc_phan', 'Danh mục học phần', 'Phòng Đào tạo', '{
     "ma_hp": {"nhan": "Mã học phần", "kieu": "text", "thu_tu": 1}, "ten_hp": {"nhan": "Tên học phần", "kieu": "text", "thu_tu": 2},
-    "so_tin_chi": {"nhan": "Số tín chỉ", "kieu": "number", "thu_tu": 3}, "bo_mon": {"nhan": "Bộ môn phụ trách", "kieu": "text", "thu_tu": 4},
-    "so_clo": {"nhan": "Số chuẩn đầu ra", "kieu": "number", "thu_tu": 5}, "nhom_truong_bo_mon": {"nhan": "Nhóm duyệt của bộ môn", "kieu": "text", "thu_tu": 6}}'),
+    "so_tin_chi": {"nhan": "Số tín chỉ", "kieu": "number", "thu_tu": 3},
+    "bo_mon": {"nhan": "Bộ môn phụ trách", "kieu": "text", "thu_tu": 4, "gia_tri": {
+      "cntt": "Bộ môn Công nghệ phần mềm", "qtkd": "Bộ môn Quản trị kinh doanh", "kt": "Bộ môn Kế toán"}},
+    "so_clo": {"nhan": "Số chuẩn đầu ra", "kieu": "number", "thu_tu": 5},
+    "nhom_truong_bo_mon": {"nhan": "Nhóm duyệt của bộ môn", "kieu": "text", "thu_tu": 6, "gia_tri": {
+      "tp-hcth": "Trưởng phòng Hành chính - Tổng hợp", "tp-qtvt": "Trưởng phòng Quản trị - Vật tư", "ban-giam-doc": "Ban Giám đốc",
+      "tbm-cntt": "Trưởng bộ môn Công nghệ phần mềm", "tbm-qtkd": "Trưởng bộ môn Quản trị kinh doanh", "phong-dao-tao": "Phòng Đào tạo"}}}'),
   ('dinh_muc_con_lai', 'Định mức ngân sách còn lại', 'Phòng Kế hoạch - Tài chính', '{
-    "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 1}, "han_muc": {"nhan": "Hạn mức năm", "kieu": "number", "thu_tu": 2},
+    "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 1, "gia_tri": {
+      "hcth": "Phòng Hành chính - Tổng hợp", "qtvt": "Phòng Quản trị - Vật tư", "khoa-cntt": "Khoa Công nghệ thông tin",
+      "pdt": "Phòng Đào tạo", "ctsv": "Phòng Công tác sinh viên", "bgd": "Ban Giám đốc"}},
+    "han_muc": {"nhan": "Hạn mức năm", "kieu": "number", "thu_tu": 2},
     "nguong_truong_phong": {"nhan": "Ngưỡng Trưởng phòng duyệt", "kieu": "number", "thu_tu": 3},
     "da_duyet": {"nhan": "Đã duyệt", "kieu": "number", "thu_tu": 4}, "con_lai": {"nhan": "Còn lại", "kieu": "number", "thu_tu": 5}}')
 ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, cot = excluded.cot;
