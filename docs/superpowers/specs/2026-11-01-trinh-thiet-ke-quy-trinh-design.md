@@ -185,7 +185,7 @@ a custom word that reads awkwardly with a neighbouring word is the organization'
 
 **Reading on the server.** One `loadConfig(gw, svc)`: cached 30 seconds and cleared by PUT. On a read failure it returns the
 last value or the defaults and logs a warning; it never fails a route. `issue` reads it uncached, because the name is sealed,
-and a failed read there fails the job so it retries: a wrong name on a paper could not be corrected. Terms are passed as an
+and a failed read there rejects `issue`, so no paper or ledger row is written and the request returns to the approver with the system error, as a failed ledger-head read does today: a wrong name on a paper could not be corrected, and a retried job would end as a dead letter nobody sees. Terms are passed as an
 argument to `requestGuidance`, `summarize` and `renderRecord`, which stay pure. `issuing.js` messages use the words current
 when the worker runs and are stored as written.
 
@@ -538,7 +538,7 @@ The current step is the `steps` entry with state `current`; none is marked while
 | Process renamed while documents exist | The confirm screen says the verification page shows the new process name; the paper is fixed at issue |
 | Term left blank | Default word |
 | `PUT /admin/config` without `ban-giam-doc` | 403 |
-| Config cannot be read | Last value or defaults, with a warning; only `issue` fails and retries (§4.6) |
+| Config cannot be read | Last value or defaults, with a warning; only `issue` refuses, and the request returns to the approver (§4.6) |
 | No source fits on a clean deployment | Step 3 always says a process can be made without sources, and links the guide |
 | Lookup source later unregistered | The lookup job fails and retries, then becomes a dead-letter job. The 2-minute timer sits on `screen` and does not help. The request stops there with no task; the admin list marks the process (§7.8). Fix by restoring the source, then moving the job back; the guide gives the REST call, after it has been run once on a stack |
 
