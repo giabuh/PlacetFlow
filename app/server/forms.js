@@ -31,10 +31,24 @@ export function toVariables(props, values = {}) {
   })
 }
 
-// Label/value pairs of a process instance, in form order, for people and for the agent.
+const NUMBER = new Intl.NumberFormat('vi-VN')
+
+// A stored value as a person reads it: an enum's label, a whole number with vi-VN separators. Anything else, or a value
+// that is not one of the field's options or not a number, is shown as stored (text, file keys).
+function shown(p, value) {
+  if (p.type === 'enum') return (p.enumValues ?? []).find((e) => e.id === String(value))?.name ?? value
+  if (p.type === 'long') {
+    const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
+    return Number.isFinite(n) ? NUMBER.format(n) : value
+  }
+  return value
+}
+
+// Label/value pairs of a process instance, in form order, for people and for the agent: the reviewer's case details
+// and the issued document's content (issuing.js).
 export function describe(props, variables) {
   const byName = new Map(variables.map((v) => [v.name, v.value]))
   return props
     .filter((p) => byName.has(p.id))
-    .map((p) => ({ id: p.id, name: p.name, value: byName.get(p.id) }))
+    .map((p) => ({ id: p.id, name: p.name, value: shown(p, byName.get(p.id)) }))
 }

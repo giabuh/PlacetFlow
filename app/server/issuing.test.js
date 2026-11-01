@@ -43,7 +43,11 @@ test('issue renders the declared template and writes holder, group, metadata and
     const u = { pathname: decodeURIComponent(new URL(url).pathname) }  // gw callers URL-encode ids
     if (u.pathname.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
     if (u.pathname === '/workflow/repository/process-definitions/duyet-to-trinh:1:x') return Response.json({ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' })
-    if (u.pathname === '/workflow/form/form-data') return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', writable: true }, { id: 'soTien', name: 'Số tiền', writable: true }] })
+    if (u.pathname === '/workflow/form/form-data') {
+      return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true },
+        { id: 'hangMuc', name: 'Hạng mục', type: 'enum', writable: true, enumValues: [{ id: 'thiet-bi', name: 'Mua sắm thiết bị' }] },
+        { id: 'soTien', name: 'Số tiền', type: 'long', writable: true }, { id: 'attachment', name: 'Báo giá', type: 'string', writable: true }] })
+    }
     if (u.pathname === '/data/rpc/document_expiry') { assert.equal(JSON.parse(opts.body).template, 'phieu-phe-duyet'); return Response.json('2026-12-31T16:59:59Z') }
     if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
     if (u.pathname.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
@@ -51,11 +55,19 @@ test('issue renders the declared template and writes holder, group, metadata and
     assert.fail(`unexpected ${u.pathname}`)
   })
   const vars = {
-    initiator: 'nv.hcth', title: 'Mua máy chiếu', soTien: 9000000, attachment: 'f1/bao-gia.pdf', documentTemplate: 'phieu-phe-duyet',
+    initiator: 'nv.hcth', title: 'Mua máy chiếu', hangMuc: 'thiet-bi', soTien: 9000000, attachment: 'f1/bao-gia.pdf', documentTemplate: 'phieu-phe-duyet',
     screeningRule: 'toTrinh_dieuKien__1', toTrinh_dieuKien__1: [], ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth',
     lastApprover: 'tp.hcth', lastApproverGroup: 'tp-hcth', approvalTrail: JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'tp.hcth', group: 'tp-hcth', at: '2026-10-30T03:00:00Z', decision: 'duyet' }]),
   }
-  const out = await issue({ id: 'j', processInstanceId: 'pi-1', processDefinitionId: 'duyet-to-trinh:1:x' }, vars, { render: async () => new Uint8Array([1, 2, 3]) })
+  let rendered
+  const out = await issue({ id: 'j', processInstanceId: 'pi-1', processDefinitionId: 'duyet-to-trinh:1:x' }, vars,
+    { render: async (template, ctx) => { rendered = { template, ...ctx }; return new Uint8Array([1, 2, 3]) } })
+  // The document prints what a person reads: the category's label and the amount with separators, in form order;
+  // the attachment keeps its storage key (the template prints its file name) and the ledger keeps the plain number.
+  assert.equal(rendered.template, 'phieu-phe-duyet')
+  assert.deepEqual(rendered.fields, [{ id: 'title', name: 'Nội dung', value: 'Mua máy chiếu' }, { id: 'hangMuc', name: 'Hạng mục', value: 'Mua sắm thiết bị' },
+    { id: 'soTien', name: 'Số tiền', value: '9.000.000' }, { id: 'attachment', name: 'Báo giá', value: 'f1/bao-gia.pdf' }])
+  assert.equal(rendered.vars.soTien, 9000000)
   assert.deepEqual(out[0], { name: 'issued', type: 'boolean', value: true })
   assert.equal(ledger.holder_id, 'nv.hcth')
   assert.equal(ledger.issuer_group, 'tp-hcth')
