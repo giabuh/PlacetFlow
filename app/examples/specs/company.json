@@ -1,0 +1,28 @@
+{
+  "specVersion": 1,
+  "key": "de-nghi-cong-ty",
+  "name": "Đề nghị trong công ty",
+  "description": "Nhân viên gửi đề nghị, trưởng đơn vị duyệt; người chưa có trong danh sách nhân viên do Ban Giám đốc duyệt.",
+  "department": "Hành chính",
+  "nextFieldNo": 2,
+  "nextStepNo": 3,
+  "managers": ["ban-giam-doc"],
+  "starterGroups": ["nhan-vien"],
+  "fields": [
+    { "id": "title", "name": "Nội dung đề nghị", "type": "string", "required": true },
+    { "id": "muc1", "name": "Số tiền dự kiến (đồng)", "type": "long", "required": true }
+  ],
+  "lookups": [
+    { "name": "cb", "view": "can_bo", "column": "ma_cb", "from": "initiator" }
+  ],
+  "rules": [
+    { "when": [{ "var": "cb_found", "op": "==", "value": false }], "reason": "Người gửi chưa có trong danh sách nhân viên" },
+    { "when": [{ "var": "muc1", "op": "<=", "value": 0 }], "reason": "Số tiền phải lớn hơn 0" }
+  ],
+  "approvals": [
+    { "id": "buoc1Review", "name": "Trưởng đơn vị duyệt", "groupFrom": "cb_nhom_truong_don_vi", "decisions": ["duyet", "tu-choi", "bo-sung"],
+      "onlyIf": { "var": "cb_found", "value": true }, "escalateIf": { "var": "cb_found", "value": false } },
+    { "id": "buoc2Review", "name": "Ban Giám đốc duyệt", "group": ["ban-giam-doc"], "decisions": ["duyet", "tu-choi", "bo-sung"] }
+  ],
+  "document": { "template": "phieu-xac-nhan-chung", "stepName": "Cấp phiếu xác nhận" }
+}

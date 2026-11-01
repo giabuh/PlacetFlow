@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure and without imports: the BFF uses it and the designer form imports it through Vite, the one web import from
+// server/. Two copies could disagree about an id, and an id a rule names must be the same on both sides.
+export const SPEC_VERSION = 1
+const MAX_KEY = 64
+// camel(key) + "_dieuKien" must fit the validator's 64-character decision key.
+const MAX_CAMEL = 55
+const GENERATED_FIELD = /^muc(\d+)$/
+const GENERATED_STEP = /^buoc(\d+)Review$/
+// A lookup name becomes the left side of a JUEL comparison, so these words cannot be one.
+const JUEL = new Set(['le', 'ne', 'eq', 'lt', 'gt', 'ge', 'div', 'mod', 'and', 'or', 'not', 'empty', 'null', 'true', 'false', 'instanceof'])
+const MAX_DEPTH = 8
+
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
+export const camel = (key) => String(key).split('-').map((p, i) => (i ? cap(p) : p)).join('')
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const slug = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+export function keyFromName(name) {
+  let key = slug(name)
+  if (!key) return ''
+  if (!/^[a-z]/.test(key) || key === 'nhap') key = `qt-${key}`
+  while (key.length > MAX_KEY || camel(key).length > MAX_CAMEL) key = key.slice(0, -1)
+  return key.replace(/-+$/, '')
+}
+
+// Spaces at the ends mean nothing and a person cannot see them; NFC so that a label typed on any keyboard compares equal.
+// Deeper than any real spec is left as it is for the schema to refuse: the input is untrusted and recursion has a limit.
+function cleanStrings(value, depth = 0) {
+  if (typeof value === 'string') return value.trim().normalize('NFC')
+  if (depth > MAX_DEPTH) return value
+  if (Array.isArray(value)) return value.map((v) => cleanStrings(v, depth + 1))
+  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleanStrings(v, depth + 1)]))
+  return value
+}
+
+// Sorted keys at every level, so that the same spec always gives the same bytes in the BPMN.
+export function canonical(value, depth = 0) {
+  if (depth > MAX_DEPTH) return value
+  if (Array.isArray(value)) return value.map((v) => canonical(v, depth + 1))
+  if (!isObject(value)) return value
+  return Object.fromEntries(Object.keys(value).sort().map((k) => [k, canonical(value[k], depth + 1)]))
+}
+
+const nextNumber = (given, ids, pattern) => {
+  const used = ids.map((id) => pattern.exec(String(id ?? ''))?.[1]).filter(Boolean).map(Number)
+  return Math.max(Number.isSafeInteger(given) && given > 0 ? given : 1, ...used.map((n) => n + 1))
+}
+
+function fieldIds(fields, start) {
+  let n = start
+  const canTake = (f) => !f.id || GENERATED_FIELD.test(f.id)
+  // A generated id may become title or attachment: the form previews on every step change, so an item often has its
+  // muc<n> before the person ticks "required". Any other id set by hand or by a bundled spec stays.
+  const files = fields.filter((f) => isObject(f) && f.type === 'file')
+  if (files.length === 1 && canTake(files[0]) && !fields.some((f) => f?.id === 'attachment')) files[0].id = 'attachment'
+  if (!fields.some((f) => f?.id === 'title')) {
+    const first = fields.find((f) => isObject(f) && f.type === 'string' && f.required === true && canTake(f))
+    if (first) first.id = 'title'
+  }
+  for (const f of fields) if (isObject(f) && !f.id) f.id = `muc${n++}`
+  return n
+}
+
+function enumIds(field) {
+  if (!Array.isArray(field.values)) return
+  const used = new Set(field.values.map((v) => v?.id).filter(Boolean))
+  field.values.forEach((v, i) => {
+    if (!isObject(v) || v.id) return
+    const base = slug(v.name) || `gia-tri-${i + 1}`
+    let id = base
+    for (let k = 2; used.has(id); k++) id = `${base}-${k}`
+    used.add(id)
+    v.id = id
+  })
+}
+
+function lookupName(view, used) {
+  const parts = String(view ?? '').split('_').map((p) => p.replace(/[^a-z]/g, '')).filter(Boolean)
+  const base = parts.map((p) => p[0]).join('') || 'nguon'
+  let name = base
+  for (let i = 0; used.has(name) || JUEL.has(name); i++) name = `${base}${String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1)}`
+  used.add(name)
+  return name
+}
+
+// Fills in what the form does not ask for and leaves everything already set. Never throws, whatever it is given: the
+// schema runs next and reports what is wrong. A key is only generated while none is set: the form drops it while
+// creating (baseVersion null) if the name changes, and it is fixed after the first deploy.
+export function normalizeSpec(input) {
+  const spec = isObject(input) ? cleanStrings(input) : {}
+  spec.specVersion ??= SPEC_VERSION
+  for (const list of ['managers', 'starterGroups', 'fields', 'lookups', 'rules', 'approvals']) spec[list] ??= []
+  if (spec.openToAll !== true) delete spec.openToAll
+  if (!spec.key) spec.key = keyFromName(spec.name)
+
+  if (Array.isArray(spec.fields)) {
+    const first = nextNumber(spec.nextFieldNo, spec.fields.map((f) => f?.id), GENERATED_FIELD)
+    for (const f of spec.fields) {
+      if (!isObject(f)) continue
+      f.required ??= false
+      if (f.type === 'enum') enumIds(f)
+    }
+    spec.nextFieldNo = fieldIds(spec.fields, first)
+  }
+  if (Array.isArray(spec.lookups)) {
+    const used = new Set(spec.lookups.map((l) => l?.name).filter(Boolean))
+    for (const l of spec.lookups) {
+      if (!isObject(l)) continue
+      if (!l.name) l.name = lookupName(l.view, used)
+      if (l.missingOk !== true) delete l.missingOk
+    }
+  }
+  if (Array.isArray(spec.approvals)) {
+    let n = nextNumber(spec.nextStepNo, spec.approvals.map((a) => a?.id), GENERATED_STEP)
+    for (const a of spec.approvals) if (isObject(a) && !a.id) a.id = `buoc${n++}Review`
+    spec.nextStepNo = n
+  }
+  if (isObject(spec.ai) && spec.ai.attachment !== true) delete spec.ai.attachment
+  return canonical(spec)
+}
