@@ -15,11 +15,19 @@ const run = inject(RUN)
 const list = ref([])
 const files = ref([])
 
+// Role labels from api.vai_tro; without the list (still loading or failed) the role codes are shown.
+const roleList = ref([])
+const roleName = (code) => roleList.value.find((r) => r.ma === code)?.ten || code
+// A process that declares no managing group (quanLyNhom) can be changed by every process administrator.
+const managersOf = (row) => (row.managers?.length ? row.managers.map(roleName).join(', ') : 'Mọi quản trị')
+
 const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
 
 const upload = () => run('Đang kiểm tra và triển khai…', async () => {
   const payload = await Promise.all([...files.value].map(async (f) => ({ name: f.name, content: await f.text() })))
+  // A refusal (wrong files, or a process another group manages) says what failed before the BFF's reason.
   const result = await api('/admin/processes', { method: 'POST', body: { files: payload } })
+    .catch((e) => { throw new Error(`Không triển khai được: ${e.message}`) })
   toast({ title: `Đã triển khai ${result.key}`, message: `Luật: ${result.decisions.join(', ')}` })
   list.value = await api('/admin/processes')
 })
@@ -27,12 +35,16 @@ const upload = () => run('Đang kiểm tra và triển khai…', async () => {
 const columns = [
   { key: 'key', label: 'Khóa' },
   { key: 'name', label: 'Tên', primary: true },
+  { key: 'managers', label: 'Nhóm quản lý' },
   { key: 'version', label: 'Phiên bản' },
   { key: 'deployedAt', label: 'Triển khai' },
   { key: 'running', label: 'Đang chạy' },
 ]
 
-onMounted(load)
+onMounted(() => {
+  load()
+  api('/roles').then((rows) => { roleList.value = rows }, () => {})
+})
 watch(inject(RELOAD), load)
 </script>
 
@@ -57,6 +69,7 @@ watch(inject(RELOAD), load)
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : 'Chưa có quy trình nào.'">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
+        <template #cell-managers="{ row }">{{ managersOf(row) }}</template>
         <template #cell-deployedAt="{ row }">{{ new Date(row.deployedAt).toLocaleString('vi-VN') }}</template>
       </UiTable>
     </UiPanel>
