@@ -39,6 +39,9 @@ const QUERY_LIMIT = 1000
 const ID_CHUNK = 100
 const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
+// The BFF is the one place a process without a name gets one: its key. Flowable gives name null for a nameless BPMN.
+const processName = (def) => def?.name || def?.key || null
+const instanceProcess = (h) => h?.processDefinitionName || keyOf(h?.processDefinitionId)
 const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)
 const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 
@@ -112,14 +115,20 @@ app.get('/api/processes', async (req) => {
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all(defs.data.map(async (d) => {
-    const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-    if (!canStart(links, req.user.roles)) return null
-    const [fields, doc] = await Promise.all([startForm(svc, d.id), definitionXml(svc, d.id)])
-    const objects = dataObjects(doc)
-    const { description, department } = processMeta(objects)
-    const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
-    const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
-    return { id: d.id, key: d.key, name: d.name, fields, description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
+    try {
+      const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
+      if (!canStart(links, req.user.roles)) return null
+      const [fields, doc] = await Promise.all([startForm(svc, d.id), definitionXml(svc, d.id)])
+      const objects = dataObjects(doc)
+      const { description, department } = processMeta(objects)
+      const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
+      const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
+      return { id: d.id, key: d.key, name: processName(d), fields, description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
+    } catch (err) {
+      // One definition that cannot be read (bad XML, a failing call) must not empty the whole catalog.
+      req.log.warn({ err, definition: d.id }, 'process skipped in the catalog')
+      return null
+    }
   }))
   return rows.filter(Boolean)
 })
@@ -129,7 +138,7 @@ app.post('/api/agent/draft', aiLimit, async (req) => {
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
-  return draftForm(def.name, await startForm(svc, def.id), text)
+  return draftForm(processName(def), await startForm(svc, def.id), text)
 })
 
 app.post('/api/agent/preflight', aiLimit, async (req) => {
@@ -207,7 +216,7 @@ app.get('/api/requests', async (req) => {
       currentTask = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? 'Hồ sơ đang được xử lý'
     }
-    return { ...r, title: v.title ?? r.title, process: hist.processDefinitionName, status, done: Boolean(hist.endTime), aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment,
+    return { ...r, title: v.title ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
       guidance: requestGuidance(hist, v, currentTask), revisions: parseRevisions(v.revisionHistory),
@@ -243,7 +252,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: 'Đã cấp văn bản' }] : []),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? 'Hồ sơ đang được xử lý'
-  return { processInstanceId: req.params.pid, process: hist.processDefinitionName, title: v.title ?? null, status, done,
+  return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
 })
 
@@ -253,7 +262,7 @@ app.get('/api/tasks', async (req) => {
   const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
   // A task of an older version is named after the latest version of its process.
-  const names = new Map(defs.data.map((d) => [d.key, d.name]))
+  const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
   return [...tasks.values()].map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
@@ -287,7 +296,7 @@ app.get('/api/tasks/:id', async (req) => {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
     name: task.name,
-    process: pi.processDefinitionName,
+    process: instanceProcess(pi),
     initiator: v.initiator,
     form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
     details: describe(await startForm(svc, pi.processDefinitionId), vars),
@@ -403,7 +412,7 @@ app.get('/api/handled', async (req) => {
   return Promise.all(list.data.map(async (h) => {
     const v = Object.fromEntries((h.variables ?? []).map((x) => [x.name, x.value]))
     const current = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id)}`)).data[0] ?? null
-    return { processInstanceId: h.id, process: h.processDefinitionName, title: v.title ?? null, waitingFor: current?.name ?? 'Đang xử lý tự động',
+    return { processInstanceId: h.id, process: instanceProcess(h), title: v.title ?? null, waitingFor: current?.name ?? 'Đang xử lý tự động',
       escalation: escalationOf(v, current), issueError: v.issueError || null }
   }))
 })
@@ -417,7 +426,7 @@ const fixedReviewGroups = (doc) => byTag(doc, NS.bpmn, 'userTask')
 const reviewGroups = async (svc, definitionId) => fixedReviewGroups(await definitionXml(svc, definitionId))
 async function analyzable(svc, user) {
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-  const rows = await Promise.all(defs.data.map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: d.name } : null)))
+  const rows = await Promise.all(defs.data.map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: processName(d) } : null)))
   return rows.filter(Boolean)
 }
 
@@ -468,7 +477,7 @@ app.get('/api/insights', aiLimit, async (req) => {
 async function docLabels(svc, keys) {
   return Object.fromEntries(await Promise.all([...new Set(keys)].map(async (key) => {
     const def = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data[0]
-    return [key, def ? { name: def.name, types: await docTypeNames(svc, def.id) } : { name: key, types: {} }]
+    return [key, def ? { name: processName(def), types: await docTypeNames(svc, def.id) } : { name: key, types: {} }]
   })))
 }
 const labelOf = (labels, doc) => labels[doc.process_key]?.types[doc.doc_type] ?? labels[doc.process_key]?.name ?? doc.doc_type
@@ -542,14 +551,14 @@ app.get('/api/overview', async (req) => {
   const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data
   const catalog = await Promise.all(defs.map(async (d) => {
     const doc = await xmlOf(d.id)
-    return { key: d.key, name: d.name, managers: managersOf(doc), groups: fixedReviewGroups(doc) }
+    return { key: d.key, name: processName(d), managers: managersOf(doc), groups: fixedReviewGroups(doc) }
   }))
   const nameOf = new Map(catalog.map((p) => [p.key, p.name]))
 
   const instanceOf = (h) => {
     const v = varsOf(h.variables)
     return { id: h.id, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId), processDefinitionId: h.processDefinitionId,
-      process: h.processDefinitionName ?? null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
+      process: h.processDefinitionName || null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
       title: v.title ?? null, aiVerdict: v.aiVerdict ?? null, initiator: v.initiator ?? null, approvers: v.approvers ?? '',
       trail: parseTrail(v.approvalTrail), revisions: parseRevisions(v.revisionHistory) }
   }
@@ -665,7 +674,7 @@ app.get('/api/admin/processes', async (req) => {
       gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`),
       gw(svc, `/workflow/repository/deployments/${enc(d.deploymentId)}`),
     ])
-    return { key: d.key, name: d.name, version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers }
+    return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers }
   }))
   return rows.filter(Boolean)
 })
