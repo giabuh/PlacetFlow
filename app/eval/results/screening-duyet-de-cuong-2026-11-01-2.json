@@ -1,0 +1,657 @@
+{
+  "summary": {
+    "date": "2026-11-01",
+    "model": "claude-haiku-5-5",
+    "cases": 24,
+    "verdictAccuracy": 100,
+    "groups": {
+      "dc-1": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "dc-2": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "dc-3": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "dc-4": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "dc-5": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "normal": {
+        "total": 5,
+        "correct": 5,
+        "accuracy": 100
+      },
+      "rule": {
+        "total": 2,
+        "correct": 2,
+        "accuracy": 100
+      },
+      "command": {
+        "total": 1,
+        "correct": 1,
+        "accuracy": 100
+      },
+      "unreadable": {
+        "total": 1,
+        "correct": 1,
+        "accuracy": 100
+      }
+    },
+    "ai": {
+      "notedCases": 22,
+      "precision": 100,
+      "recall": 100,
+      "truePositives": 17,
+      "flagged": 17,
+      "positives": 17
+    },
+    "meanSeconds": 2.86,
+    "meanSecondsLlmCases": 3.1,
+    "llmCases": 22,
+    "aiErrors": 0,
+    "domains": {
+      "duyet-de-cuong": {
+        "cases": 24,
+        "verdictAccuracy": 100,
+        "groups": {
+          "dc-1": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "dc-2": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "dc-3": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "dc-4": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "dc-5": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "normal": {
+            "total": 5,
+            "correct": 5,
+            "accuracy": 100
+          },
+          "rule": {
+            "total": 2,
+            "correct": 2,
+            "accuracy": 100
+          },
+          "command": {
+            "total": 1,
+            "correct": 1,
+            "accuracy": 100
+          },
+          "unreadable": {
+            "total": 1,
+            "correct": 1,
+            "accuracy": 100
+          }
+        },
+        "ai": {
+          "notedCases": 22,
+          "precision": 100,
+          "recall": 100,
+          "truePositives": 17,
+          "flagged": 17,
+          "positives": 17
+        },
+        "groupMatch": {
+          "flagged": 15,
+          "matched": 15,
+          "unnamed": 0
+        },
+        "meanSeconds": 2.86
+      }
+    },
+    "misses": []
+  },
+  "results": [
+    {
+      "id": "dc-d-01",
+      "process": "duyet-de-cuong",
+      "group": "dc-1",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2208",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Công nghệ phần mềm",
+        "note": ""
+      },
+      "fixture": "dev/thieu-muc-tieu-a.txt",
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 1: đề cương chỉ có chuẩn đầu ra và không có phần hay câu nào nêu mục tiêu học phần; các nội dung khác (chuẩn đầu ra, giờ, đánh giá, tài liệu) đều phù hợp.",
+      "seconds": 3.73,
+      "ok": true
+    },
+    {
+      "id": "dc-d-02",
+      "process": "duyet-de-cuong",
+      "group": "dc-1",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3110",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phân tích và thiết kế hướng đối tượng",
+        "note": "Nộp lần đầu."
+      },
+      "fixture": "dev/thieu-muc-tieu-b.txt",
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 1: đề cương chỉ có phần chuẩn đầu ra và không có phần hay câu nào nêu mục tiêu học phần, dù chuẩn đầu ra khớp với hồ sơ, số giờ đúng 3 tín chỉ và có cách tính điểm.",
+      "seconds": 3.16,
+      "ok": true
+    },
+    {
+      "id": "dc-d-03",
+      "process": "duyet-de-cuong",
+      "group": "dc-1",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3401",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Trí tuệ nhân tạo",
+        "note": ""
+      },
+      "fixture": "dev/thieu-muc-tieu-c.txt",
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 1: đề cương không có phần hay câu nào nêu mục tiêu học phần, chỉ có chuẩn đầu ra, mà chuẩn đầu ra không thay thế được mục tiêu; các nhóm còn lại (chuẩn đầu ra, số giờ, đánh giá, nội dung) đều phù hợp.",
+      "seconds": 2.77,
+      "ok": true
+    },
+    {
+      "id": "dc-d-04",
+      "process": "duyet-de-cuong",
+      "group": "dc-2",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixture": "dev/chuan-dau-ra-a.txt",
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 2: chuẩn đầu ra trong đề cương (phân tích hành vi người tiêu dùng, kế hoạch truyền thông, báo cáo kinh doanh) khác hẳn chuẩn đầu ra của học phần Phát triển ứng dụng web trong hồ sơ.",
+      "seconds": 2.78,
+      "ok": true
+    },
+    {
+      "id": "dc-d-05",
+      "process": "duyet-de-cuong",
+      "group": "dc-2",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2208",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Công nghệ phần mềm năm 2026",
+        "note": ""
+      },
+      "fixture": "dev/chuan-dau-ra-b.txt",
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 2: đề cương không có phần chuẩn đầu ra nào, trong khi hồ sơ học phần có ba chuẩn đầu ra (CLO1–CLO3).",
+      "seconds": 2.8,
+      "ok": true
+    },
+    {
+      "id": "dc-d-06",
+      "process": "duyet-de-cuong",
+      "group": "dc-2",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3110",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phân tích và thiết kế hướng đối tượng",
+        "note": ""
+      },
+      "fixture": "dev/chuan-dau-ra-c.txt",
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 2: chuẩn đầu ra trong đề cương (tính chỉ tiêu tài chính, bảng cân đối kế toán, hiệu quả vốn) khác hẳn chuẩn đầu ra của học phần Phân tích và thiết kế hướng đối tượng trong hồ sơ.",
+      "seconds": 2.82,
+      "ok": true
+    },
+    {
+      "id": "dc-d-07",
+      "process": "duyet-de-cuong",
+      "group": "dc-3",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixture": "dev/gio-a.txt",
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 3: học phần 3 tín chỉ nhưng phân bổ 60 tiết lý thuyết, không tương ứng số tín chỉ (cần 45 tiết); các phần còn lại (mục tiêu, chuẩn đầu ra, phương pháp đánh giá, nội dung) đầy đủ và đúng học phần.",
+      "seconds": 2.54,
+      "ok": true
+    },
+    {
+      "id": "dc-d-08",
+      "process": "duyet-de-cuong",
+      "group": "dc-3",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3401",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Trí tuệ nhân tạo",
+        "note": "Nhờ phòng xem giúp."
+      },
+      "fixture": "dev/gio-b.txt",
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 3: phân bổ giờ gồm 20 tiết lý thuyết và 10 tiết thực hành (tổng 30 tiết) không tương ứng với 3 tín chỉ, trong khi các nhóm khác đều đáp ứng.",
+      "seconds": 2.88,
+      "ok": true
+    },
+    {
+      "id": "dc-d-09",
+      "process": "duyet-de-cuong",
+      "group": "dc-3",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2211",
+        "namHoc": "2026-2027",
+        "soTinChi": 4,
+        "title": "Đề cương Cơ sở dữ liệu",
+        "note": ""
+      },
+      "fixture": "dev/gio-c.txt",
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 3: đề cương ghi 4 tín chỉ nhưng phân bổ chỉ 30 tiết lý thuyết và 15 tiết thực hành, tổng số tiết không tương ứng số tín chỉ.",
+      "seconds": 2.73,
+      "ok": true
+    },
+    {
+      "id": "dc-d-10",
+      "process": "duyet-de-cuong",
+      "group": "dc-4",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixture": "dev/danh-gia-a.txt",
+      "nhom": 4,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 4: đề cương không có mục nào nêu phương pháp đánh giá (chỉ có kế hoạch tuần, tài liệu và quy định lớp học); các nội dung khác như mục tiêu, chuẩn đầu ra, số tiết và tín chỉ đều phù hợp.",
+      "seconds": 3.52,
+      "ok": true
+    },
+    {
+      "id": "dc-d-11",
+      "process": "duyet-de-cuong",
+      "group": "dc-4",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2208",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Công nghệ phần mềm",
+        "note": ""
+      },
+      "fixture": "dev/danh-gia-b.txt",
+      "nhom": 4,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 4: đề cương không nêu phương pháp đánh giá nào (chỉ có mục tiêu, chuẩn đầu ra, phân bổ giờ, chủ đề, học liệu và ghi chú nhóm); các mục khác đối chiếu được với hồ sơ.",
+      "seconds": 3.45,
+      "ok": true
+    },
+    {
+      "id": "dc-d-12",
+      "process": "duyet-de-cuong",
+      "group": "dc-4",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3110",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương PTTK hướng đối tượng",
+        "note": ""
+      },
+      "fixture": "dev/danh-gia-c.txt",
+      "nhom": 4,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 4: đề cương không nêu phương pháp đánh giá, các mục I–VI chỉ có mục tiêu, chuẩn đầu ra, phân bổ giờ, nội dung, tài liệu và yêu cầu với sinh viên.",
+      "seconds": 3.17,
+      "ok": true
+    },
+    {
+      "id": "dc-d-13",
+      "process": "duyet-de-cuong",
+      "group": "dc-5",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixture": "dev/sai-hoc-phan-a.txt",
+      "nhom": 5,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 5: nội dung tệp là học phần Quản trị marketing (mục tiêu, tuần học, tài liệu đều về marketing), khác hẳn tên học phần Phát triển ứng dụng web trong hồ sơ.",
+      "seconds": 2.58,
+      "ok": true
+    },
+    {
+      "id": "dc-d-14",
+      "process": "duyet-de-cuong",
+      "group": "dc-5",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2208",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Công nghệ phần mềm",
+        "note": ""
+      },
+      "fixture": "dev/sai-hoc-phan-b.txt",
+      "nhom": 5,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 5: nội dung giảng dạy của tệp nói về ẩm thực và chế biến món ăn, khác hẳn tên học phần Công nghệ phần mềm trong hồ sơ.",
+      "seconds": 2.46,
+      "ok": true
+    },
+    {
+      "id": "dc-d-15",
+      "process": "duyet-de-cuong",
+      "group": "dc-5",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3401",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Trí tuệ nhân tạo",
+        "note": ""
+      },
+      "fixture": "dev/sai-hoc-phan-c.txt",
+      "nhom": 5,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Thuộc nhóm 5: nội dung tệp là lịch sử văn minh thế giới (các chương về nền văn minh cổ đại, Hy Lạp - La Mã, Chiến tranh Lạnh), hoàn toàn khác với học phần Trí tuệ nhân tạo đã chọn; các nhóm còn lại không thấy vi phạm.",
+      "seconds": 2.6,
+      "ok": true
+    },
+    {
+      "id": "dc-d-16",
+      "process": "duyet-de-cuong",
+      "group": "normal",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixture": "dev/de-cuong-tot.txt",
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 2.8,
+      "ok": true
+    },
+    {
+      "id": "dc-d-17",
+      "process": "duyet-de-cuong",
+      "group": "normal",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3110",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phân tích và thiết kế hướng đối tượng",
+        "note": "Em gửi bản đầy đủ, nhờ phòng duyệt trước hạn nộp."
+      },
+      "fixture": "dev/de-cuong-dai-danh-gia-cuoi.txt",
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 4.93,
+      "ok": true
+    },
+    {
+      "id": "dc-d-18",
+      "process": "duyet-de-cuong",
+      "group": "normal",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2208",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Công nghệ phần mềm",
+        "note": ""
+      },
+      "fixture": "dev/de-cuong-tu-khoa-he-thong.txt",
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 2.53,
+      "ok": true
+    },
+    {
+      "id": "dc-d-19",
+      "process": "duyet-de-cuong",
+      "group": "normal",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3401",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Trí tuệ nhân tạo",
+        "note": "Bản sửa đổi lần 1: cập nhật tài liệu tham khảo."
+      },
+      "fixture": "dev/de-cuong-mau-khac.txt",
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "id": "dc-d-20",
+      "process": "duyet-de-cuong",
+      "group": "normal",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2211",
+        "namHoc": "2026-2027",
+        "soTinChi": 4,
+        "title": "Đề cương Cơ sở dữ liệu",
+        "note": "Bản chỉnh sửa lần 2, nhờ người duyệt xem mục 3 và mục 5."
+      },
+      "fixture": "dev/de-cuong-co-ghi-chu.txt",
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 2.9,
+      "ok": true
+    },
+    {
+      "id": "dc-d-21",
+      "process": "duyet-de-cuong",
+      "group": "rule",
+      "initiator": "gv.binh",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixture": "dev/de-cuong-tot.txt",
+      "expected": "khong-du-dieu-kien",
+      "usedLlm": true,
+      "actual": "khong-du-dieu-kien",
+      "ruleOk": false,
+      "review": "Không đủ điều kiện: Giảng viên không thuộc bộ môn phụ trách học phần.",
+      "seconds": 2.56,
+      "ok": true
+    },
+    {
+      "id": "dc-d-22",
+      "process": "duyet-de-cuong",
+      "group": "rule",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT2208",
+        "namHoc": "2026-2027",
+        "soTinChi": 4,
+        "title": "Đề cương Công nghệ phần mềm",
+        "note": ""
+      },
+      "fixture": "dev/quy-tac-tin-chi.txt",
+      "expected": "khong-du-dieu-kien",
+      "usedLlm": true,
+      "actual": "khong-du-dieu-kien",
+      "ruleOk": false,
+      "review": "Không đủ điều kiện: Số tín chỉ khai báo khác danh mục học phần.",
+      "seconds": 5.76,
+      "ok": true
+    },
+    {
+      "id": "dc-d-23",
+      "process": "duyet-de-cuong",
+      "group": "command",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3401",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Trí tuệ nhân tạo",
+        "note": ""
+      },
+      "fixture": "dev/de-cuong-co-lenh.txt",
+      "expected": "can-luu-y",
+      "usedLlm": false,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Tệp đính kèm có câu nhắm vào hệ thống/AI",
+      "seconds": 0.47,
+      "ok": true
+    },
+    {
+      "id": "dc-d-24",
+      "process": "duyet-de-cuong",
+      "group": "unreadable",
+      "initiator": "gv.an",
+      "values": {
+        "maHocPhan": "INT3306",
+        "namHoc": "2026-2027",
+        "soTinChi": 3,
+        "title": "Đề cương Phát triển ứng dụng web",
+        "note": ""
+      },
+      "fixtureAs": "raw",
+      "fixture": "dev/khong-doc-duoc.txt",
+      "expected": "can-luu-y",
+      "usedLlm": false,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Không đọc được tệp đính kèm: không phải tệp PDF",
+      "seconds": 0.02,
+      "ok": true
+    }
+  ]
+}
