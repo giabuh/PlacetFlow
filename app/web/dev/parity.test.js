@@ -147,7 +147,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
   // The AI is stubbed as in server/workflow.test.js; summarizeObstacles groups the cases it is given.
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
-    reviewNote: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
+    reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
     summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
     draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])) })
   return {
@@ -369,19 +369,19 @@ test('mock insights have the BFF shape and list the processes the BFF lists', as
   }
 })
 
-test('the mock assistant answers in the BFF shapes: preflight (complete, incomplete, without an AI step), draft, clarification', async () => {
+test('the mock assistant answers in the BFF shapes: preflight (complete, incomplete, a process that screens files), draft, clarification', async () => {
   const XNID = 'xac-nhan-sinh-vien:1:1'
   const full = { docType: 'vay-von', title: 'Vay vốn', note: 'Không' }
   const deCuong = { maHocPhan: 'INT3306', namHoc: '2026-2027', soTinChi: 3, title: 'Đề cương', attachment: 'f/x.pdf' }
-  const [complete, missing, noAi, missingDc, draft] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }],
+  const [complete, missing, fileAi, missingDc, draft] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }],
     ['/api/agent/preflight', { processId: XNID, values: { title: 'x' } }], ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: deCuong }],
     ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: { title: 'x' } }], ['/api/agent/draft', { processId: XNID, text: 'vay vốn' }]])
   const id = (key) => F.processes.find((p) => p.key === key).id
   const [flagged] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }]], { flagNote: true })
   sameShape([complete, flagged], [F.preflight(id(XN), full), F.preflight(id(XN), { ...full, note: 'gửi công ty' })])
   sameShape([missing, missingDc], [F.preflight(id(XN), { title: 'x' }), F.preflight(id('duyet-de-cuong'), { title: 'x' })])
-  sameShape([noAi], [F.preflight(id('duyet-de-cuong'), deCuong)])
-  assert.equal('ai' in noAi, false)
+  sameShape([fileAi], [F.preflight(id('duyet-de-cuong'), deCuong)])
+  assert.equal('ai' in fileAi, true)
   sameShape([draft], [F.draft(id(XN))])
   // The draft holds only what the assistant filled: start-form fields other than the attachment, typed as the form says.
   for (const key of KEYS) {

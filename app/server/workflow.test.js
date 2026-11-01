@@ -26,7 +26,7 @@ async function fixture(t, options = {}) {
   const app = await buildApp({ logger: state.logger ?? false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
-    reviewNote: state.reviewNote ?? (async () => ({ flag: false, reason: '' })),
+    reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
     suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' }),
     summarizeObstacles: state.summarizeObstacles ?? (async () => ({ groups: [] })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
@@ -159,7 +159,7 @@ test('insights are staff-only and empty reports do not require an AI call', asyn
 })
 
 test('preflight model outage stays unavailable and keeps deterministic rule results', async (t) => {
-  const { call } = await fixture(t, { reviewNote: async () => { throw new Error('model down') } })
+  const { call } = await fixture(t, { reviewContent: async () => { throw new Error('model down') } })
   const res = await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().verdict, 'khong-kha-dung')

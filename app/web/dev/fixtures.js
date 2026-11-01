@@ -134,8 +134,8 @@ export function requests() {
   const sv = USERS.sv.preferred_username
   const open = (name, assignee = null) => ({ name, assignee })
   const rows = [
-    { title: LONG, status: 'Phòng CTSV duyệt', done: false, created_at: ago(50), revisions: [revision(30, 'Bạn đính kèm bảng điểm học kỳ gần nhất.', [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Đã đính kèm bảng điểm học kỳ 1' }])], aiVerdict: 'hop-le', aiReview: 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.', task: open('Phòng CTSV duyệt') },
-    { title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', status: SUPPLEMENT_XN, done: false, taskId: 'task-supp', comment: 'Bạn ghi rõ phường cư trú hiện tại.', aiVerdict: 'can-luu-y', aiReview: 'Ghi chú cần lưu ý: xin gửi giấy cho người nhận ngoài trường.', task: open(SUPPLEMENT_XN, sv) },
+    { title: LONG, status: 'Phòng CTSV duyệt', done: false, created_at: ago(50), revisions: [revision(30, 'Bạn đính kèm bảng điểm học kỳ gần nhất.', [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Đã đính kèm bảng điểm học kỳ 1' }])], aiVerdict: 'hop-le', aiReview: 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.', task: open('Phòng CTSV duyệt') },
+    { title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', status: SUPPLEMENT_XN, done: false, taskId: 'task-supp', comment: 'Bạn ghi rõ phường cư trú hiện tại.', aiVerdict: 'can-luu-y', aiReview: 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.', task: open(SUPPLEMENT_XN, sv) },
     { title: 'Giấy xác nhận đi xe buýt', status: 'Đã duyệt', done: true, comment: 'Hướng dẫn nhận giấy: https://ctsv.truongmau.example.vn/huongdan/nhangiayxacnhansinhvientructuyenkhongcandentruong?ma=2280600001', aiVerdict: 'hop-le', end: 'end-approved', documentId: ISSUED_DOC },
     { title: 'Giấy xác nhận vay vốn học kỳ 1', status: 'Từ chối', done: true, aiVerdict: 'khong-du-dieu-kien', aiReview: 'Không đủ điều kiện: đã dùng hết hạn mức giấy vay vốn trong học kỳ.', comment: 'Đã cấp 1 giấy trong học kỳ này.', end: 'end-rejected' },
     { title: 'Tờ trình mua máy chiếu phòng B2.04', status: 'Trưởng phòng duyệt', done: false, task: open('Trưởng phòng duyệt') },
@@ -265,8 +265,8 @@ export const handled = () => [
 ]
 
 const AI_REVIEW = {
-  'hop-le': 'Đủ điều kiện theo hồ sơ; không có điểm bất thường.',
-  'can-luu-y': 'Ghi chú cần lưu ý: xin gửi giấy cho người nhận ngoài trường.',
+  'hop-le': 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.',
+  'can-luu-y': 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.',
   'khong-du-dieu-kien': 'Không đủ điều kiện theo dữ liệu liên thông.',
   'khong-kha-dung': 'Chưa đủ thông tin để kiểm tra điều kiện.',
 }
@@ -487,17 +487,17 @@ export function uploadedKey(files) {
 }
 
 // POST /api/agent/preflight. The missing fields come from server/assistance.js validateDraft (which also throws the
-// route's 400s). The rule is taken as passed; only xác nhận asks the AI to read the note (aiNoteReview), so the other
-// processes answer without an `ai` key; de-nghi-khac declares no screening rule. verdictFrom is a copy of
-// server/screening.js's: that module loads platform.js, which reads process.env and cannot load in the browser.
+// route's 400s). The rule is taken as passed; all three screened processes ask the AI (screeningCriteria);
+// de-nghi-khac declares no screening rule. verdictFrom is a copy of server/screening.js's: that module loads
+// platform.js, which reads process.env and cannot load in the browser.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
 function verdictFrom(rule, ai) {
   const notes = []
   if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
-  if (ai === null) notes.push('Trợ lý AI không khả dụng, cán bộ tự đọc ghi chú.')
-  else if (ai?.flag) notes.push(`Ghi chú cần lưu ý: ${ai.reason}`)
+  if (ai === null) notes.push('Trợ lý AI không khả dụng, người duyệt tự đọc nội dung.')
+  else if (ai?.flag) notes.push(`Cần lưu ý: ${ai.reason}`)
   const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
-  const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.'
+  const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.'
   return { verdict, review: notes.join(' ') || clean }
 }
 const processOf = (processId) => processes.find((p) => p.id === processId) ?? processes[0]
@@ -511,11 +511,10 @@ export function preflight(processId, values) {
   }
   const rule = { ok: true, reasons: [] }
   const note = String(draft.values.note ?? '')
-  const ai = p.key !== 'xac-nhan-sinh-vien' ? undefined
-    : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
+  const ai = /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
   const verdict = verdictFrom(rule, ai)
-  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại mục đích và ghi chú theo cảnh báo; người duyệt sẽ quyết định.')
-  return { missing: draft.missing, rule, ...(ai ? { ai } : {}), ...verdict, nextSteps }
+  if (ai.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
+  return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 }
 
 // POST /api/agent/draft: the fields the assistant filled (never the attachment), only those of the chosen process.
