@@ -215,6 +215,14 @@ export function validateBpmn(xml, sources, templates = availableTemplates()) {
   if (byTag(doc, NS.spec, 'spec').length > 1) problems.push('Chỉ được có một dxos:spec')
   const processes = byTag(doc, NS.bpmn, 'process')
   if (processes.length !== 1) fail(['Tệp BPMN phải có đúng một <process>'])
+  // Only the BPMN elements under the process: form properties and their values repeat by design (the supplement copies
+  // the start form), and the process itself may share its key with an element, a key being free to the schema.
+  const elementIds = new Set()
+  for (const e of byTag(processes[0], NS.bpmn, '*')) {
+    const id = e.getAttribute('id')
+    if (id && elementIds.has(id)) problems.push(`Mã phần tử "${id}" bị dùng nhiều lần trong quy trình`)
+    elementIds.add(id)
+  }
   const key = processes[0].getAttribute('id')
   if (!PROCESS_KEY.test(key)) problems.push(`Khóa quy trình "${key}" chỉ gồm chữ thường, số và gạch ngang`)
   // The deployment is named <key>@<32 hex> and Flowable's name column is varchar(255).
@@ -362,9 +370,10 @@ export function validateDmn(xml, { inputs, lookupNames, taken }) {
     // A single matched row is written back with execution.setVariable(<output name>, value), whatever the hit policy:
     // an output named like an existing variable (initiator, documentTemplate, a field, a looked-up column) replaces it.
     // "__" is the pinned decision keys' suffix: such a name could replace another table's stored results.
+    // The approval fields are read by issuing.js as an approval or an audit note, whether or not a form declares them.
     for (const o of outputs) {
       const name = o.getAttribute('name')
-      if (!NAME.test(name) || name.includes('__') || (RESERVED.test(name) && !DMN_OUTPUTS.has(name)) || taken.has(name)
+      if (!NAME.test(name) || name.includes('__') || (RESERVED.test(name) && !DMN_OUTPUTS.has(name)) || APPROVAL_FIELDS.has(name) || taken.has(name)
         || lookupNames.some((n) => name.startsWith(`${n}_`))) {
         problems.push(`DMN ${key}: tên kết quả "${name}" phải là tên biến mới (không trùng biến của quy trình hay tên dành riêng)`)
       }
@@ -406,7 +415,7 @@ export function validatePackage({ bpmn, dmns }, sources, templates = availableTe
   if (dmns.length > 9) fail(['Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)'])
   const process = validateBpmn(bpmn, sources, templates)
   const keys = dmns.flatMap((xml) => validateDmn(xml, process).keys)
-  if (keys.some((k) => k.startsWith('nhap_'))) fail(['Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử'])
+  if (keys.some((k) => /^nhap_/i.test(k))) fail(['Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử'])
   if (new Set(keys).size !== keys.length) fail(['Khóa DMN bị trùng giữa các tệp'])
   const missing = process.decisions.filter((k) => !keys.includes(k))
   if (missing.length) fail([`Thiếu tệp DMN cho: ${missing.join(', ')}`])

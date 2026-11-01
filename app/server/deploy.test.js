@@ -257,3 +257,10 @@ test('a file named nhap_ is refused before anything reaches the platform: the st
   const gw = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
   await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name: 'nhap_kho.dmn', xml: DMN }], SOURCES), (e) => e.status === 400 && /nhap_/.test(e.message))
 })
+
+test('the nhap_ file name is refused whatever its case', async () => {
+  const gw = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
+  for (const name of ['Nhap_kho.dmn', 'NHAP_x.dmn']) {
+    await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name, xml: DMN }], SOURCES), (e) => e.status === 400 && /không được bắt đầu bằng "nhap_"/.test(e.message))
+  }
+})
