@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Sticky top bar: where you are, what is loading, refresh, and the one primary action. -->
+<!-- Sticky top bar: where you are, what is loading, refresh, and a shortcut to the catalog. The shortcut is secondary:
+     each screen keeps its one primary button for its own decisive action. -->
 <script setup>
 import UiButton from '../ui/UiButton.vue'
 
@@ -20,7 +21,7 @@ const emit = defineEmits(['menu', 'refresh', 'create'])
     <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
       <UiButton :disabled="!!busy" @click="emit('refresh')">Làm mới</UiButton>
-      <UiButton v-if="canStart" variant="primary" class="max-sm:hidden" @click="emit('create')">＋ Tạo đề nghị</UiButton>
+      <UiButton v-if="canStart" class="max-sm:hidden" @click="emit('create')">＋ Tạo đề nghị</UiButton>
     </div>
   </header>
 </template>
