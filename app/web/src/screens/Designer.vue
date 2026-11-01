@@ -7,7 +7,8 @@ import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { api } from '../api.js'
 import { NAVIGATE, RELOAD, RUN } from '../run.js'
 import { t, T } from '../terms.js'
-import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, sameWire, setTop, toWire, unplacedErrors } from './designer/form-state.js'
+import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, toWire, unplacedErrors } from './designer/form-state.js'
+import { createPreview } from './designer/preview-state.js'
 import UiAlert from '../ui/UiAlert.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiFormSteps from '../ui/UiFormSteps.vue'
@@ -33,6 +34,7 @@ const baseVersion = ref(null)
 const originalName = ref('')
 const running = ref(0)
 const viewOnly = ref('')
+const loadError = ref('')
 const graph = shallowRef(null)
 const graphOld = ref(false)
 const answered = shallowRef([])
@@ -68,44 +70,41 @@ async function load() {
   originalName.value = answer.spec.name
 }
 const reloadCatalog = () => api('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
-run('Đang mở…', load)
-// "Làm mới" must not throw away what is being typed: only the catalog is read again.
-watch(inject(RELOAD), reloadCatalog)
-
-// A preview answers on step changes and when the name loses focus. Its spec replaces the state only if nothing was typed
-// since it was sent; otherwise it is asked again, so generated ids always arrive and never overwrite a keystroke.
-let asked = null
-async function preview() {
-  if (!spec.value) return
-  const wire = toWire(spec.value, { creating: creating.value })
-  if (asked && sameWire(asked, wire)) return
-  asked = wire
-  let answer
-  try {
-    answer = await api('/admin/builder/preview', { method: 'POST', body: { spec: wire } })
-  } catch {
-    // An older question that failed says nothing about the newer one still waiting.
-    if (asked !== wire) return
-    asked = null
-    if (mounted) previewFailed.value = true
-    return
-  }
-  if (!mounted || asked !== wire) return
-  previewFailed.value = false
-  answered.value = answer.errors
-  keyStatus.value = answer.keyStatus
-  if (answer.graph) {
-    graph.value = answer.graph
-    graphOld.value = false
-  } else graphOld.value = !!graph.value
-  if (sameWire(toWire(spec.value, { creating: creating.value }), wire)) {
-    spec.value = loadSpec(answer.spec)
-    asked = toWire(spec.value, { creating: creating.value })
-  } else {
-    asked = null
-    await preview()
-  }
+// The failure is kept here, not in the shared error, so a later run ("Làm mới") does not clear the reason. One load at a time: a
+// second answer arriving after the person began typing would overwrite what was typed.
+let loading = null
+const open = () => {
+  loading ??= run('Đang mở…', async () => {
+    loadError.value = ''
+    try {
+      await load()
+    } catch (e) {
+      loadError.value = e?.message || 'Lỗi không rõ'
+    }
+  }).finally(() => { loading = null })
+  return loading
 }
+open()
+// "Làm mới" must not throw away what is being typed: with a form open only the catalog is read again.
+watch(inject(RELOAD), () => (spec.value || viewOnly.value ? reloadCatalog() : open()))
+
+// Asked on step changes and when the name loses focus; the race is in designer/preview-state.js.
+const preview = createPreview({
+  wireOf: () => (spec.value ? toWire(spec.value, { creating: creating.value }) : null),
+  ask: (wire) => api('/admin/builder/preview', { method: 'POST', body: { spec: wire } }),
+  onAnswer(answer) {
+    previewFailed.value = false
+    answered.value = answer.errors
+    keyStatus.value = answer.keyStatus
+    if (answer.graph) {
+      graph.value = answer.graph
+      graphOld.value = false
+    } else graphOld.value = !!graph.value
+    spec.value = loadSpec(answer.spec)
+  },
+  onFail() { previewFailed.value = true },
+  alive: () => mounted,
+})
 const update = (next) => { spec.value = next }
 function selectStep(id) {
   step.value = Number(id)
@@ -114,48 +113,56 @@ function selectStep(id) {
 </script>
 
 <template>
-  <div v-if="viewOnly" class="flex flex-col gap-4">
-    <UiAlert>{{ viewOnly }}</UiAlert>
-    <UiPanel title="Sơ đồ các bước">
-      <FlowDiagram v-if="graph" :graph="graph" direction="right" />
-      <template #footer>
-        <span></span>
-        <UiButton @click="navigate('admin')">Về danh sách</UiButton>
+  <div class="flex flex-col gap-4">
+    <div class="flex justify-end">
+      <UiButton variant="link" @click="navigate('admin')">Về danh sách</UiButton>
+    </div>
+
+    <template v-if="viewOnly">
+      <UiAlert>{{ viewOnly }}</UiAlert>
+      <UiPanel title="Sơ đồ các bước">
+        <FlowDiagram v-if="graph" :graph="graph" direction="right" />
+      </UiPanel>
+    </template>
+
+    <template v-else-if="spec && catalog">
+      <UiFormSteps :steps="steps" :current="String(step)" @select="selectStep" />
+      <UiAlert v-if="previewFailed">Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
+      <div class="grid items-start gap-4 lg:grid-cols-3">
+        <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          <UiAlert v-if="unplaced.length" tone="error">
+            <ul class="flex flex-col gap-1">
+              <li v-for="e in unplaced" :key="`${e.field}|${e.message}`">{{ e.message }}</li>
+            </ul>
+          </UiAlert>
+          <!-- Kept alive: what a step holds beyond the spec (a step's remembered guards, kept routing, the AI settings) lasts while the form is open. -->
+          <KeepAlive>
+            <component :is="STEPS[step - 1]" :spec="spec" :catalog="catalog" :errors="stepErrors" :creating="creating" :key-status="keyStatus" :user-roles="userRoles" @update="update" @preview="preview" />
+          </KeepAlive>
+          <div class="flex items-center justify-between gap-2">
+            <UiButton :disabled="step === 1" @click="selectStep(step - 1)">Bước trước</UiButton>
+            <UiButton :disabled="step === STEPS.length" @click="selectStep(step + 1)">Bước sau</UiButton>
+          </div>
+        </div>
+        <aside class="flex min-w-0 flex-col gap-2">
+          <UiButton class="lg:hidden" :aria-expanded="showDiagram" @click="showDiagram = !showDiagram">Xem sơ đồ</UiButton>
+          <div class="flex-col gap-2" :class="showDiagram ? 'flex' : 'hidden lg:flex'">
+            <template v-if="graph">
+              <p v-if="graphOld" class="text-small text-fog">Sơ đồ của lần hợp lệ gần nhất</p>
+              <FlowDiagram :graph="graph" direction="down" />
+            </template>
+            <p v-else class="text-small text-fog">Điền xong các bước để xem sơ đồ</p>
+          </div>
+        </aside>
+      </div>
+    </template>
+
+    <UiPanel v-else>
+      <template v-if="loadError">
+        <UiAlert tone="error">Không mở được trình thiết kế: {{ loadError }}</UiAlert>
+        <UiButton class="mt-4" :disabled="!!busy" @click="open">Thử lại</UiButton>
       </template>
+      <p v-else>{{ busy ? 'Đang mở…' : 'Không mở được trình thiết kế.' }}</p>
     </UiPanel>
   </div>
-
-  <div v-else-if="spec && catalog" class="flex flex-col gap-4">
-    <UiFormSteps :steps="steps" :current="String(step)" @select="selectStep" />
-    <UiAlert v-if="previewFailed">Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
-    <div class="grid items-start gap-4 lg:grid-cols-3">
-      <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
-        <UiAlert v-if="unplaced.length" tone="error">
-          <ul class="flex flex-col gap-1">
-            <li v-for="e in unplaced" :key="`${e.field}|${e.message}`">{{ e.message }}</li>
-          </ul>
-        </UiAlert>
-        <component :is="STEPS[step - 1]" :spec="spec" :catalog="catalog" :errors="stepErrors" :creating="creating" :key-status="keyStatus" :user-roles="userRoles" @update="update" @preview="preview" />
-        <div class="flex items-center justify-between gap-2">
-          <UiButton :disabled="step === 1" @click="selectStep(step - 1)">Bước trước</UiButton>
-          <UiButton :disabled="step === STEPS.length" @click="selectStep(step + 1)">Bước sau</UiButton>
-        </div>
-      </div>
-      <aside class="flex min-w-0 flex-col gap-2">
-        <UiButton class="lg:hidden" :aria-expanded="showDiagram" @click="showDiagram = !showDiagram">Xem sơ đồ</UiButton>
-        <div class="flex-col gap-2" :class="showDiagram ? 'flex' : 'hidden lg:flex'">
-          <template v-if="graph">
-            <p v-if="graphOld" class="text-small text-fog">Sơ đồ của lần hợp lệ gần nhất</p>
-            <FlowDiagram :graph="graph" direction="down" />
-          </template>
-          <p v-else class="text-small text-fog">Điền xong các bước để xem sơ đồ</p>
-        </div>
-      </aside>
-    </div>
-  </div>
-
-  <UiPanel v-else>
-    <p>{{ busy ? 'Đang mở…' : 'Không mở được trình thiết kế.' }}</p>
-    <UiButton class="mt-4" @click="navigate('admin')">Về danh sách</UiButton>
-  </UiPanel>
 </template>

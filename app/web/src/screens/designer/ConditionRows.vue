@@ -42,7 +42,17 @@ const rowErrors = (j) => {
   const row = `${props.path}.${j}`
   return [errorAt(props.errors, row), ...errorsUnder(props.errors, row)].filter(Boolean)
 }
-const invalid = (j) => (rowErrors(j).length ? { 'aria-invalid': 'true', 'aria-describedby': `${props.prefix}-${j}-errors` } : {})
+// The mark goes on the control an error names. The right side is one control, whichever way it is set, and what names none of
+// them (the row itself, or a part with no control) goes on the row's first.
+const namesPart = (e, j, parts) => parts.some((part) => errorAt([e], `${props.path}.${j}.${part}`))
+const OWN_PARTS = ['op', 'value', 'ref']
+const inRow = (j) => props.errors.filter((e) => errorAt([e], `${props.path}.${j}`) || errorsUnder([e], `${props.path}.${j}`).length)
+function invalid(j, parts) {
+  const hit = inRow(j).some((e) => (parts ? namesPart(e, j, parts) : !namesPart(e, j, OWN_PARTS)))
+  return hit ? { 'aria-invalid': 'true', 'aria-describedby': `${props.prefix}-${j}-errors` } : {}
+}
+const RIGHT = ['value', 'ref']
+const OP = ['op']
 
 const write = (j, next) => emit('update', setCondition(props.spec, props.path, j, next))
 function onVar(j, cond, id) {
@@ -72,7 +82,7 @@ const onValue = (j, cond, raw) => write(j, conditionWithValue(cond, parseValue(k
           </div>
           <div class="min-w-0 flex-1 basis-32">
             <label :for="`${prefix}-${j}-op`" class="sr-only">So sánh</label>
-            <select :id="`${prefix}-${j}-op`" :value="cond.op" :class="control" @change="onOp(j, cond, $event.target.value)">
+            <select :id="`${prefix}-${j}-op`" :value="cond.op" v-bind="invalid(j, OP)" :class="control" @change="onOp(j, cond, $event.target.value)">
               <option v-for="op in ops(cond)" :key="op" :value="op">{{ OP_LABEL[op] ?? op }}</option>
             </select>
           </div>
@@ -86,23 +96,23 @@ const onValue = (j, cond, raw) => write(j, conditionWithValue(cond, parseValue(k
           <div class="min-w-0 flex-1 basis-40">
             <template v-if="isRef(cond)">
               <label :for="`${prefix}-${j}-ref`" class="sr-only">Mục khác</label>
-              <select :id="`${prefix}-${j}-ref`" :value="cond.ref" :class="control" @change="onRef(j, cond, $event.target.value)">
+              <select :id="`${prefix}-${j}-ref`" :value="cond.ref" v-bind="invalid(j, RIGHT)" :class="control" @change="onRef(j, cond, $event.target.value)">
                 <option value="" disabled>Chọn mục…</option>
                 <option v-for="v in refChoices(cond)" :key="v.id" :value="v.id">{{ v.label }}</option>
               </select>
             </template>
             <template v-else>
               <label :for="`${prefix}-${j}-value`" class="sr-only">Giá trị</label>
-              <select v-if="kindOf(cond) === 'boolean'" :id="`${prefix}-${j}-value`" :value="String(cond.value)" :class="control" @change="onBoolean(j, cond, $event.target.value)">
+              <select v-if="kindOf(cond) === 'boolean'" :id="`${prefix}-${j}-value`" :value="String(cond.value)" v-bind="invalid(j, RIGHT)" :class="control" @change="onBoolean(j, cond, $event.target.value)">
                 <option value="true">Có</option>
                 <option value="false">Không</option>
               </select>
-              <select v-else-if="hasValues(cond)" :id="`${prefix}-${j}-value`" :value="String(cond.value ?? '')" :class="control" @change="onValue(j, cond, $event.target.value)">
+              <select v-else-if="hasValues(cond)" :id="`${prefix}-${j}-value`" :value="String(cond.value ?? '')" v-bind="invalid(j, RIGHT)" :class="control" @change="onValue(j, cond, $event.target.value)">
                 <option value="" disabled>Chọn giá trị…</option>
                 <option v-for="v in left(cond).values" :key="v.id" :value="v.id">{{ v.name }}</option>
                 <option v-if="outsideValue(cond)" :value="outsideValue(cond).id">{{ outsideValue(cond).name }}</option>
               </select>
-              <input v-else :id="`${prefix}-${j}-value`" type="text" :inputmode="kindOf(cond) === 'number' ? 'numeric' : undefined" :value="cond.value" :class="control" @change="onValue(j, cond, $event.target.value)" />
+              <input v-else :id="`${prefix}-${j}-value`" type="text" :inputmode="kindOf(cond) === 'number' ? 'numeric' : undefined" :value="cond.value" v-bind="invalid(j, RIGHT)" :class="control" @change="onValue(j, cond, $event.target.value)" />
             </template>
           </div>
           <UiButton size="sm" :disabled="when.length === 1" @click="emit('update', removeCondition(spec, path, j))">Bỏ điều kiện</UiButton>

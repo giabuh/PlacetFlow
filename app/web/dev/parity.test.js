@@ -16,6 +16,7 @@ import * as B from './builder-fixtures.js'
 import { normalizeSpec } from '../../server/spec-normalize.js'
 import { validateSpec } from '../../server/spec.js'
 import { checkUploadedSpec } from '../../server/builder-routes.js'
+import { tryVariables, trySteps } from '../../server/builder-try.js'
 
 const KEYS = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
 const XML = Object.fromEntries(KEYS.map((k) => [k, readFileSync(new URL(`../../processes/${k}.bpmn20.xml`, import.meta.url), 'utf8')]))
@@ -85,7 +86,7 @@ const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, ow
 // starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
-async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false } = {}) {
+async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [] } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
@@ -137,7 +138,11 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       if (healthUnread) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       return { total: 0, data: [] }
     }
-    if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
+    if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: dmnRows }
+    if (path === '/workflow-dmn/dmn-repository/deployments') return { id: 'dmn-1' }
+    if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return null
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { total: 0, data: [] }
+    if (path.startsWith('/workflow/repository/deployments?deploymentName=')) return { id: 'dep-new' }
     if (path.startsWith('/workflow/history/historic-process-instances?')) {
       const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
       return { total: rows.length, data: rows }
@@ -572,6 +577,107 @@ test('the mock try answer has the BFF shape', async () => {
   sameShape([answer], [B.tryAnswer({ spec: MINIMAL, values: { title: 'Mua máy in' }, looked: {} })])
 })
 
+const refusedBy = (fn) => { try { fn() } catch (e) { return { status: e.status, body: e.body } } return null }
+const FOUND = { cb_found: true, cb_nhom_truong_don_vi: 'truong-don-vi', cb_don_vi: 'hcth', dm_found: true, dm_con_lai: 5 }
+
+test('the mock try gives the steps the BFF gives, on the mock specs, found and not found', () => {
+  const VALUES = { title: 'Mua máy in', muc2: 10 }
+  for (const key of ['de-nghi-mua-sam', 'de-nghi-chi-phi']) {
+    const { spec } = B.specAnswer(key)
+    for (const looked of [FOUND, { ...FOUND, cb_found: false }]) {
+      const mock = B.tryAnswer({ spec, values: VALUES, looked }, 'admin')
+      const { variables, defaults, errors } = tryVariables(spec, SOURCES, { values: VALUES, looked, username: F.USERS.admin.preferred_username })
+      assert.deepEqual(errors, [])
+      const vars = Object.fromEntries(variables.map((v) => [v.name, v.value]))
+      if (mock.capDuyet) vars.capDuyet = mock.capDuyet
+      assert.deepEqual(mock.steps, trySteps(spec, vars), `${key} ${looked.cb_found}`)
+      assert.deepEqual(mock.defaults, defaults, `${key} ${looked.cb_found}`)
+    }
+  }
+  const of = (looked) => B.tryAnswer({ spec: B.specAnswer('de-nghi-mua-sam').spec, values: VALUES, looked }, 'admin').steps.map((s) => s.id)
+  assert.deepEqual(of(FOUND), ['buoc1Review', 'issue'])
+  assert.deepEqual(of({ ...FOUND, cb_found: false }), ['buoc2Review', 'issue'])
+  const ledger = (looked) => B.tryAnswer({ spec: B.specAnswer('de-nghi-chi-phi').spec, values: VALUES, looked }, 'admin')
+  assert.equal(ledger(FOUND).capDuyet, 'cap-cao', 'over what is left of the quota')
+  assert.equal(ledger({ ...FOUND, dm_con_lai: 50 }).capDuyet, 'thuong')
+  assert.deepEqual(ledger({ ...FOUND, cb_found: false }).reasons, ['Không tìm thấy thông tin của người gửi'])
+})
+
+test('the mock try has the BFF shape with reasons and a route, and refuses as the BFF does', async () => {
+  const VALUES = { title: 'Mua máy in', muc2: 10 }
+  const { spec } = B.specAnswer('de-nghi-chi-phi')
+  const dmnRows = [[{ name: 'reason', value: 'Vượt định mức' }, { name: 'capDuyet', value: 'cap-cao' }]]
+  const [answer] = await realAll('admin', [[`${BUILDER}/try`, { spec, values: VALUES, looked: FOUND }]], { dmnRows })
+  assert.deepEqual(answer.reasons, ['Vượt định mức'])
+  const mock = B.tryAnswer({ spec, values: VALUES, looked: { ...FOUND, cb_found: false } }, 'admin')
+  assert.equal(typeof mock.reasons[0], 'string')
+  sameShape([answer], [mock])
+  const app = await real(USER.admin)
+  try {
+    for (const body of [{ spec, values: {}, looked: {} }, { spec: { ...spec, name: '' }, values: VALUES, looked: FOUND }, { spec, values: VALUES, looked: FOUND, readKeys: { cb: 'nguoi-khac' } }]) {
+      const res = await app.inject(`${BUILDER}/try`, body)
+      const refusal = B.tryRefusal(body, 'admin')
+      assert.equal(res.statusCode, refusal.status, res.body)
+      assert.equal(refusal.message, res.json().message)
+      if (res.json().errors) assert.ok(refusal.body.errors.length)
+    }
+    const missing = await app.inject(`${BUILDER}/try`, { spec, values: {}, looked: {} })
+    assert.deepEqual(B.tryRefusal({ spec, values: {}, looked: {} }, 'admin').body.errors, missing.json().errors)
+  } finally { await app.close() }
+})
+
+test('the bundled rows hold their spec on both sides, and the mock opens the same spec', async () => {
+  for (const who of ['admin', 'qtdt']) {
+    const [rows] = await realAll(who, ['/api/admin/processes'])
+    for (const r of rows) assert.equal(B.adminRows(who).find((m) => m.key === r.key)?.hasSpec, r.hasSpec, `${who} ${r.key}`)
+    assert.ok(rows.every((r) => r.hasSpec), who)
+  }
+  const key = 'xac-nhan-sinh-vien'
+  const [opened] = await realAll('admin', [`${BUILDER}/spec/${key}`])
+  assert.deepEqual(B.specAnswer(key).spec, opened.spec)
+  assert.equal(B.specAnswer(key).viewOnlyReason, opened.viewOnlyReason)
+})
+
+test('the mock refuses to open an unknown or foreign process as the BFF does', async () => {
+  const app = await real(USER.admin)
+  try {
+    for (const key of ['khong-co', 'duyet-to-trinh']) {
+      const res = await app.inject(`${BUILDER}/spec/${key}`)
+      const refusal = B.specRefusal(key, 'admin')
+      assert.deepEqual([refusal.status, refusal.message], [res.statusCode, res.json().message])
+    }
+    assert.equal(B.specRefusal('xac-nhan-sinh-vien', 'admin'), null)
+    assert.equal(B.specAnswer('khong-co'), null)
+  } finally { await app.close() }
+})
+
+test('the mock deploy has the BFF shape: success, and an invalid spec refused with its errors', async () => {
+  const key = 'xac-nhan-sinh-vien'
+  const spec = JSON.parse(readFileSync(new URL(`../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
+  const app = await real(USER.admin)
+  try {
+    const good = await app.inject(`${BUILDER}/deploy`, { spec, baseVersion: 1 })
+    assert.equal(good.statusCode, 200, good.body)
+    const versions = {}
+    const mock = B.deployAnswer({ spec, baseVersion: 3 }, 'admin', versions, false)
+    sameShape([good.json()], [mock])
+    assert.equal(mock.version, 4)
+    assert.equal(versions[key], 4, 'the next deploy starts from the new version')
+    const bad = await app.inject(`${BUILDER}/deploy`, { spec: { ...spec, name: '' }, baseVersion: 1 })
+    assert.equal(bad.statusCode, 400)
+    const refusal = refusedBy(() => B.deployAnswer({ spec: { ...spec, name: '' }, baseVersion: 3 }, 'admin', {}, false))
+    assert.equal(refusal.status, 400)
+    assert.equal(refusal.body.message, bad.json().message)
+    sameShape([bad.json()], [refusal.body])
+    assert.equal((await app.inject(`${BUILDER}/deploy`, { spec })).statusCode, 400)
+    assert.equal(refusedBy(() => B.deployAnswer({ spec }, 'admin', {}, false)).status, 400)
+    assert.equal(refusedBy(() => B.deployAnswer({ spec: { ...spec, key: 'duyet-to-trinh' }, baseVersion: 1 }, 'admin', {}, false)).status, 403)
+  } finally { await app.close() }
+  const stale = {}
+  assert.equal(refusedBy(() => B.deployAnswer({ spec, baseVersion: 3 }, 'admin', stale, true)).body.version, 4)
+  assert.equal(B.deployAnswer({ spec, baseVersion: 4 }, 'admin', stale, true).version, 5)
+})
+
 test('the mock upload loses its spec with the reason the BFF gives', () => {
   const key = 'xac-nhan-sinh-vien'
   const spec = JSON.parse(readFileSync(new URL(`../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
@@ -592,7 +698,7 @@ test('a stale deploy answers 409 with the newer version, on both sides', async (
 })
 
 test('the mock specs are what normalizeSpec gives back, so the mock opens them as the BFF would', () => {
-  for (const key of ['de-nghi-mua-sam', 'de-nghi-chi-phi']) {
+  for (const key of ['de-nghi-mua-sam', 'de-nghi-chi-phi', 'xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']) {
     assert.deepEqual(normalizeSpec(B.specAnswer(key).spec), B.specAnswer(key).spec)
     assert.deepEqual(validateSpec(B.specAnswer(key).spec, { sources: SOURCES }), [])
   }

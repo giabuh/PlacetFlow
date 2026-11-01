@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { renderSfc } from '../../../dev/render-sfc.mjs'
+import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
 import { emptySpec } from './form-state.js'
 
 const GRAPH = { start: 's', nodes: [{ id: 's', kind: 'startEvent', name: '' }, { id: 'g', kind: 'exclusiveGateway', name: '' }, { id: 't', kind: 'boundaryEvent', name: '' }, { id: 'a', kind: 'userTask', name: 'Trưởng nhóm duyệt', review: true }],
@@ -48,4 +48,27 @@ test('condition rows offer the operators of the kind and tie errors to their row
   assert.match(html, />\s*và\s*</)
   assert.match(html, /Thiết bị/)
   assert.match(html, /role="alert"[^>]*>[^<]*Giá trị không có trong danh sách/)
+})
+
+test('an invalid mark sits on the control the error names', async () => {
+  const spec = { ...emptySpec(), rules: [{ when: [{ var: 'tien', op: '>', value: 'x' }, { var: 'loai', op: '==', ref: 'khac' }], reason: 'R' }] }
+  const variables = [{ id: 'tien', label: 'Số tiền', kind: 'number' }, { id: 'loai', label: 'Loại', kind: 'text' }, { id: 'khac', label: 'Khác', kind: 'text' }]
+  const render = (field) => renderSfc('screens/designer/ConditionRows.vue', { spec, path: 'rules.0.when', variables, prefix: 'r0', errors: [{ step: 4, field, message: 'Sai' }] })
+  const marked = (html, id) => tagWith(html, `id="r0-${id}"`).includes('aria-invalid')
+  const onValue = await render('rules.0.when.0.value')
+  assert.deepEqual(['0-var', '0-op', '0-value'].map((id) => marked(onValue, id)), [false, false, true])
+  assert.match(tagWith(onValue, 'id="r0-0-value"'), /aria-describedby="r0-0-errors"/)
+  assert.equal(marked(await render('rules.0.when.0.op'), '0-op'), true)
+  assert.equal(marked(await render('rules.0.when.1.ref'), '1-ref'), true)
+  assert.equal(marked(await render('rules.0.when.0'), '0-var'), true, 'an error on the row itself goes on its first control')
+  assert.equal(marked(await render('rules.0.when.0.var'), '0-value'), false)
+})
+
+test('the shell keeps each step alive and has a way back and a way to retry, whatever state it is in', () => {
+  const shell = readFileSync(new URL('../Designer.vue', import.meta.url), 'utf8')
+  assert.match(shell, /<KeepAlive>\s*<component :is="STEPS\[step - 1\]"/)
+  assert.equal(shell.match(/Về danh sách/g).length, 1, 'one way back, above every state')
+  assert.match(shell, /^ {2}<div class="flex flex-col gap-4">\s*<div[^>]*>\s*<UiButton[^>]*navigate\('admin'\)[^>]*>Về danh sách/m)
+  assert.match(shell, /@click="open">Thử lại</)
+  assert.match(shell, /loadError/)
 })
