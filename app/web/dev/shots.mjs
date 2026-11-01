@@ -494,7 +494,16 @@ async function anchorCases(browser, w, h) {
         report(asked[0].includes('nho=150.'), 'verify/khong-xac-minh-nho: lời gọi đầu gửi nho=150.')
         await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
         await settle(page)
+        report((await stored())?.seq === 150 && asked.length === 1 && (await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).isVisible()), 'verify/khong-xac-minh-nho: bấm quên lần đầu chưa xóa, mốc vẫn là #150 và nút "Xóa mốc và kiểm tra lại" hiện ra')
+        await shoot(page, `verify-${name}-xac-nhan-${w}`, `verify/${name}-xac-nhan/${w}`)
+        await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).click()
+        await settle(page)
         report((await stored()) === null && asked.length === 2 && !asked[1].includes('nho='), 'verify/khong-xac-minh-nho: bấm quên thì khóa mất và lời gọi kế tiếp không có nho=')
+      }
+      if (w !== 1440 && name === 'khong-xac-minh-nho') {
+        await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
+        await settle(page)
+        await shoot(page, `verify-${name}-xac-nhan-${w}`, `verify/${name}-xac-nhan/${w}`)
       }
       await page.close()
     }

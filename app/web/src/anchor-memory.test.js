@@ -51,8 +51,8 @@ test('writeMemory and forgetMemory round-trip and swallow storage errors', () =>
   assert.doesNotThrow(() => writeMemory(null, mem))
 })
 
-test('shownAnchor abbreviates a well-formed anchor and names a malformed one', () => {
-  assert.equal(shownAnchor('128.' + h), '#128 · 3f9a1c2e…')
+test('shownAnchor shows the whole anchor of a well-formed one and names a malformed one', () => {
+  assert.equal(shownAnchor('128.' + h), '#128 · ' + h)
   assert.equal(shownAnchor('x'), 'mốc trên đường dẫn không đúng định dạng')
   assert.equal(shownAnchor(null), 'mốc trên đường dẫn không đúng định dạng')
 })
