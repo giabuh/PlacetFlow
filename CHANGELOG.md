@@ -54,6 +54,11 @@
   - Quy trình mẫu trung tính `app/examples/de-nghi-chung/` (BPMN, DMN, CSV đơn vị và cán bộ), kiểm bởi `app/server/example.test.js`.
   - Người gửi không có trong danh sách nhân sự đi tới Ban Giám đốc (`gwApprover`), không treo; `api.vai_tro` nhập được qua `scripts/import-csv.sh vai_tro` (`app_service` có quyền ghi); `api.can_bo` coi nhóm trưởng rỗng như chưa có trưởng.
   - `scripts/e2e-sach.sh` kiểm một hệ thống sạch từ nhập CSV đến giấy kiểm chứng được; hướng dẫn `docs/guides/dung-cho-to-chuc.md`.
+- Sàng lọc AI theo từng quy trình (phần B):
+  - Tiêu chí khai báo trong BPMN: `screeningCriteria`, `screeningNormal`, `screeningFields`, `screeningContext`, `screeningAttachment`; tổ chức khác tự viết được tiêu chí, không sửa mã. Thay cho cờ `aiNoteReview`: BPMN còn khai cờ này bị từ chối khi tải lại.
+  - Duyệt đề cương: AI đọc chữ trong tệp PDF (trích trong luồng riêng, tối đa 50 trang, 20 giây; rút gọn còn 6000 ký tự theo đề mục). Tệp không đọc được đi tới người duyệt với nhãn `can-luu-y`.
+  - Duyệt tờ trình: AI đối chiếu hạng mục, số tiền trong thuyết minh, dấu hiệu chia nhỏ và mua sắm cá nhân. View thêm `api.hoc_phan.chuan_dau_ra`, `api.dinh_muc_con_lai.so_to_trinh_7_ngay`, `to_trinh_7_ngay`.
+  - Bộ đánh giá chạy được mọi quy trình, có tệp mẫu, ghi đè dữ liệu tra cứu và báo cáo theo miền; `scripts/eval-screening.sh` không ghi đè kết quả cũ.
 
 ### Fixed
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.

@@ -101,6 +101,8 @@ Bổ sung cho B–E vào view của A: `api.hoc_phan.chuan_dau_ra` (văn bản g
 
 ## 6. Phần B — Sàng lọc AI theo từng quy trình [Claude quyết]
 
+Đã làm theo spec [2026-11-01](2026-11-01-sang-loc-ai-theo-quy-trinh-design.md), khác bản này ở các điểm ghi trong §3 của spec đó.
+
 ### 6.1 Tiêu chí khai báo (Rule-Driven Prompting)
 
 Khung prompt cố định trong `screening.js` (dữ liệu không phải chỉ dẫn; mặc định không cảnh báo; chỉ cảnh báo khi nội
@@ -263,6 +265,6 @@ hành → danh mục → sơ đồ chỉ xem.
    bằng trình thiết kế (E) để có DI; trước khi có E, màn theo dõi chỉ dùng thanh tiến trình.
 2. **Bảng điều hành ai xem được**: đề xuất người duyệt thấy quy trình nhóm mình tham gia, Ban Giám đốc thấy tất cả.
 3. **Đọc PDF**: giới hạn 6000 ký tự có thể bỏ sót phần cuối đề cương (phương pháp đánh giá thường ở cuối). Phương án:
-   trích theo mục (tìm tiêu đề "Mục tiêu", "Chuẩn đầu ra", "Đánh giá") thay vì cắt đầu — quyết khi làm B, dựa trên eval.
+   trích theo mục (tìm tiêu đề "Mục tiêu", "Chuẩn đầu ra", "Đánh giá") thay vì cắt đầu — quyết khi làm B, dựa trên eval. **Đã quyết:** chia 6000 ký tự theo đề mục (spec phần B §6.1).
 4. **Model cho trợ lý D**: `qwen3:4b-instruct` có thể không đủ cho sinh cấu trúc; nếu eval D dưới ngưỡng chấp nhận
    (đề xuất: ≥ 70% spec hợp lệ), cân nhắc model lớn hơn chỉ cho D (máy có GPU, `compose.gpu.yml`).
