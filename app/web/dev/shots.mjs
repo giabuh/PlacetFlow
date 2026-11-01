@@ -179,11 +179,14 @@ async function behaviour(browser) {
   const DOC0 = '/documents/00000000-0000-4000-8000-000000000000/revoke'
   page = await open(browser, `?as=ctsv&fail=${DOC0}`, 1440)
   await clickNav(page, 'Văn bản')
-  await page.getByRole('button', { name: 'Thu hồi' }).first().click()
+  // The description names the document of the row the dialog was opened from: its own type label.
+  const revokeRow = page.locator('tr').filter({ has: page.getByRole('button', { name: 'Thu hồi' }) }).first()
+  const docLabel = (await revokeRow.locator('td').first().locator('span').first().innerText()).trim()
+  await revokeRow.getByRole('button', { name: 'Thu hồi' }).click()
   await settle(page)
   const dialog = page.getByRole('alertdialog')
   const describedBy = await dialog.getAttribute('aria-describedby')
-  report(!!describedBy && (await page.locator(`[id="${describedBy}"]`).innerText()).includes('Giấy xác nhận sinh viên'), 'hộp thoại có aria-describedby trỏ tới mô tả')
+  report(!!docLabel && !!describedBy && (await page.locator(`[id="${describedBy}"]`).innerText()).includes(docLabel), 'hộp thoại có aria-describedby trỏ tới mô tả')
   await page.locator('#revoke-reason').fill('Lý do đã gõ')
   await page.getByRole('button', { name: 'Xác nhận thu hồi' }).click()
   await settle(page)
@@ -201,13 +204,21 @@ async function behaviour(browser) {
   report((await focused(page)).label === 'Tải PDF', 'thu hồi xong: focus về nút "Tải PDF" cùng dòng')
   await page.close()
 
+  // Insights lists the processes the account reviews (fixed review groups): the memory check picks the second one, and
+  // is skipped when the account has only one to choose from.
   page = await open(browser, '?as=admin', 1440)
   await clickNav(page, 'Vướng mắc')
-  await page.locator('#insight-process').selectOption('duyet-de-cuong')
-  await settle(page)
-  await clickNav(page, 'Văn bản')
-  await clickNav(page, 'Vướng mắc')
-  report((await page.locator('#insight-process').inputValue()) === 'duyet-de-cuong', 'Vướng mắc nhớ quy trình đã chọn')
+  const insightOptions = page.locator('#insight-process option')
+  if ((await insightOptions.count()) < 2) {
+    console.log('SKIP Vướng mắc nhớ quy trình đã chọn (tài khoản chỉ có một quy trình để chọn)')
+  } else {
+    const second = await insightOptions.nth(1).getAttribute('value')
+    await page.locator('#insight-process').selectOption(second)
+    await settle(page)
+    await clickNav(page, 'Văn bản')
+    await clickNav(page, 'Vướng mắc')
+    report((await page.locator('#insight-process').inputValue()) === second, 'Vướng mắc nhớ quy trình đã chọn')
+  }
   await page.getByRole('button', { name: 'Tài khoản' }).focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
