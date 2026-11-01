@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { parseXml } from './definition.js'
+import { flowGraph, planSteps, progressOf } from './progress.js'
+
+const load = (file) => flowGraph(parseXml(readFileSync(new URL(`../processes/${file}`, import.meta.url))))
+const xn = load('xac-nhan-sinh-vien.bpmn20.xml')
+const dc = load('duyet-de-cuong.bpmn20.xml')
+const tt = load('duyet-to-trinh.bpmn20.xml')
+const ids = (steps) => steps.map((s) => [s.id, s.state])
+
+const tbmOk = { step: 'Trưởng bộ môn duyệt', by: 'tbm.cntt', byName: 'Lê Văn C', at: '2026-10-30T02:00:00Z', decision: 'duyet', comment: '' }
+const ask = { step: 'Phòng CTSV duyệt', by: 'canbo.ctsv', at: '2026-10-29T01:00:00Z', decision: 'bo-sung', comment: 'Ghi rõ phường' }
+const ok = { ...ask, at: '2026-10-30T01:00:00Z', decision: 'duyet', comment: '' }
+
+test('flowGraph: start, node kinds and flags, sequence flows and boundary edges', () => {
+  assert.equal(xn.start, 'start')
+  assert.equal(xn.nodes.get('start').kind, 'startEvent')
+  assert.equal(xn.nodes.get('ctsvReview').review, true)
+  assert.equal(xn.nodes.get('ctsvReview').name, 'Phòng CTSV duyệt')
+  assert.equal(xn.nodes.get('supplement').supplement, true)
+  assert.equal(xn.nodes.get('supplement').review, false)
+  assert.equal(xn.nodes.get('issue').issue, true)
+  assert.equal(xn.nodes.get('issue').name, 'Cấp giấy')
+  assert.equal(xn.nodes.get('rule').review, false)
+  assert.equal(xn.nodes.get('gwDecision').kind, 'exclusiveGateway')
+  assert.equal(xn.nodes.get('end-approved').kind, 'endEvent')
+  assert.equal(xn.nodes.has('approved'), false, 'a sequenceFlow is an edge, not a node')
+  assert.deepEqual(xn.next.get('gwDecision'), ['recheckLookup', 'end-rejected', 'supplement'])
+  assert.deepEqual([...xn.next.get('screen')].sort(), ['ctsvReview', 'screenTimeout'], 'attachedToRef is an edge to the boundary event')
+  assert.deepEqual(xn.next.get('screenTimeout'), ['ctsvReview'])
+  assert.deepEqual(xn.next.get('end-approved'), [])
+})
+
+test('planSteps from start: a single reviewer', () => {
+  assert.deepEqual(ids(planSteps(xn)), [['ctsvReview', 'next'], ['issue', 'next']])
+})
+
+test('planSteps from start: a reviewer chain with a second reviewer', () => {
+  // gwRoute defaults to toPdtFirst (unknown course: Phòng Đào tạo looks first), so a path skips tbmReview: maybe, not next.
+  assert.deepEqual(ids(planSteps(dc)), [['tbmReview', 'maybe'], ['pdtReview', 'next'], ['issue', 'next']])
+})
+
+test('planSteps from start: a step only some paths pass through is maybe', () => {
+  assert.deepEqual(ids(planSteps(tt)), [['tpReview', 'maybe'], ['bgdReview', 'maybe'], ['issue', 'next']])
+})
+
+test('planSteps while waiting at a step: loops back through supplement / failed issue are not walked', () => {
+  assert.deepEqual(ids(planSteps(tt, { current: 'tpReview' })), [['tpReview', 'current'], ['bgdReview', 'maybe'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(tt, { current: 'bgdReview' })), [['bgdReview', 'current'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(dc, { trail: [tbmOk], current: 'pdtReview' })), [['tbmReview', 'done'], ['pdtReview', 'current'], ['issue', 'next']])
+})
+
+test('planSteps: a step done twice (bổ sung then duyệt) shows twice', () => {
+  assert.deepEqual(ids(planSteps(xn, { trail: [ask], current: 'supplement' })), [['ctsvReview', 'done'], ['supplement', 'current'], ['ctsvReview', 'next'], ['issue', 'next']])
+  assert.deepEqual(ids(planSteps(xn, { trail: [ask, ok], ended: true, approved: true })), [['ctsvReview', 'done'], ['ctsvReview', 'done'], ['issue', 'done']])
+  assert.deepEqual(ids(planSteps(xn, { trail: [{ ...ask, decision: 'tu-choi' }], ended: true })), [['ctsvReview', 'done']])
+})
+
+test('planSteps: done steps carry the trail fields', () => {
+  const [step] = planSteps(dc, { trail: [tbmOk], current: 'pdtReview' })
+  assert.equal(step.byName, 'Lê Văn C')
+  assert.deepEqual(step, { id: 'tbmReview', name: 'Trưởng bộ môn duyệt', state: 'done', by: 'tbm.cntt', byName: 'Lê Văn C', at: '2026-10-30T02:00:00Z', decision: 'duyet', comment: '' })
+  const [old] = planSteps(xn, { trail: [ask], current: 'supplement' })
+  assert.equal('byName' in old, false, 'a trail row without byName stays without it')
+  assert.equal(old.by, 'canbo.ctsv')
+})
+
+test('planSteps: a trail row naming no review step keeps its name under trail-<i>; an unknown current is ignored', () => {
+  const stray = { step: 'Bước đã bị xóa', by: 'x', at: '2026-10-28T01:00:00Z', decision: 'duyet', comment: '' }
+  assert.deepEqual(ids(planSteps(xn, { trail: [stray], current: 'ctsvReview' })), [['trail-0', 'done'], ['ctsvReview', 'current'], ['issue', 'next']])
+  assert.equal(planSteps(xn, { trail: [stray] })[0].name, 'Bước đã bị xóa')
+  assert.deepEqual(ids(planSteps(xn, { current: 'noSuchTask' })), [['ctsvReview', 'next'], ['issue', 'next']])
+})
+
+test('planSteps: an approved request without an issue node adds no step', () => {
+  const noIssue = flowGraph(parseXml(`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn">
+    <process id="p"><startEvent id="s"/><sequenceFlow id="f0" sourceRef="s" targetRef="A"/>
+    <userTask id="A" name="A"><extensionElements><flowable:formProperty id="decision" type="enum"/></extensionElements></userTask>
+    <sequenceFlow id="f1" sourceRef="A" targetRef="end-approved"/><endEvent id="end-approved"/></process></definitions>`))
+  assert.deepEqual(ids(planSteps(noIssue)), [['A', 'next']], 'the target is end-approved when nothing issues a document')
+  assert.deepEqual(ids(planSteps(noIssue, { trail: [{ step: 'A', decision: 'duyet' }], ended: true, approved: true })), [['A', 'done']])
+})
+
+test('progressOf: distinct done + current + next, maybe excluded', () => {
+  assert.deepEqual(progressOf(planSteps(dc, { trail: [tbmOk], current: 'pdtReview' })), { at: 2, of: 3 })
+  assert.deepEqual(progressOf(planSteps(tt, { current: 'tpReview' })), { at: 1, of: 2 })
+  assert.equal(progressOf(planSteps(xn, { trail: [ask, ok], ended: true, approved: true })), null)
+  assert.equal(progressOf(planSteps(xn)), null, 'no current step, no progress')
+  // the same step done twice counts once
+  assert.deepEqual(progressOf(planSteps(xn, { trail: [ask], current: 'ctsvReview' })), { at: 2, of: 2 })
+})
+
+test('planSteps stops on a pure loop (A -> gateway -> A) and on a loop of gateways', () => {
+  const loop = flowGraph(parseXml(`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn">
+    <process id="p"><startEvent id="s"/><sequenceFlow id="f0" sourceRef="s" targetRef="A"/>
+    <userTask id="A" name="A"><extensionElements><flowable:formProperty id="decision" type="enum"/></extensionElements></userTask>
+    <sequenceFlow id="f1" sourceRef="A" targetRef="gw"/><exclusiveGateway id="gw"/>
+    <sequenceFlow id="f2" sourceRef="gw" targetRef="A"/><sequenceFlow id="f3" sourceRef="gw" targetRef="end-approved"/>
+    <sequenceFlow id="f4" sourceRef="gw" targetRef="g1"/>
+    <exclusiveGateway id="g1"/><exclusiveGateway id="g2"/>
+    <sequenceFlow id="f5" sourceRef="g1" targetRef="g2"/><sequenceFlow id="f6" sourceRef="g2" targetRef="g1"/>
+    <endEvent id="end-approved"/></process></definitions>`))
+  assert.deepEqual(ids(planSteps(loop)), [['A', 'next']])
+  assert.deepEqual(ids(planSteps(loop, { current: 'A' })), [['A', 'current']])
+  assert.deepEqual(progressOf(planSteps(loop, { current: 'A' })), { at: 1, of: 1 })
+  assert.deepEqual(ids(planSteps(loop, { trail: [{ step: 'A', decision: 'duyet' }] })), [['A', 'done']])
+})
