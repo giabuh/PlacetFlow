@@ -8,13 +8,15 @@ import UiBadge from './UiBadge.vue'
 defineProps({ steps: { type: Array, required: true } })
 
 const DECISION = { duyet: ['Đã duyệt', 'good'], 'tu-choi': ['Từ chối', 'bad'], 'bo-sung': ['Yêu cầu bổ sung', 'wait'] }
-// Words for a screen reader: the dot alone ("✓", a number) does not say which state the step is in.
+// Words for a screen reader: the dot alone does not say which state the step is in. Dots carry no number:
+// a step done twice would push later numbers past the request's real step count.
 const SPOKEN = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Sắp tới', maybe: 'Có thể có' }
+// Each state differs in shape, not only colour: a check, a ring around a filled dot, a solid empty ring, a dashed empty ring.
 const DOT = {
   done: 'bg-green-tint text-green',
-  current: 'bg-blue text-canvas',
-  next: 'border border-ash text-fog',
-  maybe: 'border border-dashed border-smoke text-fog',
+  current: 'border-2 border-blue bg-blue-tint',
+  next: 'border-2 border-smoke bg-canvas',
+  maybe: 'border-2 border-dashed border-smoke bg-canvas',
 }
 
 const FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -34,7 +36,8 @@ const doneLine = (step) => [step.byName ?? step.by, when(step.at)].filter(Boolea
       :aria-current="step.state === 'current' ? 'step' : undefined">
       <div class="flex flex-col items-center md:flex-row" aria-hidden="true">
         <span class="flex size-7 shrink-0 items-center justify-center rounded-pill text-small font-medium" :class="DOT[step.state]">
-          {{ step.state === 'done' ? '✓' : i + 1 }}
+          <template v-if="step.state === 'done'">✓</template>
+          <span v-else-if="step.state === 'current'" class="size-3 rounded-pill bg-blue"></span>
         </span>
         <span v-if="i < steps.length - 1" class="my-1 min-h-4 w-px flex-1 md:mx-2 md:my-0 md:h-px md:min-h-0 md:w-auto"
           :class="step.state === 'done' ? 'bg-green' : 'bg-ash'"></span>
@@ -45,8 +48,9 @@ const doneLine = (step) => [step.byName ?? step.by, when(step.at)].filter(Boolea
           <p v-if="doneLine(step)" class="mt-0.5 text-small text-fog wrap-anywhere">{{ doneLine(step) }}</p>
           <UiBadge v-if="DECISION[step.decision]" :tone="DECISION[step.decision][1]" class="mt-1.5">{{ DECISION[step.decision][0] }}</UiBadge>
         </template>
-        <p v-else-if="step.state === 'current'" class="mt-0.5 text-small font-medium text-blue-deep">Đang chờ</p>
-        <p v-else-if="step.state === 'maybe'" class="mt-0.5 text-small text-fog">Nếu cần</p>
+        <!-- The sr-only word before the name already says the state; these lines are for the eye only. -->
+        <p v-else-if="step.state === 'current'" class="mt-0.5 text-small font-medium text-blue-deep" aria-hidden="true">Đang chờ</p>
+        <p v-else-if="step.state === 'maybe'" class="mt-0.5 text-small text-fog" aria-hidden="true">Nếu cần</p>
       </div>
     </li>
   </ol>

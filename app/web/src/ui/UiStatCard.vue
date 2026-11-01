@@ -17,9 +17,10 @@ const pct = computed(() => (Number.isFinite(props.trend?.pct) ? Math.round(props
 const pill = computed(() => {
   const n = pct.value
   if (n === null) return null
-  if (n > 0) return { cls: 'bg-green-tint text-green', text: `↗ ${n}%` }
-  if (n < 0) return { cls: 'bg-red-tint text-red-deep', text: `↘ ${Math.abs(n)}%` }
-  return { cls: 'bg-paper text-steel', text: '0%' }
+  // The arrow is for the eye; a screen reader hears the word instead of the arrow's character name.
+  if (n > 0) return { cls: 'bg-green-tint text-green', arrow: '↗', word: 'Tăng', text: `${n}%` }
+  if (n < 0) return { cls: 'bg-red-tint text-red-deep', arrow: '↘', word: 'Giảm', text: `${Math.abs(n)}%` }
+  return { cls: 'bg-paper text-steel', arrow: '', word: '', text: '0%' }
 })
 </script>
 
@@ -28,7 +29,7 @@ const pill = computed(() => {
     <p class="text-body text-fog">{{ label }}</p>
     <p class="mt-4 text-stat font-semibold tracking-stat">{{ value }}</p>
     <p v-if="pill" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span class="inline-flex items-center rounded-pill px-2 py-1 text-micro font-medium" :class="pill.cls">{{ pill.text }}</span>
+      <span class="inline-flex items-center rounded-pill px-2 py-1 text-micro font-medium" :class="pill.cls"><template v-if="pill.arrow"><span aria-hidden="true">{{ pill.arrow }}&nbsp;</span><span class="sr-only">{{ pill.word }} </span></template>{{ pill.text }}</span>
       <span class="text-micro text-fog">{{ compareLabel }}</span>
     </p>
     <p v-else-if="trend" class="mt-2 text-micro text-fog">Kỳ trước: {{ trend.prev }}</p>
