@@ -112,7 +112,7 @@ Mỗi quản trị viên (vai trò `quan-tri-quy-trinh`) chỉ thấy và chỉ 
 | Trường hợp | Quy tắc | Thông báo khi bị từ chối (403) |
 |---|---|---|
 | Không có vai trò `quan-tri-quy-trinh` | Từ chối mọi thao tác quản trị | "Chỉ quản trị quy trình được dùng chức năng này" |
-| Khóa đã có phiên bản đang chạy | Nhóm quản lý **của phiên bản đang chạy** quyết định; phiên bản mới được khai nhóm khác (bàn giao quy trình) | "Quy trình `<khóa>` do nhóm `<nhãn nhóm>` quản lý" |
+| Khóa đã được triển khai | Nhóm quản lý **của phiên bản đã triển khai mới nhất** của khóa đó quyết định; phiên bản mới được khai nhóm khác (bàn giao quy trình) | "Quy trình `<khóa>` do nhóm `<nhãn nhóm>` quản lý" |
 | Khóa mới | `quanLyNhom` của tệp phải có ít nhất một nhóm bạn thuộc về (hoặc bỏ trống) | "Quy trình mới chỉ được giao cho nhóm bạn thuộc về (`<nhãn nhóm>`)" |
 
 Nhãn nhóm lấy từ `api.vai_tro`. Ví dụ: `qt.daotao` (nhóm `phong-dao-tao`) tải `xac-nhan-sinh-vien` (nhóm `ctsv`) nhận "Quy trình xac-nhan-sinh-vien do nhóm Cán bộ Công tác sinh viên quản lý". Trang **Quản lý quy trình** cũng chỉ liệt kê quy trình của nhóm mình, kèm nhóm quản lý.
