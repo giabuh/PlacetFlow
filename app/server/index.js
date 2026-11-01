@@ -283,7 +283,8 @@ app.get('/api/tasks/:id', async (req) => {
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
   // Department data is for reviewers only: the requester's supplement step gets none.
   let linked = [], rule = null
-  if (isReview(form)) {
+  const review = isReview(form)
+  if (review) {
     rule = ruleOf(v)
     try {
       linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await loadSources(gw, svc))
@@ -298,7 +299,10 @@ app.get('/api/tasks/:id', async (req) => {
     name: task.name,
     process: instanceProcess(pi),
     initiator: v.initiator,
-    form: form.map((p) => ({ ...p, value: p.value ?? v[p.id] ?? '' })),
+    // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
+    // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
+    // supplement step keeps their earlier answers to edit.
+    form: form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })),
     details: describe(await startForm(svc, pi.processDefinitionId), vars),
     ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null,

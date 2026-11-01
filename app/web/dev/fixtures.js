@@ -75,8 +75,9 @@ const TASK_FORM = {
   tpReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
   bgdReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
 }
-// /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''.
-const filled = (form, vars = {}) => form.map((p) => ({ ...p, value: vars[p.id] == null ? '' : String(vars[p.id]) }))
+// /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
+// fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
+const filled = (form, vars = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
 // /api/tasks/:id details (forms.js describe): the start-form fields the instance holds, with their raw values.
 const describe = (key, vars) => START_FORM[key].filter((p) => p.id in vars).map((p) => ({ id: p.id, name: p.name, value: vars[p.id] }))
 
@@ -314,7 +315,7 @@ export function taskDetail(id) {
   const review = row.taskDefinitionKey !== 'supplement'
   return {
     id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, initiator: v.initiator,
-    form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v),
+    form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: describe(row.processKey, v),
     ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,

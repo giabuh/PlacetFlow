@@ -237,10 +237,17 @@ test('mock task details have the BFF shape: reviews with linked data and a rule,
   const reviews = [...await realAll('ctsv', ['/api/tasks/t1']), ...await realAll('tp', ['/api/tasks/t6']), ...await realAll('qtdt', ['/api/tasks/t7'])]
   const mockReviews = ['ctsv', 'tp', 'qtdt', 'lead'].flatMap((u) => F.tasks(u)).map((t) => F.taskDetail(t.id))
   sameShape(reviews, mockReviews)
+  // After a supplement round (p1 holds the earlier question in comment) both start the decision empty and keep the
+  // question in lastComment; the supplement step keeps the requester's earlier answers.
+  const writable = (d) => d.form.filter((p) => p.writable).map((p) => p.value)
+  for (const d of [...reviews, ...mockReviews]) assert.ok(writable(d).every((x) => x === ''), `${d.id} decision prefilled`)
+  assert.equal(reviews[0].lastComment, 'Bảng điểm')
+  assert.ok(mockReviews.some((d) => d.lastComment), 'a mock review with an earlier question')
   const [supplement] = await realAll('sv', ['/api/tasks/t2'])
   const mockSupplement = F.taskDetail('task-supp')
   sameShape([supplement], [mockSupplement])
   assert.deepEqual([mockSupplement.linked, mockSupplement.rule], [[], null])
+  for (const d of [supplement, mockSupplement]) assert.ok(d.form.some((p) => p.id === 'title' && p.value), `${d.id} keeps the earlier answers`)
 })
 
 test('the mock inbox has the BFF shape', async () => {
