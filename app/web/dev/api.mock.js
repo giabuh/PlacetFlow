@@ -2,6 +2,7 @@
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?fail=<path> makes that path fail.
 import * as F from './fixtures.js'
+import { DAYS } from '../../server/overview.js'
 
 const params = new URLSearchParams(location.search)
 const who = F.USERS[params.get('as')] ? params.get('as') : 'ctsv'
@@ -41,13 +42,15 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/processes') return list(F.processes)
   if (get && route === '/roles') return F.roles()
   if (get && route === '/overview') {
-    const days = Number(new URLSearchParams(query).get('days'))
-    if (![7, 30, 90].includes(days)) throw new Error('Khoảng thời gian không hợp lệ')
+    // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
+    const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
+    if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
     return F.overview(who, days, empty)
   }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
     const timeline = F.timeline(route.split('/')[2])
-    if (!timeline) throw new Error('Không tìm thấy hồ sơ')
+    // An unknown id is Flowable's 404, which the BFF passes on with the gateway's words.
+    if (!timeline) throw new Error('Nền tảng từ chối yêu cầu')
     if (who !== 'sv') throw new Error('Bạn không có quyền xem hồ sơ này')
     return timeline
   }
@@ -57,7 +60,10 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/insights/processes') return list(who === 'sv' ? [] : F.insightProcesses())
   if (get && route === '/insights') return F.insights(new URLSearchParams(query).get('processKey'))
   if (get && route === '/documents') return state.documents
-  if (get && route === '/admin/processes') return list(F.adminProcesses(who))
+  if (get && route === '/admin/processes') {
+    if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
+    return list(F.adminProcesses(who))
+  }
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (route === '/agent/preflight') return F.preflight(body.values)
@@ -82,7 +88,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route === '/admin/processes') {
     const refusal = F.uploadRefusal(who, body.files)
     if (refusal) throw new Error(refusal)
-    return { key: 'quy-trinh-moi', deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'] }
+    return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'] }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
