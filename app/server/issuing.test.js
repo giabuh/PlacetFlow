@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { ruleBlock, errorMessage, issueHandler, issue } from './issuing.js'
 import { EMPTY_ANCHOR } from './anchors.js'
 import { ORG_NAME } from './documents.js'
+import { clearConfigCache } from './config.js'
 
 test('an ineligible request is issued only with an exception note', () => {
   assert.equal(ruleBlock({ ok: true, reasons: [] }, ''), null)
@@ -60,7 +61,8 @@ function mockIssuing(t, head, seen = {}) {
       return head instanceof Response ? head : Response.json(head)
     }
     if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
-    if (u.pathname.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
+    if (u.pathname === '/data/documents') return Response.json([])
+    if (u.pathname.startsWith('/attachments/documents/')) { seen.filePut = true; return new Response(null, { status: 200 }) }
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts.body).p; return Response.json(seen.ledger.id) }
     if (u.pathname === '/data/cau_hinh') return seen.configDown ? new Response('down', { status: 500 }) : Response.json(seen.configRow ?? [])
     assert.fail(`unexpected ${u.pathname}`)
@@ -168,6 +170,22 @@ test('settings that cannot be read stop the paper: a wrong name could not be cor
   let rendered = false
   await assert.rejects(issue(ISSUE_JOB, ISSUE_VARS, { render: async () => { rendered = true; return new Uint8Array([1]) } }))
   assert.equal(rendered, false)
+  assert.equal(seen.ledger, undefined)
+})
+
+test('through the real handler, settings that cannot be read return the request with the system error, and nothing is written', async (t) => {
+  clearConfigCache()
+  t.mock.method(console, 'warn', () => {})
+  const seen = mockIssuing(t, [], { configDown: true })
+  const errors = []
+  const out = await issueHandler({ info() {}, error: (entry) => errors.push(entry) })(ISSUE_JOB, ISSUE_VARS)
+  assert.deepEqual(out, [
+    { name: 'issued', type: 'boolean', value: false },
+    { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại' },
+  ])
+  // Any other failure answers the same message: the log says it was this read.
+  assert.match(errors[0].detail, /cau_hinh/)
+  assert.equal(seen.filePut, undefined)
   assert.equal(seen.ledger, undefined)
 })
 

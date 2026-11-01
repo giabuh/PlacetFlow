@@ -138,6 +138,18 @@ test('a name that cannot fit at 10 pt gives way on the size, never on the margin
   assertFits(font, 'W'.repeat(100), fitOrgName('W'.repeat(100), font, WIDTH))
 })
 
+test('no name loses a letter, however wide: the size gives way with no floor', { skip }, async () => {
+  const font = await boldFont()
+  for (const name of ['\u2E3B'.repeat(100), 'W'.repeat(240)]) assertFits(font, name, fitOrgName(name, font, WIDTH))
+})
+
+test('two lines are not enough if a single letter is wider than the line', () => {
+  const font = { widthOfTextAtSize: (text, size) => [...text].length * size * 100 }
+  const fit = fitOrgName('AB', font, WIDTH)
+  assert.ok(fit.size * 100 <= WIDTH, `size ${fit.size}`)
+  assert.equal(fit.lines.join(''), 'AB')
+})
+
 const paperText = async (over) => (await extractInWorker(await renderRecord({ ...record, title: 'PHIẾU', ...over }))).replace(/\s+/g, ' ')
 
 test('the record prints the name it was given, and the national header unless switched off', { skip }, async () => {
@@ -149,8 +161,9 @@ test('the record prints the name it was given, and the national header unless sw
 
 test('a name holding characters the font lacks still gives a paper, for every template', { skip }, async () => {
   for (const template of ['phieu-xac-nhan-chung', 'phieu-phe-duyet', 'giay-xac-nhan']) {
-    const bytes = await renderDocument(template, { ...record, orgName: 'Công ty 📄 中文', student: certificate.student, docLabel: 'X', purpose: 'Y', approvedBy: 'z' })
+    const bytes = await renderDocument(template, { ...record, orgName: 'Công ty Thử Nghiệm 📄 中文', student: certificate.student, docLabel: 'X', purpose: 'Y', approvedBy: 'z' })
     assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF', template)
+    assert.match((await extractInWorker(bytes)).replace(/\s+/g, ' '), /Công ty Thử Nghiệm/, template)
   }
 })
 

@@ -57,3 +57,26 @@ test('the switch must be a boolean, and the body an object', () => {
   assert.throws(() => validateConfig(null, ENV), (e) => e.status === 400)
   assert.equal(validateConfig(body({ printNationalHeader: false }), ENV).in_quoc_hieu, false)
 })
+
+test('what looks blank or cannot be read is refused: a name is sealed as a person reads it', () => {
+  // Hangul filler, braille blank, a lone combining mark; then a private-use, an unassigned and a default-ignorable character.
+  for (const bad of ['ㅤ', '⠀', '́', 'ab', 'a͸b', 'a͏b', 'aㅤb', '...', '&']) {
+    refused({ orgName: bad })
+    refused({ terms: { hoSo: bad } })
+  }
+})
+
+test('ordinary names and words still pass', () => {
+  for (const good of ['Công ty TNHH Ánh Dương', 'Trường Đại học Mẫu', 'A&B', 'A&B Co.', 'Phòng 3', '123', 'Công ty 📄']) {
+    assert.equal(validateConfig(body({ orgName: good }), ENV).ten_to_chuc, good)
+    assert.equal(validateConfig(body({ terms: { hoSo: good } }), ENV).thuat_ngu.hoSo, good)
+  }
+})
+
+test('a name is stored as it prints: runs of white space become one space, and the limit counts that', () => {
+  for (const typed of ['A  B', 'A B', 'A  　 B']) assert.equal(validateConfig(body({ orgName: typed }), ENV).ten_to_chuc, 'A B')
+  const hundred = `${'ơ'.repeat(50)} ${'ơ'.repeat(49)}`
+  assert.equal(validateConfig(body({ orgName: hundred.replace(' ', '    ') }), ENV).ten_to_chuc, hundred)
+  assert.equal(validateConfig(body({ orgName: 'A B' }), 'A  B').ten_to_chuc, null, 'ORG_NAME, sent back unchanged, is not pinned')
+  assert.equal(validateConfig(body({ orgName: 'A  B' }), 'A  B').ten_to_chuc, null)
+})
