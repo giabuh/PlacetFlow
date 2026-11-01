@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ROUTES, parseRoute, routeOf } from './router.js'
+
+test('parseRoute reads the name, path params and query', () => {
+  assert.deepEqual(parseRoute('#/viec?quy-trinh=duyet-to-trinh&ai=hop-le'), { name: 'tasks', params: {}, query: { 'quy-trinh': 'duyet-to-trinh', ai: 'hop-le' } })
+  assert.deepEqual(parseRoute('#/viec/abc%2F1'), { name: 'task', params: { id: 'abc/1' }, query: {} })
+  assert.deepEqual(parseRoute('#/de-nghi/pi-1'), { name: 'track', params: { id: 'pi-1' }, query: {} })
+})
+
+test('parseRoute falls back to the overview', () => {
+  assert.deepEqual(parseRoute(''), { name: 'overview', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/khong-co'), { name: 'overview', params: {}, query: {} })
+})
+
+test('routeOf builds the hash and encodes params', () => {
+  assert.equal(routeOf('task', { id: 'abc/1' }), '#/viec/abc%2F1')
+  assert.equal(routeOf('tasks', {}, { 'quy-trinh': 'x', ai: '' }), '#/viec?quy-trinh=x')
+})
+
+test('routeOf and parseRoute round-trip', () => {
+  for (const h of ['#/tong-quan', '#/quy-trinh/duyet-de-cuong', '#/viec?ai=can-luu-y']) assert.equal(routeOf(...Object.values(parseRoute(h))), h)
+})
+
+test('every route round-trips through its own path', () => {
+  for (const [name, path] of Object.entries(ROUTES)) {
+    const params = path.includes(':') ? { [path.split(':')[1]]: 'a b/ê' } : {}
+    assert.deepEqual(parseRoute(routeOf(name, params)), { name, params, query: {} }, name)
+  }
+})
+
+test('parseRoute treats a malformed or unusable hash as the overview', () => {
+  const overview = { name: 'overview', params: {}, query: {} }
+  assert.deepEqual(parseRoute('#/viec/%E0%A4%A'), overview)
+  assert.deepEqual(parseRoute('#/viec/a/b'), overview)
+  assert.deepEqual(parseRoute(undefined), overview)
+  assert.deepEqual(parseRoute('#/khong-co?ai=hop-le'), overview)
+})
+
+test('parseRoute ignores a trailing slash', () => {
+  assert.deepEqual(parseRoute('#/viec/'), { name: 'tasks', params: {}, query: {} })
+})
+
+test('routeOf refuses an unknown route or a missing param', () => {
+  assert.throws(() => routeOf('khong-co'), /route/)
+  assert.throws(() => routeOf('task'), /id/)
+  assert.throws(() => routeOf('task', { id: '' }), /id/)
+})
