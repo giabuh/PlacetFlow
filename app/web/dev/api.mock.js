@@ -57,8 +57,12 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
-  if (get && route === '/insights/processes') return list(who === 'sv' ? [] : F.insightProcesses())
-  if (get && route === '/insights') return F.insights(new URLSearchParams(query).get('processKey'))
+  if (get && route === '/insights/processes') return list(F.insightProcesses(who))
+  if (get && route === '/insights') {
+    const key = new URLSearchParams(query).get('processKey') ?? ''
+    if (!F.insightProcesses(who).some((p) => p.key === key)) throw new Error(F.NOT_REVIEWER)
+    return F.insights(key)
+  }
   if (get && route === '/documents') return state.documents
   if (get && route === '/admin/processes') {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
@@ -66,14 +70,18 @@ async function respond(path, { method = 'GET', body } = {}) {
   }
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
-  if (route === '/agent/preflight') return F.preflight(body.values)
-  if (route === '/agent/draft') return { title: 'Bổ sung hồ sơ vay vốn', docType: 'vay-von' }
+  if (route === '/agent/preflight') return F.preflight(body.processId, body.values)
+  if (route === '/agent/draft') {
+    if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 2000) throw new Error('Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
+    return F.draft(body.processId)
+  }
   if (route === '/files') return { key: `mock/${crypto.randomUUID()}/tep-dinh-kem.pdf` }
-  if (route === '/requests') return { id: 'pi-new' }
+  if (route === '/requests') return F.created(body.processId, body.values)
   if (route === '/tasks/batch') {
     const done = body.ids.filter((id) => state.tasks.find((t) => t.id === id)?.aiVerdict === 'hop-le')
     state.tasks = state.tasks.filter((t) => !done.includes(t.id))
-    return { done, skipped: body.ids.filter((id) => !done.includes(id)) }
+    const skipped = body.ids.filter((id) => !done.includes(id)).map((id) => ({ id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' }))
+    return { done, skipped }
   }
   if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return { comment: 'Bạn ghi rõ phường, xã cư trú hiện tại để Phòng CTSV xác nhận.' }
   if (/^\/tasks\/[\w-]+$/.test(route)) {

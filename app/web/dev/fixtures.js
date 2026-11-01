@@ -2,7 +2,7 @@
 // Sample data for `vite --mode mock`, shaped like the BFF responses (app/server/index.js). Never part of a build.
 // The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/parity.test.js checks the
 // shapes here against the real BFF.
-import { requestGuidance } from '../../server/assistance.js'
+import { requestGuidance, validateDraft } from '../../server/assistance.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
@@ -133,9 +133,11 @@ export function requests() {
     rows.push({ title: `Giấy xác nhận sinh viên số ${i + 1}`, status: approved ? 'Đã duyệt' : 'Từ chối', done: true, aiVerdict: verdicts[i % 4], end: approved ? 'end-approved' : 'end-rejected', documentId: approved ? ISSUED_DOC : undefined })
   }
   rows.push({ title: 'Giấy xác nhận vay vốn học kỳ 2', status: 'Hồ sơ đang được xử lý', done: false, created_at: ago(0.05), task: null })
+  // The api.requests row (id, owner, process_instance_id, process_key, title, created_at), then what the route adds.
+  // comment, aiVerdict and aiReview are the instance variables: absent, not null, while unset.
   return rows.map(({ task = null, end, documentId, ...r }, i) => ({
-    id: i + 1, process_instance_id: `pi-${i + 1}`, created_at: ago(i * 20 + 2), process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'],
-    taskId: null, escalation: null, comment: null, revisions: [], ...r,
+    id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'duyet-to-trinh' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
+    process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], ...r,
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
   }))
 }
@@ -322,29 +324,49 @@ export function taskDetail(id) {
   }
 }
 
+// api.document_list rows plus doc_type_label and can_revoke (set in api.mock.js). doc_type is the docType variable, or the
+// process key for a process without one (server/issuing.js); the label is that docType's enum name, else the process name.
+const docLabel = (key, type) => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
+const TEMPLATE = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
 export function documents(username) {
   const day = 864e5
   const rows = [
-    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type_label: 'Giấy xác nhận sinh viên · Vay vốn', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
-    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type_label: 'Giấy xác nhận sinh viên · Đi xe buýt', holder_id: '2280600012', full_name: 'Phạm Thu Hà', issuer_group: 'ctsv', student_changed: true },
-    { status: 'het-han', process_key: 'xac-nhan-sinh-vien', doc_type_label: 'Giấy xác nhận sinh viên · Hoãn nghĩa vụ quân sự', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
-    { status: 'da-thu-hoi', process_key: 'xac-nhan-sinh-vien', doc_type_label: 'Giấy xác nhận sinh viên · Vay vốn', holder_id: '2280600013', full_name: 'Đỗ Quang Huy', issuer_group: 'ctsv' },
-    { status: 'hop-le', process_key: 'duyet-de-cuong', doc_type_label: 'Quyết định ban hành đề cương học phần', holder_id: 'gv.lan', full_name: 'Võ Thị Lan', issuer_group: 'phong-dao-tao' },
+    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
+    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', holder_id: '2280600012', full_name: 'Phạm Thu Hà', issuer_group: 'ctsv', student_changed: true },
+    { status: 'het-han', process_key: 'xac-nhan-sinh-vien', doc_type: 'nvqs', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
+    { status: 'da-thu-hoi', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600013', full_name: 'Đỗ Quang Huy', issuer_group: 'ctsv' },
+    { status: 'hop-le', process_key: 'duyet-de-cuong', doc_type: 'duyet-de-cuong', holder_id: 'gv.lan', full_name: 'Võ Thị Lan', issuer_group: 'phong-dao-tao' },
   ]
-  return rows.map((r, i) => ({ id: `0000000${i}-0000-4000-8000-000000000000`, issued_at: new Date(Date.now() - (i * 9 + 1) * day).toISOString(), expires_at: new Date(Date.now() + (r.status === 'het-han' ? -2 : 28) * day).toISOString(), student_changed: false, ...r }))
-    .filter((r) => username === 'canbo.ctsv' || username === 'qt.quytrinh' ? true : r.holder_id === username)
+  return rows.map(({ student_changed = false, ...r }, i) => ({
+    id: `0000000${i}-0000-4000-8000-000000000000`, holder_id: r.holder_id, full_name: r.full_name, doc_type: r.doc_type, process_key: r.process_key,
+    template: TEMPLATE[r.process_key], issued_at: new Date(Date.now() - (i * 9 + 1) * day).toISOString(),
+    expires_at: new Date(Date.now() + (r.status === 'het-han' ? -2 : 28) * day).toISOString(), status: r.status, student_changed,
+    issuer_group: r.issuer_group, doc_type_label: docLabel(r.process_key, r.doc_type),
+  })).filter((r) => username === 'canbo.ctsv' || username === 'qt.quytrinh' ? true : r.holder_id === username)
 }
 
-export const insightProcesses = () => [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
+// /api/insights/processes: the processes whose review steps have a fixed candidate group the user holds (groups read
+// from data, like tp-hcth, do not count).
+const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'] }
+export const insightProcesses = (who) => Object.entries(FIXED_REVIEW_GROUPS)
+  .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
+export const NOT_REVIEWER = 'Bạn không phụ trách duyệt quy trình này'
 
-export const insights = (key) => ({
-  scope: `100 hồ sơ gần nhất của quy trình ${key}`, total: 100, needsSupplement: 18, rejected: 7, aiAvailable: true,
-  groups: [
-    { title: 'Thiếu thông tin nơi cư trú', count: 9, suggestion: 'Thêm ô "Phường/xã cư trú" bắt buộc vào biểu mẫu giấy hoãn nghĩa vụ quân sự.', examples: [{ id: 'pi-1', excerpt: 'Bạn ghi rõ phường cư trú hiện tại.', taskId: 'task-1' }, { id: 'pi-2', excerpt: 'Thiếu địa chỉ thường trú.', taskId: null }] },
-    { title: 'Xin gửi giấy cho bên thứ ba', count: 5, suggestion: 'Ghi rõ trong hướng dẫn: giấy chỉ giao cho chính sinh viên.', examples: [{ id: 'pi-3', excerpt: 'Nhờ trường gửi thẳng cho công ty.', taskId: null }] },
-    { title: 'Vượt hạn mức trong học kỳ', count: 4, suggestion: 'Hiện số giấy còn được cấp ngay trên biểu mẫu.', examples: [{ id: 'pi-4', excerpt: 'Đã cấp 1 giấy trong học kỳ này.', taskId: null }] },
-  ],
-})
+// /api/insights: counts over the latest 100 instances; each AI group counts the request ids it cites, its examples are
+// the first three of them, with the open task of that request when the user can handle it.
+export function insights(key) {
+  const group = (title, suggestion, cited) => ({ title, requestIds: cited.map(([id]) => id), suggestion, count: cited.length,
+    examples: cited.slice(0, 3).map(([id, excerpt, taskId = null]) => ({ id, excerpt, taskId })) })
+  const groups = [
+    group('Thiếu thông tin nơi cư trú', 'Thêm ô "Phường/xã cư trú" bắt buộc vào biểu mẫu giấy hoãn nghĩa vụ quân sự.',
+      [['pi-1', 'Bạn ghi rõ phường cư trú hiện tại.', 'task-1'], ['pi-2', 'Thiếu địa chỉ thường trú.'], ['pi-21', 'Ghi rõ phường, xã.'], ['pi-22', 'Bổ sung nơi cư trú.']]),
+    group('Xin gửi giấy cho bên thứ ba', 'Ghi rõ trong hướng dẫn: giấy chỉ giao cho chính sinh viên.', [['pi-3', 'Nhờ trường gửi thẳng cho công ty.'], ['pi-23', 'Gửi giấy cho ngân hàng.']]),
+    group('Vượt hạn mức trong học kỳ', 'Hiện số giấy còn được cấp ngay trên biểu mẫu.', [['pi-4', 'Đã cấp 1 giấy trong học kỳ này.']]),
+  ]
+  const [total, analyzed] = [100, 12]
+  return { total, needsSupplement: 18, rejected: 7, groups, aiAvailable: true, analyzed,
+    scope: `Số đếm trên tối đa 100 hồ sơ "${NAME[key] ?? key}" gần nhất (${total}/${total} hồ sơ); AI nhóm ${analyzed} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
+}
 
 // managers is the BPMN's quanLyNhom. /api/admin/processes lists only what the user manages (server/ownership.js manages);
 // anyone without quan-tri-quy-trinh gets the route's 403.
@@ -376,11 +398,58 @@ export function uploadRefusal(who, files) {
   const label = (g) => roles().find((r) => r.ma === g)?.ten ?? g
   return refusalOf({ roles: rolesOf(who), key, deployedManagers: deployed?.managers ?? null, uploadedManagers: processMeta(dataObjects(doc)).managers, label })
 }
-export const uploadedKey = (files) => byTag(parseXml(files.find((f) => f.name.endsWith('.bpmn20.xml')).content), NS.bpmn, 'process')[0]?.getAttribute('id')
+// The key deployPackage answers with: the one BPMN's <process id>. A package without exactly one BPMN fails the validator.
+export function uploadedKey(files) {
+  const bpmn = files.filter((f) => f.name.endsWith('.bpmn20.xml'))
+  const key = bpmn.length === 1 ? byTag(parseXml(bpmn[0].content), NS.bpmn, 'process')[0]?.getAttribute('id') : null
+  if (!key) throw new Error('Gói quy trình cần đúng một tệp .bpmn20.xml và các tệp .dmn của nó')
+  return key
+}
 
-export const preflight = (values) => {
-  const missing = processes[0].fields.filter((f) => f.required && !String(values[f.id] ?? '').trim()).map((f) => ({ id: f.id, name: f.name }))
-  return { missing, verdict: missing.length ? 'khong-kha-dung' : 'hop-le', review: missing.length ? 'Chưa đủ thông tin để kiểm tra điều kiện.' : 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.', nextSteps: missing.length ? [] : ['Gửi đề nghị để Phòng CTSV duyệt.'] }
+// POST /api/agent/preflight. The missing fields come from server/assistance.js validateDraft (which also throws the
+// route's 400s). The rule is taken as passed; only xác nhận asks the AI to read the note (aiNoteReview), so the other
+// processes answer without an `ai` key; de-nghi-khac declares no screening rule. verdictFrom is a copy of
+// server/screening.js's: that module loads platform.js, which reads process.env and cannot load in the browser.
+const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
+function verdictFrom(rule, ai) {
+  const notes = []
+  if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
+  if (ai === null) notes.push('Trợ lý AI không khả dụng, cán bộ tự đọc ghi chú.')
+  else if (ai?.flag) notes.push(`Ghi chú cần lưu ý: ${ai.reason}`)
+  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
+  const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo hồ sơ; ghi chú không có điểm bất thường.'
+  return { verdict, review: notes.join(' ') || clean }
+}
+const processOf = (processId) => processes.find((p) => p.id === processId) ?? processes[0]
+export function preflight(processId, values) {
+  const p = processOf(processId)
+  const draft = validateDraft(p.fields, values)
+  const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name.toLowerCase()}.`)
+  if (!SCREENED.has(p.key) || draft.missing.length) {
+    const review = SCREENED.has(p.key) ? 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
+    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
+  }
+  const rule = { ok: true, reasons: [] }
+  const note = String(draft.values.note ?? '')
+  const ai = p.key !== 'xac-nhan-sinh-vien' ? undefined
+    : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
+  const verdict = verdictFrom(rule, ai)
+  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại mục đích và ghi chú theo cảnh báo; người duyệt sẽ quyết định.')
+  return { missing: draft.missing, rule, ...(ai ? { ai } : {}), ...verdict, nextSteps }
+}
+
+// POST /api/agent/draft: the fields the assistant filled (never the attachment), only those of the chosen process.
+export function draft(processId) {
+  const p = processOf(processId)
+  const guess = { docType: 'vay-von', title: 'Bổ sung hồ sơ vay vốn', hangMuc: 'thiet-bi', soTien: 12500000, maHocPhan: 'INT3306' }
+  return Object.fromEntries(p.fields.filter((f) => f.id in guess).map((f) => [f.id, guess[f.id]]))
+}
+
+// POST /api/requests: the api.requests row it inserted (after validateDraft's 400 for a missing required field).
+export function created(processId, values) {
+  const p = processOf(processId)
+  const { values: v } = validateDraft(p.fields, values, false)
+  return { id: 99, owner: USERS.sv.preferred_username, process_instance_id: 'pi-new', process_key: p.key, title: v.title ?? p.name, created_at: new Date().toISOString() }
 }
 
 export const verify = (status) => status === 'khong-ton-tai' ? { status } : {
@@ -414,16 +483,16 @@ const TT = 'duyet-to-trinh'
 const ACTIVITY = [
   [1, TT, 'Phạm Trưởng Phòng đã duyệt "Tờ trình mua văn phòng phẩm quý 3"'],
   [1.5, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận vay vốn ngân hàng chính sách"'],
-  [3, XN, 'Cấp Giấy xác nhận sinh viên · Vay vốn'],
-  [4, TT, 'Cấp Phiếu phê duyệt tờ trình'],
+  [3, XN, `Cấp ${docLabel(XN, 'vay-von')}`],
+  [4, TT, `Cấp ${docLabel(TT, TT)}`],
   [6, XN, 'Trần Thị Bình yêu cầu bổ sung "Giấy xác nhận để hoãn nghĩa vụ quân sự"'],
   [7, DC, 'Quản trị Đào tạo đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
-  [9, DC, 'Cấp Quyết định ban hành đề cương học phần'],
+  [9, DC, `Cấp ${docLabel(DC, DC)}`],
   [12, DC, 'Lê Văn Cường đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
   [15, TT, 'Nguyễn Hiệu Trưởng đã từ chối "Tờ trình thuê xe đưa đón hội thảo"'],
   [20, XN, 'Trần Thị Bình đã từ chối "Giấy xác nhận vay vốn học kỳ 1"'],
   [24, TT, 'Phạm Trưởng Phòng yêu cầu bổ sung "Tờ trình sửa điều hòa phòng họp tầng 3"'],
-  [26, XN, 'Thu hồi Giấy xác nhận sinh viên · Vay vốn'],
+  [26, XN, `Thu hồi ${docLabel(XN, 'vay-von')}`],
   [30, DC, 'Quản trị Đào tạo yêu cầu bổ sung "Đề cương học phần Quản trị dự án phần mềm (INT3117)"'],
   [40, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận đi xe buýt"'],
 ]
