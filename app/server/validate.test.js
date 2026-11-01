@@ -283,3 +283,45 @@ test('description and office lengths count characters as written (NFC code point
   rejects(() => validateBpmn(meta(decomposed.repeat(301), 'Phòng'), SOURCES), /moTa tối đa 300 ký tự/)
   rejects(() => validateBpmn(meta('Mô tả', '😀'.repeat(81)), SOURCES), /phongBan tối đa 80 ký tự/)
 })
+
+const obj = (id, value) => `<dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+const SCREEN = '<serviceTask id="screen" flowable:type="external-worker" flowable:topic="ai-screen"/>'
+const criteria = obj('screeningCriteria', 'Nhóm một')
+const withForm = (fields) => bpmn(SCREEN, { objects: criteria + fields }).replace('<flowable:formProperty id="note" name="Ghi chú" type="string"/>',
+  '<flowable:formProperty id="note" name="Ghi chú" type="string"/><flowable:formProperty id="attachment" name="Tệp" type="string"/>')
+
+test('a screening declaration passes when what it names exists', () => {
+  const objects = criteria + obj('screeningNormal', 'Lời cảm ơn') + obj('screeningFields', 'title,note') + obj('screeningContext', 'sv') + obj('screeningAttachment', 'true')
+  assert.doesNotThrow(() => validateBpmn(withForm(objects.replace(criteria, '')), SOURCES))
+})
+
+test('a form field cannot overwrite the screening declaration', () => {
+  for (const id of ['screeningCriteria', 'screeningRule', 'screeningAnything']) {
+    const xml = bpmn('').replace('id="note" name="Ghi chú"', `id="${id}" name="Ghi chú"`)
+    rejects(() => validateBpmn(xml, SOURCES), /dành riêng/)
+  }
+})
+
+test('screening declarations with a mistake are refused', () => {
+  const cases = [
+    [bpmn(SCREEN, { objects: obj('screeningCriteria', '  ') }), /screeningCriteria không được để trống/],
+    [bpmn(SCREEN, { objects: obj('screeningCriteria', 'x'.repeat(2001)) }), /screeningCriteria tối đa 2000/],
+    [bpmn(SCREEN, { objects: criteria + obj('screeningNormal', 'x'.repeat(1001)) }), /screeningNormal tối đa 1000/],
+    [bpmn('', { objects: criteria }), /ai-screen/],
+    [bpmn(SCREEN, { objects: obj('screeningNormal', 'x') }), /cần có screeningCriteria/],
+    [bpmn(SCREEN, { objects: obj('screeningFields', 'title') }), /cần có screeningCriteria/],
+    [bpmn(SCREEN, { objects: obj('screeningContext', 'sv') }), /cần có screeningCriteria/],
+    [bpmn(SCREEN, { objects: obj('screeningAttachment', 'true') }), /cần có screeningCriteria/],
+    [bpmn(SCREEN, { objects: criteria + obj('screeningFields', 'title,khongCo') }), /khongCo/],
+    [withForm(obj('screeningFields', 'title,attachment')), /attachment/],
+    [bpmn(SCREEN, { objects: criteria + obj('screeningContext', 'sv,khongco') }), /khongco/],
+    [bpmn(SCREEN, { objects: criteria + obj('screeningAttachment', 'yes') }), /screeningAttachment chỉ nhận "true"/],
+    [bpmn(SCREEN, { objects: criteria + obj('screeningAttachment', 'true') }), /trường attachment/],
+    [bpmn(SCREEN, { objects: criteria }).replace('id="title" name="Tiêu đề"', 'id="tieuDe" name="Tiêu đề"').replace('id="note" name="Ghi chú"', 'id="ghiChu" name="Ghi chú"'), /title hoặc note/],
+  ]
+  for (const [xml, pattern] of cases) rejects(() => validateBpmn(xml, SOURCES), pattern)
+})
+
+test('screening limits count characters, not bytes', () => {
+  assert.doesNotThrow(() => validateBpmn(bpmn(SCREEN, { objects: obj('screeningCriteria', 'ệ'.repeat(2000)) }), SOURCES))
+})
