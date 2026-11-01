@@ -12,3 +12,12 @@ export function toneOf(kind, value) {
   if (kind === 'request') return !value.done ? 'wait' : value.status === 'Đã duyệt' ? 'good' : 'bad'
   return (kind === 'verdict' ? VERDICT_TONE : DOCUMENT_TONE)[value] ?? 'neutral'
 }
+
+// The screening rule's result as a badge: null (no rule ran) shows no card; a failed check needs at least one reason,
+// otherwise the screening has not produced a result yet and is never shown as "Không đạt".
+export function ruleVerdict(rule) {
+  if (!rule) return null
+  const reasons = rule.ok ? [] : (rule.reasons ?? []).filter(Boolean)
+  if (rule.ok) return { tone: 'good', label: 'Đạt', reasons }
+  return reasons.length ? { tone: 'bad', label: 'Không đạt', reasons } : { tone: 'neutral', label: 'Chưa có kết quả', reasons }
+}
