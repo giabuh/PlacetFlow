@@ -13,6 +13,7 @@ import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDialog from '../ui/UiDialog.vue'
 import UiField from '../ui/UiField.vue'
+import UiAlert from '../ui/UiAlert.vue'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -32,19 +33,31 @@ const download = (d) => run('Đang tải PDF…', async () => {
 function startRevoke(d) {
   revoking.value = d
   reason.value = ''
+  revokeError.value = ''
 }
 
-const revoke = () => run('Đang thu hồi…', async () => {
+const revokeError = ref('')
+
+// A failed revoke keeps the dialog open with the reason as typed and says why inside it. The dialog closes only
+// after the run, once the row's buttons are enabled again, so focus can return to them.
+async function revoke() {
   const d = revoking.value
-  // Close the dialog whatever happens, so an error shows on the page instead of behind the overlay.
-  try {
-    await api(`/documents/${d.id}/revoke`, { method: 'POST', body: { reason: reason.value } })
-  } finally {
-    revoking.value = null
-  }
-  docs.value = await api('/documents')
+  let done = false
+  await run('Đang thu hồi…', async () => {
+    revokeError.value = ''
+    try {
+      await api(`/documents/${d.id}/revoke`, { method: 'POST', body: { reason: reason.value } })
+    } catch (e) {
+      revokeError.value = e.message
+      return
+    }
+    done = true
+    docs.value = await api('/documents')
+  })
+  if (!done) return
+  revoking.value = null
   toast({ title: 'Đã thu hồi văn bản', message: d.doc_type_label })
-})
+}
 
 const columns = [
   { key: 'doc', label: 'Văn bản', primary: true },
@@ -86,6 +99,7 @@ watch(inject(RELOAD), load)
   <UiDialog :open="!!revoking" danger title="Thu hồi văn bản"
     :description="revoking ? `${revoking.doc_type_label} — ${revoking.full_name} (${revoking.holder_id})` : ''"
     confirm-label="Xác nhận thu hồi" :confirm-disabled="!reason.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
+    <UiAlert v-if="revokeError" tone="error">{{ revokeError }}</UiAlert>
     <UiField id="revoke-reason" label="Lý do thu hồi" required>
       <input id="revoke-reason" v-model="reason" required maxlength="500" :class="control" />
     </UiField>

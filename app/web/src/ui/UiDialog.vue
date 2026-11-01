@@ -17,6 +17,7 @@ const emit = defineEmits(['close', 'confirm'])
 const box = ref(null)
 const id = useId()
 let opener = null
+let openerRow = null
 
 // While open, the page behind (#app; the dialog is teleported outside it) is inert, so Tab cannot leave the dialog,
 // and Esc is caught on the document before any other layer sees it.
@@ -32,18 +33,26 @@ function release() {
   document.removeEventListener('keydown', onKey, true)
 }
 
+// Focus goes back to the button that opened the dialog; if the action removed that button (a revoked document
+// has no "Thu hồi" any more), to the first button left in its table row. Runs after the DOM update for that reason.
+function giveFocusBack() {
+  if (opener?.isConnected) return opener.focus()
+  if (openerRow?.isConnected) openerRow.querySelector('button, a[href], input')?.focus()
+}
+
 watch(() => props.open, async (open) => {
   if (!open) {
     release()
-    return opener?.focus?.()
+    return giveFocusBack()
   }
   opener = document.activeElement
+  openerRow = opener?.closest?.('tr, li') ?? null
   const app = document.getElementById('app')
   if (app) app.inert = true
   document.addEventListener('keydown', onKey, true)
   await nextTick()
   ;(box.value.querySelector('input, textarea, select') ?? box.value.querySelector('[data-confirm]'))?.focus()
-})
+}, { flush: 'post' })
 onBeforeUnmount(release)
 </script>
 
@@ -51,13 +60,13 @@ onBeforeUnmount(release)
   <Teleport to="body">
     <template v-if="open">
       <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="emit('close')"></div>
-      <form ref="box" :role="danger ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-labelledby="id"
+      <form ref="box" :role="danger ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-labelledby="id" :aria-describedby="description ? `${id}-desc` : undefined"
         class="fixed inset-x-3.5 top-1/2 z-50 mx-auto max-w-dialog -translate-y-1/2 rounded-lg border border-ash bg-canvas shadow-pop"
         @submit.prevent="emit('confirm')">
         <div class="flex flex-col gap-3 p-5.5">
           <div v-if="danger" class="grid size-10.5 place-items-center rounded-pill bg-red-tint font-semibold text-red" aria-hidden="true">!</div>
           <h3 :id="id" class="text-title font-semibold">{{ title }}</h3>
-          <p v-if="description" class="text-body text-fog">{{ description }}</p>
+          <p v-if="description" :id="`${id}-desc`" class="text-body text-fog">{{ description }}</p>
           <slot />
         </div>
         <div class="flex justify-end gap-2 border-t border-ash px-5.5 py-3.5">

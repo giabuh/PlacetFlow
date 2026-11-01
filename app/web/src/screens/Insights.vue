@@ -1,5 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Recurring obstacles in the processes the user reviews: counts from the records, groups from the AI. -->
+<script>
+// The chosen process outlives the screen, so coming back shows the same process.
+let lastKey = ''
+</script>
+
 <script setup>
 import { ref, inject, watch, onMounted } from 'vue'
 import { api } from '../api.js'
@@ -15,7 +20,8 @@ const props = defineProps({ processes: { type: Array, required: true }, busy: St
 const emit = defineEmits(['open-task'])
 const run = inject(RUN)
 
-const key = ref(props.processes[0]?.key ?? '')
+const key = ref(props.processes.some((p) => p.key === lastKey) ? lastKey : props.processes[0]?.key ?? '')
+watch(key, (k) => { lastKey = k })
 const insights = ref(null)
 
 const load = () => run('Đang tổng hợp vướng mắc…', async () => {
