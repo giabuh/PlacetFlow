@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseXml, dataObjects, startForm, parseLookups, processMeta, walk } from './definition.js'
+import { parseXml, dataObjects, startForm, parseLookups, processMeta, screeningConfig, walk } from './definition.js'
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
@@ -91,4 +91,24 @@ test('processMeta reads the description, owning office and managing groups', () 
     { description: 'Mô tả', department: 'Phòng Đào tạo', managers: ['ctsv', 'phong-dao-tao'] })
   assert.deepEqual(processMeta({}), { description: '', department: '', managers: [] })
   assert.deepEqual(processMeta({ moTa: '', phongBan: '', quanLyNhom: '' }), { description: '', department: '', managers: [] })
+})
+
+test('screening declaration: lines are trimmed, blank ones and Windows line ends do not count', () => {
+  const config = screeningConfig({
+    screeningCriteria: '\r\n      Nhóm một\r\n\r\n      Nhóm hai   \r\n',
+    screeningNormal: 'Lời cảm ơn\n\n  Ghi chú trống',
+    screeningFields: ' docType, title ,note',
+    screeningContext: 'sv, hm',
+    screeningAttachment: 'true',
+  })
+  assert.deepEqual(config, { criteria: ['Nhóm một', 'Nhóm hai'], normal: ['Lời cảm ơn', 'Ghi chú trống'],
+    fields: ['docType', 'title', 'note'], context: ['sv', 'hm'], attachment: true })
+})
+
+test('screening declaration: defaults, and no criteria means no AI', () => {
+  assert.deepEqual(screeningConfig({ screeningCriteria: 'Nhóm một' }),
+    { criteria: ['Nhóm một'], normal: [], fields: ['title', 'note'], context: [], attachment: false })
+  assert.equal(screeningConfig({}), null)
+  assert.equal(screeningConfig({ screeningCriteria: ' \n ' }), null)
+  assert.equal(screeningConfig(undefined), null)
 })

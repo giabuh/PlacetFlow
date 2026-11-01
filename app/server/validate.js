@@ -2,7 +2,7 @@
 // Allow-list check for uploaded BPMN/DMN. Flowable executes scripts, Java classes and JUEL method calls, so an
 // arbitrary process could run code on the engine; only the elements and expressions DX-OS uses get through.
 import { HttpError } from './forms.js'
-import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups } from './definition.js'
+import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig } from './definition.js'
 
 export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document'])
 export const TEMPLATES = new Set(['giay-xac-nhan', 'ban-hanh-de-cuong', 'phieu-phe-duyet', 'phieu-xac-nhan-chung'])
@@ -23,9 +23,10 @@ const PLAIN_ATTRS = new Set(['id', 'name', 'sourceRef', 'targetRef', 'attachedTo
   'default', 'itemSubjectRef', 'targetNamespace', 'type', 'required', 'readable', 'writable', 'exporter', 'exporterVersion'])
 const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateStarterGroups', 'assignee'])
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|documentTemplate|aiNoteReview|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
+const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|aiNoteReview|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
-const RESERVED = /^(lookup_|initiator$|screeningRule$|documentTemplate$|aiNoteReview$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement)/
+// screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
+const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|aiNoteReview$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement)/
 // The reserved names a DMN table is meant to write (the approval level of a spending request).
 const DMN_OUTPUTS = new Set(['capDuyet', 'lyDoChuyenCap'])
 // Real BPMN, DMN and diagram files nest about 6 deep; deeper only makes per-level work (textContent) quadratic.
@@ -142,6 +143,40 @@ function checkExpressions(doc, problems) {
   }
 }
 
+const MAX_CRITERIA = 2000
+const MAX_NORMAL = 1000
+const SCREENING_EXTRAS = ['screeningNormal', 'screeningFields', 'screeningContext', 'screeningAttachment']
+
+// A declaration nothing would read, or one naming what does not exist, is a mistake the author should see on upload.
+function screeningProblems(objects, formIds, lookupNames, hasScreenStep) {
+  if (objects.screeningCriteria === undefined) {
+    const stray = SCREENING_EXTRAS.filter((n) => objects[n] !== undefined)
+    return stray.length ? [`${stray.join(', ')} cần có screeningCriteria`] : []
+  }
+  const config = screeningConfig(objects)
+  if (!config) return ['screeningCriteria không được để trống']
+  const problems = []
+  if (chars(objects.screeningCriteria) > MAX_CRITERIA) problems.push(`screeningCriteria tối đa ${MAX_CRITERIA} ký tự`)
+  if (objects.screeningNormal !== undefined && chars(objects.screeningNormal) > MAX_NORMAL) problems.push(`screeningNormal tối đa ${MAX_NORMAL} ký tự`)
+  if (!hasScreenStep) problems.push('screeningCriteria cần một serviceTask có topic ai-screen')
+  if (objects.screeningFields !== undefined && String(objects.screeningFields).trim()) {
+    for (const f of config.fields) {
+      if (f === 'attachment') problems.push('screeningFields không nhận trường attachment; dùng screeningAttachment')
+      else if (!formIds.includes(f)) problems.push(`screeningFields trỏ tới trường "${f}" không có trong biểu mẫu`)
+    }
+  } else if (!formIds.includes('title') && !formIds.includes('note')) {
+    problems.push('Biểu mẫu không có title hoặc note: khai báo screeningFields')
+  }
+  for (const name of config.context) {
+    if (!lookupNames.includes(name)) problems.push(`screeningContext trỏ tới tra cứu "${name}" chưa khai báo`)
+  }
+  if (objects.screeningAttachment !== undefined) {
+    if (objects.screeningAttachment !== 'true') problems.push('screeningAttachment chỉ nhận "true"')
+    else if (!formIds.includes('attachment')) problems.push('screeningAttachment cần biểu mẫu có trường attachment')
+  }
+  return problems
+}
+
 export function validateBpmn(xml, sources) {
   const problems = []
   const doc = readDoc(xml, problems)
@@ -233,6 +268,8 @@ export function validateBpmn(xml, sources) {
   if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
   if (objects.documentTemplate !== undefined && !TEMPLATES.has(objects.documentTemplate)) problems.push(`Không có mẫu văn bản "${objects.documentTemplate}"`)
   if (objects.aiNoteReview !== undefined && objects.aiNoteReview !== 'true') problems.push('aiNoteReview chỉ nhận "true"')
+  problems.push(...screeningProblems(objects, form.map((f) => f.id), lookupNames,
+    byTag(doc, NS.bpmn, 'serviceTask').some((t) => t.getAttributeNS(NS.flowable, 'topic') === 'ai-screen')))
   if (objects.moTa !== undefined && chars(objects.moTa) > 300) problems.push('moTa tối đa 300 ký tự')
   if (objects.phongBan !== undefined && chars(objects.phongBan) > 80) problems.push('phongBan tối đa 80 ký tự')
   if (objects.quanLyNhom !== undefined && !GROUPS.test(objects.quanLyNhom)) problems.push('quanLyNhom phải là danh sách nhóm cố định, cách nhau bằng dấu phẩy')

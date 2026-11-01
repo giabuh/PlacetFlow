@@ -68,6 +68,19 @@ export const processMeta = (objects) => ({
   managers: String(objects.quanLyNhom ?? '').split(',').map((g) => g.trim()).filter(Boolean),
 })
 
+const linesOf = (text) => String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+const listOf = (text) => String(text ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+
+// What a process asks the AI to do; null when it declares no criteria, so the AI is not called. Data objects are
+// written by hand inside XML: indentation and blank lines mean nothing.
+export function screeningConfig(objects) {
+  const criteria = linesOf(objects?.screeningCriteria)
+  if (!criteria.length) return null
+  const fields = listOf(objects.screeningFields)
+  return { criteria, normal: linesOf(objects.screeningNormal), fields: fields.length ? fields : ['title', 'note'],
+    context: listOf(objects.screeningContext), attachment: objects.screeningAttachment === 'true' }
+}
+
 const childElements = (node) => all(node?.childNodes).filter((n) => n.nodeType === 1)
 
 // Flowable takes the start form from the process's none start event (no *EventDefinition child).
