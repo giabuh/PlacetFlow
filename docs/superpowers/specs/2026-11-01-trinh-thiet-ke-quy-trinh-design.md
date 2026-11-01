@@ -351,7 +351,7 @@ spec reaches one.
 | Managers | At least one, never `quan-tri-quy-trinh`. The author rule is in §7.4, since the schema has no user |
 | Starters | `starterGroups` non-empty, or `openToAll: true` |
 | Routing | `default` required; values match `^[a-z0-9-]+$` |
-| Document | Template in `availableTemplates()`. `ledger` only with `phieu-phe-duyet`, a `dinh_muc_con_lai` lookup and a last approval of group `ban-giam-doc`, because `issue_document` hard-codes that group for over-budget (`003:155`) |
+| Document | Template in `availableTemplates()`. `ledger` only with `phieu-phe-duyet`, a `dinh_muc_con_lai` lookup and a last approval of group `ban-giam-doc`, because `issue_document` hard-codes that group for over-budget (`003:155`). `ledger.unit` is the variable the budget lookup reads by, or the column it matched |
 | AI | `criteria` non-empty. Total length of the joined lines: criteria at most 2000, normal at most 1000. `fields` are form fields other than `attachment`; if empty, a field `title` or `note` must exist. `context` holds lookup names. `attachment` needs a required `attachment` field |
 
 ### 6.5 Not found
