@@ -16,6 +16,10 @@ if compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
   su postgres -c "$BIN/pg_ctl -D $D/data -o '-p 55432 -k $D' -l $D/log start >/dev/null"
   trap 'su postgres -c "$BIN/pg_ctl -D $D/data stop -m immediate >/dev/null"; rm -rf "$D"' EXIT
   export PGHOST=$D PGPORT=55432 PGUSER=postgres PSQL=psql
+  # The real entrypoint of app-migrate, on a copy of the folder so that a to-chuc file can be added.
+  COPY=$D/sql; cp -r app/sql "$COPY"
+  migrate() { SQL_DIR=$COPY DEMO_DATA=false PGDATABASE=sach sh "$COPY/migrate.sh"; }
+  to_chuc() { mkdir -p "$COPY/to-chuc"; cat > "$COPY/to-chuc/$1"; }
 else
   C=dxos-sql-test-$$
   trap 'docker rm -f "$C" >/dev/null 2>&1 || true' EXIT
@@ -25,6 +29,10 @@ else
   docker exec "$C" pg_isready -q -h 127.0.0.1 || { echo "PostgreSQL in $C did not become ready" >&2; exit 1; }
   ADDR=$(docker port "$C" 5432/tcp)
   export PGHOST=127.0.0.1 PGPORT=${ADDR##*:} PGUSER=postgres PSQL="docker exec -i $C psql -U postgres"
+  # The real entrypoint of app-migrate, on a copy of the folder so that a to-chuc file can be added.
+  docker cp app/sql "$C:/sql" >/dev/null
+  migrate() { docker exec -e DEMO_DATA=false -e PGUSER=postgres -e PGDATABASE=sach "$C" sh /sql/migrate.sh; }
+  to_chuc() { docker exec -i "$C" sh -c "mkdir -p /sql/to-chuc && cat > /sql/to-chuc/$1"; }
 fi
 
 P="$PSQL -v ON_ERROR_STOP=1 -q"
@@ -50,9 +58,48 @@ $P -c 'CREATE DATABASE sach'
 api_schema "$P -d sach"
 for pass in 1 2; do for f in app/sql/*.sql; do $P -d sach < "$f" >/dev/null; done; done
 for f in app/sql/tests-sach/*.sql; do echo "== $f"; $P -d sach < "$f" >/dev/null; done
-# A role label an organization imported survives the migrations running again (005 reseeds only its own codes).
-$P -d sach -c "INSERT INTO api.vai_tro (ma, ten) VALUES ('tp-giu-lai', 'Giữ lại')"
-$P -d sach < app/sql/005_vai_tro.sql >/dev/null
-[ "$($P -d sach -Atc "SELECT ten FROM api.vai_tro WHERE ma = 'tp-giu-lai'")" = 'Giữ lại' ] || { echo "custom role label lost on re-run of 005" >&2; exit 1; }
+same() { [ "$2" = "$3" ] || { echo "$1: expected '$2', got '$3'" >&2; exit 1; }; }
+q() { $P -d "$1" -Atc "$2"; }
+# Labels survive a rerun when someone changed them, and follow the release when nobody did (spec §4.2). The cases: a role the
+# organization added; a seeded label it changed; the same on a row from before the markers (the upgrade of a deployment that
+# had already imported "Hội đồng quản trị"); a seeded label nobody changed, whose seed text has moved on.
+q sach "INSERT INTO api.vai_tro (ma, ten) VALUES ('tp-giu-lai', 'Giữ lại')" >/dev/null
+q sach "UPDATE api.vai_tro SET ten = 'Hội đồng quản trị' WHERE ma = 'ban-giam-doc'" >/dev/null
+q sach "UPDATE api.vai_tro SET ten = 'Nhân sự công ty', ten_mau = NULL, phong_ban_mau = NULL WHERE ma = 'nhan-vien'" >/dev/null
+q sach "UPDATE api.vai_tro SET ten = 'Tên cũ', ten_mau = 'Tên cũ' WHERE ma = 'quan-tri-quy-trinh'" >/dev/null
+q sach "UPDATE api.nguon_du_lieu SET nhan = 'Nhãn riêng' WHERE view = 'can_bo'" >/dev/null
+q sach "UPDATE api.nguon_du_lieu SET nhan = 'Nhãn cũ', nhan_mau = 'Nhãn cũ', cot = '{}' WHERE view = 'dinh_muc_con_lai'" >/dev/null
+# The entrypoint, with no to-chuc folder as on a fresh clone: it must exit 0 or the app never starts.
+migrate >/dev/null
+same "a role added by the organization" 'Giữ lại' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'tp-giu-lai'")"
+same "a changed label" 'Hội đồng quản trị' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'ban-giam-doc'")"
+same "a label changed before the markers existed" 'Nhân sự công ty' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'nhan-vien'")"
+same "an unchanged label follows the release" 'Quản trị quy trình (tải BPMN/DMN)' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'quan-tri-quy-trinh'")"
+same "a changed source label" 'Nhãn riêng' "$(q sach "SELECT nhan FROM api.nguon_du_lieu WHERE view = 'can_bo'")"
+same "an unchanged source label follows the release" 'Định mức ngân sách còn lại' "$(q sach "SELECT nhan FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'")"
+same "cot is always the code's" 5 "$(q sach "SELECT count(*) FROM api.nguon_du_lieu n, jsonb_each(n.cot) WHERE n.view = 'dinh_muc_con_lai'")"
+# A demo database: demo/002 follows the same rule, demo/003 always rewrites the sources the prompt reads.
+q postgres "UPDATE api.vai_tro SET ten = 'Tên cũ', ten_mau = 'Tên cũ' WHERE ma = 'tp-hcth'" >/dev/null
+q postgres "UPDATE api.vai_tro SET ten = 'Trưởng phòng riêng' WHERE ma = 'tp-qtvt'" >/dev/null
+q postgres "UPDATE api.nguon_du_lieu SET nhan = 'Sửa tay' WHERE view = 'students'" >/dev/null
+for f in app/sql/*.sql app/sql/demo/*.sql; do $P < "$f" >/dev/null; done
+same "demo/002 follows an unchanged label" 'Trưởng phòng Hành chính - Tổng hợp' "$(q postgres "SELECT ten FROM api.vai_tro WHERE ma = 'tp-hcth'")"
+same "demo/002 keeps a changed label" 'Trưởng phòng riêng' "$(q postgres "SELECT ten FROM api.vai_tro WHERE ma = 'tp-qtvt'")"
+same "demo/003 overwrites what the prompt reads" 'Hồ sơ sinh viên' "$(q postgres "SELECT nhan FROM api.nguon_du_lieu WHERE view = 'students'")"
+# An organization's own source, written from the guide's template, loaded last on any deployment.
+to_chuc 900_kho.sql <<'SQL'
+CREATE OR REPLACE VIEW api.kho_rieng AS SELECT 'a'::text AS ma, 1 AS so_luong;
+INSERT INTO api.nguon_du_lieu (view, nhan, phong_ban, cot) VALUES ('kho_rieng', 'Kho', 'Kho vận',
+  '{"ma": {"nhan": "Mã", "kieu": "text", "thu_tu": 1}, "so_luong": {"nhan": "Số lượng", "kieu": "number", "thu_tu": 2}}')
+ON CONFLICT (view) DO UPDATE SET cot = excluded.cot;
+REVOKE ALL ON api.kho_rieng FROM app_user, anon;
+GRANT SELECT ON api.kho_rieng TO app_service;
+NOTIFY pgrst, 'reload schema';
+SQL
+migrate >/dev/null
+same "the to-chuc folder is loaded" 3 "$(q sach "SELECT count(*) FROM api.nguon_du_lieu")"
+same "app_user cannot read a to-chuc view" f "$(q sach "SELECT has_table_privilege('app_user', 'api.kho_rieng', 'SELECT')")"
+same "anon cannot read a to-chuc view" f "$(q sach "SELECT has_table_privilege('anon', 'api.kho_rieng', 'SELECT')")"
+same "app_service reads a to-chuc view" t "$(q sach "SELECT has_table_privilege('app_service', 'api.kho_rieng', 'SELECT')")"
 echo "SQL tests passed"
 if [ "${1:-}" = --then ]; then shift; "$@"; fi

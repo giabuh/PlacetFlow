@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { validatePackage } from './validate.js'
-import { SOURCES } from './test-sources.js'
+import { BASE_SOURCES } from './test-sources.js'
 
 // The neutral example for organizations other than a school (app/examples/, never auto-deployed).
 // Skipped when the folder is absent, so a build context without it still passes.
@@ -17,7 +17,7 @@ test('the example process passes the validator like the bundled ones', { skip },
   const xml = readFileSync(new URL('de-nghi-chung.bpmn20.xml', dir), 'utf8')
   const dmns = names.filter((f) => f.startsWith('de-nghi-chung.') && f.endsWith('.dmn')).map((f) => readFileSync(new URL(f, dir), 'utf8'))
   assert.ok(dmns.length >= 1)
-  assert.equal(validatePackage({ bpmn: xml, dmns }, SOURCES).key, 'de-nghi-chung')
+  assert.equal(validatePackage({ bpmn: xml, dmns }, BASE_SOURCES).key, 'de-nghi-chung')
 })
 
 test('the example mentions nothing of a school', { skip }, () => {

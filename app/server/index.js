@@ -113,7 +113,7 @@ async function startableDefinition(svc, user, processId) {
 
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
 
-app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?order=ma'))
+app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban&order=ma'))
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -730,7 +730,7 @@ async function ownershipRefusal(svc, user, files) {
   if (!key) return null
   const [deployed, roles] = await Promise.all([
     gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`),
-    gw(svc, '/data/vai_tro?order=ma'),
+    gw(svc, '/data/vai_tro?select=ma,ten,phong_ban&order=ma'),
   ])
   const current = deployed.data?.[0]
   const names = new Map(roles.map((r) => [r.ma, r.ten]))

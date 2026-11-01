@@ -134,7 +134,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
       return { total: rows.length, data: rows }
     }
-    if (path === '/data/vai_tro?order=ma') return F.roles()
+    if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return F.roles()
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }]
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS

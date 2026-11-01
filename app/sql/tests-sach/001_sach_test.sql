@@ -2,6 +2,17 @@
 -- On a database migrated without the demo data (app/sql/demo/): nothing is seeded and the ledger works from empty.
 BEGIN;
 DO $$ BEGIN
+  -- Exactly what a company sees on a clean deployment (spec §4.1).
+  ASSERT (SELECT array_agg(ma ORDER BY ma) FROM api.vai_tro) = ARRAY['ban-giam-doc', 'nhan-vien', 'quan-tri-quy-trinh'], '3 roles';
+  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu) = ARRAY['can_bo', 'dinh_muc_con_lai'], '2 sources';
+  ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Hồ sơ nhân viên|Nhân sự';
+  ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai') = 'Định mức ngân sách còn lại|Tài chính';
+  ASSERT (SELECT string_agg(n.view || '.' || c.key, ',') FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE c.value ? 'gia_tri') = 'can_bo.nhom_truong_don_vi', 'only the fallback code has a label';
+  ASSERT (SELECT cot -> 'nhom_truong_don_vi' -> 'gia_tri' ->> 'ban-giam-doc' FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Ban Giám đốc';
+  ASSERT NOT (SELECT cot ? 'so_to_trinh_7_ngay' OR cot ? 'to_trinh_7_ngay' FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'), 'the 7-day columns count one school process only';
+  ASSERT (SELECT cot ? 'bo_mon' FROM api.nguon_du_lieu WHERE view = 'can_bo'), 'bo_mon stays: duyet-de-cuong.dieu-kien.dmn reads cb_bo_mon';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu WHERE (nhan || phong_ban || cot::text) ~* 'sinh viên|cán bộ|tờ trình|bộ môn|khoa|trưởng phòng'), 'no school word in the registry';
+  ASSERT to_regclass('api.hoc_phan') IS NULL AND to_regclass('api.han_muc_giay') IS NULL, 'the demo views stay out';
   ASSERT NOT EXISTS (SELECT 1 FROM dao_tao.sinh_vien), 'sinh_vien empty';
   ASSERT NOT EXISTS (SELECT 1 FROM nhan_su.don_vi), 'don_vi empty';
   ASSERT NOT EXISTS (SELECT 1 FROM nhan_su.can_bo), 'can_bo empty';

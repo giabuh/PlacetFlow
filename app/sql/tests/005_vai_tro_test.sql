@@ -1,21 +1,12 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The role label registry: 11 Keycloak roles with the text the interface shows. Wrapped in BEGIN/ROLLBACK like the others.
+-- The role label registry on a demo database: 11 Keycloak roles with the text the interface shows, 3 of them from base and
+-- 8 from demo/002. Whether labels survive a rerun is tested in scripts/test-sql-local.sh, which can run the migrations.
 BEGIN;
-
--- Running the migration a second time must not fail or change the count. The file is only reachable when psql starts
--- in the repository root, so this step runs for local runs only. scripts/test-sql.sh pipes the test into the container,
--- where it is not mounted; there CI proves the re-run instead: the platform job runs app-migrate twice before this test.
-\set has_migration `[ -f app/sql/005_vai_tro.sql ] && echo 1 || echo 0`
-\if :has_migration
-  UPDATE api.vai_tro SET ten = 'stale', phong_ban = 'stale' WHERE ma = 'tp-hcth';
-  \i app/sql/005_vai_tro.sql
-\else
-  \echo 'skipped: app/sql/005_vai_tro.sql not reachable from here, so the second run is not exercised'
-\endif
 
 SET LOCAL ROLE app_service;
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM api.vai_tro) = 11, 'one row per realm role';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.vai_tro WHERE ten_mau IS DISTINCT FROM ten OR phong_ban_mau IS DISTINCT FROM phong_ban), 'markers hold the seeded text';
   ASSERT (SELECT array_agg(ma ORDER BY ma) FROM api.vai_tro) = ARRAY[
     'ban-giam-doc', 'ctsv', 'giang-vien', 'nhan-vien', 'phong-dao-tao', 'quan-tri-quy-trinh', 'sinh-vien',
     'tbm-cntt', 'tbm-qtkd', 'tp-hcth', 'tp-qtvt'], 'the eleven realm roles';
