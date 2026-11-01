@@ -45,11 +45,23 @@ function match(segments) {
   return null
 }
 
-// '#/viec/abc%2F1?ai=hop-le' → { name: 'task', params: { id: 'abc/1' }, query: { ai: 'hop-le' } }
-export function parseRoute(hash) {
+// The hash without '#', and its path without the slashes around it.
+function split(hash) {
   const text = String(hash ?? '').replace(/^#/, '')
   const cut = text.indexOf('?')
-  const path = (cut < 0 ? text : text.slice(0, cut)).replace(/^\/+/, '').replace(/\/+$/, '')
+  return { text, cut, path: (cut < 0 ? text : text.slice(0, cut)).replace(/^\/+/, '').replace(/\/+$/, '') }
+}
+
+// Whether a hash names a page of the app. No hash at all ('' or '#') counts as known: it is the overview's own address.
+// App.vue replaces an unknown one with the overview's, so the address bar never keeps a link that leads nowhere.
+export function knownRoute(hash) {
+  const { path } = split(hash)
+  return !path || match(path.split('/')) !== null
+}
+
+// '#/viec/abc%2F1?ai=hop-le' → { name: 'task', params: { id: 'abc/1' }, query: { ai: 'hop-le' } }
+export function parseRoute(hash) {
+  const { text, cut, path } = split(hash)
   const found = match(path.split('/'))
   if (!found) return { name: FALLBACK, params: {}, query: {} }
   const search = cut < 0 ? '' : text.slice(cut + 1)

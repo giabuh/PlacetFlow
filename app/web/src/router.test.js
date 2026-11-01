@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ROUTES, parseRoute, routeOf } from './router.js'
+import { ROUTES, knownRoute, parseRoute, routeOf } from './router.js'
 
 test('parseRoute reads the name, path params and query', () => {
   assert.deepEqual(parseRoute('#/viec?quy-trinh=duyet-to-trinh&ai=hop-le'), { name: 'tasks', params: {}, query: { 'quy-trinh': 'duyet-to-trinh', ai: 'hop-le' } })
@@ -46,4 +46,9 @@ test('routeOf refuses an unknown route or a missing param', () => {
   assert.throws(() => routeOf('khong-co'), /route/)
   assert.throws(() => routeOf('task'), /id/)
   assert.throws(() => routeOf('task', { id: '' }), /id/)
+})
+
+test('knownRoute tells a page of the app from an address that leads nowhere', () => {
+  for (const h of ['', '#', '#/', '#/tong-quan', '#/viec?ai=hop-le', '#/viec/', '#/de-nghi/pi-1', undefined]) assert.equal(knownRoute(h), true, String(h))
+  for (const h of ['#/khong-co', '#/khong-co?ai=hop-le', '#/viec/a/b', '#/viec/%E0%A4%A', '#/tong-quan/x']) assert.equal(knownRoute(h), false, h)
 })
