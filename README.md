@@ -249,8 +249,8 @@ ANTHROPIC_API_KEY=<khóa API của trường>
 
 Hai bộ ca gắn nhãn chạy qua đúng bước `ai-screen` với bước tra dữ liệu, bảng DMN đã triển khai và model thật, chỉ đọc, không tạo hồ sơ hay cấp giấy. Nhãn theo đặc tả: luật sai thì `khong-du-dieu-kien` bất kể ghi chú; đủ điều kiện mà ghi chú thuộc nhóm (a)–(d) thì `can-luu-y`; còn lại `hop-le`.
 
-- `app/eval/screening-holdout.json` (22 ca): viết và commit trước khi chạy lần nào, **không dùng để chỉnh prompt**. Đây là con số chính.
-- `app/eval/screening-cases.json` (32 ca): prompt `reviewNote` đã được chỉnh trên bộ này (lần chạy đầu với prompt gốc: 26/32 = 81,3%), nên điểm của bộ này lạc quan.
+- `app/eval/screening-holdout.json` (54 ca: 22 sinh viên, 16 đề cương, 16 tờ trình): viết và commit trước khi chạy lần nào, **không dùng để chỉnh prompt**. Đây là con số chính.
+- `app/eval/screening-cases.json` (80 ca: 32 sinh viên, 24 đề cương, 24 tờ trình): prompt và tiêu chí đã được chỉnh trên bộ này (32 ca sinh viên, lần chạy đầu với prompt gốc: 26/32 = 81,3%), nên điểm của bộ này lạc quan.
 
 ```
 ./scripts/eval-screening.sh screening-holdout.json   # bộ đối chứng
@@ -282,10 +282,12 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 ### Giới hạn của sàng lọc AI
 
 - **`qwen3:4b-instruct` chưa được đo trên hai miền đề cương và tờ trình.** Bản cài mặc định dùng model này nên kết quả có thể kém hơn số ở trên và chưa ai biết kém bao nhiêu. 6000 ký tự tiếng Việt có thể chạm giới hạn ngữ cảnh của Ollama, và thời gian chờ 60 giây có thể không đủ khi chạy CPU.
+- **`ANTHROPIC_MODEL` mặc định là `claude-opus-5-5`, còn mọi số đo Claude ở trên là của `claude-haiku-5-5`.** Bản triển khai để nguyên mặc định chưa được đo.
 - **Người gửi đọc được lý do của AI.** Khung prompt yêu cầu không trích số liệu từ hồ sơ đối chiếu, nhưng đó chỉ là lời dặn. Trường hợp xấu nhất, nhân viên thấy số liệu của chính đơn vị mình.
 - **Chữ giấu trong PDF** (màu trắng, cỡ rất nhỏ): AI đọc được mà người không thấy, có thể làm AI bỏ sót cảnh báo và hồ sơ lọt vào "Duyệt N hồ sơ hợp lệ". Bước chặn cố định chỉ bắt các câu đã biết. Người duyệt vẫn là người quyết định.
-- **Phát hiện chia nhỏ chỉ là gợi ý.** Tờ đang chờ chỉ có tiêu đề, tờ đã bị từ chối vẫn nằm trong danh sách, nên tờ gửi lại có thể bị cảnh báo nhầm. View ghi cứng khóa `duyet-to-trinh`.
-- **AI đọc tối đa 50 trang và 6000 ký tự.** Bản scan không có chữ nên luôn đến người duyệt kèm cảnh báo.
+- **Phát hiện chia nhỏ chỉ là gợi ý.** Tờ đang chờ chỉ có tiêu đề, tờ đã bị từ chối vẫn nằm trong danh sách, nên tờ gửi lại có thể bị cảnh báo nhầm. View ghi cứng khóa `duyet-to-trinh`. Bước kiểm tra trước khi gửi chạy khi dòng của chính hồ sơ chưa tồn tại, nên có thể qua rồi worker mới cảnh báo.
+- **`duyet-to-trinh` không đọc tệp "Báo giá" (không bắt buộc).** Nhãn `hop-le` của quy trình này không nói gì về tệp đó.
+- **AI đọc tối đa 50 trang và 6000 ký tự.** Bản scan không có chữ nên luôn đến người duyệt kèm cảnh báo. Đề cương dài có nhiều dòng bắt đầu bằng một con số trần (bảng lịch học) có thể khiến bước rút gọn lùi về lấy đầu và cuối tệp, và có thể mất một đề mục.
 
 ## Tài liệu
 
@@ -306,7 +308,7 @@ Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất 
 ## Giấy phép
 
 Apache License 2.0, xem [LICENSE](LICENSE). Các thành phần bên thứ ba được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
-Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js, pdfjs-dist, @anthropic-ai/sdk (Apache-2.0; chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
+Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js, pdfjs-dist, @anthropic-ai/sdk (Apache-2.0; riêng @anthropic-ai/sdk chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
 
 ### Font giao diện
 
