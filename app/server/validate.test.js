@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { validateBpmn, validateDmn, validatePackage } from './validate.js'
+import { validateDraftDmn, validateBpmn, validateDmn, validatePackage } from './validate.js'
 import { parseXml, dataObjects, processMeta } from './definition.js'
 import { SOURCES } from './test-sources.js'
 
@@ -328,4 +328,62 @@ test('screening limits count characters, not bytes', () => {
 
 test('the old AI flag is refused', () => {
   rejects(() => validateBpmn(bpmn('', { objects: obj('aiNoteReview', 'true') }), SOURCES), /aiNoteReview/)
+})
+
+const SPEC = '<extensionElements xmlns:dxos="https://dxos.local/spec"><dxos:spec>{"a":1}</dxos:spec></extensionElements>'
+const withSpec = (spec = SPEC) => bpmn('').replace(/(<process [^>]*>)/, `$1${spec}`)
+
+test('one dxos:spec under process/extensionElements passes, and only its text is exempt from the expression check', () => {
+  assert.doesNotThrow(() => validateBpmn(withSpec(), SOURCES))
+  assert.doesNotThrow(() => validateBpmn(withSpec(SPEC.replace('{"a":1}', '{"a":"\${x} #{y}"}')), SOURCES))
+})
+
+test('dxos:spec is refused when repeated, with attributes or children, or anywhere else', () => {
+  rejects(() => validateBpmn(withSpec(SPEC.replace('</extensionElements>', '<dxos:spec>{}</dxos:spec></extensionElements>')), SOURCES), /một dxos:spec/)
+  rejects(() => validateBpmn(withSpec(SPEC.replace('<dxos:spec>', '<dxos:spec a="1">')), SOURCES), /không nhận thuộc tính/)
+  rejects(() => validateBpmn(withSpec(SPEC.replace('{"a":1}', '<dxos:spec/>')), SOURCES), /phần tử con/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u"><extensionElements xmlns:dxos="https://dxos.local/spec"><dxos:spec>x</dxos:spec></extensionElements></userTask>'), SOURCES), /Phần tử không được phép/)
+  rejects(() => validateBpmn(bpmn('').replace('<process ', '<dxos:spec xmlns:dxos="https://dxos.local/spec">x</dxos:spec><process '), SOURCES), /Phần tử không được phép/)
+})
+
+const FORM = (id) => `<startEvent id="s2"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></startEvent>`
+
+test('a field named like a JUEL word is refused and note is accepted', () => {
+  for (const id of ['le', 'ne', 'eq', 'lt', 'gt', 'ge', 'div', 'mod', 'and', 'or', 'not', 'empty', 'null', 'true', 'false', 'instanceof']) {
+    rejects(() => validateBpmn(bpmn(FORM(id)), SOURCES), /dành riêng/)
+  }
+  for (const id of ['note', 'order', 'orderNo', 'ledger', 'ledge', 'emptyBox', 'nullable', 'android', 'notes']) assert.doesNotThrow(() => validateBpmn(bpmn(FORM(id)), SOURCES), id)
+})
+
+test('decision, comment and exceptionNote are refused on a start form and on the requester task, allowed on a reviewer task', () => {
+  for (const id of ['decision', 'comment', 'exceptionNote']) {
+    rejects(() => validateBpmn(bpmn(FORM(id)), SOURCES), /không được khai báo/)
+    rejects(() => validateBpmn(bpmn(`<userTask id="u" flowable:assignee="\${initiator}"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></userTask>`), SOURCES), /không được khai báo/)
+    assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" flowable:candidateGroups="a"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></userTask>`), SOURCES), id)
+  }
+})
+
+test('a literal assignee is refused, including one written to add that attribute through another value', () => {
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:assignee="bob"/>'), SOURCES), /chỉ được là/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="a" flowable:assignee="ke.gian"/>'), SOURCES), /chỉ được là/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('<userTask id="u" flowable:assignee="\${initiator}"/>'), SOURCES))
+})
+
+test('a nhap_ decision key is refused on a package, with no draft exception, and allowed only by exact shape on a draft', () => {
+  const hex = 'a'.repeat(32)
+  rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [goodDmn, goodDmn.replace('id="thu_dieuKien"', 'id="nhap_kho"')] }, SOURCES), /nhap_/)
+  const context = validateBpmn(bpmn(''), SOURCES)
+  const draft = (key) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
+  assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_dieuKien`), context).keys, [`nhap_${hex}_dieuKien`])
+  assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_capDuyet`), context).keys, [`nhap_${hex}_capDuyet`])
+  for (const key of ['thu_dieuKien', 'nhap_kho', `nhap_${hex}_khac`, `nhap_${'a'.repeat(31)}_dieuKien`, `nhap_${'A'.repeat(32)}_dieuKien`]) {
+    rejects(() => validateDraftDmn(draft(key), context), /chạy thử/)
+  }
+})
+
+test('the bundled files and the example pass the new checks', () => {
+  for (const key of ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']) {
+    assert.doesNotThrow(() => validateBpmn(readFileSync(new URL(`../processes/${key}.bpmn20.xml`, import.meta.url), 'utf8'), SOURCES), key)
+  }
+  assert.doesNotThrow(() => validateBpmn(readFileSync(new URL('../examples/de-nghi-chung/de-nghi-chung.bpmn20.xml', import.meta.url), 'utf8'), SOURCES))
 })

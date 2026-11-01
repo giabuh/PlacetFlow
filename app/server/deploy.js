@@ -81,6 +81,8 @@ export async function deployPackage(gw, svc, files, sources) {
   if (bpmnFiles.length !== 1 || bpmnFiles.length + dmnFiles.length !== files.length) {
     throw new HttpError(400, 'Gói quy trình cần đúng một tệp .bpmn20.xml và các tệp .dmn của nó')
   }
+  // The prefix of the try-out tables the startup cleanup deletes: a real file must never carry it.
+  if (files.some((f) => f.name.startsWith('nhap_'))) throw new HttpError(400, 'Tên tệp không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử')
   const { key } = validatePackage({ bpmn: bpmnFiles[0].xml, dmns: dmnFiles.map((f) => f.xml) }, sources)
   const out = pinDecisions(bpmnFiles[0].xml, dmnFiles)
   // Decide for every file before uploading any. A file is all-or-nothing: uploading one whose keys partly exist
