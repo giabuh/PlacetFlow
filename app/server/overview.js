@@ -86,7 +86,7 @@ export function summarize(input) {
 
   let cards, scopeDocuments
   if (view === 'requester') {
-    scopeDocuments = []
+    scopeDocuments = documents
     cards = [
       card('running', 'Đề nghị đang xử lý', count(instances, running)),
       card('supplement', 'Cần tôi bổ sung', count(tasks, (t) => !t.review)),
@@ -169,7 +169,7 @@ export function summarize(input) {
 }
 
 // The newest milestones first. Requesters read their own requests; everyone else reads the decisions on the requests
-// in scope and the issuing or revoking of the documents counted on their cards.
+// in scope. Every view also reads the issuing or revoking of its documents (for requesters, the documents passed in).
 function activityOf(view, instances, documents, docEvents, names) {
   const items = []
   const add = (at, text) => {

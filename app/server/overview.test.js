@@ -293,6 +293,7 @@ test('summarize requester: own requests, supplements, valid documents, progress 
     { at: ago(DAY), text: 'Phòng CTSV duyệt: Trần Thị Bình yêu cầu bổ sung' },
     { at: ago(2 * DAY), text: 'Bạn gửi "Xác nhận A"' },
     { at: ago(3 * DAY), text: '"Xác nhận B" đã kết thúc' },
+    { at: ago(3 * DAY), text: 'Cấp Giấy xác nhận sinh viên' },
     { at: ago(5 * DAY), text: 'Bạn gửi "Xác nhận B"' },
   ])
 })
@@ -321,6 +322,31 @@ test('summarize: activity keeps the 8 newest, prefers byName, and lists document
     'canbo đã từ chối "Giấy xác nhận A"',
   ])
   assert.equal(o.activity[0].at, ago(30 * 60 * 1000))
+})
+
+test('summarize requester: own issued and revoked documents join the milestones, newest first, at most 8', () => {
+  const rows = Array.from({ length: 6 }, (_, i) => row({ at: ago((2 * i + 1) * HOUR), byName: 'Trần Thị Bình' }))
+  const o = summarize(input({
+    view: 'requester', username: 'sv1', roles: ['sinh-vien'], processes: [],
+    instances: [inst({ title: 'Xác nhận A', startTime: ago(2 * DAY), trail: rows })],
+    documents: [doc({ id: 'd1', doc_type_label: 'Giấy xác nhận sinh viên' }), doc({ id: 'd2', status: 'thu-hoi', doc_type_label: 'Giấy giới thiệu' })],
+    docEvents: [
+      { document_id: 'd1', kind: 'cap', at: ago(2 * HOUR) },
+      { document_id: 'd2', kind: 'cap', at: ago(20 * HOUR) },
+      { document_id: 'd2', kind: 'thu-hoi', at: ago(4 * HOUR) },
+      { document_id: 'khong-co', kind: 'cap', at: ago(30 * 60 * 1000) },
+    ],
+  }))
+  assert.deepEqual(o.activity, [
+    { at: ago(HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(2 * HOUR), text: 'Cấp Giấy xác nhận sinh viên' },
+    { at: ago(3 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(4 * HOUR), text: 'Thu hồi Giấy giới thiệu' },
+    { at: ago(5 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(7 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(9 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(11 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+  ])
 })
 
 test('summarize: malformed times are skipped instead of producing NaN', () => {
