@@ -15,8 +15,8 @@ const MAX_PAGES = 50
 const MAX_TEXT = 1_000_000
 const MIN_TEXT = 200
 // pdf.js inflates streams into buffers outside the worker's heap limit: a 10 MB file can ask for 10 GB, and the kernel
-// then kills the whole BFF. Measured on the image on 2026-11-01: a 50-page text PDF adds about 50 MB; a bomb grows about
-// 450 MB/s and this budget stops it near 600 MB, with the process back at its starting size once the thread is gone.
+// then kills the whole BFF. Measured on the image on 2026-11-01: a 50-page text PDF adds about 50 MB; this budget stops a
+// 10 GB bomb near 600 MB, with the process back at its starting size once the thread is gone.
 const MEMORY_BUDGET_MB = 512
 const MEMORY_POLL_MS = 100
 const MAX_WAITING = 2
