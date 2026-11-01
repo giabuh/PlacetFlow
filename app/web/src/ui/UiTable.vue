@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Table of loaded rows with optional search and paging. Below 760px each row becomes a stacked block:
-     the `primary` column on top, other columns as "label: value", the `actions` column last. -->
+     the `primary` column on top, other columns as "label: value", the `actions` column last.
+     `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
+     rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search. -->
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { filterRows, pageOf, pageWindow } from './table.js'
@@ -15,21 +17,23 @@ const props = defineProps({
   empty: { type: String, default: 'Chưa có dữ liệu.' },
 })
 
-const query = ref('')
+const query = defineModel('query', { type: String, default: '' })
 const page = ref(1)
-watch(query, () => { page.value = 1 })
+const keyOf = (row) => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey])
+// A new search or a different set of rows (a filter changed) starts again on page 1; a re-render with the same rows does not.
+watch([query, () => props.rows.map(keyOf).join('\n')], () => { page.value = 1 })
 const filtered = computed(() => (props.search ? filterRows(props.rows, query.value, props.search) : props.rows))
 const view = computed(() => pageOf(filtered.value, page.value, props.pageSize))
 // Stacked blocks put the primary column first and the actions last, whatever the table order.
 const stacked = computed(() => [...props.columns.filter((c) => c.primary), ...props.columns.filter((c) => !c.primary && !c.actions), ...props.columns.filter((c) => c.actions)])
-const keyOf = (row) => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey])
 const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 </script>
 
 <template>
   <div class="min-w-0">
-    <div v-if="search" class="flex flex-wrap items-center gap-3 border-b border-ash px-4.5 py-3">
-      <label class="flex h-9 w-full items-center gap-2 rounded-button border border-ash bg-canvas px-2.5 focus-within:border-charcoal sm:w-75">
+    <div v-if="search || $slots.toolbar" class="flex flex-wrap gap-3 border-b border-ash px-4.5 py-3" :class="$slots.toolbar ? 'items-end' : 'items-center'">
+      <slot name="toolbar" />
+      <label v-if="search" class="flex h-9 w-full items-center gap-2 rounded-button border border-ash bg-canvas px-2.5 focus-within:border-charcoal sm:w-75">
         <span class="text-fog" aria-hidden="true">⌕</span>
         <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
           class="min-w-0 flex-1 border-0 bg-transparent text-body outline-none" />

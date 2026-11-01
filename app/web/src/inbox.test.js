@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, filterTasks, processCounts } from './inbox.js'
+import { AI_FILTERS, BATCH_LIMIT, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter } from './inbox.js'
+import { routeOf } from './router.js'
 
 const tasks = [
   { id: 1, processKey: 'a', process: 'Bê', aiVerdict: 'hop-le' },
@@ -34,4 +35,52 @@ test('AI_FILTERS lists the verdict choices', () => {
     ['khong-du-dieu-kien', 'Không đủ điều kiện'],
     ['khong-kha-dung', 'AI không khả dụng'],
   ])
+})
+
+test('readFilter reads both filters from the route query', () => {
+  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', ai: 'hop-le' })
+  assert.deepEqual(readFilter({}), { process: '', ai: '' })
+  assert.deepEqual(readFilter(), { process: '', ai: '' })
+})
+
+test('readFilter ignores an unknown AI value but keeps an unknown process key', () => {
+  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', ai: '' })
+})
+
+test('filterQuery is the inverse of readFilter through the route', () => {
+  assert.equal(routeOf('tasks', {}, filterQuery({ process: 'a', ai: 'hop-le' })), '#/viec?quy-trinh=a&ai=hop-le')
+  assert.equal(routeOf('tasks', {}, filterQuery({ process: '', ai: 'hop-le' })), '#/viec?ai=hop-le')
+  assert.equal(routeOf('tasks', {}, filterQuery({})), '#/viec')
+})
+
+test('processOptions counts every task under "all" and one entry per process', () => {
+  const withBare = [...tasks, { id: 4, aiVerdict: 'hop-le' }]
+  assert.deepEqual(processOptions(withBare), [
+    { value: '', label: 'Tất cả quy trình (4)' },
+    { value: 'b', label: 'An (1)' },
+    { value: 'a', label: 'Bê (2)' },
+  ])
+  assert.deepEqual(processOptions([]), [{ value: '', label: 'Tất cả quy trình (0)' }])
+})
+
+test('processOptions shows a selected key without tasks by a readable label, never the key', () => {
+  const options = processOptions(tasks, 'khong-co')
+  assert.deepEqual(options.at(-1), { value: 'khong-co', label: 'Quy trình đã chọn (0)' })
+  assert.equal(options.filter((o) => o.value === 'a').length, 1)
+  assert.equal(processOptions(tasks, 'a').length, 3)
+})
+
+test('processName falls back like processCounts', () => {
+  assert.equal(processName({ process: 'Bê', processKey: 'a' }), 'Bê')
+  assert.equal(processName({ process: '', processKey: 'a' }), 'a')
+  assert.equal(processName({}), '—')
+})
+
+test('batches splits ids into calls of at most BATCH_LIMIT', () => {
+  assert.equal(BATCH_LIMIT, 100)
+  const ids = Array.from({ length: 250 }, (_, i) => i)
+  assert.deepEqual(batches(ids).map((b) => b.length), [100, 100, 50])
+  assert.deepEqual(batches(ids).flat(), ids)
+  assert.deepEqual(batches([]), [])
+  assert.deepEqual(batches([1, 2, 3], 2), [[1, 2], [3]])
 })

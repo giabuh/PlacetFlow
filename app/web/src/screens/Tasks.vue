@@ -2,12 +2,13 @@
 <!-- Tasks waiting for the user, filtered by process and AI label (kept in the route query), bulk approval of the AI-valid
      ones shown, and requests they already passed on. -->
 <script setup>
-import { computed, inject } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { api } from '../api.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../run.js'
-import { AI_FILTERS, filterTasks, processCounts } from '../inbox.js'
+import { AI_FILTERS, batches, filterQuery, filterTasks, processName, processOptions, readFilter } from '../inbox.js'
 import { control } from '../ui/classes.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
+import { filterRows } from '../ui/table.js'
 import { toast } from '../ui/toast.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
@@ -22,33 +23,33 @@ const refresh = inject(REFRESH)
 const navigate = inject(NAVIGATE)
 const route = inject(ROUTE)
 
-// The filters come from #/viec?quy-trinh=<key>&ai=<verdict>. An AI value outside the fixed list is ignored; a process key
-// with no task (a typo, or the last task of it was just approved) stays selected with a count of 0, so the filter does not
-// silently widen to every process.
-const AI_VALUES = AI_FILTERS.map(([value]) => value)
-const filter = computed(() => {
-  const { 'quy-trinh': process = '', ai = '' } = route.value.query ?? {}
-  return { process, ai: AI_VALUES.includes(ai) ? ai : '' }
-})
-const processOptions = computed(() => {
-  const counts = processCounts(props.tasks)
-  const { process } = filter.value
-  return process && !counts.some((p) => p.key === process) ? [...counts, { key: process, name: process, count: 0 }] : counts
-})
-const setFilter = (change) => {
-  const next = { ...filter.value, ...change }
-  navigate('tasks', {}, { 'quy-trinh': next.process, ai: next.ai })
-}
-const shown = computed(() => filterTasks(props.tasks, filter.value))
-const filtered = computed(() => !!(filter.value.process || filter.value.ai))
+const filter = computed(() => readFilter(route.value.query))
+const options = computed(() => processOptions(props.tasks, filter.value.process))
+const setFilter = (change) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
+const filtered = computed(() => filterTasks(props.tasks, filter.value))
+const hasFilter = computed(() => !!(filter.value.process || filter.value.ai))
 
-// Only the tasks shown are approved; the BFF skips anything that is not a review step.
+// The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
+const searchFields = (t) => [t.title, t.initiator]
+const query = ref('')
+const shown = computed(() => filterRows(filtered.value, query.value, searchFields))
+
+// Only the tasks shown are approved, in calls of at most 100 ids; the BFF skips anything that is not a review step.
+// The lists are refreshed even when a later call fails, so the tasks already approved leave the table.
 const validTasks = computed(() => shown.value.filter((t) => t.aiVerdict === 'hop-le'))
-
 const approveValid = () => run('Đang duyệt…', async () => {
-  const { done, skipped } = await api('/tasks/batch', { method: 'POST', body: { ids: validTasks.value.map((t) => t.id), values: { decision: 'duyet' } } })
-  await refresh()
-  toast({ title: `Đã duyệt ${done.length}, bỏ qua ${skipped.length}` })
+  let done = 0
+  let skipped = 0
+  try {
+    for (const ids of batches(validTasks.value.map((t) => t.id))) {
+      const result = await api('/tasks/batch', { method: 'POST', body: { ids, values: { decision: 'duyet' } } })
+      done += result.done.length
+      skipped += result.skipped.length
+    }
+  } finally {
+    await refresh()
+  }
+  toast({ title: `Đã duyệt ${done}, bỏ qua ${skipped}` })
 })
 
 const taskColumns = [
@@ -69,21 +70,20 @@ const handledColumns = [
       <template v-if="validTasks.length" #actions>
         <UiButton variant="primary" size="sm" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} hồ sơ hợp lệ</UiButton>
       </template>
-      <div class="flex flex-wrap gap-3 border-b border-ash px-4.5 py-3">
-        <UiField id="tasks-process" label="Quy trình" class="w-full sm:w-72">
-          <select id="tasks-process" :value="filter.process" :class="control" @change="setFilter({ process: $event.target.value })">
-            <option value="">Tất cả quy trình ({{ tasks.length }})</option>
-            <option v-for="p in processOptions" :key="p.key" :value="p.key">{{ p.name }} ({{ p.count }})</option>
-          </select>
-        </UiField>
-        <UiField id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
-          <select id="tasks-ai" :value="filter.ai" :class="control" @change="setFilter({ ai: $event.target.value })">
-            <option v-for="[value, label] in AI_FILTERS" :key="value" :value="value">{{ label }}</option>
-          </select>
-        </UiField>
-      </div>
-      <UiTable :columns="taskColumns" :rows="shown" :search="(t) => [t.title, t.initiator]" search-label="Tìm theo tiêu đề, người đề nghị…"
-        :empty="busy ? 'Đang tải…' : filtered && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
+      <UiTable v-model:query="query" :columns="taskColumns" :rows="filtered" :search="searchFields" search-label="Tìm theo tiêu đề, người đề nghị…"
+        :empty="busy ? 'Đang tải…' : hasFilter && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
+        <template #toolbar>
+          <UiField id="tasks-process" label="Quy trình" class="w-full sm:w-72">
+            <select id="tasks-process" :value="filter.process" :class="control" @change="setFilter({ process: $event.target.value })">
+              <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+          </UiField>
+          <UiField id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
+            <select id="tasks-ai" :value="filter.ai" :class="control" @change="setFilter({ ai: $event.target.value })">
+              <option v-for="[value, label] in AI_FILTERS" :key="value" :value="value">{{ label }}</option>
+            </select>
+          </UiField>
+        </template>
         <template #cell-task="{ row: t }">
           <div class="flex min-w-0 flex-col gap-1">
             <span class="wrap-anywhere font-medium">{{ t.title }}</span>
@@ -91,7 +91,7 @@ const handledColumns = [
             <p v-if="t.escalation" class="text-amber">Tự động chuyển cấp: {{ t.escalation }}</p>
           </div>
         </template>
-        <template #cell-process="{ row: t }">{{ t.process ?? t.processKey ?? '—' }}</template>
+        <template #cell-process="{ row: t }"><span class="block min-w-40 max-w-56 whitespace-normal">{{ processName(t) }}</span></template>
         <template #cell-ai="{ row: t }">
           <UiBadge v-if="t.aiVerdict" :tone="toneOf('verdict', t.aiVerdict)">{{ VERDICT_LABEL[t.aiVerdict] }}</UiBadge>
         </template>

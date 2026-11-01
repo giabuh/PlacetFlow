@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Filters of the task inbox: pure functions over the rows of GET /api/tasks.
+// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&ai=<verdict> query.
+import { VERDICT_LABEL } from './ui/status.js'
+
+// The verdict names are those of the badges (ui/status.js), so the filter and the table say the same thing.
 export const AI_FILTERS = [
   ['', 'Tất cả'],
-  ['hop-le', 'Hợp lệ'],
-  ['can-luu-y', 'Cần lưu ý'],
-  ['khong-du-dieu-kien', 'Không đủ điều kiện'],
-  ['khong-kha-dung', 'AI không khả dụng'],
+  ...['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung'].map((v) => [v, VERDICT_LABEL[v]]),
 ]
+
+// The most ids POST /api/tasks/batch takes in one call (MAX_BATCH of the BFF).
+export const BATCH_LIMIT = 100
 
 // An empty filter matches every task; both filters must match, and the order of the list is kept.
 export function filterTasks(tasks, { process = '', ai = '' } = {}) {
@@ -23,4 +26,34 @@ export function processCounts(tasks) {
     byKey.set(t.processKey, entry)
   }
   return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+}
+
+// The process shown for a task, with the same fallback as processCounts.
+export const processName = (t) => t.process || t.processKey || '—'
+
+// Route query → filter. A missing or empty value means "all"; an AI value outside AI_FILTERS is ignored. A process key is
+// kept even when no task has it (a typo, or its last task was just approved), so the filter never silently widens.
+export function readFilter(query = {}) {
+  const process = typeof query['quy-trinh'] === 'string' ? query['quy-trinh'] : ''
+  const ai = AI_FILTERS.some(([value]) => value === query.ai) ? query.ai : ''
+  return { process, ai }
+}
+
+// Filter → route query for navigate('tasks', {}, query); routeOf leaves the empty values out.
+export const filterQuery = ({ process = '', ai = '' } = {}) => ({ 'quy-trinh': process, ai })
+
+// Options of the process select: all tasks first (every task, also those without processKey), then one per process.
+// A selected key that no task has gets a readable placeholder, never the raw key.
+export function processOptions(tasks, selected = '') {
+  const counts = processCounts(tasks)
+  const options = [{ value: '', label: `Tất cả quy trình (${tasks.length})` }, ...counts.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))]
+  if (selected && !counts.some((p) => p.key === selected)) options.push({ value: selected, label: 'Quy trình đã chọn (0)' })
+  return options
+}
+
+// Splits ids into calls the batch endpoint accepts.
+export function batches(ids, size = BATCH_LIMIT) {
+  const out = []
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size))
+  return out
 }
