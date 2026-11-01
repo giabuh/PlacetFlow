@@ -16,7 +16,7 @@ ENV FONT_PATH=/fonts/NotoSerif-Regular.ttf FONT_BOLD_PATH=/fonts/NotoSerif-Bold.
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm test && npm run build && npm prune --omit=dev
+RUN npm test && npm run build && npm prune --omit=dev --omit=optional
 
 FROM node:22-alpine
 WORKDIR /app
