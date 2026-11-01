@@ -94,13 +94,14 @@ Khi một hồ sơ đã có người duyệt và lần kiểm tra lại chuyển
 
 ## Bước 4. Tải lên
 
-Trên giao diện: đăng nhập `qt.quytrinh`, mục **Quản lý quy trình**, chọn tệp `.bpmn20.xml` cùng các tệp `.dmn` của nó, bấm **Kiểm tra và triển khai**. Hoặc bằng lệnh:
+Trên giao diện: đăng nhập bằng một quản trị viên của nhóm quản lý quy trình, mục **Quản lý quy trình**, chọn tệp `.bpmn20.xml` cùng các tệp `.dmn` của nó, bấm **Kiểm tra và triển khai**. `duyet-to-trinh` khai `quanLyNhom` = `ban-giam-doc`, nên tải lại nó cần một quản trị viên có cả vai trò `ban-giam-doc` (không có trong các tài khoản thử); với tài khoản thử, `qt.quytrinh` tải được `xac-nhan-sinh-vien` (nhóm `ctsv`), `qt.daotao` tải được `duyet-de-cuong` (nhóm `phong-dao-tao`). Hoặc bằng lệnh:
 
 ```bash
-./scripts/deploy-process.sh app/processes/duyet-to-trinh.bpmn20.xml app/processes/duyet-to-trinh.*.dmn
+./scripts/deploy-process.sh app/processes/xac-nhan-sinh-vien.bpmn20.xml app/processes/xac-nhan-sinh-vien.*.dmn
+ADMIN_USER=qt.daotao ./scripts/deploy-process.sh app/processes/duyet-de-cuong.bpmn20.xml app/processes/duyet-de-cuong.*.dmn
 ```
 
-Lệnh đăng nhập bằng `qt.quytrinh`; đặt `ADMIN_USER=qt.daotao` để tải quy trình của Phòng Đào tạo.
+Lệnh đăng nhập bằng `ADMIN_USER` (mặc định `qt.quytrinh`), mật khẩu `ADMIN_PASSWORD` (mặc định `DEMO_USER_PASSWORD`).
 
 Hệ thống kiểm tra quyền tải lên, kiểm tra gói, rồi **ghim** mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo khóa đã ghim trước khi triển khai (DMN trước, BPMN sau). Hồ sơ đang chạy giữ luật nó bắt đầu với; tải bảng luật mới chỉ áp dụng cho hồ sơ mới. Tệp đặt trong `app/processes/` (tên `<khóa>.bpmn20.xml`, `<khóa>.<tên>.dmn`) được ứng dụng tự triển khai khi khởi động nếu nội dung đổi.
 

@@ -62,8 +62,9 @@ BFF (Node, :8000) ──token người dùng──▶ /data      (RLS: mỗi ng�
 
 - **Biểu mẫu sinh từ BPMN.** Các trường trong `flowable:formProperty` là nguồn duy nhất cho form web, kiểm tra dữ liệu ở BFF và công cụ của agent. Thêm quy trình mới = một tệp BPMN + các bảng luật DMN, không sửa code ([hướng dẫn](docs/guides/them-quy-trinh.md)):
   ```bash
-  ./scripts/deploy-process.sh app/processes/duyet-to-trinh.bpmn20.xml app/processes/duyet-to-trinh.*.dmn
+  ./scripts/deploy-process.sh app/processes/xac-nhan-sinh-vien.bpmn20.xml app/processes/xac-nhan-sinh-vien.*.dmn
   ```
+  Chỉ quản trị viên thuộc nhóm quản lý quy trình (`quanLyNhom`) tải lại được nó: lệnh mặc định đăng nhập `qt.quytrinh` (nhóm `ctsv`); `ADMIN_USER=qt.daotao` cho `duyet-de-cuong`.
 - **Dữ liệu phòng ban và luật DMN.** Mỗi phòng có schema riêng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`); quy trình chỉ đọc qua các view đăng ký trong `api.nguon_du_lieu` (bước `lookup` khai báo trong BPMN). Điều kiện và cấp duyệt là bảng DMN; khóa DMN được ghim theo băm nội dung nên hồ sơ đang chạy giữ luật cũ khi luật được tải lại.
 - **Quản lý quy trình:** vai trò `quan-tri-quy-trinh` tải BPMN/DMN lên trang web; bộ kiểm tra theo danh sách cho phép từ chối script, lớp Java và biểu thức tùy ý trước khi triển khai.
 - **Agent điền giúp:** người dùng mô tả bằng lời, agent điền form, người dùng kiểm tra rồi mới gửi.
