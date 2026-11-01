@@ -21,7 +21,7 @@ const PART_TEXT = {
     'Luật chỉ thêm lý do để người xử lý đọc, không chặn gì. Luật đọc cột của một nguồn thì nên có thêm một luật <view>.found == false.',
     'Ví dụ: "Tra thông tin người gửi; số người trên 20 thì lưu ý" cho một nguồn nhân sự tra theo initiator và luật muc1 > 20 với lý do "Số người trên 20".'].join('\n'),
   3: ['Việc của bạn: viết các cấp duyệt, chọn mẫu văn bản, và gợi ý tiêu chí AI nếu mô tả có nêu điều cần lưu ý.',
-    'Mỗi cấp duyệt: name là tên bước; group là mã vai trò trong danh mục, hoặc from_column là <view>.<cột> được đánh dấu [nhóm duyệt] của một nguồn đã chọn. Không có vai trò phù hợp thì để group rỗng và ghi lời mô tả vào unmatched.',
+    'Mỗi cấp duyệt: name là tên bước; group là mã vai trò trong danh mục, hoặc from_column là <view>.<cột> được đánh dấu [nhóm duyệt] của một nguồn đã chọn. Mô tả nêu một vai trò cố định có trong danh mục thì dùng group của vai trò đó. Chỉ người duyệt tùy theo người gửi hay theo từng đề nghị (ví dụ quản lý trực tiếp của người gửi) mới dùng from_column, nếu có cột [nhóm duyệt] đúng người đó. Không có cả vai trò lẫn cột phù hợp thì để group rỗng và ghi lời mô tả vào unmatched.',
     'Chỉ khi mô tả nói duyệt theo mức (ví dụ theo số tiền) mới viết routing: mỗi case có when, value là tên mức, reason; default là mức còn lại; khi đó when_level của từng cấp là mức mà cấp đó phụ trách. Case đọc cột của một nguồn cần một case chỉ hỏi <view>.found == false đứng trước.',
     'Cấp cố định chỉ dùng khi không tìm thấy dữ liệu ở cấp theo cột thì đặt only_if_not_found = true và để cuối cùng.',
     'template là mã mẫu văn bản phù hợp nhất. ai_criteria là các câu ngắn về điều cần lưu ý khi đọc nội dung; không có thì bỏ qua.',
