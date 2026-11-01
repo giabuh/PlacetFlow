@@ -66,7 +66,9 @@ onBeforeUnmount(() => {
     <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/32 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
-    <div class="min-w-0 md:pl-60">
+    <!-- From 760px the line between the sidebar and the page is this column's left border, so it runs the whole page
+         height; the fixed sidebar is only as tall as the window. -->
+    <div class="min-w-0 md:ml-60 md:min-h-screen md:border-l md:border-ash">
       <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @refresh="emit('refresh')" @create="emit('create')" />
       <main class="mx-auto max-w-page p-3.5 md:p-7">
         <div class="mb-5.5 flex flex-wrap items-start justify-between gap-4">
