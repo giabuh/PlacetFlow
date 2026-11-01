@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { deflateSync } from 'node:zlib'
-import { selectText, readAttachment, extractInWorker } from './pdftext.js'
+import { selectText, readAttachment, extractInWorker, QueueFullError } from './pdftext.js'
 import { HttpError } from './forms.js'
 import { textToPdf } from '../eval/make-pdf.js'
 
@@ -202,7 +202,7 @@ test('one extraction runs at a time, and the wait does not count against the tim
   assert.deepEqual(order, ['first', 'second', 'third'])
 })
 
-test('at most two wait: a further call is refused at once and reads as unreadable', async () => {
+test('at most two wait: a further call is refused at once, which is not the file\'s fault', async () => {
   const first = extractInWorker(one, { timeoutMs: 200, workerUrl: hangs })
   const waiting = [extractInWorker(one, { workerUrl: answers('hai') }), extractInWorker(one, { workerUrl: answers('ba') })]
   let refused = false
@@ -210,9 +210,11 @@ test('at most two wait: a further call is refused at once and reads as unreadabl
   over.catch(() => { refused = true })
   await new Promise((r) => setImmediate(r))
   assert.equal(refused, true, 'rejected before the running extraction ended')
-  await assert.rejects(over, /queue/)
-  const out = await readAttachment(KEY, { getFile: pdfResponse })
-  assert.equal(out.unreadable, 'tệp hỏng hoặc đọc quá lâu')
+  await assert.rejects(over, QueueFullError)
+  await assert.rejects(readAttachment(KEY, { getFile: pdfResponse }), QueueFullError)
+  // A failure whose message merely sounds like it is still the file's: the mark decides, not the words.
+  const lookalike = await readAttachment(KEY, { getFile: pdfResponse, extract: async () => { throw new Error('pdf extraction queue is full') } })
+  assert.equal(lookalike.unreadable, 'tệp hỏng hoặc đọc quá lâu')
   await assert.rejects(first, /timed out/)
   assert.deepEqual(await Promise.all(waiting), ['hai', 'ba'])
 })
