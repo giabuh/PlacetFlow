@@ -7,7 +7,7 @@ import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
 import { chooseView } from '../../server/overview.js'
-import { ADMIN_ROLE, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
+import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
 
 export const USERS = {
@@ -406,7 +406,7 @@ const ADMIN_PROCESSES = [
   { key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'], version: 1, deployedAt: ago(30), running: 2, managers: ['ban-giam-doc'] },
 ]
 const rolesOf = (who) => USERS[who].realm_access.roles
-export const NOT_ADMIN = 'Chỉ quản trị quy trình được dùng chức năng này'
+export { NOT_ADMIN }
 export const isAdmin = (who) => rolesOf(who).includes(ADMIN_ROLE)
 export const manages = (who, managers) => ownerOf(rolesOf(who), managers)
 export const adminProcesses = (who = 'admin') => ADMIN_PROCESSES.filter((p) => manages(who, p.managers))
