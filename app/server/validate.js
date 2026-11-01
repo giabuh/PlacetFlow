@@ -101,6 +101,14 @@ function readDoc(xml, problems) {
     for (const a of all(node.attributes)) {
       if (a.name.startsWith('xmlns:') && !a.value) problems.push(`Khai báo namespace rỗng: ${a.name} trên ${where(node)}`)
     }
+    // Two prefixes of one namespace make one attribute written twice. xmldom keeps both, so the value checked here need
+    // not be the value the engine reads, and this check must not rely on the engine's parser to refuse the file.
+    const seen = new Set()
+    for (const a of all(node.attributes)) {
+      const name = `${a.namespaceURI ?? ''} ${a.localName ?? a.name}`
+      if (seen.has(name)) problems.push(`Thuộc tính ${a.localName ?? a.name} bị viết hai lần trên ${where(node)}`)
+      seen.add(name)
+    }
   }
   if (doc.doctype) problems.push('Không nhận DOCTYPE hoặc processing instruction')
   return doc

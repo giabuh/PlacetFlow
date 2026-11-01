@@ -387,3 +387,14 @@ test('the bundled files and the example pass the new checks', () => {
   }
   assert.doesNotThrow(() => validateBpmn(readFileSync(new URL('../examples/de-nghi-chung/de-nghi-chung.bpmn20.xml', import.meta.url), 'utf8'), SOURCES))
 })
+
+test('one attribute written twice through two prefixes is refused in either order, on a BPMN and on a DMN', () => {
+  const F2 = 'xmlns:f2="http://flowable.org/bpmn"'
+  for (const attrs of ['f2:assignee="bob" flowable:assignee="\${initiator}"', 'flowable:assignee="\${initiator}" f2:assignee="bob"']) {
+    rejects(() => validateBpmn(bpmn(`<userTask id="u" ${F2} ${attrs}/>`), SOURCES), /viết hai lần/)
+  }
+  for (const attrs of ['a:k="1" b:k="2"', 'b:k="2" a:k="1"']) {
+    rejects(() => validateDmn(goodDmn.replace('<decision ', `<decision xmlns:a="urn:x" xmlns:b="urn:x" ${attrs} `), validateBpmn(bpmn(''), SOURCES)), /viết hai lần/)
+  }
+  assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" ${F2} f2:assignee="\${initiator}"/>`), SOURCES))
+})
