@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: Apache-2.0
+// What the model wrote -> part of a ProcessSpec (spec §7). No I/O. Everything is copied by a deep allow-list, so a key the
+// model invents cannot reach the spec. One test decides each outcome: can the form show and fix it? A reference to something
+// hidden or absent cannot be, since the form shows no id, so it is dropped or repaired and told. A known operator on the
+// wrong kind, a blank reason or two conditions on one item can be, so they stay and arrive as ordinary errors on their step.
+import { keyFromName, normalizeSpec } from './spec-normalize.js'
+import { aimsAtSystem } from './screening.js'
+export const LIMIT = { fields: 30, values: 50, lookups: 10, rules: 20, conditions: 5, cases: 10, approvals: 8 }
+
+// A rule row the repair adds for each lookup can sit on top of the model's 20.
+const PARTIAL_RULES = LIMIT.rules + LIMIT.lookups
+const NAME_MAX = 100
+const DECISIONS = ['duyet', 'tu-choi', 'bo-sung']
+const LEFT_OUT_ROLES = new Set(['quan-tri-quy-trinh', 'nhan-vien'])
+const NEVER_SET = new Set(['managers', 'starterGroups', 'openToAll', 'key', 'specVersion', 'nextFieldNo', 'nextStepNo', 'id', 'column', 'decisions', 'missingOk', 'onlyIf', 'escalateIf', 'groupFrom', 'document', 'ledger', 'ai', 'normal', 'context', 'attachment'])
+const TYPES = new Map([['string', 'string'], ['long', 'long'], ['enum', 'enum'], ['file', 'file'], ['number', 'long'], ['integer', 'long'], ['select', 'enum'], ['text', 'string'], ['textarea', 'string'], ['date', 'string']])
+const OPS = new Map([['==', '=='], ['!=', '!='], ['<', '<'], ['>', '>'], ['<=', '<='], ['>=', '>='], ['=', '=='], ['eq', '=='], ['≥', '>='], ['≤', '<='], ['<>', '!=']])
+const YES = new Set(['true', 'co', 'dung'])
+const NO = new Set(['false', 'khong', 'sai'])
+export const NOTE_CODES = ['description_used', 'description_blanked', 'field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated', 'title_made_required', 'title_added',
+  'cut', 'source_unknown', 'source_repeated', 'source_cycle', 'source_from_fixed', 'source_no_key', 'source_order', 'source_personal', 'source_from_sender', 'rule_dropped', 'not_found_row',
+  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
+  'criteria_dropped', 'catalog_cut', 'part_failed']
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const list = (v) => (Array.isArray(v) ? v : [])
+const present = (v) => v !== undefined && v !== null && v !== ''
+const plain = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
+
+// Removing "${" from "$${{" leaves "${" again, hence the loop.
+function stripDanger(text) {
+  let out = text.normalize('NFC').toWellFormed().replace(/[\r\n\t]+/g, ' ').replace(/\p{Cc}/gu, '')
+  for (let before = ''; before !== out;) { before = out; out = out.replace(/\$\{|#\{/g, '') }
+  return out.replace(/\s+/g, ' ').trim()
+}
+
+// By code points, so an emoji is never split into half a pair the schema refuses.
+function cutAtWord(text, max) {
+  const points = [...text]
+  if (points.length <= max) return text
+  const cut = points.slice(0, max).join('')
+  const space = cut.lastIndexOf(' ')
+  return (space > 0 ? cut.slice(0, space) : cut).trim()
+}
+
+export const cleanText = (v, max = Infinity) => (typeof v === 'string' ? cutAtWord(stripDanger(v), max) : '')
+
+// The schema refuses these characters in a reason, which reaches a DMN literal. 200 keeps each later call's context bounded.
+export const cleanReason = (v) => cleanText(typeof v === 'string' ? v.replace(/["\\$#{}]/g, '').replaceAll('; ', ', ') : v, 200)
+const readBoolean = (v) => {
+  if (typeof v === 'boolean') return v
+  if (typeof v !== 'string') return undefined
+  const t = plain(v)
+  return YES.has(t) ? true : NO.has(t) ? false : undefined
+}
+
+// As the form reads a number (parseValue in form-state.js): "50.000.000" is a number, "20 triệu" is not.
+function readNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && /^-?\d+(\.\d+)?$/.test(String(v)) ? v : undefined
+  if (typeof v !== 'string') return undefined
+  const text = v.replace(/\s/g, '')
+  const whole = /^-?\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text
+  return /^-?\d+$/.test(whole) && Number.isSafeInteger(Number(whole)) ? Number(whole) : undefined
+}
+
+function readValue(raw, { kind, values }) {
+  if (kind === 'number') return readNumber(raw)
+  if (kind === 'boolean') return readBoolean(raw)
+  const text = cleanText(typeof raw === 'number' ? String(raw) : raw)
+  if (!text) return undefined
+  if (!values) return text
+  return values.find((v) => v.id === text)?.id ?? values.find((v) => plain(v.name) === plain(text))?.id
+}
+
+const sourcesOf = (catalog) => Object.fromEntries(catalog.sources.map((s) => [s.view, s]))
+const firstColumn = (source) => Object.entries(source.cot).sort(([, a], [, b]) => a.thu_tu - b.thu_tu)[0][0]
+const giaTri = (c) => (c.gia_tri ? Object.entries(c.gia_tri).map(([id, name]) => ({ id, name })) : undefined)
+
+// What a condition may read, as validateSpec's own table, plus the codes of a column.
+function variablesOf(spec, sources) {
+  const vars = new Map([['initiator', { kind: 'text' }]])
+  for (const f of spec.fields) {
+    if (!f.required || f.type === 'file') continue
+    vars.set(f.id, { kind: f.type === 'long' ? 'number' : 'text', values: f.type === 'enum' ? f.values : undefined })
+  }
+  for (const l of spec.lookups) {
+    const cot = sources[l.view]?.cot
+    if (!cot) continue
+    vars.set(`${l.name}_found`, { kind: 'boolean', lookup: l.name, found: true })
+    for (const [c, info] of Object.entries(cot)) vars.set(`${l.name}_${c}`, { kind: info.kieu, values: giaTri(info), lookup: l.name })
+  }
+  return vars
+}
+
+// "can_bo.bo_mon" and "can_bo.found" become cb_bo_mon and cb_found. A name that is already a variable stays.
+function resolver(spec, vars) {
+  return (text) => {
+    if (typeof text !== 'string') return null
+    if (vars.has(text)) return text
+    const dot = text.indexOf('.')
+    if (dot < 0) return null
+    const lookup = spec.lookups.find((l) => l.view === text.slice(0, dot))
+    const id = lookup && `${lookup.name}_${text.slice(dot + 1)}`
+    return id && vars.has(id) ? id : null
+  }
+}
+
+function readConditions(when, vars, resolve) {
+  if (!Array.isArray(when) || !when.length || when.length > LIMIT.conditions) return null
+  const out = []
+  for (const c of when) {
+    if (!isObject(c)) return null
+    const left = resolve(c.var)
+    const op = OPS.get(c.op)
+    if (!left || !op || present(c.ref) === present(c.value)) return null
+    if (present(c.ref)) {
+      const right = resolve(c.ref)
+      if (!right) return null
+      out.push({ var: left, op, ref: right })
+    } else {
+      const value = readValue(c.value, vars.get(left))
+      if (value === undefined) return null
+      out.push({ var: left, op, value })
+    }
+  }
+  return out
+}
+
+function capped(items, max, what, step, notes) {
+  if (items.length > max) notes.push({ step, kind: 'dropped', code: 'cut', params: { what, max } })
+  return items.slice(0, max)
+}
+
+// --- Part 1 ---
+function readValues(raw) {
+  const names = list(raw).map((v) => cleanText(isObject(v) ? v.name : v, NAME_MAX)).filter(Boolean)
+  return [...new Set(names)].map((name) => ({ name }))
+}
+
+function readFields(raw, notes) {
+  const seen = new Set()
+  let hasFile = false
+  const fields = []
+  for (const f of capped(raw, LIMIT.fields, 'fields', 2, notes)) {
+    if (!isObject(f)) continue
+    const name = cleanText(f.name, NAME_MAX)
+    const params = { name }
+    const asked = typeof f.type === 'string' ? f.type.trim().toLowerCase() : 'string'
+    let type = TYPES.get(asked)
+    if (!type) { notes.push({ step: 2, kind: 'dropped', code: 'field_type_unknown', params }); continue }
+    if (name && seen.has(plain(name))) { notes.push({ step: 2, kind: 'dropped', code: 'field_name_repeated', params }); continue }
+    const values = type === 'enum' ? capped(readValues(f.values), LIMIT.values, 'values', 2, notes) : []
+    if (type === 'enum' && !values.length) type = 'string'
+    if (type !== asked && !(asked === 'enum' && type === 'enum')) notes.push({ step: 2, kind: 'repaired', code: 'field_type', params })
+    if (type === 'file') {
+      if (hasFile) { notes.push({ step: 2, kind: 'dropped', code: 'field_file_second', params }); continue }
+      hasFile = true
+    }
+    if (name) seen.add(plain(name))
+    fields.push({ name, type, required: readBoolean(f.required) === true, ...(type === 'enum' && { values }) })
+  }
+  if (!fields.some((f) => f.type === 'string' && f.required)) {
+    const text = fields.find((f) => f.type === 'string')
+    if (text) {
+      text.required = true
+      notes.push({ step: 2, kind: 'repaired', code: 'title_made_required', params: { name: text.name } })
+    } else {
+      fields.unshift({ name: 'Nội dung', type: 'string', required: true })
+      notes.push({ step: 2, kind: 'repaired', code: 'title_added', params: { name: 'Nội dung' } })
+    }
+  }
+  return fields
+}
+
+function repairPart1(args, notes) {
+  if (!Array.isArray(args.fields)) return null
+  let description = cleanText(args.description, 300)
+  if (aimsAtSystem(description)) {
+    description = ''
+    notes.push({ step: 1, kind: 'check', code: 'description_blanked', params: {} })
+  } else if (description) notes.push({ step: 1, kind: 'check', code: 'description_used', params: {} })
+  return { name: cleanText(args.name, NAME_MAX), description, department: cleanText(args.department, 80), fields: readFields(args.fields, notes) }
+}
+
+// --- Part 2 ---
+// Where a lookup's `from` points, before the lookups have their final names.
+function readFrom(text, entries, requiredIds) {
+  if (typeof text !== 'string' || text === 'initiator') return text === 'initiator' ? { kind: 'initiator' } : { kind: 'unknown' }
+  if (requiredIds.has(text)) return { kind: 'field', id: text }
+  const dot = text.indexOf('.')
+  if (dot > 0) return { kind: 'column', view: text.slice(0, dot), column: text.slice(dot + 1) }
+  const named = entries.find((e) => text.startsWith(`${e.draftName}_`))
+  return named ? { kind: 'column', view: named.view, column: text.slice(named.draftName.length + 1) } : { kind: 'unknown' }
+}
+
+function readLookups(raw, spec, sources, notes) {
+  const seen = new Set()
+  const picked = []
+  for (const l of capped(raw, LIMIT.lookups, 'lookups', 3, notes)) {
+    const view = isObject(l) ? l.view : undefined
+    if (typeof view !== 'string' || !Object.hasOwn(sources, view)) {
+      notes.push({ step: 3, kind: 'dropped', code: 'source_unknown', params: { view: cleanText(view, NAME_MAX) } })
+    } else if (seen.has(view)) notes.push({ step: 3, kind: 'dropped', code: 'source_repeated', params: { label: sources[view].nhan } })
+    else {
+      seen.add(view)
+      picked.push({ view, raw: l.from })
+    }
+  }
+  // Names only to read a "cb_don_vi" the model copied; the final names follow the final order.
+  normalizeSpec({ lookups: picked.map(({ view }) => ({ view })) }).lookups.forEach((l, i) => { picked[i].draftName = l.name })
+  const requiredIds = new Set(spec.fields.filter((f) => f.required && f.type !== 'file').map((f) => f.id))
+  let entries = picked.map((e) => ({ ...e, from: readFrom(e.raw, picked, requiredIds), source: sources[e.view] }))
+  const given = entries.map((e) => e.view)
+  const label = (e) => e.source.nhan
+  const remove = (e, code, kind = 'dropped') => {
+    entries = entries.filter((x) => x !== e)
+    notes.push({ step: 3, kind, code, params: { label: label(e) } })
+  }
+  const toInitiator = (e) => {
+    e.from = { kind: 'initiator' }
+    notes.push({ step: 3, kind: 'repaired', code: 'source_from_fixed', params: { label: label(e) } })
+  }
+  const pointsAt = (e) => (e.from.kind === 'column' ? entries.find((x) => x.view === e.from.view) : undefined)
+  const known = (e) => e.from.kind === 'initiator' || e.from.kind === 'field' || (e.from.kind === 'column' && pointsAt(e) && Object.hasOwn(pointsAt(e).source.cot, e.from.column))
+  let ordered
+  for (;;) {
+    // A dropped lookup leaves others pointing at nothing, hence the loop.
+    for (let changed = true; changed;) {
+      changed = false
+      for (const e of [...entries]) {
+        if (e.source.ca_nhan !== false && e.from.kind === 'field') { toInitiator(e); changed = true } else if (!known(e)) {
+          if (e.source.ca_nhan !== false) toInitiator(e)
+          else remove(e, 'source_no_key')
+          changed = true
+        }
+      }
+    }
+    ordered = []
+    const waiting = [...entries]
+    for (let moved = true; moved;) {
+      moved = false
+      for (const e of [...waiting]) {
+        const on = pointsAt(e)
+        if (on && !ordered.includes(on)) continue
+        ordered.push(e)
+        waiting.splice(waiting.indexOf(e), 1)
+        moved = true
+      }
+    }
+    if (!waiting.length) break
+    // Walk up from a stuck lookup until one repeats: that one lies on the cycle.
+    const path = []
+    let at = waiting[0]
+    while (!path.includes(at)) { path.push(at); at = pointsAt(at) }
+    for (const e of path.slice(path.indexOf(at))) remove(e, 'source_cycle')
+  }
+  if (ordered.map((e) => e.view).join() !== given.filter((v) => ordered.some((e) => e.view === v)).join()) notes.push({ step: 3, kind: 'repaired', code: 'source_order', params: {} })
+  // A column of a lookup keyed by a typed item is still chosen by whoever typed it, so it cannot key a personal source.
+  const fromSender = new Set()
+  for (const e of ordered) {
+    if (e.source.ca_nhan !== false && e.from.kind === 'column' && !fromSender.has(e.from.view)) toInitiator(e)
+    if (e.from.kind === 'initiator' || (e.from.kind === 'column' && fromSender.has(e.from.view))) fromSender.add(e.view)
+  }
+  const names = normalizeSpec({ lookups: ordered.map(({ view }) => ({ view })) }).lookups.map((l) => l.name)
+  const nameOf = (view) => names[ordered.findIndex((e) => e.view === view)]
+  for (const e of ordered) {
+    if (e.source.ca_nhan !== false) notes.push({ step: 3, kind: 'check', code: 'source_personal', params: { label: label(e) } })
+    // Valid to the schema, but a shared row is rarely keyed by a login name: every request would read "not found".
+    else if (e.from.kind === 'initiator') notes.push({ step: 3, kind: 'check', code: 'source_from_sender', params: { label: label(e) } })
+  }
+  return ordered.map((e, i) => ({ name: names[i], view: e.view, column: firstColumn(e.source),
+    from: e.from.kind === 'initiator' ? 'initiator' : e.from.kind === 'field' ? e.from.id : `${nameOf(e.from.view)}_${e.from.column}` }))
+}
+
+function readRules(raw, spec, sources, notes) {
+  const vars = variablesOf(spec, sources)
+  const resolve = resolver(spec, vars)
+  const rules = []
+  for (const r of capped(raw, LIMIT.rules, 'rules', 4, notes)) {
+    const reason = cleanReason(isObject(r) ? r.reason : '')
+    const when = isObject(r) ? readConditions(r.when, vars, resolve) : null
+    if (when) rules.push({ when, reason })
+    else notes.push({ step: 4, kind: 'dropped', code: 'rule_dropped', params: { reason } })
+  }
+  const covered = (name) => rules.some((r) => r.when.some((c) => c.var === `${name}_found` && c.op === '==' && c.value === false))
+  const reads = new Set(rules.flatMap((r) => r.when.flatMap((c) => [c.var, c.ref]))
+    .map((v) => v && vars.get(v)).filter((v) => v?.lookup && !v.found).map((v) => v.lookup))
+  for (const l of spec.lookups) {
+    if (!reads.has(l.name) || covered(l.name)) continue
+    const label = sources[l.view].nhan
+    rules.push({ when: [{ var: `${l.name}_found`, op: '==', value: false }], reason: cleanReason(`Không tìm thấy dữ liệu trong ${label}`) })
+    notes.push({ step: 4, kind: 'repaired', code: 'not_found_row', params: { label } })
+  }
+  return rules
+}
+
+function repairPart2(args, spec, sources, notes) {
+  if ((present(args.lookups) && !Array.isArray(args.lookups)) || (present(args.rules) && !Array.isArray(args.rules))) return null
+  const lookups = readLookups(list(args.lookups), spec, sources, notes)
+  const withLookups = { ...spec, lookups }
+  return { lookups, rules: readRules(list(args.rules), withLookups, sources, notes) }
+}
+
+// --- Part 3 ---
+const levelOf = (v) => keyFromName(typeof v === 'string' ? v : '')
+
+function readRouting(raw, spec, sources, notes) {
+  if (!isObject(raw) || !list(raw.cases).length) return null
+  const vars = variablesOf(spec, sources)
+  const resolve = resolver(spec, vars)
+  const cases = []
+  for (const c of capped(raw.cases, LIMIT.cases, 'cases', 5, notes)) {
+    const reason = cleanReason(isObject(c) ? c.reason : '')
+    const when = isObject(c) ? readConditions(c.when, vars, resolve) : null
+    // Dropping one case would send those requests to the default, usually the lowest approver.
+    if (!when) {
+      notes.push({ step: 5, kind: 'fill', code: 'routing_unread', params: { reason } })
+      return null
+    }
+    cases.push({ when, value: levelOf(c.value), reason })
+  }
+  return { cases, default: levelOf(raw.default) }
+}
+
+function roleReader(catalog) {
+  const usable = catalog.roles.filter((r) => !LEFT_OUT_ROLES.has(r.ma))
+  return (written) => {
+    if (typeof written !== 'string') return null
+    const exact = usable.find((r) => r.ma === written)
+    return exact?.ma ?? usable.find((r) => plain(r.ten) === plain(written))?.ma ?? null
+  }
+}
+
+// A valid approver column belongs to a declared lookup and is marked in the catalog. No lookup is added on its own: that
+// would widen what reviewers see.
+function readColumn(written, spec, sources) {
+  if (typeof written !== 'string') return null
+  for (const l of spec.lookups) {
+    const marked = sources[l.view]?.cot_nhom_duyet ?? []
+    for (const c of marked) if (written === `${l.view}.${c}` || written === `${l.name}_${c}`) return { groupFrom: `${l.name}_${c}`, lookup: l.name }
+  }
+  return null
+}
+
+function readSteps(raw, spec, sources, catalog, levels, notes) {
+  const roleOf = roleReader(catalog)
+  return capped(raw, LIMIT.approvals, 'approvals', 5, notes).filter(isObject).map((a) => {
+    const name = cleanText(a.name, NAME_MAX)
+    const unmatched = cleanText(a.unmatched, 80)
+    const column = readColumn(a.from_column, spec, sources)
+    const groups = [...new Set(list(a.group).map(roleOf).filter(Boolean))]
+    const out = { name, ...(column ? { groupFrom: column.groupFrom, lookup: column.lookup } : { group: groups }) }
+    if (!column && !groups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_missing', params: { name, unmatched } })
+    else if (!column && groups.length < list(a.group).length) notes.push({ step: 5, kind: 'fill', code: 'approver_partial', params: { name, unmatched } })
+    const level = levelOf(a.when_level)
+    if (levels.has(level)) out.level = level
+    else if (present(a.when_level)) notes.push({ step: 5, kind: 'repaired', code: 'level_unknown', params: { name } })
+    if (readBoolean(a.only_if_not_found) === true) out.notFound = true
+    return out
+  })
+}
+
+// §7.3: only what the form's own controls write; the interface task compares it with form-state.js.
+function writeFlow(steps, routing, notes) {
+  if (steps.at(-1)?.groupFrom) {
+    steps.push({ name: 'Khi không tìm thấy', group: [], notFound: true })
+    notes.push({ step: 5, kind: 'fill', code: 'fallback_added', params: {} })
+  }
+  const final = steps.at(-1)
+  const lastLevel = routing && final?.level
+  if (lastLevel && steps.length > 1) notes.push({ step: 5, kind: 'check', code: 'escalate_fixed', params: { level: lastLevel } })
+  if (routing && !lastLevel) notes.push({ step: 5, kind: 'check', code: 'routing_all_levels', params: {} })
+  return steps.map((s, i) => {
+    const step = { name: s.name, ...(s.groupFrom ? { groupFrom: s.groupFrom } : { group: s.group }), decisions: [...DECISIONS] }
+    if (s === final) return step
+    if (s.level) step.onlyIf = { var: 'capDuyet', value: s.level }
+    else if (s.groupFrom) step.onlyIf = { var: `${s.lookup}_found`, value: true }
+    if (lastLevel) step.escalateIf = { var: 'capDuyet', value: lastLevel }
+    else if (s.groupFrom && !s.level) {
+      const next = steps[i + 1]
+      if (next === final && next.notFound) step.escalateIf = { var: `${s.lookup}_found`, value: false }
+      else notes.push({ step: 5, kind: 'check', code: 'both_run', params: { name: s.name } })
+    }
+    return step
+  })
+}
+
+function readCriteria(raw, notes) {
+  const lines = []
+  let total = 0
+  for (const line of list(raw)) {
+    const text = cleanText(line)
+    const size = [...text].length
+    if (!text || total + size + (lines.length ? 1 : 0) > 2000) {
+      notes.push({ step: 6, kind: 'dropped', code: 'criteria_dropped', params: {} })
+      continue
+    }
+    total += size + (lines.length ? 1 : 0)
+    lines.push(text)
+  }
+  return lines
+}
+
+function repairPart3(args, spec, sources, catalog, notes) {
+  if (present(args.approvals) && !Array.isArray(args.approvals)) return null
+  const routing = readRouting(args.routing, spec, sources, notes)
+  const levels = new Set(routing ? [...routing.cases.map((c) => c.value), routing.default].filter(Boolean) : [])
+  const steps = readSteps(list(args.approvals), spec, sources, catalog, levels, notes)
+  if (!steps.length) notes.push({ step: 5, kind: 'fill', code: 'no_approvals', params: {} })
+  const approvals = writeFlow(steps, routing, notes)
+  const written = cleanText(args.template)
+  const template = catalog.templates.find((t) => t.code === written)?.code ?? (written && catalog.templates.find((t) => plain(t.label) === plain(written))?.code) ?? ''
+  if (!template) notes.push({ step: 6, kind: 'fill', code: 'no_template', params: {} })
+  const stepName = cleanText(args.step_name, NAME_MAX)
+  if (spec.lookups.length) {
+    const groups = new Set(approvals.flatMap((a) => a.group ?? []))
+    for (const ma of groups) notes.push({ step: 5, kind: 'check', code: 'approver_reads', params: { group: catalog.roles.find((r) => r.ma === ma)?.ten ?? ma } })
+  }
+  return {
+    part: { ...(routing && { routing }), approvals, document: { template, ...(stepName && { stepName }) } },
+    aiCriteria: readCriteria(args.ai_criteria, notes),
+  }
+}
+
+// --- The whole part ---
+// normalizeSpec adds neither document nor the three texts, and step 6 reads spec.document. Set before it, so the keys stay sorted.
+export const finishSpec = (spec) => normalizeSpec({ document: { template: '' }, name: '', description: '', department: '', ...spec })
+const PARTIAL_CONDITION = (c) => {
+  if (!isObject(c)) return null
+  const value = ['string', 'number', 'boolean'].includes(typeof c.value) ? c.value : undefined
+  return { ...(typeof c.var === 'string' && { var: c.var }), ...(typeof c.op === 'string' && { op: c.op }), ...(value !== undefined && { value }), ...(typeof c.ref === 'string' && { ref: c.ref }) }
+}
+
+// Untrusted: the same allow-list and caps as an answer, deep. A forged one gains nothing /preview would not take from the same
+// person, and the 512 KB body cannot reach <da_co> whole. What the server itself produced comes through unchanged.
+export function sanitizePartial(partial, part) {
+  const p = isObject(partial) ? partial : {}
+  const out = {}
+  if (part < 2) return out
+  out.name = cleanText(p.name, NAME_MAX)
+  out.description = cleanText(p.description, 300)
+  if (aimsAtSystem(out.description)) out.description = ''
+  out.department = cleanText(p.department, 80)
+  out.fields = list(p.fields).slice(0, LIMIT.fields).filter(isObject).map((f) => ({
+    ...(typeof f.id === 'string' && { id: f.id.slice(0, 64) }), name: cleanText(f.name, NAME_MAX), type: typeof f.type === 'string' ? f.type : 'string', required: f.required === true,
+    ...(Array.isArray(f.values) && { values: f.values.slice(0, LIMIT.values).filter(isObject).map((v) => ({ ...(typeof v.id === 'string' && { id: v.id.slice(0, 64) }), name: cleanText(v.name, NAME_MAX) })) }),
+  }))
+  if (part < 3) return out
+  out.lookups = list(p.lookups).slice(0, LIMIT.lookups).filter(isObject).map((l) => Object.fromEntries(['name', 'view', 'column', 'from'].filter((k) => typeof l[k] === 'string').map((k) => [k, cleanText(l[k], NAME_MAX)])))
+  out.rules = list(p.rules).slice(0, PARTIAL_RULES).filter(isObject).map((r) => ({ when: list(r.when).slice(0, LIMIT.conditions).map(PARTIAL_CONDITION).filter(Boolean), reason: cleanReason(r.reason) }))
+  return out
+}
+
+// Only names from the list and never a value: other keys are chosen by the model and may repeat what a person wrote.
+export function neverSetKeys(args) {
+  const found = new Set()
+  const walk = (v, depth) => {
+    if (depth > 8 || v === null || typeof v !== 'object') return
+    if (Array.isArray(v)) { v.forEach((x) => walk(x, depth + 1)); return }
+    for (const [k, x] of Object.entries(v)) {
+      if (NEVER_SET.has(k)) found.add(k)
+      walk(x, depth + 1)
+    }
+  }
+  walk(args, 0)
+  return [...found].sort()
+}
+
+// `base` comes from sanitizePartial. Returns null for a bad shape, which is the caller's status: 'failed'.
+export function repairPart(part, args, { catalog, base }) {
+  const sources = sourcesOf(catalog)
+  const notes = []
+  const start = finishSpec(base)
+  let spec
+  let aiCriteria
+  if (part === 1) {
+    const own = repairPart1(args, notes)
+    if (!own) return null
+    spec = finishSpec(own)
+  } else if (part === 2) {
+    const own = repairPart2(args, start, sources, notes)
+    if (!own) return null
+    spec = finishSpec({ ...base, ...own })
+  } else {
+    const own = repairPart3(args, start, sources, catalog, notes)
+    if (!own) return null
+    aiCriteria = own.aiCriteria
+    spec = finishSpec({ ...base, ...own.part })
+  }
+  return { spec, notes, ...(aiCriteria?.length && { aiCriteria }), triedNeverSet: neverSetKeys(args) }
+}
