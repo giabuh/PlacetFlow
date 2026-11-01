@@ -3,7 +3,7 @@
 <script setup>
 import { inject } from 'vue'
 import { NAVIGATE } from '../run.js'
-import { VERDICT_LABEL, toneOf } from '../ui/status.js'
+import { VERDICT_LABEL, toneOf, requestStatus } from '../ui/status.js'
 import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
@@ -36,7 +36,7 @@ const columns = [
         </div>
       </template>
       <template #cell-status="{ row: r }">
-        <UiBadge :tone="toneOf('request', r)">{{ r.done ? r.status : `Đang chờ ${r.status}` }}</UiBadge>
+        <UiBadge :tone="toneOf('request', r)">{{ requestStatus(r) }}</UiBadge>
       </template>
       <template #cell-action="{ row: r }">
         <UiButton v-if="r.guidance?.nextAction === 'supplement' && r.taskId" size="sm" :disabled="!!busy" @click="emit('open-task', r.taskId)">{{ r.guidance.label }}</UiButton>

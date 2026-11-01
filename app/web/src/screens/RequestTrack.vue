@@ -5,7 +5,7 @@
 import { ref, inject, watch, onBeforeUnmount } from 'vue'
 import { api } from '../api.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
-import { toneOf } from '../ui/status.js'
+import { toneOf, requestStatus } from '../ui/status.js'
 import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiStepper from '../ui/UiStepper.vue'
@@ -41,14 +41,6 @@ watch(inject(RELOAD), () => load(false))
 // The button is disabled while busy, so no other run is going and this one starts the error afresh.
 const back = () => run('Đang mở…', async () => navigate('mine'))
 
-// The BFF's status is the open step's name, 'Hồ sơ đang được xử lý' while an automated step runs, or the outcome.
-const RUNNING = 'Hồ sơ đang được xử lý'
-function statusLine(t) {
-  if (t.done || t.status === RUNNING) return t.status
-  if (t.taskId) return `Đang chờ bạn: ${t.status}`
-  return `Đang chờ ${t.status}`
-}
-
 // While an automated step runs, progress may come with no position yet.
 const hasProgress = (p) => p?.at != null && p?.of != null
 </script>
@@ -59,7 +51,7 @@ const hasProgress = (p) => p?.at != null && p?.of != null
       <UiPanel :title="timeline.title || timeline.process || 'Đề nghị'" :description="timeline.title ? timeline.process : undefined">
         <div class="flex flex-col gap-4">
           <p class="flex flex-wrap items-center gap-2">
-            <UiBadge :tone="toneOf('request', timeline)">{{ statusLine(timeline) }}</UiBadge>
+            <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
             <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
           </p>
           <UiStepper :steps="timeline.steps" />
