@@ -68,7 +68,16 @@ function mismatch(doc, { sent, moc, forget }) {
     } else if (which === 'nho') {
       const where = sent ? ` (#${sent.seq}, lúc ${dateTime(sent.at)})` : ''
       const button = el('button', { type: 'button', className: CLS.forget, textContent: 'Quên mốc đã nhớ trên máy này' })
-      button.addEventListener('click', forget)
+      // Two steps and no browser dialog (window.confirm can silently return false in in-app browsers): the first press
+      // only explains what forgetting costs and offers the button that really does it.
+      button.addEventListener('click', () => {
+        const confirm = el('button', { type: 'button', className: CLS.forget, textContent: 'Xóa mốc và kiểm tra lại' })
+        confirm.addEventListener('click', forget)
+        button.replaceWith(
+          el('p', { className: CLS.note, textContent: 'Sau khi xóa, máy này không còn so được với lần kiểm tra trước: nếu sổ thật sự đã bị thay đổi, trang có thể báo Hợp lệ. Chỉ xóa khi trường xác nhận đã cài lại hệ thống.' }),
+          confirm)
+        confirm.focus()
+      })
       out.append(el('div', { className: CLS.reason }, el('p', { className: CLS.note, textContent: `Sổ ghi khác với lần kiểm tra trước trên máy này${where}. Sổ có thể đã bị thay đổi: đề nghị liên hệ trường.` }), button))
     }
   }
@@ -108,7 +117,7 @@ function render(doc, ctx) {
 
 // The "Sổ ghi" row: what the paper anchor and the remembered one said about the ledger.
 function ledgerNote(doc, moc) {
-  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${String(moc ?? '').split('.')[0]})` : 'Giấy không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
+  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${String(moc ?? '').split('.')[0]})` : 'Đường dẫn không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
   return doc.nho_khop ? `${paper} · khớp lần kiểm tra trước trên máy này` : paper
 }
 

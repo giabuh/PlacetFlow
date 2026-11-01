@@ -46,9 +46,10 @@ export function nextMemory(current, result, now) {
   return { seq: result.dau_so.seq, hash: result.dau_so.hash, at: now.toISOString() }
 }
 
-// The line number and the first 8 hex characters, for an anchor text from the address; a sentence when it is not one.
+// The line number and all 32 hex characters, for an anchor text from the address (the reader compares it with the paper,
+// so nothing may be cut); a sentence when it is not one.
 export function shownAnchor(text) {
   if (typeof text !== 'string' || !ANCHOR_RE.test(text)) return BAD_ANCHOR
   const [seq, hash] = text.split('.')
-  return `#${seq} · ${hash.slice(0, 8)}…`
+  return `#${seq} · ${hash}`
 }
