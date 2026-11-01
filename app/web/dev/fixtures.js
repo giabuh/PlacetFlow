@@ -192,11 +192,20 @@ export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
 
 // /api/requests/:pid/timeline graph: server/progress.js requesterGraph of a one-reviewer process.
 const node = (id, kind, name, flags = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
-const TRACK_GRAPH = {
-  start: 'start',
-  nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('issue', 'serviceTask', STEP.issueXn, { issue: true }),
-    node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-  edges: [{ from: 'start', to: 'ctsvReview' }, { from: 'ctsvReview', to: 'issue' }, { from: 'ctsvReview', to: 'end-rejected' }, { from: 'issue', to: 'end-approved' }, { from: 'issue', to: 'ctsvReview' }],
+const TRACK_GRAPHS = {
+  'xac-nhan-sinh-vien': {
+    start: 'start',
+    nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('issue', 'serviceTask', STEP.issueXn, { issue: true }),
+      node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
+    edges: [{ from: 'start', to: 'ctsvReview' }, { from: 'ctsvReview', to: 'issue' }, { from: 'ctsvReview', to: 'end-rejected' }, { from: 'issue', to: 'end-approved' }, { from: 'issue', to: 'ctsvReview' }],
+  },
+  'duyet-to-trinh': {
+    start: 'start',
+    nodes: [node('start', 'startEvent', ''), node('tpReview', 'userTask', STEP.tpReview, { review: true }), node('bgdReview', 'userTask', STEP.bgdReview, { review: true }),
+      node('issue', 'serviceTask', STEP.issueTt, { issue: true }), node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
+    edges: [['start', 'tpReview'], ['start', 'bgdReview'], ['tpReview', 'bgdReview'], ['tpReview', 'issue'], ['bgdReview', 'issue'], ['tpReview', 'end-rejected'],
+      ['bgdReview', 'end-rejected'], ['issue', 'end-approved'], ['issue', 'bgdReview']].map(([from, to]) => ({ from, to })),
+  },
 }
 
 export function timeline(pid) {
@@ -215,7 +224,7 @@ export function timeline(pid) {
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events, graph: TRACK_GRAPH,
+    documentId, steps, progress: progressOf(steps), events, graph: TRACK_GRAPHS[r.process_key],
   }
 }
 

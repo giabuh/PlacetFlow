@@ -10,6 +10,7 @@ import { toneOf, requestStatus } from '../ui/status.js'
 import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiStepper from '../ui/UiStepper.vue'
+import FlowDiagram from '../ui/FlowDiagram.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 
@@ -44,6 +45,10 @@ const back = () => run('Đang mở…', async () => navigate('mine'))
 
 // While an automated step runs, progress may come with no position yet.
 const hasProgress = (p) => p?.at != null && p?.of != null
+
+// None while an automated step runs or after the end (spec 7.9); the supplement step is not in the reduced graph, so
+// nothing is marked there and the stepper above still says it.
+const currentStep = (found) => found.steps.find((s) => s.state === 'current')?.id ?? null
 </script>
 
 <template>
@@ -64,6 +69,10 @@ const hasProgress = (p) => p?.at != null && p?.of != null
             <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem {{ t('vanBan') }}</UiButton>
           </div>
         </template>
+      </UiPanel>
+
+      <UiPanel v-if="timeline.graph" title="Sơ đồ các bước">
+        <FlowDiagram :graph="timeline.graph" :current="currentStep(timeline)" direction="right" />
       </UiPanel>
 
       <UiPanel title="Lịch sử xử lý">
