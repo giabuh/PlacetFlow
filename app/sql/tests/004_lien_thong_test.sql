@@ -24,9 +24,9 @@ DO $$ DECLARE left_before bigint; a uuid; BEGIN
   ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'can_bo')
     = 'ma_cb,ho_ten,don_vi,bo_mon,chuc_vu,nhom_truong_don_vi';
   ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'hoc_phan')
-    = 'ma_hp,ten_hp,so_tin_chi,bo_mon,so_clo,nhom_truong_bo_mon';
+    = 'ma_hp,ten_hp,so_tin_chi,bo_mon,so_clo,nhom_truong_bo_mon,chuan_dau_ra';
   ASSERT (SELECT string_agg(c.key, ',' ORDER BY (c.value ->> 'thu_tu')::int) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE n.view = 'dinh_muc_con_lai')
-    = 'don_vi,han_muc,nguong_truong_phong,da_duyet,con_lai';
+    = 'don_vi,han_muc,nguong_truong_phong,da_duyet,con_lai,so_to_trinh_7_ngay,to_trinh_7_ngay';
   -- Value labels: the columns that hold codes carry gia_tri, and every code those views hold has a label.
   ASSERT (SELECT cot -> 'status' -> 'gia_tri' ->> 'dang-hoc' FROM api.nguon_du_lieu WHERE view = 'students') = 'Đang học';
   ASSERT (SELECT string_agg(n.view || '.' || c.key, ',' ORDER BY n.view, c.key) FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE c.value ? 'gia_tri')
@@ -71,6 +71,33 @@ DO $$ DECLARE left_before bigint; a uuid; BEGIN
   ASSERT NOT (api.verify_document(jsonb_build_object('id', a)) ? 'metadata'), 'no amounts on the public page';
   ASSERT (api.verify_ledger()->>'ok')::bool;
 END $$;
+-- Outcomes as one text, and a unit's recent spending requests: pending ones count; other units, other processes and
+-- older ones do not. pdt and ctsv get a budget here (rolled back): no real spending request comes from those units.
+RESET ROLE;
+INSERT INTO tai_chinh.dinh_muc (don_vi, nam, han_muc, nguong_truong_phong)
+SELECT d, extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int, 1000, 100 FROM (VALUES ('pdt'), ('ctsv')) v(d)
+ON CONFLICT (don_vi, nam) DO NOTHING;
+INSERT INTO api.requests (owner, process_instance_id, process_key, title, created_at) VALUES
+  ('pdt.lan', 'rq-cu', 'duyet-to-trinh', 'Quá 7 ngày', now() - interval '8 days'),
+  ('pdt.lan', 'rq-khac', 'xac-nhan-sinh-vien', 'Quy trình khác', now()),
+  ('nv.qtvt', 'rq-qtvt', 'duyet-to-trinh', 'Đơn vị khác', now());
+INSERT INTO api.requests (owner, process_instance_id, process_key, title, created_at)
+SELECT 'pdt.lan', 'rq-' || i, 'duyet-to-trinh', 'Mua mục ' || i, now() - make_interval(mins => i) FROM generate_series(1, 12) i;
+INSERT INTO api.requests (owner, process_instance_id, process_key, title) VALUES ('nv.hcth', 'rq-dai', 'duyet-to-trinh', repeat('x', 1500));
+SET LOCAL ROLE app_service;
+DO $$ BEGIN
+  ASSERT (SELECT chuan_dau_ra FROM api.hoc_phan WHERE ma_hp = 'INT3306') LIKE 'CLO1: %; CLO2: %; CLO3: %', 'outcomes joined in order';
+  ASSERT (SELECT chuan_dau_ra FROM api.hoc_phan WHERE ma_hp = 'INT3507') = '', 'no outcomes reads as empty text, not NULL';
+  ASSERT (SELECT so_to_trinh_7_ngay FROM api.dinh_muc_con_lai WHERE don_vi = 'pdt') = 12, 'readable as app_service under RLS; pending count, others excluded';
+  ASSERT (SELECT to_trinh_7_ngay FROM api.dinh_muc_con_lai WHERE don_vi = 'pdt') LIKE 'Mua mục 1; Mua mục 2; %', 'newest first';
+  ASSERT (SELECT array_length(string_to_array(to_trinh_7_ngay, '; '), 1) FROM api.dinh_muc_con_lai WHERE don_vi = 'pdt') = 10, 'at most 10 titles';
+  ASSERT (SELECT to_trinh_7_ngay NOT LIKE '%Quá 7 ngày%' AND to_trinh_7_ngay NOT LIKE '%Quy trình khác%' AND to_trinh_7_ngay NOT LIKE '%Đơn vị khác%'
+          FROM api.dinh_muc_con_lai WHERE don_vi = 'pdt'), 'other requests stay out';
+  ASSERT (SELECT so_to_trinh_7_ngay FROM api.dinh_muc_con_lai WHERE don_vi = 'ctsv') = 0, 'no requests is 0, not NULL';
+  ASSERT (SELECT to_trinh_7_ngay FROM api.dinh_muc_con_lai WHERE don_vi = 'ctsv') = '', 'no requests is empty text, not NULL';
+  ASSERT (SELECT char_length(to_trinh_7_ngay) FROM api.dinh_muc_con_lai WHERE don_vi = 'hcth') <= 1000, 'list length is bounded';
+END $$;
+
 -- End users cannot read the department views.
 SET LOCAL ROLE app_user;
 DO $$ BEGIN
