@@ -11,7 +11,7 @@ Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../..
 
 ## Bước 1. Chọn nguồn dữ liệu
 
-Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký trong bảng `api.nguon_du_lieu`. Dữ liệu gốc nằm ở schema riêng của từng phòng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`); BPMN không chạm được vào đó.
+Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký trong bảng `api.nguon_du_lieu`. Dữ liệu gốc nằm ở schema riêng của từng phòng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`); BPMN không chạm được vào đó. Bảng dưới là bản demo; bản sạch chỉ có `can_bo` và `dinh_muc_con_lai`, với nhãn trung tính.
 
 | View | Phòng ban | Cột (kiểu) |
 |---|---|---|
@@ -23,7 +23,7 @@ Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký tro
 
 `nhom_truong_*` là vai trò Keycloak của người đứng đầu; đơn vị hay bộ môn chưa có trưởng thì view trả nhóm cấp trên (`ban-giam-doc`, `phong-dao-tao`), nên bước duyệt không có nhóm rỗng với đơn vị chưa có trưởng; nhưng khi tra cứu không tìm thấy dòng nào (`<ten>_found = false`) thì cột nhóm là chuỗi rỗng, nên BPMN phải rẽ nhánh theo `<ten>_found` trước khi dùng nó làm `candidateGroups` (xem `gwApprover` ở `app/examples/de-nghi-chung/`). `dinh_muc_con_lai` tính trực tiếp: định mức năm của Phòng Tài chính trừ các phiếu phê duyệt còn hiệu lực trong sổ văn bản.
 
-Cần nguồn mới: thêm một view trong `app/sql/004_lien_thong.sql` và một dòng đăng ký vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
+Cần nguồn mới: một tệp SQL trong `app/sql/to-chuc/`, theo mẫu ở [Dùng cho một tổ chức khác](dung-cho-to-chuc.md#thêm-nguồn-dữ-liệu-của-riêng-bạn). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
 
 Mỗi cột đăng ký là `{"nhan", "kieu", "thu_tu", "gia_tri"?}`:
 
@@ -44,7 +44,7 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 |---|---|---|
 | `lookup_<n>_<ten>` | `view:cột=biến`: tra một dòng của `view` có `cột` bằng giá trị biến. Chạy theo thứ tự `<n>`; kết quả là các biến `<ten>_found` và `<ten>_<cột>` | `lookup_1_cb` = `can_bo:ma_cb=initiator`, `lookup_2_dm` = `dinh_muc_con_lai:don_vi=cb_don_vi` |
 | `screeningRule` | Khóa bảng DMN điều kiện (kết quả `reason`); rỗng = đạt | `toTrinh_dieuKien` |
-| `documentTemplate` | Mẫu văn bản: `giay-xac-nhan`, `ban-hanh-de-cuong`, `phieu-phe-duyet`, `phieu-xac-nhan-chung` (mặc định) | `phieu-phe-duyet` |
+| `documentTemplate` | Mẫu văn bản: `phieu-xac-nhan-chung` (mặc định), `phieu-phe-duyet`; bản demo có thêm `giay-xac-nhan`, `ban-hanh-de-cuong` | `phieu-phe-duyet` |
 | `ledgerAmount`, `ledgerUnit` | Tên biến số tiền và biến đơn vị ghi vào sổ, để trừ định mức | `soTien`, `cb_don_vi` |
 | `screeningCriteria` | Các nhóm cần lưu ý, mỗi dòng một nhóm, kèm ví dụ ngắn, tối đa 2000 ký tự. Không khai thì không gọi AI | "Nội dung không khớp hạng mục đã chọn (…)" |
 | `screeningNormal` | Các trường hợp bình thường, mỗi dòng một trường hợp, tối đa 1000 ký tự (tùy chọn) | "Thuyết minh trống hoặc ngắn." |
