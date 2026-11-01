@@ -344,8 +344,9 @@ test('a card foot lists what its branch does not render, so no count goes withou
   assert.equal(S.markedPattern(s.approvals[0]), null)
   const foot = S.cardFootErrors(errors, s, 'approvals', 0)
   const onStep = (field) => errors.filter((e) => e.field === field).map((e) => e.message)
-  assert.deepEqual(foot, [...onStep('approvals.0.onlyIf'), ...onStep('approvals.0.onlyIf.var')])
-  assert.equal(foot.length, 2)
+  assert.deepEqual(foot, [...onStep('approvals.0.onlyIf'), ...onStep('approvals.0.onlyIf.var'), ...onStep('approvals.0.escalateIf.var')])
+  assert.equal(foot.length, 3)
+  assert.equal(S.unplacedErrors(errors, 5).some((e) => e.field.includes('escalateIf')), false, 'it names its card, so not the alert too')
   const shown = new Set([...foot, ...S.unplacedErrors(errors, 5).map((e) => e.message)])
   for (const e of S.errorsOfStep(errors, 5)) assert.ok(shown.has(e.message), e.field)
   const one = (field) => [{ step: 5, field, message: 'M' }]
@@ -400,4 +401,42 @@ test('a removed choice never shows its id; a column with no underscore is refuse
   assert.equal(S.conditionText({ var: 'loai', op: '==', value: 'chon-2' }, vars), 'Loại bằng (không còn dùng được)')
   assert.equal(S.conditionText({ var: 'hs_nhom_truong', op: '==', value: 'khac' }, vars), 'Hồ sơ nhân viên: Nhóm duyệt bằng khac', 'a source\'s labels are not a list of choices')
   for (const column of ['abc', '', '_x']) assert.deepEqual(S.setMarkedColumn(staff(), 0, column), staff(), column)
+})
+
+test('the radio "Ai duyệt": a choice alone never takes groups away or picks a column', () => {
+  const COLUMNS = [{ id: 'hs_ten', label: 'x', lookup: 'hs' }, { id: 'hs_nhom_truong', label: 'y', lookup: 'hs' }]
+  const fixed = { ...staff(), approvals: [{ ...staff().approvals[0], group: ['hanh-chinh', 'nhan-vien'] }, staff().approvals[1]] }
+  const first = S.chooseWho(fixed, 0, 'marked', null, COLUMNS)
+  assert.equal(first.spec, fixed, 'no column is written, the first one on offer least of all')
+  assert.equal(first.choosing, true)
+  const cancel = S.chooseWho(fixed, 0, 'fixed', first.memory, COLUMNS)
+  assert.equal(cancel.spec, fixed, 'fixed while choosing has nothing to undo')
+  assert.equal(cancel.choosing, false)
+
+  const remembered = { groupFrom: 'hs_nhom_truong', done: false }
+  const held = S.chooseWho(fixed, 0, 'marked', remembered, COLUMNS)
+  assert.equal(held.spec, fixed, 'a remembered column does not take groups away')
+  assert.equal(held.choosing, true)
+
+  const empty = { ...staff(), approvals: [{ ...staff().approvals[0], group: [] }, staff().approvals[1]] }
+  const back = S.chooseWho(empty, 0, 'marked', remembered, COLUMNS)
+  assert.equal(back.spec.approvals[0].groupFrom, 'hs_nhom_truong', 'no groups to lose: the slip has its way back')
+  assert.equal(back.spec.approvals[0].escalateIf, undefined, 'with its switch')
+  assert.equal(back.choosing, false)
+  assert.equal(S.chooseWho(empty, 0, 'marked', { groupFrom: 'hs_ten_cu' }, COLUMNS).choosing, true, 'a column no longer on offer is not restored')
+
+  const marked = S.setMarkedColumn(staff(), 0, 'hs_nhom_truong')
+  const leaving = S.chooseWho(marked, 0, 'fixed', null, COLUMNS)
+  assert.deepEqual(leaving.spec.approvals[0].group, [])
+  assert.equal(leaving.memory.groupFrom, 'hs_nhom_truong')
+  assert.equal(S.chooseWho(marked, 0, 'marked', null, COLUMNS).spec, marked)
+})
+
+test('the switch is writable only on the next-to-last step, and the way out of an escalateIf takes only that', () => {
+  const three = S.addApproval(staff())
+  assert.deepEqual([0, 1, 2].map((i) => S.doneIsWritable(three, i)), [false, true, false])
+  const hand = { ...staff(), approvals: [{ ...staff().approvals[0], onlyIf: { var: 'hs_found', value: true }, escalateIf: { var: 'hs_found', value: false } }, staff().approvals[1]] }
+  const out = S.removeEscalateIf(hand, 0)
+  assert.equal('escalateIf' in out.approvals[0], false)
+  assert.deepEqual(out.approvals[0].onlyIf, hand.approvals[0].onlyIf)
 })

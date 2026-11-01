@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
-import { emptySpec, setMarkedColumn, setDoneIsEnough } from './form-state.js'
+import { mountSfc } from '../../../dev/mount-sfc.mjs'
+import { emptySpec, setMarkedColumn, setDoneIsEnough, unplacedErrors } from './form-state.js'
 import { CATALOG } from './test-catalog.js'
 
 const LOOKUPS = [{ name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }]
@@ -121,4 +122,168 @@ test('a condition offers its values by kind, and a value outside the list stays 
   assert.match(tagWith(free, 'id="d-step-0-only-value"'), /^<input/)
   const lost = await render(withValue({ var: 'capDuyet', value: 'da-doi-ten' }))
   assert.match(lost, /<option value="da-doi-ten"[^>]*>\(không còn dùng được\)</)
+})
+
+test('the switch is offered only right before the last step: elsewhere an escalateIf of that shape may not be the form\'s', async () => {
+  const three = { ...staff(), approvals: [...staff().approvals, { id: 'buoc3Review', name: 'C', group: ['hanh-chinh'], decisions: D }] }
+  const html = await render(setMarkedColumn(three, 0, 'hs_nhom_truong'))
+  assert.doesNotMatch(html, /id="d-step-0-done"/)
+  assert.match(html, /Duyệt xong là đủ: cấp sau chỉ chạy/)
+  assert.match(html, /Chỉ đổi được khi cấp này đứng ngay trước cấp cuối/)
+  const last = await render({ approvals: [staff().approvals[1], { id: 'aReview', name: 'A', groupFrom: 'hs_nhom_truong', decisions: D, onlyIf: { var: 'hs_found', value: true } }] })
+  assert.doesNotMatch(last, /id="d-step-1-done"/, 'the last step neither')
+  assert.match(last, /Duyệt xong chưa đủ/)
+})
+
+test('the administrator role is not offered as an approver', async () => {
+  assert.doesNotMatch(await render({ approvals: staff().approvals }), /value="quan-tri-quy-trinh"/)
+})
+
+test('a value error is tied to the value control, not to the first select', async () => {
+  const html = await render({ approvals: [{ ...staff().approvals[0], onlyIf: { var: 'hs_ten', value: 'A B' } }, staff().approvals[1]], errors: [{ step: 5, field: 'approvals.0.onlyIf.value', message: 'LOI-O-DAY' }] })
+  assert.match(tagWith(html, 'id="d-step-0-only-value"'), /aria-describedby="d-step-0-only-value-error"/)
+  assert.doesNotMatch(tagWith(html, 'id="d-step-0-only"'), /aria-invalid/)
+  assert.equal(html.split('LOI-O-DAY').length - 1, 1)
+})
+
+test('a hand-written escalateIf: its error is on the card, and only when stuck is there a way to take it off', async () => {
+  const hand = { var: 'capDuyet', value: 'da-doi-ten' }
+  const steps = (escalateIf) => [{ id: 'aReview', name: 'A', group: ['hanh-chinh'], decisions: D, escalateIf }, staff().approvals[1]]
+  const routing = { cases: [], default: 'thuong' }
+  for (const field of ['approvals.0.escalateIf', 'approvals.0.escalateIf.value', 'approvals.0.escalateIf.var']) await shows({ approvals: steps(hand), routing }, field)
+  assert.deepEqual(unplacedErrors([{ step: 5, field: 'approvals.0.escalateIf.value', message: 'M' }], 5), [], 'not also in the alert, which names no step')
+  const healthy = await render({ approvals: steps({ var: 'capDuyet', value: 'thuong' }), routing })
+  assert.doesNotMatch(healthy, /id="d-step-0-escalate-remove"/, 'one that is fine stays read-only')
+  const refused = await render({ approvals: steps(hand), routing, errors: [{ step: 5, field: 'approvals.0.escalateIf.value', message: 'M' }] })
+  assert.match(refused, /id="d-step-0-escalate-remove"/)
+  const last = await render({ approvals: [staff().approvals[0], { ...staff().approvals[1], escalateIf: { var: 'hs_found', value: false } }] })
+  assert.match(last, /id="d-step-1-escalate-remove"/, 'a last step may not hold one at all')
+})
+
+// Real handlers, through a stand-in parent. The radio's decision has its unit tests in form-state.test.js.
+const mounted = (spec, errors = []) => mountSfc('screens/designer/Step5Approvals.vue', { spec, catalog: CATALOG, errors })
+const COLUMN = 'hs_nhom_truong'
+const twoFixed = (first = []) => ({ ...staff(), approvals: [{ ...staff().approvals[0], group: first }, staff().approvals[1]] })
+
+test('click: the marked radio writes nothing while a column is to be chosen, and fixed then wipes nothing', async () => {
+  const start = twoFixed(['hanh-chinh', 'nhan-vien'])
+  const page = await mounted(start)
+  await page.check('d-step-0-who-marked')
+  assert.deepEqual(page.spec, start, 'passing over the radio changes nothing')
+  assert.equal(page.el('d-step-0-who-marked').checked, true)
+  assert.equal(page.el('d-step-0-column').value, '', 'no column is preselected')
+  await page.check('d-step-0-who-fixed')
+  assert.deepEqual(page.spec, start, 'the groups are still there')
+  assert.ok(page.el('d-step-0-group-0'), 'and their boxes')
+})
+
+test('click: a remembered column does not take groups away; with none to lose the round trip restores it and its switch', async () => {
+  const page = await mounted(setDoneIsEnough(setMarkedColumn(staff(), 0, COLUMN), 0, false))
+  await page.check('d-step-0-who-fixed')
+  assert.deepEqual(page.spec.approvals[0].group, [])
+  await page.check('d-step-0-who-marked')
+  assert.equal(page.spec.approvals[0].groupFrom, COLUMN)
+  assert.equal(page.spec.approvals[0].escalateIf, undefined, 'the switch stays off')
+  await page.check('d-step-0-who-fixed')
+  await page.check('d-step-0-group-2')
+  const held = page.spec
+  await page.check('d-step-0-who-marked')
+  assert.deepEqual(page.spec, held, 'groups chosen since: the radio alone keeps them')
+  assert.equal(page.el('d-step-0-column').value, '')
+})
+
+test('click: choosing a column writes it, and the column error while choosing shows once', async () => {
+  const page = await mounted(twoFixed(['hanh-chinh']), [{ step: 5, field: 'approvals.0.groupFrom', message: 'LOI-O-DAY' }])
+  await page.check('d-step-0-who-marked')
+  assert.equal(page.text.split('LOI-O-DAY').length - 1, 1)
+  await page.change('d-step-0-column', COLUMN)
+  assert.deepEqual([page.spec.approvals[0].groupFrom, page.spec.approvals[0].group], [COLUMN, undefined])
+})
+
+test('click: the switch writes', async () => {
+  const page = await mounted(setMarkedColumn(staff(), 0, COLUMN))
+  await page.check('d-step-0-done', false)
+  assert.equal(page.spec.approvals[0].escalateIf, undefined)
+  await page.check('d-step-0-done', true)
+  assert.deepEqual(page.spec.approvals[0].escalateIf, { var: 'hs_found', value: false })
+})
+
+test('click: memory moves with its step, and focus stays on the card', async () => {
+  const page = await mounted(setMarkedColumn(staff(), 0, COLUMN))
+  await page.check('d-step-0-who-fixed')
+  await page.click('d-step-0-down')
+  assert.equal(page.spec.approvals[1].name, 'Trưởng đơn vị')
+  assert.equal(page.focused, 'd-step-1-up', 'at the end, the other arrow')
+  assert.equal(page.previews, 1, 'errors name a position, so it asks again')
+  await page.check('d-step-1-who-marked')
+  assert.equal(page.spec.approvals[1].groupFrom, COLUMN, 'the moved step has its column')
+  assert.equal(page.spec.approvals[0].groupFrom, undefined)
+})
+
+test('click: memory leaves with a deleted step, and focus goes to what follows', async () => {
+  const page = await mounted(setMarkedColumn({ ...staff(), approvals: [staff().approvals[0], { ...staff().approvals[1], group: [] }] }, 0, COLUMN))
+  await page.check('d-step-0-who-fixed')
+  await page.click('d-step-0-remove')
+  assert.equal(page.focused, 'd-step-0-name')
+  assert.equal(page.previews, 1)
+  await page.check('d-step-0-who-marked')
+  assert.equal(page.spec.approvals[0].groupFrom, undefined, 'the step left has no column of its own to come back to')
+  await page.click('d-step-0-remove')
+  assert.equal(page.focused, 'd-step-add', 'nothing left: the button that adds one')
+})
+
+test('click: deleting the last card goes to the one before', async () => {
+  const page = await mounted(staff())
+  await page.click('d-step-1-remove')
+  assert.equal(page.focused, 'd-step-0-name')
+})
+
+test('click: "Bỏ điều kiện này" takes it off, asks again and keeps focus on the card', async () => {
+  const page = await mounted({ ...staff(), approvals: [{ ...staff().approvals[1], onlyIf: { var: 'hs_found', value: true } }] })
+  await page.click('d-step-0-only-remove')
+  assert.equal('onlyIf' in page.spec.approvals[0], false)
+  assert.equal(page.previews, 1)
+  assert.equal(page.focused, 'd-step-0-more')
+})
+
+test('click: the way out of a refused escalateIf takes off that and nothing else', async () => {
+  const start = { ...staff(), approvals: [staff().approvals[0], { ...staff().approvals[1], onlyIf: { var: 'hs_found', value: true }, escalateIf: { var: 'hs_found', value: false } }] }
+  const page = await mounted(start)
+  await page.click('d-step-1-escalate-remove')
+  assert.equal('escalateIf' in page.spec.approvals[1], false)
+  assert.deepEqual(page.spec.approvals[1].onlyIf, { var: 'hs_found', value: true })
+  assert.equal(page.previews, 1)
+  assert.equal(page.focused, 'd-step-1-more')
+})
+
+test('click: routing off and on keeps the cases', async () => {
+  const routing = { cases: [{ when: [{ var: 'hs_found', op: '==', value: false }], value: 'cao', reason: 'Không rõ' }], default: 'thuong' }
+  const page = await mounted({ ...staff(), routing })
+  await page.check('d-routing', false)
+  assert.equal(page.spec.routing, undefined)
+  await page.check('d-routing', true)
+  assert.deepEqual(page.spec.routing, routing)
+})
+
+test('click: a branch typed as words is stored and shown as a code, also when the code does not change', async () => {
+  const page = await mounted({ ...staff(), routing: { cases: [{ when: [{ var: 'hs_found', op: '==', value: false }], value: 'cao', reason: 'R' }], default: 'thuong' } })
+  await page.change('d-case-0-value', 'Cấp Đặc biệt')
+  assert.equal(page.spec.routing.cases[0].value, 'cap-dac-biet')
+  await page.change('d-case-0-value', 'CẤP đặc biệt')
+  assert.equal(page.el('d-case-0-value').value, 'cap-dac-biet')
+  await page.change('d-routing-default', 'Thường')
+  assert.equal(page.spec.routing.default, 'thuong')
+})
+
+test('click: moving and removing a case ask again and keep focus', async () => {
+  const when = [{ var: 'hs_found', op: '==', value: false }]
+  const page = await mounted({ ...staff(), routing: { cases: [{ when, value: 'a', reason: 'R' }, { when, value: 'b', reason: 'R' }], default: 'c' } })
+  await page.click('d-case-0-down')
+  assert.deepEqual(page.spec.routing.cases.map((c) => c.value), ['b', 'a'])
+  assert.equal(page.focused, 'd-case-1-up')
+  await page.click('d-case-1-remove')
+  assert.equal(page.focused, 'd-case-0-value')
+  await page.click('d-case-0-remove')
+  assert.equal(page.focused, 'd-case-add')
+  assert.equal(page.previews, 3)
 })

@@ -12,8 +12,8 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import ConditionRows from './ConditionRows.vue'
 import {
-  addApproval, addCase, cardFootErrors, conditionText, errorAt, errorsUnder, isFallbackStep, markedColumns, markedPattern, moveApproval, moveCase,
-  onlyIfChoices, parseValue, patchApproval, patchCase, rememberStep, removeApproval, removeCase, roleChoices, setDoneIsEnough, setFixedGroups,
+  addApproval, addCase, cardFootErrors, chooseWho, conditionText, doneIsWritable, errorAt, errorsUnder, isFallbackStep, markedColumns, markedPattern, moveApproval, moveCase,
+  onlyIfChoices, parseValue, patchApproval, patchCase, rememberStep, removeApproval, removeCase, removeEscalateIf, roleChoices, setDoneIsEnough, setFixedGroups,
   setMarkedColumn, setOffersSupplement, setOnlyIf, setRoutingDefault, setRoutingOn, toBranchValue, toggled, variablesOf,
 } from './form-state.js'
 import { stepProps } from './step-props.js'
@@ -21,6 +21,11 @@ import { stepProps } from './step-props.js'
 const props = defineProps(stepProps)
 const emit = defineEmits(['update', 'preview'])
 const update = (next) => emit('update', next)
+// Schema errors name a position: an edit that moves or takes away what they sit on asks again, or they stay on the wrong card.
+const change = (next) => {
+  update(next)
+  emit('preview')
+}
 
 const GONE = '(không còn dùng được)'
 const labels = () => ({ branch: 'Nhánh', initiator: T('nguoiGui'), found: 'có dữ liệu' })
@@ -39,16 +44,11 @@ const remember = (i) => {
 const isMarked = (a, i) => !!a.groupFrom || (!!cards.value[i]?.choosing && columns.value.length > 0)
 const markedDisabled = (a) => !columns.value.length && !a.groupFrom
 
-function chooseFixed(i) {
-  card(i).choosing = false
-  // Nothing was written while choosing, so the groups the step holds stay.
-  if (props.spec.approvals[i].groupFrom) update(setFixedGroups(props.spec, i, [], remember(i)))
-}
-// Back to the column this step had, the person's own choice; otherwise they choose: the first one on offer would change who approves.
-function chooseMarked(i) {
-  const memory = remember(i)
-  if (columns.value.some((c) => c.id === memory.groupFrom)) update(setMarkedColumn(props.spec, i, memory.groupFrom, memory))
-  else card(i).choosing = true
+function radio(i, who) {
+  const answer = chooseWho(props.spec, i, who, cards.value[i]?.memory ?? null, columns.value)
+  card(i).memory = answer.memory
+  card(i).choosing = answer.choosing
+  if (answer.spec !== props.spec) update(answer.spec)
 }
 function chooseColumn(i, column) {
   card(i).choosing = false
@@ -83,6 +83,19 @@ const onBoolean = (i, a, raw) => update(setOnlyIf(props.spec, i, { ...a.onlyIf, 
 const under = (path) => [errorAt(props.errors, path), ...errorsUnder(props.errors, path)].filter(Boolean)
 const joined = (path) => under(path).join('; ')
 const invalid = (path, id) => (under(path).length ? { 'aria-invalid': 'true', 'aria-describedby': id } : {})
+// The value control has its own error while it shows; everything else about the condition sits on the first select.
+const showsValue = (a) => !!a.onlyIf && !onlyChoice(a).gone
+const onlyValueError = (a, i) => (showsValue(a) ? joined(`approvals.${i}.onlyIf.value`) : '')
+const onlyError = (a, i) => {
+  const base = `approvals.${i}.onlyIf`
+  const own = showsValue(a) ? `${base}.value` : null
+  return props.errors.filter((e) => {
+    const path = pathOf(e)
+    return (path === base || path.startsWith(`${base}.`)) && path !== own
+  }).map((e) => e.message).join('; ')
+}
+const valueAttrs = (a, i) => (onlyValueError(a, i) ? { 'aria-invalid': 'true', 'aria-describedby': `d-step-${i}-only-value-error` } : {})
+const escalateStuck = (a, i) => under(`approvals.${i}.escalateIf`).length > 0 || (isLast(i) && !a.groupFrom)
 const footErrors = (i) => cardFootErrors(props.errors, props.spec, 'approvals', i)
 const pathOf = (e) => String(e.field ?? '').replace(/\[(\d+)\]/g, '.$1')
 // A step or a case just removed keeps its error until the next preview, and has no card left to show it on.
@@ -112,12 +125,25 @@ function move(i, delta) {
   const list = cards.value
   list.length = Math.max(list.length, count)
   list.splice(to, 0, list.splice(i, 1)[0])
-  update(moveApproval(props.spec, i, delta))
+  change(moveApproval(props.spec, i, delta))
   focusMoved('d-step', to, delta, count)
 }
+// A removed control takes focus with it: the next control of the kind takes over, or the button that adds one.
+async function focusAfterRemove(prefix, field, i, left, fallback) {
+  await nextTick()
+  const at = i < left ? i : i - 1
+  document.getElementById(at >= 0 ? `${prefix}-${at}-${field}` : fallback)?.focus()
+}
 function remove(i) {
+  const left = props.spec.approvals.length - 1
   cards.value.splice(i, 1)
-  update(removeApproval(props.spec, i))
+  change(removeApproval(props.spec, i))
+  focusAfterRemove('d-step', 'name', i, left, 'd-step-add')
+}
+async function dropCondition(i, next) {
+  change(next)
+  await nextTick()
+  document.getElementById(`d-step-${i}-more`)?.focus()
 }
 
 // The routing from before it was turned off, so turning it back on loses no case.
@@ -130,8 +156,13 @@ function moveOneCase(i, delta) {
   const count = props.spec.routing.cases.length
   const to = i + delta
   if (to < 0 || to >= count) return
-  update(moveCase(props.spec, i, delta))
+  change(moveCase(props.spec, i, delta))
   focusMoved('d-case', to, delta, count)
+}
+function removeOneCase(i) {
+  const left = props.spec.routing.cases.length - 1
+  change(removeCase(props.spec, i))
+  focusAfterRemove('d-case', 'value', i, left, 'd-case-add')
 }
 // The box then shows the code that was stored, also when the words typed give the code it already held.
 function branchInput(event) {
@@ -161,18 +192,18 @@ function branchInput(event) {
           <fieldset class="flex min-w-0 flex-col gap-2">
             <legend class="mb-2 text-small font-medium">Ai duyệt</legend>
             <label class="flex items-center gap-2 text-body" :for="`d-step-${i}-who-fixed`">
-              <input :id="`d-step-${i}-who-fixed`" type="radio" :name="`d-step-${i}-who`" value="fixed" :checked="!isMarked(a, i)" @change="chooseFixed(i)" />
+              <input :id="`d-step-${i}-who-fixed`" type="radio" :name="`d-step-${i}-who`" value="fixed" :checked="!isMarked(a, i)" @change="radio(i, 'fixed')" />
               Nhóm cố định
             </label>
             <label class="flex items-center gap-2 text-body" :for="`d-step-${i}-who-marked`">
-              <input :id="`d-step-${i}-who-marked`" type="radio" :name="`d-step-${i}-who`" value="marked" :checked="isMarked(a, i)" :disabled="markedDisabled(a)" @change="chooseMarked(i)" />
+              <input :id="`d-step-${i}-who-marked`" type="radio" :name="`d-step-${i}-who`" value="marked" :checked="isMarked(a, i)" :disabled="markedDisabled(a)" @change="radio(i, 'marked')" />
               Theo cột được đánh dấu
             </label>
             <small v-if="markedDisabled(a)" class="text-micro text-fog">Chọn một nguồn có cột nhóm duyệt ở bước 3.</small>
           </fieldset>
 
           <template v-if="isMarked(a, i)">
-            <UiField :id="`d-step-${i}-column`" label="Cột" required :hint="a.groupFrom ? undefined : 'Cấp này vẫn giữ nhóm cố định cho tới khi chọn cột.'" :error="joined(`approvals.${i}.groupFrom`)" v-slot="{ attrs }">
+            <UiField :id="`d-step-${i}-column`" label="Cột" required :hint="a.groupFrom ? undefined : 'Cấp này vẫn giữ nhóm cố định cho tới khi chọn cột.'" :error="a.groupFrom ? joined(`approvals.${i}.groupFrom`) : undefined" v-slot="{ attrs }">
               <select :id="`d-step-${i}-column`" v-bind="attrs" :class="control" :value="a.groupFrom ?? ''" @change="chooseColumn(i, $event.target.value)">
                 <option value="" disabled>Chọn cột…</option>
                 <option v-for="c in columnChoices(a)" :key="c.id" :value="c.id">{{ c.label }}</option>
@@ -195,42 +226,50 @@ function branchInput(event) {
 
           <template v-if="markedPattern(a)">
             <p class="text-small text-steel">Chỉ chạy khi tìm thấy dữ liệu.</p>
-            <div class="flex flex-col gap-1">
+            <div v-if="doneIsWritable(spec, i)" class="flex flex-col gap-1">
               <label class="flex items-center gap-2 text-body" :for="`d-step-${i}-done`">
                 <input :id="`d-step-${i}-done`" type="checkbox" :checked="markedPattern(a).done" @change="update(setDoneIsEnough(spec, i, $event.target.checked))" />
                 Duyệt xong là đủ
               </label>
               <small class="text-micro text-fog">Tắt thì cấp sau vẫn chạy cho mọi người sau cấp này.</small>
             </div>
+            <div v-else class="flex flex-col gap-1">
+              <p class="text-small text-steel">{{ markedPattern(a).done ? 'Duyệt xong là đủ: cấp sau chỉ chạy cho người không tìm thấy dữ liệu.' : 'Duyệt xong chưa đủ: các cấp sau vẫn chạy.' }}</p>
+              <small class="text-micro text-fog">Chỉ đổi được khi cấp này đứng ngay trước cấp cuối.</small>
+            </div>
           </template>
           <p v-else-if="a.groupFrom && a.onlyIf" class="text-small text-steel">{{ `Cấp này chỉ chạy khi ${text(a.onlyIf)}.` }}</p>
           <div v-else-if="!a.groupFrom && !isLast(i)" class="flex flex-col gap-2">
-            <UiField :id="`d-step-${i}-only`" label="Cấp này chỉ chạy khi" :error="joined(`approvals.${i}.onlyIf`)" v-slot="{ attrs }">
+            <UiField :id="`d-step-${i}-only`" label="Cấp này chỉ chạy khi" :error="onlyError(a, i)" v-slot="{ attrs }">
               <select :id="`d-step-${i}-only`" v-bind="attrs" :class="control" :value="a.onlyIf?.var ?? ''" @change="onVar(i, $event.target.value)">
                 <option value="">Luôn chạy</option>
                 <option v-for="c in onlyOptions(a)" :key="c.id" :value="c.id">{{ c.label }}</option>
               </select>
             </UiField>
-            <template v-if="a.onlyIf && !onlyChoice(a).gone">
+            <template v-if="showsValue(a)">
               <label :for="`d-step-${i}-only-value`" class="sr-only">Giá trị</label>
-              <select v-if="onlyChoice(a).kind === 'boolean'" :id="`d-step-${i}-only-value`" :class="control" :value="String(a.onlyIf.value)" @change="onBoolean(i, a, $event.target.value)">
+              <select v-if="onlyChoice(a).kind === 'boolean'" :id="`d-step-${i}-only-value`" v-bind="valueAttrs(a, i)" :class="control" :value="String(a.onlyIf.value)" @change="onBoolean(i, a, $event.target.value)">
                 <option value="true">có</option>
                 <option value="false">không</option>
               </select>
-              <select v-else-if="onlyChoice(a).values" :id="`d-step-${i}-only-value`" :class="control" :value="String(a.onlyIf.value ?? '')" @change="onValue(i, a, $event.target.value)">
+              <select v-else-if="onlyChoice(a).values" :id="`d-step-${i}-only-value`" v-bind="valueAttrs(a, i)" :class="control" :value="String(a.onlyIf.value ?? '')" @change="onValue(i, a, $event.target.value)">
                 <option value="" disabled>Chọn giá trị…</option>
                 <option v-for="v in onlyValues(a)" :key="v.id" :value="v.id">{{ v.name }}</option>
               </select>
-              <input v-else :id="`d-step-${i}-only-value`" type="text" :inputmode="onlyChoice(a).kind === 'number' ? 'numeric' : undefined" :class="control" :value="a.onlyIf.value" @change="onValue(i, a, $event.target.value)" />
+              <input v-else :id="`d-step-${i}-only-value`" v-bind="valueAttrs(a, i)" type="text" :inputmode="onlyChoice(a).kind === 'number' ? 'numeric' : undefined" :class="control" :value="a.onlyIf.value" @change="onValue(i, a, $event.target.value)" />
+              <small v-if="onlyValueError(a, i)" :id="`d-step-${i}-only-value-error`" class="text-small text-red-deep">{{ onlyValueError(a, i) }}</small>
             </template>
           </div>
           <div v-else-if="!a.groupFrom && a.onlyIf" class="flex flex-col items-start gap-1">
             <p class="text-small text-steel">{{ `Cấp này chỉ chạy khi ${text(a.onlyIf)}.` }}</p>
             <p v-if="joined(`approvals.${i}.onlyIf`)" role="alert" class="text-small text-red-deep">{{ joined(`approvals.${i}.onlyIf`) }}</p>
-            <UiButton variant="link-danger" @click="update(setOnlyIf(spec, i, null))">Bỏ điều kiện này</UiButton>
+            <UiButton :id="`d-step-${i}-only-remove`" variant="link-danger" @click="dropCondition(i, setOnlyIf(spec, i, null))">Bỏ điều kiện này</UiButton>
           </div>
 
-          <p v-if="a.escalateIf && !markedPattern(a)" class="text-small text-steel">{{ `Sau khi duyệt, chỉ chuyển sang cấp sau khi ${text(a.escalateIf)}.` }}</p>
+          <div v-if="a.escalateIf && !markedPattern(a)" class="flex flex-col items-start gap-1">
+            <p class="text-small text-steel">{{ `Sau khi duyệt, chỉ chuyển sang cấp sau khi ${text(a.escalateIf)}.` }}</p>
+            <UiButton v-if="escalateStuck(a, i)" :id="`d-step-${i}-escalate-remove`" variant="link-danger" @click="dropCondition(i, removeEscalateIf(spec, i))">Bỏ điều kiện chuyển cấp</UiButton>
+          </div>
 
           <label class="flex items-center gap-2 text-body" :for="`d-step-${i}-more`">
             <input :id="`d-step-${i}-more`" type="checkbox" :checked="a.decisions?.includes('bo-sung')" v-bind="invalid(`approvals.${i}.decisions`, `d-step-${i}-more-error`)" @change="update(setOffersSupplement(spec, i, $event.target.checked))" />
@@ -243,11 +282,11 @@ function branchInput(event) {
           <div class="flex flex-wrap items-center gap-2">
             <UiButton :id="`d-step-${i}-up`" size="sm" aria-label="Chuyển cấp này lên" :disabled="i === 0" @click="move(i, -1)">↑</UiButton>
             <UiButton :id="`d-step-${i}-down`" size="sm" aria-label="Chuyển cấp này xuống" :disabled="isLast(i)" @click="move(i, 1)">↓</UiButton>
-            <UiButton variant="link-danger" @click="remove(i)">Xóa cấp này</UiButton>
+            <UiButton :id="`d-step-${i}-remove`" variant="link-danger" @click="remove(i)">Xóa cấp này</UiButton>
           </div>
         </div>
 
-        <div><UiButton @click="update(addApproval(spec))">Thêm cấp duyệt</UiButton></div>
+        <div><UiButton id="d-step-add" @click="update(addApproval(spec))">Thêm cấp duyệt</UiButton></div>
 
         <div v-if="spec.document?.ledger" class="flex flex-col gap-1">
           <p class="text-small text-steel">{{ ledgerText(spec.document.ledger) }}</p>
@@ -286,11 +325,11 @@ function branchInput(event) {
             <div class="flex flex-wrap items-center gap-2">
               <UiButton :id="`d-case-${i}-up`" size="sm" aria-label="Chuyển nhánh này lên" :disabled="i === 0" @click="moveOneCase(i, -1)">↑</UiButton>
               <UiButton :id="`d-case-${i}-down`" size="sm" aria-label="Chuyển nhánh này xuống" :disabled="i === spec.routing.cases.length - 1" @click="moveOneCase(i, 1)">↓</UiButton>
-              <UiButton variant="link-danger" @click="update(removeCase(spec, i))">Bỏ nhánh này</UiButton>
+              <UiButton :id="`d-case-${i}-remove`" variant="link-danger" @click="removeOneCase(i)">Bỏ nhánh này</UiButton>
             </div>
           </div>
 
-          <div><UiButton @click="update(addCase(spec))">Thêm nhánh</UiButton></div>
+          <div><UiButton id="d-case-add" @click="update(addCase(spec))">Thêm nhánh</UiButton></div>
 
           <UiField id="d-routing-default" label="Còn lại đi nhánh" required :error="errorAt(errors, 'routing.default')" v-slot="{ attrs }">
             <input id="d-routing-default" type="text" v-bind="attrs" :class="control" placeholder="Ví dụ: cap-cao" :value="spec.routing.default"

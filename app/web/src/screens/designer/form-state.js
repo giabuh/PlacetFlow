@@ -373,6 +373,23 @@ export function onlyIfChoices(spec, catalog, labels) {
   const branch = spec.routing ? [{ id: 'capDuyet', label: labels.branch, kind: 'branch', values: branchValues(spec).map((v) => ({ id: v, name: v })) }] : []
   return [...branch, ...variablesOf(spec, catalog, labels).filter((v) => v.lookup)]
 }
+// The radio "Ai duyệt", which arrow keys pass over, so a choice alone never takes groups away. Marked restores the step's own
+// column only when it has no groups to lose (a slip's way back); otherwise the person chooses, and the first column on offer is never
+// written, since it would change who approves. Fixed while still choosing has written nothing, so nothing changes.
+// `columns` is markedColumns. Answers the spec, the card's memory and whether a column is still to be chosen.
+export function chooseWho(spec, i, who, memory, columns) {
+  const a = spec.approvals[i]
+  const remembered = rememberStep(a, memory)
+  const answer = (next, choosing = false) => ({ spec: next, memory: remembered, choosing })
+  if (who === 'fixed') return answer(a.groupFrom ? setFixedGroups(spec, i, [], remembered) : spec)
+  if (a.groupFrom) return answer(spec)
+  const back = !a.group?.length && columns.some((c) => c.id === remembered.groupFrom)
+  return back ? answer(setMarkedColumn(spec, i, remembered.groupFrom, remembered)) : answer(spec, true)
+}
+// markedPattern goes by shape, so elsewhere an escalateIf of that shape may not be the form's: there a click must not remove it.
+export const doneIsWritable = (spec, i) => i === spec.approvals.length - 2
+// The way out of a hand-written escalateIf the schema refuses. Only then does the step offer it.
+export const removeEscalateIf = (spec, i) => edit(spec, (s) => { delete s.approvals[i].escalateIf })
 // What only the form knows about the pattern (the schema accepts these shapes); they count as errors like any other.
 export function formErrors(spec) {
   return spec.approvals.flatMap((a, i) => {
@@ -402,7 +419,7 @@ const PLACED = {
   2: /^fields(\.\d+(\.(name|type|required|values)(\.\d+)?)?)?$/,
   3: /^lookups(\.\d+(\.(view|from|missingOk|column))?)?$/,
   4: /^rules(\.\d+(\.(reason|when)(\.\d+(\.\w+)?)?)?)?$/,
-  5: /^(approvals(\.\d+(\.(name|group|groupFrom|decisions|onlyIf)(\.\w+)?)?)?|routing(\.default|\.cases(\.\d+(\.(value|reason|when)(\.\d+(\.\w+)?)?)?)?)?)$/,
+  5: /^(approvals(\.\d+(\.(name|group|groupFrom|decisions|onlyIf|escalateIf)(\.\w+)?)?)?|routing(\.default|\.cases(\.\d+(\.(value|reason|when)(\.\d+(\.\w+)?)?)?)?)?)$/,
   6: /^(ai(\.(criteria|normal|fields|context|attachment))?|document(\.(template|stepName))?)$/,
 }
 const pathOf = (e) => String(e.field ?? '').replace(/\[(\d+)\]/g, '.$1')
@@ -413,8 +430,8 @@ export const errorsUnder = (errors, prefix) => errors.filter((e) => pathOf(e).st
 export const unplacedErrors = (errors, step) => errorsOfStep(errors, step).filter((e) => !PLACED[step].test(pathOf(e)))
 // PLACED says a path has a home on the step, not that the card's current branch renders it. These go in the card's foot: on a step
 // with a column, the group it has no control for and the conditions it shows read-only; on a fixed step, a column it has no
-// control for; on a source, the not-found and column errors, which name no control of their own. `list` is 'approvals' or 'lookups'.
-const FOOT_OF_STEP = { column: /^(\.group(\.\w+)?|\.onlyIf(\.\w+)?)?$/, fixed: /^(\.groupFrom(\.\w+)?)?$/ }
+// control for and an escalateIf it shows read-only; on a source, the not-found and column errors, which name no control of their own. `list` is 'approvals' or 'lookups'.
+const FOOT_OF_STEP = { column: /^(\.group(\.\w+)?|\.onlyIf(\.\w+)?|\.escalateIf(\.\w+)?)?$/, fixed: /^(\.groupFrom(\.\w+)?|\.escalateIf(\.\w+)?)?$/ }
 const FOOT_OF_SOURCE = /^(\.missingOk|\.column)?$/
 export function cardFootErrors(errors, spec, list, i) {
   const foot = list === 'lookups' ? FOOT_OF_SOURCE : spec.approvals[i].groupFrom ? FOOT_OF_STEP.column : FOOT_OF_STEP.fixed
