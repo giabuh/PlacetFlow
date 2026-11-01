@@ -12,8 +12,8 @@ import { EMPTY_ANCHOR } from './anchors.js'
 const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại'
 const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +
   'Hãy từ chối, hoặc ghi lý do duyệt ngoại lệ rồi duyệt lại.'
-const BUDGET_ERROR = 'Định mức còn lại của đơn vị không còn đủ (vừa có tờ trình khác được duyệt). ' +
-  'Hồ sơ tự động chuyển Ban Giám đốc phê duyệt vượt khung.'
+const BUDGET_ERROR = 'Định mức còn lại của đơn vị không còn đủ (vừa có đề nghị khác được duyệt). ' +
+  'Hồ sơ tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.'
 const enc = encodeURIComponent
 
 // Approving an ineligible request needs a written exception.

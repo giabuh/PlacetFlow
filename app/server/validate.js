@@ -2,10 +2,10 @@
 // Allow-list check for uploaded BPMN/DMN. Flowable executes scripts, Java classes and JUEL method calls, so an
 // arbitrary process could run code on the engine; only the elements and expressions DX-OS uses get through.
 import { HttpError } from './forms.js'
+import { availableTemplates } from './templates.js'
 import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig } from './definition.js'
 
 export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document'])
-export const TEMPLATES = new Set(['giay-xac-nhan', 'ban-hanh-de-cuong', 'phieu-phe-duyet', 'phieu-xac-nhan-chung'])
 export const MAX_FILE = 256 * 1024
 
 const BPMN_TAGS = new Set(['definitions', 'process', 'documentation', 'extensionElements', 'startEvent', 'endEvent', 'userTask',
@@ -177,7 +177,7 @@ function screeningProblems(objects, formIds, lookupNames, hasScreenStep) {
   return problems
 }
 
-export function validateBpmn(xml, sources) {
+export function validateBpmn(xml, sources, templates = availableTemplates()) {
   const problems = []
   const doc = readDoc(xml, problems)
   const root = doc.documentElement
@@ -266,7 +266,7 @@ export function validateBpmn(xml, sources) {
     }
   }
   if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
-  if (objects.documentTemplate !== undefined && !TEMPLATES.has(objects.documentTemplate)) problems.push(`Không có mẫu văn bản "${objects.documentTemplate}"`)
+  if (objects.documentTemplate !== undefined && !templates.includes(objects.documentTemplate)) problems.push(`Không có mẫu văn bản "${objects.documentTemplate}"`)
   problems.push(...screeningProblems(objects, form.map((f) => f.id), lookupNames,
     byTag(doc, NS.bpmn, 'serviceTask').some((t) => t.getAttributeNS(NS.flowable, 'topic') === 'ai-screen')))
   if (objects.moTa !== undefined && chars(objects.moTa) > 300) problems.push('moTa tối đa 300 ký tự')
@@ -362,9 +362,9 @@ export function validateDmn(xml, { inputs, lookupNames, taken }) {
   return { keys }
 }
 
-export function validatePackage({ bpmn, dmns }, sources) {
+export function validatePackage({ bpmn, dmns }, sources, templates = availableTemplates()) {
   if (dmns.length > 9) fail(['Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)'])
-  const process = validateBpmn(bpmn, sources)
+  const process = validateBpmn(bpmn, sources, templates)
   const keys = dmns.flatMap((xml) => validateDmn(xml, process).keys)
   if (new Set(keys).size !== keys.length) fail(['Khóa DMN bị trùng giữa các tệp'])
   const missing = process.decisions.filter((k) => !keys.includes(k))

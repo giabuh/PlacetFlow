@@ -16,7 +16,8 @@ import { readAttachment } from './pdftext.js'
 import { screenHandler, docTypeNames, reviewContent as screenContent, verdictFrom } from './screening.js'
 import { issueHandler } from './issuing.js'
 import { parseAnchor } from './anchors.js'
-import { DEMO_DATA, ORG_NAME, TEMPLATE_LABEL } from './documents.js'
+import { DEMO_DATA, ORG_NAME } from './documents.js'
+import { templateLabel } from './templates.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, planSteps, progressOf } from './progress.js'
@@ -32,8 +33,6 @@ const MAX_UPLOAD = 10 * 1024 * 1024
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 const enc = encodeURIComponent
-// Own keys only: a template named "constructor" must not resolve through the prototype.
-const templateLabel = (template) => (Object.hasOwn(TEMPLATE_LABEL, String(template)) ? TEMPLATE_LABEL[template] : null)
 // Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
 const QUERY_LIMIT = 1000
 // Document ids per PostgREST id=in.(…) read: 100 UUIDs keep the URL near 4 KB.
@@ -162,7 +161,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   const screening = screeningConfig(config)
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
   if ((!config.screeningRule && !screening) || draft.missing.length) {
-    const review = config.screeningRule || screening ? 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
+    const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
   }
   const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), draft.values),
@@ -536,7 +535,7 @@ app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))
 
 async function visibleDocument(user, id) {
   const [doc] = UUID.test(id) ? await gw(user.token, `/data/document_list?id=eq.${id}`) : []
-  if (!doc) throw new HttpError(404, 'Không tìm thấy giấy')
+  if (!doc) throw new HttpError(404, 'Không tìm thấy văn bản')
   return doc
 }
 
@@ -544,7 +543,7 @@ app.get('/api/documents/:id/pdf', async (req, reply) => {
   const doc = await visibleDocument(req.user, req.params.id)
   // Seeded sample certificates have a ledger row but no file.
   const res = await getFile(`documents/${doc.id}.pdf`).catch((e) => {
-    throw e.status === 404 ? new HttpError(404, 'Giấy mẫu không có file PDF') : e
+    throw e.status === 404 ? new HttpError(404, 'Văn bản này không có file PDF') : e
   })
   reply.header('Content-Type', 'application/pdf')
   return reply.send(Buffer.from(await res.arrayBuffer()))
@@ -555,12 +554,12 @@ app.post('/api/documents/:id/revoke', async (req) => {
   if (!reason || reason.length > 500) throw new HttpError(400, 'Hãy nhập lý do thu hồi (tối đa 500 ký tự)')
   const doc = await visibleDocument(req.user, req.params.id)
   if (!req.user.roles.includes(doc.issuer_group)) throw new HttpError(403, 'Chỉ đơn vị đã cấp văn bản được thu hồi')
-  if (doc.status === 'da-thu-hoi') throw new HttpError(409, 'Giấy này đã bị thu hồi')
+  if (doc.status === 'da-thu-hoi') throw new HttpError(409, 'Văn bản này đã bị thu hồi')
   try {
     await gw(await bffToken(), '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason, actor: req.user.username } } })
   } catch (e) {
     // Another officer revoked it between the check above and the call.
-    if (String(e.detail ?? '').includes('đã bị thu hồi')) throw new HttpError(409, 'Giấy này đã bị thu hồi')
+    if (String(e.detail ?? '').includes('đã bị thu hồi')) throw new HttpError(409, 'Văn bản này đã bị thu hồi')
     throw e
   }
   return { ok: true }
