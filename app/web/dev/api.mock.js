@@ -112,7 +112,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route === '/admin/processes') {
     const refusal = F.uploadRefusal(who, body.files)
     if (refusal) throw new Error(refusal)
-    return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'] }
+    return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: null }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }

@@ -21,7 +21,7 @@ import { templateLabel } from './templates.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
-import { builderRoutes } from './builder-routes.js'
+import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDrafts } from './builder-try.js'
 import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
@@ -780,12 +780,14 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => 
   const svc = await bffToken()
   const refusal = await ownershipRefusal(svc, req.user, files)
   if (refusal) throw new HttpError(403, refusal)
-  const result = await deployPackage(gw, svc, files.map((f) => ({ name: f.name, xml: f.content })), await loadSources(gw, svc))
-  req.log.info({ key: result.key, by: req.user.username }, 'process uploaded')
-  return result
+  const sources = await loadSources(gw, svc)
+  const checked = checkUploadedSpec(files.map((f) => ({ name: f.name, xml: f.content })), sources)
+  const result = await deployPackage(gw, svc, checked.files, sources)
+  req.log.info({ key: result.key, by: req.user.username, specStripped: checked.specStripped }, 'process uploaded')
+  return { ...result, specStripped: checked.specStripped }
 })
 
-builderRoutes(app, { gw, bffToken, definitionXml, managersOf, aiLimit })
+builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal, aiLimit })
 
 app.post('/api/files', async (req) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')

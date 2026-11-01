@@ -4,8 +4,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { build } from './builder.js'
+import { checkUploadedSpec } from './builder-routes.js'
+import { build, packageFiles } from './builder.js'
+import { parseXml, byTag, NS } from './definition.js'
 import { normalizeSpec } from './spec-normalize.js'
+import { validateSpec } from './spec.js'
+import { validatePackage } from './validate.js'
 import { SOURCES } from './test-sources.js'
 
 const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -48,7 +52,7 @@ async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = fal
 
 test('every builder route needs the administrator role', async (t) => {
   const { call } = await harness(t, { user: { username: 'nv', roles: ['nhan-vien'], token: 'u' } })
-  for (const [url, method] of [['/api/admin/builder/catalog', 'GET'], ['/api/admin/builder/spec/x', 'GET'], ['/api/admin/builder/preview', 'POST'], ['/api/admin/builder/try', 'POST']]) {
+  for (const [url, method] of [['/api/admin/builder/catalog', 'GET'], ['/api/admin/builder/spec/x', 'GET'], ['/api/admin/builder/preview', 'POST'], ['/api/admin/builder/try', 'POST'], ['/api/admin/builder/deploy', 'POST']]) {
     assert.equal((await call(url, method === 'POST' ? {} : undefined, method)).statusCode, 403, url)
   }
 })
@@ -200,4 +204,110 @@ test('try: ten calls a minute', async (t) => {
   const codes = []
   for (let i = 0; i < 11; i++) codes.push((await call('/api/admin/builder/try', { spec: load('../examples/specs/minimal.json'), values: { title: 'x' }, looked: {} })).statusCode)
   assert.deepEqual([codes.slice(0, 10).every((c) => c === 200), codes[10]], [true, 429])
+})
+
+test('deploy: builds on the server, through the validator, in the right order; 409 on a stale base version', async (t) => {
+  const { call, calls, deployed } = await harness(t)
+  const first = await call('/api/admin/builder/deploy', { spec: company(), baseVersion: null })
+  assert.equal(first.statusCode, 200, first.body)
+  assert.equal(first.json().key, 'de-nghi-cong-ty')
+  assert.equal(first.json().version, 1)
+  const posts = calls.filter((c) => c.method === 'POST').map((c) => c.path.split('?')[0])
+  assert.deepEqual(posts, ['/workflow-dmn/dmn-repository/deployments', '/workflow/repository/deployments'])
+  deployed['de-nghi-cong-ty'].xml = xmlOf(company())
+  const stale = await call('/api/admin/builder/deploy', { spec: company(), baseVersion: null })
+  assert.equal(stale.statusCode, 409)
+  assert.equal(stale.json().version, 1)
+  deployed['de-nghi-cong-ty'].version = 4
+  const older = await call('/api/admin/builder/deploy', { spec: company(), baseVersion: 3 })
+  assert.equal(older.statusCode, 409)
+  assert.equal(older.json().version, 4)
+  assert.equal((await call('/api/admin/builder/deploy', { spec: company(), baseVersion: 4 })).statusCode, 200)
+  assert.equal((await call('/api/admin/builder/deploy', { spec: company() })).statusCode, 400, 'baseVersion is required')
+})
+
+test('deploy: schema errors and the author rule answer 400 with errors; another group\'s process answers 403; nothing is deployed', async (t) => {
+  const { call, calls } = await harness(t, { deployed: { 'duyet-de-cuong': { version: 1, xml: xmlOf(syllabus()) } } })
+  const invalid = await call('/api/admin/builder/deploy', { spec: { ...company(), name: '' }, baseVersion: null })
+  assert.equal(invalid.statusCode, 400)
+  assert.ok(invalid.json().errors.some((e) => e.field === 'name'))
+  const author = await call('/api/admin/builder/deploy', { spec: { ...company(), managers: ['phong-khac'] }, baseVersion: null })
+  assert.deepEqual(author.json().errors.map((e) => e.field), ['managers'])
+  const foreign = await call('/api/admin/builder/deploy', { spec: syllabus(), baseVersion: 1 })
+  assert.equal(foreign.statusCode, 403)
+  assert.equal(calls.some((c) => c.method === 'POST' && c.path.includes('/deployments')), false)
+})
+
+test('deploy: a spec too large for the 256 KB file limit is an error on the form, not a builder bug', async (t) => {
+  const { call } = await harness(t)
+  const spec = company()
+  // Inside every count and length limit of the schema, so only the size of the file can refuse it.
+  const values = Array.from({ length: 40 }, (_, i) => ({ id: `gia-tri-${i}`, name: `Giá trị ${i} `.padEnd(80, 'x') }))
+  spec.fields.push(...Array.from({ length: 60 }, (_, i) => ({ id: `chonThu${i}`, name: `Chọn ${i}`, type: 'enum', required: false, values })))
+  assert.deepEqual(validateSpec(normalizeSpec(spec), { sources: SOURCES }), [])
+  const res = await call('/api/admin/builder/deploy', { spec, baseVersion: null })
+  assert.equal(res.statusCode, 400, res.body)
+  assert.match(res.json().errors[0].message, /256 KB/)
+})
+
+const filesOf = (spec) => packageFiles(spec.key, build(normalizeSpec(spec), SOURCES))
+const specText = (files) => byTag(parseXml(files[0].xml), NS.spec, 'spec')[0]?.textContent
+
+test('upload check: a file the builder would write keeps its spec, in any order of the DMN files', () => {
+  const files = filesOf(load('../processes/specs/duyet-to-trinh.json'))
+  const out = checkUploadedSpec([files[0], files[2], files[1]], SOURCES)
+  assert.equal(out.specStripped, null)
+  assert.equal(out.files[0].xml, files[0].xml)
+})
+
+for (const [name, change, reason] of [
+  ['a changed BPMN', (f) => { f[0].xml = f[0].xml.replace('Ban Giám đốc duyệt" flowable', 'Ban Giám đốc xem" flowable') }, /Tệp BPMN khác/],
+  // Review Focus 5: saved on Windows, or opened and saved by a modeler.
+  ['line ends rewritten by an editor', (f) => { f[0].xml = f[0].xml.replace(/\n/g, '\r\n') }, /Tệp BPMN khác/],
+  ['a changed DMN', (f) => { f[1].xml = f[1].xml.replace('Số tiền phải lớn hơn 0', 'Khác') }, /Tệp DMN khác/],
+  ['an extra DMN', (f) => { f.push({ name: 'x.dmn', xml: f[1].xml }) }, /Tệp DMN khác/],
+  ['a missing DMN', (f) => { f.pop() }, /Tệp DMN khác/],
+  ['a spec that is not JSON', (f) => { f[0].xml = f[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec>{</dxos:spec>') }, /không đọc được/],
+  ['a spec the schema refuses', (f) => { f[0].xml = f[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec>{"specVersion":1}</dxos:spec>') }, /không hợp lệ/],
+  ['a spec of another version', (f) => { f[0].xml = f[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec>{"specVersion":9}</dxos:spec>') }, /không hợp lệ/],
+]) {
+  test(`upload check: ${name} deploys without the spec and says why`, () => {
+    const files = filesOf(company())
+    change(files)
+    const out = checkUploadedSpec(files, SOURCES)
+    assert.match(out.specStripped, reason)
+    assert.equal(specText(out.files), undefined)
+    assert.equal(byTag(parseXml(out.files[0].xml), NS.bpmn, 'process')[0].getAttribute('id'), 'de-nghi-cong-ty', 'the process itself is still there')
+  })
+}
+
+// Removing a misplaced spec, and the parent it empties, would deploy a process that differs from the file.
+test('upload check: a spec outside the process extensions is left for the validator to refuse, and nothing around it is removed', () => {
+  const files = filesOf(company())
+  const spec = /<dxos:spec>[\s\S]*<\/dxos:spec>/.exec(files[0].xml)[0]
+  files[0].xml = files[0].xml.replace(`<extensionElements>${spec}</extensionElements>`, '').replace(/<sequenceFlow ([^>]*)\/>/, (_, attrs) => `<sequenceFlow ${attrs}>${spec}</sequenceFlow>`)
+  const out = checkUploadedSpec(files, SOURCES)
+  assert.equal(out.specStripped, null)
+  assert.equal(out.files[0].xml, files[0].xml)
+  assert.throws(() => validatePackage({ bpmn: out.files[0].xml, dmns: [out.files[1].xml] }, SOURCES), /Phần tử không được phép: <spec>/)
+})
+
+test('upload check: a spec as the root of the file is the validator\'s, not a failure', () => {
+  const xml = '<dxos:spec xmlns:dxos="https://dxos.local/spec">{</dxos:spec>'
+  assert.deepEqual(checkUploadedSpec([{ name: 'x.bpmn20.xml', xml }], SOURCES), { files: [{ name: 'x.bpmn20.xml', xml }], specStripped: null })
+})
+
+test('upload route: a mismatched spec deploys without it and answers specStripped; a clean file answers null', async (t) => {
+  const payload = (list) => ({ files: list.map((f) => ({ name: f.name, content: f.xml })) })
+  const files = filesOf(company())
+  const first = await harness(t)
+  const clean = await first.call('/api/admin/processes', payload(files))
+  assert.equal(clean.statusCode, 200, clean.body)
+  assert.equal(clean.json().specStripped, null)
+  files[0].xml = files[0].xml.replace('Ban Giám đốc duyệt" flowable', 'Ban Giám đốc xem" flowable')
+  const second = await harness(t)
+  const res = await second.call('/api/admin/processes', payload(files))
+  assert.equal(res.statusCode, 200, res.body)
+  assert.match(res.json().specStripped, /Tệp BPMN khác/)
+  assert.ok(second.calls.some((c) => c.path.startsWith('/workflow/repository/deployments?deploymentName=')))
 })

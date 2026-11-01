@@ -34,6 +34,8 @@ const upload = () => run('Đang kiểm tra và triển khai…', async () => {
   const result = await api('/admin/processes', { method: 'POST', body: { files: payload } })
     .catch((e) => { throw new Error(`Không triển khai được: ${e.message}`) })
   toast({ title: `Đã triển khai ${result.key}`, message: `Luật: ${result.decisions.join(', ')}` })
+  // The process runs; only the form cannot open it, and the uploader should know why.
+  if (result.specStripped) toast({ title: `${T('quyTrinh')} triển khai không kèm bản thiết kế`, message: result.specStripped })
   list.value = await api('/admin/processes')
 })
 
