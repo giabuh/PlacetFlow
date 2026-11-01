@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+// Who may manage a process: an administrator who belongs to one of the groups the BPMN names in `quanLyNhom`.
+// Pure functions; the routes in index.js decide which roles and managers to pass in.
+export const ADMIN_ROLE = 'quan-tri-quy-trinh'
+
+// A process that declares no managers (older BPMN) can be managed by any administrator.
+export function manages(roles, managers) {
+  if (!roles.includes(ADMIN_ROLE)) return false
+  return managers.length === 0 || managers.some((g) => roles.includes(g))
+}
+
+// Why an upload must be refused, in the words shown to the uploader, or null when it is allowed.
+//   deployedManagers: managers of the version now deployed under this key, or null when the key is new.
+//   uploadedManagers: managers the uploaded BPMN declares.
+export function uploadRefusal({ roles, key, deployedManagers, uploadedManagers, label = (g) => g }) {
+  if (!roles.includes(ADMIN_ROLE)) return 'Chỉ quản trị quy trình được dùng chức năng này'
+  if (deployedManagers) {
+    // The current owner decides; the new version may name other managers (handing the process over).
+    if (manages(roles, deployedManagers)) return null
+    return `Quy trình ${key} do nhóm ${deployedManagers.map(label).join(', ')} quản lý`
+  }
+  // A new key: nobody may create a process and assign it to a department they are not in.
+  if (uploadedManagers.length === 0 || uploadedManagers.some((g) => roles.includes(g))) return null
+  return `Quy trình mới chỉ được giao cho nhóm bạn thuộc về (${uploadedManagers.join(', ')})`
+}
