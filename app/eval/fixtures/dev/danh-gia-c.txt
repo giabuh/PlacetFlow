@@ -1,0 +1,23 @@
+ĐỀ CƯƠNG
+Phân tích và thiết kế hướng đối tượng
+Mã học phần: INT3110. Số tín chỉ: 3. Năm học: 2026-2027.
+
+I. Mục tiêu học phần
+Sinh viên chuyển được một bản mô tả nghiệp vụ thành mô hình hướng đối tượng, đọc hiểu được các biểu đồ UML và giải thích được vì sao một thiết kế tốt hơn thiết kế khác.
+
+II. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Phân tích và thiết kế hướng đối tượng.
+CLO2: Vận dụng được Phân tích và thiết kế hướng đối tượng để mô hình hóa bài toán bằng UML.
+CLO3: Đánh giá được giải pháp trong Phân tích và thiết kế hướng đối tượng theo SOLID.
+
+III. Phân bổ giờ
+Lý thuyết 30 tiết, thực hành 30 tiết, tổng 3 tín chỉ.
+
+IV. Nội dung
+Tuần 1-2: Cách nhìn hướng đối tượng, quy trình phân tích. Tuần 3-5: Use case và kịch bản. Tuần 6-8: Biểu đồ lớp. Tuần 9-10: Biểu đồ tuần tự và trạng thái. Tuần 11-13: Mẫu thiết kế GoF thông dụng. Tuần 14-15: Chuyển thiết kế thành mã, bài tập lớn.
+
+V. Tài liệu
+Larman, C., Applying UML and Patterns; Gamma, E. và cộng sự, Design Patterns.
+
+VI. Yêu cầu đối với sinh viên
+Đọc trước tài liệu theo từng tuần và mang theo máy tính ở các buổi thực hành. Bài tập lớn thực hiện theo nhóm ba người.

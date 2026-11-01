@@ -1,0 +1,42 @@
+ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN
+Khoa Công nghệ thông tin
+
+1. Thông tin chung
+Tên học phần: Phát triển ứng dụng web
+Mã học phần: INT3306
+Số tín chỉ: 3
+Năm học: 2026-2027
+Giảng viên phụ trách: Bộ môn Công nghệ phần mềm, Khoa Công nghệ thông tin
+Học phần tiên quyết: Cơ sở dữ liệu, Lập trình hướng đối tượng
+
+2. Mục tiêu học phần
+Giúp sinh viên nắm được cách một ứng dụng web vận hành từ trình duyệt đến máy chủ và cơ sở dữ liệu, xây dựng được một ứng dụng web hoàn chỉnh theo nhóm nhỏ, và hình thành thói quen kiểm thử, triển khai và bảo vệ ứng dụng trước các lỗi bảo mật phổ biến.
+
+3. Chuẩn đầu ra học phần
+CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web (giao thức HTTP, mô hình client-server, HTML, CSS, JavaScript).
+CLO2: Vận dụng được Phát triển ứng dụng web để xây dựng ứng dụng có giao diện, API và cơ sở dữ liệu.
+CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web về hiệu năng, bảo mật và khả năng bảo trì.
+
+4. Phân bổ thời gian
+Lý thuyết: 30 tiết
+Thực hành tại phòng máy: 30 tiết
+Tổng cộng tương đương 3 tín chỉ (30/15 + 30/30 = 3).
+
+5. Nội dung chính
+Tuần 1-2: Giao thức HTTP, URL, cookie, phiên làm việc; cấu trúc tài liệu HTML và CSS.
+Tuần 3-4: JavaScript trong trình duyệt, DOM, sự kiện, gọi API bằng fetch.
+Tuần 5-6: Máy chủ web với Node.js, định tuyến, middleware, xử lý biểu mẫu.
+Tuần 7-8: Thiết kế API REST, xác thực bằng phiên và token, phân quyền.
+Tuần 9-10: Kết nối cơ sở dữ liệu quan hệ, truy vấn tham số hóa, giao dịch.
+Tuần 11-12: Bảo mật web: XSS, CSRF, SQL injection, cấu hình tiêu đề an toàn.
+Tuần 13-14: Kiểm thử tự động, đóng gói bằng container, triển khai.
+Tuần 15: Báo cáo đồ án nhóm.
+
+6. Phương pháp đánh giá
+Chuyên cần và bài thực hành hằng tuần: 20%
+Bài kiểm tra giữa kỳ (trắc nghiệm và viết mã trên máy): 30%
+Đồ án nhóm có bảo vệ trước hội đồng: 50%
+
+7. Tài liệu
+Giáo trình: Tài liệu bài giảng Phát triển ứng dụng web, Bộ môn Công nghệ phần mềm.
+Tham khảo: MDN Web Docs; Flanagan, D., JavaScript: The Definitive Guide, O'Reilly.

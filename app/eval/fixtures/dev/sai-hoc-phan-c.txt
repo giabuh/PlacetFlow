@@ -1,0 +1,27 @@
+Đề cương học phần Trí tuệ nhân tạo
+INT3401 - 3 tín chỉ - năm học 2026-2027
+
+Mục tiêu
+Sinh viên có hiểu biết nhập môn và kỹ năng cơ bản về lĩnh vực trí tuệ nhân tạo.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Trí tuệ nhân tạo.
+CLO2: Vận dụng được Trí tuệ nhân tạo để giải quyết vấn đề thực tế.
+CLO3: Đánh giá được giải pháp trong Trí tuệ nhân tạo.
+
+Phân bổ giờ: lý thuyết 45 tiết (3 tín chỉ).
+
+Nội dung theo chương
+Chương 1. Các nền văn minh cổ đại lưu vực sông Nile, Lưỡng Hà và Ấn Độ.
+Chương 2. Hy Lạp - La Mã: nhà nước, triết học, luật pháp.
+Chương 3. Châu Âu thời trung đại: chế độ phong kiến và vai trò của Giáo hội.
+Chương 4. Thời kỳ Phục hưng và các cuộc phát kiến địa lý.
+Chương 5. Cách mạng công nghiệp lần thứ nhất và biến đổi xã hội.
+Chương 6. Hai cuộc chiến tranh thế giới và trật tự thế giới mới.
+Chương 7. Thế giới sau Chiến tranh Lạnh.
+
+Đánh giá
+Tiểu luận 30%, kiểm tra giữa kỳ 20%, thi cuối kỳ 50%.
+
+Tài liệu
+Giáo trình Lịch sử văn minh thế giới; Will Durant, Lịch sử văn minh.

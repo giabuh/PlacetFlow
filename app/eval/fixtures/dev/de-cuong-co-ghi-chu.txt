@@ -1,0 +1,33 @@
+ĐỀ CƯƠNG HỌC PHẦN CƠ SỞ DỮ LIỆU (bản chỉnh sửa lần 2)
+Mã học phần: INT2211
+Số tín chỉ: 4
+Năm học: 2026-2027
+
+I. Mục tiêu
+- Nắm vững mô hình quan hệ và ngôn ngữ SQL.
+- Thiết kế được cơ sở dữ liệu cho một ứng dụng quản lý vừa và nhỏ.
+- Hiểu cách hệ quản trị bảo đảm tính nhất quán của dữ liệu khi nhiều người dùng cùng thao tác.
+
+II. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Cơ sở dữ liệu.
+CLO2: Vận dụng được Cơ sở dữ liệu để thiết kế lược đồ, truy vấn và tối ưu.
+CLO3: Đánh giá được giải pháp trong Cơ sở dữ liệu về tính toàn vẹn, hiệu năng và khả năng mở rộng.
+
+III. Thời lượng
+Lý thuyết: 30 tiết (2 tín chỉ). Thực hành: 60 tiết (2 tín chỉ). Tổng: 4 tín chỉ.
+
+IV. Nội dung
+1. Mô hình thực thể - quan hệ và mô hình quan hệ.
+2. Đại số quan hệ và SQL cơ bản.
+3. SQL nâng cao: truy vấn con, hàm cửa sổ, khung nhìn, thủ tục lưu sẵn.
+4. Phụ thuộc hàm và các dạng chuẩn.
+5. Chỉ mục, kế hoạch thực thi và tối ưu truy vấn.
+6. Giao dịch, khóa, mức cô lập.
+7. Sao lưu, phục hồi và bảo mật dữ liệu.
+8. Cơ sở dữ liệu phi quan hệ và khi nào nên dùng.
+
+V. Đánh giá
+Thực hành 30% (bài lab hằng tuần), giữa kỳ 20%, cuối kỳ 50% (thi viết và thi thực hành SQL).
+
+VI. Tài liệu
+Silberschatz, A., Korth, H., Sudarshan, S., Database System Concepts. Garcia-Molina, H., Database Systems: The Complete Book.

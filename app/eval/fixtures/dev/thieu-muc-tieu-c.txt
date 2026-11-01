@@ -1,0 +1,26 @@
+ĐỀ CƯƠNG TRÍ TUỆ NHÂN TẠO
+Mã học phần INT3401, 3 tín chỉ, năm học 2026-2027
+Giảng viên: gv.an
+
+--- Chuẩn đầu ra (CLO) ---
+CLO1. Trình bày được kiến thức nền tảng của Trí tuệ nhân tạo: tác tử, không gian trạng thái, tìm kiếm, biểu diễn tri thức.
+CLO2. Vận dụng được Trí tuệ nhân tạo để giải bài toán tìm kiếm, suy diễn và học máy cơ bản bằng Python.
+CLO3. Đánh giá được giải pháp trong Trí tuệ nhân tạo bằng các độ đo phù hợp và nhận diện được thiên lệch dữ liệu.
+
+--- Giờ học ---
+Lý thuyết 45 tiết (15 tuần x 3 tiết). Phòng máy dùng cho các buổi minh họa nằm trong 45 tiết này.
+
+--- Chương trình ---
+Chương 1. Tác tử thông minh và môi trường.
+Chương 2. Tìm kiếm mù và tìm kiếm có thông tin (BFS, DFS, A*).
+Chương 3. Tìm kiếm cục bộ và bài toán ràng buộc.
+Chương 4. Logic mệnh đề, logic vị từ và suy diễn.
+Chương 5. Suy diễn xác suất, mạng Bayes.
+Chương 6. Học máy: hồi quy, phân lớp, cây quyết định, đánh giá chéo.
+Chương 7. Mạng nơ-ron nhân tạo cơ bản.
+
+--- Đánh giá ---
+Thực hành Python hằng tuần 25%, kiểm tra giữa kỳ 25%, thi cuối kỳ 50%.
+
+--- Tài liệu ---
+Russell, S., Norvig, P., Artificial Intelligence: A Modern Approach.

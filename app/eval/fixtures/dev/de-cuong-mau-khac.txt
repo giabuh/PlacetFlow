@@ -1,0 +1,29 @@
+Bộ môn Khoa học máy tính
+=====================================
+SYLLABUS - TRÍ TUỆ NHÂN TẠO
+=====================================
+
+[1] Học phần: Trí tuệ nhân tạo; mã INT3401; 3 tín chỉ; học kỳ 2 năm học 2026-2027.
+
+[2] Kết quả học tập (CLO)
+CLO1 - Trình bày được kiến thức nền tảng của Trí tuệ nhân tạo (tác tử, tìm kiếm, tri thức, học máy).
+CLO2 - Vận dụng được Trí tuệ nhân tạo để giải bài toán tìm kiếm đường đi, phân lớp và dự báo bằng Python.
+CLO3 - Đánh giá được giải pháp trong Trí tuệ nhân tạo bằng các độ đo và kiểm định phù hợp.
+
+[3] Cách tính điểm
+- Bài thực hành notebook (mỗi tuần một bài): 30%
+- Kiểm tra giữa kỳ trên máy: 20%
+- Dự án cuối kỳ và vấn đáp: 50%
+Điểm đạt: từ 4,0.
+
+[4] Lịch học
+Học phần chia 3 đợt: Đợt 1 (tuần 1-5) tìm kiếm và ràng buộc; Đợt 2 (tuần 6-10) logic, xác suất và học có giám sát; Đợt 3 (tuần 11-15) học sâu nhập môn, đạo đức AI và dự án.
+
+[5] Mục tiêu
+Giúp sinh viên có nền tảng để học tiếp các học phần chuyên sâu như học máy, xử lý ngôn ngữ tự nhiên, thị giác máy tính; đồng thời nhận biết giới hạn và rủi ro của hệ thống AI.
+
+[6] Số giờ
+Lý thuyết: 30 tiết. Thực hành: 30 tiết. (30/15 + 30/30 = 3 tín chỉ)
+
+[7] Học liệu
+Russell và Norvig, Artificial Intelligence: A Modern Approach; tài liệu thực hành của bộ môn trên kho mã chung.

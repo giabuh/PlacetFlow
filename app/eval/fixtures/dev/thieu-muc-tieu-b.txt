@@ -1,0 +1,29 @@
+Đề cương học phần Phân tích và thiết kế hướng đối tượng
+(Mã INT3110 - 3 tín chỉ - học kỳ 1 năm học 2026-2027)
+
+Đơn vị: Bộ môn Hệ thống thông tin, Khoa CNTT
+Người soạn: nhóm giảng viên bộ môn
+
+I. Chuẩn đầu ra mong đợi
+1. Trình bày được kiến thức nền tảng của Phân tích và thiết kế hướng đối tượng: lớp, đối tượng, kế thừa, đa hình, đóng gói.
+2. Vận dụng được Phân tích và thiết kế hướng đối tượng để mô hình hóa một bài toán bằng UML (use case, lớp, tuần tự, hoạt động).
+3. Đánh giá được giải pháp trong Phân tích và thiết kế hướng đối tượng theo các nguyên lý SOLID và độ gắn kết, độ phụ thuộc giữa các lớp.
+
+II. Thời lượng
+- Lý thuyết: 30 tiết
+- Thực hành (vẽ mô hình bằng công cụ, làm bài tập lớn): 30 tiết
+Quy đổi: 30/15 + 30/30 = 3 tín chỉ.
+
+III. Kế hoạch giảng dạy
+Buổi 1-3: Khái niệm hướng đối tượng, quy trình phân tích, mô hình use case.
+Buổi 4-6: Mô hình lớp, quan hệ giữa các lớp, tác vụ và thuộc tính.
+Buổi 7-9: Mô hình tương tác: biểu đồ tuần tự, biểu đồ giao tiếp.
+Buổi 10-11: Biểu đồ trạng thái và hoạt động.
+Buổi 12-13: Nguyên lý SOLID và các mẫu thiết kế Factory, Observer, Strategy.
+Buổi 14-15: Bảo vệ bài tập lớn, ôn tập.
+
+IV. Cách tính điểm
+Bài tập trên lớp 15%; bài tập lớn theo nhóm 35%; thi cuối kỳ viết 50%.
+
+V. Học liệu
+Larman, C., Applying UML and Patterns. Booch, G., Object-Oriented Analysis and Design with Applications.

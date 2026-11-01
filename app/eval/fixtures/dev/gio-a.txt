@@ -1,0 +1,25 @@
+ĐỀ CƯƠNG HỌC PHẦN PHÁT TRIỂN ỨNG DỤNG WEB
+Mã học phần: INT3306 - Số tín chỉ: 3 - Năm học 2026-2027
+
+Mục tiêu học phần:
+Người học xây dựng được ứng dụng web nhiều tầng, hiểu cách dữ liệu đi từ giao diện qua API đến cơ sở dữ liệu, và áp dụng được các biện pháp bảo mật cơ bản.
+
+Chuẩn đầu ra:
+CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web.
+CLO2: Vận dụng được Phát triển ứng dụng web để dựng ứng dụng có giao diện, API và cơ sở dữ liệu.
+CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web về hiệu năng và bảo mật.
+
+Phân bổ giờ học:
+- Giờ lý thuyết trên lớp: 60 tiết
+- Giờ thực hành: không có
+- Tự học: 90 giờ
+
+Nội dung giảng dạy:
+Phần I (tuần 1-5): Nền tảng web, HTML, CSS, JavaScript.
+Phần II (tuần 6-10): Máy chủ, API REST, cơ sở dữ liệu, xác thực.
+Phần III (tuần 11-15): Bảo mật, kiểm thử, triển khai, đồ án.
+
+Phương pháp đánh giá:
+Điểm quá trình 40% gồm bài tập và kiểm tra giữa kỳ; điểm thi cuối kỳ 60% gồm thi viết và bảo vệ đồ án.
+
+Tài liệu: Giáo trình Phát triển ứng dụng web của bộ môn; MDN Web Docs.

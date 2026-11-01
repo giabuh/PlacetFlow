@@ -1,0 +1,23 @@
+KHOA CÔNG NGHỆ THÔNG TIN
+ĐỀ CƯƠNG HỌC PHẦN CƠ SỞ DỮ LIỆU
+Mã: INT2211    Số tín chỉ: 4    Năm học: 2026-2027
+
+Mục tiêu học phần
+Sinh viên thiết kế được lược đồ quan hệ chuẩn hóa, viết được truy vấn SQL từ đơn giản đến nâng cao và hiểu được cách hệ quản trị cơ sở dữ liệu xử lý giao dịch đồng thời.
+
+Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Cơ sở dữ liệu: mô hình quan hệ, đại số quan hệ, phụ thuộc hàm.
+CLO2: Vận dụng được Cơ sở dữ liệu để thiết kế lược đồ, viết SQL và tối ưu truy vấn.
+CLO3: Đánh giá được giải pháp trong Cơ sở dữ liệu về tính toàn vẹn, hiệu năng và khả năng mở rộng.
+
+Phân bổ thời gian
+Lý thuyết 30 tiết; thực hành 15 tiết.
+
+Nội dung
+Chương 1. Mô hình thực thể - quan hệ. Chương 2. Mô hình quan hệ và đại số quan hệ. Chương 3. SQL: truy vấn, kết nối, nhóm, truy vấn con. Chương 4. Chuẩn hóa. Chương 5. Chỉ mục và tối ưu truy vấn. Chương 6. Giao dịch và điều khiển đồng thời. Chương 7. Giới thiệu cơ sở dữ liệu NoSQL.
+
+Phương pháp đánh giá
+Thực hành SQL 20%, kiểm tra giữa kỳ 30%, thi cuối kỳ 50%.
+
+Tài liệu
+Elmasri, R., Navathe, S., Fundamentals of Database Systems; Silberschatz, A., Database System Concepts.

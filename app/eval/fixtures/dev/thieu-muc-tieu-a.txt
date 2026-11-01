@@ -1,0 +1,28 @@
+TRƯỜNG ĐẠI HỌC - KHOA CÔNG NGHỆ THÔNG TIN
+ĐỀ CƯƠNG HỌC PHẦN: CÔNG NGHỆ PHẦN MỀM
+
+Mã học phần: INT2208 | Số tín chỉ: 3 | Năm học 2026-2027
+Hình thức: lên lớp kết hợp làm việc nhóm
+
+CHUẨN ĐẦU RA
+- CLO1: Trình bày được kiến thức nền tảng của Công nghệ phần mềm, gồm vòng đời phần mềm và các mô hình quy trình.
+- CLO2: Vận dụng được Công nghệ phần mềm vào việc đặc tả yêu cầu, thiết kế và kiểm thử một sản phẩm nhỏ.
+- CLO3: Đánh giá được giải pháp trong Công nghệ phần mềm dựa trên chất lượng, chi phí và rủi ro.
+
+PHÂN BỔ GIỜ
+Lý thuyết 45 tiết, không có giờ thực hành riêng (đồ án làm ngoài giờ lên lớp).
+
+NỘI DUNG THEO TUẦN
+1. Phần mềm và nghề kỹ sư phần mềm; các mô hình thác nước, lặp, Agile.
+2-3. Thu thập và đặc tả yêu cầu, tài liệu SRS, user story.
+4-6. Thiết kế kiến trúc, mô-đun hóa, mẫu thiết kế thường gặp.
+7-9. Quản lý cấu hình bằng Git, rà soát mã, tích hợp liên tục.
+10-12. Kiểm thử đơn vị, kiểm thử tích hợp, kiểm thử chấp nhận.
+13-14. Ước lượng, quản lý rủi ro, theo dõi tiến độ dự án.
+15. Tổng kết và trình bày đồ án nhóm.
+
+ĐÁNH GIÁ
+Bài tập nhóm theo tuần 20%, giữa kỳ viết 30%, cuối kỳ gồm đồ án và vấn đáp 50%.
+
+TÀI LIỆU
+Sommerville, I., Software Engineering, Pearson. Pressman, R., Software Engineering: A Practitioner's Approach, McGraw-Hill.

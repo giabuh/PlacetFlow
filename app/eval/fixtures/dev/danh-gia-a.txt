@@ -1,0 +1,29 @@
+ĐỀ CƯƠNG HỌC PHẦN PHÁT TRIỂN ỨNG DỤNG WEB
+Mã học phần INT3306; 3 tín chỉ; năm học 2026-2027
+
+1. Mục tiêu học phần
+Cung cấp cho sinh viên kiến thức và kỹ năng để xây dựng, kiểm thử và triển khai một ứng dụng web, đồng thời nhận biết các lỗ hổng bảo mật thường gặp.
+
+2. Chuẩn đầu ra
+CLO1: Trình bày được kiến thức nền tảng của Phát triển ứng dụng web.
+CLO2: Vận dụng được Phát triển ứng dụng web để xây dựng ứng dụng hoàn chỉnh.
+CLO3: Đánh giá được giải pháp trong Phát triển ứng dụng web.
+
+3. Thời lượng
+Lý thuyết 45 tiết (45/15 = 3 tín chỉ). Các buổi minh họa trên máy tính nằm trong thời lượng này.
+
+4. Kế hoạch tuần
+Tuần 1: Giới thiệu, môi trường làm việc.
+Tuần 2-3: HTML và CSS.
+Tuần 4-5: JavaScript và DOM.
+Tuần 6-8: Node.js và Express, định tuyến, middleware.
+Tuần 9-10: API REST, JSON, mã trạng thái.
+Tuần 11-12: Cơ sở dữ liệu, ORM, phiên và xác thực.
+Tuần 13-14: Bảo mật, đóng gói, triển khai.
+Tuần 15: Trình bày sản phẩm nhóm.
+
+5. Tài liệu
+Giáo trình Phát triển ứng dụng web, Bộ môn Công nghệ phần mềm. MDN Web Docs. Tài liệu Express.js.
+
+6. Quy định lớp học
+Sinh viên có mặt tối thiểu 80% số buổi. Bài nộp muộn bị trừ điểm theo quy chế. Mọi hành vi sao chép mã nguồn sẽ bị xử lý theo quy định của trường.
