@@ -4,7 +4,7 @@
 // static HTML, the built JS and CSS those pages name, one issued paper, and the login page. Not covered: the rendered DOM
 // beyond strings in the bundle, and model output. Run by scripts/e2e-sach.sh, which has the tokens and the ids.
 import { execFileSync } from 'node:child_process'
-import { loadWords, findSchoolWords } from '../app/server/school-words.js'
+import { loadWords, findSchoolWords, htmlText, jsonStrings, missingEvidence } from '../app/server/school-words.js'
 
 const { ADMIN_TOKEN, STAFF_TOKEN, TASK_TOKEN, TASK_ID, DOC_ID, PDF_FILE } = process.env
 const PUB = 'http://localhost:8000'
@@ -22,37 +22,66 @@ async function get(url, options) {
 
 const orgName = JSON.parse(await get(`${PUB}/api/config`, bearer(ADMIN_TOKEN))).orgName
 let hits = 0
+let scanned = 0
+const problems = []
 
-function scan(where, text) {
-  const found = findSchoolWords(text, WORDS, orgName)
+// A green run must come from scans that read something: these are the answers that cannot be empty for anyone.
+function need(where, ok, what) {
+  if (!ok) { console.log(`FAIL evidence: ${where} ${what}`); problems.push(`${where}: ${what}`) }
+}
+
+// The raw text, then, for JSON, every decoded string: an escape such as \n or \u00ea cannot hide a word.
+function scan(where, text, extra = []) {
+  scanned += text.length
+  const found = [text, ...jsonStrings(text), ...extra].flatMap((t) => findSchoolWords(t, WORDS, orgName))
   console.log(`${found.length ? 'FAIL' : 'ok  '} wording: ${where}${found.length ? ` (${[...new Set(found)].join(', ')})` : ''}`)
   hits += found.length
 }
 
+need('/config', !!orgName, 'has no orgName')
+// Never empty for anyone: the roles and the processes of a deployed organization. Staff /tasks, /requests, /documents,
+// /overview and /insights may be legitimately empty for that user, so only the admin-only list and these are required.
+const NON_EMPTY = new Set(['/roles', '/processes'])
 for (const path of BOTH_PATHS) {
-  scan(`admin ${path}`, await get(`${PUB}/api${path}`, bearer(ADMIN_TOKEN)))
-  scan(`staff ${path}`, await get(`${PUB}/api${path}`, bearer(STAFF_TOKEN)))
+  for (const [who, token] of [['admin', ADMIN_TOKEN], ['staff', STAFF_TOKEN]]) {
+    const body = await get(`${PUB}/api${path}`, bearer(token))
+    if (NON_EMPTY.has(path)) need(`${who} ${path}`, jsonStrings(body).length > 0, 'answered nothing')
+    scan(`${who} ${path}`, body)
+  }
 }
-for (const path of ADMIN_PATHS) scan(`admin ${path}`, await get(`${PUB}/api${path}`, bearer(ADMIN_TOKEN)))
-scan('a task', await get(`${PUB}/api/tasks/${TASK_ID}`, bearer(TASK_TOKEN)))
+for (const path of ADMIN_PATHS) {
+  const body = await get(`${PUB}/api${path}`, bearer(ADMIN_TOKEN))
+  need(`admin ${path}`, jsonStrings(body).length > 0, 'answered nothing')
+  scan(`admin ${path}`, body)
+}
+const taskBody = await get(`${PUB}/api/tasks/${TASK_ID}`, bearer(TASK_TOKEN))
+need('a task', jsonStrings(taskBody).length > 0, 'answered nothing')
+scan('a task', taskBody)
 scan('public verification', await get(`${PUB}/public/verify/${DOC_ID}`))
 
 // The pages, and every asset they name, following the imports inside the bundles.
 const seen = new Set()
+const assets = []
 
 async function crawl(path) {
   if (seen.has(path)) return
   seen.add(path)
   const text = await get(PUB + path)
   scan(`static ${path}`, text)
+  if (/\.(js|css)$/.test(path)) assets.push({ path, size: text.length })
   for (const m of text.matchAll(/\/?assets\/[\w.-]+\.(?:js|css)/g)) await crawl(`/${m[0].replace(/^\//, '')}`)
 }
 
 await crawl('/')
 await crawl(`/v/${DOC_ID}`)
-scan('the paper', execFileSync('pdftotext', ['-layout', PDF_FILE, '-'], { encoding: 'utf8' }))
+const paperText = execFileSync('pdftotext', ['-layout', PDF_FILE, '-'], { encoding: 'utf8' })
+scan('the paper', paperText)
 const login = new URL('http://localhost:8080/realms/dxos/protocol/openid-connect/auth')
 for (const [k, v] of Object.entries({ client_id: 'dxos-web', response_type: 'code', scope: 'openid', redirect_uri: `${PUB}/` })) login.searchParams.set(k, v)
-scan('the login page', await get(login))
+const loginPage = await get(login)
+// The page as a reader sees it: tags gone (as a space and as nothing: "sinh<b></b>viên"), entities decoded.
+scan('the login page', loginPage, [htmlText(loginPage), htmlText(loginPage, '')])
+for (const m of missingEvidence({ assets, paperText, orgName, scanned })) need('the guard', false, `read less than it needs: ${m}`)
 console.log(hits ? `${hits} school words found` : 'No school word found')
-process.exit(hits ? 1 : 0)
+if (problems.length) console.log(`${problems.length} scans read too little`)
+process.exit(hits || problems.length ? 1 : 0)
