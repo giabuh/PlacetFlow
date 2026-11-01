@@ -13,6 +13,15 @@ export function toneOf(kind, value) {
   return (kind === 'verdict' ? VERDICT_TONE : DOCUMENT_TONE)[value] ?? 'neutral'
 }
 
+// The BFF's status of a request: the open step's name, RUNNING while an automated step runs, or the outcome once done.
+export const RUNNING = 'Hồ sơ đang được xử lý'
+// The status line of a request row or timeline ({ done, status, taskId? }): the outcome or RUNNING as they are, the open
+// step as "Đang chờ bạn: …" when it is the user's own task (taskId), otherwise "Đang chờ …".
+export function requestStatus(r) {
+  if (r.done || r.status === RUNNING) return r.status
+  return r.taskId ? `Đang chờ bạn: ${r.status}` : `Đang chờ ${r.status}`
+}
+
 // The screening rule's result as a badge: null (no rule ran) shows no card; a failed check needs at least one reason,
 // otherwise the screening has not produced a result yet and is never shown as "Không đạt".
 export function ruleVerdict(rule) {
