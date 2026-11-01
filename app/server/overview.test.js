@@ -293,7 +293,7 @@ test('summarize requester: own requests, supplements, valid documents, progress 
     { at: ago(DAY), text: 'Phòng CTSV duyệt: Trần Thị Bình yêu cầu bổ sung' },
     { at: ago(2 * DAY), text: 'Bạn gửi "Xác nhận A"' },
     { at: ago(3 * DAY), text: '"Xác nhận B" đã kết thúc' },
-    { at: ago(3 * DAY), text: 'Cấp Giấy xác nhận sinh viên' },
+    { at: ago(3 * DAY), text: 'Đã cấp văn bản "Giấy xác nhận sinh viên"' },
     { at: ago(5 * DAY), text: 'Bạn gửi "Xác nhận B"' },
   ])
 })
@@ -316,9 +316,9 @@ test('summarize: activity keeps the 8 newest, prefers byName, and lists document
   const times = o.activity.map((a) => Date.parse(a.at))
   assert.deepEqual(times, [...times].sort((x, y) => y - x))
   assert.deepEqual(o.activity.slice(0, 4).map((a) => a.text), [
-    'Cấp Giấy xác nhận sinh viên',
+    'Đã cấp văn bản "Giấy xác nhận sinh viên"',
     'Trần Thị Bình đã duyệt "Giấy xác nhận A"',
-    'Thu hồi Giấy xác nhận sinh viên',
+    'Đã thu hồi văn bản "Giấy xác nhận sinh viên"',
     'canbo đã từ chối "Giấy xác nhận A"',
   ])
   assert.equal(o.activity[0].at, ago(30 * 60 * 1000))
@@ -339,9 +339,9 @@ test('summarize requester: own issued and revoked documents join the milestones,
   }))
   assert.deepEqual(o.activity, [
     { at: ago(HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
-    { at: ago(2 * HOUR), text: 'Cấp Giấy xác nhận sinh viên' },
+    { at: ago(2 * HOUR), text: 'Đã cấp văn bản "Giấy xác nhận sinh viên"' },
     { at: ago(3 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
-    { at: ago(4 * HOUR), text: 'Thu hồi Giấy giới thiệu' },
+    { at: ago(4 * HOUR), text: 'Đã thu hồi văn bản "Giấy giới thiệu"' },
     { at: ago(5 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
     { at: ago(7 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
     { at: ago(9 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
@@ -390,4 +390,14 @@ test('trail line: "<step>: <name> <verb>", the name falling back to the username
   assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', byName: 'Trần Thị Bình', decision: 'duyet' }), 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt')
   assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', decision: 'tu-choi' }), 'Phòng CTSV duyệt: canbo đã từ chối')
   assert.equal(trailLine({ by: 'canbo', byName: '', decision: 'bo-sung' }), 'canbo yêu cầu bổ sung')
+})
+
+test('summarize: a document without a type label reads "Đã cấp văn bản" / "Đã thu hồi văn bản", with nothing quoted', () => {
+  for (const label of [undefined, null, '']) {
+    const o = summarize(input({
+      documents: [doc({ id: 'd1', doc_type_label: label })],
+      docEvents: [{ document_id: 'd1', kind: 'cap', at: ago(2 * HOUR) }, { document_id: 'd1', kind: 'thu-hoi', at: ago(HOUR) }],
+    }))
+    assert.deepEqual(o.activity.map((a) => a.text), ['Đã thu hồi văn bản', 'Đã cấp văn bản'])
+  }
 })

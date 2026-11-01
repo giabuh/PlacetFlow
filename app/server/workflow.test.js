@@ -691,7 +691,7 @@ test('a revocation in the period of a document issued earlier shows in activity 
   const body = res.json()
   assert.equal(body.cards.find((c) => c.id === 'issued').value, 0)
   assert.deepEqual(body.cards.find((c) => c.id === 'issued').trend, { prev: 0, pct: null })
-  assert.ok(body.activity.some((a) => a.text.startsWith('Thu hồi ')), JSON.stringify(body.activity))
+  assert.ok(body.activity.some((a) => a.text.startsWith('Đã thu hồi văn bản ')), JSON.stringify(body.activity))
 })
 
 test('the reviewer table lists its processes by name, like the leader and admin tables', async (t) => {
@@ -749,7 +749,7 @@ test('the overview reads the documents of many events in bounded id lists, once 
   assert.equal(reads.filter((p) => p.includes('issued_at=gt.')).length, 1)
   const body = res.json()
   assert.equal(body.cards.find((c) => c.id === 'issued').value, 1)
-  assert.equal(body.activity.filter((a) => a.text.startsWith('Thu hồi ')).length, 8)
+  assert.equal(body.activity.filter((a) => a.text.startsWith('Đã thu hồi văn bản ')).length, 8)
 })
 
 test('a timeline for a request Flowable does not know answers 404 in the user\'s words; another person\'s stays 403', async (t) => {
