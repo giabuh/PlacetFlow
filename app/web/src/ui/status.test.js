@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, VERDICT_LABEL, DOCUMENT_LABEL } from './status.js'
+import { toneOf, ruleVerdict, VERDICT_LABEL, DOCUMENT_LABEL } from './status.js'
 
 test('request tone', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
@@ -18,4 +18,14 @@ test('verdict and document tone', () => {
 test('labels', () => {
   assert.equal(VERDICT_LABEL['khong-kha-dung'], 'AI không khả dụng')
   assert.equal(DOCUMENT_LABEL['da-thu-hoi'], 'Đã thu hồi')
+})
+
+test('rule verdict', () => {
+  assert.equal(ruleVerdict(null), null)
+  assert.equal(ruleVerdict(undefined), null)
+  assert.deepEqual(ruleVerdict({ ok: true, reasons: [] }), { tone: 'good', label: 'Đạt', reasons: [] })
+  assert.deepEqual(ruleVerdict({ ok: false, reasons: ['Vượt định mức'] }), { tone: 'bad', label: 'Không đạt', reasons: ['Vượt định mức'] })
+  // A failed check without a reason is not a verdict yet.
+  assert.deepEqual(ruleVerdict({ ok: false, reasons: [] }), { tone: 'neutral', label: 'Chưa có kết quả', reasons: [] })
+  assert.deepEqual(ruleVerdict({ ok: false }), { tone: 'neutral', label: 'Chưa có kết quả', reasons: [] })
 })
