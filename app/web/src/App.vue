@@ -101,7 +101,7 @@ const openTask = (id) => { if (id) navigate('task', { id }) }
 
 const page = computed(() => PAGES[pageOf(route.value)])
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
-const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value?.name))
+const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && (started.value.name || started.value.key)))
 const title = computed(() => extra.value ?? page.value.title)
 watchEffect(() => { document.title = `${title.value} · DX-OS` })
 
@@ -122,7 +122,8 @@ function openItem(id) {
 onMounted(() => {
   addEventListener('hashchange', onHash)
   refresh()
-  // Only the label under the logo needs it: without the list the user's role code is shown.
+  // Loaded once for every role label (the unit under the logo, the catalog, process administration); a failure leaves
+  // the role codes in their place.
   api('/roles').then((list) => { roleCatalog.value = list }, () => { roleCatalog.value = [] })
 })
 onBeforeUnmount(() => removeEventListener('hashchange', onHash))
@@ -133,7 +134,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
-    <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :busy="busy" />
+    <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />
@@ -148,6 +149,6 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
-    <Admin v-if="route.name === 'admin' && allowed" :busy="busy" />
+    <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
   </AppShell>
 </template>

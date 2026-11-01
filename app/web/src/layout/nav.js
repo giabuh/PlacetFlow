@@ -21,7 +21,7 @@ const item = (id, extra = {}) => ({ id, title: PAGES[id].title, icon: PAGES[id].
 
 export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
   const workspace = ['overview', 'mine', 'tasks', 'docs'].map((id) => item(id, id === 'tasks' && taskCount > 0 ? { count: taskCount } : {}))
-  const starts = processes.map((p) => ({ id: START + p.key, title: p.name, icon: '◦' }))
+  const starts = processes.map((p) => ({ id: START + p.key, title: p.name || p.key, icon: '◦' }))
   const manage = [hasInsights && item('insights'), roles.includes('quan-tri-quy-trinh') && item('admin')].filter(Boolean)
   return [
     { label: WORKSPACE, items: workspace },
@@ -65,6 +65,12 @@ export function roleLabel(roles, catalog) {
   const own = roles.filter((r) => !BUILT_IN(r))
   const known = catalog.find((c) => own.includes(c.ma))
   return known ? known.ten || known.ma : own[0] ?? ''
+}
+
+// The label of one role code from /api/roles (api.vai_tro): its `ten`, or the code itself when the list does not know it
+// or gives no label. Callers wait for the list (null while loading) so codes do not flash before their labels.
+export function roleName(code, catalog) {
+  return catalog?.find((c) => c.ma === code)?.ten || code
 }
 
 export function initials(name) {
