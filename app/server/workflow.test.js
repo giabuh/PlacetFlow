@@ -22,7 +22,7 @@ async function fixture(t, options = {}) {
     vars: { initiator: 'sv1', docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ', aiVerdict: 'hop-le', comment: 'Nêu rõ tuyến xe' },
     ...options,
   }
-  const app = await buildApp({ logger: false,
+  const app = await buildApp({ logger: state.logger ?? false,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     reviewNote: state.reviewNote ?? (async () => ({ flag: false, reason: '' })),
@@ -764,4 +764,50 @@ test('a timeline for a request Flowable does not know answers 404 in the user\'s
   const foreign = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(foreign.statusCode, 403)
   assert.equal(foreign.json().message, 'Bạn không có quyền xem hồ sơ này')
+})
+
+// A process deployed without a name: Flowable's definition has name null; the BFF names it by its key everywhere.
+const NAMELESS_XML = PROCESS_XML['xac-nhan-sinh-vien'].replace('<process id="xac-nhan-sinh-vien" name="Giấy xác nhận sinh viên"', '<process id="xac-nhan-sinh-vien"')
+
+test('a nameless process is called by its key in the catalog, the inbox and the timeline', async (t) => {
+  assert.notEqual(NAMELESS_XML, PROCESS_XML['xac-nhan-sinh-vien'])
+  const { state, call } = await fixture(t, {
+    bpmnXml: NAMELESS_XML,
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: null, startTime: daysAgo(1) } },
+    queryTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', processDefinitionId: 'xac-nhan-sinh-vien:2:1', variables: [] }],
+  })
+  state.route = (path) => {
+    if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: null }] }
+  }
+  const catalog = await call('/api/processes', undefined, 'GET')
+  assert.equal(catalog.statusCode, 200, catalog.body)
+  assert.deepEqual(catalog.json().map((p) => p.name), ['xac-nhan-sinh-vien'])
+  const timeline = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(timeline.statusCode, 200, timeline.body)
+  assert.equal(timeline.json().process, 'xac-nhan-sinh-vien')
+  state.user = { username: 'officer', roles: ['ctsv'], token: 'user' }
+  const inbox = await call('/api/tasks', undefined, 'GET')
+  assert.equal(inbox.statusCode, 200, inbox.body)
+  assert.equal(inbox.json()[0].process, 'xac-nhan-sinh-vien')
+})
+
+test('one unreadable BPMN is skipped with a warning; the catalog lists the others', async (t) => {
+  const logs = []
+  const { state, call } = await fixture(t, { logger: { level: 'warn', stream: { write: (line) => logs.push(JSON.parse(line)) } } })
+  state.route = definitions(['xac-nhan-sinh-vien', 'duyet-de-cuong'], (path, opts) => {
+    if (opts.raw && path.includes('/process-definitions/hong%3A')) return '<definitions><process id="hong"'
+  })
+  const list = state.route
+  state.route = async (path, opts) => {
+    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name') {
+      return { total: 3, data: ['hong', 'xac-nhan-sinh-vien', 'duyet-de-cuong'].map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key] ?? 'Hỏng' })) }
+    }
+    return list(path, opts)
+  }
+  const res = await call('/api/processes', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().map((p) => p.key), ['xac-nhan-sinh-vien', 'duyet-de-cuong'])
+  const warning = logs.find((l) => l.level === 40 && l.msg === 'process skipped in the catalog')
+  assert.ok(warning, JSON.stringify(logs))
+  assert.equal(warning.definition, 'hong:1:1')
 })
