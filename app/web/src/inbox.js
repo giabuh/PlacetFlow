@@ -51,6 +51,24 @@ export function processOptions(tasks, selected = '') {
   return options
 }
 
+// Approves ids in calls of at most `size`: send(ids) is one POST /api/tasks/batch and answers { done, skipped }. Returns the
+// counts; when a call fails after earlier ones went through, the error says how many were already approved or skipped.
+export async function approveInBatches(ids, send, size = BATCH_LIMIT) {
+  let done = 0
+  let skipped = 0
+  try {
+    for (const chunk of batches(ids, size)) {
+      const result = await send(chunk)
+      done += result.done.length
+      skipped += result.skipped.length
+    }
+  } catch (e) {
+    if (!done && !skipped) throw e
+    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
+  }
+  return { done, skipped }
+}
+
 // Splits ids into calls the batch endpoint accepts.
 export function batches(ids, size = BATCH_LIMIT) {
   const out = []

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dateTime, shortDateTime, date, ago, number, money, hours } from './format.js'
+import { dateTime, shortDateTime, date, ago, number, money, hours, vietnamHour } from './format.js'
 
 test('date and time in Vietnam time', () => {
   // 17:05 UTC is 00:05 the next day in Vietnam (UTC+7).
@@ -10,6 +10,13 @@ test('date and time in Vietnam time', () => {
   assert.equal(shortDateTime('2026-10-31T17:05:00Z'), '01/11 00:05')
   assert.equal(date('2026-10-31T17:05:00Z'), '01/11/2026')
   assert.equal(date('2026-12-31'), '31/12/2026')
+})
+
+test('hour in Vietnam', () => {
+  assert.equal(vietnamHour('2026-10-31T17:05:00Z'), 0)
+  assert.equal(vietnamHour('2026-11-01T04:59:00Z'), 11)
+  assert.equal(vietnamHour('2026-11-01T11:00:00Z'), 18)
+  assert.ok(Number.isNaN(vietnamHour('không phải ngày')))
 })
 
 test('unusable times give an empty string', () => {

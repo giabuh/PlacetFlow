@@ -7,6 +7,7 @@
      All zeros: a sentence replaces the chart. -->
 <script setup>
 import { computed } from 'vue'
+import { date } from '../format.js'
 
 const props = defineProps({
   labels: { type: Array, required: true },
@@ -59,10 +60,8 @@ function dayMonth(iso) {
   const [, month, day] = String(iso).split('-')
   return day && month ? `${day}/${month}` : String(iso)
 }
-const fullDay = (iso) => {
-  const [year, month, day] = String(iso).split('-')
-  return day && month && year ? `${day}/${month}/${year}` : String(iso)
-}
+// A YYYY-MM-DD label as dd/mm/yyyy; a label that is not a date is shown as it is.
+const fullDay = (iso) => date(iso) || String(iso)
 </script>
 
 <template>

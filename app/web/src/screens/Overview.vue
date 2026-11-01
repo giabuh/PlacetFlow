@@ -7,7 +7,7 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../api.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { control } from '../ui/classes.js'
-import { ago, dateTime, hours, money, number } from '../format.js'
+import { ago, dateTime, hours, money, number, vietnamHour } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiStatCard from '../ui/UiStatCard.vue'
 import UiLineChart from '../ui/UiLineChart.vue'
@@ -69,7 +69,7 @@ watch(days, (n) => {
 onMounted(load)
 watch(inject(RELOAD), load)
 
-const hour = new Date().getHours()
+const hour = vietnamHour()
 const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${me.name ?? me.preferred_username ?? 'bạn'}`
 const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ' · tính trên 1000 hồ sơ gần nhất' : ''}`)
 const compareLabel = computed(() => `so với ${data.value.days} ngày trước`)
