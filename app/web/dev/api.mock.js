@@ -120,19 +120,19 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route.startsWith('/admin/builder/') && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
   if (get && route === '/admin/builder/catalog') return B.catalog()
   if (get && route.startsWith('/admin/builder/spec/')) {
-    const answer = B.specAnswer(decodeURIComponent(route.split('/')[4]))
-    return { ...answer, version: state.versions[answer.spec?.key] ?? answer.version }
+    const key = decodeURIComponent(route.split('/')[4])
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const answer = B.specAnswer(key)
+    return { ...answer, version: state.versions[key] ?? answer.version }
   }
   if (route === '/admin/builder/preview') return B.previewAnswer(body.spec, who)
-  if (route === '/admin/builder/try') return B.tryAnswer(body)
-  if (route === '/admin/builder/deploy') {
-    const key = body.spec.key ?? B.previewAnswer(body.spec, who).spec.key
-    const latest = state.versions[key] ?? (B.adminRows(who).some((r) => r.key === key) ? 4 : null)
-    // ?stale=1: someone else deployed version 5 while this form was open.
-    if (params.has('stale') && latest === 4) state.versions[key] = 5
-    if ((state.versions[key] ?? latest) !== body.baseVersion) throw apiError(409, B.conflictBody(state.versions[key] ?? latest))
-    return { key, version: (body.baseVersion ?? 0) + 1 }
+  if (route === '/admin/builder/try') {
+    const refusal = B.tryRefusal(body, who)
+    if (refusal) throw refusal
+    return B.tryAnswer(body, who)
   }
+  if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
 

@@ -478,6 +478,7 @@ const rolesOf = (who) => USERS[who].realm_access.roles
 export { NOT_ADMIN }
 export const isAdmin = (who) => rolesOf(who).includes(ADMIN_ROLE)
 export const manages = (who, managers) => ownerOf(rolesOf(who), managers)
+export const adminProcess = (key) => ADMIN_PROCESSES.find((p) => p.key === key)
 export const adminProcesses = (who = 'admin') => ADMIN_PROCESSES.filter((p) => manages(who, p.managers))
 
 // Why POST /api/admin/processes refuses the upload, or null: the route's checks in its order (administrator, file names,
