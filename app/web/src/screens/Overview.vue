@@ -7,6 +7,7 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../api.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { control } from '../ui/classes.js'
+import { ago, dateTime, hours, money, number } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiStatCard from '../ui/UiStatCard.vue'
 import UiLineChart from '../ui/UiLineChart.vue'
@@ -109,15 +110,11 @@ const processColumns = [
   { key: 'aiWarnRate', label: 'AI cảnh báo trong kỳ' },
 ]
 // Every figure on the screen is grouped the vi-VN way (1.234; 20,5).
-const number = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })
-const count = (n) => (Number.isFinite(n) ? number(n) : n)
-const trendOf = (t) => (t ? { ...t, prev: count(t.prev) } : null)
-const hours = (n) => (Number.isFinite(n) ? `${number(n)} giờ` : '—')
+const trendOf = (t) => (t ? { ...t, prev: number(t.prev) } : null)
 const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
 
 // Leader: the bar is the limit split into used and left; the amounts, in đồng, are in the label. left may be below
 // zero when a unit went over its limit: the bar shows nothing left and the label the real figure.
-const money = (n) => (Number.isFinite(n) ? `${new Intl.NumberFormat('vi-VN').format(n)} đ` : '—')
 const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
   key: q.unit,
   label: `${q.unit} · Đã dùng ${money(q.used)} / ${money(q.limit)} · Còn lại ${money(q.left)}`,
@@ -127,21 +124,6 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
   ],
 })))
 
-const relative = new Intl.RelativeTimeFormat('vi', { numeric: 'auto' })
-// [unit, seconds per unit, units before the next one]. The first unit whose rounded amount stays below its limit is
-// used, so 59.6 seconds reads "1 phút trước", not "60 giây trước"; beyond months it is years.
-const UNITS = [['second', 1, 60], ['minute', 60, 60], ['hour', 3600, 24], ['day', 86400, 30], ['month', 2592000, 12]]
-function ago(at, now = Date.now()) {
-  const ms = Date.parse(at)
-  if (Number.isNaN(ms)) return ''
-  const s = (ms - now) / 1000
-  for (const [unit, size, limit] of UNITS) {
-    const n = Math.round(s / size)
-    if (Math.abs(n) < limit) return relative.format(n, unit)
-  }
-  return relative.format(Math.round(s / 31536000), 'year')
-}
-const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }))
 </script>
 
 <template>
@@ -160,7 +142,7 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
 
     <template v-if="data">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="count(c.value)" :note="c.note ?? undefined"
+        <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
           :trend="trendOf(c.trend)" :compare-label="compareLabel" />
       </div>
 
@@ -193,7 +175,7 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
           <ul v-if="data.activity?.length" class="flex flex-col gap-3">
             <li v-for="(a, i) in data.activity" :key="i" class="flex flex-col gap-0.5 text-small">
               <span>{{ a.text }}</span>
-              <time :datetime="a.at" :title="exact(a.at)" class="text-micro text-fog">{{ ago(a.at) }}</time>
+              <time :datetime="a.at" :title="dateTime(a.at)" class="text-micro text-fog">{{ ago(a.at) }}</time>
             </li>
           </ul>
           <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
@@ -202,9 +184,9 @@ const exact = (at) => (Number.isNaN(Date.parse(at)) ? '' : new Date(at).toLocale
 
       <UiPanel v-if="Array.isArray(data.table)" title="Theo quy trình" flush>
         <UiTable :columns="processColumns" :rows="data.table" row-key="key" empty="Chưa có quy trình nào trong phạm vi.">
-          <template #cell-running="{ row }">{{ count(row.running) }}</template>
-          <template #cell-approved="{ row }">{{ count(row.approved) }}</template>
-          <template #cell-rejected="{ row }">{{ count(row.rejected) }}</template>
+          <template #cell-running="{ row }">{{ number(row.running) }}</template>
+          <template #cell-approved="{ row }">{{ number(row.approved) }}</template>
+          <template #cell-rejected="{ row }">{{ number(row.rejected) }}</template>
           <template #cell-avgHours="{ row }">{{ hours(row.avgHours) }}</template>
           <template #cell-aiWarnRate="{ row }">{{ percent(row.aiWarnRate) }}</template>
         </UiTable>

@@ -4,6 +4,7 @@
 import { inject } from 'vue'
 import { NAVIGATE } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
+import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -17,7 +18,6 @@ const columns = [
   { key: 'status', label: 'Trạng thái' },
   { key: 'action', label: 'Hành động', actions: true },
 ]
-const when = (t) => new Date(t).toLocaleString('vi-VN')
 </script>
 
 <template>
@@ -28,7 +28,7 @@ const when = (t) => new Date(t).toLocaleString('vi-VN')
         <div class="flex min-w-0 flex-col gap-1">
           <UiButton v-if="r.process_instance_id" variant="link" class="justify-start self-start wrap-anywhere" @click="navigate('track', { id: r.process_instance_id })">{{ r.title }}</UiButton>
           <span v-else class="wrap-anywhere font-medium">{{ r.title }}</span>
-          <span class="text-micro text-fog">{{ r.process }} · {{ when(r.created_at) }}</span>
+          <span class="text-micro text-fog">{{ [r.process, dateTime(r.created_at)].filter(Boolean).join(' · ') }}</span>
           <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
           <p v-if="r.escalation" class="text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
           <p v-if="r.comment" class="text-steel">Ý kiến: {{ r.comment }}</p>

@@ -7,6 +7,7 @@ import { RUN, RELOAD } from '../run.js'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../ui/status.js'
 import { control } from '../ui/classes.js'
 import { toast } from '../ui/toast.js'
+import { date } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -67,8 +68,6 @@ const columns = [
   { key: 'action', label: 'Hành động', actions: true },
 ]
 
-const day = (t) => new Date(t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
-
 onMounted(load)
 watch(inject(RELOAD), load)
 </script>
@@ -86,8 +85,8 @@ watch(inject(RELOAD), load)
           </p>
         </div>
       </template>
-      <template #cell-issued="{ row: d }">{{ day(d.issued_at) }}</template>
-      <template #cell-expires="{ row: d }">{{ day(d.expires_at) }}</template>
+      <template #cell-issued="{ row: d }">{{ date(d.issued_at) }}</template>
+      <template #cell-expires="{ row: d }">{{ date(d.expires_at) }}</template>
       <template #cell-status="{ row: d }"><UiBadge :tone="toneOf('document', d.status)">{{ STATUS[d.status] ?? d.status }}</UiBadge></template>
       <template #cell-action="{ row: d }">
         <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>

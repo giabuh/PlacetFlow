@@ -6,6 +6,7 @@ import { ref, inject, watch, onBeforeUnmount } from 'vue'
 import { api } from '../api.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { toneOf } from '../ui/status.js'
+import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiStepper from '../ui/UiStepper.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -48,14 +49,6 @@ function statusLine(t) {
   return `Đang chờ ${t.status}`
 }
 
-const FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-// dd/mm/yyyy HH:MM in Vietnam time; '' when the event has no usable timestamp.
-function when(at) {
-  const date = new Date(at)
-  if (!at || Number.isNaN(date.getTime())) return ''
-  const part = Object.fromEntries(FORMAT.formatToParts(date).map((p) => [p.type, p.value]))
-  return `${part.day}/${part.month}/${part.year} ${part.hour}:${part.minute}`
-}
 // While an automated step runs, progress may come with no position yet.
 const hasProgress = (p) => p?.at != null && p?.of != null
 </script>
@@ -83,7 +76,7 @@ const hasProgress = (p) => p?.at != null && p?.of != null
       <UiPanel title="Lịch sử xử lý">
         <ol v-if="timeline.events.length" class="flex flex-col gap-3">
           <li v-for="(event, i) in timeline.events" :key="i" class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
-            <time :datetime="event.at" class="shrink-0 text-small text-fog tabular-nums">{{ when(event.at) }}</time>
+            <time :datetime="event.at" class="shrink-0 text-small text-fog tabular-nums">{{ dateTime(event.at) }}</time>
             <span class="min-w-0 wrap-anywhere">{{ event.text }}</span>
           </li>
         </ol>

@@ -7,6 +7,7 @@ import { ref, computed, watch, inject, h } from 'vue'
 import { api } from '../api.js'
 import { RUN, REFRESH } from '../run.js'
 import { VERDICT_LABEL, toneOf, ruleVerdict } from '../ui/status.js'
+import { dateTime } from '../format.js'
 import Fields from '../Fields.vue'
 import UiPanel from '../ui/UiPanel.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -94,7 +95,7 @@ const download = (key) => run('Đang tải…', async () => {
         <details v-if="task.revisions?.length" class="rounded-card border border-ash p-4">
           <summary class="cursor-pointer font-medium">Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
           <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-l-2 border-ash pl-3 wrap-anywhere">
-            <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ new Date(revision.at).toLocaleString('vi-VN') }}</span></p>
+            <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ dateTime(revision.at) }}</span></p>
             <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
             <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
           </article>

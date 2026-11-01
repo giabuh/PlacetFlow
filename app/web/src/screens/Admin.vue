@@ -5,6 +5,7 @@ import { ref, inject, watch, onMounted } from 'vue'
 import { api } from '../api.js'
 import { RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
+import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -70,7 +71,7 @@ watch(inject(RELOAD), load)
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
         <template #cell-managers="{ row }"><span class="inline-block min-w-48 whitespace-normal">{{ managersOf(row) }}</span></template>
-        <template #cell-deployedAt="{ row }">{{ new Date(row.deployedAt).toLocaleString('vi-VN') }}</template>
+        <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
       </UiTable>
     </UiPanel>
   </div>
