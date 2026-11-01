@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
-import { PDFDocument } from 'pdf-lib'
+import { existsSync, statSync } from 'node:fs'
+import { inflateSync } from 'node:zlib'
+import { PDFDocument, PDFName } from 'pdf-lib'
 import { renderCertificate, renderDocument, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from './documents.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
@@ -81,6 +82,26 @@ test('every template renders with a ledger anchor, a large sequence number inclu
   }
   const bytes = await renderCertificate({ ...certificate, anchor })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
+})
+
+test('every template embeds the whole font files, not a subset', { skip }, async () => {
+  const boldPath = process.env.FONT_BOLD_PATH ?? fontPath.replace(/Regular\.ttf$/, 'Bold.ttf')
+  const sizes = [fontPath, boldPath].map(p => statSync(p).size)
+  for (const template of ['giay-xac-nhan', 'phieu-xac-nhan-chung', 'phieu-phe-duyet', 'ban-hanh-de-cuong']) {
+    const bytes = await renderDocument(template, { ...record, anchor, student: certificate.student, docLabel: 'Đi xe buýt',
+      purpose: 'Làm vé tháng', approvedBy: 'canbo.ctsv' })
+    const pdf = await PDFDocument.load(bytes)
+    // pdf-lib writes no /Length1, so inflate each /FontFile2 stream and measure the font program itself.
+    const lengths = []
+    for (const [, obj] of pdf.context.enumerateIndirectObjects()) {
+      const file = obj.get?.(PDFName.of('FontFile2'))
+      if (file) lengths.push(inflateSync(pdf.context.lookup(file).contents).length)
+    }
+    assert.ok(lengths.length >= 2, `${template}: found ${lengths.length} embedded font files`)
+    for (const l of lengths) {
+      assert.ok(sizes.includes(l), `${template}: an embedded font file is ${l} bytes, not one of ${sizes}; the whole font must be embedded (subset: false), the subsetter blanks glyphs of the pinned Noto Serif`)
+    }
+  }
 })
 
 test('formatDateTime uses Vietnam time', () => {
