@@ -2,6 +2,7 @@
 // Overview figures per role (spec §5.3, §9.3). Pure: the BFF reads process history, open tasks and the document
 // register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
+import { codeLabel } from './linked.js'
 
 export const DAYS = [7, 30, 90]
 
@@ -164,12 +165,13 @@ export function summarize(input) {
     }
   }
 
+  // unitLabels: the registry's labels of the quota view's don_vi codes; a unit without one shows its code.
   return {
     view, days, limited, cards, chart,
     progress: view === 'requester' ? input.progress ?? null : null,
     table: view === 'requester' ? null : perProcess,
     quotas: view === 'leader' && Array.isArray(input.quotas)
-      ? input.quotas.map((q) => ({ unit: q.don_vi, used: q.da_duyet, limit: q.han_muc, left: q.con_lai }))
+      ? input.quotas.map((q) => ({ unit: codeLabel(q.don_vi, input.unitLabels), used: q.da_duyet, limit: q.han_muc, left: q.con_lai }))
       : null,
     activity: activityOf(view, instances, scopeDocuments, input.docEvents ?? [], names),
   }

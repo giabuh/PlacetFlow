@@ -236,6 +236,10 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
   assert.equal(o.progress, null)
   assertFinite(o)
 
+  const labelled = summarize(input({ view: 'leader', unitLabels: { hcth: 'Phòng Hành chính - Tổng hợp' },
+    quotas: [{ don_vi: 'hcth', han_muc: 10, da_duyet: 1, con_lai: 9 }, { don_vi: 'khoa-moi', han_muc: 5, da_duyet: 0, con_lai: 5 }] }))
+  assert.deepEqual(labelled.quotas.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'khoa-moi'])
+
   const admin = summarize(input({ view: 'admin', quotas: [{ don_vi: 'X', han_muc: 1, da_duyet: 0, con_lai: 1 }] }))
   assert.equal(admin.quotas, null)
   assert.equal(admin.chart.kind, 'bars')

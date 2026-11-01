@@ -630,7 +630,8 @@ test('a leader reads every process, the budgets, and hides trends when a query h
   const body = res.json()
   assert.equal(body.view, 'leader')
   assert.equal(body.limited, true)
-  assert.deepEqual(body.quotas, [{ unit: 'hcth', used: 1, limit: 10, left: 9 }])
+  // The unit reads as the registry labels it (api.nguon_du_lieu, dinh_muc_con_lai.don_vi.gia_tri), as on the review card.
+  assert.deepEqual(body.quotas, [{ unit: 'Phòng Hành chính - Tổng hợp', used: 1, limit: 10, left: 9 }])
   assert.deepEqual(body.table.map((r) => r.key), ['xac-nhan-sinh-vien'])
   const since = Date.parse(queries.find((q) => isQuery(q, 'startedAfter')).startedAfter)
   assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)

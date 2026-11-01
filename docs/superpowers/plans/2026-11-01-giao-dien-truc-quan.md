@@ -303,7 +303,7 @@ assert.deepEqual(linkedData({ lookup_1_x: 'khong_dang_ky:a=b' }, {}, sources), [
   - `trend = { prev, pct: prev > 0 ? Math.round((cur − prev) / prev · 100) : null }`; `limited` ⇒ mọi `trend = null`.
   - `chart`: reviewer → `lines`, `labels` = `days` ngày Việt Nam liên tiếp kết thúc ở `vnDay(now)`; `incoming` = instance bắt đầu ngày đó; `handled` = dòng trail của mình ngày đó. leader/admin → `bars` theo quy trình: `approved`/`rejected` = kết thúc trong kỳ ở `end-approved`/`end-rejected`, `running` = đang chạy; sắp theo tổng giảm dần. requester → `null`.
   - `table` (không cho requester): theo quy trình `running`, `approved`, `rejected` như trên; `avgHours` = trung bình giờ (1 chữ số thập phân) của instance kết thúc trong kỳ, không có → `null`; `aiWarnRate` = `Math.round(100 · số bắt đầu trong kỳ có aiVerdict ∈ {can-luu-y, khong-du-dieu-kien} / số bắt đầu trong kỳ)`, mẫu 0 → `null`.
-  - `quotas`: leader → `{ unit: don_vi, used: da_duyet, limit: han_muc, left: con_lai }`; khác → `null`.
+  - `quotas`: leader → `{ unit: nhãn của don_vi, used: da_duyet, limit: han_muc, left: con_lai }` (nhãn theo `gia_tri` của cột `don_vi` của `dinh_muc_con_lai` trong `api.nguon_du_lieu`, input `unitLabels`; mã chưa có nhãn hiện nguyên mã); khác → `null`.
   - `progress`: requester → `input.progress`; khác → `null`.
   - `activity` (≤ 8, mới nhất trước; tên người = `byName ?? by`; động từ `duyet` "đã duyệt", `tu-choi` "đã từ chối", `bo-sung` "yêu cầu bổ sung"):
     - requester: `Bạn gửi "<title>"` (startTime); `<step>: <tên> <động từ>` (trail); `Bạn bổ sung "<title>"` (revisions); `"<title>" đã kết thúc` (endTime).

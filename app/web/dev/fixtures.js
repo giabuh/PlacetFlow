@@ -5,7 +5,7 @@
 import { requestGuidance, validateDraft } from '../../server/assistance.js'
 import { describe, shownValue } from '../../server/forms.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
-import { linkedData, ruleOf } from '../../server/linked.js'
+import { linkedData, ruleOf, codeLabel } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
 import { chooseView, trailLine } from '../../server/overview.js'
 import { canStart } from '../../server/catalog.js'
@@ -643,7 +643,7 @@ export function overview(who, days, empty = false) {
     table,
     quotas: view === 'leader'
       ? (empty ? [] : [['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]]
-        .map(([unit, used, limit]) => ({ unit, used, limit, left: limit - used })))
+        .map(([unit, used, limit]) => ({ unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
       : null,
   }
 }

@@ -21,6 +21,12 @@ function show(value, kind, labels) {
   }
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return GAP
   if (!String(value).trim()) return GAP
+  return codeLabel(value, labels)
+}
+
+// The label a registry column gives a code (cot.<column>.gia_tri), else the code as stored. Also names the units of the
+// leader's quota block (overview.js), so it and the review card read the same name.
+export function codeLabel(value, labels) {
   const label = labels && typeof labels === 'object' && Object.hasOwn(labels, String(value)) ? labels[String(value)] : null
   return typeof label === 'string' && label.trim() ? label : String(value)
 }

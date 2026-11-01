@@ -221,6 +221,14 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
   })
 }
 
+test('the leader quotas name each unit as the registry labels it, on both sides', async () => {
+  const [real] = await realAll('lead', ['/api/overview?days=30'])
+  const mock = F.overview('lead', 30)
+  assert.deepEqual(real.quotas.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp'])
+  assert.equal(mock.quotas.find((q) => q.used === 18500000)?.unit, real.quotas[0].unit)
+  assert.deepEqual(mock.quotas.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'Phòng Quản trị - Vật tư', 'Khoa Công nghệ thông tin'])
+})
+
 test('the requester progress rows include one where an automated step runs, with current, at and of null', async () => {
   const [realRows] = (await realAll('sv', ['/api/overview?days=30'])).map((o) => o.progress)
   const nulls = (rows) => rows.find((p) => p.current === null)
