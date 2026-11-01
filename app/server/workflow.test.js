@@ -1184,3 +1184,22 @@ test('the timeline carries the requester\'s graph: people and the paper, no auto
   assert.deepEqual(graph.nodes.map((n) => n.id).sort(), ['ctsvReview', 'end-approved', 'end-rejected', 'issue', 'start'])
   assert.ok(graph.edges.some((e) => e.from === 'start' && e.to === 'ctsvReview'))
 })
+
+test('a request or preflight on a version that is no longer the latest answers 409, before anything starts', async (t) => {
+  const { state, call } = await fixture(t)
+  state.route = (path) => {
+    if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien' }] }
+  }
+  const body = { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'x' } }
+  for (const url of ['/api/requests', '/api/agent/preflight']) {
+    const res = await call(url, body)
+    assert.equal(res.statusCode, 409, res.body)
+    assert.equal(res.json().message, 'Quy trình vừa được cập nhật, hãy tải lại biểu mẫu')
+  }
+  assert.equal(state.writes.length, 0)
+  assert.equal((await call('/api/agent/draft', { processId: 'xac-nhan-sinh-vien:2:1', text: 'giấy' })).statusCode, 200, 'an old id on draft is harmless')
+  state.route = (path) => {
+    if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien' }] }
+  }
+  assert.equal((await call('/api/requests', body)).statusCode, 200)
+})
