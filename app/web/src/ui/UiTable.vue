@@ -54,7 +54,8 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
   <div class="min-w-0">
     <div v-if="search || $slots.toolbar" class="flex flex-wrap gap-3 border-b border-ash px-4.5 py-3" :class="$slots.toolbar ? 'items-end' : 'items-center'">
       <slot name="toolbar" />
-      <label v-if="search" class="flex h-9 w-full items-center gap-2 rounded-button border border-ash bg-canvas px-2.5 focus-within:border-charcoal sm:w-75">
+      <!-- The input has no outline of its own; on keyboard focus the whole box gets the blue ring every control has. -->
+      <label v-if="search" class="flex h-9 w-full items-center gap-2 rounded-button border border-ash bg-canvas px-2.5 focus-within:border-charcoal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue sm:w-75">
         <span class="text-fog" aria-hidden="true">⌕</span>
         <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
           class="min-w-0 flex-1 border-0 bg-transparent text-body outline-none" />
@@ -64,28 +65,28 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
 
     <template v-if="view.total">
       <div class="relative hidden md:block">
-      <div ref="scroller" class="relative overflow-x-auto" @scroll.passive="measure">
-      <table class="w-full border-collapse">
-        <thead>
-          <tr>
-            <th v-for="c in columns" :key="c.key" scope="col"
-              class="whitespace-nowrap border-b border-ash bg-paper-soft px-4 py-3 text-left text-micro font-medium uppercase text-fog" :class="c.class">
-              <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in view.rows" :key="keyOf(row)">
-            <td v-for="c in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
-              :class="[c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap', c.class]">
-              <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
-              <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      </div>
-      <div v-if="more" class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-smoke to-transparent" aria-hidden="true"></div>
+        <div ref="scroller" class="relative overflow-x-auto" @scroll.passive="measure">
+          <table class="w-full border-collapse">
+            <thead>
+              <tr>
+                <th v-for="c in columns" :key="c.key" scope="col"
+                  class="whitespace-nowrap border-b border-ash bg-paper-soft px-4 py-3 text-left text-micro font-medium uppercase text-fog" :class="c.class">
+                  <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in view.rows" :key="keyOf(row)">
+                <td v-for="c in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
+                  :class="[c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap', c.class]">
+                  <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
+                  <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="more" class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-smoke to-transparent" aria-hidden="true"></div>
       </div>
 
       <ul class="md:hidden">
