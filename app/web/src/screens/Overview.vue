@@ -149,10 +149,7 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
       <div class="grid gap-3 lg:grid-cols-3">
         <div class="min-w-0 lg:col-span-2">
           <UiPanel v-if="chart?.kind === 'lines'" title="Hồ sơ đến và đã xử lý" :description="`${data.days} ngày gần nhất`">
-            <!-- The chart's screen-reader table is positioned off its box; clipping here keeps it from widening a narrow page. -->
-            <div class="relative overflow-hidden">
-              <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
-            </div>
+            <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
           </UiPanel>
           <UiPanel v-else-if="chart?.kind === 'bars'" title="Hồ sơ theo quy trình" :description="`${LABEL.approved}, ${LABEL.rejected.toLowerCase()}: kết thúc trong ${data.days} ngày gần nhất; ${LABEL.running.toLowerCase()}: số hiện tại`">
             <UiBarList :rows="barRows" empty="Chưa có hồ sơ nào trong kỳ." />
@@ -193,7 +190,7 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
       </UiPanel>
 
       <UiPanel v-if="Array.isArray(data.quotas)" title="Định mức theo đơn vị" description="Đã dùng so với hạn mức">
-        <UiBarList :rows="quotaRows" empty="Chưa có định mức." />
+        <UiBarList :rows="quotaRows" :format="money" empty="Chưa có định mức." />
       </UiPanel>
     </template>
   </div>
