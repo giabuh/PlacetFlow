@@ -16,8 +16,9 @@ Khung trang gồm thanh bên 240px và thanh trên cùng.
 | Mục điều hướng, tiêu đề và mô tả trang | `app/web/src/layout/nav.js` | |
 | Bố cục một màn hình | `app/web/src/screens/*.vue` | Chỉ ghép component và class bố cục, không đặt giá trị riêng. |
 
-Test `app/web/src/design.test.js` chặn mã màu `#…`, `rgb()` và giá trị tùy ý dạng `w-[13px]` trong template. Cần
-một giá trị mới thì thêm token vào `@theme`, đừng viết thẳng vào template.
+Test `app/web/src/design.test.js` quét mọi tệp `.vue`, `.js` và hai trang HTML. Nó chặn mã màu `#…`, `rgb()`, giá trị
+tùy ý dạng `w-[13px]`, cách viết biến CSS `bg-(--x)` và kích thước vượt bước 80 (320px) như `w-317`. Cần một giá trị
+mới thì thêm token vào `@theme`, đừng viết thẳng vào template.
 
 ## Token
 
@@ -92,7 +93,7 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
 | `UiStatCard` | `label`, `value`, `note` | Một con số thật. Không có dòng tăng/giảm. |
 | `UiField` + `control`/`area` (`classes.js`) | `id`, `label`, `required`, `hint`, `wide` | Ô nhập, ô chọn, vùng văn bản. |
 | `UiAlert` | `tone`: `error`, `info` | Thông báo nằm trên trang. Lỗi dùng `error` (`role="alert"`). |
-| `UiDialog` | `open`, `title`, `description`, `danger`, `confirmLabel`, `confirmDisabled`, `busy` | Xác nhận một hành động, ví dụ thu hồi. Esc đóng, focus trở về nút đã mở. |
+| `UiDialog` | `open`, `title`, `description`, `danger`, `confirmLabel`, `confirmDisabled`, `busy` | Xác nhận một hành động, ví dụ thu hồi. Trang phía sau bị khóa (`inert`), Esc đóng, focus trở về nút đã mở hoặc nút đầu tiên còn lại trong dòng đó. Lỗi của hành động hiện bằng `UiAlert` ngay trong hộp thoại. |
 | `toast()` + `UiToastStack` | `title`, `message`, `tone` | Báo một hành động đã xong. Lỗi thì dùng `UiAlert`, không dùng toast. |
 
 Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`. Trang kiểm chứng công khai

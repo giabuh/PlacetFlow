@@ -28,7 +28,13 @@ const state = {
 const pause = () => new Promise((r) => setTimeout(r, 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
-export async function api(path, { method = 'GET', body } = {}) {
+// Like a real response, every call returns a fresh copy, never the in-memory state itself.
+export async function api(path, options) {
+  const result = await respond(path, options)
+  return result instanceof Blob ? result : structuredClone(result)
+}
+
+async function respond(path, { method = 'GET', body } = {}) {
   await pause()
   console.info('[mock]', method, path)
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')

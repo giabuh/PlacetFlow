@@ -52,9 +52,6 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     </nav>
 
     <div ref="footer" class="relative mt-auto pt-3">
-      <div v-if="menu" class="absolute bottom-full left-0 mb-1 w-full rounded-button border border-ash bg-canvas p-1.5 shadow-pop">
-        <button type="button" class="w-full cursor-pointer rounded-input px-2.5 py-2 text-left text-red hover:bg-paper" @click="emit('logout')">↪ Đăng xuất</button>
-      </div>
       <button type="button" class="flex w-full cursor-pointer items-center gap-2.25 rounded-button p-2.25 text-left hover:bg-paper"
         :aria-expanded="menu" aria-label="Tài khoản" @click="menu = !menu">
         <span class="grid size-7.5 shrink-0 place-items-center rounded-pill bg-ink text-micro font-semibold text-canvas" aria-hidden="true">{{ initials(user.name) }}</span>
@@ -64,6 +61,10 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
         </span>
         <span class="text-fog" aria-hidden="true">•••</span>
       </button>
+      <!-- After its button in the DOM so Tab goes from the button into the menu; placed above it visually. -->
+      <div v-if="menu" class="absolute bottom-full left-0 mb-1 w-full rounded-button border border-ash bg-canvas p-1.5 shadow-pop">
+        <button type="button" class="w-full cursor-pointer rounded-input px-2.5 py-2 text-left text-red hover:bg-paper" @click="emit('logout')">↪ Đăng xuất</button>
+      </div>
     </div>
   </aside>
 </template>

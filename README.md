@@ -247,10 +247,11 @@ Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất 
 Apache License 2.0, xem [LICENSE](LICENSE). Các thành phần bên thứ ba được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
 Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js (Apache-2.0).
 
-### Font
+### Font giao diện
 
 Giao diện dùng font Inter (gói `@fontsource-variable/inter`), giấy phép SIL OFL-1.1, bản quyền The Inter Project Authors. Font cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.
 
+### Font giấy xác nhận
 
 Giấy PDF nhúng font Noto Serif (Regular, Bold), giấy phép SIL OFL-1.1 (OSI phê duyệt), bản quyền The Noto Project Authors. Font không nằm trong kho mã nguồn: `app/Dockerfile` tải từ kho chính thức [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`.
 Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt. Mặc định là `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf` (`fonts-noto-core` trên Debian/Ubuntu), nếu không có thì test bị bỏ qua. Ví dụ: `cd app && FONT_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf FONT_BOLD_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf npm test`.
