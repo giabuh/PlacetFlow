@@ -2,6 +2,10 @@
   "realm": "dxos",
   "enabled": true,
   "registrationAllowed": false,
+  "loginTheme": "dxos",
+  "internationalizationEnabled": true,
+  "defaultLocale": "vi",
+  "supportedLocales": ["vi"],
   "roles": {
     "realm": [
       { "name": "sinh-vien", "description": "Sinh viên" },
