@@ -41,6 +41,7 @@ const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy t
 async function signIn(page, user) {
   await page.goto(`${APP}/`)
   await page.waitForSelector('#username', { timeout: 30_000 })
+  check(`${user}: the login page is in Vietnamese`, (await page.locator('body').innerText()).includes('Đăng nhập'))
   await page.fill('#username', user)
   await page.fill('#password', PASSWORD)
   await page.click('#kc-login')

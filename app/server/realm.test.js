@@ -30,3 +30,16 @@ test('clean realm carries no school roles', { skip }, () => {
   assert.ok(!names.includes('sinh-vien') && !names.includes('ctsv'))
   assert.ok(!sach.users.some(u => u.realmRoles.some(r => r === 'sinh-vien' || r === 'ctsv')))
 })
+
+test('both realms use the Vietnamese login theme, which names no organization', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    assert.equal(realm.loginTheme, 'dxos')
+    assert.equal(realm.internationalizationEnabled, true)
+    assert.equal(realm.defaultLocale, 'vi')
+    assert.deepEqual(realm.supportedLocales, ['vi'])
+  }
+  // The realm is imported once: a name changed in the app could not follow it here.
+  const messages = readFileSync(new URL('themes/dxos/login/messages/messages_vi.properties', dir), 'utf8')
+  for (const line of ['loginTitle=Đăng nhập', 'loginTitleHtml=Đăng nhập', 'loginAccountTitle=Đăng nhập']) assert.ok(messages.includes(line), line)
+  assert.ok(!messages.includes('{0}'))
+})

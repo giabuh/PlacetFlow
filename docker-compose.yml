@@ -38,6 +38,7 @@ services:
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
       - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}:/opt/keycloak/data/import/realm-dxos.json:ro
+      - ./platform/keycloak/themes/dxos:/opt/keycloak/themes/dxos:ro
     ports:
       - "8080:8080"
     depends_on:
