@@ -241,15 +241,24 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, `?as=ctsv&fail=/tasks/task-1${routeOf('task', { id: 'task-1' })}`, 1440)
-  report((await page.locator('main [role="alert"]').innerText().catch(() => '')).includes('Lỗi thử nghiệm'), 'mở hồ sơ lỗi: hiện lỗi chung')
+  const failText = () => page.locator('main [role="alert"]').innerText().catch(() => '')
+  report((await failText()).includes('Không mở được hồ sơ này: Lỗi thử nghiệm'), 'mở hồ sơ lỗi: báo lỗi kèm lý do')
   const back = page.getByRole('button', { name: 'Về hộp việc' })
-  report((await back.count()) === 1, 'mở hồ sơ lỗi: có nút "Về hộp việc"')
+  report((await back.count()) === 1 && (await page.locator('button.bg-ink:visible').count()) === 1, 'mở hồ sơ lỗi: có nút "Về hộp việc", là nút chính duy nhất')
+  await page.getByRole('button', { name: 'Làm mới' }).click()
+  await settle(page)
+  report((await failText()).includes('Không mở được hồ sơ này') && (await back.count()) === 1, 'mở hồ sơ lỗi: "Làm mới" không xóa lời báo lỗi')
   await back.click()
   await settle(page)
   report((await hash(page)) === '#/viec', '"Về hộp việc" mở Hộp việc')
   await page.close()
 
-  // "Tạo đề nghị" in the top bar opens the catalog: absent where it would do nothing or be a second primary.
+  // "Tạo đề nghị" in the top bar is a secondary shortcut to the catalog, absent where it would do nothing or lead away
+  // from a form; the screen's own decisive action is its one primary.
+  page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
+  const inboxPrimaries = await page.locator('button.bg-ink:visible').count()
+  report(inboxPrimaries === 1, `ctsv ${routeOf('tasks')}: đúng một nút chính (${inboxPrimaries})`)
+  await page.close()
   page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
   const create = page.getByRole('banner').getByRole('button', { name: /Tạo đề nghị/ })
   report((await create.count()) === 1, 'Tổng quan: có nút "Tạo đề nghị" trên thanh trên')
@@ -259,6 +268,12 @@ async function behaviour(browser) {
     const primaries = await page.locator('button.bg-ink:visible').count()
     report(!(await create.count()) && primaries <= 1, `${routeOf(name, params)}: không có "Tạo đề nghị" trên thanh trên, tối đa một nút chính (${primaries})`)
   }
+  await page.close()
+
+  // A process name cut short in the sidebar is still whole in its accessible name and its tooltip.
+  page = await open(browser, '?as=sv', 1440)
+  const long = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: 'Duyệt đề cương học phần' })
+  report((await long.count()) === 1 && (await long.getAttribute('title')) === 'Duyệt đề cương học phần', 'thanh bên: tên quy trình dài có đủ tên khi rê chuột (title)')
   await page.close()
 
   for (const id of ['docs', 'tasks', 'mine']) {

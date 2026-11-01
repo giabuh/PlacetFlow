@@ -55,11 +55,14 @@ export function crumbOf(route, extra) {
   return `${['insights', 'admin'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
 }
 
+// Roles Keycloak gives every account: never shown as the user's unit.
+const BUILT_IN = (r) => r.startsWith('default-roles-') || r === 'offline_access' || r === 'uma_authorization'
+
 // The unit line under the logo: the label of the first role in /api/roles (sorted by code) the user holds.
-// Until the list has loaded (null) nothing; a held role the list does not know shows its code.
+// Until the list has loaded (null) nothing; a held role the list does not know shows its code, Keycloak built-ins never.
 export function roleLabel(roles, catalog) {
   if (!catalog) return ''
-  const own = roles.filter((r) => r !== 'default-roles-dxos')
+  const own = roles.filter((r) => !BUILT_IN(r))
   const known = catalog.find((c) => own.includes(c.ma))
   return known ? known.ten || known.ma : own[0] ?? ''
 }

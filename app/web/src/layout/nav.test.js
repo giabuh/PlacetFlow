@@ -69,6 +69,16 @@ test('role label under the logo', () => {
   assert.equal(roleLabel(['ctsv'], null), '')
 })
 
+test('role label skips Keycloak built-in roles', () => {
+  const catalog = [{ ma: 'ctsv', ten: 'Cán bộ Công tác sinh viên' }]
+  const builtIn = ['default-roles-dxos', 'default-roles-master', 'offline_access', 'uma_authorization']
+  assert.equal(roleLabel(builtIn, catalog), '')
+  assert.equal(roleLabel(builtIn, []), '')
+  assert.equal(roleLabel(['offline_access', 'uma_authorization', 'ctsv'], catalog), 'Cán bộ Công tác sinh viên')
+  assert.equal(roleLabel(['offline_access', 'default-roles-khac', 'uma_authorization', 'giam-khao'], catalog), 'giam-khao')
+  assert.equal(roleLabel([...builtIn, 'giam-khao'], []), 'giam-khao')
+})
+
 test('initials', () => {
   assert.equal(initials('Nguyễn Văn An'), 'NA')
   assert.equal(initials('canbo.ctsv'), 'C')

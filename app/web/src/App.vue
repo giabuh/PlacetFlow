@@ -7,6 +7,8 @@ import { parseRoute, routeOf } from './router.js'
 import { PAGES, navGroups, crumbOf, pageOf, itemOf, routeOfItem, roleLabel } from './layout/nav.js'
 import AppShell from './layout/AppShell.vue'
 import UiButton from './ui/UiButton.vue'
+import UiPanel from './ui/UiPanel.vue'
+import UiAlert from './ui/UiAlert.vue'
 import Overview from './screens/Overview.vue'
 import Catalog from './screens/Catalog.vue'
 import NewRequest from './screens/NewRequest.vue'
@@ -75,23 +77,22 @@ const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
 watch(route, (r) => { if (r.name === 'tasks') inboxQuery.value = r.query })
 const toInbox = () => navigate('tasks', {}, inboxQuery.value)
 
-// The open task follows the route's id: loaded inside a run so the busy lock holds, an answer for an id the route has
-// already left is dropped, and a failure shows the shared error with a way back to the inbox.
+// The open task follows the route's id: loaded inside a run so the busy lock holds, and an answer for an id the route
+// has already left is dropped. A failure is kept with the task, not in the shared error, so a later run ("Làm mới")
+// does not clear it and leave the way back to the inbox without its reason.
 const taskId = computed(() => (route.value.name === 'task' ? route.value.params.id : null))
 const task = ref(null)
-const taskFailed = ref(false)
+const taskError = ref('')
 watch(taskId, (id) => {
   task.value = null
-  taskFailed.value = false
+  taskError.value = ''
   if (!id) return
   run('Đang mở…', async () => {
     try {
       const found = await api(`/tasks/${encodeURIComponent(id)}`)
       if (taskId.value === id) task.value = found
     } catch (e) {
-      if (taskId.value !== id) return
-      taskFailed.value = true
-      throw e
+      if (taskId.value === id) taskError.value = e.message
     }
   })
 }, { immediate: true })
@@ -106,7 +107,7 @@ watchEffect(() => { document.title = `${title.value} · DX-OS` })
 
 const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
 const current = computed(() => itemOf(route.value))
-// The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would be a second primary.
+// The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
 const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
 const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
@@ -141,7 +142,10 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
-    <UiButton v-if="route.name === 'task' && taskFailed" @click="toInbox">Về hộp việc</UiButton>
+    <UiPanel v-if="route.name === 'task' && taskError">
+      <UiAlert tone="error">Không mở được hồ sơ này: {{ taskError }}</UiAlert>
+      <UiButton variant="primary" class="mt-4" @click="toInbox">Về hộp việc</UiButton>
+    </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="route.name === 'admin' && allowed" :busy="busy" />

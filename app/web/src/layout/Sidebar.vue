@@ -42,11 +42,13 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     <nav aria-label="Chức năng" class="flex flex-col gap-0.75 overflow-y-auto">
       <template v-for="g in groups" :key="g.label">
         <p class="px-2.5 pt-3.5 pb-1.5 text-micro uppercase text-silver">{{ g.label }}</p>
-        <button v-for="i in g.items" :key="i.id" type="button" :aria-current="i.id === current ? 'page' : undefined"
-          class="flex h-9 cursor-pointer items-center gap-2.5 rounded-button px-2.5 text-left"
+        <!-- A long name is cut to one line: `title` shows it in full on hover, and on keyboard focus the line wraps.
+             The accessible name is the full text either way. -->
+        <button v-for="i in g.items" :key="i.id" type="button" :aria-current="i.id === current ? 'page' : undefined" :title="i.title"
+          class="group flex min-h-9 cursor-pointer items-center gap-2.5 rounded-button px-2.5 text-left"
           :class="i.id === current ? 'bg-blue-tint text-blue-deep' : 'hover:bg-paper'" @click="emit('navigate', i.id)">
           <span class="w-4 text-center" aria-hidden="true">{{ i.icon }}</span>
-          <span class="min-w-0 flex-1 truncate">{{ i.title }}</span>
+          <span class="min-w-0 flex-1 truncate group-focus-visible:py-2 group-focus-visible:whitespace-normal">{{ i.title }}</span>
           <span v-if="i.count" class="text-micro text-fog">{{ i.count }}</span>
         </button>
       </template>
