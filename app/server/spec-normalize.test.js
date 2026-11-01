@@ -110,3 +110,21 @@ test('normalizeSpec: a non-string id, name or key counts as unset and never thro
   assert.equal(normalizeSpec({ name: hostile }).key, '')
   assert.doesNotThrow(() => normalizeSpec({ lookups: [{ view: hostile }] }))
 })
+
+test('normalizeSpec: AI always has its two lists, and keeps what is set', () => {
+  assert.deepEqual(normalizeSpec({ ai: { criteria: ['a'] } }).ai, { context: [], criteria: ['a'], fields: [] })
+  assert.deepEqual(normalizeSpec({ ai: { criteria: ['a'], fields: ['title'], context: 5 } }).ai, { context: 5, criteria: ['a'], fields: ['title'] })
+  assert.equal(normalizeSpec({}).ai, undefined)
+  assert.equal(normalizeSpec({ ai: 4 }).ai, 4)
+})
+
+test('a key from a name is never nhap in camel form, in any case', () => {
+  for (const name of ['Nháp', 'Nhà P', 'N hap', 'Nh Ap', 'N H A P']) assert.equal(camel(keyFromName(name)).toLowerCase(), `qt${name.normalize('NFD').replace(/\p{M}/gu, '').replace(/ /g, '').toLowerCase()}`, name)
+})
+
+test('generated ids stay what they were, and the same names take long lists quickly', () => {
+  const values = normalizeSpec({ fields: [{ type: 'enum', values: [{ name: 'A' }, { name: 'A' }, { id: 'a-3', name: 'x' }, { name: 'A' }, { name: 'A' }, { name: '' }] }] }).fields[0].values
+  assert.deepEqual(values.map((v) => v.id), ['a', 'a-2', 'a-3', 'a-4', 'a-5', 'gia-tri-6'])
+  const lookups = normalizeSpec({ lookups: [{ view: 'can_bo' }, { view: 'can_bo' }, { name: 'cbb', view: 'x' }, { view: 'can_bo' }, { view: 'la_ne' }, { view: 'la_ne' }] }).lookups
+  assert.deepEqual(lookups.map((l) => l.name), ['cb', 'cba', 'cbb', 'cbc', 'ln', 'lna'])
+})
