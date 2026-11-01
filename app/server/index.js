@@ -23,7 +23,7 @@ import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage } from './deploy.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
-import { summarize, chooseView, periodBounds, DAYS } from './overview.js'
+import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -32,7 +32,6 @@ const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'tex
 const enc = encodeURIComponent
 // Own keys only: a template named "constructor" must not resolve through the prototype.
 const templateLabel = (template) => (Object.hasOwn(TEMPLATE_LABEL, String(template)) ? TEMPLATE_LABEL[template] : null)
-const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 // Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
 const QUERY_LIMIT = 1000
 // Document ids per PostgREST id=in.(…) read: 100 UUIDs keep the URL near 4 KB.
@@ -257,7 +256,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const events = [
     { at: hist.startTime, text: 'Gửi đề nghị' },
     ...parseRevisions(v.revisionHistory).map((r) => ({ at: r.at, text: 'Bổ sung hồ sơ' })),
-    ...trail.map((r) => ({ at: r.at, text: `${r.step}: ${r.byName ?? r.by} ${VERBS[r.decision] ?? r.decision}` })),
+    ...trail.map((r) => ({ at: r.at, text: trailLine(r) })),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: 'Đã cấp văn bản' }] : []),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? 'Hồ sơ đang được xử lý'
