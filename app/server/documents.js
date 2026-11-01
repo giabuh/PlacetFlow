@@ -50,13 +50,13 @@ function wrap(text, font, size, maxWidth) {
   return [...lines, line]
 }
 
+// Whole fonts, not subsets: the subsetter drops glyphs from the pinned Noto Serif, and a person has to read this paper.
+const embedFonts = async pdf => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
+
 export async function renderCertificate({ id, schoolName = SCHOOL_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
-  const [regular, bold] = await Promise.all([
-    pdf.embedFont(await readFile(FONT_PATH), { subset: true }),
-    pdf.embedFont(await readFile(FONT_BOLD_PATH), { subset: true })
-  ])
+  const [regular, bold] = await embedFonts(pdf)
   const page = pdf.addPage([PAGE.width, PAGE.height])
   const center = (text, y, size, font = regular) =>
     page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
@@ -123,10 +123,7 @@ async function drawQrFooter(pdf, page, regular, bold, id, anchor) {
 export async function renderRecord({ id, schoolName = SCHOOL_NAME, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
-  const [regular, bold] = await Promise.all([
-    pdf.embedFont(await readFile(FONT_PATH), { subset: true }),
-    pdf.embedFont(await readFile(FONT_BOLD_PATH), { subset: true }),
-  ])
+  const [regular, bold] = await embedFonts(pdf)
   let page = pdf.addPage([PAGE.width, PAGE.height])
   const center = (text, y, size, font = regular) =>
     page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
