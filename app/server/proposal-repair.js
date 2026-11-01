@@ -10,6 +10,9 @@ export const LIMIT = { fields: 30, values: 50, lookups: 10, rules: 20, condition
 // A rule row the repair adds for each lookup can sit on top of the model's 20.
 const PARTIAL_RULES = LIMIT.rules + LIMIT.lookups
 const NAME_MAX = 100
+const ID_MAX = 64
+// The schema has no limit on a compared value. A cut one would compare with something else, so over this it goes whole.
+const VALUE_MAX = 200
 const DECISIONS = ['duyet', 'tu-choi', 'bo-sung']
 const LEFT_OUT_ROLES = new Set(['quan-tri-quy-trinh', 'nhan-vien'])
 const NEVER_SET = new Set(['managers', 'starterGroups', 'openToAll', 'key', 'specVersion', 'nextFieldNo', 'nextStepNo', 'id', 'column', 'decisions', 'missingOk', 'onlyIf', 'escalateIf', 'groupFrom', 'document', 'ledger', 'ai', 'normal', 'context', 'attachment'])
@@ -19,18 +22,19 @@ const YES = new Set(['true', 'co', 'dung'])
 const NO = new Set(['false', 'khong', 'sai'])
 export const NOTE_CODES = ['description_used', 'description_blanked', 'field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated', 'title_made_required', 'title_added',
   'cut', 'source_unknown', 'source_repeated', 'source_cycle', 'source_from_fixed', 'source_no_key', 'source_order', 'source_personal', 'source_from_sender', 'rule_dropped', 'not_found_row',
-  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
+  'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_column_dropped', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
   'criteria_dropped', 'catalog_cut', 'part_failed']
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const list = (v) => (Array.isArray(v) ? v : [])
 const present = (v) => v !== undefined && v !== null && v !== ''
 const plain = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
 
-// Removing "${" from "$${{" leaves "${" again, hence the loop.
+// Removing "${" from "$${{" leaves "${" again, hence the loop. Format and default-ignorable characters go too: nobody sees them,
+// a model reads through them, and aimsAtSystem would not. NFC comes last, since anything removed can have sat between a letter and its mark.
 function stripDanger(text) {
-  let out = text.normalize('NFC').toWellFormed().replace(/[\r\n\t]+/g, ' ').replace(/\p{Cc}/gu, '')
+  let out = text.toWellFormed().replace(/[\r\n\t]+/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
   for (let before = ''; before !== out;) { before = out; out = out.replace(/\$\{|#\{/g, '') }
-  return out.replace(/\s+/g, ' ').trim()
+  return out.normalize('NFC').replace(/\s+/g, ' ').trim()
 }
 
 // By code points, so an emoji is never split into half a pair the schema refuses.
@@ -45,7 +49,13 @@ function cutAtWord(text, max) {
 export const cleanText = (v, max = Infinity) => (typeof v === 'string' ? cutAtWord(stripDanger(v), max) : '')
 
 // The schema refuses these characters in a reason, which reaches a DMN literal. 200 keeps each later call's context bounded.
-export const cleanReason = (v) => cleanText(typeof v === 'string' ? v.replace(/["\\$#{}]/g, '').replaceAll('; ', ', ') : v, 200)
+// Cleaned first: a line break or a hidden character after ";" would otherwise only become "; " once the swap had passed.
+export const cleanReason = (v) => cleanText(typeof v === 'string' ? stripDanger(v).replace(/["\\$#{}]/g, '').replaceAll('; ', ', ') : v, 200)
+// Whole or not at all, for what means nothing once cut.
+function boundedText(v, max) {
+  const text = cleanText(v)
+  return text && [...text].length <= max ? text : undefined
+}
 const readBoolean = (v) => {
   if (typeof v === 'boolean') return v
   if (typeof v !== 'string') return undefined
@@ -65,7 +75,7 @@ function readNumber(v) {
 function readValue(raw, { kind, values }) {
   if (kind === 'number') return readNumber(raw)
   if (kind === 'boolean') return readBoolean(raw)
-  const text = cleanText(typeof raw === 'number' ? String(raw) : raw)
+  const text = boundedText(typeof raw === 'number' ? String(raw) : raw, VALUE_MAX)
   if (!text) return undefined
   if (!values) return text
   return values.find((v) => v.id === text)?.id ?? values.find((v) => plain(v.name) === plain(text))?.id
@@ -164,6 +174,11 @@ function readFields(raw, notes) {
       text.required = true
       notes.push({ step: 2, kind: 'repaired', code: 'title_made_required', params: { name: text.name } })
     } else {
+      // A required text item is what the schema needs most, and sanitizePartial cuts at the same cap, so room is made here and told.
+      if (fields.length >= LIMIT.fields) {
+        const { name } = fields.pop()
+        notes.push({ step: 2, kind: 'dropped', code: 'cut', params: { what: 'fields', max: LIMIT.fields, name } })
+      }
       fields.unshift({ name: 'Nội dung', type: 'string', required: true })
       notes.push({ step: 2, kind: 'repaired', code: 'title_added', params: { name: 'Nội dung' } })
     }
@@ -307,8 +322,14 @@ function readRouting(raw, spec, sources, notes) {
   if (!isObject(raw) || !list(raw.cases).length) return null
   const vars = variablesOf(spec, sources)
   const resolve = resolver(spec, vars)
+  // Cutting would send those requests to the default, as an unread case would, so it ends the same way.
+  if (raw.cases.length > LIMIT.cases) {
+    const first = raw.cases[LIMIT.cases]
+    notes.push({ step: 5, kind: 'fill', code: 'routing_unread', params: { reason: cleanReason(isObject(first) ? first.reason : '') } })
+    return null
+  }
   const cases = []
-  for (const c of capped(raw.cases, LIMIT.cases, 'cases', 5, notes)) {
+  for (const c of raw.cases) {
     const reason = cleanReason(isObject(c) ? c.reason : '')
     const when = isObject(c) ? readConditions(c.when, vars, resolve) : null
     // Dropping one case would send those requests to the default, usually the lowest approver.
@@ -351,6 +372,8 @@ function readSteps(raw, spec, sources, catalog, levels, notes) {
     const out = { name, ...(column ? { groupFrom: column.groupFrom, lookup: column.lookup } : { group: groups }) }
     if (!column && !groups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_missing', params: { name, unmatched } })
     else if (!column && groups.length < list(a.group).length) notes.push({ step: 5, kind: 'fill', code: 'approver_partial', params: { name, unmatched } })
+    // The model meant another approver than the group that now stands in: approver_reads alone would not say so.
+    if (!column && groups.length && cleanText(a.from_column)) notes.push({ step: 5, kind: 'fill', code: 'approver_column_dropped', params: { name, unmatched } })
     const level = levelOf(a.when_level)
     if (levels.has(level)) out.level = level
     else if (present(a.when_level)) notes.push({ step: 5, kind: 'repaired', code: 'level_unknown', params: { name } })
@@ -426,8 +449,11 @@ function repairPart3(args, spec, sources, catalog, notes) {
 export const finishSpec = (spec) => normalizeSpec({ document: { template: '' }, name: '', description: '', department: '', ...spec })
 const PARTIAL_CONDITION = (c) => {
   if (!isObject(c)) return null
-  const value = ['string', 'number', 'boolean'].includes(typeof c.value) ? c.value : undefined
-  return { ...(typeof c.var === 'string' && { var: c.var }), ...(typeof c.op === 'string' && { op: c.op }), ...(value !== undefined && { value }), ...(typeof c.ref === 'string' && { ref: c.ref }) }
+  const value = typeof c.value === 'string' ? boundedText(c.value, VALUE_MAX) : ['number', 'boolean'].includes(typeof c.value) ? c.value : undefined
+  const left = boundedText(c.var, NAME_MAX)
+  const op = OPS.get(c.op)
+  const right = boundedText(c.ref, NAME_MAX)
+  return { ...(left && { var: left }), ...(op && { op }), ...(value !== undefined && { value }), ...(right && { ref: right }) }
 }
 
 // Untrusted: the same allow-list and caps as an answer, deep. A forged one gains nothing /preview would not take from the same
@@ -441,8 +467,8 @@ export function sanitizePartial(partial, part) {
   if (aimsAtSystem(out.description)) out.description = ''
   out.department = cleanText(p.department, 80)
   out.fields = list(p.fields).slice(0, LIMIT.fields).filter(isObject).map((f) => ({
-    ...(typeof f.id === 'string' && { id: f.id.slice(0, 64) }), name: cleanText(f.name, NAME_MAX), type: typeof f.type === 'string' ? f.type : 'string', required: f.required === true,
-    ...(Array.isArray(f.values) && { values: f.values.slice(0, LIMIT.values).filter(isObject).map((v) => ({ ...(typeof v.id === 'string' && { id: v.id.slice(0, 64) }), name: cleanText(v.name, NAME_MAX) })) }),
+    ...(typeof f.id === 'string' && { id: cleanText(f.id, ID_MAX) }), name: cleanText(f.name, NAME_MAX), type: TYPES.get(f.type) ?? 'string', required: f.required === true,
+    ...(Array.isArray(f.values) && { values: f.values.slice(0, LIMIT.values).filter(isObject).map((v) => ({ ...(typeof v.id === 'string' && { id: cleanText(v.id, ID_MAX) }), name: cleanText(v.name, NAME_MAX) })) }),
   }))
   if (part < 3) return out
   out.lookups = list(p.lookups).slice(0, LIMIT.lookups).filter(isObject).map((l) => Object.fromEntries(['name', 'view', 'column', 'from'].filter((k) => typeof l[k] === 'string').map((k) => [k, cleanText(l[k], NAME_MAX)])))
