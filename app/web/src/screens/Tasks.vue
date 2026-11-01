@@ -35,7 +35,8 @@ const query = ref('')
 const shown = computed(() => filterRows(filtered.value, query.value, searchFields))
 
 // Only the tasks shown are approved, in calls of at most 100 ids; the BFF skips anything that is not a review step.
-// The lists are refreshed even when a later call fails, so the tasks already approved leave the table.
+// The lists are refreshed even when a later call fails, so the tasks already approved leave the table, and the error
+// says how many earlier calls had already approved or skipped.
 const validTasks = computed(() => shown.value.filter((t) => t.aiVerdict === 'hop-le'))
 const approveValid = () => run('Đang duyệt…', async () => {
   let done = 0
@@ -46,6 +47,9 @@ const approveValid = () => run('Đang duyệt…', async () => {
       done += result.done.length
       skipped += result.skipped.length
     }
+  } catch (e) {
+    if (!done && !skipped) throw e
+    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
   } finally {
     await refresh()
   }
