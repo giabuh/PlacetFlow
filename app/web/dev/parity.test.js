@@ -239,6 +239,16 @@ test('mock task details have the BFF shape: reviews with linked data and a rule,
   sameShape(reviews, mockReviews)
   // After a supplement round (p1 holds the earlier question in comment) both start the decision empty and keep the
   // question in lastComment; the supplement step keeps the requester's earlier answers.
+  // Details read as people read them on both sides: an option's label, never its id; numbers as vi-VN text.
+  const start = Object.fromEntries(F.processes.map((p) => [p.process ?? p.name, p.fields]))
+  for (const d of [...reviews, ...mockReviews]) {
+    for (const x of d.details) {
+      const f = start[d.process].find((p) => p.id === x.id)
+      assert.equal(typeof x.value, 'string', `${d.id}.${x.id}`)
+      if (f.type === 'enum') assert.ok(f.enumValues.some((e) => e.name === x.value), `${d.id}.${x.id} = ${x.value}`)
+      if (f.type === 'long') assert.match(x.value, /^\d{1,3}(\.\d{3})*$/, `${d.id}.${x.id}`)
+    }
+  }
   const writable = (d) => d.form.filter((p) => p.writable).map((p) => p.value)
   for (const d of [...reviews, ...mockReviews]) assert.ok(writable(d).every((x) => x === ''), `${d.id} decision prefilled`)
   assert.equal(reviews[0].lastComment, 'Bảng điểm')

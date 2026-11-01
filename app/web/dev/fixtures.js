@@ -3,6 +3,7 @@
 // The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/parity.test.js checks the
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/assistance.js'
+import { describe } from '../../server/forms.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
@@ -78,8 +79,8 @@ const TASK_FORM = {
 // /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
 const filled = (form, vars = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
-// /api/tasks/:id details (forms.js describe): the start-form fields the instance holds, with their raw values.
-const describe = (key, vars) => START_FORM[key].filter((p) => p.id in vars).map((p) => ({ id: p.id, name: p.name, value: vars[p.id] }))
+// /api/tasks/:id details: server/forms.js describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
+const details = (key, vars) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/definition.js,
 // server/progress.js planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
@@ -316,7 +317,7 @@ export function taskDetail(id) {
   return {
     id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, initiator: v.initiator,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
-    details: describe(row.processKey, v),
+    details: details(row.processKey, v),
     ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null,
