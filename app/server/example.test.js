@@ -33,3 +33,10 @@ test('the example CSV headers match the import views', { skip }, () => {
   assert.equal(header('can-bo.csv'), 'ma_cb,ho_ten,don_vi,bo_mon,chuc_vu')
   assert.equal(header('vai-tro.csv'), 'ma,ten,phong_ban')
 })
+
+test('the example specs use no word of the school list', { skip }, () => {
+  const words = loadWords(new URL('../examples/school-words.txt', import.meta.url))
+  for (const f of readdirSync(new URL('../examples/specs/', import.meta.url))) {
+    assert.deepEqual(findSchoolWords(readFileSync(new URL(`../examples/specs/${f}`, import.meta.url), 'utf8'), words), [], f)
+  }
+})

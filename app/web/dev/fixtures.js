@@ -76,12 +76,12 @@ const reviewForm = (approve, more, exception = true) => [
   ...(exception ? [field('exceptionNote', 'Lý do duyệt ngoại lệ')] : []),
 ]
 const TASK_FORM = {
-  ctsvReview: reviewForm('Duyệt', 'Yêu cầu bổ sung thông tin'),
+  ctsvReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
   tbmReview: reviewForm('Duyệt', 'Yêu cầu bổ sung', false),
-  pdtReview: reviewForm('Duyệt và ban hành', 'Yêu cầu bổ sung'),
+  pdtReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
   tpReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
   bgdReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
-  hcthReview: reviewForm('Duyệt', 'Yêu cầu bổ sung thông tin'),
+  hcthReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
 }
 // /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.

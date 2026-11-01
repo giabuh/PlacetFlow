@@ -112,7 +112,7 @@ test('preflight looks up data and runs the DMN as the caller, only once the requ
   assert.equal(state.dmnInput, undefined)
   const full = await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi học', initiator: 'sv2' } })
   assert.equal(full.statusCode, 200, full.body)
-  assert.equal(state.dmnInput.decisionKey, 'xacNhanSV_dieuKien')
+  assert.equal(state.dmnInput.decisionKey, 'xacNhanSinhVien_dieuKien')
   const sent = Object.fromEntries(state.dmnInput.inputVariables.map((v) => [v.name, v.value]))
   assert.equal(sent.initiator, 'sv1')
   assert.equal(sent.sv_found, true)

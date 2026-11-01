@@ -28,10 +28,10 @@ test('flowGraph: start, node kinds and flags, sequence flows and boundary edges'
   assert.equal(xn.nodes.get('issue').issue, true)
   assert.equal(xn.nodes.get('issue').name, 'Cấp giấy')
   assert.equal(xn.nodes.get('rule').review, false)
-  assert.equal(xn.nodes.get('gwDecision').kind, 'exclusiveGateway')
+  assert.equal(xn.nodes.get('gwDecisionCtsv').kind, 'exclusiveGateway')
   assert.equal(xn.nodes.get('end-approved').kind, 'endEvent')
   assert.equal(xn.nodes.has('approved'), false, 'a sequenceFlow is an edge, not a node')
-  assert.deepEqual(xn.next.get('gwDecision'), ['recheckLookup', 'end-rejected', 'supplement'])
+  assert.deepEqual(xn.next.get('gwDecisionCtsv'), ['recheckLookup', 'end-rejected', 'supplement'])
   assert.deepEqual([...xn.next.get('screen')].sort(), ['ctsvReview', 'screenTimeout'], 'attachedToRef is an edge to the boundary event')
   assert.deepEqual(xn.next.get('screenTimeout'), ['ctsvReview'])
   assert.deepEqual(xn.next.get('end-approved'), [])
@@ -42,7 +42,7 @@ test('planSteps from start: a single reviewer', () => {
 })
 
 test('planSteps from start: a reviewer chain with a second reviewer', () => {
-  // gwRoute defaults to toPdtFirst (unknown course: Phòng Đào tạo looks first), so a path skips tbmReview: maybe, not next.
+  // gwEntryTbm defaults to skipTbm (unknown course: Phòng Đào tạo looks first), so a path skips tbmReview: maybe, not next.
   assert.deepEqual(ids(planSteps(dc)), [['tbmReview', 'maybe'], ['pdtReview', 'next'], ['issue', 'next']])
 })
 

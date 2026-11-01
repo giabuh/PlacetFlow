@@ -1,42 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Eligibility for a student confirmation letter. Every rule that reads a looked-up column also checks *_found. -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xacNhanSV" name="Xác nhận sinh viên" namespace="https://dxos.local/dmn">
-  <decision id="xacNhanSV_dieuKien" name="Điều kiện cấp giấy xác nhận sinh viên">
-    <decisionTable id="xacNhanSV_dieuKien_bang" hitPolicy="COLLECT">
-      <input id="i1" label="Có hồ sơ"><inputExpression id="e1" typeRef="boolean"><text>sv_found</text></inputExpression></input>
-      <input id="i2" label="Tình trạng"><inputExpression id="e2" typeRef="string"><text>sv_status</text></inputExpression></input>
-      <input id="i3" label="Kỷ luật"><inputExpression id="e3" typeRef="boolean"><text>sv_disciplined</text></inputExpression></input>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xacNhanSinhVienDk" name="Giấy xác nhận sinh viên: điều kiện" namespace="https://dxos.local/dmn">
+  <decision id="xacNhanSinhVien_dieuKien" name="Giấy xác nhận sinh viên: điều kiện">
+    <decisionTable id="xacNhanSinhVien_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Tìm thấy sv"><inputExpression id="e1" typeRef="boolean"><text>sv_found</text></inputExpression></input>
+      <input id="i2" label="status"><inputExpression id="e2" typeRef="string"><text>sv_status</text></inputExpression></input>
+      <input id="i3" label="disciplined"><inputExpression id="e3" typeRef="boolean"><text>sv_disciplined</text></inputExpression></input>
       <input id="i4" label="Loại giấy"><inputExpression id="e4" typeRef="string"><text>docType</text></inputExpression></input>
-      <input id="i5" label="Có số liệu giấy"><inputExpression id="e5" typeRef="boolean"><text>hm_found</text></inputExpression></input>
-      <input id="i6" label="Giấy vay vốn còn hiệu lực"><inputExpression id="e6" typeRef="number"><text>hm_so_giay_vay_von</text></inputExpression></input>
-      <input id="i7" label="Giấy NVQS còn hiệu lực"><inputExpression id="e7" typeRef="number"><text>hm_so_giay_nvqs</text></inputExpression></input>
+      <input id="i5" label="Tìm thấy hm"><inputExpression id="e5" typeRef="boolean"><text>hm_found</text></inputExpression></input>
+      <input id="i6" label="so_giay_vay_von"><inputExpression id="e6" typeRef="number"><text>hm_so_giay_vay_von</text></inputExpression></input>
+      <input id="i7" label="so_giay_nvqs"><inputExpression id="e7" typeRef="number"><text>hm_so_giay_nvqs</text></inputExpression></input>
       <output id="o1" name="reason" typeRef="string"/>
-      <rule id="r1">
-        <inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><inputEntry id="r1i3"><text>-</text></inputEntry>
-        <inputEntry id="r1i4"><text>-</text></inputEntry><inputEntry id="r1i5"><text>-</text></inputEntry><inputEntry id="r1i6"><text>-</text></inputEntry><inputEntry id="r1i7"><text>-</text></inputEntry>
-        <outputEntry id="r1o"><text>"Không tìm thấy sinh viên"</text></outputEntry>
-      </rule>
-      <rule id="r2">
-        <inputEntry id="r2i1"><text>== true</text></inputEntry><inputEntry id="r2i2"><text>!= "dang-hoc"</text></inputEntry><inputEntry id="r2i3"><text>-</text></inputEntry>
-        <inputEntry id="r2i4"><text>-</text></inputEntry><inputEntry id="r2i5"><text>-</text></inputEntry><inputEntry id="r2i6"><text>-</text></inputEntry><inputEntry id="r2i7"><text>-</text></inputEntry>
-        <outputEntry id="r2o"><text>"Sinh viên không ở trạng thái đang học"</text></outputEntry>
-      </rule>
-      <rule id="r3">
-        <inputEntry id="r3i1"><text>== true</text></inputEntry><inputEntry id="r3i2"><text>-</text></inputEntry><inputEntry id="r3i3"><text>== true</text></inputEntry>
-        <inputEntry id="r3i4"><text>-</text></inputEntry><inputEntry id="r3i5"><text>-</text></inputEntry><inputEntry id="r3i6"><text>-</text></inputEntry><inputEntry id="r3i7"><text>-</text></inputEntry>
-        <outputEntry id="r3o"><text>"Sinh viên đang bị kỷ luật"</text></outputEntry>
-      </rule>
-      <rule id="r4">
-        <inputEntry id="r4i1"><text>-</text></inputEntry><inputEntry id="r4i2"><text>-</text></inputEntry><inputEntry id="r4i3"><text>-</text></inputEntry>
-        <inputEntry id="r4i4"><text>== "vay-von"</text></inputEntry><inputEntry id="r4i5"><text>== true</text></inputEntry><inputEntry id="r4i6"><text>&gt; 0</text></inputEntry><inputEntry id="r4i7"><text>-</text></inputEntry>
-        <outputEntry id="r4o"><text>"Đã dùng hết lượt cấp loại giấy này trong học kỳ"</text></outputEntry>
-      </rule>
-      <rule id="r5">
-        <inputEntry id="r5i1"><text>-</text></inputEntry><inputEntry id="r5i2"><text>-</text></inputEntry><inputEntry id="r5i3"><text>-</text></inputEntry>
-        <inputEntry id="r5i4"><text>== "nvqs"</text></inputEntry><inputEntry id="r5i5"><text>== true</text></inputEntry><inputEntry id="r5i6"><text>-</text></inputEntry><inputEntry id="r5i7"><text>&gt; 0</text></inputEntry>
-        <outputEntry id="r5o"><text>"Đã dùng hết lượt cấp loại giấy này trong học kỳ"</text></outputEntry>
-      </rule>
+      <rule id="r1"><inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><inputEntry id="r1i3"><text>-</text></inputEntry><inputEntry id="r1i4"><text>-</text></inputEntry><inputEntry id="r1i5"><text>-</text></inputEntry><inputEntry id="r1i6"><text>-</text></inputEntry><inputEntry id="r1i7"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;Không tìm thấy sinh viên&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>== true</text></inputEntry><inputEntry id="r2i2"><text>!= &quot;dang-hoc&quot;</text></inputEntry><inputEntry id="r2i3"><text>-</text></inputEntry><inputEntry id="r2i4"><text>-</text></inputEntry><inputEntry id="r2i5"><text>-</text></inputEntry><inputEntry id="r2i6"><text>-</text></inputEntry><inputEntry id="r2i7"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;Sinh viên không ở trạng thái đang học&quot;</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3i1"><text>== true</text></inputEntry><inputEntry id="r3i2"><text>-</text></inputEntry><inputEntry id="r3i3"><text>== true</text></inputEntry><inputEntry id="r3i4"><text>-</text></inputEntry><inputEntry id="r3i5"><text>-</text></inputEntry><inputEntry id="r3i6"><text>-</text></inputEntry><inputEntry id="r3i7"><text>-</text></inputEntry><outputEntry id="r3o1"><text>&quot;Sinh viên đang bị kỷ luật&quot;</text></outputEntry></rule>
+      <rule id="r4"><inputEntry id="r4i1"><text>-</text></inputEntry><inputEntry id="r4i2"><text>-</text></inputEntry><inputEntry id="r4i3"><text>-</text></inputEntry><inputEntry id="r4i4"><text>== &quot;vay-von&quot;</text></inputEntry><inputEntry id="r4i5"><text>== true</text></inputEntry><inputEntry id="r4i6"><text>&gt; 0</text></inputEntry><inputEntry id="r4i7"><text>-</text></inputEntry><outputEntry id="r4o1"><text>&quot;Đã dùng hết lượt cấp loại giấy này trong học kỳ&quot;</text></outputEntry></rule>
+      <rule id="r5"><inputEntry id="r5i1"><text>-</text></inputEntry><inputEntry id="r5i2"><text>-</text></inputEntry><inputEntry id="r5i3"><text>-</text></inputEntry><inputEntry id="r5i4"><text>== &quot;nvqs&quot;</text></inputEntry><inputEntry id="r5i5"><text>== true</text></inputEntry><inputEntry id="r5i6"><text>-</text></inputEntry><inputEntry id="r5i7"><text>&gt; 0</text></inputEntry><outputEntry id="r5o1"><text>&quot;Đã dùng hết lượt cấp loại giấy này trong học kỳ&quot;</text></outputEntry></rule>
     </decisionTable>
   </decision>
 </definitions>
