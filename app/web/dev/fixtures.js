@@ -150,7 +150,7 @@ export function requests() {
   // comment, aiVerdict and aiReview are the instance variables: absent, not null, while unset.
   return rows.map(({ task = null, end, documentId, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'duyet-to-trinh' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], ...r,
+    process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
   }))
 }
@@ -205,7 +205,7 @@ export function timeline(pid) {
     ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
-    processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, taskId: r.taskId ?? null,
+    processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
     documentId, steps, progress: progressOf(steps), events,
   }
 }
@@ -507,7 +507,7 @@ export function preflight(processId, values) {
   const draft = validateDraft(p.fields, values)
   const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name.toLowerCase()}.`)
   if (!SCREENED.has(p.key) || draft.missing.length) {
-    const review = SCREENED.has(p.key) ? 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
+    const review = SCREENED.has(p.key) ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
   }
   const rule = { ok: true, reasons: [] }

@@ -8,13 +8,14 @@ import { reasonsOf } from './rules.js'
 import { describe, processName } from './forms.js'
 import { renderDocument, sha256Hex } from './documents.js'
 import { EMPTY_ANCHOR } from './anchors.js'
-import { readConfig } from './config.js'
+import { readConfig, loadConfig } from './config.js'
+import { DEFAULT_TERMS, t, T } from './terms.js'
 
-const SYSTEM_ERROR = 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại'
+const systemError = (terms) => `Lỗi hệ thống khi cấp ${t(terms, 'vanBan')}, vui lòng duyệt lại`
 const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +
   'Hãy từ chối, hoặc ghi lý do duyệt ngoại lệ rồi duyệt lại.'
-const BUDGET_ERROR = 'Định mức còn lại của đơn vị không còn đủ (vừa có đề nghị khác được duyệt). ' +
-  'Hồ sơ tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.'
+const budgetError = (terms) => `Định mức còn lại của ${t(terms, 'donVi')} không còn đủ (vừa có ${t(terms, 'deNghi')} khác được duyệt). ` +
+  `${T(terms, 'hoSo')} tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.`
 const enc = encodeURIComponent
 
 // Approving an ineligible request needs a written exception.
@@ -24,11 +25,11 @@ export function ruleBlock(rule, exceptionNote) {
 }
 
 // issue_document raises 'quota: …' or 'dinh-muc: …'; gw keeps the PostgREST body in err.detail.
-export function errorMessage(err) {
+export function errorMessage(err, terms = DEFAULT_TERMS) {
   const detail = String(err?.detail ?? '')
   if (detail.includes('"message":"quota:')) return QUOTA_ERROR
-  if (detail.includes('"message":"dinh-muc:')) return BUDGET_ERROR
-  return SYSTEM_ERROR
+  if (detail.includes('"message":"dinh-muc:')) return budgetError(terms)
+  return systemError(terms)
 }
 
 const issued = (id) => [{ name: 'issued', type: 'boolean', value: true }, { name: 'documentId', type: 'string', value: id }]
@@ -101,7 +102,12 @@ async function findIssued(job) {
   return doc?.id ?? null
 }
 
-export function issueHandler(log, steps = { findIssued, issue }) {
+// The words current when the worker runs; the message is stored as written. Cached, and it must not add a failure here.
+async function currentTerms() {
+  try { return (await loadConfig(gw, await bffToken())).terms } catch { return DEFAULT_TERMS }
+}
+
+export function issueHandler(log, steps = { findIssued, issue, terms: currentTerms }) {
   return async (job, vars) => {
     try {
       const existing = await steps.findIssued(job)
@@ -110,7 +116,7 @@ export function issueHandler(log, steps = { findIssued, issue }) {
       return result
     } catch (e) {
       log.error({ err: e, detail: e.detail, job: job.id }, 'issue failed')
-      return notIssued(errorMessage(e))
+      return notIssued(errorMessage(e, steps.terms ? await steps.terms() : DEFAULT_TERMS))
     }
   }
 }

@@ -6,6 +6,7 @@ import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
 import { formatAnchor } from './anchors.js'
 import { DEMO_DATA, templateTitle } from './templates.js'
+import { DEFAULT_TERMS, t, T } from './terms.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
@@ -21,12 +22,12 @@ export const verifyUrl = (id, publicUrl = process.env.PUBLIC_URL ?? 'http://loca
 
 // What the footer says: the QR link (with the anchor), the printed link (without it, easier to read and type),
 // the document code and, when there is an anchor, its human-readable line.
-export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000') {
+export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000', terms = DEFAULT_TERMS) {
   const [seq, hash] = anchor ? formatAnchor(anchor).split('.') : []
   return {
     qrUrl: verifyUrl(id, publicUrl, anchor),
     url: verifyUrl(id, publicUrl),
-    code: `Mã văn bản: ${id}`,
+    code: `Mã ${t(terms, 'vanBan')}: ${id}`,
     anchor: anchor ? `Mốc sổ ghi: #${seq} · ${hash}` : null,
   }
 }
@@ -95,7 +96,7 @@ function drawOrgName(page, font, name) {
   lines.forEach((line, i) => page.drawText(line, { x: (PAGE.width - font.widthOfTextAtSize(line, size)) / 2, y: NAME_LINES_Y[i], size, font }))
 }
 
-export async function renderCertificate({ id, orgName = ORG_NAME, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
+export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAULT_TERMS, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -132,10 +133,10 @@ export async function renderCertificate({ id, orgName = ORG_NAME, student, docTy
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
   y -= 10
-  page.drawText('Người duyệt:', { x: PAGE.width - MARGIN - 160, y, size: 12, font: regular })
+  page.drawText(`${T(terms, 'nguoiDuyet')}:`, { x: PAGE.width - MARGIN - 160, y, size: 12, font: regular })
   page.drawText(approvedBy, { x: PAGE.width - MARGIN - 160, y: y - 20, size: 12, font: bold })
 
-  await drawQrFooter(pdf, page, regular, bold, id, anchor)
+  await drawQrFooter(pdf, page, regular, bold, id, anchor, terms)
 
   return pdf.save()
 }
@@ -146,8 +147,8 @@ export const formatDateTime = (value) => new Intl.DateTimeFormat('en-GB', DATE_T
 const MAX_VALUE = 500
 const DECISIONS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
-async function drawQrFooter(pdf, page, regular, bold, id, anchor) {
-  const text = footerText(id, anchor)
+async function drawQrFooter(pdf, page, regular, bold, id, anchor, terms) {
+  const text = footerText(id, anchor, undefined, terms)
   const qr = await pdf.embedPng(await QRCode.toBuffer(text.qrUrl, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
   const qrSize = 110
   page.drawImage(qr, { x: MARGIN, y: MARGIN, width: qrSize, height: qrSize })
@@ -156,13 +157,15 @@ async function drawQrFooter(pdf, page, regular, bold, id, anchor) {
   wrap(text.url, regular, 10, PAGE.width - MARGIN - textX).forEach((l, i) =>
     page.drawText(l, { x: textX, y: MARGIN + 64 - i * 13, size: 10, font: bold, color: rgb(0.1, 0.2, 0.6) }))
   // With an anchor the code moves up one line to make room; every line stays within the QR's height.
-  page.drawText(text.code, { x: textX, y: MARGIN + (text.anchor ? 28 : 14), size: 9, font: regular })
+  // A 40-character word beside a 36-character code would leave the page.
+  const codeSize = Math.min(9, 9 * (PAGE.width - MARGIN - textX) / regular.widthOfTextAtSize(text.code, 9))
+  page.drawText(text.code, { x: textX, y: MARGIN + (text.anchor ? 28 : 14), size: codeSize, font: regular })
   if (text.anchor) page.drawText(text.anchor, { x: textX, y: MARGIN + 14, size: 9, font: regular })
 }
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
+export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -197,7 +200,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   }
   const heading = (text) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
 
-  heading('Nội dung hồ sơ')
+  heading(`Nội dung ${t(terms, 'hoSo')}`)
   for (const f of fields) row(`${f.name}:`, f.id === 'attachment' ? String(f.value).split('/').pop() : f.value)
   if (sourceSha256) row('Mã băm tệp gốc (SHA-256):', sourceSha256)
   for (const [label, value] of extra) row(label, value)
@@ -206,13 +209,13 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 
-  await drawQrFooter(pdf, page, regular, bold, id, anchor)
+  await drawQrFooter(pdf, page, regular, bold, id, anchor, terms)
   return pdf.save()
 }
 
 export async function renderDocument(template, ctx) {
   if (template === 'giay-xac-nhan') {
-    return renderCertificate({ id: ctx.id, orgName: ctx.orgName, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
+    return renderCertificate({ id: ctx.id, orgName: ctx.orgName, terms: ctx.terms, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
       issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy, anchor: ctx.anchor })
   }
   if (!templateTitle(template)) throw new Error(`unknown document template ${template}`)

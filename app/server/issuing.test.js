@@ -170,3 +170,10 @@ test('settings that cannot be read stop the paper: a wrong name could not be cor
   assert.equal(rendered, false)
   assert.equal(seen.ledger, undefined)
 })
+
+test('failure messages use the words current when the worker runs', () => {
+  const words = { vanBan: 'giấy tờ', donVi: 'bộ phận', deNghi: 'yêu cầu', hoSo: 'phiếu' }
+  assert.equal(errorMessage(new Error('x'), words), 'Lỗi hệ thống khi cấp giấy tờ, vui lòng duyệt lại')
+  assert.match(errorMessage({ detail: '"message":"dinh-muc: x"' }, words), /còn lại của bộ phận .*vừa có yêu cầu khác.*Phiếu tự động chuyển/)
+  assert.equal(errorMessage(new Error('x')), 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại')
+})
