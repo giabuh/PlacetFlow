@@ -197,12 +197,13 @@ function activityOf(view, instances, documents, docEvents, names) {
       for (const r of i.trail ?? []) add(r.at, `${person(r)} ${decisionVerb(r.decision)} "${title}"`)
     }
   }
-  const labels = new Map(documents.map((d) => [d.id, d.doc_type_label || 'văn bản']))
+  // doc_type_label is a purpose or a process name, not a document noun: quote it after "văn bản", as the titles above.
+  const labels = new Map(documents.map((d) => [d.id, d.doc_type_label ? ` "${d.doc_type_label}"` : '']))
   for (const e of docEvents) {
     const label = labels.get(e.document_id)
     if (label === undefined) continue
-    if (e.kind === 'cap') add(e.at, `Cấp ${label}`)
-    else if (e.kind === 'thu-hoi') add(e.at, `Thu hồi ${label}`)
+    if (e.kind === 'cap') add(e.at, `Đã cấp văn bản${label}`)
+    else if (e.kind === 'thu-hoi') add(e.at, `Đã thu hồi văn bản${label}`)
   }
   return items.sort((a, b) => b.t - a.t).slice(0, ACTIVITY_LIMIT).map(({ t, text }) => ({ at: new Date(t).toISOString(), text }))
 }

@@ -307,7 +307,7 @@ assert.deepEqual(linkedData({ lookup_1_x: 'khong_dang_ky:a=b' }, {}, sources), [
   - `progress`: requester → `input.progress`; khác → `null`.
   - `activity` (≤ 8, mới nhất trước; tên người = `byName ?? by`; động từ `duyet` "đã duyệt", `tu-choi` "đã từ chối", `bo-sung` "yêu cầu bổ sung"):
     - requester: `Bạn gửi "<title>"` (startTime); `<step>: <tên> <động từ>` (trail); `Bạn bổ sung "<title>"` (revisions); `"<title>" đã kết thúc` (endTime).
-    - khác: `<tên> <động từ> "<title>"` (trail của instance trong phạm vi); `Cấp <doc_type_label>` / `Thu hồi <doc_type_label>` (docEvents của documents đã truyền vào).
+    - khác: `<tên> <động từ> "<title>"` (trail của instance trong phạm vi); `Đã cấp văn bản "<doc_type_label>"` / `Đã thu hồi văn bản "<doc_type_label>"` (docEvents của documents đã truyền vào; không có nhãn thì `Đã cấp văn bản` / `Đã thu hồi văn bản`).
 
 - [ ] **Step 1: Test** (`now = new Date('2026-10-31T12:00:00Z')`, dựng instance/task bằng hàm nhỏ trong test):
   - `vnDay('2026-10-30T23:30:00Z') === '2026-10-31'`; `periodBounds(now, 7).from.toISOString() === '2026-10-24T12:00:00.000Z'`.
