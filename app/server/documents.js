@@ -5,10 +5,11 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
 import { formatAnchor } from './anchors.js'
+import { DEMO_DATA, templateTitle } from './templates.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
-export const DEMO_DATA = process.env.DEMO_DATA !== 'false'
+export { DEMO_DATA }
 export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO_DATA ? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)' : '')
 const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const PAGE = { width: 595.28, height: 841.89 } // A4 in points
@@ -167,26 +168,13 @@ export async function renderRecord({ id, orgName = ORG_NAME, title, processName,
   return pdf.save()
 }
 
-const TITLES = {
-  'phieu-xac-nhan-chung': 'PHIẾU XÁC NHẬN KẾT QUẢ XỬ LÝ',
-  'ban-hanh-de-cuong': 'PHIẾU BAN HÀNH ĐỀ CƯƠNG HỌC PHẦN',
-  'phieu-phe-duyet': 'PHIẾU PHÊ DUYỆT TỜ TRÌNH',
-}
-// What each template is called where people read it: the catalog and the public verification page.
-export const TEMPLATE_LABEL = {
-  'giay-xac-nhan': 'Giấy xác nhận sinh viên',
-  'phieu-xac-nhan-chung': 'Phiếu xác nhận kết quả xử lý',
-  'ban-hanh-de-cuong': 'Phiếu ban hành đề cương học phần',
-  'phieu-phe-duyet': 'Phiếu phê duyệt tờ trình',
-}
-
 export async function renderDocument(template, ctx) {
   if (template === 'giay-xac-nhan') {
     return renderCertificate({ id: ctx.id, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
       issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy, anchor: ctx.anchor })
   }
-  if (!TITLES[template]) throw new Error(`unknown document template ${template}`)
+  if (!templateTitle(template)) throw new Error(`unknown document template ${template}`)
   const extra = template === 'phieu-phe-duyet' && ctx.vars?.dm_con_lai !== undefined
     ? [['Định mức còn lại lúc duyệt:', `${Number(ctx.vars.dm_con_lai).toLocaleString('vi-VN')} đ`]] : []
-  return renderRecord({ ...ctx, title: TITLES[template], extra })
+  return renderRecord({ ...ctx, title: templateTitle(template), extra })
 }

@@ -36,7 +36,7 @@ watch(inject(RELOAD), load)
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <p class="text-small text-fog">Mỗi nhóm kèm hồ sơ nguồn để cán bộ đối chiếu và cải thiện hướng dẫn.</p>
+      <p class="text-small text-fog">Mỗi nhóm kèm hồ sơ nguồn để người duyệt đối chiếu và cải thiện hướng dẫn.</p>
       <div class="flex w-full flex-col gap-1.5 sm:w-72">
         <label for="insight-process" class="text-small font-medium">Quy trình</label>
         <select id="insight-process" v-model="key" :disabled="!!busy" :class="control" @change="load">

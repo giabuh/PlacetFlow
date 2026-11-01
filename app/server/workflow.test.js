@@ -289,7 +289,7 @@ test('criteria without a rule still get the AI before submitting, with no DMN ca
   assert.deepEqual(res.json().rule, { ok: true, reasons: [] })
   assert.equal(res.json().verdict, 'can-luu-y')
   const partial = await call('/api/agent/preflight', { ...REVIEW_DRAFT, values: { docType: 'xe-buyt' } })
-  assert.equal(partial.json().review, 'Điền đủ các trường bắt buộc để kiểm tra điều kiện.')
+  assert.equal(partial.json().review, 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.')
   assert.equal(reviews, 1, 'an incomplete draft is not reviewed')
 })
 

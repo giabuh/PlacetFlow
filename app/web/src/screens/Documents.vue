@@ -81,7 +81,7 @@ watch(inject(RELOAD), load)
           <span class="wrap-anywhere font-medium">{{ d.doc_type_label }}</span>
           <span v-if="d.holder_id !== me" class="text-micro text-fog">{{ d.full_name }} ({{ d.holder_id }})</span>
           <p v-if="d.student_changed && d.can_revoke" class="text-amber">
-            Hồ sơ sinh viên đã thay đổi sau khi cấp (không còn đang học hoặc bị kỷ luật): cân nhắc thu hồi.
+            Hồ sơ của người nhận đã thay đổi sau khi cấp (có thể không còn đủ điều kiện): cân nhắc thu hồi.
           </p>
         </div>
       </template>

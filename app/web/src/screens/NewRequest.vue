@@ -89,10 +89,10 @@ const submit = () => run('Đang gửi…', async () => {
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
             <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="area" class="flex-1"
-              placeholder="Ví dụ: Ngân hàng cần giấy xác nhận đang học để vay vốn, thứ Sáu em phải nộp"></textarea>
+              placeholder="Mô tả ngắn gọn việc cần xử lý và thời hạn cần có kết quả"></textarea>
             <UiButton :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
           </div>
-          <small class="text-micro text-fog">Trợ lý chỉ điền các trường còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
+          <small class="text-micro text-fog">Trợ lý chỉ điền các mục còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
         </div>
 
         <div class="mt-5 grid gap-4 md:grid-cols-2"><Fields v-model="values" :fields="selected.fields" @upload="upload" /></div>
@@ -113,7 +113,7 @@ const submit = () => run('Đang gửi…', async () => {
           </ul>
           <p>{{ preflight.review }}</p>
           <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
-          <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. Hồ sơ được kiểm tra lại sau khi gửi và do cán bộ quyết định.</small>
+          <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. Hồ sơ được kiểm tra lại sau khi gửi và do người duyệt quyết định.</small>
         </aside>
 
         <template #footer>

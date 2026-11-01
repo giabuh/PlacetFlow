@@ -100,7 +100,7 @@ function render(doc, ctx) {
   // Staff holders are shown by name; students only by abbreviated name and the last digits of their id;
   // any other recipient has no public details.
   const holder = doc.holder_name ? [['Người nhận', doc.holder_name]]
-    : doc.name_short ? [['Sinh viên', doc.name_short], ['Mã số sinh viên', `******${doc.student_tail}`]]
+    : doc.name_short ? [['Người nhận', doc.name_short], ['Mã người nhận', `******${doc.student_tail}`]]
     : [['Người nhận', 'Không có thông tin']]
   const rows = [
     ['Loại văn bản', doc.doc_type_label],

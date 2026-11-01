@@ -35,7 +35,7 @@ test('a retry after a committed issue returns the existing document without re-r
 })
 
 test('budget errors explain the automatic escalation', () => {
-  assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị hcth còn 0 đ"}' }), /Ban Giám đốc/)
+  assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị hcth còn 0 đ"}' }), /cấp duyệt cao hơn/)
 })
 
 const HEAD = [{ seq: 41, hash: 'ab'.repeat(32) }]
