@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- New request: any deployed process shows up here, its form comes from the BPMN file. -->
+<!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
+     so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
 <script setup>
 import { ref, watch, inject } from 'vue'
 import { api } from '../api.js'
 import { mergeDraft } from '../assistance.js'
-import { RUN, REFRESH } from '../run.js'
+import { RUN, REFRESH, NAVIGATE } from '../run.js'
 import { VERDICT_LABEL, toneOf } from '../ui/status.js'
 import { area } from '../ui/classes.js'
 import Fields from '../Fields.vue'
@@ -12,10 +13,11 @@ import UiPanel from '../ui/UiPanel.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiBadge from '../ui/UiBadge.vue'
 
-defineProps({ processes: { type: Array, required: true }, busy: String })
-const emit = defineEmits(['submitted'])
+// `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
+const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String })
 const run = inject(RUN)
 const refresh = inject(REFRESH)
+const navigate = inject(NAVIGATE)
 
 const selected = ref(null)
 const values = ref({})
@@ -30,6 +32,14 @@ function pick(p) {
   prompt.value = ''
   preflight.value = null
 }
+
+// Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
+watch(() => [props.processKey, props.processes], ([key, list]) => {
+  if (selected.value?.key === key) return
+  const found = list.find((p) => p.key === key)
+  if (found) pick(found)
+  else selected.value = null
+}, { immediate: true })
 
 async function checkDraft() {
   const processId = selected.value.id
@@ -57,25 +67,22 @@ const upload = (event, id) => run('Đang tải tệp…', async () => {
 
 const submit = () => run('Đang gửi…', async () => {
   await api('/requests', { method: 'POST', body: { processId: selected.value.id, values: values.value } })
-  selected.value = null
+  pick(selected.value)
   await refresh()
-  emit('submitted')
+  navigate('mine')
 })
 </script>
 
 <template>
   <section aria-label="Tạo đề nghị">
-    <div v-if="!selected" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <button v-for="p in processes" :key="p.id" type="button"
-        class="flex cursor-pointer flex-col items-start gap-3 rounded-card border border-ash bg-canvas p-4 text-left hover:bg-paper" @click="pick(p)">
-        <span class="grid size-8 place-items-center rounded-button bg-blue-tint font-semibold text-blue" aria-hidden="true">{{ p.name[0] }}</span>
-        <span class="text-title font-semibold">{{ p.name }}</span>
-        <span class="text-small text-fog">{{ p.fields.length }} trường · {{ p.key }}</span>
-      </button>
-      <p v-if="!processes.length && !busy" class="text-fog">Chưa có quy trình nào được triển khai.</p>
-    </div>
+    <UiPanel v-if="!selected && loaded" title="Bạn không được gửi quy trình này">
+      <p class="text-fog">Quy trình không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
+      <template #footer>
+        <UiButton @click="navigate('catalog')">Về danh mục quy trình</UiButton>
+      </template>
+    </UiPanel>
 
-    <form v-else @submit.prevent="submit">
+    <form v-else-if="selected" @submit.prevent="submit">
       <UiPanel :title="selected.name" description="Mẫu đề nghị">
         <div class="flex flex-col gap-2 rounded-lg bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
@@ -109,7 +116,7 @@ const submit = () => run('Đang gửi…', async () => {
         </aside>
 
         <template #footer>
-          <UiButton variant="link" @click="selected = null">Quay lại</UiButton>
+          <UiButton variant="link" @click="navigate('catalog')">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" :disabled="!!busy">Gửi đề nghị</UiButton>
         </template>
       </UiPanel>

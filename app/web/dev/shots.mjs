@@ -6,6 +6,7 @@ import { execSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { verify } from './fixtures.js'
+import { routeOf } from '../src/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
@@ -23,7 +24,12 @@ if (!chromium) {
 const BASE = process.env.BASE ?? 'http://localhost:5173'
 const OUT = fileURLToPath(new URL('./shots/', import.meta.url))
 const WIDTHS = [[1440, 900], [390, 844]]
-const SCREENS = { new: 'Tạo đề nghị', mine: 'Đề nghị của tôi', tasks: 'Việc cần xử lý', docs: 'Văn bản', insights: 'Vướng mắc', admin: 'Quản lý quy trình' }
+// Screens to photograph: file id → route (routeOf name and params). The behaviour checks click through the sidebar instead.
+const SCREENS = {
+  overview: ['overview'], catalog: ['catalog'], new: ['start', { key: 'xac-nhan-sinh-vien' }], mine: ['mine'], tasks: ['tasks'],
+  docs: ['docs'], insights: ['insights'], admin: ['admin'],
+}
+const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
 let failures = 0
@@ -39,8 +45,9 @@ async function noSideScroll(page, label) {
   report(scroll <= width, `${label}: không cuộn ngang (${scroll} ≤ ${width})`)
 }
 
-// The sidebar is a drawer below 760px: open it first when its toggle is visible.
-async function go(page, title) {
+// Clicks a sidebar item, as a user would (the page is not reloaded). The sidebar is a drawer below 760px: open it first
+// when its toggle is visible.
+async function clickNav(page, title) {
   const item = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: title })
   if (!(await item.count())) return false
   const toggle = page.getByRole('button', { name: 'Mở menu' })
@@ -48,6 +55,14 @@ async function go(page, title) {
   await item.first().click()
   await settle(page)
   return true
+}
+
+// Opens a route by its address. False when the app sent it elsewhere (a page the account may not open).
+async function go(page, query, [name, params]) {
+  const hash = routeOf(name, params)
+  await page.goto(`${BASE}/${query}${hash}`)
+  await settle(page)
+  return (await page.evaluate(() => location.hash)) === hash
 }
 
 async function shoot(page, name, label) {
@@ -98,7 +113,7 @@ const focused = (page) => page.evaluate(() => {
 // Behaviour a screenshot cannot show: locks while loading, kept input, keyboard focus, widths between the two shots.
 async function behaviour(browser) {
   let page = await open(browser, '?as=ctsv', 1440)
-  await go(page, 'Việc cần xử lý')
+  await clickNav(page, TITLES.tasks)
   const batch = page.getByRole('button', { name: /hồ sơ hợp lệ/ })
   await batch.click()
   let early = false
@@ -111,7 +126,7 @@ async function behaviour(browser) {
   await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
   await settle(page)
   await page.locator('#f-decision').selectOption('duyet')
-  await page.getByRole('button', { name: 'Xác nhận' }).click()
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click()
   early = false
   for (let i = 0; i < 24; i++) {
     await page.waitForTimeout(25)
@@ -122,15 +137,15 @@ async function behaviour(browser) {
   await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
   await settle(page)
   await page.locator('#f-comment').fill('Ý kiến đang soạn')
-  await go(page, 'Việc cần xử lý')
-  report((await page.locator('#f-comment').inputValue().catch(() => '')) === 'Ý kiến đang soạn', 'bấm lại "Việc cần xử lý" không mất ý kiến đang soạn')
+  await clickNav(page, TITLES.tasks)
+  report((await page.locator('#f-comment').inputValue().catch(() => '')) === 'Ý kiến đang soạn', 'bấm lại "Hộp việc" không mất ý kiến đang soạn')
   await page.close()
 
   page = await open(browser, '?as=sv', 1440)
-  await page.getByRole('button', { name: /Giấy xác nhận sinh viên/ }).click()
+  await clickNav(page, 'Giấy xác nhận sinh viên')
   await page.locator('#f-title').fill('Giữ lại khi chuyển trang')
-  await go(page, 'Đề nghị của tôi')
-  await go(page, 'Tạo đề nghị')
+  await clickNav(page, 'Đề nghị của tôi')
+  await clickNav(page, 'Giấy xác nhận sinh viên')
   report((await page.locator('#f-title').inputValue().catch(() => '')) === 'Giữ lại khi chuyển trang', 'biểu mẫu đang điền còn nguyên khi quay lại')
   await page.close()
 
@@ -146,7 +161,7 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, '?as=ctsv', 1440)
-  await go(page, 'Văn bản')
+  await clickNav(page, 'Văn bản')
   await page.getByRole('button', { name: 'Thu hồi' }).first().click()
   await settle(page)
   let trapped = true
@@ -163,7 +178,7 @@ async function behaviour(browser) {
 
   const DOC0 = '/documents/00000000-0000-4000-8000-000000000000/revoke'
   page = await open(browser, `?as=ctsv&fail=${DOC0}`, 1440)
-  await go(page, 'Văn bản')
+  await clickNav(page, 'Văn bản')
   await page.getByRole('button', { name: 'Thu hồi' }).first().click()
   await settle(page)
   const dialog = page.getByRole('alertdialog')
@@ -177,7 +192,7 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, '?as=ctsv', 1440)
-  await go(page, 'Văn bản')
+  await clickNav(page, 'Văn bản')
   await page.getByRole('button', { name: 'Thu hồi' }).first().click()
   await settle(page)
   await page.locator('#revoke-reason').fill('Sinh viên đã thôi học')
@@ -187,11 +202,11 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, '?as=admin', 1440)
-  await go(page, 'Vướng mắc')
+  await clickNav(page, 'Vướng mắc')
   await page.locator('#insight-process').selectOption('duyet-de-cuong')
   await settle(page)
-  await go(page, 'Văn bản')
-  await go(page, 'Vướng mắc')
+  await clickNav(page, 'Văn bản')
+  await clickNav(page, 'Vướng mắc')
   report((await page.locator('#insight-process').inputValue()) === 'duyet-de-cuong', 'Vướng mắc nhớ quy trình đã chọn')
   await page.getByRole('button', { name: 'Tài khoản' }).focus()
   await page.keyboard.press('Enter')
@@ -201,13 +216,13 @@ async function behaviour(browser) {
 
   for (const id of ['docs', 'tasks', 'mine']) {
     page = await open(browser, '?as=ctsv', 820)
-    await go(page, SCREENS[id])
+    await clickNav(page, TITLES[id])
     await noSideScroll(page, `ctsv/${id}/820`)
     await page.close()
   }
   for (const w of [390, 1440]) {
     page = await open(browser, '?as=ctsv&many=1', w)
-    await go(page, SCREENS.tasks)
+    await clickNav(page, TITLES.tasks)
     await noSideScroll(page, `ctsv/400 việc/${w}`)
     await page.close()
   }
@@ -230,8 +245,8 @@ try {
         const box = await page.locator('aside').boundingBox()
         report(box.x + box.width <= 0, `${as}/${w}: Esc đóng ngăn kéo thanh bên`)
       }
-      for (const [id, title] of Object.entries(SCREENS)) {
-        if (!want(id) || !(await go(page, title))) continue
+      for (const [id, target] of Object.entries(SCREENS)) {
+        if (!want(id) || !(await go(page, `?as=${as}`, target))) continue
         await shoot(page, `${as}-${id}-${w}`, `${as}/${id}/${w}`)
         for (const check of CHECKS[id] ?? []) await check(page, `${as}/${id}/${w}`, w)
       }
@@ -240,9 +255,7 @@ try {
     for (const [flag, id] of [['empty=1', 'tasks'], ['fail=/documents', 'docs']]) {
       if (!want(id)) continue
       const page = await browser.newPage({ viewport: { width: w, height: h } })
-      await page.goto(`${BASE}/?as=ctsv&${flag}`)
-      await settle(page)
-      await go(page, SCREENS[id])
+      await go(page, `?as=ctsv&${flag}`, SCREENS[id])
       await shoot(page, `ctsv-${flag.split('=')[0]}-${id}-${w}`, `ctsv/${flag}/${id}/${w}`)
       await page.close()
     }

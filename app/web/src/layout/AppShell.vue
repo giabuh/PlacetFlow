@@ -16,6 +16,7 @@ defineProps({
   crumb: String,
   busy: String,
   user: { type: Object, required: true },
+  unit: String,
   canStart: Boolean,
   error: String,
 })
@@ -63,7 +64,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="min-h-screen">
     <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/32 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
-    <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :open="drawer" :inert="(!drawer && !desktop) || undefined"
+    <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
     <div class="min-w-0 md:pl-60">
       <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @refresh="emit('refresh')" @create="emit('create')" />
