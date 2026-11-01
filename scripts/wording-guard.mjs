@@ -10,8 +10,7 @@ const { ADMIN_TOKEN, STAFF_TOKEN, TASK_TOKEN, TASK_ID, DOC_ID, PDF_FILE } = proc
 const PUB = 'http://localhost:8000'
 const WORDS = loadWords(new URL('../app/examples/school-words.txt', import.meta.url))
 const BOTH_PATHS = ['/config', '/roles', '/processes', '/tasks', '/requests', '/documents', '/overview', '/insights/processes']
-// Part E1 adds /admin/builder/catalog here.
-const ADMIN_PATHS = ['/admin/processes']
+const ADMIN_PATHS = ['/admin/processes', '/admin/builder/catalog']
 const bearer = (token) => ({ headers: { authorization: `Bearer ${token}` } })
 
 async function get(url, options) {
@@ -82,6 +81,7 @@ const loginPage = await get(login)
 // The page as a reader sees it: tags gone (as a space and as nothing: "sinh<b></b>viên"), entities decoded.
 scan('the login page', loginPage, [htmlText(loginPage), htmlText(loginPage, '')])
 for (const m of missingEvidence({ assets, paperText, orgName, scanned })) need('the guard', false, `read less than it needs: ${m}`)
+console.log(`Read ${scanned} characters, ${assets.length} assets: ${assets.map((a) => `${a.path} ${a.size}`).join(', ')}`)
 console.log(hits ? `${hits} school words found` : 'No school word found')
 if (problems.length) console.log(`${problems.length} scans read too little`)
 process.exit(hits || problems.length ? 1 : 0)
