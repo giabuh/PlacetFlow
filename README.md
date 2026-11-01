@@ -113,7 +113,7 @@ Một vai trò (phòng ban, nhóm duyệt, nhóm quản lý quy trình) cần c�
 1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-dxos.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm (mục [Nâng cấp bản cài cũ](#nâng-cấp-bản-cài-cũ)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
 2. **Bảng nhãn `api.vai_tro`:** thêm một dòng `(ma, ten, phong_ban)` vào `app/sql/005_vai_tro.sql`: `ma` là mã vai trò, `ten` chép `description` của realm, `phong_ban` là phòng ban (để trống nếu không thuộc phòng nào). Tệp chạy lại mỗi lần `docker compose up -d`, an toàn khi chạy lại.
 
-Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo, người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Vai trò dùng làm nhóm duyệt của đơn vị hay bộ môn (cột `nhom_truong_*`) cũng cần một nhãn trong `gia_tri` của cột đó ở `app/sql/004_lien_thong.sql` (xem [hướng dẫn](docs/guides/them-quy-trinh.md)).
+Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Vai trò dùng làm nhóm duyệt của đơn vị hay bộ môn (cột `nhom_truong_*`) cũng cần một nhãn trong `gia_tri` của cột đó ở `app/sql/004_lien_thong.sql` (xem [hướng dẫn](docs/guides/them-quy-trinh.md)).
 
 ## Yêu cầu
 
