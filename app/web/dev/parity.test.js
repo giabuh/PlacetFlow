@@ -406,6 +406,39 @@ test('the mock batch approval and clarification answers have the BFF shapes, wit
   assert.throws(() => F.clarification('task-supp'), { message: refusal.json().message })
 })
 
+test('the mock overview figures agree with the mock inbox: running covers the open reviews, warnings their screening', () => {
+  const ACCOUNTS = ['ctsv', 'admin', 'qtdt', 'lead', 'tp']
+  const open = new Map(ACCOUNTS.flatMap((u) => F.tasks(u)).map((t) => [t.id, t]))
+  const reviews = (key) => [...open.values()].filter((t) => t.processKey === key && t.taskDefinitionKey !== 'supplement')
+  for (const who of ACCOUNTS) {
+    for (const row of F.overview(who, 30).table) {
+      assert.ok(row.running >= reviews(row.key).length, `${who} ${row.key}: running ${row.running} < ${reviews(row.key).length} open reviews`)
+    }
+  }
+  // de-nghi-khac has ended nothing: its requests in the period are the open ones, so its warning rate is theirs.
+  const hc = reviews('de-nghi-khac')
+  const warned = hc.filter((t) => ['can-luu-y', 'khong-du-dieu-kien'].includes(t.aiVerdict)).length
+  assert.equal(F.overview('tp', 30).table.find((r) => r.key === 'de-nghi-khac').aiWarnRate, Math.round((100 * warned) / hc.length))
+})
+
+test('the mock insights of each process are its own, and every example opens a task the account holds', async () => {
+  const [report] = await realAll('ctsv', ['/api/insights?processKey=xac-nhan-sinh-vien'])
+  const titles = new Map()
+  for (const who of ['ctsv', 'admin', 'qtdt', 'lead', 'tp']) {
+    const own = new Set(F.tasks(who).map((t) => t.id))
+    for (const { key } of F.insightProcesses(who)) {
+      const r = F.insightsFor(who, key)
+      sameShape([report], [r])
+      assert.ok(r.scope.includes(F.insightProcesses(who).find((p) => p.key === key).name), `${who} ${key} scope`)
+      for (const g of r.groups) {
+        assert.ok(!titles.has(g.title) || titles.get(g.title) === key, `${key} repeats the group "${g.title}" of ${titles.get(g.title)}`)
+        titles.set(g.title, key)
+        for (const e of g.examples) assert.ok(e.taskId === null || own.has(e.taskId), `${who} ${key}: ${e.taskId} is not a task of ${who}`)
+      }
+    }
+  }
+})
+
 test('the mock insights refuse a missing or foreign processKey as the BFF does', async () => {
   const app = await real(USER.ctsv)
   try {
