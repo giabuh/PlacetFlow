@@ -16,7 +16,7 @@ const fields = [
 
 async function fixture(t, options = {}) {
   const state = {
-    writes: [], user: { username: 'sv1', name: 'Nguyễn Văn An', roles: ['sinh-vien'], token: 'user' },
+    writes: [], paths: [], user: { username: 'sv1', name: 'Nguyễn Văn An', roles: ['sinh-vien'], token: 'user' },
     task: { id: 't1', taskDefinitionKey: 'ctsvReview', processInstanceId: 'p1', assignee: null, name: 'Phòng CTSV duyệt' },
     vars: { initiator: 'sv1', docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ', aiVerdict: 'hop-le', comment: 'Nêu rõ tuyến xe' },
     ...options,
@@ -30,7 +30,12 @@ async function fixture(t, options = {}) {
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
-    gw: async (_token, path, opts = {}) => {
+    gw: async (token, path, opts = {}) => {
+      state.paths.push({ token, path, body: opts.body })
+      if (state.route) {
+        const routed = await state.route(path, opts)
+        if (routed !== undefined) return routed
+      }
       if (opts.raw) return state.bpmnXml ?? BPMN_XML
       if (opts.method && opts.method !== 'GET') state.writes.push({ path, ...opts })
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : 'ctsv' }]
@@ -77,6 +82,9 @@ async function fixture(t, options = {}) {
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
       if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
+      if (path.startsWith('/data/documents?')) return state.ledger ?? []
+      if (path.startsWith('/data/document_events?')) return state.docEvents ?? []
+      if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
       throw new Error(`Unexpected gateway request: ${path}`)
     },
   })
@@ -461,4 +469,176 @@ test('public verification names the document template', async (t) => {
   const res = await app.inject({ method: 'GET', url: '/public/verify/1b4e28ba-2fa1-11d2-883f-0016d3cca427' })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().template_label, 'Giấy xác nhận sinh viên')
+})
+
+const PROCESS_XML = Object.fromEntries(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
+  .map((key) => [key, readFileSync(new URL(`../processes/${key}.bpmn20.xml`, import.meta.url), 'utf8')]))
+const NAMES = { 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
+const DAY_MS = 24 * 3600 * 1000
+const daysAgo = (n) => new Date(Date.now() - n * DAY_MS).toISOString()
+const vars = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const isQuery = (body, field) => Object.hasOwn(body ?? {}, field)
+
+// The latest definitions are the given bundled processes, each answering with its own BPMN.
+const definitions = (keys, more = () => undefined) => async (path, opts) => {
+  if (path === '/workflow/repository/process-definitions?latest=true&size=100&sort=name') {
+    return { total: keys.length, data: keys.map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
+  }
+  if (opts.raw) {
+    const key = keys.find((k) => path.includes(`/process-definitions/${k}%3A`))
+    if (key) return PROCESS_XML[key]
+  }
+  return more(path, opts)
+}
+
+test('the overview accepts only 7, 30 or 90 days and defaults to 30', async (t) => {
+  const { call } = await fixture(t)
+  assert.equal((await call('/api/overview?days=15', undefined, 'GET')).statusCode, 400)
+  assert.equal((await call('/api/overview?days=abc', undefined, 'GET')).statusCode, 400)
+  const res = await call('/api/overview', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().days, 30)
+})
+
+test('administrators list only the processes their groups manage, with the managers', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
+  state.route = definitions(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'], (path) => {
+    if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 4, data: [] }
+    if (path.startsWith('/workflow/repository/deployments/')) return { deploymentTime: '2026-10-01T00:00:00.000Z' }
+  })
+  const res = await call('/api/admin/processes', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), [{ key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', version: 1, deployedAt: '2026-10-01T00:00:00.000Z', running: 4, managers: ['phong-dao-tao'] }])
+  const overview = await call('/api/overview?days=7', undefined, 'GET')
+  assert.equal(overview.statusCode, 200, overview.body)
+  assert.equal(overview.json().view, 'admin')
+  assert.deepEqual(overview.json().table.map((r) => r.key), ['duyet-de-cuong'])
+  const asked = state.paths.filter((p) => p.path === '/workflow/query/historic-process-instances' || p.path === '/workflow/query/tasks')
+  assert.ok(asked.length > 0 && asked.every((p) => p.body.processDefinitionKey === 'duyet-de-cuong'))
+})
+
+test('an upload over a process another group manages is refused with that group\'s name, before deploying', async (t) => {
+  const { state, call } = await fixture(t)
+  const files = { files: [{ name: 'xac-nhan-sinh-vien.bpmn20.xml', content: PROCESS_XML['xac-nhan-sinh-vien'] },
+    { name: 'xac-nhan-sinh-vien.dieu-kien.dmn', content: readFileSync(new URL('../processes/xac-nhan-sinh-vien.dieu-kien.dmn', import.meta.url), 'utf8') }] }
+  const student = await call('/api/admin/processes', files)
+  assert.equal(student.statusCode, 403)
+  assert.equal(student.json().message, 'Chỉ quản trị quy trình được dùng chức năng này')
+  state.route = (path) => {
+    if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien' }] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { total: 1, data: [] }
+    if (path.startsWith('/workflow/repository/deployments?deploymentName=')) return { id: 'dep9' }
+  }
+  state.user = { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' }
+  const refused = await call('/api/admin/processes', files)
+  assert.equal(refused.statusCode, 403, refused.body)
+  assert.equal(refused.json().message, 'Quy trình xac-nhan-sinh-vien do nhóm Phòng Công tác sinh viên quản lý')
+  assert.equal(state.paths.some((p) => p.path.includes('dmn-repository') || p.path.includes('/deployments')), false)
+  state.user = { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'ctsv'], token: 'user' }
+  const allowed = await call('/api/admin/processes', files)
+  assert.equal(allowed.statusCode, 200, allowed.body)
+  assert.equal(allowed.json().key, 'xac-nhan-sinh-vien')
+})
+
+test('a reviewer reached only through approvers sees the requests they approved or that wait on them', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' } })
+  const p1 = { id: 'p1', processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(2), endTime: null,
+    variables: vars({ title: 'Máy chiếu', initiator: 'nv1', approvers: ',tp.hcth,' }) }
+  const p2 = { id: 'p2', processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(1), endTime: null,
+    variables: vars({ title: 'Bí mật', initiator: 'nv2', approvers: ',khac,', approvalTrail: JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'khac', at: daysAgo(1), decision: 'duyet' }]) }) }
+  const queries = []
+  state.route = definitions(['duyet-to-trinh'], (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    queries.push(opts.body)
+    if (opts.body.variables) return { total: 1, data: [p1] }
+    return { total: 2, data: [p1, p2] }
+  })
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.view, 'reviewer')
+  assert.deepEqual(body.table.map((r) => [r.key, r.running]), [['duyet-to-trinh', 1]])
+  assert.equal(res.body.includes('Bí mật'), false)
+  const perKey = queries.filter((q) => q.processDefinitionKey === 'duyet-to-trinh')
+  assert.equal(perKey.length, 3)
+  assert.ok(perKey.every((q) => q.size === 1000 && q.includeProcessVariables === true))
+  assert.ok(isQuery(perKey.find((q) => isQuery(q, 'startedAfter')), 'startedAfter'))
+  assert.ok(perKey.some((q) => isQuery(q, 'finishedAfter')))
+  assert.ok(perKey.some((q) => q.finished === false && !isQuery(q, 'startedAfter')))
+  assert.equal(body.limited, false)
+
+  state.queryTasks = [{ id: 't2', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p2', processDefinitionId: 'duyet-to-trinh:1:1',
+    createTime: daysAgo(1), assignee: null, variables: vars({ initiator: 'nv2', aiVerdict: 'hop-le' }) }]
+  const waiting = (await call('/api/overview?days=30', undefined, 'GET')).json()
+  assert.equal(waiting.table[0].running, 2)
+  assert.equal(waiting.cards.find((c) => c.id === 'waiting').value, 1)
+})
+
+test('the requester sees their own requests with progress and all their valid documents', async (t) => {
+  const { state, call } = await fixture(t, {
+    currentTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', assignee: null }],
+    documents: [
+      { id: 'd1', holder_id: 'sv1', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', issued_at: daysAgo(400), status: 'hop-le', issuer_group: 'ctsv' },
+      { id: 'd2', holder_id: 'sv1', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', issued_at: daysAgo(3), status: 'da-thu-hoi', issuer_group: 'ctsv' },
+    ],
+  })
+  const open = { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien', processDefinitionName: 'Giấy xác nhận sinh viên',
+    startTime: daysAgo(400), endTime: null, variables: vars({ title: 'Đi xe buýt', initiator: 'sv1' }) }
+  const ended = { id: 'p0', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien', startTime: daysAgo(5), endTime: daysAgo(4),
+    endActivityId: 'end-approved', variables: vars({ title: 'Vay vốn', initiator: 'sv1' }) }
+  const queries = []
+  state.route = (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    queries.push(opts.body)
+    const initiator = opts.body.variables?.find((v) => v.name === 'initiator')
+    if (!initiator) return { total: 0, data: [] }
+    assert.deepEqual(initiator, { name: 'initiator', value: 'sv1', operation: 'equals', type: 'string' })
+    return opts.body.finished === false ? { total: 1, data: [open] } : { total: 1, data: [ended] }
+  }
+  const res = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.view, 'requester')
+  assert.deepEqual(body.progress, [{ processInstanceId: 'p1', title: 'Đi xe buýt', process: 'Giấy xác nhận sinh viên', current: 'Phòng CTSV duyệt', at: 1, of: 2 }])
+  const value = (id) => body.cards.find((c) => c.id === id).value
+  assert.equal(value('running'), 1)
+  assert.equal(value('finished'), 1)
+  assert.equal(value('validDocs'), 1)
+  assert.equal(body.table, null)
+  const docs = state.paths.find((p) => p.path.startsWith('/data/document_list?'))
+  assert.equal(docs.token, 'user')
+  assert.match(docs.path, /holder_id=eq\.sv1/)
+  assert.equal(docs.path.includes('issued_at=gt'), false)
+})
+
+test('a leader reads every process, the budgets, and hides trends when a query hits the 1000 limit', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
+    quotas: [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }] })
+  const queries = []
+  state.route = (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    queries.push(opts.body)
+    return { total: isQuery(opts.body, 'startedAfter') ? 1001 : 0, data: [] }
+  }
+  const res = await call('/api/overview?days=90', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.view, 'leader')
+  assert.equal(body.limited, true)
+  assert.deepEqual(body.quotas, [{ unit: 'hcth', used: 1, limit: 10, left: 9 }])
+  assert.deepEqual(body.table.map((r) => r.key), ['xac-nhan-sinh-vien'])
+  const since = Date.parse(queries.find((q) => isQuery(q, 'startedAfter')).startedAfter)
+  assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)
+})
+
+test('a request waiting at the requester\'s supplement task does not count that task as a step', async (t) => {
+  const { state, call } = await fixture(t, {
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên', startTime: '2026-10-30T01:00:00.000Z' } },
+    currentTasks: [{ id: 't1', taskDefinitionKey: 'supplement', name: 'Bổ sung thông tin', assignee: 'sv1' }],
+  })
+  state.vars = { ...state.vars, approvalTrail: JSON.stringify([{ step: 'Phòng CTSV duyệt', by: 'canbo', at: '2026-10-30T02:00:00.000Z', decision: 'bo-sung' }]) }
+  const res = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(res.json().steps.some((s) => s.id === 'supplement' && s.state === 'current'))
+  assert.deepEqual(res.json().progress, { at: 1, of: 2 })
 })

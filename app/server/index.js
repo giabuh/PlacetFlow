@@ -22,6 +22,8 @@ import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage } from './deploy.js'
+import { ADMIN_ROLE, manages, uploadRefusal } from './ownership.js'
+import { summarize, chooseView, periodBounds, DAYS } from './overview.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -31,6 +33,12 @@ const enc = encodeURIComponent
 // Own keys only: a template named "constructor" must not resolve through the prototype.
 const templateLabel = (template) => (Object.hasOwn(TEMPLATE_LABEL, String(template)) ? TEMPLATE_LABEL[template] : null)
 const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }
+// Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
+const QUERY_LIMIT = 1000
+const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
+const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
+const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)
+const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
@@ -222,7 +230,8 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     definitionXml(svc, hist.processDefinitionId),
   ])
   const trail = parseTrail(v.approvalTrail)
-  const steps = planSteps(flowGraph(doc), { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: hist.endActivityId === 'end-approved' })
+  const graph = flowGraph(doc)
+  const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: hist.endActivityId === 'end-approved' })
   const documentId = v.documentId || null
   const events = [
     { at: hist.startTime, text: 'Gửi đề nghị' },
@@ -232,7 +241,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? 'Hồ sơ đang được xử lý'
   return { processInstanceId: req.params.pid, process: hist.processDefinitionName, title: v.title ?? null, status, done,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps), events }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
 })
 
 app.get('/api/tasks', async (req) => {
@@ -398,13 +407,11 @@ app.get('/api/handled', async (req) => {
 
 // Fixed candidate groups of a process's review steps (from its deployed BPMN). Groups taken from data
 // (${...}) are not known in advance and do not grant access to the aggregate view.
-async function reviewGroups(svc, definitionId) {
-  const xml = await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })
-  return byTag(parseXml(xml), NS.bpmn, 'userTask')
-    .filter((t) => byTag(t, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision'))
-    .flatMap((t) => (t.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(','))
-    .filter((g) => /^[a-z0-9-]+$/.test(g))
-}
+const fixedReviewGroups = (doc) => byTag(doc, NS.bpmn, 'userTask')
+  .filter((t) => byTag(t, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision'))
+  .flatMap((t) => (t.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(','))
+  .filter((g) => /^[a-z0-9-]+$/.test(g))
+const reviewGroups = async (svc, definitionId) => fixedReviewGroups(await definitionXml(svc, definitionId))
 async function analyzable(svc, user) {
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
   const rows = await Promise.all(defs.data.map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: d.name } : null)))
@@ -515,23 +522,158 @@ app.post('/api/documents/:id/revoke', async (req) => {
   return { ok: true }
 })
 
+// Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
+// and filters them to that scope before summarize counts them.
+app.get('/api/overview', async (req) => {
+  const days = DAYS.find((d) => String(d) === String(req.query.days ?? '30'))
+  if (!days) throw new HttpError(400, `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
+  const { username, roles } = req.user
+  const svc = await bffToken()
+  const now = new Date()
+  const since = periodBounds(now, days).prevFrom.toISOString()
+  let limited = false
+  const capped = (res) => { if ((res?.total ?? 0) > QUERY_LIMIT) limited = true; return res?.data ?? [] }
+  const xml = new Map()
+  const xmlOf = (definitionId) => { if (!xml.has(definitionId)) xml.set(definitionId, definitionXml(svc, definitionId)); return xml.get(definitionId) }
+
+  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data
+  const catalog = await Promise.all(defs.map(async (d) => {
+    const doc = await xmlOf(d.id)
+    return { key: d.key, name: d.name, managers: managersOf(doc), groups: fixedReviewGroups(doc) }
+  }))
+  const nameOf = new Map(catalog.map((p) => [p.key, p.name]))
+
+  const instanceOf = (h) => {
+    const v = varsOf(h.variables)
+    return { id: h.id, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId), processDefinitionId: h.processDefinitionId,
+      process: h.processDefinitionName ?? null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
+      title: v.title ?? null, aiVerdict: v.aiVerdict ?? null, initiator: v.initiator ?? null, approvers: v.approvers ?? '',
+      trail: parseTrail(v.approvalTrail), revisions: parseRevisions(v.revisionHistory) }
+  }
+  const taskOf = (t) => {
+    const v = varsOf(t.variables)
+    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId),
+      createTime: t.createTime, aiVerdict: v.aiVerdict ?? null, review: !(t.assignee && t.assignee === v.initiator) }
+  }
+  const unique = (lists) => [...new Map(lists.flat().map((x) => [x.id, x])).values()]
+  const historic = async (body) => capped(await gw(svc, '/workflow/query/historic-process-instances',
+    { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } }))
+  // Started or finished since the previous period began, plus every request still open whenever it started.
+  const instancesWhere = async (filter) => unique(await Promise.all([{ startedAfter: since }, { finishedAfter: since }, { finished: false }]
+    .map((q) => historic({ ...filter, ...q })))).map(instanceOf)
+  const taskQuery = async (body) => capped(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } }))
+  const perProcess = async (scope, read) => (await Promise.all(scope.map((p) => read({ processDefinitionKey: p.key })))).flat()
+
+  let view = chooseView(roles, 0)
+  let scope = [], instances, tasks
+  if (view === 'admin' || view === 'leader') {
+    scope = view === 'admin' ? catalog.filter((p) => manages(roles, p.managers)) : catalog
+    ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => list.map(taskOf))])
+  } else {
+    // Tasks waiting on the user, as in /api/tasks; only review tasks (not their own supplement step) make them a reviewer.
+    const [byGroup, mine, approved] = await Promise.all([
+      roles.length ? taskQuery({ candidateGroupIn: roles }) : [],
+      taskQuery({ assignee: username }),
+      historic({ variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] }),
+    ])
+    tasks = unique([byGroup, mine]).map(taskOf)
+    const reviews = tasks.filter((t) => t.review)
+    const waitingOn = new Set(reviews.map((t) => t.processInstanceId))
+    // A fixed review group shows the whole process; a process reached only through a dynamic group or approvers shows
+    // just the requests the user approved or that wait on them (spec §9.2).
+    const whole = new Set(catalog.filter((p) => p.groups.some((g) => roles.includes(g))).map((p) => p.key))
+    const keys = new Set([...whole, ...reviews.map((t) => t.processKey),
+      ...approved.map(instanceOf).filter((i) => hasApprover(i.approvers, username)).map((i) => i.processKey)].filter(Boolean))
+    view = chooseView(roles, keys.size)
+    if (view === 'reviewer') {
+      scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key }))
+      instances = (await perProcess(scope, instancesWhere))
+        .filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id))
+    } else {
+      // The requester's own requests: initiator is set by the BFF at start, as /api/requests and the timeline rely on.
+      instances = await instancesWhere({ variables: [{ name: 'initiator', value: username, operation: 'equals', type: 'string' }] })
+    }
+  }
+  const scopeKeys = new Set(scope.map((p) => p.key))
+
+  let progress = null
+  if (view === 'requester') {
+    const open = instances.filter((i) => !i.endTime).sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
+    progress = await Promise.all(open.map(async (i) => {
+      const [task, doc] = await Promise.all([
+        gw(svc, `/workflow/runtime/tasks?processInstanceId=${enc(i.id)}`).then((r) => r.data[0] ?? null),
+        xmlOf(i.processDefinitionId),
+      ])
+      const graph = flowGraph(doc)
+      // No open task (an automated step is running): no current step, so no "bước a/b" and nulls rather than a guess.
+      const p = progressOf(planSteps(graph, { trail: i.trail, current: task?.taskDefinitionKey ?? null }), graph)
+      return { processInstanceId: i.id, title: i.title, process: i.process ?? nameOf.get(i.processKey) ?? i.processKey,
+        current: task?.name ?? null, at: p?.at ?? null, of: p?.of ?? null }
+    }))
+  }
+
+  // Requesters count all their documents, whenever issued, with the status the ledger view computes; the other views
+  // read the register since the previous period began. Rows from before the ledger had these columns default as
+  // api.document_list does.
+  const columns = 'id,process_key,issuer_group,holder_id,issued_at,doc_type,template'
+  let documents
+  if (view === 'requester') {
+    documents = await gw(req.user.token, `/data/document_list?select=${columns},status&holder_id=eq.${enc(username)}`)
+  } else {
+    documents = (await gw(svc, `/data/documents?select=${columns},process_instance_id&issued_at=gt.${enc(since)}`))
+      .map((d) => ({ ...d, process_key: d.process_key ?? 'xac-nhan-sinh-vien', issuer_group: d.issuer_group ?? 'ctsv' }))
+      .filter((d) => (view === 'reviewer' ? roles.includes(d.issuer_group) : scopeKeys.has(d.process_key)))
+  }
+  const [labels, events, quotas] = await Promise.all([
+    docLabels(svc, documents.map((d) => d.process_key)),
+    documents.length ? gw(svc, `/data/document_events?select=document_id,kind,at&at=gt.${enc(since)}`) : [],
+    view === 'leader' ? gw(svc, '/data/dinh_muc_con_lai') : null,
+  ])
+  documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))
+  const ids = new Set(documents.map((d) => d.id))
+
+  return summarize({ view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
+    instances, tasks, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas, progress })
+})
+
 // Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator.
-const ADMIN = 'quan-tri-quy-trinh'
-const requireAdmin = (user) => { if (!user.roles.includes(ADMIN)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
+// Each administrator sees and changes only the processes their groups manage (quanLyNhom, spec §5.7).
+const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 
 app.get('/api/admin/processes', async (req) => {
   requireAdmin(req.user)
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-  return Promise.all(defs.data.map(async (d) => {
+  const rows = await Promise.all(defs.data.map(async (d) => {
+    const managers = managersOf(await definitionXml(svc, d.id))
+    if (!manages(req.user.roles, managers)) return null
     const [running, dep] = await Promise.all([
       gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`),
       gw(svc, `/workflow/repository/deployments/${enc(d.deploymentId)}`),
     ])
-    return { key: d.key, name: d.name, version: d.version, deployedAt: dep.deploymentTime, running: running.total }
+    return { key: d.key, name: d.name, version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers }
   }))
+  return rows.filter(Boolean)
 })
+
+// Who may upload this package: the managers of the version deployed under its key, or for a new key the managers the
+// file declares. Read from the same <process> the validator takes the key from; a package without one fails validation.
+async function ownershipRefusal(svc, user, files) {
+  const bpmn = files.filter((f) => f.name.endsWith('.bpmn20.xml'))
+  if (bpmn.length !== 1) return null
+  const doc = parseXml(bpmn[0].content)
+  const key = byTag(doc, NS.bpmn, 'process')[0]?.getAttribute('id')
+  if (!key) return null
+  const [deployed, roles] = await Promise.all([
+    gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`),
+    gw(svc, '/data/vai_tro?order=ma'),
+  ])
+  const current = deployed.data?.[0]
+  const names = new Map(roles.map((r) => [r.ma, r.ten]))
+  return uploadRefusal({ roles: user.roles, key, deployedManagers: current ? managersOf(await definitionXml(svc, current.id)) : null,
+    uploadedManagers: managersOf(doc), label: (g) => names.get(g) ?? g })
+}
 
 // Text bodies, not multipart: the files are small XML and this avoids another dependency.
 app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => {
@@ -541,6 +683,8 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => 
     throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
   }
   const svc = await bffToken()
+  const refusal = await ownershipRefusal(svc, req.user, files)
+  if (refusal) throw new HttpError(403, refusal)
   const result = await deployPackage(gw, svc, files.map((f) => ({ name: f.name, xml: f.content })), await loadSources(gw, svc))
   req.log.info({ key: result.key, by: req.user.username }, 'process uploaded')
   return result
