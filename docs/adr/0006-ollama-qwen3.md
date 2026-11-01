@@ -21,6 +21,10 @@ Chạy model `qwen3:4b-instruct` qua Ollama 0.12.6 trong Docker, gọi bằng AP
 
 Qwen3-4B-Instruct được chọn vì vừa GPU 4 GB, đủ tiếng Việt cho hai việc trên và gọi công cụ ổn định. Bộ đánh giá sàng lọc (README, "Đánh giá sàng lọc") chỉ đo độ đúng của nhãn sàng lọc và thời gian mỗi ca trên máy demo; chất lượng tiếng Việt và độ ổn định khi gọi công cụ chưa được đo riêng, chỉ thấy gián tiếp qua việc mọi ca đều trả về lời gọi công cụ hợp lệ. Chưa so sánh thực nghiệm với các model nhỏ khác có giấy phép mở.
 
+## Bổ sung 01/11/2026: Claude qua API là tùy chọn, tắt sẵn
+
+Quyết định trên giữ nguyên: model tại chỗ là mặc định, luôn được cài và không cần khóa hay Internet. Trường có thể bật Claude của Anthropic bằng `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY` trong `.env` (SDK chính thức `@anthropic-ai/sdk`, Apache-2.0). Mọi lượt gọi đi qua một hàm `chat()` trong `app/server/llm.js`; lớp chuyển đổi đổi tin nhắn và công cụ sang Messages API rồi đổi câu trả lời về dạng cũ, nên bốn việc của AI và các bước kiểm tra không đổi. Model mặc định `claude-opus-5-5`, mức suy nghĩ `low` vì các lượt gọi ngắn và có cấu trúc. Lý do giữ là tùy chọn chứ không phải mặc định: dữ liệu (kể cả dữ liệu phòng ban mà bước sàng lọc đọc) rời khỏi trường, cần Internet và tốn phí theo token, và Claude không phải phần mềm nguồn mở. Chưa đo Claude trên bộ đánh giá sàng lọc; khi bật, chạy `./scripts/eval-screening.sh screening-holdout.json` để có số.
+
 ## Giấy phép
 
 Qwen3-4B-Instruct: Apache-2.0. Ollama: MIT.
