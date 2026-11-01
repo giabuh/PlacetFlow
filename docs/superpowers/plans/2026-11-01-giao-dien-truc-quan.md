@@ -504,7 +504,7 @@ assert.deepEqual(processCounts(tasks), [{ key: 'b', name: 'An', count: 1 }, { ke
   - `PAGES` thêm `overview: { title: 'Tổng quan', desc: 'Số liệu và việc nổi bật theo vai trò của bạn.', icon: '⌂' }`, `catalog: { title: 'Danh mục quy trình', desc: 'Các quy trình bạn được gửi, nhóm theo phòng ban.', icon: '▦' }`, `track: { title: 'Theo dõi hồ sơ', desc: 'Các bước đã qua, bước hiện tại và bước còn lại.', icon: '↗' }`; `tasks.title` đổi thành `Hộp việc`; mục `new` bỏ khỏi thanh bên (thay bằng nhóm "Quy trình").
   - `navGroups({ roles, taskCount, hasInsights, processes })` → nhóm "Không gian" (`overview`, `mine`, `tasks`, `docs`), nhóm "Quy trình" (mỗi quy trình `{ id: 'start:<key>', title: name, icon: '◦' }` + `{ id: 'catalog', title: 'Tất cả quy trình', icon: PAGES.catalog.icon }`; ẩn khi `processes` rỗng), nhóm "Quản lý" như cũ.
   - `crumbOf(route, extra?)` theo route mới (ví dụ `Hộp việc / Phòng CTSV duyệt`, `Quy trình / Duyệt đề cương học phần`).
-  - Khối đơn vị dưới logo: dòng 1 "Trình duyệt số", dòng 2 nhãn `ten` của vai trò đầu tiên có trong `/api/roles` mà không phải `default-roles-dxos` (không có nhãn → mã vai trò).
+  - Khối đơn vị dưới logo: dòng 1 "Trình duyệt số", dòng 2 nhãn `ten` của một vai trò người dùng có trong `/api/roles` (không tính vai trò dựng sẵn của Keycloak): ưu tiên vai trò có `phong_ban`, rồi theo thứ tự của `/api/roles` (không có nhãn → mã vai trò).
 
 - [ ] **Step 1: Test** `nav.test.js` cập nhật theo `navGroups` mới (có/không có quy trình, id `start:<key>`), `crumbOf` mới.
 - [ ] **Step 2: Chạy, thấy FAIL.** **Step 3: Viết.**

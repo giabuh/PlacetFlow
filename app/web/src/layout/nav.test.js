@@ -81,6 +81,23 @@ test('role label under the logo', () => {
   assert.equal(roleLabel(['ctsv'], null), '')
 })
 
+test('role label prefers a role of an office (phong_ban), then registry order', () => {
+  // The rows of app/sql/005_vai_tro.sql these cases use, in /api/roles order (by ma).
+  const catalog = [
+    { ma: 'ctsv', ten: 'Cán bộ Công tác sinh viên', phong_ban: 'Phòng Công tác sinh viên' },
+    { ma: 'nhan-vien', ten: 'Nhân viên gửi tờ trình', phong_ban: '' },
+    { ma: 'phong-dao-tao', ten: 'Chuyên viên Phòng Đào tạo', phong_ban: 'Phòng Đào tạo' },
+    { ma: 'quan-tri-quy-trinh', ten: 'Quản trị quy trình (tải BPMN/DMN)', phong_ban: '' },
+    { ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính - Tổng hợp', phong_ban: 'Phòng Hành chính - Tổng hợp' },
+  ]
+  assert.equal(roleLabel(['default-roles-dxos', 'nhan-vien', 'tp-hcth'], catalog), 'Trưởng phòng Hành chính - Tổng hợp')
+  assert.equal(roleLabel(['ctsv', 'quan-tri-quy-trinh'], catalog), 'Cán bộ Công tác sinh viên')
+  assert.equal(roleLabel(['quan-tri-quy-trinh', 'phong-dao-tao'], catalog), 'Chuyên viên Phòng Đào tạo')
+  assert.equal(roleLabel(['quan-tri-quy-trinh'], catalog), 'Quản trị quy trình (tải BPMN/DMN)')
+  assert.equal(roleLabel(['giam-khao'], catalog), 'giam-khao')
+  assert.equal(roleLabel(['giam-khao', 'nhan-vien'], catalog), 'Nhân viên gửi tờ trình')
+})
+
 test('role label skips Keycloak built-in roles', () => {
   const catalog = [{ ma: 'ctsv', ten: 'Cán bộ Công tác sinh viên' }]
   const builtIn = ['default-roles-dxos', 'default-roles-master', 'offline_access', 'uma_authorization']

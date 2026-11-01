@@ -40,7 +40,7 @@
   - **Danh mục quy trình** (`#/quy-trinh`) nhóm theo phòng ban, kèm mô tả, người được gửi, các bước và văn bản sẽ cấp; nhóm "Quy trình" trên thanh bên.
   - Hộp việc lọc theo quy trình và nhãn AI, bộ lọc nằm trong địa chỉ (`#/viec?quy-trinh=…&ai=…`); mọi trang mở thẳng bằng địa chỉ, giữ khi tải lại, Back quay về trang trước.
   - **Quản lý quy trình theo nhóm:** dataObject `moTa`, `phongBan`, `quanLyNhom` trong BPMN; mỗi quản trị viên chỉ thấy và chỉ tải lại quy trình của nhóm mình, quy trình mới chỉ giao cho nhóm mình thuộc về. Tài khoản thử `qt.daotao` (quản trị quy trình của Phòng Đào tạo).
-  - Bảng nhãn vai trò `api.vai_tro` (`GET /api/roles`): giao diện hiện tên vai trò thay cho mã.
+  - Bảng nhãn vai trò `api.vai_tro` (`GET /api/roles`): giao diện hiện tên vai trò thay cho mã; dòng đơn vị dưới logo ưu tiên vai trò thuộc một phòng ban.
   - Component `UiLineChart`, `UiBarList`, `UiStepper`, `trend` của `UiStatCard`; hàm định dạng dùng chung `format.js`.
   - Kiểm tra giao diện (`web/dev/shots.mjs`) cho các màn mới và mọi tài khoản thử; `scripts/e2e.sh` kiểm Tổng quan theo vai trò, theo dõi hồ sơ, dữ liệu liên thông và quyền tải quy trình theo nhóm.
 
