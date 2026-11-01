@@ -95,7 +95,7 @@ export function buildReviewMessages({ config, description, fields, context, atta
 
 1. Build `fields` from `config.fields` and `formProps`: free text cleaned (`<>` stripped, at most 2000 characters), enums
    by label, numbers formatted with `vi-VN`. Only free-text fields count as text below.
-2. `aimsAtSystem` over the free-text fields. A hit returns
+2. `aimsAtSystem` over each free-text field on its own, since whitespace collapses in the guard and a join could form a command across fields. A hit returns
    `{ flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }`, no model call.
 3. If `config.attachment` and `vars.attachment` is empty, return
    `{ flag: true, reason: 'Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm' }`, no model call: a process that
@@ -105,9 +105,10 @@ export function buildReviewMessages({ config, description, fields, context, atta
 4. If free text is all empty and no file was read, return `{ flag: false, reason: '' }`, no model call.
 5. Build `context` with the existing `linkedData(objects, vars, sources)`, keeping only `config.context` names, values
    with `<>` stripped. Labels and code labels come from `api.nguon_du_lieu`, instead of today's raw JSON of every lookup.
-   The narrow guard (§6.2) then reads each found value, because looked-up text can come from other people. A hit returns
-   `{ flag: true, reason: 'Dữ liệu đối chiếu có câu nhắm vào hệ thống/AI' }`, no model call. Narrow because catalogue text
-   such as a course outcome may say "hệ thống phải".
+   The narrow guard (§6.2) then reads each found value. A hit replaces that value with `[đã ẩn]` in what the model reads,
+   and the normal review goes on: the text comes from other people, so it must not reach the model, but it must not take
+   the review away from them either, and its author is already flagged by step 2. Narrow because catalogue text such as a
+   course outcome may say "hệ thống phải".
 6. Call the model once with the tool `submit_review` (parameters `reason`, `flag`). Validation stays as in `reviewNote`.
 
 ### 5.3 Prompt frame
@@ -188,13 +189,15 @@ New `app/server/pdftext.js` and `app/server/pdftext-worker.js`, dependency `pdfj
      process-wide figure, is polled every 100 ms. Growth past 512 MB from the worker's start kills the thread. Measured on
      the image: a 50-page text PDF adds about 50 MB; a 10 GB Flate bomb peaks near 600 MB of growth, and memory returns
      to its starting size after the kill.
-   - **One at a time:** at most 2 calls wait in a queue local to the module, and further calls are rejected at once. The
-     20 seconds starts when the worker starts, not when the call queues. The next job starts once the thread is gone.
+   - **One at a time:** at most 2 calls wait in a queue local to the module, and further calls are rejected at once with a
+     marked error (`QueueFullError`). `readAttachment` rethrows it, as it does for storage being down, because it is not the
+     file's fault: the caller reports the AI as unavailable. The 20 seconds starts when the worker starts, not when the call
+     queues. The next job starts once the thread is gone.
    - `execArgv: []`, so a parent's flags cannot break the worker. The `app` service has `mem_limit: 2g` and
-     `restart: unless-stopped` as the last line of defence.
+     `restart: on-failure:5` as the last line of defence: a config error must stop rather than loop forever, and the app must not start alone after a reboot.
 
    `getDocument` options: `isEvalSupported: false`, `disableFontFace: true`, `useSystemFonts: false`, `verbosity: 0`.
-   A crash, timeout, memory kill, full queue or parse error is `unreadable`.
+   A crash, timeout, memory kill or parse error is `unreadable`.
 5. **Scan check:** under 200 non-whitespace characters is `unreadable` ("không trích được chữ, có thể là bản scan").
 
 `reviewContent` runs the narrow guard on the full text, then sends `selectText(text, 6000)` with `<>` stripped.
@@ -371,7 +374,10 @@ only, with no model output. Prompts and criteria are tuned on dev cases only. Ho
 | Situation | Result |
 |---|---|
 | Model down, timeout, invalid answer | `khong-kha-dung`. The request still reaches approvers; "Duyệt N hồ sơ hợp lệ" skips it. This now also applies to syllabus and spending requests |
-| Non-PDF, corrupt, timed out, scanned, bad key, missing file | `can-luu-y` with "Không đọc được tệp đính kèm", no model call |
+| A key was sent, but the file is non-PDF, corrupt, timed out, over the memory budget or scanned, the key is bad, or nothing is stored under it | `can-luu-y` with "Không đọc được tệp đính kèm", no model call |
+| The process declares `screeningAttachment` and the request has no file | `can-luu-y` with "Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm", no model call |
+| A looked-up value holds a known steering sentence | That value reads `[đã ẩn]` for the model; the review runs and the model's answer decides. Reviewers still see the value on the "Dữ liệu liên thông" card |
+| Extraction queue full | `khong-kha-dung`: not the file's fault, and a later supplement round or a person reads it |
 | Storage down | `khong-kha-dung` |
 | Worker takes past the 2-minute BPMN timer | Existing timer moves the request to people. Worst case is 40 s waiting for two earlier extractions, 20 s extraction, plus the Claude client's 90 s |
 | Lookup in `screeningContext` found nothing | Reads "không tìm thấy"; the DMN already blocks most such cases |
@@ -412,7 +418,8 @@ only, with no model output. Prompts and criteria are tuned on dev cases only. Ho
    reach bulk approval. The narrow guard catches only known sentences. People still decide.
 4. **Split detection is approximate.** Pending requests show titles only; rejected requests are still listed, so a rejected
    and resent request can be flagged. The false alarm only raises the warning level. The pre-submit check runs before the
-   request's own row exists, so it can pass and the worker can then warn.
+   request's own row exists, so it can pass and the worker can then warn. While a title holding a known steering sentence is
+   in the list, the model does not see that list's text, though the count and the reviewer's card remain.
 5. **`duyet-to-trinh` is named in the view,** as `phieu-phe-duyet` already is. An organization with another process key gets a count of 0.
 6. **The AI reads at most 50 pages and 6000 characters.** Scanned files are never read; they always go to a person with a warning.
    A long syllabus with many lines starting with a bare number can make the shortening fall back to head and tail, which may
