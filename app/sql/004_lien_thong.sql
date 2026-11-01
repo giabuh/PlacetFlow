@@ -5,7 +5,7 @@
 
 CREATE OR REPLACE VIEW api.can_bo AS
 SELECT c.ma_cb, c.ho_ten, c.don_vi, coalesce(c.bo_mon, '') AS bo_mon, c.chuc_vu,
-       coalesce(dv.nhom_truong, 'ban-giam-doc') AS nhom_truong_don_vi
+       coalesce(nullif(dv.nhom_truong, ''), 'ban-giam-doc') AS nhom_truong_don_vi
 FROM nhan_su.can_bo c JOIN nhan_su.don_vi dv ON dv.ma_dv = c.don_vi;
 COMMENT ON VIEW api.can_bo IS 'Cán bộ (Phòng Tổ chức - Nhân sự); đơn vị không có trưởng thì Ban Giám đốc duyệt';
 

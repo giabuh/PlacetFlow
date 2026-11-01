@@ -62,7 +62,7 @@ export function crumbOf(route, extra) {
 const BUILT_IN = (r) => r.startsWith('default-roles-') || r === 'offline_access' || r === 'uma_authorization'
 
 // The unit line under the logo: the label of a role the user holds, preferring one that belongs to an office (its
-// /api/roles row has a phong_ban: tp.hcth reads "Trưởng phòng …", not "Nhân viên gửi tờ trình"), then the first in
+// /api/roles row has a phong_ban: tp.hcth reads "Trưởng phòng …", not "Nhân viên"), then the first in
 // /api/roles order (by code). Until the list has loaded (null) nothing; a held role the list does not know shows its
 // code, Keycloak built-ins never.
 export function roleLabel(roles, catalog) {

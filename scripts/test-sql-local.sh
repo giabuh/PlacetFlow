@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SQL tests without the compose stack: a throwaway PostgreSQL with the Tier 1 roles, the app migrations run twice, then
-# app/sql/tests/*.sql. Two backends, chosen by what this machine has:
+# app/sql/tests/*.sql, then a clean database (no demo data) with app/sql/tests-sach/*.sql. Two backends, chosen by what this machine has:
 #   - server binaries under /usr/lib/postgresql/<n>/bin: a local cluster on port 55432 (needs root and a postgres user);
 #   - otherwise: a container from the production image, published on a free loopback port (needs Docker).
 # --then <command…>: run after the tests against the migrated database. PGHOST, PGPORT and PGUSER are exported, and so
@@ -28,15 +28,31 @@ else
 fi
 
 P="$PSQL -v ON_ERROR_STOP=1 -q"
-$P <<'SQL'
-CREATE ROLE authenticator LOGIN NOINHERIT; CREATE ROLE anon NOLOGIN; CREATE ROLE app_user NOLOGIN; CREATE ROLE app_service NOLOGIN;
-GRANT anon, app_user, app_service TO authenticator;
+# The Tier 1 roles are cluster-wide; each database gets its own api schema with the same grants.
+api_schema() {
+  $1 <<'SQL'
 CREATE SCHEMA api;
 GRANT USAGE ON SCHEMA api TO anon, app_user, app_service;
 ALTER DEFAULT PRIVILEGES IN SCHEMA api GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;
 ALTER DEFAULT PRIVILEGES IN SCHEMA api GRANT USAGE ON SEQUENCES TO app_user;
 SQL
-for pass in 1 2; do for f in app/sql/*.sql; do $P < "$f" >/dev/null; done; done
+}
+$P <<'SQL'
+CREATE ROLE authenticator LOGIN NOINHERIT; CREATE ROLE anon NOLOGIN; CREATE ROLE app_user NOLOGIN; CREATE ROLE app_service NOLOGIN;
+GRANT anon, app_user, app_service TO authenticator;
+SQL
+api_schema "$P"
+# The demo sample data runs after all migrations; the tests in app/sql/tests rely on it.
+for pass in 1 2; do for f in app/sql/*.sql app/sql/demo/*.sql; do $P < "$f" >/dev/null; done; done
 for f in app/sql/tests/*.sql; do echo "== $f"; $P < "$f" >/dev/null; done
+# A clean database: the migrations alone, no demo files.
+$P -c 'CREATE DATABASE sach'
+api_schema "$P -d sach"
+for pass in 1 2; do for f in app/sql/*.sql; do $P -d sach < "$f" >/dev/null; done; done
+for f in app/sql/tests-sach/*.sql; do echo "== $f"; $P -d sach < "$f" >/dev/null; done
+# A role label an organization imported survives the migrations running again (005 reseeds only its own codes).
+$P -d sach -c "INSERT INTO api.vai_tro (ma, ten) VALUES ('tp-giu-lai', 'Giữ lại')"
+$P -d sach < app/sql/005_vai_tro.sql >/dev/null
+[ "$($P -d sach -Atc "SELECT ten FROM api.vai_tro WHERE ma = 'tp-giu-lai'")" = 'Giữ lại' ] || { echo "custom role label lost on re-run of 005" >&2; exit 1; }
 echo "SQL tests passed"
 if [ "${1:-}" = --then ]; then shift; "$@"; fi

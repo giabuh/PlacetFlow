@@ -10,7 +10,7 @@ const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSe
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
 
 test('certificate renders Vietnamese text and embeds the verify URL', { skip }, async () => {
-  const bytes = await renderCertificate({ id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427', schoolName: 'TRƯỜNG ĐẠI HỌC THỬ',
+  const bytes = await renderCertificate({ id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427', orgName: 'TRƯỜNG ĐẠI HỌC THỬ',
     student: { student_id: '2280600001', full_name: 'Nguyễn Thị Ánh Tuyết', birth_date: '2004-05-01', class_name: '22DTHA1', faculty: 'Công nghệ thông tin' },
     docTypeLabel: 'Vay vốn ngân hàng chính sách xã hội', purpose: 'Bổ sung hồ sơ vay vốn', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')

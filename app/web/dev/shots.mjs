@@ -468,45 +468,50 @@ async function behaviour(browser) {
 
 // The ledger anchor cases of the verification page, at one width.
 async function anchorCases(browser, w, h) {
-    // The ledger anchors: the paper's in the address, the remembered one in localStorage (set before the page opens).
-    const MOC = `?moc=${DAU_SO.seq}.${DAU_SO.hash}`
-    const remembered = (seq, at = '2026-11-05T07:20:00Z') => ({ seq, hash: DAU_SO.hash, at })
-    const KEY = 'dxos.moc-so'
-    const CASES = [
-      ['hop-le-moc', verify('hop-le', { moc: true, nho: true }), MOC, remembered(120)],
-      ['khong-xac-minh-moc', verify('khong-xac-minh', { khongKhop: ['moc'] }), MOC, null],
-      ['khong-xac-minh-nho', verify('khong-xac-minh', { khongKhop: ['nho'] }), '', remembered(150)],
-      ['khong-xac-minh-ca-hai', verify('khong-xac-minh', { khongKhop: ['moc', 'nho'] }), MOC, remembered(150)],
-    ]
-    for (const [name, body, search, memory] of CASES) {
-      const page = await browser.newPage({ viewport: { width: w, height: h } })
-      const asked = []
-      await page.addInitScript(([key, value]) => { if (value && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(value)); sessionStorage.setItem('seeded', '1') } }, [KEY, memory])
-      await page.route('**/public/verify/**', (route) => { asked.push(route.request().url()); return route.fulfill({ json: body }) })
-      await page.goto(`${BASE}/verify.html${search}`)
-      await settle(page)
-      await shoot(page, `verify-${name}-${w}`, `verify/${name}/${w}`)
-      if (w === 1440 && name === 'hop-le-moc') report(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).seq, KEY) === DAU_SO.seq, 'verify/hop-le-moc: mốc nhớ chuyển sang #128')
-      if (w === 1440 && name === 'khong-xac-minh-nho') {
-        const stored = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY)
+  // The ledger anchors: the paper's in the address, the remembered one in localStorage (set before the page opens).
+  const MOC = `?moc=${DAU_SO.seq}.${DAU_SO.hash}`
+  const remembered = (seq, at = '2026-11-05T07:20:00Z') => ({ seq, hash: DAU_SO.hash, at })
+  const KEY = 'dxos.moc-so'
+  const CASES = [
+    ['hop-le-moc', verify('hop-le', { moc: true, nho: true }), MOC, remembered(120)],
+    ['khong-xac-minh-moc', verify('khong-xac-minh', { khongKhop: ['moc'] }), MOC, null],
+    ['khong-xac-minh-nho', verify('khong-xac-minh', { khongKhop: ['nho'] }), '', remembered(150)],
+    ['khong-xac-minh-ca-hai', verify('khong-xac-minh', { khongKhop: ['moc', 'nho'] }), MOC, remembered(150)],
+    ['nguoi-nhan-khac', verify('hop-le', { student: false }), '', null],
+  ]
+  for (const [name, body, search, memory] of CASES) {
+    const page = await browser.newPage({ viewport: { width: w, height: h } })
+    const asked = []
+    await page.addInitScript(([key, value]) => { if (value && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(value)); sessionStorage.setItem('seeded', '1') } }, [KEY, memory])
+    await page.route('**/public/verify/**', (route) => { asked.push(route.request().url()); return route.fulfill({ json: body }) })
+    await page.goto(`${BASE}/verify.html${search}`)
+    await settle(page)
+    await shoot(page, `verify-${name}-${w}`, `verify/${name}/${w}`)
+    if (w === 1440 && name === 'hop-le-moc') report(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).seq, KEY) === DAU_SO.seq, 'verify/hop-le-moc: mốc nhớ chuyển sang #128')
+    if (w === 1440 && name === 'nguoi-nhan-khac') {
+      const text = await page.locator('body').innerText()
+      report(text.includes('Người nhận') && text.includes('Không có thông tin'), 'verify/nguoi-nhan-khac: trang có "Người nhận" và "Không có thông tin"')
+      report(!text.includes('Sinh viên'), 'verify/nguoi-nhan-khac: trang không có "Sinh viên"')
+    }
+    if (name === 'khong-xac-minh-nho') {
+      const stored = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY)
+      if (w === 1440) {
         report((await stored())?.seq === 150, 'verify/khong-xac-minh-nho: mốc nhớ vẫn là #150')
         report(!(await page.locator('body').innerText()).includes('Ngày cấp') && (await page.locator('input[type=file]').count()) === 0, 'verify/khong-xac-minh-nho: không có thông tin giấy, không có ô đối chiếu file')
         report(asked[0].includes('nho=150.'), 'verify/khong-xac-minh-nho: lời gọi đầu gửi nho=150.')
-        await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
-        await settle(page)
-        report((await stored())?.seq === 150 && asked.length === 1 && (await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).isVisible()), 'verify/khong-xac-minh-nho: bấm quên lần đầu chưa xóa, mốc vẫn là #150 và nút "Xóa mốc và kiểm tra lại" hiện ra')
-        await shoot(page, `verify-${name}-xac-nhan-${w}`, `verify/${name}-xac-nhan/${w}`)
+      }
+      await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
+      await settle(page)
+      if (w === 1440) report((await stored())?.seq === 150 && asked.length === 1 && (await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).isVisible()), 'verify/khong-xac-minh-nho: bấm quên lần đầu chưa xóa, mốc vẫn là #150 và nút "Xóa mốc và kiểm tra lại" hiện ra')
+      await shoot(page, `verify-${name}-xac-nhan-${w}`, `verify/${name}-xac-nhan/${w}`)
+      if (w === 1440) {
         await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).click()
         await settle(page)
         report((await stored()) === null && asked.length === 2 && !asked[1].includes('nho='), 'verify/khong-xac-minh-nho: bấm quên thì khóa mất và lời gọi kế tiếp không có nho=')
       }
-      if (w !== 1440 && name === 'khong-xac-minh-nho') {
-        await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
-        await settle(page)
-        await shoot(page, `verify-${name}-xac-nhan-${w}`, `verify/${name}-xac-nhan/${w}`)
-      }
-      await page.close()
     }
+    await page.close()
+  }
 }
 
 mkdirSync(OUT, { recursive: true })

@@ -37,7 +37,7 @@ services:
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
-      - ./platform/keycloak/realm-dxos.json:/opt/keycloak/data/import/realm-dxos.json:ro
+      - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}:/opt/keycloak/data/import/realm-dxos.json:ro
     ports:
       - "8080:8080"
     depends_on:

@@ -33,7 +33,7 @@ const STATUS = {
   'khong-xac-minh': 'KHÔNG XÁC MINH ĐƯỢC',
   'khong-ton-tai': 'KHÔNG TỒN TẠI',
 }
-const MISSING = 'Mã văn bản không có trong sổ ghi của trường. Hãy kiểm tra lại mã hoặc mã QR.'
+const MISSING = 'Mã văn bản không có trong sổ ghi của đơn vị cấp. Hãy kiểm tra lại mã hoặc mã QR.'
 const NO_HASH = 'Đối chiếu file cần HTTPS hoặc mở trên chính máy chủ (localhost)'
 
 // The file box on screen, if any. The window listeners below are added once and look it up, so a screen that replaces
@@ -64,7 +64,7 @@ function mismatch(doc, { sent, moc, forget }) {
   out.dataset.status = doc.status
   for (const which of doc.khong_khop ?? []) {
     if (which === 'moc') {
-      out.append(el('p', { className: CLS.note, textContent: `Sổ ghi của trường không khớp với mốc in trên giấy (${shownAnchor(moc)}). Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã bị thay đổi sau khi in giấy: đề nghị liên hệ trường.` }))
+      out.append(el('p', { className: CLS.note, textContent: `Sổ ghi của đơn vị cấp không khớp với mốc in trên giấy (${shownAnchor(moc)}). Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã bị thay đổi sau khi in giấy: đề nghị liên hệ đơn vị cấp.` }))
     } else if (which === 'nho') {
       const where = sent ? ` (#${sent.seq}, lúc ${dateTime(sent.at)})` : ''
       const button = el('button', { type: 'button', className: CLS.forget, textContent: 'Quên mốc đã nhớ trên máy này' })
@@ -74,11 +74,11 @@ function mismatch(doc, { sent, moc, forget }) {
         const confirm = el('button', { type: 'button', className: CLS.forget, textContent: 'Xóa mốc và kiểm tra lại' })
         confirm.addEventListener('click', forget)
         button.replaceWith(
-          el('p', { className: CLS.note, textContent: 'Sau khi xóa, máy này không còn so được với lần kiểm tra trước: nếu sổ thật sự đã bị thay đổi, trang có thể báo Hợp lệ. Chỉ xóa khi trường xác nhận đã cài lại hệ thống.' }),
+          el('p', { className: CLS.note, textContent: 'Sau khi xóa, máy này không còn so được với lần kiểm tra trước: nếu sổ thật sự đã bị thay đổi, trang có thể báo Hợp lệ. Chỉ xóa khi đơn vị cấp xác nhận đã cài lại hệ thống.' }),
           confirm)
         confirm.focus()
       })
-      out.append(el('div', { className: CLS.reason }, el('p', { className: CLS.note, textContent: `Sổ ghi khác với lần kiểm tra trước trên máy này${where}. Sổ có thể đã bị thay đổi: đề nghị liên hệ trường.` }), button))
+      out.append(el('div', { className: CLS.reason }, el('p', { className: CLS.note, textContent: `Sổ ghi khác với lần kiểm tra trước trên máy này${where}. Sổ có thể đã bị thay đổi: đề nghị liên hệ đơn vị cấp.` }), button))
     }
   }
   return out
@@ -97,13 +97,15 @@ function render(doc, ctx) {
     out.append(el('p', { className: CLS.note, textContent: MISSING }))
     return out
   }
-  // Staff holders are shown by name; students only by abbreviated name and the last digits of their id.
+  // Staff holders are shown by name; students only by abbreviated name and the last digits of their id;
+  // any other recipient has no public details.
   const holder = doc.holder_name ? [['Người nhận', doc.holder_name]]
-    : [['Sinh viên', doc.name_short], ['Mã số sinh viên', `******${doc.student_tail}`]]
+    : doc.name_short ? [['Sinh viên', doc.name_short], ['Mã số sinh viên', `******${doc.student_tail}`]]
+    : [['Người nhận', 'Không có thông tin']]
   const rows = [
     ['Loại văn bản', doc.doc_type_label],
     ...holder,
-    ['Trường', doc.school_name],
+    ['Đơn vị cấp', doc.org_name],
     ['Ngày cấp', date(doc.issued_at)],
     ['Hạn dùng', date(doc.expires_at)],
     ['Sổ ghi', ledgerNote(doc, ctx.moc)],
@@ -117,7 +119,7 @@ function render(doc, ctx) {
 
 // The "Sổ ghi" row: what the paper anchor and the remembered one said about the ledger.
 function ledgerNote(doc, moc) {
-  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${String(moc ?? '').split('.')[0]})` : 'Đường dẫn không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
+  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${moc.split('.')[0]})` : 'Đường dẫn không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
   return doc.nho_khop ? `${paper} · khớp lần kiểm tra trước trên máy này` : paper
 }
 
@@ -128,7 +130,6 @@ function checker(expected) {
   // crypto.subtle only exists in a secure context (HTTPS or localhost), not on a LAN http:// address.
   if (!globalThis.crypto?.subtle) {
     result.textContent = NO_HASH
-    dropTarget = null
     return el('div', { className: CLS.zone }, result)
   }
   const compare = async (file) => {

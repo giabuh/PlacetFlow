@@ -47,13 +47,13 @@ export function parseRevisions(value) {
     if (!Array.isArray(rows)) throw new Error('not array')
     return rows
   } catch {
-    throw new HttpError(409, 'Không đọc được lịch sử bổ sung; hãy liên hệ phòng CTSV')
+    throw new HttpError(409, 'Không đọc được lịch sử bổ sung; hãy liên hệ đơn vị xử lý hồ sơ')
   }
 }
 
 export function revisionVariables(props, previous, next, actor) {
   const revisions = parseRevisions(previous.revisionHistory)
-  if (revisions.length >= 50) throw new HttpError(409, 'Hồ sơ đã bổ sung 50 lần; hãy liên hệ phòng CTSV')
+  if (revisions.length >= 50) throw new HttpError(409, 'Hồ sơ đã bổ sung 50 lần; hãy liên hệ đơn vị xử lý hồ sơ')
   let before
   try { before = JSON.parse(previous.supplementBefore || '{}') } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
   const fields = props.filter((p) => p.writable)

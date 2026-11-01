@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- General request: a staff member files a request, the head of their unit decides, a confirmation paper is issued.
+     After approval, data and rules run again (not the AI) because the staff list may have changed while it waited.
+     Any issuing failure goes back to the approver (no retry loop). Neutral example: no sample data is needed beyond
+     the staff list (can_bo), see don-vi.csv and can-bo.csv next to this file. -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="https://dxos.local/processes">
+  <process id="de-nghi-chung" name="Đề nghị chung" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
+
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Nhân viên gửi một đề nghị bất kỳ; trưởng đơn vị duyệt và hệ thống cấp phiếu xác nhận có mã QR.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Hành chính</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>deNghiChung_dieuKien</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>phieu-xac-nhan-chung</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Nội dung đề nghị" type="string" required="true"/>
+        <flowable:formProperty id="note" name="Thuyết minh" type="string" required="true"/>
+        <flowable:formProperty id="attachment" name="Tệp đính kèm (nếu có)" type="string"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
+
+    <serviceTask id="lookup" name="Tra đơn vị của người gửi" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" name="Luật điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>deNghiChung_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toScreen" sourceRef="rule" targetRef="screen"/>
+    <serviceTask id="screen" name="Sàng lọc" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="screenDone" sourceRef="screen" targetRef="gwApprover"/>
+    <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="gwApprover"/>
+
+    <!-- A sender missing from the staff list has no unit, so no head: Ban Giám đốc decides (the rule's reason tells why). -->
+    <exclusiveGateway id="gwApprover" default="toReview"/>
+    <sequenceFlow id="toReview" sourceRef="gwApprover" targetRef="review"/>
+    <sequenceFlow id="toReviewLeader" sourceRef="gwApprover" targetRef="reviewLeader">
+      <conditionExpression xsi:type="tFormalExpression">${cb_found == false}</conditionExpression>
+    </sequenceFlow>
+
+    <userTask id="review" name="Trưởng đơn vị duyệt" flowable:candidateGroups="${cb_nhom_truong_don_vi}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/><flowable:value id="tu-choi" name="Từ chối"/><flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="reviewDone" sourceRef="review" targetRef="gwReview"/>
+    <userTask id="reviewLeader" name="Ban Giám đốc duyệt" flowable:candidateGroups="ban-giam-doc">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/><flowable:value id="tu-choi" name="Từ chối"/><flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="leaderDone" sourceRef="reviewLeader" targetRef="gwReview"/>
+    <exclusiveGateway id="gwReview"/>
+    <sequenceFlow id="approved" sourceRef="gwReview" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejected" sourceRef="gwReview" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="more" sourceRef="gwReview" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+
+    <serviceTask id="recheckLookup" name="Tra lại" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRecheckRule" sourceRef="recheckLookup" targetRef="recheckRule"/>
+    <serviceTask id="recheckRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>deNghiChung_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toIssue" sourceRef="recheckRule" targetRef="issue"/>
+
+    <userTask id="supplement" name="Bổ sung đề nghị" flowable:assignee="${initiator}">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Nội dung đề nghị" type="string" required="true"/>
+        <flowable:formProperty id="note" name="Thuyết minh" type="string" required="true"/>
+        <flowable:formProperty id="attachment" name="Tệp đính kèm (nếu có)" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
+
+    <serviceTask id="issue" name="Cấp phiếu xác nhận" flowable:type="external-worker" flowable:topic="issue-document"/>
+    <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
+    <exclusiveGateway id="gwIssued" default="notIssued"/>
+    <sequenceFlow id="issuedOk" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="notIssued" sourceRef="gwIssued" targetRef="gwApprover"/>
+
+    <endEvent id="end-approved" name="Đã duyệt"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>

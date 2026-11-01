@@ -214,7 +214,8 @@ Tệp đi vào silo của Phòng Đào tạo qua view `dt_sinh_vien`. Dòng đ�
 | Tệp | Nội dung |
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển sang Claude (mục "Mô hình AI") |
-| `.env`: `PUBLIC_URL`, `SCHOOL_NAME` | `PUBLIC_URL` (mặc định `http://localhost:8000`) là địa chỉ in vào mã QR và dòng "Kiểm tra tính xác thực tại"; `SCHOOL_NAME` là tên trường trên giấy và trang kiểm chứng. Đổi xong chạy `docker compose up -d` |
+| `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:8000`) là địa chỉ in vào mã QR và dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên đơn vị cấp in trên giấy và hiện trên trang kiểm chứng (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Đổi xong chạy `docker compose up -d` |
+| `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của trường (dữ liệu mẫu, realm `realm-dxos.json`). Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](docs/guides/dung-cho-to-chuc.md) |
 | `platform/keycloak/realm-dxos.json` | Realm `dxos`, client, vai trò, user thử |
 | `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
@@ -292,7 +293,7 @@ Giao diện dùng font Inter (gói `@fontsource-variable/inter`), giấy phép S
 
 Giấy PDF nhúng font Noto Serif (Regular, Bold), giấy phép SIL OFL-1.1 (OSI phê duyệt), bản quyền The Noto Project Authors. Font không nằm trong kho mã nguồn: `app/Dockerfile` tải từ kho chính thức [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`.
 Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt. Mặc định là `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf` (`fonts-noto-core` trên Debian/Ubuntu), nếu không có thì test bị bỏ qua. Ví dụ: `cd app && FONT_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf FONT_BOLD_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf npm test`.
-Tên trường trên giấy đọc từ `SCHOOL_NAME`.
+Tên đơn vị cấp in trên giấy đọc từ `ORG_NAME` (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`).
 
 ## Hạn chế đã biết
 
