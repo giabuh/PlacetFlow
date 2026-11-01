@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { validatePackage } from './validate.js'
 import { BASE_SOURCES } from './test-sources.js'
+import { loadWords, findSchoolWords } from './school-words.js'
 
 // The neutral example for organizations other than a school (app/examples/, never auto-deployed).
 // Skipped when the folder is absent, so a build context without it still passes.
@@ -11,7 +12,7 @@ const dir = new URL('../examples/de-nghi-chung/', import.meta.url)
 const present = existsSync(dir)
 const skip = present ? false : 'app/examples/de-nghi-chung is absent'
 const names = present ? readdirSync(dir) : []
-const SCHOOL = /sinh viên|học phần|đề cương|CTSV|Đào tạo/i
+const WORDS = present ? loadWords(new URL('../examples/school-words.txt', import.meta.url)) : []
 
 test('the example process passes the validator like the bundled ones', { skip }, () => {
   const xml = readFileSync(new URL('de-nghi-chung.bpmn20.xml', dir), 'utf8')
@@ -23,7 +24,7 @@ test('the example process passes the validator like the bundled ones', { skip },
 test('the example mentions nothing of a school', { skip }, () => {
   const files = names.filter((f) => /\.(bpmn20\.xml|dmn|csv)$/.test(f))
   assert.ok(files.length >= 5)
-  for (const f of files) assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), SCHOOL, f)
+  for (const f of files) assert.deepEqual(findSchoolWords(readFileSync(new URL(f, dir), 'utf8'), WORDS), [], f)
 })
 
 test('the example CSV headers match the import views', { skip }, () => {

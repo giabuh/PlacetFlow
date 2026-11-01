@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Words a company must never read on a clean deployment (spec §4.8). Read by scripts/wording-guard.mjs and app/server/example.test.js.
+sinh viên
+học sinh
+giảng viên
+học phần
+đề cương
+học kỳ
+khoa
+bộ môn
+trường đại học
+trường học
+ctsv
+phòng đào tạo
+tờ trình
+cán bộ
+hiệu trưởng
+giấy xác nhận
+kỷ luật
+tín chỉ
+mssv
+mã số sinh viên
+nghĩa vụ quân sự
+vay vốn
+trình duyệt số
+bản demo
