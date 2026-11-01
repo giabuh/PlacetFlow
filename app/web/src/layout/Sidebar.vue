@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Left navigation, 240px. Below 760px it is a drawer the shell opens and closes. `unit` is the user's role label. -->
+<!-- Left navigation, 240px. Below 760px it is a drawer the shell opens and closes (with its own right border); from 760px
+     the line beside it is AppShell's, so it spans long pages. `unit` is the user's role label. -->
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { initials } from './nav.js'
@@ -20,7 +21,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
 </script>
 
 <template>
-  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-ash bg-canvas px-3 py-4 transition-transform md:translate-x-0"
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-ash bg-canvas md:border-r-0 px-3 py-4 transition-transform md:translate-x-0"
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="flex h-10.5 items-center justify-between px-2">
       <span class="flex items-center gap-2.25">
