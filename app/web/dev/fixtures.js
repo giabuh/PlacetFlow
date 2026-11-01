@@ -400,15 +400,19 @@ const INSIGHT_GROUPS = {
   ],
   'de-nghi-khac': [
     ['Đề nghị có khách ngoài trường', 'Thêm ô "Khách mời ngoài trường" vào biểu mẫu để phòng chuẩn bị giấy mời.',
-      [['pi-51', 'Nhờ phòng gửi giấy mời cho khách ngoài trường.', 'task-hc2']]],
+      [['pi-51', AI_REVIEW['can-luu-y'], 'task-hc2']]],
   ],
 }
+// [total, needsSupplement, rejected, analyzed] of the sample: the sample holds every running request (PER_PROCESS), the
+// AI reads its obstacles (supplements, rejections, AI warnings) and the groups cite only those. de-nghi-khac has two
+// requests, both running; task-hc2's "Cần lưu ý" is its one obstacle.
+const INSIGHT_COUNTS = { 'xac-nhan-sinh-vien': [100, 18, 7, 12], 'duyet-de-cuong': [17, 5, 2, 3], 'duyet-to-trinh': [13, 4, 1, 4], 'de-nghi-khac': [2, 0, 0, 1] }
 export function insights(key) {
   const group = ([title, suggestion, cited]) => ({ title, requestIds: cited.map(([id]) => id), suggestion, count: cited.length,
     examples: cited.slice(0, 3).map(([id, excerpt, taskId = null]) => ({ id, excerpt, taskId })) })
   const groups = (Object.hasOwn(INSIGHT_GROUPS, key) ? INSIGHT_GROUPS[key] : []).map(group)
-  const [total, analyzed] = [100, 12]
-  return { total, needsSupplement: 18, rejected: 7, groups, aiAvailable: true, analyzed,
+  const [total, needsSupplement, rejected, analyzed] = Object.hasOwn(INSIGHT_COUNTS, key) ? INSIGHT_COUNTS[key] : [0, 0, 0, 0]
+  return { total, needsSupplement, rejected, groups, aiAvailable: true, analyzed,
     scope: `Số đếm trên tối đa 100 hồ sơ "${NAME[key] ?? key}" gần nhất (${total}/${total} hồ sơ); AI nhóm ${analyzed} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
 }
 

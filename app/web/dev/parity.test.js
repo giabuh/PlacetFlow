@@ -435,6 +435,13 @@ test('the mock insights of each process are its own, and every example opens a t
         titles.set(g.title, key)
         for (const e of g.examples) assert.ok(e.taskId === null || own.has(e.taskId), `${who} ${key}: ${e.taskId} is not a task of ${who}`)
       }
+      // The counts are of this process too: the sample holds at least the running requests, the AI reads only the
+      // sample's obstacles and its groups cite only those, and a process that has ended nothing has rejected nothing.
+      const row = F.overview('lead', 30).table.find((x) => x.key === key)
+      assert.ok(r.total >= row.running, `${key}: total ${r.total} < running ${row.running}`)
+      assert.ok(r.analyzed <= r.total && r.rejected <= r.total && r.needsSupplement <= r.total, `${key} counts exceed the sample`)
+      assert.ok(new Set(r.groups.flatMap((g) => g.requestIds)).size <= r.analyzed, `${key}: groups cite more than the ${r.analyzed} analysed`)
+      if (row.approved + row.rejected === 0) assert.equal(r.rejected, 0, `${key} has ended nothing but counts rejections`)
     }
   }
 })
