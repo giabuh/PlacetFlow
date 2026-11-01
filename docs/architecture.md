@@ -14,7 +14,7 @@ flowchart TB
     WEB["Web Vue 3 + keycloak-js"]
     BFF["BFF Fastify :8000<br/>kiểm tra token, quyền từng task,<br/>/public/verify, /v/:id"]
     WK["Worker lookup + ai-screen + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
-    LLM["Ollama + qwen3:4b-instruct"]
+    LLM["Ollama + qwen3:4b-instruct (mặc định)<br/>hoặc Claude qua API (tùy chọn)"]
     SQL["app/sql: silo phòng ban, view liên thông,<br/>documents, document_events"]
     BPMN["app/processes/*.bpmn20.xml + *.dmn"]
   end

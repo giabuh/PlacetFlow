@@ -43,6 +43,12 @@
   - Bảng nhãn vai trò `api.vai_tro` (`GET /api/roles`): giao diện hiện tên vai trò thay cho mã; dòng đơn vị dưới logo ưu tiên vai trò thuộc một phòng ban.
   - Component `UiLineChart`, `UiBarList`, `UiStepper`, `trend` của `UiStatCard`; hàm định dạng dùng chung `format.js`.
   - Kiểm tra giao diện (`web/dev/shots.mjs`) cho các màn mới và mọi tài khoản thử; `scripts/e2e.sh` kiểm Tổng quan theo vai trò, theo dõi hồ sơ, dữ liệu liên thông và quyền tải quy trình theo nhóm.
+- Tùy chọn dùng Claude của Anthropic thay cho model tại chỗ (`LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT` trong `.env`), qua SDK chính thức `@anthropic-ai/sdk`; tắt sẵn, model tại chỗ vẫn là mặc định.
+- `scripts/e2e-ui.mjs`: kiểm giao diện trên hệ thống đang chạy (đăng nhập Keycloak thật, 7 tài khoản thử, mọi màn ở 1440 và 390 px).
+
+### Fixed
+- `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
+- Cổng APISIX chỉ nghe IPv4, nên khởi động được trên máy tắt IPv6.
 
 ### Changed
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.

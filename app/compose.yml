@@ -33,8 +33,13 @@ services:
     environment:
       TOKEN_ISSUER: http://localhost:8080/realms/dxos
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
+      # AI: the local model (default) or, if the school opts in, Claude with its own key (README, "Mô hình AI").
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
       # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
       SCHOOL_NAME: ${SCHOOL_NAME:-TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)}

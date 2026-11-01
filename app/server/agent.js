@@ -2,20 +2,10 @@
 // AI helpers shared by the BFF: the LLM client and form drafting. The tool is generated from the BPMN
 // start form; the user reviews the draft before anything is sent. People always make the decision.
 import { HttpError } from './forms.js'
+import { chat } from './llm.js'
 
-const LLM_URL = process.env.LLM_URL ?? 'http://ollama:11434/v1'
-const MODEL = process.env.LLM_MODEL ?? 'qwen3:4b-instruct'
-
-export async function chat(messages, tools) {
-  const res = await fetch(`${LLM_URL}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, messages, tools, temperature: 0.2 }),
-    signal: AbortSignal.timeout(60_000),
-  })
-  if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
-  return (await res.json()).choices[0].message
-}
+// The model behind chat() is set in .env (LLM_PROVIDER): the local model by default, Claude when the school opts in.
+export { chat }
 
 export const args = (call) => {
   const a = call.function.arguments
