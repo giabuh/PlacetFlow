@@ -90,3 +90,23 @@ test('a set key is kept, so a saved process is not forked by a rename', () => {
   assert.equal(normalizeSpec({ key: 'cu', name: 'Tên mới' }).key, 'cu')
   assert.equal(normalizeSpec({ name: 'Tên mới' }).key, 'ten-moi')
 })
+
+// JSON can hold an object whose toString is not a function, so a route may hand any of these to normalizeSpec.
+test('normalizeSpec: a non-string id, name or key counts as unset and never throws', () => {
+  const hostile = { toString: 1 }
+  const spec = normalizeSpec({
+    key: hostile,
+    name: 'Đề nghị',
+    fields: [{ id: hostile, name: 'Nội dung', type: 'string', required: true }, { id: hostile, name: 'Số tiền', type: 'long', required: true },
+      { id: 'loai', name: 'Loại', type: 'enum', values: [{ id: hostile, name: 'Một' }, { id: 'b', name: hostile }] }],
+    lookups: [{ name: hostile, view: 'can_bo' }, { name: 'x', view: hostile }],
+    approvals: [{ id: hostile, name: 'Duyệt' }],
+  })
+  assert.equal(spec.key, 'de-nghi')
+  assert.deepEqual(spec.fields.map((f) => f.id), ['title', 'muc1', 'loai'])
+  assert.equal(spec.fields[2].values[0].id, 'mot')
+  assert.equal(spec.lookups[0].name, 'cb')
+  assert.equal(spec.approvals[0].id, 'buoc1Review')
+  assert.equal(normalizeSpec({ name: hostile }).key, '')
+  assert.doesNotThrow(() => normalizeSpec({ lookups: [{ view: hostile }] }))
+})
