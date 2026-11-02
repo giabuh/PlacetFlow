@@ -92,7 +92,7 @@ Chỉ dùng điều mô tả nêu ra, không bịa thêm. Chỉ dùng tên có t
 Gọi propose_process đúng một lần.
 ```
 
-The second line follows `screening.js:73`. The user message holds `<mo_ta>…</mo_ta>`, then `<da_co>…</da_co>` as JSON from part 2 on, with `<` and `>` removed from both, as `screening.js:55` does (a local copy: that function is not exported). Part text gives one short neutral example, never from an eval case. Exact wording is tuned on the dev set only; the structure below is not.
+The second line follows `screening.js:73`. The user message holds `<mo_ta>…</mo_ta>`, then `<da_co>…</da_co>` as JSON from part 2 on, with `<` and `>` replaced by `‹` and `›` in both, so "> 50 triệu" keeps its meaning and still cannot close a tag. `screening.js:55` removes them instead, and stays frozen. Part text gives one short neutral example, never from an eval case. Exact wording is tuned on the dev set only; the structure below is not.
 
 ### 6.2 What each call sees and writes
 
