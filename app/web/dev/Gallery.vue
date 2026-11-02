@@ -14,6 +14,8 @@ import UiToastStack from '../src/ui/UiToastStack.vue'
 import UiLineChart from '../src/ui/UiLineChart.vue'
 import UiBarList from '../src/ui/UiBarList.vue'
 import UiStepper from '../src/ui/UiStepper.vue'
+import UiFormSteps from '../src/ui/UiFormSteps.vue'
+import FlowDiagram from '../src/ui/FlowDiagram.vue'
 import { control, area } from '../src/ui/classes.js'
 import { toast } from '../src/ui/toast.js'
 
@@ -37,6 +39,21 @@ const barRows = [
   { key: 'hoc-bong', label: 'Xét học bổng khuyến khích học tập, kèm đơn xin gia hạn nộp hồ sơ minh chứng', segments: [approved(9), rejected(6), running(4)] },
   { key: 'ky-tuc-xa', label: 'Đăng ký ký túc xá', segments: [approved(2), rejected(0), running(1)] },
 ]
+const formSteps = [{ id: '0', name: 'Thông tin chung', errors: 0 }, { id: '1', name: 'Mục cần điền', errors: 2 }, { id: '2', name: 'Cấp duyệt', errors: 0 }]
+const formStep = ref('1')
+// Six nodes, the first review current, one back edge (the second review returns the request for more documents to the first).
+const flowGraph = {
+  start: 'start',
+  nodes: [
+    { id: 'start', kind: 'startEvent', name: '', review: false, supplement: false, issue: false },
+    { id: 'lookup', kind: 'serviceTask', name: 'Tra cứu dữ liệu', review: false, supplement: false, issue: false },
+    { id: 'rev1', kind: 'userTask', name: 'Trưởng đơn vị duyệt', review: true, supplement: false, issue: false },
+    { id: 'rev2', kind: 'userTask', name: 'Ban Giám đốc duyệt', review: true, supplement: false, issue: false },
+    { id: 'issue', kind: 'serviceTask', name: 'Cấp phiếu', review: false, supplement: false, issue: true },
+    { id: 'end', kind: 'endEvent', name: 'Hoàn tất', review: false, supplement: false, issue: false },
+  ],
+  edges: [{ from: 'start', to: 'lookup' }, { from: 'lookup', to: 'rev1' }, { from: 'rev1', to: 'rev2' }, { from: 'rev2', to: 'issue' }, { from: 'issue', to: 'end' }, { from: 'rev2', to: 'rev1' }],
+}
 const steps = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-28T02:15:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-28T08:40:00Z', decision: 'bo-sung' },
@@ -140,6 +157,16 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
     </section>
 
     <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Bước của biểu mẫu (UiFormSteps)</h2>
+      <UiPanel title="Không có lỗi, rồi 2 lỗi" description="Mỗi bước là một nút; số lỗi ghi bằng chữ."><UiFormSteps :steps="formSteps" :current="formStep" @select="formStep = $event" /></UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Sơ đồ (FlowDiagram)</h2>
+      <UiPanel title="Sáu bước, đang ở cấp duyệt đầu" description="Nét đứt là đường quay lại."><FlowDiagram :graph="flowGraph" current="rev1" label="Sơ đồ quy trình mẫu" /></UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Thẻ (UiPanel) và cảnh báo (UiAlert)</h2>
       <UiPanel title="Tiêu đề thẻ" description="Mô tả ngắn dưới tiêu đề.">
         <template #actions><UiButton size="sm">Phụ</UiButton><UiButton variant="primary" size="sm">Chính</UiButton></template>
@@ -159,6 +186,7 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
             <select id="g-type" v-model="choice" :class="control"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
           </UiField>
           <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="control" inputmode="numeric" /></UiField>
+          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="control" /></UiField>
           <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="area"></textarea></UiField>
         </div>
       </UiPanel>
