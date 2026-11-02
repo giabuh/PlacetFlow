@@ -7,6 +7,7 @@
 
 ### Added
 - Phần E1, nền của trình thiết kế quy trình: `ProcessSpec` kiểm tra bằng schema theo từng bước, bộ sinh BPMN/DMN, ba quy trình đóng sẵn sinh lại từ `app/processes/specs/` với prompt giữ nguyên từng byte; các route `/api/admin/builder/{catalog,spec,preview,try,deploy}`; danh sách quy trình báo bước tự động bị kẹt và bước duyệt chờ quá 3 ngày.
+- Phần E2, trình thiết kế quy trình: biểu mẫu sáu bước (**Quản lý quy trình** → **Tạo quy trình**) với sơ đồ, chạy thử, triển khai có kiểm tra phiên bản và bản nháp khôi phục được; sơ đồ quy trình trên trang đề nghị, bước hiện tại có vòng xanh; chỉ báo bước bị kẹt trên danh sách quy trình; biểu mẫu gửi đề nghị theo phiên bản mới của quy trình mà vẫn giữ những gì đã điền.
 - Trang đăng nhập tiếng Việt.
 - Bản sạch không còn chữ của trường: đúng 3 vai trò, 2 nguồn dữ liệu, 2 mẫu văn bản; vai trò và nguồn của trường chuyển sang `app/sql/demo/`, bản demo giữ nguyên từng byte những gì AI đọc.
 - Màn hình **Cài đặt** cho `ban-giam-doc`: tên tổ chức, 10 từ ngữ, công tắc quốc hiệu, khôi phục mặc định. Tên được niêm phong trong sổ cùng từng giấy mới.

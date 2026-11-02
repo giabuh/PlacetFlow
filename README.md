@@ -116,6 +116,16 @@ Một vai trò (phòng ban, nhóm duyệt, nhóm quản lý quy trình) cần c�
 
 Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Vai trò dùng làm nhóm duyệt của đơn vị hay bộ môn (cột `nhom_truong_*`) cũng cần một nhãn trong `gia_tri` của cột đó ở `app/sql/004_lien_thong.sql` (xem [hướng dẫn](docs/guides/them-quy-trinh.md)).
 
+### Trình thiết kế quy trình
+
+Người có vai trò `quan-tri-quy-trinh` tạo quy trình mà không viết tệp: **Quản lý quy trình** → **Tạo quy trình**. Biểu mẫu có sáu bước, đi lại tự do, mỗi bước ghi số lỗi còn lại: 1. Thông tin chung (tên, ai được gửi, nhóm quản lý), 2. Mục cần điền, 3. Nguồn dữ liệu, 4. Luật, 5. Cấp duyệt, 6. AI và văn bản. Bên phải là sơ đồ quy trình, cập nhật khi sửa (dưới 760px ẩn sau nút **Xem sơ đồ**).
+
+- **Chạy thử** điền các mục mẫu và cho xem kết quả của luật và sơ đồ; không gửi đề nghị thật, AI không chạy.
+- **Triển khai** lưu quy trình thành phiên bản mới. Nếu người khác vừa triển khai trước, hệ thống giữ bản đang sửa và cho chọn giữ bản của mình hay lấy bản mới.
+- Bản nháp được giữ trong trình duyệt; tải lại trang thì chọn **Khôi phục bản nháp**.
+- Quy trình viết tay mở được ở chế độ **Chỉ xem** (chỉ có sơ đồ và lý do).
+- Giới hạn: bước ghi sổ ngân sách hay nâng cấp duyệt sau phê duyệt ngoài mẫu cột đánh dấu phải viết tay; người duyệt thấy mọi cột đã đăng ký của nguồn; không kiểm tra vai trò có người giữ; trên bản demo không tài khoản nào mở được `duyet-to-trinh`. Đầy đủ ở mục [Tên và từ ngữ của tổ chức](#tên-và-từ-ngữ-của-tổ-chức) và [Hạn chế đã biết](#hạn-chế-đã-biết).
+
 ## Yêu cầu
 
 - Docker 24+ và Docker Compose v2.20+

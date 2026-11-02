@@ -262,7 +262,7 @@ Chỉ DDL (trigger append-only chỉ chặn DML), không sửa dòng cũ:
 - `issue_document` nhận thêm các trường mới; giữ khóa `pg_advisory_xact_lock` và tính idempotent theo
   `process_instance_id`; `quota_used` chỉ áp cho `giay-xac-nhan`. Khi `metadata ? 'so_tien'`: tính lại `con_lai` trong
   transaction; vượt mà `issuer_group <> 'ban-giam-doc'` → `RAISE 'dinh-muc: …'` (worker trả `issued = false` kèm
-  `issueError` dễ hiểu, BPMN quay về bước kiểm tra lại, DMN chuyển lên Ban Giám đốc). Đây là luật nghiệp vụ duy nhất
+  `issueError` dễ hiểu, BPMN quay về bước duyệt cuối, không chạy lại kiểm tra; chuyển cấp là việc của DMN ở bước kiểm tra lại trước đó). Đây là luật nghiệp vụ duy nhất
   trong hàm sổ ghi, có chú thích lý do (chỉ nơi này có khóa). Kiểm tra lại trong BPMN bắt phần lớn trường hợp trước khi
   tới đây; khóa này chỉ chặn tranh chấp trong cùng khoảnh khắc.
 - `document_expiry` theo mẫu: giấy 30 ngày/hết học kỳ (như cũ); đề cương hết năm học (31/07 năm sau nếu cấp từ 01/08);

@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Thêm một quy trình mới
 
-Thêm một quy trình = một tệp BPMN + các bảng luật DMN, tải lên ở trang **Quản lý quy trình**. Không sửa JS, Vue hay SQL.
+Cách thường dùng là trình thiết kế: ở **Quản lý quy trình** chọn **Tạo quy trình**, điền sáu bước (Thông tin chung, Mục cần điền, Nguồn dữ liệu, Luật, Cấp duyệt, AI và văn bản), bấm **Chạy thử** rồi **Triển khai**. Không viết tệp nào. Phần còn lại của hướng dẫn này là đường nâng cao: tự viết một tệp BPMN + các bảng luật DMN và tải lên cùng trang. Cả hai đường không sửa JS, Vue hay SQL.
+
+Quy trình đã triển khai mở lại bằng **Mở trong trình thiết kế**. Quy trình không mở được thì nút ghi **Chỉ xem**: trình thiết kế chỉ vẽ sơ đồ và nêu lý do, vì tệp không mang bản thiết kế (viết tay, hoặc sửa tay sau khi sinh).
 
 Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-trinh`), có sẵn trong kho mã ở [`app/processes/duyet-to-trinh.bpmn20.xml`](../../app/processes/duyet-to-trinh.bpmn20.xml), [`duyet-to-trinh.dieu-kien.dmn`](../../app/processes/duyet-to-trinh.dieu-kien.dmn) và [`duyet-to-trinh.cap-duyet.dmn`](../../app/processes/duyet-to-trinh.cap-duyet.dmn). Nhân viên gửi tờ trình kèm số tiền; hệ thống tra đơn vị của người gửi và định mức còn lại của đơn vị, luật DMN chọn cấp duyệt (Trưởng phòng hay Ban Giám đốc), người duyệt quyết định, hệ thống cấp phiếu phê duyệt có mã QR.
 
@@ -150,7 +152,7 @@ Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật s
 
 ## Tệp sinh từ bản thiết kế
 
-Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình chỉ xem được trong trình thiết kế.
+Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình chỉ xem được trong trình thiết kế. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) và trang Quản lý quy trình hiện dòng "Đã triển khai nhưng không giữ bản biểu mẫu"; `specStripped` là `null` khi bản thiết kế được giữ.
 
 Có thể gửi thẳng một bản thiết kế, không cần XML:
 
