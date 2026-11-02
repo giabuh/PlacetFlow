@@ -46,8 +46,8 @@ const back = () => run('Đang mở…', async () => navigate('mine'))
 // While an automated step runs, progress may come with no position yet.
 const hasProgress = (p) => p?.at != null && p?.of != null
 
-// None while an automated step runs or after the end (spec 7.9); the supplement step is not in the reduced graph, so
-// nothing is marked there and the stepper above still says it.
+// None while an automated step runs or after the end (spec 7.9). While the requester is to supplement, the open step is the
+// supplement task, which this graph keeps.
 const currentStep = (found) => found.steps.find((s) => s.state === 'current')?.id ?? null
 </script>
 

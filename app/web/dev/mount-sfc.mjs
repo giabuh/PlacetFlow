@@ -45,6 +45,12 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
       walk(root, (n) => { if (n.props.id === id) found = n })
       return found
     },
+    // The first element for which `test(props)` holds, for ones whose id is generated.
+    find(test) {
+      let found = null
+      walk(root, (n) => { if (!found && test(n.props)) found = n })
+      return found
+    },
     get text() {
       let all = ''
       walk(root, (n) => { all += n.text })

@@ -155,23 +155,55 @@ test('planSteps keeps the plans of the example process and the company spec', ()
 })
 
 
-test('graphJson holds what a Map cannot carry through JSON, with no condition text', () => {
+const labelOf = (g, from, to) => g.edges.find((e) => e.from === from && e.to === to)
+const INLINE = (flows) => parseXml(`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">
+  <startEvent id="s"/><userTask id="a"/><endEvent id="e"/>${flows}</process></definitions>`)
+
+test('graphJson carries branch labels and timers', () => {
   const g = JSON.parse(JSON.stringify(graphJson(tt)))
   assert.equal(g.start, 'start')
   assert.deepEqual(Object.keys(g.nodes[0]).sort(), ['id', 'issue', 'kind', 'name', 'review', 'supplement'])
   assert.deepEqual(g.nodes.find((n) => n.id === 'tpReview').review, true)
+  const t = g.nodes.find((n) => n.id === 'screenTimeout')
+  assert.equal(t.attachedTo, 'screen')
+  assert.equal(t.duration, 'PT2M')
   assert.ok(g.edges.some((e) => e.from === 'screen' && e.to === 'screenTimeout'), 'the boundary edge is kept')
-  assert.ok(g.edges.every((e) => Object.keys(e).length === 2))
+  assert.equal(labelOf(g, 'gwDecisionTp', 'recheckLookup').label, 'Duyệt')
+  assert.equal(labelOf(g, 'gwDecisionTp', 'end-rejected').label, 'Từ chối')
+  assert.equal(labelOf(g, 'gwDecisionTp', 'supplement').label, 'Bổ sung')
+  assert.equal(labelOf(g, 'gwIssued', 'end-approved').label, 'Đã cấp')
+  assert.ok(!('label' in labelOf(g, 'start', 'lookup')))
+})
+
+test('the condition fallback labels a flow with no name', () => {
+  const g = graphJson(flowGraph(INLINE(`<sequenceFlow id="f" sourceRef="s" targetRef="a"><conditionExpression>\${decision == 'bo-sung'}</conditionExpression></sequenceFlow>`)))
+  assert.equal(g.edges[0].label, 'Bổ sung')
+})
+
+test('a flow name wins over the condition fallback', () => {
+  const g = graphJson(flowGraph(INLINE(`<sequenceFlow id="f" sourceRef="s" targetRef="a" name="Đồng ý"><conditionExpression>\${decision == 'duyet'}</conditionExpression></sequenceFlow>`)))
+  assert.equal(g.edges[0].label, 'Đồng ý')
 })
 
 test('requesterGraph keeps only start, people, paper and ends, contracting edges through the rest', () => {
   const r = requesterGraph(graphJson(tt))
-  assert.deepEqual(r.nodes.map((n) => n.id).sort(), ['bgdReview', 'end-approved', 'end-rejected', 'issue', 'start', 'tpReview'])
+  assert.deepEqual(r.nodes.map((n) => n.id).sort(), ['bgdReview', 'end-approved', 'end-rejected', 'issue', 'start', 'supplement', 'tpReview'])
   const has = (from, to) => r.edges.some((e) => e.from === from && e.to === to)
   assert.ok(has('start', 'tpReview') && has('start', 'bgdReview'))
   assert.ok(has('tpReview', 'bgdReview') && has('tpReview', 'issue') && has('tpReview', 'end-rejected'))
   assert.ok(has('issue', 'end-approved') && has('issue', 'bgdReview'), 'a failed issue returns to the last person')
   assert.ok(r.edges.every((e) => e.from !== e.to), 'a loop through the supplement step leaves no edge to itself')
   assert.equal(new Set(r.edges.map((e) => `${e.from}>${e.to}`)).size, r.edges.length)
-  assert.ok(!r.nodes.some((n) => n.supplement), 'the supplement step is a task of the requester, not a step of the picture')
+  assert.ok(r.nodes.some((n) => n.supplement), 'the supplement step stays in the requester picture')
+  const label = (from, to) => r.edges.find((e) => e.from === from && e.to === to)?.label
+  assert.equal(label('tpReview', 'supplement'), 'Bổ sung')
+  assert.equal(label('tpReview', 'end-rejected'), 'Từ chối')
+  assert.equal(label('issue', 'end-approved'), 'Đã cấp')
+})
+
+test('requesterGraph drops a label when paths disagree', () => {
+  const n = (id, kind = 'endEvent') => ({ id, kind, name: '', review: false, supplement: false, issue: false })
+  const r = requesterGraph({ start: 'a', nodes: [n('a'), n('m1', 'exclusiveGateway'), n('m2', 'exclusiveGateway'), n('b')],
+    edges: [{ from: 'a', to: 'm1', label: 'X' }, { from: 'a', to: 'm2', label: 'Y' }, { from: 'm1', to: 'b' }, { from: 'm2', to: 'b' }] })
+  assert.deepEqual(r.edges, [{ from: 'a', to: 'b' }])
 })

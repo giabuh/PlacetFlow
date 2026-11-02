@@ -1232,7 +1232,7 @@ test('the timeline carries the requester\'s graph: people and the paper, no auto
   const res = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const { graph } = res.json()
-  assert.deepEqual(graph.nodes.map((n) => n.id).sort(), ['ctsvReview', 'end-approved', 'end-rejected', 'issue', 'start'])
+  assert.deepEqual(graph.nodes.map((n) => n.id).sort(), ['ctsvReview', 'end-approved', 'end-rejected', 'issue', 'start', 'supplement'])
   assert.ok(graph.edges.some((e) => e.from === 'start' && e.to === 'ctsvReview'))
 })
 
