@@ -24,7 +24,7 @@ case "$*" in
 esac
 [ -n "$ROW" ] && echo 'ROW {"id":"a"}' >&2
 echo 'a report line' >&2
-[ -n "$RUN_FAIL" ] && exit 1
+[ -n "$RUN_FAIL" ] && { echo 'ROW {"id":"last"}' >&2; exit 1; }
 echo "{}"
 `
 const GIT = `#!/bin/sh
@@ -114,7 +114,7 @@ test('a run that dies keeps its finished rows beside the claim; one that finishe
   assert.notEqual(died.status, 0)
   const tmp = died.saved.find((f) => f.endsWith('.json.tmp'))
   assert.ok(tmp && died.saved.includes(`${tmp}.rows`), died.saved.join())
-  assert.equal(readFileSync(join(died.results, `${tmp}.rows`), 'utf8'), '{"id":"a"}\n')
+  assert.equal(readFileSync(join(died.results, `${tmp}.rows`), 'utf8'), '{"id":"a"}\n{"id":"last"}\n') // the row written right before the failing exit
   assert.match(died.stderr, /a report line/)
   assert.doesNotMatch(died.stderr, /ROW /)
   const done = run(HOLDOUT, { ...ONCE, ROW: '1' })

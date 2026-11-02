@@ -19,7 +19,7 @@ const here = (name) => new URL(`./${name}`, import.meta.url)
 const FROZEN_FILES = ['../server/proposal-prompts.js', '../server/proposal-repair.js', '../server/proposal.js', './proposal-score.js', './proposal.js',
   './proposal-catalogs.json', './proposal-holdout.json', './proposal-cases.json', '../server/llm.js', '../server/agent.js',
   '../server/spec.js', '../server/spec-normalize.js', '../server/builder.js', '../server/builder-routes.js', '../server/validate.js',
-  '../server/definition.js', '../server/templates.js', '../server/forms.js', '../server/screening.js', '../server/school-words.js']
+  '../server/definition.js', '../server/templates.js', '../server/forms.js', '../server/screening.js', '../server/school-words.js', '../package-lock.json']
 export const HOLDOUT_MODEL = 'claude-haiku-5-5'
 export const HOLDOUT_PROVIDER = 'anthropic'
 export const HOLDOUT_EFFORT = 'low'

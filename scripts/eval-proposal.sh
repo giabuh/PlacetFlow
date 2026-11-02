@@ -44,8 +44,11 @@ while [[ -e $out || -e $out.tmp ]]; do out="$base-$n.json"; n=$((n + 1)); done
 # The runner prints one ROW line per finished case: they are kept beside the claim, so a run that dies leaves its data.
 split_rows() { while IFS= read -r line; do if [[ $line == 'ROW '* ]]; then printf '%s\n' "${line#ROW }" >>"$1"; else printf '%s\n' "$line" >&2; fi; done; }
 status=0
-"${run[@]}" <app/examples/school-words.txt >"$out.tmp" 2> >(split_rows "$out.tmp.rows") || status=$?
-wait "${!:-}" 2>/dev/null || true  # lets the row splitter finish before the claim is judged
+exec 3> >(split_rows "$out.tmp.rows")
+splitter=$!
+"${run[@]}" <app/examples/school-words.txt >"$out.tmp" 2>&3 || status=$?
+exec 3>&-
+wait "$splitter" || true # the last ROW lines are written before the claim is judged
 ((status == 0)) || { echo "The run failed (status $status); $out.tmp and $out.tmp.rows are kept and count as the claim." >&2; exit "$status"; }
 mv "$out.tmp" "$out"
 rm -f "$out.tmp.rows"

@@ -24,7 +24,7 @@ ENV NODE_ENV=production FONT_PATH=/fonts/NotoSerif-Regular.ttf FONT_BOLD_PATH=/f
 COPY --from=fonts /fonts /fonts
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY server ./server
 COPY processes ./processes
 COPY eval ./eval
