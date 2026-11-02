@@ -15,7 +15,8 @@ const clock = () => {
 const SPEC = { name: 'A' }
 
 test('a damaged draft is dropped, not fatal', () => {
-  assert.equal(X.draftKey('an.nv', undefined), 'dxos.thietKe.an.nv.moi')
+  assert.equal(X.draftKey('an.nv', undefined), 'dxos.thietKe.an.nv.+moi')
+  assert.notEqual(X.draftKey('an', 'moi'), X.draftKey('an', undefined), 'a process named "Mới" has the key moi, and does not share the slot of a new one')
   for (const bad of ['{not json', '{"spec":null,"baseVersion":1}', '{"baseVersion":1}', '"text"']) {
     const s = memory({ k: bad })
     assert.equal(X.readDraft(s, 'k'), null)
@@ -96,4 +97,42 @@ test('a draft the form could not show is not offered', () => {
 test('Chạy thử never heads a block with the id of a source the catalog no longer has', () => {
   const inputs = X.tryInputs({ fields: [], lookups: [{ name: 'cu', view: 'nguon_cu', column: 'ma', from: 'initiator' }, { name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }] }, CATALOG)
   assert.deepEqual(inputs.lookups.map((l) => l.label), ['Hồ sơ nhân viên'])
+})
+
+test('a write that works again clears the warning', () => {
+  const failing = { ...memory(), broken: true }
+  const storage = { ...failing, setItem: (k, v) => { if (storage.broken) throw new Error('quota'); failing.setItem(k, v) } }
+  const seen = []
+  const save = X.createAutosave({ storage, key: 'k', timers: clock(), onFail: () => seen.push('fail'), onSaved: () => seen.push('saved') })
+  save.schedule({ spec: SPEC, baseVersion: 1 })
+  save.flush()
+  storage.broken = false
+  save.schedule({ spec: SPEC, baseVersion: 1 })
+  save.flush()
+  assert.deepEqual(seen, ['fail', 'saved'])
+})
+
+test('a draft remembers the version it was told it would replace', () => {
+  const offer = X.restoreOffer({ spec: { name: 'B' }, baseVersion: 5, overwrites: 5 }, { spec: SPEC, version: 5 })
+  assert.deepEqual([offer.moved, offer.overwrites], [false, 5])
+  assert.equal(X.restoreOffer({ spec: { name: 'B' }, baseVersion: 3 }, { spec: SPEC, version: 3 }).overwrites, null)
+  const whole = { managers: [], fields: [], lookups: [], rules: [], approvals: [], document: {} }
+  assert.equal(X.draftFits({ spec: whole, baseVersion: 5, overwrites: 5 }), true)
+  assert.equal(X.draftFits({ spec: whole, baseVersion: 5, overwrites: 'x' }), false)
+})
+
+test('what a 409 is depends on the base it answered', () => {
+  assert.equal(X.conflictKind({ version: null }, 3), 'gone')
+  assert.equal(X.conflictKind({ version: 5 }, 3), 'newer')
+  assert.equal(X.conflictKind({ version: 5 }, 7), 'ahead')
+  assert.equal(X.conflictKind({ version: 5 }, null), 'taken')
+})
+
+test('a step names its group by label, and never by id', () => {
+  const group = (step) => X.groupLabel(step, CATALOG, 'không có trong danh mục')
+  assert.equal(group({ id: 'buoc1Review', group: 'ban-giam-doc' }), 'Ban Giám đốc')
+  assert.equal(group({ id: 'buoc1Review', group: 'hanh-chinh, ban-giam-doc' }), 'Hành chính, Ban Giám đốc')
+  assert.equal(group({ id: 'buoc1Review', group: 'la-hoac' }), 'không có trong danh mục')
+  assert.equal(group({ id: 'buoc1Review', group: '' }), 'không có trong danh mục', 'a marked step whose column came back empty')
+  assert.equal(group({ id: 'issue', group: '' }), '', 'issuing is nobody\'s step')
 })
