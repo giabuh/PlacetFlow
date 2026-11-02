@@ -3,7 +3,8 @@
 // sends. Storage and timers are passed in, so a test holds them.
 import { parseValue, sameWire, variablesOf } from './form-state.js'
 
-export const draftKey = (username, key) => `dxos.thietKe.${username}.${key ?? 'moi'}`
+// "+" cannot be in a process key, so a process named "Mới" (key moi) never shares the slot of a new one.
+export const draftKey = (username, key) => `dxos.thietKe.${username}.${key ?? '+moi'}`
 
 // A draft another version of the app wrote, or a damaged one, must not stop the screen from opening.
 export function readDraft(storage, key) {
@@ -17,7 +18,8 @@ export function readDraft(storage, key) {
 }
 
 // Readable JSON is not yet a form: the steps read these lists without asking, so a draft lacking one would break the screen on restoring.
-export const draftFits = ({ spec, baseVersion }) => (baseVersion === null || Number.isSafeInteger(baseVersion))
+export const draftFits = ({ spec, baseVersion, overwrites }) => (baseVersion === null || Number.isSafeInteger(baseVersion))
+  && (overwrites === undefined || overwrites === null || Number.isSafeInteger(overwrites))
   && ['managers', 'fields', 'lookups', 'rules', 'approvals'].every((list) => Array.isArray(spec[list]))
   && !!spec.document && typeof spec.document === 'object'
 
@@ -25,12 +27,12 @@ export const draftFits = ({ spec, baseVersion }) => (baseVersion === null || Num
 export function restoreOffer(draft, server) {
   if (!draft) return null
   if (server && draft.baseVersion === server.version && sameWire(draft.spec, server.spec)) return null
-  return { draft, moved: !!server && draft.baseVersion !== server.version, from: draft.baseVersion, to: server?.version ?? null }
+  return { draft, moved: !!server && draft.baseVersion !== server.version, from: draft.baseVersion, to: server?.version ?? null, overwrites: draft.overwrites ?? null }
 }
 
 // Debounced writes. clear() is final: it cancels a pending write and refuses later ones, so a deploy that succeeded cannot
 // have its deleted draft written back by a timer, or by the flush on leaving the page.
-export function createAutosave({ storage, key, delay = 800, timers = globalThis, onFail = () => {} }) {
+export function createAutosave({ storage, key, delay = 800, timers = globalThis, onFail = () => {}, onSaved = () => {} }) {
   let pending = null
   let timer = null
   let stopped = false
@@ -44,7 +46,9 @@ export function createAutosave({ storage, key, delay = 800, timers = globalThis,
       storage.setItem(key, JSON.stringify(draft))
     } catch {
       onFail()
+      return
     }
+    onSaved()
   }
   return {
     schedule(draft) {
@@ -65,6 +69,14 @@ export function createAutosave({ storage, key, delay = 800, timers = globalThis,
 
 // §9.3: a 409 keeps the draft and names the newer version. Anything else is an ordinary refusal.
 export const conflictFrom = (error) => (error?.status === 409 ? { version: error.body?.version ?? null, message: error.message } : null)
+
+// What a 409 says depends on the base it answered: gone, a newer version, a process that already exists while creating, or a base
+// above anything the server has (a process removed and made again, or an edited draft).
+export function conflictKind({ version }, base) {
+  if (version === null) return 'gone'
+  if (base === null) return 'taken'
+  return base > version ? 'ahead' : 'newer'
+}
 
 // ---- Chạy thử
 // A source the catalog no longer has is an error on step 3, which keeps the button off; it has no label to show here, only its id.
@@ -98,6 +110,12 @@ export function tryBody(wire, inputs, state) {
     if (l.keyable && String(state.readKeys[l.name] ?? '').trim()) readKeys[l.name] = state.readKeys[l.name]
   }
   return { spec: wire, values, looked, ...(state.useOwnRecord && { useOwnRecord: true }), ...(Object.keys(readKeys).length && { readKeys }) }
+}
+// The answer names groups by id, and a marked step by whatever its column held. Issuing belongs to no group.
+export function groupLabel(step, catalog, unknown) {
+  if (step.id === 'issue') return ''
+  const ids = String(step.group ?? '').split(', ').filter(Boolean)
+  return ids.length ? ids.map((id) => catalog.roles.find((r) => r.ma === id)?.ten ?? unknown).join(', ') : unknown
 }
 // The answer names columns by variable; a person reads their labels. The form never shows an id.
 export function defaultedLabels(answer, inputs) {

@@ -44,7 +44,7 @@ const nodeOps = {
   querySelector: () => body,
   patchProp(el, key, _, next) { el.props[key] = next },
 }
-const element = (tag) => ({ tag, props: {}, children: [], parent: null, addEventListener() {}, focus() {}, querySelector: () => null })
+const element = (tag) => ({ tag, props: {}, children: [], parent: null, scrolled: 0, focused: 0, addEventListener() {}, scrollIntoView() { this.scrolled++ }, focus() { this.focused++ }, querySelector: () => null })
 const body = element('body')
 const { render } = createRenderer(nodeOps)
 
@@ -137,7 +137,7 @@ test('a draft other than the server offers to restore, and restoring keeps its b
   const screen = await open({ storage, routes: { [toDeployPath]: conflict(3) } })
   assert.match(screen.text(), /Có bản nháp chưa triển khai/)
   assert.match(screen.text(), /đã đổi từ 2 sang 3/)
-  assert.equal(screen.named('d-name'), undefined, 'the form waits for the answer')
+  assert.ok(screen.named('d-name') === undefined, 'the form waits for the answer')
   await screen.click('Khôi phục bản nháp')
   assert.equal(screen.named('d-name').props.value, 'Của tôi')
   await screen.click('Triển khai')
@@ -244,7 +244,7 @@ test('"Mở bản mới" replaces the form: the draft goes, steps remount, and n
   const asked = screen.calls.length
   await screen.click('Mở bản mới')
   const after = screen.named('d-name')
-  assert.notEqual(after, before, 'the step was remounted, so its memory of the old spec is gone')
+  assert.ok(after !== before, 'the step was remounted, so its memory of the old spec is gone')
   assert.equal(after.props.value, 'Của đồng nghiệp')
   assert.doesNotMatch(screen.text(), /Đã có phiên bản/)
   assert.equal(storage.getItem(STORE_KEY), null)
@@ -326,10 +326,10 @@ test('creating: a 409 opens the existing process through its address, only after
   screen.named('d-name').props.onInput({ target: { value: 'Mua sắm' } })
   await screen.click('Triển khai')
   await screen.confirm()
-  assert.match(screen.text(), /Đã có phiên bản 5/)
+  assert.match(screen.text(), /đã có trên máy chủ, phiên bản 5/, 'not "newer": nothing of this person\'s is older')
   await screen.click('Mở bản mới')
   assert.deepEqual(screen.navigated.at(-1), ['designerOpen', { key: 'mua-sam' }])
-  assert.equal(storage.getItem('dxos.thietKe.an.moi'), null)
+  assert.equal(storage.getItem('dxos.thietKe.an.+moi'), null)
 })
 
 test('creating then keeping mine: the base moves and the confirm does not call it a rename', async () => {
@@ -346,7 +346,7 @@ test('creating then keeping mine: the base moves and the confirm does not call i
   assert.doesNotMatch(screen.text(), /Đổi tên/)
 })
 
-test('a refused spec stays in the dialog and its errors reach the steps', async () => {
+test('a spec refused with errors closes the dialog and goes to the first bad step', async () => {
   const refused = () => { throw Object.assign(new Error('Bản thiết kế còn lỗi'), { status: 400, body: { errors: [{ step: 2, field: 'fields', message: 'Sai mục' }] } }) }
   const storage = memoryStorage()
   const screen = await open({ storage, routes: { [toDeployPath]: refused } })
@@ -354,10 +354,20 @@ test('a refused spec stays in the dialog and its errors reach the steps', async 
   screen.pageListeners.get('pagehide')()
   await screen.click('Triển khai')
   await screen.confirm()
-  assert.equal(screen.dialogOpen(), true)
-  assert.match(screen.text(), /Bản thiết kế còn lỗi/)
-  assert.match(screen.text(), /1 lỗi/)
+  assert.equal(screen.dialogOpen(), false)
+  assert.ok(screen.named('d-name') === undefined, 'moved off step 1')
+  assert.match(screen.text(), /Sai mục/)
+  assert.match(screen.text(), /Còn 1 lỗi/)
+  assert.ok(screen.named('d-steps-box').scrolled > 0 && screen.named('d-steps-box').focused > 0, 'the jump is brought into view')
   assert.ok(storage.getItem(STORE_KEY), 'a refusal keeps the draft')
+})
+
+test('a refusal without errors stays in the dialog with its reason', async () => {
+  const screen = await open({ routes: { [toDeployPath]: () => { throw Object.assign(new Error('Do nhóm khác quản lý'), { status: 403, body: {} }) } } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  assert.equal(screen.dialogOpen(), true)
+  assert.match(screen.text(), /Do nhóm khác quản lý/)
 })
 
 test('Triển khai says the error count only when errors are what stops it', async () => {
@@ -397,4 +407,276 @@ test('Chạy thử reads a typed key only from its own button, a failure stays i
   assert.ok(screen.named('d-name'), 'the form stays')
   screen.pageListeners.get('pagehide')()
   assert.equal(storage.getItem(STORE_KEY), null)
+})
+
+const keptDraft = (name = 'Của tôi', extra = {}) => JSON.stringify({ spec: specOf({ name }), baseVersion: 3, ...extra })
+const served = (over = {}) => () => ({ spec: SERVER_SPEC, version: 3, running: 2, graph: null, ...over })
+
+test('[conflict in view] the conflict block is scrolled to and focused', async () => {
+  const screen = await open({ routes: { [toDeployPath]: conflict(5) } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  const box = screen.named('d-conflict')
+  assert.ok(box.scrolled > 0, 'scrolled to')
+  assert.ok(box.focused > 0, 'focused')
+  assert.equal(box.props.tabindex, '-1')
+})
+
+test('[keep mine, cancel, reopen] the version it replaces is kept, offered and named again', async () => {
+  const storage = memoryStorage()
+  const first = await open({ storage, routes: { [toDeployPath]: conflict(5) } })
+  first.named('d-name').props.onInput({ target: { value: 'Tên mới' } })
+  await first.click('Triển khai')
+  await first.confirm()
+  await first.click('Giữ bản của tôi')
+  first.close()
+  body.children = []
+  const stored = JSON.parse(storage.getItem(STORE_KEY))
+  assert.deepEqual([stored.baseVersion, stored.overwrites], [5, 5])
+  const second = await open({ storage, routes: { '/admin/builder/spec/mua-sam': served({ spec: specOf({ name: 'Của đồng nghiệp' }), version: 5 }), [toDeployPath]: (b) => ({ key: 'mua-sam', version: b.baseVersion + 1 }) } })
+  assert.match(second.text(), /thay thế phiên bản 5/, 'the offer says so')
+  await second.click('Khôi phục bản nháp')
+  await second.click('Triển khai')
+  assert.equal(second.dialogOpen(), true)
+  assert.match(second.text(), /thay thế phiên bản 5/, 'and so does the dialog')
+  second.named('d-name').props.onInput({ target: { value: 'Sửa tiếp' } })
+  second.pageListeners.get('pagehide')()
+  assert.equal(JSON.parse(storage.getItem(STORE_KEY)).overwrites, 5, 'an edit after restoring keeps it')
+})
+
+test('[stale try] an answer arriving after the spec changed is dropped', async () => {
+  let release
+  const spec = specOf({ fields: [], lookups: [] })
+  const screen = await open({ routes: { '/admin/builder/spec/mua-sam': served({ spec }), '/admin/builder/try': () => new Promise((resolve) => { release = () => resolve({ reasons: ['Lý do cũ'], steps: [], defaults: [] }) }) } })
+  await screen.click('Chạy thử')
+  screen.named('d-name').props.onInput({ target: { value: 'Đổi' } })
+  await settle()
+  release()
+  await settle()
+  assert.doesNotMatch(screen.text(), /Lý do cũ/)
+  assert.match(screen.text(), /Bản thiết kế vừa đổi/, 'and says why')
+})
+
+test('[try watcher] an answer on screen goes when the spec changes, and stays when it does not', async () => {
+  const spec = specOf({ fields: [], lookups: [] })
+  const screen = await open({ routes: { '/admin/builder/spec/mua-sam': served({ spec }), '/admin/builder/try': () => ({ reasons: ['Lý do'], steps: [], defaults: [] }) } })
+  await screen.click('Chạy thử')
+  assert.match(screen.text(), /Lý do/)
+  await screen.click('Bước sau')
+  assert.match(screen.text(), /Lý do/, 'a check of the same text changes nothing')
+  await screen.click('Bước trước')
+  screen.named('d-name').props.onInput({ target: { value: 'Đổi' } })
+  await settle()
+  assert.doesNotMatch(screen.text(), /Lý do/)
+})
+
+test('[gate: failed preview] Triển khai does not confirm what could not be checked, and shows why', async () => {
+  const screen = await open({ routes: { '/admin/builder/preview': () => { throw new Error('Mất kết nối') } } })
+  screen.named('d-name').props.onInput({ target: { value: 'Mới' } })
+  await screen.click('Triển khai')
+  assert.equal(screen.dialogOpen(), false)
+  const box = screen.named('d-preview-failed')
+  assert.match(textOf(box), /Chưa kiểm tra được/)
+  assert.ok(box.scrolled > 0 && box.focused > 0, 'scrolled to and focused')
+})
+
+test('[failed preview while moving between steps] nothing is pulled out from under the person', async () => {
+  const screen = await open({ routes: { '/admin/builder/preview': () => { throw new Error('Mất kết nối') } } })
+  await screen.click('Bước sau')
+  const box = screen.named('d-preview-failed')
+  assert.deepEqual([box.scrolled, box.focused], [0, 0])
+  assert.match(screen.text(), /Chưa kiểm tra được với máy chủ[^]*Triển khai/, 'the reason also sits beside the grey button')
+})
+
+test('[gate: errors] text typed after a clean answer is checked: errors go to their step, not the dialog', async () => {
+  let errors = []
+  const screen = await open({ routes: { '/admin/builder/preview': (b) => ({ spec: b.spec, errors, graph: null, keyStatus: 'yours' }) } })
+  screen.named('d-name').props.onInput({ target: { value: 'Sai' } })
+  errors = [{ step: 2, field: 'fields', message: 'Sai mục' }]
+  await screen.click('Triển khai')
+  assert.equal(screen.dialogOpen(), false)
+  assert.ok(screen.named('d-name') === undefined, 'on step 2 now')
+  assert.ok(screen.named('d-steps-box').scrolled > 0 && screen.named('d-steps-box').focused > 0)
+})
+
+test('[409 base] a 409 does not move the base: only a choice does', async () => {
+  const storage = memoryStorage()
+  const screen = await open({ storage, routes: { [toDeployPath]: conflict(5) } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  screen.named('d-name').props.onInput({ target: { value: 'Gõ thêm' } })
+  screen.pageListeners.get('pagehide')()
+  assert.equal(JSON.parse(storage.getItem(STORE_KEY)).baseVersion, 3)
+  assert.equal('overwrites' in JSON.parse(storage.getItem(STORE_KEY)), false)
+})
+
+test('[unmount flush] leaving the screen inside the debounce still writes', async () => {
+  const storage = memoryStorage()
+  const screen = await open({ storage })
+  screen.named('d-name').props.onInput({ target: { value: 'Mới' } })
+  assert.equal(storage.getItem(STORE_KEY), null)
+  screen.close()
+  assert.equal(JSON.parse(storage.getItem(STORE_KEY)).spec.name, 'Mới')
+})
+
+test('[no remount on edit] typing keeps the same step element', async () => {
+  const screen = await open()
+  const input = screen.named('d-name')
+  input.props.onInput({ target: { value: 'Mới' } })
+  await settle()
+  assert.ok(screen.named('d-name') === input, 'the step element was replaced by an edit')
+})
+
+test('[forget] "Mở bản mới" asks again when the newer text equals the last wire asked', async () => {
+  const screen = await open({ routes: { [toDeployPath]: conflict(5) } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  const before = screen.posted('/admin/builder/preview').length
+  await screen.click('Mở bản mới')
+  assert.equal(screen.posted('/admin/builder/preview').length - before, 1)
+})
+
+test('[dialog busy] while a deploy runs the dialog cannot confirm again or be cancelled', async () => {
+  let refuse
+  const screen = await open({ routes: { [toDeployPath]: () => new Promise((_, reject) => { refuse = () => reject(Object.assign(new Error('Bị từ chối'), { status: 403, body: {} })) }) } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  const inForm = (name) => buttons(screen.root).find((b) => textOf(b).trim() === name && walk(body).includes(b))
+  assert.ok(inForm('Triển khai').props.disabled, 'confirm locked')
+  assert.ok(inForm('Hủy').props.disabled, 'cancel locked')
+  inForm('Hủy').props.onClick()
+  await settle()
+  assert.equal(screen.dialogOpen(), true, 'a cancel while it runs does nothing')
+  refuse()
+  await settle()
+  assert.match(screen.text(), /Bị từ chối/, 'so a later refusal has somewhere to show')
+  assert.ok(!inForm('Hủy').props.disabled)
+})
+
+test('[equal draft] a draft equal to the server is dropped with no offer', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: JSON.stringify({ spec: SERVER_SPEC, baseVersion: 3 }) })
+  const screen = await open({ storage })
+  assert.equal(screen.has('Khôi phục bản nháp'), false)
+  assert.equal(storage.getItem(STORE_KEY), null)
+})
+
+test('[view-only newer] "Mở bản mới" keeps the draft, the form and the choice, and says why', async () => {
+  const storage = memoryStorage()
+  let answer = served()
+  const screen = await open({ storage, routes: { [toDeployPath]: conflict(5), '/admin/builder/spec/mua-sam': () => answer() } })
+  screen.named('d-name').props.onInput({ target: { value: 'Tên mới' } })
+  screen.pageListeners.get('pagehide')()
+  await screen.click('Triển khai')
+  await screen.confirm()
+  answer = served({ spec: null, viewOnlyReason: 'Tải lên bằng tệp', version: 5 })
+  await screen.click('Mở bản mới')
+  assert.equal(JSON.parse(storage.getItem(STORE_KEY)).spec.name, 'Tên mới')
+  assert.equal(JSON.parse(storage.getItem(STORE_KEY)).baseVersion, 3)
+  assert.match(screen.text(), /Tải lên bằng tệp/)
+  assert.equal(screen.named('d-name').props.value, 'Tên mới')
+  assert.equal(screen.has('Giữ bản của tôi'), true)
+})
+
+test('[keep mine re-reads] the dialog counts and names from the newer version, and a failed read still asks', async () => {
+  let answer = served()
+  const screen = await open({ routes: { [toDeployPath]: conflict(5), '/admin/builder/spec/mua-sam': () => answer() } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  answer = served({ spec: specOf({ name: 'Của đồng nghiệp' }), version: 5, running: 9 })
+  await screen.click('Giữ bản của tôi')
+  assert.match(screen.text(), /9 .* đang chạy giữ/)
+  assert.match(screen.text(), /Đổi tên/, 'the name now differs from the newer version')
+  screen.close()
+  opened.length = 0
+  body.children = []
+  answer = served()
+  const other = await open({ routes: { [toDeployPath]: conflict(5), '/admin/builder/spec/mua-sam': () => answer() } })
+  await other.click('Triển khai')
+  await other.confirm()
+  answer = () => { throw new Error('Mất kết nối') }
+  await other.click('Giữ bản của tôi')
+  assert.match(other.text(), /thay thế phiên bản 5/)
+})
+
+test('[404 with a draft] the draft is offered; restoring it reaches the server, and discarding leaves the error', async () => {
+  const gone = () => { throw Object.assign(new Error('Không tìm thấy'), { status: 404 }) }
+  const storage = memoryStorage({ [STORE_KEY]: keptDraft() })
+  const screen = await open({ storage, routes: { '/admin/builder/spec/mua-sam': gone, [toDeployPath]: conflict(null, 'Đã bị xóa') } })
+  assert.equal(screen.has('Khôi phục bản nháp'), true)
+  assert.match(screen.text(), /Không tìm thấy/)
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.named('d-name').props.value, 'Của tôi')
+  await screen.click('Triển khai')
+  await screen.confirm()
+  assert.match(screen.text(), /Đã bị xóa/)
+
+  const again = await open({ storage: memoryStorage({ [STORE_KEY]: keptDraft() }), routes: { '/admin/builder/spec/mua-sam': gone } })
+  await again.click('Bỏ bản nháp')
+  assert.equal(again.storage.getItem(STORE_KEY), null)
+  assert.match(again.text(), /Không mở được trình thiết kế: Không tìm thấy/)
+  assert.equal(again.has('Thử lại'), true)
+
+  const other = await open({ storage: memoryStorage({ [STORE_KEY]: keptDraft() }), routes: { '/admin/builder/spec/mua-sam': () => { throw Object.assign(new Error('Lỗi máy chủ'), { status: 502 }) } } })
+  assert.equal(other.has('Khôi phục bản nháp'), false, 'only a 404 means the process is gone')
+  assert.ok(other.storage.getItem(STORE_KEY))
+})
+
+test('[saveFailed resets] the warning goes once a write works', async () => {
+  const backing = memoryStorage()
+  const storage = { ...backing, broken: true, setItem(k, v) { if (storage.broken) throw new Error('quota'); backing.setItem(k, v) } }
+  const screen = await open({ storage })
+  screen.named('d-name').props.onInput({ target: { value: 'A' } })
+  screen.pageListeners.get('pagehide')()
+  await settle()
+  assert.match(screen.text(), /không lưu được bản nháp/)
+  storage.broken = false
+  screen.named('d-name').props.onInput({ target: { value: 'B' } })
+  screen.pageListeners.get('pagehide')()
+  await settle()
+  assert.doesNotMatch(screen.text(), /không lưu được bản nháp/)
+})
+
+test('[real read once] after a real read a plain Chạy thử sends no key', async () => {
+  const spec = specOf({ fields: [], lookups: [{ name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }] })
+  const screen = await open({ routes: { '/admin/builder/spec/mua-sam': served({ spec }), '/admin/builder/try': () => ({ reasons: [], steps: [], defaults: [] }) } })
+  screen.named('d-try-key-dm').props.onInput({ target: { value: 'x' } })
+  await settle()
+  await screen.click('Đọc dữ liệu thật')
+  await screen.click('Chạy thử')
+  assert.deepEqual(screen.posted('/admin/builder/try').map((c) => c.body.readKeys ?? null), [{ dm: 'x' }, null])
+})
+
+test('[step groups] the answer names each group by its label', async () => {
+  const spec = specOf({ fields: [], lookups: [] })
+  const screen = await open({ routes: { '/admin/builder/spec/mua-sam': served({ spec }), '/admin/builder/try': () => ({ reasons: [], steps: [{ id: 'a', name: 'Bước A', group: 'ban-giam-doc' }, { id: 'b', name: 'Bước B', group: 'la-hoac' }, { id: 'issue', name: 'Cấp', group: '' }], defaults: [] }) } })
+  await screen.click('Chạy thử')
+  assert.match(screen.text(), /Bước A.*Ban Giám đốc/)
+  assert.match(screen.text(), /Bước B.*không có trong danh mục/)
+  assert.doesNotMatch(screen.text(), /ban-giam-doc|la-hoac/)
+})
+
+test('[truthful wording] a stored null base and a base above the server each say what is true', async () => {
+  const nullBase = await open({ storage: memoryStorage({ [STORE_KEY]: JSON.stringify({ spec: specOf({ name: 'Của tôi' }), baseVersion: null }) }) })
+  assert.doesNotMatch(nullBase.text(), /đổi từ/)
+  assert.match(nullBase.text(), /đã có phiên bản 3/)
+
+  const ahead = await open({ storage: memoryStorage({ [STORE_KEY]: JSON.stringify({ spec: specOf({ name: 'Của tôi' }), baseVersion: 7 }) }), routes: { '/admin/builder/spec/mua-sam': served({ version: 5 }), [toDeployPath]: conflict(5) } })
+  await ahead.click('Khôi phục bản nháp')
+  await ahead.click('Triển khai')
+  await ahead.confirm()
+  assert.doesNotMatch(ahead.text(), /mới hơn/)
+  assert.match(ahead.text(), /không có phiên bản 7/)
+  assert.match(ahead.text(), /phiên bản 5/)
+})
+
+test('[restore remount] restoring shows the draft in fresh steps, and an edit after it does not remount them', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: JSON.stringify({ spec: specOf({ name: 'Của tôi' }), baseVersion: 2 }) })
+  const screen = await open({ storage, routes: { [toDeployPath]: conflict(3) } })
+  assert.ok(screen.named('d-name') === undefined, 'no form while the offer shows')
+  await screen.click('Khôi phục bản nháp')
+  const input = screen.named('d-name')
+  assert.equal(input.props.value, 'Của tôi')
+  input.props.onInput({ target: { value: 'Của tôi nữa' } })
+  await settle()
+  assert.ok(screen.named('d-name') === input, 'the step element was replaced by an edit')
 })
