@@ -244,7 +244,7 @@ test('"Mở bản mới" replaces the form: the draft goes, steps remount, and n
   const asked = screen.calls.length
   await screen.click('Mở bản mới')
   const after = screen.named('d-name')
-  assert.notEqual(after, before, 'the step was remounted, so its memory of the old spec is gone')
+  assert.ok(after !== before, 'the step was remounted, so its memory of the old spec is gone')
   assert.equal(after.props.value, 'Của đồng nghiệp')
   assert.doesNotMatch(screen.text(), /Đã có phiên bản/)
   assert.equal(storage.getItem(STORE_KEY), null)
@@ -355,7 +355,7 @@ test('a spec refused with errors closes the dialog and goes to the first bad ste
   await screen.click('Triển khai')
   await screen.confirm()
   assert.equal(screen.dialogOpen(), false)
-  assert.equal(screen.named('d-name'), undefined, 'moved off step 1')
+  assert.ok(screen.named('d-name') === undefined, 'moved off step 1')
   assert.match(screen.text(), /Sai mục/)
   assert.match(screen.text(), /Còn 1 lỗi/)
   assert.ok(screen.named('d-steps-box').scrolled > 0 && screen.named('d-steps-box').focused > 0, 'the jump is brought into view')
@@ -454,6 +454,7 @@ test('[stale try] an answer arriving after the spec changed is dropped', async (
   release()
   await settle()
   assert.doesNotMatch(screen.text(), /Lý do cũ/)
+  assert.match(screen.text(), /Bản thiết kế vừa đổi/, 'and says why')
 })
 
 test('[try watcher] an answer on screen goes when the spec changes, and stays when it does not', async () => {
@@ -494,7 +495,7 @@ test('[gate: errors] text typed after a clean answer is checked: errors go to th
   errors = [{ step: 2, field: 'fields', message: 'Sai mục' }]
   await screen.click('Triển khai')
   assert.equal(screen.dialogOpen(), false)
-  assert.equal(screen.named('d-name'), undefined, 'on step 2 now')
+  assert.ok(screen.named('d-name') === undefined, 'on step 2 now')
   assert.ok(screen.named('d-steps-box').scrolled > 0 && screen.named('d-steps-box').focused > 0)
 })
 
@@ -666,4 +667,16 @@ test('[truthful wording] a stored null base and a base above the server each say
   assert.doesNotMatch(ahead.text(), /mới hơn/)
   assert.match(ahead.text(), /không có phiên bản 7/)
   assert.match(ahead.text(), /phiên bản 5/)
+})
+
+test('[restore remount] restoring shows the draft in fresh steps, and an edit after it does not remount them', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: JSON.stringify({ spec: specOf({ name: 'Của tôi' }), baseVersion: 2 }) })
+  const screen = await open({ storage, routes: { [toDeployPath]: conflict(3) } })
+  assert.ok(screen.named('d-name') === undefined, 'no form while the offer shows')
+  await screen.click('Khôi phục bản nháp')
+  const input = screen.named('d-name')
+  assert.equal(input.props.value, 'Của tôi')
+  input.props.onInput({ target: { value: 'Của tôi nữa' } })
+  await settle()
+  assert.ok(screen.named('d-name') === input, 'the step element was replaced by an edit')
 })
