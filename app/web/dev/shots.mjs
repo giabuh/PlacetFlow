@@ -36,10 +36,12 @@ const SCREENS = {
   new: (as) => (startable(as).length ? ['start', { key: startable(as)[0].key }] : null),
   mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], insights: ['insights'], admin: ['admin'],
   settings: (as) => (as === 'lead' ? ['settings'] : null),
+  designer: (as) => (USERS[as].realm_access.roles.includes('quan-tri-quy-trinh') ? ['designer'] : null),
+  designerOpen: (as) => (as === 'admin' ? ['designerOpen', { key: 'de-nghi-chi-phi' }] : null),
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
-const NEW_SCREENS = ['overview', 'catalog', 'track']
+const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -494,7 +496,8 @@ async function behaviour(browser) {
   for (const as of ACCOUNTS) {
     page = await browser.newPage({ viewport: { width: 820, height: 900 } })
     for (const id of NEW_SCREENS) {
-      if (await go(page, `?as=${as}`, targetOf(id, as))) await noSideScroll(page, `${as}/${id}/820`)
+      const target = targetOf(id, as)
+      if (target && await go(page, `?as=${as}`, target)) await noSideScroll(page, `${as}/${id}/820`)
     }
     await page.close()
   }
@@ -554,11 +557,118 @@ async function anchorCases(browser, w, h) {
   }
 }
 
+async function designerChecks(browser) {
+  const stepButton = (page, name) => page.getByRole('navigation', { name: 'Các bước của biểu mẫu' }).getByRole('button', { name })
+  const NAME = 'Tên quy trình'
+  let page = await open(browser, `?as=admin${routeOf('designer')}`, 1440)
+  await page.getByLabel(NAME).fill('Đề nghị thử lại')
+  await page.waitForTimeout(1000)
+  await page.reload()
+  await settle(page)
+  await page.getByRole('button', { name: 'Khôi phục bản nháp' }).click()
+  await settle(page)
+  report((await page.getByLabel(NAME).inputValue()) === 'Đề nghị thử lại', 'Thiết kế: tải lại trang vẫn khôi phục được bản nháp')
+  await page.getByRole('button', { name: 'Làm mới' }).click()
+  await settle(page)
+  report((await page.getByLabel(NAME).inputValue()) === 'Đề nghị thử lại', 'Thiết kế: Làm mới không mất bản đang sửa')
+  await page.close()
+
+  // The mock answers in 1 s here: this keystroke lands while the preview of the step change is on its way.
+  page = await open(browser, `?as=admin&slow=1${routeOf('designer')}`, 1440)
+  await page.waitForTimeout(2500)
+  await stepButton(page, /Mục cần điền/).click()
+  await page.getByRole('button', { name: 'Thêm mục' }).click()
+  await page.getByLabel('Tên mục').fill('Nội dung cần xử lý')
+  await page.waitForTimeout(2500)
+  report((await page.getByLabel('Tên mục').inputValue()) === 'Nội dung cần xử lý', 'Thiết kế: gõ khi đang chờ máy chủ không mất chữ')
+  await page.close()
+
+  page = await open(browser, `?as=admin&stale=1${routeOf('designerOpen', { key: 'de-nghi-mua-sam' })}`, 1440)
+  await page.getByLabel(NAME).fill('Đề nghị mua sắm mới')
+  await page.getByRole('button', { name: 'Triển khai', exact: true }).click()
+  await settle(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Triển khai' }).click()
+  await settle(page)
+  report((await page.getByLabel(NAME).inputValue()) === 'Đề nghị mua sắm mới', 'Thiết kế: 409 giữ nguyên bản đang sửa')
+  await page.getByRole('button', { name: 'Giữ bản của tôi' }).click()
+  await settle(page)
+  report(await page.getByRole('dialog').getByText('thay thế phiên bản 5').isVisible(), 'Thiết kế: xác nhận nêu phiên bản bị thay thế')
+  await page.keyboard.press('Escape')
+  await settle(page)
+  report(!(await page.getByRole('dialog').count()), 'Thiết kế: Esc đóng hộp thoại xác nhận')
+  await page.close()
+
+  page = await open(browser, `?as=admin${routeOf('designerOpen', { key: 'de-nghi-chi-phi' })}`, 1440)
+  await stepButton(page, /Cấp duyệt/).click()
+  await settle(page)
+  report(await page.getByText(/Sổ định mức/).isVisible(), 'Thiết kế: sổ định mức hiện chỉ đọc')
+  report(await page.getByText(/Sau khi duyệt, chỉ chuyển/).isVisible(), 'Thiết kế: chuyển cấp viết tay hiện chỉ đọc')
+  // The diagram itself: drawn (nodes and edges with a size), painted from tokens (no hex attribute, nothing left at the SVG default black or none).
+  const svg = await page.locator('[role="group"][tabindex="0"] svg').evaluate((el) => {
+    const paint = (n, prop) => getComputedStyle(n)[prop]
+    const nodes = [...el.querySelectorAll('rect, polygon')]
+    const edges = [...el.querySelectorAll('polyline')]
+    const box = el.getBoundingClientRect()
+    return {
+      size: box.width > 0 && box.height > 0, nodes: nodes.length, edges: edges.length,
+      hex: [...el.querySelectorAll('*')].some((n) => /#[0-9a-f]{3,8}\b/i.test(`${n.getAttribute('fill')} ${n.getAttribute('stroke')} ${n.getAttribute('style')}`)),
+      unpainted: nodes.some((n) => ['none', 'rgb(0, 0, 0)'].includes(paint(n, 'fill')) || ['none', 'rgb(0, 0, 0)'].includes(paint(n, 'stroke'))) || edges.some((n) => ['none', 'rgb(0, 0, 0)'].includes(paint(n, 'stroke'))),
+    }
+  })
+  report(svg.size && svg.nodes >= 6 && svg.edges >= 6, `Thiết kế: sơ đồ vẽ ra có ${svg.nodes} nút và ${svg.edges} đường nối`)
+  report(!svg.hex && !svg.unpainted, 'Thiết kế: sơ đồ tô màu bằng token, không có hex, không còn nút hay đường ở màu mặc định của SVG')
+  await stepButton(page, /Thông tin chung/).focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await settle(page)
+  report((await stepButton(page, /Mục cần điền/).getAttribute('aria-current')) === 'step', 'Thiết kế: bàn phím chuyển được bước')
+  await page.close()
+
+  page = await open(browser, `?as=admin${routeOf('designerOpen', { key: 'de-nghi-chi-phi' })}`, 390)
+  const diagram = page.locator('[role="group"][tabindex="0"]')
+  report(!(await diagram.isVisible()), 'Thiết kế 390: sơ đồ ẩn sau nút')
+  await page.getByRole('button', { name: 'Xem sơ đồ' }).click()
+  await settle(page)
+  report(await diagram.isVisible(), 'Thiết kế 390: "Xem sơ đồ" mở sơ đồ')
+  await noSideScroll(page, 'Thiết kế 390, tên bước rất dài')
+  await page.close()
+
+  // The same drawing on the request page marks the current step: a blue ring painted from tokens, different from the others.
+  page = await open(browser, `?as=sv${routeOf('track', { id: TRACKED })}`, 1440)
+  const ring = await page.locator('[role="group"][tabindex="0"] svg').evaluate((el) => {
+    const paint = (n, prop) => getComputedStyle(n)[prop]
+    const nodes = [...el.querySelectorAll('rect')]
+    const current = nodes.find((n) => n.getAttribute('class')?.includes('stroke-blue'))
+    const plain = nodes.find((n) => n !== current)
+    return current && plain ? { fill: paint(current, 'fill'), stroke: paint(current, 'stroke'), plainFill: paint(plain, 'fill'), plainStroke: paint(plain, 'stroke') } : null
+  }).catch(() => null)
+  report(!!ring && ring.stroke !== ring.plainStroke && ring.fill !== 'none' && ring.stroke !== 'rgb(0, 0, 0)', `Đề nghị: sơ đồ tô bước hiện tại khác bước thường (${ring?.fill} / ${ring?.stroke})`)
+  await page.close()
+
+  page = await open(browser, `?as=admin${routeOf('designerOpen', { key: 'de-nghi-chung' })}`, 1440)
+  await page.getByText('chỉ xem được sơ đồ').waitFor({ timeout: 5000 }).catch(() => {}) // the answer takes a moment; a miss still fails below
+  report((await stepButton(page, /Luật/).count()) === 0 && await page.getByText('chỉ xem được sơ đồ').isVisible(), 'Thiết kế: mở chỉ xem thì chỉ có sơ đồ và lý do')
+  await page.close()
+
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  report(await go(page, '?as=lead', ['settings']), 'lead mở được Cài đặt')
+  report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
+  report(!(await go(page, '?as=sv', ['designer'])), 'sv bị chuyển khỏi Thiết kế')
+  await page.close()
+
+  page = await open(browser, `?as=sv&staleForm=1${routeOf('start', { key: startable('sv')[0].key })}`, 1440)
+  await page.getByRole('button', { name: 'Kiểm tra trước khi gửi' }).click()
+  await settle(page)
+  report(await page.getByText('Biểu mẫu vừa được cập nhật').isVisible(), 'Đề nghị: phiên bản mới giữ biểu mẫu và báo lại')
+  await page.close()
+}
+
 mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()
 try {
   if (wanted.includes('long')) { await longWords(browser); console.log(failures ? 'long: lỗi' : 'long: đạt'); await browser.close(); process.exit(failures ? 1 : 0) }
   if (want('behaviour')) await behaviour(browser)
+  if (want('designer')) await designerChecks(browser)
   for (const [w, h] of WIDTHS) {
     for (const as of ACCOUNTS) {
       const page = await browser.newPage({ viewport: { width: w, height: h } })

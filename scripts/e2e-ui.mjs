@@ -157,6 +157,59 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     await context.close()
   }
 }
+// §11: the minimal process, created through the real interface and run to a paper. A new name on each run avoids a clash, but the process is
+// open to everyone, so the account checks above need a fresh volume to pass again.
+async function designAndRun() {
+  const stamp = Date.now()
+  const asUser = async (user) => {
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })).newPage()
+    await signIn(page, user)
+    await settle(page)
+    return page
+  }
+  const go = async (page, hash) => { await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(300); await settle(page) }
+  const step = async (page, label) => { await page.getByRole('navigation', { name: 'Các bước của biểu mẫu' }).getByRole('button', { name: label }).click(); await settle(page) }
+  const rowOf = (page) => page.locator('tr, li', { hasText: `Kiểm thử ${stamp}` })
+  const until = async (ask) => { for (let i = 0; i < 60; i++) { if (await ask()) return true; await new Promise((r) => setTimeout(r, 2000)) } return false }
+  const admin = await asUser('qt.quytrinh')
+  await go(admin, '#/thiet-ke')
+  await admin.getByLabel('Tên quy trình').fill(`Đề nghị kiểm thử ${stamp}`)
+  await admin.getByLabel('Mọi người').check()
+  await step(admin, /Mục cần điền/)
+  await admin.getByRole('button', { name: 'Thêm mục' }).click()
+  await admin.getByLabel('Tên mục').fill('Nội dung cần xử lý')
+  await step(admin, /Cấp duyệt/)
+  await admin.getByRole('button', { name: 'Thêm cấp duyệt' }).click()
+  await admin.getByLabel('Tên cấp duyệt').fill('Nhóm phụ trách duyệt')
+  await admin.locator('input[type="checkbox"][value="ctsv"]').first().check()
+  await step(admin, /AI và văn bản/)
+  await admin.getByRole('combobox', { name: /Mẫu văn bản/ }).selectOption('phieu-phe-duyet')
+  await step(admin, /Thông tin chung/)
+  // The preview of the last edit is still on its way: Triển khai turns on once the server finds nothing left to fix.
+  const deploy = admin.getByRole('button', { name: 'Triển khai', exact: true })
+  await deploy.waitFor({ state: 'visible' })
+  check('designer: no error left on the minimal process', await until(async () => (await deploy.isEnabled()) && !(await admin.getByText(/\d+ lỗi/).count())))
+  await deploy.click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Triển khai' }).click()
+  await admin.waitForFunction(() => location.hash === '#/quan-ly', null, { timeout: 60_000 })
+  await settle(admin)
+  const key = (await admin.locator('tr, li', { hasText: `Đề nghị kiểm thử ${stamp}` }).first().locator('.font-mono').innerText()).trim()
+  check('designer: the new process is listed under its generated key', /^[a-z][a-z0-9-]*$/.test(key), key)
+  await go(admin, `#/quy-trinh/${key}`)
+  await admin.getByLabel('Nội dung cần xử lý').fill(`Kiểm thử ${stamp}`)
+  await admin.getByRole('button', { name: 'Gửi đề nghị' }).click()
+  await admin.waitForFunction(() => location.hash === '#/de-nghi', null, { timeout: 60_000 })
+  const reviewer = await asUser('canbo.ctsv')
+  const reached = await until(async () => { await go(reviewer, '#/viec'); await reviewer.getByRole('button', { name: 'Làm mới' }).click(); await settle(reviewer); return (await rowOf(reviewer).count()) > 0 })
+  check('designer: the request reached its reviewer', reached)
+  await rowOf(reviewer).getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await settle(reviewer)
+  await reviewer.getByRole('combobox', { name: /Quyết định/ }).selectOption('duyet')
+  await reviewer.getByRole('button', { name: 'Xác nhận' }).click()
+  const issued = await until(async () => { await go(admin, '#/de-nghi'); await admin.getByRole('button', { name: 'Làm mới' }).click(); await settle(admin); return /Đã duyệt/.test(await rowOf(admin).first().innerText().catch(() => '')) })
+  check('designer: the request ends approved, with a paper', issued)
+}
+if (!ONLY) await designAndRun()
 await browser.close()
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')
 process.exit(failed ? 1 : 0)
