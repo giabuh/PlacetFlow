@@ -11,7 +11,7 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { control } from '../../ui/classes.js'
 import { sameWire, toWire } from './form-state.js'
-import { defaultedLabels, emptyTry, missingValues, tryBody, tryInputs } from './session.js'
+import { defaultedLabels, emptyTry, groupLabel, missingValues, tryBody, tryInputs } from './session.js'
 
 const props = defineProps({ spec: { type: Object, required: true }, catalog: { type: Object, required: true }, creating: Boolean, errorCount: { type: Number, default: 0 }, ask: Function })
 
@@ -27,6 +27,7 @@ const defaulted = computed(() => (answer.value ? defaultedLabels(answer.value, i
 const foundOf = (l) => state.value.found[l.name] ?? true
 // A read of the person's own record replaces what is typed for that source, so those boxes would be read as if they counted.
 const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
+const groupOf = (s) => groupLabel(s, props.catalog, 'không có trong danh mục')
 const YES_NO = [{ id: 'true', name: 'Có' }, { id: 'false', name: 'Không' }]
 const choicesOf = (input) => input.values ?? (input.kind === 'boolean' ? YES_NO : null)
 
@@ -45,26 +46,29 @@ async function call() {
   }
   trying.value = true
   try {
-    answer.value = await props.ask(tryBody(toWire(props.spec, { creating: props.creating }), inputs.value, state.value))
+    const wireOf = () => toWire(props.spec, { creating: props.creating })
+    const asked = wireOf()
+    const reply = await props.ask(tryBody(asked, inputs.value, state.value))
+    // Edited while the question was out: this answer is about text no longer on screen.
+    if (sameWire(wireOf(), asked)) answer.value = reply
+    else failure.value = 'Bản thiết kế vừa đổi. Hãy chạy thử lại.'
   } catch (e) {
     failure.value = e?.message || 'Lỗi không rõ'
   } finally {
     trying.value = false
   }
 }
-// A key is read only from this button: editing it afterwards takes the earlier read back, so a plain "Chạy thử" never reads a key by surprise.
-function typeKey(name, text) {
-  typedKeys.value[name] = text
-  delete state.value.readKeys[name]
-}
-function readReal(name) {
+const typeKey = (name, text) => { typedKeys.value[name] = text }
+// A key is read only from this button, once: a plain "Chạy thử" afterwards never reads it by surprise.
+async function readReal(name) {
   const key = String(typedKeys.value[name] ?? '').trim()
   if (!key) {
     failure.value = 'Hãy điền: Mã để tra'
     return
   }
   state.value.readKeys[name] = key
-  return call()
+  await call()
+  delete state.value.readKeys[name]
 }
 </script>
 
@@ -136,7 +140,7 @@ function readReal(name) {
           <p v-else>Không có lý do nào được báo.</p>
           <p>Các bước sẽ đi qua:</p>
           <ol class="list-decimal pl-5">
-            <li v-for="s in answer.steps" :key="s.id">{{ s.name }}</li>
+            <li v-for="s in answer.steps" :key="s.id">{{ s.name }}<template v-if="groupOf(s)">: {{ groupOf(s) }}</template></li>
           </ol>
           <p v-if="defaulted.length">Dùng giá trị mặc định cho: {{ defaulted.join(', ') }}</p>
           <p class="text-small text-fog">Khi có dữ liệu mới lúc kiểm tra lại, đường đi có thể khác.</p>

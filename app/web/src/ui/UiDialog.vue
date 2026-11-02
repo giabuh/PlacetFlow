@@ -14,6 +14,8 @@ const props = defineProps({
   busy: Boolean,
 })
 const emit = defineEmits(['close', 'confirm'])
+// While the action runs, nothing closes the dialog: its answer, a refusal included, shows here, and closing would not stop it anyway.
+const close = () => { if (!props.busy) emit('close') }
 const box = ref(null)
 const id = useId()
 let opener = null
@@ -25,7 +27,7 @@ function onKey(event) {
   if (event.key !== 'Escape') return
   event.stopPropagation()
   event.preventDefault()
-  emit('close')
+  close()
 }
 function release() {
   const app = document.getElementById('app')
@@ -59,7 +61,7 @@ onBeforeUnmount(release)
 <template>
   <Teleport to="body">
     <template v-if="open">
-      <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="emit('close')"></div>
+      <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="close"></div>
       <form ref="box" :role="danger ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-labelledby="id" :aria-describedby="description ? `${id}-desc` : undefined"
         class="fixed inset-x-3.5 top-1/2 z-50 mx-auto max-w-dialog -translate-y-1/2 rounded-lg border border-ash bg-canvas shadow-pop"
         @submit.prevent="emit('confirm')">
@@ -70,7 +72,7 @@ onBeforeUnmount(release)
           <slot />
         </div>
         <div class="flex justify-end gap-2 border-t border-ash px-5.5 py-3.5">
-          <UiButton @click="emit('close')">Hủy</UiButton>
+          <UiButton :disabled="busy" @click="close">Hủy</UiButton>
           <UiButton type="submit" data-confirm :variant="danger ? 'danger' : 'primary'" :disabled="confirmDisabled || busy">{{ confirmLabel }}</UiButton>
         </div>
       </form>

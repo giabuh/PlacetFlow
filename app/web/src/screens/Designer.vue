@@ -3,14 +3,14 @@
      is a shallowRef holding a plain object: edits return a new spec and nothing mutates in place. Normalization, ids and
      errors come from POST …/preview, never from server code, since web code does not import from app/server at run time. -->
 <script setup>
-import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { api } from '../api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../run.js'
 import { t, T } from '../terms.js'
 import { toast } from '../ui/toast.js'
 import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, toWire, unplacedErrors } from './designer/form-state.js'
 import { createPreview } from './designer/preview-state.js'
-import { conflictFrom, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './designer/session.js'
+import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './designer/session.js'
 import UiAlert from '../ui/UiAlert.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiFormSteps from '../ui/UiFormSteps.vue'
@@ -59,7 +59,7 @@ const confirming = ref(false)
 const deployError = ref('')
 // Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
 const storage = (() => { try { return localStorage } catch { return null } })()
-const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true } })
+const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false } })
 let autosave = makeAutosave()
 const dropDraft = () => { try { storage.removeItem(draftStoreKey) } catch { /* the next opening offers it again */ } }
 let mounted = true
@@ -70,6 +70,17 @@ const errors = computed(() => (spec.value ? mergeErrors(answered.value, formErro
 const steps = computed(() => stepNames().map((name, i) => ({ id: String(i + 1), name, errors: countErrors(errors.value, i + 1) })))
 const stepErrors = computed(() => errorsOfStep(errors.value, step.value))
 const unplaced = computed(() => unplacedErrors(errors.value, step.value))
+const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
+const conflictBox = ref(null)
+const previewFailedBox = ref(null)
+const stepsBox = ref(null)
+// What answers a button far below it comes into view and takes focus, after the DOM and after UiDialog gave focus back and left the page inert no more.
+async function reveal(box) {
+  await nextTick()
+  box.value?.scrollIntoView({ block: 'start' })
+  box.value?.focus({ preventScroll: true })
+}
+watch(conflict, (found) => { if (found) reveal(conflictBox) }, { flush: 'post' })
 
 async function load() {
   catalog.value = await api('/admin/builder/catalog')
@@ -78,26 +89,31 @@ async function load() {
     spec.value = manager ? setTop(emptySpec(), { managers: [manager] }) : emptySpec()
     return
   }
-  const answer = await api(`/admin/builder/spec/${encodeURIComponent(props.processKey)}`)
+  holdProcess(await readProcess(props.processKey))
+}
+const readProcess = (key) => api(`/admin/builder/spec/${encodeURIComponent(key)}`)
+const viewOnlyReasonOf = (answer) => answer.viewOnlyReason || `${T('quyTrinh')} này không mở được trong biểu mẫu.`
+function holdProcess(answer) {
   graph.value = answer.graph
   running.value = answer.running
   baseVersion.value = answer.version
   if (!answer.spec) {
-    viewOnly.value = answer.viewOnlyReason || `${T('quyTrinh')} này không mở được trong biểu mẫu.`
+    viewOnly.value = viewOnlyReasonOf(answer)
     return
   }
   spec.value = loadSpec(answer.spec)
   originalName.value = answer.spec.name
 }
 // Only on opening. A draft that equals the server is finished with; one the form could not show is dropped, not offered.
+function usableDraft() {
+  const draft = readDraft(storage, draftStoreKey)
+  if (!draft || draftFits(draft)) return draft
+  dropDraft()
+  return null
+}
 function offerDraft() {
   if (viewOnly.value) return
-  let draft = readDraft(storage, draftStoreKey)
-  if (draft && !draftFits(draft)) {
-    dropDraft()
-    draft = null
-  }
-  offer.value = restoreOffer(draft, props.processKey ? { spec: spec.value, version: baseVersion.value } : null)
+  offer.value = restoreOffer(usableDraft(), props.processKey ? { spec: spec.value, version: baseVersion.value } : null)
   if (!offer.value && props.processKey) dropDraft()
 }
 const reloadCatalog = () => api('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
@@ -111,6 +127,8 @@ const open = () => {
       await load()
     } catch (e) {
       loadError.value = e?.message || 'Lỗi không rõ'
+      // The process is gone, and the draft may be all that is left of it. Any other failure may pass, so the draft just waits.
+      if (e?.status === 404 && catalog.value) offer.value = restoreOffer(usableDraft(), null)
       return
     }
     offerDraft()
@@ -138,10 +156,12 @@ const preview = createPreview({
   onFail() { previewFailed.value = true },
   alive: () => mounted,
 })
+// What is stored carries what the confirm screen must still say: the version this draft was told it replaces.
+const saveDraft = () => autosave.schedule({ spec: spec.value, baseVersion: baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
 // Only an edit writes a draft: opening a process and leaving must not leave an offer to restore behind.
 const update = (next) => {
   spec.value = next
-  autosave.schedule({ spec: next, baseVersion: baseVersion.value })
+  saveDraft()
 }
 const leave = () => autosave.flush()
 addEventListener('pagehide', leave)
@@ -157,12 +177,14 @@ function startOver() {
   keyStatus.value = 'new'
   previewFailed.value = false
   graphOld.value = false
-  if (!viewOnly.value) preview()
+  preview()
 }
 function restore() {
   spec.value = loadSpec(offer.value.draft.spec)
   baseVersion.value = offer.value.draft.baseVersion
+  overwrites.value = offer.value.overwrites
   offer.value = null
+  loadError.value = ''
   startOver()
 }
 function discard() {
@@ -173,13 +195,20 @@ function discard() {
 // Deploy is blocked while any error remains; the check runs on what is on screen now, not on the last step change.
 async function askDeploy() {
   await preview()
-  if (previewFailed.value) return
-  const firstBad = steps.value.findIndex((s) => s.errors)
-  if (firstBad >= 0) step.value = firstBad + 1
-  else {
-    deployError.value = ''
-    confirming.value = true
+  if (previewFailed.value) {
+    reveal(previewFailedBox)
+    return
   }
+  if (goToFirstError()) return
+  deployError.value = ''
+  confirming.value = true
+}
+function goToFirstError() {
+  const firstBad = steps.value.findIndex((s) => s.errors)
+  if (firstBad < 0) return false
+  step.value = firstBad + 1
+  reveal(stepsBox)
+  return true
 }
 function closeDeploy() {
   confirming.value = false
@@ -198,9 +227,14 @@ const deploy = () => run('Đang triển khai…', async () => {
       confirming.value = false
       return
     }
+    // Refused for what the form holds: the errors go on their steps as a preview's would, and the person goes to them.
+    if (e.body?.errors?.length) {
+      answered.value = e.body.errors
+      closeDeploy()
+      goToFirstError()
+      return
+    }
     deployError.value = e.message
-    // Refused for what the form holds: the errors go on their steps as a preview's would, and the count shows when the dialog closes.
-    if (Array.isArray(e.body?.errors)) answered.value = e.body.errors
     return
   }
   autosave.clear()
@@ -210,25 +244,45 @@ const deploy = () => run('Đang triển khai…', async () => {
   navigate('admin')
 })
 // §9.3: "Giữ bản của tôi" takes the newer version as the base and asks again, naming what it overwrites. With no version the process
-// is gone: the base becomes null, so this is a new process again, and a preview says whether its name is free.
-function keepMine() {
-  baseVersion.value = conflict.value.version
-  overwrites.value = conflict.value.version
+// is gone: the base becomes null, so this is a new process again, and a preview says whether its name is free. The confirm screen
+// counts and names from the version being replaced, not the one opened; a failed read of those only leaves the older figures.
+const keepMine = () => run('Đang mở…', async () => {
+  const { version } = conflict.value
+  baseVersion.value = version
+  overwrites.value = version
   conflict.value = null
-  autosave.schedule({ spec: spec.value, baseVersion: baseVersion.value })
-  return askDeploy()
-}
-// "Mở bản mới" discards the draft, but only once the newer version was read: until then the draft is all there is. A process being
-// created moves to the address of the one that now exists.
+  saveDraft()
+  if (version === null) {
+    running.value = 0
+    originalName.value = ''
+  } else {
+    try {
+      const answer = await readProcess(props.processKey ?? spec.value.key)
+      running.value = answer.running
+      originalName.value = answer.spec?.name ?? originalName.value
+    } catch { /* see above */ }
+  }
+  await askDeploy()
+})
+// "Mở bản mới" discards the draft, but only once the newer version was read and the form can show it: until then the draft is all
+// there is. A process being created moves to the address of the one that now exists.
 const openNewer = () => run('Đang mở…', async () => {
-  const existing = spec.value.key
+  const existing = props.processKey ?? spec.value.key
   openNewerError.value = ''
+  let answer
   try {
-    if (props.processKey) await load()
-    else await api(`/admin/builder/spec/${encodeURIComponent(existing)}`)
+    answer = await readProcess(existing)
   } catch (e) {
     openNewerError.value = e?.message || 'Lỗi không rõ'
     return
+  }
+  if (!answer.spec) {
+    openNewerError.value = viewOnlyReasonOf(answer)
+    return
+  }
+  if (props.processKey) {
+    await reloadCatalog()
+    holdProcess(answer)
   }
   autosave.clear()
   conflict.value = null
@@ -259,7 +313,10 @@ function selectStep(id) {
 
     <UiPanel v-else-if="offer" title="Có bản nháp chưa triển khai">
       <div class="flex flex-col gap-4">
-        <UiAlert v-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
+        <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
+        <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
+        <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
+        <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
         <div class="flex flex-wrap gap-2">
           <UiButton @click="restore">Khôi phục bản nháp</UiButton>
           <UiButton @click="discard">Bỏ bản nháp</UiButton>
@@ -269,10 +326,13 @@ function selectStep(id) {
 
     <template v-else-if="spec && catalog && !offer">
       <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
-      <div v-if="conflict" class="flex flex-col gap-2">
+      <div v-if="conflict" id="d-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
         <UiAlert tone="error">
-          <template v-if="conflict.version !== null">Đã có phiên bản {{ conflict.version }} mới hơn. Bản của bạn vẫn còn đây.</template>
-          <template v-else>{{ conflict.message }}. Bản của bạn vẫn còn đây.</template>
+          <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
+          <template v-else-if="conflictIs === 'ahead'">Máy chủ không có phiên bản {{ baseVersion }} mà bản này dựa trên; mới nhất là phiên bản {{ conflict.version }}.</template>
+          <template v-else-if="conflictIs === 'taken'">{{ `${T('quyTrinh')} trùng tên này đã có trên máy chủ, phiên bản ${conflict.version}.` }}</template>
+          <template v-else>Đã có phiên bản {{ conflict.version }} mới hơn.</template>
+          Bản của bạn vẫn còn đây.
         </UiAlert>
         <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
         <div class="flex flex-wrap gap-2">
@@ -280,8 +340,12 @@ function selectStep(id) {
           <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
         </div>
       </div>
-      <UiFormSteps :steps="steps" :current="String(step)" @select="selectStep" />
-      <UiAlert v-if="previewFailed">Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
+      <div id="d-steps-box" ref="stepsBox" tabindex="-1" class="scroll-mt-24">
+        <UiFormSteps :steps="steps" :current="String(step)" @select="selectStep" />
+      </div>
+      <div v-if="previewFailed" id="d-preview-failed" ref="previewFailedBox" tabindex="-1" class="scroll-mt-24">
+        <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
+      </div>
       <div class="grid items-start gap-4 lg:grid-cols-3">
         <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <UiAlert v-if="unplaced.length" tone="error">
@@ -301,6 +365,7 @@ function selectStep(id) {
           <TryPanel :key="generation" :spec="spec" :catalog="catalog" :creating="creating" :error-count="errors.length" :ask="askTry" />
           <div class="flex flex-wrap items-center justify-end gap-3">
             <p v-if="errors.length" class="text-small text-fog">{{ `Còn ${errors.length} lỗi, xem số trên các bước.` }}</p>
+            <p v-else-if="previewFailed" class="text-small text-fog">Chưa kiểm tra được với máy chủ.</p>
             <UiButton variant="primary" :disabled="!!busy || errors.length > 0 || previewFailed || !!conflict" @click="askDeploy">Triển khai</UiButton>
           </div>
         </div>

@@ -590,7 +590,7 @@ needs `ban-giam-doc`, both designer routes need `quan-tri-quy-trinh`.
   error count as text ("2 lỗi"); below 760 px a one-row strip that scrolls inside its frame. `UiStepper` is a read-only list whose
   spoken states would be false here, and `RequestTrack` depends on it. `UiField` gains an `error` prop rendered with an id tied to
   the control by `aria-describedby`, and `aria-invalid` on the control.
-- **Autosave** to `localStorage` under `dxos.thietKe.<username>.<key|moi>`, storing `{ spec, baseVersion }`. On opening, offer to
+- **Autosave** to `localStorage` under `dxos.thietKe.<username>.<key|+moi>`, storing `{ spec, baseVersion, overwrites? }`. On opening, offer to
   restore, warning if the server version moved on; restore keeps the stored `baseVersion`. The entry is deleted after a successful
   deploy.
 - **Chạy thử:** typed values, or "Dùng hồ sơ của tôi"; for a non-personal source, a button "Đọc dữ liệu thật" beside the typed key.
