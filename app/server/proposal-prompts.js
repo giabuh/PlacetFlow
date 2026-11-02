@@ -46,7 +46,8 @@ export const toolOf = (part) => ({ type: 'function', function: { name: TOOL_NAME
 // Ties a result to the text that produced it.
 export const promptSha256 = () => createHash('sha256').update(JSON.stringify({ FRAME, PART_TEXT, PARAMETERS, DESCRIPTION })).digest('hex')
 const KIND = { text: 'chữ', number: 'số', boolean: 'đúng/sai' }
-const noTags = (t) => String(t ?? '').replace(/[<>]/g, '')
+// Encoded, not stripped: "> 50 triệu" keeps its meaning and still cannot close the tag around it.
+const noTags = (t) => String(t ?? '').replace(/</g, '\u2039').replace(/>/g, '\u203a')
 const columnsOf = (source) => Object.entries(source.cot).sort(([, a], [, b]) => a.thu_tu - b.thu_tu)
 function sourceLine(source) {
   const columns = columnsOf(source).map(([id, c]) => {

@@ -19,6 +19,8 @@ export function providerOf(env = process.env) {
 const localModel = (env) => env.LLM_MODEL ?? 'qwen3:4b-instruct'
 const claudeModel = (env) => env.ANTHROPIC_MODEL || 'claude-opus-5-5'
 export const modelOf = (env = process.env) => (providerOf(env) === 'anthropic' ? claudeModel(env) : localModel(env))
+// What claudeChat sends as effort unless a caller names one; the eval records and checks the same answer.
+export const effortOf = (env = process.env) => env.ANTHROPIC_EFFORT || 'low'
 
 // --- ollama: an OpenAI-compatible /chat/completions endpoint (Ollama, vLLM). ---
 async function ollamaChat(messages, tools) {
@@ -53,7 +55,7 @@ export function toClaudeRequest(messages, tools = []) {
 // caller takes its "AI không khả dụng" path.
 export function fromClaudeResponse(response) {
   if (response.stop_reason === 'refusal') {
-    throw new Error(`Claude refused the request (${response.stop_details?.category ?? 'no category'})`)
+    throw Object.assign(new Error(`Claude refused the request (${response.stop_details?.category ?? 'no category'})`), { name: 'ClaudeRefusal' })
   }
   const blocks = response.content ?? []
   return {
@@ -73,7 +75,7 @@ export async function claudeChat(messages, tools, {
   client = sharedClient(),
   model = claudeModel(process.env),
   // These are short, structured calls (fill a form, read a note); raise to medium/high in .env for more depth.
-  effort = process.env.ANTHROPIC_EFFORT || 'low',
+  effort = effortOf(process.env),
 } = {}) {
   const fallback = SERVER_FALLBACK.has(model)
   const response = await client.beta.messages.create({
