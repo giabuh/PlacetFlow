@@ -16,6 +16,17 @@ test('UiFormSteps: every step is a button, the current one is marked, an error c
   assert.match(html, /overflow-x-auto/)
 })
 
+test('a step without errors shows ✓ only once the form has been checked', async () => {
+  const steps = [{ id: '1', name: 'A', errors: 0 }, { id: '2', name: 'B', errors: 2 }]
+  assert.doesNotMatch(await renderSfc('ui/UiFormSteps.vue', { steps, current: '1' }), /✓/)
+  const html = await renderSfc('ui/UiFormSteps.vue', { steps, current: '1', checked: true })
+  assert.equal(html.match(/✓/g).length, 1)
+  assert.match(html, /sr-only[^>]*>không có lỗi</)
+  assert.match(html, /2 lỗi/)
+  assert.match(html, /rounded-pill[^>]*>1</)
+  assert.match(html, /rounded-pill[^>]*>2</)
+})
+
 test('UiField: an error is tied to the control; with no error nothing is added', async () => {
   const control = { default: ({ attrs }) => h('input', { id: 'x', ...attrs }) }
   const bad = await renderSfc('ui/UiField.vue', { id: 'x', label: 'Tên', error: 'Thiếu tên' }, control)
