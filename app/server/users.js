@@ -16,27 +16,30 @@ const id = { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9
 const body = (properties) => ({ type: 'object', required: Object.keys(properties), properties })
 const route = (schema) => ({ attachValidation: true, schema })
 
-export function userRoutes(app, { idp, gw, bffToken }) {
-  const guard = (req) => {
-    if (!req.user.roles.includes(SYSTEM_ADMIN)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
-    if (req.validationError) throw new HttpError(400, BAD_INPUT)
-  }
+export function adminGuard(req) {
+  if (!req.user.roles.includes(SYSTEM_ADMIN)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
+  if (req.validationError) throw new HttpError(400, BAD_INPUT)
+}
 
-  // Keycloak answers become messages for people; the rest is logged (never the request body, which can hold a password).
-  async function kc(req, path, opts, { password = false } = {}) {
-    const res = await idp(path, opts)
-    if (res.status < 400) return res
-    const detail = `${opts?.method ?? 'GET'} ${path.slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
-    if (res.status === 404) throw new HttpError(404, 'Không tìm thấy người dùng')
-    if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
-    if (res.status === 400 && password) {
-      req.log.warn({ detail }, 'password refused')
-      throw new HttpError(400, 'Mật khẩu chưa đạt yêu cầu của hệ thống')
-    }
-    const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
-    err.detail = detail
-    throw err
+// Keycloak answers become messages for people; the rest is logged (never the request body, which can hold a password).
+export const keycloak = (idp) => async function kc(req, path, opts, { password = false, notFound = 'Không tìm thấy người dùng' } = {}) {
+  const res = await idp(path, opts)
+  if (res.status < 400) return res
+  const detail = `${opts?.method ?? 'GET'} ${path.slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
+  if (res.status === 404) throw new HttpError(404, notFound)
+  if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
+  if (res.status === 400 && password) {
+    req.log.warn({ detail }, 'password refused')
+    throw new HttpError(400, 'Mật khẩu chưa đạt yêu cầu của hệ thống')
   }
+  const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
+  err.detail = detail
+  throw err
+}
+
+export function userRoutes(app, { idp, gw, bffToken }) {
+  const guard = adminGuard
+  const kc = keycloak(idp)
 
   const catalog = async () => new Set((await gw(await bffToken(), '/data/vai_tro?select=ma')).map((r) => r.ma))
   const checkRoles = (wanted, known) => {

@@ -21,6 +21,7 @@ import { validateDraft, requestGuidance, revisionVariables, parseRevisions } fro
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
 import { userRoutes } from './users.js'
+import { orgRoutes } from './org.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf } from './linked.js'
@@ -864,6 +865,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 })
 
 userRoutes(app, { idp, gw, bffToken })
+orgRoutes(app, { idp, gw, bffToken, w })
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
 
 app.post('/api/files', async (req) => {
