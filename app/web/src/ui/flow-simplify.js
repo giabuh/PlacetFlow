@@ -18,6 +18,16 @@ export function simplifyGraph(graph, { detail = false } = {}) {
   let edges = graph.edges.map((e) => ({ ...e }))
   const into = (id) => edges.filter((e) => e.to === id)
   const outOf = (id) => edges.filter((e) => e.from === id)
+  // The diagram keys edges by from>to: keep the first, take a label from a later twin if it has none.
+  const dedupe = () => {
+    const seen = new Map()
+    for (const e of edges) {
+      const k = `${e.from}>${e.to}`
+      if (!seen.has(k)) seen.set(k, e)
+      else if (!seen.get(k).label && e.label) seen.get(k).label = e.label
+    }
+    edges = [...seen.values()]
+  }
   const drop = (id, to) => { alias.set(id, to); nodes = nodes.filter((n) => n.id !== id) }
 
   // 1. Timers: a boundary's host is its attachedTo, else the source of its single incoming edge.
@@ -32,6 +42,7 @@ export function simplifyGraph(graph, { detail = false } = {}) {
       if (e.from !== b.id) return [e]
       return hostTargets.has(e.to) ? [] : [{ from: hostId, to: e.to, label: 'Hết giờ' }]
     })
+    dedupe()
     drop(b.id, hostId)
   }
 
@@ -44,6 +55,7 @@ export function simplifyGraph(graph, { detail = false } = {}) {
       if (!isGateway(g) || g.name || ins.length !== 1 || !outs.length || ins[0].from === g.id || outs.some((e) => e.to === g.id)) continue
       const [inEdge] = ins
       edges = edges.flatMap((e) => (e === inEdge ? outs.map((o) => ({ ...o, from: inEdge.from, label: o.label ?? inEdge.label })) : e.from === g.id ? [] : [e]))
+      dedupe()
       drop(g.id, inEdge.from)
       again = true
       break
@@ -75,6 +87,7 @@ export function simplifyGraph(graph, { detail = false } = {}) {
       const outs = outOf(s.id)
       if (outs.length !== 1) continue
       edges = edges.flatMap((e) => (e.to === s.id ? [{ from: e.from, to: outs[0].to, label: 'Bổ sung → người gửi sửa lại' }] : e.from === s.id ? [] : [e]))
+      dedupe()
       drop(s.id, null)
     }
   }

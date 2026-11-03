@@ -87,6 +87,30 @@ for (const f of FILES) {
   })
 }
 
+test('never leaves two edges with the same from>to; a label is kept', () => {
+  const gw = n('gw', 'exclusiveGateway', { name: '' })
+  const { graph } = simplifyGraph(g([n('r'), gw, n('a')], [{ from: 'r', to: 'a' }, { from: 'r', to: 'gw' }, { from: 'gw', to: 'a', label: 'Duyệt' }]))
+  assert.deepEqual(pairs(graph), ['r>a Duyệt'])
+  const sup = simplifyGraph(g([n('r'), n('sup', 'userTask', { supplement: true }), n('l')], [{ from: 'r', to: 'l', label: 'Đạt' }, { from: 'r', to: 'sup' }, { from: 'sup', to: 'l' }]))
+  assert.deepEqual(pairs(sup.graph), ['r>l Đạt'])
+})
+
+test('boundary without attachedTo takes its host from the single incoming edge', () => {
+  const { graph, resolve } = simplifyGraph(g([n('screen'), n('t', 'boundaryEvent', { name: '', duration: 'PT1H' }), n('g')],
+    [{ from: 'screen', to: 'g' }, { from: 'screen', to: 't' }, { from: 't', to: 'g' }]))
+  assert.deepEqual(ids(graph), ['screen', 'g'])
+  assert.equal(graph.nodes[0].timer, 'tối đa 1 giờ')
+  assert.equal(resolve('t'), 'screen')
+})
+
+test('a group inherits a member timer', () => {
+  const svc = (id, extra) => n(id, 'serviceTask', extra)
+  const { graph } = simplifyGraph(g([n('s', 'startEvent'), svc('l'), svc('d'), n('t', 'boundaryEvent', { attachedTo: 'd', duration: 'PT2M' }), n('r')],
+    [{ from: 's', to: 'l' }, { from: 'l', to: 'd' }, { from: 'd', to: 'r' }, { from: 'd', to: 't' }, { from: 't', to: 'r' }]))
+  assert.equal(graph.nodes[1].timer, 'tối đa 2 phút')
+  assert.deepEqual(pairs(graph), ['s>l', 'l>r'])
+})
+
 test('timerText', () => {
   assert.deepEqual(['PT2M', 'PT1H', 'PT1H30M', 'PT45S', 'P1D', undefined].map(timerText),
     ['tối đa 2 phút', 'tối đa 1 giờ', 'tối đa 1 giờ 30 phút', 'tối đa 45 giây', 'có hẹn giờ', 'có hẹn giờ'])
