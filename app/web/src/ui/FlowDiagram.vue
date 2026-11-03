@@ -84,7 +84,9 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
           <title>{{ nodeLabel(n) }}</title>
           <template v-if="isGateway(n)">
             <polygon :points="diamond(n)" stroke-width="2" class="fill-canvas stroke-smoke" />
-            <text v-if="n.ask" :x="n.ask.x" :y="n.ask.y" :text-anchor="n.ask.anchor" class="fill-charcoal text-small">{{ n.ask.text }}</text>
+            <text v-if="n.ask" :text-anchor="n.ask.anchor" class="fill-charcoal text-small">
+              <tspan v-for="(line, i) in n.ask.lines" :key="i" :x="n.ask.x" :y="n.ask.y + LINE * i">{{ line }}</tspan>
+            </text>
           </template>
           <template v-else>
             <rect :x="n.cx - n.w / 2" :y="n.cy - n.h / 2" :width="n.w" :height="n.h" :rx="n.kind.endsWith('Event') ? 32 : 8" stroke-width="2"
