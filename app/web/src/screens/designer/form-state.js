@@ -323,9 +323,9 @@ export function markedColumns(spec, catalog) {
 }
 // One line for a level's card: who approves. A column no longer offered reads as the Step 5 select shows it.
 export function approverSummary(approval, spec, catalog) {
-  if (approval.groupFrom) return `Người duyệt: theo cột ${markedColumns(spec, catalog).find((c) => c.id === approval.groupFrom)?.label ?? '(không còn dùng được)'}`
+  if (approval.groupFrom) return `Người duyệt: theo cột ${markedColumns(spec, catalog).find((c) => c.id === approval.groupFrom)?.label ?? GONE}`
   if (!approval.group?.length) return 'Chưa chọn người duyệt'
-  return `Người duyệt: ${approval.group.map((g) => catalog.roles.find((r) => r.ma === g)?.ten ?? g).join(', ')}`
+  return `Người duyệt: ${approval.group.map((g) => catalog.roles.find((r) => r.ma === g)?.ten ?? GONE).join(', ')}`
 }
 // What a step's card holds on to across going to fixed groups and back, kept by the caller, which passes it to setMarkedColumn and
 // setFixedGroups and updates it before each switch: { groupFrom, done } from its marked side, { onlyIf, escalateIf } from its fixed
