@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
-import { addApproval, emptySpec, formErrors, setMarkedColumn, setDoneIsEnough, unplacedErrors } from './form-state.js'
+import { addApproval, approverSummary, emptySpec, formErrors, setMarkedColumn, setDoneIsEnough, unplacedErrors } from './form-state.js'
 import { CATALOG } from './test-catalog.js'
 
 const LOOKUPS = [{ name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }]
@@ -109,7 +109,8 @@ test('a group outside the list stays visible, so nobody approves unseen', async 
   const html = await render({ approvals: [{ id: 'aReview', name: 'A', group: ['nhom-cu'], decisions: D }] })
   assert.match(tagWith(html, 'value="nhom-cu"'), /checked/)
   assert.match(html, /\(không còn dùng được\)/)
-  assert.doesNotMatch(html.replace(/value="nhom-cu"/, ''), /nhom-cu/)
+  // The level summary names a code it cannot label; the check is on the group list itself.
+  assert.doesNotMatch(html.replace(/value="nhom-cu"/, '').replace(/Người duyệt: nhom-cu/, ''), /nhom-cu/)
 })
 
 test('a condition offers its values by kind, and a value outside the list stays selected', async () => {
@@ -303,4 +304,17 @@ test('click: moving and removing a case ask again and keep focus', async () => {
   await page.click('d-case-0-remove')
   assert.equal(page.focused, 'd-case-add')
   assert.equal(page.previews, 3)
+})
+
+test('approverSummary names the fixed groups, the marked column, or nothing chosen', () => {
+  const spec = { ...emptySpec(), lookups: LOOKUPS }
+  assert.equal(approverSummary({ group: ['hanh-chinh', 'la-la'] }, spec, CATALOG), 'Người duyệt: Hành chính, la-la')
+  assert.equal(approverSummary({ group: ['hanh-chinh'], groupFrom: 'hs_nhom_truong' }, spec, CATALOG), 'Người duyệt: theo cột Hồ sơ nhân viên: Nhóm duyệt')
+  assert.equal(approverSummary({ group: [] }, spec, CATALOG), 'Chưa chọn người duyệt')
+})
+
+test('each approval level starts with Cấp N and its summary, and an arrow joins the levels', async () => {
+  const html = await render({ approvals: staff().approvals })
+  for (const s of ['Cấp 1', 'Cấp 2', 'Chưa chọn người duyệt', 'Người duyệt: Ban Giám đốc']) assert.ok(html.includes(s), s)
+  assert.equal(html.match(/aria-hidden="true"[^>]*>\s*↓/g)?.length, 1)
 })

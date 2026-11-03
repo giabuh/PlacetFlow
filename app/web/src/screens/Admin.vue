@@ -63,27 +63,6 @@ watch(inject(RELOAD), load)
 
 <template>
   <div class="flex flex-col gap-4">
-    <form @submit.prevent="upload">
-      <UiPanel :title="`Triển khai ${t('quyTrinh')}`" description="Tải lên 1 tệp .bpmn20.xml và các tệp .dmn của nó.">
-        <div class="flex flex-col gap-2">
-          <label for="process-files" class="text-small font-medium">Tệp {{ t('quyTrinh') }}</label>
-          <input id="process-files" type="file" multiple accept=".xml,.dmn" @change="files = $event.target.files"
-            class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper" />
-          <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. {{ T('hoSo') }} đang chạy giữ luật cũ.</small>
-        </div>
-        <template #footer>
-          <span></span>
-          <UiButton type="submit" variant="secondary" :disabled="!files.length || !!busy">Kiểm tra và triển khai</UiButton>
-        </template>
-      </UiPanel>
-    </form>
-
-    <UiAlert v-if="stripped" tone="error">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <span class="min-w-0">Đã triển khai nhưng không giữ bản biểu mẫu: {{ stripped }}. {{ T('quyTrinh') }} này mở ở chế độ chỉ xem.</span>
-        <UiButton variant="link" @click="stripped = ''">Đóng</UiButton>
-      </div>
-    </UiAlert>
     <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
       <template #actions><UiButton variant="primary" @click="navigate('designer')">Tạo {{ t('quyTrinh') }}</UiButton></template>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
@@ -95,5 +74,30 @@ watch(inject(RELOAD), load)
         <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Mở trong trình thiết kế' : 'Chỉ xem' }}</UiButton></template>
       </UiTable>
     </UiPanel>
+    <UiAlert v-if="stripped" tone="error">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <span class="min-w-0">Đã triển khai nhưng không giữ bản biểu mẫu: {{ stripped }}. {{ T('quyTrinh') }} này mở ở chế độ chỉ xem.</span>
+        <UiButton variant="link" @click="stripped = ''">Đóng</UiButton>
+      </div>
+    </UiAlert>
+    <details class="rounded-card border border-ash" :open="!!stripped">
+      <summary class="cursor-pointer rounded-card px-3.5 py-3 text-body font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue">Tải tệp BPMN/DMN (dành cho người viết tệp)</summary>
+      <div class="p-3.5">
+        <form @submit.prevent="upload">
+          <UiPanel :title="`Triển khai ${t('quyTrinh')}`" description="Tải lên 1 tệp .bpmn20.xml và các tệp .dmn của nó.">
+            <div class="flex flex-col gap-2">
+              <label for="process-files" class="text-small font-medium">Tệp {{ t('quyTrinh') }}</label>
+              <input id="process-files" type="file" multiple accept=".xml,.dmn" @change="files = $event.target.files"
+                class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper" />
+              <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. {{ T('hoSo') }} đang chạy giữ luật cũ.</small>
+            </div>
+            <template #footer>
+              <span></span>
+              <UiButton type="submit" variant="secondary" :disabled="!files.length || !!busy">Kiểm tra và triển khai</UiButton>
+            </template>
+          </UiPanel>
+        </form>
+      </div>
+    </details>
   </div>
 </template>

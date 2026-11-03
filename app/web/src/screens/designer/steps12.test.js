@@ -62,3 +62,8 @@ test('a choice error shows at the choice, and an error no control placed shows a
   assert.match(html, /role="alert"[^>]*>[^<]*Mục này có mã lạ/)
   assert.equal(html.split('Lựa chọn này chưa có tên').length, 2, 'the choice error is shown once')
 })
+
+test('the role lists of step 1 flow in two columns from md', async () => {
+  const html = await one({ starterGroups: ['hanh-chinh'] })
+  assert.equal((html.match(/class="[^"]*grid gap-2 md:grid-cols-2"/g) ?? []).length, 2)
+})

@@ -121,3 +121,10 @@ test('the designer has one toolbar row and one action bar holding the step butto
   assert.match(side, /<TryPanel/)
   assert.doesNotMatch(shell, /Xem sơ đồ/)
 })
+
+test('the management page lists processes first and keeps the file upload in a closed details that opens on a message', () => {
+  const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
+  assert.ok(admin.indexOf("đã triển khai`") < admin.indexOf('<details'))
+  assert.match(admin, /<summary[^>]*>Tải tệp BPMN\/DMN \(dành cho người viết tệp\)<\/summary>/)
+  assert.match(admin, /<details[^>]*:open="!!stripped"/)
+})

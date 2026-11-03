@@ -54,7 +54,7 @@ const nameHint = computed(() => (props.creating && props.keyStatus === 'new' && 
           <input type="radio" name="d-starters" value="groups" :checked="mode === 'groups'" @change="chooseGroups" />
           Chỉ các nhóm sau
         </label>
-        <div v-if="mode === 'groups'" class="ml-6 flex flex-col gap-2">
+        <div v-if="mode === 'groups'" class="ml-6 grid gap-2 md:grid-cols-2">
           <label v-for="r in roles" :key="r.ma" class="flex items-center gap-2 text-body">
             <input type="checkbox" :value="r.ma" :checked="(spec.starterGroups ?? []).includes(r.ma)" @change="toggleGroup(r.ma, $event.target.checked)" />
             {{ r.ten }}
@@ -65,10 +65,12 @@ const nameHint = computed(() => (props.creating && props.keyStatus === 'new' && 
 
       <fieldset class="flex min-w-0 flex-col gap-2 md:col-span-2">
         <legend class="mb-1.5 text-small font-medium">Nhóm quản lý</legend>
-        <label v-for="r in roles" :key="r.ma" class="flex items-center gap-2 text-body">
-          <input type="checkbox" :value="r.ma" :checked="spec.managers.includes(r.ma)" @change="toggleManager(r.ma, $event.target.checked)" />
-          {{ r.ten }}
-        </label>
+        <div class="grid gap-2 md:grid-cols-2">
+          <label v-for="r in roles" :key="r.ma" class="flex items-center gap-2 text-body">
+            <input type="checkbox" :value="r.ma" :checked="spec.managers.includes(r.ma)" @change="toggleManager(r.ma, $event.target.checked)" />
+            {{ r.ten }}
+          </label>
+        </div>
         <small class="text-micro text-fog">{{ `Nhóm này được sửa ${t('quyTrinh')} về sau.` }}</small>
         <small v-if="errorAt(errors, 'managers')" id="d-managers-error" role="alert" class="text-small text-red-deep">{{ errorAt(errors, 'managers') }}</small>
         <UiAlert v-if="noRole" tone="error">

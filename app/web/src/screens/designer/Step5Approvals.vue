@@ -12,7 +12,7 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import ConditionRows from './ConditionRows.vue'
 import {
-  addApproval, addCase, cardFootErrors, chooseWho, conditionText, doneIsWritable, errorAt, errorsUnder, isFallbackStep, markedColumns, markedPattern, moveApproval, moveCase,
+  addApproval, addCase, approverSummary, cardFootErrors, chooseWho, conditionText, doneIsWritable, errorAt, errorsUnder, isFallbackStep, markedColumns, markedPattern, moveApproval, moveCase,
   onlyIfChoices, parseValue, patchApproval, patchCase, rememberStep, removeApproval, removeCase, removeEscalateIf, roleChoices, setDoneIsEnough, setFixedGroups,
   setMarkedColumn, setOffersSupplement, setOnlyIf, setRoutingDefault, setRoutingOn, toBranchValue, toggled, variablesOf,
 } from './form-state.js'
@@ -188,7 +188,13 @@ function branchInput(event) {
         <p v-if="errorAt(errors, 'approvals')" role="alert" class="text-small text-red-deep">{{ errorAt(errors, 'approvals') }}</p>
         <p v-if="!spec.approvals.length" class="text-fog">Chưa có cấp duyệt nào.</p>
 
-        <div v-for="(a, i) in spec.approvals" :key="i" class="flex flex-col gap-3 rounded-card border border-ash p-3.5">
+        <template v-for="(a, i) in spec.approvals" :key="i">
+        <p v-if="i > 0" aria-hidden="true" class="text-center text-steel">↓</p>
+        <div class="flex flex-col gap-3 rounded-card border border-ash p-3.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <UiBadge tone="neutral">Cấp {{ i + 1 }}</UiBadge>
+            <span class="min-w-0 text-small text-steel">{{ approverSummary(a, spec, catalog) }}</span>
+          </div>
           <UiField :id="`d-step-${i}-name`" label="Tên cấp duyệt" required :error="joined(`approvals.${i}.name`)" v-slot="{ attrs }">
             <input :id="`d-step-${i}-name`" type="text" v-bind="attrs" :class="control" placeholder="Ví dụ: Trưởng nhóm duyệt" :value="a.name"
               @input="update(patchApproval(spec, i, { name: $event.target.value }))" />
@@ -295,6 +301,7 @@ function branchInput(event) {
             <UiButton :id="`d-step-${i}-remove`" variant="link-danger" @click="remove(i)">Xóa cấp này</UiButton>
           </div>
         </div>
+        </template>
 
         <div><UiButton id="d-step-add" @click="update(addApproval(spec))">Thêm cấp duyệt</UiButton></div>
 
