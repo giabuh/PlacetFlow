@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { buildApp } from '../../server/index.js'
 import { HttpError } from '../../server/forms.js'
 import { parseXml, byTag, NS } from '../../server/definition.js'
-import { flowGraph, planSteps } from '../../server/progress.js'
+import { flowGraph, planSteps, graphJson, requesterGraph } from '../../server/progress.js'
 import { SOURCES } from '../../server/test-sources.js'
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
@@ -732,3 +732,16 @@ test('the mock upload preview answers in the shapes the BFF does', async () => {
     sameShape([invalid], [F.uploadPreviewInvalid()])
   } finally { await app.close(); await board.close() }
 })
+
+// The tracking mock's graphs are literal data; they must stay what the server sends the requester.
+for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
+  test(`mock tracking graph of ${key} equals the server's requester graph`, () => {
+    const real = requesterGraph(graphJson(flowGraph(parseXml(XML[key]))))
+    const mock = F.TRACK_GRAPHS[key]
+    const byId = (a, b) => a.id.localeCompare(b.id)
+    const edgeKey = (e) => `${e.from}>${e.to}>${e.label ?? ''}`
+    assert.equal(mock.start, real.start)
+    assert.deepEqual([...mock.nodes].sort(byId), [...real.nodes].sort(byId))
+    assert.deepEqual(mock.edges.map(edgeKey).sort(), real.edges.map(edgeKey).sort())
+  })
+}
