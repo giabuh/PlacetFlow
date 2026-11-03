@@ -625,11 +625,7 @@ async function designerChecks(browser) {
   await page.close()
 
   page = await open(browser, `?as=admin${routeOf('designerOpen', { key: 'de-nghi-chi-phi' })}`, 390)
-  const diagram = page.locator('[role="group"][tabindex="0"]')
-  report(!(await diagram.isVisible()), 'Thiết kế 390: sơ đồ ẩn sau nút')
-  await page.getByRole('button', { name: 'Xem sơ đồ' }).click()
-  await settle(page)
-  report(await diagram.isVisible(), 'Thiết kế 390: "Xem sơ đồ" mở sơ đồ')
+  report(await page.locator('[role="group"][tabindex="0"]').first().isVisible(), 'Thiết kế 390: sơ đồ nằm dưới biểu mẫu, không còn nút "Xem sơ đồ"')
   await noSideScroll(page, 'Thiết kế 390, tên bước rất dài')
   await page.close()
 

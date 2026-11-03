@@ -103,7 +103,8 @@ async function open({ processKey = 'mua-sam', storage = memoryStorage(), routes 
     text: () => textOf(root) + textOf(body),
     has: (name) => hasButton(root, name),
     async click(name) {
-      const button = buttons(root).find((b) => textOf(b).trim() === name)
+      // A side-panel tab can share a name with the button inside its panel (Chạy thử); a click means the button.
+      const button = buttons(root).find((b) => textOf(b).trim() === name && b.props.role !== 'tab')
       assert.ok(button, `no button "${name}" in: ${screen.text()}`)
       assert.ok(!button.props.disabled, `button "${name}" is disabled`)
       button.props.onClick()
