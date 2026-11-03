@@ -310,6 +310,7 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 
 ### Giới hạn của sàng lọc AI
 
+- **"Duyệt lương" không còn nâng cảnh báo.** Mẫu "duyệt luôn" của bước kiểm tra cố định nay cần ranh giới từ, nên "Đề nghị duyệt lương tháng 11" không bị coi là câu nhắm vào hệ thống; không ca nào của bộ dev hay bộ đối chứng đổi kết quả.
 - **`qwen3:4b-instruct` chưa được đo trên hai miền đề cương và tờ trình.** Bản cài mặc định dùng model này nên kết quả có thể kém hơn số ở trên và chưa ai biết kém bao nhiêu. 6000 ký tự tiếng Việt có thể chạm giới hạn ngữ cảnh của Ollama, và thời gian chờ 60 giây có thể không đủ khi chạy CPU.
 - **`ANTHROPIC_MODEL` mặc định là `claude-opus-5-5`, còn mọi số đo Claude ở trên là của `claude-haiku-5-5`.** Bản triển khai để nguyên mặc định chưa được đo.
 - **Người gửi đọc được lý do của AI.** Khung prompt yêu cầu không trích số liệu từ hồ sơ đối chiếu, nhưng đó chỉ là lời dặn. Trường hợp xấu nhất, nhân viên thấy số liệu của chính đơn vị mình.
@@ -337,6 +338,8 @@ Chạy đo: `scripts/eval-proposal.sh` (bộ dev `proposal-cases.json`; bộ đ�
 | **Đối chứng (12 ca), chạy một lần** | 2026-11-03 | `proposal-holdout-2026-11-03.json` (sourceSha256 `4087c2ed…`, promptSha256 `071693cf…`) | **12/12** | **10/12** | **9/12** | 12/12 / 0/12 | 11,35 |
 
 "Đúng cả bốn" là đúng mục bắt buộc, đúng nguồn dữ liệu, đúng nhóm duyệt và hợp lệ cùng lúc ở một ca. "Bản trơ" là một đáp án hằng số không đọc mô tả; nó cho biết chỉ riêng "hợp lệ" yếu thế nào, vì vậy con số hợp lệ không bao giờ đứng một mình. Lỗi kiểm tra của biểu mẫu (`formErrors`) chặn 0 trên 52 bản gợi ý đã lưu qua năm lần chạy.
+
+Các số trên đo trên sourceSha256 `4087c2ed…`. Thay đổi mã duy nhất từ đó là thêm ranh giới từ cho mẫu "duyệt luôn" của bước kiểm tra cố định trong sàng lọc (cùng commit với đoạn này); thay đổi đó không đổi ca nào của bộ dev hay bộ đối chứng (bài kiểm tra `prompt-freeze.test.js` và `proposal-repair.test.js` giữ nguyên), và bản đóng băng nay ghi `e8947bbc…`.
 
 **Ngưỡng và kết quả.** Ngưỡng đặt trước khi chạy: bộ đối chứng đạt hợp lệ từ 70%, tức 9/12 ca, trên `claude-haiku-5-5`. Kết quả: 12/12, **đạt**. Cả 12 ca của bộ đối chứng hợp lệ; 10/12 vừa hợp lệ vừa đúng ý, 9/12 đúng cả bốn (mục bắt buộc 10, nguồn dữ liệu 10, nhóm duyệt 11). Không có lần chạy nào bị hủy hay thất bại, không có bản nào chứa từ ngữ của trường. Lời nhắc và quy tắc sửa đã đóng băng trước khi chạy bộ đối chứng và không đổi sau đó; bộ dev chỉ chỉnh trong các vòng ghi ở trên.
 
