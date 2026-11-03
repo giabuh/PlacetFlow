@@ -15,7 +15,7 @@ const email = { type: 'string', maxLength: 254, pattern: '^[^\\s@]+@[^\\s@]+\\.[
 const roles = { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } }
 const id = { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } // Keycloak ids are UUIDs
 const body = (properties, optional = []) => ({ type: 'object', required: Object.keys(properties).filter((k) => !optional.includes(k)), properties })
-const staff = { unit: { type: ['string', 'null'], maxLength: 40 }, title: name } // optional: the staff record (nhan_su.can_bo)
+const staff = { unit: { type: ['string', 'null'], maxLength: 100 }, title: name } // optional: the staff record (nhan_su.can_bo)
 const NO_BLANK = 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được'
 const quote = (v) => `"${v.replace(/[\\"]/g, '\\$&')}"` // PostgREST in.(…) quoting
 const route = (schema) => ({ attachValidation: true, schema })
@@ -67,7 +67,10 @@ export function userRoutes(app, { idp, gw, bffToken }) {
 
   // The staff record to write (or null), decided before anything is written. `unit` absent only keeps ho_ten in step.
   async function staffPlan(username, { unit, title }, ho_ten, units, fresh) {
-    if (unit === undefined) return !fresh && (await staffOf([username])).length ? { ma_cb: username, ho_ten } : null
+    if (unit === undefined) { // the full row: NOT NULL columns are checked before the conflict is resolved
+      const [rec] = fresh ? [] : await staffOf([username])
+      return rec ? { ma_cb: username, ho_ten, don_vi: rec.don_vi, chuc_vu: rec.chuc_vu } : null
+    }
     if (unit === null) {
       if ((await staffOf([username])).length) throw new HttpError(400, NO_BLANK)
       return null
@@ -135,10 +138,10 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     const have = await rolesOf(req, u.id)
     const added = picked.filter((r) => !have.includes(r))
     const removed = have.filter((r) => known.has(r) && !managed.has(r) && !picked.includes(r))
-    audit(req, { id: u.id, added, removed, unit: req.body.unit }, 'user changed')
     await mapRoles(req, u.id, added, removed)
     await writeStaff(rec)
-    return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r))])
+    audit(req, { id: u.id, added, removed, unit: req.body.unit }, 'user changed')
+    return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r) && known.has(r))])
   })
 
   app.post('/api/users/:id/enabled', route({ params: id, body: body({ enabled: { type: 'boolean' } }) }), async (req) => {
