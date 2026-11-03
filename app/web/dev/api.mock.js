@@ -165,8 +165,9 @@ function usersRoute(route, method, body, query) {
     const from = ((Number(sp.get('page')) || 1) - 1) * 20
     return { rows: all.slice(from, from + 20), total: all.length }
   }
+  if (method !== 'GET' && action !== 'enabled' && action !== 'password' && !body.email?.trim()) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' }) // the BFF requires an email
   if (method === 'POST' && !id) {
-    if (state.users.some((u) => u.username === body.username || (body.email && u.email === body.email))) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
+    if (state.users.some((u) => u.username === body.username || u.email === body.email)) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
     const user = { id: `u-${crypto.randomUUID()}`, enabled: true, ...body }
     state.users.push(user)
     return user

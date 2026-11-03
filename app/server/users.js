@@ -10,9 +10,9 @@ const BAD_INPUT = 'Dữ liệu chưa hợp lệ'
 const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 
 const name = { type: 'string', maxLength: 100 }
-const email = { type: 'string', maxLength: 254, pattern: '^$|^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' } // empty = no email
+const email = { type: 'string', maxLength: 254, pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' } // Keycloak's user profile requires it
 const roles = { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } }
-const id = { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 100 } } }
+const id = { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } // Keycloak ids are UUIDs
 const body = (properties) => ({ type: 'object', required: Object.keys(properties), properties })
 const route = (schema) => ({ attachValidation: true, schema })
 
@@ -23,10 +23,11 @@ export function userRoutes(app, { idp, gw, bffToken }) {
   }
 
   // Keycloak answers become messages for people; the rest is logged (never the request body, which can hold a password).
-  async function kc(req, path, opts, { password = false } = {}) {
+  async function kc(req, path, opts, { password = false, role = false } = {}) {
     const res = await idp(path, opts)
     if (res.status < 400) return res
     const detail = `${opts?.method ?? 'GET'} ${path.slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
+    if (res.status === 404 && role) throw new HttpError(400, 'Vai trò không hợp lệ')
     if (res.status === 404) throw new HttpError(404, 'Không tìm thấy người dùng')
     if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
     if (res.status === 400 && password) {
@@ -57,7 +58,7 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     for (const [method, names] of [['DELETE', remove], ['POST', add]]) {
       if (!names.length) continue
       const reps = await Promise.all(names.map(async (n) => {
-        const { id: rid, name: rn } = (await kc(req, `/roles/${enc(n)}`)).body
+        const { id: rid, name: rn } = (await kc(req, `/roles/${enc(n)}`, undefined, { role: true })).body
         return { id: rid, name: rn }
       }))
       await kc(req, `/users/${uid}/role-mappings/realm`, { method, body: reps })
@@ -78,11 +79,11 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     return { rows, total: count.body }
   })
 
-  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles }) }), async (req) => {
+  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^(?!service-account-)[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles }) }), async (req) => {
     guard(req)
     const { username, firstName, lastName, email: mail, roles: wanted } = req.body
     const picked = checkRoles(wanted, await catalog())
-    const rep = { username, firstName, lastName, enabled: true, emailVerified: false, ...(mail && { email: mail }) }
+    const rep = { username, firstName, lastName, enabled: true, emailVerified: false, email: mail }
     const res = await kc(req, '/users', { method: 'POST', body: rep })
     const uid = res.headers.get('location')?.split('/').pop()
     if (!uid) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')

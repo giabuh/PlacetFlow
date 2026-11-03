@@ -140,7 +140,7 @@ Rules, all checked in the BFF before calling Keycloak:
 - The caller cannot disable themself, nor remove `quan-tri-he-thong` from themself (`400`, "Không thể tự khóa hoặc tự gỡ
   quyền quản trị của mình").
 - A service-account user id is refused (`404`, as if it did not exist).
-- Input validated at the boundary: username 3–60 chars `[a-z0-9._-]`; names up to 100 chars; email shape; password
+- Input validated at the boundary: username 3–60 chars `[a-z0-9._-]`; names up to 100 chars; email required, email-shaped; password
   non-empty, up to 128 chars; `q` up to 100 chars; `page` a positive integer.
 - Keycloak errors map to Vietnamese: `409` → "Tên đăng nhập hoặc email đã được dùng"; `400` on password → "Mật khẩu chưa
   đạt yêu cầu của hệ thống" (Keycloak's message goes to the log, not the answer); anything else → existing

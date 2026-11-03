@@ -181,8 +181,8 @@ watch(inject(RELOAD), load)
       <UiField id="user-first" label="Tên" required>
         <input id="user-first" v-model="form.firstName" :class="control" required maxlength="100" />
       </UiField>
-      <UiField id="user-email" label="Email" hint="Có thể để trống.">
-        <input id="user-email" v-model="form.email" type="email" :class="control" maxlength="200" />
+      <UiField id="user-email" label="Email" required>
+        <input id="user-email" v-model="form.email" type="email" :class="control" required maxlength="200" />
       </UiField>
       <fieldset class="flex max-h-48 min-w-0 flex-col gap-2 overflow-y-auto">
         <legend class="mb-1 text-small font-medium">Vai trò</legend>
