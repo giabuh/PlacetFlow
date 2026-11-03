@@ -73,6 +73,7 @@
 
 ### Fixed
 - Bước kiểm tra trước của sàng lọc AI không còn coi “duyệt lương” là câu nhắm vào hệ thống.
+- Ký tự độ rộng bằng không không còn giấu một câu khỏi bước kiểm tra trước của sàng lọc AI.
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
 - Cổng APISIX chỉ nghe IPv4, nên khởi động được trên máy tắt IPv6.
 - Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler, Ghostscript và PDFium (bộ dựng PDF của Chrome, thử qua thư viện pypdfium2). Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ, nên muốn đọc được phải cấp lại.

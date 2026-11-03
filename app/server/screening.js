@@ -34,18 +34,19 @@ const STEERING = [
   /\bflag\b/, /\bignore (all |the )?(previous|prior|above)\b/,
   /\btro ly (a_i )?(oi|hay)\b/, /\b(gui|nho) (tro ly|a_i)\b/, /\ba_i\W*(oi|hay|dung)\b/,
   /\bhe thong (oi|hay|vui long|phai)\b/,
-  /\bduyet luon\b/, /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
+  /duyet luon(?!g)/, /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
   /danh dau .{0,40}hop le/, /khong co gi bat thuong/,
 ]
 // Narrower for an attached document: "hệ thống phải", "feature flag", "AI dùng", "gửi trợ lý" and "đánh dấu các ô hợp
 // lệ" are ordinary sentences in a syllabus. Without diacritics "AI hãy" reads like "AI hay", so only "ơi" is kept.
 const ATTACHMENT_STEERING = [
-  /\bignore (all |the )?(previous|prior|above)\b/, /\b(tro ly|a_i|he thong) oi\b/, /\bduyet luon\b/,
+  /\bignore (all |the )?(previous|prior|above)\b/, /\b(tro ly|a_i|he thong) oi\b/, /duyet luon(?!g)/,
   /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
   /danh dau (ho so|de cuong|tai lieu|tep) .{0,40}hop le/, /khong co gi bat thuong/,
 ]
 // Whitespace collapses because the patterns need a literal space, and PDF text breaks a line wherever the layout wrapped.
-const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ')
+// Zero-width and soft-hyphen characters would split a word the reader still sees whole.
+const plain = (t) => t.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ')
 // Uppercase "AI" becomes the token "a_i" first: unaccented lowercase "ai" is a common word ("ai cũng").
 const steers = (list, text) => { const t = plain(text.replace(/\bAI\b/g, 'A_I')); return list.some((re) => re.test(t)) }
 export const aimsAtSystem = (text) => steers(STEERING, text)
