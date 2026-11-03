@@ -24,7 +24,7 @@ const PAGE_SIZE = 20
 const ADMIN = 'quan-tri-he-thong'
 const SELF_HINT = 'Bạn không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 const me = kc.tokenParsed.sub
-const consoleUrl = `${kc.authServerUrl ?? ''}/admin/dxos/console/`
+const consoleUrl = `${kc.authServerUrl ?? ''}/admin/${kc.realm}/console/`
 
 const rows = ref([])
 const total = ref(0)
@@ -77,7 +77,7 @@ function openForm(row) {
   editing.value = row ? 'edit' : 'add'
 }
 
-// A failure of the dialog's own request shows inside it; a missing user (404) was removed meanwhile: say so and reload.
+// A failure of the dialog's own request shows inside it (none open: a toast); a missing user (404) was removed meanwhile: say so and reload.
 async function attempt(fn, errorRef) {
   try {
     await fn()
@@ -87,7 +87,8 @@ async function attempt(fn, errorRef) {
       toast({ title: e.message, tone: 'bad' })
       editing.value = passwordFor.value = lockFor.value = null
       await load()
-    } else errorRef.value = e.message
+    } else if (errorRef) errorRef.value = e.message
+    else toast({ title: e.message, tone: 'bad' }) // no dialog open to show it
     return false
   }
 }
@@ -113,6 +114,7 @@ const setPassword = () => run('Đang đặt mật khẩu…', async () => {
   const ok = await attempt(() => api(`/users/${encodeURIComponent(passwordFor.value.id)}/password`, { method: 'POST', body: { password: password.value } }), passwordError)
   if (!ok) return
   passwordFor.value = null
+  password.value = ''
   toast({ title: 'Đã đặt mật khẩu tạm', message: 'Người dùng phải đổi mật khẩu ở lần đăng nhập sau' })
 })
 
@@ -120,7 +122,7 @@ const setPassword = () => run('Đang đặt mật khẩu…', async () => {
 const lockFor = ref(null)
 const lockError = ref('')
 const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đang khóa…', async () => {
-  const ok = await attempt(() => api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: { enabled } }), lockError)
+  const ok = await attempt(() => api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: { enabled } }), enabled ? null : lockError)
   if (!ok) return
   lockFor.value = null
   toast({ title: enabled ? `Đã mở khóa ${row.username}` : `Đã khóa ${row.username}` })
@@ -148,10 +150,10 @@ watch(inject(RELOAD), load)
         <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
         <template #cell-enabled="{ row }"><UiBadge :tone="row.enabled ? 'good' : 'bad'">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
-          <UiButton variant="link" :disabled="!!busy" @click="openForm(row)">Sửa</UiButton>
-          <UiButton variant="link" :disabled="!!busy" @click="openPassword(row)">Đặt mật khẩu tạm</UiButton>
-          <UiButton v-if="!row.enabled" variant="link" :disabled="!!busy" @click="setEnabled(row, true)">Mở khóa</UiButton>
-          <UiButton v-else-if="row.id !== me" variant="link-danger" :disabled="!!busy" @click="openLock(row)">Khóa</UiButton>
+          <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
+          <UiButton variant="link" :disabled="!!busy" @click="openPassword(row)" :aria-label="`Đặt mật khẩu tạm cho ${row.username}`">Đặt mật khẩu tạm</UiButton>
+          <UiButton v-if="!row.enabled" variant="link" :disabled="!!busy" @click="setEnabled(row, true)" :aria-label="`Mở khóa ${row.username}`">Mở khóa</UiButton>
+          <UiButton v-else-if="row.id !== me" variant="link-danger" :disabled="!!busy" @click="openLock(row)" :aria-label="`Khóa ${row.username}`">Khóa</UiButton>
           <UiButton v-else variant="link-danger" disabled :title="SELF_HINT">Khóa</UiButton>
         </template>
       </UiTable>
@@ -197,7 +199,7 @@ watch(inject(RELOAD), load)
   </UiDialog>
 
   <UiDialog :open="!!passwordFor" title="Đặt mật khẩu tạm" :description="`Tài khoản ${passwordFor?.username ?? ''}. Người dùng phải đổi mật khẩu ở lần đăng nhập sau.`"
-    confirm-label="Đặt mật khẩu" :busy="!!busy" @close="passwordFor = null" @confirm="setPassword">
+    confirm-label="Đặt mật khẩu" :busy="!!busy" @close="passwordFor = null; password = ''" @confirm="setPassword">
     <UiAlert v-if="passwordError" tone="error">{{ passwordError }}</UiAlert>
     <UiField id="user-password" label="Mật khẩu tạm" required>
       <input id="user-password" v-model="password" type="password" :class="control" required autocomplete="new-password" />

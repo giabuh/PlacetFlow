@@ -17,6 +17,7 @@ const list = (rows) => (empty ? [] : rows)
 
 export const kc = {
   authServerUrl: 'http://localhost:8080',
+  realm: 'dxos',
   tokenParsed: user,
   token: 'mock',
   init: async () => true,
