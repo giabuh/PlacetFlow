@@ -874,7 +874,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 })
 
 userRoutes(app, { idp, gw, bffToken })
-orgRoutes(app, { idp, gw, bffToken, w })
+orgRoutes(app, { idp, gw, bffToken, w, W })
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
 
 app.post('/api/files', async (req) => {

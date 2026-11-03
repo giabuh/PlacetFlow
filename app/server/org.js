@@ -22,7 +22,7 @@ const route = (schema) => ({ attachValidation: true, schema })
 const nameOf = (u) => `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim()
 const ignoreMissing = (e) => { if (e.status !== 404) throw e; return null }
 
-export function orgRoutes(app, { idp, gw, bffToken, w }) {
+export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
   const kc = keycloak(idp)
   const data = async (path, opts) => gw(await bffToken(), path, opts)
   const allUnits = () => data('/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
@@ -164,15 +164,18 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
     const current = units.find((u) => u.ma_dv === req.params.ma)
     if (!current) throw new HttpError(404, `Không tìm thấy ${await w('donVi')}`)
     const name = req.body.ten.trim()
-    const wanted = req.body.approvers
+    // An unchanged list is the same as none: a disabled or locked holder must not block a rename.
+    const role = current.nhom_truong
+    const held = role && CODE.test(role) ? await holdersOf(req, role) : null
+    const same = Boolean(held?.length) && req.body.approvers?.length === held.length && held.every((u) => req.body.approvers.includes(u.id))
+    const wanted = same ? undefined : req.body.approvers
     if (wanted) {
       await lockReason(current, units)
-      await checkApprovers(req, wanted)
+      await checkApprovers(req, wanted.filter((id) => !held?.some((u) => u.id === id)))
     }
     const plan = wanted ? await planApprovers(req, current, units, wanted) : null // every read and check is done before the first write
     const rename = name !== current.ten
     // An unlocked unit role is relabeled on every save, so saving again repairs a label left behind by a failed one.
-    const role = current.nhom_truong
     const relabel = Boolean(role) && !lockOf(current, units) && !(plan && !plan.empty) && (await holdersOf(req, role)) !== null // not for a role that is gone
     const changed = await saveUnit(req, { ...current, ten: name }, wanted, { rename, relabel, plan }, { log: { unit: current.ma_dv } })
     audit(req, { unit: current.ma_dv, renamed: rename, ...changed })
@@ -219,7 +222,7 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
     const { ma } = req.params
     if (!CODE.test(ma)) throw new HttpError(404, 'Không tìm thấy vai trò')
     await kc(req, `/roles/${ma}`, undefined, { notFound: 'Không tìm thấy vai trò' })
-    if (managedRoles(await allUnits()).has(ma)) throw new HttpError(400, `Vai trò của ${await w('donVi')} đổi tên ở trang Đơn vị`)
+    if (managedRoles(await allUnits()).has(ma)) throw new HttpError(400, `Vai trò của ${await w('donVi')} đổi tên ở trang ${await W('donVi')}`)
     const name = req.body.ten.trim()
     await labelRole(ma, name, req.body.phong_ban)
     audit(req, { role: ma, relabeled: true })
