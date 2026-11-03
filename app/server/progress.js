@@ -10,16 +10,28 @@ const TRAIL_FIELDS = ['by', 'byName', 'at', 'decision', 'comment']
 // Direct BPMN children only: the elements of a nested sub-process are not part of this process's own flow.
 const children = (node) => byTag(node, NS.bpmn, '*').filter((c) => c.parentNode === node)
 
+// Label of a branch with no name: the form's own decisions and the issued check.
+const DECISIONS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Bổ sung' }
+function branchLabel(cond) {
+  const d = /^\$\{\s*decision\s*==\s*'(duyet|tu-choi|bo-sung)'\s*\}$/.exec(cond.trim())
+  if (d) return DECISIONS[d[1]]
+  return /^\$\{\s*issued\s*==\s*true\s*\}$/.test(cond.trim()) ? 'Đã cấp' : ''
+}
+
 export function flowGraph(doc) {
   const nodes = new Map()
   const next = new Map()
   const process = byTag(doc, NS.bpmn, 'process')[0]
   let start = null
   const flows = []
+  const labels = new Map()
   for (const el of process ? children(process) : []) {
     const kind = el.localName
     if (kind === 'sequenceFlow') {
-      flows.push([el.getAttribute('sourceRef'), el.getAttribute('targetRef')])
+      const [from, to] = [el.getAttribute('sourceRef'), el.getAttribute('targetRef')]
+      flows.push([from, to])
+      const label = el.getAttribute('name') || branchLabel(byTag(el, NS.bpmn, 'conditionExpression')[0]?.textContent ?? '')
+      if (label && !labels.has(`${from}>${to}`)) labels.set(`${from}>${to}`, label)
       continue
     }
     const id = el.getAttribute('id')
@@ -31,6 +43,7 @@ export function flowGraph(doc) {
       review: kind === 'userTask' && byTag(el, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision'),
       supplement: kind === 'userTask' && el.getAttributeNS(NS.flowable, 'assignee') === '${initiator}',
       issue: kind === 'serviceTask' && el.getAttributeNS(NS.flowable, 'topic') === 'issue-document',
+      ...(kind === 'boundaryEvent' && { attachedTo: el.getAttribute('attachedToRef') ?? '', duration: byTag(el, NS.bpmn, 'timeDuration')[0]?.textContent.trim() }),
     })
     next.set(id, [])
     // Flowable starts a process at its none start event: the one without an *EventDefinition child.
@@ -40,37 +53,49 @@ export function flowGraph(doc) {
   for (const [from, to] of flows) {
     if (nodes.has(from) && nodes.has(to) && !next.get(from).includes(to)) next.get(from).push(to)
   }
-  return { start, nodes, next }
+  return { start, nodes, next, labels }
 }
 
 // flowGraph holds Maps, which JSON encodes as {}. This is the shape the designer and the tracking page draw from.
-// Edges carry no condition text: conditions are for the form, not for a picture a requester can open.
-export function graphJson({ start, nodes, next }) {
+export function graphJson({ start, nodes, next, labels }) {
   return {
     start,
-    nodes: [...nodes.values()].map(({ id, kind, name, review, supplement, issue }) => ({ id, kind, name, review, supplement, issue })),
-    edges: [...next].flatMap(([from, targets]) => targets.map((to) => ({ from, to }))),
+    nodes: [...nodes.values()].map(({ id, kind, name, review, supplement, issue, attachedTo, duration }) => ({
+      id, kind, name, review, supplement, issue, ...(kind === 'boundaryEvent' && { attachedTo, ...(duration && { duration }) }),
+    })),
+    edges: [...next].flatMap(([from, targets]) => targets.map((to) => {
+      const label = labels?.get(`${from}>${to}`)
+      return { from, to, ...(label && { label }) }
+    })),
   }
 }
 
-// What a requester sees of a graphJson: the start, the people, the paper and the ends, with edges contracted through
-// everything else, so automated steps stay out of the picture (spec §9.4).
+// What a requester sees of a graphJson: the start, the people, the paper, the ends and the supplement step, with edges
+// contracted through everything else, so automated steps stay out of the picture (spec §9.4).
+// A contracted edge takes the first label met on its path; two paths with different labels leave it unlabelled.
 export function requesterGraph({ start, nodes, edges }) {
-  const kept = new Set(nodes.filter((n) => n.review || n.issue || n.kind === 'startEvent' || n.kind === 'endEvent').map((n) => n.id))
+  const kept = new Set(nodes.filter((n) => n.review || n.issue || n.supplement || n.kind === 'startEvent' || n.kind === 'endEvent').map((n) => n.id))
   const after = new Map()
-  for (const { from, to } of edges) after.set(from, [...(after.get(from) ?? []), to])
-  const contracted = []
+  for (const e of edges) after.set(e.from, [...(after.get(e.from) ?? []), e])
+  const out = new Map()
   for (const from of kept) {
     const seen = new Set()
-    const stack = [...(after.get(from) ?? [])]
+    const stack = (after.get(from) ?? []).map((e) => ({ to: e.to, label: e.label ?? '' }))
     while (stack.length) {
-      const id = stack.pop()
-      if (seen.has(id)) continue
-      seen.add(id)
-      if (!kept.has(id)) stack.push(...(after.get(id) ?? []))
-      else if (id !== from) contracted.push({ from, to: id })
+      const { to: id, label } = stack.pop()
+      if (seen.has(`${id}|${label}`)) continue
+      seen.add(`${id}|${label}`)
+      if (!kept.has(id)) stack.push(...(after.get(id) ?? []).map((e) => ({ to: e.to, label: label || e.label || '' })))
+      else if (id !== from) {
+        const key = `${from}>${id}`
+        const prev = out.get(key)
+        if (!prev) out.set(key, { from, to: id, label })
+        else if (prev.label && label && prev.label !== label) Object.assign(prev, { label: '', clash: true })
+        else if (!prev.clash) prev.label ||= label
+      }
     }
   }
+  const contracted = [...out.values()].map(({ label, clash, ...e }) => (label ? { ...e, label } : e))
   return { start, nodes: nodes.filter((n) => kept.has(n.id)), edges: contracted }
 }
 

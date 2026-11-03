@@ -158,7 +158,7 @@ function graphOf(spec) {
   const nodes = []
   const edges = []
   const node = (id, kind, name, flags = {}) => nodes.push({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
-  const edge = (from, to) => edges.push({ from, to })
+  const edge = (from, to, label) => edges.push({ from, to, ...(label && { label }) })
   const reviewId = (a, i) => a.id ?? `buoc${i + 1}Review`
   const entry = (i) => (i === spec.approvals.length ? 'issue' : spec.approvals[i].onlyIf ? `gw${i}` : reviewId(spec.approvals[i], i))
   node('start', 'startEvent', '')
@@ -169,7 +169,7 @@ function graphOf(spec) {
     edge(last, id)
     last = id
   }
-  node('screenTimeout', 'boundaryEvent', '')
+  node('screenTimeout', 'boundaryEvent', '', { attachedTo: 'screen', duration: 'PT2M' })
   edge('screen', 'screenTimeout')
   edge('screenTimeout', entry(0))
   edge('screen', entry(0))
@@ -180,11 +180,11 @@ function graphOf(spec) {
       edge(`gw${i}`, entry(i + 1))
     }
     node(reviewId(a, i), 'userTask', a.name, { review: true })
-    edge(reviewId(a, i), 'end-rejected')
+    edge(reviewId(a, i), 'end-rejected', 'Từ chối')
     edge(reviewId(a, i), entry(i + 1))
   })
   node('issue', 'serviceTask', 'Cấp phiếu', { issue: true })
-  edge('issue', 'end-approved')
+  edge('issue', 'end-approved', 'Đã cấp')
   node('end-approved', 'endEvent', 'Hoàn tất')
   node('end-rejected', 'endEvent', 'Từ chối')
   return { start: 'start', nodes, edges }
