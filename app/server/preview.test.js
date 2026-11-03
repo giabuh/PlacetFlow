@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { previewPackage, conditionText, durationText } from './preview.js'
+import { previewPackage, conditionText, durationText, identLabel } from './preview.js'
 import { SOURCES, BASE_SOURCES } from './test-sources.js'
 import { availableTemplates, templateLabel } from './templates.js'
 import { DEFAULT_TERMS } from './terms.js'
@@ -79,4 +79,56 @@ test('conditionText', () => {
 test('durationText', () => {
   assert.equal(durationText('PT2M'), '2 phút'); assert.equal(durationText('PT30S'), '30 giây')
   assert.equal(durationText('PT1H30M'), '1 giờ 30 phút'); assert.equal(durationText('P1DT2H'), '1 ngày 2 giờ')
+})
+
+test('rules: purpose, how rows are picked, labelled inputs and readable cells', () => {
+  const rules = spending().steps.rules
+  const level = rules.find((r) => r.key === 'duyetToTrinh_capDuyet')
+  assert.equal(level.purpose, 'approval-level'); assert.equal(level.picks, 'dòng đầu tiên khớp')
+  assert.deepEqual(level.inputs.slice(0, 2), [can(SOURCES).nhan, SOURCES.dinh_muc_con_lai.nhan])
+  assert.deepEqual(level.outputs, ['Cấp duyệt', 'Lý do chuyển cấp'])
+  assert.deepEqual(level.rows[0], { when: ['không tìm thấy', 'bất kỳ', 'bất kỳ', 'bất kỳ'], then: ['ban-giam-doc', 'Không xác định được đơn vị của người gửi'] })
+  assert.equal(level.rows[2].when[2], 'nhỏ hơn Số tiền (đồng)')
+  assert.equal(rules.find((r) => r.key === 'duyetToTrinh_dieuKien').purpose, 'condition')
+  assert.equal(generic().steps.rules[0].purpose, 'condition')
+})
+
+test('approvals: who, decisions and when, breadth-first', () => {
+  const a = generic().steps.approvals
+  const review = a.find((x) => x.id === 'review'); const leader = a.find((x) => x.id === 'reviewLeader'); const more = a.find((x) => x.id === 'supplement')
+  assert.deepEqual(review.who, { column: can(BASE_SOURCES).cot.nhom_truong_don_vi.nhan, source: can(BASE_SOURCES).nhan })
+  assert.deepEqual(review.when, ['các trường hợp còn lại'])
+  assert.deepEqual(leader.who, { groups: ['Ban Giám đốc'] })
+  assert.deepEqual(leader.when, [`Không tìm thấy trong ${can(BASE_SOURCES).nhan}`])
+  assert.deepEqual(review.decisions, ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
+  assert.equal(more.kind, 'supplement'); assert.equal(more.who, null); assert.deepEqual(more.when, ['Người duyệt chọn Yêu cầu bổ sung'])
+  assert.ok(a.indexOf(review) < a.indexOf(more))
+  const bgd = spending().steps.approvals.find((x) => x.id === 'bgdReview')
+  assert.ok(bgd.when.includes('Cấp duyệt bằng ban-giam-doc'))
+})
+
+test('timers', () => {
+  assert.deepEqual(generic().steps.timers, ['Bước Sàng lọc chưa xong sau 2 phút thì đi tiếp'])
+})
+
+test('every bundled process previews without throwing', () => {
+  for (const [key, dmns] of [['xac-nhan-sinh-vien', ['xac-nhan-sinh-vien.dieu-kien.dmn']], ['duyet-de-cuong', ['duyet-de-cuong.dieu-kien.dmn']]]) {
+    const p = previewPackage(pkg('../processes', key, dmns), { sources: SOURCES, roles: ROLES, templates: availableTemplates(true) })
+    assert.ok(p.steps.approvals.some((x) => x.kind === 'review'), key)
+  }
+})
+
+test('starters follow the Flowable namespace, not its prefix', () => {
+  const p = pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn'])
+  const bpmn = p.bpmn.replace(/xmlns:flowable=/g, 'xmlns:fl=').replace(/\bflowable:/g, 'fl:')
+  assert.notEqual(bpmn, p.bpmn)
+  const out = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES, templates: [] })
+  assert.deepEqual(out.steps.info.starters, [{ code: 'nhan-vien', label: 'Nhân viên' }])
+})
+
+test('a variable resolves to the longest matching lookup name', () => {
+  const mk = (name) => ({ source: { label: name }, columns: new Map([['col', `Cột ${name}`]]) })
+  const vocab = { terms: DEFAULT_TERMS, fields: new Map(), outputs: new Map(), lookups: new Map([['cb', mk('cb')], ['cbx', mk('cbx')]]) }
+  assert.equal(identLabel(vocab, 'cbx_col'), 'Cột cbx (cbx)')
+  assert.equal(identLabel(vocab, 'cb_col'), 'Cột cb (cb)')
 })

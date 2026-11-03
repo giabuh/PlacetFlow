@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reads an uploaded BPMN/DMN package into what a person decides on before deploying it: plain words, no ids where a
 // label exists. Pure and read-only; call it only after the package validated.
+import { flowGraph } from './progress.js'
 import { parseXml, byTag, NS, dataObjects, processMeta, startForm, parseLookups, screeningConfig } from './definition.js'
 import { templateLabel } from './templates.js'
 import { shownValue } from './forms.js'
@@ -19,9 +20,9 @@ export function durationText(iso) {
 const sourceText = (l) => l.source.label
 // "<lookup>_<column>" -> its lookup and column, or null.
 function lookupRef(vocab, ident) {
-  for (const [name, l] of vocab.lookups) {
+  for (const [name, l] of [...vocab.lookups].sort((a, b) => b[0].length - a[0].length)) {
     const col = ident.startsWith(`${name}_`) ? ident.slice(name.length + 1) : null
-    if (col && col !== 'found') return { l, text: `${l.columns.get(col) ?? col} (${sourceText(l)})` }
+    if (col && col !== 'found') return { l, column: l.columns.get(col) ?? col, text: `${l.columns.get(col) ?? col} (${sourceText(l)})` }
   }
   return null
 }
@@ -57,6 +58,80 @@ export function conditionText(expression, vocab) {
   else if (typeof value === 'boolean') shown = value ? 'Có' : 'Không'
   return `${identLabel(vocab, ident)} ${OPS[op]} ${shown}`
 }
+
+const PICKS = { FIRST: 'dòng đầu tiên khớp', COLLECT: 'mọi dòng khớp' }
+const text = (el, tag) => byTag(el, NS.dmn, tag).map((e) => e.textContent.trim())
+
+function ruleSteps(dmnDocs, vocab, conditionKey) {
+  const inputLabel = (ident) => {
+    const lookup = /^(\w+)_found$/.exec(ident)?.[1]
+    return vocab.lookups.has(lookup) ? sourceText(vocab.lookups.get(lookup)) : identLabel(vocab, ident)
+  }
+  const cell = (raw, ident) => {
+    if (raw === '-') return 'bất kỳ'
+    const [, op = '==', rest] = /^(==|!=|<=|>=|<|>)?\s*(.*)$/s.exec(raw)
+    const value = literalOf(rest)
+    if (/_found$/.test(ident) && typeof value === 'boolean') return value === (op === '==') ? 'tìm thấy' : 'không tìm thấy'
+    const quoted = /^['"]/.test(rest)
+    const named = !quoted && typeof value === 'string' && /^[A-Za-z_]\w*$/.test(value)
+    const field = vocab.fields.get(ident)
+    const shown = named ? identLabel(vocab, value) : field ? shownValue(field, value)
+      : typeof value === 'number' ? shownValue({ type: 'long' }, value) : typeof value === 'boolean' ? (value ? 'Có' : 'Không') : value
+    return `${OPS[op]} ${shown}`
+  }
+  return dmnDocs.flatMap((d) => byTag(d, NS.dmn, 'decision').map((decision) => {
+    const key = decision.getAttribute('id')
+    const table = byTag(decision, NS.dmn, 'decisionTable')[0]
+    const idents = byTag(table, NS.dmn, 'inputExpression').map((e) => text(e, 'text')[0])
+    const outputs = byTag(table, NS.dmn, 'output').map((o) => o.getAttribute('name'))
+    return { key, name: decision.getAttribute('name') || key,
+      purpose: key === conditionKey ? 'condition' : outputs.includes('capDuyet') ? 'approval-level' : 'other',
+      picks: PICKS[table.getAttribute('hitPolicy')] ?? 'đúng một dòng khớp',
+      inputs: idents.map(inputLabel), outputs: outputs.map((o) => vocab.outputs.get(o) ?? o),
+      rows: byTag(table, NS.dmn, 'rule').map((r) => ({
+        when: text(r, 'inputEntry').map((c, i) => cell(c, idents[i])),
+        then: text(r, 'outputEntry').map((c) => String(literalOf(c))) })) }
+  }))
+}
+
+function approvalSteps(doc, vocab, role) {
+  const { start, nodes, next } = flowGraph(doc)
+  const order = []
+  for (let queue = [start], seen = new Set(queue); queue.length;) {
+    const id = queue.shift()
+    order.push(id)
+    for (const n of next.get(id) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n) }
+  }
+  const el = new Map(byTag(doc, NS.bpmn, 'userTask').map((e) => [e.getAttribute('id'), e]))
+  const flows = byTag(doc, NS.bpmn, 'sequenceFlow')
+  const when = (id) => [...new Set(flows.filter((f) => f.getAttribute('targetRef') === id).flatMap((f) => {
+    const source = flows.length && byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === f.getAttribute('sourceRef'))
+    if (source?.localName.endsWith('Gateway') && source.getAttribute('default') === f.getAttribute('id')) return ['các trường hợp còn lại']
+    const c = byTag(f, NS.bpmn, 'conditionExpression')[0]
+    return c ? [conditionText(c.textContent, vocab)] : []
+  }))]
+  const who = (task, node) => {
+    const g = task.getAttributeNS(NS.flowable, 'candidateGroups') ?? ''
+    const ref = /^\$\{\s*(\w+)\s*\}$/.exec(g)
+    const lookup = ref && lookupRef(vocab, ref[1])
+    if (lookup) return { column: lookup.column, source: sourceText(lookup.l) }
+    return node.supplement || !g ? null : { groups: g.split(',').map((x) => role(x.trim()).label) }
+  }
+  const ids = [...order, ...el.keys()].filter((id, i, a) => el.has(id) && a.indexOf(id) === i)
+  return ids.map((id) => {
+    const task = el.get(id); const node = nodes.get(id)
+    return { id, name: node.name || id, kind: node.review ? 'review' : 'supplement', who: who(task, node),
+      decisions: byTag(task, NS.flowable, 'formProperty').filter((p) => p.getAttribute('id') === 'decision')
+        .flatMap((p) => byTag(p, NS.flowable, 'value').map((v) => v.getAttribute('name') || v.getAttribute('id'))),
+      when: when(id) }
+  })
+}
+
+const timerSteps = (doc) => byTag(doc, NS.bpmn, 'boundaryEvent').flatMap((b) => {
+  const d = byTag(b, NS.bpmn, 'timeDuration')[0]
+  const target = byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === b.getAttribute('attachedToRef'))
+  return d ? [`Bước ${target?.getAttribute('name') || b.getAttribute('attachedToRef')} chưa xong sau ${durationText(d.textContent.trim())} thì đi tiếp`] : []
+})
 
 const formFields = (doc) => {
   const wanted = new Map(startForm(doc).map((f) => [f.id, f]))
@@ -103,7 +178,8 @@ export function previewPackage({ bpmn, dmns = [] }, { sources = {}, roles = [], 
   const process = byTag(doc, NS.bpmn, 'process')[0]
   const key = process.getAttribute('id')
   const name = process.getAttribute('name') || key
-  const { vocab, fieldList, lookups } = buildVocab(doc, dmns.map(parseXml), { sources, terms })
+  const dmnDocs = dmns.map(parseXml)
+  const { vocab, fieldList, lookups } = buildVocab(doc, dmnDocs, { sources, terms })
   const role = (code) => ({ code, label: roles.find((r) => r.ma === code)?.ten || code })
   const meta = processMeta(objects)
   const ai = screeningConfig(objects)
@@ -112,11 +188,11 @@ export function previewPackage({ bpmn, dmns = [] }, { sources = {}, roles = [], 
   const contextLabel = (c) => vocab.lookups.get(c)?.source.label ?? sources[c]?.nhan ?? c
   return { key, name, steps: {
     info: { name, key, description: meta.description, department: meta.department,
-      starters: String(process.getAttribute('flowable:candidateStarterGroups') ?? '').split(',').map((g) => g.trim()).filter(Boolean).map(role),
+      starters: String(process.getAttributeNS(NS.flowable, 'candidateStarterGroups') ?? '').split(',').map((g) => g.trim()).filter(Boolean).map(role),
       managers: meta.managers.map(role) },
     fields: fieldList.map((f) => ({ id: f.id, label: f.name, kind: f.type, options: f.enumValues.map((e) => ({ id: e.id, label: e.name })), required: f.required })),
     lookups,
-    rules: [], approvals: [], timers: [],
+    rules: ruleSteps(dmnDocs, vocab, objects.screeningRule), approvals: approvalSteps(doc, vocab, role), timers: timerSteps(doc),
     ai: ai && { criteria: ai.criteria, normal: ai.normal, fields: ai.fields.map(fieldName), context: ai.context.map(contextLabel), attachment: ai.attachment },
     document: { template: { code: template, label: templateLabel(template) ?? template },
       ledger: objects.ledgerAmount ? { amount: fieldName(objects.ledgerAmount), unit: identLabel(vocab, objects.ledgerUnit) } : null },
