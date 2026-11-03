@@ -203,3 +203,17 @@ function errorsOf(spec) {
     blank(spec.document?.template) && { step: 6, field: 'document.template', message: 'Hãy chọn mẫu giấy' },
   ].filter(Boolean)
 }
+
+// The assistant's three answers. Normalized as the BFF's: a parity test compares shapes.
+const SUGGEST_NOTES = { 1: [{ step: 1, kind: 'check', code: 'description_used', params: {} }], 2: [{ step: 3, kind: 'check', code: 'source_personal', params: { label: 'Hồ sơ nhân viên' } }], 3: [{ step: 5, kind: 'fill', code: 'approver_missing', params: { name: 'Bước cuối', unmatched: 'trưởng ca' } }] }
+const PART1 = { name: 'Đề nghị mua thiết bị', description: 'Đề nghị mua thiết bị kèm số tiền', department: '', fields: [{ name: 'Nội dung', type: 'string', required: true }, { name: 'Số tiền', type: 'long', required: true }] }
+const PART2 = { ...PART1, lookups: [{ view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'muc1', op: '>', value: 20000000 }], reason: 'Trên 20 triệu' }] }
+const PART3 = { ...PART2, approvals: [{ name: 'Bước cuối', group: [], decisions: ['duyet', 'tu-choi', 'bo-sung'] }], document: { template: 'phieu-phe-duyet' } }
+export function suggestAnswer(part) {
+  const spec = normalizeSpec({ document: { template: '' }, ...[PART1, PART2, PART3][part - 1] })
+  return { part, status: 'ok', spec, notes: SUGGEST_NOTES[part], ...(part === 3 && { aiCriteria: ['Số tiền cao bất thường so với nội dung'] }), openErrors: 2 }
+}
+// What the parity test's stub model answers, by the tool's description.
+export const suggestArgs = (description) => (description.startsWith('Đề xuất tên') ? PART1 : description.startsWith('Đề xuất nguồn')
+  ? { lookups: [{ view: 'can_bo', from: 'initiator' }], rules: [{ when: [{ var: 'muc1', op: '>', value: 20000000 }], reason: 'Trên 20 triệu' }] }
+  : { approvals: [{ name: 'Bước cuối', group: ['khong-co'], unmatched: 'trưởng ca' }], template: 'phieu-phe-duyet', ai_criteria: ['Số tiền cao bất thường so với nội dung'] })

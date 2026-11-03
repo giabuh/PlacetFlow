@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Screenshots every screen of the mock app (start it first: `npm run dev:mock`) and checks what a picture cannot:
-// no sideways page scroll, keyboard behaviour. Usage: node web/dev/shots.mjs [screen ... | behaviour]  → web/dev/shots/*.png
+// no sideways page scroll, keyboard behaviour. Usage: node web/dev/shots.mjs [screen ... | behaviour | assistant]  → web/dev/shots/*.png
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -663,11 +663,66 @@ async function designerChecks(browser) {
   await page.close()
 }
 
+// The assistant (Part D) on the mock, at three widths, by keyboard up to the request: waiting with the form hidden, the notes,
+// step 6's criteria with AI off until the button, and the unavailable message with the form still usable.
+async function assistantChecks(browser) {
+  const DESCRIPTION = 'Nhân viên đề nghị mua thiết bị, trưởng đơn vị duyệt.'
+  const stepper = (page) => page.getByRole('navigation', { name: 'Các bước của biểu mẫu' })
+  const ask = async (page, label) => {
+    await page.getByRole('button', { name: 'Về danh sách' }).waitFor({ timeout: 8000 })
+    await page.getByRole('button', { name: 'Gợi ý bằng trợ lý' }).waitFor({ timeout: 8000 })
+    await page.getByRole('button', { name: 'Về danh sách' }).focus()
+    await page.keyboard.press('Tab')
+    report((await focused(page)).label === 'Gợi ý bằng trợ lý', `${label}: Tab tới "Gợi ý bằng trợ lý"`)
+    await page.keyboard.press('Enter')
+    await settle(page)
+    report(await page.evaluate(() => document.activeElement?.id === 'd-assistant-text'), `${label}: mở thì ô mô tả được focus`)
+    await page.keyboard.type(DESCRIPTION)
+    await page.getByRole('button', { name: 'Gợi ý', exact: true }).focus()
+    await page.keyboard.press('Enter')
+  }
+  for (const w of [1440, 820, 390]) {
+    const label = `Trợ lý ${w}`
+    let page = await open(browser, `?as=admin&slow=1${routeOf('designer')}`, w)
+    await ask(page, label)
+    await page.getByText('Đang làm').first().waitFor({ timeout: 5000 }).catch(() => {})
+    report(await page.getByText('Đang làm').first().isVisible() && await page.getByRole('button', { name: 'Dừng' }).isVisible(), `${label}: đang chờ hiện "Đang làm" và "Dừng"`)
+    report(!(await stepper(page).isVisible()) && !(await page.getByRole('button', { name: 'Triển khai', exact: true }).isVisible()), `${label}: đang chờ thì biểu mẫu ẩn`)
+    await shoot(page, `tro-ly-cho-${w}`, `${label}/chờ`)
+    const notes = page.getByRole('status').filter({ hasText: 'Trợ lý đã điền bản nháp' })
+    await notes.waitFor({ timeout: 15000 }).catch(() => {})
+    report(await notes.isVisible() && await stepper(page).isVisible(), `${label}: xong thì hiện ghi chú và biểu mẫu`)
+    await shoot(page, `tro-ly-ghi-chu-${w}`, `${label}/ghi chú`)
+    await notes.getByRole('button', { name: 'Bước 5' }).click()
+    await settle(page)
+    report((await stepper(page).getByRole('button', { name: /Cấp duyệt/ }).getAttribute('aria-current')) === 'step', `${label}: "Bước 5" mở bước 5`)
+    await stepper(page).getByRole('button', { name: /AI và/ }).click()
+    await settle(page)
+    report(await page.getByText('AI vẫn đang tắt').isVisible() && !(await page.locator('#d-ai').isChecked()), `${label}: bước 6 gợi ý tiêu chí, AI vẫn tắt`)
+    await shoot(page, `tro-ly-tieu-chi-${w}`, `${label}/tiêu chí`)
+    await page.getByRole('button', { name: 'Bật AI với các tiêu chí này' }).click()
+    await settle(page)
+    report(await page.locator('#d-ai').isChecked() && (await page.locator('#d-ai-criteria').inputValue()).includes('Số tiền cao bất thường'), `${label}: bấm nút thì AI bật với các tiêu chí`)
+    await page.close()
+
+    page = await open(browser, `?as=admin&llmDown=1${routeOf('designer')}`, w)
+    await ask(page, `${label}/lỗi`)
+    const down = page.getByText('Trợ lý AI đang không khả dụng')
+    await down.waitFor({ timeout: 5000 }).catch(() => {})
+    report(await down.isVisible() && await page.getByRole('button', { name: 'Về biểu mẫu' }).isVisible(), `${label}: lỗi hiện "Trợ lý AI đang không khả dụng" và "Về biểu mẫu"`)
+    await page.getByLabel('Tên quy trình').fill('Đề nghị tự điền')
+    report((await page.getByLabel('Tên quy trình').inputValue()) === 'Đề nghị tự điền', `${label}: lỗi vẫn điền được biểu mẫu`)
+    await shoot(page, `tro-ly-loi-${w}`, `${label}/lỗi`)
+    await page.close()
+  }
+}
+
 mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()
 try {
   if (wanted.includes('long')) { await longWords(browser); console.log(failures ? 'long: lỗi' : 'long: đạt'); await browser.close(); process.exit(failures ? 1 : 0) }
   if (want('behaviour')) await behaviour(browser)
+  if (want('behaviour') || want('assistant')) await assistantChecks(browser)
   if (want('designer')) await designerChecks(browser)
   for (const [w, h] of WIDTHS) {
     for (const as of ACCOUNTS) {

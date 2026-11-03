@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
-// ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec.
+// ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
+// ?llmDown=1 makes the assistant answer 503.
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
 import { apiError } from '../src/api-error.js'
@@ -131,6 +132,10 @@ async function respond(path, { method = 'GET', body } = {}) {
     const refusal = B.tryRefusal(body, who)
     if (refusal) throw refusal
     return B.tryAnswer(body, who)
+  }
+  if (route === '/admin/builder/suggest') {
+    if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
+    return B.suggestAnswer(body.part)
   }
   if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
