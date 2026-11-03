@@ -10,6 +10,7 @@ const SERVICE = 'service-account-'
 const FALLBACK_ROLE = 'ban-giam-doc'
 const PARTIAL = 'Mới lưu được một phần, hãy bấm Lưu lại'
 const MAX_APPROVERS = 10
+// shortcut: reads at most 50 holders, so a role held by more than 50 users keeps the extra holders on save; page through them if units get that large
 const HOLDERS = '?briefRepresentation=true&max=50'
 
 const text = (maxLength, minLength) => ({ type: 'string', minLength, maxLength, pattern: minLength ? '^(?=.*\\S)[^\\x00-\\x1f\\x7f]+$' : '^[^\\x00-\\x1f\\x7f]*$' })
@@ -31,15 +32,20 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
   const roleNames = async (req) => new Set((await kc(req, '/roles?max=1000')).body.map((r) => r.name))
   const audit = (req, what) => req.log.info({ by: req.user.username, ...what }, 'organization changed')
 
-  // Writes after the first one that fails leave a partial save: tell the person to save again (every step is idempotent).
-  async function guarded(req, wrote, steps) {
-    const state = { wrote }
-    try { return await steps(async (fn) => { const r = await fn(); state.wrote = true; return r }) } catch (e) {
-      if (!state.wrote) throw e
-      const err = new HttpError(502, PARTIAL)
+  // A failure after the first write is a partial save: log who did what so far and tell the person to save again
+  // (every step is idempotent). `write` records the users added/removed as each write succeeds.
+  async function guarded(req, { wrote = false, message = PARTIAL, log }, steps) {
+    const done = { added: [], removed: [] }
+    let any = wrote
+    const write = async (fn, kind, id) => { const r = await fn(); any = true; if (kind) done[kind].push(id); return r }
+    try { await steps(write) } catch (e) {
+      if (!any) throw e
+      audit(req, { ...log, partial: true, ...done })
+      const err = new HttpError(502, message)
       err.detail = e.detail ?? e.message
       throw err
     }
+    return done
   }
 
   async function presentUnits(req, units, only) {
@@ -82,37 +88,47 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
     return { id: rep.id, name: code }
   }
 
-  // Sets the holders of the unit's role. `unit` carries the (new) name; returns { added, removed } for the log.
-  async function setApprovers(req, unit, units, wanted, wrote = false) {
+  // Reads and checks for a change of approvers; null when nothing changes. Nothing is written here.
+  async function planApprovers(req, unit, units, wanted) {
     const have = unit.nhom_truong
+    const holders = have && CODE.test(have) ? await holdersOf(req, have) : []
+    if (holders && holders.length === wanted.length && holders.every((u) => wanted.includes(u.id))) return null
     if (!wanted.length) {
-      if (!have) return { added: [], removed: [] }
       const pending = (await data('/workflow/query/tasks', { method: 'POST', body: { candidateGroup: have, size: 1 } })).total
       if (pending > 0) throw new HttpError(409, `Còn ${pending} việc đang chờ người duyệt của ${await w('donVi')} này. Hãy chọn người duyệt mới, hoặc đợi xử lý xong rồi bỏ trống.`)
-      return guarded(req, wrote, async (write) => {
-        const rep = await kc(req, `/roles/${have}`, undefined, { notFound: 'role' }).catch(ignoreMissing)
-        const holders = (rep && await holdersOf(req, have)) || []
-        await write(() => data(`/data/ns_don_vi?ma_dv=eq.${enc(unit.ma_dv)}`, { method: 'PATCH', body: { nhom_truong: null } }))
-        for (const u of holders) await write(() => kc(req, `/users/${u.id}/role-mappings/realm`, { method: 'DELETE', body: [{ id: rep.body.id, name: have }] }))
-        return { added: [], removed: holders.map((u) => u.id) }
-      })
+      const rep = holders?.length ? (await kc(req, `/roles/${have}`, undefined, { notFound: 'role' })).body : null
+      return { empty: true, holders: holders ?? [], rep: rep && { id: rep.id, name: have } }
     }
-    let code = have
-    if (!code) {
-      const taken = new Set(units.map((u) => u.nhom_truong).filter(Boolean))
-      code = uniqueCode(`truong-${slug(unit.ma_dv, 'don-vi')}`, taken)
+    if (have) return { code: have, holders: holders ?? [] }
+    // First role: reuse truong-<ma> only when it is unused; a custom role someone made with that code keeps its holders.
+    const taken = new Set(units.map((u) => u.nhom_truong).filter(Boolean))
+    for (;;) {
+      const code = uniqueCode(`truong-${slug(unit.ma_dv, 'don-vi')}`, taken)
+      const held = await holdersOf(req, code)
+      if (!held?.length) return { code, holders: [] }
+      taken.add(code)
     }
-    return guarded(req, wrote, async (write) => {
-      const rep = await ensureRole(req, code, unit.ma_dv, write)
-      await write(() => labelRole(code, `Trưởng ${unit.ten}`, unit.ten))
-      const holders = (await holdersOf(req, code)) ?? []
-      const holding = new Set(holders.map((u) => u.id))
-      const add = wanted.filter((id) => !holding.has(id))
-      const drop = holders.filter((u) => !wanted.includes(u.id))
-      for (const id of add) await write(() => kc(req, `/users/${id}/role-mappings/realm`, { method: 'POST', body: [rep] }))
-      if (have !== code) await write(() => data(`/data/ns_don_vi?ma_dv=eq.${enc(unit.ma_dv)}`, { method: 'PATCH', body: { nhom_truong: code } }))
-      for (const u of drop) await write(() => kc(req, `/users/${u.id}/role-mappings/realm`, { method: 'DELETE', body: [rep] }))
-      return { added: add, removed: drop.map((u) => u.id) }
+  }
+
+  // Every write of a unit change, in the order that keeps the holders a superset of the old or the new list.
+  async function saveUnit(req, unit, wanted, { rename, relabel, plan }, opts) {
+    const patch = (body) => data(`/data/ns_don_vi?ma_dv=eq.${enc(unit.ma_dv)}`, { method: 'PATCH', body })
+    const del = (id, rep) => kc(req, `/users/${id}/role-mappings/realm`, { method: 'DELETE', body: [rep] })
+    return guarded(req, opts, async (write) => {
+      if (rename) await write(() => patch({ ten: unit.ten }))
+      if (relabel) await write(() => labelRole(unit.nhom_truong, `Trưởng ${unit.ten}`, unit.ten))
+      if (!plan) return
+      if (plan.empty) {
+        await write(() => patch({ nhom_truong: null }))
+        for (const u of plan.holders) await write(() => del(u.id, plan.rep), 'removed', u.id)
+        return
+      }
+      const rep = await ensureRole(req, plan.code, unit.ma_dv, write)
+      if (!relabel) await write(() => labelRole(plan.code, `Trưởng ${unit.ten}`, unit.ten))
+      const holding = new Set(plan.holders.map((u) => u.id))
+      for (const id of wanted.filter((x) => !holding.has(x))) await write(() => kc(req, `/users/${id}/role-mappings/realm`, { method: 'POST', body: [rep] }), 'added', id)
+      if (unit.nhom_truong !== plan.code) await write(() => patch({ nhom_truong: plan.code }))
+      for (const u of plan.holders.filter((x) => !wanted.includes(x.id))) await write(() => del(u.id, rep), 'removed', u.id)
     })
   }
 
@@ -130,9 +146,11 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
     if (given && taken.has(given)) throw new HttpError(409, `Mã ${await w('donVi')} đã được dùng`)
     const ma = given ?? uniqueCode(slug(name.trim(), 'don-vi'), taken, 40)
     await checkApprovers(req, wanted)
-    await data('/data/ns_don_vi', { method: 'POST', body: { ma_dv: ma, ten: name.trim() } })
     const unit = { ma_dv: ma, ten: name.trim(), nhom_truong: null }
-    const changed = wanted.length ? await setApprovers(req, unit, [...units, unit], wanted, true) : { added: [], removed: [] }
+    const plan = wanted.length ? await planApprovers(req, unit, [...units, unit], wanted) : null
+    const message = `Đã tạo ${await w('donVi')} nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại`
+    await data('/data/ns_don_vi', { method: 'POST', body: { ma_dv: ma, ten: unit.ten } })
+    const changed = await saveUnit(req, unit, wanted, { plan }, { wrote: true, message, log: { unit: ma, created: true } })
     audit(req, { unit: ma, created: true, ...changed })
     const [row] = await presentUnits(req, await allUnits(), ma)
     return row
@@ -149,22 +167,12 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
       await lockReason(current, units)
       await checkApprovers(req, wanted)
     }
-    const unit = { ...current, ten: name }
-    const locked = lockOf(current, units)
-    let wrote = false
-    if (name !== current.ten) {
-      await data(`/data/ns_don_vi?ma_dv=eq.${enc(current.ma_dv)}`, { method: 'PATCH', body: { ten: name } })
-      wrote = true
-      if (current.nhom_truong && !locked) await labelRole(current.nhom_truong, `Trưởng ${name}`, name)
-    }
-    let changed = { added: [], removed: [] }
-    if (wanted) {
-      const role = current.nhom_truong
-      const holders = role && CODE.test(role) ? await holdersOf(req, role) : []
-      const same = holders && holders.length === wanted.length && holders.every((u) => wanted.includes(u.id))
-      if (!same) changed = await setApprovers(req, unit, units, wanted, wrote)
-    }
-    audit(req, { unit: current.ma_dv, renamed: name !== current.ten, ...changed })
+    const plan = wanted ? await planApprovers(req, current, units, wanted) : null // every read and check is done before the first write
+    const rename = name !== current.ten
+    // An unlocked unit role is relabeled on every save, so saving again repairs a label left behind by a failed one.
+    const relabel = Boolean(current.nhom_truong) && !lockOf(current, units) && !(plan && !plan.empty)
+    const changed = await saveUnit(req, { ...current, ten: name }, wanted, { rename, relabel, plan }, { log: { unit: current.ma_dv } })
+    audit(req, { unit: current.ma_dv, renamed: rename, ...changed })
     const [row] = await presentUnits(req, await allUnits(), current.ma_dv)
     return row
   })
@@ -176,8 +184,8 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
     const rows = await Promise.all(labels.map(async (l) => {
       let holders = null
       if (CODE.test(l.ma)) {
-        const list = await kc(req, `/roles/${l.ma}/users?first=0&max=101`, undefined, { notFound: 'role' }).catch(ignoreMissing)
-        holders = !list ? 0 : list.body.length > 100 ? '100+' : list.body.length
+        const list = (await kc(req, `/roles/${l.ma}/users?first=0&max=101`, undefined, { notFound: 'role' }).catch(ignoreMissing))?.body.filter((u) => !u.username?.startsWith(SERVICE)) ?? []
+        holders = list.length > 100 ? '100+' : list.length
       }
       const unit = managed.has(l.ma) ? units.find((u) => u.nhom_truong === l.ma).ma_dv : undefined
       return { ma: l.ma, ten: l.ten, phong_ban: l.phong_ban ?? '', kind: unit ? 'unit' : isProtected(l.ma) ? 'system' : 'custom', ...(unit && { unit }), holders }
@@ -189,9 +197,16 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
   app.post('/api/role-admin', route({ body: roleBody }), async (req) => {
     adminGuard(req)
     const name = req.body.ten.trim()
-    const code = uniqueCode(slug(name, 'vai-tro'), await roleNames(req))
-    await kc(req, '/roles', { method: 'POST', body: { name: code, description: name } })
-    await labelRole(code, name, req.body.phong_ban)
+    const base = slug(name, 'vai-tro')
+    const code = uniqueCode(isProtected(base) ? `vai-tro-${base}` : base, await roleNames(req)) // never a protected code
+    await kc(req, '/roles', { method: 'POST', body: { name: code, description: name } }).catch((e) => {
+      throw e.status === 409 ? new HttpError(409, 'Mã vai trò vừa được dùng, hãy thử lại') : e
+    })
+    await labelRole(code, name, req.body.phong_ban).catch((e) => {
+      const err = new HttpError(502, 'Đã tạo vai trò nhưng chưa lưu tên hiển thị; hãy đặt tên ở mục Chưa có tên hiển thị')
+      err.detail = e.detail ?? e.message
+      throw err
+    })
     audit(req, { role: code, created: true })
     return { ma: code, ten: name, phong_ban: req.body.phong_ban, kind: 'custom', holders: 0 }
   })
