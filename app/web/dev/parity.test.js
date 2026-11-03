@@ -742,6 +742,6 @@ for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
     const edgeKey = (e) => `${e.from}>${e.to}>${e.label ?? ''}`
     assert.equal(mock.start, real.start)
     assert.deepEqual([...mock.nodes].sort(byId), [...real.nodes].sort(byId))
-    assert.deepEqual(mock.edges.map(edgeKey).sort(), real.edges.map(edgeKey).sort())
+    assert.deepEqual(mock.edges.map(edgeKey), real.edges.map(edgeKey)) // in order: the layout follows edge order
   })
 }

@@ -80,12 +80,12 @@ export function requesterGraph({ start, nodes, edges }) {
   const out = new Map()
   for (const from of kept) {
     const seen = new Set()
-    const stack = (after.get(from) ?? []).map((e) => ({ to: e.to, label: e.label ?? '' }))
+    const stack = (after.get(from) ?? []).map((e) => ({ to: e.to, label: e.label ?? '' })).reverse() // popped in edge order
     while (stack.length) {
       const { to: id, label } = stack.pop()
       if (seen.has(`${id}|${label}`)) continue
       seen.add(`${id}|${label}`)
-      if (!kept.has(id)) stack.push(...(after.get(id) ?? []).map((e) => ({ to: e.to, label: label || e.label || '' })))
+      if (!kept.has(id)) stack.push(...(after.get(id) ?? []).map((e) => ({ to: e.to, label: label || e.label || '' })).reverse())
       else if (id !== from) {
         const key = `${from}>${id}`
         const prev = out.get(key)

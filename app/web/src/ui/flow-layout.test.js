@@ -3,12 +3,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseXml } from '../../../server/definition.js'
-import { flowGraph, graphJson } from '../../../server/progress.js'
+import { flowGraph, graphJson, requesterGraph } from '../../../server/progress.js'
 import { simplifyGraph } from './flow-simplify.js'
 import { layoutGraph, wrapLabel, scrollFor, stepList, nodeLabel, askBox, STEP, NAME_CHARS } from './flow-layout.js'
 
 const FILES = ['processes/xac-nhan-sinh-vien.bpmn20.xml', 'processes/duyet-de-cuong.bpmn20.xml', 'processes/duyet-to-trinh.bpmn20.xml', 'examples/de-nghi-chung/de-nghi-chung.bpmn20.xml']
 const GRAPHS = FILES.map((f) => [f, graphJson(flowGraph(parseXml(readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8'))))])
+// What the tracking page draws: the requester's view of each bundled process.
+const REQUESTER = GRAPHS.filter(([f]) => f.startsWith('processes/')).map(([f, g]) => [`${f} requester`, requesterGraph(g)])
 const inside = ([x, y], n) => Math.abs(x - n.cx) < n.w / 2 && Math.abs(y - n.cy) < n.h / 2
 const samples = ([a, b], [c, d]) => Array.from({ length: 41 }, (_, i) => [a + ((c - a) * i) / 40, b + ((d - b) * i) / 40])
 const task = (id) => ({ id, kind: 'userTask', name: id })
@@ -64,7 +66,7 @@ function checkGeometry(layout, label) {
 
 for (const direction of ['down', 'right']) {
   for (const detail of [false, true]) {
-    for (const [file, raw] of GRAPHS) {
+    for (const [file, raw] of [...GRAPHS, ...REQUESTER]) {
       test(`${file} ${direction}${detail ? ' detail' : ''}: orthogonal, nothing through a box, a straight spine, ends beside, loops opposite`, () => {
         const graph = simplifyGraph(raw, { detail }).graph
         const layout = layoutGraph(graph, { direction })
@@ -91,6 +93,7 @@ for (const direction of ['down', 'right']) {
           // The loop lane and the drop into the target lie wholly above the spine; a spine source's whole edge does.
           const tail = at.get(e.from)[cross] === axis ? e.points : e.points.slice(-3)
           assert.ok(tail.every((p) => p[k] < axis), `${name}: back edge ${e.from}>${e.to} dips below the spine`)
+          if (e.points.length === 2) continue // a side loop's way back drops straight in
           const [lane0, lane1] = e.points.slice(-3, -1)
           assert.ok(lane0[k] === lane1[k] && lane0[k] < axis - 32, `${name}: back edge ${e.from}>${e.to} has no lane above the spine`)
         }
@@ -107,6 +110,17 @@ for (const direction of ['down', 'right']) {
           for (const n of layout.nodes) assert.ok(apart(b, { x0: n.cx - n.w / 2, x1: n.cx + n.w / 2, y0: n.cy - n.h / 2, y1: n.cy + n.h / 2 }), `${name}: ${what} covers ${n.id}`)
         }
         for (const [i, [wa, a]] of texts.entries()) for (const [wb, b] of texts.slice(i + 1)) assert.ok(apart(a, b), `${name}: ${wa} covers ${wb}`)
+        // No label lies on a stroke it does not belong to; loops into one target share one lane, and its one label.
+        for (const e of layout.edges.filter((x) => x.label)) {
+          const b = labelBox(e)
+          for (const f of layout.edges.filter((x) => x !== e && !(x.back && e.back && x.to === e.to))) {
+            for (let i = 1; i < f.points.length; i++) {
+              const [[x0, y0], [x1, y1]] = [f.points[i - 1], f.points[i]]
+              const hit = Math.min(x0, x1) < b.x1 && Math.max(x0, x1) > b.x0 && Math.min(y0, y1) < b.y1 && Math.max(y0, y1) > b.y0
+              assert.ok(!hit, `${name}: label of ${e.from}>${e.to} lies on ${f.from}>${f.to}`)
+            }
+          }
+        }
         for (const n of layout.nodes.filter((x) => x.ask)) assert.equal(n.ask.anchor, direction === 'down' ? 'end' : 'middle', `${name}: question of ${n.id} on the wrong side`)
         for (const e of layout.edges.filter((x) => x.label)) assert.notEqual(e.label, at.get(e.to).name, `${name}: ${e.from}>${e.to} repeats the end's name`)
         for (const e of layout.edges) {
@@ -234,4 +248,34 @@ test('a label that repeats the end it leads to is dropped, but the edge keeps it
 test('box names wrap short enough to leave air inside the box', () => {
   assert.ok(wrapLabel('Phòng CTSV duyệt', NAME_CHARS).every((l) => l.length <= NAME_CHARS))
   assert.equal(wrapLabel('Phòng CTSV duyệt', NAME_CHARS).length, 2)
+})
+
+test('a side loop (in from one spine step, back only to it) sits on the loop side in that step\'s column, past the loop lanes', () => {
+  const tracked = REQUESTER.find(([f]) => f.includes('xac-nhan'))[1]
+  // Also a step that is both a loop's target and a loop's source, with a lane passing over it.
+  const busy = { start: 's', nodes: [START, task('a'), task('b'), task('c'), task('x'), END('e')],
+    edges: [{ from: 's', to: 'a' }, { from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'e' }, { from: 'b', to: 'x', label: 'Bổ sung' }, { from: 'x', to: 'b' },
+      { from: 'b', to: 'a', label: 'Làm lại' }, { from: 'c', to: 'b', label: 'Sửa' }, { from: 'c', to: 's', label: 'Hủy' }] }
+  for (const [graph, anchor, side] of [[simplifyGraph(tracked, { detail: true }).graph, 'ctsvReview', 'supplement'], [busy, 'b', 'x']]) {
+    for (const direction of ['down', 'right']) {
+      const layout = layoutGraph(graph, { direction })
+      const name = `${side} ${direction}`
+      checkGeometry(layout, name)
+      const [along, cross, k] = direction === 'right' ? ['cx', 'cy', 1] : ['cy', 'cx', 0]
+      const at = Object.fromEntries(layout.nodes.map((n) => [n.id, n]))
+      const [s, x] = [at[anchor], at[side]]
+      const half = (n) => (direction === 'right' ? n.w : n.h) / 2
+      assert.ok(Math.abs(x[along] - s[along]) < half(s), `${name}: not in its step's column`)
+      const lanes = layout.edges.filter((e) => e.back && e.from !== side).flatMap((e) => e.points.map((p) => p[k]))
+      assert.ok(x[cross] + half({ w: x.h, h: x.w }) <= Math.min(...lanes), `${name}: not past the loop lanes`)
+      const out = layout.edges.find((e) => e.from === anchor && e.to === side)
+      const back = layout.edges.find((e) => e.from === side && e.to === anchor)
+      for (const e of [out, back]) {
+        assert.equal(e.points.length, 2, `${name}: ${e.from}>${e.to} is not one straight stroke`)
+        for (const n of layout.nodes) if (n.id !== anchor && n.id !== side) assert.ok(!e.points.some((p) => inside(p, n)), `${name}: ${e.from}>${e.to} crosses ${n.id}`)
+      }
+      assert.ok(back.back && Math.abs(out.points[0][1 - k] - back.points[0][1 - k]) >= 16, `${name}: the two strokes are not apart`)
+      assert.equal(out.label, 'Bổ sung')
+    }
+  }
 })

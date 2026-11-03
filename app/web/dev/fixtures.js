@@ -236,17 +236,17 @@ export const TRACK_GRAPHS = {
     start: 'start',
     nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('supplement', 'userTask', STEP.supplement, { supplement: true }),
       node('issue', 'serviceTask', STEP.issueXn, { issue: true }), node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-    edges: [['start', 'ctsvReview'], ['ctsvReview', 'supplement', 'Bổ sung'], ['ctsvReview', 'end-rejected', 'Từ chối'], ['ctsvReview', 'issue', 'Duyệt'], ['supplement', 'ctsvReview'],
-      ['issue', 'ctsvReview', 'Cấp lỗi'], ['issue', 'end-approved', 'Đã cấp']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
+    edges: [['start', 'ctsvReview'], ['ctsvReview', 'issue', 'Duyệt'], ['ctsvReview', 'end-rejected', 'Từ chối'], ['ctsvReview', 'supplement', 'Bổ sung'], ['supplement', 'ctsvReview'],
+      ['issue', 'end-approved', 'Đã cấp'], ['issue', 'ctsvReview', 'Cấp lỗi']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
   },
   'duyet-to-trinh': {
     start: 'start',
     nodes: [node('start', 'startEvent', ''), node('tpReview', 'userTask', STEP.tpReview, { review: true }), node('bgdReview', 'userTask', STEP.bgdReview, { review: true }),
       node('supplement', 'userTask', 'Bổ sung tờ trình', { supplement: true }), node('issue', 'serviceTask', STEP.issueTt, { issue: true }),
       node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-    edges: [['start', 'bgdReview', 'Không'], ['start', 'tpReview', 'Có'], ['tpReview', 'supplement', 'Bổ sung'], ['tpReview', 'end-rejected', 'Từ chối'], ['tpReview', 'issue', 'Duyệt'],
-      ['tpReview', 'bgdReview', 'Duyệt'], ['bgdReview', 'supplement', 'Bổ sung'], ['bgdReview', 'end-rejected', 'Từ chối'], ['bgdReview', 'issue', 'Duyệt'], ['supplement', 'bgdReview', 'Không'],
-      ['supplement', 'tpReview', 'Có'], ['issue', 'bgdReview', 'Cấp lỗi'], ['issue', 'end-approved', 'Đã cấp']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
+    edges: [['start', 'tpReview', 'Có'], ['start', 'bgdReview', 'Không'], ['tpReview', 'bgdReview', 'Duyệt'], ['tpReview', 'issue', 'Duyệt'], ['tpReview', 'end-rejected', 'Từ chối'],
+      ['tpReview', 'supplement', 'Bổ sung'], ['bgdReview', 'issue', 'Duyệt'], ['bgdReview', 'end-rejected', 'Từ chối'], ['bgdReview', 'supplement', 'Bổ sung'], ['supplement', 'tpReview', 'Có'],
+      ['supplement', 'bgdReview', 'Không'], ['issue', 'end-approved', 'Đã cấp'], ['issue', 'bgdReview', 'Cấp lỗi']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
   },
 }
 
