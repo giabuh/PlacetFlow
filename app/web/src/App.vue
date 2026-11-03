@@ -22,6 +22,7 @@ import Insights from './screens/Insights.vue'
 import Admin from './screens/Admin.vue'
 import Users from './screens/Users.vue'
 import Units from './screens/Units.vue'
+import Roles from './screens/Roles.vue'
 import Settings from './screens/Settings.vue'
 import Designer from './screens/Designer.vue'
 
@@ -173,6 +174,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Designer v-if="['designer', 'designerOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
+    <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
   </AppShell>
 </template>

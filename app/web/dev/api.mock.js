@@ -154,7 +154,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   }
   if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
-  if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method)
+  if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
@@ -199,7 +199,7 @@ const userSub = user.sub
 
 // As the BFF (spec 5.1, 5.2): only quan-tri-he-thong; a locked unit keeps its approvers; an account that is locked cannot approve;
 // emptying a unit that has pending tasks (?pending=1) is a 409; more than 10 approvers is a 400.
-const slug = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'don-vi'
+const slug = (text, none = 'don-vi') => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || none
 const WHY = { system: 'là vai trò hệ thống', unsupported: 'có mã không hỗ trợ' }
 function unitsRoute(route, method, body) {
   if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
@@ -249,10 +249,30 @@ function unitsRoute(route, method, body) {
 }
 
 // As the BFF: a role of a unit is renamed on the units page; a missing role is a 404.
-function roleAdminRoute(route, method) {
+function roleAdminRoute(route, method, body) {
   if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
   if (method === 'GET') return empty ? { rows: state.roleAdmin.rows.filter((r) => r.kind === 'system'), unlabeled: [] } : state.roleAdmin
-  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  const ten = String(body.ten ?? '').trim()
+  const phong_ban = String(body.phong_ban ?? '').trim()
+  if (!ten || ten.length > 100 || phong_ban.length > 80) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+  const { rows, unlabeled } = state.roleAdmin
+  if (method === 'POST') {
+    const base = slug(ten, 'vai-tro')
+    let ma = base
+    for (let n = 2; rows.some((r) => r.ma === ma) || unlabeled.includes(ma); n++) ma = `${base}-${n}`
+    const row = { ma, ten, phong_ban, holders: 0, kind: 'custom' }
+    rows.push(row)
+    return row
+  }
+  const ma = decodeURIComponent(route.split('/')[2])
+  const row = rows.find((r) => r.ma === ma)
+  if (!row && !unlabeled.includes(ma)) throw apiError(404, { message: 'Không tìm thấy vai trò' })
+  if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên ở trang Đơn vị' })
+  if (row) return Object.assign(row, { ten, phong_ban })
+  unlabeled.splice(unlabeled.indexOf(ma), 1)
+  const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' }
+  rows.push(made)
+  return made
 }
 const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 

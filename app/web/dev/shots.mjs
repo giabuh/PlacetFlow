@@ -149,6 +149,26 @@ const CHECKS = {
     report(!(await page.getByRole('dialog').count()), `${label}: tạo lỗi 502 thì hộp thoại đóng`)
     report((await page.getByRole('button', { name: 'Sửa Phòng thử nghiệm' }).count()) === 1, `${label}: đơn vị vừa tạo có trong danh sách`)
   }],
+  roles: [async (page, label) => {
+    await page.getByRole('button', { name: 'Thêm vai trò' }).click()
+    await settle(page)
+    report(await page.evaluate(() => document.activeElement?.id === 'role-name'), `${label}: mở hộp thoại thì ô tên được focus`)
+    await page.screenshot({ path: `${OUT}${label.replaceAll('/', '-')}-dialog.png` })
+    await page.locator('#role-name').fill('Kế toán')
+    await page.getByRole('button', { name: 'Lưu' }).click()
+    await settle(page)
+    report(!(await page.getByRole('dialog').count()), `${label}: lưu xong thì hộp thoại đóng`)
+    report((await page.getByRole('button', { name: 'Sửa tên Kế toán' }).count()) === 1, `${label}: vai trò mới có trong bảng`)
+    report((await page.getByText('Đã thêm vai trò').count()) >= 1, `${label}: có thông báo`)
+    await page.getByRole('button', { name: 'Đặt tên khao-thi' }).click()
+    await settle(page)
+    await page.locator('#role-name').fill('Khảo thí')
+    await page.getByRole('button', { name: 'Lưu' }).click()
+    await settle(page)
+    report((await page.getByRole('button', { name: 'Sửa tên Khảo thí' }).count()) === 1, `${label}: vai trò vừa đặt tên vào bảng`)
+    report((await page.getByRole('button', { name: 'Đặt tên khao-thi' }).count()) === 0, `${label}: không còn ở mục chưa có tên`)
+    report((await page.getByText('Trưởng phòng Hành chính - Tổng hợp').count()) > 0 && (await page.getByRole('button', { name: 'Sửa tên Trưởng phòng Hành chính - Tổng hợp' }).count()) === 0, `${label}: vai trò của đơn vị không có Sửa tên`)
+  }],
   tasks: [async (page, label) => {
     const open = page.getByRole('button', { name: 'Mở', exact: true })
     if (!(await open.count())) return
