@@ -52,6 +52,11 @@ function tidy(points) {
 }
 
 const isEnd = (n) => n.kind === 'endEvent'
+const isGate = (n) => n.kind.endsWith('Gateway')
+// A gateway's question: at most two lines.
+const askLines = (name) => wrapLabel(name, 17, 2)
+// How far a question reaches from its diamond's centre across the spine: left going down, up going right.
+const askReach = (n, down) => { const ls = askLines(n.name); return down ? 32 + LETTER * Math.max(...ls.map((t) => t.length)) : 44 + 14 * (ls.length - 1) }
 const size = (n) => (n.kind.endsWith('Gateway') ? [GATE, GATE] : [NODE_W, NODE_H])
 
 // Step 1. Each edge once (the first label wins), whether it loops back, the spine, and the kind of route each edge takes:
@@ -157,8 +162,12 @@ function place({ byId, spine, links, off, sides }, down) {
   const belowTop = (copiesOf.size ? copyRow + copyC : spineC) + CLEAR
   const lane = new Map(belowList.map((l, i) => [l, belowTop + i * LANE]))
 
-  const offTop = belowList.length ? belowTop + (belowList.length - 1) * LANE + CLEAR : belowTop
   const offC = Math.max(0, ...off.map((id) => halves(size(byId.get(id)))[1]))
+  // An off-spine gateway's question reaches toward the lanes, so the rows start far enough below them.
+  const asked = (ids) => ids.map((id) => byId.get(id)).filter((n) => isGate(n) && n.name)
+  const offReach = Math.max(0, ...asked(off).map((n) => askReach(n, down)))
+  const lanesEnd = belowList.length ? belowTop + (belowList.length - 1) * LANE + CLEAR : belowTop
+  const offTop = Math.max(lanesEnd, lanesEnd - CLEAR + 8 + offReach - offC)
   const taken = new Set()
   for (const id of off) {
     let row = 0
@@ -175,7 +184,8 @@ function place({ byId, spine, links, off, sides }, down) {
   const loops = [...byTarget].sort((x, y) => reach(x) - reach(y))
   // Going down, a side loop's label lies across the loop lanes' side of its step, so the lanes start past it.
   const sideLabel = Math.max(0, ...links.filter((l) => l.kind === 'side' && l.label).map((l) => l.label.length))
-  const upBase = spineC + (down && sideLabel ? Math.max(CLEAR, Math.ceil(12 + LETTER * sideLabel)) : CLEAR)
+  // The lanes also start past every question of a spine gateway on their side.
+  const upBase = Math.max(spineC + (down && sideLabel ? Math.max(CLEAR, Math.ceil(12 + LETTER * sideLabel)) : CLEAR), ...asked(spine).map((n) => askReach(n, down) + 12))
   const top = new Map()
   loops.forEach(([, ls], j) => { for (const l of ls) top.set(l, -(upBase + j * LANE)) })
   // Side loops: beyond every loop lane, in their spine step's column, so no lane runs through them.
@@ -311,10 +321,10 @@ function placeLabels(links, routed, edges, nodes, top) {
 }
 
 // The box a gateway question takes, by the same rough width as edge labels.
-export function askBox({ text, x, y, anchor }) {
-  const w = LETTER * text.length
+export function askBox({ lines, x, y, anchor }) {
+  const w = LETTER * Math.max(...lines.map((t) => t.length))
   const x0 = anchor === 'end' ? x - w : x - w / 2
-  return { x0, x1: x0 + w, y0: y - 12, y1: y + 2 }
+  return { x0, x1: x0 + w, y0: y - 12, y1: y + 2 + 14 * (lines.length - 1) }
 }
 
 export function layoutGraph(graph, { direction = 'down' } = {}) {
@@ -337,12 +347,14 @@ export function layoutGraph(graph, { direction = 'down' } = {}) {
 
   // A gateway's question: on the far side from the way on, so beside the diamond on the loop side (left) going down, above it going right.
   for (const n of nodes.filter((x) => x.kind.endsWith('Gateway') && x.name)) {
-    const text = wrapLabel(n.name, 17, 1)[0]
-    n.ask = down ? { text, x: n.cx - 32, y: n.cy + 4, anchor: 'end' } : { text, x: n.cx, y: n.cy - 32, anchor: 'middle' }
+    const lines = askLines(n.name)
+    n.ask = down ? { lines, x: n.cx - 32, y: n.cy + 4 - 7 * (lines.length - 1), anchor: 'end' } : { lines, x: n.cx, y: n.cy - 32 - 14 * (lines.length - 1), anchor: 'middle' }
   }
   placeLabels(read.links, routed, edges, nodes, at.top)
-  const asks = nodes.filter((n) => n.ask).flatMap((n) => { const b = askBox(n.ask); return [[b.x0, b.y0], [b.x1, b.y1]] })
-  const spots = [...asks, ...edges.flatMap((e) => [...e.points, ...(e.labelAt ? [e.labelAt] : [])])]
+  // Every text lies wholly inside the drawing: a label by its anchor and the same width placeLabels reckons with.
+  const labelBox = (e) => { const w = LETTER * e.label.length; const [x, y] = e.labelAt; return { x0: e.labelAnchor === 'end' ? x - w : x, x1: e.labelAnchor === 'end' ? x : x + w, y0: y - 12, y1: y + 2 } }
+  const texts = [...nodes.filter((n) => n.ask).map((n) => askBox(n.ask)), ...edges.filter((e) => e.label).map(labelBox)]
+  const spots = [...texts.flatMap((b) => [[b.x0, b.y0], [b.x1, b.y1]]), ...edges.flatMap((e) => e.points)]
   const xs = [...nodes.flatMap((n) => [n.cx - n.w / 2, n.cx + n.w / 2]), ...spots.map((p) => p[0])]
   const ys = [...nodes.flatMap((n) => [n.cy - n.h / 2, n.cy + n.h / 2]), ...spots.map((p) => p[1])]
   const dx = MARGIN - Math.min(...xs)

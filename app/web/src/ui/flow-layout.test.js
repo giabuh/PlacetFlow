@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs'
 import { parseXml } from '../../../server/definition.js'
 import { flowGraph, graphJson, requesterGraph } from '../../../server/progress.js'
 import { simplifyGraph } from './flow-simplify.js'
+import { specAnswer } from '../../dev/builder-fixtures.js'
 import { layoutGraph, wrapLabel, scrollFor, stepList, nodeLabel, askBox, STEP, NAME_CHARS } from './flow-layout.js'
 
 const FILES = ['processes/xac-nhan-sinh-vien.bpmn20.xml', 'processes/duyet-de-cuong.bpmn20.xml', 'processes/duyet-to-trinh.bpmn20.xml', 'examples/de-nghi-chung/de-nghi-chung.bpmn20.xml']
 const GRAPHS = FILES.map((f) => [f, graphJson(flowGraph(parseXml(readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8'))))])
 // What the tracking page draws: the requester's view of each bundled process.
+const BUILDER = ['de-nghi-mua-sam', 'de-nghi-chi-phi', 'xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh', 'de-nghi-chung'].map((k) => [`builder ${k}`, specAnswer(k).graph])
 const REQUESTER = GRAPHS.filter(([f]) => f.startsWith('processes/')).map(([f, g]) => [`${f} requester`, requesterGraph(g)])
 const inside = ([x, y], n) => Math.abs(x - n.cx) < n.w / 2 && Math.abs(y - n.cy) < n.h / 2
 const samples = ([a, b], [c, d]) => Array.from({ length: 41 }, (_, i) => [a + ((c - a) * i) / 40, b + ((d - b) * i) / 40])
@@ -280,5 +282,39 @@ test('a side loop (in from one spine step, back only to it) sits on the loop sid
       assert.ok(back.back && Math.abs(out.points[0][1 - k] - back.points[0][1 - k]) >= 16, `${name}: the two strokes are not apart`)
       assert.equal(out.label, 'Bổ sung')
     }
+  }
+})
+
+// Every text lies inside the drawing, and no stroke runs through a question that is not its own gateway's.
+for (const direction of ['down', 'right']) {
+  for (const detail of [false, true]) {
+    for (const [file, raw] of [...GRAPHS, ...BUILDER, ...REQUESTER]) {
+      test(`${file} ${direction}${detail ? ' detail' : ''}: labels and questions inside the canvas, no stroke through a question`, () => {
+        const layout = layoutGraph(simplifyGraph(raw, { detail }).graph, { direction })
+        const inCanvas = (b, what) => assert.ok(b.x0 >= 0 && b.y0 >= 0 && b.x1 <= layout.width && b.y1 <= layout.height, `${file} ${direction} ${detail}: ${what} leaves the canvas ${JSON.stringify(b)} in ${layout.width}x${layout.height}`)
+        for (const e of layout.edges.filter((x) => x.label)) inCanvas(labelBox(e), `label of ${e.from}>${e.to}`)
+        for (const n of layout.nodes.filter((x) => x.ask)) {
+          const b = askBox(n.ask)
+          inCanvas(b, `question of ${n.id}`)
+          for (const e of layout.edges.filter((x) => x.from !== n.id && x.to !== n.id)) {
+            for (let i = 1; i < e.points.length; i++) {
+              const [[x0, y0], [x1, y1]] = [e.points[i - 1], e.points[i]]
+              const hit = Math.min(x0, x1) < b.x1 && Math.max(x0, x1) > b.x0 && Math.min(y0, y1) < b.y1 && Math.max(y0, y1) > b.y0
+              assert.ok(!hit, `${file} ${direction} ${detail}: ${e.from}>${e.to} runs through the question of ${n.id}`)
+            }
+          }
+        }
+      })
+    }
+  }
+}
+
+test('a long gateway question wraps to two lines and is cut only past that', () => {
+  const gate = (name) => ({ start: 's', nodes: [START, task('a'), { id: 'g', kind: 'exclusiveGateway', name }, task('b'), END('e')], edges: [{ from: 's', to: 'a' }, { from: 'a', to: 'g' }, { from: 'g', to: 'b' }, { from: 'b', to: 'e' }] })
+  for (const direction of ['down', 'right']) {
+    const ask = (name) => layoutGraph(gate(name), { direction }).nodes.find((n) => n.id === 'g').ask
+    assert.deepEqual(ask('Cần Trưởng phòng duyệt không').lines, ['Cần Trưởng phòng', 'duyệt không'])
+    assert.equal(ask('Cần Trưởng phòng duyệt thêm một lần nữa hay không').lines.length, 2)
+    assert.ok(ask('Cần Trưởng phòng duyệt thêm một lần nữa hay không').lines[1].endsWith('…'))
   }
 })

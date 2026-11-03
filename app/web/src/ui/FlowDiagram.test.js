@@ -69,7 +69,7 @@ test('no line of a box name runs past the width a box has room for', async () =>
 
 test('a gateway question is drawn left of the diamond going down, above it going right', async () => {
   const down = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, direction: 'down' })
-  assert.match(down, /<text[^>]*text-anchor="end"[^>]*>Cần cấp 2\?/)
+  assert.match(down, /<text[^>]*text-anchor="end"[^>]*>(<tspan[^>]*>)?Cần cấp 2\?/)
   const right = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, direction: 'right' })
-  assert.match(right, /<text[^>]*text-anchor="middle"[^>]*>Cần cấp 2\?/)
+  assert.match(right, /<text[^>]*text-anchor="middle"[^>]*>(<tspan[^>]*>)?Cần cấp 2\?/)
 })
