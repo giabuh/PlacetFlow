@@ -11,6 +11,26 @@ Các tài khoản thử trong hướng dẫn này (`qt.quytrinh`, `qt.daotao`, `
 
 Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
 
+## Dùng trợ lý gợi ý
+
+Ở trình thiết kế, trên biểu mẫu có nút **Gợi ý bằng trợ lý**. Không bắt buộc: bỏ qua nó thì biểu mẫu chạy như bình thường.
+
+1. Bấm **Gợi ý bằng trợ lý**, mô tả quy trình bằng vài câu: ai gửi, cần điền gì, tra dữ liệu nào, luật nào, ai duyệt theo thứ tự nào. Bấm **Gợi ý**. Nếu biểu mẫu đã có nội dung, hệ thống hỏi lại vì bản gợi ý sẽ thay nội dung đó.
+2. Trợ lý làm ba phần liền nhau; trong lúc chờ biểu mẫu bị ẩn. Bấm **Dừng** để thôi. Phần nào lỗi thì có nút **Thử lại bước này**, hoặc **Mở phần đã có** để lấy những gì đã xong.
+3. Kết quả mở ngay trong biểu mẫu. Đọc lại từng bước, sửa, bấm **Chạy thử** rồi mới **Triển khai**. Trợ lý không triển khai được.
+
+Mô tả và nhãn trong danh mục (nguồn dữ liệu, cột, vai trò, mẫu văn bản) được gửi tới mô hình đã cấu hình, không gửi dòng dữ liệu nào. Đừng đưa thông tin cá nhân hay bí mật vào mô tả.
+
+**Đọc các ghi chú.** Phía trên các bước có một khung ghi chú gom theo bước; bấm "Bước n" để nhảy tới bước đó, đọc xong thì bấm **Đã đọc**. Có hai loại ghi chú. Loại thứ nhất nhắc bạn xem lại điều trợ lý đã chọn: mỗi nguồn dữ liệu cá nhân và mỗi nhóm duyệt đều có ghi chú vì người duyệt sẽ thấy dữ liệu của nguồn đó; mô tả của bạn cũng được nhắc là đi vào câu lệnh của AI sàng lọc. Loại thứ hai báo chỗ trợ lý để trống vì không tìm được trong danh mục (ví dụ người duyệt gọi bằng một tên không khớp nhóm nào). Trợ lý chỉ chọn trong danh mục; điều nó nêu mà danh mục không có thì bị bỏ, và ghi chú nói mô tả của bạn đã viết gì.
+
+Một số thứ trợ lý cố ý không đặt:
+
+- **Ai được gửi** để trống, bước 1 báo lỗi cho đến khi bạn tự chọn. Để trống nghĩa là mọi người đều gửi được, nên đó phải là một lựa chọn rõ ràng của bạn.
+- **Nhóm quản lý** (ai được sửa quy trình về sau) giữ mặc định của biểu mẫu; bạn chọn.
+- **Nhóm duyệt (`group`) để trống** ở một cấp khi mô tả nêu một người hay chức danh mà danh mục không có nhóm nào khớp. Cấp đó báo lỗi ở bước 5 cho đến khi bạn chọn nhóm; trợ lý không đoán.
+- **AI sàng lọc** không được bật. Nếu có tiêu chí đề xuất, chúng hiện ở bước 6 kèm nút **Bật AI với các tiêu chí này**; chỉ nút đó mới bật AI.
+- **Hai cấp đều duyệt.** Khi mô tả kiểu "trưởng đơn vị, nếu không có thì cấp trên" mà mô hình thiếu điều kiện "chỉ khi không tìm thấy", kết quả là hai cấp duyệt nối tiếp mọi hồ sơ. Ghi chú **Hai cấp đều duyệt** báo điều đó; muốn chỉ dùng cấp sau khi không tìm thấy, bật **Duyệt xong là đủ** ở cấp trước.
+
 ## Bước 1. Chọn nguồn dữ liệu
 
 Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký trong bảng `api.nguon_du_lieu`. Dữ liệu gốc nằm ở schema riêng của từng phòng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`); BPMN không chạm được vào đó. Bảng dưới là bản demo; bản sạch chỉ có `can_bo` và `dinh_muc_con_lai`, với nhãn trung tính.

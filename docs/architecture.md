@@ -122,6 +122,17 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
 
 **Bản thiết kế → BPMN.** `normalizeSpec` (`app/server/spec-normalize.js`, không import gì để biểu mẫu dùng chung) điền mã, `validateSpec` (`app/server/spec.js`) báo lỗi theo bước và mục, `build` (`app/server/builder.js`) sinh BPMN và DMN thuần, không đọc nhãn trong sổ nguồn. BPMN luôn quyết định lúc chạy; `dxos:spec` chỉ là thứ biểu mẫu mở ra. Mọi đường triển khai vẫn qua `deployPackage`. Trình thiết kế (`app/web/src/screens/Designer.vue`, `designer/`) giữ đúng một thứ làm trạng thái: bản thiết kế. Bước, lỗi và sơ đồ đều suy ra từ nó; chuẩn hóa chỉ có một nơi là `POST /api/admin/builder/preview` của máy chủ, giao diện không tự chuẩn hóa lại. Mã của trình thiết kế không import gì từ `app/server`; chỉ các bài kiểm tra đối chiếu với `spec-normalize.js`. Sơ đồ do `flow-layout.js` (hàm thuần, xếp lớp và định tuyến nét) tính vị trí, `FlowDiagram` chỉ vẽ SVG từ kết quả đó.
 
+## Trợ lý gợi ý quy trình
+
+Trợ lý chỉ điền sẵn biểu mẫu của trình thiết kế; mọi thứ sau đó đi qua các route của trình thiết kế như khi người tự điền. Luồng:
+
+1. Trình duyệt gửi mô tả ba lần theo thứ tự (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt), mỗi lần kèm bản thiết kế dở dang của lần trước.
+2. Máy chủ đọc danh mục (nhãn nguồn, cột, vai trò, mẫu văn bản, không đọc dòng dữ liệu), hỏi mô hình đúng một lần cho phần đó, sửa đáp án theo danh sách cho phép rồi ghép vào bản thiết kế dở dang. Chỉ các trường nằm trong danh sách được chép; điều mô hình viết ngoài danh sách bị bỏ.
+3. Phần lỗi giữ nguyên bản thiết kế và báo `failed`; các phần sau vẫn chạy trừ khi phần đầu lỗi hoặc mô hình không trả lời.
+4. Bản thiết kế mở qua đường mở của biểu mẫu. Xem trước báo lỗi theo bước; người sửa, chạy thử và triển khai qua các route của trình thiết kế, vốn không biết gì về trợ lý.
+
+**Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh bản thiết kế. Bản thiết kế phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Chi tiết: [đặc tả Phần D](superpowers/specs/2026-11-02-tro-ly-goi-y-quy-trinh-design.md).
+
 ## Số liệu Tổng quan
 
 Trang **Tổng quan** gọi `GET /api/overview?days=7|30|90` (thiếu `days` thì 30, giá trị khác trả 400 "Kỳ thống kê chỉ nhận 7, 30, 90 ngày"). Không có bảng số liệu riêng: mỗi lần gọi, BFF đọc thẳng từ Flowable và sổ văn bản bằng token `dxos-bff`, lọc theo phạm vi của người dùng, rồi chuyển cho hàm thuần `summarize` trong `app/server/overview.js`.

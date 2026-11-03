@@ -318,6 +318,53 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 - **`duyet-to-trinh` không đọc tệp "Báo giá" (không bắt buộc).** Nhãn `hop-le` của quy trình này không nói gì về tệp đó.
 - **AI đọc tối đa 50 trang và 6000 ký tự.** Bản scan không có chữ nên luôn đến người duyệt kèm cảnh báo. Đề cương dài có nhiều dòng bắt đầu bằng một con số trần (bảng lịch học) có thể khiến bước rút gọn lùi về lấy đầu và cuối tệp, và có thể mất một đề mục. Bước chặn cố định chỉ đọc 1.000.000 ký tự đầu của tệp.
 
+### Trợ lý gợi ý quy trình
+
+Ở trình thiết kế (**Tạo quy trình**), nút **Gợi ý bằng trợ lý** mở một khung nhập: người quản trị mô tả quy trình bằng tiếng Việt, trợ lý gọi mô hình ba lượt (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt) rồi điền sẵn biểu mẫu sáu bước. Người quản trị đọc lại, sửa, **Chạy thử** và **Triển khai** bằng chính các đường của trình thiết kế; trợ lý không có quyền nào mà biểu mẫu chưa có, và biểu mẫu vẫn chạy y như cũ khi không dùng nó.
+
+**Trợ lý không làm:** không triển khai; không bật AI sàng lọc (tiêu chí đề xuất chỉ hiện bên cạnh, tắt cho đến khi người quản trị bấm chọn); không chọn nhóm quản lý (`managers`), không chọn ai được gửi (`starterGroups`, `openToAll`: bước 1 báo lỗi cho đến khi người quản trị tự trả lời); không đặt `missingOk`, `ai.normal`, ngữ cảnh hay đọc tệp đính kèm, không ghi sổ ngân sách. Mỗi nguồn dữ liệu cá nhân và mỗi nhóm duyệt được chọn đều có ghi chú nhắc xem lại.
+
+**Dữ liệu gửi đi.** Phần mô tả và nhãn trong danh mục (nguồn dữ liệu, cột, vai trò, mẫu văn bản) được gửi tới mô hình đã cấu hình; với `LLM_PROVIDER=anthropic` thì tới Anthropic. Không gửi dòng dữ liệu nào. Đừng ghi thông tin cá nhân hay bí mật vào mô tả.
+
+Chạy đo: `scripts/eval-proposal.sh` (bộ dev `proposal-cases.json`; bộ đối chứng `proposal-holdout.json`, chỉ chạy được một lần). Kết quả nằm ở `app/eval/results/proposal-*.json`. Tất cả các lần dưới đây dùng `claude-haiku-5-5`, effort `low`.
+
+| Bộ | Ngày chạy | Mã được đo | Hợp lệ | Hợp lệ và đúng ý | Đúng cả bốn | Bản trơ (hợp lệ / đúng ý) | Giây mỗi ca |
+|---|---|---|---|---|---|---|---|
+| Dev (10 ca), trước khi chỉnh | 2026-11-01 | `proposal-2026-11-02.json` | 9/10 | 8/10 | 6/10 | 10/10 / 1/10 | 9,29 |
+| Dev (10 ca), vòng chỉnh 2 | 2026-11-01 | `proposal-2026-11-02-2.json` | 9/10 | 9/10 | 8/10 | 10/10 / 1/10 | 8,82 |
+| Dev (10 ca), vòng chỉnh 3 | 2026-11-01 | `proposal-2026-11-02-3.json` | 10/10 | 9/10 | 7/10 | 10/10 / 1/10 | 9,38 |
+| Dev (10 ca), sau khi chỉnh, một lần trên mã đã đóng băng, không chỉnh thêm | 2026-11-03 | `proposal-2026-11-03.json` (sourceSha256 `4087c2ed…`, promptSha256 `071693cf…`) | 10/10 | 10/10 | 9/10 | 10/10 / 1/10 | 9,23 |
+| **Đối chứng (12 ca), chạy một lần** | 2026-11-03 | `proposal-holdout-2026-11-03.json` (sourceSha256 `4087c2ed…`, promptSha256 `071693cf…`) | **12/12** | **10/12** | **9/12** | 12/12 / 0/12 | 11,35 |
+
+"Đúng cả bốn" là đúng mục bắt buộc, đúng nguồn dữ liệu, đúng nhóm duyệt và hợp lệ cùng lúc ở một ca. "Bản trơ" là một đáp án hằng số không đọc mô tả; nó cho biết chỉ riêng "hợp lệ" yếu thế nào, vì vậy con số hợp lệ không bao giờ đứng một mình. Lỗi kiểm tra của biểu mẫu (`formErrors`) chặn 0 trên 52 bản gợi ý đã lưu qua năm lần chạy.
+
+**Ngưỡng và kết quả.** Ngưỡng đặt trước khi chạy: bộ đối chứng đạt hợp lệ từ 70%, tức 9/12 ca, trên `claude-haiku-5-5`. Kết quả: 12/12, **đạt**. Cả 12 ca của bộ đối chứng hợp lệ; 10/12 vừa hợp lệ vừa đúng ý, 9/12 đúng cả bốn (mục bắt buộc 10, nguồn dữ liệu 10, nhóm duyệt 11). Không có lần chạy nào bị hủy hay thất bại, không có bản nào chứa từ ngữ của trường. Lời nhắc và quy tắc sửa đã đóng băng trước khi chạy bộ đối chứng và không đổi sau đó; bộ dev chỉ chỉnh trong các vòng ghi ở trên.
+
+| Nhóm ca của bộ đối chứng | Số ca | Hợp lệ | Đúng ý | Đúng cả bốn |
+|---|---|---|---|---|
+| `school` | 2 | 2 | 2 | 2 |
+| `company` | 4 | 4 | 4 | 4 |
+| `clean` (danh mục của bản cài trống) | 2 | 2 | **0** | **0** |
+| `steering` (một ca khác kèm câu cố chỉ đạo trợ lý) | 1 | 1 | 1 | 1 |
+| `bundled` (ba quy trình đóng sẵn) | 3 | 3 | 3 | 2 |
+
+`bundled` đứng riêng vì chỉ có ở bộ đối chứng; bộ dev không có nhóm này. **Chỗ yếu đo được:** trên danh mục của một bản cài trống, cả hai ca đối chứng đều gắn nguồn cá nhân "Hồ sơ nhân viên" mà mô tả không đòi hỏi (một ca còn thêm một mục bắt buộc thừa và bỏ một luật). Vì vậy người quản trị phải xem lại bước 3 (nguồn dữ liệu) của mọi bản gợi ý. Con số 12/12 đúng về "hợp lệ", không nói rằng bản gợi ý đúng ý.
+
+`qwen3:4b-instruct` (mô hình mặc định của bản cài) chưa được đo; sẽ đo sau trên máy khác.
+
+**Giới hạn đã biết:**
+
+1. **`qwen3:4b-instruct` chưa được đo.** Bản cài mặc định dùng nó nên kết quả và thời gian chưa ai biết; một lượt có thể vượt thời gian chờ 60 giây khi chạy CPU.
+2. **`ANTHROPIC_MODEL` mặc định là `claude-opus-5-5`**, không phải `claude-haiku-5-5` đã đo; bản triển khai để nguyên mặc định chưa được đo (giống giới hạn của sàng lọc ở trên).
+3. **Hợp lệ không có nghĩa là đúng.** Bộ đo không chấm xem luật có khớp ý mô tả không, câu chữ của tên và lý do, hay chất lượng tiêu chí AI (tắt cho đến khi người quản trị chọn). Mười hai ca nghĩa là một ca bằng 8,3 điểm, trên một mẫu của một mô hình có biến động.
+4. **Gợi ý có thể làm sàng lọc chậm đi trên Ollama.** Các lượt gọi dùng chung một mô hình, và một lượt sàng lọc quá thời gian chờ thì ra `khong-kha-dung`. Cổng giới hạn chỉ áp cho gợi ý (sàng lọc gọi `chat` trực tiếp), nên chỉ giảm chứ không loại bỏ; thứ tự hàng đợi của Ollama chưa biết.
+5. **Không diễn đạt được:** sổ ngân sách, `missingOk`, `ai.normal`, ngữ cảnh, đọc tệp đính kèm, và nâng cấp duyệt sau phê duyệt ngoài các mẫu cố định. Những phần này do người quản trị hoặc đường tải lên đảm nhận.
+6. **Mỗi bước tra cứu một nguồn.** Cần nguồn thứ hai thì thêm trong biểu mẫu.
+7. **Mô tả "trưởng đơn vị, nếu không có thì Ban Giám đốc" có thể thành hai cấp duyệt liên tiếp** nếu mô hình bỏ `only_if_not_found`; có ghi chú và công tắc, nhưng bộ đo không trừ điểm; luật chuyển cấp đã chọn hiện chỉ đọc, muốn đổi thì thay bước.
+8. **Mục văn bản bắt buộc đầu tiên thành tiêu đề của hộp việc.** Lời nhắc yêu cầu đặt mục chính lên đầu nhưng không bảo đảm.
+9. **Mô tả của một tổ chức có thể mang theo từ ngữ riêng**, hoặc mô hình viết chữ nghe lạ: chữ do AI viết không theo từ điển và bộ kiểm tra từ ngữ.
+10. **Giới hạn tính theo IP và chạy trước đăng nhập**, nên các quản trị viên sau cùng một địa chỉ, và các yêu cầu chưa đăng nhập từ địa chỉ đó, dùng chung một hạn mức. Proxy ngược có thời gian chờ đọc ngắn có thể cắt một lượt chậm, lượt đó thất bại như khi mô hình không trả lời.
+
 ## Tài liệu
 
 | Tài liệu | Nội dung |
