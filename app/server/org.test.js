@@ -445,6 +445,7 @@ test('emptying is audited, and a unit with a missing role can be renamed', async
   assert.equal(res.statusCode, 200)
   assert.equal(res.json().roleMissing, true)
   assert.equal(h.unit('m').ten, 'M2')
+  assert.ok(!h.label('gone')) // no label for a role that does not exist
 })
 
 test('role-admin never creates a protected code', async (t) => {
@@ -470,4 +471,20 @@ test('role-admin create: a concurrent code is 409, a label failure says the role
 test('role-admin holder counts leave out service accounts', async (t) => {
   const h = await harness(t, { labels: [{ ma: 'ke-toan', ten: 'K', phong_ban: '' }], roles: { 'ke-toan': [LAN, SVC] } })
   assert.equal((await h.call('GET', '/api/role-admin')).json().rows[0].holders, 1)
+})
+
+test('emptying always clears nhom_truong, even for a role with no holders or a missing role', async (t) => {
+  for (const roles of [{ 'truong-x': [] }, {}]) {
+    const h = await harness(t, { units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], roles })
+    const res = await h.call('PUT', '/api/units/x', { ten: 'X', approvers: [] })
+    assert.equal(res.statusCode, 200)
+    assert.equal(h.unit('x').nhom_truong, null)
+    assert.ok(h.writes().some((c) => c.startsWith('PATCH /data/ns_don_vi')))
+    assert.ok(!h.writes().some((c) => c.startsWith('DELETE')))
+    assert.equal(h.db.labels.length, roles['truong-x'] ? 1 : 0)
+    const busy = await harness(t, { units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], roles, pending: 3 })
+    const r2 = await busy.call('PUT', '/api/units/x', { ten: 'X', approvers: [] })
+    assert.equal(r2.statusCode, 409)
+    assert.equal(busy.writes().length, 0)
+  }
 })
