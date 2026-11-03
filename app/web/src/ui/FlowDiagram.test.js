@@ -17,12 +17,13 @@ const mount = (props) => mountSfc('ui/FlowDiagram.vue', { spec: null, graph: GRA
 
 test('with toggle, the detail button starts off and a click shows the auto steps as separate boxes', async () => {
   const page = await mount({ toggle: true })
-  const button = page.need('flow-detail')
+  const button = page.find((p) => 'aria-pressed' in p)
+  const id = button.props.id
   assert.equal(button.props['aria-pressed'], false)
   assert.ok(page.text.includes('Chi tiết các bước tự động'))
   assert.ok(!page.text.includes('Kiểm tra đơn vị Kiểm tra') && page.text.includes('Hệ thống kiểm tra'))
-  await page.click('flow-detail')
-  assert.equal(page.need('flow-detail').props['aria-pressed'], true)
+  await page.click(id)
+  assert.equal(page.need(id).props['aria-pressed'], true)
   assert.ok(page.text.includes('Kiểm tra đơn vị') && page.text.includes('Kiểm tra điều kiện'))
 })
 
