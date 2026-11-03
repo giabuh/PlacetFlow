@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // User administration for holders of quan-tri-he-thong: a thin, checked layer over the Keycloak admin API (gateway /identity).
 import { HttpError } from './forms.js'
+import { managedRoles } from './org-model.js'
 
 export const SYSTEM_ADMIN = 'quan-tri-he-thong'
 const PAGE = 20
@@ -13,7 +14,10 @@ const name = { type: 'string', maxLength: 100 }
 const email = { type: 'string', maxLength: 254, pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' } // Keycloak's user profile requires it
 const roles = { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } }
 const id = { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } // Keycloak ids are UUIDs
-const body = (properties) => ({ type: 'object', required: Object.keys(properties), properties })
+const body = (properties, optional = []) => ({ type: 'object', required: Object.keys(properties).filter((k) => !optional.includes(k)), properties })
+const staff = { unit: { type: ['string', 'null'], maxLength: 40 }, title: name } // optional: the staff record (nhan_su.can_bo)
+const NO_BLANK = 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được'
+const quote = (v) => `"${v.replace(/[\\"]/g, '\\$&')}"` // PostgREST in.(…) quoting
 const route = (schema) => ({ attachValidation: true, schema })
 
 export function adminGuard(req) {
@@ -56,6 +60,24 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     return u
   }
 
+  const readUnits = async () => gw(await bffToken(), '/data/ns_don_vi?select=ma_dv,nhom_truong')
+  const staffOf = async (names) => (names.length ? gw(await bffToken(), `/data/ns_can_bo?select=ma_cb,don_vi,chuc_vu&ma_cb=in.(${enc(names.map(quote).join(','))})`) : [])
+  const fullName = (username, first, last) => `${last} ${first}`.trim() || username
+  const audit = (req, what, msg) => req.log.info({ by: req.user.username, ...what }, msg)
+
+  // The staff record to write (or null), decided before anything is written. `unit` absent only keeps ho_ten in step.
+  async function staffPlan(username, { unit, title }, ho_ten, units, fresh) {
+    if (unit === undefined) return !fresh && (await staffOf([username])).length ? { ma_cb: username, ho_ten } : null
+    if (unit === null) {
+      if ((await staffOf([username])).length) throw new HttpError(400, NO_BLANK)
+      return null
+    }
+    if (!units.some((u) => u.ma_dv === unit)) throw new HttpError(400, 'Đơn vị không tồn tại')
+    if (!title?.trim()) throw new HttpError(400, BAD_INPUT)
+    return { ma_cb: username, ho_ten, don_vi: unit, chuc_vu: title.trim() }
+  }
+  const writeStaff = async (rec) => rec && gw(await bffToken(), '/data/ns_can_bo?on_conflict=ma_cb', { method: 'POST', body: rec, prefer: 'resolution=merge-duplicates,return=minimal' })
+
   async function mapRoles(req, uid, add, remove) {
     if (!add.length && !remove.length) return
     const byName = new Map((await kc(req, '/roles')).body.map((r) => [r.name, { id: r.id, name: r.name }]))
@@ -74,33 +96,49 @@ export function userRoutes(app, { idp, gw, bffToken }) {
       catalog(),
     ])
     const users = list.body.filter((u) => !u.username?.startsWith(SERVICE))
-    const rows = await Promise.all(users.map(async (u) => row(u, (await rolesOf(req, u.id)).filter((r) => known.has(r)))))
+    const recs = new Map((await staffOf(users.map((u) => u.username))).map((r) => [r.ma_cb, r]))
+    const rows = await Promise.all(users.map(async (u) => ({ ...row(u, (await rolesOf(req, u.id)).filter((r) => known.has(r))), unit: recs.get(u.username)?.don_vi ?? null, title: recs.get(u.username)?.chuc_vu ?? '' })))
     return { rows, total: count.body }
   })
 
-  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^(?!service-account-)[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles }) }), async (req) => {
+  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^(?!service-account-)[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles, ...staff }, ['unit', 'title']) }), async (req) => {
     guard(req)
     const { username, firstName, lastName, email: mail, roles: wanted } = req.body
-    const picked = checkRoles(wanted, await catalog())
+    const units = await readUnits()
+    const managed = managedRoles(units)
+    const picked = checkRoles(wanted, await catalog()).filter((r) => !managed.has(r))
+    const rec = await staffPlan(username, req.body, fullName(username, firstName, lastName), units, true)
     const rep = { username, firstName, lastName, enabled: true, emailVerified: false, email: mail }
     const res = await kc(req, '/users', { method: 'POST', body: rep })
     const uid = res.headers.get('location')?.split('/').pop()
     if (!uid) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    audit(req, { username, id: uid, roles: picked, unit: req.body.unit }, 'user created')
     await mapRoles(req, uid, picked, [])
+    try { await writeStaff(rec) } catch (e) {
+      req.log.warn({ detail: e.detail ?? e.message }, 'staff record not saved')
+      throw new HttpError(502, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở Sửa để lưu lại')
+    }
     return row({ id: uid, ...rep }, picked)
   })
 
-  app.put('/api/users/:id', route({ params: id, body: body({ firstName: name, lastName: name, email, roles }) }), async (req) => {
+  app.put('/api/users/:id', route({ params: id, body: body({ firstName: name, lastName: name, email, roles, ...staff }, ['unit', 'title']) }), async (req) => {
     guard(req)
     const known = await catalog()
-    const picked = checkRoles(req.body.roles, known)
+    const units = await readUnits()
+    const managed = managedRoles(units)
+    const picked = checkRoles(req.body.roles, known).filter((r) => !managed.has(r))
     const u = await target(req)
     if (u.id === req.user.id && !picked.includes(SYSTEM_ADMIN)) throw new HttpError(400, SELF)
     const { firstName, lastName, email: mail } = req.body
+    const rec = await staffPlan(u.username, req.body, fullName(u.username, firstName, lastName), units, false)
     await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, firstName, lastName, email: mail } })
     const have = await rolesOf(req, u.id)
-    await mapRoles(req, u.id, picked.filter((r) => !have.includes(r)), have.filter((r) => known.has(r) && !picked.includes(r)))
-    return row({ ...u, firstName, lastName, email: mail }, picked)
+    const added = picked.filter((r) => !have.includes(r))
+    const removed = have.filter((r) => known.has(r) && !managed.has(r) && !picked.includes(r))
+    audit(req, { id: u.id, added, removed, unit: req.body.unit }, 'user changed')
+    await mapRoles(req, u.id, added, removed)
+    await writeStaff(rec)
+    return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r))])
   })
 
   app.post('/api/users/:id/enabled', route({ params: id, body: body({ enabled: { type: 'boolean' } }) }), async (req) => {
@@ -108,6 +146,7 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     const u = await target(req)
     if (u.id === req.user.id && !req.body.enabled) throw new HttpError(400, SELF)
     await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, enabled: req.body.enabled } })
+    audit(req, { id: u.id, enabled: req.body.enabled }, 'user enabled or disabled')
     return { ok: true }
   })
 
@@ -115,6 +154,7 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     guard(req)
     const u = await target(req)
     await kc(req, `/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: req.body.password, temporary: true } }, { password: true })
+    audit(req, { id: u.id }, 'password reset')
     return { ok: true }
   })
 }
