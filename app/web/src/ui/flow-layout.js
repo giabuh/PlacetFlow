@@ -3,10 +3,12 @@
 // along/cross coordinates and transposed for `down`. The longest way from the start to an end is the spine, one row, a column
 // per step. Below it: one small copy of each end per spine step that reaches it, then one lane per skipping edge, then the
 // steps off the spine. Above it: one lane per loop target. Every segment is horizontal or vertical. Deterministic.
-export const STEP = 160
+export const NODE_W = 128
+export const NODE_H = 72
+export const STEP = NODE_W + 48 // along the spine, left to right: a box and 48 for the arrow
+const STEP_DOWN = NODE_H + 48 // top to bottom, only a label's height and the arrow lie between boxes
+export const NAME_CHARS = 15 // what a box's name may take on a line: about 7 px each, 8 px of air either side
 export const SPREAD = 40
-export const NODE_W = 112
-export const NODE_H = 64
 const MARGIN = 40
 const GATE = 48
 const COPY_W = 72
@@ -64,7 +66,9 @@ function readGraph(graph) {
     const key = `${e.from}>${e.to}`
     if (!byId.has(e.from) || !byId.has(e.to) || seen.has(key)) continue
     seen.add(key)
-    links.push({ from: e.from, to: e.to, label: e.label, back: back.has(key) })
+    // A label that only repeats the name of the end it leads to adds nothing; `tag` keeps it for the tint.
+    const same = isEnd(byId.get(e.to)) && e.label === byId.get(e.to).name
+    links.push({ from: e.from, to: e.to, label: same ? undefined : e.label, tag: e.label, back: back.has(key) })
   }
 
   // The spine: from the start, the forward successor that reaches an end by the longest way; ties to edge order.
@@ -111,11 +115,14 @@ function place({ byId, spine, links, off }, down) {
   const col = new Map(spine.map((id, i) => [id, i]))
   for (const id of off) col.set(id, Math.max(0, ...links.filter((l) => !l.back && !l.copy && l.to === id && col.has(l.from)).map((l) => col.get(l.from) + 1)))
 
+  // The step along the spine: a label above a straight edge has to fit the gap before the next box.
+  const widest = Math.max(0, ...links.filter((l) => l.kind === 'straight' && l.label).map((l) => l.label.length))
+  const step = down ? STEP_DOWN : Math.max(STEP, NODE_W + 20 + Math.ceil(LETTER * widest))
   const pos = new Map() // drawn id -> { a, c, ha, hc }: centre and half sizes, along and cross
   const spineC = Math.max(...spine.map((id) => halves(size(byId.get(id)))[1]))
   for (const id of spine) {
     const [ha, hc] = halves(size(byId.get(id)))
-    pos.set(id, { a: col.get(id) * STEP, c: 0, ha, hc })
+    pos.set(id, { a: col.get(id) * step, c: 0, ha, hc })
   }
 
   // Copies, spread along their source's column. When the spine runs down, labels under the source sit level with its copies,
@@ -144,7 +151,7 @@ function place({ byId, spine, links, off }, down) {
     while (taken.has(`${col.get(id)}:${row}`)) row++
     taken.add(`${col.get(id)}:${row}`)
     const [ha, hc] = halves(size(byId.get(id)))
-    pos.set(id, { a: col.get(id) * STEP, c: offTop + offC + row * (2 * offC + SPREAD), ha, hc })
+    pos.set(id, { a: col.get(id) * step, c: offTop + offC + row * (2 * offC + SPREAD), ha, hc })
   }
 
   // An off-spine source counts as column -1: it comes round the left.
@@ -154,7 +161,7 @@ function place({ byId, spine, links, off }, down) {
   const loops = [...byTarget].sort((x, y) => reach(x) - reach(y))
   const top = new Map()
   loops.forEach(([, ls], j) => { for (const l of ls) top.set(l, -(spineC + CLEAR + j * LANE)) })
-  return { onSpine, col, pos, copyReach, belowList, lane, loops, top }
+  return { step, onSpine, col, pos, copyReach, belowList, lane, loops, top }
 }
 
 // Step 3. Ports: on each side of a box, the deeper the lane the nearer the centre, so nested lanes never cross. Bottom ports
@@ -190,9 +197,9 @@ function ports({ onSpine, col, pos, copyReach, belowList, lane, loops, top }) {
 }
 
 // Step 4. Each edge as along/cross points, plus the index of the segment its label starts at.
-function routes(links, { onSpine, col, pos, lane, top }, port) {
+function routes(links, { step, onSpine, col, pos, lane, top }, port) {
   const gapUse = new Map()
-  const gap = (g) => { const k = gapUse.get(g) ?? 0; gapUse.set(g, k + 1); return g * STEP - STEP / 2 + SLOTS[k % SLOTS.length] }
+  const gap = (g) => { const k = gapUse.get(g) ?? 0; gapUse.set(g, k + 1); return g * step - step / 2 + SLOTS[k % SLOTS.length] }
   let detours = 0
   return links.map((l) => {
     // An edge leaving and entering through the same gap uses one channel there, so it has no jog.
@@ -225,10 +232,17 @@ function routes(links, { onSpine, col, pos, lane, top }, port) {
       const x = port.get(`${l.to}|loop`)
       const into = [[x, top.get(l)], [x, b.c - b.hc]]
       if (l.kind === 'above') { const s = port.get(`${l.from}>${l.to}|out`); points = [[s, a.c - a.hc], [s, top.get(l)], ...into] }
-      else { const dx = -STEP / 2 - 28 - PORT * detours++; points = [...exitDown(), [dx, lane.get(l)], [dx, top.get(l)], ...into] }
+      else { const dx = -step / 2 - 28 - PORT * detours++; points = [...exitDown(), [dx, lane.get(l)], [dx, top.get(l)], ...into] }
     }
     return { points, labelFrom }
   })
+}
+
+// The box a gateway question takes, by the same rough width as edge labels.
+export function askBox({ text, x, y, anchor }) {
+  const w = LETTER * text.length
+  const x0 = anchor === 'end' ? x - w : x - w / 2
+  return { x0, x1: x0 + w, y0: y - 12, y1: y + 2 }
 }
 
 export function layoutGraph(graph, { direction = 'down' } = {}) {
@@ -243,7 +257,7 @@ export function layoutGraph(graph, { direction = 'down' } = {}) {
   const edges = routes(read.links, at, ports(at)).map(({ points: raw, labelFrom }, i) => {
     const l = read.links[i]
     const points = tidy(raw.map(toXY))
-    const edge = { from: l.from, to: l.copy ?? l.to, back: l.back, points }
+    const edge = { from: l.from, to: l.copy ?? l.to, back: l.back, tag: l.tag, points }
     const once = at.top.has(l) ? `${l.to}|${l.label}` : null
     if (l.label && !(once && labelled.has(once))) {
       if (once) labelled.add(once)
@@ -261,13 +275,19 @@ export function layoutGraph(graph, { direction = 'down' } = {}) {
     ...read.links.filter((l) => l.copy && l.to === n.id).map((l) => ({ ...box(n, l.copy, [COPY_W, COPY_H]), id: l.copy, ref: n.id })),
   ])
 
-  const spots = edges.flatMap((e) => [...e.points, ...(e.labelAt ? [e.labelAt] : [])])
+  // A gateway's question: on the far side from the way on, so beside the diamond on the loop side (left) going down, above it going right.
+  for (const n of nodes.filter((x) => x.kind.endsWith('Gateway') && x.name)) {
+    const text = wrapLabel(n.name, 17, 1)[0]
+    n.ask = down ? { text, x: n.cx - 32, y: n.cy + 4, anchor: 'end' } : { text, x: n.cx, y: n.cy - 32, anchor: 'middle' }
+  }
+  const asks = nodes.filter((n) => n.ask).flatMap((n) => { const b = askBox(n.ask); return [[b.x0, b.y0], [b.x1, b.y1]] })
+  const spots = [...asks, ...edges.flatMap((e) => [...e.points, ...(e.labelAt ? [e.labelAt] : [])])]
   const xs = [...nodes.flatMap((n) => [n.cx - n.w / 2, n.cx + n.w / 2]), ...spots.map((p) => p[0])]
   const ys = [...nodes.flatMap((n) => [n.cy - n.h / 2, n.cy + n.h / 2]), ...spots.map((p) => p[1])]
   const dx = MARGIN - Math.min(...xs)
   const dy = MARGIN - Math.min(...ys)
   const move = ([x, y]) => [x + dx, y + dy]
-  for (const n of nodes) { n.cx += dx; n.cy += dy }
+  for (const n of nodes) { n.cx += dx; n.cy += dy; if (n.ask) { n.ask.x += dx; n.ask.y += dy } }
   for (const e of edges) { e.points = e.points.map(move); if (e.labelAt) e.labelAt = move(e.labelAt) }
   return { width: Math.max(...xs) + dx + MARGIN, height: Math.max(...ys) + dy + MARGIN, nodes, edges }
 }
