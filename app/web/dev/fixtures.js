@@ -707,3 +707,42 @@ export const config = (long = false) => (long
 
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
 export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')
+
+// POST /api/admin/processes/preview answer (server/preview.js previewPackage), plain data.
+const PREVIEW_GRAPH = {
+  start: 'start',
+  nodes: [node('start', 'startEvent', ''), node('rule', 'businessRuleTask', 'Xác định cấp duyệt'), node('truongPhong', 'userTask', 'Trưởng phòng duyệt', { review: true }),
+    node('ketoan', 'userTask', 'Kế toán duyệt', { review: true }), node('end-approved', 'endEvent', 'Đã duyệt'), node('end-rejected', 'endEvent', 'Từ chối')],
+  edges: [['start', 'rule'], ['rule', 'truongPhong'], ['truongPhong', 'ketoan'], ['truongPhong', 'end-rejected'], ['ketoan', 'end-approved'], ['ketoan', 'end-rejected']].map(([from, to]) => ({ from, to })),
+}
+
+export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
+  ok: true, key, name: 'Đề nghị chi phí', replaces: null, specStripped: null, opensInDesigner: false, graph: PREVIEW_GRAPH,
+  steps: {
+    info: { name: 'Đề nghị chi phí', key, description: 'Xin duyệt một khoản chi theo mức tiền.', department: 'Phòng Kế hoạch', starters: [{ code: 'giang-vien', label: 'Giảng viên' }], managers: [{ code: 'quan-tri-quy-trinh', label: 'Quản trị quy trình' }] },
+    fields: [
+      { id: 'noiDung', label: 'Nội dung chi', kind: 'long', options: [], required: true },
+      { id: 'soTien', label: 'Số tiền', kind: 'string', options: [], required: true },
+      { id: 'loaiChi', label: 'Loại chi', kind: 'enum', options: [{ id: 'muaSam', label: 'Mua sắm' }, { id: 'congTac', label: 'Công tác' }], required: false },
+    ],
+    lookups: [{ name: 'hanMuc', source: { view: 'han_muc', label: 'Hạn mức đơn vị', department: 'Phòng Kế hoạch' }, column: 'don_vi', from: 'người gửi' }],
+    rules: [{
+      key: 'cap-duyet', name: 'Cấp duyệt theo số tiền', purpose: 'approval-level', picks: 'Cấp duyệt',
+      inputs: ['Số tiền', 'Loại chi', 'Hạn mức còn lại', 'Đơn vị'], outputs: ['Cấp duyệt', 'Cần kế toán'],
+      rows: [{ when: ['≤ 5.000.000', 'Mua sắm', 'bất kỳ', 'bất kỳ'], then: ['Trưởng phòng', 'Không'] }, { when: ['> 5.000.000', 'bất kỳ', 'bất kỳ', 'bất kỳ'], then: ['Ban giám đốc', 'Có'] }],
+    }],
+    approvals: [
+      { id: 'truongPhong', name: 'Trưởng phòng duyệt', kind: 'review', who: { column: 'truong_phong', source: 'Hạn mức đơn vị' }, decisions: ['Duyệt', 'Từ chối'], when: [] },
+      { id: 'ketoan', name: 'Kế toán duyệt', kind: 'review', who: { groups: ['Kế toán'] }, decisions: ['Duyệt', 'Từ chối'], when: ['Cần kế toán là Có'] },
+      { id: 'boSung', name: 'Bổ sung thông tin', kind: 'supplement', who: null, decisions: ['Gửi lại'], when: [] },
+    ],
+    timers: ['Nhắc người duyệt sau 2 ngày'],
+    ai: { criteria: 'Số tiền khớp với chứng từ đính kèm', normal: 'Chi phí nằm trong hạn mức', fields: ['Số tiền'], context: ['Hạn mức đơn vị'], attachment: 'Chứng từ' },
+    document: { template: { code: 'phieu-chi', label: 'Phiếu chi' }, ledger: { amount: 'Số tiền', unit: 'Phòng Kế hoạch' } },
+  },
+})
+
+export const uploadPreviewInvalid = () => ({
+  ok: false, problems: ['Phần tử không được phép: <scriptTask id="s1">'],
+  graph: { start: 'start', nodes: [node('start', 'startEvent', ''), node('end', 'endEvent', 'Xong')], edges: [{ from: 'start', to: 'end' }] },
+})
