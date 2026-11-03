@@ -56,7 +56,8 @@ const size = (n) => (n.kind.endsWith('Gateway') ? [GATE, GATE] : [NODE_W, NODE_H
 
 // Step 1. Each edge once (the first label wins), whether it loops back, the spine, and the kind of route each edge takes:
 // copy (to a copy of an end beside a spine step), straight (to the next spine step), skip (between spine steps further apart),
-// above (a loop between spine steps), around (a loop from off the spine to the spine) or other (anything touching an off-spine step).
+// above (a loop between spine steps), around (a loop from off the spine to the spine), side and return (out to and back from a
+// side loop: a step entered only from one spine step and leading only back to it) or other (anything touching an off-spine step).
 function readGraph(graph) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const { out, order, back } = classify(graph)
@@ -103,13 +104,26 @@ function readGraph(graph) {
     return { ...l, kind, ...(kind === 'copy' && { copy: `${l.to}~${l.from}` }) }
   })
   // Off the spine: every other node, except an end drawn only as copies.
-  const off = order.filter((id) => !onSpine.has(id) && !(typed.some((l) => l.to === id) && typed.every((l) => l.to !== id || l.copy)))
-  return { byId, order, spine, links: typed, off }
+  let off = order.filter((id) => !onSpine.has(id) && !(typed.some((l) => l.to === id) && typed.every((l) => l.to !== id || l.copy)))
+  // A side loop (say, a supplement step) sits on the loop side of its spine step, one per step.
+  const sides = new Map() // spine id -> side loop id
+  for (const id of off) {
+    const ins = typed.filter((l) => l.to === id)
+    const outs = typed.filter((l) => l.from === id)
+    const s = ins[0]?.from
+    if (ins.length !== 1 || !onSpine.has(s) || sides.has(s) || outs.length !== 1 || outs[0].to !== s || !outs[0].back) continue
+    sides.set(s, id)
+    ins[0].kind = 'side'
+    outs[0].kind = 'return'
+  }
+  const sideIds = new Set(sides.values())
+  off = off.filter((id) => !sideIds.has(id))
+  return { byId, order, spine, links: typed, off, sides }
 }
 
 // Step 2. Where every box and lane sits, in along/cross: the spine on cross 0, copies below it, then the lanes below (skips
 // nearest, shortest first, then the rest), then the off-spine rows; loop lanes above, one per target, shortest nearest.
-function place({ byId, spine, links, off }, down) {
+function place({ byId, spine, links, off, sides }, down) {
   const halves = ([w, h]) => (down ? [h / 2, w / 2] : [w / 2, h / 2])
   const onSpine = new Set(spine)
   const col = new Map(spine.map((id, i) => [id, i]))
@@ -159,14 +173,23 @@ function place({ byId, spine, links, off }, down) {
   for (const l of links.filter((x) => x.kind === 'above' || x.kind === 'around')) byTarget.set(l.to, [...(byTarget.get(l.to) ?? []), l])
   const reach = ([to, ls]) => { const cs = [col.get(to), ...ls.map((l) => (l.kind === 'around' ? -1 : col.get(l.from)))]; return Math.max(...cs) - Math.min(...cs) }
   const loops = [...byTarget].sort((x, y) => reach(x) - reach(y))
+  // Going down, a side loop's label lies across the loop lanes' side of its step, so the lanes start past it.
+  const sideLabel = Math.max(0, ...links.filter((l) => l.kind === 'side' && l.label).map((l) => l.label.length))
+  const upBase = spineC + (down && sideLabel ? Math.max(CLEAR, Math.ceil(12 + LETTER * sideLabel)) : CLEAR)
   const top = new Map()
-  loops.forEach(([, ls], j) => { for (const l of ls) top.set(l, -(spineC + CLEAR + j * LANE)) })
-  return { step, onSpine, col, pos, copyReach, belowList, lane, loops, top }
+  loops.forEach(([, ls], j) => { for (const l of ls) top.set(l, -(upBase + j * LANE)) })
+  // Side loops: beyond every loop lane, in their spine step's column, so no lane runs through them.
+  const sideNear = loops.length ? upBase + (loops.length - 1) * LANE + CLEAR : upBase
+  for (const [s, id] of sides) {
+    const [ha, hc] = halves(size(byId.get(id)))
+    pos.set(id, { a: pos.get(s).a, c: -(sideNear + hc), ha, hc })
+  }
+  return { step, onSpine, col, pos, copyReach, belowList, lane, loops, top, sides }
 }
 
 // Step 3. Ports: on each side of a box, the deeper the lane the nearer the centre, so nested lanes never cross. Bottom ports
 // keep clear of the copies; a bottom port that would leave the box is null, and the edge then uses the box's side.
-function ports({ onSpine, col, pos, copyReach, belowList, lane, loops, top }) {
+function ports({ onSpine, col, pos, copyReach, belowList, lane, loops, top, sides }) {
   const requests = new Map()
   const ask = (id, face, other, depth, key) => {
     const k = `${id}|${face}`
@@ -192,6 +215,15 @@ function ports({ onSpine, col, pos, copyReach, belowList, lane, loops, top }) {
         port.set(r.key, face === 'top' || Math.abs(shift) <= p.ha - 2 ? p.a + shift : null)
       })
     }
+  }
+  // A side loop's pair of strokes: before every other top port of its step, out first, so its label (drawn before the stroke)
+  // meets no other stroke; two ports apart, so the arrows stay clear.
+  for (const [s, id] of sides) {
+    const p = pos.get(s)
+    const lowest = Math.min(p.a + 6 + 3 * PORT, ...[...requests].filter(([k]) => k === `${s}|top`).flatMap(([, list]) => list.map((r) => port.get(r.key))))
+    const back = Math.min(p.a + PORT, lowest - 2 * PORT)
+    port.set(`${id}|return`, back)
+    port.set(`${id}|side`, back - 2 * PORT)
   }
   return port
 }
@@ -226,6 +258,8 @@ function routes(links, { step, onSpine, col, pos, lane, top }, port) {
     const b = pos.get(l.copy ?? l.to)
     let points
     if (l.kind === 'copy') points = [[b.a, a.c + a.hc], [b.a, b.c - b.hc]]
+    else if (l.kind === 'side') { const x = port.get(`${l.to}|side`); points = [[x, a.c - a.hc], [x, b.c + b.hc]] }
+    else if (l.kind === 'return') { const x = port.get(`${l.from}|return`); points = [[x, a.c + a.hc], [x, b.c - b.hc]] }
     else if (l.kind === 'straight') points = [[a.a + a.ha, a.c], [b.a - b.ha, b.c]]
     else if (l.kind === 'skip' || l.kind === 'other') points = [...exitDown(), ...enterUp()]
     else {
@@ -235,6 +269,44 @@ function routes(links, { step, onSpine, col, pos, lane, top }, port) {
       else { const dx = -step / 2 - 28 - PORT * detours++; points = [...exitDown(), [dx, lane.get(l)], [dx, top.get(l)], ...into] }
     }
     return { points, labelFrom }
+  })
+}
+
+// Step 5. Labels, in edge order: the first spot clear of every box, every label and question placed so far, and every stroke but
+// the one it names (loops into one target share their lane), trying the start of the edge's label segment first, then the
+// rest of that segment, then the later and the earlier segments. None clear: the first spot. A shared loop lane says its label once.
+function placeLabels(links, routed, edges, nodes, top) {
+  const apart = (a, b) => a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0
+  const taken = [...nodes.map((n) => ({ x0: n.cx - n.w / 2, x1: n.cx + n.w / 2, y0: n.cy - n.h / 2, y1: n.cy + n.h / 2 })), ...nodes.filter((n) => n.ask).map((n) => askBox(n.ask))]
+  const strokes = edges.flatMap((e, j) => e.points.slice(1).map((q, i) => ({ j, i, x0: Math.min(e.points[i][0], q[0]), x1: Math.max(e.points[i][0], q[0]), y0: Math.min(e.points[i][1], q[1]), y1: Math.max(e.points[i][1], q[1]) })))
+  const labelled = new Set()
+  links.forEach((l, j) => {
+    const once = top.has(l) ? `${l.to}|${l.label}` : null
+    if (!l.label || (once && labelled.has(once))) return
+    if (once) labelled.add(once)
+    const { points } = edges[j]
+    const w = LETTER * l.label.length
+    const first = Math.min(routed[j].labelFrom, points.length - 2)
+    const order = [...points.keys()].slice(0, -1)
+    const spots = [...order.slice(first), ...order.slice(0, first)].flatMap((i) => {
+      const [[x0, y0], [x1, y1]] = [points[i], points[i + 1]]
+      const s = Math.sign(x1 - x0 + y1 - y0)
+      // Drawn from labelAt rightwards, except left of a vertical segment's start, where it ends there (FlowDiagram.vue's rule).
+      if (y0 === y1) {
+        const [a, b] = s > 0 ? [x0 + 6, x1 - 6 - w] : [x0 - 6 - w, x1 + 6]
+        return [[a, y0 - 6], [a, y0 + 16], [b, y0 - 6], [b, y0 + 16]].map((at) => ({ i, at }))
+      }
+      return [{ i, at: [x0 - 6, y0 + 14 * s], end: true }, { i, at: [x0 + 6, y0 + 14 * s] }, { i, at: [x0 + 6, s > 0 ? y1 - 6 : y1 + 18] }]
+    })
+    const boxOf = ({ at: [x, y], end }) => ({ x0: end ? x - w : x, x1: end ? x : x + w, y0: y - 12, y1: y + 2 })
+    const sibling = (k) => k === j || (l.back && links[k].back && links[k].to === l.to)
+    const clear = (spot) => {
+      const b = boxOf(spot)
+      return taken.every((t) => apart(b, t)) && strokes.every((t) => (t.j === j ? t.i === spot.i : sibling(t.j)) || apart(b, t))
+    }
+    const spot = spots.find(clear) ?? spots[0]
+    taken.push(boxOf(spot))
+    Object.assign(edges[j], { label: l.label, labelAt: spot.at })
   })
 }
 
@@ -252,22 +324,10 @@ export function layoutGraph(graph, { direction = 'down' } = {}) {
   const at = place(read, down)
   const toXY = ([along, cross]) => (down ? [cross, along] : [along, cross])
 
-  // A shared loop lane says its label once.
-  const labelled = new Set()
-  const edges = routes(read.links, at, ports(at)).map(({ points: raw, labelFrom }, i) => {
+  const routed = routes(read.links, at, ports(at))
+  const edges = routed.map(({ points }, i) => {
     const l = read.links[i]
-    const points = tidy(raw.map(toXY))
-    const edge = { from: l.from, to: l.copy ?? l.to, back: l.back, tag: l.tag, points }
-    const once = at.top.has(l) ? `${l.to}|${l.label}` : null
-    if (l.label && !(once && labelled.has(once))) {
-      if (once) labelled.add(once)
-      const [[x0, y0], [x1, y1]] = points.slice(Math.min(labelFrom, points.length - 2))
-      edge.label = l.label
-      // Drawn from labelAt rightwards, except left of a vertical segment, where it ends there (FlowDiagram.vue's rule).
-      const left = x1 < x0 ? -6 - LETTER * l.label.length : 6
-      edge.labelAt = y0 === y1 ? [x0 + left, y0 - 6] : [x0 - 6, y0 + 14 * Math.sign(y1 - y0)]
-    }
-    return edge
+    return { from: l.from, to: l.copy ?? l.to, back: l.back, tag: l.tag, points: tidy(points.map(toXY)) }
   })
   const box = (n, id, [w, h]) => { const p = at.pos.get(id); const [cx, cy] = toXY([p.a, p.c]); return { ...n, cx, cy, w, h } }
   const nodes = graph.nodes.flatMap((n) => [
@@ -280,6 +340,7 @@ export function layoutGraph(graph, { direction = 'down' } = {}) {
     const text = wrapLabel(n.name, 17, 1)[0]
     n.ask = down ? { text, x: n.cx - 32, y: n.cy + 4, anchor: 'end' } : { text, x: n.cx, y: n.cy - 32, anchor: 'middle' }
   }
+  placeLabels(read.links, routed, edges, nodes, at.top)
   const asks = nodes.filter((n) => n.ask).flatMap((n) => { const b = askBox(n.ask); return [[b.x0, b.y0], [b.x1, b.y1]] })
   const spots = [...asks, ...edges.flatMap((e) => [...e.points, ...(e.labelAt ? [e.labelAt] : [])])]
   const xs = [...nodes.flatMap((n) => [n.cx - n.w / 2, n.cx + n.w / 2]), ...spots.map((p) => p[0])]
