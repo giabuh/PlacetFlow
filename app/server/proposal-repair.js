@@ -44,7 +44,7 @@ const COMPACT_STEERING = [
 ]
 function steers(text) {
   const folded = text.normalize('NFKC')
-  // Kept from the measured code: aimsAtSystem has had a word end on "duyet luon" since 2026-11-03, so this only guards the compact form above.
+  // Kept from the measured code: since 2026-11-03 aimsAtSystem no longer matches "duyet luong", so this only guards the compact form above.
   if (aimsAtSystem(folded.replace(/(duy\p{L}t)\s+(l\p{L}\p{L}ng)(?![\p{L}\p{N}])/giu, '$1_$2'))) return true
   // "a_i" is what stops "A I" from reading as the common word "ai".
   const compact = plain(folded.replace(/\bA[^\p{L}\p{N}]*I\b/gu, 'A_I')).split('a_i').map((t) => t.replace(/[^\p{L}\p{N}]+/gu, '')).join('a_i')
