@@ -114,7 +114,7 @@ Một vai trò (phòng ban, nhóm duyệt, nhóm quản lý quy trình) cần c�
 1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-dxos.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm (mục [Nâng cấp bản cài cũ](#nâng-cấp-bản-cài-cũ)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
 2. **Bảng nhãn `api.vai_tro`:** thêm một dòng `(ma, ten, phong_ban)` vào `app/sql/005_vai_tro.sql`: `ma` là mã vai trò, `ten` chép `description` của realm, `phong_ban` là phòng ban (để trống nếu không thuộc phòng nào). Tệp chạy lại mỗi lần `docker compose up -d`, an toàn khi chạy lại.
 
-Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Vai trò dùng làm nhóm duyệt của đơn vị hay bộ môn (cột `nhom_truong_*`) cũng cần một nhãn trong `gia_tri` của cột đó ở `app/sql/004_lien_thong.sql` (xem [hướng dẫn](docs/guides/them-quy-trinh.md)).
+Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Trang **Vai trò** (người có `quan-tri-he-thong`) tạo vai trò và đặt nhãn mà không cần SQL; vai trò duyệt của đơn vị do trang **Đơn vị** tạo. Người duyệt đọc tên đơn vị và nhãn vai trò thay cho mã ở cột `don_vi` và các cột `cot_nhom_duyet` của nguồn dữ liệu, tự động (xem [hướng dẫn](docs/guides/them-quy-trinh.md)).
 
 ### Trình thiết kế quy trình
 
@@ -191,6 +191,14 @@ jq --arg s "$USERS_CLIENT_SECRET" '{ifResourceExists: "SKIP",
   clients: [.clients[] | select(.clientId == "dxos-users") | .secret = $s],
   users: [.users[] | select(.serviceAccountClientId == "dxos-users")]}' "$REALM" |
   curl -s -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d @- $KC/admin/realms/dxos/partialImport
+```
+
+Bản cài trước 03/11/2026 cũng cần cho `dxos-users` quyền `manage-realm` để trang Đơn vị và Vai trò tạo được vai trò. Sau lệnh trên chạy thêm (cùng shell):
+
+```bash
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh add-roles -r dxos --uusername service-account-dxos-users --cclientid realm-management --rolename manage-realm
+docker compose up -d --build app && docker compose restart gateway
 ```
 
 Phần nhập chỉ có vai trò, client và tài khoản dịch vụ của client; tài khoản demo `qt.hethong` có sẵn ở bản demo cài mới. Sau đó vào trang quản trị Keycloak (realm `dxos`): gán vai trò `quan-tri-he-thong` cho người sẽ quản trị người dùng, và bật **Realm settings → Events → Admin events settings → Save events** (không bật Include representation). Nếu secret của `dxos-users` đã có từ trước và khác `USERS_CLIENT_SECRET`, đặt lại ở Clients → dxos-users → Credentials.

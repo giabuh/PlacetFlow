@@ -41,26 +41,41 @@ Lần đầu mất vài phút (dựng image, Keycloak và Flowable khởi độn
 
 Đăng nhập bằng `quan.tri` và mật khẩu `DEMO_USER_PASSWORD` trong `.env`. Đổi mật khẩu này: vào Keycloak (`http://localhost:8080`, tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **dxos**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Mật khẩu trong `.env` vẫn là mật khẩu mà các script (`deploy-process.sh`, `e2e-sach.sh`) dùng, nên đổi cả hai nơi nếu bạn còn chạy chúng.
 
-## Bước 5. Thêm người và vai trò
+## Bước 5. Thêm đơn vị, người và vai trò trên màn hình
 
-Làm trong Keycloak, realm **dxos**. Đây cũng chính là việc `scripts/e2e-sach.sh` làm qua REST API.
+Đăng nhập bằng `quan.tri` (vai trò `quan-tri-he-thong`). Menu có ba trang; không cần vào Keycloak.
 
-1. **Realm roles**, **Create role**: một vai trò cho mỗi người đứng đầu đơn vị. Tên vai trò phải đúng bằng cột `nhom_truong` của đơn vị trong bước 6 (ví dụ `tp-hanh-chinh`).
-2. **Users**, **Add user**: tên đăng nhập **phải đúng bằng** mã cán bộ `ma_cb` ở bước 6 (ví dụ `nv.minh`); điền Email, First name, Last name và bật **Email verified**, như script làm.
-3. Thẻ **Credentials**, **Set password**, tắt **Temporary**.
-4. Thẻ **Role mapping**, **Assign role**: gán `nhan-vien` cho mọi người được gửi đề nghị; gán thêm vai trò của đơn vị cho người đứng đầu.
+1. **Đơn vị**, **Thêm đơn vị**: nhập tên (mã tự sinh từ tên, hoặc tự đặt một mã gồm chữ thường, số và dấu gạch nối; mã không đổi được sau khi tạo). Ô **Người duyệt** nhận 0 đến 10 người: tìm theo tên hoặc email rồi bấm chọn. Chọn người nào thì họ được gán một vai trò duyệt của đơn vị (hệ thống tự tạo, ví dụ `truong-hanh-chinh`, nhãn "Trưởng Phòng Hành chính"); để trống thì Ban Giám đốc duyệt. Muốn đổi người duyệt, mở **Sửa** và chọn lại. Bỏ trống hết người duyệt bị từ chối khi còn việc đang chờ họ; xử lý xong hoặc chọn người mới trước.
+2. **Người dùng**, **Thêm người dùng**: điền tên đăng nhập (tên này **phải đúng bằng** mã cán bộ `ma_cb`), họ tên, email, chọn `nhan-vien` cho mọi người được gửi đề nghị, chọn **đơn vị** và **chức vụ** nếu họ thuộc một đơn vị. Chọn đơn vị thì hệ thống tự ghi hồ sơ cán bộ, nên không cần nhập CSV cho những người này. Vai trò duyệt của đơn vị chỉ gán ở trang **Đơn vị**, ô vai trò đó trên trang Người dùng bị khóa. Nút **Đặt mật khẩu tạm** cho người dùng một mật khẩu để đăng nhập lần đầu; họ phải đổi ngay.
+3. **Vai trò**: đặt tên hiển thị cho vai trò (giao diện hiện nhãn thay cho mã), thêm vai trò dùng riêng cho tổ chức (ví dụ "Kế toán" cho quy trình của bạn), và xem mỗi vai trò có bao nhiêu người giữ. Vai trò của đơn vị đổi tên ở trang Đơn vị. Gán người vào một vai trò thường: mở **Sửa** ở trang Người dùng.
+
+Thay đổi vai trò có hiệu lực với người dùng khi mã truy cập của họ được cấp lại, tối đa khoảng 5 phút; người đang đăng nhập có thể đăng nhập lại để thấy ngay.
 
 Nền tảng không chặn người duyệt tự duyệt đề nghị của chính mình: người đứng đầu có vai trò `nhan-vien` gửi đề nghị thì chính họ thấy và duyệt được việc đó. Nếu tổ chức cần tách hai việc, hãy dùng tài khoản khác nhau hoặc không gán `nhan-vien` cho người duyệt.
 
-## Bước 6. Nhập đơn vị, cán bộ và định mức
+Màn hình **Đơn vị** và **Vai trò** cần tài khoản dịch vụ `dxos-users` có quyền `manage-realm` (để tạo vai trò). Bản mới có sẵn; bản cài cũ chạy một lần:
 
-Dữ liệu nhập qua `scripts/import-csv.sh <view> <tệp.csv>`; dòng đầu là tên cột, dòng đã có khóa chính thì được cập nhật, nên chạy lại an toàn.
+```bash
+docker compose up -d keycloak
+set -a; . ./.env; set +a
+KC=/opt/keycloak/bin/kcadm.sh
+docker compose exec -T keycloak $KC config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
+docker compose exec -T keycloak $KC add-roles -r dxos --uusername service-account-dxos-users --cclientid realm-management --rolename manage-realm
+docker compose up -d --build app
+docker compose restart gateway
+```
+
+Cách làm trực tiếp trong Keycloak (realm **dxos**, mục **Users** và **Realm roles**) vẫn dùng được; `scripts/e2e-sach.sh` chỉ dùng nó để đặt mật khẩu cố định cho các tài khoản kiểm thử.
+
+## Bước 6. Nhập hàng loạt từ CSV (tùy chọn)
+
+Khi đã có sẵn danh sách lớn, nhập CSV nhanh hơn gõ từng người. Dữ liệu nhập qua `scripts/import-csv.sh <view> <tệp.csv>`; dòng đầu là tên cột, dòng đã có khóa chính thì được cập nhật, nên chạy lại an toàn. Tài khoản đăng nhập vẫn tạo ở trang **Người dùng** hoặc trong Keycloak: CSV chỉ ghi dữ liệu nhân sự.
 
 | View | Bảng đích | Cột |
 |---|---|---|
-| `ns_don_vi` | đơn vị | `ma_dv`, `ten`, `nhom_truong` (vai trò Keycloak của người đứng đầu; để trống thì Ban Giám đốc duyệt) |
+| `ns_don_vi` | đơn vị | `ma_dv`, `ten`, `nhom_truong` (vai trò Keycloak của người đứng đầu; để trống thì Ban Giám đốc duyệt). Trang Đơn vị đọc cả đơn vị nhập từ CSV; vai trò hệ thống hoặc dùng chung hiện là "Cố định" |
 | `ns_can_bo` | cán bộ | `ma_cb` (trùng tên đăng nhập), `ho_ten`, `don_vi` (`ma_dv`), `bo_mon`, `chuc_vu` |
-| `vai_tro` | nhãn vai trò | `ma` (tên vai trò Keycloak, như `tp-hanh-chinh`), `ten`, `phong_ban`: giao diện hiện nhãn thay cho mã vai trò. Vai trò chưa có nhãn hiện nguyên mã |
+| `vai_tro` | nhãn vai trò | `ma` (tên vai trò Keycloak), `ten`, `phong_ban`: giao diện hiện nhãn thay cho mã vai trò. Vai trò chưa có nhãn hiện nguyên mã (trang Vai trò đặt được nhãn) |
 | `tc_dinh_muc` | định mức năm | `don_vi`, `nam`, `han_muc`, `nguong_truong_phong` (chỉ quy trình dùng định mức, như `duyet-to-trinh`, mới cần) |
 
 Ví dụ với dữ liệu mẫu của "Công ty Cổ phần Ánh Dương":
@@ -81,7 +96,7 @@ Quy trình mẫu: đăng nhập `quan.tri`, trang **Quản lý quy trình**, ch�
 ADMIN_USER=quan.tri scripts/deploy-process.sh app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml app/examples/de-nghi-chung/de-nghi-chung.*.dmn
 ```
 
-Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](them-quy-trinh.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình thiết kế trong trình thiết kế chỉ chọn được vai trò có một dòng `vai_tro` (bước 5 và 6): vai trò tạo trong Keycloak mà chưa có dòng này sẽ không được đề xuất.
+Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](them-quy-trinh.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình thiết kế trong trình thiết kế chỉ chọn được vai trò có một dòng `vai_tro` (bước 5 và 6): vai trò tạo thẳng trong Keycloak mà chưa có dòng này sẽ không được đề xuất; đặt tên cho nó ở trang **Vai trò**. Vai trò tạo ở trang Vai trò hoặc Đơn vị đã có dòng này.
 
 ## Bước 8. Kiểm tra
 
@@ -89,7 +104,7 @@ Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` c
 scripts/e2e-sach.sh
 ```
 
-Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay `ORG_NAME` bằng biến môi trường thay cho `.env`, hãy đặt cùng giá trị khi chạy script. Script từ chối chạy nếu container ứng dụng không có `DEMO_DATA=false`. Nó kiểm: không còn dữ liệu demo, nhập CSV, triển khai quy trình mẫu, tạo người dùng qua Keycloak, một đề nghị chạy tới khi cấp giấy, giấy PDF có tên đơn vị và `Mốc sổ ghi`, trang kiểm chứng công khai (`org_name`, `holder_name`, mốc sổ khớp và mốc bị đổi thì không xác minh được), và sổ nguyên vẹn, không còn từ ngữ của trường ở API, trang tĩnh, bundle, giấy và trang đăng nhập, và một lần đổi tên chỉ tới giấy mới. Nó tạo thêm người dùng `nv.minh`, `tp.hung`, `nv.lan`, `nv.hoa`, vai trò `tp-hanh-chinh` và dữ liệu mẫu ở trên: chạy trên hệ thống để thử, không chạy trên hệ thống đã có người dùng thật, và chạy lại được nhiều lần.
+Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay `ORG_NAME` bằng biến môi trường thay cho `.env`, hãy đặt cùng giá trị khi chạy script. Script từ chối chạy nếu container ứng dụng không có `DEMO_DATA=false`. Nó kiểm: không còn dữ liệu demo, dựng đơn vị và người của ví dụ qua các màn hình (API của ứng dụng) rồi nhập CSV một lần, triển khai quy trình mẫu, đổi người duyệt khi còn đề nghị chờ, tạo vai trò riêng, hàng rào của cổng cho tài khoản `dxos-users`, một đề nghị chạy tới khi cấp giấy, giấy PDF có tên đơn vị và `Mốc sổ ghi`, trang kiểm chứng công khai (`org_name`, `holder_name`, mốc sổ khớp và mốc bị đổi thì không xác minh được), và sổ nguyên vẹn, không còn từ ngữ của trường ở API, trang tĩnh, bundle, giấy và trang đăng nhập, và một lần đổi tên chỉ tới giấy mới. Nó tạo thêm người dùng `nv.minh`, `tp.hung`, `nv.lan`, `nv.hoa`, vai trò duyệt của đơn vị (`truong-hanh-chinh`, hoặc `tp-hanh-chinh` trên bản đã chạy bằng CSV) và dữ liệu mẫu ở trên: chạy trên hệ thống để thử, không chạy trên hệ thống đã có người dùng thật, và chạy lại được nhiều lần.
 
 ## Đổi tên và từ ngữ
 
