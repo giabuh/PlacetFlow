@@ -327,3 +327,16 @@ test('every change is logged with the caller, never the password', async (t) => 
   assert.ok(log.every((l) => l.by === 'quan.tri'))
   assert.ok(!h.lines.join('').includes(secret))
 })
+
+test('a role-mapping failure after the profile update is logged as partial', async (t) => {
+  const h = await harness(t, { logger: true, users: [{ id: U1, username: 'a', roles: ['nhan-vien'] }], fail: (m, p) => (m === 'POST' && p.endsWith('role-mappings/realm') ? 500 : null) })
+  const res = await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['ban-giam-doc'] })
+  assert.equal(res.statusCode, 502)
+  const log = h.lines.map((l) => JSON.parse(l)).filter((l) => l.by)
+  assert.equal(log.length, 1)
+  assert.equal(log[0].partial, true)
+  assert.equal(log[0].by, 'quan.tri')
+  assert.equal(log[0].id, U1)
+  assert.deepEqual(log[0].added, ['ban-giam-doc'])
+  assert.ok(!('password' in log[0]) && !('body' in log[0]))
+})

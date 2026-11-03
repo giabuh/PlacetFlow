@@ -488,3 +488,26 @@ test('emptying always clears nhom_truong, even for a role with no holders or a m
     assert.equal(busy.writes().length, 0)
   }
 })
+
+// ---- final review fixes ----
+test('an unchanged approver list never blocks a rename, even with a disabled or locked holder', async (t) => {
+  const h = await harness(t, {
+    units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }, { ma_dv: 's', ten: 'S', nhom_truong: 'ban-giam-doc' }],
+    roles: { 'truong-x': [HUNG, LOCKED], 'ban-giam-doc': [LAN] },
+  })
+  const res = await h.call('PUT', '/api/units/x', { ten: 'X mới', approvers: [LOCKED, HUNG] })
+  assert.equal(res.statusCode, 200)
+  assert.equal(h.unit('x').ten, 'X mới')
+  assert.ok(!h.writes().some((c) => c.includes('role-mappings')))
+  const locked = await h.call('PUT', '/api/units/s', { ten: 'S mới', approvers: [LAN] })
+  assert.equal(locked.statusCode, 200)
+  assert.equal(h.unit('s').ten, 'S mới')
+})
+
+test('adding a disabled user to an unchanged list is refused with no write', async (t) => {
+  const h = await harness(t, { units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], roles: { 'truong-x': [HUNG] } })
+  const res = await h.call('PUT', '/api/units/x', { ten: 'Y', approvers: [HUNG, LOCKED] })
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, 'Tài khoản đã khóa không thể làm người duyệt')
+  assert.equal(h.writes().length, 0)
+})

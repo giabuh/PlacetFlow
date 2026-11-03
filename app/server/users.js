@@ -138,8 +138,13 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     const have = await rolesOf(req, u.id)
     const added = picked.filter((r) => !have.includes(r))
     const removed = have.filter((r) => known.has(r) && !managed.has(r) && !picked.includes(r))
-    await mapRoles(req, u.id, added, removed)
-    await writeStaff(rec)
+    try {
+      await mapRoles(req, u.id, added, removed)
+      await writeStaff(rec)
+    } catch (e) {
+      audit(req, { id: u.id, added, removed, partial: true }, 'user changed partially') // Keycloak already changed
+      throw e
+    }
     audit(req, { id: u.id, added, removed, unit: req.body.unit }, 'user changed')
     return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r) && known.has(r))])
   })

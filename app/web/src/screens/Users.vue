@@ -199,6 +199,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
       <UiField id="user-unit" :label="T('donVi')">
         <select id="user-unit" v-model="form.unit" :class="control">
           <option v-if="!form.hadUnit" value="">Chưa thuộc {{ t('donVi') }} nào</option>
+          <option v-if="form.unit && !units.some((u) => u.ma === form.unit)" :value="form.unit">{{ form.unit }}</option>
           <option v-for="u in units" :key="u.ma" :value="u.ma">{{ u.ten }}</option>
         </select>
       </UiField>
