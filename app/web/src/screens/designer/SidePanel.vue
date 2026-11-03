@@ -56,7 +56,7 @@ defineExpose({ showErrors })
           <p v-if="graphOld" class="text-small text-fog">Sơ đồ của lần hợp lệ gần nhất</p>
           <UiButton class="ml-auto" size="sm" :aria-pressed="fit" @click="fit = !fit">{{ fit ? 'Kích thước thật' : 'Vừa khung' }}</UiButton>
         </div>
-        <FlowDiagram :graph="graph" direction="down" :fit="fit" />
+        <FlowDiagram :graph="graph" direction="down" :fit="fit" toggle />
       </template>
       <p v-else-if="!errors.length && pending" class="text-small text-fog">Đang kiểm tra…</p>
       <p v-else-if="!errors.length" class="text-small text-fog">Chưa có sơ đồ.</p>

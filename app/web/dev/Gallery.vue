@@ -51,12 +51,16 @@ const flowGraph = {
   nodes: [
     { id: 'start', kind: 'startEvent', name: '', review: false, supplement: false, issue: false },
     { id: 'lookup', kind: 'serviceTask', name: 'Tra cứu dữ liệu', review: false, supplement: false, issue: false },
+    { id: 'lookupTimeout', kind: 'boundaryEvent', name: '', attachedTo: 'lookup', duration: 'PT2M', review: false, supplement: false, issue: false },
+    { id: 'gw', kind: 'exclusiveGateway', name: 'Cần cấp 2?', review: false, supplement: false, issue: false },
+    { id: 'reject', kind: 'endEvent', name: 'Từ chối', review: false, supplement: false, issue: false },
     { id: 'rev1', kind: 'userTask', name: 'Trưởng đơn vị duyệt', review: true, supplement: false, issue: false },
     { id: 'rev2', kind: 'userTask', name: 'Ban Giám đốc duyệt', review: true, supplement: false, issue: false },
     { id: 'issue', kind: 'serviceTask', name: 'Cấp phiếu', review: false, supplement: false, issue: true },
     { id: 'end', kind: 'endEvent', name: 'Hoàn tất', review: false, supplement: false, issue: false },
   ],
-  edges: [{ from: 'start', to: 'lookup' }, { from: 'lookup', to: 'rev1' }, { from: 'rev1', to: 'rev2' }, { from: 'rev2', to: 'issue' }, { from: 'issue', to: 'end' }, { from: 'rev2', to: 'rev1' }],
+  edges: [{ from: 'start', to: 'lookup' }, { from: 'lookup', to: 'lookupTimeout' }, { from: 'lookupTimeout', to: 'reject', label: 'Hết giờ' }, { from: 'lookup', to: 'rev1' }, { from: 'rev1', to: 'gw', label: 'Duyệt' },
+    { from: 'rev1', to: 'reject', label: 'Từ chối' }, { from: 'gw', to: 'rev2', label: 'Có' }, { from: 'gw', to: 'issue', label: 'Không' }, { from: 'rev2', to: 'issue', label: 'Duyệt' }, { from: 'issue', to: 'end' }, { from: 'issue', to: 'rev2', label: 'Cấp phiếu lỗi' }],
 }
 const steps = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-28T02:15:00Z' },
@@ -170,7 +174,7 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
 
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Sơ đồ (FlowDiagram)</h2>
-      <UiPanel title="Sáu bước, đang ở cấp duyệt đầu" description="Nét đứt là đường quay lại."><FlowDiagram :graph="flowGraph" current="rev1" label="Sơ đồ quy trình mẫu" /></UiPanel>
+      <UiPanel title="Sáu bước, đang ở cấp duyệt đầu" description="Nét đứt là đường quay lại."><FlowDiagram :graph="flowGraph" current="rev1" label="Sơ đồ quy trình mẫu" toggle /></UiPanel>
     </section>
 
     <section class="flex flex-col gap-3">

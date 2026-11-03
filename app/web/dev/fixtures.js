@@ -784,5 +784,5 @@ export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
 export const uploadPreviewInvalid = () => ({
   ok: false, problems: ['Phần tử không được phép: <scriptTask id="s1">'],
   graph: { start: 'start', nodes: [node('start', 'startEvent', ''), node('screen', 'serviceTask', 'AI đọc trước'), node('screenTimeout', 'boundaryEvent', '', { attachedTo: 'screen', duration: 'PT2M' }), node('end', 'endEvent', 'Xong')],
-    edges: [{ from: 'start', to: 'screen' }, { from: 'screen', to: 'screenTimeout' }, { from: 'screenTimeout', to: 'end', label: 'Đã cấp' }] },
+    edges: [{ from: 'start', to: 'screen' }, { from: 'screen', to: 'screenTimeout' }, { from: 'screenTimeout', to: 'end' }, { from: 'screen', to: 'end', label: 'Hợp lệ' }] },
 })

@@ -33,7 +33,7 @@ const who = (a) => (a.kind === 'supplement' ? T('nguoiGui') : a.who?.groups ? a.
       <p class="font-medium">Tệp chưa hợp lệ, chưa thể triển khai:</p>
       <ul class="mt-1 list-disc pl-5"><li v-for="p in result.problems" :key="p" class="wrap-anywhere">{{ p }}</li></ul>
     </UiAlert>
-    <div v-if="result.graph" class="min-w-0"><FlowDiagram :graph="result.graph" direction="down" /></div>
+    <div v-if="result.graph" class="min-w-0"><FlowDiagram :graph="result.graph" direction="down" toggle /></div>
     <div><UiButton id="preview-cancel" @click="emit('cancel')">Chọn tệp khác</UiButton></div>
   </div>
 
@@ -132,7 +132,7 @@ const who = (a) => (a.kind === 'supplement' ? T('nguoiGui') : a.who?.groups ? a.
           </div>
         </template>
       </UiPanel>
-      <div class="min-w-0"><FlowDiagram :graph="result.graph" direction="down" /></div>
+      <div class="min-w-0"><FlowDiagram :graph="result.graph" direction="down" toggle /></div>
     </div>
   </div>
 </template>
