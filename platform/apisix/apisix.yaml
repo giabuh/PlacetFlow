@@ -53,6 +53,18 @@ plugin_configs:
               if type(claims) ~= "table" or claims.azp ~= rule[1] then
                 return 403, { message = rule[2] }
               end
+              if ctx.var.route_id == "identity" then
+                local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
+                local uuid = "^/users/([0-9a-f%-]+)"
+                local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
+                local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
+                local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
+                  or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
+                  or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
+                  or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
+                  or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
+                if not ok then return 403, { message = "identity path not allowed" } end
+              end
             end
 
 routes:
