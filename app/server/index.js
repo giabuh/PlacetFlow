@@ -29,7 +29,7 @@ import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage, checkPackageFiles } from './deploy.js'
 import { previewPackage } from './preview.js'
 import { validatePackage } from './validate.js'
-import { availableTemplates, templateLabel } from './templates.js'
+import { templateLabel } from './templates.js'
 import { suggestRoutes } from './builder-suggest.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
@@ -858,7 +858,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
   const current = deployed.data?.[0]
   const running = current ? (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total : 0
   const { name, steps } = previewPackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) },
-    { sources, roles, templates: availableTemplates(), terms })
+    { sources, roles, terms })
   return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
     opensInDesigner: byTag(doc, NS.spec, 'spec').length > 0, steps, graph: graphJson(flowGraph(doc)) }
 })

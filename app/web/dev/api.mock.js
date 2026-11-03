@@ -2,7 +2,7 @@
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
-// ?llmDown=1 makes the assistant answer 503.
+// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503.
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
 import { apiError } from '../src/api-error.js'
@@ -117,6 +117,7 @@ async function respond(path, { method = 'GET', body } = {}) {
     return { ok: true }
   }
   if (route === '/admin/processes/preview') {
+    if (params.has('slowPreview')) await new Promise((r) => setTimeout(r, 1500))
     const refusal = F.uploadRefusal(who, body.files)
     if (refusal) throw new Error(refusal)
     if (body.files.some((f) => f.content.includes('<scriptTask'))) return F.uploadPreviewInvalid()

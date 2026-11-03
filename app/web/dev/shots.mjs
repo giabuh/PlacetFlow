@@ -298,6 +298,15 @@ async function behaviour(browser) {
   report(!(await deployButton(page).count()) && (await page.getByRole('button', { name: 'Xem trước' }).isEnabled()), 'xem trước: chọn tệp khác thì bỏ bản xem trước, Xem trước trở lại')
   await page.close()
 
+  page = await open(browser, `?as=admin&slowPreview=1${routeOf('admin')}`, 1440)
+  await page.getByText('Tải tệp BPMN/DMN').click()
+  await page.locator('#process-files').setInputFiles(BUNDLED)
+  await page.getByRole('button', { name: 'Xem trước' }).click()
+  await page.locator('#process-files').setInputFiles({ name: 'khac.bpmn20.xml', mimeType: 'text/xml', buffer: readFileSync(BUNDLED) })
+  await page.waitForTimeout(2200)
+  report(!(await deployButton(page).count()) && (await page.getByRole('button', { name: 'Xem trước' }).isEnabled()), 'xem trước: chọn tệp khác khi bản cũ còn chờ thì câu trả lời muộn không hiện')
+  await page.close()
+
   page = await open(browser, `?as=admin${routeOf('admin')}`, 1440)
   await page.getByText('Tải tệp BPMN/DMN').click()
   const source = readFileSync(BUNDLED, 'utf8')
