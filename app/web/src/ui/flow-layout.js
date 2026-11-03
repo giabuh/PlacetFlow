@@ -309,10 +309,12 @@ function placeLabels(links, routed, edges, nodes, top) {
       return [{ i, at: [x0 - 6, y0 + 14 * s], end: true }, { i, at: [x0 + 6, y0 + 14 * s] }, { i, at: [x0 + 6, s > 0 ? y1 - 6 : y1 + 18] }]
     })
     const boxOf = ({ at: [x, y], end }) => ({ x0: end ? x - w : x, x1: end ? x : x + w, y0: y - 12, y1: y + 2 })
-    const sibling = (k) => k === j || (l.back && links[k].back && links[k].to === l.to)
+    const sibling = (k) => l.back && links[k].back && links[k].to === l.to
+    // Siblings share only the lane, so only their strokes on the label's own segment's line are exempt.
+    const shared = (t, i) => { const [p, q] = [points[i], points[i + 1]]; return p[1] === q[1] ? t.y0 === t.y1 && t.y0 === p[1] : t.x0 === t.x1 && t.x0 === p[0] }
     const clear = (spot) => {
       const b = boxOf(spot)
-      return taken.every((t) => apart(b, t)) && strokes.every((t) => (t.j === j ? t.i === spot.i : sibling(t.j)) || apart(b, t))
+      return taken.every((t) => apart(b, t)) && strokes.every((t) => (t.j === j ? t.i === spot.i : sibling(t.j) && shared(t, spot.i)) || apart(b, t))
     }
     const spot = spots.find(clear) ?? spots[0]
     taken.push(boxOf(spot))

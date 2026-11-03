@@ -118,9 +118,13 @@ for (const direction of ['down', 'right']) {
         // No label lies on a stroke it does not belong to; loops into one target share one lane, and its one label.
         for (const e of layout.edges.filter((x) => x.label)) {
           const b = labelBox(e)
-          for (const f of layout.edges.filter((x) => x !== e && !(x.back && e.back && x.to === e.to))) {
+          // The segment the label sits on is the one nearest its anchor; siblings share that lane and nothing else.
+          const dist = ([[ax, ay], [bx, by]]) => Math.hypot(Math.max(Math.min(ax, bx) - e.labelAt[0], 0, e.labelAt[0] - Math.max(ax, bx)), Math.max(Math.min(ay, by) - e.labelAt[1], 0, e.labelAt[1] - Math.max(ay, by)))
+          const lane = [e.points.slice(1).map((q, i) => [e.points[i], q]).sort((a, c) => dist(a) - dist(c))[0]]
+          for (const f of layout.edges.filter((x) => x !== e)) {
             for (let i = 1; i < f.points.length; i++) {
               const [[x0, y0], [x1, y1]] = [f.points[i - 1], f.points[i]]
+              if (f.back && e.back && f.to === e.to && lane.some(([p, q]) => (p[1] === q[1] ? y0 === y1 && y0 === p[1] : x0 === x1 && x0 === p[0]))) continue
               const hit = Math.min(x0, x1) < b.x1 && Math.max(x0, x1) > b.x0 && Math.min(y0, y1) < b.y1 && Math.max(y0, y1) > b.y0
               assert.ok(!hit, `${name}: label of ${e.from}>${e.to} lies on ${f.from}>${f.to}`)
             }
