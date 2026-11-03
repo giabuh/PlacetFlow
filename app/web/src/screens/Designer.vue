@@ -24,6 +24,10 @@ import Step5Approvals from './designer/Step5Approvals.vue'
 import Step6AiDocument from './designer/Step6AiDocument.vue'
 import TryPanel from './designer/TryPanel.vue'
 import DeployDialog from './designer/DeployDialog.vue'
+import AssistantPanel from './designer/AssistantPanel.vue'
+import AssistantNotes from './designer/AssistantNotes.vue'
+import AssistantCriteria from './designer/AssistantCriteria.vue'
+import { aiFromCriteria, clearGoiY, readGoiY, saveGoiY } from './designer/assistant.js'
 
 const props = defineProps({ processKey: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
@@ -57,6 +61,9 @@ const openNewerError = ref('')
 const overwrites = ref(null)
 const confirming = ref(false)
 const deployError = ref('')
+// The assistant (Part D): while it runs the form is hidden, so no typing races its result. Its notes live beside the draft.
+const suggesting = ref(false)
+const goiY = shallowRef(null)
 // Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
 const storage = (() => { try { return localStorage } catch { return null } })()
 const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false } })
@@ -115,6 +122,8 @@ function offerDraft() {
   if (viewOnly.value) return
   offer.value = restoreOffer(usableDraft(), props.processKey ? { spec: spec.value, version: baseVersion.value } : null)
   if (!offer.value && props.processKey) dropDraft()
+  // Notes with no draft behind them never show.
+  if (!offer.value) clearGoiY(storage, draftStoreKey)
 }
 const reloadCatalog = () => api('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
 // The failure is kept here, not in the shared error, so a later run ("Làm mới") does not clear the reason. One load at a time: a
@@ -185,12 +194,35 @@ function restore() {
   overwrites.value = offer.value.overwrites
   offer.value = null
   loadError.value = ''
+  goiY.value = readGoiY(storage, draftStoreKey)
   startOver()
 }
 function discard() {
   dropDraft()
+  forgetGoiY()
   offer.value = null
 }
+function forgetGoiY() {
+  clearGoiY(storage, draftStoreKey)
+  goiY.value = null
+}
+const sendSuggest = (body) => api('/admin/builder/suggest', { method: 'POST', body })
+// §8.3: a wholesale replacement, as a restored draft is, so the steps and Chạy thử forget the old spec. Only managers stays: load()
+// set it from defaultManager, and the assistant never sets it. The draft is written as an edit's would be.
+function acceptSuggestion({ spec: proposed, notes, aiCriteria }) {
+  spec.value = setTop(loadSpec(proposed), { managers: spec.value.managers })
+  saveDraft()
+  goiY.value = { notes, aiCriteria }
+  saveGoiY(storage, draftStoreKey, goiY.value)
+  step.value = 1
+  startOver()
+}
+function dismissNotes() {
+  goiY.value = { ...goiY.value, notes: [] }
+  saveGoiY(storage, draftStoreKey, goiY.value)
+}
+// Only this button turns AI on.
+const enableAi = () => update(aiFromCriteria(spec.value, goiY.value.aiCriteria))
 
 // Deploy is blocked while any error remains; the check runs on what is on screen now, not on the last step change.
 async function askDeploy() {
@@ -238,6 +270,7 @@ const deploy = () => run('Đang triển khai…', async () => {
     return
   }
   autosave.clear()
+  forgetGoiY()
   confirming.value = false
   toast({ title: `Đã triển khai ${spec.value.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
   await refresh()
@@ -285,6 +318,7 @@ const openNewer = () => run('Đang mở…', async () => {
     holdProcess(answer)
   }
   autosave.clear()
+  forgetGoiY()
   conflict.value = null
   if (!props.processKey) return navigate('designerOpen', { key: existing })
   autosave = makeAutosave()
@@ -340,13 +374,16 @@ function selectStep(id) {
           <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
         </div>
       </div>
-      <div id="d-steps-box" ref="stepsBox" tabindex="-1" class="scroll-mt-24">
+      <AssistantPanel v-if="!processKey && creating" :spec="spec" :send="sendSuggest" @running="suggesting = $event" @handoff="acceptSuggestion" />
+      <AssistantNotes v-if="goiY?.notes.length && !suggesting" :notes="goiY.notes" @open="selectStep" @dismiss="dismissNotes" />
+      <!-- hidden, not v-if: a stopped suggestion gives back the form with what its steps and Chạy thử remember. -->
+      <div id="d-steps-box" :hidden="suggesting" ref="stepsBox" tabindex="-1" class="scroll-mt-24">
         <UiFormSteps :steps="steps" :current="String(step)" @select="selectStep" />
       </div>
-      <div v-if="previewFailed" id="d-preview-failed" ref="previewFailedBox" tabindex="-1" class="scroll-mt-24">
+      <div v-if="previewFailed && !suggesting" id="d-preview-failed" ref="previewFailedBox" tabindex="-1" class="scroll-mt-24">
         <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
       </div>
-      <div class="grid items-start gap-4 lg:grid-cols-3">
+      <div :hidden="suggesting" class="grid items-start gap-4 lg:grid-cols-3">
         <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <UiAlert v-if="unplaced.length" tone="error">
             <ul class="flex flex-col gap-1">
@@ -355,6 +392,7 @@ function selectStep(id) {
           </UiAlert>
           <!-- Kept alive: what a step holds beyond the spec (a step's remembered guards, kept routing, the AI settings) lasts while the form is open. -->
           <!-- The key on KeepAlive itself: a new spec drops its whole cache, where a key on the step would leave the old instances parked in it. -->
+          <AssistantCriteria v-if="step === 6 && goiY?.aiCriteria.length && !spec.ai" :criteria="goiY.aiCriteria" @enable="enableAi" />
           <KeepAlive :key="generation">
             <component :is="STEPS[step - 1]" :spec="spec" :catalog="catalog" :errors="stepErrors" :creating="creating" :key-status="keyStatus" :user-roles="userRoles" @update="update" @preview="preview" />
           </KeepAlive>

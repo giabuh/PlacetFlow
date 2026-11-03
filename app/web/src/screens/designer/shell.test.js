@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
 import { emptySpec } from './form-state.js'
+import { CATALOG } from './test-catalog.js'
 
 const GRAPH = { start: 's', nodes: [{ id: 's', kind: 'startEvent', name: '' }, { id: 'g', kind: 'exclusiveGateway', name: '' }, { id: 't', kind: 'boundaryEvent', name: '' }, { id: 'a', kind: 'userTask', name: 'Trưởng nhóm duyệt', review: true }],
   edges: [{ from: 's', to: 'g' }, { from: 'g', to: 'a' }, { from: 'a', to: 't' }] }
@@ -71,4 +72,9 @@ test('the shell keeps each step alive and has a way back and a way to retry, wha
   assert.match(shell, /^ {2}<div class="flex flex-col gap-4">\s*<div[^>]*>\s*<UiButton[^>]*navigate\('admin'\)[^>]*>Về danh sách/m)
   assert.match(shell, /@click="open">Thử lại</)
   assert.match(shell, /loadError/)
+})
+
+test('step 6 opens what each part of the assistant answers, before any field is complete', async () => {
+  const shapes = [{ ...emptySpec(), name: 'A' }, { ...emptySpec(), fields: [{ id: 'title', name: 'B', type: 'string', required: true }], lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] }]
+  for (const spec of shapes) assert.match(await renderSfc('screens/designer/Step6AiDocument.vue', { spec, catalog: CATALOG, errors: [] }), /Dùng AI để sàng lọc/)
 })

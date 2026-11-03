@@ -164,7 +164,8 @@ async function real(user, { empty = false, other = false, flagNote = false, star
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
     reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
     summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
-    draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])) })
+    draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])),
+    chat: async (_m, tools) => ({ tool_calls: [{ function: { name: 'propose_process', arguments: B.suggestArgs(tools[0].function.description) } }] }) })
   return {
     get: async (url, payload) => {
       const res = await app.inject({ method: payload ? 'POST' : 'GET', url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
@@ -701,5 +702,15 @@ test('the mock specs are what normalizeSpec gives back, so the mock opens them a
   for (const key of ['de-nghi-mua-sam', 'de-nghi-chi-phi', 'xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']) {
     assert.deepEqual(normalizeSpec(B.specAnswer(key).spec), B.specAnswer(key).spec)
     assert.deepEqual(validateSpec(B.specAnswer(key).spec, { sources: SOURCES }), [])
+  }
+})
+
+test('the mock suggestion has the BFF shape in all three parts', async () => {
+  const real1 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 1 }]])
+  const real2 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 2, partial: real1[0].spec }]])
+  const real3 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 3, partial: real2[0].spec }]])
+  for (const [answer, part] of [[real1[0], 1], [real2[0], 2], [real3[0], 3]]) {
+    assert.equal(answer.status, 'ok')
+    sameShape([answer], [B.suggestAnswer(part)])
   }
 })
