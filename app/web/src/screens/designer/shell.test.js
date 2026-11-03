@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { layoutGraph } from '../../ui/flow-layout.js'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
 import { emptySpec } from './form-state.js'
 import { CATALOG } from './test-catalog.js'
@@ -39,6 +40,17 @@ test('the diagram frame scrolls by keyboard, marks the current step and repeats 
   assert.match(html, /Hết giờ/)
   assert.match(html, /sr-only[\s\S]*Trưởng nhóm duyệt: đang ở bước này/)
   assert.doesNotMatch(html, />\s*(s|g|t)\s*</, 'no id is drawn')
+})
+
+test('a fitted diagram scales to its frame and never grows past its own size', async () => {
+  const { width, height } = layoutGraph(GRAPH, { direction: 'down' })
+  const fit = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, fit: true })
+  assert.match(fit, /<svg[^>]*width="100%"/)
+  assert.match(fit, new RegExp(`viewBox="0 0 ${width} ${height}"`))
+  assert.match(fit, new RegExp(`max-width:\\s*${width}px`))
+  assert.doesNotMatch(fit, new RegExp(`<svg[^>]*height="${height}"`))
+  const plain = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH })
+  assert.match(plain, new RegExp(`<svg[^>]*width="${width}"`))
 })
 
 test('condition rows offer the operators of the kind and tie errors to their row', async () => {

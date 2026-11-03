@@ -10,6 +10,7 @@ const props = defineProps({
   graph: { type: Object, required: true },
   current: { type: String, default: null },
   direction: { type: String, default: 'down' },
+  fit: { type: Boolean, default: false }, // scale to the frame's width, never past the drawing's own size
   label: { type: String, default: 'Sơ đồ các bước' },
 })
 
@@ -40,7 +41,8 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
 <template>
   <div>
     <div ref="frame" tabindex="0" role="group" :aria-label="label" class="max-h-screen overflow-auto rounded-card border border-ash bg-paper-soft">
-      <svg :width="layout.width" :height="layout.height" :viewBox="`0 0 ${layout.width} ${layout.height}`" class="block" aria-hidden="true">
+      <svg :width="fit ? '100%' : layout.width" :height="fit ? undefined : layout.height" :viewBox="`0 0 ${layout.width} ${layout.height}`"
+        :style="fit ? `max-width: ${layout.width}px` : undefined" :preserveAspectRatio="fit ? 'xMidYMin meet' : undefined" class="block" aria-hidden="true">
         <defs>
           <marker :id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" class="fill-fog" />
