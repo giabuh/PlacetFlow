@@ -6,6 +6,8 @@
   "internationalizationEnabled": true,
   "defaultLocale": "vi",
   "supportedLocales": ["vi"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
   "roles": {
     "realm": [
       { "name": "sinh-vien", "description": "Sinh viên" },
@@ -15,6 +17,7 @@
       { "name": "nhan-vien", "description": "Nhân viên" },
       { "name": "ban-giam-doc", "description": "Ban Giám đốc" },
       { "name": "quan-tri-quy-trinh", "description": "Quản trị quy trình (tải BPMN/DMN)" },
+      { "name": "quan-tri-he-thong", "description": "Quản trị người dùng và phân quyền" },
       { "name": "tbm-cntt", "description": "Trưởng bộ môn Công nghệ phần mềm" },
       { "name": "tbm-qtkd", "description": "Trưởng bộ môn Quản trị kinh doanh" },
       { "name": "tp-hcth", "description": "Trưởng phòng Hành chính - Tổng hợp" },
@@ -77,9 +80,28 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "dxos-users",
+      "description": "Service identity for user administration (the only caller allowed on /identity). realm-management roles: view-users, query-users, manage-users, view-realm (view-realm is needed for GET /identity/roles/<name>)",
+      "publicClient": false,
+      "secret": "${USERS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
+    {
+      "username": "qt.hethong",
+      "email": "qt.hethong@dxos.local",
+      "firstName": "Quản trị",
+      "lastName": "Hệ thống",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "quan-tri-he-thong"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
     {
       "username": "2280600001",
       "email": "2280600001@dxos.local",
@@ -229,6 +251,13 @@
       "emailVerified": true,
       "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh", "phong-dao-tao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "service-account-dxos-users",
+      "enabled": true,
+      "serviceAccountClientId": "dxos-users",
+      "realmRoles": ["default-roles-dxos"],
+      "clientRoles": { "realm-management": ["view-users", "query-users", "manage-users", "view-realm"] }
     }
   ]
 }

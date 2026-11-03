@@ -3,7 +3,7 @@
 BEGIN;
 DO $$ BEGIN
   -- Exactly what a company sees on a clean deployment (spec §4.1).
-  ASSERT (SELECT array_agg(ma ORDER BY ma) FROM api.vai_tro) = ARRAY['ban-giam-doc', 'nhan-vien', 'quan-tri-quy-trinh'], '3 roles';
+  ASSERT (SELECT array_agg(ma ORDER BY ma) FROM api.vai_tro) = ARRAY['ban-giam-doc', 'nhan-vien', 'quan-tri-he-thong', 'quan-tri-quy-trinh'], '4 roles';
   ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu) = ARRAY['can_bo', 'dinh_muc_con_lai'], '2 sources';
   ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Hồ sơ nhân viên|Nhân sự';
   ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai') = 'Định mức ngân sách còn lại|Tài chính';

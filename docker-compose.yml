@@ -35,6 +35,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
+      USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
       - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}:/opt/keycloak/data/import/realm-dxos.json:ro

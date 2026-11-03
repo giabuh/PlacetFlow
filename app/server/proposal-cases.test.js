@@ -12,12 +12,14 @@ const byView = (c) => Object.fromEntries(c.sources.map((s) => [s.view, s]))
 const words = loadWords(new URL('../examples/school-words.txt', import.meta.url))
 const COUNTS = { 'proposal-cases.json': { bundled: 0, school: 3, company: 3, clean: 3, steering: 1 }, 'proposal-holdout.json': { bundled: 3, school: 2, company: 4, clean: 2, steering: 1 } }
 
+// The user-administration role starts no workflow; the catalogs are frozen for the holdout, so it is not added to them.
+const SYSTEM_ADMIN = 'quan-tri-he-thong'
 test('demo and clean are the registries of test-sources.js, and clean has the roles of 005_vai_tro.sql', () => {
   assert.deepEqual(canonical(byView(catalogs.demo)), canonical(SOURCES))
   assert.deepEqual(canonical(byView(catalogs.clean)), canonical(BASE_SOURCES))
   const sql = readFileSync(new URL('../sql/005_vai_tro.sql', import.meta.url), 'utf8')
   const block = sql.match(/INSERT INTO api\.vai_tro[\s\S]*?\) s\(ma, ten, phong_ban\)/)[0]
-  assert.deepEqual(catalogs.clean.roles.map((r) => r.ma).sort(), [...block.matchAll(/\('([a-z-]+)', '/g)].map((m) => m[1]).sort())
+  assert.deepEqual(catalogs.clean.roles.map((r) => r.ma).sort(), [...block.matchAll(/\('([a-z-]+)', '/g)].map((m) => m[1]).filter((ma) => ma !== SYSTEM_ADMIN).sort())
 })
 
 test('clean and company hold no school word', () => {
