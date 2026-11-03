@@ -231,19 +231,22 @@ export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
 
 // /api/requests/:pid/timeline graph: server/progress.js requesterGraph of a one-reviewer process.
 const node = (id, kind, name, flags = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
-const TRACK_GRAPHS = {
+export const TRACK_GRAPHS = {
   'xac-nhan-sinh-vien': {
     start: 'start',
-    nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('issue', 'serviceTask', STEP.issueXn, { issue: true }),
-      node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-    edges: [{ from: 'start', to: 'ctsvReview' }, { from: 'ctsvReview', to: 'issue' }, { from: 'ctsvReview', to: 'end-rejected', label: 'Từ chối' }, { from: 'issue', to: 'end-approved', label: 'Đã cấp' }, { from: 'issue', to: 'ctsvReview' }],
+    nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('supplement', 'userTask', STEP.supplement, { supplement: true }),
+      node('issue', 'serviceTask', STEP.issueXn, { issue: true }), node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
+    edges: [['start', 'ctsvReview'], ['ctsvReview', 'supplement', 'Bổ sung'], ['ctsvReview', 'end-rejected', 'Từ chối'], ['ctsvReview', 'issue', 'Duyệt'], ['supplement', 'ctsvReview'],
+      ['issue', 'ctsvReview', 'Cấp lỗi'], ['issue', 'end-approved', 'Đã cấp']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
   },
   'duyet-to-trinh': {
     start: 'start',
     nodes: [node('start', 'startEvent', ''), node('tpReview', 'userTask', STEP.tpReview, { review: true }), node('bgdReview', 'userTask', STEP.bgdReview, { review: true }),
-      node('issue', 'serviceTask', STEP.issueTt, { issue: true }), node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-    edges: [['start', 'tpReview'], ['start', 'bgdReview'], ['tpReview', 'bgdReview'], ['tpReview', 'issue'], ['bgdReview', 'issue'], ['tpReview', 'end-rejected', 'Từ chối'],
-      ['bgdReview', 'end-rejected', 'Từ chối'], ['issue', 'end-approved', 'Đã cấp'], ['issue', 'bgdReview']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
+      node('supplement', 'userTask', 'Bổ sung tờ trình', { supplement: true }), node('issue', 'serviceTask', STEP.issueTt, { issue: true }),
+      node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
+    edges: [['start', 'bgdReview', 'Không'], ['start', 'tpReview', 'Có'], ['tpReview', 'supplement', 'Bổ sung'], ['tpReview', 'end-rejected', 'Từ chối'], ['tpReview', 'issue', 'Duyệt'],
+      ['tpReview', 'bgdReview', 'Duyệt'], ['bgdReview', 'supplement', 'Bổ sung'], ['bgdReview', 'end-rejected', 'Từ chối'], ['bgdReview', 'issue', 'Duyệt'], ['supplement', 'bgdReview', 'Không'],
+      ['supplement', 'tpReview', 'Có'], ['issue', 'bgdReview', 'Cấp lỗi'], ['issue', 'end-approved', 'Đã cấp']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
   },
 }
 
