@@ -97,7 +97,7 @@ test('approvals: who, decisions and when, breadth-first', () => {
   const a = generic().steps.approvals
   const review = a.find((x) => x.id === 'review'); const leader = a.find((x) => x.id === 'reviewLeader'); const more = a.find((x) => x.id === 'supplement')
   assert.deepEqual(review.who, { column: can(BASE_SOURCES).cot.nhom_truong_don_vi.nhan, source: can(BASE_SOURCES).nhan })
-  assert.deepEqual(review.when, ['các trường hợp còn lại'])
+  assert.deepEqual(review.when, ['các trường hợp còn lại sau bước Sàng lọc'])
   assert.deepEqual(leader.who, { groups: ['Ban Giám đốc'] })
   assert.deepEqual(leader.when, [`Không tìm thấy trong ${can(BASE_SOURCES).nhan}`])
   assert.deepEqual(review.decisions, ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
@@ -105,6 +105,7 @@ test('approvals: who, decisions and when, breadth-first', () => {
   assert.ok(a.indexOf(review) < a.indexOf(more))
   const bgd = spending().steps.approvals.find((x) => x.id === 'bgdReview')
   assert.ok(bgd.when.includes('Cấp duyệt bằng ban-giam-doc'))
+  for (const w of bgd.when) assert.ok(!w.startsWith('các trường hợp còn lại') || /^các trường hợp còn lại sau bước /.test(w), w)
 })
 
 test('timers', () => {

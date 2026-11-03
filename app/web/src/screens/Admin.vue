@@ -36,15 +36,21 @@ const managersOf = (row) => {
 
 const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
 
+let chosen = 0
+// why: payload empties at once and only the latest choice may fill it, so what is previewed is what is deployed.
 const choose = async (e) => {
-  preview.value = null
-  payload.value = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, content: await f.text() })))
+  const mine = ++chosen
+  preview.value = null; payload.value = []
+  const read = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, content: await f.text() })))
+  if (mine === chosen) payload.value = read
 }
-const clear = () => { preview.value = null; payload.value = []; inputKey.value++ }
+const clear = () => { chosen++; preview.value = null; payload.value = []; inputKey.value++ }
 
 const check = () => run('Đang kiểm tra…', async () => {
-  preview.value = await api('/admin/processes/preview', { method: 'POST', body: { files: payload.value } })
+  const sent = payload.value
+  const answer = await api('/admin/processes/preview', { method: 'POST', body: { files: sent } })
     .catch((e) => { throw new Error(`Không xem trước được: ${e.message}`) })
+  if (payload.value === sent) preview.value = answer // why: files changed while waiting, so the answer is for old files
 })
 
 // A failed deploy leaves the preview and the files in place, so the uploader can try again.

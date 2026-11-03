@@ -571,6 +571,10 @@ test('upload preview: same refusals as the upload route', async (t) => {
   assert.equal((await (await harness(t, { user: { username: 'nv', roles: ['nhan-vien'], token: 'u' } })).call(PREVIEW, { files: generic() })).statusCode, 403)
   const other = await (await harness(t, { user: { username: 'qt', roles: ['quan-tri-quy-trinh'], token: 'u' } })).call(PREVIEW, { files: generic() })
   assert.equal(other.statusCode, 403); assert.match(other.json().message, /chỉ được giao cho nhóm bạn thuộc về/)
+  // Ownership is checked before validation: a non-owner must not learn why a package is invalid.
+  const [bpmn, dmn] = generic()
+  const script = { ...bpmn, content: bpmn.content.replace('</process>', '<scriptTask id="s1"/></process>') }
+  assert.equal((await (await harness(t, { user: { username: 'qt', roles: ['quan-tri-quy-trinh'], token: 'u' } })).call(PREVIEW, { files: [script, dmn] })).statusCode, 403)
   const { call } = await harness(t)
   assert.equal((await call(PREVIEW, { files: [{ name: '../evil.sh', content: 'x' }] })).statusCode, 400)
 })
