@@ -363,7 +363,7 @@ Chạy đo: `scripts/eval-proposal.sh` (bộ dev `proposal-cases.json`; bộ đ�
 7. **Mô tả "trưởng đơn vị, nếu không có thì Ban Giám đốc" có thể thành hai cấp duyệt liên tiếp** nếu mô hình bỏ `only_if_not_found`; có ghi chú và công tắc, nhưng bộ đo không trừ điểm; luật chuyển cấp đã chọn hiện chỉ đọc, muốn đổi thì thay bước.
 8. **Mục văn bản bắt buộc đầu tiên thành tiêu đề của hộp việc.** Lời nhắc yêu cầu đặt mục chính lên đầu nhưng không bảo đảm.
 9. **Mô tả của một tổ chức có thể mang theo từ ngữ riêng**, hoặc mô hình viết chữ nghe lạ: chữ do AI viết không theo từ điển và bộ kiểm tra từ ngữ.
-10. **Giới hạn tính theo IP và chạy trước đăng nhập**, nên các quản trị viên sau cùng một địa chỉ, và các yêu cầu chưa đăng nhập từ địa chỉ đó, dùng chung một hạn mức. Proxy ngược có thời gian chờ đọc ngắn có thể cắt một lượt chậm, lượt đó thất bại như khi mô hình không trả lời.
+10. **Giới hạn tính theo từng người đã đăng nhập** (12 lượt mỗi phút, tức bốn lần gợi ý), nên quản trị viên này không làm hết lượt của người khác. Proxy ngược có thời gian chờ đọc ngắn có thể cắt một lượt chậm, lượt đó thất bại như khi mô hình không trả lời.
 
 ## Tài liệu
 

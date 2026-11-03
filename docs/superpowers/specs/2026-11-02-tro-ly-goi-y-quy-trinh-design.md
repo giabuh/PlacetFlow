@@ -74,7 +74,7 @@ Body:   { description: string, part: 1 | 2 | 3, partial?: object }
 **Limits**
 - **Description:** 20 to 4000 characters after trimming and NFC; control characters removed. `/api/agent/draft` allows 2000 for one request (`index.js:173`); a process takes longer to describe, and B records that 6000 characters may approach Ollama's context (B §13, limit 1).
 - **Body:** E1's `BODY_LIMIT` of 512 KB (E1 plan line 1948), since `partial` carries a spec.
-- **Rate:** `{ max: 12, timeWindow: '1 minute' }` per IP, on this route. `aiLimit` is 10 (`index.js:61`), which would refuse the third part of a fourth suggestion. 12 is exactly four suggestions a minute. The limit runs on `onRequest` (`@fastify/rate-limit/index.js:11`), so `busy` resends spend it too, at most six a minute, and a limit 429 during a wait stops as any other.
+- **Rate:** `{ max: 12, timeWindow: '1 minute' }` per signed-in user, on this route (ruled at Task 9: counted per address, refused calls by anyone at an office would lock out its administrators). `aiLimit` is 10 (`index.js:61`), which would refuse the third part of a fourth suggestion. 12 is exactly four suggestions a minute. The limit runs on `preHandler`, after authentication, keyed by `req.user.username`, so `busy` resends spend it too, at most six a minute, and a limit 429 during a wait stops as any other.
 - **Concurrency:** on `providerOf() === 'ollama'` only, one call in flight across the server, in memory, because one suggestion's calls take the model the screening worker needs and the app is one process (`app/compose.yml:34`; §14.1, limit 4). With Anthropic no model is shared, so no gate. The second call gets 429 `{ code: 'busy' }`. The panel waits and resends every 10 s up to 2 minutes while showing the wait, as one attempt by the person; a `Dừng`ped call still holding the gate is covered the same way. Parts of two suggestions may interleave, since the server keeps no state.
 
 ## 6. Prompts and calls
@@ -327,7 +327,7 @@ Written and unit tested before any run, in `app/server/proposal-score.test.js` (
 7. **A "unit head, or else the board" description gets two approvals in a row if the model omits `only_if_not_found`**, with a note and a switch, and the eval does not mark it down; a routed `escalateIf` shows read-only, so a person changes it by replacing the step (§7.3).
 8. **The first required text item becomes the inbox title** (`spec-normalize.js:58-61`). The prompt asks for the main item first, without a guarantee.
 9. **A company's description may bring in its own school words**, or a model's words may read oddly: AI-written text does not follow the dictionary or the wording guard (E §4.8; E §13, limit 1).
-10. **The limit is per IP and runs before sign-in**, so administrators behind one address, and unauthenticated requests from it, share it. **A reverse proxy** with a short read timeout could cut a slow part, which then fails like an outage.
+10. **The limit is per signed-in user**, so one administrator's resends spend only their own minute, and two administrators share nothing. **A reverse proxy** with a short read timeout could cut a slow part, which then fails like an outage.
 
 ### 14.2 Could not be verified while writing this
 
