@@ -15,7 +15,7 @@ export async function verifyUser(header) {
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    return { token, username: payload.preferred_username, name: payload.name ?? payload.preferred_username, roles: payload.realm_access?.roles ?? [] }
+    return { token, id: payload.sub, username: payload.preferred_username, name: payload.name ?? payload.preferred_username, roles: payload.realm_access?.roles ?? [] }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
@@ -36,6 +36,18 @@ export async function serviceToken(clientId, secret) {
   return t.access_token
 }
 export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
+export const usersToken = () => serviceToken('dxos-users', process.env.USERS_CLIENT_SECRET)
+
+// Keycloak admin API through the gateway. Unlike gw(), it hands back every HTTP status for the caller to map.
+export async function idp(path, { method = 'GET', body } = {}) {
+  const headers = { Authorization: `Bearer ${await usersToken()}` }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(`${GATEWAY}/identity${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  const text = await res.text()
+  let parsed = null
+  try { parsed = text ? JSON.parse(text) : null } catch { parsed = text }
+  return { status: res.status, body: parsed, headers: res.headers }
+}
 
 export async function gw(token, path, { method = 'GET', body, form, raw = false, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }

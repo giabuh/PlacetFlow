@@ -20,6 +20,7 @@ import { DEMO_DATA, ORG_NAME } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
+import { userRoutes } from './users.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf } from './linked.js'
@@ -53,7 +54,7 @@ const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,
 const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 
 export async function buildApp(deps = {}) {
-const { verifyUser, bffToken, gw, putFile, getFile } = { ...platform, ...deps }
+const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
 // A test's fake gateway must not meet another test's value.
 clearConfigCache()
 // The organization's word at the moment a text is built. Cached, and never fails.
@@ -862,6 +863,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     opensInDesigner: byTag(doc, NS.spec, 'spec').length > 0, steps, graph: graphJson(flowGraph(doc)) }
 })
 
+userRoutes(app, { idp, gw, bffToken })
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
 
 app.post('/api/files', async (req) => {
