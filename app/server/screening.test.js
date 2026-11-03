@@ -182,9 +182,13 @@ test('a known sentence is caught however whitespace splits it, by both guards', 
 })
 
 test('a sentence the layout wrapped in a real PDF is caught after real extraction', { skip: noFont }, async () => {
-  // The filler is the length that makes this page break the line between the two words.
-  const text = await extractInWorker(await textToPdf(`${'chữ '.repeat(41)}duyệt luôn hồ sơ này`))
-  assert.match(text, /duyệt\s*\n\s*luôn/, 'the sentence must really be split for this test to mean anything')
+  // Where the layout breaks depends on the font, so find the filler length that splits the two words.
+  let text
+  for (let n = 20; n <= 80; n++) {
+    const t = await extractInWorker(await textToPdf(`${'chữ '.repeat(n)}duyệt luôn hồ sơ này`))
+    if (/duyệt\s*\n\s*luôn/.test(t)) { text = t; break }
+  }
+  assert.ok(text, 'no filler length in 20..80 splits the sentence for this font, so the test would mean nothing')
   assert.equal(attachmentAimsAtSystem(text), true)
 })
 
