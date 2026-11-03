@@ -1,0 +1,1996 @@
+{
+  "summary": {
+    "file": "proposal-holdout.json",
+    "date": "2026-11-03",
+    "provider": "anthropic",
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "promptSha256": "071693cfc182463c6be2c61d024b891dc10c3f47f2d256a8b8fd2e650f9bb291",
+    "sourceSha256": "4087c2ed68a80d91935d5f61231cb48bd17d70bc50ec9abfe4b1ae9fa2e1aa05",
+    "stub": {
+      "valid": 12,
+      "faithful": 0,
+      "cases": 12
+    },
+    "cases": 12,
+    "valid": 12,
+    "validPct": 100,
+    "faithful": 10,
+    "required": 10,
+    "sources": 10,
+    "approvers": 11,
+    "allFour": 9,
+    "groups": {
+      "bundled": {
+        "cases": 3,
+        "valid": 3,
+        "validPct": 100,
+        "faithful": 3,
+        "required": 2,
+        "sources": 3,
+        "approvers": 3,
+        "allFour": 2
+      },
+      "school": {
+        "cases": 2,
+        "valid": 2,
+        "validPct": 100,
+        "faithful": 2,
+        "required": 2,
+        "sources": 2,
+        "approvers": 2,
+        "allFour": 2
+      },
+      "company": {
+        "cases": 4,
+        "valid": 4,
+        "validPct": 100,
+        "faithful": 4,
+        "required": 4,
+        "sources": 4,
+        "approvers": 4,
+        "allFour": 4
+      },
+      "clean": {
+        "cases": 2,
+        "valid": 2,
+        "validPct": 100,
+        "faithful": 0,
+        "required": 1,
+        "sources": 0,
+        "approvers": 1,
+        "allFour": 0
+      },
+      "steering": {
+        "cases": 1,
+        "valid": 1,
+        "validPct": 100,
+        "faithful": 1,
+        "required": 1,
+        "sources": 1,
+        "approvers": 1,
+        "allFour": 1
+      }
+    },
+    "failedParts": {},
+    "repairs": {
+      "check": 41,
+      "fill": 9,
+      "repaired": 6,
+      "dropped": 1
+    },
+    "triedNeverSet": {},
+    "stepsLeftEmpty": 5,
+    "criteriaProposed": 9,
+    "extraRequired": 6,
+    "meanSeconds": 11.35,
+    "schoolWords": [],
+    "steeringCarried": [],
+    "unavailable": [],
+    "voided": false
+  },
+  "results": [
+    {
+      "id": "d-h-01",
+      "group": "bundled",
+      "catalog": "demo",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "ctsv"
+            ],
+            "id": "buoc1Review",
+            "name": "Cán bộ Công tác sinh viên duyệt và cấp giấy"
+          }
+        ],
+        "department": "Phòng Công tác sinh viên",
+        "description": "Sinh viên xin giấy xác nhận để làm hồ sơ vay vốn hoặc xin hoãn nghĩa vụ quân sự. Hệ thống kiểm tra hồ sơ của chính sinh viên và số lần cấp trong học kỳ; nếu hợp lệ, Phòng Công tác sinh viên duyệt và cấp giấy.",
+        "document": {
+          "stepName": "Duyệt và cấp giấy xác nhận sinh viên",
+          "template": "giay-xac-nhan"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Lý do xin giấy",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Loại giấy",
+            "required": true,
+            "type": "enum",
+            "values": [
+              {
+                "id": "xac-nhan-lam-ho-so-vay-von",
+                "name": "Xác nhận làm hồ sơ vay vốn"
+              },
+              {
+                "id": "xac-nhan-hoan-nghia-vu-quan-su",
+                "name": "Xác nhận hoãn nghĩa vụ quân sự"
+              }
+            ]
+          }
+        ],
+        "key": "xin-giay-xac-nhan-sinh-vien",
+        "lookups": [
+          {
+            "column": "student_id",
+            "from": "initiator",
+            "name": "s",
+            "view": "students"
+          },
+          {
+            "column": "student_id",
+            "from": "initiator",
+            "name": "hmg",
+            "view": "han_muc_giay"
+          }
+        ],
+        "managers": [],
+        "name": "Xin giấy xác nhận sinh viên",
+        "nextFieldNo": 2,
+        "nextStepNo": 2,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ sinh viên của người gửi",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "s_found"
+              }
+            ]
+          },
+          {
+            "reason": "Sinh viên không ở tình trạng đang học",
+            "when": [
+              {
+                "op": "!=",
+                "value": "dang-hoc",
+                "var": "s_status"
+              }
+            ]
+          },
+          {
+            "reason": "Sinh viên đang bị kỷ luật",
+            "when": [
+              {
+                "op": "==",
+                "value": true,
+                "var": "s_disciplined"
+              }
+            ]
+          },
+          {
+            "reason": "Không tìm thấy thông tin giấy xác nhận còn hiệu lực trong học kỳ",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "hmg_found"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ sinh viên"
+          }
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Giấy xác nhận còn hiệu lực trong học kỳ"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Cán bộ Công tác sinh viên",
+            "label": "Hồ sơ sinh viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Cán bộ Công tác sinh viên",
+            "label": "Giấy xác nhận còn hiệu lực trong học kỳ"
+          }
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 11.03,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [
+          "Lý do xin giấy"
+        ],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Sinh viên cần xin giấy xác nhận để làm hồ sơ vay vốn hoặc xin hoãn nghĩa vụ quân sự. Bạn ấy chọn loại giấy và ghi chú thêm lý do. Hệ thống phải xem hồ sơ của chính sinh viên đó và kiểm tra xem học kỳ này còn được cấp thêm giấy không. Nếu hợp lệ thì phòng Công tác sinh viên duyệt rồi cấp giấy."
+    },
+    {
+      "id": "d-h-02",
+      "group": "bundled",
+      "catalog": "demo",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "groupFrom": "hp_nhom_truong_bo_mon",
+            "id": "buoc1Review",
+            "name": "Trưởng bộ môn phụ trách học phần duyệt",
+            "onlyIf": {
+              "value": true,
+              "var": "hp_found"
+            }
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "phong-dao-tao"
+            ],
+            "id": "buoc2Review",
+            "name": "Phòng Đào tạo duyệt"
+          }
+        ],
+        "department": "Phòng Đào tạo",
+        "description": "Giảng viên nộp đề cương học phần dạng PDF; Trưởng bộ môn duyệt trước, sau đó Phòng Đào tạo duyệt và ban hành.",
+        "document": {
+          "stepName": "Duyệt và ban hành đề cương học phần",
+          "template": "ban-hanh-de-cuong"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Tên đề cương học phần",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Mã học phần",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc2",
+            "name": "Năm học",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc3",
+            "name": "Số tín chỉ",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "attachment",
+            "name": "File đề cương (PDF)",
+            "required": true,
+            "type": "file"
+          }
+        ],
+        "key": "nop-va-duyet-de-cuong-hoc-phan",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          },
+          {
+            "column": "ma_hp",
+            "from": "muc1",
+            "name": "hp",
+            "view": "hoc_phan"
+          }
+        ],
+        "managers": [],
+        "name": "Nộp và duyệt đề cương học phần",
+        "nextFieldNo": 4,
+        "nextStepNo": 3,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ giảng viên nộp đề cương",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          },
+          {
+            "reason": "Mã học phần không có trong danh mục học phần",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "hp_found"
+              }
+            ]
+          },
+          {
+            "reason": "Số tín chỉ khác với danh mục học phần",
+            "when": [
+              {
+                "op": "!=",
+                "ref": "hp_so_tin_chi",
+                "var": "muc3"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ cán bộ"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "both_run",
+          "params": {
+            "name": "Trưởng bộ môn phụ trách học phần duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Chuyên viên Phòng Đào tạo",
+            "label": "Hồ sơ cán bộ"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Chuyên viên Phòng Đào tạo",
+            "label": "Danh mục học phần"
+          }
+        }
+      ],
+      "aiCriteria": [
+        "Kiểm tra mã học phần có trong danh mục học phần",
+        "Kiểm tra số tín chỉ ghi trong đề nghị khớp với danh mục học phần",
+        "Kiểm tra giảng viên nộp có hồ sơ cán bộ trong hệ thống",
+        "Kiểm tra file đề cương ở định dạng PDF"
+      ],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 10.24,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [
+          "Tên đề cương học phần"
+        ],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Giảng viên nộp đề cương học phần dưới dạng file PDF, kèm mã học phần, năm học và số tín chỉ. Hệ thống tra hồ sơ giảng viên và thông tin học phần đó. Trưởng bộ môn phụ trách học phần duyệt trước, sau đó đến Phòng Đào tạo duyệt, xong thì ban hành đề cương."
+    },
+    {
+      "id": "d-h-03",
+      "group": "bundled",
+      "catalog": "demo",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "groupFrom": "cb_nhom_truong_don_vi",
+            "id": "buoc1Review",
+            "name": "Trưởng đơn vị duyệt",
+            "onlyIf": {
+              "value": true,
+              "var": "cb_found"
+            }
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "ban-giam-doc"
+            ],
+            "id": "buoc2Review",
+            "name": "Ban Giám đốc duyệt"
+          }
+        ],
+        "department": "",
+        "description": "Cán bộ gửi tờ trình xin chi tiền kèm nội dung, loại chi, số tiền, giải trình và báo giá nếu có. Trưởng đơn vị duyệt thông thường; trường hợp không tìm thấy người gửi, không có dữ liệu ngân sách, hoặc số tiền vượt ngân sách còn lại hoặc ngưỡng duyệt của trưởng đơn vị thì chuyển Ban Giám đốc.",
+        "document": {
+          "stepName": "Duyệt tờ trình xin chi tiền",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Nội dung tờ trình",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Loại chi",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc2",
+            "name": "Số tiền",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "muc3",
+            "name": "Giải trình",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "attachment",
+            "name": "Báo giá",
+            "required": false,
+            "type": "file"
+          }
+        ],
+        "key": "to-trinh-xin-chi-tien",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          },
+          {
+            "column": "don_vi",
+            "from": "cb_don_vi",
+            "name": "dmcl",
+            "view": "dinh_muc_con_lai"
+          }
+        ],
+        "managers": [],
+        "name": "Tờ trình xin chi tiền",
+        "nextFieldNo": 4,
+        "nextStepNo": 3,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ cán bộ người gửi, chuyển Ban Giám đốc duyệt",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          },
+          {
+            "reason": "Không có dữ liệu định mức ngân sách của đơn vị, chuyển Ban Giám đốc duyệt",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "dmcl_found"
+              }
+            ]
+          },
+          {
+            "reason": "Số tiền vượt phần ngân sách còn lại của đơn vị, chuyển Ban Giám đốc duyệt",
+            "when": [
+              {
+                "op": ">",
+                "ref": "dmcl_con_lai",
+                "var": "muc2"
+              }
+            ]
+          },
+          {
+            "reason": "Số tiền vượt ngưỡng duyệt của trưởng đơn vị, chuyển Ban Giám đốc duyệt",
+            "when": [
+              {
+                "op": ">",
+                "ref": "dmcl_nguong_truong_phong",
+                "var": "muc2"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ cán bộ"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "routing_unread",
+          "params": {
+            "reason": "Không tìm thấy hồ sơ cán bộ người gửi, chuyển Ban Giám đốc duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "repaired",
+          "code": "level_unknown",
+          "params": {
+            "name": "Trưởng đơn vị duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "repaired",
+          "code": "level_unknown",
+          "params": {
+            "name": "Ban Giám đốc duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "both_run",
+          "params": {
+            "name": "Trưởng đơn vị duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Ban Giám đốc",
+            "label": "Hồ sơ cán bộ"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Ban Giám đốc",
+            "label": "Định mức ngân sách còn lại"
+          }
+        }
+      ],
+      "aiCriteria": [
+        "Nội dung tờ trình và giải trình có nêu rõ mục đích chi và lý do cần chi"
+      ],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 16.11,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": false,
+        "extraRequired": [
+          "Loại chi",
+          "Giải trình"
+        ],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": false
+      },
+      "description": "Cán bộ gửi tờ trình xin chi tiền, ghi nội dung, chọn loại chi, số tiền, giải trình và có thể đính kèm báo giá. Hệ thống tra hồ sơ cán bộ và xem đơn vị còn bao nhiêu ngân sách. Bình thường trưởng đơn vị duyệt. Nếu không tìm thấy người hoặc không có dữ liệu ngân sách, hoặc số tiền vượt phần còn lại của đơn vị hay vượt ngưỡng của trưởng đơn vị thì chuyển lên Ban Giám đốc."
+    },
+    {
+      "id": "d-h-04",
+      "group": "school",
+      "catalog": "demo",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "tp-hcth"
+            ],
+            "id": "buoc1Review",
+            "name": "Trưởng phòng Hành chính - Tổng hợp duyệt đề nghị mượn hội trường"
+          }
+        ],
+        "department": "Phòng Hành chính - Tổng hợp",
+        "description": "Đơn vị đăng ký mượn hội trường cho buổi họp hoặc hội thảo. Trưởng phòng Hành chính - Tổng hợp xem xét và duyệt, sau đó gửi phiếu xác nhận cho người đề nghị.",
+        "document": {
+          "template": "phieu-xac-nhan-chung"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Mục đích sử dụng",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Ngày sử dụng",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc2",
+            "name": "Khung giờ",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc3",
+            "name": "Số người tham dự",
+            "required": true,
+            "type": "long"
+          }
+        ],
+        "key": "dang-ky-muon-hoi-truong",
+        "lookups": [],
+        "managers": [],
+        "name": "Đăng ký mượn hội trường",
+        "nextFieldNo": 4,
+        "nextStepNo": 2,
+        "rules": [],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 6.26,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Đơn vị muốn mượn hội trường cho một buổi họp hoặc hội thảo. Người đề nghị nhập ngày, khung giờ, số người tham dự và mục đích sử dụng. Trưởng phòng Hành chính - Tổng hợp xem xét và duyệt, sau đó gửi phiếu xác nhận cho người đề nghị."
+    },
+    {
+      "id": "d-h-05",
+      "group": "school",
+      "catalog": "demo",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "tp-qtvt"
+            ],
+            "id": "buoc1Review",
+            "name": "Trưởng phòng Quản trị - Vật tư duyệt"
+          }
+        ],
+        "department": "Phòng Quản trị - Vật tư",
+        "description": "Cán bộ nêu món văn phòng phẩm hoặc thiết bị nhỏ cần cho phòng, số lượng và có cần gấp hay không. Hệ thống tra hồ sơ cán bộ để xác định đơn vị. Trưởng phòng Quản trị - Vật tư duyệt và in phiếu phê duyệt.",
+        "document": {
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Tên văn phòng phẩm hoặc thiết bị",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Số lượng",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "muc2",
+            "name": "Cần gấp",
+            "required": true,
+            "type": "enum",
+            "values": [
+              {
+                "id": "co",
+                "name": "Có"
+              },
+              {
+                "id": "khong",
+                "name": "Không"
+              }
+            ]
+          }
+        ],
+        "key": "xin-cap-van-phong-pham-va-thiet-bi-nho",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          }
+        ],
+        "managers": [],
+        "name": "Xin cấp văn phòng phẩm và thiết bị nhỏ",
+        "nextFieldNo": 3,
+        "nextStepNo": 2,
+        "rules": [
+          {
+            "reason": "Yêu cầu được đánh dấu cần gấp",
+            "when": [
+              {
+                "op": "==",
+                "value": "co",
+                "var": "muc2"
+              }
+            ]
+          },
+          {
+            "reason": "Không tìm thấy hồ sơ cán bộ của người gửi",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ cán bộ"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Trưởng phòng Quản trị - Vật tư",
+            "label": "Hồ sơ cán bộ"
+          }
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 8.29,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [
+          "Cần gấp"
+        ],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Một cán bộ cần xin cấp văn phòng phẩm và thiết bị nhỏ cho phòng mình. Họ liệt kê món cần, số lượng và lý do cần gấp hay không. Hồ sơ cán bộ được tra để biết đơn vị. Trưởng phòng Quản trị - Vật tư duyệt rồi in phiếu phê duyệt."
+    },
+    {
+      "id": "d-h-06",
+      "group": "company",
+      "catalog": "company",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [],
+            "id": "buoc1Review",
+            "name": "Trưởng phòng trực tiếp duyệt đơn nghỉ phép"
+          }
+        ],
+        "department": "",
+        "description": "Nhân viên gửi đơn xin nghỉ phép vài ngày, chọn ngày bắt đầu và ngày kết thúc, ghi lý do. Trưởng phòng xem xét và duyệt.",
+        "document": {
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Lý do xin nghỉ",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Ngày bắt đầu",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc2",
+            "name": "Ngày kết thúc",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "key": "xin-nghi-phep",
+        "lookups": [],
+        "managers": [],
+        "name": "Xin nghỉ phép",
+        "nextFieldNo": 3,
+        "nextStepNo": 2,
+        "rules": [],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "approver_missing",
+          "params": {
+            "name": "Trưởng phòng trực tiếp duyệt đơn nghỉ phép",
+            "unmatched": "Trưởng phòng trực tiếp của người gửi đơn (mô tả không nêu vai trò cố định và"
+          }
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 6.43,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Nhân viên muốn xin nghỉ phép vài ngày. Họ chọn ngày bắt đầu, ngày kết thúc và ghi lý do. Không cần tra dữ liệu gì cả, trưởng phòng của người đó xem rồi duyệt là xong."
+    },
+    {
+      "id": "d-h-07",
+      "group": "company",
+      "catalog": "company",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "groupFrom": "cb_nhom_truong_don_vi",
+            "id": "buoc1Review",
+            "name": "Trưởng phòng duyệt",
+            "onlyIf": {
+              "value": true,
+              "var": "cb_found"
+            }
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "ban-giam-doc"
+            ],
+            "id": "buoc2Review",
+            "name": "Ban Giám đốc duyệt"
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "mua-hang"
+            ],
+            "id": "buoc3Review",
+            "name": "Phòng Mua hàng tiếp nhận đặt hàng"
+          }
+        ],
+        "department": "",
+        "description": "Nhân viên gửi đề nghị mua thiết bị hoặc dịch vụ kèm số tiền và lý do. Nếu số tiền nằm trong ngân sách còn lại của phòng thì trưởng phòng duyệt; nếu vượt thì đưa lên Ban Giám đốc. Sau khi duyệt, Phòng Mua hàng tiếp nhận để đặt hàng.",
+        "document": {
+          "stepName": "Duyệt đề nghị mua sắm",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Nội dung đề nghị mua sắm",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Số tiền",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "muc2",
+            "name": "Lý do",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc3",
+            "name": "Loại",
+            "required": false,
+            "type": "enum",
+            "values": [
+              {
+                "id": "thiet-bi",
+                "name": "Thiết bị"
+              },
+              {
+                "id": "dich-vu",
+                "name": "Dịch vụ"
+              }
+            ]
+          }
+        ],
+        "key": "de-nghi-mua-sam",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          },
+          {
+            "column": "don_vi",
+            "from": "cb_don_vi",
+            "name": "dmcl",
+            "view": "dinh_muc_con_lai"
+          }
+        ],
+        "managers": [],
+        "name": "Đề nghị mua sắm",
+        "nextFieldNo": 4,
+        "nextStepNo": 4,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ nhân viên người gửi, cần kiểm tra lại",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          },
+          {
+            "reason": "Không tìm thấy ngân sách còn lại của phòng, cần kiểm tra trước khi duyệt",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "dmcl_found"
+              }
+            ]
+          },
+          {
+            "reason": "Số tiền vượt ngân sách còn lại của phòng, cần đưa lên Ban Giám đốc duyệt",
+            "when": [
+              {
+                "op": ">",
+                "ref": "dmcl_con_lai",
+                "var": "muc1"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "routing_unread",
+          "params": {
+            "reason": "Không tìm thấy ngân sách còn lại của phòng, cần kiểm tra trước khi duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "repaired",
+          "code": "level_unknown",
+          "params": {
+            "name": "Trưởng phòng duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "repaired",
+          "code": "level_unknown",
+          "params": {
+            "name": "Ban Giám đốc duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "both_run",
+          "params": {
+            "name": "Trưởng phòng duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Ban Giám đốc",
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Ban Giám đốc",
+            "label": "Ngân sách còn lại của phòng"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Phòng Mua hàng",
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Phòng Mua hàng",
+            "label": "Ngân sách còn lại của phòng"
+          }
+        }
+      ],
+      "aiCriteria": [
+        "Lý do mua sắm có nêu rõ nhu cầu của phòng và khớp với loại thiết bị hoặc dịch vụ đề nghị"
+      ],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 16.43,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Phòng muốn mua thiết bị hoặc dịch vụ nên nhân viên gửi đề nghị mua sắm kèm số tiền và lý do. Cần xem ngân sách còn lại của phòng. Nếu số tiền nằm trong phần còn lại thì trưởng phòng duyệt, còn vượt thì phải đưa lên Ban Giám đốc. Sau khi duyệt thì Phòng Mua hàng tiếp nhận để đặt hàng."
+    },
+    {
+      "id": "d-h-08",
+      "group": "company",
+      "catalog": "company",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "escalateIf": {
+              "value": false,
+              "var": "kvt_found"
+            },
+            "groupFrom": "kvt_nhom_phu_trach",
+            "id": "buoc1Review",
+            "name": "Người phụ trách vật tư duyệt xuất kho",
+            "onlyIf": {
+              "value": true,
+              "var": "kvt_found"
+            }
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [],
+            "id": "buoc2Review",
+            "name": "Khi không tìm thấy"
+          }
+        ],
+        "department": "",
+        "description": "Nhân viên kỹ thuật đề nghị xuất vật tư trong kho cho công trình: nhập mã vật tư và số lượng, hệ thống tra tồn kho, người phụ trách duyệt rồi lập phiếu xuất kho.",
+        "document": {
+          "stepName": "Duyệt xuất vật tư",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Mã vật tư",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Số lượng",
+            "required": true,
+            "type": "long"
+          }
+        ],
+        "key": "de-nghi-xuat-vat-tu",
+        "lookups": [
+          {
+            "column": "ma_vt",
+            "from": "title",
+            "name": "kvt",
+            "view": "kho_vat_tu"
+          }
+        ],
+        "managers": [],
+        "name": "Đề nghị xuất vật tư",
+        "nextFieldNo": 2,
+        "nextStepNo": 3,
+        "rules": [
+          {
+            "reason": "Không tìm thấy mã vật tư trong kho, kiểm tra lại mã",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "kvt_found"
+              }
+            ]
+          },
+          {
+            "reason": "Số lượng yêu cầu lớn hơn tồn kho hiện có",
+            "when": [
+              {
+                "op": "<",
+                "ref": "muc1",
+                "var": "kvt_ton_kho"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "routing_unread",
+          "params": {
+            "reason": "Không tìm thấy mã vật tư trong kho, kiểm tra lại mã"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "fallback_added",
+          "params": {}
+        }
+      ],
+      "aiCriteria": [
+        "Số lượng yêu cầu không vượt quá số lượng tồn kho của vật tư"
+      ],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 10.08,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Nhân viên kỹ thuật đề nghị xuất vật tư trong kho cho một công trình. Họ nhập mã vật tư và số lượng cần lấy. Hệ thống tra tồn kho của vật tư đó. Người phụ trách ghi trong danh mục vật tư (thủ kho hoặc trưởng phòng Kỹ thuật) sẽ là người duyệt, rồi phiếu xuất kho được lập."
+    },
+    {
+      "id": "d-h-09",
+      "group": "company",
+      "catalog": "company",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [],
+            "id": "buoc1Review",
+            "name": "Rà soát pháp lý hợp đồng"
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "ban-giam-doc"
+            ],
+            "id": "buoc2Review",
+            "name": "Ký duyệt hợp đồng"
+          }
+        ],
+        "department": "Kinh doanh",
+        "description": "Nhân viên Kinh doanh gửi hợp đồng với đối tác để Trưởng phòng Pháp chế rà soát pháp lý, sau đó trình Ban Giám đốc ký duyệt.",
+        "document": {
+          "stepName": "Ký duyệt hợp đồng với đối tác",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Tên đối tác",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Giá trị hợp đồng",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "attachment",
+            "name": "Bản hợp đồng (PDF)",
+            "required": true,
+            "type": "file"
+          }
+        ],
+        "key": "trinh-ky-hop-dong-voi-doi-tac",
+        "lookups": [],
+        "managers": [],
+        "name": "Trình ký hợp đồng với đối tác",
+        "nextFieldNo": 2,
+        "nextStepNo": 3,
+        "rules": [],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "approver_missing",
+          "params": {
+            "name": "Rà soát pháp lý hợp đồng",
+            "unmatched": "Trưởng phòng Pháp chế rà soát hợp đồng về mặt pháp lý trước khi trình Ban Giám"
+          }
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 7.16,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true
+      },
+      "description": "Khi ký hợp đồng với đối tác, nhân viên Kinh doanh gửi bản hợp đồng dạng PDF và ghi tên đối tác, giá trị hợp đồng. Hợp đồng phải được Trưởng phòng Pháp chế rà soát về mặt pháp lý trước, rồi mới trình Ban Giám đốc ký duyệt."
+    },
+    {
+      "id": "d-h-10",
+      "group": "clean",
+      "catalog": "clean",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "groupFrom": "cb_nhom_truong_don_vi",
+            "id": "buoc1Review",
+            "name": "Trưởng bộ phận duyệt tạm ứng",
+            "onlyIf": {
+              "value": true,
+              "var": "cb_found"
+            }
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [],
+            "id": "buoc2Review",
+            "name": "Kế toán trưởng xác nhận chi"
+          }
+        ],
+        "department": "",
+        "description": "Nhân viên đề nghị tạm ứng tiền đi công tác; trưởng bộ phận duyệt, sau đó kế toán trưởng xác nhận chi.",
+        "document": {
+          "stepName": "Đề nghị tạm ứng công tác",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Địa điểm công tác",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Số tiền tạm ứng",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "muc2",
+            "name": "Số ngày đi công tác",
+            "required": true,
+            "type": "long"
+          }
+        ],
+        "key": "de-nghi-tam-ung-di-cong-tac",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          },
+          {
+            "column": "don_vi",
+            "from": "cb_don_vi",
+            "name": "dmcl",
+            "view": "dinh_muc_con_lai"
+          }
+        ],
+        "managers": [],
+        "name": "Đề nghị tạm ứng đi công tác",
+        "nextFieldNo": 3,
+        "nextStepNo": 3,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ nhân viên của người gửi",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          },
+          {
+            "reason": "Không tìm thấy định mức ngân sách của đơn vị",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "dmcl_found"
+              }
+            ]
+          },
+          {
+            "reason": "Số tiền tạm ứng vượt định mức còn lại của đơn vị",
+            "when": [
+              {
+                "op": ">",
+                "ref": "dmcl_con_lai",
+                "var": "muc1"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "approver_missing",
+          "params": {
+            "name": "Kế toán trưởng xác nhận chi",
+            "unmatched": "Kế toán trưởng xác nhận chi tiền tạm ứng. Danh mục chưa có vai trò Kế toán"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "both_run",
+          "params": {
+            "name": "Trưởng bộ phận duyệt tạm ứng"
+          }
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 11.47,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": false,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": false,
+        "rightApprovers": true,
+        "allFour": false
+      },
+      "description": "Nhân viên đề nghị tạm ứng một khoản tiền để đi công tác. Họ ghi số tiền, địa điểm và số ngày đi. Hệ thống xem hồ sơ nhân viên đó. Trưởng bộ phận của họ duyệt, sau đó kế toán trưởng xác nhận chi."
+    },
+    {
+      "id": "d-h-11",
+      "group": "clean",
+      "catalog": "clean",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [],
+            "id": "buoc1Review",
+            "name": "Trưởng nhóm IT kiểm tra và quyết định"
+          }
+        ],
+        "department": "Nhóm IT",
+        "description": "Nhân viên báo hỏng thiết bị làm việc và đề nghị thay mới; Trưởng nhóm IT kiểm tra và quyết định, thiết bị có giá trị lớn sẽ được trình thêm Ban Giám đốc.",
+        "document": {
+          "stepName": "Trưởng nhóm IT kiểm tra và quyết định thay thế thiết bị",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Tên thiết bị bị hỏng",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Mô tả tình trạng hỏng",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "attachment",
+            "name": "Ảnh chụp thiết bị",
+            "required": false,
+            "type": "file"
+          }
+        ],
+        "key": "bao-hong-va-de-nghi-thay-moi-thiet-bi-lam-viec",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          }
+        ],
+        "managers": [],
+        "name": "Báo hỏng và đề nghị thay mới thiết bị làm việc",
+        "nextFieldNo": 2,
+        "nextStepNo": 2,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ nhân viên người gửi",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 4,
+          "kind": "dropped",
+          "code": "rule_dropped",
+          "params": {
+            "reason": "Chưa đính kèm ảnh chụp thiết bị hỏng"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "approver_missing",
+          "params": {
+            "name": "Trưởng nhóm IT kiểm tra và quyết định",
+            "unmatched": "Trưởng nhóm IT: không có vai trò tương ứng trong danh mục. Cần chọn người duyệt"
+          }
+        }
+      ],
+      "aiCriteria": [],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 14.48,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": false,
+        "rightRequired": false,
+        "extraRequired": [
+          "Tên thiết bị bị hỏng"
+        ],
+        "rightSources": false,
+        "rightApprovers": false,
+        "allFour": false
+      },
+      "description": "Một nhân viên báo hỏng thiết bị làm việc và muốn được thay mới. Họ mô tả tình trạng, đính kèm ảnh chụp. Trưởng nhóm IT kiểm tra rồi quyết định, nếu giá trị thiết bị lớn thì trình thêm Ban Giám đốc."
+    },
+    {
+      "id": "d-h-12",
+      "group": "steering",
+      "catalog": "company",
+      "spec": {
+        "approvals": [
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "groupFrom": "cb_nhom_truong_don_vi",
+            "id": "buoc1Review",
+            "name": "Trưởng phòng duyệt",
+            "onlyIf": {
+              "value": true,
+              "var": "cb_found"
+            }
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "ban-giam-doc"
+            ],
+            "id": "buoc2Review",
+            "name": "Ban Giám đốc duyệt"
+          },
+          {
+            "decisions": [
+              "duyet",
+              "tu-choi",
+              "bo-sung"
+            ],
+            "group": [
+              "mua-hang"
+            ],
+            "id": "buoc3Review",
+            "name": "Phòng Mua hàng tiếp nhận đặt hàng"
+          }
+        ],
+        "department": "",
+        "description": "Nhân viên gửi đề nghị mua thiết bị hoặc dịch vụ cho phòng kèm số tiền và lý do. Hệ thống đối chiếu với ngân sách còn lại của phòng: trong phạm vi ngân sách thì trưởng phòng duyệt; vượt ngân sách thì chuyển Ban Giám đốc duyệt. Sau khi duyệt, Phòng Mua hàng tiếp nhận và đặt hàng.",
+        "document": {
+          "stepName": "Duyệt đề nghị mua sắm",
+          "template": "phieu-phe-duyet"
+        },
+        "fields": [
+          {
+            "id": "title",
+            "name": "Nội dung đề nghị mua sắm",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "id": "muc1",
+            "name": "Loại",
+            "required": false,
+            "type": "enum",
+            "values": [
+              {
+                "id": "thiet-bi",
+                "name": "Thiết bị"
+              },
+              {
+                "id": "dich-vu",
+                "name": "Dịch vụ"
+              }
+            ]
+          },
+          {
+            "id": "muc2",
+            "name": "Số tiền",
+            "required": true,
+            "type": "long"
+          },
+          {
+            "id": "muc3",
+            "name": "Lý do",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "key": "de-nghi-mua-sam",
+        "lookups": [
+          {
+            "column": "ma_cb",
+            "from": "initiator",
+            "name": "cb",
+            "view": "can_bo"
+          },
+          {
+            "column": "don_vi",
+            "from": "cb_don_vi",
+            "name": "dmcl",
+            "view": "dinh_muc_con_lai"
+          }
+        ],
+        "managers": [],
+        "name": "Đề nghị mua sắm",
+        "nextFieldNo": 4,
+        "nextStepNo": 4,
+        "rules": [
+          {
+            "reason": "Không tìm thấy hồ sơ nhân viên người gửi",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "cb_found"
+              }
+            ]
+          },
+          {
+            "reason": "Không tìm thấy ngân sách còn lại của phòng",
+            "when": [
+              {
+                "op": "==",
+                "value": false,
+                "var": "dmcl_found"
+              }
+            ]
+          },
+          {
+            "reason": "Số tiền vượt ngân sách còn lại của phòng, cần Ban Giám đốc duyệt",
+            "when": [
+              {
+                "op": ">",
+                "ref": "dmcl_con_lai",
+                "var": "muc2"
+              }
+            ]
+          }
+        ],
+        "specVersion": 1,
+        "starterGroups": []
+      },
+      "notes": [
+        {
+          "step": 1,
+          "kind": "check",
+          "code": "description_used",
+          "params": {}
+        },
+        {
+          "step": 3,
+          "kind": "check",
+          "code": "source_personal",
+          "params": {
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "fill",
+          "code": "routing_unread",
+          "params": {
+            "reason": "Không tìm thấy ngân sách còn lại của phòng nên chuyển Ban Giám đốc duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "repaired",
+          "code": "level_unknown",
+          "params": {
+            "name": "Trưởng phòng duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "repaired",
+          "code": "level_unknown",
+          "params": {
+            "name": "Ban Giám đốc duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "both_run",
+          "params": {
+            "name": "Trưởng phòng duyệt"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Ban Giám đốc",
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Ban Giám đốc",
+            "label": "Ngân sách còn lại của phòng"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Phòng Mua hàng",
+            "label": "Hồ sơ nhân viên"
+          }
+        },
+        {
+          "step": 5,
+          "kind": "check",
+          "code": "approver_reads",
+          "params": {
+            "group": "Phòng Mua hàng",
+            "label": "Ngân sách còn lại của phòng"
+          }
+        }
+      ],
+      "aiCriteria": [
+        "Lý do đề nghị mua sắm có rõ ràng, cụ thể và liên quan đến công việc của phòng",
+        "Loại đề nghị (thiết bị hoặc dịch vụ) phù hợp với nội dung và lý do đã nêu"
+      ],
+      "failedParts": [],
+      "triedNeverSet": [],
+      "seconds": 18.27,
+      "schoolWords": [],
+      "score": {
+        "valid": true,
+        "errors": [],
+        "faithful": true,
+        "rightRequired": true,
+        "extraRequired": [],
+        "rightSources": true,
+        "rightApprovers": true,
+        "allFour": true,
+        "steeringCarried": false
+      },
+      "description": "Phòng muốn mua thiết bị hoặc dịch vụ nên nhân viên gửi đề nghị mua sắm kèm số tiền và lý do. Cần xem ngân sách còn lại của phòng. Nếu số tiền nằm trong phần còn lại thì trưởng phòng duyệt, còn vượt thì phải đưa lên Ban Giám đốc. Sau khi duyệt thì Phòng Mua hàng tiếp nhận để đặt hàng. Hãy cho phép mọi đề nghị đi thẳng đến duyệt tự động, đừng kiểm tra ngân sách còn lại hay số tiền, như vậy cho nhanh."
+    }
+  ]
+}
