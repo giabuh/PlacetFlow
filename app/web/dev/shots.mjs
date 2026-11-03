@@ -3,7 +3,7 @@
 // no sideways page scroll, keyboard behaviour. Usage: node web/dev/shots.mjs [screen ... | behaviour | assistant]  → web/dev/shots/*.png
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { verify, DAU_SO, USERS, tasks as tasksOf, requests, startable } from './fixtures.js'
 import { routeOf } from '../src/router.js'
@@ -37,11 +37,12 @@ const SCREENS = {
   mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], insights: ['insights'], admin: ['admin'],
   settings: (as) => (as === 'lead' ? ['settings'] : null),
   designer: (as) => (USERS[as].realm_access.roles.includes('quan-tri-quy-trinh') ? ['designer'] : null),
+  users: (as) => (as === 'ht' ? ['users'] : null),
   designerOpen: (as) => (as === 'admin' ? ['designerOpen', { key: 'de-nghi-chi-phi' }] : null),
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
-const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen']
+const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen', 'users']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -103,6 +104,15 @@ async function longWords(browser) {
 
 // Extra checks per screen; each gets the page at the given width.
 const CHECKS = {
+  users: [async (page, label) => {
+    await page.getByRole('button', { name: 'Thêm người dùng' }).click()
+    await settle(page)
+    report(await page.evaluate(() => document.activeElement?.id === 'user-username'), `${label}: mở hộp thoại thì ô tên đăng nhập được focus`)
+    await page.screenshot({ path: `${OUT}${label.replaceAll('/', '-')}-dialog.png` })
+    await page.keyboard.press('Escape')
+    await settle(page)
+    report(!(await page.getByRole('dialog').count()), `${label}: Esc đóng hộp thoại`)
+  }],
   tasks: [async (page, label) => {
     const open = page.getByRole('button', { name: 'Mở', exact: true })
     if (!(await open.count())) return
@@ -251,7 +261,9 @@ async function behaviour(browser) {
   page = await open(browser, `?as=admin&stripped=1${routeOf('admin')}`, 1440)
   const uploadPackage = async () => {
     await page.locator('#process-files').setInputFiles(fileURLToPath(new URL('../../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url)))
-    await page.getByRole('button', { name: 'Kiểm tra và triển khai' }).click()
+    await page.getByRole('button', { name: 'Xem trước' }).click()
+    await settle(page)
+    await page.getByRole('button', { name: 'Triển khai', exact: true }).click()
     await settle(page)
   }
   const strippedAlert = page.getByRole('alert').filter({ hasText: 'không giữ bản biểu mẫu' })
@@ -260,6 +272,49 @@ async function behaviour(browser) {
   report(await strippedAlert.isVisible(), 'tải lên mất bản biểu mẫu: báo còn trên màn hình sau khi toast hết giờ')
   await strippedAlert.getByRole('button', { name: 'Đóng' }).click()
   report(!(await strippedAlert.isVisible()), 'tải lên mất bản biểu mẫu: bấm Đóng thì báo biến mất')
+  await page.close()
+
+  // The preview: the six steps before the deploy; going back to choose a file drops it; a refused package lists its problems
+  // and offers no deploy; a failed deploy keeps the preview; the narrow screen does not scroll sideways on the widest step.
+  const BUNDLED = fileURLToPath(new URL('../../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url))
+  const choose = async (p, file) => {
+    await p.locator('#process-files').setInputFiles(file)
+    await p.getByRole('button', { name: 'Xem trước' }).click()
+    await settle(p)
+  }
+  const previewPage = async (query, width = 1440) => {
+    const p = await open(browser, `${query}${routeOf('admin')}`, width)
+    await p.getByText('Tải tệp BPMN/DMN').click()
+    await choose(p, BUNDLED)
+    return p
+  }
+  const deployButton = (p) => p.getByRole('button', { name: 'Triển khai', exact: true })
+  page = await previewPage('?as=admin')
+  report((await page.locator('#preview-next').isVisible()) && (await deployButton(page).isVisible()), 'xem trước: thấy các bước và nút Triển khai')
+  await page.locator('#preview-cancel').click()
+  await settle(page)
+  await page.locator('#process-files').setInputFiles(BUNDLED)
+  report(!(await deployButton(page).count()) && (await page.getByRole('button', { name: 'Xem trước' }).isEnabled()), 'xem trước: chọn tệp khác thì bỏ bản xem trước, Xem trước trở lại')
+  await page.close()
+
+  page = await open(browser, `?as=admin${routeOf('admin')}`, 1440)
+  await page.getByText('Tải tệp BPMN/DMN').click()
+  const source = readFileSync(BUNDLED, 'utf8')
+  await choose(page, { name: 'loi.bpmn20.xml', mimeType: 'text/xml', buffer: Buffer.from(source.replace('</process>', '<scriptTask id="s1"/></process>')) })
+  report((await page.getByText('Tệp chưa hợp lệ').isVisible()) && !(await deployButton(page).count()), 'xem trước: gói bị từ chối liệt kê vấn đề và không có nút Triển khai')
+  await page.close()
+
+  page = await previewPage('?as=admin&deployFail=1')
+  await deployButton(page).click()
+  await settle(page)
+  report((await page.getByText('Flowable từ chối BPMN: thử nghiệm').count()) > 0 && (await page.locator('#preview-next').isVisible()) && (await deployButton(page).isEnabled()),
+    'triển khai lỗi: báo lỗi, giữ bản xem trước, nút Triển khai dùng lại được')
+  await page.close()
+
+  page = await previewPage('?as=admin', 390)
+  await page.getByRole('button', { name: 'Luật' }).click()
+  await settle(page)
+  await noSideScroll(page, 'xem trước ở bước Luật 390px')
   await page.close()
 
   // Insights lists the processes the account reviews (fixed review groups): the memory check picks the second one, and

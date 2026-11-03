@@ -1,0 +1,211 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- User administration for quan-tri-he-thong (App.vue, and the BFF again): list, add, edit, lock, temporary password. -->
+<script setup>
+import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { api, kc } from '../api.js'
+import { RUN, RELOAD } from '../run.js'
+import { toast } from '../ui/toast.js'
+import { control } from '../ui/classes.js'
+import { roleName } from '../layout/nav.js'
+import { debounce } from './designer/debounce.js'
+import UiPanel from '../ui/UiPanel.vue'
+import UiTable from '../ui/UiTable.vue'
+import UiButton from '../ui/UiButton.vue'
+import UiBadge from '../ui/UiBadge.vue'
+import UiAlert from '../ui/UiAlert.vue'
+import UiDialog from '../ui/UiDialog.vue'
+import UiField from '../ui/UiField.vue'
+
+// `roles`: /api/roles as App.vue loaded it, null until it arrives.
+const props = defineProps({ roles: Array, busy: String })
+const run = inject(RUN)
+
+const PAGE_SIZE = 20
+const ADMIN = 'quan-tri-he-thong'
+const SELF_HINT = 'Bạn không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
+const me = kc.tokenParsed.sub
+const consoleUrl = `${kc.authServerUrl ?? ''}/admin/dxos/console/`
+
+const rows = ref([])
+const total = ref(0)
+const q = ref('')
+const page = ref(1)
+const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+
+// An answer for a search or page the user has already left is dropped.
+let latest = 0
+const load = () => run('Đang tải…', async () => {
+  const mine = ++latest
+  const answer = await api(`/users?${new URLSearchParams({ q: q.value.trim(), page: page.value })}`)
+  if (mine !== latest) return
+  rows.value = answer.rows
+  total.value = answer.total
+})
+const search = debounce(() => { page.value = 1; load() }, 300)
+const goto = (n) => { page.value = n; load() }
+
+// Roles grouped by office; a role with no office is "Chung".
+const groups = computed(() => {
+  const by = new Map()
+  for (const r of props.roles ?? []) {
+    const label = String(r.phong_ban ?? '').trim() || 'Chung'
+    by.set(label, [...(by.get(label) ?? []), r])
+  }
+  return [...by].map(([label, items]) => ({ label, items }))
+})
+const rolesOf = (row) => (props.roles ? row.roles.map((c) => roleName(c, props.roles)).join(', ') || '—' : '')
+
+const columns = [
+  { key: 'username', label: 'Tên đăng nhập', primary: true },
+  { key: 'fullName', label: 'Họ tên' },
+  { key: 'email', label: 'Email' },
+  { key: 'roles', label: 'Vai trò' },
+  { key: 'enabled', label: 'Trạng thái' },
+  { key: 'actions', label: 'Thao tác', actions: true },
+]
+
+// --- add / edit ---
+const form = reactive({ id: '', username: '', firstName: '', lastName: '', email: '', roles: [] })
+const editing = ref(null) // 'add' | 'edit' | null
+const formError = ref('')
+const isSelf = computed(() => editing.value === 'edit' && form.id === me)
+
+function openForm(row) {
+  Object.assign(form, row ? { id: row.id, username: row.username, firstName: row.firstName, lastName: row.lastName, email: row.email, roles: [...row.roles] }
+    : { id: '', username: '', firstName: '', lastName: '', email: '', roles: [] })
+  formError.value = ''
+  editing.value = row ? 'edit' : 'add'
+}
+
+// A failure of the dialog's own request shows inside it; a missing user (404) was removed meanwhile: say so and reload.
+async function attempt(fn, errorRef) {
+  try {
+    await fn()
+    return true
+  } catch (e) {
+    if (e.status === 404) {
+      toast({ title: e.message, tone: 'bad' })
+      editing.value = passwordFor.value = lockFor.value = null
+      await load()
+    } else errorRef.value = e.message
+    return false
+  }
+}
+
+const save = () => run('Đang lưu…', async () => {
+  const adding = editing.value === 'add'
+  const body = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), roles: form.roles }
+  const ok = await attempt(() => (adding
+    ? api('/users', { method: 'POST', body: { username: form.username.trim(), ...body } })
+    : api(`/users/${encodeURIComponent(form.id)}`, { method: 'PUT', body })), formError)
+  if (!ok) return
+  editing.value = null
+  toast({ title: adding ? 'Đã thêm người dùng' : 'Đã lưu thay đổi' })
+  await load()
+})
+
+// --- temporary password ---
+const passwordFor = ref(null)
+const password = ref('')
+const passwordError = ref('')
+const openPassword = (row) => { passwordFor.value = row; password.value = ''; passwordError.value = '' }
+const setPassword = () => run('Đang đặt mật khẩu…', async () => {
+  const ok = await attempt(() => api(`/users/${encodeURIComponent(passwordFor.value.id)}/password`, { method: 'POST', body: { password: password.value } }), passwordError)
+  if (!ok) return
+  passwordFor.value = null
+  toast({ title: 'Đã đặt mật khẩu tạm', message: 'Người dùng phải đổi mật khẩu ở lần đăng nhập sau' })
+})
+
+// --- lock / unlock ---
+const lockFor = ref(null)
+const lockError = ref('')
+const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đang khóa…', async () => {
+  const ok = await attempt(() => api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: { enabled } }), lockError)
+  if (!ok) return
+  lockFor.value = null
+  toast({ title: enabled ? `Đã mở khóa ${row.username}` : `Đã khóa ${row.username}` })
+  await load()
+})
+const openLock = (row) => { lockFor.value = row; lockError.value = '' }
+
+onMounted(load)
+onBeforeUnmount(search.cancel)
+watch(inject(RELOAD), load)
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <UiPanel flush>
+      <template #actions>
+        <input v-model="q" type="search" :class="[control, 'sm:w-64']" placeholder="Tìm theo tên hoặc email…" aria-label="Tìm người dùng" @input="search.schedule()" />
+        <UiButton variant="primary" :disabled="!!busy" @click="openForm()">Thêm người dùng</UiButton>
+        <a :href="consoleUrl" target="_blank" rel="noopener" class="text-small text-blue hover:underline">Mở console Keycloak</a>
+      </template>
+      <UiTable :columns="columns" :rows="rows.map((r) => ({ ...r, fullName: `${r.lastName} ${r.firstName}`.trim() }))" :page-size="PAGE_SIZE"
+        :empty="busy ? 'Đang tải…' : q.trim() ? 'Không có người dùng khớp từ khóa.' : 'Chưa có người dùng nào.'">
+        <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span></template>
+        <template #cell-email="{ row }">{{ row.email || '—' }}</template>
+        <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
+        <template #cell-enabled="{ row }"><UiBadge :tone="row.enabled ? 'good' : 'bad'">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
+        <template #cell-actions="{ row }">
+          <UiButton variant="link" :disabled="!!busy" @click="openForm(row)">Sửa</UiButton>
+          <UiButton variant="link" :disabled="!!busy" @click="openPassword(row)">Đặt mật khẩu tạm</UiButton>
+          <UiButton v-if="!row.enabled" variant="link" :disabled="!!busy" @click="setEnabled(row, true)">Mở khóa</UiButton>
+          <UiButton v-else-if="row.id !== me" variant="link-danger" :disabled="!!busy" @click="openLock(row)">Khóa</UiButton>
+          <UiButton v-else variant="link-danger" disabled :title="SELF_HINT">Khóa</UiButton>
+        </template>
+      </UiTable>
+      <nav v-if="pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
+        <span class="text-micro text-fog">Trang {{ page }} trên {{ pages }} · {{ total }} người dùng</span>
+        <div class="flex gap-2">
+          <UiButton size="sm" :disabled="page === 1 || !!busy" @click="goto(page - 1)">Trang trước</UiButton>
+          <UiButton size="sm" :disabled="page === pages || !!busy" @click="goto(page + 1)">Trang sau</UiButton>
+        </div>
+      </nav>
+    </UiPanel>
+  </div>
+
+  <UiDialog :open="!!editing" :title="editing === 'add' ? 'Thêm người dùng' : 'Sửa người dùng'" confirm-label="Lưu" :busy="!!busy"
+    @close="editing = null" @confirm="save">
+    <div class="flex flex-col gap-3">
+      <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
+      <UiField id="user-username" label="Tên đăng nhập" required hint="3–60 ký tự: chữ thường, số, dấu chấm, gạch dưới, gạch nối.">
+        <input id="user-username" v-model="form.username" :class="control" required minlength="3" maxlength="60" pattern="[a-z0-9._\-]+"
+          autocomplete="off" :disabled="editing === 'edit'" />
+      </UiField>
+      <UiField id="user-last" label="Họ và tên đệm" required>
+        <input id="user-last" v-model="form.lastName" :class="control" required maxlength="100" />
+      </UiField>
+      <UiField id="user-first" label="Tên" required>
+        <input id="user-first" v-model="form.firstName" :class="control" required maxlength="100" />
+      </UiField>
+      <UiField id="user-email" label="Email" hint="Có thể để trống.">
+        <input id="user-email" v-model="form.email" type="email" :class="control" maxlength="200" />
+      </UiField>
+      <fieldset class="flex max-h-48 min-w-0 flex-col gap-2 overflow-y-auto">
+        <legend class="mb-1 text-small font-medium">Vai trò</legend>
+        <div v-for="g in groups" :key="g.label" class="flex flex-col gap-1.5">
+          <span class="text-micro font-medium uppercase text-fog">{{ g.label }}</span>
+          <label v-for="r in g.items" :key="r.ma" class="flex items-center gap-2.25 text-body">
+            <input v-model="form.roles" type="checkbox" :value="r.ma" :disabled="isSelf && r.ma === ADMIN" />
+            <span class="min-w-0">{{ r.ten || r.ma }}</span>
+          </label>
+        </div>
+        <small v-if="isSelf" class="text-micro text-fog">{{ SELF_HINT }}</small>
+      </fieldset>
+    </div>
+  </UiDialog>
+
+  <UiDialog :open="!!passwordFor" title="Đặt mật khẩu tạm" :description="`Tài khoản ${passwordFor?.username ?? ''}. Người dùng phải đổi mật khẩu ở lần đăng nhập sau.`"
+    confirm-label="Đặt mật khẩu" :busy="!!busy" @close="passwordFor = null" @confirm="setPassword">
+    <UiAlert v-if="passwordError" tone="error">{{ passwordError }}</UiAlert>
+    <UiField id="user-password" label="Mật khẩu tạm" required>
+      <input id="user-password" v-model="password" type="password" :class="control" required autocomplete="new-password" />
+    </UiField>
+  </UiDialog>
+
+  <UiDialog :open="!!lockFor" danger title="Khóa tài khoản" :description="`${lockFor?.username ?? ''} sẽ không đăng nhập được cho đến khi được mở khóa.`"
+    confirm-label="Khóa" :busy="!!busy" @close="lockFor = null" @confirm="setEnabled(lockFor, false)">
+    <UiAlert v-if="lockError" tone="error">{{ lockError }}</UiAlert>
+  </UiDialog>
+</template>

@@ -20,6 +20,7 @@ import TaskDetail from './screens/TaskDetail.vue'
 import Documents from './screens/Documents.vue'
 import Insights from './screens/Insights.vue'
 import Admin from './screens/Admin.vue'
+import Users from './screens/Users.vue'
 import Settings from './screens/Settings.vue'
 import Designer from './screens/Designer.vue'
 
@@ -82,6 +83,7 @@ watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
 // Pages the user may not open go to the overview; replace() leaves no history entry to come Back to.
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'users') return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['designer', 'designerOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
@@ -168,6 +170,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Designer v-if="['designer', 'designerOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
   </AppShell>
 </template>

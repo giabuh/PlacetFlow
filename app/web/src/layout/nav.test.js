@@ -140,3 +140,13 @@ test('the designer is a page of its own, lit and named under process administrat
     assert.match(crumbOf(r), /^Quản lý \//)
   }
 })
+
+test('the user page is for quan-tri-he-thong only, under Quản lý', () => {
+  const groups = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false })
+  const ids = (roles) => groups(roles).flatMap((g) => g.items).map((i) => i.id)
+  assert.ok(groups(['quan-tri-he-thong']).find((g) => g.label === 'Quản lý').items.some((i) => i.id === 'users'))
+  assert.ok(!ids(['quan-tri-quy-trinh']).includes('users'))
+  assert.equal(pages().users.title, 'Người dùng')
+  assert.equal(crumbOf(route('users')), 'Quản lý / Người dùng')
+  assert.equal(itemOf(route('users')), 'users')
+})
