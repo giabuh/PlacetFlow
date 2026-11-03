@@ -34,7 +34,8 @@ const isCurrent = (n) => current.value !== null && (n.ref ?? n.id) === current.v
 const REJECT_LABEL = 'Từ chối'
 const rejected = computed(() => {
   const ref = new Map(layout.value.nodes.map((n) => [n.id, n.ref ?? n.id]))
-  return new Set(layout.value.edges.filter((e) => e.tag === REJECT_LABEL).map((e) => ref.get(e.to)))
+  const named = layout.value.nodes.filter((n) => n.kind === 'endEvent' && n.name === REJECT_LABEL).map((n) => n.ref ?? n.id)
+  return new Set([...layout.value.edges.filter((e) => e.tag === REJECT_LABEL).map((e) => ref.get(e.to)), ...named])
 })
 // A box says its name, then (small) the members of a group and the timer.
 const rows = (n) => [
@@ -100,7 +101,7 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
       </svg>
     </div>
     <ol class="sr-only">
-      <li v-for="s in steps" :key="s.id">{{ nodeLabel(s) }}{{ (s.ref ?? s.id) === current ? ': đang ở bước này' : '' }}{{ s.next.map((x) => `; ${next(x)}`).join('') }}</li>
+      <li v-for="s in steps" :key="s.id">{{ nodeLabel(s) }}{{ s.id === current ? ': đang ở bước này' : '' }}{{ s.next.map((x) => `; ${next(x)}`).join('') }}</li>
     </ol>
   </div>
 </template>
