@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { layoutGraph } from '../../ui/flow-layout.js'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
-import { emptySpec } from './form-state.js'
+import { emptySpec, stepNames } from './form-state.js'
 import { CATALOG } from './test-catalog.js'
 
 const GRAPH = { start: 's', nodes: [{ id: 's', kind: 'startEvent', name: '' }, { id: 'g', kind: 'exclusiveGateway', name: '' }, { id: 't', kind: 'boundaryEvent', name: '' }, { id: 'a', kind: 'userTask', name: 'Trưởng nhóm duyệt', review: true }],
@@ -81,7 +81,7 @@ test('the shell keeps each step alive and has a way back and a way to retry, wha
   const shell = readFileSync(new URL('../Designer.vue', import.meta.url), 'utf8')
   assert.match(shell, /<KeepAlive :key="generation">\s*<component :is="STEPS\[step - 1\]"/)
   assert.equal(shell.match(/Về danh sách/g).length, 1, 'one way back, above every state')
-  assert.match(shell, /^ {2}<div class="flex flex-col gap-4">\s*<div[^>]*>\s*<UiButton[^>]*navigate\('admin'\)[^>]*>Về danh sách/m)
+  assert.match(shell, /^ {2}<div class="flex flex-col gap-4">\s*<div[^>]*>\s*<UiButton[^>]*navigate\('admin'\)[^>]*>← Về danh sách/m)
   assert.match(shell, /@click="open">Thử lại</)
   assert.match(shell, /loadError/)
 })
@@ -89,4 +89,35 @@ test('the shell keeps each step alive and has a way back and a way to retry, wha
 test('step 6 opens what each part of the assistant answers, before any field is complete', async () => {
   const shapes = [{ ...emptySpec(), name: 'A' }, { ...emptySpec(), fields: [{ id: 'title', name: 'B', type: 'string', required: true }], lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] }]
   for (const spec of shapes) assert.match(await renderSfc('screens/designer/Step6AiDocument.vue', { spec, catalog: CATALOG, errors: [] }), /Dùng AI để sàng lọc/)
+})
+
+test('the side panel lists each remaining error under its step and offers the diagram and the try tabs', async () => {
+  const errors = [{ step: 2, field: 'fields', message: 'Cần đúng một mục tiêu đề' }, { field: 'x', message: 'Lỗi chung' }]
+  const html = await renderSfc('screens/designer/SidePanel.vue', { graph: null, graphOld: false, errors, stepNames: stepNames(), pending: false })
+  assert.match(html, /role="tablist"/)
+  assert.equal(html.match(/role="tab"/g).length, 2)
+  assert.match(html, /<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>\s*Sơ đồ/)
+  assert.match(html, /Chạy thử/)
+  assert.match(html, /Còn 2 lỗi/)
+  assert.match(html, /<button[^>]*>[^<]*Bước 2 · Mục cần điền: Cần đúng một mục tiêu đề/)
+  assert.match(html, /Chung[\s\S]*Lỗi chung/)
+})
+
+test('with no graph and no error yet the side panel says it is checking', async () => {
+  const html = await renderSfc('screens/designer/SidePanel.vue', { graph: null, graphOld: false, errors: [], stepNames: stepNames(), pending: true })
+  assert.match(html, /Đang kiểm tra…/)
+})
+
+test('the designer has one toolbar row and one action bar holding the step buttons, the status and Triển khai', () => {
+  const shell = readFileSync(new URL('../Designer.vue', import.meta.url), 'utf8')
+  const inside = (marker) => shell.split(marker)[1]?.split(/\n {4,6}<\/div>\n/)[0] ?? ''
+  const toolbar = inside('data-designer-toolbar')
+  assert.match(toolbar, /Về danh sách/)
+  assert.match(toolbar, /<AssistantPanel/)
+  const bar = inside('data-designer-actions')
+  assert.match(shell, /data-designer-actions[^>]*class="[^"]*\bsticky\b|class="[^"]*\bsticky\b[^"]*"[^>]*data-designer-actions/)
+  for (const text of ['Bước trước', 'Bước sau', '@click="askDeploy"', 'Còn ${errors.length} lỗi']) assert.ok(bar.includes(text), text)
+  const side = shell.slice(shell.indexOf('<SidePanel'), shell.indexOf('</SidePanel>'))
+  assert.match(side, /<TryPanel/)
+  assert.doesNotMatch(shell, /Xem sơ đồ/)
 })

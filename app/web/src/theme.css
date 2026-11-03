@@ -79,6 +79,19 @@
   --container-toast: 320px;
 }
 
+/* The designer's side column fills the screen under the top bar and scrolls inside itself. */
+@utility max-h-side {
+  max-height: calc(100vh - 6.5rem);
+}
+
+@layer components {
+  /* An open assistant panel takes the whole toolbar row; its opening button stays at the right. */
+  [data-designer-toolbar] > :has(section) {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
 @layer base {
   body {
     margin: 0;

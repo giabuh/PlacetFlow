@@ -26,6 +26,8 @@ const mover = (path) => (spec, i, delta) => edit(spec, (s) => {
 
 // The guide is not served by the app (the image has no docs folder), so links go to the repository, from this one place.
 export const GUIDE_URL = 'https://github.com/anhnguyen888/olp-2026-os/blob/main/docs/guides/dung-cho-to-chuc.md'
+// vanBan comes from the caller's dictionary (no t() here).
+export const stepNames = (vanBan = 'văn bản') => ['Thông tin chung', 'Mục cần điền', 'Nguồn dữ liệu', 'Luật', 'Cấp duyệt', `AI và ${vanBan}`]
 export const sameWire = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 export const emptySpec = () => ({ specVersion: 1, name: '', description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } })
 export const loadSpec = clone

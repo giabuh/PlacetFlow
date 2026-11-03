@@ -8,7 +8,7 @@ import { api } from '../api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../run.js'
 import { t, T } from '../terms.js'
 import { toast } from '../ui/toast.js'
-import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, toWire, unplacedErrors } from './designer/form-state.js'
+import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, stepNames as namesOfSteps, toWire, unplacedErrors } from './designer/form-state.js'
 import { createPreview } from './designer/preview-state.js'
 import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './designer/session.js'
 import UiAlert from '../ui/UiAlert.vue'
@@ -16,6 +16,7 @@ import UiButton from '../ui/UiButton.vue'
 import UiFormSteps from '../ui/UiFormSteps.vue'
 import UiPanel from '../ui/UiPanel.vue'
 import FlowDiagram from '../ui/FlowDiagram.vue'
+import SidePanel from './designer/SidePanel.vue'
 import Step1Info from './designer/Step1Info.vue'
 import Step2Items from './designer/Step2Items.vue'
 import Step3Sources from './designer/Step3Sources.vue'
@@ -35,7 +36,7 @@ const navigate = inject(NAVIGATE)
 const refresh = inject(REFRESH)
 
 const STEPS = [Step1Info, Step2Items, Step3Sources, Step4Rules, Step5Approvals, Step6AiDocument]
-const stepNames = () => ['Thông tin chung', 'Mục cần điền', 'Nguồn dữ liệu', 'Luật', 'Cấp duyệt', `AI và ${t('vanBan')}`]
+const stepNames = () => namesOfSteps(t('vanBan'))
 
 const catalog = shallowRef(null)
 const spec = shallowRef(null)
@@ -50,7 +51,8 @@ const answered = shallowRef([])
 const keyStatus = ref('new')
 const previewFailed = ref(false)
 const step = ref(1)
-const showDiagram = ref(false)
+const answeredOnce = ref(false)
+const sidePanel = ref(null)
 // The key of what holds memory of one spec (the kept-alive steps, Chạy thử). Moves only when the spec is replaced wholesale.
 const generation = ref(0)
 const draftStoreKey = draftKey(props.username, props.processKey)
@@ -154,6 +156,7 @@ const preview = createPreview({
   ask: (wire) => api('/admin/builder/preview', { method: 'POST', body: { spec: wire } }),
   onAnswer(answer) {
     previewFailed.value = false
+    answeredOnce.value = true
     answered.value = answer.errors
     keyStatus.value = answer.keyStatus
     if (answer.graph) {
@@ -183,6 +186,7 @@ function startOver() {
   generation.value++
   preview.forget()
   answered.value = []
+  answeredOnce.value = false
   keyStatus.value = 'new'
   previewFailed.value = false
   graphOld.value = false
@@ -337,8 +341,11 @@ function selectStep(id) {
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="flex justify-end">
-      <UiButton variant="link" @click="navigate('admin')">Về danh sách</UiButton>
+    <div data-designer-toolbar class="flex flex-wrap items-center justify-between gap-2">
+      <UiButton variant="link" @click="navigate('admin')">← Về danh sách</UiButton>
+      <div v-if="spec && catalog && !offer && !processKey && creating" class="ml-auto min-w-0">
+        <AssistantPanel :spec="spec" :send="sendSuggest" @running="suggesting = $event" @handoff="acceptSuggestion" />
+      </div>
     </div>
 
     <template v-if="viewOnly">
@@ -377,17 +384,16 @@ function selectStep(id) {
           <UiButton :disabled="!!busy || suggesting" @click="keepMine">Giữ bản của tôi</UiButton>
         </div>
       </div>
-      <AssistantPanel v-if="!processKey && creating" :spec="spec" :send="sendSuggest" @running="suggesting = $event" @handoff="acceptSuggestion" />
       <AssistantNotes v-if="goiY?.notes.length && !suggesting" :notes="goiY.notes" @open="selectStep" @dismiss="dismissNotes" />
       <!-- hidden, not v-if: a stopped suggestion gives back the form with what its steps and Chạy thử remember. -->
       <div id="d-steps-box" :hidden="suggesting" ref="stepsBox" tabindex="-1" class="scroll-mt-24">
-        <UiFormSteps :steps="steps" :current="String(step)" @select="selectStep" />
+        <UiFormSteps :steps="steps" :current="String(step)" :checked="answeredOnce" @select="selectStep" />
       </div>
       <div v-if="previewFailed && !suggesting" id="d-preview-failed" ref="previewFailedBox" tabindex="-1" class="scroll-mt-24">
         <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
       </div>
-      <div :hidden="suggesting" class="grid items-start gap-4 lg:grid-cols-3">
-        <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+      <div :hidden="suggesting" class="grid items-start gap-4 lg:grid-cols-5">
+        <div class="flex min-w-0 flex-col gap-4 lg:col-span-3">
           <UiAlert v-if="unplaced.length" tone="error">
             <ul class="flex flex-col gap-1">
               <li v-for="e in unplaced" :key="`${e.field}|${e.message}`">{{ e.message }}</li>
@@ -399,26 +405,25 @@ function selectStep(id) {
           <KeepAlive :key="generation">
             <component :is="STEPS[step - 1]" :spec="spec" :catalog="catalog" :errors="stepErrors" :creating="creating" :key-status="keyStatus" :user-roles="userRoles" @update="update" @preview="preview" />
           </KeepAlive>
-          <div class="flex items-center justify-between gap-2">
-            <UiButton :disabled="step === 1" @click="selectStep(step - 1)">Bước trước</UiButton>
-            <UiButton :disabled="step === STEPS.length" @click="selectStep(step + 1)">Bước sau</UiButton>
-          </div>
-          <TryPanel :key="generation" :spec="spec" :catalog="catalog" :creating="creating" :error-count="errors.length" :ask="askTry" />
-          <div class="flex flex-wrap items-center justify-end gap-3">
-            <p v-if="errors.length" class="text-small text-fog">{{ `Còn ${errors.length} lỗi, xem số trên các bước.` }}</p>
-            <p v-else-if="previewFailed" class="text-small text-fog">Chưa kiểm tra được với máy chủ.</p>
-            <UiButton variant="primary" :disabled="!!busy || errors.length > 0 || previewFailed || !!conflict" @click="askDeploy">Triển khai</UiButton>
+          <div data-designer-actions class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 border-t border-ash bg-canvas px-1 py-3">
+            <div class="flex gap-2">
+              <UiButton :disabled="step === 1" @click="selectStep(step - 1)">Bước trước</UiButton>
+              <UiButton :disabled="step === STEPS.length" @click="selectStep(step + 1)">Bước sau</UiButton>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-3">
+              <UiButton v-if="errors.length" variant="link" @click="sidePanel.showErrors()">{{ `Còn ${errors.length} lỗi` }}</UiButton>
+              <p v-else-if="previewFailed" class="text-small text-fog">Chưa kiểm tra được với máy chủ.</p>
+              <p v-else-if="answeredOnce" class="text-small text-green">Sẵn sàng triển khai</p>
+              <UiButton variant="primary" :disabled="!!busy || errors.length > 0 || previewFailed || !!conflict" @click="askDeploy">Triển khai</UiButton>
+            </div>
           </div>
         </div>
-        <aside class="flex min-w-0 flex-col gap-2">
-          <UiButton class="lg:hidden" :aria-expanded="showDiagram" @click="showDiagram = !showDiagram">Xem sơ đồ</UiButton>
-          <div class="flex-col gap-2" :class="showDiagram ? 'flex' : 'hidden lg:flex'">
-            <template v-if="graph">
-              <p v-if="graphOld" class="text-small text-fog">Sơ đồ của lần hợp lệ gần nhất</p>
-              <FlowDiagram :graph="graph" direction="down" />
+        <aside class="min-w-0 lg:col-span-2 lg:sticky lg:top-22 lg:max-h-side lg:overflow-auto">
+          <SidePanel ref="sidePanel" :graph="graph" :graph-old="graphOld" :errors="errors" :step-names="stepNames()" :pending="!answeredOnce" @select="selectStep">
+            <template #try>
+              <TryPanel :key="generation" :spec="spec" :catalog="catalog" :creating="creating" :error-count="errors.length" :ask="askTry" />
             </template>
-            <p v-else class="text-small text-fog">Điền xong các bước để xem sơ đồ</p>
-          </div>
+          </SidePanel>
         </aside>
       </div>
       <DeployDialog :open="confirming" :running="running" :renamed="!creating && !!originalName && spec.name !== originalName" :overwrites="overwrites" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
