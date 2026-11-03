@@ -89,9 +89,9 @@ Chữ &quot;đang học&quot; hay &quot;bảo lưu&quot; chỉ đáng chú ý kh
     </userTask>
     <sequenceFlow id="doneCtsv" sourceRef="ctsvReview" targetRef="gwDecisionCtsv"/>
     <exclusiveGateway id="gwDecisionCtsv"/>
-    <sequenceFlow id="approvedCtsv" sourceRef="gwDecisionCtsv" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="rejectedCtsv" sourceRef="gwDecisionCtsv" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="moreCtsv" sourceRef="gwDecisionCtsv" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="approvedCtsv" name="Duyệt" sourceRef="gwDecisionCtsv" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedCtsv" name="Từ chối" sourceRef="gwDecisionCtsv" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreCtsv" name="Bổ sung" sourceRef="gwDecisionCtsv" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
     <serviceTask id="recheckLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
     <sequenceFlow id="recheckRuleCtsv" sourceRef="recheckLookup" targetRef="recheckRule"/>
     <serviceTask id="recheckRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
@@ -114,8 +114,8 @@ Chữ &quot;đang học&quot; hay &quot;bảo lưu&quot; chỉ đáng chú ý kh
     <serviceTask id="issue" name="Cấp giấy" flowable:type="external-worker" flowable:topic="issue-document"/>
     <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
     <exclusiveGateway id="gwIssued" default="notIssued"/>
-    <sequenceFlow id="issuedOk" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="notIssued" sourceRef="gwIssued" targetRef="ctsvReview"/>
+    <sequenceFlow id="issuedOk" name="Đã cấp" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="notIssued" name="Cấp lỗi" sourceRef="gwIssued" targetRef="ctsvReview"/>
     <endEvent id="end-approved" name="Đã cấp văn bản"/>
     <endEvent id="end-rejected" name="Từ chối"/>
   </process>

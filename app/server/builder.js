@@ -106,10 +106,11 @@ function dataObjectXml(spec, ruleKey) {
 
 const svc = (id, name, topic) => `    <serviceTask id="${esc(id)}" name="${esc(name)}" flowable:type="external-worker" flowable:topic="${topic}"/>`
 const dmn = (id, name, key) => `    <serviceTask id="${esc(id)}" name="${esc(name)}" flowable:type="dmn">\n      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>${esc(key)}</flowable:string></flowable:field></extensionElements>\n    </serviceTask>`
-const gateway = (id, fallback) => `    <exclusiveGateway id="${esc(id)}"${fallback ? ` default="${esc(fallback)}"` : ''}/>`
-const flow = (id, from, to, cond) => (cond
-  ? `    <sequenceFlow id="${esc(id)}" sourceRef="${esc(from)}" targetRef="${esc(to)}"><conditionExpression xsi:type="tFormalExpression">\${${esc(cond)}}</conditionExpression></sequenceFlow>`
-  : `    <sequenceFlow id="${esc(id)}" sourceRef="${esc(from)}" targetRef="${esc(to)}"/>`)
+const nm = (name) => (name ? ` name="${esc(name)}"` : '')
+const gateway = (id, fallback, name) => `    <exclusiveGateway id="${esc(id)}"${nm(name)}${fallback ? ` default="${esc(fallback)}"` : ''}/>`
+const flow = (id, from, to, cond, name) => (cond
+  ? `    <sequenceFlow id="${esc(id)}"${nm(name)} sourceRef="${esc(from)}" targetRef="${esc(to)}"><conditionExpression xsi:type="tFormalExpression">\${${esc(cond)}}</conditionExpression></sequenceFlow>`
+  : `    <sequenceFlow id="${esc(id)}"${nm(name)} sourceRef="${esc(from)}" targetRef="${esc(to)}"/>`)
 
 function flowXml(spec, ruleKey, routeKey) {
   const A = spec.approvals
@@ -151,8 +152,8 @@ function flowXml(spec, ruleKey, routeKey) {
     const s = stem(a.id)
     const S = cap(s)
     if (a.onlyIf) {
-      p.push(gateway(`gwEntry${S}`, `skip${S}`))
-      p.push(flow(`enter${S}`, `gwEntry${S}`, a.id, `${a.onlyIf.var} == ${litFlow(a.onlyIf.value)}`), flow(`skip${S}`, `gwEntry${S}`, entry(i + 1)))
+      p.push(gateway(`gwEntry${S}`, `skip${S}`, `Cần ${a.name}?`))
+      p.push(flow(`enter${S}`, `gwEntry${S}`, a.id, `${a.onlyIf.var} == ${litFlow(a.onlyIf.value)}`, 'Có'), flow(`skip${S}`, `gwEntry${S}`, entry(i + 1), undefined, 'Không'))
     }
     const decisions = a.decisions.map((d) => `          <flowable:value id="${esc(d)}" name="${esc(DEFAULT_LABELS[d])}"/>`).join('\n')
     const needsException = i === last || Boolean(a.escalateIf)
@@ -167,12 +168,12 @@ function flowXml(spec, ruleKey, routeKey) {
     } else if (a.escalateIf) {
       const r = recheck(s, S, a.escalateIf.var === 'capDuyet', `gwAfter${S}`, `toAfter${S}`)
       approved = r.target
-      after = [...r.xml, gateway(`gwAfter${S}`, `issueAfter${S}`),
-        flow(`escalate${S}`, `gwAfter${S}`, entry(i + 1), `${a.escalateIf.var} == ${litFlow(a.escalateIf.value)}`), flow(`issueAfter${S}`, `gwAfter${S}`, 'issue')]
+      after = [...r.xml, gateway(`gwAfter${S}`, `issueAfter${S}`, 'Cần chuyển cấp?'),
+        flow(`escalate${S}`, `gwAfter${S}`, entry(i + 1), `${a.escalateIf.var} == ${litFlow(a.escalateIf.value)}`, 'Có'), flow(`issueAfter${S}`, `gwAfter${S}`, 'issue', undefined, 'Không')]
     } else approved = entry(i + 1)
-    p.push(flow(`approved${S}`, `gwDecision${S}`, approved, "decision == 'duyet'"))
-    p.push(flow(`rejected${S}`, `gwDecision${S}`, 'end-rejected', "decision == 'tu-choi'"))
-    if (a.decisions.includes('bo-sung')) p.push(flow(`more${S}`, `gwDecision${S}`, 'supplement', "decision == 'bo-sung'"))
+    p.push(flow(`approved${S}`, `gwDecision${S}`, approved, "decision == 'duyet'", 'Duyệt'))
+    p.push(flow(`rejected${S}`, `gwDecision${S}`, 'end-rejected', "decision == 'tu-choi'", 'Từ chối'))
+    if (a.decisions.includes('bo-sung')) p.push(flow(`more${S}`, `gwDecision${S}`, 'supplement', "decision == 'bo-sung'", 'Bổ sung'))
     p.push(...after)
   })
   if (A.some((a) => a.decisions.includes('bo-sung'))) {
@@ -180,7 +181,7 @@ function flowXml(spec, ruleKey, routeKey) {
     p.push(flow('resubmit', 'supplement', firstStep))
   }
   p.push(svc('issue', spec.document.stepName ?? 'Cấp văn bản', 'issue-document'), flow('toIssued', 'issue', 'gwIssued'), gateway('gwIssued', 'notIssued'))
-  p.push(flow('issuedOk', 'gwIssued', 'end-approved', 'issued == true'), flow('notIssued', 'gwIssued', A[last].id))
+  p.push(flow('issuedOk', 'gwIssued', 'end-approved', 'issued == true', 'Đã cấp'), flow('notIssued', 'gwIssued', A[last].id, undefined, 'Cấp lỗi'))
   p.push('    <endEvent id="end-approved" name="Đã cấp văn bản"/>', '    <endEvent id="end-rejected" name="Từ chối"/>')
   return p
 }
