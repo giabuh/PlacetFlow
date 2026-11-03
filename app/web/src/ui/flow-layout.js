@@ -3,12 +3,12 @@
 // along/cross coordinates and transposed for `down`. The longest way from the start to an end is the spine, one row, a column
 // per step. Below it: one small copy of each end per spine step that reaches it, then one lane per skipping edge, then the
 // steps off the spine. Above it: one lane per loop target. Every segment is horizontal or vertical. Deterministic.
-export const NODE_W = 128
-export const NODE_H = 72
+const NODE_W = 128
+const NODE_H = 72
 export const STEP = NODE_W + 48 // along the spine, left to right: a box and 48 for the arrow
 const STEP_DOWN = NODE_H + 48 // top to bottom, only a label's height and the arrow lie between boxes
 export const NAME_CHARS = 15 // what a box's name may take on a line: about 7 px each, 8 px of air either side
-export const SPREAD = 40
+const SPREAD = 40
 const MARGIN = 40
 const GATE = 48
 const COPY_W = 72

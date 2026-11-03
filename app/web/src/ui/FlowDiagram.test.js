@@ -73,3 +73,12 @@ test('a gateway question is drawn left of the diamond going down, above it going
   const right = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, direction: 'right' })
   assert.match(right, /<text[^>]*text-anchor="middle"[^>]*>(<tspan[^>]*>)?Cần cấp 2\?/)
 })
+
+test('an end named Từ chối is red even when its edge has no label; another end reached the same way stays green', async () => {
+  const g = (name) => ({ start: 's', nodes: [n('s', 'startEvent'), n('r', 'userTask', 'Duyệt', { review: true }), n('e', 'endEvent', name)], edges: [{ from: 's', to: 'r' }, { from: 'r', to: 'e' }] })
+  const red = await renderSfc('ui/FlowDiagram.vue', { graph: g('Từ chối') })
+  assert.match(red, /fill-red-tint/)
+  const green = await renderSfc('ui/FlowDiagram.vue', { graph: g('Xong') })
+  assert.doesNotMatch(green, /fill-red-tint/)
+  assert.match(green, /fill-green-tint/)
+})
