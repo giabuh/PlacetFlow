@@ -35,6 +35,30 @@ export const managedUsers = () => [
 ]
 export const NOT_SYSTEM_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
 
+// The BFF's /api/units: the label of the fallback role, and per unit its approvers (holders of its role in Keycloak).
+// `locked` is null, 'system', 'shared' or 'unsupported'; ids are those of managedUsers (u-7 is a locked account).
+export const approver = (id) => {
+  const u = managedUsers().find((x) => x.id === id)
+  return u && { id: u.id, username: u.username, name: `${u.lastName} ${u.firstName}`.trim(), enabled: u.enabled }
+}
+export const FALLBACK_ROLE = 'Ban Giám đốc'
+export const units = () => [
+  { ma: 'hcth', ten: 'Phòng Hành chính - Tổng hợp', role: 'tp-hcth', approvers: ['u-2'], members: 8, locked: null, roleMissing: false },
+  { ma: 'qtvt', ten: 'Phòng Quản trị - Vật tư', role: null, approvers: [], members: 0, locked: null, roleMissing: false },
+  { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', role: 'ban-giam-doc', approvers: ['u-ht'], members: 3, locked: 'system', roleMissing: false },
+  { ma: 'cnpm', ten: 'Bộ môn Công nghệ phần mềm', role: 'tbm-cntt', approvers: ['u-7', 'u-3'], members: 12, locked: null, roleMissing: false },
+].map((u) => ({ ...u, approvers: u.approvers.map(approver) }))
+
+// The BFF's /api/role-admin: labeled roles with holder counts and kind (unit | system | custom), plus roles with no label.
+const PROTECTED = ['nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong']
+export const roleAdmin = () => ({
+  rows: roles().map((r, i) => {
+    const unit = units().find((u) => u.role === r.ma && !u.locked)
+    return { ...r, holders: (i * 3) % 7, kind: unit ? 'unit' : PROTECTED.includes(r.ma) ? 'system' : 'custom', ...(unit ? { unit: unit.ma } : {}) }
+  }),
+  unlabeled: ['khao-thi', 'ma-la-chua-co'],
+})
+
 // api.vai_tro: the label of each Keycloak realm role (`ten` copies the realm description) and its office.
 export const roles = () => [
   ['sinh-vien', 'Sinh viên', ''],
