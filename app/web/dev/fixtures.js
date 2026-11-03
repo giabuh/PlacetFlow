@@ -26,11 +26,12 @@ export const USERS = {
 // Keycloak accounts for the user administration page (the BFF's /api/users): the signed-in `ht` first, then 24 more.
 const FIRST = ['An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Khoa', 'Lan', 'Minh', 'Nam', 'Oanh', 'Phúc']
 export const managedUsers = () => [
-  { id: 'u-ht', username: 'qt.hethong', firstName: 'Quản Trị', lastName: 'Vũ', email: 'qt.hethong@example.vn', enabled: true, roles: ['quan-tri-he-thong'] },
+  { id: 'u-ht', username: 'qt.hethong', firstName: 'Quản Trị', lastName: 'Vũ', email: 'qt.hethong@example.vn', enabled: true, roles: ['quan-tri-he-thong'], unit: null, title: '' },
   ...Array.from({ length: 24 }, (_, i) => ({
     id: `u-${i + 1}`, username: `nv.${String(i + 1).padStart(3, '0')}`, firstName: FIRST[i % FIRST.length], lastName: i % 2 ? 'Trần Thị' : 'Nguyễn Văn',
     email: i % 5 === 4 ? '' : `nv.${String(i + 1).padStart(3, '0')}@example.vn`, enabled: i % 7 !== 6,
     roles: [['nhan-vien'], ['nhan-vien', 'tp-hcth'], ['quan-tri-quy-trinh'], ['ma-la-chua-co']][i % 4],
+    ...{ 1: { unit: 'hcth', title: 'Trưởng phòng' }, 2: { unit: 'cnpm', title: 'Giảng viên' }, 3: { unit: 'qtvt', title: 'Nhân viên' } }[i] ?? { unit: null, title: '' },
   })),
 ]
 export const NOT_SYSTEM_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'

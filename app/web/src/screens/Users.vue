@@ -7,6 +7,7 @@ import { RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
 import { control } from '../ui/classes.js'
 import { roleName } from '../layout/nav.js'
+import { t, T } from '../terms.js'
 import { debounce } from './designer/debounce.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
@@ -55,27 +56,36 @@ const groups = computed(() => {
 })
 const rolesOf = (row) => (props.roles ? row.roles.map((c) => roleName(c, props.roles)).join(', ') || '—' : '')
 
+// The units (for the select and the table) and the roles the Units page manages; a failed load leaves them empty.
+const units = ref([])
+const managed = computed(() => new Set(units.value.filter((u) => !u.locked && u.role).map((u) => u.role)))
+const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
+const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
+
 const columns = [
   { key: 'username', label: 'Tên đăng nhập', primary: true },
   { key: 'fullName', label: 'Họ tên' },
   { key: 'email', label: 'Email' },
+  { key: 'unit', label: T('donVi') },
   { key: 'roles', label: 'Vai trò' },
   { key: 'enabled', label: 'Trạng thái' },
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
 
 // --- add / edit ---
-const form = reactive({ id: '', username: '', firstName: '', lastName: '', email: '', roles: [] })
+const form = reactive({ id: '', username: '', firstName: '', lastName: '', email: '', roles: [], unit: '', title: '', hadUnit: false })
 const editing = ref(null) // 'add' | 'edit' | null
 const formError = ref('')
 const isSelf = computed(() => editing.value === 'edit' && form.id === me)
 
 function openForm(row) {
-  Object.assign(form, row ? { id: row.id, username: row.username, firstName: row.firstName, lastName: row.lastName, email: row.email, roles: [...row.roles] }
-    : { id: '', username: '', firstName: '', lastName: '', email: '', roles: [] })
+  Object.assign(form, row ? { id: row.id, username: row.username, firstName: row.firstName, lastName: row.lastName, email: row.email, roles: [...row.roles], unit: row.unit ?? '', title: row.title ?? '', hadUnit: !!row.unit }
+    : { id: '', username: '', firstName: '', lastName: '', email: '', roles: [], unit: '', title: '', hadUnit: false })
   formError.value = ''
   editing.value = row ? 'edit' : 'add'
 }
+
+watch(() => form.unit, (u) => { if (u && !form.title.trim()) form.title = 'Nhân viên' })
 
 // A failure of the dialog's own request shows inside it (none open: a toast); a missing user (404) was removed meanwhile: say so and reload.
 async function attempt(fn, errorRef) {
@@ -95,7 +105,8 @@ async function attempt(fn, errorRef) {
 
 const save = () => run('Đang lưu…', async () => {
   const adding = editing.value === 'add'
-  const body = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), roles: form.roles }
+  const body = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), roles: form.roles.filter((r) => !managed.value.has(r)),
+    unit: form.unit || null, title: form.unit ? form.title.trim() : '' }
   const ok = await attempt(() => (adding
     ? api('/users', { method: 'POST', body: { username: form.username.trim(), ...body } })
     : api(`/users/${encodeURIComponent(form.id)}`, { method: 'PUT', body })), formError)
@@ -130,9 +141,9 @@ const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đan
 })
 const openLock = (row) => { lockFor.value = row; lockError.value = '' }
 
-onMounted(load)
+onMounted(() => { loadUnits(); load() })
 onBeforeUnmount(search.cancel)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD), () => { loadUnits(); load() })
 </script>
 
 <template>
@@ -147,6 +158,7 @@ watch(inject(RELOAD), load)
         :empty="busy ? 'Đang tải…' : q.trim() ? 'Không có người dùng khớp từ khóa.' : 'Chưa có người dùng nào.'">
         <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span></template>
         <template #cell-email="{ row }">{{ row.email || '—' }}</template>
+        <template #cell-unit="{ row }">{{ row.unit ? unitName(row.unit) : '—' }}</template>
         <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
         <template #cell-enabled="{ row }"><UiBadge :tone="row.enabled ? 'good' : 'bad'">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
@@ -184,13 +196,22 @@ watch(inject(RELOAD), load)
       <UiField id="user-email" label="Email" required>
         <input id="user-email" v-model="form.email" type="email" :class="control" required maxlength="200" />
       </UiField>
+      <UiField id="user-unit" :label="T('donVi')">
+        <select id="user-unit" v-model="form.unit" :class="control">
+          <option v-if="!form.hadUnit" value="">Chưa thuộc {{ t('donVi') }} nào</option>
+          <option v-for="u in units" :key="u.ma" :value="u.ma">{{ u.ten }}</option>
+        </select>
+      </UiField>
+      <UiField v-if="form.unit" id="user-title" label="Chức vụ" required>
+        <input id="user-title" v-model="form.title" :class="control" required maxlength="100" />
+      </UiField>
       <fieldset class="flex max-h-48 min-w-0 flex-col gap-2 overflow-y-auto">
         <legend class="mb-1 text-small font-medium">Vai trò</legend>
         <div v-for="g in groups" :key="g.label" class="flex flex-col gap-1.5">
           <span class="text-micro font-medium uppercase text-fog">{{ g.label }}</span>
           <label v-for="r in g.items" :key="r.ma" class="flex items-center gap-2.25 text-body">
-            <input v-model="form.roles" type="checkbox" :value="r.ma" :disabled="isSelf && r.ma === ADMIN" />
-            <span class="min-w-0">{{ r.ten || r.ma }}</span>
+            <input v-model="form.roles" type="checkbox" :value="r.ma" :disabled="managed.has(r.ma) || (isSelf && r.ma === ADMIN)" />
+            <span class="min-w-0">{{ r.ten || r.ma }}<small v-if="managed.has(r.ma)" class="ml-2 text-micro text-fog">Đổi ở trang {{ T('donVi') }}</small></span>
           </label>
         </div>
         <small v-if="isSelf" class="text-micro text-fog">{{ SELF_HINT }}</small>
