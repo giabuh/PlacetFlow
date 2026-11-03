@@ -57,6 +57,7 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
     if (path.startsWith('/data/ns_can_bo')) {
       if (opts.method === 'POST') {
         if (staffFail) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+        if (!opts.body.don_vi || !opts.body.chuc_vu) throw new HttpError(502, 'null value violates not-null constraint')
         return null
       }
       return staff
@@ -275,7 +276,7 @@ test('blank unit for a person with a record is 400', async (t) => {
 test('name change follows into ho_ten only when a record exists', async (t) => {
   const h = await harness(t, { users: [{ id: U1, username: 'a' }], staff: [{ ma_cb: 'a', don_vi: 'hanh-chinh', chuc_vu: 'x' }] })
   assert.equal((await h.call('PUT', `/api/users/${U1}`, EDIT)).statusCode, 200)
-  assert.deepEqual(h.staffWrites().map((c) => c.body), [{ ma_cb: 'a', ho_ten: 'E2E Tạm' }])
+  assert.deepEqual(h.staffWrites().map((c) => c.body), [{ ma_cb: 'a', ho_ten: 'E2E Tạm', don_vi: 'hanh-chinh', chuc_vu: 'x' }])
   const none = await harness(t, { users: [{ id: U1, username: 'a' }] })
   await none.call('PUT', `/api/users/${U1}`, EDIT)
   assert.equal(none.staffWrites().length, 0)
