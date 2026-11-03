@@ -89,9 +89,9 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
     </boundaryEvent>
     <sequenceFlow id="screenDone" sourceRef="screen" targetRef="gwEntryTp"/>
     <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="gwEntryTp"/>
-    <exclusiveGateway id="gwEntryTp" default="skipTp"/>
-    <sequenceFlow id="enterTp" sourceRef="gwEntryTp" targetRef="tpReview"><conditionExpression xsi:type="tFormalExpression">${capDuyet == 'truong-phong'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="skipTp" sourceRef="gwEntryTp" targetRef="bgdReview"/>
+    <exclusiveGateway id="gwEntryTp" name="Cần Trưởng phòng duyệt?" default="skipTp"/>
+    <sequenceFlow id="enterTp" name="Có" sourceRef="gwEntryTp" targetRef="tpReview"><conditionExpression xsi:type="tFormalExpression">${capDuyet == 'truong-phong'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="skipTp" name="Không" sourceRef="gwEntryTp" targetRef="bgdReview"/>
     <userTask id="tpReview" name="Trưởng phòng duyệt" flowable:candidateGroups="${cb_nhom_truong_don_vi}">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
@@ -105,9 +105,9 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
     </userTask>
     <sequenceFlow id="doneTp" sourceRef="tpReview" targetRef="gwDecisionTp"/>
     <exclusiveGateway id="gwDecisionTp"/>
-    <sequenceFlow id="approvedTp" sourceRef="gwDecisionTp" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="rejectedTp" sourceRef="gwDecisionTp" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="moreTp" sourceRef="gwDecisionTp" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="approvedTp" name="Duyệt" sourceRef="gwDecisionTp" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedTp" name="Từ chối" sourceRef="gwDecisionTp" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreTp" name="Bổ sung" sourceRef="gwDecisionTp" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
     <serviceTask id="recheckLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
     <sequenceFlow id="recheckRuleTp" sourceRef="recheckLookup" targetRef="recheckRule"/>
     <serviceTask id="recheckRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
@@ -118,9 +118,9 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
       <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>duyetToTrinh_capDuyet</flowable:string></flowable:field></extensionElements>
     </serviceTask>
     <sequenceFlow id="toAfterTp" sourceRef="recheckRoute" targetRef="gwAfterTp"/>
-    <exclusiveGateway id="gwAfterTp" default="issueAfterTp"/>
-    <sequenceFlow id="escalateTp" sourceRef="gwAfterTp" targetRef="bgdReview"><conditionExpression xsi:type="tFormalExpression">${capDuyet == 'ban-giam-doc'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="issueAfterTp" sourceRef="gwAfterTp" targetRef="issue"/>
+    <exclusiveGateway id="gwAfterTp" name="Cần chuyển cấp?" default="issueAfterTp"/>
+    <sequenceFlow id="escalateTp" name="Có" sourceRef="gwAfterTp" targetRef="bgdReview"><conditionExpression xsi:type="tFormalExpression">${capDuyet == 'ban-giam-doc'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="issueAfterTp" name="Không" sourceRef="gwAfterTp" targetRef="issue"/>
     <userTask id="bgdReview" name="Ban Giám đốc duyệt" flowable:candidateGroups="ban-giam-doc">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
@@ -134,9 +134,9 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
     </userTask>
     <sequenceFlow id="doneBgd" sourceRef="bgdReview" targetRef="gwDecisionBgd"/>
     <exclusiveGateway id="gwDecisionBgd"/>
-    <sequenceFlow id="approvedBgd" sourceRef="gwDecisionBgd" targetRef="bgdLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="rejectedBgd" sourceRef="gwDecisionBgd" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="moreBgd" sourceRef="gwDecisionBgd" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="approvedBgd" name="Duyệt" sourceRef="gwDecisionBgd" targetRef="bgdLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedBgd" name="Từ chối" sourceRef="gwDecisionBgd" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreBgd" name="Bổ sung" sourceRef="gwDecisionBgd" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
     <serviceTask id="bgdLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
     <sequenceFlow id="recheckRuleBgd" sourceRef="bgdLookup" targetRef="bgdRule"/>
     <serviceTask id="bgdRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
@@ -161,8 +161,8 @@ Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết đ
     <serviceTask id="issue" name="Cấp phiếu phê duyệt" flowable:type="external-worker" flowable:topic="issue-document"/>
     <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
     <exclusiveGateway id="gwIssued" default="notIssued"/>
-    <sequenceFlow id="issuedOk" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
-    <sequenceFlow id="notIssued" sourceRef="gwIssued" targetRef="bgdReview"/>
+    <sequenceFlow id="issuedOk" name="Đã cấp" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="notIssued" name="Cấp lỗi" sourceRef="gwIssued" targetRef="bgdReview"/>
     <endEvent id="end-approved" name="Đã cấp văn bản"/>
     <endEvent id="end-rejected" name="Từ chối"/>
   </process>

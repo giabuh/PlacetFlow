@@ -280,3 +280,14 @@ test('the spec is embedded canonically and survives pinning, the way a deployed 
   assert.equal(all(parseXml(out.bpmn).documentElement.childNodes).filter((n) => n.nodeType === 1).length, 1)
   assert.deepEqual(startForm(parseXml(out.bpmn)).map((f) => f.id), ['title', 'muc1'])
 })
+
+test('builder names branches and system gateways', () => {
+  const { bpmn } = build(normalizeSpec(load('../processes/specs/duyet-to-trinh.json')), SOURCES)
+  const doc = parseXml(bpmn)
+  const el = (id) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)
+  const names = { approvedTp: 'Duyệt', rejectedTp: 'Từ chối', moreTp: 'Bổ sung', enterTp: 'Có', skipTp: 'Không', escalateTp: 'Có', issueAfterTp: 'Không', issuedOk: 'Đã cấp', notIssued: 'Cấp lỗi' }
+  for (const [id, name] of Object.entries(names)) assert.equal(el(id).getAttribute('name'), name, id)
+  for (const id of ['issueAfterBgd', 'gwDecisionTp', 'gwIssued', 'toLookup', 'resubmit']) assert.equal(el(id).hasAttribute('name'), false, id)
+  assert.equal(el('gwEntryTp').getAttribute('name'), 'Cần Trưởng phòng duyệt?')
+  assert.equal(el('gwAfterTp').getAttribute('name'), 'Cần chuyển cấp?')
+})
