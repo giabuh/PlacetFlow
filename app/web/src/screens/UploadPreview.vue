@@ -19,11 +19,12 @@ const steps = STEPS.map(([id, name]) => ({ id, name }))
 const current = ref('info')
 const at = computed(() => STEPS.findIndex(([id]) => id === current.value))
 const move = (d) => { current.value = STEPS[at.value + d][0] }
-const KIND = { string: 'Một dòng', long: 'Nhiều dòng', enum: 'Chọn một' }
+const KIND = { string: 'Chữ', long: 'Số', enum: 'Lựa chọn' }
+const kindOf = (f) => (f.id === 'attachment' ? 'Tệp' : KIND[f.kind])
 
 const s = computed(() => props.result.steps)
 const labels = (list) => list.map((x) => x.label).join(', ')
-const who = (a) => (a.who?.groups ? a.who.groups.join(', ') : a.who ? `Cột ${a.who.column} của ${a.who.source}` : 'Không chọn trước')
+const who = (a) => (a.kind === 'supplement' ? T('nguoiGui') : a.who?.groups ? a.who.groups.join(', ') : a.who ? `Cột ${a.who.column} của ${a.who.source}` : 'Không chọn trước')
 </script>
 
 <template>
@@ -58,7 +59,7 @@ const who = (a) => (a.who?.groups ? a.who.groups.join(', ') : a.who ? `Cột ${a
         <ul v-else-if="current === 'fields'" class="flex flex-col gap-2">
           <li v-for="f in s.fields" :key="f.id" class="wrap-anywhere">
             <span class="font-medium">{{ f.label }}</span>
-            <span class="text-small text-steel"> · {{ KIND[f.kind] }}{{ f.required ? ' · bắt buộc' : '' }}</span>
+            <span class="text-small text-steel"> · {{ kindOf(f) }}{{ f.required ? ' · bắt buộc' : '' }}</span>
             <span v-if="f.options.length" class="block text-small text-steel">{{ labels(f.options) }}</span>
           </li>
         </ul>
@@ -67,7 +68,7 @@ const who = (a) => (a.who?.groups ? a.who.groups.join(', ') : a.who ? `Cột ${a
           <li v-if="!s.lookups.length">Không tra dữ liệu nào</li>
           <li v-for="l in s.lookups" :key="l.name" class="wrap-anywhere">
             <span class="font-medium">{{ l.source.label }}</span>
-            <span class="block text-small text-steel">{{ l.source.department }} · khớp cột {{ l.column }} với {{ l.from }}</span>
+            <span class="block text-small text-steel">{{ l.source.department ? `${l.source.department} · ` : '' }}tra theo {{ l.column }} = {{ l.from }}</span>
           </li>
         </ul>
 

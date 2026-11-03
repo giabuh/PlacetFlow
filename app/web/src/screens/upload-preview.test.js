@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { renderSfc } from '../../dev/render-sfc.mjs'
 import { mountSfc } from '../../dev/mount-sfc.mjs'
 import { uploadPreview, uploadPreviewInvalid } from '../../dev/fixtures.js'
+import { T } from '../terms.js'
 
 const valid = () => uploadPreview()
 const render = (result, extra = {}) => renderSfc('screens/UploadPreview.vue', { result, ...extra })
@@ -35,4 +36,37 @@ test('a refused package lists each problem and offers no deploy', async () => {
   const page = await mountSfc('screens/UploadPreview.vue', { spec: null, result: uploadPreviewInvalid() })
   assert.ok(page.text.includes('Phần tử không được phép: <scriptTask id="s1">'))
   assert.equal(page.el('preview-deploy'), null); assert.ok(page.text.includes('Chọn tệp khác'))
+})
+
+const stepText = async (result, nexts) => {
+  const page = await mountSfc('screens/UploadPreview.vue', { spec: null, result })
+  for (let i = 0; i < nexts; i++) await page.click('preview-next')
+  return page.text
+}
+
+test('field kinds use the designer labels, and the attachment field reads Tệp', async () => {
+  const r = valid(); r.steps.fields.push({ id: 'attachment', label: 'Chứng từ', kind: 'string', options: [], required: false })
+  const text = await stepText(r, 1)
+  assert.match(text, /Nội dung chi · Số/); assert.match(text, /Loại chi · Lựa chọn/); assert.match(text, /Chứng từ · Tệp/)
+})
+
+test('the supplement step is done by the requester', async () => {
+  const text = await stepText(valid(), 4)
+  assert.ok(!text.includes('Không chọn trước')); assert.ok(text.includes(`Người phụ trách: ${T("nguoiGui")}`))
+})
+
+test('lookups line follows the spec and drops an empty department', async () => {
+  const r = valid(); r.steps.lookups[0].source.department = ''
+  const text = await stepText(r, 2)
+  assert.match(text, /tra theo don_vi = người gửi/); assert.ok(!text.includes(' · tra theo') && !text.includes('· khớp'))
+  assert.match(await stepText(valid(), 2), /Phòng Kế hoạch · tra theo don_vi = người gửi/)
+})
+
+test('empty states', async () => {
+  const r = valid(); Object.assign(r.steps, { lookups: [], rules: [], ai: null }); r.steps.info.starters = []; r.steps.document.ledger = null
+  assert.match(await stepText(r, 0), /Mọi người/)
+  assert.match(await stepText(r, 2), /Không tra dữ liệu nào/)
+  assert.match(await stepText(r, 3), /Không có bảng luật/)
+  const last = await stepText(r, 5)
+  assert.match(last, /AI không chạy với/); assert.match(last, /Không ghi sổ ngân sách/)
 })

@@ -105,8 +105,13 @@ function approvalSteps(doc, vocab, role) {
   const el = new Map(byTag(doc, NS.bpmn, 'userTask').map((e) => [e.getAttribute('id'), e]))
   const flows = byTag(doc, NS.bpmn, 'sequenceFlow')
   const when = (id) => [...new Set(flows.filter((f) => f.getAttribute('targetRef') === id).flatMap((f) => {
-    const source = flows.length && byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === f.getAttribute('sourceRef'))
-    if (source?.localName.endsWith('Gateway') && source.getAttribute('default') === f.getAttribute('id')) return ['các trường hợp còn lại']
+    const node = (id) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)
+    const source = node(f.getAttribute('sourceRef'))
+    if (source?.localName.endsWith('Gateway') && source.getAttribute('default') === f.getAttribute('id')) {
+      const feeder = node(flows.find((x) => x.getAttribute('targetRef') === source.getAttribute('id'))?.getAttribute('sourceRef'))
+      const after = source.getAttribute('name') || feeder?.getAttribute('name') || feeder?.getAttribute('id')
+      return [after ? `các trường hợp còn lại sau bước ${after}` : 'các trường hợp còn lại']
+    }
     const c = byTag(f, NS.bpmn, 'conditionExpression')[0]
     return c ? [conditionText(c.textContent, vocab)] : []
   }))]
@@ -145,7 +150,7 @@ const formFields = (doc) => {
   })
 }
 
-// Everything a label or a condition needs; Task 2 builds the rule and approval steps from the same object.
+// Everything a label or a condition needs; the rule and approval steps are built from the same object.
 export function buildVocab(doc, dmnDocs, { sources = {}, terms = DEFAULT_TERMS } = {}) {
   const fieldList = formFields(doc)
   const vocab = { terms, fields: new Map(fieldList.map((f) => [f.id, f])), lookups: new Map(), decisions: new Map(), outputs: new Map() }
@@ -195,6 +200,6 @@ export function previewPackage({ bpmn, dmns = [] }, { sources = {}, roles = [], 
     rules: ruleSteps(dmnDocs, vocab, objects.screeningRule), approvals: approvalSteps(doc, vocab, role), timers: timerSteps(doc),
     ai: ai && { criteria: ai.criteria, normal: ai.normal, fields: ai.fields.map(fieldName), context: ai.context.map(contextLabel), attachment: ai.attachment },
     document: { template: { code: template, label: templateLabel(template) ?? template },
-      ledger: objects.ledgerAmount ? { amount: fieldName(objects.ledgerAmount), unit: identLabel(vocab, objects.ledgerUnit) } : null },
+      ledger: objects.ledgerAmount ? { amount: identLabel(vocab, objects.ledgerAmount), unit: identLabel(vocab, objects.ledgerUnit) } : null },
   } }
 }
