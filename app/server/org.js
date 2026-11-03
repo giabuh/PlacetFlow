@@ -92,7 +92,9 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
   async function planApprovers(req, unit, units, wanted) {
     const have = unit.nhom_truong
     const holders = have && CODE.test(have) ? await holdersOf(req, have) : []
-    if (holders && holders.length === wanted.length && holders.every((u) => wanted.includes(u.id))) return null
+    if (!wanted.length && !have) return null
+    // An emptied list always takes the emptying path while nhom_truong is set, even if the role has no holders or is gone.
+    if (wanted.length && holders && holders.length === wanted.length && holders.every((u) => wanted.includes(u.id))) return null
     if (!wanted.length) {
       const pending = (await data('/workflow/query/tasks', { method: 'POST', body: { candidateGroup: have, size: 1 } })).total
       if (pending > 0) throw new HttpError(409, `Còn ${pending} việc đang chờ người duyệt của ${await w('donVi')} này. Hãy chọn người duyệt mới, hoặc đợi xử lý xong rồi bỏ trống.`)
@@ -170,7 +172,8 @@ export function orgRoutes(app, { idp, gw, bffToken, w }) {
     const plan = wanted ? await planApprovers(req, current, units, wanted) : null // every read and check is done before the first write
     const rename = name !== current.ten
     // An unlocked unit role is relabeled on every save, so saving again repairs a label left behind by a failed one.
-    const relabel = Boolean(current.nhom_truong) && !lockOf(current, units) && !(plan && !plan.empty)
+    const role = current.nhom_truong
+    const relabel = Boolean(role) && !lockOf(current, units) && !(plan && !plan.empty) && (await holdersOf(req, role)) !== null // not for a role that is gone
     const changed = await saveUnit(req, { ...current, ten: name }, wanted, { rename, relabel, plan }, { log: { unit: current.ma_dv } })
     audit(req, { unit: current.ma_dv, renamed: rename, ...changed })
     const [row] = await presentUnits(req, await allUnits(), current.ma_dv)
