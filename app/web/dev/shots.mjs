@@ -136,6 +136,18 @@ const CHECKS = {
     report((await chips.count()) === 0, `${label}: bỏ chip`)
     await page.keyboard.press('Escape')
     await settle(page)
+    // A create whose approvers fail to save (mock ?fail=create-approvers): the dialog closes, the unit is listed.
+    await go(page, '?as=ht&fail=create-approvers', ['units'])
+    await page.getByRole('button', { name: /^Thêm / }).first().click()
+    await settle(page)
+    await page.locator('#unit-name').fill('Phòng thử nghiệm')
+    await page.getByRole('searchbox', { name: /^Tìm / }).fill('nv.002')
+    await page.waitForTimeout(700)
+    await page.getByRole('list', { name: 'Kết quả tìm kiếm' }).getByRole('button').first().click()
+    await page.getByRole('button', { name: 'Lưu' }).click()
+    await settle(page)
+    report(!(await page.getByRole('dialog').count()), `${label}: tạo lỗi 502 thì hộp thoại đóng`)
+    report((await page.getByRole('button', { name: 'Sửa Phòng thử nghiệm' }).count()) === 1, `${label}: đơn vị vừa tạo có trong danh sách`)
   }],
   tasks: [async (page, label) => {
     const open = page.getByRole('button', { name: 'Mở', exact: true })
