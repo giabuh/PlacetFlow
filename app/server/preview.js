@@ -112,7 +112,7 @@ function approvalSteps(doc, vocab, role) {
     const source = node(f.getAttribute('sourceRef'))
     if (source?.localName.endsWith('Gateway') && source.getAttribute('default') === f.getAttribute('id')) {
       const feeder = node(flows.find((x) => x.getAttribute('targetRef') === source.getAttribute('id'))?.getAttribute('sourceRef'))
-      const after = source.getAttribute('name') || feeder?.getAttribute('name') || feeder?.getAttribute('id')
+      const after = feeder?.getAttribute('name') || feeder?.getAttribute('id')
       return [after ? `các trường hợp còn lại sau bước ${after}` : 'các trường hợp còn lại']
     }
     const c = byTag(f, NS.bpmn, 'conditionExpression')[0]
