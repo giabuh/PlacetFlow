@@ -49,6 +49,22 @@ export function linkedData(objects, vars, sources) {
   })
 }
 
+// A copy of the source registry whose unit column (don_vi) and approval-group columns (cot_nhom_duyet) carry the names
+// people read, from the org tables; an explicit gia_tri entry wins. Only for display: lookups and prompts keep the plain registry.
+export function withOrgLabels(sources, units, roles) {
+  const names = (rows, code) => Object.fromEntries((rows ?? []).map((r) => [r[code], r.ten]))
+  const unitNames = names(units, 'ma_dv'), roleNames = names(roles, 'ma')
+  return Object.fromEntries(Object.entries(sources ?? {}).map(([view, src]) => {
+    if (!src?.cot) return [view, src]
+    const groups = Array.isArray(src.cot_nhom_duyet) ? src.cot_nhom_duyet : []
+    const cot = Object.fromEntries(Object.entries(src.cot).map(([id, c]) => {
+      const fill = id === 'don_vi' ? unitNames : groups.includes(id) ? roleNames : null
+      return [id, fill ? { ...c, gia_tri: { ...fill, ...c.gia_tri } } : c]
+    }))
+    return [view, { ...src, cot }]
+  }))
+}
+
 // The screening rule's verdict (screening.js stores ruleReasons joined by "; "); null when no rule ran.
 export function ruleOf(vars) {
   if (vars?.ruleOk === undefined || vars.ruleOk === null) return null
