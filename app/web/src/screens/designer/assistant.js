@@ -101,6 +101,8 @@ export function clearGoiY(storage, draftKey) {
 // Only this button turns AI on: `ai` in a spec is what turns it on at deploy.
 export const aiFromCriteria = (spec, criteria) => setAiOn(spec, true, { criteria, fields: [], context: [] })
 const quoted = (text) => `"${text}"`
+// What a cut note counts, by the list the repair capped.
+const CUT_WHAT = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI' }
 const STEPS_OF = (steps) => steps.join(' và ')
 // Through t() at render time: the note texts follow the organization's words, and the server holds none of them.
 const TEXT = {
@@ -114,7 +116,7 @@ const TEXT = {
   name_blanked: () => `Tên trợ lý đặt có câu nhắm vào hệ thống nên đã bị bỏ. Hãy tự đặt tên ${t('quyTrinh')}.`,
   title_made_required: ({ name }) => `Đã đặt mục ${quoted(name)} là bắt buộc, vì cần một mục chữ làm tiêu đề.`,
   title_added: ({ name }) => `Đã thêm mục ${quoted(name)}, vì cần một mục chữ làm tiêu đề.`,
-  cut: ({ max, name }) => `Gợi ý quá dài nên chỉ giữ ${max} phần đầu${name ? `, đã bỏ mục ${quoted(name)}` : ''}.`,
+  cut: ({ what, max, name }) => `Gợi ý có quá nhiều ${CUT_WHAT[what] ?? 'phần'} nên chỉ giữ ${max} ${CUT_WHAT[what] ?? 'phần'} đầu${name ? `, đã bỏ mục ${quoted(name)}` : ''}.`,
   source_unknown: ({ view }) => `Nguồn ${quoted(view)} không có trong danh mục, đã bỏ.`,
   source_repeated: ({ label }) => `Đã bỏ nguồn ${quoted(label)} thứ hai. Bạn có thể tự thêm ở bước 3.`,
   source_cycle: ({ label }) => `Đã bỏ nguồn ${quoted(label)} vì các nguồn tra vòng vào nhau.`,
@@ -135,13 +137,13 @@ const TEXT = {
   not_found_no_column: ({ name }) => `Bước ${quoted(name)} được ghi là chỉ dùng khi không tìm thấy dữ liệu, nhưng không có bước nào trước nó lấy nhóm duyệt theo dữ liệu, nên bước này luôn chạy. Hãy xem lại ở bước 5.`,
   not_found_unread: ({ name }) => `Không rõ bước ${quoted(name)} có chỉ dùng khi không tìm thấy dữ liệu hay không, nên bước này luôn chạy. Hãy xem lại ở bước 5.`,
   level_single_step: ({ name, level }) => `Chỉ có bước ${quoted(name)} nên bước này duyệt mọi ${t('hoSo')}, không riêng cấp ${quoted(level)}. Hãy xem lại ở bước 5.`,
-  routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}, để không bước duyệt nào trước nó bị bỏ qua. Hãy xem lại phân cấp ở bước 5.`,
+  routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}: nếu chỉ cho cấp này đi tiếp thì sẽ có bước duyệt trước đó bị bỏ qua. Hãy xem lại phân cấp ở bước 5.`,
   approver_reads: ({ group, label }) => `${T('nguoiDuyet')} thuộc ${quoted(group)} sẽ thấy dữ liệu của ${label ? quoted(label) : 'các nguồn đã chọn'}. Hãy xem lại ở bước 3.`,
   no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm ở bước 5.',
   no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở bước 6.`,
   both_run: () => `Hai cấp đều duyệt mọi ${t('hoSo')}. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy bật "Duyệt xong là đủ".`,
   fallback_added: () => 'Hãy chọn nhóm duyệt khi không tìm thấy dữ liệu.',
-  escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện này chỉ xem được; muốn đổi thì thay bước đó.`,
+  escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các bước trước và chỉ xem được; muốn đổi thì xóa bước đó rồi thêm lại ở bước 5.`,
   routing_all_levels: () => `Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở bước 5.`,
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
   catalog_cut: () => 'Danh mục quá dài nên trợ lý chưa đọc hết. Hãy xem lại các nguồn và vai trò.',

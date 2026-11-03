@@ -126,7 +126,7 @@ test('every note code has a text, with its params and the organization\'s words'
   assert.equal(noteText({ code: 'routing_unread', params: { reason: 'Vượt' } }), 'Không đọc được điều kiện "Vượt". Hãy đặt lại phân cấp ở bước 5.')
   assert.equal(noteText({ code: 'routing_unread', params: { reason: '' } }).includes('""'), false, 'an unusable routing has no quoted reason')
   assert.match(noteText({ code: 'level_single_step', params: { name: 'Duyệt', level: 'cao' } }), /"Duyệt".*"cao"/)
-  assert.match(noteText({ code: 'cut', params: { what: 'fields', max: 30, name: 'Ghi chú' } }), /30 phần đầu, đã bỏ mục "Ghi chú"/)
+  assert.match(noteText({ code: 'cut', params: { what: 'fields', max: 30, name: 'Ghi chú' } }), /quá nhiều mục nên chỉ giữ 30 mục đầu, đã bỏ mục "Ghi chú"/)
   assert.ok(NOTE_CODES.every((code) => noteText({ code, params: { name: 'A', level: 'b', label: 'C', group: 'D', view: 'v', reason: 'r', steps: [1, 2], max: 3 } })), 'no code renders blank')
   assert.deepEqual(notesByStep([{ step: 5 }, { step: 1 }, { step: 5 }]).map((g) => [g.step, g.notes.length]), [[1, 1], [5, 2]])
   assert.deepEqual([3999, 5000, 12999].map(waitedSeconds), [0, 5, 10])

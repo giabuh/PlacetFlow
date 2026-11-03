@@ -10,6 +10,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
+import { sameWire } from './form-state.js'
 import { createRun, formHasContent, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from './assistant.js'
 // `show` is for a test: a server render cannot click, so it starts from a given view.
 const props = defineProps({ spec: Object, send: { type: Function, required: true }, show: Object })
@@ -22,8 +23,20 @@ const view = shallowRef(props.show ?? null)
 const waited = ref(props.show?.waited ?? 0)
 let run = null
 let timer = null
+// Each go() and each stop takes a new number, so the tail of a superseded go() (its call answering late) does nothing.
+let goId = 0
+// The form as it was when the person pressed Gợi ý: the confirm, if any, was about that content.
+let askedOver = null
+// The action waiting on the confirm that what was typed after a stop may be replaced.
+const replacing = shallowRef(null)
 const clearTimer = () => { clearInterval(timer); timer = null }
-onBeforeUnmount(() => { run?.stop(); clearTimer() })
+// Leaving mid-run must give the form back: the designer hides it while `running` is true.
+onBeforeUnmount(() => {
+  if (run && waiting.value) emit('running', false)
+  goId++
+  run?.stop()
+  clearTimer()
+})
 const status = computed(() => view.value?.status ?? 'idle')
 const waiting = computed(() => ['running', 'busy'].includes(status.value))
 const hasFailed = computed(() => status.value === 'finished' && view.value.parts.includes('failed'))
@@ -48,24 +61,40 @@ function handOff() {
   view.value = null
 }
 async function go(step) {
+  const mine = ++goId
   const started = Date.now()
   waited.value = 0
   clearTimer()
   timer = setInterval(() => { waited.value = waitedSeconds(Date.now() - started) }, 5000)
   emit('running', true)
   await step()
+  if (mine !== goId) return
   clearTimer()
   if (run.state.status === 'finished' && !run.state.parts.includes('failed')) handOff()
   else if (run.state.status !== 'stopped') emit('running', false)
 }
 function start() {
   confirming.value = false
+  askedOver = props.spec
   run = createRun({ description: description.value, send: props.send, onChange: (s) => { view.value = { ...s, parts: [...s.parts] } } })
   go(run.start)
 }
 const ask = () => { if (formHasContent(props.spec)) confirming.value = true; else start() }
-const retry = () => run && go(run.retry)
+// After a stop or a failed part the form is back on screen: what the person typed since is replaced only once they confirm.
+function overTyped(action) {
+  if (formHasContent(props.spec) && !sameWire(props.spec, askedOver)) replacing.value = action
+  else action()
+}
+function confirmReplace() {
+  const action = replacing.value
+  replacing.value = null
+  askedOver = props.spec
+  action()
+}
+const retry = () => run && overTyped(() => go(run.retry))
+const openPartial = () => overTyped(handOff)
 function stop() {
+  goId++
   run?.stop()
   clearTimer()
   emit('running', false)
@@ -109,9 +138,10 @@ function close() {
       <div class="flex flex-wrap items-center gap-2">
         <UiButton v-if="waiting" @click="stop">Dừng</UiButton>
         <UiButton v-if="canRetry" @click="retry">Thử lại bước này</UiButton>
-        <UiButton v-if="!waiting && canOpen" @click="handOff">Mở phần đã có</UiButton>
+        <UiButton v-if="!waiting && canOpen" @click="openPartial">Mở phần đã có</UiButton>
         <UiButton v-if="!waiting" variant="link" @click="close">Về biểu mẫu</UiButton>
       </div>
+      <UiDialog :open="!!replacing" title="Thay nội dung đang có?" description="Bạn đã sửa biểu mẫu sau lần gợi ý trước. Nội dung đang có trong biểu mẫu sẽ được thay bằng phần trợ lý gợi ý." confirm-label="Thay" @close="replacing = null" @confirm="confirmReplace" />
     </div>
   </UiPanel>
 </template>
