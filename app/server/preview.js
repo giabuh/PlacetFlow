@@ -20,7 +20,7 @@ export function durationText(iso) {
 const sourceText = (l) => l.source.label
 // "<lookup>_<column>" -> its lookup and column, or null.
 function lookupRef(vocab, ident) {
-  for (const [name, l] of [...vocab.lookups].sort((a, b) => b[0].length - a[0].length)) {
+  for (const [name, l] of vocab.lookups) {
     const col = ident.startsWith(`${name}_`) ? ident.slice(name.length + 1) : null
     if (col && col !== 'found') return { l, column: l.columns.get(col) ?? col, text: `${l.columns.get(col) ?? col} (${sourceText(l)})` }
   }

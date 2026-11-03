@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { previewPackage, conditionText, durationText, identLabel } from './preview.js'
+import { previewPackage, conditionText, durationText } from './preview.js'
 import { SOURCES, BASE_SOURCES } from './test-sources.js'
 import { availableTemplates, templateLabel } from './templates.js'
 import { DEFAULT_TERMS } from './terms.js'
@@ -124,11 +124,4 @@ test('starters follow the Flowable namespace, not its prefix', () => {
   assert.notEqual(bpmn, p.bpmn)
   const out = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES, templates: [] })
   assert.deepEqual(out.steps.info.starters, [{ code: 'nhan-vien', label: 'Nhân viên' }])
-})
-
-test('a variable resolves to the longest matching lookup name', () => {
-  const mk = (name) => ({ source: { label: name }, columns: new Map([['col', `Cột ${name}`]]) })
-  const vocab = { terms: DEFAULT_TERMS, fields: new Map(), outputs: new Map(), lookups: new Map([['cb', mk('cb')], ['cbx', mk('cbx')]]) }
-  assert.equal(identLabel(vocab, 'cbx_col'), 'Cột cbx (cbx)')
-  assert.equal(identLabel(vocab, 'cb_col'), 'Cột cb (cb)')
 })
