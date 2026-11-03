@@ -109,8 +109,7 @@ test('a group outside the list stays visible, so nobody approves unseen', async 
   const html = await render({ approvals: [{ id: 'aReview', name: 'A', group: ['nhom-cu'], decisions: D }] })
   assert.match(tagWith(html, 'value="nhom-cu"'), /checked/)
   assert.match(html, /\(không còn dùng được\)/)
-  // The level summary names a code it cannot label; the check is on the group list itself.
-  assert.doesNotMatch(html.replace(/value="nhom-cu"/, '').replace(/Người duyệt: nhom-cu/, ''), /nhom-cu/)
+  assert.doesNotMatch(html.replace(/value="nhom-cu"/, ''), /nhom-cu/)
 })
 
 test('a condition offers its values by kind, and a value outside the list stays selected', async () => {
@@ -308,7 +307,7 @@ test('click: moving and removing a case ask again and keep focus', async () => {
 
 test('approverSummary names the fixed groups, the marked column, or nothing chosen', () => {
   const spec = { ...emptySpec(), lookups: LOOKUPS }
-  assert.equal(approverSummary({ group: ['hanh-chinh', 'la-la'] }, spec, CATALOG), 'Người duyệt: Hành chính, la-la')
+  assert.equal(approverSummary({ group: ['hanh-chinh', 'la-la'] }, spec, CATALOG), 'Người duyệt: Hành chính, (không còn dùng được)')
   assert.equal(approverSummary({ group: ['hanh-chinh'], groupFrom: 'hs_nhom_truong' }, spec, CATALOG), 'Người duyệt: theo cột Hồ sơ nhân viên: Nhóm duyệt')
   assert.equal(approverSummary({ group: [] }, spec, CATALOG), 'Chưa chọn người duyệt')
 })
