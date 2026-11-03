@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The role label registry on a demo database: 11 Keycloak roles with the text the interface shows, 3 of them from base and
+-- The role label registry on a demo database: 12 Keycloak roles with the text the interface shows, 4 of them from base and
 -- 8 from demo/002. Whether labels survive a rerun is tested in scripts/test-sql-local.sh, which can run the migrations.
 BEGIN;
 
