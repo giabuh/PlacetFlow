@@ -107,6 +107,14 @@ test('approvals: who, decisions and when, breadth-first', () => {
   assert.deepEqual(bgd.when, ['các trường hợp còn lại sau bước Sàng lọc', 'Cấp duyệt bằng ban-giam-doc', 'các trường hợp còn lại sau bước Cấp phiếu phê duyệt'])
 })
 
+test('a default branch names the step before its gateway, not the gateway', () => {
+  const p = pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn'])
+  const bpmn = p.bpmn.replace('<exclusiveGateway id="gwApprover" default="toReview"/>', '<exclusiveGateway id="gwApprover" name="Cổng tên riêng" default="toReview"/>')
+  assert.notEqual(bpmn, p.bpmn)
+  const review = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES }).steps.approvals.find((x) => x.id === 'review')
+  assert.deepEqual(review.when, ['các trường hợp còn lại sau bước Sàng lọc'])
+})
+
 test('timers', () => {
   assert.deepEqual(generic().steps.timers, ['Bước Sàng lọc chưa xong sau 2 phút thì đi tiếp'])
 })

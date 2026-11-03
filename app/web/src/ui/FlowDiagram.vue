@@ -51,14 +51,6 @@ const boxClass = (n) => {
   return n.review ? 'fill-canvas stroke-charcoal' : 'fill-canvas stroke-smoke'
 }
 const diamond = (n) => `${n.cx},${n.cy - 24} ${n.cx + 24},${n.cy} ${n.cx},${n.cy + 24} ${n.cx - 24},${n.cy}`
-// flow-layout.js puts a label beside a vertical segment this far off it, and this far along it.
-const LABEL_SIDE = 6
-const LABEL_ALONG = 14
-// labelAt is only an anchor: a label left of a vertical segment ends at it.
-const labelEnd = (e) => e.points.slice(1).some((q, i) => {
-  const p = e.points[i]
-  return p[0] === q[0] && p[0] - LABEL_SIDE === e.labelAt[0] && p[1] + LABEL_ALONG * Math.sign(q[1] - p[1]) === e.labelAt[1]
-})
 const next = (s) => (s.label ? `${s.label}: tiếp theo ${nodeLabel(s)}` : `tiếp theo ${nodeLabel(s)}`)
 
 // Not scrollIntoView: that also scrolls the page around the frame.
@@ -73,7 +65,7 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
 
 <template>
   <div>
-    <UiButton v-if="toggle" 
+    <UiButton v-if="toggle"
       :id="toggleId" size="sm" class="mb-2 aria-pressed:bg-ash aria-pressed:border-charcoal" :aria-pressed="detail" @click="detail = !detail">Chi tiết các bước tự động</UiButton>
     <div ref="frame" tabindex="0" role="group" :aria-label="label" :class="fit ? '' : 'max-h-screen'" class="overflow-auto rounded-card border border-ash bg-paper-soft">
       <svg :width="fit ? '100%' : layout.width" :height="fit ? undefined : layout.height" :viewBox="`0 0 ${layout.width} ${layout.height}`"
@@ -86,7 +78,7 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
         <template v-for="e in layout.edges" :key="`${e.from}>${e.to}`">
           <polyline :points="e.points.map((p) => p.join(',')).join(' ')" fill="none" class="stroke-fog" stroke-width="1"
             :stroke-dasharray="e.back ? '4 4' : undefined" :marker-end="`url(#${arrow})`" />
-          <text v-if="e.label" :x="e.labelAt[0]" :y="e.labelAt[1]" :text-anchor="labelEnd(e) ? 'end' : 'start'" class="fill-steel text-small">{{ e.label }}</text>
+          <text v-if="e.label" :x="e.labelAt[0]" :y="e.labelAt[1]" :text-anchor="e.labelAnchor" class="fill-steel text-small">{{ e.label }}</text>
         </template>
         <g v-for="n in layout.nodes" :key="n.id">
           <title>{{ nodeLabel(n) }}</title>

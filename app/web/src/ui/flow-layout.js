@@ -291,7 +291,7 @@ function placeLabels(links, routed, edges, nodes, top) {
     const spots = [...order.slice(first), ...order.slice(0, first)].flatMap((i) => {
       const [[x0, y0], [x1, y1]] = [points[i], points[i + 1]]
       const s = Math.sign(x1 - x0 + y1 - y0)
-      // Drawn from labelAt rightwards, except left of a vertical segment's start, where it ends there (FlowDiagram.vue's rule).
+      // Drawn from labelAt rightwards, except left of a vertical segment's start, where it ends there (`end`, emitted as labelAnchor).
       if (y0 === y1) {
         const [a, b] = s > 0 ? [x0 + 6, x1 - 6 - w] : [x0 - 6 - w, x1 + 6]
         return [[a, y0 - 6], [a, y0 + 16], [b, y0 - 6], [b, y0 + 16]].map((at) => ({ i, at }))
@@ -306,7 +306,7 @@ function placeLabels(links, routed, edges, nodes, top) {
     }
     const spot = spots.find(clear) ?? spots[0]
     taken.push(boxOf(spot))
-    Object.assign(edges[j], { label: l.label, labelAt: spot.at })
+    Object.assign(edges[j], { label: l.label, labelAt: spot.at, labelAnchor: spot.end ? 'end' : 'start' })
   })
 }
 
