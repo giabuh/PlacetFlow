@@ -535,3 +535,48 @@ test('deploy: a spec with no key takes it from the name, and meets the process a
   assert.equal((await theirs.call('/api/admin/builder/deploy', { spec: rest, baseVersion: 2 })).statusCode, 403)
   assert.deepEqual(deploysOf(theirs.calls), [])
 })
+
+const PREVIEW = '/api/admin/processes/preview'
+const generic = () => [
+  { name: 'de-nghi-chung.bpmn20.xml', content: readFileSync(new URL('../examples/de-nghi-chung/de-nghi-chung.bpmn20.xml', import.meta.url), 'utf8') },
+  { name: 'de-nghi-chung.dieu-kien.dmn', content: readFileSync(new URL('../examples/de-nghi-chung/de-nghi-chung.dieu-kien.dmn', import.meta.url), 'utf8') }]
+const writes = (calls) => calls.filter((c) => c.method !== 'GET')
+
+test('upload preview: six steps, new or replacing, and nothing written', async (t) => {
+  const { call, calls } = await harness(t)
+  const res = await call(PREVIEW, { files: generic() })
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.ok, true); assert.equal(body.key, 'de-nghi-chung'); assert.equal(body.replaces, null)
+  assert.equal(body.opensInDesigner, false); assert.equal(body.specStripped, null)
+  assert.deepEqual(Object.keys(body.steps).sort(), ['ai', 'approvals', 'document', 'fields', 'info', 'lookups', 'rules', 'timers'])
+  assert.ok(body.graph.nodes.length > 0)
+  const again = await (await harness(t, { deployed: { 'de-nghi-chung': { version: 3, xml: generic()[0].content } } })).call(PREVIEW, { files: generic() })
+  assert.deepEqual(again.json().replaces, { version: 3, running: 2 })
+  assert.deepEqual(writes(calls), [])
+})
+
+test('upload preview: a refused package lists its problems', async (t) => {
+  const { call, calls } = await harness(t)
+  const [bpmn, dmn] = generic()
+  const script = { ...bpmn, content: bpmn.content.replace('</process>', '<scriptTask id="s1"/></process>') }
+  const bad = (await call(PREVIEW, { files: [script, dmn] })).json()
+  assert.equal(bad.ok, false); assert.ok(bad.problems.some((p) => p.includes('<scriptTask id="s1">')), bad.problems.join('\n')); assert.ok(bad.graph)
+  const garbled = (await call(PREVIEW, { files: [{ ...bpmn, content: 'not xml' }, dmn] })).json()
+  assert.equal(garbled.ok, false); assert.equal(garbled.graph, null)
+  assert.deepEqual(writes(calls), [])
+})
+
+test('upload preview: same refusals as the upload route', async (t) => {
+  assert.equal((await (await harness(t, { user: { username: 'nv', roles: ['nhan-vien'], token: 'u' } })).call(PREVIEW, { files: generic() })).statusCode, 403)
+  const other = await (await harness(t, { user: { username: 'qt', roles: ['quan-tri-quy-trinh'], token: 'u' } })).call(PREVIEW, { files: generic() })
+  assert.equal(other.statusCode, 403); assert.match(other.json().message, /chỉ được giao cho nhóm bạn thuộc về/)
+  const { call } = await harness(t)
+  assert.equal((await call(PREVIEW, { files: [{ name: '../evil.sh', content: 'x' }] })).statusCode, 400)
+})
+
+test('upload preview: a designer-made package opens in the designer after deploying', async (t) => {
+  const files = filesOf(load('../processes/specs/duyet-to-trinh.json')).map((f) => ({ name: f.name, content: f.xml }))
+  const body = (await (await harness(t)).call(PREVIEW, { files })).json()
+  assert.equal(body.ok, true, JSON.stringify(body.problems)); assert.equal(body.opensInDesigner, true); assert.equal(body.specStripped, null)
+})
