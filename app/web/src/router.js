@@ -15,6 +15,7 @@ export const ROUTES = {
   designer: 'thiet-ke',
   designerOpen: 'thiet-ke/:key',
   settings: 'cai-dat',
+  users: 'nguoi-dung',
 }
 
 const FALLBACK = 'overview'

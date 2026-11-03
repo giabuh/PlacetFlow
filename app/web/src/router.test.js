@@ -58,3 +58,8 @@ test('the designer routes', () => {
   assert.deepEqual(parseRoute('#/thiet-ke/de-nghi-mua-sam'), { name: 'designerOpen', params: { key: 'de-nghi-mua-sam' }, query: {} })
   assert.equal(routeOf('designerOpen', { key: 'a' }), '#/thiet-ke/a')
 })
+
+test('the user administration page lives at #/nguoi-dung', () => {
+  assert.deepEqual(parseRoute('#/nguoi-dung'), { name: 'users', params: {}, query: {} })
+  assert.equal(routeOf('users'), '#/nguoi-dung')
+})

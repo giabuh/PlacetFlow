@@ -16,6 +16,7 @@ const user = F.USERS[who]
 const list = (rows) => (empty ? [] : rows)
 
 export const kc = {
+  authServerUrl: 'http://localhost:8080',
   tokenParsed: user,
   token: 'mock',
   init: async () => true,
@@ -29,6 +30,7 @@ const state = {
   documents: list(F.documents(user.preferred_username)),
   staleForm: false,
   versions: {},
+  users: list(F.managedUsers()),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
@@ -113,9 +115,18 @@ async function respond(path, { method = 'GET', body } = {}) {
     Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false })
     return { ok: true }
   }
+  if (route === '/admin/processes/preview') {
+    const refusal = F.uploadRefusal(who, body.files)
+    if (refusal) throw new Error(refusal)
+    if (body.files.some((f) => f.content.includes('<scriptTask'))) return F.uploadPreviewInvalid()
+    const key = F.uploadedKey(body.files)
+    const version = state.versions[key] ?? B.adminRows(who).find((r) => r.key === key)?.version
+    return { ...F.uploadPreview(key), replaces: version ? { version, running: 0 } : null }
+  }
   if (route === '/admin/processes') {
     const refusal = F.uploadRefusal(who, body.files)
     if (refusal) throw new Error(refusal)
+    if (params.has('deployFail')) throw new Error('Flowable từ chối BPMN: thử nghiệm')
     return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: params.has('stripped') ? B.STRIPPED : null }
   }
   if (route.startsWith('/admin/builder/') && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
@@ -138,8 +149,47 @@ async function respond(path, { method = 'GET', body } = {}) {
     return B.suggestAnswer(body.part)
   }
   if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
+  if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
+
+// As the BFF: 20 a page, q matches username, name or email; only quan-tri-he-thong; own lock and own admin role are refused.
+function usersRoute(route, method, body, query) {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const [, , id, action] = route.split('/')
+  if (method === 'GET') {
+    const sp = new URLSearchParams(query)
+    const q = (sp.get('q') ?? '').toLowerCase()
+    const all = state.users.filter((u) => `${u.username} ${u.lastName} ${u.firstName} ${u.email}`.toLowerCase().includes(q))
+    const from = ((Number(sp.get('page')) || 1) - 1) * 20
+    return { rows: all.slice(from, from + 20), total: all.length }
+  }
+  if (method === 'POST' && !id) {
+    if (state.users.some((u) => u.username === body.username || (body.email && u.email === body.email))) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
+    const user = { id: `u-${crypto.randomUUID()}`, enabled: true, ...body }
+    state.users.push(user)
+    return user
+  }
+  const user = state.users.find((u) => u.id === id)
+  if (!user) throw apiError(404, { message: 'Không tìm thấy người dùng' })
+  const self = user.id === userSub
+  if (method === 'PUT') {
+    if (self && !body.roles.includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
+    return Object.assign(user, { firstName: body.firstName, lastName: body.lastName, email: body.email, roles: body.roles })
+  }
+  if (action === 'enabled') {
+    if (self && !body.enabled) throw apiError(400, { message: SELF })
+    user.enabled = body.enabled
+    return { ok: true }
+  }
+  if (action === 'password') {
+    if (body.password.length < 8) throw apiError(400, { message: 'Mật khẩu chưa đạt yêu cầu của hệ thống' })
+    return { ok: true }
+  }
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+const userSub = user.sub
+const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 
 // ?many=1: 400 tasks, to see paging with many pages.
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))

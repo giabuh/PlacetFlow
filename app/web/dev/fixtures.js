@@ -20,7 +20,20 @@ export const USERS = {
   qtdt: { name: 'Quản trị Đào tạo', preferred_username: 'qt.daotao', realm_access: { roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] } },
   lead: { name: 'Nguyễn Hiệu Trưởng', preferred_username: 'bgd.hieutruong', realm_access: { roles: ['ban-giam-doc'] } },
   tp: { name: 'Phạm Trưởng Phòng', preferred_username: 'tp.hcth', realm_access: { roles: ['nhan-vien', 'tp-hcth'] } },
+  ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
+
+// Keycloak accounts for the user administration page (the BFF's /api/users): the signed-in `ht` first, then 24 more.
+const FIRST = ['An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Khoa', 'Lan', 'Minh', 'Nam', 'Oanh', 'Phúc']
+export const managedUsers = () => [
+  { id: 'u-ht', username: 'qt.hethong', firstName: 'Quản Trị', lastName: 'Vũ', email: 'qt.hethong@example.vn', enabled: true, roles: ['quan-tri-he-thong'] },
+  ...Array.from({ length: 24 }, (_, i) => ({
+    id: `u-${i + 1}`, username: `nv.${String(i + 1).padStart(3, '0')}`, firstName: FIRST[i % FIRST.length], lastName: i % 2 ? 'Trần Thị' : 'Nguyễn Văn',
+    email: i % 5 === 4 ? '' : `nv.${String(i + 1).padStart(3, '0')}@example.vn`, enabled: i % 7 !== 6,
+    roles: [['nhan-vien'], ['nhan-vien', 'tp-hcth'], ['quan-tri-quy-trinh'], ['ma-la-chua-co']][i % 4],
+  })),
+]
+export const NOT_SYSTEM_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
 
 // api.vai_tro: the label of each Keycloak realm role (`ten` copies the realm description) and its office.
 export const roles = () => [
@@ -31,6 +44,7 @@ export const roles = () => [
   ['nhan-vien', 'Nhân viên', ''],
   ['ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'],
   ['quan-tri-quy-trinh', 'Quản trị quy trình (tải BPMN/DMN)', ''],
+  ['quan-tri-he-thong', 'Quản trị hệ thống (người dùng và vai trò)', ''],
   ['tbm-cntt', 'Trưởng bộ môn Công nghệ phần mềm', 'Bộ môn Công nghệ phần mềm'],
   ['tbm-qtkd', 'Trưởng bộ môn Quản trị kinh doanh', 'Bộ môn Quản trị kinh doanh'],
   ['tp-hcth', 'Trưởng phòng Hành chính - Tổng hợp', 'Phòng Hành chính - Tổng hợp'],
@@ -737,7 +751,7 @@ export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
       { id: 'boSung', name: 'Bổ sung thông tin', kind: 'supplement', who: null, decisions: ['Gửi lại'], when: [] },
     ],
     timers: ['Nhắc người duyệt sau 2 ngày'],
-    ai: { criteria: 'Số tiền khớp với chứng từ đính kèm', normal: 'Chi phí nằm trong hạn mức', fields: ['Số tiền'], context: ['Hạn mức đơn vị'], attachment: 'Chứng từ' },
+    ai: { criteria: ['Số tiền khớp với chứng từ đính kèm'], normal: ['Chi phí nằm trong hạn mức'], fields: ['Số tiền'], context: ['Hạn mức đơn vị'], attachment: true },
     document: { template: { code: 'phieu-chi', label: 'Phiếu chi' }, ledger: { amount: 'Số tiền', unit: 'Phòng Kế hoạch' } },
   },
 })
