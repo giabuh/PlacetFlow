@@ -75,7 +75,7 @@ Họ tên trong `ho_ten` là tên in trên giấy và trang kiểm chứng. Nhó
 
 ## Bước 7. Triển khai quy trình
 
-Quy trình mẫu: đăng nhập `quan.tri`, trang **Quản lý quy trình**, chọn `de-nghi-chung.bpmn20.xml` và `de-nghi-chung.dieu-kien.dmn`, **Kiểm tra và triển khai**; hoặc
+Quy trình mẫu: đăng nhập `quan.tri`, trang **Quản lý quy trình**, chọn `de-nghi-chung.bpmn20.xml` và `de-nghi-chung.dieu-kien.dmn`, **Xem trước**, đọc 6 bước, rồi **Triển khai**; hoặc
 
 ```bash
 ADMIN_USER=quan.tri scripts/deploy-process.sh app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml app/examples/de-nghi-chung/de-nghi-chung.*.dmn

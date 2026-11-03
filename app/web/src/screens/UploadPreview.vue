@@ -107,11 +107,11 @@ const who = (a) => (a.who?.groups ? a.who.groups.join(', ') : a.who ? `Cột ${a
         <div v-else class="flex flex-col gap-3">
           <template v-if="s.ai">
             <p class="font-medium">AI kiểm tra {{ t('hoSo') }} trước khi {{ t('nguoiDuyet') }} xem</p>
-            <p class="wrap-anywhere"><span class="text-small text-steel">Tiêu chí: </span>{{ s.ai.criteria }}</p>
-            <p class="wrap-anywhere"><span class="text-small text-steel">Bình thường là: </span>{{ s.ai.normal }}</p>
+            <div><p class="text-small text-steel">Tiêu chí</p><ol class="list-decimal pl-5"><li v-for="c in s.ai.criteria" :key="c" class="wrap-anywhere">{{ c }}</li></ol></div>
+            <div v-if="s.ai.normal.length"><p class="text-small text-steel">Bình thường là</p><ul class="list-disc pl-5"><li v-for="c in s.ai.normal" :key="c" class="wrap-anywhere">{{ c }}</li></ul></div>
             <p v-if="s.ai.fields.length" class="wrap-anywhere"><span class="text-small text-steel">Mục đọc: </span>{{ s.ai.fields.join(', ') }}</p>
             <p v-if="s.ai.context.length" class="wrap-anywhere"><span class="text-small text-steel">Dữ liệu tra: </span>{{ s.ai.context.join(', ') }}</p>
-            <p v-if="s.ai.attachment" class="wrap-anywhere"><span class="text-small text-steel">Tệp đính kèm: </span>{{ s.ai.attachment }}</p>
+            <p v-if="s.ai.attachment" class="wrap-anywhere">AI đọc cả tệp đính kèm</p>
           </template>
           <p v-else>AI không chạy với {{ t('quyTrinh') }} này</p>
           <p class="wrap-anywhere"><span class="text-small text-steel">Mẫu {{ t('vanBan') }}: </span>{{ s.document.template.label }}</p>

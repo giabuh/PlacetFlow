@@ -130,7 +130,7 @@ Khi một hồ sơ đã có người duyệt và lần kiểm tra lại chuyển
 
 ## Bước 4. Tải lên
 
-Trên giao diện: đăng nhập bằng một quản trị viên của nhóm quản lý quy trình, mục **Quản lý quy trình**, chọn tệp `.bpmn20.xml` cùng các tệp `.dmn` của nó, bấm **Kiểm tra và triển khai**. `duyet-to-trinh` khai `quanLyNhom` = `ban-giam-doc`, nên tải lại nó cần một quản trị viên có cả vai trò `ban-giam-doc` (không có trong các tài khoản thử); với tài khoản thử, `qt.quytrinh` tải được `xac-nhan-sinh-vien` (nhóm `ctsv`), `qt.daotao` tải được `duyet-de-cuong` (nhóm `phong-dao-tao`). Hoặc bằng lệnh:
+Trên giao diện: đăng nhập bằng một quản trị viên của nhóm quản lý quy trình, mục **Quản lý quy trình**, chọn tệp `.bpmn20.xml` cùng các tệp `.dmn` của nó, bấm **Xem trước**, đọc 6 bước, rồi bấm **Triển khai**. `duyet-to-trinh` khai `quanLyNhom` = `ban-giam-doc`, nên tải lại nó cần một quản trị viên có cả vai trò `ban-giam-doc` (không có trong các tài khoản thử); với tài khoản thử, `qt.quytrinh` tải được `xac-nhan-sinh-vien` (nhóm `ctsv`), `qt.daotao` tải được `duyet-de-cuong` (nhóm `phong-dao-tao`). Hoặc bằng lệnh:
 
 ```bash
 ./scripts/deploy-process.sh app/processes/xac-nhan-sinh-vien.bpmn20.xml app/processes/xac-nhan-sinh-vien.*.dmn

@@ -12,6 +12,7 @@ import UiTable from '../ui/UiTable.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiBadge from '../ui/UiBadge.vue'
+import UploadPreview from './UploadPreview.vue'
 import { processTitle, roleName } from '../layout/nav.js'
 import { processHealth } from './admin-health.js'
 
@@ -21,7 +22,9 @@ const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 
 const list = ref([])
-const files = ref([])
+const payload = ref([])
+const preview = ref(null)
+const inputKey = ref(0)
 const stripped = ref('')
 
 // A process that declares no managing group (quanLyNhom) can be changed by every process administrator. Until the role
@@ -33,12 +36,24 @@ const managersOf = (row) => {
 
 const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
 
-const upload = () => run('Đang kiểm tra và triển khai…', async () => {
+const choose = async (e) => {
+  preview.value = null
+  payload.value = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, content: await f.text() })))
+}
+const clear = () => { preview.value = null; payload.value = []; inputKey.value++ }
+
+const check = () => run('Đang kiểm tra…', async () => {
+  preview.value = await api('/admin/processes/preview', { method: 'POST', body: { files: payload.value } })
+    .catch((e) => { throw new Error(`Không xem trước được: ${e.message}`) })
+})
+
+// A failed deploy leaves the preview and the files in place, so the uploader can try again.
+const upload = () => run('Đang triển khai…', async () => {
   stripped.value = ''
-  const payload = await Promise.all([...files.value].map(async (f) => ({ name: f.name, content: await f.text() })))
   // A refusal (wrong files, or a process another group manages) says what failed before the BFF's reason.
-  const result = await api('/admin/processes', { method: 'POST', body: { files: payload } })
+  const result = await api('/admin/processes', { method: 'POST', body: { files: payload.value } })
     .catch((e) => { throw new Error(`Không triển khai được: ${e.message}`) })
+  clear()
   toast({ title: `Đã triển khai ${result.key}`, message: `Luật: ${result.decisions.join(', ')}` })
   // The process runs; only the form cannot open it. Inline and kept until dismissed or the next upload: a toast would be gone
   // before the uploader has read why.
@@ -83,17 +98,18 @@ watch(inject(RELOAD), load)
     <details class="rounded-card border border-ash" :open="!!stripped">
       <summary class="cursor-pointer rounded-card px-3.5 py-3 text-body font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue">Tải tệp BPMN/DMN (dành cho người viết tệp)</summary>
       <div class="p-3.5">
-        <form @submit.prevent="upload">
+        <UploadPreview v-if="preview" :result="preview" :busy="!!busy" @deploy="upload" @cancel="clear" />
+        <form v-else @submit.prevent="check">
           <UiPanel :title="`Triển khai ${t('quyTrinh')}`" description="Tải lên 1 tệp .bpmn20.xml và các tệp .dmn của nó.">
             <div class="flex flex-col gap-2">
               <label for="process-files" class="text-small font-medium">Tệp {{ t('quyTrinh') }}</label>
-              <input id="process-files" type="file" multiple accept=".xml,.dmn" @change="files = $event.target.files"
+              <input id="process-files" :key="inputKey" type="file" multiple accept=".xml,.dmn" @change="choose"
                 class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper" />
               <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. {{ T('hoSo') }} đang chạy giữ luật cũ.</small>
             </div>
             <template #footer>
               <span></span>
-              <UiButton type="submit" variant="secondary" :disabled="!files.length || !!busy">Kiểm tra và triển khai</UiButton>
+              <UiButton type="submit" variant="secondary" :disabled="!payload.length || !!busy">Xem trước</UiButton>
             </template>
           </UiPanel>
         </form>

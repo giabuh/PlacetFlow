@@ -5,7 +5,7 @@
 // array items merge, so every item variant the mock gives must be one the BFF can give.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { buildApp } from '../../server/index.js'
 import { HttpError } from '../../server/forms.js'
 import { parseXml, byTag, NS } from '../../server/definition.js'
@@ -147,7 +147,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
       return { total: rows.length, data: rows }
     }
-    if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return F.roles()
+    if (path.startsWith('/data/vai_tro?')) return F.roles()
     if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
     if (path.startsWith('/data/cau_hinh?')) return []
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
@@ -713,4 +713,22 @@ test('the mock suggestion has the BFF shape in all three parts', async () => {
     assert.equal(answer.status, 'ok')
     sameShape([answer], [B.suggestAnswer(part)])
   }
+})
+
+test('the mock upload preview answers in the shapes the BFF does', async () => {
+  const pkg = (key, edit = (x) => x) => readdirSync(new URL('../../processes/', import.meta.url)).filter((n) => n.startsWith(`${key}.`))
+    .map((name) => ({ name, content: edit(readFileSync(new URL(`../../processes/${name}`, import.meta.url), 'utf8')) }))
+  const app = await real(USER.admin)
+  // duyet-to-trinh is the one bundled package with a budget ledger; its group is Ban Giám đốc.
+  const board = await real({ ...USER.admin, roles: ['quan-tri-quy-trinh', 'ban-giam-doc'] })
+  try {
+    const ask = async (files, a = app) => (await a.inject('/api/admin/processes/preview', { files })).json()
+    // A deployed key and a new one, with and without a ledger, so every shape is seen both ways.
+    const goods = [await ask(pkg('xac-nhan-sinh-vien')), await ask(pkg('xac-nhan-sinh-vien', (x) => x.replace('id="xac-nhan-sinh-vien"', 'id="xac-nhan-moi"'))), await ask(pkg('duyet-to-trinh'), board)]
+    const invalid = await ask(pkg('xac-nhan-sinh-vien', (x) => x.replace('</process>', '<scriptTask id="s1"/></process>')))
+    for (const g of goods) assert.equal(g.ok, true, JSON.stringify(g).slice(0, 300))
+    assert.equal(invalid.ok, false)
+    sameShape(goods, [F.uploadPreview(), { ...F.uploadPreview(), replaces: { version: 1, running: 0 } }])
+    sameShape([invalid], [F.uploadPreviewInvalid()])
+  } finally { await app.close(); await board.close() }
 })
