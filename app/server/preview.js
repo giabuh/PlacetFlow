@@ -17,17 +17,16 @@ export function durationText(iso) {
   return [[m[1], 'ngày'], [m[2], 'giờ'], [m[3], 'phút'], [m[4], 'giây']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(' ')
 }
 
-const sourceText = (l) => l.source.label
 // "<lookup>_<column>" -> its lookup and column, or null.
 function lookupRef(vocab, ident) {
   for (const [name, l] of vocab.lookups) {
     const col = ident.startsWith(`${name}_`) ? ident.slice(name.length + 1) : null
-    if (col && col !== 'found') return { l, column: l.columns.get(col) ?? col, text: `${l.columns.get(col) ?? col} (${sourceText(l)})` }
+    if (col && col !== 'found') return { l, column: l.columns.get(col) ?? col, text: `${l.columns.get(col) ?? col} (${l.source.label})` }
   }
   return null
 }
 // What a variable name stands for, in words.
-export const identLabel = (vocab, ident) => (ident === 'initiator' ? t(vocab.terms, 'nguoiGui') : vocab.fields.get(ident)?.name
+const identLabel = (vocab, ident) => (ident === 'initiator' ? t(vocab.terms, 'nguoiGui') : vocab.fields.get(ident)?.name
   ?? lookupRef(vocab, ident)?.text ?? vocab.outputs.get(ident) ?? ident)
 
 const literalOf = (raw) => {
@@ -45,7 +44,7 @@ export function conditionText(expression, vocab) {
   const found = /^(\w+)_found$/.exec(ident)
   const lookup = found && vocab.lookups.get(found[1])
   if (lookup && typeof value === 'boolean' && (op === '==' || op === '!=')) {
-    return `${value === (op === '==') ? 'Tìm thấy' : 'Không tìm thấy'} trong ${sourceText(lookup)}`
+    return `${value === (op === '==') ? 'Tìm thấy' : 'Không tìm thấy'} trong ${lookup.source.label}`
   }
   if (ident === 'decision' && (op === '==' || op === '!=')) {
     const name = vocab.decisions.get(String(value)) ?? value
@@ -65,7 +64,7 @@ const text = (el, tag) => byTag(el, NS.dmn, tag).map((e) => e.textContent.trim()
 function ruleSteps(dmnDocs, vocab, conditionKey) {
   const inputLabel = (ident) => {
     const lookup = /^(\w+)_found$/.exec(ident)?.[1]
-    return vocab.lookups.has(lookup) ? sourceText(vocab.lookups.get(lookup)) : identLabel(vocab, ident)
+    return vocab.lookups.has(lookup) ? vocab.lookups.get(lookup).source.label : identLabel(vocab, ident)
   }
   const cell = (raw, ident) => {
     if (raw === '-') return 'bất kỳ'
@@ -90,9 +89,12 @@ function ruleSteps(dmnDocs, vocab, conditionKey) {
       inputs: idents.map(inputLabel), outputs: outputs.map((o) => vocab.outputs.get(o) ?? o),
       rows: byTag(table, NS.dmn, 'rule').map((r) => ({
         when: text(r, 'inputEntry').map((c, i) => cell(c, idents[i])),
-        then: text(r, 'outputEntry').map((c) => String(literalOf(c))) })) }
+        then: text(r, 'outputEntry').map((c) => { const v = literalOf(c)
+          return typeof v === 'number' ? shownValue({ type: 'long' }, v) : typeof v === 'boolean' ? (v ? 'Có' : 'Không') : String(v) }) })) }
   }))
 }
+
+const elementsById = (doc) => new Map(byTag(doc, NS.bpmn, '*').map((e) => [e.getAttribute('id'), e]))
 
 function approvalSteps(doc, vocab, role) {
   const { start, nodes, next } = flowGraph(doc)
@@ -103,9 +105,10 @@ function approvalSteps(doc, vocab, role) {
     for (const n of next.get(id) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n) }
   }
   const el = new Map(byTag(doc, NS.bpmn, 'userTask').map((e) => [e.getAttribute('id'), e]))
+  const byId = elementsById(doc)
   const flows = byTag(doc, NS.bpmn, 'sequenceFlow')
   const when = (id) => [...new Set(flows.filter((f) => f.getAttribute('targetRef') === id).flatMap((f) => {
-    const node = (id) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)
+    const node = (id) => byId.get(id)
     const source = node(f.getAttribute('sourceRef'))
     if (source?.localName.endsWith('Gateway') && source.getAttribute('default') === f.getAttribute('id')) {
       const feeder = node(flows.find((x) => x.getAttribute('targetRef') === source.getAttribute('id'))?.getAttribute('sourceRef'))
@@ -119,24 +122,27 @@ function approvalSteps(doc, vocab, role) {
     const g = task.getAttributeNS(NS.flowable, 'candidateGroups') ?? ''
     const ref = /^\$\{\s*(\w+)\s*\}$/.exec(g)
     const lookup = ref && lookupRef(vocab, ref[1])
-    if (lookup) return { column: lookup.column, source: sourceText(lookup.l) }
+    if (lookup) return { column: lookup.column, source: lookup.l.source.label }
     return node.supplement || !g ? null : { groups: g.split(',').map((x) => role(x.trim()).label) }
   }
   const ids = [...order, ...el.keys()].filter((id, i, a) => el.has(id) && a.indexOf(id) === i)
   return ids.map((id) => {
     const task = el.get(id); const node = nodes.get(id)
-    return { id, name: node.name || id, kind: node.review ? 'review' : 'supplement', who: who(task, node),
+    return { id, name: node.name || id, kind: node.supplement ? 'supplement' : 'review', who: who(task, node),
       decisions: byTag(task, NS.flowable, 'formProperty').filter((p) => p.getAttribute('id') === 'decision')
         .flatMap((p) => byTag(p, NS.flowable, 'value').map((v) => v.getAttribute('name') || v.getAttribute('id'))),
       when: when(id) }
   })
 }
 
-const timerSteps = (doc) => byTag(doc, NS.bpmn, 'boundaryEvent').flatMap((b) => {
+const timerSteps = (doc) => {
+  const byId = elementsById(doc)
+  return byTag(doc, NS.bpmn, 'boundaryEvent').flatMap((b) => {
   const d = byTag(b, NS.bpmn, 'timeDuration')[0]
-  const target = byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === b.getAttribute('attachedToRef'))
+  const target = byId.get(b.getAttribute('attachedToRef'))
   return d ? [`Bước ${target?.getAttribute('name') || b.getAttribute('attachedToRef')} chưa xong sau ${durationText(d.textContent.trim())} thì đi tiếp`] : []
-})
+  })
+}
 
 const formFields = (doc) => {
   const wanted = new Map(startForm(doc).map((f) => [f.id, f]))
@@ -151,7 +157,7 @@ const formFields = (doc) => {
 }
 
 // Everything a label or a condition needs; the rule and approval steps are built from the same object.
-export function buildVocab(doc, dmnDocs, { sources = {}, terms = DEFAULT_TERMS } = {}) {
+function buildVocab(doc, dmnDocs, { sources = {}, terms = DEFAULT_TERMS } = {}) {
   const fieldList = formFields(doc)
   const vocab = { terms, fields: new Map(fieldList.map((f) => [f.id, f])), lookups: new Map(), decisions: new Map(), outputs: new Map() }
   const lookups = parseLookups(dataObjects(doc)).map((l) => {
@@ -177,7 +183,7 @@ export function buildVocab(doc, dmnDocs, { sources = {}, terms = DEFAULT_TERMS }
   return { vocab, fieldList, lookups }
 }
 
-export function previewPackage({ bpmn, dmns = [] }, { sources = {}, roles = [], templates, terms = DEFAULT_TERMS } = {}) {
+export function previewPackage({ bpmn, dmns = [] }, { sources = {}, roles = [], terms = DEFAULT_TERMS } = {}) {
   const doc = parseXml(bpmn)
   const objects = dataObjects(doc)
   const process = byTag(doc, NS.bpmn, 'process')[0]

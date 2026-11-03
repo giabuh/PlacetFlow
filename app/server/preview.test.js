@@ -4,16 +4,16 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { previewPackage, conditionText, durationText } from './preview.js'
 import { SOURCES, BASE_SOURCES } from './test-sources.js'
-import { availableTemplates, templateLabel } from './templates.js'
+import { templateLabel } from './templates.js'
 import { DEFAULT_TERMS } from './terms.js'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const ROLES = [{ ma: 'nhan-vien', ten: 'Nhân viên' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
 const pkg = (dir, key, dmnNames) => ({ bpmn: read(`${dir}/${key}.bpmn20.xml`), dmns: dmnNames.map((n) => read(`${dir}/${n}`)) })
 const generic = () => previewPackage(pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn']),
-  { sources: BASE_SOURCES, roles: ROLES, templates: availableTemplates(false) })
+  { sources: BASE_SOURCES, roles: ROLES })
 const spending = () => previewPackage(pkg('../processes', 'duyet-to-trinh', ['duyet-to-trinh.dieu-kien.dmn', 'duyet-to-trinh.cap-duyet.dmn']),
-  { sources: SOURCES, roles: ROLES, templates: availableTemplates(true) })
+  { sources: SOURCES, roles: ROLES })
 const can = (s) => s.can_bo
 
 test('info: name, key, description, department, starters and managers with labels', () => {
@@ -50,7 +50,7 @@ test('ai and document', () => {
 })
 
 test('unlabelled codes show raw', () => {
-  const p = previewPackage(pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn']), { sources: BASE_SOURCES, roles: [], templates: [] })
+  const p = previewPackage(pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn']), { sources: BASE_SOURCES, roles: [] })
   assert.deepEqual(p.steps.info.managers, [{ code: 'ban-giam-doc', label: 'ban-giam-doc' }])
 })
 
@@ -104,8 +104,7 @@ test('approvals: who, decisions and when, breadth-first', () => {
   assert.equal(more.kind, 'supplement'); assert.equal(more.who, null); assert.deepEqual(more.when, ['Người duyệt chọn Yêu cầu bổ sung'])
   assert.ok(a.indexOf(review) < a.indexOf(more))
   const bgd = spending().steps.approvals.find((x) => x.id === 'bgdReview')
-  assert.ok(bgd.when.includes('Cấp duyệt bằng ban-giam-doc'))
-  for (const w of bgd.when) assert.ok(!w.startsWith('các trường hợp còn lại') || /^các trường hợp còn lại sau bước /.test(w), w)
+  assert.deepEqual(bgd.when, ['các trường hợp còn lại sau bước Sàng lọc', 'Cấp duyệt bằng ban-giam-doc', 'các trường hợp còn lại sau bước Cấp phiếu phê duyệt'])
 })
 
 test('timers', () => {
@@ -114,7 +113,7 @@ test('timers', () => {
 
 test('every bundled process previews without throwing', () => {
   for (const [key, dmns] of [['xac-nhan-sinh-vien', ['xac-nhan-sinh-vien.dieu-kien.dmn']], ['duyet-de-cuong', ['duyet-de-cuong.dieu-kien.dmn']]]) {
-    const p = previewPackage(pkg('../processes', key, dmns), { sources: SOURCES, roles: ROLES, templates: availableTemplates(true) })
+    const p = previewPackage(pkg('../processes', key, dmns), { sources: SOURCES, roles: ROLES })
     assert.ok(p.steps.approvals.some((x) => x.kind === 'review'), key)
   }
 })
@@ -123,6 +122,21 @@ test('starters follow the Flowable namespace, not its prefix', () => {
   const p = pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn'])
   const bpmn = p.bpmn.replace(/xmlns:flowable=/g, 'xmlns:fl=').replace(/\bflowable:/g, 'fl:')
   assert.notEqual(bpmn, p.bpmn)
-  const out = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES, templates: [] })
+  const out = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES })
   assert.deepEqual(out.steps.info.starters, [{ code: 'nhan-vien', label: 'Nhân viên' }])
+})
+
+test('a group task without a decision form is still a review step, not a supplement', () => {
+  const p = pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn'])
+  const bpmn = p.bpmn.replace(/(<userTask id="reviewLeader"[^>]*>\s*<extensionElements>\s*)<flowable:formProperty id="decision".*?<\/flowable:formProperty>/s, '$1')
+  assert.notEqual(bpmn, p.bpmn)
+  const leader = previewPackage({ ...p, bpmn }, { sources: BASE_SOURCES, roles: ROLES }).steps.approvals.find((x) => x.id === 'reviewLeader')
+  assert.equal(leader.kind, 'review'); assert.deepEqual(leader.who, { groups: ['Ban Giám đốc'] })
+})
+
+test('rule outputs are formatted like the input cells', () => {
+  const p = pkg('../examples/de-nghi-chung', 'de-nghi-chung', ['de-nghi-chung.dieu-kien.dmn'])
+  const swap = (lit) => previewPackage({ ...p, dmns: [p.dmns[0].replace(/(<outputEntry id="r1o"><text>).*?(<\/text>)/, `$1${lit}$2`)] },
+    { sources: BASE_SOURCES, roles: ROLES }).steps.rules[0].rows[0].then[0]
+  assert.equal(swap('5000000'), '5.000.000'); assert.equal(swap('true'), 'Có'); assert.equal(swap('"abc"'), 'abc')
 })
