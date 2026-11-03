@@ -14,6 +14,7 @@ test('login theme tokens match theme.css', { skip }, () => {
   const css = read(new URL('resources/css/dxos.css', dir))
   const root = css.match(/:root\s*{([^}]*)}/)[1]
   const ours = tokens(root)
+  assert.ok(Object.keys(shared).length > 10, 'theme.css token parse found too few tokens')
   for (const name of ['--color-paper', '--color-ink', '--color-ash', '--color-blue', '--color-red']) assert.ok(name in ours, `dxos.css lacks ${name}`)
   for (const [name, value] of Object.entries(ours)) if (name in shared) assert.equal(value, shared[name], name)
 })

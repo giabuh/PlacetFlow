@@ -179,7 +179,7 @@ docker compose up -d keycloak gateway app
 
 **Cẩn thận:** lệnh trên ghi đè realm nên xóa các tài khoản được thêm sau khi cài. Bản cài đã có người dùng thật thì dùng cách bên dưới.
 
-Bản cài trước 03/11/2026 cần thêm vai trò `quan-tri-he-thong`, client `dxos-users` (trang Người dùng) và tài khoản demo `qt.hethong` (chỉ ở bản demo). Cách không xóa gì: chạy `scripts/init-env.sh` (chỉ thêm giá trị còn thiếu, có `USERS_CLIENT_SECRET`), `docker compose up -d`, rồi nhập từng phần vào realm đang chạy (bỏ qua mục đã có):
+Bản cài trước 03/11/2026 cần thêm vai trò `quan-tri-he-thong`, client `dxos-users` (trang Người dùng). Cách không xóa gì: chạy `scripts/init-env.sh` (chỉ thêm giá trị còn thiếu, có `USERS_CLIENT_SECRET`), `docker compose up -d`, rồi nhập từng phần vào realm đang chạy (bỏ qua mục đã có):
 
 ```bash
 set -a; . ./.env; set +a
@@ -193,7 +193,7 @@ jq --arg s "$USERS_CLIENT_SECRET" '{ifResourceExists: "SKIP",
   curl -s -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d @- $KC/admin/realms/dxos/partialImport
 ```
 
-Sau đó vào trang quản trị Keycloak (realm `dxos`): gán vai trò `quan-tri-he-thong` cho người sẽ quản trị người dùng, và bật **Realm settings → Events → Admin events settings → Save events** (không bật Include representation). Nếu secret của `dxos-users` đã có từ trước và khác `USERS_CLIENT_SECRET`, đặt lại ở Clients → dxos-users → Credentials.
+Phần nhập chỉ có vai trò, client và tài khoản dịch vụ của client; tài khoản demo `qt.hethong` có sẵn ở bản demo cài mới. Sau đó vào trang quản trị Keycloak (realm `dxos`): gán vai trò `quan-tri-he-thong` cho người sẽ quản trị người dùng, và bật **Realm settings → Events → Admin events settings → Save events** (không bật Include representation). Nếu secret của `dxos-users` đã có từ trước và khác `USERS_CLIENT_SECRET`, đặt lại ở Clients → dxos-users → Credentials.
 
 ## Kịch bản demo 15 phút
 
