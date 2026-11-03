@@ -17,7 +17,6 @@ import { screenHandler, docTypeNames, reviewContent as screenContent, verdictFro
 import { issueHandler } from './issuing.js'
 import { parseAnchor } from './anchors.js'
 import { DEMO_DATA, ORG_NAME } from './documents.js'
-import { templateLabel } from './templates.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
@@ -26,7 +25,10 @@ import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
-import { deployBundled, deployPackage } from './deploy.js'
+import { deployBundled, deployPackage, checkPackageFiles } from './deploy.js'
+import { previewPackage } from './preview.js'
+import { validatePackage } from './validate.js'
+import { availableTemplates, templateLabel } from './templates.js'
 import { suggestRoutes } from './builder-suggest.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
@@ -802,13 +804,19 @@ async function ownershipRefusal(svc, user, files) {
     uploadedManagers: managersOf(doc), label: (g) => names.get(g) ?? g })
 }
 
-// Text bodies, not multipart: the files are small XML and this avoids another dependency.
-app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => {
-  requireAdmin(req.user)
-  const files = req.body?.files
+// The body check both upload routes share.
+function uploadedFiles(body) {
+  const files = body?.files
   if (!Array.isArray(files) || !files.length || files.length > 10 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string' && FILE_NAME.test(f.name))) {
     throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
   }
+  return files
+}
+
+// Text bodies, not multipart: the files are small XML and this avoids another dependency.
+app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => {
+  requireAdmin(req.user)
+  const files = uploadedFiles(req.body)
   const svc = await bffToken()
   const sources = await loadSources(gw, svc)
   const checked = checkUploadedSpec(files.map((f) => ({ name: f.name, xml: f.content })), sources)
@@ -818,6 +826,40 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req) => 
   const result = await deployPackage(gw, svc, checked.files, sources)
   req.log.info({ key: result.key, by: req.user.username, specStripped: checked.specStripped }, 'process uploaded')
   return { ...result, specStripped: checked.specStripped }
+})
+
+// Read-only: runs what the upload runs before it touches the platform and describes the package, writing nothing.
+app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (req) => {
+  requireAdmin(req.user)
+  const files = uploadedFiles(req.body)
+  const svc = await bffToken()
+  const sources = await loadSources(gw, svc)
+  const checked = checkUploadedSpec(files.map((f) => ({ name: f.name, xml: f.content })), sources)
+  const rawBpmn = checked.files.find((f) => f.name.endsWith('.bpmn20.xml'))?.xml
+  let pack, key
+  try {
+    const refusal = await ownershipRefusal(svc, req.user, checked.files.map((f) => ({ name: f.name, content: f.xml })))
+    if (refusal) throw new HttpError(403, refusal)
+    pack = checkPackageFiles(checked.files)
+    ;({ key } = validatePackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) }, sources))
+  } catch (err) {
+    if (!(err instanceof HttpError && err.status === 400)) throw err
+    let graph = null
+    try { graph = graphJson(flowGraph(parseXml(rawBpmn))) } catch { /* unreadable XML: no diagram */ }
+    return { ok: false, problems: err.message.split('; '), graph }
+  }
+  const doc = parseXml(pack.bpmn.xml)
+  const [{ terms }, deployed, roles] = await Promise.all([
+    loadConfig(gw, svc, req.log),
+    gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`),
+    gw(svc, '/data/vai_tro?select=ma,ten&order=ma'),
+  ])
+  const current = deployed.data?.[0]
+  const running = current ? (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total : 0
+  const { name, steps } = previewPackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) },
+    { sources, roles, templates: availableTemplates(), terms })
+  return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
+    opensInDesigner: byTag(doc, NS.spec, 'spec').length > 0, steps, graph: graphJson(flowGraph(doc)) }
 })
 
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })

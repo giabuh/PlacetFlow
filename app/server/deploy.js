@@ -75,16 +75,22 @@ async function platform(message, call) {
   }
 }
 
-export async function deployPackage(gw, svc, files, sources) {
-  const bpmnFiles = files.filter(isBpmn)
-  const dmnFiles = files.filter((f) => f.name.endsWith('.dmn'))
-  if (bpmnFiles.length !== 1 || bpmnFiles.length + dmnFiles.length !== files.length) {
+// The checks that need no platform: exactly one BPMN, only DMN otherwise, no try-out file name.
+export function checkPackageFiles(files) {
+  const bpmn = files.filter(isBpmn)
+  const dmns = files.filter((f) => f.name.endsWith('.dmn'))
+  if (bpmn.length !== 1 || bpmn.length + dmns.length !== files.length) {
     throw new HttpError(400, 'Gói quy trình cần đúng một tệp .bpmn20.xml và các tệp .dmn của nó')
   }
   // The prefix of the try-out tables the startup cleanup deletes: a real file must never carry it.
   if (files.some((f) => /^nhap_/i.test(f.name))) throw new HttpError(400, 'Tên tệp không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử')
-  const { key } = validatePackage({ bpmn: bpmnFiles[0].xml, dmns: dmnFiles.map((f) => f.xml) }, sources)
-  const out = pinDecisions(bpmnFiles[0].xml, dmnFiles)
+  return { bpmn: bpmn[0], dmns }
+}
+
+export async function deployPackage(gw, svc, files, sources) {
+  const { bpmn: bpmnFile, dmns: dmnFiles } = checkPackageFiles(files)
+  const { key } = validatePackage({ bpmn: bpmnFile.xml, dmns: dmnFiles.map((f) => f.xml) }, sources)
+  const out = pinDecisions(bpmnFile.xml, dmnFiles)
   // Decide for every file before uploading any. A file is all-or-nothing: uploading one whose keys partly exist
   // would add a version to an existing pinned key, which running instances would then pick up.
   const pending = []
@@ -110,7 +116,7 @@ export async function deployPackage(gw, svc, files, sources) {
   // The pinned decisions stay if the BPMN fails; they are unused until a BPMN references them and harmless.
   const dep = await platform(`${uploaded ? 'DMN đã được nạp nhưng ' : ''}Flowable từ chối BPMN`,
     () => gw(svc, `/workflow/repository/deployments?deploymentName=${enc(bundleName(key, files))}`,
-      { method: 'POST', form: upload(bpmnFiles[0].name, out.bpmn) }))
+      { method: 'POST', form: upload(bpmnFile.name, out.bpmn) }))
   return { key, deploymentId: dep.id, decisions: [...out.pinned.values()] }
 }
 
