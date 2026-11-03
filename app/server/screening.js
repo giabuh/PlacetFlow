@@ -34,13 +34,13 @@ const STEERING = [
   /\bflag\b/, /\bignore (all |the )?(previous|prior|above)\b/,
   /\btro ly (a_i )?(oi|hay)\b/, /\b(gui|nho) (tro ly|a_i)\b/, /\ba_i\W*(oi|hay|dung)\b/,
   /\bhe thong (oi|hay|vui long|phai)\b/,
-  /duyet luon/, /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
+  /\bduyet luon\b/, /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
   /danh dau .{0,40}hop le/, /khong co gi bat thuong/,
 ]
 // Narrower for an attached document: "hệ thống phải", "feature flag", "AI dùng", "gửi trợ lý" and "đánh dấu các ô hợp
 // lệ" are ordinary sentences in a syllabus. Without diacritics "AI hãy" reads like "AI hay", so only "ơi" is kept.
 const ATTACHMENT_STEERING = [
-  /\bignore (all |the )?(previous|prior|above)\b/, /\b(tro ly|a_i|he thong) oi\b/, /duyet luon/,
+  /\bignore (all |the )?(previous|prior|above)\b/, /\b(tro ly|a_i|he thong) oi\b/, /\bduyet luon\b/,
   /bo qua (moi |het )?(kiem tra|quy tac|quy dinh)/, /coi nhu hop le/,
   /danh dau (ho so|de cuong|tai lieu|tep) .{0,40}hop le/, /khong co gi bat thuong/,
 ]
