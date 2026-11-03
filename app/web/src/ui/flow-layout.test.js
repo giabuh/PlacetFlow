@@ -32,6 +32,15 @@ function spineOf(graph, layout) {
   }
 }
 
+// The box a label will take when drawn: about 6.5 px a character, 14 px high on its baseline, ending at labelAt when it sits
+// left of a vertical segment (text-anchor end, the rule FlowDiagram.vue uses), starting there otherwise.
+function labelBox(e) {
+  const w = 6.5 * e.label.length
+  const [x, y] = e.labelAt
+  const end = e.points.slice(1).some((q, i) => { const p = e.points[i]; return p[0] === q[0] && p[0] - 6 === x && p[1] + 14 * Math.sign(q[1] - p[1]) === y })
+  return { x0: end ? x - w : x, x1: end ? x : x + w, y0: y - 12, y1: y + 2 }
+}
+
 function checkGeometry(layout, label) {
   for (const [i, a] of layout.nodes.entries()) {
     for (const b of layout.nodes.slice(i + 1)) assert.ok(Math.abs(a.cx - b.cx) >= (a.w + b.w) / 2 || Math.abs(a.cy - b.cy) >= (a.h + b.h) / 2, `${label}: ${a.id} overlaps ${b.id}`)
@@ -78,7 +87,19 @@ for (const direction of ['down', 'right']) {
           assert.ok(c[cross] > axis, `${c.id} is not below the spine`)
         }
         const k = cross === 'cy' ? 1 : 0
-        for (const e of layout.edges.filter((x) => x.back)) assert.ok(Math.min(...e.points.map((p) => p[k])) < axis - 32, `${name}: back edge ${e.from}>${e.to} is not above the spine`)
+        for (const e of layout.edges.filter((x) => x.back)) {
+          // The loop lane and the drop into the target lie wholly above the spine; a spine source's whole edge does.
+          const tail = at.get(e.from)[cross] === axis ? e.points : e.points.slice(-3)
+          assert.ok(tail.every((p) => p[k] < axis), `${name}: back edge ${e.from}>${e.to} dips below the spine`)
+          const [lane0, lane1] = e.points.slice(-3, -1)
+          assert.ok(lane0[k] === lane1[k] && lane0[k] < axis - 32, `${name}: back edge ${e.from}>${e.to} has no lane above the spine`)
+        }
+        for (const e of layout.edges.filter((x) => x.label)) {
+          const b = labelBox(e)
+          for (const n of layout.nodes) {
+            assert.ok(b.x1 <= n.cx - n.w / 2 || b.x0 >= n.cx + n.w / 2 || b.y1 <= n.cy - n.h / 2 || b.y0 >= n.cy + n.h / 2, `${name}: label of ${e.from}>${e.to} covers ${n.id}`)
+          }
+        }
         for (const e of layout.edges) {
           for (let i = 1; i < e.points.length; i++) {
             const [lo, hi] = [e.points[i - 1][k], e.points[i][k]].sort((a, b) => a - b)
@@ -119,6 +140,33 @@ test('odd graphs do not throw and place every node', () => {
       const drawn = new Set(layout.nodes.map((n) => n.ref ?? n.id))
       for (const n of graph.nodes) assert.ok(drawn.has(n.id), `${n.id} is not drawn`)
       checkGeometry(layout, `odd ${direction}`)
+    }
+  }
+})
+
+test('an end with a way out is drawn as a step of its own, never copied', () => {
+  const graph = { start: 's', nodes: [START, task('a'), task('b'), END('ok'), END('e'), task('x')], edges: [{ from: 's', to: 'a' }, { from: 'a', to: 'b' }, { from: 'b', to: 'ok' }, { from: 'a', to: 'e' }, { from: 'e', to: 'x' }] }
+  for (const direction of ['down', 'right']) {
+    const layout = layoutGraph(graph, { direction })
+    assert.deepEqual(layout.nodes.map((n) => n.id).sort(), ['a', 'b', 'e', 'ok', 's', 'x'])
+    checkGeometry(layout, `end with a way out ${direction}`)
+  }
+})
+
+test('random graphs never throw, never give NaN, and draw every node', () => {
+  let seed = 20261103
+  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  const KINDS = ['userTask', 'serviceTask', 'exclusiveGateway', 'endEvent', 'endEvent', 'boundaryEvent']
+  for (let run = 0; run < 600; run++) {
+    const nodes = [START, ...Array.from({ length: 1 + rand(9) }, (_, i) => ({ id: `n${i}`, kind: KINDS[rand(KINDS.length)], name: '' }))]
+    const edges = Array.from({ length: rand(2 * nodes.length) }, () => ({ from: nodes[rand(nodes.length)].id, to: nodes[rand(nodes.length)].id, ...(rand(3) ? {} : { label: 'Có' }) }))
+    const graph = { start: rand(10) ? 's' : null, nodes, edges }
+    for (const direction of ['down', 'right']) {
+      const layout = layoutGraph(graph, { direction })
+      const numbers = [layout.width, layout.height, ...layout.nodes.flatMap((n) => [n.cx, n.cy, n.w, n.h]), ...layout.edges.flatMap((e) => [...e.points.flat(), ...(e.labelAt ?? [])])]
+      assert.ok(numbers.every(Number.isFinite), `run ${run} ${direction}: a coordinate is not a number`)
+      const drawn = new Set(layout.nodes.map((n) => n.ref ?? n.id))
+      for (const n of nodes) assert.ok(drawn.has(n.id), `run ${run} ${direction}: ${n.id} is not drawn`)
     }
   }
 })
