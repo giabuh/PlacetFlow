@@ -4,7 +4,8 @@
 import { createRenderer, h, shallowRef } from 'vue'
 import './render-sfc.mjs'
 
-const node = (tag) => ({ tag, props: {}, children: [], parent: null, text: '' })
+// querySelector: UiFormSteps looks up its current step in a watcher; the fake tree has none, so it finds nothing.
+const node = (tag) => ({ tag, props: {}, children: [], parent: null, text: '', querySelector: () => null })
 function insert(child, parent, anchor = null) {
   if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
   const at = anchor ? parent.children.indexOf(anchor) : parent.children.length
