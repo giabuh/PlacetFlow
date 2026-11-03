@@ -321,6 +321,12 @@ export function markedColumns(spec, catalog) {
     return columnsIn(source).filter((c) => source.cot_nhom_duyet?.includes(c.id)).map((c) => ({ id: `${l.name}_${c.id}`, label: `${source.nhan}: ${c.nhan}`, lookup: l.name }))
   })
 }
+// One line for a level's card: who approves. A column no longer offered reads as the Step 5 select shows it.
+export function approverSummary(approval, spec, catalog) {
+  if (approval.groupFrom) return `Người duyệt: theo cột ${markedColumns(spec, catalog).find((c) => c.id === approval.groupFrom)?.label ?? '(không còn dùng được)'}`
+  if (!approval.group?.length) return 'Chưa chọn người duyệt'
+  return `Người duyệt: ${approval.group.map((g) => catalog.roles.find((r) => r.ma === g)?.ten ?? g).join(', ')}`
+}
 // What a step's card holds on to across going to fixed groups and back, kept by the caller, which passes it to setMarkedColumn and
 // setFixedGroups and updates it before each switch: { groupFrom, done } from its marked side, { onlyIf, escalateIf } from its fixed
 // side. The two kinds of guard look the same in the spec, so only this can tell a hand-chosen onlyIf from one the pattern wrote.
