@@ -54,7 +54,7 @@ Mỗi cột đăng ký là `{"nhan", "kieu", "thu_tu", "gia_tri"?}`:
 | `nhan` | Nhãn cột người duyệt đọc trong khối **Dữ liệu liên thông** của hồ sơ |
 | `kieu` | `text`, `number` (in theo kiểu Việt Nam, `12.500.000`) hoặc `boolean` (in "Có"/"Không") |
 | `thu_tu` | Thứ tự hiện cột (jsonb không giữ thứ tự khóa); cột không có `thu_tu` đứng sau |
-| `gia_tri` | Tùy chọn, cho cột `text` chứa mã: bảng `{mã: nhãn}` để người duyệt đọc nhãn thay cho mã, ví dụ cột `status` của `students` có `"dang-hoc": "Đang học"`, cột `bo_mon` của `can_bo` có `"cntt": "Bộ môn CNTT"`. Cột text tên `don_vi` tự hiện tên đơn vị, và các cột trong `cot_nhom_duyet` tự hiện nhãn vai trò (trang Đơn vị và Vai trò), nên mã đơn vị và mã nhóm duyệt không cần khai `gia_tri`; một mục khai tay vẫn được ưu tiên. Nhãn cột `don_vi` của `dinh_muc_con_lai` cũng là tên đơn vị ở khối "Định mức theo đơn vị" của Tổng quan (Ban Giám đốc). Mã chưa có nhãn hiện nguyên mã |
+| `gia_tri` | Tùy chọn, cho cột `text` chứa mã: bảng `{mã: nhãn}` để người duyệt đọc nhãn thay cho mã, ví dụ cột `status` của `students` có `"dang-hoc": "Đang học"`, cột `loai` của một nguồn riêng có `"moi": "Mới"`. Cột text tên `don_vi` tự hiện tên đơn vị, và các cột trong `cot_nhom_duyet` tự hiện nhãn vai trò (trang Đơn vị và Vai trò), nên mã đơn vị và mã nhóm duyệt không cần khai `gia_tri`; một mục khai tay vẫn được ưu tiên. Nhãn cột `don_vi` của `dinh_muc_con_lai` cũng là tên đơn vị ở khối "Định mức theo đơn vị" của Tổng quan (Ban Giám đốc). Mã chưa có nhãn hiện nguyên mã |
 
 Khối **Dữ liệu liên thông** chỉ hiện cho người duyệt (bước bổ sung của người gửi không có), mỗi tra cứu một thẻ có tiêu đề "phòng ban · tên nguồn". Tra cứu không tìm thấy dòng nào thì thẻ ghi "Không tìm thấy dữ liệu"; giá trị thiếu hiện "—", không đoán.
 
