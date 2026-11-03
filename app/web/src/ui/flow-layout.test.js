@@ -35,11 +35,11 @@ function spineOf(graph, layout) {
 }
 
 // The box a label will take when drawn: about 6.5 px a character, 14 px high on its baseline, ending at labelAt when it sits
-// left of a vertical segment (text-anchor end, the rule FlowDiagram.vue uses), starting there otherwise.
+// left of a vertical segment (labelAnchor 'end'), starting there otherwise.
 function labelBox(e) {
   const w = 6.5 * e.label.length
   const [x, y] = e.labelAt
-  const end = e.points.slice(1).some((q, i) => { const p = e.points[i]; return p[0] === q[0] && p[0] - 6 === x && p[1] + 14 * Math.sign(q[1] - p[1]) === y })
+  const end = e.labelAnchor === 'end'
   return { x0: end ? x - w : x, x1: end ? x : x + w, y0: y - 12, y1: y + 2 }
 }
 
@@ -59,6 +59,9 @@ function checkGeometry(layout, label) {
     }
     if (e.label) {
       assert.ok(e.labelAt, `${label}: ${e.from}>${e.to} has a label but no place for it`)
+      assert.ok(e.labelAnchor === 'start' || e.labelAnchor === 'end', `${label}: ${e.from}>${e.to} label has no anchor`)
+      // 'end' only left of a vertical segment, 6 px off it.
+      if (e.labelAnchor === 'end') assert.ok(e.points.slice(1).some((q, i) => e.points[i][0] === q[0] && e.points[i][0] - 6 === e.labelAt[0]), `${label}: ${e.from}>${e.to} ends its label away from a vertical segment`)
       assert.ok(e.labelAt[0] >= 0 && e.labelAt[1] >= 0 && e.labelAt[0] <= layout.width && e.labelAt[1] <= layout.height, `${label}: label of ${e.from}>${e.to} off the canvas`)
     }
   }
