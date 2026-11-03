@@ -215,7 +215,10 @@ function unitsRoute(route, method, body) {
     const shared = unit.locked === 'shared' ? `dùng chung với ${word} ${state.units.find((u) => u !== unit && u.role === unit.role)?.ten}` : WHY[unit.locked]
     throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi người giữ vai trò này ở trang Người dùng` })
   }
-  const wanted = (body.approvers ?? unit?.approvers.map((a) => a.id) ?? []).map((id) => {
+  const current = unit?.approvers.map((a) => a.id) ?? []
+  // As the BFF: the approver checks run only when the list differs from the current holders.
+  const changed = !unit || (body.approvers && JSON.stringify([...body.approvers].sort()) !== JSON.stringify([...current].sort()))
+  const wanted = !changed ? unit.approvers : (body.approvers ?? []).map((id) => {
     const u = state.users.find((x) => x.id === id)
     if (!u) throw apiError(404, { message: 'Không tìm thấy người dùng' })
     if (!u.enabled) throw apiError(400, { message: 'Tài khoản đã khóa không thể làm người duyệt' })
@@ -229,6 +232,12 @@ function unitsRoute(route, method, body) {
     const base = row.ma
     for (let n = 2; state.units.some((u) => u.ma === row.ma); n++) row.ma = `${base}-${n}`
     state.units.push(row)
+    // ?fail=create-approvers: the unit is inserted, then setting its approvers fails (a second save would make a duplicate).
+    if (params.get('fail') === 'create-approvers' && wanted.length) {
+      row.ten = ten
+      row.approvers = []
+      throw apiError(502, { message: `Đã tạo ${word} nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại` })
+    }
   }
   row.ten = ten
   if (body.approvers || !unit) {

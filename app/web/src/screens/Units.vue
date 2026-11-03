@@ -63,6 +63,8 @@ function openForm(row) {
   q.value = ''
   found.value = []
   formError.value = ''
+  lookup.cancel()
+  latest++
   editing.value = row ? 'edit' : 'add'
 }
 
@@ -94,6 +96,12 @@ const save = () => run('Đang lưu…', async () => {
   try {
     await (adding ? api('/units', { method: 'POST', body }) : api(`/units/${encodeURIComponent(unit.value.ma)}`, { method: 'PUT', body }))
   } catch (e) {
+    if (adding && e.status === 502) { // created, approvers not saved: saving again would add a duplicate
+      editing.value = null
+      toast({ title: e.message, tone: 'bad' })
+      await load()
+      return
+    }
     formError.value = e.message
     if (e.status === 502 || e.status === 404) await load() // a partial save or a unit gone: show what is there now
     return
