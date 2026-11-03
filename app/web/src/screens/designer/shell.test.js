@@ -3,11 +3,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { layoutGraph } from '../../ui/flow-layout.js'
+import { simplifyGraph } from '../../ui/flow-simplify.js'
 import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
 import { emptySpec, stepNames } from './form-state.js'
 import { CATALOG } from './test-catalog.js'
 
-const GRAPH = { start: 's', nodes: [{ id: 's', kind: 'startEvent', name: '' }, { id: 'g', kind: 'exclusiveGateway', name: '' }, { id: 't', kind: 'boundaryEvent', name: '' }, { id: 'a', kind: 'userTask', name: 'Trưởng nhóm duyệt', review: true }],
+const GRAPH = { start: 's', nodes: [{ id: 's', kind: 'startEvent', name: '' }, { id: 'g', kind: 'exclusiveGateway', name: 'Cần duyệt?' }, { id: 't', kind: 'boundaryEvent', name: '', duration: 'PT2M' }, { id: 'a', kind: 'userTask', name: 'Trưởng nhóm duyệt', review: true }],
   edges: [{ from: 's', to: 'g' }, { from: 'g', to: 'a' }, { from: 'a', to: 't' }] }
 const words = readFileSync(new URL('../../../../examples/school-words.txt', import.meta.url), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
 const here = new URL('./', import.meta.url)
@@ -37,13 +38,13 @@ test('the diagram frame scrolls by keyboard, marks the current step and repeats 
   assert.match(html, /tabindex="0"/)
   assert.match(html, /overflow-auto/)
   assert.match(html, /<polygon/)
-  assert.match(html, /Hết giờ/)
+  assert.match(html, /◷ tối đa 2 phút/)
   assert.match(html, /sr-only[\s\S]*Trưởng nhóm duyệt: đang ở bước này/)
   assert.doesNotMatch(html, />\s*(s|g|t)\s*</, 'no id is drawn')
 })
 
 test('a fitted diagram scales to its frame and never grows past its own size', async () => {
-  const { width, height } = layoutGraph(GRAPH, { direction: 'down' })
+  const { width, height } = layoutGraph(simplifyGraph(GRAPH, { detail: true }).graph, { direction: 'down' })
   const fit = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, fit: true })
   assert.match(fit, /<svg[^>]*width="100%"/)
   assert.match(fit, new RegExp(`viewBox="0 0 ${width} ${height}"`))

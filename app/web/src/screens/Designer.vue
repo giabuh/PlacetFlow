@@ -356,7 +356,7 @@ function selectStep(id) {
     <template v-if="viewOnly">
       <UiAlert>{{ viewOnly }}</UiAlert>
       <UiPanel title="Sơ đồ các bước">
-        <FlowDiagram v-if="graph" :graph="graph" direction="right" />
+        <FlowDiagram v-if="graph" :graph="graph" direction="right" toggle />
       </UiPanel>
     </template>
 
