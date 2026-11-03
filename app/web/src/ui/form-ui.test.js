@@ -13,7 +13,7 @@ test('UiFormSteps: every step is a button, the current one is marked, an error c
   assert.match(html, /aria-current="step"[^>]*>[\s\S]*Mục cần điền/)
   assert.match(html, /2 lỗi/)
   assert.doesNotMatch(html, /0 lỗi/)
-  assert.match(html, /overflow-x-auto/)
+  assert.match(html, /<ol[^>]*class="relative [^"]*overflow-x-auto/, 'the strip is a containing block, so its sr-only spans are clipped')
 })
 
 test('a step without errors shows ✓ only once the form has been checked', async () => {
