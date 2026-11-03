@@ -39,12 +39,19 @@ plugin_configs:
               local b64 = body:gsub("%-", "+"):gsub("_", "/")
               b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
               local claims = core.json.decode(ngx.decode_base64(b64) or "null")
-              local want, msg = "dxos-bff", "workflow API is reserved for platform services"
-              if ctx.var.uri:sub(1, 10) == "/identity/" then
-                want, msg = "dxos-users", "identity API is reserved for user administration"
+              -- fail closed: a route that is not listed here admits no client
+              local rules = {
+                ["workflow"] = { "dxos-bff", "workflow API is reserved for platform services" },
+                ["workflow-jobs"] = { "dxos-bff", "workflow API is reserved for platform services" },
+                ["workflow-dmn"] = { "dxos-bff", "workflow API is reserved for platform services" },
+                ["identity"] = { "dxos-users", "identity API is reserved for user administration" },
+              }
+              local rule = rules[ctx.var.route_id]
+              if not rule then
+                return 403, { message = "no service client is allowed on this route" }
               end
-              if type(claims) ~= "table" or claims.azp ~= want then
-                return 403, { message = msg }
+              if type(claims) ~= "table" or claims.azp ~= rule[1] then
+                return 403, { message = rule[2] }
               end
             end
 
