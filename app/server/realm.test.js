@@ -88,3 +88,8 @@ test('only the system administrators hold quan-tri-he-thong', { skip }, () => {
   assert.ok(!holders(demo).includes('qt.quytrinh'))
   assert.deepEqual(holders(sach), ['quan.tri'])
 })
+
+test('no realm description exceeds the Keycloak varchar(255) column', { skip }, () => {
+  const walk = (o, f) => { if (o && typeof o === 'object') for (const k in o) typeof o[k] === 'string' && k === 'description' ? assert.ok(Buffer.byteLength(o[k]) <= 255, `${f}: description of ${o.clientId || o.name} is too long`) : walk(o[k], f) }
+  for (const f of ['realm-dxos.json', 'realm-sach.json']) walk(load(f), f)
+})
