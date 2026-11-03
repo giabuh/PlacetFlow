@@ -9,6 +9,7 @@ import { NAVIGATE, REFRESH, RELOAD, RUN } from '../run.js'
 import { t, T } from '../terms.js'
 import { toast } from '../ui/toast.js'
 import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, stepNames as namesOfSteps, toWire, unplacedErrors } from './designer/form-state.js'
+import { CHECK_AFTER_MS, debounce } from './designer/debounce.js'
 import { createPreview } from './designer/preview-state.js'
 import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './designer/session.js'
 import UiAlert from '../ui/UiAlert.vue'
@@ -150,7 +151,7 @@ open()
 // "Làm mới" must not throw away what is being typed: with a form open only the catalog is read again.
 watch(inject(RELOAD), () => (spec.value || viewOnly.value ? reloadCatalog() : open()))
 
-// Asked on step changes and when the name loses focus; the race is in designer/preview-state.js.
+// Asked on step changes, when the name loses focus, and CHECK_AFTER_MS after the last edit; the race is in designer/preview-state.js.
 const preview = createPreview({
   wireOf: () => (spec.value ? toWire(spec.value, { creating: creating.value }) : null),
   ask: (wire) => api('/admin/builder/preview', { method: 'POST', body: { spec: wire } }),
@@ -171,19 +172,23 @@ const preview = createPreview({
 // What is stored carries what the confirm screen must still say: the version this draft was told it replaces.
 const saveDraft = () => autosave.schedule({ spec: spec.value, baseVersion: baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
 // Only an edit writes a draft: opening a process and leaving must not leave an offer to restore behind.
+const check = debounce(() => preview(), CHECK_AFTER_MS)
 const update = (next) => {
   spec.value = next
   saveDraft()
+  check.schedule()
 }
 const leave = () => autosave.flush()
 addEventListener('pagehide', leave)
 onBeforeUnmount(() => {
   removeEventListener('pagehide', leave)
+  check.cancel()
   leave()
 })
 // The spec was replaced wholesale: what the steps and Chạy thử remember, and what the server said, belong to the old one.
 function startOver() {
   generation.value++
+  check.cancel()
   preview.forget()
   answered.value = []
   answeredOnce.value = false
