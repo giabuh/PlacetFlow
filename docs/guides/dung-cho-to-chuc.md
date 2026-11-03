@@ -152,6 +152,7 @@ curl -s 'http://localhost:8080/realms/dxos/protocol/openid-connect/auth?client_i
 
 ## Giới hạn hiện tại
 
+- **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, hoặc tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`. Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Mô hình mặc định `qwen3:4b-instruct` chưa được đo cho trợ lý này; xem [README](../../README.md#trợ-lý-gợi-ý-quy-trình).
 - **Không kiểm tra vai trò có người giữ hay chưa.** Trang Quản lý quy trình báo bước duyệt chờ quá 3 ngày để phát hiện việc này.
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
 - **Đăng nhập chỉ chạy ngay trên máy chủ.** Địa chỉ Keycloak là `localhost` ở bốn nơi: giao diện (`app/web/src/api.js:5`), `KC_HOSTNAME` trong `docker-compose.yml`, `TOKEN_ISSUER` trong `app/compose.yml` và `redirectUris` của realm; Keycloak chạy `start-dev` qua HTTP. Chạy nhiều máy cần HTTPS và một địa chỉ Keycloak thật, hướng dẫn này không bao quát. Quét mã QR bằng điện thoại thì dùng được, qua `PUBLIC_URL` trong `.env` (địa chỉ máy chủ mà điện thoại tới được).

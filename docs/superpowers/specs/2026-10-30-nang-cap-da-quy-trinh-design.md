@@ -220,6 +220,7 @@ API: `GET /api/admin/builder/catalog` (nguồn dữ liệu, vai trò, mẫu văn
 - Phần mô tả được coi là dữ liệu (cùng khung chống chèn chỉ dẫn như các trợ lý hiện có).
 - Eval: ≥ 10 mô tả mẫu (gồm 3 quy trình đang có) → đo tỉ lệ spec hợp lệ, đúng trường bắt buộc, đúng nguồn dữ liệu, đúng
   nhóm duyệt; ghi vào `eval/results/`.
+- Thiết kế chi tiết và kết quả đo: [Phần D](2026-11-02-tro-ly-goi-y-quy-trinh-design.md); số đo ở mục "Trợ lý gợi ý quy trình" của README.
 
 ---
 
@@ -269,4 +270,4 @@ hành → danh mục → sơ đồ chỉ xem.
 3. **Đọc PDF**: giới hạn 6000 ký tự có thể bỏ sót phần cuối đề cương (phương pháp đánh giá thường ở cuối). Phương án:
    trích theo mục (tìm tiêu đề "Mục tiêu", "Chuẩn đầu ra", "Đánh giá") thay vì cắt đầu — quyết khi làm B, dựa trên eval. **Đã quyết:** chia 6000 ký tự theo đề mục (spec phần B §6.1).
 4. **Model cho trợ lý D**: `qwen3:4b-instruct` có thể không đủ cho sinh cấu trúc; nếu eval D dưới ngưỡng chấp nhận
-   (đề xuất: ≥ 70% spec hợp lệ), cân nhắc model lớn hơn chỉ cho D (máy có GPU, `compose.gpu.yml`).
+   (đề xuất: ≥ 70% spec hợp lệ), cân nhắc model lớn hơn chỉ cho D (máy có GPU, `compose.gpu.yml`). **Đã đo:** `claude-haiku-5-5` đạt 12/12 spec hợp lệ trên bộ đối chứng, vượt ngưỡng 9/12; `qwen3:4b-instruct` chưa đo. Xem [Phần D](2026-11-02-tro-ly-goi-y-quy-trinh-design.md) §11.4 và README.
