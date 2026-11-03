@@ -25,7 +25,7 @@ const check = (name, ok, detail = '') => {
 }
 
 // What each demo account must and must not see, from the realm, the BPMNs and the data scripts/e2e.sh leaves.
-const ONLY = process.env.USERS_FLOW ? ['users'] : process.env.ONLY?.split(',') // ONLY=users (or USERS_FLOW=1): just the user administration flow, for a clean deployment
+const ONLY = process.env.USERS_FLOW ? ['users'] : process.env.ONLY?.split(',') // ONLY=users (or USERS_FLOW=1), ONLY=org: just that flow, for a clean deployment
 const ACCOUNTS = [
   { user: '2280600001', label: 'sinh viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
   { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Việc đang chờ tôi' },
@@ -289,8 +289,81 @@ async function usersFlow() {
   check('users: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '))
   await dropTam()
 }
+// Units, people and roles on a clean deployment: quan.tri adds the unit "E2E Phòng thử" with tp.hung as approver, moves nv.lan into it
+// and back, and finds the unit's role on the Roles page. The unit has no delete route, so cleanup is by SQL and Keycloak's admin REST.
+async function orgFlow() {
+  const kc = process.env.KEYCLOAK_URL ?? 'http://localhost:8080'
+  const psql = (q) => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
+  const form = (o) => new URLSearchParams(o)
+  const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
+    body: form({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
+  const userToken = async () => (await (await fetch(`${kc}/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
+    body: form({ grant_type: 'password', client_id: 'dxos-web', username: 'quan.tri', password: PASSWORD }) })).json()).access_token
+  const cleanup = async () => {
+    const UNIT = 'e2e-phong-thu', ROLE = 'truong-e2e-phong-thu'
+    psql(`UPDATE nhan_su.can_bo SET don_vi='kinh-doanh' WHERE ma_cb='nv.lan' AND don_vi='${UNIT}'`)
+    if (psql(`SELECT count(*) FROM nhan_su.don_vi WHERE ma_dv='${UNIT}'`) === '0') return
+    const headers = { Authorization: `Bearer ${await userToken()}`, 'Content-Type': 'application/json' }
+    await fetch(`${APP}/api/units/${UNIT}`, { method: 'PUT', headers, body: JSON.stringify({ ten: 'E2E Phòng thử', approvers: [] }) })
+    psql(`DELETE FROM nhan_su.don_vi WHERE ma_dv='${UNIT}'`)
+    psql(`DELETE FROM api.vai_tro WHERE ma='${ROLE}'`)
+    await fetch(`${kc}/admin/realms/dxos/roles/${ROLE}`, { method: 'DELETE', headers: { Authorization: `Bearer ${await adminToken()}` } })
+  }
+  const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/org-${name}.png`, fullPage: true }) : null
+  await cleanup()
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })
+  const page = await ctx.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const go = async (hash) => { await page.evaluate((h) => { location.hash = h }, hash); await settle(page) }
+  try {
+    await signIn(page, 'quan.tri')
+    await settle(page)
+    const menu = await page.locator('nav').first().innerText()
+    check('org: quan.tri sees the units and roles pages in the menu', /Vai trò/.test(menu) && /Người dùng/.test(menu))
+    await go('#/don-vi')
+    await shot(page, '1-units')
+    await page.getByRole('button', { name: /^Thêm / }).click()
+    await page.locator('#unit-name').fill('E2E Phòng thử')
+    await page.getByLabel(/^Tìm /).fill('tp.hung')
+    await page.getByRole('dialog').getByRole('button', { name: /tp\.hung/ }).click()
+    await shot(page, '2-add-unit')
+    await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
+    await page.getByText(/^Đã thêm /).waitFor({ timeout: 15_000 })
+    const row = page.locator('tr, li', { hasText: 'E2E Phòng thử' }).first()
+    await row.waitFor({ timeout: 15_000 })
+    check('org: the new unit is listed with its approver', /Trần Quốc Hùng/.test(await row.innerText()))
+    await shot(page, '3-unit-listed')
+
+    await go('#/nguoi-dung')
+    await page.getByLabel('Tìm người dùng').fill('nv.lan')
+    await page.getByRole('button', { name: 'Sửa nv.lan' }).click()
+    await page.locator('#user-unit').selectOption({ label: 'E2E Phòng thử' })
+    await shot(page, '4-user-unit')
+    await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
+    await page.getByText('Đã lưu thay đổi').waitFor({ timeout: 15_000 })
+    check('org: nv.lan is in the new unit', psql("SELECT don_vi FROM nhan_su.can_bo WHERE ma_cb='nv.lan'") === 'e2e-phong-thu')
+    await page.getByRole('button', { name: 'Sửa nv.lan' }).click()
+    await page.locator('#user-unit').selectOption({ label: 'Phòng Kinh doanh' })
+    await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 15_000 })
+    check('org: nv.lan is back in kinh-doanh', psql("SELECT don_vi FROM nhan_su.can_bo WHERE ma_cb='nv.lan'") === 'kinh-doanh')
+
+    await go('#/vai-tro')
+    await shot(page, '5-roles')
+    check('org: the Roles page shows the unit\'s role label', /Trưởng E2E Phòng thử/.test(await page.locator('main').innerText()))
+  } catch (e) {
+    check('org: the flow completes', false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    await shot(page, 'failure')
+  }
+  check('org: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '))
+  await ctx.close()
+  await cleanup()
+  check('org: cleaned up', psql("SELECT count(*) FROM nhan_su.don_vi WHERE ma_dv='e2e-phong-thu'") === '0')
+}
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
+if (ONLY?.includes('org')) await orgFlow()
 await browser.close()
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')
 process.exit(failed ? 1 : 0)

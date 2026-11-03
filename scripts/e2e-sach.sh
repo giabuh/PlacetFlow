@@ -67,8 +67,19 @@ present "quan.tri signs in with DEMO_USER_PASSWORD" "${tokens[admin]}"
 restore() { status admin PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}'; }
 check "settings: back to the defaults" 200 "$(restore)"
 check "settings: the name is ORG_NAME again" "$ORG" "$(call admin GET /config | jq -r .orgName)"
-check "registry: 4 roles on a clean deployment, plus what this script imported" true \
-  "$(sql "SELECT string_agg(ma, ',' ORDER BY ma) FROM api.vai_tro" | grep -qE '^ban-giam-doc,nhan-vien,quan-tri-he-thong,quan-tri-quy-trinh(,tp-hanh-chinh)?$' && echo true || echo false)"
+# The e2e-* roles this script makes are removed at the start (reruns) and at the end, in Keycloak and in the registry.
+KC_ADMIN=$(curl -s $KC/realms/master/protocol/openid-connect/token -d grant_type=password -d client_id=admin-cli \
+  -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
+drop_roles() {
+  local r
+  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan; do
+    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $KC_ADMIN" "$KC/admin/realms/dxos/roles/$r"
+  done
+  sql "DELETE FROM api.vai_tro WHERE ma LIKE 'e2e-%'" >/dev/null
+}
+drop_roles
+check "registry: 4 roles on a clean deployment, plus the unit's head role" true \
+  "$(sql "SELECT string_agg(ma, ',' ORDER BY ma) FROM api.vai_tro" | grep -qE '^ban-giam-doc,nhan-vien,quan-tri-he-thong,quan-tri-quy-trinh(,(tp|truong)-hanh-chinh)?$' && echo true || echo false)"
 check "registry: 2 sources on a clean deployment" can_bo,dinh_muc_con_lai "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
 
 # --- 1. Nothing of the demo.
@@ -87,14 +98,34 @@ check "demo: the student 2280600001 cannot log in" "" "$(token 2280600001)"
 check "demo: no xac-nhan-sinh-vien in the admin list" 0 "$(call admin GET /admin/processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
 check "demo: no xac-nhan-sinh-vien for the admin as a requester" 0 "$(call admin GET /processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
 
-# --- 2. Import the organization's units and staff.
-./scripts/import-csv.sh ns_don_vi $EX/don-vi.csv >/dev/null
+# --- 2. The organization, built through the app as quan.tri: units, then the people of can-bo.csv, then the head.
+save_unit() { # code name: POST, or PUT when the unit already exists (rerun)
+  local c; c=$(status admin POST /units "$(jq -nc --arg m "$1" --arg t "$2" '{ma:$m, ten:$t, approvers:[]}')")
+  [ "$c" = 409 ] && c=$(status admin PUT "/units/$1" "$(jq -nc --arg t "$2" '{ten:$t}')")
+  check "units: $1 is saved through the app" true "$([ "$c" = 200 ] || [ "$c" = 201 ] && echo true || echo false)"
+}
+save_unit hanh-chinh "Phòng Hành chính"
+save_unit kinh-doanh "Phòng Kinh doanh"
+check "units: a bad code is refused" 400 "$(status admin POST /units '{"ma":"Bad Code","ten":"X","approvers":[]}')"
+check "units: a taken code is a conflict" 409 "$(status admin POST /units '{"ma":"hanh-chinh","ten":"X","approvers":[]}')"
+check "units: two exist" 2 "$(sql 'SELECT count(*) FROM nhan_su.don_vi')"
+while IFS=, read -r ma ho_ten don_vi _ chuc_vu; do
+  body=$(jq -nc --arg u "$ma" --arg f "${ho_ten##* }" --arg l "${ho_ten% *}" --arg d "$don_vi" --arg t "$chuc_vu" \
+    '{username:$u, firstName:$f, lastName:$l, email:($u+"@example.com"), roles:["nhan-vien"], unit:$d, title:$t}')
+  c=$(status admin POST /users "$body")
+  if [ "$c" = 409 ]; then
+    uid=$(call admin GET "/users?q=$ma" | jq -r --arg u "$ma" '[.rows[]|select(.username==$u)][0].id')
+    c=$(status admin PUT "/users/$uid" "$(jq -c 'del(.username)' <<<"$body")")
+  fi
+  check "staff: $ma is saved through the app" true "$([ "$c" = 200 ] || [ "$c" = 201 ] && echo true || echo false)"
+done < <(tail -n +2 $EX/can-bo.csv)
+uid_of() { call admin GET "/users?q=$1" | jq -r --arg u "$1" '[.rows[]|select(.username==$u)][0].id'; }
+check "import: staff made by the app" "$(($(grep -c . $EX/can-bo.csv) - 1))" "$(sql 'SELECT count(*) FROM nhan_su.can_bo')"
 ./scripts/import-csv.sh ns_can_bo $EX/can-bo.csv >/dev/null
-check "import: units" "$(($(grep -c . $EX/don-vi.csv) - 1))" "$(sql 'SELECT count(*) FROM nhan_su.don_vi')"
-check "import: staff" "$(($(grep -c . $EX/can-bo.csv) - 1))" "$(sql 'SELECT count(*) FROM nhan_su.can_bo')"
-./scripts/import-csv.sh ns_can_bo $EX/can-bo.csv >/dev/null
-check "import: a second import does not duplicate" "$(($(grep -c . $EX/can-bo.csv) - 1))" "$(sql 'SELECT count(*) FROM nhan_su.can_bo')"
-./scripts/import-csv.sh vai_tro $EX/vai-tro.csv >/dev/null
+check "import: a CSV import after the app does not duplicate" "$(($(grep -c . $EX/can-bo.csv) - 1))" "$(sql 'SELECT count(*) FROM nhan_su.can_bo')"
+hung_id=$(uid_of tp.hung); hoa_id=$(uid_of nv.hoa)
+present "staff: tp.hung has an id" "$hung_id"
+check "units: tp.hung becomes the approver of hanh-chinh" 200 "$(status admin PUT /units/hanh-chinh "$(jq -nc --arg a "$hung_id" '{ten:"Phòng Hành chính", approvers:[$a]}')")"
 check "import: a unit with no head falls back to ban-giam-doc" ban-giam-doc "$(sql "SELECT nhom_truong_don_vi FROM api.can_bo WHERE ma_cb='nv.lan'")"
 
 # --- 3. quan.tri deploys the example.
@@ -103,34 +134,23 @@ check "quan.tri deploys the example" de-nghi-chung "$deployed"
 check "the admin lists the example" 1 "$(call admin GET /admin/processes | jq '[.[] | select(.key=="de-nghi-chung")] | length')"
 
 # --- 4. People, through Keycloak's admin REST API (what the admin console does).
-kc_admin=$(curl -s $KC/realms/master/protocol/openid-connect/token -d grant_type=password -d client_id=admin-cli \
-  -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
+kc_admin=$KC_ADMIN
 present "Keycloak admin signs in" "$kc_admin"
 kc() { curl -s -H "Authorization: Bearer $kc_admin" -H 'Content-Type: application/json' "$@"; }
 KR=$KC/admin/realms/dxos
-role() { # name: creates the realm role unless it exists
-  [ "$(kc -o /dev/null -w '%{http_code}' "$KR/roles/$1")" = 200 ] ||
-    kc -o /dev/null -X POST "$KR/roles" -d "$(jq -nc --arg n "$1" '{name:$n}')"
-}
-head_role=$(sed -n 2p $EX/don-vi.csv | cut -d, -f3)
-role "$head_role"
-while IFS=, read -r ma ho_ten don_vi _ chuc_vu; do
+while IFS=, read -r ma _; do
   id=$(kc "$KR/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
-  if [ -z "$id" ]; then
-    first_name=${ho_ten##* }; last_name=${ho_ten% *}
-    kc -o /dev/null -X POST "$KR/users" -d "$(jq -nc --arg u "$ma" --arg f "$first_name" --arg l "$last_name" \
-      '{username:$u, email:($u+"@example.com"), firstName:$f, lastName:$l, enabled:true, emailVerified:true}')"
-    id=$(kc "$KR/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
-  fi
   kc -o /dev/null -X PUT "$KR/users/$id/reset-password" -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}')"
-  roles=nhan-vien; [ "$chuc_vu" = "Trưởng phòng" ] && roles="$roles $head_role"
-  kc -o /dev/null -X POST "$KR/users/$id/role-mappings/realm" \
-    -d "$(for r in $roles; do kc "$KR/roles/$r"; done | jq -sc '[.[] | {id, name}]')"
   tokens[$ma]=$(token "$ma")
   present "Keycloak user $ma signs in" "${tokens[$ma]}"
 done < <(tail -n +2 $EX/can-bo.csv)
 
-check "role labels: the head's role has the imported label" "Trưởng phòng Hành chính" "$(call tp.hung GET /roles | jq -r '.[] | select(.ma=="tp-hanh-chinh") | .ten')"
+# The unit's role comes from the app (truong-hanh-chinh), or is the CSV's on a stack that ran an older version.
+unit_role=$(call admin GET /units | jq -r '.rows[]|select(.ma=="hanh-chinh")|.role')
+check "the unit's head role is a registered role" true "$([[ $unit_role =~ ^(tp|truong)-hanh-chinh$ ]] && echo true || echo false)"
+label=$(call tp.hung GET /roles | jq -r --arg r "$unit_role" '.[] | select(.ma==$r) | .ten')
+check "role labels: the head's role is labeled for the unit" true "$([ "$label" = "Trưởng Phòng Hành chính" ] || [ "$label" = "Trưởng phòng Hành chính" ] && echo true || echo false)"
+check "units: nv.minh may not list them" 403 "$(status nv.minh GET /units)"
 
 # --- 5. A request, its approval, the issued paper.
 run=$(date +%s)
@@ -154,6 +174,25 @@ check "staff of another unit cannot open it" 403 "$(status nv.lan GET "/tasks/$t
 check "the head approves" 200 "$(status tp.hung POST "/tasks/$task" '{"values":{"decision":"duyet"}}')"
 doc_id=$(newest_doc nv.minh "$docs_before")
 present "the staff member gets the issued paper" "$doc_id"
+
+# The head changes while a request waits: the new holder gets it, the old one does not, and emptying is refused.
+set_approvers() { status admin PUT /units/hanh-chinh "$(jq -nc --arg a "$1" '{ten:"Phòng Hành chính", approvers:[$a]}')"; }
+title8="Đề nghị khi đổi người duyệt ($run)"
+pi8=$(call nv.minh POST /requests "$(jq -nc --arg p "$def" --arg t "$title8" '{processId:$p, values:{title:$t, note:"Kiểm tra đổi người duyệt."}}')" | jq -r .process_instance_id)
+task8=$(wait_task tp.hung "$title8")
+present "head change: the old head sees the request" "$task8"
+check "head change: nv.hoa becomes the approver" 200 "$(set_approvers "$hoa_id")"
+tokens[nv.hoa]=$(token nv.hoa); tokens[tp.hung]=$(token tp.hung)
+check "head change: the new head sees the task" "$task8" "$(task_titled nv.hoa "$title8")"
+check "head change: the old head is refused" 403 "$(status tp.hung GET "/tasks/$task8")"
+check "head change: tp.hung may not decide it" 403 "$(status tp.hung POST "/tasks/$task8" '{"values":{"decision":"duyet"}}')"
+check "head change: emptying with a request waiting is a conflict" 409 "$(status admin PUT /units/hanh-chinh '{"ten":"Phòng Hành chính","approvers":[]}')"
+docs8=$(call nv.minh GET /documents | jq length)
+check "head change: the new head approves" 200 "$(status nv.hoa POST "/tasks/$task8" '{"values":{"decision":"duyet"}}')"
+present "head change: the paper is issued" "$(newest_doc nv.minh "$docs8")"
+check "head change: tp.hung is the approver again" 200 "$(set_approvers "$hung_id")"
+tokens[tp.hung]=$(token tp.hung); tokens[nv.hoa]=$(token nv.hoa)
+check "head change: the unit's role is unchanged" "$unit_role" "$(call admin GET /units | jq -r '.rows[]|select(.ma=="hanh-chinh")|.role')"
 
 # A unit without a head goes to ban-giam-doc, which quan.tri holds; a rejection ends the request without a paper.
 title2="Đề nghị mua văn phòng phẩm ($run)"
@@ -401,7 +440,39 @@ qt_on=$(kca "$KC/admin/realms/dxos/users/$qt_id" | jq -r '.enabled')
 [ "$qt_on" = true ] || kca -X PUT "$KC/admin/realms/dxos/users/$qt_id" -o /dev/null -d '{"enabled":true}'
 check "users: quan.tri is still enabled after the self-lock probe" true "$qt_on"
 drop_users
+trap 'drop_users; drop_roles' EXIT
 check "users: e2e.tam is removed at the end" 0 "$(call admin GET '/users?q=e2e.tam' | jq '.rows | length')"
+
+# The identity allowlist for the account that runs the screens (dxos-users), and the role admin through the BFF.
+USERS_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-users \
+  --data-urlencode "client_secret=$USERS_CLIENT_SECRET" | jq -r '.access_token // empty')
+present "identity: the dxos-users service token" "$USERS_TOKEN"
+gw() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2"; }
+minh_id=$(kca "$KC/admin/realms/dxos/users?username=nv.minh&exact=true" | jq -r '.[0].id')
+check "identity: GET /users" 200 "$(gw GET /users)"
+check "identity: GET /roles" 200 "$(gw GET /roles)"
+check "identity: GET /roles/nhan-vien/users" 200 "$(gw GET /roles/nhan-vien/users)"
+check "identity: GET /users/<uuid>" 200 "$(gw GET "/users/$minh_id")"
+check "identity: GET /clients is refused" 403 "$(gw GET /clients)"
+check "identity: PUT / is refused" 403 "$(gw PUT /)"
+check "identity: DELETE /roles/nhan-vien is refused" 403 "$(gw DELETE /roles/nhan-vien)"
+check "identity: DELETE on a user is refused" 403 "$(gw DELETE "/users/$minh_id")"
+check "identity: an extra path segment is refused" 403 "$(gw GET "/users/$minh_id/groups")"
+check "identity: a non-uuid id is refused" 403 "$(gw GET /users/abc)"
+check "identity: a 61-character role code is refused" 403 "$(gw GET "/roles/$(printf 'a%.0s' $(seq 61))")"
+
+rr=$(call admin POST /role-admin '{"ten":"E2E Kế toán","phong_ban":"E2E"}')
+check "roles: creating E2E Kế toán gives the code e2e-ke-toan" e2e-ke-toan "$(jq -r .ma <<<"$rr")"
+check "roles: it exists in Keycloak" 200 "$(kca -o /dev/null -w '%{http_code}' "$KC/admin/realms/dxos/roles/e2e-ke-toan")"
+check "roles: the list shows it as custom" custom "$(call admin GET /role-admin | jq -r '.rows[]|select(.ma=="e2e-ke-toan")|.kind')"
+check "roles: renaming it" 200 "$(status admin PUT /role-admin/e2e-ke-toan '{"ten":"E2E Kế toán trưởng","phong_ban":"E2E"}')"
+check "roles: the new name is stored" "E2E Kế toán trưởng" "$(sql "SELECT ten FROM api.vai_tro WHERE ma='e2e-ke-toan'")"
+check "roles: an unknown role is 404" 404 "$(status admin PUT /role-admin/e2e-khong-co '{"ten":"X","phong_ban":""}')"
+check "roles: a unit's role is renamed on the Units page" 400 "$(status admin PUT "/role-admin/$unit_role" '{"ten":"X","phong_ban":""}')"
+check "roles: staff may not use role admin" 403 "$(status nv.minh GET /role-admin)"
+drop_roles
+check "roles: e2e-ke-toan is removed at the end" 0 "$(sql "SELECT count(*) FROM api.vai_tro WHERE ma LIKE 'e2e-%'")"
+check "roles: and gone from Keycloak" 404 "$(kca -o /dev/null -w '%{http_code}' "$KC/admin/realms/dxos/roles/e2e-ke-toan")"
 
 [ "$fail" = 0 ] && echo "All checks passed" || echo "Some checks FAILED"
 exit $fail
