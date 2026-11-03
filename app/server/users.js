@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+// User administration for holders of quan-tri-he-thong: a thin, checked layer over the Keycloak admin API (gateway /identity).
+import { HttpError } from './forms.js'
+
+export const SYSTEM_ADMIN = 'quan-tri-he-thong'
+const PAGE = 20
+const SERVICE = 'service-account-'
+const enc = encodeURIComponent
+const BAD_INPUT = 'Dữ liệu chưa hợp lệ'
+const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
+
+const name = { type: 'string', maxLength: 100 }
+const email = { type: 'string', maxLength: 254, pattern: '^$|^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' } // empty = no email
+const roles = { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } }
+const id = { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 100 } } }
+const body = (properties) => ({ type: 'object', required: Object.keys(properties), properties })
+const route = (schema) => ({ attachValidation: true, schema })
+
+export function userRoutes(app, { idp, gw, bffToken }) {
+  const guard = (req) => {
+    if (!req.user.roles.includes(SYSTEM_ADMIN)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
+    if (req.validationError) throw new HttpError(400, BAD_INPUT)
+  }
+
+  // Keycloak answers become messages for people; the rest is logged (never the request body, which can hold a password).
+  async function kc(req, path, opts, { password = false } = {}) {
+    const res = await idp(path, opts)
+    if (res.status < 400) return res
+    const detail = `${opts?.method ?? 'GET'} ${path.slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
+    if (res.status === 404) throw new HttpError(404, 'Không tìm thấy người dùng')
+    if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
+    if (res.status === 400 && password) {
+      req.log.warn({ detail }, 'password refused')
+      throw new HttpError(400, 'Mật khẩu chưa đạt yêu cầu của hệ thống')
+    }
+    const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    err.detail = detail
+    throw err
+  }
+
+  const catalog = async () => new Set((await gw(await bffToken(), '/data/vai_tro?select=ma')).map((r) => r.ma))
+  const checkRoles = (wanted, known) => {
+    if (wanted.some((r) => !known.has(r))) throw new HttpError(400, 'Vai trò không hợp lệ')
+    return [...new Set(wanted)]
+  }
+  const rolesOf = async (req, uid) => (await kc(req, `/users/${uid}/role-mappings/realm`)).body.map((r) => r.name)
+  const row = (u, rs) => ({ id: u.id, username: u.username, firstName: u.firstName ?? '', lastName: u.lastName ?? '', email: u.email ?? '', enabled: u.enabled !== false, roles: rs })
+
+  // A service account is never shown, so it does not exist for these routes.
+  async function target(req) {
+    const u = (await kc(req, `/users/${enc(req.params.id)}`)).body
+    if (u.username?.startsWith(SERVICE)) throw new HttpError(404, 'Không tìm thấy người dùng')
+    return u
+  }
+
+  async function mapRoles(req, uid, add, remove) {
+    for (const [method, names] of [['DELETE', remove], ['POST', add]]) {
+      if (!names.length) continue
+      const reps = await Promise.all(names.map(async (n) => {
+        const { id: rid, name: rn } = (await kc(req, `/roles/${enc(n)}`)).body
+        return { id: rid, name: rn }
+      }))
+      await kc(req, `/users/${uid}/role-mappings/realm`, { method, body: reps })
+    }
+  }
+
+  app.get('/api/users', route({ querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 100 }, page: { type: 'integer', minimum: 1 } } } }), async (req) => {
+    guard(req)
+    const { q = '', page = 1 } = req.query
+    const search = q ? `&search=${enc(q)}` : ''
+    const [list, count, known] = await Promise.all([
+      kc(req, `/users?first=${(page - 1) * PAGE}&max=${PAGE}&briefRepresentation=true${search}`),
+      kc(req, `/users/count?${search.slice(1)}`),
+      catalog(),
+    ])
+    const users = list.body.filter((u) => !u.username?.startsWith(SERVICE))
+    const rows = await Promise.all(users.map(async (u) => row(u, (await rolesOf(req, u.id)).filter((r) => known.has(r)))))
+    return { rows, total: count.body }
+  })
+
+  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles }) }), async (req) => {
+    guard(req)
+    const { username, firstName, lastName, email: mail, roles: wanted } = req.body
+    const picked = checkRoles(wanted, await catalog())
+    const rep = { username, firstName, lastName, enabled: true, emailVerified: false, ...(mail && { email: mail }) }
+    const res = await kc(req, '/users', { method: 'POST', body: rep })
+    const uid = res.headers.get('location')?.split('/').pop()
+    if (!uid) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    await mapRoles(req, uid, picked, [])
+    return row({ id: uid, ...rep }, picked)
+  })
+
+  app.put('/api/users/:id', route({ params: id, body: body({ firstName: name, lastName: name, email, roles }) }), async (req) => {
+    guard(req)
+    const known = await catalog()
+    const picked = checkRoles(req.body.roles, known)
+    const u = await target(req)
+    if (u.id === req.user.id && !picked.includes(SYSTEM_ADMIN)) throw new HttpError(400, SELF)
+    const { firstName, lastName, email: mail } = req.body
+    await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, firstName, lastName, email: mail } })
+    const have = await rolesOf(req, u.id)
+    await mapRoles(req, u.id, picked.filter((r) => !have.includes(r)), have.filter((r) => known.has(r) && !picked.includes(r)))
+    return row({ ...u, firstName, lastName, email: mail }, picked)
+  })
+
+  app.post('/api/users/:id/enabled', route({ params: id, body: body({ enabled: { type: 'boolean' } }) }), async (req) => {
+    guard(req)
+    const u = await target(req)
+    if (u.id === req.user.id && !req.body.enabled) throw new HttpError(400, SELF)
+    await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, enabled: req.body.enabled } })
+    return { ok: true }
+  })
+
+  app.post('/api/users/:id/password', route({ params: id, body: body({ password: { type: 'string', minLength: 1, maxLength: 128 } }) }), async (req) => {
+    guard(req)
+    const u = await target(req)
+    await kc(req, `/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: req.body.password, temporary: true } }, { password: true })
+    return { ok: true }
+  })
+}
