@@ -177,6 +177,24 @@ docker compose run --rm keycloak import --file /opt/keycloak/data/import/realm-d
 docker compose up -d keycloak gateway app
 ```
 
+**Cẩn thận:** lệnh trên ghi đè realm nên xóa các tài khoản được thêm sau khi cài. Bản cài đã có người dùng thật thì dùng cách bên dưới.
+
+Bản cài trước 03/11/2026 cần thêm vai trò `quan-tri-he-thong`, client `dxos-users` (trang Người dùng) và tài khoản demo `qt.hethong` (chỉ ở bản demo). Cách không xóa gì: chạy `scripts/init-env.sh` (chỉ thêm giá trị còn thiếu, có `USERS_CLIENT_SECRET`), `docker compose up -d`, rồi nhập từng phần vào realm đang chạy (bỏ qua mục đã có):
+
+```bash
+set -a; . ./.env; set +a
+KC=http://localhost:8080
+T=$(curl -s -d client_id=admin-cli -d grant_type=password -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" $KC/realms/master/protocol/openid-connect/token | jq -r .access_token)
+REALM=${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}
+jq --arg s "$USERS_CLIENT_SECRET" '{ifResourceExists: "SKIP",
+  roles: {realm: [.roles.realm[] | select(.name == "quan-tri-he-thong")]},
+  clients: [.clients[] | select(.clientId == "dxos-users") | .secret = $s],
+  users: [.users[] | select(.serviceAccountClientId == "dxos-users")]}' "$REALM" |
+  curl -s -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d @- $KC/admin/realms/dxos/partialImport
+```
+
+Sau đó vào trang quản trị Keycloak (realm `dxos`): gán vai trò `quan-tri-he-thong` cho người sẽ quản trị người dùng, và bật **Realm settings → Events → Admin events settings → Save events** (không bật Include representation). Nếu secret của `dxos-users` đã có từ trước và khác `USERS_CLIENT_SECRET`, đặt lại ở Clients → dxos-users → Credentials.
+
 ## Kịch bản demo 15 phút
 
 **Chuẩn bị (trước giờ demo, không tính vào 15 phút).** Laptop và điện thoại của người xem cùng một mạng wifi.

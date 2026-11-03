@@ -43,6 +43,32 @@ plugin_configs:
               end
             end
 
+  # User administration reaches Keycloak with the caller's own token (no header rewrite); Keycloak applies the service account's rights.
+  - id: users-only
+    plugins:
+      openid-connect:
+        client_id: dxos-gateway
+        client_secret: ${{GATEWAY_CLIENT_SECRET}}
+        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        bearer_only: true
+        use_jwks: true
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function(conf, ctx)
+              local core = require("apisix.core")
+              local auth = core.request.header(ctx, "Authorization") or ""
+              local body = auth:match("^Bearer%s+[^.]+%.([^.]+)%.")
+              if not body then return end -- no JWT at all: openid-connect answers 401
+              local b64 = body:gsub("%-", "+"):gsub("_", "/")
+              b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
+              local claims = core.json.decode(ngx.decode_base64(b64) or "null")
+              if type(claims) ~= "table" or claims.azp ~= "dxos-users" then
+                return 403, { message = "identity API is reserved for user administration" }
+              end
+            end
+
 routes:
   - id: data
     uri: /data/*
@@ -98,4 +124,16 @@ routes:
       type: roundrobin
       nodes:
         "flowable:8080": 1
+
+  # Realm dxos only: the rewrite pins the prefix, so master and other realms are unreachable.
+  - id: identity
+    uri: /identity/*
+    plugin_config_id: users-only
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/identity/(.*)", "/admin/realms/dxos/$1"]
+    upstream:
+      type: roundrobin
+      nodes:
+        "keycloak:8080": 1
 #END

@@ -15,7 +15,7 @@ test('clean realm has the same clients as the demo realm', { skip }, () => {
 })
 
 test('clean realm has a single administrator user', { skip }, () => {
-  assert.deepEqual(sach.users.map(u => u.username), ['quan.tri'])
+  assert.deepEqual(sach.users.filter(u => !u.serviceAccountClientId).map(u => u.username), ['quan.tri'])
 })
 
 test('every role a user holds is defined in the realm', { skip }, () => {
@@ -42,4 +42,49 @@ test('both realms use the Vietnamese login theme, which names no organization', 
   const messages = readFileSync(new URL('themes/dxos/login/messages/messages_vi.properties', dir), 'utf8')
   for (const line of ['loginTitle=Đăng nhập', 'loginTitleHtml=Đăng nhập', 'loginAccountTitle=Đăng nhập']) assert.ok(messages.includes(line), line)
   assert.ok(!messages.includes('{0}'))
+})
+
+const saUser = (realm, client) => realm.users.find(u => u.serviceAccountClientId === client)
+
+test('both realms define quan-tri-he-thong', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    const role = realm.roles.realm.find(r => r.name === 'quan-tri-he-thong')
+    assert.equal(role?.description, 'Quản trị người dùng và phân quyền')
+  }
+})
+
+test('dxos-users is a service client only', { skip }, () => {
+  const c = demo.clients.find(c => c.clientId === 'dxos-users')
+  assert.equal(c.publicClient, false)
+  assert.equal(c.serviceAccountsEnabled, true)
+  assert.equal(c.standardFlowEnabled, false)
+  assert.equal(c.directAccessGrantsEnabled, false)
+  assert.equal(c.secret, '${USERS_CLIENT_SECRET}')
+})
+
+test('dxos-users service account has only user rights', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    const roles = saUser(realm, 'dxos-users').clientRoles['realm-management']
+    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm'].includes(r)), roles.join())
+    for (const r of ['view-users', 'query-users', 'manage-users']) assert.ok(roles.includes(r), r)
+  }
+})
+
+test('dxos-bff has no realm-management rights', { skip }, () => {
+  for (const realm of [demo, sach]) assert.ok(!saUser(realm, 'dxos-bff')?.clientRoles?.['realm-management'])
+})
+
+test('admin events are on, without request details', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    assert.equal(realm.adminEventsEnabled, true)
+    assert.equal(realm.adminEventsDetailsEnabled, false)
+  }
+})
+
+test('only the system administrators hold quan-tri-he-thong', { skip }, () => {
+  const holders = realm => realm.users.filter(u => u.realmRoles?.includes('quan-tri-he-thong')).map(u => u.username)
+  assert.deepEqual(holders(demo), ['qt.hethong'])
+  assert.deepEqual(demo.users.find(u => u.username === 'qt.hethong').realmRoles, ['default-roles-dxos', 'quan-tri-he-thong'])
+  assert.ok(!holders(demo).includes('qt.quytrinh'))
+  assert.deepEqual(holders(sach), ['quan.tri'])
 })

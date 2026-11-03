@@ -6,6 +6,8 @@
   "internationalizationEnabled": true,
   "defaultLocale": "vi",
   "supportedLocales": ["vi"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
   "clients": [
     {
       "clientId": "dxos-web",
@@ -70,6 +72,15 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "dxos-users",
+      "description": "Service identity for user administration (the only caller allowed on /identity). realm-management roles: view-users, query-users, manage-users, view-realm (view-realm is needed for GET /identity/roles/<name>)",
+      "publicClient": false,
+      "secret": "${USERS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "roles": {
@@ -85,6 +96,10 @@
       {
         "name": "quan-tri-quy-trinh",
         "description": "Quản trị quy trình (tải BPMN/DMN)"
+      },
+      {
+        "name": "quan-tri-he-thong",
+        "description": "Quản trị người dùng và phân quyền"
       }
     ]
   },
@@ -99,6 +114,7 @@
       "realmRoles": [
         "default-roles-dxos",
         "quan-tri-quy-trinh",
+        "quan-tri-he-thong",
         "ban-giam-doc",
         "nhan-vien"
       ],
@@ -109,6 +125,13 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "service-account-dxos-users",
+      "enabled": true,
+      "serviceAccountClientId": "dxos-users",
+      "realmRoles": ["default-roles-dxos"],
+      "clientRoles": { "realm-management": ["view-users", "query-users", "manage-users", "view-realm"] }
     }
   ]
 }
