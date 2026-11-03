@@ -75,7 +75,7 @@
     },
     {
       "clientId": "dxos-users",
-      "description": "Service identity for user administration (the only caller allowed on /identity). realm-management roles: view-users, query-users, manage-users, view-realm, manage-realm (view-realm is needed for GET /identity/roles/<name>; manage-realm is for creating roles from the Units and Roles pages)",
+      "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages.",
       "publicClient": false,
       "secret": "${USERS_CLIENT_SECRET}",
       "standardFlowEnabled": false,
