@@ -70,10 +70,14 @@ check "settings: the name is ORG_NAME again" "$ORG" "$(call admin GET /config | 
 # The e2e-* roles this script makes are removed at the start (reruns) and at the end, in Keycloak and in the registry.
 KC_ADMIN=$(curl -s $KC/realms/master/protocol/openid-connect/token -d grant_type=password -d client_id=admin-cli \
   -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
+master_token() { # a fresh master admin-cli token: they live about a minute, so nothing long-running reuses one
+  curl -s $KC/realms/master/protocol/openid-connect/token -d grant_type=password -d client_id=admin-cli \
+    -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty'
+}
 drop_roles() {
   local r
   for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan; do
-    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $KC_ADMIN" "$KC/admin/realms/dxos/roles/$r"
+    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC/admin/realms/dxos/roles/$r"
   done
   sql "DELETE FROM api.vai_tro WHERE ma LIKE 'e2e-%'" >/dev/null
 }
@@ -136,7 +140,7 @@ check "the admin lists the example" 1 "$(call admin GET /admin/processes | jq '[
 # --- 4. People, through Keycloak's admin REST API (what the admin console does).
 kc_admin=$KC_ADMIN
 present "Keycloak admin signs in" "$kc_admin"
-kc() { curl -s -H "Authorization: Bearer $kc_admin" -H 'Content-Type: application/json' "$@"; }
+kc() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
 KR=$KC/admin/realms/dxos
 while IFS=, read -r ma _; do
   id=$(kc "$KR/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
@@ -382,7 +386,7 @@ GW=http://localhost:9080
 KC_ADMIN=$(curl -s $KC/realms/master/protocol/openid-connect/token -d grant_type=password -d client_id=admin-cli \
   -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
 present "users: the Keycloak master admin signs in" "$KC_ADMIN"
-kca() { curl -s -H "Authorization: Bearer $KC_ADMIN" -H 'Content-Type: application/json' "$@"; }
+kca() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
 drop_users() { # the e2e.* accounts may be left by an earlier run or a failed one
   local n id
   for n in e2e.tam e2e.tam2 e2e.x; do
@@ -448,18 +452,22 @@ USERS_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_typ
   --data-urlencode "client_secret=$USERS_CLIENT_SECRET" | jq -r '.access_token // empty')
 present "identity: the dxos-users service token" "$USERS_TOKEN"
 gw() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2"; }
+gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it
+  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2")
+  [ "${out##*$'\n'}" = 403 ] && grep -qF 'identity path not allowed' <<<"$out" && echo 403 || echo "not refused by the gateway: ${out//$'\n'/ }"
+}
 minh_id=$(kca "$KC/admin/realms/dxos/users?username=nv.minh&exact=true" | jq -r '.[0].id')
 check "identity: GET /users" 200 "$(gw GET /users)"
 check "identity: GET /roles" 200 "$(gw GET /roles)"
 check "identity: GET /roles/nhan-vien/users" 200 "$(gw GET /roles/nhan-vien/users)"
 check "identity: GET /users/<uuid>" 200 "$(gw GET "/users/$minh_id")"
-check "identity: GET /clients is refused" 403 "$(gw GET /clients)"
-check "identity: PUT / is refused" 403 "$(gw PUT /)"
-check "identity: DELETE /roles/nhan-vien is refused" 403 "$(gw DELETE /roles/nhan-vien)"
-check "identity: DELETE on a user is refused" 403 "$(gw DELETE "/users/$minh_id")"
-check "identity: an extra path segment is refused" 403 "$(gw GET "/users/$minh_id/groups")"
-check "identity: a non-uuid id is refused" 403 "$(gw GET /users/abc)"
-check "identity: a 61-character role code is refused" 403 "$(gw GET "/roles/$(printf 'a%.0s' $(seq 61))")"
+check "identity: GET /clients is refused" 403 "$(gwx GET /clients)"
+check "identity: PUT / is refused" 403 "$(gwx PUT /)"
+check "identity: DELETE /roles/nhan-vien is refused" 403 "$(gwx DELETE /roles/nhan-vien)"
+check "identity: DELETE on a user is refused" 403 "$(gwx DELETE "/users/$minh_id")"
+check "identity: an extra path segment is refused" 403 "$(gwx GET "/users/$minh_id/groups")"
+check "identity: a non-uuid id is refused" 403 "$(gwx GET /users/abc)"
+check "identity: a 61-character role code is refused" 403 "$(gwx GET "/roles/$(printf 'a%.0s' $(seq 61))")"
 
 rr=$(call admin POST /role-admin '{"ten":"E2E Kế toán","phong_ban":"E2E"}')
 check "roles: creating E2E Kế toán gives the code e2e-ke-toan" e2e-ke-toan "$(jq -r .ma <<<"$rr")"
