@@ -49,8 +49,10 @@ test('a fitted diagram scales to its frame and never grows past its own size', a
   assert.match(fit, new RegExp(`viewBox="0 0 ${width} ${height}"`))
   assert.match(fit, new RegExp(`max-width:\\s*${width}px`))
   assert.doesNotMatch(fit, new RegExp(`<svg[^>]*height="${height}"`))
+  assert.doesNotMatch(fit, /max-h-screen/, 'the side column already scrolls')
   const plain = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH })
   assert.match(plain, new RegExp(`<svg[^>]*width="${width}"`))
+  assert.match(plain, /max-h-screen/)
 })
 
 test('condition rows offer the operators of the kind and tie errors to their row', async () => {

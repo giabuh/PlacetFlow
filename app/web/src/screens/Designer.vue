@@ -395,7 +395,7 @@ function selectStep(id) {
         <UiFormSteps :steps="steps" :current="String(step)" :checked="answeredOnce" @select="selectStep" />
       </div>
       <div v-if="previewFailed && !suggesting" id="d-preview-failed" ref="previewFailedBox" tabindex="-1" class="scroll-mt-24">
-        <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn chuyển bước.</UiAlert>
+        <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa hoặc chuyển bước.</UiAlert>
       </div>
       <div :hidden="suggesting" class="grid items-start gap-4 lg:grid-cols-5">
         <div class="flex min-w-0 flex-col gap-4 lg:col-span-3">
@@ -424,7 +424,7 @@ function selectStep(id) {
           </div>
         </div>
         <aside class="min-w-0 lg:col-span-2 lg:sticky lg:top-22 lg:max-h-side lg:overflow-auto">
-          <SidePanel ref="sidePanel" :graph="graph" :graph-old="graphOld" :errors="errors" :step-names="stepNames()" :pending="!answeredOnce" @select="selectStep">
+          <SidePanel ref="sidePanel" :graph="graph" :graph-old="graphOld" :errors="errors" :step-names="stepNames()" :pending="!answeredOnce && !previewFailed" @select="selectStep">
             <template #try>
               <TryPanel :key="generation" :spec="spec" :catalog="catalog" :creating="creating" :error-count="errors.length" :ask="askTry" />
             </template>

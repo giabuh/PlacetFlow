@@ -378,6 +378,19 @@ test('Triển khai says the error count only when errors are what stops it', asy
   assert.doesNotMatch(screen.text(), /Còn 0 lỗi/)
 })
 
+test('"Còn N lỗi" in the action bar brings the Sơ đồ tab back from Chạy thử', async () => {
+  const screen = await open({ routes: { '/admin/builder/preview': (b) => ({ spec: b.spec, errors: [{ step: 2, field: 'fields', message: 'Sai mục' }], graph: null, keyStatus: 'yours' }) } })
+  await screen.click('Bước sau')
+  screen.named('d-side-tab-try').props.onClick()
+  await settle()
+  assert.equal(screen.named('d-side-tab-try').props['aria-selected'], true)
+  assert.equal(screen.named('d-side-try').props.hidden, false)
+  await screen.click('Còn 1 lỗi')
+  assert.equal(screen.named('d-side-tab-diagram').props['aria-selected'], true)
+  assert.equal(screen.named('d-side-tab-try').props['aria-selected'], false)
+  assert.equal(screen.named('d-side-try').props.hidden, true)
+})
+
 test('Chạy thử reads a typed key only from its own button, a failure stays in the panel, and nothing writes a draft', async () => {
   const storage = memoryStorage()
   const spec = specOf({ fields: [], lookups: [{ name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }] })

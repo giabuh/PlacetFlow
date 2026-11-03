@@ -21,7 +21,7 @@ watch(() => props.current, async () => {
 
 <template>
   <nav aria-label="Các bước của biểu mẫu">
-    <ol ref="strip" class="flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
+    <ol ref="strip" class="relative flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
       <li v-for="(step, i) in steps" :key="step.id" class="shrink-0">
         <button type="button" :aria-current="step.id === current ? 'step' : undefined"
           class="flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-button border px-3 text-body font-medium"

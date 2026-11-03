@@ -40,7 +40,7 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
 
 <template>
   <div>
-    <div ref="frame" tabindex="0" role="group" :aria-label="label" class="max-h-screen overflow-auto rounded-card border border-ash bg-paper-soft">
+    <div ref="frame" tabindex="0" role="group" :aria-label="label" :class="fit ? '' : 'max-h-screen'" class="overflow-auto rounded-card border border-ash bg-paper-soft">
       <svg :width="fit ? '100%' : layout.width" :height="fit ? undefined : layout.height" :viewBox="`0 0 ${layout.width} ${layout.height}`"
         :style="fit ? `max-width: ${layout.width}px` : undefined" :preserveAspectRatio="fit ? 'xMidYMin meet' : undefined" class="block" aria-hidden="true">
         <defs>

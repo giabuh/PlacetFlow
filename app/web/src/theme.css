@@ -85,10 +85,10 @@
 }
 
 @layer components {
-  /* An open assistant panel takes the whole toolbar row; its opening button stays at the right. */
+  /* An open assistant panel takes the whole toolbar row; its opening button stays at the right. Relies on the open
+     AssistantPanel rendering UiPanel's <section>, while its closed state is a <div> with a button. */
   [data-designer-toolbar] > :has(section) {
     flex-basis: 100%;
-    margin-left: 0;
   }
 }
 
