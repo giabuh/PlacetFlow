@@ -32,6 +32,8 @@ const state = {
   staleForm: false,
   versions: {},
   users: list(F.managedUsers()),
+  units: list(F.units()),
+  roleAdmin: F.roleAdmin(),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
@@ -151,6 +153,8 @@ async function respond(path, { method = 'GET', body } = {}) {
     return B.suggestAnswer(body.part)
   }
   if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
+  if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
+  if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
@@ -192,6 +196,55 @@ function usersRoute(route, method, body, query) {
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }
 const userSub = user.sub
+
+// As the BFF (spec 5.1, 5.2): only quan-tri-he-thong; a locked unit keeps its approvers; an account that is locked cannot approve;
+// emptying a unit that has pending tasks (?pending=1) is a 409; more than 10 approvers is a 400.
+const slug = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'don-vi'
+const WHY = { system: 'là vai trò hệ thống', unsupported: 'có mã không hỗ trợ' }
+function unitsRoute(route, method, body) {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const word = state.config.terms?.donVi ?? 'đơn vị'
+  if (method === 'GET') return { rows: state.units, fallback: F.FALLBACK_ROLE }
+  const ten = String(body.ten ?? '').trim()
+  if (!ten || ten.length > 100 || (body.approvers ?? []).length > 10) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+  const unit = method === 'PUT' ? state.units.find((u) => u.ma === route.split('/')[2]) : null
+  if (method === 'PUT' && !unit) throw apiError(404, { message: `Không tìm thấy ${word}` })
+  if (method === 'POST' && body.ma && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(body.ma) || body.ma.length > 40)) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+  if (method === 'POST' && state.units.some((u) => u.ma === body.ma)) throw apiError(409, { message: `Mã ${word} đã được dùng` })
+  if (unit?.locked && body.approvers) {
+    const shared = unit.locked === 'shared' ? `dùng chung với ${word} ${state.units.find((u) => u !== unit && u.role === unit.role)?.ten}` : WHY[unit.locked]
+    throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi người giữ vai trò này ở trang Người dùng` })
+  }
+  const wanted = (body.approvers ?? unit?.approvers.map((a) => a.id) ?? []).map((id) => {
+    const u = state.users.find((x) => x.id === id)
+    if (!u) throw apiError(404, { message: 'Không tìm thấy người dùng' })
+    if (!u.enabled) throw apiError(400, { message: 'Tài khoản đã khóa không thể làm người duyệt' })
+    return F.approver(id) ?? { id, username: u.username, name: `${u.lastName} ${u.firstName}`.trim(), enabled: true }
+  })
+  if (unit && body.approvers && !wanted.length && unit.role && params.has('pending')) {
+    throw apiError(409, { message: `Còn 3 việc đang chờ người duyệt của ${word} này. Hãy chọn người duyệt mới, hoặc đợi xử lý xong rồi bỏ trống.` })
+  }
+  const row = unit ?? { ma: body.ma || slug(ten), role: null, members: 0, locked: null, roleMissing: false }
+  if (!unit) {
+    const base = row.ma
+    for (let n = 2; state.units.some((u) => u.ma === row.ma); n++) row.ma = `${base}-${n}`
+    state.units.push(row)
+  }
+  row.ten = ten
+  if (body.approvers || !unit) {
+    row.approvers = wanted
+    if (wanted.length && !row.role) row.role = `truong-${row.ma}`
+    if (wanted.length) row.roleMissing = false
+  }
+  return row
+}
+
+// As the BFF: a role of a unit is renamed on the units page; a missing role is a 404.
+function roleAdminRoute(route, method) {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  if (method === 'GET') return empty ? { rows: state.roleAdmin.rows.filter((r) => r.kind === 'system'), unlabeled: [] } : state.roleAdmin
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
 const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 
 // ?many=1: 400 tasks, to see paging with many pages.

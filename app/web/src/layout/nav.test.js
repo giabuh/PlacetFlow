@@ -150,3 +150,20 @@ test('the user page is for quan-tri-he-thong only, under Quản lý', () => {
   assert.equal(crumbOf(route('users')), 'Quản lý / Người dùng')
   assert.equal(itemOf(route('users')), 'users')
 })
+
+test('units and roles pages are for quan-tri-he-thong only, after users in Quản lý', () => {
+  const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản lý')
+  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'roles'])
+  assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles'].includes(i.id)), false)
+  assert.equal(pages().units.title, 'Đơn vị')
+  assert.equal(pages().roles.title, 'Vai trò')
+  assert.equal(crumbOf(route('units')), 'Quản lý / Đơn vị')
+  assert.equal(crumbOf(route('roles')), 'Quản lý / Vai trò')
+  assert.equal(itemOf(route('units')), 'units')
+})
+
+test('the unit word comes from the terms', async () => {
+  const { applyConfig } = await import('../terms.js')
+  applyConfig({ terms: { donVi: 'Phòng ban' } })
+  try { assert.equal(pages().units.title, 'Phòng ban') } finally { applyConfig({}) }
+})

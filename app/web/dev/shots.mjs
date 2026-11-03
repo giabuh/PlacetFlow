@@ -38,11 +38,13 @@ const SCREENS = {
   settings: (as) => (as === 'lead' ? ['settings'] : null),
   designer: (as) => (USERS[as].realm_access.roles.includes('quan-tri-quy-trinh') ? ['designer'] : null),
   users: (as) => (as === 'ht' ? ['users'] : null),
+  units: (as) => (as === 'ht' ? ['units'] : null),
+  roles: (as) => (as === 'ht' ? ['roles'] : null),
   designerOpen: (as) => (as === 'admin' ? ['designerOpen', { key: 'de-nghi-chi-phi' }] : null),
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
-const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen', 'users']
+const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen', 'users', 'units', 'roles']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -112,6 +114,28 @@ const CHECKS = {
     await page.keyboard.press('Escape')
     await settle(page)
     report(!(await page.getByRole('dialog').count()), `${label}: Esc đóng hộp thoại`)
+  }],
+  units: [async (page, label) => {
+    await page.getByRole('button', { name: /^Thêm /, exact: false }).first().click()
+    await settle(page)
+    report(await page.evaluate(() => document.activeElement?.id === 'unit-name'), `${label}: mở hộp thoại thì ô tên được focus`)
+    await page.screenshot({ path: `${OUT}${label.replaceAll('/', '-')}-dialog.png` })
+    await page.keyboard.press('Escape')
+    await settle(page)
+    report(!(await page.getByRole('dialog').count()), `${label}: Esc đóng hộp thoại`)
+    await page.getByRole('button', { name: /^Sửa Phòng Quản trị/ }).click()
+    await settle(page)
+    await page.getByRole('searchbox', { name: 'Tìm người duyệt' }).fill('nv.002')
+    await page.waitForTimeout(700)
+    await page.getByRole('list', { name: 'Kết quả tìm kiếm' }).getByRole('button').first().click()
+    await settle(page)
+    const chips = page.getByRole('list', { name: 'Người duyệt đã chọn' }).getByRole('listitem')
+    report((await chips.count()) === 1, `${label}: thêm một người duyệt thành một chip`)
+    await page.screenshot({ path: `${OUT}${label.replaceAll('/', '-')}-chip.png` })
+    await chips.first().getByRole('button').click()
+    report((await chips.count()) === 0, `${label}: bỏ chip`)
+    await page.keyboard.press('Escape')
+    await settle(page)
   }],
   tasks: [async (page, label) => {
     const open = page.getByRole('button', { name: 'Mở', exact: true })

@@ -63,3 +63,10 @@ test('the user administration page lives at #/nguoi-dung', () => {
   assert.deepEqual(parseRoute('#/nguoi-dung'), { name: 'users', params: {}, query: {} })
   assert.equal(routeOf('users'), '#/nguoi-dung')
 })
+
+test('units and roles pages', () => {
+  assert.deepEqual(parseRoute('#/don-vi'), { name: 'units', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/vai-tro'), { name: 'roles', params: {}, query: {} })
+  assert.equal(routeOf('units'), '#/don-vi')
+  assert.equal(routeOf('roles'), '#/vai-tro')
+})
