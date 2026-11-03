@@ -236,14 +236,14 @@ const TRACK_GRAPHS = {
     start: 'start',
     nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('issue', 'serviceTask', STEP.issueXn, { issue: true }),
       node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-    edges: [{ from: 'start', to: 'ctsvReview' }, { from: 'ctsvReview', to: 'issue' }, { from: 'ctsvReview', to: 'end-rejected' }, { from: 'issue', to: 'end-approved' }, { from: 'issue', to: 'ctsvReview' }],
+    edges: [{ from: 'start', to: 'ctsvReview' }, { from: 'ctsvReview', to: 'issue' }, { from: 'ctsvReview', to: 'end-rejected', label: 'Từ chối' }, { from: 'issue', to: 'end-approved', label: 'Đã cấp' }, { from: 'issue', to: 'ctsvReview' }],
   },
   'duyet-to-trinh': {
     start: 'start',
     nodes: [node('start', 'startEvent', ''), node('tpReview', 'userTask', STEP.tpReview, { review: true }), node('bgdReview', 'userTask', STEP.bgdReview, { review: true }),
       node('issue', 'serviceTask', STEP.issueTt, { issue: true }), node('end-approved', 'endEvent', 'Đã cấp văn bản'), node('end-rejected', 'endEvent', 'Từ chối')],
-    edges: [['start', 'tpReview'], ['start', 'bgdReview'], ['tpReview', 'bgdReview'], ['tpReview', 'issue'], ['bgdReview', 'issue'], ['tpReview', 'end-rejected'],
-      ['bgdReview', 'end-rejected'], ['issue', 'end-approved'], ['issue', 'bgdReview']].map(([from, to]) => ({ from, to })),
+    edges: [['start', 'tpReview'], ['start', 'bgdReview'], ['tpReview', 'bgdReview'], ['tpReview', 'issue'], ['bgdReview', 'issue'], ['tpReview', 'end-rejected', 'Từ chối'],
+      ['bgdReview', 'end-rejected', 'Từ chối'], ['issue', 'end-approved', 'Đã cấp'], ['issue', 'bgdReview']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
   },
 }
 
@@ -751,8 +751,8 @@ export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')
 const PREVIEW_GRAPH = {
   start: 'start',
   nodes: [node('start', 'startEvent', ''), node('rule', 'businessRuleTask', 'Xác định cấp duyệt'), node('truongPhong', 'userTask', 'Trưởng phòng duyệt', { review: true }),
-    node('ketoan', 'userTask', 'Kế toán duyệt', { review: true }), node('end-approved', 'endEvent', 'Đã duyệt'), node('end-rejected', 'endEvent', 'Từ chối')],
-  edges: [['start', 'rule'], ['rule', 'truongPhong'], ['truongPhong', 'ketoan'], ['truongPhong', 'end-rejected'], ['ketoan', 'end-approved'], ['ketoan', 'end-rejected']].map(([from, to]) => ({ from, to })),
+    node('ketoan', 'userTask', 'Kế toán duyệt', { review: true }), node('timeout', 'boundaryEvent', '', { attachedTo: 'rule', duration: 'PT2M' }), node('end-approved', 'endEvent', 'Đã duyệt'), node('end-rejected', 'endEvent', 'Từ chối')],
+  edges: [['start', 'rule'], ['rule', 'timeout'], ['rule', 'truongPhong'], ['truongPhong', 'ketoan'], ['truongPhong', 'end-rejected', 'Từ chối'], ['ketoan', 'end-approved'], ['ketoan', 'end-rejected', 'Từ chối']].map(([from, to, label]) => ({ from, to, ...(label && { label }) })),
 }
 
 export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
@@ -783,5 +783,6 @@ export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
 
 export const uploadPreviewInvalid = () => ({
   ok: false, problems: ['Phần tử không được phép: <scriptTask id="s1">'],
-  graph: { start: 'start', nodes: [node('start', 'startEvent', ''), node('end', 'endEvent', 'Xong')], edges: [{ from: 'start', to: 'end' }] },
+  graph: { start: 'start', nodes: [node('start', 'startEvent', ''), node('screen', 'serviceTask', 'AI đọc trước'), node('screenTimeout', 'boundaryEvent', '', { attachedTo: 'screen', duration: 'PT2M' }), node('end', 'endEvent', 'Xong')],
+    edges: [{ from: 'start', to: 'screen' }, { from: 'screen', to: 'screenTimeout' }, { from: 'screenTimeout', to: 'end', label: 'Đã cấp' }] },
 })
