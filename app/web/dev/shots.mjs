@@ -114,6 +114,14 @@ const CHECKS = {
     await page.keyboard.press('Escape')
     await settle(page)
     report(!(await page.getByRole('dialog').count()), `${label}: Esc đóng hộp thoại`)
+    // nv.003 has a unit: no "Chưa thuộc…" option; tp-hcth is managed by the Units page: its checkbox is disabled.
+    await page.getByRole('button', { name: 'Sửa nv.003' }).click()
+    await settle(page)
+    report(!(await page.locator('#user-unit option', { hasText: /^Chưa thuộc/ }).count()), `${label}: người đã có hồ sơ không có lựa chọn "Chưa thuộc…"`)
+    report(await page.getByRole('checkbox', { name: /Trưởng phòng Hành chính/ }).isDisabled(), `${label}: vai trò do trang đơn vị quản lý bị khóa`)
+    await page.screenshot({ path: `${OUT}${label.replaceAll('/', '-')}-edit.png` })
+    await page.keyboard.press('Escape')
+    await settle(page)
   }],
   units: [async (page, label) => {
     await page.getByRole('button', { name: /^Thêm /, exact: false }).first().click()

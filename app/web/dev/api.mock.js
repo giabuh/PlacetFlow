@@ -171,9 +171,22 @@ function usersRoute(route, method, body, query) {
     return { rows: all.slice(from, from + 20), total: all.length }
   }
   if (method !== 'GET' && action !== 'enabled' && action !== 'password' && !body.email?.trim()) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' }) // the BFF requires an email
+  // As the BFF: unit/title are checked before anything is written; managed unit roles in the body are ignored.
+  const managed = new Set(state.units.filter((u) => !u.locked && u.role).map((u) => u.role))
+  const staff = (current) => {
+    if (body.unit === undefined) return {}
+    if (body.unit === null) {
+      if (current) throw apiError(400, { message: 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được' })
+      return {}
+    }
+    if (!state.units.some((u) => u.ma === body.unit)) throw apiError(400, { message: 'Đơn vị không tồn tại' })
+    if (!body.title?.trim() || body.title.length > 100) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+    return { unit: body.unit, title: body.title.trim() }
+  }
   if (method === 'POST' && !id) {
     if (state.users.some((u) => u.username === body.username || u.email === body.email)) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
-    const user = { id: `u-${crypto.randomUUID()}`, enabled: true, ...body }
+    const { unit, title, ...rest } = body
+    const user = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest, roles: body.roles.filter((r) => !managed.has(r)), unit: null, title: '', ...staff(false) }
     state.users.push(user)
     return user
   }
@@ -182,7 +195,9 @@ function usersRoute(route, method, body, query) {
   const self = user.id === userSub
   if (method === 'PUT') {
     if (self && !body.roles.includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
-    return Object.assign(user, { firstName: body.firstName, lastName: body.lastName, email: body.email, roles: body.roles })
+    const rec = staff(!!user.unit)
+    const kept = user.roles.filter((r) => managed.has(r))
+    return Object.assign(user, { firstName: body.firstName, lastName: body.lastName, email: body.email, roles: [...body.roles.filter((r) => !managed.has(r)), ...kept], ...rec })
   }
   if (action === 'enabled') {
     if (self && !body.enabled) throw apiError(400, { message: SELF })
