@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { parseXml } from '../../../server/definition.js'
 import { flowGraph, graphJson } from '../../../server/progress.js'
 import { simplifyGraph } from './flow-simplify.js'
-import { layoutGraph, wrapLabel, scrollFor, stepList, nodeLabel, STEP } from './flow-layout.js'
+import { layoutGraph, wrapLabel, scrollFor, stepList, nodeLabel, askBox, STEP, NAME_CHARS } from './flow-layout.js'
 
 const FILES = ['processes/xac-nhan-sinh-vien.bpmn20.xml', 'processes/duyet-de-cuong.bpmn20.xml', 'processes/duyet-to-trinh.bpmn20.xml', 'examples/de-nghi-chung/de-nghi-chung.bpmn20.xml']
 const GRAPHS = FILES.map((f) => [f, graphJson(flowGraph(parseXml(readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8'))))])
@@ -100,6 +100,15 @@ for (const direction of ['down', 'right']) {
             assert.ok(b.x1 <= n.cx - n.w / 2 || b.x0 >= n.cx + n.w / 2 || b.y1 <= n.cy - n.h / 2 || b.y0 >= n.cy + n.h / 2, `${name}: label of ${e.from}>${e.to} covers ${n.id}`)
           }
         }
+        // Every label and every gateway question: clear of every box, and of every other label and question.
+        const texts = [...layout.edges.filter((x) => x.label).map((e) => [`label of ${e.from}>${e.to}`, labelBox(e)]), ...layout.nodes.filter((n) => n.ask).map((n) => [`question of ${n.id}`, askBox(n.ask)])]
+        const apart = (a, b) => a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0
+        for (const [what, b] of texts.filter(([w]) => w.startsWith('question'))) {
+          for (const n of layout.nodes) assert.ok(apart(b, { x0: n.cx - n.w / 2, x1: n.cx + n.w / 2, y0: n.cy - n.h / 2, y1: n.cy + n.h / 2 }), `${name}: ${what} covers ${n.id}`)
+        }
+        for (const [i, [wa, a]] of texts.entries()) for (const [wb, b] of texts.slice(i + 1)) assert.ok(apart(a, b), `${name}: ${wa} covers ${wb}`)
+        for (const n of layout.nodes.filter((x) => x.ask)) assert.equal(n.ask.anchor, direction === 'down' ? 'end' : 'middle', `${name}: question of ${n.id} on the wrong side`)
+        for (const e of layout.edges.filter((x) => x.label)) assert.notEqual(e.label, at.get(e.to).name, `${name}: ${e.from}>${e.to} repeats the end's name`)
         for (const e of layout.edges) {
           for (let i = 1; i < e.points.length; i++) {
             const [lo, hi] = [e.points[i - 1][k], e.points[i][k]].sort((a, b) => a - b)
@@ -200,4 +209,29 @@ test('scrollFor centres a node and never goes negative; stepList reads through g
   const graph = { start: 's', nodes: [START, { id: 'g', kind: 'exclusiveGateway', name: '' }, task('a'), task('b')], edges: [{ from: 's', to: 'g' }, { from: 'g', to: 'a', label: 'Có' }, { from: 'g', to: 'b' }, { from: 'a', to: 'b' }] }
   const list = stepList(graph, layoutGraph(graph))
   assert.deepEqual([list.map((s) => s.id), list[0].next.map((n) => [n.id, n.label])], [['s', 'a', 'b'], [['a', 'Có'], ['b', undefined]]])
+})
+
+test('the gap between spine boxes fits the label on it going right, and is slim going down', () => {
+  const graph = { start: 's', nodes: [START, task('a'), task('b'), END('e')], edges: [{ from: 's', to: 'a' }, { from: 'a', to: 'b', label: 'Một nhãn khá dài' }, { from: 'b', to: 'e', label: 'Đã cấp' }] }
+  const right = layoutGraph(graph, { direction: 'right' })
+  const at = Object.fromEntries(right.nodes.map((n) => [n.id, n]))
+  const e = right.edges.find((x) => x.from === 'a')
+  const gap = at.b.cx - at.b.w / 2 - (at.a.cx + at.a.w / 2)
+  assert.ok(gap >= 6 + 6.5 * e.label.length + 8, `gap ${gap} is shorter than its label`)
+  const down = layoutGraph(graph, { direction: 'down' })
+  const d = Object.fromEntries(down.nodes.map((n) => [n.id, n]))
+  assert.ok(d.b.cy - d.b.h / 2 - (d.a.cy + d.a.h / 2) <= 56, 'too much empty stroke going down')
+})
+
+test('a label that repeats the end it leads to is dropped, but the edge keeps its tag', () => {
+  const graph = { start: 's', nodes: [START, task('a'), END('ok'), { id: 'no', kind: 'endEvent', name: 'Từ chối' }], edges: [{ from: 's', to: 'a' }, { from: 'a', to: 'ok', label: 'Duyệt' }, { from: 'a', to: 'no', label: 'Từ chối' }] }
+  const layout = layoutGraph(graph, { direction: 'right' })
+  const no = layout.edges.find((e) => e.to.startsWith('no'))
+  assert.deepEqual([no.label, no.tag], [undefined, 'Từ chối'])
+  assert.equal(layout.edges.find((e) => e.to === 'ok').label, 'Duyệt')
+})
+
+test('box names wrap short enough to leave air inside the box', () => {
+  assert.ok(wrapLabel('Phòng CTSV duyệt', NAME_CHARS).every((l) => l.length <= NAME_CHARS))
+  assert.equal(wrapLabel('Phòng CTSV duyệt', NAME_CHARS).length, 2)
 })

@@ -37,10 +37,10 @@ test('without toggle there is no button and the supplement step is drawn', async
 test('compact view groups: member names, timer line, labels, gateway question, end tints', async () => {
   const html = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, toggle: true })
   assert.match(html, /<text[^>]*>Duyệt<\/text>/)
-  assert.match(html, /<text[^>]*>Từ chối<\/text>/)
+  assert.doesNotMatch(html, /<text[^>]*>Từ chối<\/text>/) // the end box already says it
   assert.match(html, /Cần cấp 2\?/)
   assert.match(html, /◷ tối đa 2 phút/)
-  assert.match(html, /Kiểm tra đơn vị[^<]*…/)
+  assert.match(html, /Kiểm tra đơn v[^<]*…/)
   assert.match(html, /fill-red-tint/)
   assert.match(html, /fill-green-tint/)
   assert.match(html, /text-anchor="end"/)
@@ -59,4 +59,17 @@ test('current set to a group member marks the group; an unknown current renders 
 test('an end drawn as copies is marked when it is current', async () => {
   const html = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, current: 'no' })
   assert.ok(html.match(/<circle/g).length >= 1)
+})
+
+test('no line of a box name runs past the width a box has room for', async () => {
+  const html = await renderSfc('ui/FlowDiagram.vue', { graph: { ...GRAPH, nodes: GRAPH.nodes.map((x) => (x.id === 'rev' ? { ...x, name: 'Trưởng phòng Công tác sinh viên duyệt' } : x)) }, toggle: false })
+  const lines = [...html.matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((m) => m[1])
+  assert.ok(lines.length > 0 && lines.every((l) => l.length <= 15), lines.filter((l) => l.length > 15).join('|'))
+})
+
+test('a gateway question is drawn left of the diamond going down, above it going right', async () => {
+  const down = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, direction: 'down' })
+  assert.match(down, /<text[^>]*text-anchor="end"[^>]*>Cần cấp 2\?/)
+  const right = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, direction: 'right' })
+  assert.match(right, /<text[^>]*text-anchor="middle"[^>]*>Cần cấp 2\?/)
 })

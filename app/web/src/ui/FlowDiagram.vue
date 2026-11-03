@@ -7,7 +7,7 @@
 import { computed, ref, onMounted, watch, useId } from 'vue'
 import UiButton from './UiButton.vue'
 import { simplifyGraph } from './flow-simplify.js'
-import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel } from './flow-layout.js'
+import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel, NAME_CHARS } from './flow-layout.js'
 
 const props = defineProps({
   graph: { type: Object, required: true },
@@ -34,12 +34,12 @@ const isCurrent = (n) => current.value !== null && (n.ref ?? n.id) === current.v
 const REJECT_LABEL = 'Từ chối'
 const rejected = computed(() => {
   const ref = new Map(layout.value.nodes.map((n) => [n.id, n.ref ?? n.id]))
-  return new Set(layout.value.edges.filter((e) => e.label === REJECT_LABEL).map((e) => ref.get(e.to)))
+  return new Set(layout.value.edges.filter((e) => e.tag === REJECT_LABEL).map((e) => ref.get(e.to)))
 })
 // A box says its name, then (small) the members of a group and the timer.
 const rows = (n) => [
-  ...(n.kind === 'boundaryEvent' ? ['◷', 'Hết giờ'] : wrapLabel(nodeLabel(n))).map((text) => ({ text })),
-  ...(n.memberNames ? wrapLabel(n.memberNames.join(' · '), 17, 1).map((text) => ({ text, small: true })) : []),
+  ...(n.kind === 'boundaryEvent' ? ['◷', 'Hết giờ'] : wrapLabel(nodeLabel(n), NAME_CHARS, Math.max(2, 4 - !!n.memberNames - !!n.timer))).map((text) => ({ text })),
+  ...(n.memberNames ? wrapLabel(n.memberNames.join(' · '), NAME_CHARS, 1).map((text) => ({ text, small: true })) : []),
   ...(n.timer ? [{ text: `◷ ${n.timer}`, small: true }] : []),
 ]
 const rowY = (n, i, all) => n.cy + (i - (all.length - 1) / 2) * LINE + 4
@@ -92,7 +92,7 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
           <title>{{ nodeLabel(n) }}</title>
           <template v-if="isGateway(n)">
             <polygon :points="diamond(n)" stroke-width="2" class="fill-canvas stroke-smoke" />
-            <text v-if="n.name" :x="direction === 'down' ? n.cx + 32 : n.cx" :y="direction === 'down' ? n.cy + 4 : n.cy - 32" :text-anchor="direction === 'down' ? 'start' : 'middle'" class="fill-charcoal text-small">{{ wrapLabel(n.name, 17, 1)[0] }}</text>
+            <text v-if="n.ask" :x="n.ask.x" :y="n.ask.y" :text-anchor="n.ask.anchor" class="fill-charcoal text-small">{{ n.ask.text }}</text>
           </template>
           <template v-else>
             <rect :x="n.cx - n.w / 2" :y="n.cy - n.h / 2" :width="n.w" :height="n.h" :rx="n.kind.endsWith('Event') ? 32 : 8" stroke-width="2"
