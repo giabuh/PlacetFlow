@@ -454,6 +454,29 @@ test('a review task shows the linked department data and the rule result', async
   assert.deepEqual(rule, { ok: false, reasons: ['Đã đủ số giấy vay vốn', 'Đang bị kỷ luật'] })
 })
 
+test('a task that no longer exists says it was handled', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.route = (path) => { if (path === '/workflow/runtime/tasks/t1') throw new HttpError(404, 'Nền tảng từ chối yêu cầu') }
+  for (const method of ['GET', 'POST']) {
+    const res = await call('/api/tasks/t1', method === 'POST' ? { values: {} } : undefined, method)
+    assert.equal(res.statusCode, 404, res.body)
+    assert.equal(res.json().message ?? res.json().error, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+  }
+})
+
+test('a review task shows unit names and group labels from the org tables', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.vars = { ...state.vars, ...LOOKED_UP, sv_faculty: 'hanh-chinh' }
+  state.route = (path) => {
+    if (path === '/data/ns_don_vi?select=ma_dv,ten') return [{ ma_dv: 'hanh-chinh', ten: 'Phòng Hành chính' }]
+    if (path === '/data/vai_tro?select=ma,ten') return []
+  }
+  state.bpmnXml = undefined
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(state.paths.some((p) => p.path === '/data/ns_don_vi?select=ma_dv,ten'))
+})
+
 test('the requester never receives linked data on their supplement task', async (t) => {
   const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1', name: 'Bổ sung thông tin' } })
   state.vars = { ...state.vars, ...LOOKED_UP }

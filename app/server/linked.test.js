@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkedData, ruleOf, codeLabel } from './linked.js'
+import { linkedData, ruleOf, codeLabel, withOrgLabels } from './linked.js'
 import { SOURCES } from './test-sources.js'
 
 // Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use, without value labels (gia_tri);
@@ -155,4 +155,25 @@ test('code label: the registered label of a code, else the code as stored', () =
   assert.equal(codeLabel('hcth', undefined), 'hcth')
   assert.equal(codeLabel('hcth', { hcth: '  ' }), 'hcth')
   assert.equal(codeLabel(7, { 7: 'Bảy' }), 'Bảy')
+})
+
+const units = [{ ma_dv: 'hanh-chinh', ten: 'Phòng Hành chính' }]
+const roles = [{ ma: 'nhom_truong_don_vi', ten: 'Trưởng Phòng Hành chính' }]
+const orgSources = () => ({ v: { nhan: 'V', phong_ban: 'P', cot_nhom_duyet: ['nhom'], cot: {
+  don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, nhom: { nhan: 'Nhóm', kieu: 'text', thu_tu: 2 }, khac: { nhan: 'Khác', kieu: 'text', thu_tu: 3 } } } })
+
+test('withOrgLabels fills unit names and approval-group labels', () => {
+  const [x] = linkedData({ lookup_1_x: 'v:don_vi=k' }, { x_found: true, x_don_vi: 'hanh-chinh', x_nhom: 'nhom_truong_don_vi', x_khac: 'hanh-chinh' },
+    withOrgLabels(orgSources(), units, roles))
+  assert.deepEqual(x.fields.map((f) => f.value), ['Phòng Hành chính', 'Trưởng Phòng Hành chính', 'hanh-chinh'])
+})
+
+test('explicit gia_tri wins, other columns are untouched, and the input is not mutated', () => {
+  const src = orgSources()
+  src.v.cot.don_vi.gia_tri = { 'hanh-chinh': 'Tên đặt tay' }
+  const before = JSON.stringify(src)
+  const out = withOrgLabels(src, units, roles)
+  assert.equal(out.v.cot.don_vi.gia_tri['hanh-chinh'], 'Tên đặt tay')
+  assert.equal(out.v.cot.khac.gia_tri, undefined)
+  assert.equal(JSON.stringify(src), before)
 })

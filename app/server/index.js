@@ -24,7 +24,7 @@ import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
-import { linkedData, ruleOf } from './linked.js'
+import { linkedData, ruleOf, withOrgLabels } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage, checkPackageFiles } from './deploy.js'
@@ -92,10 +92,19 @@ const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data
 const rawXml = (svc, definitionId) => gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })
 const definitionXml = async (svc, definitionId) => parseXml(await rawXml(svc, definitionId))
 
+// The source registry with unit names and approval-group labels for people to read; the plain one if the org tables fail.
+async function labelledSources(svc) {
+  const [sources, units, roles] = await Promise.all([loadSources(gw, svc), gw(svc, '/data/ns_don_vi?select=ma_dv,ten'), gw(svc, '/data/vai_tro?select=ma,ten')]
+    .map((p, i) => (i ? p.catch((e) => { app.log.warn({ err: e }, 'org labels unavailable'); return null }) : p)))
+  return units && roles ? withOrgLabels(sources, units, roles) : sources
+}
+
 // A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
   const [task, links] = await Promise.all([
-    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`),
+    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch((e) => {
+      throw e instanceof HttpError && e.status === 404 ? new HttpError(404, 'Việc này đã được xử lý hoặc không còn chờ duyệt') : e
+    }),
     gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`),
   ])
   task.groups = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
@@ -351,7 +360,7 @@ app.get('/api/tasks/:id', async (req) => {
   if (review) {
     rule = ruleOf(v)
     try {
-      linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await loadSources(gw, svc))
+      linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await labelledSources(svc))
     } catch (e) {
       // A bad lookup declaration or an unreachable registry must not hide the task itself.
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
@@ -735,7 +744,7 @@ app.get('/api/overview', async (req) => {
     docLabels(svc, documents.map((d) => d.process_key)),
     view === 'leader' ? gw(svc, '/data/dinh_muc_con_lai') : null,
     // As on the review card: an unreachable registry must not hide the budgets; the units then show their codes.
-    view === 'leader' ? loadSources(gw, svc).catch((e) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
+    view === 'leader' ? labelledSources(svc).catch((e) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
   ])
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))
   const ids = new Set(documents.map((d) => d.id))
