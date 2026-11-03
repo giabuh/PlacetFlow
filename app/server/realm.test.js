@@ -62,11 +62,11 @@ test('dxos-users is a service client only', { skip }, () => {
   assert.equal(c.secret, '${USERS_CLIENT_SECRET}')
 })
 
-test('dxos-users service account has only user rights', { skip }, () => {
+test('dxos-users service account has user rights and manage-realm', { skip }, () => {
   for (const realm of [demo, sach]) {
     const roles = saUser(realm, 'dxos-users').clientRoles['realm-management']
-    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm'].includes(r)), roles.join())
-    for (const r of ['view-users', 'query-users', 'manage-users']) assert.ok(roles.includes(r), r)
+    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm'].includes(r)), roles.join())
+    for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm']) assert.ok(roles.includes(r), r)
   }
 })
 
