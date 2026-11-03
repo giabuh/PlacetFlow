@@ -706,3 +706,107 @@ test('[assistant hand-off] a suggestion replaces the spec wholesale, keeps the m
   assert.doesNotMatch(screen.text(), /Trợ lý đã điền bản nháp/)
   assert.deepEqual(JSON.parse(screen.storage.getItem(`${NEW_KEY}.goiY`)).notes, [])
 })
+
+// The assistant's suggest route by script: an entry that is a function gets the body; `held()` gives a call that waits for `free`.
+const suggestOk = (part, name = `Gợi ý ${part}`) => ({ part, status: 'ok', spec: specOf({ key: undefined, name, managers: [] }), notes: [], openErrors: 0 })
+function held() {
+  let free
+  const answer = new Promise((resolve) => { free = resolve })
+  return { answer: () => answer, free: (value) => free(value) }
+}
+async function startAssistant(screen) {
+  await screen.click('Gợi ý bằng trợ lý')
+  screen.named('d-assistant-text').props.onInput({ target: { value: 'Mô tả đủ dài của một quy trình mua sắm' } })
+  await settle()
+  await screen.click('Gợi ý')
+}
+const hidden = (screen) => screen.named('d-steps-box').props.hidden
+
+test('[assistant late tail] after Dừng and a retry, the stopped call answering late neither shows the form nor hands off', async () => {
+  const late = held()
+  const retried = held()
+  const script = [() => suggestOk(1), late.answer, retried.answer, () => suggestOk(3, 'Mới 3')]
+  let n = 0
+  const screen = await open({ processKey: null, routes: { '/admin/builder/suggest': () => script[n++]() } })
+  await startAssistant(screen)
+  assert.equal(hidden(screen), true, 'part 2 is out')
+  await screen.click('Dừng')
+  await screen.click('Thử lại bước này')
+  assert.equal(hidden(screen), true, 'the retry hides the form again')
+  late.free(suggestOk(2, 'Cũ trễ'))
+  await settle()
+  assert.equal(hidden(screen), true, 'the old tail did not give the form back while the retry runs')
+  retried.free(suggestOk(2, 'Mới 2'))
+  await settle()
+  assert.equal(hidden(screen), false)
+  assert.equal(screen.named('d-name').props.value, 'Mới 3')
+  assert.equal(screen.posted('/admin/builder/suggest').length, 4)
+})
+
+test('[assistant open partial] after Dừng, "Mở phần đã có" opens at once with no edit, and asks once the person typed', async () => {
+  for (const typed of [false, true]) {
+    const stuck = held()
+    let n = 0
+    const screen = await open({ processKey: null, routes: { '/admin/builder/suggest': () => (n++ ? stuck.answer() : suggestOk(1)) } })
+    await startAssistant(screen)
+    await screen.click('Dừng')
+    assert.equal(hidden(screen), false)
+    if (typed) {
+      screen.named('d-name').props.onInput({ target: { value: 'Tôi tự gõ' } })
+      await settle()
+    }
+    await screen.click('Mở phần đã có')
+    if (!typed) {
+      assert.equal(screen.dialogOpen(), false)
+      assert.equal(screen.named('d-name').props.value, 'Gợi ý 1')
+      continue
+    }
+    assert.equal(screen.dialogOpen(), true, 'asks before replacing what was typed')
+    await screen.click('Hủy')
+    assert.equal(screen.named('d-name').props.value, 'Tôi tự gõ', 'cancel keeps the typed text')
+    await screen.click('Mở phần đã có')
+    await screen.confirm()
+    assert.equal(screen.named('d-name').props.value, 'Gợi ý 1')
+  }
+})
+
+test('[assistant unmount] the panel leaving mid-run gives the form back', async () => {
+  const stuck = held()
+  let n = 0
+  const screen = await open({ processKey: null, routes: {
+    '/admin/builder/preview': (b) => ({ spec: { ...b.spec, key: 'mua-sam' }, errors: [], graph: null, keyStatus: 'new' }),
+    [toDeployPath]: conflict(5),
+    '/admin/builder/suggest': () => (n++ === 1 ? stuck.answer() : suggestOk(n)),
+  } })
+  screen.named('d-name').props.onInput({ target: { value: 'Mua sắm' } })
+  await screen.click('Triển khai')
+  await screen.confirm()
+  assert.match(screen.text(), /đã có trên máy chủ, phiên bản 5/)
+  await startAssistant(screen)
+  await screen.confirm()
+  const keep = buttons(screen.root).find((b) => textOf(b).trim() === 'Giữ bản của tôi')
+  assert.ok(keep.props.disabled, 'the conflict choices wait while the assistant runs')
+  // The second guard: whatever unmounts the panel (here keeping mine, which ends creating) must not leave the form hidden.
+  keep.props.onClick()
+  await settle()
+  assert.equal(screen.has('Gợi ý bằng trợ lý') || screen.has('Dừng'), false, 'the panel is gone')
+  assert.equal(hidden(screen), false)
+  assert.ok(screen.has('Triển khai'))
+})
+
+test('[assistant clears 409] an applied proposal takes the old 409 box with it', async () => {
+  const fresh = await open({ processKey: null, routes: {
+    '/admin/builder/preview': (b) => ({ spec: { ...b.spec, key: 'mua-sam' }, errors: [], graph: null, keyStatus: 'new' }),
+    [toDeployPath]: conflict(5),
+    '/admin/builder/suggest': (b) => suggestOk(b.part, 'Tên khác'),
+  } })
+  fresh.named('d-name').props.onInput({ target: { value: 'Mua sắm' } })
+  await fresh.click('Triển khai')
+  await fresh.confirm()
+  assert.match(fresh.text(), /đã có trên máy chủ/)
+  await startAssistant(fresh)
+  await fresh.confirm()
+  await settle()
+  assert.equal(fresh.named('d-name').props.value, 'Tên khác')
+  assert.doesNotMatch(fresh.text(), /đã có trên máy chủ/, 'the old 409 box went with the old text')
+})

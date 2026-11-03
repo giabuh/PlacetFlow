@@ -212,6 +212,9 @@ const sendSuggest = (body) => api('/admin/builder/suggest', { method: 'POST', bo
 function acceptSuggestion({ spec: proposed, notes, aiCriteria }) {
   spec.value = setTop(loadSpec(proposed), { managers: spec.value.managers })
   saveDraft()
+  // A 409 named the old text; the preview says whether the new name is free.
+  conflict.value = null
+  openNewerError.value = ''
   goiY.value = { notes, aiCriteria }
   saveGoiY(storage, draftStoreKey, goiY.value)
   step.value = 1
@@ -370,8 +373,8 @@ function selectStep(id) {
         </UiAlert>
         <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
         <div class="flex flex-wrap gap-2">
-          <UiButton v-if="conflict.version !== null" :disabled="!!busy" @click="openNewer">Mở bản mới</UiButton>
-          <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
+          <UiButton v-if="conflict.version !== null" :disabled="!!busy || suggesting" @click="openNewer">Mở bản mới</UiButton>
+          <UiButton :disabled="!!busy || suggesting" @click="keepMine">Giữ bản của tôi</UiButton>
         </div>
       </div>
       <AssistantPanel v-if="!processKey && creating" :spec="spec" :send="sendSuggest" @running="suggesting = $event" @handoff="acceptSuggestion" />
