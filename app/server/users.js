@@ -23,11 +23,10 @@ export function userRoutes(app, { idp, gw, bffToken }) {
   }
 
   // Keycloak answers become messages for people; the rest is logged (never the request body, which can hold a password).
-  async function kc(req, path, opts, { password = false, role = false } = {}) {
+  async function kc(req, path, opts, { password = false } = {}) {
     const res = await idp(path, opts)
     if (res.status < 400) return res
     const detail = `${opts?.method ?? 'GET'} ${path.slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
-    if (res.status === 404 && role) throw new HttpError(400, 'Vai trò không hợp lệ')
     if (res.status === 404) throw new HttpError(404, 'Không tìm thấy người dùng')
     if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
     if (res.status === 400 && password) {
@@ -55,14 +54,11 @@ export function userRoutes(app, { idp, gw, bffToken }) {
   }
 
   async function mapRoles(req, uid, add, remove) {
-    for (const [method, names] of [['DELETE', remove], ['POST', add]]) {
-      if (!names.length) continue
-      const reps = await Promise.all(names.map(async (n) => {
-        const { id: rid, name: rn } = (await kc(req, `/roles/${enc(n)}`, undefined, { role: true })).body
-        return { id: rid, name: rn }
-      }))
-      await kc(req, `/users/${uid}/role-mappings/realm`, { method, body: reps })
-    }
+    if (!add.length && !remove.length) return
+    const byName = new Map((await kc(req, '/roles')).body.map((r) => [r.name, { id: r.id, name: r.name }]))
+    const jobs = [['DELETE', remove], ['POST', add]].map(([method, names]) => [method, names.map((n) => byName.get(n))])
+    if (jobs.some(([, reps]) => reps.some((r) => !r))) throw new HttpError(400, 'Vai trò không hợp lệ') // before any change
+    for (const [method, reps] of jobs) if (reps.length) await kc(req, `/users/${uid}/role-mappings/realm`, { method, body: reps })
   }
 
   app.get('/api/users', route({ querystring: { type: 'object', properties: { q: { type: 'string', maxLength: 100 }, page: { type: 'integer', minimum: 1 } } } }), async (req) => {

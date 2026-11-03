@@ -12,7 +12,7 @@ const U1 = 'aaaaaaaa-0000-4000-8000-000000000001'
 const ROLE_ID = (n) => `id-${n}`
 
 // A small Keycloak admin API. `fail(method, path)` may return a status to answer instead.
-async function harness(t, { user = ADMIN, users = [], fail = () => null, logger = false } = {}) {
+async function harness(t, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [] } = {}) {
   const store = new Map(users.map((u) => [u.id, { enabled: true, roles: [], ...u }]))
   const calls = []
   const idp = async (path, { method = 'GET', body } = {}) => {
@@ -29,8 +29,8 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
       store.set(id, { id, enabled: true, roles: [], ...body })
       return ok(null, { Location: `http://kc/admin/realms/dxos/users/${id}` })
     }
-    let m = p.match(/^\/roles\/(.+)$/)
-    if (m) return ok({ id: ROLE_ID(m[1]), name: m[1] })
+    if (p === '/roles') return ok([...CATALOG, 'default-roles-dxos'].filter((n) => !unlisted.includes(n)).map((name) => ({ id: ROLE_ID(name), name, description: 'x' })))
+    let m
     m = p.match(/^\/users\/([^/]+)\/role-mappings\/realm$/)
     if (m) {
       const u = store.get(m[1])
@@ -199,8 +199,16 @@ test('other Keycloak errors are 502', async (t) => {
   assert.equal(res.json().message, 'Nền tảng từ chối yêu cầu')
 })
 
+test('mapRoles reads the role list once per request', async (t) => {
+  const h = await harness(t, { users: [{ id: U1, username: 'a', roles: ['nhan-vien'] }] })
+  const res = await h.call('PUT', `/api/users/${U1}`, { firstName: 'a', lastName: 'b', email: 'a@x.vn', roles: ['ban-giam-doc'] })
+  assert.equal(res.statusCode, 200)
+  assert.equal(h.calls.filter((c) => c.path === '/roles').length, 1)
+  assert.deepEqual(h.calls.filter((c) => c.method === 'POST' && c.path.endsWith('role-mappings/realm')).map((c) => c.body), [[{ id: 'id-ban-giam-doc', name: 'ban-giam-doc' }]])
+})
+
 test('unknown role at Keycloak is 400, not a missing user', async (t) => {
-  const h = await harness(t, { users: [{ id: U1, username: 'a' }], fail: (m, p) => (p.startsWith('/roles/') ? 404 : null) })
+  const h = await harness(t, { users: [{ id: U1, username: 'a' }], unlisted: ['nhan-vien'] })
   const res = await h.call('PUT', `/api/users/${U1}`, { firstName: 'a', lastName: 'b', email: 'a@x.vn', roles: ['nhan-vien'] })
   assert.equal(res.statusCode, 400)
   assert.equal(res.json().message, 'Vai trò không hợp lệ')
