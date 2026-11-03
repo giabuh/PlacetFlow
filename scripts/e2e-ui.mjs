@@ -25,7 +25,7 @@ const check = (name, ok, detail = '') => {
 }
 
 // What each demo account must and must not see, from the realm, the BPMNs and the data scripts/e2e.sh leaves.
-const ONLY = process.env.ONLY?.split(',')
+const ONLY = process.env.USERS_FLOW ? ['users'] : process.env.ONLY?.split(',') // ONLY=users (or USERS_FLOW=1): just the user administration flow, for a clean deployment
 const ACCOUNTS = [
   { user: '2280600001', label: 'sinh viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
   { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Việc đang chờ tôi' },
@@ -38,12 +38,12 @@ const ACCOUNTS = [
 const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy trình'], ['#/de-nghi', 'Đề nghị của tôi'],
   ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/vuong-mac', 'Vướng mắc'], ['#/quan-ly', 'Quản lý quy trình']]
 
-async function signIn(page, user) {
+async function signIn(page, user, password = PASSWORD) {
   await page.goto(`${APP}/`)
   await page.waitForSelector('#username', { timeout: 30_000 })
   check(`${user}: the login page is in Vietnamese`, (await page.locator('body').innerText()).includes('Đăng nhập'))
   await page.fill('#username', user)
-  await page.fill('#password', PASSWORD)
+  await page.fill('#password', password)
   await page.click('#kc-login')
   await page.waitForURL((url) => url.origin === new URL(APP).origin, { timeout: 30_000 })
   await page.waitForSelector('header h1, h1', { timeout: 30_000 })
@@ -209,7 +209,87 @@ async function designAndRun() {
   const issued = await until(async () => { await go(admin, '#/de-nghi'); await admin.getByRole('button', { name: 'Làm mới' }).click(); await settle(admin); return /Đã duyệt/.test(await rowOf(admin).first().innerText().catch(() => '')) })
   check('designer: the request ends approved, with a paper', issued)
 }
+// User administration on a clean deployment: quan.tri (quan-tri-he-thong) creates e2e.tam, sets a temporary password; e2e.tam
+// signs in through the themed page, is forced to change it, and lands on the overview. Needs quan.tri with DEMO_USER_PASSWORD.
+async function usersFlow() {
+  const kc = process.env.KEYCLOAK_URL ?? 'http://localhost:8080'
+  const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
+  const dropTam = async () => {
+    const h = { Authorization: `Bearer ${await adminToken()}` }
+    const [u] = await (await fetch(`${kc}/admin/realms/dxos/users?username=e2e.tam&exact=true`, { headers: h })).json()
+    if (u) await fetch(`${kc}/admin/realms/dxos/users/${u.id}`, { method: 'DELETE', headers: h })
+  }
+  const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/users-${name}.png`, fullPage: true }) : null
+  const NEW_PASSWORD = `Moi-${Date.now()}-Tam!`
+  await dropTam()
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })
+  const page = await ctx.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  try {
+    await signIn(page, 'quan.tri')
+    await settle(page)
+    check('users: quan.tri sees "Người dùng" in the menu', /Người dùng/.test(await page.locator('nav').first().innerText()))
+    await page.evaluate(() => { location.hash = '#/nguoi-dung' })
+    await settle(page)
+    check('users: the page opens', (await page.locator('h1').first().innerText()).trim() === 'Người dùng')
+    await shot(page, '1-list')
+    await page.getByRole('button', { name: 'Thêm người dùng' }).click()
+    await page.locator('#user-username').fill('e2e.tam')
+    await page.locator('#user-last').fill('E2E')
+    await page.locator('#user-first').fill('Tạm')
+    await page.locator('#user-email').fill('e2e.tam@example.org')
+    await page.locator('input[type="checkbox"][value="nhan-vien"]').check()
+    await shot(page, '2-add')
+    await page.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click()
+    await page.getByText('Đã thêm người dùng').waitFor({ timeout: 15_000 })
+    await page.getByLabel('Tìm người dùng').fill('e2e.tam')
+    const row = page.locator('tr, li', { hasText: 'e2e.tam' }).first()
+    await row.waitFor({ timeout: 15_000 })
+    check('users: the new account is listed as active', /Đang hoạt động/.test(await row.innerText()))
+    await page.getByRole('button', { name: 'Đặt mật khẩu tạm cho e2e.tam' }).click()
+    await page.locator('#user-password').fill('Tam-Tam-2026!')
+    await shot(page, '3-password')
+    await page.getByRole('dialog').getByRole('button', { name: 'Đặt mật khẩu' }).click()
+    await page.getByText('Đã đặt mật khẩu tạm').waitFor({ timeout: 15_000 })
+    check('users: the temporary password is accepted', true)
+    await ctx.close()
+
+    // A fresh browser context stands for signing out and back in as someone else.
+    const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })
+    const p2 = await ctx2.newPage()
+    await p2.goto(`${APP}/`)
+    await p2.waitForSelector('#username', { timeout: 30_000 })
+    await p2.fill('#username', 'e2e.tam')
+    await p2.fill('#password', 'Tam-Tam-2026!')
+    await p2.click('#kc-login')
+    await p2.waitForSelector('#password-new', { timeout: 30_000 })
+    check('users: the first sign-in asks for a new password', true)
+    check('users: the update-password page is in Vietnamese', /mật khẩu/i.test(await p2.locator('body').innerText()))
+    await shot(p2, '4-update-password')
+    await p2.fill('#password-new', NEW_PASSWORD)
+    await p2.fill('#password-confirm', NEW_PASSWORD)
+    await p2.locator('input[type="submit"], button[type="submit"]').first().click()
+    await p2.waitForURL((url) => url.origin === new URL(APP).origin, { timeout: 30_000 })
+    await p2.waitForSelector('h1', { timeout: 30_000 })
+    await settle(p2)
+    await shot(p2, '5-overview')
+    check('users: e2e.tam lands on the overview', (await p2.locator('h1').first().innerText()).trim() === 'Tổng quan', await p2.evaluate(() => location.hash))
+    check('users: e2e.tam (nhan-vien) has no "Người dùng" menu', !/Người dùng/.test(await p2.locator('nav').first().innerText()))
+    await p2.evaluate(() => { location.hash = '#/nguoi-dung' })
+    await p2.waitForTimeout(500)
+    check('users: e2e.tam is sent away from #/nguoi-dung', await p2.evaluate(() => location.hash) === '#/tong-quan')
+    await ctx2.close()
+  } catch (e) {
+    check('users: the flow completes', false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    await shot(page, 'failure')
+  }
+  check('users: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '))
+  await dropTam()
+}
 if (!ONLY) await designAndRun()
+if (ONLY?.includes('users')) await usersFlow()
 await browser.close()
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')
 process.exit(failed ? 1 : 0)
