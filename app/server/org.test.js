@@ -282,7 +282,7 @@ test('emptying without pending clears nhom_truong before removing holders', asyn
   const res = await h.call('PUT', '/api/units/x', { ten: 'X', approvers: [] })
   assert.equal(res.statusCode, 200)
   const seq = h.writes()
-  assert.ok(seq[0].startsWith('PATCH /data/ns_don_vi'))
+  assert.ok(seq.findIndex((c) => c.startsWith('PATCH /data/ns_don_vi')) < seq.findIndex((c) => c.startsWith('DELETE')))
   assert.equal(seq.filter((c) => c.startsWith('DELETE')).length, 2)
   assert.equal(h.unit('x').nhom_truong, null)
   assert.deepEqual(h.holders('truong-x'), [])
@@ -369,4 +369,105 @@ test('every change is logged with the caller', async (t) => {
     assert.equal((await h.call(m, u, b)).statusCode, 200, u)
     assert.equal(before() - n, 1, `${m} ${u}`)
   }
+})
+
+// ---- fix round 1 ----
+const auditLines = (h) => h.lines.filter((l) => l.includes('organization changed'))
+
+test('a rename with pending tasks is refused before any write', async (t) => {
+  const h = await harness(t, { units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], labels: [{ ma: 'truong-x', ten: 'Trưởng X', phong_ban: 'X' }], roles: { 'truong-x': [HUNG] }, pending: 1 })
+  const res = await h.call('PUT', '/api/units/x', { ten: 'Mới', approvers: [] })
+  assert.equal(res.statusCode, 409)
+  assert.equal(h.writes().length, 0)
+  assert.equal(h.unit('x').ten, 'X')
+  assert.equal(h.label('truong-x').ten, 'Trưởng X')
+})
+
+test('a label failure is a partial save, and saving again repairs the label', async (t) => {
+  let down = true
+  const h = await harness(t, { logger: true, units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], labels: [{ ma: 'truong-x', ten: 'Trưởng X', phong_ban: 'X' }], roles: { 'truong-x': [HUNG] },
+    fail: (m, p) => (down && m === 'POST' && p.startsWith('/data/vai_tro') ? 500 : null) })
+  const res = await h.call('PUT', '/api/units/x', { ten: 'Mới' })
+  assert.equal(res.statusCode, 502)
+  assert.equal(res.json().message, PARTIAL)
+  assert.equal(h.unit('x').ten, 'Mới')
+  assert.equal(h.label('truong-x').ten, 'Trưởng X')
+  const lines = auditLines(h)
+  assert.equal(lines.length, 1)
+  assert.ok(lines[0].includes('quan.tri') && lines[0].includes('"partial":true') && lines[0].includes('"unit":"x"'))
+  down = false
+  assert.equal((await h.call('PUT', '/api/units/x', { ten: 'Mới' })).statusCode, 200)
+  assert.equal(h.label('truong-x').ten, 'Trưởng Mới')
+})
+
+test('a partial save audit names the users changed so far', async (t) => {
+  const h = await harness(t, { logger: true, units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], roles: { 'truong-x': [HUNG] }, fail: (m) => (m === 'DELETE' ? 500 : null) })
+  await h.call('PUT', '/api/units/x', { ten: 'X', approvers: [LAN] })
+  const [line] = auditLines(h)
+  assert.ok(line.includes(`"added":["${LAN}"]`) && line.includes('"removed":[]'), line)
+})
+
+test('a failing mapping or nhom_truong write is a partial save', async (t) => {
+  const maps = await harness(t, { units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], roles: { 'truong-x': [HUNG] }, fail: (m, p) => (m === 'POST' && p.includes('role-mappings') ? 500 : null) })
+  const a = await maps.call('PUT', '/api/units/x', { ten: 'X', approvers: [LAN] })
+  assert.equal(a.json().message, PARTIAL)
+  const patch = await harness(t, { units: [{ ma_dv: 'x', ten: 'X' }], fail: (m, p) => (m === 'PATCH' && p.startsWith('/data/ns_don_vi') ? 500 : null) })
+  const b = await patch.call('PUT', '/api/units/x', { ten: 'X', approvers: [LAN] })
+  assert.equal(b.statusCode, 502)
+  assert.equal(b.json().message, PARTIAL)
+  assert.deepEqual(patch.holders('truong-x'), [LAN]) // the new head already holds the role: a superset
+})
+
+test('POST with a failing approver step says the unit was created', async (t) => {
+  const h = await harness(t, { fail: (m, p) => (m === 'POST' && p.includes('role-mappings') ? 500 : null) })
+  const res = await h.call('POST', '/api/units', { ten: 'Mới', ma: 'moi', approvers: [LAN] })
+  assert.equal(res.statusCode, 502)
+  assert.equal(res.json().message, 'Đã tạo đơn vị nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại')
+  assert.ok(h.unit('moi'))
+})
+
+test('an existing truong-<ma> with holders is not taken over', async (t) => {
+  const h = await harness(t, { units: [{ ma_dv: 'x', ten: 'X' }], roles: { 'truong-x': [HUNG] } })
+  const res = await h.call('PUT', '/api/units/x', { ten: 'X', approvers: [LAN] })
+  assert.equal(res.json().role, 'truong-x-2')
+  assert.deepEqual(h.holders('truong-x'), [HUNG])
+  assert.deepEqual(h.holders('truong-x-2'), [LAN])
+  const empty = await harness(t, { units: [{ ma_dv: 'x', ten: 'X' }], roles: { 'truong-x': [] } })
+  assert.equal((await empty.call('PUT', '/api/units/x', { ten: 'X', approvers: [LAN] })).json().role, 'truong-x')
+})
+
+test('emptying is audited, and a unit with a missing role can be renamed', async (t) => {
+  const h = await harness(t, { logger: true, units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }, { ma_dv: 'm', ten: 'M', nhom_truong: 'gone' }], roles: { 'truong-x': [HUNG] } })
+  assert.equal((await h.call('PUT', '/api/units/x', { ten: 'X', approvers: [] })).statusCode, 200)
+  assert.equal(auditLines(h).length, 1)
+  assert.ok(auditLines(h)[0].includes('quan.tri') && auditLines(h)[0].includes(HUNG))
+  const res = await h.call('PUT', '/api/units/m', { ten: 'M2' })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().roleMissing, true)
+  assert.equal(h.unit('m').ten, 'M2')
+})
+
+test('role-admin never creates a protected code', async (t) => {
+  const h = await harness(t, {})
+  const res = await h.call('POST', '/api/role-admin', { ten: 'Default roles abc', phong_ban: '' })
+  assert.equal(res.statusCode, 200)
+  assert.ok(!isProtected(res.json().ma), res.json().ma)
+  assert.ok(h.kcRoles.has(res.json().ma))
+})
+
+test('role-admin create: a concurrent code is 409, a label failure says the role exists', async (t) => {
+  const clash = await harness(t, { fail: (m, p) => (m === 'POST' && p === '/roles' ? 409 : null) })
+  const a = await clash.call('POST', '/api/role-admin', { ten: 'Kế toán', phong_ban: '' })
+  assert.equal(a.statusCode, 409)
+  assert.equal(a.json().message, 'Mã vai trò vừa được dùng, hãy thử lại')
+  const nolabel = await harness(t, { fail: (m, p) => (m === 'POST' && p.startsWith('/data/vai_tro') ? 500 : null) })
+  const b = await nolabel.call('POST', '/api/role-admin', { ten: 'Kế toán', phong_ban: '' })
+  assert.equal(b.statusCode, 502)
+  assert.equal(b.json().message, 'Đã tạo vai trò nhưng chưa lưu tên hiển thị; hãy đặt tên ở mục Chưa có tên hiển thị')
+  assert.ok(nolabel.kcRoles.has('ke-toan'))
+})
+
+test('role-admin holder counts leave out service accounts', async (t) => {
+  const h = await harness(t, { labels: [{ ma: 'ke-toan', ten: 'K', phong_ban: '' }], roles: { 'ke-toan': [LAN, SVC] } })
+  assert.equal((await h.call('GET', '/api/role-admin')).json().rows[0].holders, 1)
 })
