@@ -261,6 +261,7 @@ async function usersFlow() {
     const p2 = await ctx2.newPage()
     await p2.goto(`${APP}/`)
     await p2.waitForSelector('#username', { timeout: 30_000 })
+    check('users: the sign-in page is the themed one', await p2.getByRole('heading', { name: 'Đăng nhập' }).isVisible())
     await p2.fill('#username', 'e2e.tam')
     await p2.fill('#password', 'Tam-Tam-2026!')
     await p2.click('#kc-login')
@@ -278,8 +279,8 @@ async function usersFlow() {
     check('users: e2e.tam lands on the overview', (await p2.locator('h1').first().innerText()).trim() === 'Tổng quan', await p2.evaluate(() => location.hash))
     check('users: e2e.tam (nhan-vien) has no "Người dùng" menu', !/Người dùng/.test(await p2.locator('nav').first().innerText()))
     await p2.evaluate(() => { location.hash = '#/nguoi-dung' })
-    await p2.waitForTimeout(500)
-    check('users: e2e.tam is sent away from #/nguoi-dung', await p2.evaluate(() => location.hash) === '#/tong-quan')
+    const away = await p2.waitForFunction(() => location.hash === '#/tong-quan', null, { timeout: 5_000 }).then(() => true, () => false)
+    check('users: e2e.tam is sent away from #/nguoi-dung', away, await p2.evaluate(() => location.hash))
     await ctx2.close()
   } catch (e) {
     check('users: the flow completes', false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)

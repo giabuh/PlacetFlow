@@ -344,52 +344,63 @@ KC_ADMIN=$(curl -s $KC/realms/master/protocol/openid-connect/token -d grant_type
   -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
 present "users: the Keycloak master admin signs in" "$KC_ADMIN"
 kca() { curl -s -H "Authorization: Bearer $KC_ADMIN" -H 'Content-Type: application/json' "$@"; }
-drop_tam() { # e2e.tam may be left by an earlier run
-  local id; id=$(kca "$KC/admin/realms/dxos/users?username=e2e.tam&exact=true" | jq -r '.[0].id // empty')
-  [ -z "$id" ] || kca -X DELETE "$KC/admin/realms/dxos/users/$id" -o /dev/null
+drop_users() { # the e2e.* accounts may be left by an earlier run or a failed one
+  local n id
+  for n in e2e.tam e2e.tam2 e2e.x; do
+    id=$(kca "$KC/admin/realms/dxos/users?username=$n&exact=true" | jq -r '.[0].id // empty')
+    [ -z "$id" ] || kca -X DELETE "$KC/admin/realms/dxos/users/$id" -o /dev/null
+  done
 }
-drop_tam
+drop_users
+trap drop_users EXIT
 BFF_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r '.access_token // empty')
 present "users: the dxos-bff service token" "$BFF_TOKEN"
 idstatus() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" "$GW/identity/users"; }
 check "users: gateway /identity refuses the dxos-bff token" 403 "$(idstatus "$BFF_TOKEN")"
 check "users: gateway /identity refuses a normal user token" 403 "$(idstatus "${tokens[nv.minh]}")"
+master=$(idstatus "$KC_ADMIN")
+check "users: gateway /identity refuses the master admin token" true "$([ "$master" = 401 ] || [ "$master" = 403 ] && echo true || echo false)"
 check "users: gateway /identity refuses no token" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$GW/identity/users")"
 check "users: quan.tri lists users" 200 "$(status admin GET /users)"
 check "users: nv.minh may not list users" 403 "$(status nv.minh GET /users)"
 tam=$(call admin POST /users '{"username":"e2e.tam","firstName":"Tam","lastName":"E2E","email":"e2e.tam@example.org","roles":["nhan-vien"]}')
 tam_id=$(jq -r '.id // empty' <<<"$tam")
 present "users: e2e.tam is created through the BFF" "$tam_id"
-check "users: creating it again is a conflict" 409 "$(status admin POST /users '{"username":"e2e.tam","firstName":"Tam","lastName":"E2E","email":"","roles":[]}')"
-check "users: an unknown role is refused" 400 "$(status admin POST /users '{"username":"e2e.tam2","firstName":"T","lastName":"E","email":"","roles":["khong-co"]}')"
-check "users: a bad username is refused" 400 "$(status admin POST /users '{"username":"A B","firstName":"T","lastName":"E","email":"","roles":[]}')"
+check "users: creating it again is a conflict" 409 "$(status admin POST /users '{"username":"e2e.tam","firstName":"Tam","lastName":"E2E","email":"e2e.tam2@example.org","roles":[]}')"
+check "users: an unknown role is refused" 400 "$(status admin POST /users '{"username":"e2e.tam2","firstName":"T","lastName":"E","email":"e2e.tam2@example.org","roles":["khong-co"]}')"
+check "users: a bad username is refused" 400 "$(status admin POST /users '{"username":"A B","firstName":"T","lastName":"E","email":"e2e.tam2@example.org","roles":[]}')"
+check "users: an account without an email is refused" 400 "$(status admin POST /users '{"username":"e2e.tam2","firstName":"T","lastName":"E","email":"","roles":[]}')"
 # A permanent password through the admin API, so the account can get a token like any other user.
 kca -X PUT "$KC/admin/realms/dxos/users/$tam_id/reset-password" -o /dev/null \
   -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password",value:$p,temporary:false}')"
 tokens[e2e.tam]=$(token e2e.tam)
 present "users: e2e.tam signs in" "${tokens[e2e.tam]}"
 check "users: e2e.tam (nhan-vien) may not list users" 403 "$(status e2e.tam GET /users)"
-check "users: e2e.tam may not create users" 403 "$(status e2e.tam POST /users '{"username":"e2e.x","firstName":"T","lastName":"E","email":"","roles":[]}')"
+check "users: e2e.tam may not create users" 403 "$(status e2e.tam POST /users '{"username":"e2e.x","firstName":"T","lastName":"E","email":"e2e.x@example.org","roles":[]}')"
 check "users: gateway /identity refuses e2e.tam's token" 403 "$(idstatus "${tokens[e2e.tam]}")"
 profile() { call admin GET '/users?q=e2e.tam' | jq -c '.rows[0]|[.firstName,.lastName,.email]'; }
 check "users: quan.tri edits e2e.tam" 200 "$(status admin PUT "/users/$tam_id" '{"firstName":"Tạm","lastName":"E2E","email":"e2e.tam@example.org","roles":["nhan-vien"]}')"
 check "users: the edit keeps the name and email" '["Tạm","E2E","e2e.tam@example.org"]' "$(profile)"
 check "users: disabling e2e.tam" 200 "$(status admin POST "/users/$tam_id/enabled" '{"enabled":false}')"
 check "users: locking keeps the name and email" '["Tạm","E2E","e2e.tam@example.org"]' "$(profile)"
-check "users: a disabled account cannot sign in" "" "$(token e2e.tam)"
+check "users: a disabled account cannot sign in" refused "$([ -z "$(token e2e.tam)" ] && echo refused || echo signed-in)"
 check "users: the list shows it disabled" false "$(call admin GET '/users?q=e2e.tam' | jq '.rows[0].enabled')"
 check "users: enabling e2e.tam" 200 "$(status admin POST "/users/$tam_id/enabled" '{"enabled":true}')"
 check "users: unlocking keeps the name and email" '["Tạm","E2E","e2e.tam@example.org"]' "$(profile)"
 check "users: an enabled account signs in again" true "$([ -n "$(token e2e.tam)" ] && echo true || echo false)"
 check "users: setting a temporary password" 200 "$(status admin POST "/users/$tam_id/password" '{"password":"Tam-Tạm-2026!"}')"
-check "users: the temporary password cannot be used before it is changed" "" "$(token e2e.tam)"
+check "users: the temporary password cannot be used before it is changed" refused "$([ -z "$(token e2e.tam)" ] && echo refused || echo signed-in)"
 found=$(call admin GET '/users?q=e2e.tam')
 check "users: search shows e2e.tam enabled" true "$(jq '.rows[0].enabled' <<<"$found")"
 check "users: search shows only the nhan-vien role" '["nhan-vien"]' "$(jq -c '.rows[0].roles' <<<"$found")"
 check "users: no service account in the list" 0 "$(call admin GET '/users?q=service-account' | jq '.rows | length')"
-check "users: quan.tri cannot lock themselves" 400 "$(status admin POST "/users/$(call admin GET '/users?q=quan.tri' | jq -r '[.rows[]|select(.username=="quan.tri")][0].id')/enabled" '{"enabled":false}')"
-drop_tam
+qt_id=$(call admin GET '/users?q=quan.tri' | jq -r '[.rows[]|select(.username=="quan.tri")][0].id')
+check "users: quan.tri cannot lock themselves" 400 "$(status admin POST "/users/$qt_id/enabled" '{"enabled":false}')"
+qt_on=$(kca "$KC/admin/realms/dxos/users/$qt_id" | jq -r '.enabled')
+[ "$qt_on" = true ] || kca -X PUT "$KC/admin/realms/dxos/users/$qt_id" -o /dev/null -d '{"enabled":true}'
+check "users: quan.tri is still enabled after the self-lock probe" true "$qt_on"
+drop_users
 check "users: e2e.tam is removed at the end" 0 "$(call admin GET '/users?q=e2e.tam' | jq '.rows | length')"
 
 [ "$fail" = 0 ] && echo "All checks passed" || echo "Some checks FAILED"
