@@ -3,7 +3,7 @@ import Keycloak from 'keycloak-js'
 import { apiError } from './api-error.js'
 
 export const kc = new Keycloak({
-  url: import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080',
+  url: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
   realm: 'dxos',
   clientId: 'dxos-web',
 })

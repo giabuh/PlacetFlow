@@ -48,13 +48,11 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
-      # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}
       ORG_NAME: ${ORG_NAME:-}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
-    ports:
-      - "8000:8000"
     depends_on:
       app-migrate: { condition: service_completed_successfully }
       ollama-pull: { condition: service_completed_successfully }
