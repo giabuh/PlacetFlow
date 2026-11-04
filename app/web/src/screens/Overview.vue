@@ -8,11 +8,12 @@ import { kc, api } from '../api.js'
 import { t, T } from '../terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { control } from '../ui/classes.js'
-import { ago, dateTime, hours, money, number, vietnamHour } from '../format.js'
+import { ago, dateTime, hours, number, vietnamHour } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiStatCard from '../ui/UiStatCard.vue'
 import UiLineChart from '../ui/UiLineChart.vue'
 import UiBarList from '../ui/UiBarList.vue'
+import UiQuotaList from '../ui/UiQuotaList.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiField from '../ui/UiField.vue'
@@ -114,16 +115,6 @@ const processColumns = [
 const trendOf = (t) => (t ? { ...t, prev: number(t.prev) } : null)
 const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
 
-// Leader: the bar is the limit split into used and left; the amounts, in đồng, are in the label. left may be below
-// zero when a unit went over its limit: the bar shows nothing left and the label the real figure.
-const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
-  key: q.unit,
-  label: `${q.unit} · Đã dùng ${money(q.used)} / ${money(q.limit)} · Còn lại ${money(q.left)}`,
-  segments: [
-    { label: 'Đã dùng', value: q.used, tone: 'wait' },
-    { label: 'Còn lại', value: q.left, tone: 'good' },
-  ],
-})))
 
 </script>
 
@@ -169,15 +160,21 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
           </UiPanel>
         </div>
 
-        <UiPanel title="Hoạt động gần đây">
-          <ul v-if="data.activity?.length" class="flex flex-col gap-3">
-            <li v-for="(a, i) in data.activity" :key="i" class="flex flex-col gap-0.5 text-small">
-              <span>{{ a.text }}</span>
-              <time :datetime="a.at" :title="dateTime(a.at)" class="text-micro text-fog">{{ ago(a.at) }}</time>
-            </li>
-          </ul>
-          <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
-        </UiPanel>
+        <div class="flex min-w-0 flex-col gap-3">
+          <!-- Leader: the units' limits beside the figures, as in the V2 sketch; only when the answer holds them. -->
+          <UiPanel v-if="Array.isArray(data.quotas)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức">
+            <UiQuotaList :quotas="data.quotas" />
+          </UiPanel>
+          <UiPanel title="Hoạt động gần đây">
+            <ul v-if="data.activity?.length" class="flex flex-col gap-3">
+              <li v-for="(a, i) in data.activity" :key="i" class="flex flex-col gap-0.5 text-small">
+                <span>{{ a.text }}</span>
+                <time :datetime="a.at" :title="dateTime(a.at)" class="text-micro text-fog">{{ ago(a.at) }}</time>
+              </li>
+            </ul>
+            <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
+          </UiPanel>
+        </div>
       </div>
 
       <UiPanel v-if="Array.isArray(data.table)" :title="`Theo ${t('quyTrinh')}`" flush>
@@ -188,10 +185,6 @@ const quotaRows = computed(() => (data.value?.quotas ?? []).map((q) => ({
           <template #cell-avgHours="{ row }">{{ hours(row.avgHours) }}</template>
           <template #cell-aiWarnRate="{ row }">{{ percent(row.aiWarnRate) }}</template>
         </UiTable>
-      </UiPanel>
-
-      <UiPanel v-if="Array.isArray(data.quotas)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức">
-        <UiBarList :rows="quotaRows" :format="money" empty="Chưa có định mức." />
       </UiPanel>
     </template>
   </div>

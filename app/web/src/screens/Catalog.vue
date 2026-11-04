@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Catalog of the processes the user may start (the BFF lists only those), grouped by the office that owns them.
-     A process opens with NAVIGATE('start', { key }). -->
+     Giao diện V2: one card per process with its steps as a row of chips (a step that may be skipped is dashed, the
+     issuing step green), who may send it and the paper it gives. A process opens with NAVIGATE('start', { key }). -->
 <script setup>
 import { computed, inject } from 'vue'
 import { NAVIGATE } from '../run.js'
@@ -33,7 +34,13 @@ const groups = computed(() => {
 // A BPMN may declare no process name: the key stands in for it.
 // No starter group declared: every signed-in user may start the process.
 const starters = (p) => (p.starters?.length ? p.starters.map((r) => roleName(r, props.roles)).join(', ') : 'Mọi người dùng')
-const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name} (nếu cần)` : s.name)).join(' → ')
+const CHIP = { maybe: 'border-dashed border-smoke bg-canvas text-steel', issue: 'border-green-tint bg-green-tint text-green', next: 'border-blue-tint bg-blue-tint text-blue-deep' }
+const chips = (p) => (p.steps ?? []).map((s, i) => ({
+  key: `${s.id}-${i}`,
+  text: `${i + 1}. ${s.name}`,
+  extra: s.state === 'maybe' ? ' (nếu cần)' : '',
+  cls: CHIP[s.id === 'issue' ? 'issue' : s.state === 'maybe' ? 'maybe' : 'next'],
+}))
 </script>
 
 <template>
@@ -43,21 +50,27 @@ const steps = (p) => (p.steps ?? []).map((s) => (s.state === 'maybe' ? `${s.name
 
     <section v-for="g in ready ? groups : []" :key="g.office" class="flex flex-col gap-3" :aria-label="g.office">
       <h3 class="text-heading font-semibold">{{ g.office }}</h3>
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <article v-for="p in g.list" :key="p.key"
-          class="flex min-w-0 flex-col items-start gap-3 rounded-card border border-ash bg-canvas p-4 wrap-anywhere">
-          <span class="grid size-8 place-items-center rounded-button bg-blue-tint font-semibold text-blue" aria-hidden="true">{{ processTitle(p)[0] }}</span>
-          <div class="flex flex-col gap-1">
-            <h4 class="text-title font-semibold">{{ processTitle(p) }}</h4>
-            <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
+      <div class="grid gap-3 lg:grid-cols-2">
+        <article v-for="p in g.list" :key="p.key" class="flex min-w-0 flex-col gap-3 rounded-card border border-ash bg-canvas p-4.5 wrap-anywhere">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
+              <h4 class="text-title font-semibold">{{ processTitle(p) }}</h4>
+              <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
+            </div>
+            <UiButton variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
+              @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
           </div>
-          <dl class="flex flex-col gap-1 text-small">
+          <ol v-if="p.steps?.length" class="flex flex-wrap items-center gap-1.5 rounded-card border border-ash bg-paper-soft p-2.5 text-small"
+            :aria-label="`Các bước của ${processTitle(p)}`">
+            <li v-for="(c, i) in chips(p)" :key="c.key" class="flex items-center gap-1.5">
+              <span v-if="i > 0" class="text-fog" aria-hidden="true">→</span>
+              <span class="rounded-button border px-2 py-0.5" :class="c.cls">{{ c.text }}<span class="text-fog">{{ c.extra }}</span></span>
+            </li>
+          </ol>
+          <dl class="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 text-small">
             <div><dt class="inline text-fog">Ai được gửi: </dt><dd class="inline">{{ starters(p) }}</dd></div>
-            <div v-if="p.steps?.length"><dt class="inline text-fog">Các bước: </dt><dd class="inline">{{ steps(p) }}</dd></div>
             <div><dt class="inline text-fog">{{ T('vanBan') }}: </dt><dd class="inline">{{ p.document ?? `Không cấp ${t('vanBan')}` }}</dd></div>
           </dl>
-          <UiButton size="sm" class="mt-auto" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
-            @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
         </article>
       </div>
     </section>
