@@ -16,7 +16,7 @@ const user = F.USERS[who]
 const list = (rows) => (empty ? [] : rows)
 
 export const kc = {
-  authServerUrl: 'http://localhost:8080',
+  authServerUrl: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
   realm: 'dxos',
   tokenParsed: user,
   token: 'mock',

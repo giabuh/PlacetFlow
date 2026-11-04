@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Checks host prerequisites before starting the DX-OS Open-Core (CORE-DX) stack. Works on Linux and Windows Git Bash.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f .env ] && { set -a; . ./.env; set +a; }
+
+fail=0
+ok() { echo "✓ $1"; }
+bad() { echo "✗ $1"; echo "  → Cách sửa: $2"; fail=1; }
+
+# 1. Docker Engine (>= 24)
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  dver=$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo 0)
+  dmaj=${dver%%.*}
+  if [ "${dmaj:-0}" -ge 24 ] 2>/dev/null; then
+    ok "Docker: v$dver"
+  else
+    bad "Docker: v$dver (cần >= 24.0)" "Cập nhật Docker Engine / Docker Desktop lên bản 24+"
+  fi
+else
+  bad "Docker: chưa cài hoặc chưa bật daemon" "Cài và khởi động Docker Desktop / Docker Engine (>= 24)"
+fi
+
+# 2. Docker Compose (>= 2.20)
+cver=$(docker compose version --short 2>/dev/null || true)
+cver=${cver#v}
+cmaj=${cver%%.*}
+crest=${cver#*.}
+cmin=${crest%%.*}
+if [ -n "$cver" ] && { [ "${cmaj:-0}" -gt 2 ] || { [ "${cmaj:-0}" -eq 2 ] && [ "${cmin:-0}" -ge 20 ]; }; } 2>/dev/null; then
+  ok "Docker Compose: v$cver"
+else
+  bad "Docker Compose: ${cver:-chưa có} (cần >= 2.20)" "Cài đặt docker-compose-plugin >= v2.20"
+fi
+
+# 3. RAM (/proc/meminfo: MemAvailable on Linux; fallback to MemFree / MemTotal on Git Bash)
+mem_avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || true)
+mem_free_kb=$(awk '/^MemFree:/ {print $2}' /proc/meminfo 2>/dev/null || true)
+mem_total_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)
+if [ -n "$mem_avail_kb" ]; then
+  avail_mb=$((mem_avail_kb / 1024))
+  total_mb=$((mem_total_kb / 1024))
+  if [ "$avail_mb" -ge 3072 ]; then
+    ok "RAM: còn trống ${avail_mb} MB / tổng ${total_mb} MB (đo theo MemAvailable)"
+  else
+    bad "RAM: chỉ còn ${avail_mb} MB (đo theo MemAvailable, cần >= 3072 MB)" "Đóng bớt ứng dụng hoặc tăng RAM cho máy"
+  fi
+elif [ -n "$mem_free_kb" ]; then
+  free_mb=$((mem_free_kb / 1024))
+  total_mb=$((${mem_total_kb:-0} / 1024))
+  if [ "$free_mb" -ge 3072 ]; then
+    ok "RAM: còn trống ${free_mb} MB / tổng ${total_mb} MB (đo theo MemFree)"
+  elif [ "$total_mb" -ge 4096 ]; then
+    ok "RAM: MemFree ${free_mb} MB / MemTotal ${total_mb} MB (Git Bash kiểm theo MemTotal >= 4096 MB)"
+  else
+    bad "RAM: MemFree ${free_mb} MB / MemTotal ${total_mb} MB (cần >= 4096 MB)" "Đóng bớt ứng dụng hoặc nâng cấp RAM"
+  fi
+else
+  ok "RAM: không có /proc/meminfo, bỏ qua kiểm tự động"
+fi
+
+# 4. Disk space (>= 5 GB free)
+disk_kb=$(df -Pk . | awk 'NR==2 {print $4}')
+disk_gb=$((disk_kb / 1024 / 1024))
+if [ "$disk_gb" -ge 5 ]; then
+  ok "Ổ đĩa: còn trống ${disk_gb} GB"
+else
+  bad "Ổ đĩa: chỉ còn ${disk_gb} GB (cần >= 5 GB)" "Dọn bớt dung lượng hoặc chạy docker system prune"
+fi
+
+# 5. Core ports (9080 APISIX Gateway, 127.0.0.1:8081 Keycloak Admin Console): either free or held by a running Docker container of this stack
+check_port() {
+  local port=$1 label=$2
+  local holder
+  holder=$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | head -n1 || true)
+  if [ -n "$holder" ]; then
+    ok "Cổng $port ($label): đang do container $holder giữ"
+  elif (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    bad "Cổng $port ($label): đang bị tiến trình khác chiếm" "Dừng tiến trình đang giữ cổng $port trước khi chạy docker compose up"
+  else
+    ok "Cổng $port ($label): còn trống"
+  fi
+}
+check_port "${GATEWAY_PORT:-9080}" "APISIX Gateway"
+check_port "${KEYCLOAK_ADMIN_PORT:-8081}" "Keycloak Admin Console (127.0.0.1)"
+
+# 6. NVIDIA GPU in Docker (optional; CPU works as fallback)
+if docker info 2>/dev/null | grep -qi nvidia; then
+  ok "GPU NVIDIA: Docker dùng được runtime nvidia"
+else
+  echo "ℹ GPU NVIDIA: Docker chưa bật runtime nvidia (AI sẽ chạy bằng CPU hoặc dùng COMPOSE_FILE=docker-compose.yml:app/compose.yml)"
+fi
+
+exit $fail

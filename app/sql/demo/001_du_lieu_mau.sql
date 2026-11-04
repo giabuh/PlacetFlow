@@ -50,6 +50,7 @@ INSERT INTO nhan_su.don_vi VALUES
   ('bgd', 'Ban Giám đốc', NULL)
 ON CONFLICT (ma_dv) DO NOTHING;
 INSERT INTO nhan_su.can_bo VALUES
+  ('admin', 'Quản trị Toàn quyền', 'bgd', NULL, 'Quản trị toàn quyền'),
   ('gv.an', 'Nguyễn Văn An', 'khoa-cntt', 'cntt', 'Giảng viên'),
   ('gv.binh', 'Lê Thị Bình', 'khoa-cntt', 'qtkd', 'Giảng viên'),
   ('tbm.cntt', 'Trần Quốc Cường', 'khoa-cntt', 'cntt', 'Trưởng bộ môn'),

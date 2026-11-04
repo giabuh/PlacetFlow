@@ -25,7 +25,7 @@ const mover = (path) => (spec, i, delta) => edit(spec, (s) => {
 })
 
 // The guide is not served by the app (the image has no docs folder), so links go to the repository, from this one place.
-export const GUIDE_URL = 'https://github.com/anhnguyen888/olp-2026-os/blob/main/docs/guides/dung-cho-to-chuc.md'
+export const GUIDE_URL = 'https://github.com/giabuh/CORE-DX/blob/main/docs/guides/dung-cho-to-chuc.md'
 // vanBan comes from the caller's dictionary (no t() here).
 export const stepNames = (vanBan = 'văn bản') => ['Thông tin chung', 'Mục cần điền', 'Nguồn dữ liệu', 'Luật', 'Cấp duyệt', `AI và ${vanBan}`]
 export const sameWire = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -51,7 +51,8 @@ export const setOpenToAll = (spec) => edit(spec, (s) => {
   s.openToAll = true
 })
 const ADMIN = 'quan-tri-quy-trinh'
-export const roleChoices = (catalogRoles) => catalogRoles.filter((r) => r.ma !== ADMIN)
+const SUPER_ADMIN = 'admin'
+export const roleChoices = (catalogRoles) => catalogRoles.filter((r) => r.ma !== ADMIN && r.ma !== SUPER_ADMIN)
 // §9.2 step 1. Only roles the catalog lists count, which leaves out Keycloak's built-in roles.
 export function defaultManager(userRoles, catalogRoles) {
   const held = roleChoices(catalogRoles).filter((r) => userRoles.includes(r.ma))

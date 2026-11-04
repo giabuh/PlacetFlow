@@ -12,7 +12,7 @@ const byView = (c) => Object.fromEntries(c.sources.map((s) => [s.view, s]))
 const words = loadWords(new URL('../examples/school-words.txt', import.meta.url))
 const COUNTS = { 'proposal-cases.json': { bundled: 0, school: 3, company: 3, clean: 3, steering: 1 }, 'proposal-holdout.json': { bundled: 3, school: 2, company: 4, clean: 2, steering: 1 } }
 
-// The clean eval catalog predates quan-tri-he-thong, and the live prompt still lists it (an owner decision is pending), so this role is exempt from the check below.
+// The clean eval catalog predates quan-tri-he-thong, and the live prompt still lists it (an owner decision is pending), so this one role is exempt from the check below.
 const SYSTEM_ADMIN = 'quan-tri-he-thong'
 test('demo and clean are the registries of test-sources.js, and clean has the roles of 005_vai_tro.sql', () => {
   assert.deepEqual(canonical(byView(catalogs.demo)), canonical(SOURCES))

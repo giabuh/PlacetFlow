@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-GW=http://localhost:9080
-TOKEN_URL=http://localhost:8080/realms/dxos/protocol/openid-connect/token
+GW=${DXOS_URL:-http://localhost:9080}
+TOKEN_URL=$GW/auth/realms/dxos/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi
@@ -46,5 +46,49 @@ bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:8333/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:8333/$bucket/hello.txt"
 check "storage: S3 put/get" hello "$(curl -s "http://localhost:8333/$bucket/hello.txt")"
+PUB=${PUBLIC_URL:-http://localhost:9080}
+check "identity: OIDC discovery returns 200" 200 "$(code "$GW/auth/realms/dxos/.well-known/openid-configuration")"
+check "identity: OIDC discovery issuer is fixed to public /auth" \
+  "$PUB/auth/realms/dxos" \
+  "$(curl -sf "$GW/auth/realms/dxos/.well-known/openid-configuration" | jq -r .issuer)"
+check "identity: OIDC certs returns 200" 200 "$(code "$GW/auth/realms/dxos/protocol/openid-connect/certs")"
+login_url="$GW/auth/realms/dxos/protocol/openid-connect/auth?client_id=dxos-web&response_type=code&scope=openid&redirect_uri=$PUB/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+check "identity: login page returns 200" 200 "$(code "$login_url")"
+theme_asset=$(curl -sf "$login_url" | grep -oE '/auth/resources/[^"'\'' >]+' | head -n 1 || true)
+check "identity: login theme asset is found and returns 200" 200 "$([ -n "$theme_asset" ] && code "$GW$theme_asset" || echo none)"
+
+# public gateway never exposes the Keycloak admin surface
+for p in \
+  /auth \
+  /auth/ \
+  /auth/admin/ \
+  '/auth/admin;x/' \
+  /auth/admin%3Bx/ \
+  /auth/admin/master/console/ \
+  /auth//admin/ \
+  /auth/%61dmin/ \
+  /auth/./admin/ \
+  /auth/resources/../admin/ \
+  /auth/realms/master/ \
+  '/auth/realms/master;x/' \
+  '/auth/realms;x/master/' \
+  /auth/realms/%6daster/ \
+  /auth/realms/dxos/../master/ \
+  '/auth/realms/dxos/..;/master/' \
+  '/auth/realms/dxos;x/' \
+  '/auth;x/realms/master/' \
+  '/auth/admin;x/serverinfo' \
+  /auth/realms/sach/
+do
+  check "gateway blocks $p" 403 "$(code --path-as-is "$GW$p")"
+done
+check "gateway blocks POST /auth/realms/master;x/protocol/openid-connect/token" 403 \
+  "$(code --path-as-is -d 'grant_type=password&client_id=admin-cli&username=admin&password=sai' "$GW/auth/realms/master;x/protocol/openid-connect/token")"
+
+check "ports: Keycloak 8080 is not exposed" 000 "$(code --connect-timeout 2 http://localhost:8080/ || true)"
+check "ports: app 8000 is not exposed" 000 "$(code --connect-timeout 2 http://localhost:8000/ || true)"
+if docker compose ps --status running app 2>/dev/null | grep -q app; then
+  check "gateway: / serves the web app" 200 "$(code "$GW/")"
+fi
 
 exit $fail

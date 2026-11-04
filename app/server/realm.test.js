@@ -14,6 +14,24 @@ test('clean realm has the same clients as the demo realm', { skip }, () => {
   assert.equal(sach.realm, demo.realm)
 })
 
+test('both realms set frontendUrl to PUBLIC_URL/auth and dxos-web redirects to 9080 and PUBLIC_URL', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    assert.equal(realm.attributes?.frontendUrl, '${PUBLIC_URL}/auth')
+    const web = realm.clients.find(c => c.clientId === 'dxos-web')
+    for (const u of ['${PUBLIC_URL}/*', 'http://localhost:9080/*', 'http://127.0.0.1:9080/*', 'http://localhost:5173/*']) {
+      assert.ok(web.redirectUris.includes(u), `missing redirectUri ${u}`)
+    }
+    assert.ok(!web.redirectUris.includes('http://localhost:8000/*'))
+    for (const u of web.redirectUris) {
+      assert.ok(!u.slice(0, -1).includes('*'), `wildcard in middle of ${u}`)
+    }
+    for (const o of ['${PUBLIC_URL}', 'http://localhost:9080', 'http://127.0.0.1:9080', 'http://localhost:5173']) {
+      assert.ok(web.webOrigins.includes(o), `missing webOrigin ${o}`)
+    }
+    assert.ok(!web.webOrigins.includes('http://localhost:8000'))
+  }
+})
+
 test('clean realm has a single administrator user', { skip }, () => {
   assert.deepEqual(sach.users.filter(u => !u.serviceAccountClientId).map(u => u.username), ['quan.tri'])
 })
@@ -51,6 +69,20 @@ test('both realms define quan-tri-he-thong', { skip }, () => {
     const role = realm.roles.realm.find(r => r.name === 'quan-tri-he-thong')
     assert.equal(role?.description, 'Quản trị người dùng và phân quyền')
   }
+})
+
+test('demo realm defines composite admin role and user; clean realm has neither', { skip }, () => {
+  const superAdmin = demo.roles.realm.find(r => r.name === 'admin')
+  assert.equal(superAdmin?.description, 'Quản trị toàn quyền hệ thống')
+  assert.equal(superAdmin?.composite, true)
+  for (const r of ['quan-tri-he-thong', 'quan-tri-quy-trinh', 'ban-giam-doc', 'ctsv', 'phong-dao-tao']) {
+    assert.ok(superAdmin?.composites?.realm?.includes(r), `admin composite missing ${r}`)
+  }
+  const demoAdmin = demo.users.find(u => u.username === 'admin')
+  assert.deepEqual(demoAdmin?.realmRoles, ['default-roles-dxos', 'admin'])
+
+  assert.equal(sach.roles.realm.find(r => r.name === 'admin'), undefined)
+  assert.equal(sach.users.find(u => u.username === 'admin'), undefined)
 })
 
 test('dxos-users is a service client only', { skip }, () => {

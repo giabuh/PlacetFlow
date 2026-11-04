@@ -9,7 +9,7 @@ export async function loadCatalog(gw, svc) {
   return {
     sources: Object.values(sources).map(({ view, nhan, phong_ban: phongBan, cot, ca_nhan: caNhan, cot_nhom_duyet: nhomDuyet }) => (
       { view, nhan, phong_ban: phongBan, cot, ca_nhan: caNhan !== false, cot_nhom_duyet: nhomDuyet ?? [] })),
-    roles: roles.map(({ ma, ten, phong_ban: phongBan }) => ({ ma, ten, phong_ban: phongBan })),
+    roles: roles.filter(({ ma }) => ma !== 'admin').map(({ ma, ten, phong_ban: phongBan }) => ({ ma, ten, phong_ban: phongBan })),
     templates: [...availableTemplates()].map((code) => ({ code, label: templateLabel(code) })),
   }
 }

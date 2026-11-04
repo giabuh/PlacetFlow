@@ -8,8 +8,32 @@
   "supportedLocales": ["vi"],
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": false,
+  "attributes": {
+    "frontendUrl": "${PUBLIC_URL}/auth"
+  },
   "roles": {
     "realm": [
+      {
+        "name": "admin",
+        "description": "Quản trị toàn quyền hệ thống",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "quan-tri-he-thong",
+            "quan-tri-quy-trinh",
+            "ban-giam-doc",
+            "nhan-vien",
+            "ctsv",
+            "phong-dao-tao",
+            "giang-vien",
+            "sinh-vien",
+            "tbm-cntt",
+            "tbm-qtkd",
+            "tp-hcth",
+            "tp-qtvt"
+          ]
+        }
+      },
       { "name": "sinh-vien", "description": "Sinh viên" },
       { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" },
       { "name": "giang-vien", "description": "Giảng viên" },
@@ -30,8 +54,8 @@
       "publicClient": true,
       "directAccessGrantsEnabled": true,
       "standardFlowEnabled": true,
-      "redirectUris": ["http://localhost:8000/*", "http://localhost:5173/*"],
-      "webOrigins": ["http://localhost:8000", "http://localhost:5173"],
+      "redirectUris": ["${PUBLIC_URL}/*", "http://localhost:9080/*", "http://127.0.0.1:9080/*", "http://localhost:5173/*"],
+      "webOrigins": ["${PUBLIC_URL}", "http://localhost:9080", "http://127.0.0.1:9080", "http://localhost:5173"],
       "attributes": { "pkce.code.challenge.method": "S256" },
       "protocolMappers": [
         {
@@ -92,6 +116,16 @@
     }
   ],
   "users": [
+    {
+      "username": "admin",
+      "email": "admin@dxos.local",
+      "firstName": "Toàn quyền",
+      "lastName": "Quản trị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-dxos", "admin"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
     {
       "username": "qt.hethong",
       "email": "qt.hethong@dxos.local",

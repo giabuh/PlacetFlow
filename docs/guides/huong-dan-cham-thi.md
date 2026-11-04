@@ -32,25 +32,24 @@ Thực thi các lệnh sau tại thư mục gốc của repository:
 ./scripts/init-env.sh
 
 # 2. Khởi chạy toàn bộ nền tảng Tầng 1 và Ứng dụng Tầng 2
-docker compose up -d
+docker compose up -d --wait
 
 # 3. Kiểm tra trạng thái hoạt động của các dịch vụ lõi (smoke test)
 ./scripts/smoke.sh
 ```
 
 Hệ thống sẽ sẵn sàng phục vụ tại:
-- **Cổng giao diện ứng dụng (Web UI):** [http://localhost:5173](http://localhost:5173)
-- **Cổng API Gateway (APISIX):** [http://localhost:9080](http://localhost:9080)
-- **Trang xác thực tài khoản (Keycloak SSO):** [http://localhost:8080](http://localhost:8080)
+- **Điểm vào duy nhất (Ứng dụng Web, Cổng API APISIX & Đăng nhập Keycloak `/auth`):** [http://localhost:9080](http://localhost:9080)
+- **Trang quản trị Keycloak (chỉ mở được trên máy chủ):** [http://127.0.0.1:8081/auth/admin](http://127.0.0.1:8081/auth/admin)
 
 ---
 
 ## 4. Kịch bản Trình diễn & Chấm thi (Showcase Scenario)
 
 ### Bước 1: Sinh viên nộp yêu cầu cấp Giấy xác nhận
-1. Truy cập [http://localhost:5173](http://localhost:5173).
+1. Truy cập [http://localhost:9080](http://localhost:9080).
 2. Đăng nhập bằng tài khoản Sinh viên:
-   - **Tài khoản:** `sv.2280600001`
+   - **Tài khoản:** `2280600001`
    - **Mật khẩu:** Xem biến `DEMO_USER_PASSWORD` trong file `.env` (hoặc mật khẩu mặc định cấu hình).
 3. Chọn dịch vụ **"Xin Giấy xác nhận sinh viên"**, nhập lý do (ví dụ: *Vay vốn ngân hàng chính sách xã hội*) và đính kèm minh chứng.
 4. Nhấn **Gửi yêu cầu**. Theo dõi quy trình trên sơ đồ tiến trình trực quan (`FlowDiagram`).
@@ -64,7 +63,7 @@ Hệ thống sẽ sẵn sàng phục vụ tại:
 ### Bước 3: Kiểm chứng Giấy tờ có mã QR công khai
 1. Hệ thống xuất file PDF giấy xác nhận có chữ ký số điện tử và mã QR xác thực.
 2. Dùng camera điện thoại hoặc mở trang kiểm chứng công khai tại:
-   `http://localhost:5173/verify.html`
+   `http://localhost:9080/v/<mã-giấy>`
 3. Quét mã QR hoặc tải tệp PDF lên:
    - Hệ thống đối chiếu mã băm SHA-256 trên sổ cái liên hoàn (append-only ledger).
    - Hiển thị kết quả: **Hợp lệ**, thời điểm cấp và trạng thái giấy tờ.

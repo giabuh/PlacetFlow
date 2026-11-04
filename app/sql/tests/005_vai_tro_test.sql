@@ -5,11 +5,11 @@ BEGIN;
 
 SET LOCAL ROLE app_service;
 DO $$ BEGIN
-  ASSERT (SELECT count(*) FROM api.vai_tro) = 12, 'one row per realm role';
+  ASSERT (SELECT count(*) FROM api.vai_tro) = 13, 'one row per realm role';
   ASSERT NOT EXISTS (SELECT 1 FROM api.vai_tro WHERE ten_mau IS DISTINCT FROM ten OR phong_ban_mau IS DISTINCT FROM phong_ban), 'markers hold the seeded text';
   ASSERT (SELECT array_agg(ma ORDER BY ma) FROM api.vai_tro) = ARRAY[
-    'ban-giam-doc', 'ctsv', 'giang-vien', 'nhan-vien', 'phong-dao-tao', 'quan-tri-he-thong', 'quan-tri-quy-trinh', 'sinh-vien',
-    'tbm-cntt', 'tbm-qtkd', 'tp-hcth', 'tp-qtvt'], 'the twelve realm roles';
+    'admin', 'ban-giam-doc', 'ctsv', 'giang-vien', 'nhan-vien', 'phong-dao-tao', 'quan-tri-he-thong', 'quan-tri-quy-trinh', 'sinh-vien',
+    'tbm-cntt', 'tbm-qtkd', 'tp-hcth', 'tp-qtvt'], 'the thirteen realm roles';
   ASSERT (SELECT ten FROM api.vai_tro WHERE ma = 'tp-hcth') = 'Trưởng phòng Hành chính - Tổng hợp';
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'tp-hcth') = 'Phòng Hành chính - Tổng hợp';
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'ctsv') = 'Phòng Công tác sinh viên';
@@ -18,9 +18,9 @@ DO $$ BEGIN
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'tbm-cntt') = 'Bộ môn Công nghệ phần mềm';
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'tbm-qtkd') = 'Bộ môn Quản trị kinh doanh';
   ASSERT (SELECT phong_ban FROM api.vai_tro WHERE ma = 'tp-qtvt') = 'Phòng Quản trị - Vật tư';
-  ASSERT (SELECT count(*) FROM api.vai_tro WHERE phong_ban = '') = 5, 'roles with no department stay empty, never NULL';
-  ASSERT (SELECT count(*) FROM api.vai_tro WHERE ma IN ('sinh-vien', 'nhan-vien', 'quan-tri-quy-trinh', 'giang-vien')
-          AND phong_ban = '') = 4, 'the four roles without a department have an empty phong_ban';
+  ASSERT (SELECT count(*) FROM api.vai_tro WHERE phong_ban = '') = 6, 'roles with no department stay empty, never NULL';
+  ASSERT (SELECT count(*) FROM api.vai_tro WHERE ma IN ('admin', 'sinh-vien', 'nhan-vien', 'quan-tri-quy-trinh', 'giang-vien')
+          AND phong_ban = '') = 5, 'the five roles without a department have an empty phong_ban';
 END $$;
 
 -- End users cannot read the registry; the service reads it through PostgREST.

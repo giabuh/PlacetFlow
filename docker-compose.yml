@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Tier 1: headless core platform. No end-user UI.
-# Public entry points: gateway :9080, Keycloak :8080 (login pages). Everything else stays internal.
+# Public entry point: gateway :9080. Keycloak admin console on 127.0.0.1:8081 only. Everything else stays internal.
 name: dxos
 
 services:
@@ -27,9 +27,17 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
-      KC_HOSTNAME: http://localhost:8080
-      # Tokens keep the public issuer; services inside the network fetch keys via keycloak:8080.
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Health stays at /health/ready on the management port 9000 (the healthcheck below).
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      # Master realm and the admin console live on 127.0.0.1:8081/auth; realm dxos sets its own
+      # frontendUrl to ${PUBLIC_URL}/auth so every dxos token has the fixed public issuer, while
+      # services inside the network still reach keycloak:8080 for keys and tokens.
+      KC_HOSTNAME: http://127.0.0.1:8081/auth
+      KC_HOSTNAME_ADMIN: http://127.0.0.1:8081/auth
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       KC_HEALTH_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
@@ -41,7 +49,8 @@ services:
       - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}:/opt/keycloak/data/import/realm-dxos.json:ro
       - ./platform/keycloak/themes/dxos:/opt/keycloak/themes/dxos:ro
     ports:
-      - "8080:8080"
+      # Admin console only on this machine; users reach Keycloak through the gateway at /auth.
+      - "127.0.0.1:8081:8080"
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
@@ -53,7 +62,7 @@ services:
   jwks:
     image: curlimages/curl:8.11.1
     user: "0" # the fresh volume is owned by root
-    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/realms/dxos/protocol/openid-connect/certs"]
+    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/auth/realms/dxos/protocol/openid-connect/certs"]
     volumes:
       - jwks:/shared
     depends_on:
@@ -66,9 +75,11 @@ services:
       PGRST_DB_SCHEMAS: api
       PGRST_DB_ANON_ROLE: anon
       PGRST_JWT_SECRET: "@/shared/jwks.json"
-      PGRST_OPENAPI_SERVER_PROXY_URI: http://localhost:9080/data
+      PGRST_OPENAPI_SERVER_PROXY_URI: ${PUBLIC_URL:-http://localhost:9080}/data
     volumes:
       - jwks:/shared:ro
+    # shortcut: postgrest/postgrest:v12.2.3 is a static Nix image with only /bin/postgrest (no shell, curl, wget, or --ready);
+    # readiness is checked over HTTP through gateway /data/ by the app startup loop and scripts/smoke.sh.
     depends_on:
       jwks: { condition: service_completed_successfully }
 
@@ -84,6 +95,10 @@ services:
       FLOWABLE_REST_APP_CREATE_DEMO_DEFINITIONS: "false"
     depends_on:
       postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- \"http://$$FLOWABLE_REST_APP_ADMIN_USER_ID:$$FLOWABLE_REST_APP_ADMIN_PASSWORD@127.0.0.1:8080/flowable-rest/actuator/health\" | grep -q UP"]
+      interval: 5s
+      retries: 40
 
   storage:
     image: chrislusf/seaweedfs:3.80
@@ -95,6 +110,10 @@ services:
     # and from this machine; add an S3 identity config before exposing it anywhere.
     ports:
       - "127.0.0.1:8333:8333"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8333/status"]
+      interval: 5s
+      retries: 20
 
   gateway:
     image: apache/apisix:3.11.0-debian
@@ -109,7 +128,12 @@ services:
     depends_on:
       keycloak: { condition: service_healthy }
       postgrest: { condition: service_started }
-      flowable: { condition: service_started }
+      flowable: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9080"]
+      interval: 5s
+      retries: 20
 
 volumes:
   pgdata:
