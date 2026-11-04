@@ -22,5 +22,5 @@ Closes #
 ## Checklist Nguồn mở (PoF)
 
 - [ ] Đã cập nhật mục `[Unreleased]` trong `CHANGELOG.md` (nếu thay đổi hướng tới người dùng)
-- [ ] Mọi tệp mới đều có dòng `SPDX-License-Identifier: Apache-2.0` và xuống dòng chuẩn `LF`
+- [ ] Mọi tệp mới đều có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0`<!-- REUSE-IgnoreEnd --> và xuống dòng chuẩn `LF`
 - [ ] Không chứa khóa bí mật, `.env`, `node_modules/` hay `dist/`

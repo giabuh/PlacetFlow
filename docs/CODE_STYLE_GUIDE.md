@@ -6,10 +6,10 @@ Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện,
 ## 1. Nguyên tắc Chung & Bản quyền Nguồn mở
 
 - **Header SPDX bắt buộc:** Mọi tệp mới phải bắt đầu bằng dòng khai báo giấy phép chuẩn [REUSE 3.2](https://reuse.software):
-  - JavaScript (`.js`, `.mjs`): `// SPDX-License-Identifier: Apache-2.0`
-  - Shell / YAML / Dockerfile / EditorConfig: `# SPDX-License-Identifier: Apache-2.0`
-  - Vue / HTML / Markdown / BPMN / DMN: `<!-- SPDX-License-Identifier: Apache-2.0 -->`
-  - SQL (`.sql`): `-- SPDX-License-Identifier: Apache-2.0`
+  - JavaScript (`.js`, `.mjs`): <!-- REUSE-IgnoreStart -->`// SPDX-License-Identifier: Apache-2.0`<!-- REUSE-IgnoreEnd -->
+  - Shell / YAML / Dockerfile / EditorConfig: <!-- REUSE-IgnoreStart -->`# SPDX-License-Identifier: Apache-2.0`<!-- REUSE-IgnoreEnd -->
+  - Vue / HTML / Markdown / BPMN / DMN: <!-- REUSE-IgnoreStart -->`<!-- SPDX-License-Identifier: Apache-2.0 -->`<!-- REUSE-IgnoreEnd -->
+  - SQL (`.sql`): <!-- REUSE-IgnoreStart -->`-- SPDX-License-Identifier: Apache-2.0`<!-- REUSE-IgnoreEnd -->
 - **Ký tự xuống dòng:** Toàn bộ kho mã dùng chuẩn **LF (`\n`)** theo `.editorconfig`. Trên Windows bắt buộc cấu hình `git config core.autocrlf false`.
 - **Ngôn ngữ:**
   - Định danh kỹ thuật (tên hàm, biến, module, route) viết bằng tiếng Anh ngắn gọn; tên bảng/cột thuộc tầng dữ liệu tổ chức (`dao_tao`, `nhan_su`, `tai_chinh`, `ctsv`, `to_chuc`) viết tiếng Việt không dấu theo quy ước của schema.

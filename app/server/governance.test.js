@@ -136,6 +136,8 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'docs/demo-script.md',
   ]
   for (const rel of spdxFiles) {
+    // REUSE-IgnoreStart
     assert.match(read(rel), /SPDX-License-Identifier:\s*(Apache-2\.0|CC-BY-4\.0)/, `${rel} lacks SPDX header`)
+    // REUSE-IgnoreEnd
   }
 })
