@@ -18,6 +18,7 @@ export const pages = () => ({
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.', icon: '◎' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.`, icon: '▣' },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.', icon: '◇' },
+  system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.', icon: '◈' },
   designer: { title: `Thiết kế ${t('quyTrinh')}`, desc: `Điền biểu mẫu 6 bước, chạy thử rồi triển khai ${t('quyTrinh')} mà không cần viết tệp.`, icon: '✎' },
 })
 
@@ -32,7 +33,7 @@ const item = (id, extra = {}) => { const page = pages()[id]; return { id, title:
 export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
   const workspace = ['overview', 'mine', 'tasks', 'docs'].map((id) => item(id, id === 'tasks' && taskCount > 0 ? { count: taskCount } : {}))
   const starts = processes.map((p) => ({ id: START + p.key, title: processTitle(p), icon: '◦' }))
-  const manage = [hasInsights && item('insights'), roles.includes('quan-tri-quy-trinh') && item('admin'), roles.includes('ban-giam-doc') && item('settings'), ...(roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles'].map((id) => item(id)) : [])].filter(Boolean)
+  const manage = [hasInsights && item('insights'), roles.includes('quan-tri-quy-trinh') && item('admin'), roles.includes('ban-giam-doc') && item('settings'), ...(roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles', 'system'].map((id) => item(id)) : [])].filter(Boolean)
   return [
     { label: WORKSPACE, items: workspace },
     ...(starts.length ? [{ label: T('quyTrinh'), items: [...starts, { id: 'catalog', title: `Tất cả ${t('quyTrinh')}`, icon: pages().catalog.icon }] }] : []),
@@ -62,7 +63,7 @@ export function crumbOf(route, extra) {
   if (route.name === 'catalog') return `${T('quyTrinh')} / ${page}`
   if (route.name === 'track') return `${pages().mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`
-  return `${['insights', 'admin', 'settings', 'users', 'units', 'roles', 'designer', 'designerOpen'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
+  return `${['insights', 'admin', 'settings', 'users', 'units', 'roles', 'system', 'designer', 'designerOpen'].includes(route.name) ? MANAGE : WORKSPACE} / ${page}`
 }
 
 // Roles Keycloak gives every account: never shown as the user's unit.

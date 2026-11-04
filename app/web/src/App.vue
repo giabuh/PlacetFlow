@@ -23,6 +23,7 @@ import Admin from './screens/Admin.vue'
 import Users from './screens/Users.vue'
 import Units from './screens/Units.vue'
 import Roles from './screens/Roles.vue'
+import SystemStatus from './screens/SystemStatus.vue'
 import Settings from './screens/Settings.vue'
 import Designer from './screens/Designer.vue'
 
@@ -85,7 +86,7 @@ watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
 // Pages the user may not open go to the overview; replace() leaves no history entry to come Back to.
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
-  if (['users', 'units', 'roles'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
+  if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['designer', 'designerOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
@@ -175,6 +176,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
+    <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
   </AppShell>
 </template>

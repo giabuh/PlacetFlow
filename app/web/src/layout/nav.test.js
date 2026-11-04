@@ -151,15 +151,20 @@ test('the user page is for quan-tri-he-thong only, under Quản lý', () => {
   assert.equal(itemOf(route('users')), 'users')
 })
 
-test('units and roles pages are for quan-tri-he-thong only, after users in Quản lý', () => {
+test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản lý', () => {
   const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản lý')
-  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'roles'])
-  assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles'].includes(i.id)), false)
+  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
+  assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
+  assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
   assert.equal(pages().units.title, 'Đơn vị')
   assert.equal(pages().roles.title, 'Vai trò')
+  assert.equal(pages().system.title, 'Trạng thái hệ thống')
+  assert.equal(pages().system.desc, 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.')
   assert.equal(crumbOf(route('units')), 'Quản lý / Đơn vị')
   assert.equal(crumbOf(route('roles')), 'Quản lý / Vai trò')
+  assert.equal(crumbOf(route('system')), 'Quản lý / Trạng thái hệ thống')
   assert.equal(itemOf(route('units')), 'units')
+  assert.equal(itemOf(route('system')), 'system')
 })
 
 test('the unit word comes from the terms', async () => {

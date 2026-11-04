@@ -60,6 +60,19 @@ export const roleAdmin = () => ({
   unlabeled: ['khao-thi', 'ma-la-chua-co'],
 })
 
+// The BFF's /api/admin/status: the six core services measured for quan-tri-he-thong.
+export const systemStatus = () => ({
+  checkedAt: new Date().toISOString(),
+  services: [
+    { id: 'identity', label: 'Định danh (Keycloak)', ok: true, ms: 42 },
+    { id: 'gateway', label: 'Cổng API (APISIX)', ok: true, ms: 8 },
+    { id: 'data', label: 'Dữ liệu (PostgreSQL + PostgREST)', ok: true, ms: 15 },
+    { id: 'workflow', label: 'Quy trình (Flowable)', ok: true, ms: 60, note: 'Flowable 7.1.0 (default)' },
+    { id: 'storage', label: 'Lưu trữ tệp (SeaweedFS)', ok: true, ms: 11 },
+    { id: 'ai', label: 'AI', ok: true, ms: 24 },
+  ],
+})
+
 // api.vai_tro: the label of each Keycloak realm role (`ten` copies the realm description) and its office.
 export const roles = () => [
   ['admin', 'Quản trị toàn quyền hệ thống', ''],

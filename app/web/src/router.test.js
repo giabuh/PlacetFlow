@@ -70,3 +70,8 @@ test('units and roles pages', () => {
   assert.equal(routeOf('units'), '#/don-vi')
   assert.equal(routeOf('roles'), '#/vai-tro')
 })
+
+test('the system status page lives at #/he-thong', () => {
+  assert.deepEqual(parseRoute('#/he-thong'), { name: 'system', params: {}, query: {} })
+  assert.equal(routeOf('system'), '#/he-thong')
+})
