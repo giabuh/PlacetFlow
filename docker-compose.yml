@@ -101,7 +101,7 @@ services:
       retries: 40
 
   storage:
-    image: chrislusf/seaweedfs:3.80
+    image: chrislusf/seaweedfs:3.99
     # each bucket grows 7 volumes; the 30GB default limit reserves ~1GB of disk per volume
     command: server -dir=/data -s3 -s3.port=8333 -master.volumeSizeLimitMB=64
     volumes:
