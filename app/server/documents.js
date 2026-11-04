@@ -17,12 +17,12 @@ const PAGE = { width: 595.28, height: 841.89 } // A4 in points
 const MARGIN = 64
 
 // `anchor` ({ seq, hash }) is the ledger line the paper was issued against; the QR link carries it as ?moc=.
-export const verifyUrl = (id, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000', anchor = null) =>
+export const verifyUrl = (id, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', anchor = null) =>
   `${publicUrl}/v/${id}${anchor ? `?moc=${formatAnchor(anchor)}` : ''}`
 
 // What the footer says: the QR link (with the anchor), the printed link (without it, easier to read and type),
 // the document code and, when there is an anchor, its human-readable line.
-export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:8000', terms = DEFAULT_TERMS) {
+export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', terms = DEFAULT_TERMS) {
   const [seq, hash] = anchor ? formatAnchor(anchor).split('.') : []
   return {
     qrUrl: verifyUrl(id, publicUrl, anchor),

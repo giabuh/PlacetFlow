@@ -31,11 +31,57 @@ const certificate = { id: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
   docTypeLabel: 'Đi xe buýt', purpose: 'Làm vé tháng', issuedAt: new Date(), expiresAt: new Date(), approvedBy: 'canbo.ctsv' }
 
 test('verifyUrl, sha256Hex and formatDate', () => {
+  const prev = process.env.PUBLIC_URL
+  delete process.env.PUBLIC_URL
+  try {
+    assert.equal(verifyUrl('abc'), 'http://localhost:9080/v/abc')
+    assert.equal(footerText('abc').url, 'http://localhost:9080/v/abc')
+  } finally {
+    if (prev !== undefined) process.env.PUBLIC_URL = prev
+  }
   assert.equal(verifyUrl('abc', 'http://192.168.1.5:8000'), 'http://192.168.1.5:8000/v/abc')
   assert.equal(verifyUrl('abc', 'http://192.168.1.5:8000', anchor), 'http://192.168.1.5:8000/v/abc?moc=7.' + 'cd'.repeat(16))
   assert.equal(sha256Hex(new TextEncoder().encode('a')), 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb')
   assert.equal(formatDate(new Date('2026-12-31T20:00:00Z')), '01/01/2027') // Vietnam is UTC+7
   assert.equal(formatDate('2004-05-01'), '01/05/2004')
+})
+
+test('GET /healthz answers 200 {"ok":true} without authentication or version/config leaks', async (t) => {
+  const { buildApp } = await import('./index.js')
+  const app = await buildApp({ logger: false, verifyUser: async () => assert.fail('must not verify user on /healthz') })
+  t.after(() => app.close())
+  const res = await app.inject({ method: 'GET', url: '/healthz' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { ok: true })
+})
+
+test('trustProxy: 1 uses only the last hop added by APISIX for rate limiting on /public/verify', async (t) => {
+  const { buildApp } = await import('./index.js')
+  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => ({ status: 'khong-ton-tai' }) })
+  t.after(() => app.close())
+  // Spoofing the first X-Forwarded-For entry must not bypass the 30/min limit for real client 10.0.0.5 (last hop before APISIX).
+  for (let i = 1; i <= 30; i++) {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/public/verify/x',
+      headers: { 'x-forwarded-for': `1.1.1.${i}, 10.0.0.5` },
+    })
+    assert.equal(res.statusCode, 200, `call ${i}`)
+  }
+  const blocked = await app.inject({
+    method: 'GET',
+    url: '/public/verify/x',
+    headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.5' },
+  })
+  assert.equal(blocked.statusCode, 429)
+
+  // Another client IP seen by APISIX (last hop 10.0.0.6) still passes.
+  const other = await app.inject({
+    method: 'GET',
+    url: '/public/verify/x',
+    headers: { 'x-forwarded-for': '1.1.1.1, 10.0.0.6' },
+  })
+  assert.equal(other.statusCode, 200)
 })
 
 test('footerText puts the anchor in the QR link only, and prints it on its own line', () => {

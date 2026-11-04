@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-# Every route needs a valid Keycloak access token (zero trust at the edge).
+# Single entry point (:9080): Tier 1 APIs require a valid Keycloak access token (zero trust at the edge);
+# /auth only allows realm dxos (/auth/realms/dxos, /auth/realms/dxos/*) and login theme assets (/auth/resources/*),
+# refusing matrix parameters (;) and any other path under /auth (including /auth/admin* and /auth/realms/master*);
+# / forwards web, /api and public verification to app:8000 (the BFF verifies tokens on /api/* itself).
 plugin_configs:
   - id: auth
     plugins:
       openid-connect:
         client_id: dxos-gateway
         client_secret: ${{GATEWAY_CLIENT_SECRET}}
-        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        discovery: http://keycloak:8080/auth/realms/dxos/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
       limit-count:
@@ -24,7 +27,7 @@ plugin_configs:
       openid-connect:
         client_id: dxos-gateway
         client_secret: ${{GATEWAY_CLIENT_SECRET}}
-        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        discovery: http://keycloak:8080/auth/realms/dxos/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
       serverless-pre-function:
@@ -70,6 +73,7 @@ plugin_configs:
 routes:
   - id: data
     uri: /data/*
+    priority: 10
     plugin_config_id: auth
     plugins:
       proxy-rewrite:
@@ -81,6 +85,7 @@ routes:
 
   - id: workflow
     uri: /workflow/*
+    priority: 10
     plugin_config_id: service-only
     plugins:
       proxy-rewrite:
@@ -96,6 +101,7 @@ routes:
   # External workers (e.g. the AI agent) pick up their BPMN steps here.
   - id: workflow-jobs
     uri: /workflow-jobs/*
+    priority: 10
     plugin_config_id: service-only
     plugins:
       proxy-rewrite:
@@ -111,6 +117,7 @@ routes:
   # DMN tables: deployed by the BFF (DMN first, then the BPMN) and executed for preflight checks.
   - id: workflow-dmn
     uri: /workflow-dmn/*
+    priority: 10
     plugin_config_id: service-only
     plugins:
       proxy-rewrite:
@@ -126,12 +133,59 @@ routes:
   # Realm dxos only: the rewrite pins the prefix, so master and other realms are unreachable.
   - id: identity
     uri: /identity/*
+    priority: 10
     plugin_config_id: service-only
     plugins:
       proxy-rewrite:
-        regex_uri: ["^/identity/(.*)", "/admin/realms/dxos/$1"]
+        regex_uri: ["^/identity/(.*)", "/auth/admin/realms/dxos/$1"]
     upstream:
       type: roundrobin
       nodes:
         "keycloak:8080": 1
+
+  # Allowlist only realm dxos and login theme assets under /auth; refuse JAX-RS matrix parameters (;) in both
+  # raw request_uri and normalized uri so /auth/admin;x/ or /auth/realms/dxos/..;/master/ cannot reach Keycloak.
+  - id: auth
+    uris: ["/auth/realms/dxos", "/auth/realms/dxos/*", "/auth/resources/*"]
+    priority: 20
+    plugins:
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function(conf, ctx)
+              local raw = (ctx.var.request_uri or ""):match("^[^?]*") or ""
+              local u = ctx.var.uri or ""
+              if raw:find(";", 1, true) or raw:lower():find("%3b", 1, true)
+                or u:find(";", 1, true) or u:lower():find("%3b", 1, true) then
+                return 403, { message = "matrix parameters are not allowed" }
+              end
+              if u ~= "/auth/realms/dxos" and not u:match("^/auth/realms/dxos/") and not u:match("^/auth/resources/") then
+                return 403, { message = "only reachable on 127.0.0.1:8081" }
+              end
+            end
+      proxy-rewrite:
+        headers:
+          set:
+            X-Forwarded-Proto: $scheme
+            X-Forwarded-Host: $http_host
+            X-Forwarded-Port: $server_port
+    upstream: { type: roundrobin, pass_host: pass, nodes: { "keycloak:8080": 1 } }
+
+  # Every other path under /auth (including /auth, /auth/, /auth/admin*, /auth/realms/master*, other realms and /auth;*) is 403.
+  - id: auth-blocked
+    uris: ["/auth", "/auth/*", "/auth;*"]
+    priority: 10
+    plugins:
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - "return function() return 403, { message = 'only reachable on 127.0.0.1:8081' } end"
+    upstream: { type: roundrobin, nodes: { "keycloak:8080": 1 } }
+
+  # Web, /api and the public verification page. No token check here: the BFF checks /api itself and /v/<id> is public.
+  - id: app
+    uris: ["/", "/*"]
+    priority: 0
+    upstream: { type: roundrobin, nodes: { "app:8000": 1 } }
 #END

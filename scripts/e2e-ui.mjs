@@ -10,7 +10,7 @@ import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
 
 const { chromium } = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright')
-const APP = process.env.APP_URL ?? 'http://localhost:8000'
+const APP = process.env.DXOS_URL ?? process.env.APP_URL ?? 'http://localhost:9080'
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
@@ -212,7 +212,7 @@ async function designAndRun() {
 // User administration on a clean deployment: quan.tri (quan-tri-he-thong) creates e2e.tam, sets a temporary password; e2e.tam
 // signs in through the themed page, is forced to change it, and lands on the overview. Needs quan.tri with DEMO_USER_PASSWORD.
 async function usersFlow() {
-  const kc = process.env.KEYCLOAK_URL ?? 'http://localhost:8080'
+  const kc = process.env.KC_ADMIN_URL ?? process.env.KEYCLOAK_URL ?? 'http://127.0.0.1:8081/auth'
   const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
     body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
   const dropTam = async () => {
@@ -292,7 +292,7 @@ async function usersFlow() {
 // Units, people and roles on a clean deployment: quan.tri adds the unit "E2E Phòng thử" with tp.hung as approver, moves nv.lan into it
 // and back, and finds the unit's role on the Roles page. The unit has no delete route, so cleanup is by SQL and Keycloak's admin REST.
 async function orgFlow() {
-  const kc = process.env.KEYCLOAK_URL ?? 'http://localhost:8080'
+  const kc = process.env.KC_ADMIN_URL ?? process.env.KEYCLOAK_URL ?? 'http://127.0.0.1:8081/auth'
   const psql = (q) => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
   const form = (o) => new URLSearchParams(o)
   const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',

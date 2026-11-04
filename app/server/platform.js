@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { HttpError } from './forms.js'
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:9080'
-const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080'}/realms/dxos`
+const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms/dxos`
 const S3 = process.env.S3_URL ?? 'http://storage:8333'
 const BUCKET = 'attachments'
 

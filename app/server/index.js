@@ -64,7 +64,10 @@ const w = async (key) => t(await words(), key)
 const W = async (key) => T(await words(), key)
 const { draftForm, suggestClarification, summarizeObstacles } = { ...agent, ...deps }
 const reviewContent = deps.reviewContent ?? screenContent
-const app = Fastify({ logger: deps.logger ?? true })
+// Trust one hop (APISIX, hop 0; port 8000 is not published to the host) so rate-limit reads the client IP APISIX
+// appended at the end of X-Forwarded-For, not an entry the client forged. (In Fastify 5 a numeric `trustProxy: 1`
+// returns `() => false` in lib/request.js, so the 1-hop predicate `(_ip, hop) => hop < 1` is required.)
+const app = Fastify({ logger: deps.logger ?? true, trustProxy: (_ip, hop) => hop < 1 })
 const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
 // global: false, so only routes that opt in with config.rateLimit are limited.
@@ -133,6 +136,8 @@ async function startableDefinition(svc, user, processId) {
   if (!canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
   return def
 }
+
+app.get('/healthz', async () => ({ ok: true }))
 
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
 

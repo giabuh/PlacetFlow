@@ -7,12 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-PUB=http://localhost:8000
+PUB=${DXOS_URL:-http://localhost:9080}
 APP=$PUB/api
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
-  curl -sf http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=password \
+  curl -sf "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password \
     -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
 }
 call() { # user method path [json]
@@ -109,8 +109,8 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 # Only the BFF writes api.requests: the split check of the spending process reads these rows, so a token of the person
 # who sent them can change nothing. PostgREST answers 403 for an authenticated role without the privilege (42501).
 data() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' \
-  ${4:+-d "$4"} "http://localhost:9080/data/requests$3"; }
-own_row() { curl -s -H "Authorization: Bearer ${tokens[sv1]}" "http://localhost:9080/data/requests?process_instance_id=eq.$pi_sv1"; }
+  ${4:+-d "$4"} "$PUB/data/requests$3"; }
+own_row() { curl -s -H "Authorization: Bearer ${tokens[sv1]}" "$PUB/data/requests?process_instance_id=eq.$pi_sv1"; }
 row_before=$(own_row)
 check "the student's own row is there through /data" 1 "$(jq length <<<"$row_before")"
 check "student cannot insert a row of their own" 403 "$(data sv1 POST '' "$(jq -nc --arg t "$bus1" '{process_instance_id:"gia-mao", process_key:"xac-nhan-sinh-vien", title:$t}')")"
@@ -137,11 +137,11 @@ check "batch approves the 2 eligible requests" 2 "$(jq '.done | length' <<<"$res
 check "batch skips the ineligible request" 1 "$(jq '.skipped | length' <<<"$result")"
 
 # CSV import: the service token loads rows into a platform table; a re-import updates instead of duplicating.
-csv_get() { curl -s -H "Authorization: Bearer ${tokens[ctsv]}" "http://localhost:9080/data/students?student_id=eq.2280600101&select=$1" | jq -r '.[0].'"$1"' // empty'; }
+csv_get() { curl -s -H "Authorization: Bearer ${tokens[ctsv]}" "$PUB/data/students?student_id=eq.2280600101&select=$1" | jq -r '.[0].'"$1"' // empty'; }
 ./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv >/dev/null 2>&1 || true
-check "CSV import: new student is readable by CTSV" 1 "$(curl -s -H "Authorization: Bearer ${tokens[ctsv]}" 'http://localhost:9080/data/students?student_id=eq.2280600101' | jq length)"
+check "CSV import: new student is readable by CTSV" 1 "$(curl -s -H "Authorization: Bearer ${tokens[ctsv]}" "$PUB/data/students?student_id=eq.2280600101" | jq length)"
 ./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv >/dev/null 2>&1 || true
-check "CSV import: second import does not duplicate" 1 "$(curl -s -H "Authorization: Bearer ${tokens[ctsv]}" 'http://localhost:9080/data/students?student_id=eq.2280600101' | jq length)"
+check "CSV import: second import does not duplicate" 1 "$(curl -s -H "Authorization: Bearer ${tokens[ctsv]}" "$PUB/data/students?student_id=eq.2280600101" | jq length)"
 changed=$(mktemp); sed 's/^\(2280600101,[^,]*,[^,]*,\)[^,]*/\1LỚP-ĐỔI/' app/data/students-sample.csv >"$changed"
 ./scripts/import-csv.sh dt_sinh_vien "$changed" >/dev/null 2>&1 || true
 check "CSV import: re-import updates a changed field" LỚP-ĐỔI "$(csv_get class_name)"

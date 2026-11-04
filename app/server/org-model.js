@@ -2,7 +2,7 @@
 // Pure rules for units and roles, shared by org.js and users.js.
 
 export const CODE = /^[a-z0-9_-]{1,60}$/
-export const isProtected = (code) => ['nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization'].includes(code) || code.startsWith('default-roles-')
+export const isProtected = (code) => ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization'].includes(code) || code.startsWith('default-roles-')
 
 export function slug(text, fallback) {
   const s = text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()

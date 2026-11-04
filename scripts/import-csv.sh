@@ -10,13 +10,14 @@ file=${2:?usage: $0 <table> <file.csv>}
 [ -f "$file" ] || { echo "No such file: $file" >&2; exit 1; }
 set -a; . ./.env; set +a
 
-token=$(curl -sf http://localhost:8080/realms/dxos/protocol/openid-connect/token \
+BASE=${DXOS_URL:-http://localhost:9080}
+token=$(curl -sf "$BASE/auth/realms/dxos/protocol/openid-connect/token" \
   -d grant_type=client_credentials -d client_id=dxos-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token) \
   || { echo "Could not get a service token from Keycloak" >&2; exit 1; }
 
 out=$(mktemp); trap 'rm -f "$out"' EXIT
-code=$(curl -s -o "$out" -w '%{http_code}' -X POST "http://localhost:9080/data/$table" \
+code=$(curl -s -o "$out" -w '%{http_code}' -X POST "$BASE/data/$table" \
   -H "Authorization: Bearer $token" -H 'Content-Type: text/csv' \
   -H 'Prefer: resolution=merge-duplicates,return=minimal' --data-binary "@$file") \
   || { echo "Could not reach the gateway" >&2; exit 1; }

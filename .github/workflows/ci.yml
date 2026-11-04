@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/init-env.sh
-      - run: docker compose up -d
+      - run: docker compose up -d --wait
       - run: ./scripts/smoke.sh
       - run: docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
         env:

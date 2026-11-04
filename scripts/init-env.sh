@@ -38,6 +38,11 @@ add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_
 gpu=""
 docker info 2>/dev/null | grep -q nvidia && gpu=":app/compose.gpu.yml"
 add COMPOSE_FILE "docker-compose.yml:app/compose.yml$gpu"
+add PUBLIC_URL http://localhost:9080
+case "$(get PUBLIC_URL)" in
+  *:8000 | *:8000/*)
+    echo "warning: .env sets PUBLIC_URL=$(get PUBLIC_URL) (port 8000 is no longer exposed; update PUBLIC_URL to port 9080)" >&2 ;;
+esac
 
 if [ -n "$sach" ]; then
   current=$(get DEMO_DATA)

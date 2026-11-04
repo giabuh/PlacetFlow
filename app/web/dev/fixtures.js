@@ -51,7 +51,7 @@ export const units = () => [
 ].map((u) => ({ ...u, approvers: u.approvers.map(approver) }))
 
 // The BFF's /api/role-admin: labeled roles with holder counts and kind (unit | system | custom), plus roles with no label.
-const PROTECTED = ['nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong']
+const PROTECTED = ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong']
 export const roleAdmin = () => ({
   rows: roles().map((r, i) => {
     const unit = units().find((u) => u.role === r.ma && !u.locked)
@@ -62,6 +62,7 @@ export const roleAdmin = () => ({
 
 // api.vai_tro: the label of each Keycloak realm role (`ten` copies the realm description) and its office.
 export const roles = () => [
+  ['admin', 'Quản trị toàn quyền hệ thống', ''],
   ['sinh-vien', 'Sinh viên', ''],
   ['ctsv', 'Cán bộ Công tác sinh viên', 'Phòng Công tác sinh viên'],
   ['giang-vien', 'Giảng viên', ''],

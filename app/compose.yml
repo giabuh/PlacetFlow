@@ -37,7 +37,8 @@ services:
     restart: on-failure:5
     mem_limit: 2g
     environment:
-      TOKEN_ISSUER: http://localhost:8080/realms/dxos
+      TOKEN_ISSUER: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos
+      KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       # AI: the local model (default) or, if the organization opts in, Claude with its own key (README, "Mô hình AI").
@@ -47,18 +48,20 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
-      # Printed in the certificate's QR code; set to the laptop's LAN address so phones can scan it.
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}
       ORG_NAME: ${ORG_NAME:-}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
-    ports:
-      - "8000:8000"
     depends_on:
       app-migrate: { condition: service_completed_successfully }
       ollama-pull: { condition: service_completed_successfully }
-      gateway: { condition: service_started }
-      storage: { condition: service_started }
+      gateway: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/healthz"]
+      interval: 5s
+      retries: 30
 
 volumes:
   ollama:

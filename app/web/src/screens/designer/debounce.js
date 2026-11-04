@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The error counts follow the form this long after the last edit.
 export const CHECK_AFTER_MS = 800
 

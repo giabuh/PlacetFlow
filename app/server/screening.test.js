@@ -281,7 +281,7 @@ const DEFINITION = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MO
 function screeningFetch(t, review) {
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const endpoint = new URL(url)
-    if (endpoint.pathname === '/realms/dxos/protocol/openid-connect/token') return Response.json({ access_token: 'worker-token', expires_in: 0 })
+    if (endpoint.pathname === '/auth/realms/dxos/protocol/openid-connect/token') return Response.json({ access_token: 'worker-token', expires_in: 0 })
     if (endpoint.pathname.endsWith('/resourcedata')) return new Response(DEFINITION)
     if (endpoint.pathname === '/data/nguon_du_lieu') return Response.json(Object.values(SOURCES))
     if (endpoint.pathname === '/workflow/form/form-data') {
