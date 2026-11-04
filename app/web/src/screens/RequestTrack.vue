@@ -9,7 +9,7 @@ import { RUN, RELOAD, NAVIGATE } from '../run.js'
 import { toneOf, requestStatus } from '../ui/status.js'
 import { dateTime } from '../format.js'
 import UiPanel from '../ui/UiPanel.vue'
-import UiStepper from '../ui/UiStepper.vue'
+import UiStepCards from '../ui/UiStepCards.vue'
 import FlowDiagram from '../ui/FlowDiagram.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -49,6 +49,14 @@ const hasProgress = (p) => p?.at != null && p?.of != null
 // None while an automated step runs or after the end (spec 7.9). While the requester is to supplement, the open step is the
 // supplement task, which this graph keeps.
 const currentStep = (found) => found.steps.find((s) => s.state === 'current')?.id ?? null
+
+// The four kinds of box the diagram draws (FlowDiagram), each with its own outline as well as colour.
+const LEGEND = [
+  { label: 'Bước đang dừng', mark: 'rounded-sm border-blue bg-blue-tint' },
+  { label: 'Hệ thống tự động', mark: 'rounded-sm border-dashed border-steel bg-canvas' },
+  { label: T('nguoiDuyet'), mark: 'rounded-sm border-charcoal bg-canvas' },
+  { label: 'Cổng điều kiện', mark: 'rotate-45 border-amber bg-amber-tint' },
+]
 </script>
 
 <template>
@@ -60,7 +68,7 @@ const currentStep = (found) => found.steps.find((s) => s.state === 'current')?.i
             <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
             <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
           </p>
-          <UiStepper :steps="timeline.steps" />
+          <UiStepCards :steps="timeline.steps" :nodes="timeline.graph?.nodes ?? []" />
         </div>
         <template #footer>
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
@@ -72,6 +80,11 @@ const currentStep = (found) => found.steps.find((s) => s.state === 'current')?.i
       </UiPanel>
 
       <UiPanel v-if="timeline.graph" title="Sơ đồ các bước">
+        <ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-small text-steel" aria-label="Chú giải sơ đồ">
+          <li v-for="k in LEGEND" :key="k.label" class="flex items-center gap-1.5">
+            <span class="size-3 shrink-0 border-2" :class="k.mark" aria-hidden="true"></span>{{ k.label }}
+          </li>
+        </ul>
         <FlowDiagram :graph="timeline.graph" :current="currentStep(timeline)" direction="right" />
       </UiPanel>
 
