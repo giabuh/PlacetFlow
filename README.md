@@ -85,6 +85,7 @@ APISIX (:9080) ──/auth/realms/dxos/*──▶ Keycloak (keycloak:8080/auth n
 - **Danh mục quy trình** (`#/quy-trinh`): các quy trình bạn được gửi, nhóm theo phòng ban, kèm mô tả, các bước và văn bản sẽ nhận; thanh bên có nhóm "Quy trình" khi bạn gửi được ít nhất một quy trình.
 - **Hộp việc** (`#/viec`): lọc theo quy trình và nhãn AI, bộ lọc nằm trong địa chỉ nên tải lại trang, Back hay xử lý xong một việc đều quay về đúng danh sách đang lọc.
 - **Quản lý quy trình theo nhóm:** BPMN khai `quanLyNhom`; mỗi quản trị viên chỉ thấy và chỉ tải lại được quy trình của nhóm mình (`qt.daotao` không thay được quy trình của CTSV), quy trình mới chỉ được giao cho nhóm mình thuộc về.
+- **Trạng thái hệ thống** (`#/he-thong`, `GET /api/admin/status`): dành cho quản trị hệ thống (`quan-tri-he-thong`), đo song song sáu dịch vụ lõi (Định danh Keycloak, Cổng API APISIX, Dữ liệu PostgreSQL + PostgREST, Quy trình Flowable, Lưu trữ tệp SeaweedFS, AI) với hạn giờ 3 giây và nhớ tạm 5 giây; nút **Đo lại** cho đo theo yêu cầu mà không tự làm mới liên tục.
 
 ### Quy trình mẫu
 
@@ -112,7 +113,7 @@ Tài khoản thử (mật khẩu `DEMO_USER_PASSWORD` trong `.env`):
 | `bgd.hieutruong` | Ban Giám đốc |
 | `qt.quytrinh` | Quản trị quy trình của nhóm CTSV (vai trò `quan-tri-quy-trinh`, `ctsv`; cũng duyệt được hồ sơ CTSV) |
 | `qt.daotao` | Quản trị quy trình của Phòng Đào tạo (vai trò `quan-tri-quy-trinh`, `phong-dao-tao`) |
-| `qt.hethong` | Quản trị hệ thống (vai trò `quan-tri-he-thong`: quản lý Đơn vị, Người dùng, Vai trò) |
+| `qt.hethong` | Quản trị hệ thống (vai trò `quan-tri-he-thong`: quản lý Đơn vị, Người dùng, Vai trò, Trạng thái hệ thống) |
 | `admin` | Tài khoản thử tổng hợp (vai trò composite `admin` gồm `quan-tri-he-thong`, `quan-tri-quy-trinh`, `ban-giam-doc` và các vai trò mẫu của trường) |
 
 ### Thêm vai trò
@@ -144,11 +145,13 @@ Người có vai trò `quan-tri-quy-trinh` tạo quy trình mà không viết t�
 ## Cài đặt và chạy
 
 ```bash
+./scripts/up.sh                 # một lệnh từ bản clone mới: .env, kiểm tra máy, dựng và chờ healthy, in địa chỉ và tài khoản
+# Hoặc chạy từng bước:
 ./scripts/init-env.sh           # sinh/bổ sung .env (mật khẩu ngẫu nhiên, tự bật GPU nếu Docker dùng được)
 docker compose up -d --wait     # dựng Tầng 1 + Tầng 2 và chờ mọi dịch vụ healthy
 ./scripts/smoke.sh              # kiểm tra 4 dịch vụ lõi và các quy tắc chặn của cổng
 ./scripts/e2e.sh                # chạy trọn luồng demo qua API của ứng dụng
-node scripts/e2e-ui.mjs         # sau e2e.sh: đăng nhập Keycloak bằng 7 tài khoản thử, mở mọi màn ở 1440 và 390 px (cần Playwright)
+node scripts/e2e-ui.mjs         # sau e2e.sh: đăng nhập Keycloak bằng các tài khoản thử, mở mọi màn ở 1440 và 390 px (cần Playwright)
 ```
 
 Lần chạy đầu cần tải image và model (~2,5 GB), Flowable khởi động khoảng 1 phút.
@@ -171,7 +174,7 @@ TOKEN=$(curl -s http://localhost:9080/auth/realms/dxos/protocol/openid-connect/t
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 ```
 
-Dừng: `docker compose down`. Xóa dữ liệu nhưng giữ model AI: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`. Xóa sạch cả model (sẽ tải lại ~2,5 GB): `docker compose down -v`.
+Dừng: `docker compose down`. Đặt lại dữ liệu demo về như mới cài nhưng giữ `.env` và model AI (`dxos_ollama`): `./scripts/reset-demo.sh` (thêm `--yes` để bỏ qua hỏi xác nhận; **cảnh báo:** mọi hồ sơ đang chạy, văn bản đã cấp, tệp đã tải lên và tài khoản hoặc vai trò thêm sau khi cài đều bị xóa, realm được nạp lại từ tệp; hoặc chạy tay `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data`). Xóa sạch cả model (sẽ tải lại ~2,5 GB): `docker compose down -v`.
 Lưu ý: realm chỉ được nạp khi volume còn trống; máy đã chạy bản cũ cần nhập lại realm (mục dưới).
 
 ### Nâng cấp bản cài cũ
@@ -234,7 +237,7 @@ docker compose up -d --wait                            # áp dụng PUBLIC_URL c
 - Mở cổng 9080 trên tường lửa của laptop (ví dụ `sudo ufw allow 9080/tcp`) và thử mở `http://192.168.1.20:9080/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông. Nếu muốn đăng nhập ứng dụng từ điện thoại hoặc máy khác trong LAN tại `http://192.168.1.20:9080`, thêm `http://192.168.1.20:9080/*` vào `redirectUris` và `http://192.168.1.20:9080` vào `webOrigins` của client `dxos-web` (trong `platform/keycloak/realm-dxos.json` trước khi dựng volume mới, hoặc qua `kcadm.sh` / trang quản trị `http://127.0.0.1:8081/auth/admin`).
 - `PUBLIC_URL` được ghi vào QR **lúc cấp giấy**; đổi sau thì giấy đã cấp không đổi theo.
 - Giấy mẫu có sẵn của `2280600003` (để minh họa hết lượt vay vốn) không có file PDF: **Tải PDF** ở giấy đó báo "Văn bản này không có file PDF", đừng bấm trong demo.
-- Hàng việc sạch: `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data && docker compose up -d --wait` (giữ volume model). Các lần chạy `scripts/e2e.sh` để lại hồ sơ trong hàng việc.
+- Hàng việc sạch: `./scripts/reset-demo.sh --yes` (hoặc `docker compose down && docker volume rm dxos_pgdata dxos_jwks dxos_s3data && docker compose up -d --wait`, giữ volume model). Các lần chạy `scripts/e2e.sh` để lại hồ sơ trong hàng việc.
 - Khởi động model: đăng nhập `2280600002` (đang bảo lưu, hồ sơ không được tính vào nút duyệt) và gửi một đề nghị bất kỳ (model đọc mục đích và ghi chú của mọi đề nghị), hoặc chỉ bấm **Điền giúp** một lần; không gửi đề nghị bằng `2280600001` vì sẽ làm nút ở phút 5:30 thành "Duyệt 2 hồ sơ hợp lệ". Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`.
 
 | Phút | Việc làm | Người xem thấy |

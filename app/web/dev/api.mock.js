@@ -156,6 +156,10 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
+  if (get && route === '/admin/status') {
+    if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+    return F.systemStatus()
+  }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
 
