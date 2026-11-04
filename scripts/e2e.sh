@@ -283,4 +283,11 @@ xn_pkg=$(for f in app/processes/xac-nhan-sinh-vien.bpmn20.xml app/processes/xac-
 check "qt.daotao cannot upload xac-nhan-sinh-vien" 403 "$(status qtdt POST /admin/processes "$xn_pkg")"
 check "qt.daotao does not list xac-nhan-sinh-vien" 0 "$(call qtdt GET /admin/processes | jq '[.[] | select(.key=="xac-nhan-sinh-vien")] | length')"
 
+# --- System status: only system administrators may measure the six core services.
+tokens[ht]=$(token qt.hethong)
+check "admin status without token is 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/admin/status")"
+check "student cannot read admin status" 403 "$(status sv1 GET /admin/status)"
+check "qt.hethong gets 200 on admin status" 200 "$(status ht GET /admin/status)"
+check "qt.hethong reads the six core services" "identity,gateway,data,workflow,storage,ai" "$(call ht GET /admin/status | jq -r '[.services[].id] | join(",")')"
+
 exit $fail

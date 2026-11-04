@@ -68,13 +68,13 @@ const upload = () => run('Đang triển khai…', async () => {
 })
 
 const columns = [
-  { key: 'key', label: 'Khóa' },
   { key: 'name', label: 'Tên', primary: true },
+  { key: 'health', label: 'Tình trạng' },
+  { key: 'key', label: `Mã ${t('quyTrinh')}` },
   { key: 'managers', label: 'Nhóm quản lý' },
   { key: 'version', label: 'Phiên bản' },
   { key: 'deployedAt', label: 'Triển khai' },
   { key: 'running', label: 'Đang chạy' },
-  { key: 'health', label: 'Tình trạng' },
   { key: 'open', label: 'Mở', actions: true },
 ]
 
@@ -89,10 +89,10 @@ watch(inject(RELOAD), load)
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
-        <template #cell-managers="{ row }"><span class="inline-block min-w-48 whitespace-normal">{{ managersOf(row) }}</span></template>
+        <template #cell-managers="{ row }"><span class="inline-block min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
-        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Mở trong trình thiết kế' : 'Chỉ xem' }}</UiButton></template>
+        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Sửa' : 'Chỉ xem' }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton></template>
       </UiTable>
     </UiPanel>
     <UiAlert v-if="stripped" tone="error">

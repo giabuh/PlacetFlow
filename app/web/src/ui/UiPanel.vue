@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Bordered card: the container of every screen. `flush` drops the body padding so a table can fill it. -->
+<!-- Bordered card: the container of every screen. `flush` drops the body padding so a table can fill it. `stickyFooter`
+     pins the footer to the bottom of a phone screen (below 760px), for a decision bar; the page leaves room for it. -->
 <script setup>
 import { useId } from 'vue'
 
-defineProps({ title: String, description: String, flush: Boolean })
+defineProps({ title: String, description: String, flush: Boolean, stickyFooter: Boolean })
 const id = useId()
 </script>
 
@@ -18,7 +19,8 @@ const id = useId()
       <div v-if="$slots.actions" class="flex min-w-0 max-w-full flex-wrap items-center gap-2"><slot name="actions" /></div>
     </header>
     <div class="wrap-anywhere" :class="flush ? '' : 'p-4.5'"><slot /></div>
-    <footer v-if="$slots.footer" class="flex flex-wrap items-center justify-between gap-2 border-t border-ash px-4.5 py-3.5">
+    <footer v-if="$slots.footer" class="flex flex-wrap items-center justify-between gap-2 border-t border-ash px-4.5 py-3.5"
+      :class="stickyFooter && 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:bg-canvas max-md:shadow-pop'">
       <slot name="footer" />
     </footer>
   </section>

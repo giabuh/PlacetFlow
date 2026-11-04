@@ -14,6 +14,9 @@ import { sameWire, toWire } from './form-state.js'
 import { defaultedLabels, emptyTry, groupLabel, missingValues, tryBody, tryInputs } from './session.js'
 
 const props = defineProps({ spec: { type: Object, required: true }, catalog: { type: Object, required: true }, creating: Boolean, errorCount: { type: Number, default: 0 }, ask: Function })
+// `result`: the answer shown here, for the diagram to walk ({ reasons, steps: [{ id, name, group }], defaulted }), or null
+// when there is none (cleared, failed, or the spec changed under it).
+const emit = defineEmits(['result'])
 
 const state = ref(emptyTry())
 const typedKeys = ref({})
@@ -35,6 +38,7 @@ const choicesOf = (input) => input.values ?? (input.kind === 'boolean' ? YES_NO 
 watch(() => props.spec, (next, previous) => {
   if (!sameWire(next, previous)) answer.value = null
 })
+watch(answer, (a) => emit('result', a && { reasons: a.reasons, steps: a.steps.map((s) => ({ id: s.id, name: s.name, group: groupOf(s) })), defaulted: defaulted.value }))
 
 async function call() {
   failure.value = ''

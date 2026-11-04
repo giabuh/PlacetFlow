@@ -18,6 +18,7 @@ export const ROUTES = {
   users: 'nguoi-dung',
   units: 'don-vi',
   roles: 'vai-tro',
+  system: 'he-thong',
 }
 
 const FALLBACK = 'overview'

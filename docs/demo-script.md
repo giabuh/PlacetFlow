@@ -7,9 +7,9 @@ Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trì
 
 ## Chuẩn bị Trước Giờ Lên Sân khấu (3 phút trước khi gọi tên)
 
-1. Mở sẵn terminal tại thư mục dự án, kiểm tra sức khỏe hạ tầng:
+1. Mở sẵn terminal tại thư mục dự án, đặt lại dữ liệu demo sạch (giữ `.env` và mô hình AI) hoặc khởi động và kiểm tra sức khỏe hạ tầng:
    ```bash
-   ./scripts/doctor.sh
+   ./scripts/reset-demo.sh --yes   # đặt lại dữ liệu demo về như mới cài, giữ model AI (hoặc ./scripts/up.sh nếu chỉ cần bật)
    ./scripts/smoke.sh
    ```
 2. Lấy mật khẩu demo để dán nhanh:
@@ -68,6 +68,7 @@ Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trì
 ## Phút 7:30 – 10:00 | Kịch bản 3: Quản trị Tổ chức & Chế độ Triển khai Sạch (`--sach`) cho Mọi Đơn vị
 
 - **Thao tác tại Cửa sổ 3 (`qt.hethong` / `bgd.hieutruong`):**
+  - Mở trang **Trạng thái hệ thống (`SystemStatus.vue`, `#/he-thong`)**: chỉ cho giám khảo thấy 6 dịch vụ lõi (Định danh Keycloak, Cổng API APISIX, Dữ liệu PostgreSQL + PostgREST, Quy trình Flowable, Lưu trữ tệp SeaweedFS, AI) đều báo **Hoạt động** kèm thời gian phản hồi thực tế tính bằng mili-giây.
   - Mở các màn hình **Đơn vị (`Units.vue`)**, **Vai trò (`Roles.vue`)**, **Người dùng (`Users.vue`)**: tạo mới một phòng ban, gán người duyệt đại diện và tạo tài khoản đồng bộ trực tiếp giữa Keycloak và PostgreSQL qua tuyến `/identity` được bảo vệ bởi APISIX.
   - Mở màn hình **Cài đặt (`Settings.vue`)**: đổi tên tổ chức sang một Doanh nghiệp/Cơ quan và đổi từ điển thuật ngữ (*đề nghị → phiếu yêu cầu*, *phòng ban → bộ phận*) — toàn bộ giao diện cập nhật tức thì nhờ cơ chế `useTerms()`.
   - Kết luận: Cùng một lõi **CORE-DX**, chạy `./scripts/init-env.sh --sach` là bất kỳ trường đại học, sở ngành hay doanh nghiệp SME nào cũng có ngay hệ điều hành chuyển đổi số nội bộ an toàn, minh bạch và mở rộng không giới hạn.

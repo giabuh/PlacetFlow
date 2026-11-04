@@ -8,8 +8,8 @@ defineProps({
   disabled: Boolean,
 })
 const VARIANT = {
-  primary: 'border-ink bg-ink text-canvas shadow-subtle hover:bg-charcoal',
-  secondary: 'border-ash bg-canvas text-charcoal hover:bg-paper',
+  primary: 'border-blue bg-blue text-canvas shadow-subtle hover:border-blue-deep hover:bg-blue-deep',
+  secondary: 'border-smoke bg-canvas text-charcoal hover:bg-paper',
   danger: 'border-red bg-red text-canvas hover:bg-red-deep',
   link: 'border-transparent bg-transparent text-blue hover:underline',
   'link-danger': 'border-transparent bg-transparent text-red hover:underline',

@@ -36,6 +36,7 @@ import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
 import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
 import { validateConfig, configFrom, t, T } from './terms.js'
 import { loadConfig, clearConfigCache, CONFIG_ROLE } from './config.js'
+import { clearStatusCache, isSystemAdmin, measureStatus } from './status.js'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -58,6 +59,7 @@ export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
 // A test's fake gateway must not meet another test's value.
 clearConfigCache()
+clearStatusCache()
 // The organization's word at the moment a text is built. Cached, and never fails.
 const words = async () => (await loadConfig(gw, await bffToken(), app.log)).terms
 const w = async (key) => t(await words(), key)
@@ -881,6 +883,10 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 userRoutes(app, { idp, gw, bffToken })
 orgRoutes(app, { idp, gw, bffToken, w, W })
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
+app.get('/api/admin/status', async (req) => {
+  if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
+  return measureStatus({ gw, bffToken, fetch: deps.fetch, env: deps.env })
+})
 
 app.post('/api/files', async (req) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')

@@ -36,7 +36,7 @@ const ACCOUNTS = [
   { user: 'gv.an', label: 'giảng viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
 ]
 const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy trình'], ['#/de-nghi', 'Đề nghị của tôi'],
-  ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/vuong-mac', 'Vướng mắc'], ['#/quan-ly', 'Quản lý quy trình']]
+  ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/vuong-mac', 'Vướng mắc'], ['#/quan-ly', 'Quản lý quy trình'], ['#/he-thong', 'Trạng thái hệ thống']]
 
 async function signIn(page, user, password = PASSWORD) {
   await page.goto(`${APP}/`)
@@ -52,7 +52,7 @@ async function signIn(page, user, password = PASSWORD) {
 // Waits for the page's own loading to end: the network quiet and no "Đang tải…" left on screen.
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
-  await page.waitForFunction(() => !/Đang tải…|Đang mở…/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {})
+  await page.waitForFunction(() => !/Đang tải…|Đang mở…|Đang đo…/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {})
 }
 
 async function look(page, hash, tag, account, width, errors) {
@@ -113,7 +113,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
 
     for (const [hash, heading] of PAGES) {
       const seen = await look(page, hash, hash.slice(2), account, width, errors)
-      const allowed = hash === '#/quan-ly' ? account.admin : hash === '#/vuong-mac' ? account.insights : true
+      const allowed = hash === '#/quan-ly' ? account.admin : hash === '#/vuong-mac' ? account.insights : hash === '#/he-thong' ? !!account.system : true
       if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === heading, `h1 "${seen.h1}"`)
       else check(`${account.user} ${hash} ${width}: foreign page goes to the overview`, seen.hash === '#/tong-quan', seen.hash)
       if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
@@ -123,8 +123,8 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
     const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
     if (width === 390) await page.keyboard.press('Escape')
-    check(`${account.user} ${width}: sidebar "Quy trình" group only when the account may start a process`,
-      /Tất cả quy trình/.test(navText) === account.processes)
+    check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,
+      /Danh mục quy trình/.test(navText) === account.processes)
 
     // Detail pages reached the way a person reaches them.
     const start = await firstLink(page, '#/quy-trinh', (m) => m.getByRole('button', { name: 'Gửi đề nghị' }), '#/quy-trinh/')
@@ -155,6 +155,31 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       check(`qt.daotao ${width}: manages the syllabus process only`, /duyet-de-cuong/.test(seen.text) && !/xac-nhan-sinh-vien/.test(seen.text))
     }
     await context.close()
+  }
+}
+
+if (!ONLY || ONLY.includes('qt.hethong') || ONLY.includes('system')) {
+  const account = { user: 'qt.hethong', label: 'quản trị hệ thống' }
+  for (const width of [1440, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+    try {
+      await signIn(page, account.user)
+      check(`${account.user} ${width}: signs in through Keycloak`, true)
+      await settle(page)
+      const seen = await look(page, '#/he-thong', 'he-thong', account, width, errors)
+      check(`${account.user} #/he-thong ${width}: opens`, seen.h1 === 'Trạng thái hệ thống', `h1 "${seen.h1}"`)
+      check(`${account.user} #/he-thong ${width}: lists all 6 core services`,
+        ['Định danh (Keycloak)', 'Cổng API (APISIX)', 'Dữ liệu (PostgreSQL + PostgREST)', 'Quy trình (Flowable)', 'Lưu trữ tệp (SeaweedFS)', 'AI']
+          .every((s) => seen.text.includes(s)))
+    } catch (e) {
+      check(`${account.user} ${width}: system status check completes`, false, e.message.split('\n')[0])
+    } finally {
+      await context.close()
+    }
   }
 }
 // §11: the minimal process, created through the real interface and run to a paper. A new name on each run avoids a clash, but the process is

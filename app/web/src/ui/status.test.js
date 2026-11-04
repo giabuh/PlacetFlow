@@ -1,12 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, ruleVerdict, requestStatus, VERDICT_LABEL, DOCUMENT_LABEL } from './status.js'
+import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, VERDICT_LABEL, DOCUMENT_LABEL } from './status.js'
 
-test('request tone', () => {
+test('request tone: a person is waited on in blue, the requester supplementing in amber, an automated step in grey', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
   assert.equal(toneOf('request', { done: true, status: 'Từ chối' }), 'bad')
-  assert.equal(toneOf('request', { done: false, status: 'Phòng CTSV duyệt' }), 'wait')
+  assert.equal(toneOf('request', { done: false, status: 'Phòng CTSV duyệt' }), 'current')
+  assert.equal(toneOf('request', { done: false, status: 'Bổ sung hồ sơ', taskId: 'task-1' }), 'wait')
+  assert.equal(toneOf('request', { done: false, running: true, status: 'Hồ sơ đang được xử lý' }), 'system')
+})
+
+test('the six tones of Giao diện V2', () => {
+  assert.deepEqual(TONES, ['current', 'system', 'good', 'wait', 'bad', 'neutral'])
+})
+
+test('step tone: from the timeline step and, when known, its graph node', () => {
+  const issue = { id: 'cap', issue: true }
+  assert.equal(stepTone({ state: 'done' }), 'good')
+  assert.equal(stepTone({ state: 'done', decision: 'duyet' }), 'good')
+  assert.equal(stepTone({ state: 'done', decision: 'tu-choi' }), 'bad')
+  assert.equal(stepTone({ state: 'done', decision: 'bo-sung' }), 'wait')
+  assert.equal(stepTone({ state: 'current' }), 'current')
+  assert.equal(stepTone({ state: 'current' }, issue), 'system')
+  assert.equal(stepTone({ state: 'next' }), 'neutral')
+  assert.equal(stepTone({ state: 'next' }, issue), 'system')
+  assert.equal(stepTone({ state: 'maybe' }), 'wait')
 })
 
 test('request status line', () => {

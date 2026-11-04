@@ -3,8 +3,11 @@
 
 Chuẩn giao diện của ứng dụng "Trình duyệt số" (`app/web`). Mọi lần chỉnh giao diện bám theo tài liệu này.
 
-Phong cách: bảng điều khiển sáng, tối giản. Nền trắng, viền mảnh thay cho đổ bóng, chữ Inter, một màu nhấn xanh.
-Khung trang gồm thanh bên 240px và thanh trên cùng.
+Phong cách (Giao diện V2): bảng điều khiển sáng, tối giản. Nền trắng, viền mảnh thay cho đổ bóng, chữ Inter, một màu
+nhấn xanh dương, không icon trang trí. Khung trang gồm thanh bên 240px và thanh trên cùng.
+
+Tham chiếu hình ảnh: bản phác thảo V2 (`docs/design/giao-dien-v2-ban-phac-thao.png`). Số liệu trên bản phác thảo chỉ là
+minh họa; màn hình thật chỉ hiện số mà API trả về.
 
 ## Muốn đổi giao diện thì sửa ở đâu
 
@@ -33,12 +36,12 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 | `paper-soft` | `#fafafa` | Hàng tiêu đề bảng, khối phụ không viền |
 | `ash` | `#e5e5e5` | Viền mặc định của thẻ, bảng, đường chia |
 | `smoke` | `#d4d4d4` | Viền ô nhập, viền nhấn mạnh |
-| `ink` | `#0a0a0a` | Nền nút chính, ô dấu hiệu |
+| `ink` | `#0a0a0a` | Chữ đậm nhất; nền lớp phủ mờ sau hộp thoại (`bg-ink/32`). Không làm nền nút |
 | `charcoal` | `#171717` | Chữ thân, tiêu đề |
 | `slate`, `steel` | `#404040`, `#525252` | Chữ phụ |
 | `fog` | `#737373` | Chữ mờ, mô tả, nhãn nhỏ |
-| `silver` | `#a3a3a3` | Chỉ cho nhãn nhóm thanh bên và chi tiết trang trí |
-| `blue` | `#2563eb` | Màu nhấn duy nhất: liên kết, mục đang chọn, biểu tượng |
+| `silver` | `#a3a3a3` | Chỉ cho chi tiết trang trí, không cho chữ cần đọc |
+| `blue` | `#2563eb` | Màu nhấn duy nhất: nút chính, liên kết, mục đang chọn, bước đang chờ người, ô logo |
 | `blue-deep`, `blue-tint` | `#1e40af`, `#eaf2ff` | Chữ và nền của mục đang chọn |
 | `green`, `green-tint` | `#15803d`, `#dcfce7` | Trạng thái tốt |
 | `amber`, `amber-tint` | `#b45309`, `#fef3c7` | Trạng thái chờ, cần lưu ý, chuyển cấp |
@@ -84,6 +87,29 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
 - Viền `border-2` chỉ dùng cho vòng trạng thái của `UiStepper` (mẫu mới, xem dưới); khối và ô nhập vẫn viền 1px.
 - Màu không bao giờ là cách duy nhất để báo trạng thái: kèm hình dạng (dấu ✓, vòng liền, vòng đứt), chữ, hoặc chữ ẩn
   cho trình đọc màn hình (`sr-only`).
+- Không icon trang trí: không ký tự hay hình vẽ cạnh mục thanh bên, tiêu đề hay nút. Chỉ giữ ký hiệu mang thông tin:
+  dấu ✓ của bước đã xong, chấm của bước đang chờ, số thứ tự của bước chưa tới.
+
+## Màu trạng thái
+
+Mọi nhãn trạng thái lấy tone từ `app/web/src/ui/status.js` (`TONES`, `toneOf`, `stepTone`), hiện bằng `UiBadge`.
+
+| Tone | Màu | Nghĩa |
+|---|---|---|
+| `current` | xanh dương | Bước đang chờ một người xử lý |
+| `system` | xám, viền đứt | Bước hệ thống tự chạy: tra cứu, kiểm luật, AI, cấp văn bản |
+| `good` | xanh lá | Đã xong, đã duyệt, hợp lệ |
+| `wait` | cam | Cổng điều kiện, bước "nếu cần", cần bổ sung, chờ lâu, hết hạn |
+| `bad` | đỏ | Chỉ cho từ chối, thu hồi, lỗi |
+| `neutral` | xám nhạt | Chưa tới, không rõ |
+
+## Thanh bên
+
+Ba nhóm, nhóm không có mục nào người dùng được mở thì ẩn: **Công việc** (Tổng quan, Hộp việc, Danh mục quy trình, Đề
+nghị của tôi, Văn bản), **Thiết kế & vận hành** (Quản lý quy trình, Vướng mắc, Cài đặt), **Quản trị hệ thống** (Người
+dùng, Đơn vị, Vai trò, Trạng thái hệ thống). Số cạnh một mục chỉ hiện khi API có số đó: Hộp việc đếm việc đang chờ,
+Danh mục đếm quy trình người dùng được gửi. Các quy trình được gửi nằm trong trang Danh mục, không liệt kê trên thanh
+bên.
 
 ## Component (`app/web/src/ui/`)
 
