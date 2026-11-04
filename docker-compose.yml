@@ -116,7 +116,7 @@ services:
       retries: 20
 
   gateway:
-    image: apache/apisix:3.11.0-debian
+    image: apache/apisix:3.19.0-debian
     environment:
       GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET}
       FLOWABLE_BASIC_AUTH: ${FLOWABLE_BASIC_AUTH:?}
