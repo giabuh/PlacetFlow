@@ -84,7 +84,7 @@ services:
       jwks: { condition: service_completed_successfully }
 
   flowable:
-    image: flowable/flowable-rest:7.1.0
+    image: flowable/flowable-rest:7.2.0
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/flowable
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
