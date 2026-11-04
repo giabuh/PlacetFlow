@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-name: Báo lỗi
+name: 🐛 Báo lỗi
 description: Hệ thống chạy sai hoặc không như tài liệu mô tả
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Cảm ơn bạn đã báo lỗi. Đừng dán nội dung `.env`, mật khẩu, token hay dữ liệu thật của sinh viên.
-        Lỗ hổng bảo mật: không đăng ở đây, hãy báo riêng tư theo SECURITY.md (https://github.com/anhnguyen888/olp-2026-os/blob/main/SECURITY.md).
+        Cảm ơn bạn đã báo lỗi. Đừng dán nội dung `.env`, mật khẩu, token hay dữ liệu cá nhân thật.
+        Lỗ hổng bảo mật: không đăng ở đây, hãy báo riêng tư theo [SECURITY.md](https://github.com/giabuh/CORE-DX/blob/main/SECURITY.md).
   - type: textarea
     id: summary
     attributes:
@@ -21,7 +21,7 @@ body:
       label: Các bước tái hiện
       placeholder: |
         1. Đăng nhập bằng tài khoản ...
-        2. Chọn ...
+        2. Chọn màn hình ...
         3. Thấy lỗi ...
     validations:
       required: true
@@ -31,13 +31,14 @@ body:
       label: Khu vực
       options:
         - Tầng 1 (Keycloak, APISIX, PostgreSQL/PostgREST, SeaweedFS, Flowable)
-        - Ứng dụng web (giao diện)
-        - BFF (máy chủ ứng dụng)
-        - Sàng lọc AI
-        - Giấy PDF và mã QR
-        - Trang kiểm chứng công khai
-        - Sổ ghi (chuỗi băm)
-        - Nạp CSV
+        - Trình thiết kế quy trình 6 bước (Designer & Builder)
+        - Ứng dụng web (Giao diện Vue 3)
+        - BFF (Máy chủ ứng dụng Fastify)
+        - Sàng lọc AI & Trợ lý AI
+        - Văn bản PDF, mã QR & Mốc sổ ghi (ADR 0008)
+        - Trang kiểm chứng công khai (/v/:id)
+        - Quản trị Đơn vị, Vai trò & Người dùng
+        - Nạp CSV & Chế độ triển khai sạch (--sach)
         - Tài liệu
         - Khác
     validations:
@@ -57,4 +58,4 @@ body:
     id: env
     attributes:
       label: Môi trường
-      description: Hệ điều hành, phiên bản Docker, có GPU NVIDIA hay không.
+      description: Hệ điều hành, phiên bản Docker, kết quả `./scripts/doctor.sh`, có GPU NVIDIA hay không.

@@ -1,0 +1,14 @@
+DX-OS Open-Core (CORE-DX)
+Copyright 2026 DX-OS Open-Core contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The initial platform foundation comes from the mentor's reference repository
+olp-2026-os (GitHub: anhnguyen888/olp-2026-os), licensed under Apache-2.0.
+
+Third-party platform services (Keycloak, Apache APISIX, PostgreSQL, PostgREST,
+SeaweedFS, Flowable REST, Ollama) run from their official container images and
+are not bundled in source form.
+
+CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version 2.1
+(https://www.contributor-covenant.org), licensed under CC-BY-4.0.

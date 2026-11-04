@@ -9,12 +9,12 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 
 [[annotations]]
-path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore"]
+path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore", "NOTICE"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = "app/eval/fixtures/**"
+path = ["app/eval/fixtures/**", "docs/design/*.png"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
 

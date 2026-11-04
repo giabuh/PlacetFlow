@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Kiến trúc
 
-Hệ thống chia thành ba lớp. Mọi logic của Phòng CTSV nằm ở Tầng 2; Tầng 1 giữ tổng quát và không biết "giấy xác nhận sinh viên" là gì.
+Hệ thống chia thành ba lớp. Mọi logic nghiệp vụ nằm ở Tầng 2; Tầng 1 giữ tổng quát (headless) và hoàn toàn độc lập với từng quy trình cụ thể.
+
+![Sơ đồ kiến trúc tổng thể DX-OS Open-Core](design/so-do-kien-truc-dxos.png)
 
 ```mermaid
 flowchart TB

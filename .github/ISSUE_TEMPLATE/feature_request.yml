@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-name: Đề xuất tính năng
+name: ✨ Đề xuất tính năng
 description: Đề xuất một quy trình, tính năng hoặc cải tiến mới
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Trước khi đề xuất, hãy xem [kiến trúc](https://github.com/anhnguyen888/olp-2026-os/blob/main/docs/architecture.md) và [hướng dẫn thêm quy trình](https://github.com/anhnguyen888/olp-2026-os/blob/main/docs/guides/them-quy-trinh.md): nhiều dịch vụ mới của Phòng CTSV chỉ cần một file BPMN và một hàm SQL.
+        Trước khi đề xuất, hãy xem [kiến trúc](https://github.com/giabuh/CORE-DX/blob/main/docs/architecture.md) và [hướng dẫn thêm quy trình](https://github.com/giabuh/CORE-DX/blob/main/docs/guides/them-quy-trinh.md): nhiều quy trình mới có thể tạo trực tiếp trên Trình thiết kế 6 bước mà không cần viết mã.
   - type: textarea
     id: problem
     attributes:
       label: Vấn đề cần giải quyết
-      description: Ai gặp khó khăn gì, ở khâu nào của công tác sinh viên?
+      description: Ai gặp khó khăn gì, ở khâu nào của quy trình nghiệp vụ?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Đề xuất
-      description: Bạn muốn hệ thống làm gì? Nếu là quy trình mới, nêu ai xin, ai duyệt, luật kiểm tra điều kiện.
+      description: Bạn muốn hệ thống làm gì? Nếu là quy trình mới, nêu ai gửi, ai duyệt, nguồn dữ liệu liên thông và luật điều kiện DMN.
     validations:
       required: true
   - type: textarea
@@ -30,9 +30,10 @@ body:
     attributes:
       label: Phạm vi
       options:
-        - Quy trình mới (BPMN + luật SQL)
-        - Tính năng ở Tầng 2 (ứng dụng)
-        - Nền tảng Tầng 1
+        - Quy trình mới (BPMN + DMN + Nguồn dữ liệu SQL)
+        - Trình thiết kế quy trình & Bộ kiểm duyệt (Builder / Validator)
+        - Tính năng ở Tầng 2 (BFF / Giao diện Web / AI)
+        - Nền tảng Tầng 1 (Keycloak, APISIX, PostgREST, Flowable, SeaweedFS)
         - Tài liệu
         - Khác
     validations:
@@ -42,4 +43,4 @@ body:
     attributes:
       label: Đóng góp
       options:
-        - label: Tôi sẵn sàng gửi pull request cho đề xuất này
+        - label: Tôi sẵn sàng gửi Pull Request cho đề xuất này
