@@ -6,4 +6,6 @@ app/web/dev/shots/
 .playwright-mcp/
 docs/notes/
 .superpowers/
+# Internal working plans and specs stay on each machine.
+docs/superpowers/
 app/sql/to-chuc/
