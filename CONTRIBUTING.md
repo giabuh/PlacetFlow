@@ -34,15 +34,15 @@ cd app && npm ci && npm test && npm run build     # chạy hơn 1.314 bài kiể
 ## Quy trình làm việc nhóm
 
 1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/CORE-DX/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn (`enhancement`, `bug`, `documentation`, `security`...) và Milestone.
-2. **Tạo nhánh từ `main` mới nhất** (đặt `git config core.autocrlf false` trên Windows):
+2. **Tạo nhánh từ `dev` mới nhất** (đặt `git config core.autocrlf false` trên Windows). `main` chỉ nhận bản phát hành; tài liệu độc lập (spec, plan, hướng dẫn) commit thẳng lên nhánh `doc`, không mở nhánh riêng:
    ```bash
-   git switch main && git pull origin main
+   git switch dev && git pull origin dev
    git switch -c feat/<ten-viec>
    ```
 3. **Commit nhỏ, mỗi commit một việc** theo chuẩn Conventional Commits.
 4. **Cập nhật mục `[Unreleased]`** trong [CHANGELOG.md](CHANGELOG.md) nếu thay đổi tác động tới người dùng.
-5. **Mở Pull Request** vào `main` theo mẫu `.github/PULL_REQUEST_TEMPLATE.md`, ghi `Closes #<số-issue>`.
-6. **Review chéo & Merge:** Đợi GitHub Actions CI (`unit`, `reuse`, `platform`) xanh hoàn toàn, ít nhất **1 thành viên khác** kiểm tra mã nguồn và **Approve**, sau đó gộp bằng **Create a merge commit**.
+5. **Mở Pull Request** vào `dev` theo mẫu `.github/PULL_REQUEST_TEMPLATE.md`, ghi `Closes #<số-issue>`.
+6. **Review chéo & Merge:** Đợi GitHub Actions CI (`unit`, `reuse`, `platform`) xanh hoàn toàn, ít nhất **1 thành viên khác** kiểm tra mã nguồn và **Approve**, sau đó gộp bằng **Create a merge commit** (không dùng Squash, để giữ lịch sử commit của từng thành viên). Nhánh tự xóa sau khi gộp.
 
 ## Đặt tên nhánh và commit
 
@@ -50,7 +50,7 @@ cd app && npm ci && npm test && npm run build     # chạy hơn 1.314 bài kiể
 |---|---|---|
 | Tính năng mới | `feat/<ten-viec>` | `feat(builder): hỗ trợ chạy thử bảng luật DMN trên trình duyệt` |
 | Sửa lỗi | `fix/<ten-loi>` | `fix(web): tránh đè nhãn vòng lặp trên sơ đồ quy trình` |
-| Tài liệu | `docs/<ten-tai-lieu>` | `docs(guides): bổ sung hướng dẫn triển khai chế độ sạch --sach` |
+| Tài liệu độc lập | commit thẳng lên `doc` (không mở nhánh) | `docs(guides): bổ sung hướng dẫn triển khai chế độ sạch --sach` |
 | Kiểm thử | `test/<ten-kiem-thu>` | `test(e2e): kiểm thử tạo đơn vị và vai trò qua giao diện` |
 | Cấu hình, CI | `ci/<viec>`, `chore/<viec>` | `chore(governance): chuẩn hóa bộ tệp cộng đồng và doctor.sh` |
 
