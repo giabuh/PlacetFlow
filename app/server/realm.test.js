@@ -14,6 +14,24 @@ test('clean realm has the same clients as the demo realm', { skip }, () => {
   assert.equal(sach.realm, demo.realm)
 })
 
+test('both realms set frontendUrl to PUBLIC_URL/auth and dxos-web redirects to 9080 and PUBLIC_URL', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    assert.equal(realm.attributes?.frontendUrl, '${PUBLIC_URL}/auth')
+    const web = realm.clients.find(c => c.clientId === 'dxos-web')
+    for (const u of ['${PUBLIC_URL}/*', 'http://localhost:9080/*', 'http://127.0.0.1:9080/*', 'http://localhost:5173/*']) {
+      assert.ok(web.redirectUris.includes(u), `missing redirectUri ${u}`)
+    }
+    assert.ok(!web.redirectUris.includes('http://localhost:8000/*'))
+    for (const u of web.redirectUris) {
+      assert.ok(!u.slice(0, -1).includes('*'), `wildcard in middle of ${u}`)
+    }
+    for (const o of ['${PUBLIC_URL}', 'http://localhost:9080', 'http://127.0.0.1:9080', 'http://localhost:5173']) {
+      assert.ok(web.webOrigins.includes(o), `missing webOrigin ${o}`)
+    }
+    assert.ok(!web.webOrigins.includes('http://localhost:8000'))
+  }
+})
+
 test('clean realm has a single administrator user', { skip }, () => {
   assert.deepEqual(sach.users.filter(u => !u.serviceAccountClientId).map(u => u.username), ['quan.tri'])
 })

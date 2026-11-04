@@ -37,7 +37,8 @@ services:
     restart: on-failure:5
     mem_limit: 2g
     environment:
-      TOKEN_ISSUER: http://localhost:8080/realms/dxos
+      TOKEN_ISSUER: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos
+      KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       # AI: the local model (default) or, if the organization opts in, Claude with its own key (README, "Mô hình AI").

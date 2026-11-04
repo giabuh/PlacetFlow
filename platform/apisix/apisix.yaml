@@ -6,7 +6,7 @@ plugin_configs:
       openid-connect:
         client_id: dxos-gateway
         client_secret: ${{GATEWAY_CLIENT_SECRET}}
-        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        discovery: http://keycloak:8080/auth/realms/dxos/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
       limit-count:
@@ -24,7 +24,7 @@ plugin_configs:
       openid-connect:
         client_id: dxos-gateway
         client_secret: ${{GATEWAY_CLIENT_SECRET}}
-        discovery: http://keycloak:8080/realms/dxos/.well-known/openid-configuration
+        discovery: http://keycloak:8080/auth/realms/dxos/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
       serverless-pre-function:
@@ -129,7 +129,7 @@ routes:
     plugin_config_id: service-only
     plugins:
       proxy-rewrite:
-        regex_uri: ["^/identity/(.*)", "/admin/realms/dxos/$1"]
+        regex_uri: ["^/identity/(.*)", "/auth/admin/realms/dxos/$1"]
     upstream:
       type: roundrobin
       nodes:
