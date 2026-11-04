@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const base = process.env.AI_TEST_APP_URL ?? 'http://localhost:8000'
-const identity = process.env.AI_TEST_KEYCLOAK_URL ?? 'http://localhost:8080'
+const base = process.env.DXOS_URL ?? process.env.AI_TEST_APP_URL ?? 'http://localhost:9080'
+const identity = process.env.AI_TEST_KEYCLOAK_URL ?? `${base}/auth`
 const tokens = new Map()
 
 async function login(username) {

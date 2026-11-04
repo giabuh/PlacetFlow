@@ -69,7 +69,7 @@ else
   bad "Ổ đĩa: chỉ còn ${disk_gb} GB (cần >= 5 GB)" "Dọn bớt dung lượng hoặc chạy docker system prune"
 fi
 
-# 5. Core ports (9080 Gateway, 8080 Keycloak, 8000 App): either free or held by a running Docker container of this stack
+# 5. Core ports (9080 APISIX Gateway, 127.0.0.1:8081 Keycloak Admin Console): either free or held by a running Docker container of this stack
 check_port() {
   local port=$1 label=$2
   local holder
@@ -83,8 +83,7 @@ check_port() {
   fi
 }
 check_port "${GATEWAY_PORT:-9080}" "APISIX Gateway"
-check_port "${KEYCLOAK_PORT:-8080}" "Keycloak SSO"
-check_port "${APP_PORT:-8000}" "Fastify BFF & Web"
+check_port "${KEYCLOAK_ADMIN_PORT:-8081}" "Keycloak Admin Console (127.0.0.1)"
 
 # 6. NVIDIA GPU in Docker (optional; CPU works as fallback)
 if docker info 2>/dev/null | grep -qi nvidia; then

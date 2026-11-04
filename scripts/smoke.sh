@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-GW=http://localhost:9080
-TOKEN_URL=http://localhost:8080/realms/dxos/protocol/openid-connect/token
+GW=${DXOS_URL:-http://localhost:9080}
+TOKEN_URL=$GW/auth/realms/dxos/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi
@@ -46,5 +46,15 @@ bucket="smoke-$RANDOM"
 code -X PUT "http://localhost:8333/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:8333/$bucket/hello.txt"
 check "storage: S3 put/get" hello "$(curl -s "http://localhost:8333/$bucket/hello.txt")"
+check "identity: OIDC discovery issuer is fixed to public /auth" \
+  "${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos" \
+  "$(curl -sf "$GW/auth/realms/dxos/.well-known/openid-configuration" | jq -r .issuer)"
+check "gateway: /auth/admin is blocked on 9080" 403 "$(code "$GW/auth/admin/")"
+check "gateway: /auth/realms/master is blocked on 9080" 403 "$(code "$GW/auth/realms/master/")"
+check "ports: Keycloak 8080 is not exposed" 000 "$(code --connect-timeout 2 http://localhost:8080/ || true)"
+check "ports: app 8000 is not exposed" 000 "$(code --connect-timeout 2 http://localhost:8000/ || true)"
+if docker compose ps --status running app 2>/dev/null | grep -q app; then
+  check "gateway: / serves the web app" 200 "$(code "$GW/")"
+fi
 
 exit $fail
