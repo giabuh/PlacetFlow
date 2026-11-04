@@ -22,7 +22,7 @@ test('uniqueCode adds a counter and still fits', () => {
 })
 
 test('protected roles', () => {
-  for (const r of ['nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization', 'default-roles-dxos']) assert.ok(isProtected(r), r)
+  for (const r of ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization', 'default-roles-dxos']) assert.ok(isProtected(r), r)
   assert.ok(!isProtected('tp-hanh-chinh'))
 })
 

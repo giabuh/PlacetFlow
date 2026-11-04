@@ -2,11 +2,52 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
+import { buildApp } from './index.js'
 
 const label = (g) => ({ ctsv: 'Cán bộ Công tác sinh viên', 'ban-giam-doc': 'Ban Giám đốc' }[g] ?? g)
 
 test('the admin role is the process administrator group', () => {
   assert.equal(ADMIN_ROLE, 'quan-tri-quy-trinh')
+})
+
+test('a bare admin role has no code-level bypass without its composite roles', () => {
+  assert.equal(manages(['admin'], ['ctsv']), false)
+  assert.equal(manages(['admin'], ['phong-dao-tao']), false)
+  assert.equal(uploadRefusal({ roles: ['admin'], key: 'xac-nhan-sinh-vien', deployedManagers: ['ctsv'], uploadedManagers: ['phong-dao-tao'], label }), NOT_ADMIN)
+  assert.equal(uploadRefusal({ roles: ['admin'], key: 'moi', deployedManagers: null, uploadedManagers: ['ban-giam-doc'], label }), NOT_ADMIN)
+})
+
+test('routes do not inject roles or bypass candidate groups for a bare admin role', async (t) => {
+  const gw = async (_tok, path) => {
+    if (path === '/workflow/runtime/tasks/t1') return { id: 't1', name: 'Duyệt', taskDefinitionKey: 'step1', processInstanceId: 'pi1', assignee: null }
+    if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'ctsv' }]
+    return []
+  }
+  const app = await buildApp({
+    logger: false,
+    bffToken: async () => 'svc',
+    gw,
+    verifyUser: async () => ({ id: 'u1', username: 'admin', name: 'Admin', roles: ['admin'], token: 'tok' }),
+  })
+  t.after(() => app.close())
+
+  const preview = await app.inject({
+    method: 'POST',
+    url: '/api/admin/builder/preview',
+    headers: { authorization: 'Bearer x' },
+    payload: { spec: { key: 'moi', name: 'Mới', managers: ['ctsv'], starters: ['sinh-vien'], fields: [], steps: [] } },
+  })
+  assert.equal(preview.statusCode, 403)
+  assert.equal(preview.json().message, NOT_ADMIN)
+
+  const complete = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/t1',
+    headers: { authorization: 'Bearer x' },
+    payload: { values: { decision: 'duyet' } },
+  })
+  assert.equal(complete.statusCode, 403)
+  assert.equal(complete.json().message, 'Bạn không có quyền xử lý việc này')
 })
 
 test('an admin manages a process when it names one of their groups, or names none', () => {

@@ -53,6 +53,20 @@ test('both realms define quan-tri-he-thong', { skip }, () => {
   }
 })
 
+test('demo realm defines composite admin role and user; clean realm has neither', { skip }, () => {
+  const superAdmin = demo.roles.realm.find(r => r.name === 'admin')
+  assert.equal(superAdmin?.description, 'Quản trị toàn quyền hệ thống')
+  assert.equal(superAdmin?.composite, true)
+  for (const r of ['quan-tri-he-thong', 'quan-tri-quy-trinh', 'ban-giam-doc', 'ctsv', 'phong-dao-tao']) {
+    assert.ok(superAdmin?.composites?.realm?.includes(r), `admin composite missing ${r}`)
+  }
+  const demoAdmin = demo.users.find(u => u.username === 'admin')
+  assert.deepEqual(demoAdmin?.realmRoles, ['default-roles-dxos', 'admin'])
+
+  assert.equal(sach.roles.realm.find(r => r.name === 'admin'), undefined)
+  assert.equal(sach.users.find(u => u.username === 'admin'), undefined)
+})
+
 test('dxos-users is a service client only', { skip }, () => {
   const c = demo.clients.find(c => c.clientId === 'dxos-users')
   assert.equal(c.publicClient, false)

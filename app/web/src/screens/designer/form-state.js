@@ -51,7 +51,8 @@ export const setOpenToAll = (spec) => edit(spec, (s) => {
   s.openToAll = true
 })
 const ADMIN = 'quan-tri-quy-trinh'
-export const roleChoices = (catalogRoles) => catalogRoles.filter((r) => r.ma !== ADMIN)
+const SUPER_ADMIN = 'admin'
+export const roleChoices = (catalogRoles) => catalogRoles.filter((r) => r.ma !== ADMIN && r.ma !== SUPER_ADMIN)
 // §9.2 step 1. Only roles the catalog lists count, which leaves out Keycloak's built-in roles.
 export function defaultManager(userRoles, catalogRoles) {
   const held = roleChoices(catalogRoles).filter((r) => userRoles.includes(r.ma))
