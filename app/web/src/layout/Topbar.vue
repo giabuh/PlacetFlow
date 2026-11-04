@@ -25,7 +25,7 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').slice(0, -1)
     <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
       <UiButton :disabled="!!busy" @click="emit('refresh')">Làm mới</UiButton>
-      <UiButton v-if="canStart" class="max-sm:hidden" @click="emit('create')">+ Tạo {{ t('deNghi') }}</UiButton>
+      <UiButton v-if="canStart" variant="primary" class="max-sm:hidden" @click="emit('create')">+ Tạo {{ t('deNghi') }}</UiButton>
     </div>
   </header>
 </template>

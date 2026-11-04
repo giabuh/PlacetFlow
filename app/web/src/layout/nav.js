@@ -14,7 +14,7 @@ export const pages = () => ({
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức và các từ ngữ dùng trên giao diện.' },
-  admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Triển khai ${t('quyTrinh')} mới và xem các ${t('quyTrinh')} đang chạy.` },
+  admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} bằng trình thiết kế 6 bước, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
