@@ -302,8 +302,8 @@ async function behaviour(browser) {
   page = await open(browser, `?as=ctsv&fail=${DOC0}`, 1440)
   await clickNav(page, 'Văn bản')
   // The description names the document of the row the dialog was opened from: its own type label.
-  const revokeRow = page.locator('tr').filter({ has: page.getByRole('button', { name: 'Thu hồi' }) }).first()
-  const docLabel = (await revokeRow.locator('td').first().locator('span').first().innerText()).trim()
+  const revokeRow = page.locator('tr, li').filter({ has: page.getByRole('button', { name: 'Thu hồi' }) }).first()
+  const docLabel = (await revokeRow.locator('td, [data-doc-title]').first().locator('span').first().innerText()).trim()
   await revokeRow.getByRole('button', { name: 'Thu hồi' }).click()
   await settle(page)
   const dialog = page.getByRole('alertdialog')

@@ -56,7 +56,7 @@ watch(inject(RELOAD), load)
       <UiAlert v-if="!insights.aiAvailable">Trợ lý AI chưa tổng hợp được nhóm vướng mắc. Các số đếm vẫn lấy từ {{ t('hoSo') }} thực tế.</UiAlert>
       <p v-else-if="!insights.groups.length" class="text-fog wrap-anywhere">Chưa ghi nhận nhóm vướng mắc trong các {{ t('hoSo') }} được xem.</p>
       <UiPanel v-for="(group, index) in insights.groups" :key="index" :title="group.title">
-        <template #actions><UiBadge>{{ group.count }} {{ t('hoSo') }}</UiBadge></template>
+        <template #actions><UiBadge :tone="group.count >= 5 ? 'wait' : 'neutral'">{{ group.count }} {{ t('hoSo') }}</UiBadge></template>
         <p>{{ group.suggestion }}</p>
         <details class="mt-3">
           <summary class="cursor-pointer font-medium text-blue">Xem minh chứng từ {{ t('hoSo') }}</summary>

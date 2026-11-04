@@ -63,12 +63,23 @@ const LEGEND = [
   <div class="flex flex-col gap-4">
     <template v-if="timeline">
       <UiPanel :title="timeline.title || timeline.process || T('deNghi')" :description="timeline.title ? timeline.process : undefined">
+        <template #actions>
+          <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
+          <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
+        </template>
         <div class="flex flex-col gap-4">
-          <p class="flex flex-wrap items-center gap-2">
-            <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
-            <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
-          </p>
           <UiStepCards :steps="timeline.steps" :nodes="timeline.graph?.nodes ?? []" />
+          <div v-if="timeline.graph" class="flex flex-col gap-2.5 rounded-card border border-ash bg-paper-soft p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <ul class="flex flex-wrap gap-x-4 gap-y-1.5 text-small text-steel" aria-label="Chú giải sơ đồ">
+                <li v-for="k in LEGEND" :key="k.label" class="flex items-center gap-1.5">
+                  <span class="size-3 shrink-0 border-2" :class="k.mark" aria-hidden="true"></span>{{ k.label }}
+                </li>
+              </ul>
+              <span class="text-small font-medium text-fog">Sơ đồ các bước</span>
+            </div>
+            <FlowDiagram :graph="timeline.graph" :current="currentStep(timeline)" direction="right" />
+          </div>
         </div>
         <template #footer>
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
@@ -77,15 +88,6 @@ const LEGEND = [
             <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem {{ t('vanBan') }}</UiButton>
           </div>
         </template>
-      </UiPanel>
-
-      <UiPanel v-if="timeline.graph" title="Sơ đồ các bước">
-        <ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-small text-steel" aria-label="Chú giải sơ đồ">
-          <li v-for="k in LEGEND" :key="k.label" class="flex items-center gap-1.5">
-            <span class="size-3 shrink-0 border-2" :class="k.mark" aria-hidden="true"></span>{{ k.label }}
-          </li>
-        </ul>
-        <FlowDiagram :graph="timeline.graph" :current="currentStep(timeline)" direction="right" />
       </UiPanel>
 
       <UiPanel title="Lịch sử xử lý">
