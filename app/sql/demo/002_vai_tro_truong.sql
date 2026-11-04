@@ -4,6 +4,7 @@
 
 INSERT INTO api.vai_tro (ma, ten, phong_ban, ten_mau, phong_ban_mau)
 SELECT s.ma, s.ten, s.phong_ban, s.ten, s.phong_ban FROM (VALUES
+  ('admin', 'Quản trị toàn quyền hệ thống', ''),
   ('sinh-vien', 'Sinh viên', ''),
   ('ctsv', 'Cán bộ Công tác sinh viên', 'Phòng Công tác sinh viên'),
   ('giang-vien', 'Giảng viên', ''),

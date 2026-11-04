@@ -16,7 +16,6 @@ ALTER TABLE api.vai_tro ADD COLUMN IF NOT EXISTS ten_mau text, ADD COLUMN IF NOT
 -- Rows from before these columns existed: those still equal to what the earlier releases seeded were never edited.
 UPDATE api.vai_tro v SET ten_mau = v.ten, phong_ban_mau = v.phong_ban
 FROM (VALUES
-  ('admin', 'Quản trị toàn quyền hệ thống', ''),
   ('sinh-vien', 'Sinh viên', ''), ('ctsv', 'Cán bộ Công tác sinh viên', 'Phòng Công tác sinh viên'), ('giang-vien', 'Giảng viên', ''),
   ('phong-dao-tao', 'Chuyên viên Phòng Đào tạo', 'Phòng Đào tạo'), ('nhan-vien', 'Nhân viên', ''),
   ('ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'), ('quan-tri-quy-trinh', 'Quản trị quy trình (tải BPMN/DMN)', ''),
@@ -29,7 +28,6 @@ WHERE v.ma = o.ma AND v.ten = o.ten AND v.phong_ban = o.phong_ban AND v.ten_mau 
 
 INSERT INTO api.vai_tro (ma, ten, phong_ban, ten_mau, phong_ban_mau)
 SELECT s.ma, s.ten, s.phong_ban, s.ten, s.phong_ban FROM (VALUES
-  ('admin', 'Quản trị toàn quyền hệ thống', ''),
   ('nhan-vien', 'Nhân viên', ''),
   ('ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'),
   ('quan-tri-quy-trinh', 'Quản trị quy trình (tải BPMN/DMN)', ''),

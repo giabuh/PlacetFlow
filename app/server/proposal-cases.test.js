@@ -12,14 +12,14 @@ const byView = (c) => Object.fromEntries(c.sources.map((s) => [s.view, s]))
 const words = loadWords(new URL('../examples/school-words.txt', import.meta.url))
 const COUNTS = { 'proposal-cases.json': { bundled: 0, school: 3, company: 3, clean: 3, steering: 1 }, 'proposal-holdout.json': { bundled: 3, school: 2, company: 4, clean: 2, steering: 1 } }
 
-// The clean eval catalog predates quan-tri-he-thong / admin, and the live prompt still lists it (an owner decision is pending), so these roles are exempt from the check below.
-const SYSTEM_ADMINS = new Set(['quan-tri-he-thong', 'admin'])
+// The clean eval catalog predates quan-tri-he-thong, and the live prompt still lists it (an owner decision is pending), so this one role is exempt from the check below.
+const SYSTEM_ADMIN = 'quan-tri-he-thong'
 test('demo and clean are the registries of test-sources.js, and clean has the roles of 005_vai_tro.sql', () => {
   assert.deepEqual(canonical(byView(catalogs.demo)), canonical(SOURCES))
   assert.deepEqual(canonical(byView(catalogs.clean)), canonical(BASE_SOURCES))
   const sql = readFileSync(new URL('../sql/005_vai_tro.sql', import.meta.url), 'utf8')
   const block = sql.match(/INSERT INTO api\.vai_tro[\s\S]*?\) s\(ma, ten, phong_ban\)/)[0]
-  assert.deepEqual(catalogs.clean.roles.map((r) => r.ma).sort(), [...block.matchAll(/\('([a-z-]+)', '/g)].map((m) => m[1]).filter((ma) => !SYSTEM_ADMINS.has(ma)).sort())
+  assert.deepEqual(catalogs.clean.roles.map((r) => r.ma).sort(), [...block.matchAll(/\('([a-z-]+)', '/g)].map((m) => m[1]).filter((ma) => ma !== SYSTEM_ADMIN).sort())
 })
 
 test('clean and company hold no school word', () => {
