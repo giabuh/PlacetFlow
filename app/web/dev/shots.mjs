@@ -40,11 +40,12 @@ const SCREENS = {
   users: (as) => (as === 'ht' ? ['users'] : null),
   units: (as) => (as === 'ht' ? ['units'] : null),
   roles: (as) => (as === 'ht' ? ['roles'] : null),
+  system: (as) => (as === 'ht' ? ['system'] : null),
   designerOpen: (as) => (as === 'admin' ? ['designerOpen', { key: 'de-nghi-chi-phi' }] : null),
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
-const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen', 'users', 'units', 'roles']
+const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen', 'users', 'units', 'roles', 'system']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -259,10 +260,14 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, '?as=sv', 1440)
-  await clickNav(page, 'Giấy xác nhận sinh viên')
+  await clickNav(page, 'Danh mục quy trình')
+  await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
+  await settle(page)
   await page.locator('#f-title').fill('Giữ lại khi chuyển trang')
-  await clickNav(page, 'Đề nghị của tôi')
-  await clickNav(page, 'Giấy xác nhận sinh viên')
+  await clickNav(page, TITLES.mine)
+  await clickNav(page, 'Danh mục quy trình')
+  await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
+  await settle(page)
   report((await page.locator('#f-title').inputValue().catch(() => '')) === 'Giữ lại khi chuyển trang', 'biểu mẫu đang điền còn nguyên khi quay lại')
   await page.close()
 
@@ -297,8 +302,8 @@ async function behaviour(browser) {
   page = await open(browser, `?as=ctsv&fail=${DOC0}`, 1440)
   await clickNav(page, 'Văn bản')
   // The description names the document of the row the dialog was opened from: its own type label.
-  const revokeRow = page.locator('tr').filter({ has: page.getByRole('button', { name: 'Thu hồi' }) }).first()
-  const docLabel = (await revokeRow.locator('td').first().locator('span').first().innerText()).trim()
+  const revokeRow = page.locator('tr, li').filter({ has: page.getByRole('button', { name: 'Thu hồi' }) }).first()
+  const docLabel = (await revokeRow.locator('td, [data-doc-title]').first().locator('span').first().innerText()).trim()
   await revokeRow.getByRole('button', { name: 'Thu hồi' }).click()
   await settle(page)
   const dialog = page.getByRole('alertdialog')
@@ -442,7 +447,7 @@ async function behaviour(browser) {
   const failText = () => page.locator('main [role="alert"]').innerText().catch(() => '')
   report((await failText()).includes('Không mở được hồ sơ này: Lỗi thử nghiệm'), 'mở hồ sơ lỗi: báo lỗi kèm lý do')
   const back = page.getByRole('button', { name: 'Về hộp việc' })
-  report((await back.count()) === 1 && (await page.locator('button.bg-ink:visible').count()) === 1, 'mở hồ sơ lỗi: có nút "Về hộp việc", là nút chính duy nhất')
+  report((await back.count()) === 1 && (await page.locator('button.bg-blue:visible').count()) === 1, 'mở hồ sơ lỗi: có nút "Về hộp việc", là nút chính duy nhất')
   await page.getByRole('button', { name: 'Làm mới' }).click()
   await settle(page)
   report((await failText()).includes('Không mở được hồ sơ này') && (await back.count()) === 1, 'mở hồ sơ lỗi: "Làm mới" không xóa lời báo lỗi')
@@ -451,52 +456,42 @@ async function behaviour(browser) {
   report((await hash(page)) === '#/viec', '"Về hộp việc" mở Hộp việc')
   await page.close()
 
-  // "Tạo đề nghị" in the top bar is a secondary shortcut to the catalog, absent where it would do nothing or lead away
-  // from a form; the screen's own decisive action is its one primary.
+  // "+ Tạo đề nghị" in the top bar is a primary shortcut to the catalog, absent where it would do nothing or lead away
+  // from a form; the inbox's own decisive action is its one primary when the user starts no processes.
   page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
-  const inboxPrimaries = await page.locator('button.bg-ink:visible').count()
+  const inboxPrimaries = await page.locator('button.bg-blue:visible').count()
   report(inboxPrimaries === 1, `ctsv ${routeOf('tasks')}: đúng một nút chính (${inboxPrimaries})`)
   await page.close()
   page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
   const create = page.getByRole('banner').getByRole('button', { name: /Tạo đề nghị/ })
   report((await create.count()) === 1, 'Tổng quan: có nút "Tạo đề nghị" trên thanh trên')
-  for (const [name, params] of [['catalog'], ['start', { key: 'xac-nhan-sinh-vien' }]]) {
-    await page.goto(`${BASE}/?as=sv${routeOf(name, params)}`)
-    await settle(page)
-    const primaries = await page.locator('button.bg-ink:visible').count()
-    report(!(await create.count()) && primaries <= 1, `${routeOf(name, params)}: không có "Tạo đề nghị" trên thanh trên, tối đa một nút chính (${primaries})`)
-  }
+  await page.goto(`${BASE}/?as=sv${routeOf('catalog')}`)
+  await settle(page)
+  const catalogPrimaries = await page.locator('button.bg-blue:visible').count()
+  report(!(await create.count()) && catalogPrimaries === startable('sv').length, `${routeOf('catalog')}: không có "Tạo đề nghị" trên thanh trên, mỗi thẻ một nút gửi (${catalogPrimaries})`)
+  await page.goto(`${BASE}/?as=sv${routeOf('start', { key: 'xac-nhan-sinh-vien' })}`)
+  await settle(page)
+  const startPrimaries = await page.locator('button.bg-blue:visible').count()
+  report(!(await create.count()) && startPrimaries <= 1, `${routeOf('start', { key: 'xac-nhan-sinh-vien' })}: không có "Tạo đề nghị" trên thanh trên, tối đa một nút chính (${startPrimaries})`)
   await page.close()
 
-  // A process name cut short in the sidebar (truncated at its 240px width) is still whole in its accessible name and its
-  // tooltip: the longest name the student may start.
-  page = await open(browser, '?as=sv', 1440)
-  const longest = startable('sv').map((p) => p.name).sort((a, b) => b.length - a.length)[0]
-  const long = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: longest, exact: true })
-  const cutShort = await long.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth).catch(() => false)
-  report((await long.count()) === 1 && cutShort && (await long.getAttribute('title')) === longest,
-    `thanh bên: tên quy trình bị cắt ("${longest}") vẫn đủ tên khi rê chuột (title)`)
-  await page.close()
-
-  // The "Quy trình" group lists what the account may start (as /api/processes does), then "Tất cả quy trình"; an account
-  // that starts nothing has no such group.
-  const groupItems = (p) => p.evaluate(() => {
+  // Giao diện V2: the sidebar no longer lists each process under a "Quy trình" group; instead "Công việc" has
+  // "Danh mục quy trình" with the count of startable processes, omitted when the account starts none.
+  const catalogSidebarItem = (p) => p.evaluate(() => {
     const nav = document.querySelector('nav[aria-label="Chức năng"]')
-    const label = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
-    if (!label) return null
-    const items = []
-    for (let el = label.nextElementSibling; el && el.tagName === 'BUTTON'; el = el.nextElementSibling) items.push(el.getAttribute('title'))
-    return items
+    const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
+    const btn = [...nav.querySelectorAll('button')].find((el) => el.getAttribute('title') === 'Danh mục quy trình')
+    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span')].map((s) => s.textContent.trim()) : null }
   })
   for (const as of ['sv', 'ctsv']) {
     page = await open(browser, `?as=${as}`, 1440)
-    const items = await groupItems(page)
-    const names = startable(as).map((p) => p.name)
-    if (names.length) {
-      const expected = [...names, 'Tất cả quy trình']
-      report(JSON.stringify(items) === JSON.stringify(expected), `${as}: thanh bên có nhóm "Quy trình" ${names.length} mục + "Tất cả quy trình" (${JSON.stringify(items)})`)
+    const info = await catalogSidebarItem(page)
+    const n = startable(as).length
+    if (n) {
+      report(!info.hasOldGroup && JSON.stringify(info.parts) === JSON.stringify(['Danh mục quy trình', String(n)]),
+        `${as}: thanh bên có "Danh mục quy trình ${n}", không còn nhóm "Quy trình" (${JSON.stringify(info)})`)
     } else {
-      report(items === null, `${as}: thanh bên không có nhóm "Quy trình" (không gửi được quy trình nào)`)
+      report(!info.hasOldGroup && info.parts === null, `${as}: thanh bên ẩn "Danh mục quy trình" khi không gửi được quy trình nào`)
     }
     await page.close()
   }
@@ -754,6 +749,7 @@ async function designerChecks(browser) {
   await page.close()
 
   page = await open(browser, `?as=admin${routeOf('designerOpen', { key: 'de-nghi-chi-phi' })}`, 390)
+  await page.locator('[role="group"][tabindex="0"]').first().waitFor({ timeout: 5000 }).catch(() => {})
   report(await page.locator('[role="group"][tabindex="0"]').first().isVisible(), 'Thiết kế 390: sơ đồ nằm dưới biểu mẫu, không còn nút "Xem sơ đồ"')
   await noSideScroll(page, 'Thiết kế 390, tên bước rất dài')
   await page.close()

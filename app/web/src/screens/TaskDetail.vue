@@ -126,8 +126,8 @@ const download = (key) => run('Đang tải…', async () => {
         <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
         <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
       </UiPanel>
-      <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(card.found ? 'good' : 'wait')">
-        <template #actions><UiBadge :tone="card.found ? 'good' : 'wait'">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
+      <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
+        <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
         <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
         <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
         <dl v-else class="grid grid-cols-2 gap-x-3 gap-y-2">

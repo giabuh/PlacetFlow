@@ -200,7 +200,7 @@ function branchInput(event) {
               @input="update(patchApproval(spec, i, { name: $event.target.value }))" />
           </UiField>
           <div v-if="isFallbackStep(spec, i)" class="flex flex-col gap-1">
-            <UiBadge tone="info">Khi không tìm thấy</UiBadge>
+            <UiBadge tone="current">Khi không tìm thấy</UiBadge>
             <small class="text-small text-fog">Cấp này chỉ chạy cho người không tìm thấy dữ liệu.</small>
           </div>
 

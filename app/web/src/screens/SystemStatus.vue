@@ -6,6 +6,7 @@ import { api } from '../api.js'
 import { NAVIGATE, RUN, RELOAD } from '../run.js'
 import { t } from '../terms.js'
 import { number } from '../format.js'
+import { toneOf } from '../ui/status.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -61,12 +62,14 @@ function measure() {
   load()
 }
 
+const okCount = computed(() => services.value.filter((s) => s.ok).length)
+const downCount = computed(() => services.value.filter((s) => !s.ok).length)
 const canManageProcesses = computed(() => props.userRoles.includes('quan-tri-quy-trinh'))
 
 const columns = [
   { key: 'label', label: 'Dịch vụ', primary: true },
   { key: 'ok', label: 'Trạng thái' },
-  { key: 'ms', label: 'Thời gian phản hồi' },
+  { key: 'ms', label: 'Phản hồi' },
   { key: 'note', label: 'Ghi chú' },
 ]
 
@@ -77,23 +80,26 @@ watch(inject(RELOAD), load)
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel :title="checkedAt ? `Đo lúc ${clockTime(checkedAt)}` : 'Đang đo…'" flush>
+    <UiPanel :title="loaded ? `${okCount}/${services.length} dịch vụ hoạt động bình thường` : 'Đang đo…'"
+      :description="checkedAt ? `Đo trực tiếp lúc ${clockTime(checkedAt)} · mỗi dịch vụ chờ tối đa 3 giây` : ''" flush>
       <template #actions>
+        <UiBadge v-if="loaded" :tone="downCount ? 'wait' : 'good'">{{ downCount ? `${downCount} dịch vụ cần xem` : 'Tất cả ổn định' }}</UiBadge>
         <UiButton variant="secondary" :disabled="!!busy || cooling" @click="measure">Đo lại</UiButton>
       </template>
       <UiTable :columns="columns" :rows="services" :page-size="10" :empty="busy || !loaded ? 'Đang đo…' : 'Chưa có dữ liệu.'">
         <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span></template>
         <template #cell-ok="{ row }">
-          <UiBadge :tone="row.ok ? 'good' : 'bad'">{{ row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
+          <UiBadge :tone="toneOf('service', row.ok)">{{ row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
         </template>
         <template #cell-ms="{ row }"><span class="font-mono">{{ number(row.ms, 0) }} ms</span></template>
         <template #cell-note="{ row }"><span class="text-fog">{{ row.note || '—' }}</span></template>
       </UiTable>
     </UiPanel>
 
-    <p class="text-small text-fog">
+    <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">
       Sức khỏe từng {{ t('quyTrinh') }} (việc tự động bị kẹt, việc chờ lâu) xem ở
       <UiButton v-if="canManageProcesses" variant="link" @click="navigate('admin')">Quản lý {{ t('quyTrinh') }}</UiButton><span v-else>Quản lý {{ t('quyTrinh') }}</span>.
+      Kết quả đo được nhớ 5 giây để bấm "Đo lại" liên tục không làm tải các dịch vụ.
     </p>
   </div>
 </template>

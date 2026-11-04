@@ -40,7 +40,19 @@ test('request status line', () => {
 test('verdict and document tone', () => {
   assert.deepEqual(['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung', undefined].map((v) => toneOf('verdict', v)),
     ['good', 'wait', 'bad', 'neutral', 'neutral'])
-  assert.deepEqual(['hop-le', 'het-han', 'da-thu-hoi', 'la'].map((v) => toneOf('document', v)), ['good', 'wait', 'bad', 'neutral'])
+  assert.deepEqual(['hop-le', 'het-han', 'da-thu-hoi', 'khong-xac-minh', 'khong-ton-tai', 'la'].map((v) => toneOf('document', v)),
+    ['good', 'wait', 'bad', 'bad', 'bad', 'neutral'])
+})
+
+test('handled, preflight, lookup, deploy, service and account tones', () => {
+  assert.equal(toneOf('handled', { waitingFor: 'Ban Giám đốc duyệt' }), 'current')
+  assert.equal(toneOf('handled', { waitingFor: 'Đang xử lý tự động' }), 'system')
+  assert.equal(toneOf('preflight', { missing: [{ id: 'a' }], verdict: 'hop-le' }), 'wait')
+  assert.equal(toneOf('preflight', { missing: [], verdict: 'hop-le' }), 'good')
+  assert.deepEqual([true, false].map((v) => toneOf('lookup', v)), ['good', 'wait'])
+  assert.deepEqual([{ replaces: { version: 2 } }, { replaces: null }].map((v) => toneOf('deploy', v)), ['wait', 'good'])
+  assert.deepEqual([true, false].map((v) => toneOf('service', v)), ['good', 'bad'])
+  assert.deepEqual([true, false].map((v) => toneOf('account', v)), ['good', 'bad'])
 })
 
 test('labels', () => {

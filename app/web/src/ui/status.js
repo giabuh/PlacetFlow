@@ -5,7 +5,7 @@ export const VERDICT_LABEL = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu 
 export const DOCUMENT_LABEL = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
 const VERDICT_TONE = { 'hop-le': 'good', 'can-luu-y': 'wait', 'khong-du-dieu-kien': 'bad' }
-const DOCUMENT_TONE = { 'hop-le': 'good', 'het-han': 'wait', 'da-thu-hoi': 'bad' }
+const DOCUMENT_TONE = { 'hop-le': 'good', 'het-han': 'wait', 'da-thu-hoi': 'bad', 'khong-xac-minh': 'bad', 'khong-ton-tai': 'bad' }
 
 // The tones of Giao diện V2 (docs/design/he-thong-giao-dien.md): blue a step waiting on a person, grey dashed a step the
 // system runs by itself, green done or approved, amber a condition or a supplement, red only a refusal, a revocation or an
@@ -13,12 +13,19 @@ const DOCUMENT_TONE = { 'hop-le': 'good', 'het-han': 'wait', 'da-thu-hoi': 'bad'
 export const TONES = ['current', 'system', 'good', 'wait', 'bad', 'neutral']
 
 // kind 'request' takes a request row ({ done, running, status, taskId? }): while it runs, an automated step is grey, the
-// requester's own supplement task (taskId) amber, a person's review blue. The others take the state id.
+// requester's own supplement task (taskId) amber, a person's review blue. 'handled' takes an inbox handled row ({ waitingFor });
+// 'preflight' a draft check ({ missing, verdict }); 'lookup' whether a linked record was found; 'deploy' an upload preview
+// ({ replaces }); 'service' and 'account' a boolean health/enabled flag. The others take the state id.
 export function toneOf(kind, value) {
   if (kind === 'request') {
     if (value.done) return value.status === 'Đã duyệt' ? 'good' : 'bad'
     return value.running ? 'system' : value.taskId ? 'wait' : 'current'
   }
+  if (kind === 'handled') return value?.waitingFor === 'Đang xử lý tự động' ? 'system' : 'current'
+  if (kind === 'preflight') return value?.missing?.length ? 'wait' : toneOf('verdict', value?.verdict)
+  if (kind === 'lookup') return value ? 'good' : 'wait'
+  if (kind === 'deploy') return value?.replaces ? 'wait' : 'good'
+  if (kind === 'service' || kind === 'account') return value ? 'good' : 'bad'
   return (kind === 'verdict' ? VERDICT_TONE : DOCUMENT_TONE)[value] ?? 'neutral'
 }
 
