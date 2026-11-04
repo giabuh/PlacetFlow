@@ -4,6 +4,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { t, T } from '../terms.js'
+import { toneOf } from '../ui/status.js'
 import UiFormSteps from '../ui/UiFormSteps.vue'
 import UiPanel from '../ui/UiPanel.vue'
 import UiAlert from '../ui/UiAlert.vue'
@@ -39,7 +40,7 @@ const who = (a) => (a.kind === 'supplement' ? T('nguoiGui') : a.who?.groups ? a.
 
   <div v-else class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-2">
-      <UiBadge :tone="result.replaces ? 'wait' : 'good'">{{ result.replaces ? `Sẽ thay phiên bản ${result.replaces.version} · ${result.replaces.running} ${t('hoSo')} đang chạy giữ bản cũ` : `${T('quyTrinh')} mới` }}</UiBadge>
+      <UiBadge :tone="toneOf('deploy', result)">{{ result.replaces ? `Sẽ thay phiên bản ${result.replaces.version} · ${result.replaces.running} ${t('hoSo')} đang chạy giữ bản cũ` : `${T('quyTrinh')} mới` }}</UiBadge>
       <span class="min-w-0 text-small text-steel wrap-anywhere">{{ result.opensInDesigner ? 'Sau khi triển khai, mở được trong trình thiết kế để sửa.' : `Sau khi triển khai, ${t('quyTrinh')} này mở ở chế độ chỉ xem.` }}</span>
     </div>
     <UiAlert v-if="result.specStripped" tone="error">Bản thiết kế trong tệp sẽ không được giữ: {{ result.specStripped }}.</UiAlert>

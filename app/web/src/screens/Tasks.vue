@@ -110,7 +110,7 @@ const handledColumns = [
             <p v-if="h.issueError" class="text-red">{{ h.issueError }}</p>
           </div>
         </template>
-        <template #cell-waiting="{ row: h }"><UiBadge tone="wait">{{ h.waitingFor }}</UiBadge></template>
+        <template #cell-waiting="{ row: h }"><UiBadge :tone="toneOf('handled', h)">{{ h.waitingFor }}</UiBadge></template>
       </UiTable>
     </UiPanel>
   </div>

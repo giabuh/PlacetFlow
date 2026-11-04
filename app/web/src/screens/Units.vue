@@ -6,6 +6,7 @@ import { api } from '../api.js'
 import { RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
 import { control } from '../ui/classes.js'
+import { toneOf } from '../ui/status.js'
 import { t, T } from '../terms.js'
 import { debounce } from './designer/debounce.js'
 import UiPanel from '../ui/UiPanel.vue'
@@ -128,11 +129,11 @@ watch(inject(RELOAD), load)
           <span v-if="!row.approvers.length" class="text-fog">{{ fallback }} duyệt</span>
           <span v-else class="inline-flex min-w-32 flex-wrap items-center gap-1.5 whitespace-normal">
             <template v-for="a in row.approvers" :key="a.id">
-              <span>{{ a.name }}</span><UiBadge v-if="!a.enabled" tone="bad">Đã khóa</UiBadge>
+              <span>{{ a.name }}</span><UiBadge v-if="!a.enabled" :tone="toneOf('account', a.enabled)">Đã khóa</UiBadge>
             </template>
           </span>
           <UiBadge v-if="row.locked" tone="neutral" class="ml-1.5">Cố định</UiBadge>
-          <UiBadge v-if="row.roleMissing" tone="wait" class="ml-1.5">Thiếu vai trò</UiBadge>
+          <UiBadge v-if="row.roleMissing" :tone="toneOf('lookup', false)" class="ml-1.5">Thiếu vai trò</UiBadge>
         </template>
         <template #cell-actions="{ row }">
           <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.ten}`">Sửa</UiButton>
@@ -162,7 +163,7 @@ watch(inject(RELOAD), load)
         <ul v-if="form.approvers.length" class="flex flex-wrap gap-2" :aria-label="`${T('nguoiDuyet')} đã chọn`">
           <li v-for="a in form.approvers" :key="a.id" class="inline-flex max-w-full items-center gap-1.5 rounded-pill bg-paper py-1 pl-3 pr-1 text-small">
             <span class="min-w-0 wrap-anywhere">{{ a.name }}</span>
-            <UiBadge v-if="!a.enabled" tone="bad">Đã khóa</UiBadge>
+            <UiBadge v-if="!a.enabled" :tone="toneOf('account', a.enabled)">Đã khóa</UiBadge>
             <button v-if="!locked" type="button" class="grid size-6 place-items-center rounded-pill text-steel hover:bg-smoke" :aria-label="`Bỏ ${a.name}`" @click="remove(a.id)">×</button>
           </li>
         </ul>
@@ -175,7 +176,7 @@ watch(inject(RELOAD), load)
               <button type="button" class="flex w-full items-center gap-2 px-2.5 py-2 text-left text-body hover:bg-paper disabled:cursor-not-allowed disabled:text-fog"
                 :disabled="!u.enabled" @click="add(u)">
                 <span class="min-w-0 flex-1 wrap-anywhere">{{ `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username }} <span class="font-mono text-micro text-fog">{{ u.username }}</span></span>
-                <UiBadge v-if="!u.enabled" tone="bad">Đã khóa</UiBadge>
+                <UiBadge v-if="!u.enabled" :tone="toneOf('account', u.enabled)">Đã khóa</UiBadge>
               </button>
             </li>
           </ul>

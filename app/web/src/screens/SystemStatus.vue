@@ -6,6 +6,7 @@ import { api } from '../api.js'
 import { NAVIGATE, RUN, RELOAD } from '../run.js'
 import { t } from '../terms.js'
 import { number } from '../format.js'
+import { toneOf } from '../ui/status.js'
 import UiPanel from '../ui/UiPanel.vue'
 import UiTable from '../ui/UiTable.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -84,7 +85,7 @@ watch(inject(RELOAD), load)
       <UiTable :columns="columns" :rows="services" :page-size="10" :empty="busy || !loaded ? 'Đang đo…' : 'Chưa có dữ liệu.'">
         <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span></template>
         <template #cell-ok="{ row }">
-          <UiBadge :tone="row.ok ? 'good' : 'bad'">{{ row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
+          <UiBadge :tone="toneOf('service', row.ok)">{{ row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
         </template>
         <template #cell-ms="{ row }"><span class="font-mono">{{ number(row.ms, 0) }} ms</span></template>
         <template #cell-note="{ row }"><span class="text-fog">{{ row.note || '—' }}</span></template>

@@ -121,7 +121,7 @@ const submit = () => run('Đang gửi…', async () => {
     <form v-else-if="selected" @submit.prevent="submit">
       <UiAlert v-if="notice" class="mb-4">{{ notice }}</UiAlert>
       <UiPanel :title="processTitle(selected)" :description="`Mẫu ${t('deNghi')}`">
-        <div class="flex flex-col gap-2 rounded-lg bg-paper-soft p-4">
+        <div class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
             <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="area" class="flex-1"
@@ -139,7 +139,7 @@ const submit = () => run('Đang gửi…', async () => {
         </div>
         <aside v-if="preflight" class="mt-4 flex flex-col gap-2 rounded-card border border-ash p-4" aria-live="polite" aria-label="Kết quả kiểm tra bản nháp">
           <h4 class="flex flex-wrap items-center gap-2 text-title font-semibold">
-            <UiBadge :tone="preflight.missing.length ? 'wait' : toneOf('verdict', preflight.verdict)">
+            <UiBadge :tone="toneOf('preflight', preflight)">
               {{ preflight.missing.length ? 'Cần bổ sung thông tin' : (VERDICT_LABEL[preflight.verdict] ?? 'Kết quả kiểm tra') }}
             </UiBadge>
           </h4>

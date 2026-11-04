@@ -6,6 +6,7 @@ import { api, kc } from '../api.js'
 import { RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
 import { control } from '../ui/classes.js'
+import { toneOf } from '../ui/status.js'
 import { roleName } from '../layout/nav.js'
 import { t, T } from '../terms.js'
 import { debounce } from './designer/debounce.js'
@@ -160,7 +161,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
         <template #cell-email="{ row }">{{ row.email || '—' }}</template>
         <template #cell-unit="{ row }">{{ row.unit ? unitName(row.unit) : '—' }}</template>
         <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
-        <template #cell-enabled="{ row }"><UiBadge :tone="row.enabled ? 'good' : 'bad'">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
+        <template #cell-enabled="{ row }"><UiBadge :tone="toneOf('account', row.enabled)">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
           <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
           <UiButton variant="link" :disabled="!!busy" @click="openPassword(row)" :aria-label="`Đặt mật khẩu tạm cho ${row.username}`">Đặt mật khẩu tạm</UiButton>

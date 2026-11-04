@@ -13,6 +13,8 @@ import UiDialog from '../src/ui/UiDialog.vue'
 import UiToastStack from '../src/ui/UiToastStack.vue'
 import UiLineChart from '../src/ui/UiLineChart.vue'
 import UiBarList from '../src/ui/UiBarList.vue'
+import UiQuotaList from '../src/ui/UiQuotaList.vue'
+import UiStepCards from '../src/ui/UiStepCards.vue'
 import UiStepper from '../src/ui/UiStepper.vue'
 import UiFormSteps from '../src/ui/UiFormSteps.vue'
 import FlowDiagram from '../src/ui/FlowDiagram.vue'
@@ -21,10 +23,11 @@ import AssistantNotes from '../src/screens/designer/AssistantNotes.vue'
 import AssistantCriteria from '../src/screens/designer/AssistantCriteria.vue'
 import { emptySpec } from '../src/screens/designer/form-state.js'
 import { control, area } from '../src/ui/classes.js'
+import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
 
 const variants = ['primary', 'secondary', 'danger', 'link', 'link-danger']
-const tones = ['good', 'wait', 'bad', 'neutral', 'info']
+const tones = TONES
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
 const rows = Array.from({ length: 23 }, (_, i) => ({ id: i + 1, title: i === 0 ? LONG : `Đề nghị số ${i + 1}`, who: ['Nguyễn Văn An', 'Phạm Thu Hà', 'Đỗ Quang Huy'][i % 3], state: ['Đã duyệt', 'Đang chờ', 'Từ chối'][i % 3] }))
 const columns = [{ key: 'title', label: 'Đề nghị', primary: true }, { key: 'who', label: 'Người gửi' }, { key: 'state', label: 'Trạng thái' }, { key: 'act', label: 'Hành động', actions: true }]
@@ -162,9 +165,16 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="text-title font-semibold">Thanh tiến trình (UiStepper)</h2>
-      <UiPanel title="Xin giấy xác nhận sinh viên" description="Đã xong, đang chờ, sắp tới, nếu cần; bước CTSV xem xét xong hai lần"><UiStepper :steps="steps" /></UiPanel>
-      <UiPanel title="Đề nghị bị từ chối"><UiStepper :steps="rejectedSteps" /></UiPanel>
+      <h2 class="text-title font-semibold">Thẻ bước (UiStepCards) và thanh tiến trình (UiStepper)</h2>
+      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" :nodes="flowGraph.nodes" /></UiPanel>
+      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" :nodes="flowGraph.nodes" /></UiPanel>
+      <UiPanel title="Xin giấy xác nhận sinh viên (UiStepper)" description="Đã xong, đang chờ, sắp tới, nếu cần; bước CTSV xem xét xong hai lần"><UiStepper :steps="steps" /></UiPanel>
+      <UiPanel title="Đề nghị bị từ chối (UiStepper)"><UiStepper :steps="rejectedSteps" /></UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Định mức đơn vị (UiQuotaList)</h2>
+      <UiPanel title="Định mức năm"><UiQuotaList :quotas="[{ unit: 'Bộ môn CNTT', used: 188000000, limit: 500000000, left: 312000000 }, { unit: 'Phòng Quản trị Vật tư', used: 410000000, limit: 500000000, left: 90000000 }]" /></UiPanel>
     </section>
 
     <section class="flex flex-col gap-3">
