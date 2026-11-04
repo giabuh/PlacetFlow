@@ -123,8 +123,8 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
     const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
     if (width === 390) await page.keyboard.press('Escape')
-    check(`${account.user} ${width}: sidebar "Quy trình" group only when the account may start a process`,
-      /Tất cả quy trình/.test(navText) === account.processes)
+    check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,
+      /Danh mục quy trình/.test(navText) === account.processes)
 
     // Detail pages reached the way a person reaches them.
     const start = await firstLink(page, '#/quy-trinh', (m) => m.getByRole('button', { name: 'Gửi đề nghị' }), '#/quy-trinh/')

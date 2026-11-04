@@ -110,7 +110,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
         <button type="button" :class="pager" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
         <template v-for="(n, i) in pageWindow(view.page, view.pages)" :key="n ?? `gap-${i}`">
           <span v-if="n === null" class="w-4 text-center text-fog" aria-hidden="true">…</span>
-          <button v-else type="button" :class="[pager, n === view.page ? 'border-ink bg-ink text-canvas hover:bg-ink' : '']"
+          <button v-else type="button" :class="[pager, n === view.page ? 'border-blue bg-blue text-canvas hover:bg-blue' : '']"
             :aria-current="n === view.page ? 'page' : undefined" @click="page = n">{{ n }}</button>
         </template>
         <button type="button" :class="pager" :disabled="view.page === view.pages" aria-label="Trang sau" @click="page = view.page + 1">→</button>
