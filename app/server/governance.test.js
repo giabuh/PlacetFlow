@@ -1,11 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
 const skip = existsSync(new URL('docker-compose.yml', root)) ? false : 'repo root is outside the Docker build context'
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8')
+
+const walk = (relDir, exts) => {
+  const base = fileURLToPath(new URL(relDir, root))
+  const out = []
+  const visit = (dir, prefix) => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${prefix}/${ent.name}`
+      if (ent.isDirectory()) visit(join(dir, ent.name), rel)
+      else if (exts.some((ext) => ent.name.endsWith(ext))) out.push(rel)
+    }
+  }
+  visit(base, relDir.replace(/\/$/, ''))
+  return out
+}
 
 const REQUIRED_FILES = [
   'LICENSE',
@@ -56,6 +72,7 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
     'docs/demo-script.md',
+    ...walk('app/web/src', ['.js', '.vue']),
   ]
   for (const rel of checked) {
     const text = read(rel)
@@ -64,6 +81,7 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
   }
   assert.equal(read('SECURITY.md').includes('https://github.com/giabuh/CORE-DX/security/advisories/new'), true)
   assert.equal(read('.github/ISSUE_TEMPLATE/config.yml').includes('https://github.com/giabuh/CORE-DX'), true)
+  assert.equal(read('app/web/src/screens/designer/form-state.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/dung-cho-to-chuc.md'), true)
 })
 
 test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries an SPDX header', { skip }, () => {

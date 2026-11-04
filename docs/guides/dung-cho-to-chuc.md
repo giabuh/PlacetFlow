@@ -5,9 +5,9 @@ Hướng dẫn cho đơn vị muốn chạy bản riêng của DX-OS với dữ 
 
 ## Bạn nhận được gì, không nhận được gì
 
-Nhận được: nền tảng trống (không sinh viên, không cán bộ mẫu, không quy trình nào được triển khai sẵn), một tài khoản quản trị `quan.tri` có ba vai trò `nhan-vien`, `ban-giam-doc`, `quan-tri-quy-trinh`, tên đơn vị của bạn in trên giấy và trang kiểm chứng, sổ ghi văn bản có chuỗi băm và mốc sổ, và một quy trình mẫu trung tính "Đề nghị chung" ([`app/examples/de-nghi-chung/`](../../app/examples/de-nghi-chung/)). Bản mới có đúng 3 vai trò, 2 nguồn dữ liệu (can_bo, dinh_muc_con_lai) và 2 mẫu văn bản (phieu-xac-nhan-chung, phieu-phe-duyet).
+Nhận được: nền tảng trống (không sinh viên, không cán bộ mẫu, không quy trình nào được triển khai sẵn), một tài khoản quản trị `quan.tri` có bốn vai trò `nhan-vien`, `ban-giam-doc`, `quan-tri-quy-trinh`, `quan-tri-he-thong`, tên đơn vị của bạn in trên giấy và trang kiểm chứng, sổ ghi văn bản có chuỗi băm và mốc sổ, và một quy trình mẫu trung tính "Đề nghị chung" ([`app/examples/de-nghi-chung/`](../../app/examples/de-nghi-chung/)). Bản mới có đúng 4 vai trò, 2 nguồn dữ liệu (can_bo, dinh_muc_con_lai) và 2 mẫu văn bản (phieu-xac-nhan-chung, phieu-phe-duyet).
 
-Không nhận được: dữ liệu nhân sự và định mức của bạn (bạn nhập), tài khoản đăng nhập của nhân viên (bạn tạo trong Keycloak), quy trình riêng (bạn viết theo [Thêm một quy trình mới](them-quy-trinh.md)), và đăng nhập từ máy khác (xem [Giới hạn hiện tại](#giới-hạn-hiện-tại)). Chế độ mặc định của kho mã vẫn là bản demo của trường; chế độ trong hướng dẫn này chỉ bật khi bạn làm theo các bước dưới.
+Không nhận được: dữ liệu nhân sự và định mức của bạn (bạn nhập), tài khoản đăng nhập của nhân viên (bạn tạo ở màn hình **Người dùng** hoặc trong Keycloak), quy trình riêng (bạn viết theo [Thêm một quy trình mới](them-quy-trinh.md)), và triển khai lên Internet (xem [Giới hạn hiện tại](#giới-hạn-hiện-tại)). Chế độ mặc định của kho mã vẫn là bản demo của trường; chế độ trong hướng dẫn này chỉ bật khi bạn làm theo các bước dưới.
 
 ## Bước 1. Tạo `.env`
 
@@ -17,7 +17,7 @@ scripts/init-env.sh --sach "Công ty Cổ phần Ánh Dương"
 
 Lệnh sinh mật khẩu ngẫu nhiên như bản demo và thêm vào `.env` ba dòng: `DEMO_DATA=false` (không nạp dữ liệu mẫu trong `app/sql/demo/`, không triển khai `app/processes/`), `KEYCLOAK_REALM_FILE=./platform/keycloak/realm-sach.json` (realm sạch chỉ có `quan.tri`) và `ORG_NAME` (tên in trên giấy). Ứng dụng không khởi động nếu thiếu `ORG_NAME`.
 
-Đặt thêm `PUBLIC_URL` trong `.env` thành địa chỉ mà điện thoại tới được (ví dụ `http://192.168.1.10:8000`) **trước khi cấp giấy đầu tiên**: địa chỉ này được in trên giấy và nhúng trong mã QR, giấy đã cấp không đổi được. Mặc định `http://localhost:8000` chỉ quét được trên chính máy chủ. Tên không được chứa `"`, `$`, dấu huyền hay `\`.
+Đặt thêm `PUBLIC_URL` trong `.env` thành địa chỉ mà điện thoại tới được (ví dụ `http://192.168.1.10:9080`) **trước khi cấp giấy đầu tiên**: địa chỉ này là điểm vào chung của hệ thống, issuer của token Keycloak, và địa chỉ được in trên giấy cùng mã QR (giấy đã cấp không đổi được). Mặc định `http://localhost:9080` chỉ quét được trên chính máy chủ. Tên không được chứa `"`, `$`, dấu huyền hay `\`.
 
 ## Bước 2. Bắt đầu từ ổ đĩa trống
 
@@ -32,14 +32,14 @@ Lệnh này **xóa toàn bộ dữ liệu** của hệ thống đó (cơ sở d�
 ## Bước 3. Khởi động
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 ```
 
-Lần đầu mất vài phút (dựng image, Keycloak và Flowable khởi động). Mở `http://localhost:8000`.
+Lần đầu mất vài phút (dựng image, Keycloak và Flowable khởi động). Mở `http://localhost:9080`.
 
 ## Bước 4. Đăng nhập và đổi mật khẩu quản trị
 
-Đăng nhập bằng `quan.tri` và mật khẩu `DEMO_USER_PASSWORD` trong `.env`. Đổi mật khẩu này: vào Keycloak (`http://localhost:8080`, tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **dxos**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Mật khẩu trong `.env` vẫn là mật khẩu mà các script (`deploy-process.sh`, `e2e-sach.sh`) dùng, nên đổi cả hai nơi nếu bạn còn chạy chúng.
+Đăng nhập bằng `quan.tri` và mật khẩu `DEMO_USER_PASSWORD` trong `.env`. Đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **dxos**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Mật khẩu trong `.env` vẫn là mật khẩu mà các script (`deploy-process.sh`, `e2e-sach.sh`) dùng, nên đổi cả hai nơi nếu bạn còn chạy chúng.
 
 ## Bước 5. Thêm đơn vị, người và vai trò trên màn hình
 
@@ -59,9 +59,9 @@ Màn hình **Đơn vị** và **Vai trò** cần tài khoản dịch vụ `dxos-
 docker compose up -d keycloak
 set -a; . ./.env; set +a
 KC=/opt/keycloak/bin/kcadm.sh
-docker compose exec -T keycloak $KC config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
+docker compose exec -T keycloak $KC config credentials --server http://127.0.0.1:8080/auth --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
 docker compose exec -T keycloak $KC add-roles -r dxos --uusername service-account-dxos-users --cclientid realm-management --rolename manage-realm
-docker compose up -d --build app
+docker compose up -d --build --wait app
 docker compose restart gateway
 ```
 
@@ -155,14 +155,14 @@ Bản mới có sẵn. Bản đang chạy từ trước: Keycloak chỉ nạp re
 docker compose up -d keycloak
 set -a; . ./.env; set +a
 KC=/opt/keycloak/bin/kcadm.sh
-docker compose exec -T keycloak $KC config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
+docker compose exec -T keycloak $KC config credentials --server http://127.0.0.1:8080/auth --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
 docker compose exec -T keycloak $KC update realms/dxos -s loginTheme=dxos -s internationalizationEnabled=true -s defaultLocale=vi -s 'supportedLocales=["vi"]'
 ```
 
 Kiểm tra: lệnh dưới in ra một số từ 1 trở lên. Địa chỉ cần tham số PKCE, thiếu thì Keycloak trả trang lỗi.
 
 ```bash
-curl -s 'http://localhost:8080/realms/dxos/protocol/openid-connect/auth?client_id=dxos-web&response_type=code&scope=openid&redirect_uri=http://localhost:8000/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
+curl -s 'http://localhost:9080/auth/realms/dxos/protocol/openid-connect/auth?client_id=dxos-web&response_type=code&scope=openid&redirect_uri=http://localhost:9080/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
 ```
 
 ## Giới hạn hiện tại
@@ -170,7 +170,7 @@ curl -s 'http://localhost:8080/realms/dxos/protocol/openid-connect/auth?client_i
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, hoặc tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`. Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Mô hình mặc định `qwen3:4b-instruct` chưa được đo cho trợ lý này; xem [README](../../README.md#trợ-lý-gợi-ý-quy-trình).
 - **Không kiểm tra vai trò có người giữ hay chưa.** Trang Quản lý quy trình báo bước duyệt chờ quá 3 ngày để phát hiện việc này.
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
-- **Đăng nhập chỉ chạy ngay trên máy chủ.** Địa chỉ Keycloak là `localhost` ở bốn nơi: giao diện (`app/web/src/api.js:5`), `KC_HOSTNAME` trong `docker-compose.yml`, `TOKEN_ISSUER` trong `app/compose.yml` và `redirectUris` của realm; Keycloak chạy `start-dev` qua HTTP. Chạy nhiều máy cần HTTPS và một địa chỉ Keycloak thật, hướng dẫn này không bao quát. Quét mã QR bằng điện thoại thì dùng được, qua `PUBLIC_URL` trong `.env` (địa chỉ máy chủ mà điện thoại tới được).
+- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `dxos` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `dxos-web`. Đưa lên Internet cần HTTPS và tên miền công khai, hướng dẫn này không bao quát.
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](them-quy-trinh.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.

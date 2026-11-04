@@ -14,26 +14,28 @@ flowchart TB
   end
   subgraph T2["Tầng 2: ứng dụng CTSV (app/)"]
     WEB["Web Vue 3 + keycloak-js"]
-    BFF["BFF Fastify :8000<br/>kiểm tra token, quyền từng task,<br/>/public/verify, /v/:id"]
+    BFF["BFF Fastify (app:8000 nội bộ)<br/>kiểm tra token, quyền từng task,<br/>/public/verify, /v/:id"]
     WK["Worker lookup + ai-screen + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama + qwen3:4b-instruct (mặc định)<br/>hoặc Claude qua API (tùy chọn)"]
     SQL["app/sql: silo phòng ban, view liên thông,<br/>documents, document_events"]
     BPMN["app/processes/*.bpmn20.xml + *.dmn"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
-    KC["Keycloak: định danh, SSO"]
-    GW["APISIX :9080: cổng API, kiểm tra token"]
+    KC["Keycloak /auth: định danh, SSO<br/>(quản trị chỉ ở 127.0.0.1:8081)"]
+    GW["APISIX :9080: điểm vào duy nhất,<br/>cổng API, kiểm tra token"]
     PG[("PostgreSQL 17 + PostgREST<br/>schema api, row-level security")]
     FL["Flowable REST: động cơ BPMN + DMN"]
     S3[("SeaweedFS: S3")]
   end
-  SV --> WEB
-  CB --> WEB
-  TP -->|"GET /v/{mã}"| BFF
-  WEB --> BFF
-  WEB -->|"đăng nhập"| KC
+  SV --> GW
+  CB --> GW
+  TP -->|"GET /v/{mã}"| GW
+  GW --> WEB
+  GW --> BFF
+  GW -->|"/auth/realms/dxos/*"| KC
   BFF -->|"/data đọc (token người dùng), ghi đề nghị (token dxos-bff)"| GW
   BFF -->|"/workflow (token dxos-bff)"| GW
+  BFF -->|"/identity (token dxos-users)"| GW
   WK -->|"/workflow-jobs (token dxos-bff)"| GW
   BFF --> S3
   WK --> LLM
@@ -47,13 +49,14 @@ flowchart TB
 
 ## Luồng token
 
-Chỉ có hai loại danh tính cầm token: người dùng và dịch vụ nền tảng `dxos-bff`.
+Mọi truy cập từ trình duyệt và bên ngoài đi qua cổng duy nhất APISIX (`:9080`). Token của realm `dxos` có issuer cố định `${PUBLIC_URL}/auth/realms/dxos` (đặt qua `frontendUrl` của realm và biến `TOKEN_ISSUER` của BFF/PostgREST), dù token được cấp qua lời gọi từ trình duyệt ở `:9080/auth` hay từ container nội bộ `keycloak:8080/auth`. Có ba danh tính cầm token: người dùng, dịch vụ `dxos-bff` và dịch vụ `dxos-users`.
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
-| Người dùng (`sinh-vien`, `ctsv`) | Đăng nhập Keycloak, client `dxos-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: sinh viên chỉ thấy dòng của mình, `ctsv` thấy tất cả. Không gọi được `/workflow*` | APISIX: `/workflow*` từ chối token có `azp` khác `dxos-bff` (403) |
+| Người dùng (`sinh-vien`, `ctsv`, …) | Đăng nhập Keycloak qua `/auth`, client `dxos-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: sinh viên chỉ thấy dòng của mình, `ctsv` thấy tất cả. Không gọi được `/workflow*` hay `/identity*` | APISIX: `/workflow*` từ chối token có `azp` khác `dxos-bff` (403); `/identity*` từ chối `azp` khác `dxos-users` (403) |
 | `dxos-bff` | Client credentials, client `dxos-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (ghi sổ, nạp CSV, gọi hàm luật) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
-| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` do BFF phục vụ. BFF tự gọi hàm `verify_document` bằng token `dxos-bff`, giới hạn 30 lần/phút | BFF: chỉ trả họ tên viết tắt, 4 số cuối MSSV, không có trang liệt kê |
+| `dxos-users` | Client credentials, client `dxos-users` | `/identity/*` (Keycloak Admin REST của realm `dxos`) để BFF quản lý người dùng và vai trò | Chỉ BFF giữ `USERS_CLIENT_SECRET`; APISIX chỉ cho phép đúng cặp phương thức + URI trong danh sách cho phép |
+| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` đi qua APISIX tới BFF. BFF tự gọi hàm `verify_document` bằng token `dxos-bff`, giới hạn 30 lần/phút theo địa chỉ IP thật từ APISIX (`trustProxy: true`) | BFF: chỉ trả họ tên viết tắt, 4 số cuối MSSV, không có trang liệt kê; APISIX chặn `/auth/admin*` và `/auth/realms/master*` (403) |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 BFF kiểm tra quyền trên từng task Flowable (`allowedTask`) vì Flowable chỉ biết một tài khoản quản trị duy nhất.
@@ -170,7 +173,7 @@ flowchart LR
 
 ## Địa chỉ công khai
 
-URL trong mã QR và dòng "Kiểm tra tại" của PDF lấy từ biến `PUBLIC_URL` (mặc định `http://localhost:8000`) tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
+Biến `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer cố định của token Keycloak (`${PUBLIC_URL}/auth/realms/dxos`), và địa chỉ trong mã QR cùng dòng "Kiểm tra tại" của PDF tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
 
 Tên tổ chức, 10 từ ngữ và công tắc quốc hiệu nằm trong một dòng của `api.cau_hinh`, chỉ BFF đọc và ghi; `PUT /api/admin/config` dành cho `ban-giam-doc`. `loadConfig` giữ 30 giây và không bao giờ làm hỏng một route. Riêng bước `issue` đọc mới, và thêm `org_name` vào `metadata` của văn bản: chuỗi băm phủ `metadata`, nên giấy và trang kiểm chứng luôn cùng một tên, và các dòng cũ không đổi băm. Vai trò và nguồn của trường nằm trong `app/sql/demo/`; nguồn riêng của tổ chức nằm trong `app/sql/to-chuc/`, được git bỏ qua. Nếu đọc cấu hình lỗi ở bước `issue`, `issue` bị từ chối và đề nghị quay về người duyệt, không thử lại.
 

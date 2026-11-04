@@ -40,10 +40,10 @@ COMPOSE_PATH_SEPARATOR=:
 # 1. Sinh tệp .env chứa khóa mật khẩu ngẫu nhiên và cặp khóa RSA cho dịch vụ cấp văn bản
 ./scripts/init-env.sh
 
-# 2. Khởi động toàn bộ các container (Keycloak, APISIX, PostgreSQL, PostgREST, SeaweedFS, Flowable, Ollama, App)
-docker compose up -d --build
+# 2. Khởi động toàn bộ các container và chờ mọi dịch vụ healthy
+docker compose up -d --build --wait
 
-# 3. Kiểm tra 12 điểm khói Tầng 1 Zero-Trust
+# 3. Kiểm tra 18 điểm khói Tầng 1 Zero-Trust
 ./scripts/smoke.sh
 ```
 
@@ -55,10 +55,9 @@ docker compose up -d --build
 
 ## 4. Các Điểm Truy cập & Tài khoản Thử nghiệm
 
-Sau khi `docker compose up -d` hoàn tất:
-- **Ứng dụng Web Tầng 2:** `http://localhost:8000`
-- **Cổng API Zero-Trust (APISIX):** `http://localhost:9080`
-- **Keycloak SSO:** `http://localhost:8080`
+Sau khi `docker compose up -d --wait` hoàn tất:
+- **Điểm vào duy nhất (Ứng dụng Web, Cổng API APISIX & Đăng nhập Keycloak `/auth`):** `http://localhost:9080`
+- **Trang quản trị Keycloak (chỉ mở được trên máy chủ):** `http://127.0.0.1:8081/auth/admin`
 
 Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASSWORD` trong tệp `.env` (hoặc xem nhanh bằng lệnh `grep DEMO_USER_PASSWORD .env`):
 
@@ -66,12 +65,13 @@ Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASS
 |---|---|---|
 | `2280600001` | Sinh viên (`sinh-vien`) | Gửi đề nghị cấp Giấy xác nhận sinh viên, nhờ AI điền nháp, bổ sung hồ sơ |
 | `canbo.ctsv` | Cán bộ CTSV (`ctsv`) | Xem dữ liệu liên thông, kết quả luật DMN, nhãn AI sàng lọc, duyệt cấp giấy PDF + QR |
-| `gv.cntt` | Giảng viên (`giang-vien`) | Gửi đề cương học phần kèm tệp PDF đính kèm |
+| `gv.an` / `gv.binh` | Giảng viên (`giang-vien`) | Gửi đề cương học phần kèm tệp PDF đính kèm |
 | `qt.daotao` | Phòng Đào tạo (`phong-dao-tao`, `quan-tri-quy-trinh`) | Duyệt đề cương học phần, quản lý quy trình của Phòng Đào tạo |
 | `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
 | `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`) | Mở **Trình thiết kế quy trình 6 bước**, nhờ AI gợi ý quy trình, chạy thử luật DMN và triển khai |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **Trình thiết kế quy trình 6 bước**, nhờ AI gợi ý quy trình, chạy thử luật DMN và triển khai |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL và Vai trò |
+| `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
 
 ## 5. Phát triển Nhanh Giao diện với Chế độ Mock (`dev:mock`)
 
@@ -88,7 +88,7 @@ Mở trình duyệt tại địa chỉ Vite in ra (thường là `http://localho
 ## 6. Chạy Bộ Kiểm thử 5 Tầng Trước Khi Mở Pull Request
 
 ```bash
-# Tầng 1: Chạy >1.315 bài test (Unit, Parity, Prompt Freeze, Design Tokens, Governance) + Build
+# Tầng 1: Chạy >1.300 bài test (Unit, Parity, Prompt Freeze, Design Tokens, Governance) + Build
 cd app && npm test && npm run build
 
 # Tầng 2: Kiểm tra SQL Migration chạy lặp 2 lần & 6 bộ test SQL RLS
@@ -96,7 +96,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/test-sql.sh
 
-# Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (12 checks)
+# Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (18 checks)
 ./scripts/smoke.sh
 
 # Tầng 4: Kiểm thử đầu-cuối (E2E API + Giao diện Playwright + Chế độ sạch --sach)

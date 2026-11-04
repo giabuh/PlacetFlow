@@ -9,7 +9,7 @@ Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-tr
 
 Các tài khoản thử trong hướng dẫn này (`qt.quytrinh`, `qt.daotao`, `tp.qtvt`…) chỉ có trong bản demo của trường. Đơn vị khác xem [Dùng cho một tổ chức khác](dung-cho-to-chuc.md): ở đó người quản trị là `quan.tri` và quy trình mẫu trung tính nằm ở `app/examples/de-nghi-chung/`.
 
-Cần có: hệ thống đang chạy (`docker compose up -d`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
+Cần có: hệ thống đang chạy (`docker compose up -d --wait`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
 
 ## Dùng trợ lý gợi ý
 
@@ -177,8 +177,8 @@ Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElemen
 Có thể gửi thẳng một bản thiết kế, không cần XML:
 
 ```bash
-token=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=password -d client_id=dxos-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-jq -c '{spec: ., baseVersion: null}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- http://localhost:8000/api/admin/builder/deploy | jq .
+token=$(curl -s http://localhost:9080/auth/realms/dxos/protocol/openid-connect/token -d grant_type=password -d client_id=dxos-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+jq -c '{spec: ., baseVersion: null}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- http://localhost:9080/api/admin/builder/deploy | jq .
 ```
 
 `baseVersion` là phiên bản đang sửa, `null` khi tạo mới; lệch phiên bản trả 409 kèm phiên bản mới hơn.
@@ -189,7 +189,7 @@ Trang Quản lý quy trình báo "bước tự động bị kẹt" khi bước t
 
 ```bash
 GW=http://localhost:9080
-svc=$(curl -s http://localhost:8080/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+svc=$(curl -s "$GW/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 job=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/management/deadletter-jobs?processInstanceId=<mã hồ sơ>" | jq -r '.data[0].id // empty')
 curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -H 'Content-Type: application/json' -d '{"action":"move"}' "$GW/workflow/management/deadletter-jobs/$job"
 ```

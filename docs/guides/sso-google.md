@@ -9,12 +9,12 @@ Hướng dẫn cấu hình, **chưa được kiểm thử trong dự án này**:
 
 1. Google Cloud Console, chọn hoặc tạo project của trường, vào **APIs & Services, OAuth consent screen**; chọn kiểu **Internal** (chỉ tài khoản trong tổ chức Workspace đăng nhập được).
 2. **Credentials, Create credentials, OAuth client ID**, loại **Web application**.
-3. **Authorized redirect URIs:** `https://<miền-keycloak>/realms/dxos/broker/google/endpoint`. Google chỉ nhận địa chỉ HTTPS với tên miền công khai (hoặc `localhost`), không nhận địa chỉ IP mạng LAN. Cấu hình hiện tại của Keycloak (HTTP, `KC_HOSTNAME=http://localhost:8080`) chỉ thử được trên chính máy chạy; dùng cho trường thật cần đưa Keycloak lên HTTPS (chưa nằm trong phạm vi hiện tại).
+3. **Authorized redirect URIs:** `https://<miền>/auth/realms/dxos/broker/google/endpoint`. Google chỉ nhận địa chỉ HTTPS với tên miền công khai (hoặc `localhost`), không nhận địa chỉ IP mạng LAN. Cấu hình mặc định của hệ thống (HTTP, `PUBLIC_URL=http://localhost:9080`) chỉ thử được trên chính máy chạy (`http://localhost:9080/auth/realms/dxos/broker/google/endpoint`); dùng cho trường thật cần đưa điểm vào lên HTTPS (chưa nằm trong phạm vi hiện tại).
 4. Ghi lại **Client ID** và **Client secret**. Không đưa vào kho mã.
 
 ## 2. Thêm Identity Provider trong Keycloak
 
-Trang quản trị (http://localhost:8080, user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), realm **dxos**:
+Trang quản trị (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; user `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), realm **dxos**:
 
 1. **Identity providers, Google.**
 2. Điền **Client ID** và **Client secret** ở bước 1.

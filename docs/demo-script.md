@@ -16,10 +16,10 @@ Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trì
    ```bash
    grep DEMO_USER_PASSWORD .env
    ```
-3. Mở sẵn 3 cửa sổ trình duyệt tại `http://localhost:8000` (dùng chế độ Ẩn danh hoặc 3 profile khác nhau):
+3. Mở sẵn 3 cửa sổ trình duyệt tại `http://localhost:9080` (dùng chế độ Ẩn danh hoặc 3 profile khác nhau):
    - **Cửa sổ 1 (Người gửi):** Đăng nhập sẵn `2280600001` (Sinh viên Nguyễn Văn An).
    - **Cửa sổ 2 (Cán bộ duyệt & Thiết kế quy trình):** Đăng nhập sẵn `qt.quytrinh` (Lê Minh Châu — có cả quyền `ctsv` và `quan-tri-quy-trinh`).
-   - **Cửa sổ 3 (Quản trị hệ thống / Ban Giám đốc):** Đăng nhập sẵn `qt.hethong` (hoặc `bgd.hieutruong`).
+   - **Cửa sổ 3 (Quản trị hệ thống / Ban Giám đốc):** Đăng nhập sẵn `admin` (hoặc `qt.hethong` / `bgd.hieutruong`).
 
 ---
 
