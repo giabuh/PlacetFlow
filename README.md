@@ -47,7 +47,7 @@ Mọi lời gọi từ bên ngoài đi qua điểm vào duy nhất ở cổng `:
 | `/workflow/*` | Flowable REST API, **chỉ nhận token của dịch vụ nền tảng** (`dxos-bff`) |
 | `/workflow-jobs/*` | Flowable external worker API (agent AI lấy việc ở đây), chỉ dịch vụ nền tảng (`dxos-bff`) |
 | `/identity/*` | Keycloak Admin REST của realm `dxos` (chỉ các đường dẫn người dùng/vai trò trong danh sách cho phép), **chỉ nhận token của `dxos-users`** |
-| `/auth/realms/dxos/*`, `/auth/resources/*`, `/auth/js/*` | Keycloak SSO cho người dùng cuối; `/auth/admin*` và `/auth/realms/master*` bị chặn (`403`) ngay tại cổng |
+| `/auth/realms/dxos`, `/auth/realms/dxos/*`, `/auth/resources/*` | Keycloak SSO và tài nguyên theme đăng nhập của realm `dxos`; mọi đường dẫn khác dưới `/auth` (kể cả `/auth/admin*`, `/auth/realms/master*` và tham số ma trận `;`) bị chặn (`403`) ngay tại cổng |
 | `/*` (ưu tiên thấp nhất) | Ứng dụng Tầng 2 (`app:8000` nội bộ: giao diện Vue, `/api/*`, `/v/*`, `/public/verify/*`) |
 
 ## Tầng 2: ứng dụng duyệt và cấp văn bản

@@ -43,7 +43,7 @@ COMPOSE_PATH_SEPARATOR=:
 # 2. Khởi động toàn bộ các container và chờ mọi dịch vụ healthy
 docker compose up -d --build --wait
 
-# 3. Kiểm tra 18 điểm khói Tầng 1 Zero-Trust
+# 3. Kiểm tra 40 điểm khói Tầng 1 Zero-Trust
 ./scripts/smoke.sh
 ```
 
@@ -96,7 +96,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/test-sql.sh
 
-# Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (18 checks)
+# Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (40 checks)
 ./scripts/smoke.sh
 
 # Tầng 4: Kiểm thử đầu-cuối (E2E API + Giao diện Playwright + Chế độ sạch --sach)

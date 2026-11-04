@@ -107,6 +107,6 @@
 - Luồng "Đề nghị mua sắm" và mọi thứ chỉ phục vụ luồng này: quy trình `de-nghi-mua-sam` và `dang-ky-cong-tac`, bảng `api.budgets`, worker thẩm định `ai-review`, client `dxos-agent` và `AGENT_CLIENT_SECRET`, vai trò `truong-phong`/`ke-toan` và các tài khoản thử tương ứng (vai trò `nhan-vien` được thêm lại cho quy trình "Duyệt tờ trình").
 
 ### Security
-- Trang quản trị Keycloak chỉ gắn vào `127.0.0.1:8081/auth/admin` trên chính máy chủ; cổng công khai `:9080` chặn `/auth/admin*` và `/auth/realms/master*` (`403`).
+- Trang quản trị Keycloak chỉ gắn vào `127.0.0.1:8081/auth/admin` trên chính máy chủ; cổng công khai `:9080` chỉ cho phép danh sách trắng `/auth/realms/dxos`, `/auth/realms/dxos/*` và `/auth/resources/*`, từ chối mọi đường dẫn khác dưới `/auth` (kể cả `/auth/admin*`, `/auth/realms/master*` và tham số ma trận `;` → `403`).
 - BFF bật `trustProxy: true` khi đứng sau APISIX để giới hạn tốc độ (`30 lượt/phút` ở `/public/verify`) tính theo IP thật của máy khách.
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.

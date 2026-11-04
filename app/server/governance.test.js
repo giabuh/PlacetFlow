@@ -84,6 +84,39 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
   assert.equal(read('app/web/src/screens/designer/form-state.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/dung-cho-to-chuc.md'), true)
 })
 
+test('gateway config only exposes the allowlisted dxos realm and theme paths on public /auth routes to keycloak', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const routesSection = yaml.split(/^routes:\s*$/m)[1] ?? ''
+  const blocks = routesSection.split(/^\s*-\s+id:\s*/m).slice(1)
+  const ALLOWED_AUTH_URIS = new Set(['/auth/realms/dxos', '/auth/realms/dxos/*', '/auth/resources/*'])
+
+  let foundPublicAuthRoute = false
+  for (const raw of blocks) {
+    const id = raw.split(/\r?\n/, 1)[0].trim()
+    if (!raw.includes('"keycloak:8080"')) continue
+    if (raw.includes('plugin_config_id: service-only')) continue
+    // A route whose sole function is an unconditional 403 blocker is allowed as a catch-all guard.
+    if (/return\s+function\(\)\s+return\s+403\b/.test(raw)) continue
+
+    foundPublicAuthRoute = true
+    assert.equal(/\buri:\s*\S+/.test(raw), false, `route "${id}" to keycloak:8080 must use explicit uris allowlist, not single uri`)
+    const urisMatch = raw.match(/uris:\s*\[([^\]]+)\]/)
+    assert.ok(urisMatch, `route "${id}" to keycloak:8080 must declare uris: [...]`)
+    const uris = urisMatch[1].split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
+    assert.ok(uris.length > 0, `route "${id}" must have at least one URI`)
+    for (const u of uris) {
+      assert.equal(
+        ALLOWED_AUTH_URIS.has(u),
+        true,
+        `route "${id}" exposes "${u}" to keycloak:8080; only ${[...ALLOWED_AUTH_URIS].join(', ')} are allowed`
+      )
+    }
+    assert.match(raw, /request_uri/, `route "${id}" must inspect raw request_uri for matrix parameters`)
+    assert.match(raw, /\.uri\b/, `route "${id}" must inspect normalized uri for matrix parameters`)
+  }
+  assert.equal(foundPublicAuthRoute, true, 'expected at least one public /auth route to keycloak:8080')
+})
+
 test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries an SPDX header', { skip }, () => {
   assert.equal(read('REUSE.toml').includes('"NOTICE"'), true, 'REUSE.toml must annotate NOTICE')
   const spdxFiles = [

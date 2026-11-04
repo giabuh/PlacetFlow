@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Single entry point (:9080): Tier 1 APIs require a valid Keycloak access token (zero trust at the edge);
-# /auth forwards sign-in and OIDC for realm dxos while blocking /auth/admin* and /auth/realms/master*;
+# /auth only allows realm dxos (/auth/realms/dxos, /auth/realms/dxos/*) and login theme assets (/auth/resources/*),
+# refusing matrix parameters (;) and any other path under /auth (including /auth/admin* and /auth/realms/master*);
 # / forwards web, /api and public verification to app:8000 (the BFF verifies tokens on /api/* itself).
 plugin_configs:
   - id: auth
@@ -142,21 +143,27 @@ routes:
       nodes:
         "keycloak:8080": 1
 
-  # The admin console and the master realm (the bootstrap admin account) never go through the public gateway.
-  - id: auth-blocked
-    uris: ["/auth/admin", "/auth/admin/*", "/auth/realms/master", "/auth/realms/master/*"]
+  # Allowlist only realm dxos and login theme assets under /auth; refuse JAX-RS matrix parameters (;) in both
+  # raw request_uri and normalized uri so /auth/admin;x/ or /auth/realms/dxos/..;/master/ cannot reach Keycloak.
+  - id: auth
+    uris: ["/auth/realms/dxos", "/auth/realms/dxos/*", "/auth/resources/*"]
     priority: 20
     plugins:
       serverless-pre-function:
         phase: rewrite
         functions:
-          - "return function() return 403, { message = 'only reachable on 127.0.0.1:8081' } end"
-    upstream: { type: roundrobin, nodes: { "keycloak:8080": 1 } }
-
-  - id: auth
-    uris: ["/auth", "/auth/*"]
-    priority: 10
-    plugins:
+          - |
+            return function(conf, ctx)
+              local raw = (ctx.var.request_uri or ""):match("^[^?]*") or ""
+              local u = ctx.var.uri or ""
+              if raw:find(";", 1, true) or raw:lower():find("%3b", 1, true)
+                or u:find(";", 1, true) or u:lower():find("%3b", 1, true) then
+                return 403, { message = "matrix parameters are not allowed" }
+              end
+              if u ~= "/auth/realms/dxos" and not u:match("^/auth/realms/dxos/") and not u:match("^/auth/resources/") then
+                return 403, { message = "only reachable on 127.0.0.1:8081" }
+              end
+            end
       proxy-rewrite:
         headers:
           set:
@@ -164,6 +171,17 @@ routes:
             X-Forwarded-Host: $http_host
             X-Forwarded-Port: $server_port
     upstream: { type: roundrobin, pass_host: pass, nodes: { "keycloak:8080": 1 } }
+
+  # Every other path under /auth (including /auth, /auth/, /auth/admin*, /auth/realms/master*, other realms and /auth;*) is 403.
+  - id: auth-blocked
+    uris: ["/auth", "/auth/*", "/auth;*"]
+    priority: 10
+    plugins:
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - "return function() return 403, { message = 'only reachable on 127.0.0.1:8081' } end"
+    upstream: { type: roundrobin, nodes: { "keycloak:8080": 1 } }
 
   # Web, /api and the public verification page. No token check here: the BFF checks /api itself and /v/<id> is public.
   - id: app
