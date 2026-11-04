@@ -37,6 +37,10 @@ COMPOSE_PATH_SEPARATOR=:
 ## 3. Khởi động Toàn bộ Hệ thống (Tầng 1 + Tầng 2)
 
 ```bash
+# Khởi động bằng một lệnh duy nhất (sinh .env, chạy doctor.sh, dựng và chờ healthy, in danh sách tài khoản):
+./scripts/up.sh
+
+# Hoặc chạy từng bước:
 # 1. Sinh tệp .env chứa khóa mật khẩu ngẫu nhiên và cặp khóa RSA cho dịch vụ cấp văn bản
 ./scripts/init-env.sh
 
@@ -45,6 +49,12 @@ docker compose up -d --build --wait
 
 # 3. Kiểm tra 40 điểm khói Tầng 1 Zero-Trust
 ./scripts/smoke.sh
+```
+
+Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `dxos_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
+
+```bash
+./scripts/reset-demo.sh --yes
 ```
 
 > **Lưu ý cho máy không có GPU rời NVIDIA:**
@@ -70,7 +80,7 @@ Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASS
 | `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
 | `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
 | `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **Trình thiết kế quy trình 6 bước**, nhờ AI gợi ý quy trình, chạy thử luật DMN và triển khai |
-| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL và Vai trò |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
 | `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
 
 ## 5. Phát triển Nhanh Giao diện với Chế độ Mock (`dev:mock`)

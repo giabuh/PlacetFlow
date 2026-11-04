@@ -6,6 +6,10 @@
 ## [Unreleased]
 
 ### Added
+- Vận hành và trạng thái hệ thống (Phase 1-A):
+  - `scripts/up.sh`: khởi động trọn hệ thống bằng một lệnh (`.env`, kiểm tra môi trường bằng `doctor.sh`, dựng và chờ mọi dịch vụ healthy), rồi in địa chỉ truy cập và danh sách tài khoản đọc động từ tệp realm mà không bao giờ in mật khẩu ra màn hình.
+  - `scripts/reset-demo.sh`: đặt lại dữ liệu demo về trạng thái mới cài (`pgdata`, `jwks`, `s3data`), giữ nguyên tệp `.env` và volume mô hình AI (`dxos_ollama`) để không phải tải lại mô hình; hỗ trợ `--yes`/`-y`.
+  - API `GET /api/admin/status` và trang **Trạng thái hệ thống** (`#/he-thong`, dành cho `quan-tri-he-thong`): đo song song 6 dịch vụ lõi (`identity`, `gateway`, `data`, `workflow`, `storage`, `ai`) với hạn giờ 3 giây, nhớ tạm 5 giây và thông điệp tiếng Việt theo danh sách cho phép (không lộ URL nội bộ, khóa hay stack).
 - Gia cố Tầng 1 và gộp một điểm vào duy nhất qua cổng APISIX (`:9080`):
   - Tài khoản thử `admin` trong bản demo (`platform/keycloak/realm-dxos.json`, `app/sql/demo/002_vai_tro_truong.sql`) dùng vai trò composite `admin` của Keycloak (bao gồm `quan-tri-he-thong`, `quan-tri-quy-trinh`, `ban-giam-doc` và các vai trò nghiệp vụ mẫu) thay vì rẽ nhánh bỏ qua kiểm tra quyền trong mã nguồn; bản triển khai sạch giữ nguyên 4 vai trò chuẩn.
   - Healthcheck cho `keycloak` (`:9000/auth/health/ready`), `flowable`, `storage`, `gateway`, `app` và điều kiện phụ thuộc `service_healthy` / `service_completed_successfully` để `docker compose up -d --wait` chỉ trả về khi toàn bộ hệ thống đã sẵn sàng.
