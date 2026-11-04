@@ -3,20 +3,31 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /app
+    target-branch: dev
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # Version-update PRs paused until after the 06/12 submission: Keycloak/APISIX bumps can break Tier 1 and npm bumps
+    # change the frozen package-lock.json of the AI eval. Security alerts still show in the Security tab.
+    open-pull-requests-limit: 0
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
+    # Version-update PRs paused until after the 06/12 submission: Keycloak/APISIX bumps can break Tier 1 and npm bumps
+    # change the frozen package-lock.json of the AI eval. Security alerts still show in the Security tab.
+    open-pull-requests-limit: 0
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
+    # Version-update PRs paused until after the 06/12 submission: Keycloak/APISIX bumps can break Tier 1 and npm bumps
+    # change the frozen package-lock.json of the AI eval. Security alerts still show in the Security tab.
+    open-pull-requests-limit: 0
