@@ -987,6 +987,16 @@ test('an old form draft is converted, offered as a canvas draft, and the old key
   assert.equal(screen.board.props.graph.process.name, 'Từ biểu mẫu')
 })
 
+test('an old form draft is converted and offered when the process is gone (404), with no base', async () => {
+  const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const screen = await open({ storage, routes: { [PROCESS_PATH]: thrown(404, { message: 'Không tìm thấy quy trình' }), [FROM_SPEC]: converted } })
+  assert.equal(screen.posted(FROM_SPEC).length, 1)
+  assert.match(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.equal(storage.getItem(OLD_KEY), null)
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Từ biểu mẫu')
+})
+
 test('a failed conversion keeps the old draft, says so, and the screen still opens', async () => {
   const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
   const screen = await open({ storage, routes: { [FROM_SPEC]: thrown(400, { message: 'Không đọc được' }) } })
