@@ -1,0 +1,40 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The three ways to start a process: describe it to the assistant, draw it, or load a package. -->
+<script setup>
+import { ref, computed } from 'vue'
+import UiButton from '../../ui/UiButton.vue'
+import { area } from '../../ui/classes.js'
+import { t } from '../../terms.js'
+
+const emit = defineEmits(['describe', 'blank', 'files'])
+const text = ref('')
+const length = computed(() => text.value.trim().length)
+const ready = computed(() => length.value >= 20 && length.value <= 4000)
+const describe = () => ready.value && emit('describe', text.value.trim())
+const files = (list) => list?.length && emit('files', [...list])
+const tile = 'flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4'
+</script>
+
+<template>
+  <div class="grid gap-4 md:grid-cols-3">
+    <section :class="tile">
+      <h3 class="text-title font-semibold">✦ Mô tả bằng lời, AI vẽ giúp</h3>
+      <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>
+      <textarea id="start-describe" :value="text" @input="text = $event.target.value" :class="area" rows="5" maxlength="4000"></textarea>
+      <UiButton id="start-describe-go" variant="primary" :disabled="!ready" @click="describe">Vẽ giúp tôi</UiButton>
+    </section>
+    <section :class="tile">
+      <h3 class="text-title font-semibold">▷ Tự vẽ từ đầu</h3>
+      <p class="text-body text-slate">Bắt đầu với một khung trống và kéo các khối vào.</p>
+      <UiButton id="start-blank" @click="emit('blank')">Bắt đầu vẽ</UiButton>
+    </section>
+    <section :class="tile">
+      <h3 class="text-title font-semibold">⇧ Nạp gói có sẵn</h3>
+      <div id="start-drop" class="rounded-card border border-dashed border-silver p-4 text-center text-body text-slate"
+        @dragover.prevent @drop.prevent="files($event.dataTransfer?.files)">
+        Kéo tệp vào đây
+      </div>
+      <input id="start-files" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" @change="files($event.target.files)" />
+    </section>
+  </div>
+</template>
