@@ -590,7 +590,7 @@ const openNewer = () => run('Đang mở…', async () => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4" :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
-      <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
+      <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">{{ `← Quản lý ${t('quyTrinh')}` }}</UiButton>
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
