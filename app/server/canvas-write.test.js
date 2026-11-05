@@ -57,7 +57,9 @@ test('elements come in the canonical order', () => {
   assert.ok(at(bpmn, '<sequenceFlow') > bpmn.lastIndexOf('<endEvent'))
   assert.match(bpmn, /<\/process>\n {2}<bpmndi:BPMNDiagram id="mau-thu_di">[\s\S]*<\/bpmndi:BPMNDiagram>\n<\/definitions>\n$/)
   assert.doesNotMatch(bpmn, /dxos:spec|xmlns:dxos/)
+  // REUSE-IgnoreStart
   assert.match(bpmn, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<!-- SPDX-License-Identifier: Apache-2.0 -->\n<definitions /)
+  // REUSE-IgnoreEnd
 })
 
 test('approval flows: the internal flow, then each decision', () => {
@@ -129,7 +131,9 @@ test('a licence is written in the BPMN and every DMN', () => {
   const g = minimal()
   g.process.licence = { id: 'MIT', copyright: ['2026 Trường X'] }
   const out = write(g)
+  // REUSE-IgnoreStart
   const head = '<!-- SPDX-License-Identifier: MIT -->\n<!-- SPDX-FileCopyrightText: 2026 Trường X -->\n<definitions '
+  // REUSE-IgnoreEnd
   assert.ok(out.bpmn.includes(head))
   for (const xml of Object.values(out.dmns)) assert.ok(xml.includes(head))
   assert.doesNotMatch(out.bpmn, /Apache/)
