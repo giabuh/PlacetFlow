@@ -10,7 +10,7 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { control } from '../../ui/classes.js'
 import { sameGraph } from '../shared/graph-equal.js'
-import { defaultedLabels, emptyTry, missingValues, pathView, tryBody, tryInputs } from './try-state.js'
+import { defaultedLabels, emptyTry, lookedOf, missingValues, pathView, tryBody, tryInputs } from './try-state.js'
 
 const props = defineProps({
   graph: { type: Object, required: true },
@@ -43,15 +43,15 @@ const outcomeLine = computed(() => {
   return a.outcome === 'rejected' ? 'Kết quả: bị từ chối' : 'Kết quả: được duyệt'
 })
 const nameOf = (id) => asked.value?.nodes.find((n) => n.id === id)?.name ?? ''
-const foundOf = (l) => state.value.looked[l.name]?.found ?? true
+const foundOf = (l) => lookedOf(state.value, l.name).found
 const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
 const YES_NO = [{ id: 'true', name: 'Có' }, { id: 'false', name: 'Không' }]
 const choicesOf = (f) => f.values ?? (f.kind === 'boolean' ? YES_NO : null)
 const DECISION = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
 const setValue = (id, v) => { state.value.values[id] = v }
-const setLooked = (name, patch) => { state.value.looked[name] = { ...state.value.looked[name], ...patch } }
-const setColumn = (name, col, v) => setLooked(name, { columns: { ...state.value.looked[name]?.columns, [col]: v } })
+const setLooked = (name, patch) => { state.value.looked[name] = { ...lookedOf(state.value, name), ...patch } }
+const setColumn = (name, col, v) => setLooked(name, { columns: { ...lookedOf(state.value, name).columns, [col]: v } })
 const setStaff = (id, f, v) => { state.value.staffValues[id] = { ...state.value.staffValues[id], [f]: v } }
 const toggle = (list, id, on) => (on ? [...list, id] : list.filter((x) => x !== id))
 
@@ -131,7 +131,7 @@ async function readReal(name) {
           </fieldset>
           <template v-if="foundOf(l)">
             <UiField v-for="(c, i) in l.columns" :id="`try-${l.name}-${c.id}`" :key="c.id" :label="c.label" :hint="i === 0 ? 'Để trống thì dùng giá trị mặc định.' : undefined">
-              <input :id="`try-${l.name}-${c.id}`" type="text" :class="control" :value="state.looked[l.name]?.columns?.[c.id] ?? ''" @input="setColumn(l.name, c.id, $event.target.value)" />
+              <input :id="`try-${l.name}-${c.id}`" type="text" :class="control" :value="lookedOf(state, l.name).columns[c.id] ?? ''" @input="setColumn(l.name, c.id, $event.target.value)" />
             </UiField>
           </template>
         </template>
