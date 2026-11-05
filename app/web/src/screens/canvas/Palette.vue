@@ -11,7 +11,7 @@ const q = ref('')
 // Pressing + on an output port, or starting to edit a block, changes whether the card is shown.
 let before = open.value
 watch(() => props.editing, (on) => {
-  if (on) { before = open.value; open.value = false } else open.value = before
+  if (on) { before = open.value; open.value = !!props.attach } else open.value = before || !!props.attach
 })
 watch(() => props.attach, (a) => { if (a) open.value = true })
 

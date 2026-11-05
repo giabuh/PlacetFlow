@@ -2,7 +2,7 @@
 <!-- The canvas surface: Vue Flow in controlled mode. Every change leaves as graph ops; the parent owns the graph. -->
 <script setup>
 import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
-import { VueFlow, applyChanges, useVueFlow } from '@vue-flow/core'
+import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
@@ -12,12 +12,12 @@ import '@vue-flow/minimap/dist/style.css'
 import UiButton from '../../ui/UiButton.vue'
 import BlockNode from './BlockNode.vue'
 import Palette from './Palette.vue'
-import { opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges } from './board-events.js'
-import { PALETTE, newBlockOps } from './blocks.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges } from './board-events.js'
+import { newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { toFlowEdges, toFlowNodes } from './flow-view.js'
 import { autoLayout } from './layout.js'
-import { applyOps, connectOps, moveOps } from './ops.js'
+import { applyOps, connectOps } from './ops.js'
 
 const props = defineProps({
   graph: { type: Object, required: true },
@@ -27,7 +27,7 @@ const props = defineProps({
   editing: Boolean,
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo'])
-const { fitView, setCenter, screenToFlowCoordinate } = useVueFlow()
+const { fitView, setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes } = useVueFlow()
 const root = ref(null)
 const attach = ref(null)
 
@@ -50,18 +50,18 @@ provide('canvas-board', {
 })
 
 const send = (ops) => { if (ops?.length) emit('ops', ops) }
-// Dimension and in-flight drag changes only keep Vue Flow's own copy honest; removals go through ops alone.
-const keep = (changes) => changes.filter((c) => c.type !== 'remove')
+// Dimension and in-flight drag changes only keep Vue Flow's own copy honest.
 const onNodesChange = (changes) => {
-  nodes.value = applyChanges(keep(changes), nodes.value)
+  // The documented controlled-flow pattern: the store's own nodes follow the drag, the graph only changes through ops.
+  applyNodeChanges(withoutRemovals(changes))
   const drags = changes.filter((c) => c.type === 'position')
   if (drags.some((c) => c.dragging)) dragging = true
   else if (drags.length) dragging = false
-  send(opsFromNodeChanges(props.graph, changes, nodes.value))
+  send(opsFromNodeChanges(props.graph, changes, getNodes.value))
   if (!dragging && stale) nextTick(rebuild)
 }
 const onEdgesChange = (changes) => {
-  edges.value = applyChanges(keep(changes), edges.value)
+  applyEdgeChanges(withoutRemovals(changes))
   send(opsFromEdgeChanges(props.graph, changes))
 }
 const onConnect = (c) => send(opsFromConnect(props.graph, c))
@@ -85,12 +85,11 @@ function add(kind, at) {
   send([...ops, ...connectOps(applyOps(props.graph, ops), { source: node, port, target: id })])
 }
 const centred = (p) => ({ x: Math.round(p.x - NODE_SIZE.w / 2), y: Math.round(p.y - NODE_SIZE.h / 2) })
-const known = (kind) => PALETTE().some((g) => g.blocks.some((b) => b.kind === kind))
 function pick(kind) {
   if (attach.value) {
-    const from = props.graph.nodes.find((n) => n.id === attach.value.node)
-    if (!from) { attach.value = null; return }
-    return add(kind, { x: from.position.x + from.size.w + 80, y: from.position.y })
+    const at = attachAt(props.graph, attach.value)
+    if (!at) { attach.value = null; return }
+    return add(kind, at)
   }
   const box = root.value.getBoundingClientRect()
   const c = screenToFlowCoordinate({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
@@ -98,17 +97,14 @@ function pick(kind) {
 }
 function onDrop(e) {
   const kind = e.dataTransfer?.getData('application/x-dxos-block')
-  if (!known(kind)) return
+  if (!isBlockKind(kind)) return
   e.preventDefault()
   attach.value = null
   const p = screenToFlowCoordinate({ x: e.clientX, y: e.clientY })
   add(kind, centred(p))
 }
 
-function layout() {
-  const at = autoLayout(props.graph)
-  send(moveOps(Object.fromEntries(props.graph.nodes.filter((n) => at[n.id].x !== n.position.x || at[n.id].y !== n.position.y).map((n) => [n.id, at[n.id]]))))
-}
+const layout = () => send(opsFromLayout(props.graph, autoLayout(props.graph)))
 
 defineExpose({
   focusNode(id) {
@@ -129,7 +125,8 @@ defineExpose({
       @pane-click="emit('select', null); attach = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <Background variant="dots" />
-      <MiniMap position="bottom-right" pannable zoomable />
+      <MiniMap position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
+        mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />
       <Controls position="bottom-left" />
     </VueFlow>
     <div class="absolute top-3 left-3 z-10"><Palette :editing="editing" :attach="attach" @pick="pick" @cancel="attach = null" /></div>

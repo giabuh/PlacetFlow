@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph } from './blocks.js'
 import { applyOps } from './ops.js'
-import { opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges } from './board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges } from './board-events.js'
 import { checkGraphShape } from '../../../../server/canvas-shape.js'
 
 const graph = () => {
@@ -72,4 +72,24 @@ test('key map', () => {
   assert.deepEqual(opsFromKey(g, 'f1', { key: 'Delete' }), [{ op: 'removeEdge', id: 'f1' }])
   assert.deepEqual(opsFromKey(g, 'f1', { key: 'Backspace' }), [{ op: 'removeEdge', id: 'f1' }])
   assert.equal(opsFromKey(g, 'f1', { key: 'ArrowUp' }), null)
+})
+
+test('removals are held back from the Vue Flow store', () => {
+  const changes = [{ id: 'a', type: 'position', dragging: true }, { id: 'b', type: 'remove' }]
+  assert.deepEqual(withoutRemovals(changes), [changes[0]])
+})
+
+test('Tự xếp emits only blocks that move, and nothing when none does', () => {
+  const g = graph()
+  const same = { start: { x: 0, y: 0 }, end1: { x: 560, y: 0 } }
+  assert.equal(opsFromLayout(g, same), null)
+  assert.deepEqual(opsFromLayout(g, { ...same, end1: { x: 300, y: 0 } }), [{ op: 'setProps', id: 'end1', path: 'position', value: { x: 300, y: 0 } }])
+})
+
+test('attach placement is right of the block, null when the block is gone; drops accept real kinds only', () => {
+  const g = graph()
+  assert.deepEqual(attachAt(g, { node: 'start', port: 'out' }), { x: 320, y: 0 })
+  assert.equal(attachAt(g, { node: 'gone', port: 'out' }), null)
+  assert.equal(isBlockKind('approval'), true)
+  for (const k of ['', null, 'nope', undefined]) assert.equal(isBlockKind(k), false)
 })

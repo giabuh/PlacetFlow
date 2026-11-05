@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure translation of Vue Flow change events and key presses into canvas graph ops. Never returns an empty op list.
+import { PALETTE } from './blocks.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
 
 const STEP = 20
@@ -45,3 +46,18 @@ export function opsFromKey(graph, selection, event) {
   const d = ARROW[event.key]
   return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null
 }
+
+// Removals are left to the ops, so the graph stays the one source of truth; the rest goes to the Vue Flow store.
+export const withoutRemovals = (changes) => changes.filter((c) => c.type !== 'remove')
+
+export function opsFromLayout(graph, at) {
+  return orNull(moveOps(Object.fromEntries(graph.nodes.filter((n) => at[n.id].x !== n.position.x || at[n.id].y !== n.position.y).map((n) => [n.id, at[n.id]]))))
+}
+
+// Where a block picked for an output port goes: right of its block, or null when that block is gone.
+export function attachAt(graph, attach) {
+  const from = graph.nodes.find((n) => n.id === attach.node)
+  return from ? { x: from.position.x + from.size.w + 80, y: from.position.y } : null
+}
+
+export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.blocks.some((b) => b.kind === kind))
