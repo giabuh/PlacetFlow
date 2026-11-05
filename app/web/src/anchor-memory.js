@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the public verification page remembers about the ledger between visits: the highest ledger head it has seen,
 // so a ledger rewritten later no longer matches. Pure functions, no DOM; `storage` is a localStorage-like object or null.
-// Declared again here (the web code does not import from server/): see server/anchors.js.
+// Declared again here (the web code does not import from server/): see server/documents/anchors.js.
 const ANCHOR_RE = /^(0|[1-9][0-9]{0,17})\.[0-9a-f]{32}$/
 const HASH_RE = /^[0-9a-f]{32}$/
 

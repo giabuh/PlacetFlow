@@ -2,14 +2,14 @@
 // Sample data for `vite --mode mock`, shaped like the BFF responses (app/server/index.js). Never part of a build.
 // The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/parity.test.js checks the
 // shapes here against the real BFF.
-import { requestGuidance, validateDraft } from '../../server/assistance.js'
+import { requestGuidance, validateDraft } from '../../server/requests/assistance.js'
 import { describe, shownValue } from '../../server/forms.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf, codeLabel } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
-import { chooseView, trailLine } from '../../server/overview.js'
-import { DEFAULT_TERMS } from '../../server/terms.js'
-import { canStart } from '../../server/catalog.js'
+import { chooseView, trailLine } from '../../server/insights/overview.js'
+import { DEFAULT_TERMS } from '../../server/org/terms.js'
+import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
 
@@ -73,7 +73,7 @@ export const systemStatus = () => ({
   ],
 })
 
-// The BFF's /api/apps (server/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
+// The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
 const PORTAL_APPS = [
   { id: 'dx-os', name: 'Duyệt và cấp văn bản', description: 'Gửi đề nghị, duyệt hồ sơ và tải văn bản có mã QR', url: '#/tong-quan', icon: 'workspace', external: false, roles: ['*'] },
   { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS', url: '/chat/oauth/gitlab/login', icon: 'chat', external: true, roles: ['*'] },
@@ -184,7 +184,7 @@ export const processes = [
   steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null },
 ]
 const NAME = Object.fromEntries(processes.map((p) => [p.key, p.name]))
-// /api/processes for one mock user: the BFF lists only what server/catalog.js canStart allows over the starter groups.
+// /api/processes for one mock user: the BFF lists only what server/requests/catalog.js canStart allows over the starter groups.
 export const startable = (who) => processes.filter((p) => canStart(p.starters.map((group) => ({ type: 'candidate', group })), USERS[who].realm_access.roles))
 
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được Phòng Công tác sinh viên xem xét sớm giúp em'
@@ -192,7 +192,7 @@ const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString()
 const ISSUED_DOC = '00000000-0000-4000-8000-000000000000'
 const verdicts = ['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung']
 
-// /api/requests rows. guidance comes from server/assistance.js requestGuidance, given what the BFF gives it: the history
+// /api/requests rows. guidance comes from server/requests/assistance.js requestGuidance, given what the BFF gives it: the history
 // (endTime, endActivityId), the variables and the open task. pi-13 was just sent: an automated step runs, no task is open.
 const SUPPLEMENT_XN = 'Bổ sung thông tin'
 const revision = (h, question, changes, actor = USERS.sv.preferred_username) => ({ at: ago(h), actor, question, comment: question, changes })
@@ -441,7 +441,7 @@ export function taskDetail(id) {
 }
 
 // api.document_list rows plus doc_type_label and can_revoke (set in api.mock.js). doc_type is the docType variable, or the
-// process key for a process without one (server/issuing.js); the label is that docType's enum name, else the process name.
+// process key for a process without one (server/documents/issuing.js); the label is that docType's enum name, else the process name.
 const docLabel = (key, type) => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
 const TEMPLATE = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
 export function documents(username) {
@@ -576,7 +576,7 @@ export function uploadedKey(files) {
   return key
 }
 
-// POST /api/agent/preflight. The missing fields come from server/assistance.js validateDraft (which also throws the
+// POST /api/agent/preflight. The missing fields come from server/requests/assistance.js validateDraft (which also throws the
 // route's 400s). The rule is taken as passed; all three screened processes ask the AI (screeningCriteria);
 // de-nghi-khac declares no screening rule. verdictFrom is a copy of server/screening.js's: that module loads
 // platform.js, which reads process.env and cannot load in the browser.
@@ -621,7 +621,7 @@ export function created(processId, values) {
   return { id: 99, owner: USERS.sv.preferred_username, process_instance_id: 'pi-new', process_key: p.key, title: v.title ?? p.name, created_at: new Date().toISOString() }
 }
 
-// GET /public/verify/:id (server/index.js): moc / nho say which anchors the page sent and matched; khongKhop which failed.
+// GET /public/verify/:id (server/documents/routes.js): moc / nho say which anchors the page sent and matched; khongKhop which failed.
 export const DAU_SO = { seq: 128, hash: '3f9a1c2e' + '0'.repeat(24) }
 export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], student = true } = {}) => {
   if (status === 'khong-xac-minh') return { status, khong_khop: khongKhop }
@@ -633,7 +633,7 @@ export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], 
   }
 }
 
-// /api/overview for the four views (server/overview.js summarize). Figures for the period scale with days / 30, so the
+// /api/overview for the four views (server/insights/overview.js summarize). Figures for the period scale with days / 30, so the
 // 7 / 30 / 90 day choice visibly changes them; ?empty=1 gives what an account with no history sees.
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 const dayLabels = (days) => {
@@ -778,7 +778,7 @@ export const config = (long = false) => (long
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
 export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')
 
-// POST /api/admin/processes/preview answer (server/preview.js previewPackage), plain data.
+// POST /api/admin/processes/preview answer (server/workflow/preview.js previewPackage), plain data.
 const PREVIEW_GRAPH = {
   start: 'start',
   nodes: [node('start', 'startEvent', ''), node('rule', 'businessRuleTask', 'Xác định cấp duyệt'), node('truongPhong', 'userTask', 'Trưởng phòng duyệt', { review: true }),
@@ -818,7 +818,7 @@ export const uploadPreviewInvalid = () => ({
   graph: { ...PREVIEW_GRAPH, nodes: [...PREVIEW_GRAPH.nodes, node('s1', 'scriptTask', '')] },
 })
 
-// GET /api/operations and GET /api/operations/:key (server/operations.js).
+// GET /api/operations and GET /api/operations/:key (server/insights/operations.js).
 export const NOT_WATCHING = 'Bạn không theo dõi quy trình này'
 export const operations = (who = 'ctsv') => {
   const r = rolesOf(who)

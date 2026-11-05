@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { renderCertificate, renderDocument, renderRecord, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from './documents.js'
-import { extractInWorker } from './pdftext.js'
+import { extractInWorker } from '../pdftext.js'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH and FONT_BOLD_PATH (tried ${fontPath})`
@@ -47,7 +47,7 @@ test('verifyUrl, sha256Hex and formatDate', () => {
 })
 
 test('GET /healthz answers 200 {"ok":true} without authentication or version/config leaks', async (t) => {
-  const { buildApp } = await import('./index.js')
+  const { buildApp } = await import('../index.js')
   const app = await buildApp({ logger: false, verifyUser: async () => assert.fail('must not verify user on /healthz') })
   t.after(() => app.close())
   const res = await app.inject({ method: 'GET', url: '/healthz' })
@@ -56,7 +56,7 @@ test('GET /healthz answers 200 {"ok":true} without authentication or version/con
 })
 
 test('trustProxy: 1 uses only the last hop added by APISIX for rate limiting on /public/verify', async (t) => {
-  const { buildApp } = await import('./index.js')
+  const { buildApp } = await import('../index.js')
   const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => ({ status: 'khong-ton-tai' }) })
   t.after(() => app.close())
   // Spoofing the first X-Forwarded-For entry must not bypass the 30/min limit for real client 10.0.0.5 (last hop before APISIX).

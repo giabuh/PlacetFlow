@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { ruleBlock, errorMessage, issueHandler, issue } from './issuing.js'
 import { EMPTY_ANCHOR } from './anchors.js'
 import { ORG_NAME } from './documents.js'
-import { clearConfigCache } from './config.js'
+import { clearConfigCache } from '../org/config.js'
 
 test('an ineligible request is issued only with an exception note', () => {
   assert.equal(ruleBlock({ ok: true, reasons: [] }, ''), null)

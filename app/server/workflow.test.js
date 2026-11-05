@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs'
 import { SOURCES } from './test-sources.js'
 import { NOT_ADMIN } from './ownership.js'
 import { validateBpmn } from './validate.js'
-import { ORG_NAME } from './documents.js'
-import { DEFAULT_TERMS } from './terms.js'
-import { clearConfigCache } from './config.js'
+import { ORG_NAME } from './documents/documents.js'
+import { DEFAULT_TERMS } from './org/terms.js'
+import { clearConfigCache } from './org/config.js'
 
 const BPMN_XML = readFileSync(new URL('../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url), 'utf8')
 
