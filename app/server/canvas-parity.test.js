@@ -44,7 +44,8 @@ const raises = async (t, mutate) => {
   const g = graphOf('xac-nhan-sinh-vien')
   mutate(g)
   const body = await check(g)
-  const after = body.statusCode ? [`${body.statusCode}`] : errs(body)
+  // Only a 400 refusal counts as raised: a 500 BUILDER_BUG has no findings and no statusCode, so it leaves this empty.
+  const after = body.statusCode === 400 ? ['400'] : errs(body)
   return { before, after, body }
 }
 const fields = (g) => g.nodes.find((n) => n.kind === 'start').props.fields
@@ -80,7 +81,7 @@ test('field rule: a file field must be the attachment', async (t) => {
 
 test('field rule: a choice field needs values, and no value twice', async (t) => {
   const none = await raises(t, (g) => { fields(g).push({ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [] }) })
-  assert.ok(none.after.length > 0, 'empty values')
+  assert.ok(none.after.includes('shape'), 'empty values')
   const dup = await raises(t, (g) => { fields(g).push({ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }, { id: 'a', name: 'B' }] }) })
-  assert.ok(dup.after.length > 0, 'duplicate value')
+  assert.ok(dup.after.includes('shape'), 'duplicate value')
 })

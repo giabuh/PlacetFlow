@@ -997,3 +997,20 @@ test('an old draft is left alone beside a canvas draft, on a phone and on a view
   assert.deepEqual(view.posted(FROM_SPEC), [])
   assert.ok(viewStore.getItem(OLD_KEY))
 })
+
+test('a draft that remembers the version it overwrites says so, and keeps it through the next save', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3, { overwrites: 3 }) })
+  const screen = await open({ storage })
+  assert.match(screen.text(), /sẽ thay thế phiên bản 3/)
+  await screen.click('Khôi phục bản nháp')
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await settle()
+  assert.equal(screen.saved().overwrites, 3)
+})
+
+test('a draft saved before the process existed says it was not on the server then', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), null) })
+  const screen = await open({ storage })
+  assert.match(screen.text(), /chưa có trên máy chủ; giờ đã có phiên bản 3/)
+})
