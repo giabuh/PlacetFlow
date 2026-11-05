@@ -24,6 +24,8 @@
   <img src="https://img.shields.io/badge/Vue-3-42b883" alt="Vue 3"/>
 </p>
 
+<img src="docs/design/so-do-kien-truc-dxos.png" alt="Sơ đồ kiến trúc hệ thống DX-OS: Tầng 1 Keycloak, APISIX, PostgreSQL, SeaweedFS, Flowable; Tầng 2 Vue, BFF Fastify, worker AI, trang kiểm chứng QR" width="100%">
+
 Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
 
 ## Điểm nổi bật
@@ -105,9 +107,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 ## Kiến trúc
 
-<img src="docs/design/so-do-kien-truc-dxos.png" alt="Sơ đồ kiến trúc DX-OS" width="100%">
-
-Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng dụng và Keycloak không mở ra ngoài. Luồng token, đường đi của một văn bản từ lúc xin đến lúc quét QR: [docs/architecture.md](docs/architecture.md). Lý do chọn từng thành phần: [docs/adr/](docs/adr/).
+Sơ đồ ở đầu trang. Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng dụng và Keycloak không mở ra ngoài. Luồng token, đường đi của một văn bản từ lúc xin đến lúc quét QR: [docs/architecture.md](docs/architecture.md). Lý do chọn từng thành phần: [docs/adr/](docs/adr/).
 
 ## Cấu trúc thư mục
 
