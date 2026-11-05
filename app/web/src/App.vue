@@ -189,7 +189,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppShell :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
+  <Apps v-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
     :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
@@ -215,9 +216,8 @@ onBeforeUnmount(() => {
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
-    <Apps v-if="route.name === 'home'" :busy="busy" />
-    <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
-      :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"
-      @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
   </AppShell>
+  <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
+    :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"
+    @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
 </template>
