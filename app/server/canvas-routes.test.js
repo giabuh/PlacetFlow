@@ -465,11 +465,14 @@ test('try: a typed key for a personal source is refused and nothing is read', as
 })
 
 test('try: every typed key is checked before any own-record row is read', async (t) => {
-  const { call, calls } = await harness(t)
+  const { call, calls, lines } = await harness(t)
   const personal = await call('/api/admin/canvas/try', TRY({ useOwnRecord: true, readKeys: { hm: 'sv-khac' } }))
   assert.equal(personal.statusCode, 400)
   assert.match(personal.json().message, /chứa dữ liệu cá nhân/)
   assert.deepEqual(reads(calls), [])
+  const line = tryLine(lines)
+  assert.equal(line.outcome, 'personal-key')
+  assert.deepEqual(line.views, [])
 })
 
 test('try: useOwnRecord reads only initiator-keyed lookups; a typed key reads a non-personal source', async (t) => {
