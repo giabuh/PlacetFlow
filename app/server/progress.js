@@ -109,6 +109,9 @@ export function requesterGraph({ start, nodes, edges }) {
   return { start, nodes: nodes.filter((n) => kept.has(n.id)), edges: contracted }
 }
 
+// A planned step; the issuing and supplement steps say so, since the requester gets no flow graph to look it up in.
+const stepOf = (n, state) => ({ id: n.id, name: n.name, state, ...(n.issue && { issue: true }), ...(n.supplement && { supplement: true }) })
+
 export function planSteps(graph, { trail = [], current = null, ended = false, approved = false } = {}) {
   const { nodes, next, start } = graph
   const firstReview = new Map()
@@ -119,13 +122,13 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
     return step
   })
   const issue = [...nodes.values()].find((n) => n.issue)
-  if (ended) return approved && issue ? [...done, { id: issue.id, name: issue.name, state: 'done' }] : done
+  if (ended) return approved && issue ? [...done, stepOf(issue, 'done')] : done
 
   const cur = current !== null && nodes.has(current) ? nodes.get(current) : null
   const last = done.at(-1)
   const from = cur?.id ?? (last && nodes.has(last.id) ? last.id : null) ?? start
   const steps = [...done]
-  if (cur) steps.push({ id: cur.id, name: cur.name, state: 'current' })
+  if (cur) steps.push(stepOf(cur, 'current'))
   if (from === null) return steps
 
   // Breadth first from `from`: never into a supplement task, never past the issuing task, never through an end event.
@@ -152,7 +155,7 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
   for (const n of [...ahead.filter((m) => !m.issue), ...ahead.filter((m) => m.issue)]) {
     if (!n.review && !n.staff && !n.issue) continue
     const must = n.issue ? certain : certain && !reach(n.id).some((m) => targets.has(m.id))
-    steps.push({ id: n.id, name: n.name, state: must ? 'next' : 'maybe' })
+    steps.push(stepOf(n, must ? 'next' : 'maybe'))
   }
   return steps
 }

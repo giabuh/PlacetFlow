@@ -69,13 +69,13 @@ const steps = [
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-28T08:40:00Z', decision: 'bo-sung' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', at: '2026-10-29T03:05:00Z', decision: 'duyet' },
   { id: 'bgh', name: 'Ban giám hiệu ký', state: 'current' },
-  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
   { id: 'luu', name: 'Bổ sung hồ sơ lưu trữ', state: 'maybe' },
 ]
 const rejectedSteps = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-30T01:00:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-30T09:20:00Z', decision: 'tu-choi' },
-  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
 ]
 const open = ref(false)
 // The canvas assistant's views: nothing is sent from here.
@@ -165,8 +165,8 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
 
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Thẻ bước (UiStepCards) và thanh tiến trình (UiStepper)</h2>
-      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" :nodes="flowGraph.nodes" /></UiPanel>
-      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" :nodes="flowGraph.nodes" /></UiPanel>
+      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" /></UiPanel>
+      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" /></UiPanel>
       <UiPanel title="Xin giấy xác nhận sinh viên (UiStepper)" description="Đã xong, đang chờ, sắp tới, nếu cần; bước CTSV xem xét xong hai lần"><UiStepper :steps="steps" /></UiPanel>
       <UiPanel title="Đề nghị bị từ chối (UiStepper)"><UiStepper :steps="rejectedSteps" /></UiPanel>
     </section>

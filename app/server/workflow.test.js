@@ -156,6 +156,19 @@ test('student supplement tasks cannot be bulk-approved even with old hop-le verd
   assert.equal(res.json().skipped.length, 1)
 })
 
+test('the requester never gets the AI label: not on their supplement step, not in their request list', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1' } })
+  state.user = { username: 'sv1', roles: ['sinh-vien'] }
+  const detail = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(detail.statusCode, 200, detail.body)
+  assert.equal(detail.json().ai, null)
+  state.requests = [{ id: 1, process_instance_id: 'p1', title: 'T', process_key: 'xac-nhan-sinh-vien' }]
+  const list = await call('/api/requests', undefined, 'GET')
+  assert.equal(list.statusCode, 200, list.body)
+  assert.ok(list.json().length > 0)
+  for (const r of list.json()) assert.ok(!('aiVerdict' in r) && !('aiReview' in r))
+})
+
 test('insights are staff-only and empty reports do not require an AI call', async (t) => {
   const { state, call } = await fixture(t)
   assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 403)
@@ -1228,13 +1241,13 @@ test('a request with no open task reads running, in the organization\'s words', 
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].running, false)
 })
 
-test('the timeline carries the requester\'s graph: people and the paper, no automated step', async (t) => {
+test('the timeline gives the requester steps only, no flow graph; the issuing step says so', async (t) => {
   const { call } = await fixture(t)
   const res = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  const { graph } = res.json()
-  assert.deepEqual(graph.nodes.map((n) => n.id).sort(), ['ctsvReview', 'end-approved', 'end-rejected', 'issue', 'start', 'supplement'])
-  assert.ok(graph.edges.some((e) => e.from === 'start' && e.to === 'ctsvReview'))
+  const body = res.json()
+  assert.equal(body.graph, undefined)
+  assert.deepEqual(body.steps.filter((s) => s.issue).map((s) => s.id), ['issue'])
 })
 
 test('a request or preflight on a version that is no longer the latest answers 409, before anything starts', async (t) => {

@@ -179,10 +179,19 @@ const CHECKS = {
     report((await page.getByText('Trưởng phòng Hành chính - Tổng hợp').count()) > 0 && (await page.getByRole('button', { name: 'Sửa tên Trưởng phòng Hành chính - Tổng hợp' }).count()) === 0, `${label}: vai trò của đơn vị không có Sửa tên`)
   }],
   tasks: [async (page, label) => {
+    if (label === 'sv/tasks/1440') {
+      const h1 = (await page.locator('h1').innerText()).trim()
+      const navHas = await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: /Cần bổ sung/ }).count()
+      report(h1 === 'Cần bổ sung' && navHas === 1, `${label}: người gửi thấy "Cần bổ sung" trên thanh bên và tiêu đề trang`)
+    }
     const open = page.getByRole('button', { name: 'Mở', exact: true })
     if (!(await open.count())) return
     await open.first().click()
     await settle(page)
+    if (label === 'sv/tasks/1440') {
+      const alertText = await page.locator('main [role="status"]').first().innerText().catch(() => '')
+      report(alertText.includes('Yêu cầu bổ sung'), `${label}: trang bổ sung đưa yêu cầu của cán bộ lên đầu`)
+    }
     await shoot(page, label.replaceAll('/', '-') + '-detail', `${label}/hồ sơ`)
     await page.getByRole('button', { name: 'Quay lại' }).click()
     await settle(page)
@@ -767,16 +776,19 @@ async function canvasChecks(browser) {
   await shoot(page, 'canvas-open-1440', 'Khung vẽ/mở quy trình')
   await page.close()
 
-  // The same drawing on the request page marks the current step: a blue ring painted from tokens, different from the others.
+  // The request tracking page shows a stepper with arrows (no FlowDiagram) and highlights the current step in blue.
   page = await open(browser, `?as=sv${routeOf('track', { id: TRACKED })}`, 1440)
-  const ring = await page.locator('[role="group"][tabindex="0"] svg').evaluate((el) => {
+  const stepRing = await page.evaluate(() => {
+    const hasDiagram = !!document.querySelector('[role="group"][tabindex="0"] svg')
+    const current = document.querySelector('[aria-current="step"] > div')
+    const plain = document.querySelector('li:not([aria-current="step"]) > div')
+    const arrows = [...document.querySelectorAll('li span[aria-hidden="true"]')].filter((s) => s.textContent.trim() === '→').length
+    if (!current || !plain) return null
     const paint = (n, prop) => getComputedStyle(n)[prop]
-    const nodes = [...el.querySelectorAll('rect')]
-    const current = nodes.find((n) => n.getAttribute('class')?.includes('stroke-blue'))
-    const plain = nodes.find((n) => n !== current)
-    return current && plain ? { fill: paint(current, 'fill'), stroke: paint(current, 'stroke'), plainFill: paint(plain, 'fill'), plainStroke: paint(plain, 'stroke') } : null
+    return { hasDiagram, arrows, fill: paint(current, 'backgroundColor'), border: paint(current, 'borderColor'), plainFill: paint(plain, 'backgroundColor'), plainBorder: paint(plain, 'borderColor') }
   }).catch(() => null)
-  report(!!ring && ring.stroke !== ring.plainStroke && ring.fill !== 'none' && ring.stroke !== 'rgb(0, 0, 0)', `Đề nghị: sơ đồ tô bước hiện tại khác bước thường (${ring?.fill} / ${ring?.stroke})`)
+  report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
+    `Đề nghị: thanh bước có mũi tên, không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
   await page.close()
 
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } })

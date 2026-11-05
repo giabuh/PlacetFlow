@@ -283,6 +283,9 @@ test('mock timelines have the BFF shape at a review, at the supplement step, whi
   const mocks = F.requests().map((r) => F.timeline(r.process_instance_id))
   sameShape(reals, mocks)
   assert.ok(mocks.some((t) => t.progress === null && !t.done), 'an open request with no current step')
+  assert.ok(mocks.some((t) => t.steps.some((s) => s.state === 'maybe')), 'a request with an optional step')
+  const allowed = new Set(F.startable('sv').map((p) => p.key))
+  assert.ok(F.requests().every((r) => allowed.has(r.process_key)), 'every student mock request belongs to a process the student may start')
 })
 
 test('the mock refuses an unknown or foreign timeline with the BFF\'s status words', async () => {

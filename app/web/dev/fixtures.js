@@ -204,7 +204,7 @@ export function requests() {
     { title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', status: SUPPLEMENT_XN, done: false, taskId: 'task-supp', comment: 'Bạn ghi rõ phường cư trú hiện tại.', aiVerdict: 'can-luu-y', aiReview: 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.', task: open(SUPPLEMENT_XN, sv) },
     { title: 'Giấy xác nhận đi xe buýt', status: 'Đã duyệt', done: true, comment: 'Hướng dẫn nhận giấy: https://ctsv.truongmau.example.vn/huongdan/nhangiayxacnhansinhvientructuyenkhongcandentruong?ma=2280600001', aiVerdict: 'hop-le', end: 'end-approved', documentId: ISSUED_DOC },
     { title: 'Giấy xác nhận vay vốn học kỳ 1', status: 'Từ chối', done: true, aiVerdict: 'khong-du-dieu-kien', aiReview: 'Không đủ điều kiện: đã dùng hết hạn mức giấy vay vốn trong học kỳ.', comment: 'Đã cấp 1 giấy trong học kỳ này.', end: 'end-rejected' },
-    { title: 'Tờ trình mua máy chiếu phòng B2.04', status: 'Trưởng phòng duyệt', done: false, task: open('Trưởng phòng duyệt') },
+    { title: 'Đề nghị xét trợ cấp khó khăn đột xuất học kỳ 1', status: 'Phòng Hành chính - Tổng hợp duyệt', done: false, task: open('Phòng Hành chính - Tổng hợp duyệt') },
   ]
   for (let i = 0; i < 7; i++) {
     const approved = i % 2 === 1
@@ -212,10 +212,11 @@ export function requests() {
   }
   rows.push({ title: 'Giấy xác nhận vay vốn học kỳ 2', status: 'Hồ sơ đang được xử lý', done: false, created_at: ago(0.05), task: null })
   // The api.requests row (id, owner, process_instance_id, process_key, title, created_at), then what the route adds.
-  // comment, aiVerdict and aiReview are the instance variables: absent, not null, while unset.
-  return rows.map(({ task = null, end, documentId, ...r }, i) => ({
-    id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'duyet-to-trinh' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
+  // comment is an instance variable: absent, not null, while unset.
+  // The AI label is the reviewers': /api/requests never sends it to the requester.
+  return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
+    id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
   }))
 }
@@ -225,7 +226,7 @@ export function requests() {
 // events are the milestones the BFF lists, oldest first.
 const STEP = {
   ctsvReview: 'Phòng CTSV duyệt', supplement: 'Bổ sung thông tin', issueXn: 'Cấp giấy',
-  tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', issueTt: 'Cấp phiếu phê duyệt',
+  hcthReview: 'Phòng Hành chính - Tổng hợp duyệt', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', issueTt: 'Cấp phiếu phê duyệt',
 }
 const CTSV = { by: 'canbo.ctsv', byName: USERS.ctsv.name }
 
@@ -235,7 +236,7 @@ const GRAPH = { nodes: new Map([['supplement', { supplement: true }], ['issue', 
 const progressOf = (steps) => progressOfSteps(steps, GRAPH)
 
 // pi-1 waits at CTSV after one supplement round, pi-2 is back with the student, pi-3 was issued, pi-4 rejected,
-// pi-5 is a tờ trình at Trưởng phòng whose Ban Giám đốc step depends on the amount. pi-6… ended like pi-3 or pi-4.
+// pi-5 is a student request at Phòng Hành chính - Tổng hợp with an optional Ban Giám đốc step. pi-6… ended like pi-3 or pi-4.
 // pi-13 was just sent and an automated step (lookup, rule, AI screening) runs: no step is current yet.
 function plan(r, i) {
   const ask = (h, comment) => ({ id: 'ctsvReview', name: STEP.ctsvReview, state: 'done', ...CTSV, at: ago(h), decision: 'bo-sung', comment })
@@ -243,7 +244,7 @@ function plan(r, i) {
   const issued = { id: 'issue', name: STEP.issueXn, state: 'done' }
   if (i === 0) return { trail: [ask(40, 'Bạn đính kèm bảng điểm học kỳ gần nhất.')], ahead: [['ctsvReview', STEP.ctsvReview, 'current'], ['issue', STEP.issueXn, 'next']] }
   if (i === 1) return { trail: [ask(10, r.comment)], ahead: [['supplement', STEP.supplement, 'current'], ['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
-  if (i === 4) return { trail: [], ahead: [['tpReview', STEP.tpReview, 'current'], ['bgdReview', STEP.bgdReview, 'maybe'], ['issue', STEP.issueTt, 'next']] }
+  if (i === 4) return { trail: [], ahead: [['hcthReview', STEP.hcthReview, 'current'], ['bgdReview', STEP.bgdReview, 'maybe'], ['issue', STEP.issueTt, 'next']] }
   if (!r.done) return { trail: [], ahead: [['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
   const hours = Date.now() - Date.parse(r.created_at)
   const at = hours / 3600e3 - 4
@@ -282,7 +283,7 @@ export function timeline(pid) {
   if (i < 0) return null
   const r = all[i]
   const p = plan(r, i)
-  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))]
+  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
   const documentId = p.approved ? ISSUED_DOC : null
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
@@ -292,7 +293,7 @@ export function timeline(pid) {
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events, graph: TRACK_GRAPHS[r.process_key],
+    documentId, steps, progress: progressOf(steps), events,
   }
 }
 
@@ -426,7 +427,7 @@ export function taskDetail(id) {
     id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, initiator: v.initiator,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
-    ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    ai: review && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null,
     lastComment: v.comment ?? null,

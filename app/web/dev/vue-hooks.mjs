@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { parse, compileScript } from 'vue/compiler-sfc'
 
 export async function load(url, context, next) {
-  // A stylesheet import (Vue Flow's) is a browser matter: an empty module here.
+  // A stylesheet import (Vue Flow's) or the browser-only Keycloak client is a no-op in Node SSR tests.
   if (url.endsWith('.css')) return { format: 'module', shortCircuit: true, source: '' }
+  if (url.endsWith('/web/src/api.js')) return { format: 'module', shortCircuit: true, source: 'export const kc = {}; export const api = async () => ({})' }
   if (!url.endsWith('.vue')) return next(url, context)
   const filename = fileURLToPath(url)
   const { descriptor } = parse(await readFile(filename, 'utf8'), { filename })

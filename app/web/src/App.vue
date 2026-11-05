@@ -4,8 +4,8 @@ import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount,
 import { kc, api } from './api.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
 import { knownRoute, parseRoute, routeOf } from './router.js'
-import { pages, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
-import { config, t } from './terms.js'
+import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
+import { config, t, T } from './terms.js'
 import AppShell from './layout/AppShell.vue'
 import QuickSearch from './layout/QuickSearch.vue'
 import UiButton from './ui/UiButton.vue'
@@ -154,13 +154,16 @@ watch(taskId, (id) => {
 
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
-const page = computed(() => pages()[pageOf(route.value)])
+const reviewer = computed(() => canReview(roles, roleCatalog.value))
+const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
+const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
+const pageDesc = computed(() => isSupplementTask.value ? `${T('nguoiDuyet')} cần bạn bổ sung thông tin cho ${t('hoSo')} này.` : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 const title = computed(() => extra.value ?? page.value.title)
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'DX-OS'}` })
 
-const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
+const groups = computed(() => navGroups({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
 const searchPages = computed(() => groups.value.flatMap((g) => g.items))
@@ -193,8 +196,8 @@ onBeforeUnmount(() => {
 
 <template>
   <Apps v-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
-  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
-    :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
+  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="pageDesc"
+    :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
