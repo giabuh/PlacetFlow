@@ -817,3 +817,65 @@ export const uploadPreviewInvalid = () => ({
   // The same labelled graph, plus the element the server refuses.
   graph: { ...PREVIEW_GRAPH, nodes: [...PREVIEW_GRAPH.nodes, node('s1', 'scriptTask', '')] },
 })
+
+// GET /api/operations and GET /api/operations/:key (server/operations.js).
+export const NOT_WATCHING = 'Bạn không theo dõi quy trình này'
+export const operations = (who = 'ctsv') => {
+  const r = rolesOf(who)
+  return processes
+    .filter((p) => r.includes('ban-giam-doc') || manages(who, adminProcess(p.key)?.managers ?? []) || (FIXED_REVIEW_GROUPS[p.key] ?? []).some((g) => r.includes(g)))
+    .map(({ key, name }) => ({ key, name }))
+}
+
+const opCase = (id, title, initiator, aiVerdict, startH, waitH) => ({
+  id, title, initiator, aiVerdict, startTime: ago(startH),
+  since: waitH === null ? null : ago(waitH), hours: waitH, overdue: waitH !== null && waitH >= 72,
+})
+
+const BOARDS = () => ({
+  'xac-nhan-sinh-vien': [
+    { id: 'ctsvReview', name: 'Phòng CTSV duyệt', kind: 'review', cases: [
+      opCase('pi-op-1', 'Giấy xác nhận vay vốn ngân hàng chính sách xã hội', '2280600015', 'hop-le', 82, 80),
+      opCase('pi-op-2', 'Giấy xác nhận tạm hoãn nghĩa vụ quân sự', '2280600013', 'can-luu-y', 22, 20),
+      opCase('pi-op-3', LONG, '2280600010', 'hop-le', 7, 6),
+    ] },
+    { id: 'supplement', name: 'Bổ sung thông tin', kind: 'supplement', cases: [
+      opCase('pi-2', 'Giấy xác nhận để hoãn nghĩa vụ quân sự', '2280600001', 'can-luu-y', 22, 10),
+    ] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [
+      opCase('pi-13', 'Giấy xác nhận vay vốn học kỳ 2', '2280600001', null, 0.1, null),
+    ] },
+  ],
+  'duyet-to-trinh': [
+    { id: 'tpReview', name: 'Trưởng phòng duyệt', kind: 'review', cases: [
+      opCase('pi-tt-1', 'Tờ trình mua văn phòng phẩm quý 4', 'nv.hcth', 'hop-le', 52, 50),
+      opCase('pi-tt-2', 'Tờ trình sửa điều hòa phòng họp tầng 3', 'nv.hcth', 'can-luu-y', 28, 26),
+    ] },
+    { id: 'supplement', name: 'Bổ sung tờ trình', kind: 'supplement', cases: [] },
+    { id: 'bgdReview', name: 'Ban Giám đốc duyệt', kind: 'review', cases: [
+      opCase('pi-tt-3', 'Tờ trình thuê đơn vị bảo trì thang máy', 'nv.qtvt', 'can-luu-y', 85, 80),
+    ] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
+  ],
+  'duyet-de-cuong': [
+    { id: 'tbmReview', name: 'Trưởng bộ môn duyệt', kind: 'review', cases: [] },
+    { id: 'supplement', name: 'Bổ sung đề cương', kind: 'supplement', cases: [] },
+    { id: 'pdtReview', name: 'Phòng Đào tạo duyệt', kind: 'review', cases: [] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
+  ],
+  'de-nghi-khac': [
+    { id: 'hcthReview', name: 'Phòng Hành chính - Tổng hợp duyệt', kind: 'review', cases: [] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
+  ],
+})
+
+export function operationsBoard(key, empty = false) {
+  const boards = BOARDS()
+  if (!Object.hasOwn(boards, key)) throw new Error(NOT_WATCHING)
+  const columns = boards[key].map((c) => ({ ...c, cases: empty ? [] : c.cases }))
+  const cases = columns.flatMap((c) => c.cases)
+  return {
+    key, name: NAME[key], limited: false,
+    open: cases.length, overdue: cases.filter((c) => c.overdue).length, overdueHours: 72, columns,
+  }
+}

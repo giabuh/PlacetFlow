@@ -64,10 +64,10 @@ test('design group follows roles and insights; system group only for system admi
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
   assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
-    { id: 'admin', title: 'Quản lý quy trình' }, { id: 'insights', title: 'Vướng mắc' }] })
+    { id: 'admin', title: 'Quản lý quy trình' }, { id: 'operations', title: 'Bản đồ vận hành' }, { id: 'insights', title: 'Vướng mắc' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
-  assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['insights'])
-  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['settings'])
+  assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations', 'insights'])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'settings'])
   const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị hệ thống'])
   assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
@@ -208,4 +208,15 @@ test('home page is in pages() and not listed as a sidebar item', () => {
     const ids = navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
     assert.ok(!ids.includes('home') && !ids.includes('apps'))
   }
+})
+
+test('operations board item is under Thiết kế & vận hành for leadership, process admins and reviewers', () => {
+  assert.deepEqual(pages().operations, { title: 'Bản đồ vận hành', desc: 'Hồ sơ đang ở bước nào, hồ sơ nào chờ quá lâu.' })
+  assert.equal(crumbOf(route('operations')), 'Thiết kế & vận hành / Bản đồ vận hành')
+  assert.equal(itemOf(route('operations')), 'operations')
+  const ids = (roles, hasInsights = false) => navGroups({ roles, taskCount: 0, hasInsights }).flatMap((g) => g.items).map((i) => i.id)
+  assert.ok(ids(['ban-giam-doc']).includes('operations'))
+  assert.ok(ids(['quan-tri-quy-trinh']).includes('operations'))
+  assert.ok(ids(['ctsv'], true).includes('operations'))
+  assert.ok(!ids(['sinh-vien'], false).includes('operations'))
 })
