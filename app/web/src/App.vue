@@ -152,7 +152,7 @@ watch(taskId, (id) => {
 
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
-const page = computed(() => pages()[pageOf(route.value)])
+const page = computed(() => pages(roles)[pageOf(route.value)])
 const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
 const pageDesc = computed(() => isSupplementTask.value ? `${T('nguoiDuyet')} cần bạn bổ sung thông tin cho ${t('hoSo')} này.` : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
 <template>
   <Apps v-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="pageDesc"
-    :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
+    :crumb="crumbOf(route, extra, roles)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />

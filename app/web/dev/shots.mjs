@@ -179,10 +179,19 @@ const CHECKS = {
     report((await page.getByText('Trưởng phòng Hành chính - Tổng hợp').count()) > 0 && (await page.getByRole('button', { name: 'Sửa tên Trưởng phòng Hành chính - Tổng hợp' }).count()) === 0, `${label}: vai trò của đơn vị không có Sửa tên`)
   }],
   tasks: [async (page, label) => {
+    if (label === 'sv/tasks/1440') {
+      const h1 = (await page.locator('h1').innerText()).trim()
+      const navHas = await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: /Cần bổ sung/ }).count()
+      report(h1 === 'Cần bổ sung' && navHas === 1, `${label}: người gửi thấy "Cần bổ sung" trên thanh bên và tiêu đề trang`)
+    }
     const open = page.getByRole('button', { name: 'Mở', exact: true })
     if (!(await open.count())) return
     await open.first().click()
     await settle(page)
+    if (label === 'sv/tasks/1440') {
+      const alertText = await page.locator('main [role="status"]').first().innerText().catch(() => '')
+      report(alertText.includes('Yêu cầu bổ sung'), `${label}: trang bổ sung đưa yêu cầu của cán bộ lên đầu`)
+    }
     await shoot(page, label.replaceAll('/', '-') + '-detail', `${label}/hồ sơ`)
     await page.getByRole('button', { name: 'Quay lại' }).click()
     await settle(page)

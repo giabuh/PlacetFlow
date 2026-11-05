@@ -149,7 +149,8 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     for (const [hash, heading] of PAGES) {
       const seen = await look(page, hash, hash.slice(2), account, width, errors)
       const allowed = hash === '#/quan-ly' ? account.admin : hash === '#/vuong-mac' ? account.insights : hash === '#/he-thong' ? !!account.system : true
-      if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === heading, `h1 "${seen.h1}"`)
+      const expected = hash === '#/viec' && account.overview === 'Đề nghị đang xử lý' ? 'Cần bổ sung' : heading
+      if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === expected, `h1 "${seen.h1}"`)
       else check(`${account.user} ${hash} ${width}: foreign page goes to the app portal`, seen.hash === '#/', seen.hash)
       if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
     }

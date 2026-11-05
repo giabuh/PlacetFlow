@@ -1,18 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pages, navGroups, crumbOf, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
+import { pages, navGroups, crumbOf, canReview, tasksTitle, SUPPLEMENT_TITLE, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName } from './nav.js'
 
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
 const route = (name, params = {}, query = {}) => ({ name, params, query })
 
-test('student sees only the work group; the catalog item counts the processes they may start', () => {
+test('student sees only the work group, with "Cần bổ sung" instead of the reviewers\' inbox; the catalog item counts the processes they may start', () => {
   const groups = navGroups({ roles: ['sinh-vien'], taskCount: 0, hasInsights: false, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
   assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
-  assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
+  assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, undefined)
   assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', count: 2 })
+})
+
+test('requesters without a review role see "Cần bổ sung" in the sidebar, page title and breadcrumb; reviewers keep "Hộp việc"', () => {
+  for (const roles of [['sinh-vien'], ['giang-vien'], ['nhan-vien'], ['quan-tri-he-thong'], ['default-roles-dxos', 'offline_access', 'sinh-vien']]) {
+    assert.equal(canReview(roles), false, JSON.stringify(roles))
+    assert.equal(tasksTitle(roles), SUPPLEMENT_TITLE)
+    assert.equal(pages(roles).tasks.title, 'Cần bổ sung')
+    assert.equal(navGroups({ roles, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
+    assert.equal(crumbOf(route('tasks'), undefined, roles), 'Công việc / Cần bổ sung')
+    assert.equal(crumbOf(route('task', { id: 't1' }), 'Bổ sung thông tin', roles), 'Cần bổ sung / Bổ sung thông tin')
+  }
+  for (const roles of [['ctsv'], ['nhan-vien', 'tp-hcth'], ['ban-giam-doc'], ['quan-tri-quy-trinh'], []]) {
+    assert.equal(canReview(roles), true, JSON.stringify(roles))
+    assert.equal(tasksTitle(roles), 'Hộp việc')
+    assert.equal(pages(roles).tasks.title, 'Hộp việc')
+    assert.equal(navGroups({ roles, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
+    assert.equal(crumbOf(route('tasks'), undefined, roles), 'Công việc / Hộp việc')
+    assert.equal(crumbOf(route('task', { id: 't1' }), 'Phòng CTSV duyệt', roles), 'Hộp việc / Phòng CTSV duyệt')
+  }
 })
 
 test('no item carries a decorative icon, and processes are not listed one by one', () => {
