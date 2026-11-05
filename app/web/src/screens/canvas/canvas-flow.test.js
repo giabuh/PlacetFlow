@@ -813,6 +813,8 @@ test('a finding with a path lights it until the selection moves', async () => {
   screen.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(screen.board.props.overlay, { mode: 'path', path: ['start', 'tbmReview'] })
+  assert.deepEqual(screen.board.focused, ['tbmReview'])
+  assert.deepEqual(screen.board.revealed, [], 'focusNode centres the block itself: no reveal pan on top of it')
   await screen.emit('select', null)
   assert.equal(screen.board.props.overlay, null)
 })

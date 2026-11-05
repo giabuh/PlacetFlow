@@ -97,6 +97,8 @@ const importEntry = ref('')
 const importAnswer = shallowRef(null)
 // The graph the last check answer was adopted as: a fix is ops against that graph only (Decision 2).
 let answered = null
+// focusNode already centres the block it selects; a reveal pan then would cut its zoom short.
+let focusing = false
 
 // Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
 const DRAFT = { payloadKey: 'graph', same: sameDraft }
@@ -156,7 +158,7 @@ store.onChange((snap, { committed }) => {
   state.value = snap
   if (pathMark.value && (committed || snap.selection !== pathMark.value.selection)) pathMark.value = null
   // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
-  if (moved && snap.selection) board.value?.revealNode?.(snap.selection)
+  if (moved && snap.selection && !focusing) board.value?.revealNode?.(snap.selection)
   if (!committed) return
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
   tryView.value = null
@@ -478,7 +480,10 @@ function closeDeploy() {
 }
 function pick(finding) {
   listOpen.value = false
-  if (finding.node && board.value) board.value.focusNode(finding.node)
+  if (finding.node && board.value) {
+    focusing = true
+    try { board.value.focusNode(finding.node) } finally { focusing = false }
+  }
   else infoOpen.value = true
 }
 const deploy = () => run('Đang triển khai…', async () => {
