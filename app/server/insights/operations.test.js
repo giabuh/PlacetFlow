@@ -57,7 +57,7 @@ const bpmn = (group) => `<definitions xmlns="http://www.omg.org/spec/BPMN/201005
 <sequenceFlow id="f2" sourceRef="review" targetRef="end"/><endEvent id="end"/></process></definitions>`
 
 test('GET /api/operations lists only the processes the viewer watches; another process answers 403', async () => {
-  const { buildApp } = await import('./index.js')
+  const { buildApp } = await import('../index.js')
   const gw = async (_t, path, opts = {}) => {
     if (path.startsWith('/data/cau_hinh')) return []
     if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: [{ id: 'a:1', key: 'a', name: 'Quy trình A' }, { id: 'b:1', key: 'b', name: 'Quy trình B' }] }

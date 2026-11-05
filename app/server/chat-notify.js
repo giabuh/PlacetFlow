@@ -14,7 +14,7 @@ import { loadConfig } from './org/config.js'
 import { outcomeOf } from './progress.js'
 import { SYSTEM_ADMIN } from './users.js'
 import { t, T } from './org/terms.js'
-import { OVERDUE_HOURS } from './operations.js'
+import { OVERDUE_HOURS } from './insights/operations.js'
 
 const TEAM = 'dxos'
 // Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).

@@ -7,7 +7,7 @@ import { describe, shownValue } from '../../server/forms.js'
 import { progressOf as progressOfSteps } from '../../server/progress.js'
 import { linkedData, ruleOf, codeLabel } from '../../server/linked.js'
 import { SOURCES } from '../../server/test-sources.js'
-import { chooseView, trailLine } from '../../server/overview.js'
+import { chooseView, trailLine } from '../../server/insights/overview.js'
 import { DEFAULT_TERMS } from '../../server/org/terms.js'
 import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
@@ -633,7 +633,7 @@ export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], 
   }
 }
 
-// /api/overview for the four views (server/overview.js summarize). Figures for the period scale with days / 30, so the
+// /api/overview for the four views (server/insights/overview.js summarize). Figures for the period scale with days / 30, so the
 // 7 / 30 / 90 day choice visibly changes them; ?empty=1 gives what an account with no history sees.
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 const dayLabels = (days) => {
@@ -818,7 +818,7 @@ export const uploadPreviewInvalid = () => ({
   graph: { ...PREVIEW_GRAPH, nodes: [...PREVIEW_GRAPH.nodes, node('s1', 'scriptTask', '')] },
 })
 
-// GET /api/operations and GET /api/operations/:key (server/operations.js).
+// GET /api/operations and GET /api/operations/:key (server/insights/operations.js).
 export const NOT_WATCHING = 'Bạn không theo dõi quy trình này'
 export const operations = (who = 'ctsv') => {
   const r = rolesOf(who)
