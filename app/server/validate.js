@@ -312,7 +312,11 @@ function readBpmn(xml, sources, templates) {
     return column !== 'found' && !Object.hasOwn(source.cot, column) ? { kind: 'column', value: column, lookup: l.name } : null
   }
   const fromSender = new Set(['initiator'])
+  // Lookups keyed from the sender, or from a column of one that mapping could fix, even when their own source is missing.
+  const rooted = new Set()
   for (const [i, l] of lookups.entries()) {
+    const via = refOf(l.from, i)
+    if (fromSender.has(l.from) || (via && rooted.has(via.lookup))) rooted.add(l.name)
     // Own properties only: "constructor" is a valid view or column name to the lookup syntax.
     const source = Object.hasOwn(sources, l.view) ? sources[l.view] : null
     if (!source) { unresolved({ kind: 'source', value: l.view, lookup: l.name, at: 'lookup' }, `Nguồn dữ liệu "${l.view}" chưa đăng ký trong api.nguon_du_lieu`); continue }
@@ -323,8 +327,8 @@ function readBpmn(xml, sources, templates) {
       r ? unresolved({ ...r, at: 'from' }, message) : problems.push(message)
     }
     // A requester must not read a colleague's row by typing a key (spec.js checkLookups does the same for the form).
-    // A sender chain through a source or column this install lacks is an unresolved reference, not a language problem.
-    if (source.ca_nhan !== false && !fromSender.has(l.from) && !refOf(l.from, i)) problems.push(`Tra cứu "${l.name}": nguồn "${l.view}" chứa dữ liệu cá nhân, chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi`)
+    // A chain from the sender through a source or column this install lacks is an unresolved reference, not a language problem.
+    if (source.ca_nhan !== false && !fromSender.has(l.from) && !rooted.has(refOf(l.from, i)?.lookup)) problems.push(`Tra cứu "${l.name}": nguồn "${l.view}" chứa dữ liệu cá nhân, chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi`)
     if (fromSender.has(l.from)) for (const c of Object.keys(source.cot)) fromSender.add(`${l.name}_${c}`)
     for (const c of Object.keys(source.cot)) columns.add(`${l.name}_${c}`)
     for (const v of [`${l.name}_found`, ...Object.keys(source.cot).map((c) => `${l.name}_${c}`)]) { known.add(v); inputs.add(v) }

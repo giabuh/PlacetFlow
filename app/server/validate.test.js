@@ -579,9 +579,18 @@ test('a reference message is the text validatePackage refuses with', () => {
   assert.throws(() => validatePackage(p, SOURCES), (e) => e.message.split('; ').includes(first.message))
 })
 
-test('3d: a sender chain through a missing column of a registered source is a reference too', () => {
+test('3d: a sender chain through a missing column is a reference, whether the sender lookup source exists or not', () => {
   const p = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:ma_cb=sv_khongCo') }))
   assert.ok(!checkLanguage(p, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
   assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'from' }])
   rejects(() => validatePackage(p, SOURCES), /chưa có ở bước trước/)
+  const gone = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:ma_cb=sv_student_id') }).replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  assert.ok(!checkLanguage(gone, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
+  assert.ok(refsOf(gone).some((r) => r.kind === 'source' && r.value === 'khong_co'))
+})
+
+test('3d: a chain rooted in a start field keeps the personal-data problem even through a missing column', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'hp', 'hoc_phan:ma_hp=title') + lookupObj(3, 'cb', 'can_bo:ma_cb=hp_khongCo') }))
+  assert.match(checkLanguage(p, SOURCES).join('\n'), /dữ liệu cá nhân/)
+  rejects(() => validatePackage(p, SOURCES), /dữ liệu cá nhân/)
 })
