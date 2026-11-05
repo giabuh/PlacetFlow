@@ -6,10 +6,14 @@ import { ruleFindings } from './canvas-rules.js'
 import { flowFindings, dataMapOf } from './canvas-flow.js'
 export { checkGraphShape } from './canvas-shape.js'
 
-export const checkGraph = (graph, ctx) => ({
-  findings: [...structureFindings(graph, ctx), ...ruleFindings(graph, ctx), ...flowFindings(graph, ctx)],
-  dataMap: dataMapOf(graph, ctx),
-})
+const VIEW_ONLY = { severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa trên khung vẽ được' }
+
+export const checkGraph = (graph, ctx) => (graph.viewOnly != null
+  ? { findings: [VIEW_ONLY], dataMap: {} }
+  : {
+    findings: [...structureFindings(graph, ctx), ...ruleFindings(graph, ctx), ...flowFindings(graph, ctx)],
+    dataMap: dataMapOf(graph, ctx),
+  })
 
 export const checkFiles = (files) => files.filter((f) => Buffer.byteLength(f.xml) > MAX_FILE)
   .map((f) => ({ severity: 'error', code: 'file-size', message: `Tệp ${f.name} vượt quá 256 KB` }))
