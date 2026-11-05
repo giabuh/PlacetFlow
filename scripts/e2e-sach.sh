@@ -270,7 +270,7 @@ check "designer: the catalog offers the staff source with its approver column" n
 check "designer: the minimal spec checks with no error" 0 "$(call admin POST /admin/canvas/check "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: null}')" | jq '[.findings[] | select(.severity=="error")] | length')"
 check "designer: the minimal spec deploys" de-nghi-toi-gian "$(design $SPECS/minimal.json | jq -r .key)"
 check "designer: a stale base version answers 409" 409 "$(status admin POST /admin/canvas/deploy "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: 0}')")"
-check "designer: the deployed process opens on the canvas" null "$(call admin GET /admin/canvas/process/de-nghi-toi-gian | jq -r '.graph.viewOnly.reasons // empty' | head -1 | sed 's/^$/null/')"
+check "designer: the deployed process opens on the canvas" true "$(call admin GET /admin/canvas/process/de-nghi-toi-gian | jq '.graph.viewOnly == null')"
 check "designer: the admin list says it has a spec" true "$(call admin GET /admin/processes | jq -r '.[] | select(.key=="de-nghi-toi-gian") | .hasSpec')"
 
 # Minimal: form, one approver, paper; a supplement round returns to screening, since there is no lookup step.
@@ -317,7 +317,8 @@ try5() { jq -c --argjson g "$(graph_of $SPECS/company.json)" --argjson rest "$1"
 values5='{"title":"x","muc1":1}'
 walks() { jq -r '[.path[].node] | join(" ")'; }
 check "try: typed found goes to the head" true "$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{\"cb\":{\"found\":true,\"columns\":{\"nhom_truong_don_vi\":\"tp-x\"}}}}")" | walks | grep -q buoc1Review && echo true || echo false)"
-check "try: my own record (none) goes to ban-giam-doc" true "$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | walks | grep -q buoc2Review && echo true || echo false)"
+own_walk=$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | walks)
+check "try: my own record (none) goes to ban-giam-doc" true "$(grep -q buoc2Review <<<"$own_walk" && ! grep -q buoc1Review <<<"$own_walk" && echo true || echo false)"
 check "try: a personal source is not read by a typed key" 400 "$(status admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"readKeys\":{\"cb\":\"nv.minh\"}}")")"
 check "try: no draft table stays behind" 0 "$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow-dmn/dmn-repository/deployments?nameLike=nhap%25&size=100" | jq .total)"
 

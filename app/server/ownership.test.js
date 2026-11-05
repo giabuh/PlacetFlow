@@ -31,14 +31,14 @@ test('routes do not inject roles or bypass candidate groups for a bare admin rol
   })
   t.after(() => app.close())
 
-  const preview = await app.inject({
+  const check = await app.inject({
     method: 'POST',
     url: '/api/admin/canvas/check',
     headers: { authorization: 'Bearer x' },
     payload: { graph: {} },
   })
-  assert.equal(preview.statusCode, 403)
-  assert.equal(preview.json().message, NOT_ADMIN)
+  assert.equal(check.statusCode, 403)
+  assert.equal(check.json().message, NOT_ADMIN)
 
   const complete = await app.inject({
     method: 'POST',

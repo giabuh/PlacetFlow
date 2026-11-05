@@ -241,13 +241,15 @@ async function designAndRun() {
     import('../app/server/builder.js'), import('../app/server/spec-normalize.js'), import('../app/server/test-sources.js')])
   const key = `de-nghi-kiem-thu-${String(stamp % 1000).padStart(3, '0')}`
   const spec = normalizeSpec({ ...JSON.parse(readFileSync(new URL('../app/examples/specs/minimal.json', import.meta.url), 'utf8')),
-    key, name: `Đề nghị kiểm thử ${stamp}`, managers: ['ctsv'], starterGroups: [], openToAll: true,
+    key, name: `Đề nghị kiểm thử ${stamp}`, fields: [{ id: 'title', name: 'Nội dung cần xử lý', type: 'string', required: true }], managers: ['ctsv'], starterGroups: [], openToAll: true,
     approvals: [{ id: 'buoc1Review', name: 'Nhóm phụ trách duyệt', group: ['ctsv'], decisions: ['duyet', 'tu-choi', 'bo-sung'] }],
     document: { template: 'phieu-phe-duyet', stepName: 'Cấp phiếu' } })
   const files = packageFiles(key, build(spec, SOURCES)).map((f) => ({ name: f.name, mimeType: 'application/xml', buffer: Buffer.from(f.xml) }))
   await go(admin, '#/khung-ve')
   await admin.locator('#start-files').setInputFiles(files)
-  await admin.locator('#imp-open').click()
+  // With nothing to map the package opens straight onto the canvas; the mapping dialog only shows when there is something to pick.
+  const mapping = admin.locator('#imp-open')
+  if (await mapping.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await mapping.click()
   await settle(admin)
   // The server check of the last edit is still on its way: Triển khai turns on once it finds nothing left to fix.
   const deploy = admin.locator('#c-deploy')

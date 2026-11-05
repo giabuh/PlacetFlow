@@ -516,8 +516,6 @@ test('the mock refuses the settings as the BFF does', async () => {
 
 // The builder routes. A process whose BPMN embeds its spec opens in the form; the embedded text is written here, so this
 // holds whether or not the bundled files embed one.
-const MINIMAL = { specVersion: 1, name: 'Đề nghị thử', description: 'Mô tả', department: 'Hành chính', managers: ['ctsv'], starterGroups: ['nhan-vien'], lookups: [], rules: [],
-  fields: [{ name: 'Nội dung', type: 'string', required: true }], approvals: [{ name: 'Trưởng nhóm duyệt', group: ['ctsv'], decisions: ['duyet', 'tu-choi'] }], document: { template: 'phieu-phe-duyet' } }
 const escXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const embed = (xml, spec) => (xml.includes('https://dxos.local/spec') ? xml
   : xml.replace(/<process\b[^>]*>/, (open) => `${open}<extensionElements><dxos:spec xmlns:dxos="https://dxos.local/spec">${escXml(JSON.stringify(spec))}</dxos:spec></extensionElements>`))
@@ -533,8 +531,6 @@ test('the mock catalog and administration rows have the BFF shape', async () => 
   sameShape([rows, none, unread], [B.adminRows('admin')])
 })
 
-const refusedBy = (fn) => { try { fn() } catch (e) { return { status: e.status, body: e.body } } return null }
-const FOUND = { cb_found: true, cb_nhom_truong_don_vi: 'truong-don-vi', cb_don_vi: 'hcth', dm_found: true, dm_con_lai: 5 }
 
 test('the bundled rows hold their spec on both sides', async () => {
   for (const who of ['admin', 'qtdt']) {

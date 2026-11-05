@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { checkUploadedSpec, deployChecked } from './builder-routes.js'
+import { checkUploadedSpec, deployChecked, buildChecked } from './builder-routes.js'
 import { build, packageFiles } from './builder.js'
 import { parseXml, byTag, NS } from './definition.js'
 import { normalizeSpec } from './spec-normalize.js'
@@ -16,12 +16,10 @@ const company = () => load('../examples/specs/company.json')
 const ADMIN = { username: 'quan.tri', name: 'Q', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'user' }
 
 // A small Flowable and PostgREST: `deployed` maps a key to { version, xml }.
-async function harness(t, { user = ADMIN, roles = ['ban-giam-doc'], deployed = {}, rows = {}, logger = false, canvas = {}, fail = () => {}, down = () => false } = {}) {
+async function harness(t, { user = ADMIN, roles = ['ban-giam-doc'], deployed = {}, canvas = {} } = {}) {
   const calls = []
   const gw = async (_token, path, opts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
-    fail(path, opts)
-    if (down(path, calls)) throw new Error('gateway down')
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/vai_tro')) return roles.map((ma) => ({ ma, ten: ma === 'ban-giam-doc' ? 'Ban Giám đốc' : ma, phong_ban: '', ten_mau: 'x' }))
@@ -40,10 +38,9 @@ async function harness(t, { user = ADMIN, roles = ['ban-giam-doc'], deployed = {
       return { id: 'dep1' }
     }
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: opts.body.decisionKey.endsWith('_capDuyet') ? [[{ name: 'capDuyet', value: 'truong-phong' }, { name: 'lyDoChuyenCap', value: '' }]] : [] }
-    for (const [view, row] of Object.entries(rows)) if (path.startsWith(`/data/${view}?`)) return row ? [row] : []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const app = await buildApp({ logger, ...canvas, gw, bffToken: async () => 'service', verifyUser: async () => (typeof user === 'function' ? user() : user) })
+  const app = await buildApp({ logger: false, ...canvas, gw, bffToken: async () => 'service', verifyUser: async () => (typeof user === 'function' ? user() : user) })
   t.after(() => app.close())
   const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
   return { call, calls, deployed }
@@ -309,4 +306,24 @@ test('upload preview: a canvas read or check that throws still answers, as not o
     const body = res.json()
     assert.equal(body.ok, true); assert.equal(body.opensInCanvas, false); assert.deepEqual(body.warnings, [])
   }
+})
+
+test('deployChecked: a version read that fails after the deploy still answers success, with no version', async () => {
+  const gw = async (_svc, path) => {
+    if (path.startsWith('/workflow/repository/process-definitions?key=')) throw new Error('gateway down')
+    return { id: 'dep1' }
+  }
+  const warns = []
+  const log = { info: () => {}, warn: (o, m) => warns.push({ key: o.key, msg: m }) }
+  const user = { username: 'qt1', roles: ['quan-tri-quy-trinh'] }
+  const out = await deployChecked({ gw, svc: 's', user, key: 'de-nghi-cong-ty', files: packageFiles('de-nghi-cong-ty', build(normalizeSpec(company()), SOURCES)), sources: SOURCES, current: { version: 2 }, baseVersion: 2, ownershipRefusal: async () => null, log })
+  assert.deepEqual(out, { key: 'de-nghi-cong-ty', version: null })
+  assert.deepEqual(warns, [{ key: 'de-nghi-cong-ty', msg: 'deployed version unavailable' }])
+})
+
+test('buildChecked: a package over the 256 KB file limit is an error to show, not a builder bug', () => {
+  const spec = normalizeSpec({ ...company(), description: 'x'.repeat(300 * 1024) })
+  const { built, errors } = buildChecked(spec, SOURCES)
+  assert.equal(built, null)
+  assert.equal(errors[0].field, 'name')
 })

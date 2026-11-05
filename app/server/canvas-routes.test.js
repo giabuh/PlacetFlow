@@ -516,6 +516,16 @@ test('try: another group\'s process is a 403; the 11th call is a 429', async (t)
   assert.equal(limited.statusCode, 429)
 })
 
+test('try: the limit is per person, so someone else\'s refused calls on the same address do not lock out an administrator', async (t) => {
+  const person = { ...NOT_ADMIN }
+  const { call } = await harness(t, { user: person })
+  const codes = []
+  for (let i = 0; i < 11; i++) codes.push((await call('/api/admin/canvas/try', {})).statusCode)
+  assert.equal(codes.at(-1), 429)
+  Object.assign(person, ADMIN)
+  assert.notEqual((await call('/api/admin/canvas/try', { graph: { format: 'x' } })).statusCode, 429)
+})
+
 // Import (§5.9): xac-nhan-sinh-vien with its student source renamed to one this install does not have.
 const importFiles = () => {
   const { built } = builtOf('xac-nhan-sinh-vien')
