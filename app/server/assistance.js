@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { HttpError, toVariables } from './forms.js'
 import { DEFAULT_TERMS, t, T } from './terms.js'
+import { outcomeOf } from './progress.js'
 
 export function validateDraft(props, raw, partial = true) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
@@ -21,16 +22,19 @@ export function validateDraft(props, raw, partial = true) {
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history, vars, task, terms = DEFAULT_TERMS) {
+export function requestGuidance(history, vars, task, terms = DEFAULT_TERMS, { hasIssue = true } = {}) {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name,
   }
   if (history.endTime) {
-    if (history.endActivityId === 'end-approved' && vars.documentId) return {
+    const outcome = outcomeOf(history.endActivityId)
+    if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải tại mục ${T(terms, 'vanBan')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
+    // A process with no issuing step ends approved with no document, and that is the whole answer.
+    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã được duyệt.`, nextAction: 'done', label: 'Đã duyệt' }
     return {
-      summary: history.endActivityId === 'end-rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
+      summary: outcome === 'rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
       nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,
     }
   }

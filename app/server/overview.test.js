@@ -412,3 +412,13 @@ test('card labels follow the organization\'s words', () => {
   assert.ok(requester.includes('Yêu cầu đang xử lý') && requester.includes('Giấy tờ còn hiệu lực'))
   assert.ok(summarize(input({ view: 'leader', terms: words })).cards.some((c) => c.label === 'Phiếu đang chạy'))
 })
+
+test('summarize counts end ids by pattern: end-approved-2 approved, end-rejected-2 rejected, end-other neither', () => {
+  const a = ago(3 * DAY)
+  const o = summarize(input({
+    view: 'leader', days: 30, processes: [{ key: 'p', name: 'Quy trình P' }],
+    instances: ['end-approved-2', 'end-rejected-2', 'end-other'].map((endActivityId, i) => inst({ id: `x${i}`, startTime: a, endTime: after(a, HOUR), endActivityId })),
+  }))
+  const row = o.table.find((r) => r.key === 'p')
+  assert.deepEqual([row.approved, row.rejected], [1, 1])
+})

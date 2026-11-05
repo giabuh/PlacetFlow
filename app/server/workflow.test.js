@@ -1254,3 +1254,33 @@ test('a request or preflight on a version that is no longer the latest answers 4
   }
   assert.equal((await call('/api/requests', body)).statusCode, 200)
 })
+
+test('request lists read every approved and rejected end id, and guide an approval with no issue step as approved', async (t) => {
+  const { state, call } = await fixture(t, {
+    requests: [{ id: 1, process_instance_id: 'p1' }, { id: 2, process_instance_id: 'p2' }, { id: 3, process_instance_id: 'p3' }],
+    histories: { p1: { endTime: '2026-10-26', endActivityId: 'end-rejected-2' }, p2: { endTime: '2026-10-26', endActivityId: 'end-approved-2' }, p3: { endTime: '2026-10-26', endActivityId: 'end-approved' } },
+    variablesByProcess: { p1: { initiator: 'sv1' }, p2: { initiator: 'sv1', documentId: 'doc1' }, p3: { initiator: 'sv1' } },
+  })
+  let rows = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(rows.map((r) => r.status), ['Từ chối', 'Đã duyệt', 'Đã duyệt'])
+  assert.match(rows[0].guidance.summary, /bị từ chối/)
+  assert.equal(rows[1].guidance.nextAction, 'documents')
+  assert.match(rows[2].guidance.summary, /chưa ghi nhận/, 'the bundled definition issues a document')
+  state.bpmnXml = BPMN_XML.replace(/<serviceTask id="issue"[^>]*\/>/, '')
+  rows = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(rows[2].guidance.nextAction, 'done')
+  assert.equal(rows[1].guidance.nextAction, 'documents')
+})
+
+test('the timeline of a request ending at end-approved-2 reads approved', async (t) => {
+  const { call } = await fixture(t, { histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved-2' } } })
+  assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().status, 'Đã duyệt')
+})
+
+test('history variable reads ask for up to 1000', async (t) => {
+  const { state, call } = await fixture(t, { requests: [{ id: 1, process_instance_id: 'p1' }] })
+  await call('/api/requests', undefined, 'GET')
+  await call('/api/requests/p1/timeline', undefined, 'GET')
+  const reads = state.paths.filter((p) => p.path.includes('historic-variable-instances'))
+  assert.ok(reads.length >= 2 && reads.every((p) => p.path.endsWith('size=1000')))
+})

@@ -19,7 +19,7 @@ import { parseAnchor } from './anchors.js'
 import { DEMO_DATA, ORG_NAME } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
-import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
+import { flowGraph, graphJson, requesterGraph, planSteps, progressOf, outcomeOf } from './progress.js'
 import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
@@ -278,18 +278,27 @@ app.get('/api/requests', async (req) => {
   const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
   const svc = await bffToken()
   const { terms } = await loadConfig(gw, svc, req.log)
+  // Whether a definition issues a document: read once per definition per call, only for requests that ended approved
+  // without one. An unreadable definition keeps the old wording.
+  const issues = new Map()
+  const hasIssue = (definitionId) => {
+    if (!issues.has(definitionId)) issues.set(definitionId, definitionXml(svc, definitionId)
+      .then((doc) => [...flowGraph(doc).nodes.values()].some((n) => n.issue))
+      .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return true }))
+    return issues.get(definitionId)
+  }
   // shortcut: 2-3 workflow calls per row; fine for 50 rows, use one Flowable query when lists grow.
   return Promise.all(rows.map(async (r) => {
     const pid = enc(r.process_instance_id)
     const [hist, vars] = await Promise.all([
       gw(svc, `/workflow/history/historic-process-instances/${pid}`),
-      gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
+      gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
     ])
     const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
     let status, currentTask = null
-    if (hist.endTime) status = hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối'
+    if (hist.endTime) status = outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối'
     else {
       currentTask = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
@@ -297,7 +306,7 @@ app.get('/api/requests', async (req) => {
     return { ...r, title: v.title ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, terms), revisions: parseRevisions(v.revisionHistory, terms),
+      guidance: requestGuidance(hist, v, currentTask, terms, { hasIssue: hist.endTime && outcomeOf(hist.endActivityId) === 'approved' && !v.documentId ? await hasIssue(hist.processDefinitionId) : true }), revisions: parseRevisions(v.revisionHistory, terms),
     }
   })).then((list) => list.filter(Boolean))
 })
@@ -311,7 +320,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const [hist, vars] = await Promise.all([
     // Flowable answers 404 for an id it does not know; the user reads that the request does not exist.
     gw(svc, `/workflow/history/historic-process-instances/${pid}`).catch((e) => { throw e.status === 404 ? new HttpError(404, `Không tìm thấy ${t(terms, 'hoSo')}`) : e }),
-    gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=100`),
+    gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
   ])
   const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
   if (v.initiator !== req.user.username) throw new HttpError(403, `Bạn không có quyền xem ${t(terms, 'hoSo')} này`)
@@ -322,7 +331,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   ])
   const trail = parseTrail(v.approvalTrail)
   const graph = flowGraph(doc)
-  const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: hist.endActivityId === 'end-approved' })
+  const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
   const documentId = v.documentId || null
   const events = [
     { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },
@@ -330,7 +339,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     ...trail.map((r) => ({ at: r.at, text: trailLine(r) })),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? (hist.endActivityId === 'end-approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
+  const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, graph: requesterGraph(graphJson(graph)) }
 })
@@ -526,11 +535,11 @@ app.get('/api/insights', aiLimit, async (req) => {
     gw(svc, '/workflow/query/tasks', { method: 'POST', body: { candidateGroupIn: req.user.roles, size: 100 } }),
   ])
   const rows = await Promise.all(history.data.map(async (h) => {
-    const vars = await gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(h.id)}&size=100`)
+    const vars = await gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(h.id)}&size=1000`)
     const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
     return { h, v, revisions: parseRevisions(v.revisionHistory, await words()) }
   }))
-  const obstacles = rows.filter(({ h, v, revisions }) => revisions.length || v.decision === 'bo-sung' || h.endActivityId === 'end-rejected' || v.aiVerdict === 'can-luu-y' || v.aiVerdict === 'khong-du-dieu-kien' || v.issueError)
+  const obstacles = rows.filter(({ h, v, revisions }) => revisions.length || v.decision === 'bo-sung' || outcomeOf(h.endActivityId) === 'rejected' || v.aiVerdict === 'can-luu-y' || v.aiVerdict === 'khong-du-dieu-kien' || v.issueError)
   const redact = (text) => String(text ?? '').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email]').replace(/\b\d{9,12}\b/g, '[mã/số]').slice(0, 2000)
   // shortcut: AI reads only 12 short cases to fit the local model; paginate analysis when volume grows.
   const cases = obstacles.slice(0, 12).map(({ h, v, revisions }) => ({
@@ -553,7 +562,7 @@ app.get('/api/insights', aiLimit, async (req) => {
   }
   const hoSo = await w('hoSo')
   return { total: rows.length, needsSupplement: rows.filter(({ v, revisions }) => v.decision === 'bo-sung' || revisions.length).length,
-    rejected: rows.filter(({ h }) => h.endActivityId === 'end-rejected').length,
+    rejected: rows.filter(({ h }) => outcomeOf(h.endActivityId) === 'rejected').length,
     groups, aiAvailable, analyzed: cases.length, scope: `Số đếm trên tối đa 100 ${hoSo} "${process.name}" gần nhất (${rows.length}/${history.total ?? rows.length} ${hoSo}); AI nhóm ${cases.length} ${hoSo} có vướng mắc gần nhất, mỗi nhóm chỉ đếm ${hoSo} trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
 })
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { parseXml } from './definition.js'
-import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
+import { flowGraph, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
 import { build } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { SOURCES } from './test-sources.js'
@@ -206,4 +206,24 @@ test('requesterGraph drops a label when paths disagree', () => {
   const r = requesterGraph({ start: 'a', nodes: [n('a'), n('m1', 'exclusiveGateway'), n('m2', 'exclusiveGateway'), n('b')],
     edges: [{ from: 'a', to: 'm1', label: 'X' }, { from: 'a', to: 'm2', label: 'Y' }, { from: 'm1', to: 'b' }, { from: 'm2', to: 'b' }] })
   assert.deepEqual(r.edges, [{ from: 'a', to: 'b' }])
+})
+
+test('outcomeOf reads every approved and rejected end id, and nothing else', () => {
+  for (const id of ['end-approved', 'end-approved-2', 'end-approved-x1']) assert.equal(outcomeOf(id), 'approved')
+  for (const id of ['end-rejected', 'end-rejected-2']) assert.equal(outcomeOf(id), 'rejected')
+  for (const id of ['end-approved-', 'end-approvedX', 'end-Approved', 'end', '', null, undefined]) assert.equal(outcomeOf(id), 'other')
+})
+
+test('no server file compares end ids itself', () => {
+  const dir = new URL('./', import.meta.url)
+  const offenders = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js') && !['progress.js', 'builder.js'].includes(f))
+    .filter((f) => /end-(approved|rejected)/.test(readFileSync(new URL(f, dir), 'utf8')))
+  assert.deepEqual(offenders, [])
+})
+
+test('with no issue step, a step is certain when every approved end needs it', () => {
+  const node = (id, extra = {}) => [id, { id, kind: id.startsWith('end') ? 'endEvent' : 'userTask', name: id, review: !id.startsWith('end') && id !== 'gw', supplement: false, issue: false, ...extra }]
+  const graph = { start: 's', nodes: new Map([node('s', { kind: 'startEvent', review: false }), node('a'), node('gw', { kind: 'exclusiveGateway', review: false }), node('b'), node('end-approved'), node('end-approved-2'), node('end-rejected')]),
+    next: new Map([['s', ['a']], ['a', ['gw']], ['gw', ['end-approved', 'end-approved-2', 'b']], ['b', ['end-rejected']], ['end-approved', []], ['end-approved-2', []], ['end-rejected', []]]) }
+  assert.deepEqual(planSteps(graph).map(({ id, state }) => [id, state]), [['a', 'next'], ['b', 'maybe']])
 })

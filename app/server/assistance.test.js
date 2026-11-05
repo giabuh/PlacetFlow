@@ -48,3 +48,14 @@ test('guidance follows the organization\'s words, and the default words read as 
   assert.match(requestGuidance({ endTime: 'x', endActivityId: 'end-rejected' }, {}, null, words).summary, /^Phiếu đã bị từ chối\. Hãy đọc ý kiến quản lý; liên hệ bộ phận xử lý/)
   assert.equal(requestGuidance({ endTime: 'x', endActivityId: 'end-approved' }, { documentId: 'd' }, null, words).label, 'Xem giấy tờ')
 })
+
+test('an approved end reads approved whatever its suffix; with no issue step it says approved, not "no document"', () => {
+  const ended = (endActivityId) => ({ endTime: '2026-11-05T00:00:00Z', endActivityId })
+  assert.equal(requestGuidance(ended('end-approved-2'), { documentId: 'd1' }, null).nextAction, 'documents')
+  assert.match(requestGuidance(ended('end-rejected-2'), {}, null).summary, /bị từ chối/)
+  assert.match(requestGuidance(ended('end-approved'), {}, null).summary, /chưa ghi nhận/)
+  const plain = requestGuidance(ended('end-approved-2'), {}, null, undefined, { hasIssue: false })
+  assert.deepEqual({ nextAction: plain.nextAction, label: plain.label }, { nextAction: 'done', label: 'Đã duyệt' })
+  assert.match(plain.summary, /đã được duyệt/)
+  assert.match(requestGuidance(ended('end-other'), {}, null, undefined, { hasIssue: false }).summary, /chưa ghi nhận/)
+})
