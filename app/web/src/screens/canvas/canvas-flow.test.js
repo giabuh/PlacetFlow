@@ -242,13 +242,21 @@ test('"Bỏ bản nháp" removes the draft and shows the server graph; leaving w
   assert.equal(second.board.props.graph.process.name, 'Duyệt đề cương học phần')
 })
 
-test('a draft that equals the server except for positions is finished with', async () => {
-  const moved = graphOf()
+test('a draft whose only change is a moved block is offered; one equal with its positions is finished with', async () => {
+  const placed = autoLayout(BUNDLED.graph)
+  const laidOut = () => ({ ...graphOf(), nodes: graphOf().nodes.map((n) => ({ ...n, position: placed[n.id] })) })
+  const moved = laidOut()
   moved.nodes[0].position = { x: 999, y: 999 }
   const storage = memoryStorage({ [STORE_KEY]: draftOf(moved, 3) })
-  const screen = await open({ storage })
-  assert.doesNotMatch(screen.text(), /Có bản nháp/)
-  assert.equal(storage.getItem(STORE_KEY), null)
+  const first = await open({ storage })
+  assert.match(first.text(), /Có bản nháp chưa triển khai/)
+  await first.click('Khôi phục bản nháp')
+  assert.deepEqual(first.board.props.graph.nodes[0].position, { x: 999, y: 999 })
+  first.close()
+  const same = memoryStorage({ [STORE_KEY]: draftOf(laidOut(), 3) })
+  const second = await open({ storage: same })
+  assert.doesNotMatch(second.text(), /Có bản nháp/)
+  assert.equal(same.getItem(STORE_KEY), null)
 })
 
 test('a draft that is not a canvas graph is dropped without an offer, and the screen opens', async () => {
@@ -267,6 +275,8 @@ test('an op writes the draft, leaving writes it at once, and the pill says it is
   assert.deepEqual([screen.saved().graph.process.name, screen.saved().baseVersion], ['Tên mới', 3])
   assert.equal('overwrites' in screen.saved(), false)
   assert.match(screen.text(), /Bản nháp · đã lưu/)
+  await screen.emit('ops', named('Tên khác'))
+  assert.doesNotMatch(screen.text(), /Bản nháp · đã lưu/, 'not saved again until the write lands')
 })
 
 test('a blocked storage does not stop the screen and an edit reports it', async () => {
@@ -318,11 +328,15 @@ test('an answer to an older graph is not adopted, and the graph drawn since is a
   assert.equal(screen.board.props.graph.process.doc, '', 'the stale answer never reached the board')
 })
 
-test('an edit is checked again after a pause', async () => {
+test('an edit is checked again after a pause', async (t) => {
   const screen = await open()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   await screen.emit('ops', named('Tên mới'))
   assert.equal(screen.posted(CHECK).length, 1)
-  await new Promise((resolve) => { setTimeout(resolve, 900) })
+  t.mock.timers.tick(799)
+  await settle()
+  assert.equal(screen.posted(CHECK).length, 1)
+  t.mock.timers.tick(1)
   await settle()
   assert.equal(screen.posted(CHECK).length, 2)
   assert.equal(screen.posted(CHECK)[1].body.graph.process.name, 'Tên mới')
@@ -341,6 +355,16 @@ test('an error finding counts on the status bar and keeps deploy off', async () 
   screen.named('c-errors').props.onClick()
   await settle()
   assert.match(screen.text(), /Lỗi A/)
+})
+
+test('warnings with no error open the list from the status bar, beside "Sẵn sàng triển khai"', async () => {
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'warning', code: 'w', message: 'Cảnh báo A' }, { severity: 'warning', code: 'w', message: 'Cảnh báo B' }] }) } })
+  assert.equal(screen.named('c-warnings').props['aria-label'], '2 cảnh báo, mở danh sách')
+  assert.match(screen.text(), /Sẵn sàng triển khai/)
+  assert.equal(screen.button('Triển khai bản mới').props.disabled, false)
+  screen.named('c-warnings').props.onClick()
+  await settle()
+  assert.match(screen.text(), /Cảnh báo B/)
 })
 
 test('a deploy sends the graph and base version, deletes the draft for good and goes to the list', async () => {
@@ -428,6 +452,41 @@ test('"Giữ bản của tôi" takes the newer version as the base and asks agai
   assert.deepEqual(screen.navigated.at(-1), ['admin'])
 })
 
+test('"Giữ bản của tôi" on a process that is gone makes it a new one, with no base and nothing it replaces running', async () => {
+  let deploys = 0
+  const screen = await open({ routes: { [DEPLOY]: (b) => (deploys++ ? { key: KEY, version: 1 } : conflict(null, 'Quy trình đã bị xóa')(b)) } })
+  await screen.emit('ops', named('Tên mới'))
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  assert.equal(screen.button('Mở bản mới'), undefined)
+  await screen.click('Giữ bản của tôi')
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, null)
+  assert.ok(screen.dialogOpen())
+  assert.doesNotMatch(screen.text(), /đang chạy giữ/)
+  assert.doesNotMatch(screen.text(), /Đổi tên/)
+  screen.pageListeners.get('pagehide')()
+  assert.deepEqual([screen.saved().baseVersion, screen.saved().overwrites], [null, undefined])
+  await screen.confirm()
+  assert.equal(screen.posted(DEPLOY)[1].body.baseVersion, null)
+})
+
+test('"Mở bản mới" keeps the draft and says why when the newer version is view-only', async () => {
+  let version = 3
+  const screen = await open({ routes: {
+    [DEPLOY]: conflict(4),
+    [PROCESS_PATH]: () => (version === 3 ? served() : served({ version: 4, graph: { ...graphOf(), viewOnly: { reasons: ['Bản mới viết tay'] } } })),
+  } })
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  version = 4
+  await screen.click('Mở bản mới')
+  assert.match(screen.text(), /Chưa mở được bản mới: Bản mới viết tay/)
+  assert.equal(screen.board.props.graph.process.name, 'Tên mới')
+  assert.equal(screen.saved().graph.process.name, 'Tên mới')
+})
+
 test('"Mở bản mới" while editing shows the newer version and drops the draft only once it is read', async () => {
   let version = 3
   const screen = await open({ routes: {
@@ -444,6 +503,7 @@ test('"Mở bản mới" while editing shows the newer version and drops the dra
   assert.equal(screen.storage.getItem(STORE_KEY), null)
   assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, 4)
   assert.doesNotMatch(screen.text(), /Bản của bạn vẫn còn đây/)
+  assert.doesNotMatch(screen.text(), /Bản nháp · đã lưu/, 'the deleted draft is not shown as saved')
   await screen.emit('ops', named('Sửa tiếp'))
   screen.pageListeners.get('pagehide')()
   assert.equal(screen.saved().graph.process.name, 'Sửa tiếp', 'edits after it are saved again')

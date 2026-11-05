@@ -16,7 +16,7 @@ import { defaultManager } from './shared/managers.js'
 import { CHECK_AFTER_MS, debounce } from './shared/debounce.js'
 import { createPreview } from './shared/preview-state.js'
 import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './shared/session.js'
-import { sameGraph } from './shared/graph-equal.js'
+import { sameDraft } from './shared/graph-equal.js'
 import DeployDialog from './shared/DeployDialog.vue'
 import { createGraphState } from './canvas/graph-state.js'
 import { newGraph } from './canvas/blocks.js'
@@ -61,7 +61,8 @@ const saved = ref(false)
 const saveFailed = ref(false)
 const board = ref(null)
 
-const DRAFT = { payloadKey: 'graph', same: sameGraph }
+// Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
+const DRAFT = { payloadKey: 'graph', same: sameDraft }
 const draftStoreKey = draftKey(props.username, props.processKey, 'canvas')
 // Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
 const storage = (() => { try { return localStorage } catch { return null } })()
@@ -147,10 +148,6 @@ const open = () => {
   }).finally(() => { loading = null })
   return loading
 }
-// A phone cannot draw: creating there has nothing to show.
-if (wide || props.processKey) open()
-// "Làm mới" must not throw away what is drawn: with a graph open only the catalog is read again.
-watch(inject(RELOAD), () => (held.value ? reloadCatalog() : open()))
 
 // The race is in shared/preview-state.js: an answer applies only to the graph it was asked about, else the current one is asked.
 const preview = createPreview({
@@ -169,7 +166,11 @@ const preview = createPreview({
   alive: () => mounted,
 })
 // What is stored carries what the confirm screen must still say: the version this draft was told it replaces.
-const saveDraft = () => autosave.schedule({ graph: graph.value, baseVersion: baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
+const saveDraft = () => {
+  // Not saved again until this write lands.
+  saved.value = false
+  autosave.schedule({ graph: graph.value, baseVersion: baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
+}
 const check = debounce(() => preview(), CHECK_AFTER_MS)
 const leave = () => autosave.flush()
 addEventListener('pagehide', leave)
@@ -178,6 +179,10 @@ onBeforeUnmount(() => {
   check.cancel()
   leave()
 })
+// A phone cannot draw: creating there has nothing to show.
+if (wide || props.processKey) open()
+// "Làm mới" must not throw away what is drawn: with a graph open only the catalog is read again.
+watch(inject(RELOAD), () => (held.value ? reloadCatalog() : open()))
 // The graph was replaced wholesale: what the server said belongs to the old one.
 function startOver() {
   check.cancel()
@@ -188,6 +193,8 @@ function startOver() {
   replaces.value = null
   renamed.value = null
   listOpen.value = false
+  saved.value = false
+  saveFailed.value = false
   preview()
 }
 function restore() {
@@ -308,15 +315,8 @@ const openNewer = () => run('Đang mở…', async () => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
-        <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
-        <template v-if="editable">
-          <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate text-body font-semibold hover:underline" @click="infoOpen = true">{{ processName }}</button>
-          <span v-if="draftStatus" class="text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
-        </template>
-      </div>
-      <UiButton v-if="editable" id="c-deploy" variant="primary" :disabled="!!busy || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+    <div v-if="!(editable && catalog)">
+      <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
     </div>
 
     <UiAlert v-if="!wide && !processKey">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
@@ -346,32 +346,43 @@ const openNewer = () => run('Đang mở…', async () => {
     </UiPanel>
 
     <template v-else-if="editable && catalog">
-      <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
-      <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
-        <UiAlert tone="error">
-          <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
-          <template v-else-if="conflictIs === 'ahead'">Máy chủ không có phiên bản {{ baseVersion }} mà bản này dựa trên; mới nhất là phiên bản {{ conflict.version }}.</template>
-          <template v-else-if="conflictIs === 'taken'">{{ `${T('quyTrinh')} trùng tên này đã có trên máy chủ, phiên bản ${conflict.version}.` }}</template>
-          <template v-else>Đã có phiên bản {{ conflict.version }} mới hơn.</template>
-          Bản của bạn vẫn còn đây.
-        </UiAlert>
-        <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
-        <div class="flex flex-wrap gap-2">
-          <UiButton v-if="conflict.version !== null" :disabled="!!busy" @click="openNewer">Mở bản mới</UiButton>
-          <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
-        </div>
-      </div>
-      <div v-if="checkFailed" id="c-check-failed" ref="checkFailedBox" tabindex="-1" class="scroll-mt-24">
-        <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
-      </div>
       <div class="relative h-screen max-h-side min-h-80 overflow-hidden rounded-card border border-ash">
         <CanvasBoard ref="board" :graph="graph" :findings="state.findings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           @ops="dispatch" @select="store.select($event)" @undo="store.undo()" @redo="store.redo()" />
+        <div class="absolute top-3 left-3 z-10 flex max-w-dialog items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
+          <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
+          <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate text-body font-semibold hover:underline" @click="infoOpen = true">{{ processName }}</button>
+          <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
+        </div>
+        <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+          <UiButton id="c-deploy" variant="primary" :disabled="!!busy || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+        </div>
+        <!-- Alerts stack at the top centre, under the pill and the buttons, above the inspector so they stay readable. -->
+        <div v-if="saveFailed || conflict || checkFailed" class="absolute top-16 left-1/2 z-30 flex w-full max-w-dialog -translate-x-1/2 flex-col gap-2 px-3">
+          <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
+          <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
+            <UiAlert tone="error">
+              <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
+              <template v-else-if="conflictIs === 'ahead'">Máy chủ không có phiên bản {{ baseVersion }} mà bản này dựa trên; mới nhất là phiên bản {{ conflict.version }}.</template>
+              <template v-else-if="conflictIs === 'taken'">{{ `${T('quyTrinh')} trùng tên này đã có trên máy chủ, phiên bản ${conflict.version}.` }}</template>
+              <template v-else>Đã có phiên bản {{ conflict.version }} mới hơn.</template>
+              Bản của bạn vẫn còn đây.
+            </UiAlert>
+            <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
+            <div class="flex flex-wrap gap-2">
+              <UiButton v-if="conflict.version !== null" :disabled="!!busy" @click="openNewer">Mở bản mới</UiButton>
+              <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
+            </div>
+          </div>
+          <div v-if="checkFailed" id="c-check-failed" ref="checkFailedBox" tabindex="-1" class="scroll-mt-24">
+            <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
+          </div>
+        </div>
         <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
           <FindingList v-if="listOpen" :findings="state.findings" @pick="pick" @close="listOpen = false" />
           <StatusBar :findings="state.findings" :answered="answeredOnce" :failed="checkFailed" @open="listOpen = !listOpen" />
         </div>
-        <div class="absolute inset-y-0 right-0 z-20 w-80 overflow-auto border-l border-ash bg-canvas p-4 shadow-pop transition-transform"
+        <div class="absolute top-16 right-0 bottom-0 z-20 w-80 overflow-auto border-l border-ash bg-canvas p-4 shadow-pop transition-transform"
           :class="selected ? 'translate-x-0' : 'translate-x-full'" :inert="!selected || undefined">
           <Inspector v-if="selected" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
             :user-roles="userRoles" @ops="dispatch" @close="store.select(null)" />
