@@ -4,6 +4,7 @@ import { MAX_FILE } from './validate.js'
 import { structureFindings } from './canvas-structure.js'
 import { ruleFindings } from './canvas-rules.js'
 import { flowFindings, dataMapOf } from './canvas-flow.js'
+import { withFix } from './canvas-fixes.js'
 export { checkGraphShape } from './canvas-shape.js'
 
 const viewOnly = () => ({ severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa trên khung vẽ được' })
@@ -11,7 +12,7 @@ const viewOnly = () => ({ severity: 'error', code: 'view-only', message: 'Quy tr
 export const checkGraph = (graph, ctx) => (graph.viewOnly != null
   ? { findings: [viewOnly()], dataMap: {} }
   : {
-    findings: [...structureFindings(graph, ctx), ...ruleFindings(graph, ctx), ...flowFindings(graph, ctx)],
+    findings: [...structureFindings(graph, ctx), ...ruleFindings(graph, ctx), ...flowFindings(graph, ctx)].map((f) => withFix(f, graph, ctx)),
     dataMap: dataMapOf(graph, ctx),
   })
 
