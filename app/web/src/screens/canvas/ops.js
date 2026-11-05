@@ -65,6 +65,7 @@ const STEP = {
   },
   setProcess: (g, { path, value }) => setPath(g, path, value, PROCESS_ROOTS),
   setTable(g, { key, path, value }) {
+    if (value === undefined || (path === '' && value !== null && typeof value !== 'object')) bad('table value')
     const i = g.tables.findIndex((t) => t.key === key)
     if (path !== '') {
       if (i < 0) bad(`no table ${key}`)
@@ -105,7 +106,7 @@ export function removeOps(graph, ids) {
   // A document left without an Issue block is a template-missing error nobody can fix.
   const tables = nodes.filter((n) => n.kind === 'rule' && graph.tables.some((t) => t.key === n.props.table)).map((n) => n.props.table)
   for (const key of new Set(tables)) {
-    if (!graph.nodes.some((n) => n.kind === 'rule' && n.props.table === key && !dying.has(n.id))) out.push({ op: 'setTable', key, path: '', value: null })
+    if (!graph.nodes.some((n) => (n.props.table === key || n.parts?.dmn?.table === key) && !dying.has(n.id))) out.push({ op: 'setTable', key, path: '', value: null })
   }
   const emptied = (test) => nodes.some(test) && !graph.nodes.some((n) => test(n) && !dying.has(n.id))
   if (graph.document !== null && emptied((n) => ISSUE.has(n.kind))) out.push({ op: 'setProcess', path: 'document', value: null })

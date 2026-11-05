@@ -150,3 +150,13 @@ test('removeOps removes the table of a removed rule unless another rule shares i
   assert.equal(removeOps(shared, ['rule1']).some((o) => o.op === 'setTable'), false)
   assert.equal(removeOps(shared, ['rule1', 'rule2']).filter((o) => o.op === 'setTable').length, 1)
 })
+
+test('a rule table stays while a branch still uses it; setTable refuses an undefined value', () => {
+  const g = base()
+  const rule = g.nodes.find((n) => n.id === 'rule1')
+  const branch = { ...node('gw1'), kind: 'branch', props: { rows: [], otherwise: true }, parts: { dmn: { task: 'gw1Dmn', table: rule.props.table, flow: 'gw1DmnDone' } } }
+  const both = applyOps(g, [{ op: 'addNode', node: branch }])
+  assert.equal(removeOps(both, ['rule1']).some((o) => o.op === 'setTable'), false)
+  assert.throws(() => applyOps(g, [{ op: 'setTable', key: 'x', path: '', value: undefined }]), /^Error: op: table value/)
+  assert.throws(() => applyOps(g, [{ op: 'setTable', key: rule.props.table, path: 'name', value: undefined }]), /^Error: op: table value/)
+})
