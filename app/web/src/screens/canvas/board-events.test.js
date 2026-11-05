@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph, PALETTE } from './blocks.js'
 import { applyOps } from './ops.js'
-import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, revealShift } from './board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, revealShift, viewCentre } from './board-events.js'
 import { checkGraphShape } from '../../../../server/canvas-shape.js'
 
 const graph = () => {
@@ -153,4 +153,11 @@ test('removing a block and its attached note together leaves no link back, whate
   // the block alone: its note stays, unlinked
   const alone = applyOps(g, opsFromNodeChanges(g, [{ id: 'end1', type: 'remove' }]))
   assert.deepEqual(alone.notes.map((n) => [n.id, n.attachedTo, n.linkId]), [['note1', null, null], ['note2', null, null]])
+})
+
+test('viewCentre is the middle of the visible board in flow coordinates', () => {
+  const size = { width: 1000, height: 600 }
+  assert.deepEqual(viewCentre({ x: 0, y: 0, zoom: 1 }, size), { x: 500, y: 300 })
+  assert.deepEqual(viewCentre({ x: -200, y: 50, zoom: 2 }, size), { x: 350, y: 125 })
+  assert.deepEqual(viewCentre({ x: 0, y: 0, zoom: 0.3 }, size), { x: 1667, y: 1000 })
 })

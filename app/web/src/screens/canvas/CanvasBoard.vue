@@ -13,7 +13,7 @@ import BlockNode from './BlockNode.vue'
 import NoteNode from './NoteNode.vue'
 import TryEdge from './TryEdge.vue'
 import Palette from './Palette.vue'
-import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift } from './board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, viewCentre } from './board-events.js'
 import { newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { toFlowEdges, toFlowNodes } from './flow-view.js'
@@ -131,6 +131,7 @@ defineExpose({
     setCenter(n.position.x + n.size.w / 2, n.position.y + n.size.h / 2, { zoom: 1, duration: 200 })
     emit('select', id)
   },
+  viewCentre: () => viewCentre(getViewport(), dimensions.value),
   // Pans, never zooms, and only when the block is not fully in view (the screen calls it on a selection).
   revealNode(id) {
     const n = props.graph.nodes.find((x) => x.id === id)

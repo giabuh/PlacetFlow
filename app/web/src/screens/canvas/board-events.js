@@ -69,6 +69,9 @@ export function attachAt(graph, attach) {
 
 export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.blocks.some((b) => b.kind === kind))
 
+// The flow coordinates of the middle of the visible board, rounded.
+export const viewCentre = (v, size) => ({ x: Math.round((size.width / 2 - v.x) / v.zoom), y: Math.round((size.height / 2 - v.y) / v.zoom) })
+
 // How far to pan so a block is fully in view with room for the inspector on the right; null when it already is.
 // node is { x, y, w, h } in flow coordinates, viewport { x, y, zoom }, size the board's pixel size.
 export function revealShift({ node, viewport: v, size, inspector = 320, pad = 16 }) {
