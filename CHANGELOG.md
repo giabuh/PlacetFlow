@@ -77,6 +77,8 @@
   - Trích chữ PDF có giám sát bộ nhớ: mỗi lần một tệp, tối đa 2 tệp chờ, bộ nhớ tiến trình tăng quá 512 MB thì dừng và coi tệp là không đọc được; hàng đợi đầy thì nhãn là `khong-kha-dung`; lấy tối đa 1.000.000 ký tự. Dịch vụ `app` có `mem_limit: 2g` và `restart: on-failure:5`.
   - `api.requests` chỉ BFF ghi được: token người dùng chỉ còn đọc dòng của mình. Tiêu đề trong `to_trinh_7_ngay` được gộp khoảng trắng; giá trị đối chiếu có câu nhắm vào hệ thống/AI được ẩn thành `[đã ẩn]` trước khi gửi model, việc đọc hồ sơ vẫn chạy. Quy trình khai `screeningAttachment` mà hồ sơ không có tệp cũng nhận `can-luu-y`.
   - **Khi nâng cấp:** định nghĩa đã triển khai còn cờ `aiNoteReview` làm mọi hồ sơ mới nhận `khong-kha-dung` cho tới khi được tải lại với các khai báo `screening*`.
+- Bước nhập liệu của phòng ban (bước người dùng có nhóm, không có `decision`): thành viên nhóm hoàn thành, giá trị hiện cho bước duyệt sau, người gửi thấy bước trên tiến trình; quy trình tải lên tay có bước như vậy (trước đây kẹt) nay hoàn thành được.
+- BPMN tải lên được kèm ghi chú `textAnnotation` / `association`.
 
 ### Fixed
 - Bước kiểm tra trước của sàng lọc AI không còn coi “duyệt lương” là câu nhắm vào hệ thống.
@@ -84,6 +86,7 @@
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
 - Cổng APISIX chỉ nghe IPv4, nên khởi động được trên máy tắt IPv6.
 - Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler, Ghostscript và PDFium (bộ dựng PDF của Chrome, thử qua thư viện pypdfium2). Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ, nên muốn đọc được phải cấp lại.
+- Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
 
 ### Changed
 - Giao diện V2 (bảng điều khiển sáng, tối giản):
@@ -112,6 +115,9 @@
 - Giao diện mới: thanh bên và thanh trên cùng, bảng có tìm kiếm và phân trang (thành khối xếp dọc trên điện thoại), hộp thoại thu hồi, thông báo ngắn sau mỗi thao tác; dựng trên token Tailwind v4 và component dùng chung. Nút "Làm mới" tải lại cả màn hình đang mở. Font giao diện Inter, không tải từ máy chủ ngoài.
 - Nhãn vai trò `nhan-vien` đổi từ "Nhân viên gửi tờ trình" thành "Nhân viên".
 - Dữ liệu mẫu của trường chuyển từ `002_silos.sql` và `004_lien_thong.sql` sang `app/sql/demo/`, chỉ nạp khi `DEMO_DATA` không phải `false`.
+- Một quy trình có thể có nhiều điểm kết thúc `end-approved…` / `end-rejected…`; đề nghị kết thúc duyệt ở quy trình không cấp văn bản báo "đã được duyệt".
+- Đọc tối đa 1000 biến lịch sử của một đề nghị (trước là 100: đề nghị nhiều biến có thể bị ẩn khỏi danh sách).
+- Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.
 
 ### Removed
 - Hàm luật SQL `api.check_eligibility` (thay bằng bảng DMN `xac-nhan-sinh-vien.dieu-kien.dmn`) và cột bí danh `student_id` của `api.document_list`.
@@ -121,3 +127,4 @@
 - Trang quản trị Keycloak chỉ gắn vào `127.0.0.1:8081/auth/admin` trên chính máy chủ; cổng công khai `:9080` chỉ cho phép danh sách trắng `/auth/realms/dxos`, `/auth/realms/dxos/*` và `/auth/resources/*`, từ chối mọi đường dẫn khác dưới `/auth` (kể cả `/auth/admin*`, `/auth/realms/master*` và tham số ma trận `;` → `403`).
 - BFF bật `trustProxy: true` khi đứng sau APISIX để giới hạn tốc độ (`30 lượt/phút` ở `/public/verify`) tính theo IP thật của máy khách.
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
+- Bước người dùng khai báo `comment` hoặc `exceptionNote` phải có `decision`; nguồn dữ liệu cá nhân chỉ tra theo người gửi (hoặc cột của nguồn đã tra từ người gửi), cả trên đường tải lên.
