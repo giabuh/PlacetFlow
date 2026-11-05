@@ -47,3 +47,7 @@ docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh update "clients/$CID"
 docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh update realms/dxos -s "attributes.frontendUrl=${PUBLIC_URL:-http://localhost:9080}/auth"
 docker compose restart jwks postgrest gateway app
 ```
+
+## Bật Chat nội bộ (từ 05/11/2026)
+
+Không cần nhập lại realm. Thêm dòng `COMPOSE_PROFILES=chat` vào `.env`, rồi chạy `./scripts/up.sh`. Lệnh tự thêm các giá trị còn thiếu vào `.env`, tạo database `mattermost`, thêm client `dxos-chat` vào Keycloak đang chạy và tạo bot. Xem [Chat nội bộ](cau-hinh.md#chat-nội-bộ-mattermost).
