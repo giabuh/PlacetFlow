@@ -31,7 +31,9 @@ async function harness(t) {
   }
   const app = await buildApp({ logger: false, gw, idp: async () => ({ status: 200, body: [] }), bffToken: async () => 'service', verifyUser: async () => ADMIN })
   t.after(() => app.close())
-  return async (graph) => (await app.inject({ method: 'POST', url: '/api/admin/canvas/check', headers: { authorization: 'Bearer t' }, payload: { graph, baseVersion: null } })).json()
+  const check = async (graph) => (await app.inject({ method: 'POST', url: '/api/admin/canvas/check', headers: { authorization: 'Bearer t' }, payload: { graph, baseVersion: null } })).json()
+  check.app = app
+  return check
 }
 
 // The mutation must raise an error that the untouched graph does not have.
@@ -53,22 +55,27 @@ test('an untouched bundled graph has no error (baseline for the field and name r
 
 // RED (spec §9 "author errors"): a blank name with keySource 'name' passes every check, then graphToPackage fails and the route
 // answers 500 "Hãy báo quản trị hệ thống" (canvas-routes.js codecBug) instead of a finding on the name pill.
-test('author errors: a blank process name is a finding, not a 500', { todo: 'RED: no blank-name finding' }, async (t) => {
+test('author errors: a blank process name is a finding, not a 500', async (t) => {
   const { after } = await raises(t, (g) => { g.process.name = ''; g.process.keySource = 'name'; g.process.key = '' })
-  assert.ok(after.length > 0)
+  assert.ok(after.includes('process-name') && !after.includes('500'))
+  const { app } = await harness(t)
+  const g = graphOf('xac-nhan-sinh-vien')
+  Object.assign(g.process, { name: '', keySource: 'name', key: '' })
+  const res = await app.inject({ method: 'POST', url: '/api/admin/canvas/deploy', headers: { authorization: 'Bearer t' }, payload: { graph: g, baseVersion: null } })
+  assert.ok(res.statusCode >= 400 && res.statusCode < 500, `deploy answered ${res.statusCode}`)
 })
 
 // RED (spec §9 "title / attachment rules"): spec.js:159 refuses a title that is not required text; no canvas check does, and check
 // answers no error for the same graph (only 2 not-found and 2 org warnings).
-test('field rule: the title field must stay text and required', { todo: 'RED: no title rule on the canvas' }, async (t) => {
+test('field rule: the title field must stay text and required', async (t) => {
   const { after } = await raises(t, (g) => { fields(g).find((f) => f.id === 'title').required = false })
-  assert.ok(after.length > 0)
+  assert.ok(after.includes('title-field'))
 })
 
 // RED: spec.js:160 requires a file field to have id attachment; the canvas check raises no error for id tep of type file.
-test('field rule: a file field must be the attachment', { todo: 'RED: no attachment rule on the canvas' }, async (t) => {
+test('field rule: a file field must be the attachment', async (t) => {
   const { after } = await raises(t, (g) => { fields(g).push({ id: 'tep', name: 'Tệp', type: 'file', required: false }) })
-  assert.ok(after.length > 0)
+  assert.ok(after.includes('file-field-id'))
 })
 
 test('field rule: a choice field needs values, and no value twice', async (t) => {

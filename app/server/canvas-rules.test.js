@@ -32,6 +32,8 @@ const cases = {
   'managers-empty': copy((g) => { g.process.managers = [] }),
   'managers-admin': copy((g) => { g.process.managers = ['phong-a', 'quan-tri-quy-trinh'] }),
   'starters-empty': copy((g) => { g.process.starters = [] }),
+  'process-name': copy((g) => { g.process.keySource = 'name'; g.process.name = '' }),
+  'process-name (punctuation only)': copy((g) => { g.process.keySource = 'name'; g.process.name = '!!!' }),
   'group-unknown': copy((g) => { node(g, 'approval1').props.groups = ['la'] }),
   'lookup-source': copy((g) => { g.lookups[0].view = 'khong_co' }),
   'lookup-key-column': copy((g) => { g.lookups[0].column = 'don_vi' }),
@@ -54,7 +56,7 @@ const cases = {
 // An admin manager and a ledger without its lookup break a second rule by their nature.
 const also = { 'ledger-lookup': ['ledger-lookup', 'ledger-unit'] }
 for (const [code, g] of Object.entries(cases)) {
-  test(code, () => assert.deepEqual(codes(g, code === 'managers-admin' ? { ...ctx, roles: null } : ctx), also[code] ?? [code]))
+  test(code, () => assert.deepEqual(codes(g, code === 'managers-admin' ? { ...ctx, roles: null } : ctx), also[code] ?? [code.split(' ')[0]]))
 }
 
 test('managers-unknown', () => {

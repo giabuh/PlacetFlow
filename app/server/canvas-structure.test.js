@@ -107,6 +107,9 @@ test('revise-field', () => one('revise-field', (g) => {
 }, { node: 'revise1', field: 'zzz' }))
 test('reserved-field', () => one('reserved-field', (g) => node_(g, 'start').props.fields.push({ id: 'initiator', name: 'I', type: 'string', required: false }),
   { node: 'start', field: 'initiator' }))
+test('title-field', () => one('title-field', (g) => { node_(g, 'start').props.fields.find((f) => f.id === 'title').required = false }, { node: 'start', field: 'title' }))
+test('file-field-id', () => one('file-field-id', (g) => node_(g, 'start').props.fields.push({ id: 'tep', name: 'T', type: 'file', required: false }), { node: 'start', field: 'tep' }))
+test('attachment-field-type', () => one('attachment-field-type', (g) => node_(g, 'start').props.fields.push({ id: 'attachment', name: 'A', type: 'string', required: false }), { node: 'start', field: 'attachment' }))
 test('table-count', () => {
   const f = one('table-count', (g) => { for (let i = 0; i < 9; i++) g.tables.push({ ...g.tables[0], key: `t${i}`, role: 'value' }) }, {})
   assert.equal(f.message, 'Tối đa 9 bảng luật, kể cả bảng ẩn của rẽ nhánh')

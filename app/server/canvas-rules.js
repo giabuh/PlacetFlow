@@ -2,9 +2,9 @@
 // The data and organization rules of the graph checks (spec §6.1): groups, lookups, text, document and ledger, tables, screening.
 // Each message is the one spec.js gives the same mistake.
 import { ENTRY, OUTPUT } from './validate.js'
-import { UNSAFE_LITERAL, isLedgerUnit } from './spec.js'
+import { UNSAFE_LITERAL, KEY, isLedgerUnit } from './spec.js'
 import { ADMIN_ROLE } from './ownership.js'
-import { ISSUE } from './canvas-model.js'
+import { ISSUE, deriveKey } from './canvas-model.js'
 
 const GROUPED = new Set(['approval', 'approvalTask', 'staff'])
 const finding = (code, message, extra = {}) => ({ severity: 'error', code, message, ...extra })
@@ -57,6 +57,7 @@ export function ruleFindings(graph, ctx) {
     for (const g of proc.starters ?? []) if (unknownGroup(g)) add('group-unknown', 'Mã nhóm không hợp lệ')
     for (const n of grouped) for (const g of n.props.groups ?? []) if (unknownGroup(g)) add('group-unknown', 'Mã nhóm không hợp lệ', { node: n.id })
   })
+  rule(() => { if (proc.keySource === 'name' && !KEY.test(deriveKey(graph))) add('process-name', 'Hãy đặt tên quy trình') })
   rule(() => { if (proc.starters?.length === 0) add('starters-empty', 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi') })
   rule(() => { for (const l of lookups) if (!sourceOf(l.view) && !isUnresolved('source', l.view)) add('lookup-source', `Nguồn dữ liệu "${l.view}" chưa đăng ký`, { var: l.name }) })
   rule(() => {

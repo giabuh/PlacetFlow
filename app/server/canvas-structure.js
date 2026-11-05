@@ -154,6 +154,12 @@ export function structureFindings(graph, ctx) {
   const startIds = new Map(startFields.map((f) => [f.id, f]))
   for (const n of of('staff')) for (const f of n.props.fields) if (startIds.has(f.id)) err('staff-field-start', `Mục "${f.id}" của bước "${nameOf(n)}" trùng mã một mục của biểu mẫu gửi`, { node: n.id, field: f.id })
   for (const n of of('revise')) for (const f of n.props.fields) if (startIds.get(f.id)?.type !== f.type) err('revise-field', `Mục "${f.id}" của bước Bổ sung phải là một mục của biểu mẫu gửi, cùng kiểu`, { node: n.id, field: f.id })
+  for (const f of startFields) {
+    const at = { node: start.id, field: f.id }
+    if (f.id === 'title' && (f.type !== 'string' || f.required !== true)) err('title-field', 'Mục tiêu đề phải là chữ và bắt buộc', at)
+    if (f.type === 'file' && f.id !== 'attachment') err('file-field-id', 'Mục tệp đính kèm phải có mã attachment', at)
+    if (f.id === 'attachment' && f.type !== 'file') err('attachment-field-type', 'Mục attachment phải là tệp đính kèm', at)
+  }
   const lookupNames = g.lookups.map((l) => l.name)
   const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])
   for (const n of nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
