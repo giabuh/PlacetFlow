@@ -10,6 +10,8 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import BlockNode from './BlockNode.vue'
+import NoteNode from './NoteNode.vue'
+import TryEdge from './TryEdge.vue'
 import Palette from './Palette.vue'
 import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift } from './board-events.js'
 import { newBlockOps } from './blocks.js'
@@ -24,8 +26,10 @@ const props = defineProps({
   dataMap: { type: Object, default: () => ({}) },
   selection: { type: String, default: null },
   editing: Boolean,
+  overlay: { type: Object, default: null },
+  assistantNotes: { type: Object, default: () => ({}) },
 })
-const emit = defineEmits(['ops', 'select', 'undo', 'redo'])
+const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link'])
 const { fitView, setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
 const root = ref(null)
 const attach = ref(null)
@@ -37,16 +41,28 @@ let dragging = false
 let stale = false
 function rebuild() {
   stale = false
-  nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection }).map((n) => ({ ...n, height: undefined }))
-  edges.value = toFlowEdges(props.graph, { findings: props.findings }).map((e) => ({ ...e, selected: e.id === props.selection, class: e.data.error ? 'edge-error' : '' }))
+  nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection, overlay: props.overlay, assistantNotes: props.assistantNotes }).map((n) => ({ ...n, height: undefined }))
+  edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay }).map((e) => ({ ...e, selected: e.id === props.selection, class: e.data.error ? 'edge-error' : e.data.role === 'dim' || e.data.tried === 'dim' ? 'opacity-40' : '' }))
 }
 // A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
-watch(() => [props.graph, props.findings, props.dataMap, props.selection], () => (dragging ? (stale = true) : rebuild()), { immediate: true })
+watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.overlay, props.assistantNotes], () => (dragging ? (stale = true) : rebuild()), { immediate: true })
 
 provide('canvas-board', {
   connected: computed(() => new Set(props.graph.edges.map((e) => `${e.source}:${e.port}`))),
   attach: (node, port) => { attach.value = { node, port } },
+  unresolved: (id) => emit('unresolved', id),
+  noteText: (id, text) => emit('note-text', { id, text }),
+  noteLink: (id, target) => emit('note-link', { id, target }),
+  linkNote: (id) => { linking.value = id },
 })
+// Link mode: the next block clicked is the note's target; Escape or a click on the board cancels.
+const linking = ref(null)
+function onNodeClick({ node }) {
+  if (linking.value && node.type === 'block') {
+    emit('note-link', { id: linking.value, target: node.id })
+    linking.value = null
+  } else emit('select', node.id)
+}
 
 const send = (ops) => { if (ops?.length) emit('ops', ops) }
 // Dimension and in-flight drag changes only keep Vue Flow's own copy honest.
@@ -69,7 +85,7 @@ const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable=
 function onKey(e) {
   if (typing(e.target)) return
   const r = opsFromKey(props.graph, props.selection, e)
-  if (e.key === 'Escape') attach.value = null
+  if (e.key === 'Escape') { attach.value = null; linking.value = null }
   if (r === null) return
   e.preventDefault()
   if (r === 'undo' || r === 'redo') emit(r)
@@ -131,9 +147,11 @@ defineExpose({
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true" fit-view-on-init
       :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @node-click="({ node }) => emit('select', node.id)" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => emit('select', edge.id)"
-      @pane-click="emit('select', null); attach = null">
+      @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => emit('select', edge.id)"
+      @pane-click="emit('select', null); attach = null; linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
+      <template #node-note="p"><NoteNode v-bind="p" /></template>
+      <template #edge-try="p"><TryEdge v-bind="p" /></template>
       <Background variant="dots" />
       <MiniMap position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
         mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />

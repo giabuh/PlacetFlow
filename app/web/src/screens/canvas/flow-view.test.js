@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { toFlowNodes, toFlowEdges } from './flow-view.js'
+import { toFlowNodes, toFlowEdges, revealOrder } from './flow-view.js'
 import { portsOf } from './contract.js'
 import { KIND_TITLE } from './blocks.js'
 import { canonGraph, packageToGraph } from '../../../../server/canvas-codec.js'
@@ -63,4 +63,81 @@ test('accepts the store values: one selected id, null data map and findings', ()
   assert.deepEqual(nodes.filter((n) => n.selected).map((n) => n.id), ['start'])
   assert.equal(toFlowNodes(graph, { selection: null }).some((n) => n.selected), false)
   assert.equal(toFlowEdges(graph, { findings: null }).length, graph.edges.length)
+})
+
+const withNotes = () => ({ ...graph, notes: [
+  { id: 'note1', text: 'hi', position: { x: 0, y: 200 }, size: { w: 200, h: 90 }, attachedTo: graph.nodes[1].id, linkId: 'note1Link' },
+  { id: 'note2', text: '', position: { x: 300, y: 200 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null },
+] })
+const byId = (list) => Object.fromEntries(list.map((x) => [x.id, x]))
+
+test('data overlay: producer, user, dim, and the lock only on the variable blocks', () => {
+  const [a, b, c] = graph.nodes
+  const dataMap = { v: { producers: [a.id], users: [b.id], personal: true }, w: { producers: [c.id], users: [], personal: true } }
+  const n = byId(toFlowNodes(graph, { dataMap, overlay: { mode: 'data', variable: 'v' } }))
+  assert.deepEqual([n[a.id].data.role, n[b.id].data.role, n[c.id].data.role], ['producer', 'user', 'dim'])
+  assert.deepEqual([n[a.id].data.personal, n[c.id].data.personal], [true, false])
+  assert.equal(toFlowNodes(graph, { dataMap })[2].data.role, null)
+})
+
+test('try overlay: visited, dim, chips, the current block and the edge into it', () => {
+  const e = graph.edges[0]
+  const overlay = { mode: 'try', visited: new Set([e.source, e.target]), edges: new Set([e.id]), chips: { [e.target]: 'Đạt' }, current: e.target }
+  const n = byId(toFlowNodes(graph, { overlay }))
+  assert.deepEqual([n[e.source].data.tried, n[e.target].data.chip, n[e.target].data.current, n[e.source].data.current], ['visited', 'Đạt', true, false])
+  assert.equal(Object.values(n).find((x) => x.data.tried === 'dim') !== undefined, true)
+  const edges = byId(toFlowEdges(graph, { overlay }))
+  assert.deepEqual([edges[e.id].type, edges[e.id].data.tried], ['try', 'visited'])
+  assert.equal(toFlowEdges(graph, { overlay }).filter((x) => x.data.tried === 'dim').length, graph.edges.length - 1)
+  assert.equal(toFlowEdges(graph, { overlay: { ...overlay, current: 'other' } })[0].type, 'smoothstep')
+})
+
+test('path overlay marks the nodes and the edges between consecutive nodes', () => {
+  const e = graph.edges[0]
+  const overlay = { mode: 'path', path: [e.source, e.target] }
+  const n = toFlowNodes(graph, { overlay })
+  assert.deepEqual(n.filter((x) => x.data.role === 'path').map((x) => x.id), [e.source, e.target])
+  assert.equal(n.filter((x) => x.data.role === 'dim').length, graph.nodes.length - 2)
+  const edges = byId(toFlowEdges(graph, { overlay }))
+  assert.equal(edges[e.id].data.role, 'path')
+  assert.equal(toFlowEdges(graph, { overlay }).filter((x) => x.data.role === 'path').length >= 1, true)
+  assert.equal(edges[e.id].data.role === 'path' && toFlowEdges(graph, { overlay: { mode: 'path', path: [e.target, e.source] } }).find((x) => x.id === e.id).data.role, 'dim')
+})
+
+test('reveal overlay leaves hidden nodes, their edges and notes out', () => {
+  const g = withNotes()
+  const e = g.edges[0]
+  const shown = new Set([e.source])
+  assert.deepEqual(toFlowNodes(g, { overlay: { mode: 'reveal', shown } }).map((x) => x.id), [e.source])
+  assert.equal(toFlowEdges(g, { overlay: { mode: 'reveal', shown } }).length, 0)
+  const all = new Set([...g.nodes.map((n) => n.id), 'note1'])
+  assert.equal(toFlowNodes(g, { overlay: { mode: 'reveal', shown: all } }).length, g.nodes.length + 1)
+  assert.equal(toFlowEdges(g, { overlay: { mode: 'reveal', shown: all } }).length, g.edges.length + 1)
+})
+
+test('notes become note nodes, and a linked one gets one dotted edge that cannot be selected or deleted', () => {
+  const g = withNotes()
+  const notes = toFlowNodes(g).filter((x) => x.type === 'note')
+  assert.deepEqual(notes.map((x) => [x.id, x.width, x.height, x.data.linked]), [['note1', 200, 90, true], ['note2', 200, 90, false]])
+  const links = toFlowEdges(g).filter((x) => x.id.startsWith('note-link-'))
+  assert.equal(links.length, 1)
+  assert.deepEqual([links[0].id, links[0].source, links[0].target, links[0].selectable, links[0].deletable], ['note-link-note1', 'note1', graph.nodes[1].id, false, false])
+  assert.equal(toFlowNodes(g, { selection: 'note2' }).find((x) => x.id === 'note2').selected, true)
+})
+
+test('reveal order is breadth first from Start, then the rest in node order', () => {
+  const order = revealOrder(graph)
+  assert.equal(order[0], 'start')
+  assert.deepEqual([...order].sort(), graph.nodes.map((n) => n.id).sort())
+  const g = { ...graph, nodes: [...graph.nodes, { ...graph.nodes[1], id: 'zz1' }, { ...graph.nodes[1], id: 'aa1' }] }
+  assert.deepEqual(revealOrder(g).slice(-2), ['zz1', 'aa1'])
+  const small = { nodes: [{ id: 's', kind: 'start' }, { id: 'a', kind: 'end' }, { id: 'b', kind: 'end' }, { id: 'c', kind: 'end' }], edges: [{ source: 's', target: 'c' }, { source: 's', target: 'a' }] }
+  assert.deepEqual(revealOrder(small), ['s', 'c', 'a', 'b'])
+})
+
+test('assistant badges and open reference ids', () => {
+  const [a, b] = graph.nodes
+  const g = { ...graph, imports: { unresolved: [{ id: 'u1', kind: 'group', value: 'g', lookup: null, mappedTo: null, uses: [{ node: a.id, path: 'p' }] }] } }
+  const n = toFlowNodes(g, { assistantNotes: { [b.id]: 2 } })
+  assert.deepEqual([n[0].data.assistant, n[1].data.assistant, n[0].data.unresolvedIds], [0, 2, ['u1']])
 })
