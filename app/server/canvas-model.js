@@ -54,7 +54,8 @@ export function exitOf(node, port) {
 export function usedIds(graph) {
   const used = new Set([graph.process.key, ...FIXED_OBJECTS])
   const add = (id) => { if (!blank(id)) used.add(id) }
-  for (const l of graph.lookups) used.add(`lookup_${l.order}_${l.name}`)
+  // the writer numbers data objects by rank in order, not by the stored order
+  ;[...graph.lookups].sort((a, b) => a.order - b.order).forEach((l, i) => used.add(`lookup_${i + 1}_${l.name}`))
   for (const n of graph.nodes) {
     add(n.id)
     for (const k of ['gateway', 'doneFlow', 'toFlow']) add(n.parts[k])

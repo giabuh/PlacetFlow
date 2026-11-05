@@ -219,3 +219,33 @@ test('depth boundary: 8 passes, 9 fails with the path', () => {
   const r = checkGraphShape(g)
   assert.equal(r.findings[0].message, 'nodes[8].props.rows[0].when[0].value[0]: Đồ thị lồng quá sâu')
 })
+
+test('lookup data objects are reserved by rank', () => {
+  const g = minimal()
+  g.lookups[0].order = 2
+  g.notes.push({ id: 'lookup_1_cb', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  expectFinding(g, 'notes[0].id', 'trùng mã "lookup_1_cb"')
+})
+
+test('licence id may not contain a double dash', () => {
+  const g = minimal()
+  g.process.licence = { id: 'GPL-2.0--x', copyright: [] }
+  expectFinding(g, 'process.licence.id', 'mã không hợp lệ')
+})
+
+test('timer edge pointing at another edge, and a timer port edge without a timer', () => {
+  let g = minimal()
+  g.nodes[7].timer.edge = 'f5'
+  expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
+  g = minimal()
+  g.nodes[7].timer = null
+  expectFinding(g, 'edges[8].port', 'cổng không có trên khối này')
+})
+
+test('depth 8 really nests to 8', () => {
+  const g = minimal()
+  g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: [] }], reason: '' }]))
+  const r = checkGraphShape(g)
+  assert.ok(r.findings.every((f) => !f.message.endsWith('Đồ thị lồng quá sâu')))
+  assert.equal(r.findings[0].message, 'nodes[8].props.rows[0].when[0].value: sai kiểu dữ liệu')
+})

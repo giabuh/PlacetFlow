@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   portsOf, nextId, partId, fillIds, endRenames, renameNodes, deriveKey, baseOf, followKey, isSimpleRow, isDmnReadable,
-  hiddenPlan, hiddenTable, effectiveExceptionNote, sortCanonical, prepareGraph, varKind,
+  usedIds, hiddenPlan, hiddenTable, effectiveExceptionNote, sortCanonical, prepareGraph, varKind,
 } from './canvas-model.js'
 import { checkFiles } from './canvas-check.js'
 
@@ -215,4 +215,12 @@ test('checkFiles flags only files over 256 KB', () => {
   assert.equal(checkFiles([big(256 * 1024 + 1)]).length, 1)
   assert.equal(checkFiles([big(256 * 1024 + 1)])[0].code, 'file-size')
   assert.equal(checkFiles([big(256 * 1024)]).length, 0)
+})
+
+test('usedIds reserves lookup data objects by rank', () => {
+  const g = minimal()
+  g.lookups[0].order = 2
+  const used = usedIds(g)
+  assert.ok(used.has('lookup_1_cb'))
+  assert.ok(!used.has('lookup_2_cb'))
 })

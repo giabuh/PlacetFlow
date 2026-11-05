@@ -119,7 +119,7 @@ function walk(g, findings) {
     nullable(p.starters, () => groupCodes(p.starters, 'process.starters'))
     nullable(p.licence, () => {
       if (!object(p.licence, 'process.licence', ['id', 'copyright'])) return
-      if (code(p.licence.id, 'process.licence.id', LICENCE_ID) && p.licence.id.endsWith('-')) bad('process.licence.id', 'mã không hợp lệ')
+      if (code(p.licence.id, 'process.licence.id', LICENCE_ID) && (p.licence.id.endsWith('-') || p.licence.id.includes('--'))) bad('process.licence.id', 'mã không hợp lệ')
       each(p.licence.copyright, 'process.licence.copyright', 50, (c, cp) => {
         if (str(c, cp, { max: 200 }) && (c.includes('--') || c.endsWith('-'))) bad(cp, 'mã không hợp lệ')
       })
@@ -368,7 +368,10 @@ function walk(g, findings) {
   // uniqueness across every element id, the process key and the data-object names (what usedIds collects)
   const taken = new Set(FIXED_OBJECTS)
   if (isObj(p) && typeof p.key === 'string' && p.key !== '') taken.add(p.key)
-  if (Array.isArray(g.lookups)) for (const l of g.lookups) if (isObj(l)) taken.add(`lookup_${l.order}_${l.name}`)
+  if (Array.isArray(g.lookups)) {
+    const ls = g.lookups.filter((l) => isObj(l) && typeof l.order === 'number')
+    ls.sort((a, b) => a.order - b.order).forEach((l, i) => taken.add(`lookup_${i + 1}_${l.name}`))
+  }
   for (const { id, path, node } of elements) {
     nodeId = node
     dupCheck(taken, id, path)
