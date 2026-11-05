@@ -172,7 +172,7 @@ Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 5
 | Tài liệu | Nội dung |
 |---|---|
 | [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Dành cho Ban giám khảo: chạy, trình diễn, kiểm thử |
-| [Kịch bản demo 10 phút](docs/demo-script.md), [15 phút](docs/guides/kich-ban-demo-15-phut.md) | Thuyết trình; đứng máy kèm đường lui |
+| [Kịch bản demo 15 phút](docs/DEMO_SCRIPT.md) | Thuyết trình và đứng máy, kèm đường lui |
 | [Kiến trúc](docs/ARCHITECTURE.md), [ADR](docs/adr/) | Luồng token, luồng một văn bản; quyết định công nghệ |
 | [Cấu hình](docs/guides/CONFIGURATION.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu |
 | [Thêm quy trình](docs/guides/ADD_A_PROCESS.md) | Tệp BPMN + bảng luật DMN |

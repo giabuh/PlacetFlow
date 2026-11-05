@@ -46,7 +46,7 @@ const REQUIRED_FILES = [
   'scripts/doctor.sh',
   'docs/CODE_STYLE_GUIDE.md',
   'docs/DEVELOPMENT_SETUP.md',
-  'docs/demo-script.md',
+  'docs/DEMO_SCRIPT.md',
   'docs/design/so-do-kien-truc-dxos.png',
 ]
 
@@ -72,7 +72,7 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
     '.github/ISSUE_TEMPLATE/config.yml',
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
-    'docs/demo-script.md',
+    'docs/DEMO_SCRIPT.md',
     ...walk('app/web/src', ['.js', '.vue']),
   ]
   for (const rel of checked) {
@@ -134,7 +134,7 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'scripts/doctor.sh',
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
-    'docs/demo-script.md',
+    'docs/DEMO_SCRIPT.md',
   ]
   for (const rel of spdxFiles) {
     // REUSE-IgnoreStart
