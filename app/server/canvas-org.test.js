@@ -3,6 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadOrg, clearOrgCache, readinessOf, orgFindings } from './canvas-org.js'
 import { HttpError } from './forms.js'
+import { readFileSync } from 'node:fs'
+import { packageToGraph } from './canvas-read.js'
+import { availableTemplates } from './templates.js'
+import { SOURCES } from './test-sources.js'
 
 const log = { warn: () => {} }
 function stubs({ failAfter = Infinity } = {}) {
@@ -107,6 +111,38 @@ test('orgFindings: groupFrom gives both unit warnings in table order', () => {
   assert.deepEqual(orgFindings(g, { ...ORG, units: [ORG.units[0]], usersWithoutUnit: 0 }), [])
 })
 
+test('orgFindings: the de-nghi-chung package gives both unit warnings', () => {
+  const read = (n) => ({ name: n, xml: readFileSync(new URL(`../examples/de-nghi-chung/${n}`, import.meta.url), 'utf8') })
+  const { graph } = packageToGraph({ bpmn: read('de-nghi-chung.bpmn20.xml').xml, dmns: [read('de-nghi-chung.dieu-kien.dmn')] }, { sources: SOURCES, templates: availableTemplates() })
+  const fs = orgFindings(graph, ORG)
+  const ids = graph.nodes.filter((n) => n.props.groupFrom).map((n) => n.id)
+  assert.ok(ids.length > 0)
+  assert.deepEqual(codes(fs.filter((f) => f.code.startsWith('org-unit') || f.code.startsWith('org-user'))), ids.flatMap((id) => [`org-unit-no-head@${id}`, `org-user-no-unit@${id}`]))
+})
+
 test('orgFindings: view-only graph gives nothing', () => {
   assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: null, groupFrom: 'x_y' })], ['ghost'], { reasons: ['r'] }), ORG), [])
+})
+
+test('a blank unit head counts as no head', async () => {
+  clearOrgCache()
+  const { gw, kc } = stubs()
+  const blank = async (s, path) => (path.startsWith('/data/ns_don_vi') ? [{ ma_dv: 'a', ten: 'A', nhom_truong: '' }, { ma_dv: 'b', ten: 'B', nhom_truong: '  ' }] : gw(s, path))
+  const org = await loadOrg({ gw: blank, svc: 's', kc, log })
+  assert.deepEqual(org.units.map((u) => u.head), [null, null])
+})
+
+test('a load that started before clearOrgCache does not refill the cache', async () => {
+  clearOrgCache()
+  const { gw, kc, calls } = stubs()
+  let release
+  const gate = new Promise((r) => { release = r })
+  const slow = async (s, path) => { await gate; return gw(s, path) }
+  const pending = loadOrg({ gw: slow, svc: 's', kc, log })
+  clearOrgCache()
+  release()
+  await pending
+  const n = calls.length
+  await loadOrg({ gw, svc: 's', kc, log })
+  assert.ok(calls.length > n)
 })

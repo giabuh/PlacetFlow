@@ -10,10 +10,12 @@ const TTL = 60_000
 const SERVICE = 'service-account-'
 let cached = null // { value, at }
 let inFlight = null
+let generation = 0 // a load started before clearOrgCache never writes the cache
 
 export function clearOrgCache() {
   cached = null
   inFlight = null
+  generation++
 }
 
 async function readOrg({ gw, svc, kc, log }) {
@@ -32,16 +34,18 @@ async function readOrg({ gw, svc, kc, log }) {
   return {
     roles,
     holders: Object.fromEntries(counts),
-    units: unitRows.map((u) => ({ ma: u.ma_dv, ten: u.ten, head: u.nhom_truong ?? null })),
+    units: unitRows.map((u) => ({ ma: u.ma_dv, ten: u.ten, head: u.nhom_truong?.trim() || null })),
     usersWithoutUnit,
   }
 }
 
 export async function loadOrg(deps) {
   if (cached && Date.now() - cached.at < TTL) return cached.value
-  inFlight ??= readOrg(deps).then((value) => { cached = { value, at: Date.now() }; return value }).finally(() => { inFlight = null })
+  const gen = generation
+  const load = inFlight ??= readOrg(deps).then((value) => { if (gen === generation) cached = { value, at: Date.now() }; return value })
+    .finally(() => { if (inFlight === load) inFlight = null })
   try {
-    return await inFlight
+    return await load
   } catch (err) {
     if (!cached) throw err
     deps.log.warn({ err, detail: err.detail }, 'organization read failed, serving the last value')
