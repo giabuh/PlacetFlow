@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph, PALETTE } from './blocks.js'
 import { applyOps } from './ops.js'
-import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, revealShift, viewCentre } from './board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, READABLE_ZOOM, revealShift, startViewport, viewCentre } from './board-events.js'
 import { checkGraphShape } from '../../../../server/canvas-shape.js'
 
 const graph = () => {
@@ -168,4 +168,22 @@ test('opsFromLayout moves notes too, and skips ones already in place', () => {
   const ops = opsFromLayout(g, at)
   assert.deepEqual(ops, [{ op: 'setProps', id: 'note1', path: 'position', value: { x: 560, y: -106 } }])
   ok(g, ops)
+})
+
+test('startViewport centres a compact graph and clamps wide ones to a readable zoom anchored on Start', () => {
+  const g = graph()
+  const size = { width: 1152, height: 720 }
+  assert.equal(startViewport(g, { width: 0, height: 0 }), null)
+  assert.equal(startViewport({ nodes: [], notes: [] }, size), null)
+  // 800x96 graph fits comfortably at zoom 1, centred
+  assert.deepEqual(startViewport(g, size), { x: 176, y: 312, zoom: 1 })
+  // Wide process (e.g. 2400px across): stays at READABLE_ZOOM (>= 0.75) and puts Start at the left pad, vertically centred
+  const wide = graph()
+  wide.nodes[0].position = { x: 100, y: 50 }
+  wide.nodes[1].position = { x: 2260, y: 400 }
+  const v = startViewport(wide, size)
+  assert.equal(v.zoom, READABLE_ZOOM)
+  assert.ok(v.zoom >= 0.75)
+  assert.equal(Math.round(wide.nodes[0].position.x * v.zoom + v.x), 64)
+  assert.equal(Math.round((wide.nodes[0].position.y + wide.nodes[0].size.h / 2) * v.zoom + v.y), 360)
 })
