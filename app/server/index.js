@@ -303,10 +303,11 @@ app.get('/api/requests', async (req) => {
       currentTask = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
     }
+    const issue = hist.endTime && outcomeOf(hist.endActivityId) === 'approved' && !v.documentId ? await hasIssue(hist.processDefinitionId) : true
     return { ...r, title: v.title ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, terms, { hasIssue: hist.endTime && outcomeOf(hist.endActivityId) === 'approved' && !v.documentId ? await hasIssue(hist.processDefinitionId) : true }), revisions: parseRevisions(v.revisionHistory, terms),
+      guidance: requestGuidance(hist, v, currentTask, terms, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, terms),
     }
   })).then((list) => list.filter(Boolean))
 })
@@ -370,7 +371,7 @@ app.get('/api/tasks/:id', async (req) => {
   ])
   const start = await startForm(svc, pi.processDefinitionId)
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  // Department data is for reviewers only: the requester's supplement step gets none.
+  // Department data is for reviewers and staff steps: the requester's supplement step gets none.
   const review = isReview(form)
   // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
   const staff = !review && !task.assignee
@@ -494,7 +495,11 @@ app.post('/api/tasks/batch', async (req) => {
     try {
       const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
-      if (!isReview(form) || verdict !== 'hop-le') {
+      if (!isReview(form)) {
+        skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
+        continue
+      }
+      if (verdict !== 'hop-le') {
         skipped.push({ id: task.id, message: `${await W('hoSo')} chưa được AI xác nhận là hợp lệ, hãy xem từng ${await w('hoSo')}` })
         continue
       }

@@ -420,7 +420,7 @@ export function taskDetail(id) {
     lastComment: v.comment ?? null,
     changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges) : []),
     revisions: (v.revisionHistory ? JSON.parse(v.revisionHistory) : []).map((r) => ({ ...r, changes: shownChanges(row.processKey, r.changes) })),
-    // Department data is for reviewers only: the requester's supplement step gets none.
+    // Department data is for reviewers and staff steps: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
     mode: review ? 'review' : 'supplement', staffData: [],

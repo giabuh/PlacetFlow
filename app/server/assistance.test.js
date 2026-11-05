@@ -79,6 +79,12 @@ test('a revise after bo-sung keeps comparing with the snapshot the reviewer took
   assert.deepEqual(changes.map((c) => c.id), ['soTien'])
 })
 
+test('a malformed snapshot without bo-sung does not throw and compares with the current values', () => {
+  const previous = { title: 'Cũ', soTien: 5, decision: 'duyet', supplementBefore: 'not json' }
+  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 7 }, 'u1').find((v) => v.name === 'supplementChanges').value)
+  assert.deepEqual(changes.map((c) => [c.id, c.before, c.after]), [['soTien', 5, 7]])
+})
+
 test('revised long fields are written as long; an empty optional one stays an empty string', () => {
   const vars = revisionVariables(reviseProps, { decision: 'bo-sung', supplementBefore: '{}' }, { title: 'A', soTien: 12 }, 'u1')
   assert.deepEqual(vars.slice(0, 3), [

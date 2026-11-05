@@ -344,6 +344,7 @@ test('batch approves only screened staff reviews and skips unreviewed tasks', as
   const skipped = await call('/api/tasks/batch', { ids: ['t1'] })
   assert.equal(skipped.json().done.length, 0)
   assert.equal(skipped.json().skipped.length, 1)
+  assert.match(skipped.json().skipped[0].message, /chưa được AI xác nhận là hợp lệ/)
 })
 
 test('a review records who approved, for which group, in the trail and the approvers list', async (t) => {
@@ -1285,6 +1286,13 @@ test('history variable reads ask for up to 1000', async (t) => {
   assert.ok(reads.length >= 2 && reads.every((p) => p.path.endsWith('size=1000')))
 })
 
+test('insights read history variables up to 1000', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, history: [{ id: 'p1', endActivityId: 'end-rejected' }] })
+  assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 200)
+  const reads = state.paths.filter((p) => p.path.includes('historic-variable-instances'))
+  assert.ok(reads.length >= 1 && reads.every((p) => p.path.endsWith('size=1000')))
+})
+
 const STAFF_FORM = { formProperties: [{ id: 'soLieu', name: 'Số liệu', type: 'long', writable: true, required: true }] }
 const staffTask = { id: 't1', taskDefinitionKey: 'nhap', processInstanceId: 'p1', assignee: null, name: 'Phòng TC nhập số liệu' }
 const staffFixture = (t, extra = {}) => fixture(t, { task: staffTask, user: { username: 'tc1', name: 'Kế toán', roles: ['ctsv'], token: 'user' },
@@ -1335,5 +1343,6 @@ test('batch approval skips a staff task', async (t) => {
   const res = (await call('/api/tasks/batch', { ids: ['t1'] })).json()
   assert.deepEqual(res.done, [])
   assert.equal(res.skipped[0].id, 't1')
+  assert.equal(res.skipped[0].message, 'Việc "Phòng TC nhập số liệu" không phải bước duyệt, hãy mở để xử lý')
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
 })
