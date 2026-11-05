@@ -33,8 +33,9 @@ test('reviewerSees: variables written before the block, without the internal one
 })
 
 test('labelOf: field name, source · column, else the name itself', () => {
-  const f = graph.nodes.find((n) => n.kind === 'start').props.fields[0]
-  if (f) assert.equal(labelOf(graph, catalog, f.id), f.name || f.id)
+  assert.equal(labelOf(graph, catalog, 'soTien'), 'Số tiền')
+  const bare = { sources: [{ view: 'can_bo', nhan: 'Cán bộ', cot: { ho_ten: { thu_tu: 2 } } }] }
+  assert.equal(labelOf(graph, bare, 'cb_ho_ten'), 'Cán bộ · ho_ten')
   assert.equal(labelOf(graph, catalog, 'cb_ho_ten'), 'Cán bộ · Họ tên')
   assert.equal(labelOf(graph, catalog, 'decision'), 'decision')
 })

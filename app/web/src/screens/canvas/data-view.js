@@ -14,7 +14,7 @@ export function blockData(dataMap, nodeId) {
   return { produces: of('producers'), uses: of('users') }
 }
 
-// Variables some block before this one writes, in the order the person would fill them in.
+// Variables some block before this one writes, sorted by name.
 export function reviewerSees(graph, dataMap, nodeId) {
   const before = new Set()
   const stack = [nodeId]
@@ -32,12 +32,12 @@ export function labelOf(graph, catalog, name) {
     if (f) return f.name || name
   }
   const sources = catalog?.sources ?? []
-  // Longest lookup name first, so `cb_dv_ten` is not read as lookup `cb` column `dv_ten`.
+  // Longest lookup name first: only a guard for imported names that break the letters-only rule (`cb_dv` beside `cb`).
   for (const l of [...graph.lookups].sort((a, b) => b.name.length - a.name.length)) {
     if (!name.startsWith(`${l.name}_`)) continue
     const source = sources.find((s) => s.view === l.view)
     const col = columnsIn(source).find((c) => c.id === name.slice(l.name.length + 1))
-    if (source && col) return `${source.nhan} · ${col.nhan}`
+    if (source && col) return `${source.nhan} · ${col.nhan || col.id}`
   }
   return name
 }
