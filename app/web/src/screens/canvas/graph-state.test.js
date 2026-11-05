@@ -142,3 +142,21 @@ test('an empty op list is no edit: no undo step and no change emitted', () => {
   assert.equal(st.get(), before)
   assert.equal(st.get().canUndo, false)
 })
+
+test('swap replaces the graph as one committed undo entry', () => {
+  const st = createGraphState({ graph: graph() })
+  const seen = []
+  st.onChange((_, { committed }) => seen.push(committed))
+  st.select('start1')
+  const next = { ...graph(), nodes: [node('other1')] }
+  assert.equal(st.swap(next), true)
+  assert.deepEqual(seen, [false, true])
+  assert.equal(st.get().graph, next)
+  assert.equal(st.get().selection, null, 'a selection the new graph lacks is dropped')
+  assert.equal(st.undo(), true)
+  assert.deepEqual(ids(st), ['start1'])
+  assert.equal(st.redo(), true)
+  assert.deepEqual(ids(st), ['other1'])
+  const frozen = createGraphState({ graph: graph(), viewOnly: { reasons: ['x'] } })
+  assert.equal(frozen.swap(next), false)
+})

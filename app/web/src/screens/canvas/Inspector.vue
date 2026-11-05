@@ -25,7 +25,7 @@ import FindingActions from './FindingActions.vue'
 import { ackKey } from './fixes.js'
 import { blockData, labelOf, reviewerSees } from './data-view.js'
 
-const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() } })
+const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] } })
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable'])
 const FORM = {
   start: StartForm, approval: ApprovalForm, approvalTask: ApprovalForm, staff: ApprovalForm, revise: ReviseForm, end: EndForm,
@@ -63,7 +63,8 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </button>
     </div>
     <div id="i-panel-set" role="tabpanel" aria-labelledby="i-tab-set" :hidden="tab !== 'set'" class="flex min-w-0 flex-col gap-4">
-      <component :is="FORM[node.kind]" :graph="graph" :node="node" :catalog="catalog" :findings="mine" :data-map="dataMap" :user-roles="userRoles" @ops="out($event)" />
+      <component :is="FORM[node.kind]" :graph="graph" :node="node" :catalog="catalog" :findings="mine" :data-map="dataMap" :user-roles="userRoles"
+        v-bind="node.kind === 'screening' ? { aiCriteria } : {}" @ops="out($event)" />
       <TimerEditor v-if="TIMER_KINDS.has(node.kind)" :graph="graph" :node="node" @ops="out($event)" />
     </div>
     <div id="i-panel-data" role="tabpanel" aria-labelledby="i-tab-data" :hidden="tab !== 'data'" class="flex min-w-0 flex-col gap-3">

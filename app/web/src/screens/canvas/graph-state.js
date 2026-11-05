@@ -67,6 +67,16 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
       keepSelection()
       return emit(true)
     },
+    // A wholesale new graph as one committed undo entry (Decision 7): the assistant's hand-off and a "?" chip remap.
+    swap(g) {
+      if (s.viewOnly !== null) return false
+      past.push(s.graph)
+      if (past.length > CAP) past.shift()
+      future = []
+      s.graph = g
+      keepSelection()
+      return emit(true)
+    },
     select(id) {
       s.selection = id ?? null
       return emit(false)

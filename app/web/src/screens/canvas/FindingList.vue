@@ -12,6 +12,8 @@ const props = defineProps({
   userRoles: { type: Array, default: () => [] },
   catalog: { type: Object, default: () => ({ roles: [] }) },
   graph: { type: Object, default: null },
+  // A fix whose answer is older than the graph (Decision 2).
+  stale: Boolean,
 })
 const emit = defineEmits(['pick', 'close', 'fix', 'ack', 'select-path'])
 const click = (f) => { emit('pick', f); if (f.path) emit('select-path', f.path) }
@@ -24,6 +26,7 @@ const rows = computed(() => props.findings.filter((f) => !props.acknowledged.has
       <h2 class="text-title font-semibold">Lỗi và cảnh báo</h2>
       <UiButton id="c-list-close" size="sm" aria-label="Đóng danh sách" @click="emit('close')">×</UiButton>
     </div>
+    <p v-if="stale" id="c-fix-stale" class="border-b border-ash px-3 py-2 text-small text-red-deep" role="alert">Bản thiết kế vừa đổi, hãy thử lại sau khi kiểm tra xong.</p>
     <p v-if="!rows.length" class="p-3 text-small text-fog">Không có lỗi hay cảnh báo nào.</p>
     <ul v-else class="flex flex-col overflow-auto p-1">
       <li v-for="(f, i) in rows" :key="i">
