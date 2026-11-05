@@ -5,13 +5,16 @@ import { ref, computed } from 'vue'
 import UiButton from '../../ui/UiButton.vue'
 import { area } from '../../ui/classes.js'
 import { t } from '../../terms.js'
+import { cleanText } from './text.js'
 
 const emit = defineEmits(['describe', 'blank', 'files'])
 const text = ref('')
 const length = computed(() => text.value.trim().length)
 const ready = computed(() => length.value >= 20 && length.value <= 4000)
-const describe = () => ready.value && emit('describe', text.value.trim())
+const describe = () => ready.value && emit('describe', cleanText(text.value).trim())
 const files = (list) => list?.length && emit('files', [...list])
+// Clear the pick so choosing the same file again fires change.
+const pick = (e) => { files(e.target.files); e.target.value = '' }
 const tile = 'flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4'
 </script>
 
@@ -34,7 +37,7 @@ const tile = 'flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4
         @dragover.prevent @drop.prevent="files($event.dataTransfer?.files)">
         Kéo tệp vào đây
       </div>
-      <input id="start-files" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" @change="files($event.target.files)" />
+      <input id="start-files" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" @change="pick" />
     </section>
   </div>
 </template>

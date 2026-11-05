@@ -15,13 +15,13 @@ const lines = computed(() => {
   const d = props.data
   if (!d) return []
   const out = []
-  const line = (ok, text, go, label) => out.push({ ok, text, go, label })
+  const line = (ok, text, go, label, aria) => out.push({ ok, text, go, label, aria })
   line(d.units > 0, d.units > 0 ? `Có ${d.units} ${t('donVi')}` : `Chưa có ${t('donVi')} nào`, 'units', `Mở ${T('donVi')}`)
   const heads = d.unitsWithoutHead
   line(!heads.length, heads.length ? `${heads.length} ${t('donVi')} chưa có trưởng: ${names(heads)}` : `Mọi ${t('donVi')} đều có trưởng`, 'units', `Mở ${T('donVi')}`)
   line(!d.usersWithoutUnit, d.usersWithoutUnit ? `${d.usersWithoutUnit} người dùng chưa thuộc ${t('donVi')} nào` : `Mọi người dùng đều thuộc một ${t('donVi')}`, 'users', 'Mở Người dùng')
   if (d.rolesWithoutHolder.length) {
-    for (const r of d.rolesWithoutHolder.slice(0, 5)) line(false, `Vai trò ${r.ten} chưa có ai giữ: không ai nhận được việc`, 'roles', 'Mở Vai trò')
+    for (const r of d.rolesWithoutHolder.slice(0, 5)) line(false, `Vai trò ${r.ten} chưa có ai giữ: không ai nhận được việc`, 'roles', 'Mở Vai trò', `Mở Vai trò ${r.ten}`)
   } else line(true, 'Mọi vai trò đều có người giữ')
   return out
 })
@@ -37,10 +37,11 @@ const manager = computed(() => {
     <p v-if="!data" class="text-body text-slate">Chưa đọc được tình trạng tổ chức.</p>
     <template v-else>
       <p v-for="(l, i) in lines" :key="i" class="flex flex-wrap items-baseline gap-2 text-body">
-        <span :class="l.ok ? 'text-green' : 'text-amber'">{{ l.ok ? '✓' : '⚠' }}</span>
+        <span :class="l.ok ? 'text-green' : 'text-amber'" aria-hidden="true">{{ l.ok ? '✓' : '⚠' }}</span>
+        <span class="sr-only">{{ l.ok ? 'Đã sẵn sàng' : 'Chưa sẵn sàng' }}</span>
         <span>{{ l.text }}</span>
         <template v-if="!l.ok">
-          <UiButton v-if="data.canManageOrg" :id="`go-${i}`" variant="link" @click="emit('go', l.go)">{{ l.label }}</UiButton>
+          <UiButton v-if="data.canManageOrg" :id="`go-${i}`" variant="link" :aria-label="l.aria" @click="emit('go', l.go)">{{ l.label }}</UiButton>
           <span v-else class="text-slate">Nhờ quản trị hệ thống</span>
         </template>
       </p>
