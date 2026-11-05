@@ -52,7 +52,16 @@ test('the start card emits its three ways, the describe button needs 20 to 4000 
   await page.click('start-blank')
   const input = page.need('start-files')
   assert.equal(input.props.accept, '.zip,.xml,.dmn')
+  assert.equal(input.props['aria-label'], 'Chọn tệp')
+  assert.match(input.props.class, /\bsr-only\b/)
   assert.ok('multiple' in input.props)
+  let opened = 0
+  input.click = () => { opened++ }
+  await page.click('start-drop')
+  page.need('start-drop').props.onKeydown({ key: 'Enter', preventDefault() {} })
+  page.need('start-drop').props.onKeydown({ key: ' ', preventDefault() {} })
+  await page.click('start-pick')
+  assert.equal(opened, 4)
   const target = { files: ['a.zip'], value: 'a.zip' }
   input.props.onChange({ target })
   assert.equal(target.value, '')
