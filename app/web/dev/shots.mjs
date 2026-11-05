@@ -961,6 +961,31 @@ try {
   }
   // Between the two shot widths, as the spec asks for the anchor cases.
   if (want('verify')) await anchorCases(browser, 820, 900)
+  if (want('operations') || want('van-hanh') || want('behaviour')) {
+    for (const [w, h] of WIDTHS) {
+      for (const as of ['lead', 'ctsv']) {
+        const page = await browser.newPage({ viewport: { width: w, height: h } })
+        report(await go(page, `?as=${as}`, ['operations']), `${as}/operations/${w}: mở #/van-hanh`)
+        await page.locator('main [role="status"]').first().waitFor({ timeout: 5000 })
+        await shoot(page, `${as}-operations-${w}`, `${as}/operations/${w}`)
+        await page.close()
+      }
+    }
+    const page = await open(browser, `?as=lead${routeOf('operations')}`, 1440)
+    await page.locator('main [role="status"]').first().waitFor({ timeout: 5000 })
+    const statusText = await page.locator('main [role="status"]').first().innerText()
+    report(statusText.includes('5 hồ sơ đang mở') && statusText.includes('1 hồ sơ chờ quá 3 ngày'), 'bản đồ vận hành lead: dòng tóm tắt 5 hồ sơ đang mở · 1 hồ sơ chờ quá 3 ngày')
+    report((await page.getByText('Quá 3 ngày', { exact: true }).count()) === 1, 'bản đồ vận hành lead: thẻ quá hạn hiện nhãn "Quá 3 ngày"')
+    await page.locator('#operations-process').selectOption('duyet-de-cuong')
+    await settle(page)
+    report((await page.evaluate(() => location.hash)) === '#/van-hanh?quy-trinh=duyet-de-cuong' &&
+      (await page.locator('main [role="status"]').first().innerText()).includes('0 hồ sơ đang mở'),
+      'bản đồ vận hành lead: chọn quy trình cập nhật ?quy-trinh= và tải lại cột')
+    await page.close()
+    const svPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    report(!(await go(svPage, '?as=sv', ['operations'])), 'bản đồ vận hành: sv mở #/van-hanh bị chuyển về cổng ứng dụng')
+    await svPage.close()
+  }
 } finally {
   await browser.close()
 }
