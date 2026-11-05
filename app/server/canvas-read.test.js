@@ -290,6 +290,34 @@ test('a dmn task whose table is not a hidden branch table stays a rule', () => {
   assert.deepEqual(g.tables.map((t) => [t.role, t.file]), [['value', 't1']])
 })
 
+const LOOKUP_CB = '<dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string"><extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements></dataObject>'
+const guardedDmn = (rows) => HIDDEN_DMN.replace('<input id="i1" label="Số tiền"><inputExpression id="e1" typeRef="number"><text>soTien</text></inputExpression></input>',
+  '<input id="i1" label="Tìm thấy cb"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input><input id="i2" label="chuc_vu"><inputExpression id="e2" typeRef="string"><text>cb_chuc_vu</text></inputExpression></input>')
+  .replace(/<rule id="r1">[\s\S]*<\/rule>/, rows)
+const outs = (id, why) => `<outputEntry><text>"${id}"</text></outputEntry><outputEntry><text>"${why}"</text></outputEntry>`
+const cells = (...c) => c.map((t) => `<inputEntry><text>${t}</text></inputEntry>`).join('')
+
+test('a hidden row reads without the found guards the writer adds back', () => {
+  const dmn = guardedDmn(`<rule>${cells('== true', '== &quot;a&quot;')}${outs('lon', 'Lý do')}</rule><rule>${cells('== true', '-')}${outs('co', '')}</rule><rule>${cells('-', '-')}${outs('khac', '')}</rule>`)
+  const body = `${LOOKUP_CB}${HIDDEN}`
+    .replace(`${flow('f3', 'gw', 'end-rejected')}`, `${flow('f4', 'gw', 'end-approved', "${nhanh1 == 'co'}")}${flow('f3', 'gw', 'end-rejected')}`)
+  const g = graphOf(body, '', [{ name: 'mau-thu.t1.dmn', xml: dmn }])
+  assert.equal(g.viewOnly, null)
+  assert.deepEqual(node(g, 'gw').props.rows, [
+    { id: 'lon', when: [{ var: 'cb_chuc_vu', op: '==', value: 'a' }], reason: 'Lý do' },
+    { id: 'co', when: [{ var: 'cb_found', op: '==', value: true }], reason: '' },
+  ])
+})
+
+test('a hidden table whose rows would all be simple stays a rule', () => {
+  const g = graphOf(HIDDEN, '', [{ name: 'mau-thu.t1.dmn', xml: HIDDEN_DMN.replace('<output id="o2" name="lyDoChuyenCap" typeRef="string"/>', '')
+    .replace(/<outputEntry id="r\do2"><text>[^<]*<\/text><\/outputEntry>/g, '') }])
+  assert.equal(g.viewOnly, null)
+  assert.equal(node(g, 'gwDmn').kind, 'rule')
+  assert.deepEqual(node(g, 'gw').props.rows, [{ id: 'r1', when: [{ var: 'nhanh1', op: '==', value: 'lon' }], reason: '' }])
+  assert.equal(g.tables[0].role, 'value')
+})
+
 test('a plain flow last on its gateway reads as Otherwise', () => {
   const g = graphOf(`${START}<exclusiveGateway id="gw"/>${END}<endEvent id="end-rejected"/>${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-rejected', '${a == 1}')}${flow('f3', 'gw', 'end-approved')}`)
   assert.equal(g.viewOnly, null)

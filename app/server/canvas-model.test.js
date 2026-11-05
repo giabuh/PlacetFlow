@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   portsOf, nextId, partId, fillIds, endRenames, renameNodes, deriveKey, baseOf, followKey, isSimpleRow, isDmnReadable,
-  usedIds, hiddenPlan, hiddenTable, effectiveExceptionNote, sortCanonical, prepareGraph, varKind,
+  usedIds, hiddenPlan, hiddenTable, effectiveExceptionNote, sortCanonical, prepareGraph, varKind, withoutGuards,
 } from './canvas-model.js'
 import { checkFiles } from './canvas-check.js'
 
@@ -106,6 +106,18 @@ test('isSimpleRow', () => {
     assert.equal(isSimpleRow({ id: 'a', when, reason: '' }), false)
   }
   assert.equal(isSimpleRow({ id: 'a', when: [{ var: 'a', op: '==', value: 'a' }], reason: 'x' }), false)
+})
+
+test('withoutGuards drops only the guards hiddenTable adds back', () => {
+  const lookups = [{ name: 'cb' }, { name: 'dm' }]
+  const found = (l) => ({ var: `${l}_found`, op: '==', value: true })
+  const row = (when, reason = 'x') => ({ id: 'a', when, reason })
+  assert.deepEqual(withoutGuards(lookups, [row([found('cb'), { var: 'a', op: '<', ref: 'cb_x' }, found('dm')])]),
+    [row([{ var: 'a', op: '<', ref: 'cb_x' }, found('dm')])])
+  assert.deepEqual(withoutGuards(lookups, [row([found('cb')])]), [row([found('cb')])])
+  // Stripped, the row would be simple and lose its table, and with it the guard.
+  const simple = [row([found('cb'), { var: 'cb_x', op: '==', value: 'a' }], '')]
+  assert.deepEqual(withoutGuards(lookups, simple), simple)
 })
 
 test('isDmnReadable', () => {

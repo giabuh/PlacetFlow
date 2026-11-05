@@ -6,7 +6,7 @@ import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta,
 import { checkLanguage, checkReferences, COMPARE, ENTRY } from './validate.js'
 import { flowGraph, graphJson, outcomeOf } from './progress.js'
 import { DEFAULT_LABELS } from './builder.js'
-import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, ROW_ID, TIMER_KINDS, sortCanonical } from './canvas-model.js'
+import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, ROW_ID, TIMER_KINDS, sortCanonical, withoutGuards, isSimpleRow } from './canvas-model.js'
 
 const PIN = /__[0-9a-f]{32}$/
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI'
@@ -143,8 +143,29 @@ function unresolvedOf(refs, lookups, owner) {
   return list.length ? { unresolved: list } : null
 }
 
+// The rows of a table that has the hidden-branch shape (spec §5.6), or null. A table whose rows all turn simple is no
+// hidden branch: the writer would put those conditions on the flows, so it stays a rule.
+export function hiddenRows(table, lookups) {
+  if (table.hit !== 'FIRST') return null
+  const [o, reason, ...more] = table.outputs
+  if (!HIDDEN_OUT.test(o?.name ?? '') || more.length || (reason && reason.name !== 'lyDoChuyenCap')) return null
+  const last = table.rows.at(-1)
+  if (table.rows.length < 2 || !last.cells.every((c) => c === '-') || last.out[0] !== '"khac"' || (reason && last.out[1] !== '""')) return null
+  const rows = []
+  for (const r of table.rows.slice(0, -1)) {
+    const id = /^"(.*)"$/.exec(r.out[0] ?? '')?.[1]
+    const why = reason ? /^"([^"]*)"$/.exec(r.out[1] ?? '')?.[1] : ''
+    const when = r.cells.flatMap((c, i) => (c === '-' ? [] : [entryCond(table.inputs[i].var, c)]))
+    if (!id || !ROW_ID.test(id) || id === 'khac' || why === undefined || !when.length || when.length > 10 || when.includes(null)) return null
+    rows.push({ id, when, reason: why })
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return null
+  const kept = withoutGuards(lookups, rows)
+  return kept.every(isSimpleRow) ? null : kept
+}
+
 // The flow part of the graph: nodes, edges and notes, or the reasons the graph cannot hold them.
-function readFlow(proc, tables, screeningRule, dropped) {
+function readFlow(proc, tables, lookups, screeningRule, dropped) {
   const els = kids(proc).filter((e) => e.namespaceURI === NS.bpmn)
   const FLOW_NODE = new Set(['startEvent', 'endEvent', 'userTask', 'serviceTask', 'exclusiveGateway', 'boundaryEvent'])
   const byId = new Map(els.filter((e) => FLOW_NODE.has(e.localName)).map((e) => [attr(e, 'id'), e]))
@@ -293,22 +314,12 @@ function readFlow(proc, tables, screeningRule, dropped) {
     if (!is(task, 'serviceTask') || fattr(task, 'type') !== 'dmn' || ins[0].cond !== null || out(attr(task, 'id')).length !== 1) return null
     const key = refKey(task)
     const table = tables.find((t) => t.key === key)
-    if (!table || refCount(key) !== 1 || table.hit !== 'FIRST') return null
-    const [o, reason, ...more] = table.outputs
-    if (!HIDDEN_OUT.test(o?.name ?? '') || more.length || (reason && reason.name !== 'lyDoChuyenCap')) return null
-    const last = table.rows.at(-1)
-    if (table.rows.length < 2 || !last.cells.every((c) => c === '-') || last.out[0] !== '"khac"' || (reason && last.out[1] !== '""')) return null
-    const rows = []
-    for (const r of table.rows.slice(0, -1)) {
-      const id = /^"(.*)"$/.exec(r.out[0] ?? '')?.[1]
-      const why = reason ? /^"([^"]*)"$/.exec(r.out[1] ?? '')?.[1] : ''
-      const when = r.cells.flatMap((c, i) => (c === '-' ? [] : [entryCond(table.inputs[i].var, c)]))
-      if (!id || !ROW_ID.test(id) || id === 'khac' || why === undefined || !when.length || when.length > 10 || when.includes(null)) return null
-      rows.push({ id, when, reason: why })
-    }
+    const rows = table && refCount(key) === 1 ? hiddenRows(table, lookups) : null
+    if (!rows) return null
+    const o = table.outputs[0]
     const ids = rows.map((r) => r.id)
     const conds = gOut.filter((f) => f.id !== def).map((f) => condOf(f.cond))
-    const exact = new Set(ids).size === ids.length && def && gOut.some((f) => f.id === def && f.cond === null) && conds.length === ids.length
+    const exact = def && gOut.some((f) => f.id === def && f.cond === null) && conds.length === ids.length
       && conds.every((c) => c?.var === o.name && c.op === '==' && ids.includes(c.value)) && new Set(conds.map((c) => c.value)).size === ids.length
     return exact ? { task, flow: ins[0], table, rows } : null
   }
@@ -373,7 +384,7 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
   for (const t of tables) if (has('screeningRule') && t.key === objects.screeningRule) t.role = 'reasons'
 
   const flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
-    : readFlow(proc, tables, objects.screeningRule, dropped)
+    : readFlow(proc, tables, lookups, objects.screeningRule, dropped)
   const imports = language.length ? null : unresolvedOf(checkReferences(pkg, sources, templates), lookups, flow.owner)
 
   const usable = (b) => b && ['x', 'y', 'width', 'height'].every((a) => attr(b, a).trim() !== '' && Number.isFinite(Number(attr(b, a))))

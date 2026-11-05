@@ -180,6 +180,16 @@ export function isSimpleRow(row) {
   return COMPARE.test(`\${${c.var} ${c.op} ${lit}}`)
 }
 
+// The `<l>_found == true` cells hiddenTable adds back (builder withGuards) are dropped, so a read row is the row the user
+// typed. Rows that would all turn simple keep them: without a table the guard would be lost from the flow.
+export function withoutGuards(lookups, rows) {
+  const lookupOf = (v) => (v ? lookups.find((l) => v.startsWith(`${l.name}_`) && v !== `${l.name}_found`)?.name : undefined)
+  const guard = (c, row) => c.op === '==' && c.value === true && !('ref' in c)
+    && row.when.some((x) => [x.var, x.ref].some((v) => lookupOf(v) !== undefined && `${lookupOf(v)}_found` === c.var))
+  const out = rows.map((r) => ({ ...r, when: r.when.filter((c) => !guard(c, r)) }))
+  return out.some((r) => !isSimpleRow(r)) ? out : rows
+}
+
 export function isDmnReadable(graph, name) {
   if (name === 'initiator') return true
   if (startFieldsOf(graph).some((f) => f.id === name && f.required)) return true
