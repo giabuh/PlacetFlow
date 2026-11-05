@@ -36,7 +36,7 @@ export function checkGraphShape(graph) {
   const findings = []
   const run = () => {
     const tooDeep = deepPath(graph)
-    if (tooDeep !== null) { findings.push(finding(tooDeep, 'Đồ thị lồng quá sâu')); return }
+    if (tooDeep !== null) { findings.push(finding(tooDeep || 'graph', 'Đồ thị lồng quá sâu')); return }
     walk(graph, findings)
   }
   try { run() } catch (e) { if (!(e instanceof Stop)) throw e }
@@ -46,11 +46,11 @@ export function checkGraphShape(graph) {
 const finding = (path, reason, node) => ({ severity: 'error', code: 'shape', message: `${path}: ${reason}`, ...(node === undefined ? {} : { node }) })
 
 // Returns the path of the first value nested deeper than MAX_DEPTH levels below the root, or null.
-function deepPath(v, path = 'graph', depth = 0) {
+function deepPath(v, path = '', depth = 0) {
   if (v === null || typeof v !== 'object') return null
   if (depth > MAX_DEPTH) return path
   for (const [k, c] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
-    const p = deepPath(c, Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`, depth + 1)
+    const p = deepPath(c, Array.isArray(v) ? `${path}[${k}]` : path === '' ? k : `${path}.${k}`, depth + 1)
     if (p !== null) return p
   }
   return null
@@ -105,7 +105,7 @@ function walk(g, findings) {
   const element = (v, path) => { if (code(v, path, IMPORTED_ID)) elements.push({ id: v, path, node: nodeId }) }
 
   if (!object(g, 'graph', KEYS.graph)) return
-  if (g.format !== FORMAT) bad('graph.format', has(g, 'format') && typeof g.format !== 'string' ? 'sai kiểu dữ liệu' : 'giá trị không được hỗ trợ')
+  if (has(g, 'format') && g.format !== FORMAT) bad('graph.format', typeof g.format !== 'string' ? 'sai kiểu dữ liệu' : 'giá trị không được hỗ trợ')
 
   // process
   const p = g.process
@@ -119,9 +119,9 @@ function walk(g, findings) {
     nullable(p.starters, () => groupCodes(p.starters, 'process.starters'))
     nullable(p.licence, () => {
       if (!object(p.licence, 'process.licence', ['id', 'copyright'])) return
-      code(p.licence.id, 'process.licence.id', LICENCE_ID)
+      if (code(p.licence.id, 'process.licence.id', LICENCE_ID) && p.licence.id.endsWith('-')) bad('process.licence.id', 'mã không hợp lệ')
       each(p.licence.copyright, 'process.licence.copyright', 50, (c, cp) => {
-        if (str(c, cp, { max: 200 }) && c.includes('--')) bad(cp, 'mã không hợp lệ')
+        if (str(c, cp, { max: 200 }) && (c.includes('--') || c.endsWith('-'))) bad(cp, 'mã không hợp lệ')
       })
     })
     str(p.doc, 'process.doc')
@@ -169,6 +169,8 @@ function walk(g, findings) {
       code(r.id, `${rp}.id`, ROW_ID)
       each(r.cells, `${rp}.cells`, 10, (c, cp) => str(c, cp, { dollar: false }))
       each(r.out, `${rp}.out`, 50, (c, cp) => str(c, cp, { dollar: false }))
+      if (Array.isArray(r.cells) && Array.isArray(t.inputs) && r.cells.length !== t.inputs.length) bad(`${rp}.cells`, 'số ô không khớp với số cột vào')
+      if (Array.isArray(r.out) && Array.isArray(t.outputs) && r.out.length !== t.outputs.length) bad(`${rp}.out`, 'số ô không khớp với số cột ra')
       str(r.note, `${rp}.note`)
     })
   })
@@ -195,6 +197,7 @@ function walk(g, findings) {
   })
 
   // nodes
+  const nodesOk = Array.isArray(g.nodes) && g.nodes.length <= 200
   const nodeIds = new Map()
   const goodNodes = new Map()
   const field = (f, fp, types, seen) => {
@@ -312,17 +315,21 @@ function walk(g, findings) {
     if (typeof e.id === 'string') edgeById.set(e.id, e)
     for (const k of ['source', 'target']) {
       if (typeof e[k] !== 'string') bad(`${ep}.${k}`, 'sai kiểu dữ liệu')
-      else if (!nodeIds.has(e[k])) bad(`${ep}.${k}`, 'trỏ tới khối không có')
+      else if (nodesOk && !nodeIds.has(e[k])) bad(`${ep}.${k}`, 'trỏ tới khối không có')
     }
     if (typeof e.port !== 'string') bad(`${ep}.port`, 'sai kiểu dữ liệu')
     else if (goodNodes.has(e.source) && !portsOf(goodNodes.get(e.source)).includes(e.port)) bad(`${ep}.port`, 'cổng không có trên khối này')
     str(e.label, `${ep}.label`)
   })
-  each(g.nodes, 'nodes', 200, (n, np) => {
-    if (!goodNodes.has(n?.id) || n.timer === null || n.timer.edge === null) return
-    const e = edgeById.get(n.timer.edge)
-    if (!e || e.source !== n.id || e.port !== 'timer') { nodeId = n.id; bad(`${np}.timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
-  })
+  // a timer port edge and the node's timer.edge must agree (timer without an edge is allowed)
+  if (nodesOk) {
+    g.nodes.forEach((n, i) => {
+      if (!goodNodes.has(n?.id) || n.timer === null) return
+      const ids = (Array.isArray(g.edges) ? g.edges : []).filter((e) => isObj(e) && e.source === n.id && e.port === 'timer').map((e) => e.id)
+      if (n.timer.edge !== null && !ids.includes(n.timer.edge)) { nodeId = n.id; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
+      else if (n.timer.edge === null && ids.length) { nodeId = n.id; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
+    })
+  }
 
   // notes
   each(g.notes, 'notes', 100, (n, np) => {
@@ -334,7 +341,7 @@ function walk(g, findings) {
     if (n.attachedTo === null) { if (n.linkId !== null) bad(`${np}.linkId`, 'sai kiểu dữ liệu') }
     else {
       if (typeof n.attachedTo !== 'string') bad(`${np}.attachedTo`, 'sai kiểu dữ liệu')
-      else if (!nodeIds.has(n.attachedTo)) bad(`${np}.attachedTo`, 'trỏ tới khối không có')
+      else if (nodesOk && !nodeIds.has(n.attachedTo)) bad(`${np}.attachedTo`, 'trỏ tới khối không có')
       element(n.linkId, `${np}.linkId`)
     }
   })

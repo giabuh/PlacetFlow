@@ -160,3 +160,62 @@ test('stops at 20 findings', () => {
 test('non-objects do not throw', () => {
   for (const v of [null, 1, 'x', [], {}]) assert.equal(checkGraphShape(v).ok, false)
 })
+
+test('a rejected node list yields one finding and no endpoint noise', () => {
+  const g = minimal()
+  for (let i = 0; i < 193; i++) g.nodes.push(plain(`n${i}`, 'lookup'))
+  g.notes.push({ id: 'note1', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: 'start', linkId: 'note1Link' })
+  const r = checkGraphShape(g)
+  assert.deepEqual(r.findings.map((f) => f.message), ['nodes: quá nhiều mục (tối đa 200)'])
+})
+
+test('licence lines may not end in a dash', () => {
+  let g = minimal()
+  g.process.licence = { id: 'MIT-', copyright: [] }
+  expectFinding(g, 'process.licence.id', 'mã không hợp lệ')
+  g = minimal()
+  g.process.licence = { id: 'MIT', copyright: ['ok', 'Foo -'] }
+  expectFinding(g, 'process.licence.copyright[1]', 'mã không hợp lệ')
+})
+
+test('table rows match their columns', () => {
+  let g = minimal()
+  g.tables[0].rows[0].cells = []
+  expectFinding(g, 'tables[0].rows[0].cells', 'số ô không khớp với số cột vào')
+  g = minimal()
+  g.tables[0].rows[0].out.push('"x"')
+  expectFinding(g, 'tables[0].rows[0].out', 'số ô không khớp với số cột ra')
+})
+
+test('timer edge agrees with the timer port edge', () => {
+  const g = minimal()
+  g.nodes[7].timer.edge = null
+  expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
+})
+
+test('types', () => {
+  let g = minimal()
+  g.format = 'x'
+  expectFinding(g, 'graph.format', 'giá trị không được hỗ trợ')
+  g = minimal()
+  delete g.format
+  assert.equal(checkGraphShape(g).findings.length, 1)
+  g = minimal()
+  g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: 1, ref: 'y' }], reason: '' }]))
+  expectFinding(g, 'nodes[8].props.rows[0].when[0].ref', 'thuộc tính không được hỗ trợ')
+  g = minimal()
+  g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '=', value: 1 }], reason: '' }]))
+  expectFinding(g, 'nodes[8].props.rows[0].when[0].op', 'giá trị không được hỗ trợ')
+  g = minimal()
+  g.lookups[0].order = 1.5
+  expectFinding(g, 'lookups[0].order', 'sai kiểu dữ liệu')
+})
+
+test('depth boundary: 8 passes, 9 fails with the path', () => {
+  const g = minimal()
+  g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: 1 }], reason: '' }]))
+  assert.equal(checkGraphShape(g).ok, true)
+  g.nodes[8].props.rows[0].when[0].value = [[]]
+  const r = checkGraphShape(g)
+  assert.equal(r.findings[0].message, 'nodes[8].props.rows[0].when[0].value[0]: Đồ thị lồng quá sâu')
+})
