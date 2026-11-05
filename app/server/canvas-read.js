@@ -171,7 +171,13 @@ function readFlow(proc, tables, screeningRule, dropped) {
       if (def && !owned) reasons.add(`Rẽ nhánh ${id} có luồng mặc định không thuộc về nó`)
       // Flowable takes an unconditioned flow as soon as it reaches it, so next to a default it is not an Otherwise.
       if (plain.filter((f) => f.id !== def).length + (owned ? 1 : 0) > 1) reasons.add(`Rẽ nhánh ${id} có nhiều luồng ra không điều kiện`)
+      // Written back it becomes the default, which Flowable takes last: the flows after it would come alive.
+      else if (plain.some((f) => f.id !== def && f !== out(id).at(-1))) reasons.add(`Rẽ nhánh ${id} có luồng không điều kiện đứng trước luồng có điều kiện`)
     } else if (!is(el, 'boundaryEvent') && plain.length > 1) reasons.add(`Bước ${id} có nhiều luồng ra không điều kiện`)
+    // The writer never writes readable/writable: a field the form hides or locks would come back open.
+    if (byTag(el, NS.flowable, 'formProperty').some((p) => ['readable', 'writable'].some((a) => p.hasAttribute(a) && attr(p, a) !== 'true'))) {
+      reasons.add(`Bước ${id} có biểu mẫu khung vẽ chưa biểu diễn được`)
+    }
   }
 
   // Heads: one per block. Parts (folded gateways, hidden dmn tasks, timers) map to their block through owner.
@@ -190,6 +196,7 @@ function readFlow(proc, tables, screeningRule, dropped) {
   const refKey = (t) => byTag(t, NS.flowable, 'string')[0]?.textContent.trim() ?? ''
   const refCount = (key) => [...byId.values()].filter((t) => fattr(t, 'type') === 'dmn' && refKey(t) === key).length + (screeningRule === key ? 1 : 0)
   const relabelled = []
+  const branchTables = []
 
   // Pass 1: the tasks and their folded gateways.
   for (const [id, el] of byId) {
@@ -197,7 +204,9 @@ function readFlow(proc, tables, screeningRule, dropped) {
     else if (is(el, 'endEvent')) add(el, 'end', { outcome: outcomeOf(id) === 'approved' ? 'approved' : 'rejected' })
     else if (is(el, 'userTask')) {
       const fields = fieldsOf(el)
-      if (fattr(el, 'assignee')) {
+      // The writer gives a requester's step no candidate groups.
+      if (fattr(el, 'assignee') && fattr(el, 'candidateGroups')) reasons.add(`Bước ${id} chưa có loại khối tương ứng`)
+      else if (fattr(el, 'assignee')) {
         if (fields.every((f) => start.some((s) => s.id === f.id && s.type === f.type))) add(el, 'revise', { fields: canvasFields(fields) })
         else reasons.add(`Bước ${id} có biểu mẫu khung vẽ chưa biểu diễn được`)
       } else if (!fattr(el, 'candidateGroups')) reasons.add(`Bước ${id} chưa có loại khối tương ứng`)
@@ -261,7 +270,7 @@ function readFlow(proc, tables, screeningRule, dropped) {
       if (!nodes.get(id).name) nodes.get(id).name = attr(task, 'name')
       claim(attr(task, 'id'), id)
       internal.add(flow.id)
-      table.role = 'branch'
+      branchTables.push(table)
       for (const f of gOut) ports.set(f.id, f.id === def ? 'otherwise' : condOf(f.cond).value)
       continue
     }
@@ -333,6 +342,7 @@ function readFlow(proc, tables, screeningRule, dropped) {
       attachedTo: link && !noteIds.has(other) ? owner.get(other) : null, linkId: link && !noteIds.has(other) ? attr(link, 'id') : null }
   })
   if (reasons.size) return { reasons: [...reasons], nodes: [], edges: [], notes: [], owner: new Map() }
+  for (const t of branchTables) t.role = 'branch'
   for (const id of relabelled) dropped.add(`Nhãn biểu mẫu của bước ${id} được thay bằng nhãn chuẩn`)
   return { reasons: [], nodes: [...nodes.values()], edges, notes, owner }
 }
@@ -366,7 +376,8 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
     : readFlow(proc, tables, objects.screeningRule, dropped)
   const imports = language.length ? null : unresolvedOf(checkReferences(pkg, sources, templates), lookups, flow.owner)
 
-  const shapes = new Map(byTag(doc, BPMNDI, 'BPMNShape').map((s) => [attr(s, 'bpmnElement'), byTag(s, DC, 'Bounds')[0]]).filter(([, b]) => b))
+  const usable = (b) => b && ['x', 'y', 'width', 'height'].every((a) => attr(b, a).trim() !== '' && Number.isFinite(Number(attr(b, a))))
+  const shapes = new Map(byTag(doc, BPMNDI, 'BPMNShape').map((s) => [attr(s, 'bpmnElement'), byTag(s, DC, 'Bounds')[0]]).filter(([, b]) => usable(b)))
   const layout = flow.nodes.length && flow.nodes.every((n) => shapes.has(n.id)) ? 'di' : 'auto'
   const g = sortCanonical({
     format: FORMAT,

@@ -180,6 +180,16 @@ const CONSTRUCTS = [
     'Rẽ nhánh gw có luồng mặc định không thuộc về nó'],
   ['an approval form with an extra field', `${START}<userTask id="u1" name="Duyệt" flowable:candidateGroups="phong-a">${approvalForm().replace('</extensionElements>', '<flowable:formProperty id="x" name="X" type="string"/></extensionElements>')}</userTask>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
     'Bước u1 có biểu mẫu khung vẽ chưa biểu diễn được'],
+  ['a plain flow ahead of a conditional one', `${START}<exclusiveGateway id="gw"/>${END}<endEvent id="end-rejected"/>${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-approved')}${flow('f3', 'gw', 'end-rejected', '${a == 1}')}`,
+    'Rẽ nhánh gw có luồng không điều kiện đứng trước luồng có điều kiện'],
+  ['a locked form field', `${START}<userTask id="s1" flowable:candidateGroups="phong-a"><extensionElements><flowable:formProperty id="x" name="X" type="string" writable="false"/></extensionElements></userTask>${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}`,
+    'Bước s1 có biểu mẫu khung vẽ chưa biểu diễn được'],
+  ['a requester step with candidate groups', `${START}<userTask id="u1" flowable:assignee="\${initiator}" flowable:candidateGroups="phong-a"/>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
+    'Bước u1 chưa có loại khối tương ứng'],
+  ['a revise field missing from the start form', `${START}<userTask id="u1" flowable:assignee="\${initiator}"><extensionElements><flowable:formProperty id="x" name="X" type="string"/></extensionElements></userTask>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
+    'Bước u1 có biểu mẫu khung vẽ chưa biểu diễn được'],
+  ['a staff form with an attachment', `${START}<userTask id="s1" flowable:candidateGroups="phong-a"><extensionElements><flowable:formProperty id="attachment" name="Tệp" type="string"/></extensionElements></userTask>${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}`,
+    'Bước s1 có biểu mẫu khung vẽ chưa biểu diễn được'],
   ['a user task of no kind', `${START}<userTask id="u1" name="Ai đó"/>${END}${flow('f1', 'start', 'u1')}${flow('f2', 'u1', 'end-approved')}`,
     'Bước u1 chưa có loại khối tương ứng'],
 ]
@@ -278,4 +288,35 @@ test('a dmn task whose table is not a hidden branch table stays a rule', () => {
   assert.equal(node(g, 'gwDmn').kind, 'rule')
   assert.deepEqual(node(g, 'gw').props.rows[0].when, [{ var: 'nhanh1', op: '==', value: 'nho' }])
   assert.deepEqual(g.tables.map((t) => [t.role, t.file]), [['value', 't1']])
+})
+
+test('a plain flow last on its gateway reads as Otherwise', () => {
+  const g = graphOf(`${START}<exclusiveGateway id="gw"/>${END}<endEvent id="end-rejected"/>${flow('f1', 'start', 'gw')}${flow('f2', 'gw', 'end-rejected', '${a == 1}')}${flow('f3', 'gw', 'end-approved')}`)
+  assert.equal(g.viewOnly, null)
+  assert.deepEqual(node(g, 'gw').props, { rows: [{ id: 'r1', when: [{ var: 'a', op: '==', value: 1 }], reason: '' }], otherwise: true })
+  assert.equal(edge(g, 'f3').port, 'otherwise')
+})
+
+test('readable and writable set to true still read', () => {
+  const g = graphOf(`${START}<userTask id="s1" flowable:candidateGroups="phong-a"><extensionElements><flowable:formProperty id="x" name="X" type="string" readable="true" writable="true"/></extensionElements></userTask>${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}`)
+  assert.equal(g.viewOnly, null)
+  assert.deepEqual(node(g, 's1').props.fields, [{ id: 'x', name: 'X', type: 'string', required: false }])
+})
+
+test('an issue-document task without the issued gateway is an issueTask', () => {
+  const g = graphOf(`${START}<serviceTask id="issue" name="Cấp" flowable:type="external-worker" flowable:topic="issue-document"/>${END}${flow('f1', 'start', 'issue')}${flow('f2', 'issue', 'end-approved')}`)
+  assert.equal(g.viewOnly, null)
+  assert.deepEqual([node(g, 'issue').kind, node(g, 'issue').parts, edge(g, 'f2').port], ['issueTask', {}, 'out'])
+})
+
+test('a view-only package leaves a hidden table its value role', () => {
+  const g = graphOf(`${HIDDEN}${flow('fx', 'nope', 'end-approved')}`, '', [{ name: 'mau-thu.t1.dmn', xml: HIDDEN_DMN }])
+  assert.deepEqual(g.viewOnly, { reasons: ['Luồng fx nối tới phần tử không có'] })
+  assert.equal(g.tables[0].role, 'value')
+})
+
+test('a shape with a missing bound falls back to the auto layout', () => {
+  const g = graphOf(NOTED, `<bpmndi:BPMNDiagram id="d"><bpmndi:BPMNPlane id="p" bpmnElement="mau-thu">${shape('start', 1, 1, 240, 96)}${shape('end-approved', 1, 1, 240, 96)}<bpmndi:BPMNShape id="s1_di" bpmnElement="s1"><dc:Bounds x="1" y="1" width="240"/></bpmndi:BPMNShape></bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
+  assert.equal(g.layout, 'auto')
+  assert.ok(g.nodes.every((n) => Number.isFinite(n.position.x) && n.size.w === 240))
 })
