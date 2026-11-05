@@ -89,7 +89,7 @@ CASES.forEach(([code, label, mutate, at, first], i) => {
     assert.ok(f, `${code} not triggered at ${at}`)
     assert.ok(f.fix, `${code} has no fix`)
     assert.equal(f.fix.label, label)
-    assert.equal(f.fix.id, `${code}:${f.node ?? ''}:${f.row ?? f.field ?? f.var ?? ''}`)
+    assert.equal(f.fix.id, `${code}:${f.node ?? ''}:${f.port ?? f.row ?? f.field ?? f.var ?? ''}`)
     if (first) assert.deepEqual(Object.fromEntries(Object.keys(first).map((k) => [k, f.fix.ops[0][k]])), first)
     const after = applyOps(g, f.fix.ops)
     assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })

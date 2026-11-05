@@ -2,12 +2,12 @@
 // Quick fixes for the flow-check findings (spec §10.1, plan Decisions 4–5): graph surgery on witness paths. Each
 // returns { label, ops } or null; withFix adds the id. Ops are plain §10.1 ops against the same graph.
 import { PREFIX, HUMAN, ISSUE, nextId, partId, usedIds, isSimpleRow, effectiveExceptionNote, sortCanonical } from './canvas-model.js'
+import { freshEdge } from './canvas-fixes.js'
 
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const reasonsOf = (g) => g.tables.find((t) => t.role === 'reasons') ?? null
 const byIdOf = (g) => new Map(g.nodes.map((n) => [n.id, n]))
 const nameOf = (n) => n.name || n.id
-const freshEdge = (used) => { const id = nextId(used, PREFIX.edge); used.add(id); return id }
 const addEdge = (id, source, port, target, label = '') => ({ op: 'addEdge', edge: { id, source, port, target, label } })
 const isReasonsRule = (g, n) => n.kind === 'rule' && n.props.table === reasonsOf(g)?.key
 const toward = (from, to, f) => ({ x: Math.round(from.x + (to.x - from.x) * f), y: Math.round(from.y + (to.y - from.y) * f) })

@@ -34,7 +34,7 @@ export function newBlock(graph, used, kind, position, props = {}) {
   return { id, kind, name, position: round(position), size: { ...NODE_SIZE }, doc: '', props: { ...PROPS[kind](), ...props }, parts, timer: null }
 }
 
-const freshEdge = (used) => { const id = nextId(used, PREFIX.edge); used.add(id); return id }
+export const freshEdge = (used) => { const id = nextId(used, PREFIX.edge); used.add(id); return id }
 
 // Decision 4: blocks placed evenly on the segment source -> target, the edge id kept on the first hop.
 export function insertOps(graph, used, edge, blocks) {
