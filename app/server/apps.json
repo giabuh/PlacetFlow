@@ -1,9 +1,10 @@
 [
   {
     "id": "dx-os",
-    "name": "Bàn làm việc",
-    "description": "Đề nghị, việc cần duyệt và văn bản của bạn",
-    "url": "#/",
+    "name": "Duyệt và cấp văn bản",
+    "description": "Gửi đề nghị, duyệt hồ sơ và tải văn bản có mã QR",
+    "url": "#/tong-quan",
+    "icon": "workspace",
     "roles": ["*"]
   },
   {
@@ -11,6 +12,7 @@
     "name": "Chat",
     "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS",
     "url": "/chat/oauth/gitlab/login",
+    "icon": "chat",
     "external": true,
     "needs": "chat",
     "roles": ["*"]
@@ -20,6 +22,7 @@
     "name": "Tài khoản của tôi",
     "description": "Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở",
     "url": "/auth/realms/dxos/account/",
+    "icon": "account",
     "external": true,
     "roles": ["*"]
   }

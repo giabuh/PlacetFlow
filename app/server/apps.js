@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// The app portal: every app sits behind the one gateway and the one Keycloak sign-in. The list lives in apps.json
+// The app portal (Tier 3, the first page after sign-in): every app sits behind the one gateway and the one Keycloak sign-in. The list lives in apps.json
 // (docs/guides/cau-hinh.md); an entry with "needs": "chat" shows only while the team chat answers.
 import { readFileSync } from 'node:fs'
 
 export const APPS = JSON.parse(readFileSync(new URL('./apps.json', import.meta.url), 'utf8'))
+// The icons the web app draws (app/web/src/ui/AppIcon.vue); any other name falls back to a plain tile.
+export const ICONS = ['workspace', 'chat', 'account', 'app']
 const PING_TTL = 30_000
 
 export function appsFor(apps, roles, running) {
   return apps
     .filter((a) => a.roles.includes('*') || a.roles.some((r) => roles.includes(r)))
     .filter((a) => !a.needs || running[a.needs])
-    .map(({ id, name, description, url, external }) => ({ id, name, description, url, external: Boolean(external) }))
+    .map(({ id, name, description, url, icon, external }) => ({ id, name, description, url, icon: ICONS.includes(icon) ? icon : 'app', external: Boolean(external) }))
 }
 
 let chatSeen = null // { ok, at }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { APPS, appsFor, chatRunning, clearChatPing } from './apps.js'
+import { APPS, ICONS, appsFor, chatRunning, clearChatPing } from './apps.js'
 import { buildApp } from './index.js'
 
 const list = [
@@ -13,7 +13,8 @@ const list = [
 test('appsFor keeps the apps of the viewer roles and hides chat while it is off', () => {
   assert.deepEqual(appsFor(list, ['sinh-vien'], { chat: false }).map((a) => a.id), ['all'])
   assert.deepEqual(appsFor(list, ['ban-giam-doc'], { chat: true }).map((a) => a.id), ['all', 'chat', 'lead'])
-  assert.deepEqual(appsFor(list, [], { chat: true })[1], { id: 'chat', name: 'C', description: 'c', url: '/chat/', external: true })
+  assert.deepEqual(appsFor(list, [], { chat: true })[1], { id: 'chat', name: 'C', description: 'c', url: '/chat/', icon: 'app', external: true })
+  assert.equal(appsFor([{ ...list[0], icon: 'chat' }], [], {})[0].icon, 'chat')
 })
 
 test('apps.json entries are complete and use the gateway paths', () => {
@@ -21,6 +22,7 @@ test('apps.json entries are complete and use the gateway paths', () => {
     for (const k of ['id', 'name', 'description', 'url']) assert.ok(a[k], `${a.id ?? '?'} lacks ${k}`)
     assert.ok(Array.isArray(a.roles) && a.roles.length)
     assert.match(a.url, /^(#\/|\/)/, `${a.id} must stay behind the gateway`)
+    assert.ok(ICONS.includes(a.icon), `${a.id} has an icon the web app draws`)
   }
   assert.equal(new Set(APPS.map((a) => a.id)).size, APPS.length)
 })
