@@ -244,6 +244,16 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
         (await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) === 0 &&
         await page.evaluate(() => document.activeElement?.textContent?.includes('Tìm nhanh') ?? false))
     }
+    if (account.user === '2280600001') {
+      check(`2280600001 ${width}: student sidebar does not list "Bản đồ vận hành"`, !/Bản đồ vận hành/.test(navText))
+    }
+    if (account.user === 'bgd.hieutruong') {
+      const seen = await look(page, '#/van-hanh', 'van-hanh', account, width, errors)
+      const optCount = await page.locator('#operations-process option').count()
+      const colCount = await page.locator('main section[aria-labelledby]').count()
+      check(`bgd.hieutruong ${width}: #/van-hanh opens with process select (${optCount}) and step columns (${colCount})`,
+        seen.h1 === 'Bản đồ vận hành' && optCount >= 1 && colCount >= 1, `h1="${seen.h1}" options=${optCount} cols=${colCount}`)
+    }
     await context.close()
   }
 }

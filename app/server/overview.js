@@ -10,7 +10,9 @@ export const DAYS = [7, 30, 90]
 
 const HOUR = 3600 * 1000
 const DAY = 24 * HOUR
-const STALE_AFTER = 72 * HOUR
+// One threshold for "waiting too long" everywhere: these cards, the operations board and the chat reminder.
+export const STALE_HOURS = 72
+const STALE_AFTER = STALE_HOURS * HOUR
 const ACTIVITY_LIMIT = 8
 const AI_WARNING = new Set(['can-luu-y', 'khong-du-dieu-kien'])
 const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung' }

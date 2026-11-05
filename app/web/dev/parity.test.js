@@ -601,3 +601,25 @@ test('mock /api/apps has the BFF shape and lists the three apps of apps.json', a
   assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['dx-os', 'chat', 'tai-khoan'])
   assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['dx-os', 'chat', 'tai-khoan'])
 })
+
+test('mock operations list and board have the BFF shape and refuse unwatched processes', async () => {
+  const [listReal, boardReal] = await realAll('ctsv', ['/api/operations', '/api/operations/xac-nhan-sinh-vien'])
+  sameShape([listReal], [F.operations('ctsv'), F.operations('lead')])
+  sameShape([boardReal], ['xac-nhan-sinh-vien', 'duyet-to-trinh', 'duyet-de-cuong'].map((k) => F.operationsBoard(k)))
+  assert.deepEqual(F.operations('sv'), [])
+  assert.ok(F.operations('lead').length >= 2)
+  assert.equal(F.operations('ctsv').length, 1)
+  const xn = F.operationsBoard('xac-nhan-sinh-vien')
+  const rev = xn.columns.find((c) => c.kind === 'review')
+  assert.equal(rev.cases.length, 3)
+  assert.ok(rev.cases.some((c) => c.overdue && c.hours === 80))
+  assert.equal(xn.columns.find((c) => c.kind === 'supplement').cases.length, 1)
+  assert.equal(xn.columns.find((c) => c.id === 'auto').cases.length, 1)
+  assert.equal(F.operationsBoard('duyet-de-cuong').open, 0)
+  const app = await real(USER.ctsv)
+  try {
+    const res = await app.inject('/api/operations/duyet-to-trinh')
+    assert.equal(res.statusCode, 403)
+    assert.equal(res.json().message, F.NOT_WATCHING)
+  } finally { await app.close() }
+})

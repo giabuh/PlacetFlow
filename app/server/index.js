@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
@@ -26,6 +26,7 @@ import { orgRoutes } from './org.js'
 import { chatRoutes } from './chat.js'
 import { appRoutes } from './apps.js'
 import { startChatNotifier } from './chat-notify.js'
+import { operationsBoard } from './operations.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf, withOrgLabels, staffData } from './linked.js'
@@ -46,7 +47,7 @@ import { validateConfig, configFrom, t, T } from './terms.js'
 import { loadConfig, clearConfigCache, CONFIG_ROLE } from './config.js'
 import { clearStatusCache, isSystemAdmin, measureStatus } from './status.js'
 
-const ROOT = new URL('..', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
@@ -555,6 +556,33 @@ async function analyzable(svc, user) {
 }
 
 app.get('/api/insights/processes', async (req) => analyzable(await bffToken(), req.user))
+
+// Operations board (K15): the processes a viewer may watch as a whole, as the overview scopes them: the leadership
+// sees every process, a process administrator the ones they manage, a reviewer those whose fixed review group they hold.
+async function watchable(svc, roles) {
+  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data
+  const rows = await Promise.all(defs.map(async (d) => {
+    const doc = await definitionXml(svc, d.id)
+    const sees = roles.includes('ban-giam-doc') || manages(roles, managersOf(doc)) || fixedReviewGroups(doc).some((g) => roles.includes(g))
+    return sees ? { key: d.key, name: processName(d), doc } : null
+  }))
+  return rows.filter(Boolean)
+}
+
+app.get('/api/operations', async (req) => (await watchable(await bffToken(), req.user.roles)).map(({ key, name }) => ({ key, name })))
+
+app.get('/api/operations/:key', async (req) => {
+  const svc = await bffToken()
+  const p = (await watchable(svc, req.user.roles)).find((x) => x.key === req.params.key)
+  if (!p) throw new HttpError(403, `Bạn không theo dõi ${await w('quyTrinh')} này`)
+  const [hist, tasks] = await Promise.all([
+    gw(svc, '/workflow/query/historic-process-instances',
+      { method: 'POST', body: { processDefinitionKey: p.key, finished: false, includeProcessVariables: true, size: QUERY_LIMIT } }),
+    gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: p.key, size: QUERY_LIMIT } }),
+  ])
+  const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
+  return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances: hist.data, tasks: tasks.data, now: Date.now() }) }
+})
 
 app.get('/api/insights', aiLimit, async (req) => {
   const svc = await bffToken()

@@ -145,3 +145,13 @@ test('sync puts role holders and the full administrator in the role channel, and
   assert.ok(f.calls.some(([m, p]) => m === 'DELETE' && p === '/channels/CH-ctsv/members/OLD'))
   assert.ok(!f.calls.some(([m, p]) => m === 'DELETE' && p.endsWith('/BOT')))
 })
+
+test('messagesFor: a task open for 3 days gets one reminder where the task was announced', () => {
+  const rows = messagesFor({ url, late: [
+    { id: 't7', name: 'CTSV duyệt', processInstanceId: 'p7', groups: ['ctsv'], variables: vars({ title: 'Đơn cũ', initiator: 'sv1' }) },
+    { id: 't8', name: 'Bổ sung', processInstanceId: 'p8', assignee: 'sv2', groups: [], variables: vars({ title: 'Đơn thiếu', initiator: 'sv2' }) },
+  ] })
+  assert.deepEqual(rows.map((r) => [r.key, r.target, r.case_id]), [['late:t7:ch:ctsv', 'ch:ctsv', 'p7'], ['late:t8:dm:sv2', 'dm:sv2', 'p8']])
+  assert.equal(rows[0].message, 'Chờ quá 3 ngày: **Đơn cũ** vẫn chờ ở bước *CTSV duyệt*. [Mở việc](http://dx/#/viec/t7)')
+  assert.match(rows[1].message, /^Nhắc: hồ sơ \*\*Đơn thiếu\*\* vẫn chờ bạn bổ sung ở bước \*Bổ sung\* sau hơn 3 ngày\./)
+})
