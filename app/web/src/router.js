@@ -19,6 +19,7 @@ export const ROUTES = {
   units: 'don-vi',
   roles: 'vai-tro',
   system: 'he-thong',
+  apps: 'ung-dung',
 }
 
 const FALLBACK = 'overview'

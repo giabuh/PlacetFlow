@@ -27,6 +27,7 @@ import Roles from './screens/Roles.vue'
 import SystemStatus from './screens/SystemStatus.vue'
 import Settings from './screens/Settings.vue'
 import Designer from './screens/Designer.vue'
+import Apps from './screens/Apps.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -214,6 +215,7 @@ onBeforeUnmount(() => {
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
+    <Apps v-if="route.name === 'apps'" :busy="busy" />
     <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
       :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"
       @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />

@@ -75,3 +75,8 @@ test('the system status page lives at #/he-thong', () => {
   assert.deepEqual(parseRoute('#/he-thong'), { name: 'system', params: {}, query: {} })
   assert.equal(routeOf('system'), '#/he-thong')
 })
+
+test('the app portal page lives at #/ung-dung', () => {
+  assert.deepEqual(parseRoute('#/ung-dung'), { name: 'apps', params: {}, query: {} })
+  assert.equal(routeOf('apps'), '#/ung-dung')
+})

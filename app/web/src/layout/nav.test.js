@@ -9,7 +9,7 @@ const route = (name, params = {}, query = {}) => ({ name, params, query })
 test('student sees only the work group; the catalog item counts the processes they may start', () => {
   const groups = navGroups({ roles: ['sinh-vien'], taskCount: 0, hasInsights: false, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs', 'apps'])
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, undefined)
   assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', count: 2 })
@@ -33,7 +33,7 @@ test('process title: the name, else the key', () => {
 test('no process to start: no catalog item', () => {
   const groups = navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: false, processes: [] })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'mine', 'docs'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'mine', 'docs', 'apps'])
 })
 
 test('design group follows roles and insights; system group only for system administrators', () => {
@@ -174,4 +174,14 @@ test('the unit word comes from the terms', async () => {
   const { applyConfig } = await import('../terms.js')
   applyConfig({ terms: { donVi: 'Phòng ban' } })
   try { assert.equal(pages().units.title, 'Phòng ban') } finally { applyConfig({}) }
+})
+
+test('apps page is at the end of Công việc for every viewer', () => {
+  assert.deepEqual(pages().apps, { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' })
+  for (const roles of [['sinh-vien'], ['ctsv'], ['quan-tri-he-thong']]) {
+    const work = navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Công việc')
+    assert.deepEqual(work.items.at(-1), { id: 'apps', title: 'Ứng dụng' })
+  }
+  assert.equal(crumbOf(route('apps')), 'Công việc / Ứng dụng')
+  assert.equal(itemOf(route('apps')), 'apps')
 })
