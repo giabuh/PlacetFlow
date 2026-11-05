@@ -5,8 +5,17 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-05
+
+### Removed
+
+- Kế hoạch và đặc tả làm việc nội bộ (`docs/superpowers/`) không còn nằm trong kho mã nguồn và gói phát hành; tài liệu cho người dùng và quyết định thiết kế vẫn ở `docs/` và `docs/adr/`.
+
+## [1.1.0] - 2026-11-05
+
 ### Added
 - Tìm nhanh (`Ctrl+K` / `Cmd+K` và nút trên thanh trên): tìm không phân biệt dấu qua việc cần xử lý, đề nghị của mình, quy trình được gửi, văn bản được thấy và trang được mở.
+
 - Vận hành và trạng thái hệ thống (Phase 1-A):
   - `scripts/up.sh`: khởi động trọn hệ thống bằng một lệnh (`.env`, kiểm tra môi trường bằng `doctor.sh`, dựng và chờ mọi dịch vụ healthy), rồi in địa chỉ truy cập và danh sách tài khoản đọc động từ tệp realm mà không bao giờ in mật khẩu ra màn hình.
   - `scripts/reset-demo.sh`: đặt lại dữ liệu demo về trạng thái mới cài (`pgdata`, `jwks`, `s3data`), giữ nguyên tệp `.env` và volume mô hình AI (`dxos_ollama`) để không phải tải lại mô hình; hỗ trợ `--yes`/`-y`.
@@ -14,6 +23,29 @@
 - Gia cố Tầng 1 và gộp một điểm vào duy nhất qua cổng APISIX (`:9080`):
   - Tài khoản thử `admin` trong bản demo (`platform/keycloak/realm-dxos.json`, `app/sql/demo/002_vai_tro_truong.sql`) dùng vai trò composite `admin` của Keycloak (bao gồm `quan-tri-he-thong`, `quan-tri-quy-trinh`, `ban-giam-doc` và các vai trò nghiệp vụ mẫu) thay vì rẽ nhánh bỏ qua kiểm tra quyền trong mã nguồn; bản triển khai sạch giữ nguyên 4 vai trò chuẩn.
   - Healthcheck cho `keycloak` (`:9000/auth/health/ready`), `flowable`, `storage`, `gateway`, `app` và điều kiện phụ thuộc `service_healthy` / `service_completed_successfully` để `docker compose up -d --wait` chỉ trả về khi toàn bộ hệ thống đã sẵn sàng.
+
+### Changed
+
+- **Thay đổi về dữ liệu ra ngoài:** mô hình AI mặc định đổi từ Ollama tại chỗ sang Claude Haiku 5.5 (`LLM_PROVIDER=anthropic`, `ANTHROPIC_MODEL=claude-haiku-5-5`): lời nhắc và dữ liệu phòng ban mà bước sàng lọc đọc được gửi tới Anthropic, cần `ANTHROPIC_API_KEY`. Muốn giữ mọi dữ liệu trong máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (dịch vụ `ollama`, `ollama-pull` giờ chỉ chạy với profile này).
+- Giao diện V2 (bảng điều khiển sáng, tối giản):
+  - Một màu nhấn xanh dương (`blue`: `#2563eb`), bỏ icon trang trí trên thanh bên/nút/tiêu đề; 6 tone trạng thái (`current`, `system`, `good`, `wait`, `bad`, `neutral`) có chấm đầu nhãn và kiểu viền phân biệt; `fog` đổi sang `#666666` đạt chuẩn tương phản WCAG 2.1 AA trên mọi nền nhạt.
+  - Thanh bên gom thành 3 nhóm (**Công việc**, **Thiết kế & vận hành**, **Quản trị hệ thống**); các quy trình được gửi gom vào mục **Danh mục quy trình** kèm số đếm thay vì liệt kê từng quy trình trên thanh bên.
+  - **Theo dõi hồ sơ**: dải thẻ tiến độ (`UiStepCards`) kèm hộp sơ đồ các bước (`FlowDiagram`, bước hệ thống tự chạy vẽ nét đứt) và chú giải 4 trạng thái trong cùng một thẻ chính.
+  - **Chi tiết việc cần duyệt**: bố cục 2 cột (trái: nội dung đề nghị, lịch sử bổ sung với giá trị mới tô xanh trên nền vàng nhạt, quyết định; phải: kiểm tra theo luật, dữ liệu liên thông theo phòng ban, gợi ý AI).
+  - **Tổng quan** và **Danh mục quy trình**: thanh ngang định mức đơn vị (`UiQuotaList`) cho Ban Giám đốc; thẻ quy trình hiện dải bước đánh số kèm nhãn "nếu cần" và nhãn văn bản cấp ra.
+  - **Văn bản đã cấp**, **Hộp việc**, **Đề nghị của tôi**, **Trạng thái hệ thống**, **Trình thiết kế quy trình** (Chạy thử tô đường đi trên sơ đồ) và trang đăng nhập Keycloak đồng bộ token Giao diện V2; `scripts/e2e-ui.mjs` kiểm tra thêm `@axe-core/playwright` (`wcag2a`, `wcag2aa`) ở 1440px và 390px.
+- **Thay đổi không tương thích:** Gộp một điểm vào duy nhất ở cổng `:9080` (APISIX phục vụ cả giao diện, `/api/*`, `/v/*`, `/public/verify/*` và `/auth/realms/dxos/*`). Cổng `:8000` của ứng dụng và `:8080` của Keycloak không còn mở ra ngoài; `PUBLIC_URL` mặc định đổi từ `http://localhost:8000` sang `http://localhost:9080`, và Keycloak chạy dưới đường dẫn `/auth` với issuer cố định `${PUBLIC_URL}/auth/realms/dxos`. Bản cài cũ cần nhập lại realm (hoặc cập nhật `redirectUris`/`webOrigins` và `frontendUrl`) và đổi `PUBLIC_URL` sang `:9080`; giấy cấp trước đó có mã QR trỏ `:8000` sẽ không mở được nữa.
+- Trình duyệt và Vite dev proxy gọi Keycloak tại `${location.origin}/auth` thay vì cổng `:8080` riêng.
+
+### Security
+
+- Trang quản trị Keycloak chỉ gắn vào `127.0.0.1:8081/auth/admin` trên chính máy chủ; cổng công khai `:9080` chỉ cho phép danh sách trắng `/auth/realms/dxos`, `/auth/realms/dxos/*` và `/auth/resources/*`, từ chối mọi đường dẫn khác dưới `/auth` (kể cả `/auth/admin*`, `/auth/realms/master*` và tham số ma trận `;` → `403`).
+- BFF bật `trustProxy: true` khi đứng sau APISIX để giới hạn tốc độ (`30 lượt/phút` ở `/public/verify`) tính theo IP thật của máy khách.
+
+## [1.0.0] - 2026-11-04
+
+### Added
+
 - Trợ lý gợi ý quy trình trên trình thiết kế: mô tả bằng tiếng Việt, trợ lý điền sẵn biểu mẫu; người quản trị đọc lại, sửa, chạy thử và triển khai. Trợ lý không triển khai, không bật AI và không chọn nhóm quản lý.
 - Phần E1, nền của trình thiết kế quy trình: `ProcessSpec` kiểm tra bằng schema theo từng bước, bộ sinh BPMN/DMN, ba quy trình đóng sẵn sinh lại từ `app/processes/specs/` với prompt giữ nguyên từng byte; các route `/api/admin/builder/{catalog,spec,preview,try,deploy}`; danh sách quy trình báo bước tự động bị kẹt và bước duyệt chờ quá 3 ngày.
 - Phần E2, trình thiết kế quy trình: biểu mẫu sáu bước (**Quản lý quy trình** → **Tạo quy trình**) với sơ đồ, chạy thử, triển khai có kiểm tra phiên bản và bản nháp khôi phục được; sơ đồ quy trình trên trang đề nghị, bước hiện tại có vòng xanh; chỉ báo bước bị kẹt trên danh sách quy trình; biểu mẫu gửi đề nghị theo phiên bản mới của quy trình mà vẫn giữ những gì đã điền.
@@ -80,6 +112,7 @@
   - **Khi nâng cấp:** định nghĩa đã triển khai còn cờ `aiNoteReview` làm mọi hồ sơ mới nhận `khong-kha-dung` cho tới khi được tải lại với các khai báo `screening*`.
 
 ### Fixed
+
 - Bước kiểm tra trước của sàng lọc AI không còn coi “duyệt lương” là câu nhắm vào hệ thống.
 - Ký tự độ rộng bằng không không còn giấu một câu khỏi bước kiểm tra trước của sàng lọc AI.
 - `scripts/e2e.sh` lấy token cho `tp.hcth` trước khi kiểm tra trưởng phòng HCTH không thấy hồ sơ của QTVT.
@@ -87,15 +120,7 @@
 - Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler, Ghostscript và PDFium (bộ dựng PDF của Chrome, thử qua thư viện pypdfium2). Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ, nên muốn đọc được phải cấp lại.
 
 ### Changed
-- Giao diện V2 (bảng điều khiển sáng, tối giản):
-  - Một màu nhấn xanh dương (`blue`: `#2563eb`), bỏ icon trang trí trên thanh bên/nút/tiêu đề; 6 tone trạng thái (`current`, `system`, `good`, `wait`, `bad`, `neutral`) có chấm đầu nhãn và kiểu viền phân biệt; `fog` đổi sang `#666666` đạt chuẩn tương phản WCAG 2.1 AA trên mọi nền nhạt.
-  - Thanh bên gom thành 3 nhóm (**Công việc**, **Thiết kế & vận hành**, **Quản trị hệ thống**); các quy trình được gửi gom vào mục **Danh mục quy trình** kèm số đếm thay vì liệt kê từng quy trình trên thanh bên.
-  - **Theo dõi hồ sơ**: dải thẻ tiến độ (`UiStepCards`) kèm hộp sơ đồ các bước (`FlowDiagram`, bước hệ thống tự chạy vẽ nét đứt) và chú giải 4 trạng thái trong cùng một thẻ chính.
-  - **Chi tiết việc cần duyệt**: bố cục 2 cột (trái: nội dung đề nghị, lịch sử bổ sung với giá trị mới tô xanh trên nền vàng nhạt, quyết định; phải: kiểm tra theo luật, dữ liệu liên thông theo phòng ban, gợi ý AI).
-  - **Tổng quan** và **Danh mục quy trình**: thanh ngang định mức đơn vị (`UiQuotaList`) cho Ban Giám đốc; thẻ quy trình hiện dải bước đánh số kèm nhãn "nếu cần" và nhãn văn bản cấp ra.
-  - **Văn bản đã cấp**, **Hộp việc**, **Đề nghị của tôi**, **Trạng thái hệ thống**, **Trình thiết kế quy trình** (Chạy thử tô đường đi trên sơ đồ) và trang đăng nhập Keycloak đồng bộ token Giao diện V2; `scripts/e2e-ui.mjs` kiểm tra thêm `@axe-core/playwright` (`wcag2a`, `wcag2aa`) ở 1440px và 390px.
-- **Thay đổi không tương thích:** Gộp một điểm vào duy nhất ở cổng `:9080` (APISIX phục vụ cả giao diện, `/api/*`, `/v/*`, `/public/verify/*` và `/auth/realms/dxos/*`). Cổng `:8000` của ứng dụng và `:8080` của Keycloak không còn mở ra ngoài; `PUBLIC_URL` mặc định đổi từ `http://localhost:8000` sang `http://localhost:9080`, và Keycloak chạy dưới đường dẫn `/auth` với issuer cố định `${PUBLIC_URL}/auth/realms/dxos`. Bản cài cũ cần nhập lại realm (hoặc cập nhật `redirectUris`/`webOrigins` và `frontendUrl`) và đổi `PUBLIC_URL` sang `:9080`; giấy cấp trước đó có mã QR trỏ `:8000` sẽ không mở được nữa.
-- Trình duyệt và Vite dev proxy gọi Keycloak tại `${location.origin}/auth` thay vì cổng `:8080` riêng.
+
 - Gửi đề nghị trên phiên bản không còn mới nhất trả 409; biểu mẫu tự nạp bản mới và giữ các mục còn dùng được.
 - Bộ kiểm tra BPMN từ chối trường trùng từ khóa JUEL, trường `decision`, `comment`, `exceptionNote` trên biểu mẫu của người gửi, `flowable:assignee` khác `${initiator}`, tên tệp và khóa DMN bắt đầu bằng `nhap_`. Quy trình đã triển khai không bị ảnh hưởng.
 - `002_students.sql` đổi thành `002_silos.sql`; `api.students` là view ghép từ silo Phòng Đào tạo và Phòng CTSV. CSV sinh viên nhập vào `api.dt_sinh_vien`.
@@ -115,10 +140,15 @@
 - Dữ liệu mẫu của trường chuyển từ `002_silos.sql` và `004_lien_thong.sql` sang `app/sql/demo/`, chỉ nạp khi `DEMO_DATA` không phải `false`.
 
 ### Removed
+
 - Hàm luật SQL `api.check_eligibility` (thay bằng bảng DMN `xac-nhan-sinh-vien.dieu-kien.dmn`) và cột bí danh `student_id` của `api.document_list`.
 - Luồng "Đề nghị mua sắm" và mọi thứ chỉ phục vụ luồng này: quy trình `de-nghi-mua-sam` và `dang-ky-cong-tac`, bảng `api.budgets`, worker thẩm định `ai-review`, client `dxos-agent` và `AGENT_CLIENT_SECRET`, vai trò `truong-phong`/`ke-toan` và các tài khoản thử tương ứng (vai trò `nhan-vien` được thêm lại cho quy trình "Duyệt tờ trình").
 
 ### Security
-- Trang quản trị Keycloak chỉ gắn vào `127.0.0.1:8081/auth/admin` trên chính máy chủ; cổng công khai `:9080` chỉ cho phép danh sách trắng `/auth/realms/dxos`, `/auth/realms/dxos/*` và `/auth/resources/*`, từ chối mọi đường dẫn khác dưới `/auth` (kể cả `/auth/admin*`, `/auth/realms/master*` và tham số ma trận `;` → `403`).
-- BFF bật `trustProxy: true` khi đứng sau APISIX để giới hạn tốc độ (`30 lượt/phút` ở `/public/verify`) tính theo IP thật của máy khách.
+
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
+
+[Unreleased]: https://github.com/giabuh/CORE-DX/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/giabuh/CORE-DX/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/giabuh/CORE-DX/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/giabuh/CORE-DX/releases/tag/v1.0.0
