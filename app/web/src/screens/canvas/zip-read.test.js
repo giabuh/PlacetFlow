@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
+import { randomBytes } from 'node:crypto'
 import { zipStore, crc32 } from '../../../../server/canvas-zip.js'
 import { readZip, readPicked } from './zip-read.js'
 
@@ -75,6 +76,10 @@ test('readPicked', async () => {
   await assert.rejects(readPicked([f('a.dmn', new Uint8Array([0xff]))]), { message: 'Tệp "a.dmn" không phải văn bản UTF-8' })
   await assert.rejects(readPicked([f('a.dmn', new Uint8Array(262145))]), { message: 'Tệp "a.dmn" vượt quá 256 KB' })
   await assert.rejects(readPicked(Array.from({ length: 11 }, (_, i) => f(`a${i}.dmn`, 'x'))), { message: 'Gói có quá 10 tệp' })
+  let read = false
+  const big = { name: 'a.dmn', size: 262145, arrayBuffer: async () => { read = true; return new ArrayBuffer(1) } }
+  await assert.rejects(readPicked([big]), { message: 'Tệp "a.dmn" vượt quá 256 KB' })
+  assert.equal(read, false)
   await assert.rejects(readPicked([]), { message: 'Hãy chọn tệp gói' })
   await assert.rejects(readPicked([f('a.txt', 'q')]), { message: 'Tên tệp "a.txt" không hợp lệ' })
   await assert.rejects(readPicked([f('p.zip', zip), f('a.dmn', 'q')]), { message: 'Chỉ chọn một tệp .zip hoặc các tệp .bpmn20.xml và .dmn' })
@@ -94,7 +99,11 @@ test('record bounds and size edges', async () => {
   await refuses(build([{ name: 'a.dmn', data: new Uint8Array(262145), method: 0, usize: 5 }]), 'Tệp "a.dmn" vượt quá 256 KB')
   const exact = await readZip(build([{ name: 'a.dmn', data: 'x'.repeat(262144) }]))
   assert.equal(exact[0].content.length, 262144)
-  await refuses(build([{ name: 'a.dmn', data: 'x', usize: 5 }].map((e) => ({ ...e, data: new Uint8Array(300000).map((_, i) => (i * 7919) % 251) }))), 'Tệp "a.dmn" vượt quá 256 KB')
+  // incompressible: compressed size alone is over the cap, so no inflate may start
+  const Real = globalThis.DecompressionStream; let made = 0
+  globalThis.DecompressionStream = class extends Real { constructor(...a) { super(...a); made++ } }
+  try { await refuses(build([{ name: 'a.dmn', data: randomBytes(300000) }]), 'Tệp "a.dmn" vượt quá 256 KB') } finally { globalThis.DecompressionStream = Real }
+  assert.equal(made, 0)
   const tail = one(); await refuses(new Uint8Array([...tail, 1, 2, 3]), B)
   await refuses(build([]), 'Hãy chọn tệp gói')
 })

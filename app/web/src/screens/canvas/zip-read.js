@@ -136,6 +136,7 @@ export async function readPicked(files) {
   const bad = files.find((f) => !FILE_NAME.test(f.name))
   if (bad) fail(`Tên tệp "${bad.name}" không hợp lệ`)
   return Promise.all(files.map(async (f) => {
+    if (f.size > MAX_SIZE) fail(`Tệp "${f.name}" vượt quá 256 KB`)
     const bytes = new Uint8Array(await f.arrayBuffer())
     if (bytes.length > MAX_SIZE) fail(`Tệp "${f.name}" vượt quá 256 KB`)
     try { return { name: f.name, content: new TextDecoder('utf-8', { fatal: true }).decode(bytes) } } catch { fail(`Tệp "${f.name}" không phải văn bản UTF-8`) }
