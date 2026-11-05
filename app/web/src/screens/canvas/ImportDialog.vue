@@ -34,7 +34,8 @@ const entries = computed(() => {
   return props.entryId ? all.filter((u) => u.id === props.entryId) : all
 })
 const clear = () => { for (const k of Object.keys(picks)) delete picks[k]; for (const k of Object.keys(badKey)) delete badKey[k] }
-watch(() => [props.entryId, props.graph], clear)
+// Full mode's picks belong to `result`, not to the screen's graph; one entry's pick can go stale with the graph.
+watch(() => [props.entryId, props.entryId ? props.graph : null], clear)
 const choices = (u) => choicesFor(u, current.value.graph, props.catalog)
 const labelOf = (u) => (u.kind === 'key' ? picks[u.id] : choices(u).find((c) => c.value === picks[u.id])?.label)
 

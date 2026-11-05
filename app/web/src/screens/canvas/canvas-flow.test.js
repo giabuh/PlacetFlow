@@ -64,7 +64,7 @@ const nodeOps = {
   querySelector: () => body,
   patchProp(el, key, _, next) { el.props[key] = next },
 }
-const element = (tag) => ({ tag, props: {}, children: [], parent: null, scrolled: 0, focused: 0, addEventListener() {}, removeEventListener() {}, scrollIntoView() { this.scrolled++ }, focus() { this.focused++ }, querySelector: () => null, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) })
+const element = (tag) => ({ tag, props: {}, style: {}, children: [], parent: null, scrolled: 0, focused: 0, addEventListener() {}, removeEventListener() {}, scrollIntoView() { this.scrolled++ }, focus() { this.focused++ }, querySelector: () => null, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) })
 const body = element('body')
 const { render } = createRenderer(nodeOps)
 
@@ -201,15 +201,15 @@ test('a view-only process shows its reasons and the diagram, never the board, an
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })
   assert.match(screen.text(), /Không đọc được bảng quyết định "x"/)
   assert.match(screen.text(), /Sơ đồ các bước/)
-  assert.equal(screen.board, null)
-  assert.equal(screen.button('Triển khai bản mới'), undefined)
+  assert.ok(!screen.board)
+  assert.ok(!screen.button('Triển khai bản mới'))
   assert.deepEqual(screen.posted(CHECK), [])
 })
 
 test('a phone shows the diagram of a process, and creating there asks for a computer', async () => {
   const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
   const phone = await open({ wide: false, storage })
-  assert.equal(phone.board, null)
+  assert.ok(!phone.board)
   assert.match(phone.text(), /Sơ đồ các bước/)
   assert.doesNotMatch(phone.text(), /Có bản nháp/)
   assert.ok(storage.getItem(STORE_KEY), 'a phone leaves the draft for the computer')
@@ -472,7 +472,7 @@ test('"Giữ bản của tôi" on a process that is gone makes it a new one, wit
   await screen.emit('ops', named('Tên mới'))
   await screen.click('Triển khai bản mới')
   await screen.confirm()
-  assert.equal(screen.button('Mở bản mới'), undefined)
+  assert.ok(!screen.button('Mở bản mới'))
   await screen.click('Giữ bản của tôi')
   assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, null)
   assert.ok(screen.dialogOpen())
@@ -592,7 +592,7 @@ test('selecting an edge keeps the inspector closed and passes the selection back
   await screen.emit('select', edge)
   assert.equal(screen.board.props.selection, edge)
   assert.equal(screen.board.props.editing, false)
-  assert.equal(screen.named('i-name'), undefined)
+  assert.ok(!screen.named('i-name'))
 })
 
 test('the list page reaches the canvas before P6 (Decision 8)', () => {
@@ -623,7 +623,7 @@ const describe = async (screen, text = LONG) => {
 const xmlFile = (name, text) => new File([text], name)
 const BPMN = () => xmlFile('duyet-de-cuong.bpmn20.xml', file('duyet-de-cuong.bpmn20.xml'))
 const imported = (over = {}) => () => ({ graph: { ...graphOf({ name: 'Đã nạp' }), ...over }, diagram: BUNDLED.diagram })
-const GROUP_ENTRY = { id: 'u1', kind: 'group', value: 'nhom-la', mappedTo: null, uses: [{ node: 'tbmReview', field: 'groups' }] }
+const GROUP_ENTRY = { id: 'u1', kind: 'group', value: 'nhom-la', mappedTo: null, uses: [{ node: 'tbmReview', path: 'props.groups' }] }
 
 test('a new process shows the start card beside the readiness card; Bắt đầu vẽ leaves the default graph', async () => {
   const screen = await open({ processKey: null })
@@ -651,11 +651,13 @@ test('a failed readiness read shows the card with no data; an existing process h
 test('the AI button shows only while creating', async () => {
   const creating = await open({ processKey: null })
   assert.ok(creating.button('✦ AI vẽ quy trình'))
-  assert.ok(creating.button('▶ Chạy thử'))
   assert.ok(creating.button('⇅ Nạp / Xuất'))
+  for (const live of ['▶ Chạy thử', '◎ Bản đồ dữ liệu', '✎ Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
+  await creating.click('Bắt đầu vẽ')
+  for (const live of ['▶ Chạy thử', '◎ Bản đồ dữ liệu', '✎ Ghi chú']) assert.ok(creating.button(live), live)
   creating.close()
   const editing = await open()
-  assert.equal(editing.button('✦ AI vẽ quy trình'), undefined)
+  assert.ok(!editing.button('✦ AI vẽ quy trình'))
   assert.ok(editing.button('▶ Chạy thử'))
 })
 
@@ -711,6 +713,21 @@ test('the reveal shows blocks one by one and Dừng shows them all', async () =>
   assert.equal(screen.board.props.overlay, null)
 })
 
+test('the reveal adds one block every 150 ms and ends by itself', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const screen = await open({ processKey: null, routes: AI_ROUTES })
+  await describe(screen)
+  const total = screen.board.props.graph.nodes.length
+  assert.equal(screen.board.props.overlay.shown.size, 1)
+  t.mock.timers.tick(150)
+  await settle()
+  assert.equal(screen.board.props.overlay.shown.size, 2)
+  t.mock.timers.tick(150 * total)
+  await settle()
+  assert.equal(screen.board.props.overlay, null, 'every block, edge and note shows')
+  assert.doesNotMatch(screen.text(), /Đang vẽ/)
+})
+
 test('goiY comes back with a restored draft, and Đã đọc keeps only the notes on blocks', async () => {
   const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Nháp' }), null), [`${NEW_KEY}.goiY`]: JSON.stringify({ notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] }) })
   const screen = await open({ processKey: null, storage })
@@ -741,6 +758,7 @@ test('a dry-run answer lights the board, the step-through moves current, an edit
   assert.equal(screen.board.props.overlay.current, 'start')
   await screen.click('Sau ›')
   assert.equal(screen.board.props.overlay.current, 'end1')
+  assert.deepEqual(screen.board.revealed, ['start', 'end1'], 'each step pans its block into view')
   await screen.emit('ops', named('Đổi'))
   assert.equal(screen.board.props.overlay, null, 'an edit makes the answer stale')
 })
@@ -754,7 +772,7 @@ test('closing the dry-run clears its overlay, and the data map replaces it', asy
   assert.equal(screen.board.props.overlay.mode, 'try')
   await screen.click('◎ Bản đồ dữ liệu')
   assert.equal(screen.board.props.overlay, null)
-  assert.equal(screen.button('Đóng chạy thử'), undefined, 'one mode at a time')
+  assert.ok(!screen.button('Đóng chạy thử'), 'one mode at a time')
 })
 
 test('a data map pick sets the data overlay, and the Inspector opens it on a variable', async () => {
@@ -895,4 +913,41 @@ test('export saves the Blob through a download link', async () => {
   assert.equal(links[0].download, 'duyet-de-cuong.zip')
   assert.match(links[0].href, /^blob:/)
   assert.equal(links[0].clicked, 1)
+})
+
+test('the dry-run card hides under the inspector, still mounted, and comes back with its answer', async () => {
+  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
+  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
+  await screen.click('Bắt đầu vẽ')
+  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
+  const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props.class.includes('pointer-events-none') && n.props.class.includes('right-3'))
+  await screen.emit('select', 'start')
+  assert.equal(stack().style.display, 'none')
+  assert.ok(screen.named('try-run'), 'the dry-run stays mounted')
+  screen.named('i-close').props.onClick()
+  await settle()
+  assert.notEqual(stack().style.display, 'none')
+  assert.match(screen.text(), /Kết quả: được duyệt/)
+  assert.equal(screen.board.props.overlay.mode, 'try')
+})
+
+test('full-mode import picks survive a graph change; an entry pick is cleared by one', async () => {
+  const full = await open({ processKey: null, routes: { '/admin/canvas/import': imported({ imports: { unresolved: [GROUP_ENTRY] } }) } })
+  full.named('start-files').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  full.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
+  await settle()
+  await full.emit('ops', named('Đổi trong lúc chọn'))
+  assert.ok(full.find('imp-done-u1'), 'the pick belongs to the file, not the board')
+  full.close()
+
+  const graph = { ...graphOf(), imports: { unresolved: [GROUP_ENTRY] } }
+  const entry = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })
+  await entry.emit('unresolved', 'u1')
+  entry.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
+  await settle()
+  assert.ok(entry.find('imp-done-u1'))
+  await entry.emit('ops', named('Đổi'))
+  assert.ok(!entry.find('imp-done-u1'), 'an entry pick may be stale once the graph changes')
 })

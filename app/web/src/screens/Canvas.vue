@@ -160,6 +160,7 @@ store.onChange((snap, { committed }) => {
   // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
   if (moved && snap.selection && !focusing) board.value?.revealNode?.(snap.selection)
   if (!committed) return
+  started.value = true // an edit under the start card shows the board it changed
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
   tryView.value = null
   tryCurrent.value = null
@@ -310,7 +311,10 @@ function toggleTry() {
 }
 const askTry = (body) => api('/admin/canvas/try', { method: 'POST', body })
 const onTryResult = (answer) => { tryView.value = answer ? pathView(graph.value, answer) : null; tryCurrent.value = null }
-const onTryStep = (k) => { tryCurrent.value = k === null ? null : (tryView.value?.steps[k]?.node ?? null) }
+function onTryStep(k) {
+  tryCurrent.value = k === null ? null : (tryView.value?.steps[k]?.node ?? null)
+  if (tryCurrent.value) board.value?.revealNode?.(tryCurrent.value)
+}
 function toggleData() {
   if (dataOpen.value) { setMode(null); return }
   setMode('data')
@@ -621,7 +625,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
           <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
-          <UiButton id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
+          <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
           <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
           <UiButton id="c-deploy" variant="primary" :disabled="!!busy || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
         </div>
@@ -647,7 +651,8 @@ const openNewer = () => run('Đang mở…', async () => {
           </div>
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
-        <div v-if="side || looseNotes.length" class="pointer-events-none absolute top-16 right-3 bottom-16 z-20 flex w-80 flex-col gap-3 overflow-auto">
+        <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
+        <div v-if="side || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-16 right-3 bottom-16 z-20 flex w-80 flex-col gap-3 overflow-auto">
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
@@ -666,7 +671,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <DataPanel v-if="dataOpen" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
           <FindingList v-if="listOpen" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale"
             @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" />
-          <StatusBar :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+          <StatusBar v-if="!showStart" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
         <div class="absolute top-16 right-0 bottom-0 z-20 w-80 overflow-auto border-l border-ash bg-canvas p-4 shadow-pop transition-transform"
           :class="selected ? 'translate-x-0' : 'translate-x-full'" :inert="!selected || undefined">
