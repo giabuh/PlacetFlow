@@ -165,3 +165,14 @@ test('canvas drafts: restoreOffer treats a moved block as the same graph', () =>
   assert.ok(X.restoreOffer({ graph: moved, baseVersion: 3 }, server, { payloadKey: 'graph' }), 'by default the wire compare sees the move')
   assert.equal(X.restoreOffer({ graph: moved, baseVersion: 2 }, server, { payloadKey: 'graph', same: sameGraph }).moved, true)
 })
+
+test('a draft whose design is not a plain object does not fit, and reading drops it', () => {
+  for (const graph of [null, 'x', 3, [], true]) {
+    assert.equal(X.draftFits({ graph, baseVersion: 3 }, { payloadKey: 'graph' }), false, String(graph))
+    assert.equal(X.draftFits({ spec: graph, baseVersion: 3 }), false, String(graph))
+  }
+  const removed = []
+  const storage = { getItem: () => JSON.stringify({ graph: [], baseVersion: 3 }), removeItem: (k) => removed.push(k) }
+  assert.equal(X.readDraft(storage, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, { payloadKey: 'graph' }) }), null)
+  assert.deepEqual(removed, ['k'])
+})

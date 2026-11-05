@@ -130,3 +130,15 @@ test('committed is true only for dispatch, undo and redo; snapshots are frozen a
   st.select(null)
   assert.equal(seen.length, 7)
 })
+
+test('an empty op list is no edit: no undo step and no change emitted', () => {
+  const st = createGraphState({ graph: graph() })
+  let calls = 0
+  st.onChange(() => { calls++ })
+  const before = st.get()
+  assert.equal(st.dispatch([]), false)
+  assert.equal(st.dispatch(undefined), false)
+  assert.equal(calls, 0)
+  assert.equal(st.get(), before)
+  assert.equal(st.get().canUndo, false)
+})

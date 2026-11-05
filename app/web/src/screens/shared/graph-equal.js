@@ -11,5 +11,9 @@ export const sameGraph = (a, b) => {
   return JSON.stringify(sorted(plain(a))) === JSON.stringify(sorted(plain(b)))
 }
 // A draft is finished with only when nothing differs, positions included: a moved block is work the person did. Sizes still follow the board.
-const positions = (g) => JSON.stringify([...(g.nodes ?? []), ...(g.notes ?? [])].map((x) => [x.id, x.position?.x, x.position?.y]).sort((p, q) => (p[0] < q[0] ? -1 : 1)))
-export const sameDraft = (a, b) => sameGraph(a, b) && !!a && !!b && positions(a) === positions(b)
+const placed = (g) => [...(g.nodes ?? []), ...(g.notes ?? [])]
+const samePlaces = (a, b) => {
+  const at = new Map(placed(b).map((x) => [x.id, x.position]))
+  return placed(a).length === at.size && placed(a).every((x) => at.has(x.id) && at.get(x.id)?.x === x.position?.x && at.get(x.id)?.y === x.position?.y)
+}
+export const sameDraft = (a, b) => sameGraph(a, b) && !!a && !!b && samePlaces(a, b)

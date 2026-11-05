@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The designer's session rules, pure: the autosaved draft, the offer to restore it, the 409 of a deploy and what "Chạy thử"
-// sends. Storage and timers are passed in, so a test holds them.
+// Session rules shared by the 6-step form and the canvas, pure: the autosaved draft, the offer to restore it, the 409 of a deploy
+// and what "Chạy thử" sends. The design sits under `payloadKey` (`spec` or `graph`). Storage and timers are passed in, so a test holds them.
 import { sameWire, variablesOf } from '../designer/form-state.js'
 import { parseValue } from './values.js'
 
@@ -24,6 +24,7 @@ const GRAPH_LISTS = ['nodes', 'edges', 'notes', 'tables', 'lookups']
 export const draftFits = (draft, { payloadKey = 'spec' } = {}) => {
   const { baseVersion, overwrites } = draft
   const body = draft[payloadKey]
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false
   const design = payloadKey === 'graph'
     ? body.format === 'dxos-canvas/1' && GRAPH_LISTS.every((list) => Array.isArray(body[list]))
     : ['managers', 'fields', 'lookups', 'rules', 'approvals'].every((list) => Array.isArray(body[list])) && !!body.document && typeof body.document === 'object'

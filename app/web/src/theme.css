@@ -92,6 +92,18 @@
   }
 }
 
+/* The canvas screen is full-bleed: while the board shows, the page column is one screen high under the top bar (h-15) and
+   as wide as the content area, so the board takes what the description row leaves and the page never scrolls. Unlayered,
+   so it wins over main's max-w-page utility. */
+@media (min-width: 760px) {
+  main:has(> [data-canvas-screen]) {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: calc(100vh - 3.75rem);
+  }
+}
+
 /* The canvas board: Vue Flow's structural stylesheet is imported and is not in a layer, so these rules are not either, and
    each starts from .vue-flow to out-rank the library's single-class selectors. Tokens only. */
 .vue-flow {

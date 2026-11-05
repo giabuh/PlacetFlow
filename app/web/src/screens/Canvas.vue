@@ -314,7 +314,7 @@ const openNewer = () => run('Đang mở…', async () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex min-h-0 flex-1 flex-col gap-4" :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
       <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
     </div>
@@ -346,7 +346,7 @@ const openNewer = () => run('Đang mở…', async () => {
     </UiPanel>
 
     <template v-else-if="editable && catalog">
-      <div class="relative h-screen max-h-side min-h-80 overflow-hidden rounded-card border border-ash">
+      <div class="relative min-h-80 flex-1 overflow-hidden rounded-card border border-ash">
         <CanvasBoard ref="board" :graph="graph" :findings="state.findings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           @ops="dispatch" @select="store.select($event)" @undo="store.undo()" @redo="store.redo()" />
         <div class="absolute top-3 left-3 z-10 flex max-w-dialog items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">

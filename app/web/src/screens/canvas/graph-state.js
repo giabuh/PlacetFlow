@@ -37,7 +37,8 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
       return () => listeners.delete(fn)
     },
     dispatch(ops) {
-      if (s.viewOnly !== null) return false
+      // An empty list is no edit: no undo step, no committed change, no draft.
+      if (s.viewOnly !== null || !ops?.length) return false
       let next
       try {
         next = applyOps(s.graph, ops)

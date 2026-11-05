@@ -43,3 +43,13 @@ test('a draft is the same only with every block and note where it was; sizes and
   changed.nodes[0].props.a = 2
   assert.equal(sameDraft(graph(), changed), false)
 })
+
+test('sameDraft matches places by id whatever the list order, and a missing block is a difference', () => {
+  const two = () => ({ ...graph(), nodes: [...graph().nodes, { ...graph().nodes[0], id: 'n2', position: { x: 7, y: 8 } }] })
+  const reordered = two()
+  reordered.nodes.reverse()
+  assert.equal(sameDraft(two(), reordered), sameGraph(two(), reordered))
+  const fewer = two()
+  fewer.nodes.pop()
+  assert.equal(sameDraft(two(), fewer), false)
+})

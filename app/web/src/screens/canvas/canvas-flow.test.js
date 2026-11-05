@@ -267,6 +267,14 @@ test('a draft that is not a canvas graph is dropped without an offer, and the sc
   assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
 })
 
+test('a stored draft with no graph is dropped, and the screen opens with no offer', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: JSON.stringify({ graph: null, baseVersion: 3 }) })
+  const screen = await open({ storage })
+  assert.doesNotMatch(screen.text(), /Có bản nháp/)
+  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
+})
+
 test('an op writes the draft, leaving writes it at once, and the pill says it is saved', async () => {
   const screen = await open()
   await screen.emit('ops', named('Tên mới'))
