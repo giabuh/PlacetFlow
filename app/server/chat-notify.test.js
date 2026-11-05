@@ -47,6 +47,15 @@ test('messagesFor: a finished request tells its requester and replies in its thr
   assert.equal(rows[2].message, 'Hồ sơ **Đơn 2** bị từ chối. Lý do: Thiếu @​all giấy [Xem hồ sơ](http://dx/#/de-nghi/p6)')
 })
 
+test('messagesFor: any approved end counts as approved, any rejected end as rejected', () => {
+  const rows = messagesFor({ url, threads: new Map(), ended: [
+    { id: 'p7', endActivityId: 'end-approved-2', variables: vars({ title: 'Đơn 3', initiator: 'sv3' }) },
+    { id: 'p8', endActivityId: 'end-rejected-2', variables: vars({ title: 'Đơn 4', initiator: 'sv4' }) },
+  ] })
+  assert.match(rows[0].message, /đã được duyệt/)
+  assert.match(rows[1].message, /bị từ chối/)
+})
+
 // A fake Mattermost and gateway that record what the notifier does.
 function fakes({ users = { u2280600001: 'U1' }, failPosts = false } = {}) {
   const calls = []
