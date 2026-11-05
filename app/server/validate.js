@@ -25,7 +25,7 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // le, ne, not and the rest: a DMN input is evaluated as #{<input> <entry>}, where a JUEL word is an operator, not a variable.
@@ -37,20 +37,20 @@ const APPROVAL_FIELDS = new Set(['decision', 'comment', 'exceptionNote'])
 const DMN_OUTPUTS = new Set(['capDuyet', 'lyDoChuyenCap'])
 // Real BPMN, DMN and diagram files nest about 6 deep; deeper only makes per-level work (textContent) quadratic.
 const MAX_DEPTH = 32
-const MAX_DECISION_KEY = 64
+export const MAX_DECISION_KEY = 64
 
 const IDENT = '[a-zA-Z_][a-zA-Z0-9_]*'
-const NAME = new RegExp(`^${IDENT}$`)
-const COMPARE = new RegExp(`^\\$\\{\\s*${IDENT}\\s*(==|!=|<=|>=|<|>)\\s*('[^'$#{}\\\\]*'|-?\\d+|true|false)\\s*\\}$`)
-const VARIABLE = new RegExp(`^\\$\\{${IDENT}\\}$`)
-const GROUPS = /^[a-z0-9-]+(,[a-z0-9-]+)*$/
-const DECISION_KEY = /^[a-zA-Z][a-zA-Z0-9]*(_[a-zA-Z0-9]+)*$/
+export const NAME = new RegExp(`^${IDENT}$`)
+export const COMPARE = new RegExp(`^\\$\\{\\s*${IDENT}\\s*(==|!=|<=|>=|<|>)\\s*('[^'$#{}\\\\]*'|-?\\d+|true|false)\\s*\\}$`)
+export const VARIABLE = new RegExp(`^\\$\\{${IDENT}\\}$`)
+export const GROUPS = /^[a-z0-9-]+(,[a-z0-9-]+)*$/
+export const DECISION_KEY = /^[a-zA-Z][a-zA-Z0-9]*(_[a-zA-Z0-9]+)*$/
 const DRAFT_KEY = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet|t[1-9])$/
-const PROCESS_KEY = /^[a-z][a-z0-9-]*$/
-const DURATION = /^P(?=\d|T\d)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
-const LITERAL = '"[^"$#{}\\\\]*"|-?\\d+(\\.\\d+)?|true|false'
-const ENTRY = new RegExp(`^(==|!=|<=|>=|<|>)\\s*(${LITERAL}|${IDENT})$`)
-const OUTPUT = new RegExp(`^(${LITERAL})$`)
+export const PROCESS_KEY = /^[a-z][a-z0-9-]*$/
+export const DURATION = /^P(?=\d|T\d)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
+export const LITERAL = '"[^"$#{}\\\\]*"|-?\\d+(\\.\\d+)?|true|false'
+export const ENTRY = new RegExp(`^(==|!=|<=|>=|<|>)\\s*(${LITERAL}|${IDENT})$`)
+export const OUTPUT = new RegExp(`^(${LITERAL})$`)
 
 // Characters as a person counts them: "ệ" typed as e + two combining marks is one, an emoji is one.
 const chars = (text) => [...String(text).normalize('NFC')].length

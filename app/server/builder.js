@@ -7,14 +7,14 @@ import { camel, canonical } from './spec-normalize.js'
 const REF_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\t': '&#9;', '\n': '&#10;', '\r': '&#13;' }
 // The one escaper for text and attributes alike. Tab and line ends are written as references because a parser turns a
 // literal one in an attribute into a space.
-const esc = (value) => String(value).replace(/[&<>"\t\n\r]/g, (c) => REF_ESCAPES[c])
+export const esc = (value) => String(value).replace(/[&<>"\t\n\r]/g, (c) => REF_ESCAPES[c])
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 const stem = (id) => id.replace(/Review$/, '')
-const DEFAULT_LABELS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
-const litFlow = (v) => (typeof v === 'string' ? `'${v}'` : String(v))
-const litDmn = (v) => (typeof v === 'string' ? `"${v}"` : String(v))
+export const DEFAULT_LABELS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+export const litFlow = (v) => (typeof v === 'string' ? `'${v}'` : String(v))
+export const litDmn = (v) => (typeof v === 'string' ? `"${v}"` : String(v))
 
-function kindsOf(spec, sources) {
+export function kindsOf(spec, sources) {
   const kind = new Map([['initiator', 'string']])
   for (const f of spec.fields) kind.set(f.id, f.type === 'long' ? 'number' : 'string')
   for (const l of spec.lookups) {
@@ -24,7 +24,7 @@ function kindsOf(spec, sources) {
   return kind
 }
 
-function withGuards(spec, when) {
+export function withGuards(spec, when) {
   const names = spec.lookups.map((l) => l.name)
   const lookupOf = (v) => (v ? names.find((n) => v.startsWith(`${n}_`) && v !== `${n}_found`) : undefined)
   const out = []
@@ -39,14 +39,14 @@ function withGuards(spec, when) {
   return out
 }
 
-const formXml = (fields) => fields.map((f) => {
+export const formXml = (fields) => fields.map((f) => {
   const t = f.type === 'file' ? 'string' : f.type
   const req = f.required ? ' required="true"' : ''
   if (t !== 'enum') return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="${esc(t)}"${req}/>`
   return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="enum"${req}>\n${f.values.map((v) => `          <flowable:value id="${esc(v.id)}" name="${esc(v.name)}"/>`).join('\n')}\n        </flowable:formProperty>`
 }).join('\n')
 
-function labelOf(spec, v) {
+export function labelOf(spec, v) {
   const f = spec.fields.find((x) => x.id === v)
   if (f) return f.name
   for (const l of spec.lookups) {
@@ -56,25 +56,31 @@ function labelOf(spec, v) {
   return v
 }
 
-export function dmnTable({ id, name, decisionId, hit, inputs, outputs, rows }) {
-  const ins = inputs.map((c, i) => `      <input id="i${i + 1}" label="${esc(c.label)}"><inputExpression id="e${i + 1}" typeRef="${esc(c.typeRef)}"><text>${esc(c.text)}</text></inputExpression></input>`)
-  const outs = outputs.map((o, i) => `      <output id="o${i + 1}" name="${esc(o.name)}" typeRef="${esc(o.typeRef)}"/>`)
-  const body = rows.map((r, n) => {
-    const cells = r.cells.map((c, i) => `<inputEntry id="r${n + 1}i${i + 1}"><text>${esc(c)}</text></inputEntry>`).join('')
-    const res = r.out.map((o, i) => `<outputEntry id="r${n + 1}o${i + 1}"><text>${esc(o)}</text></outputEntry>`).join('')
-    return `      <rule id="r${n + 1}">${cells}${res}</rule>`
+const decisionXml = (d, k) => {
+  const p = k === 1 ? '' : `d${k}`
+  const ins = d.inputs.map((c, i) => `      <input id="${p}i${i + 1}" label="${esc(c.label)}"><inputExpression id="${p}e${i + 1}" typeRef="${esc(c.typeRef)}"><text>${esc(c.text)}</text></inputExpression></input>`)
+  const outs = d.outputs.map((o, i) => `      <output id="${p}o${i + 1}"${o.label ? ` label="${esc(o.label)}"` : ''} name="${esc(o.name)}" typeRef="${esc(o.typeRef)}"/>`)
+  const body = d.rows.map((r, n) => {
+    const cells = r.cells.map((c, i) => `<inputEntry id="${p}r${n + 1}i${i + 1}"><text>${esc(c)}</text></inputEntry>`).join('')
+    const res = r.out.map((o, i) => `<outputEntry id="${p}r${n + 1}o${i + 1}"><text>${esc(o)}</text></outputEntry>`).join('')
+    return `      <rule id="${p}r${n + 1}">${r.note ? `<description>${esc(r.note)}</description>` : ''}${cells}${res}</rule>`
   })
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://dxos.local/dmn">
-  <decision id="${esc(decisionId)}" name="${esc(name)}">
-    <decisionTable id="${esc(decisionId)}_bang" hitPolicy="${esc(hit)}">
+  return `  <decision id="${esc(d.decisionId)}" name="${esc(d.name)}">
+    <decisionTable id="${esc(d.decisionId)}_bang" hitPolicy="${esc(d.hit)}">
 ${[...ins, ...outs, ...body].join('\n')}
     </decisionTable>
   </decision>
-</definitions>
 `
 }
+
+export function dmnFile({ id, name, licence = ['SPDX-License-Identifier: Apache-2.0'], decisions }) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://dxos.local/dmn">
+${decisions.map((d, i) => decisionXml(d, i + 1)).join('')}</definitions>
+`
+}
+
+export const dmnTable = (a) => dmnFile({ id: a.id, name: a.name, decisions: [{ decisionId: a.decisionId, name: a.name, hit: a.hit, inputs: a.inputs, outputs: a.outputs, rows: a.rows }] })
 
 // A spec's rules or routing as a table: lookup guards added, one column per variable in first-use order.
 function table({ id, decisionId, name, hit, rows, outputs, spec, kinds }) {
@@ -93,7 +99,7 @@ function table({ id, decisionId, name, hit, rows, outputs, spec, kinds }) {
     })) })
 }
 
-function dataObjectXml(spec, ruleKey) {
+export function dataObjectXml(spec, ruleKey) {
   const obj = (id, value) => `    <dataObject id="${esc(id)}" name="${esc(id)}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${value}</flowable:value></extensionElements>\n    </dataObject>`
   const lines = (arr) => `\n${arr.map(esc).join('\n')}\n      `
   const o = []
@@ -103,8 +109,10 @@ function dataObjectXml(spec, ruleKey) {
   o.push(obj('quanLyNhom', esc(spec.managers.join(','))))
   spec.lookups.forEach((l, i) => o.push(obj(`lookup_${i + 1}_${l.name}`, esc(`${l.view}:${l.column}=${l.from}`))))
   if (ruleKey) o.push(obj('screeningRule', esc(ruleKey)))
-  o.push(obj('documentTemplate', esc(spec.document.template)))
-  if (spec.document.ledger) o.push(obj('ledgerAmount', esc(spec.document.ledger.amount)), obj('ledgerUnit', esc(spec.document.ledger.unit)))
+  if (spec.document) {
+    o.push(obj('documentTemplate', esc(spec.document.template)))
+    if (spec.document.ledger) o.push(obj('ledgerAmount', esc(spec.document.ledger.amount)), obj('ledgerUnit', esc(spec.document.ledger.unit)))
+  }
   if (spec.ai) {
     o.push(obj('screeningCriteria', lines(spec.ai.criteria)))
     if (spec.ai.normal?.length) o.push(obj('screeningNormal', lines(spec.ai.normal)))

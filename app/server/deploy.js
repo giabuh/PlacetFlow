@@ -9,6 +9,8 @@ import { NS, parseXml, serializeXml, byTag, all } from './definition.js'
 import { validatePackage } from './validate.js'
 import { sha256Hex } from './documents.js'
 
+export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
+
 const enc = encodeURIComponent
 // 128 bits: a pinned key must not be reachable by brute-forcing a file whose hash shares a victim's suffix.
 const HASH_HEX = 32

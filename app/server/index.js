@@ -27,7 +27,7 @@ import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf, withOrgLabels, staffData } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
-import { deployBundled, deployPackage, checkPackageFiles } from './deploy.js'
+import { deployBundled, deployPackage, checkPackageFiles, FILE_NAME } from './deploy.js'
 import { previewPackage } from './preview.js'
 import { validatePackage } from './validate.js'
 import { templateLabel } from './templates.js'
@@ -791,7 +791,6 @@ app.get('/api/overview', async (req) => {
 // Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator.
 // Each administrator sees and changes only the processes their groups manage (quanLyNhom, spec §5.7).
 const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, NOT_ADMIN) }
-const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 suggestRoutes(app, { gw, bffToken, chat: deps.chat, ...(deps.provider && { provider: deps.provider }) })
 const DAY_MS = 864e5
 
