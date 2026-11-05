@@ -643,3 +643,19 @@ test('keyStatus: new, yours, other', async () => {
   assert.equal((await run('mine', ['phong-a'])).status, 'yours')
   assert.equal((await run('theirs', ['phong-b'])).status, 'other')
 })
+
+test('upload preview: says whether the canvas opens the package, with its warnings', async (t) => {
+  const { packageToGraph } = await import('./canvas-read.js')
+  const { checkGraph } = await import('./canvas-check.js')
+  const { availableTemplates } = await import('./templates.js')
+  const files = ['xac-nhan-sinh-vien.bpmn20.xml', 'xac-nhan-sinh-vien.dieu-kien.dmn']
+    .map((name) => ({ name, content: readFileSync(new URL(`../processes/${name}`, import.meta.url), 'utf8') }))
+  const user = { ...ADMIN, roles: [...ADMIN.roles, 'ctsv'] }
+  const body = (await (await harness(t, { user })).call(PREVIEW, { files })).json()
+  assert.equal(body.ok, true, JSON.stringify(body)); assert.equal(body.opensInCanvas, true)
+  assert.ok(Array.isArray(body.warnings) && new Set(body.warnings).size === body.warnings.length)
+  // Same findings a direct check gives, with the roles the harness lists.
+  const { graph } = packageToGraph({ bpmn: files[0].content, dmns: [{ name: files[1].name, xml: files[1].content }] }, { sources: SOURCES, templates: availableTemplates() })
+  const want = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: ['ban-giam-doc'], callerGroups: user.roles, isNewKey: true }).findings.map((f) => f.message)
+  assert.deepEqual(body.warnings, [...new Set(want)])
+})

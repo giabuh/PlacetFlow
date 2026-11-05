@@ -70,3 +70,11 @@ test('empty states', async () => {
   const last = await stepText(r, 5)
   assert.match(last, /AI không chạy với/); assert.match(last, /Không ghi sổ ngân sách/)
 })
+
+test('the canvas line says whether the package opens there, and warnings are listed', async () => {
+  const open = await render({ ...valid(), opensInCanvas: true, warnings: [] })
+  assert.match(open, /Mở được trên khung vẽ để sửa\./); assert.ok(!open.includes('Cần xem lại'))
+  const view = await render({ ...valid(), opensInCanvas: false, warnings: ['Thiếu nhóm duyệt', 'Bảng luật trống'] })
+  assert.match(view, /Khung vẽ chỉ mở quy trình này ở chế độ xem\./)
+  assert.match(view, /Cần xem lại/); assert.ok(view.includes('Thiếu nhóm duyệt') && view.includes('Bảng luật trống'))
+})

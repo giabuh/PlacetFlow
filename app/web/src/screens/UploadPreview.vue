@@ -43,6 +43,11 @@ const who = (a) => (a.kind === 'supplement' ? T('nguoiGui') : a.who?.groups ? a.
       <UiBadge :tone="toneOf('deploy', result)">{{ result.replaces ? `Sẽ thay phiên bản ${result.replaces.version} · ${result.replaces.running} ${t('hoSo')} đang chạy giữ bản cũ` : `${T('quyTrinh')} mới` }}</UiBadge>
       <span class="min-w-0 text-small text-steel wrap-anywhere">{{ result.opensInDesigner ? 'Sau khi triển khai, mở được trong trình thiết kế để sửa.' : `Sau khi triển khai, ${t('quyTrinh')} này mở ở chế độ chỉ xem.` }}</span>
     </div>
+    <p class="min-w-0 text-small text-steel wrap-anywhere">{{ result.opensInCanvas ? 'Mở được trên khung vẽ để sửa.' : `Khung vẽ chỉ mở ${t('quyTrinh')} này ở chế độ xem.` }}</p>
+    <UiAlert v-if="result.warnings?.length">
+      <p class="font-medium">Cần xem lại</p>
+      <ul class="mt-1 list-disc pl-5"><li v-for="w in result.warnings" :key="w" class="wrap-anywhere">{{ w }}</li></ul>
+    </UiAlert>
     <UiAlert v-if="result.specStripped" tone="error">Bản thiết kế trong tệp sẽ không được giữ: {{ result.specStripped }}.</UiAlert>
     <UiFormSteps :steps="steps" :current="current" @select="current = $event" />
 
