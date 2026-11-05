@@ -4,6 +4,7 @@
 import { inject } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps({ id: String, data: { type: Object, required: true }, selected: Boolean })
 const board = inject('canvas-board', null)
 const empty = (port) => board && !board.connected.value.has(`${props.id}:${port}`)

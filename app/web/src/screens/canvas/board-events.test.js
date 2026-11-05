@@ -13,18 +13,21 @@ const graph = () => {
 }
 const ok = (g, ops) => assert.equal(checkGraphShape(applyOps(g, ops)).ok, true)
 
-test('a drag in progress emits nothing, a drag end emits one move list', () => {
+test('a drag in progress emits nothing, a drag end (no position, as Vue Flow sends it) takes the board copy', () => {
   const g = graph()
-  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: true, position: { x: 600, y: 10 } }]), null)
-  const ops = opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false, position: { x: 600.4, y: 10.6 } }])
+  const local = [{ id: 'end1', position: { x: 600.4, y: 10.6 } }]
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: true, position: { x: 600, y: 10 } }], local), null)
+  const ops = opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false, from: { x: 560, y: 0 } }], local)
   assert.deepEqual(ops, [{ op: 'setProps', id: 'end1', path: 'position', value: { x: 600, y: 11 } }])
   ok(g, ops)
 })
 
 test('a drag end that moved nothing, and select changes, emit nothing', () => {
   const g = graph()
-  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false, position: { x: 560, y: 0 } }]), null)
-  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'select', selected: true }, { id: 'end1', type: 'position', dragging: false }]), null)
+  const still = [{ id: 'end1', position: { x: 560, y: 0 } }]
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false }], still), null)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false }]), null)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'select', selected: true }]), null)
 })
 
 test('removing a block removes its edges, removing the start does nothing', () => {
@@ -66,4 +69,7 @@ test('key map', () => {
   assert.equal(key('a'), null)
   assert.equal(opsFromKey(g, null, { key: 'ArrowLeft' }), null)
   assert.equal(opsFromKey(g, 'gone', { key: 'Delete' }), null)
+  assert.deepEqual(opsFromKey(g, 'f1', { key: 'Delete' }), [{ op: 'removeEdge', id: 'f1' }])
+  assert.deepEqual(opsFromKey(g, 'f1', { key: 'Backspace' }), [{ op: 'removeEdge', id: 'f1' }])
+  assert.equal(opsFromKey(g, 'f1', { key: 'ArrowUp' }), null)
 })

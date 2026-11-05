@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The canvas surface: Vue Flow in controlled mode. Every change leaves as graph ops; the parent owns the graph. -->
 <script setup>
-import { computed, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, applyChanges, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -13,7 +13,7 @@ import UiButton from '../../ui/UiButton.vue'
 import BlockNode from './BlockNode.vue'
 import Palette from './Palette.vue'
 import { opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges } from './board-events.js'
-import { newBlockOps } from './blocks.js'
+import { PALETTE, newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { toFlowEdges, toFlowNodes } from './flow-view.js'
 import { autoLayout } from './layout.js'
@@ -34,10 +34,15 @@ const attach = ref(null)
 // Vue Flow measures the node's height itself, so a branch with many ports grows past the default size.
 const nodes = shallowRef([])
 const edges = shallowRef([])
-watch(() => [props.graph, props.findings, props.dataMap, props.selection], () => {
+let dragging = false
+let stale = false
+function rebuild() {
+  stale = false
   nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection }).map((n) => ({ ...n, height: undefined }))
-  edges.value = toFlowEdges(props.graph, { findings: props.findings }).map((e) => ({ ...e, class: e.data.error ? 'edge-error' : '' }))
-}, { immediate: true })
+  edges.value = toFlowEdges(props.graph, { findings: props.findings }).map((e) => ({ ...e, selected: e.id === props.selection, class: e.data.error ? 'edge-error' : '' }))
+}
+// A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
+watch(() => [props.graph, props.findings, props.dataMap, props.selection], () => (dragging ? (stale = true) : rebuild()), { immediate: true })
 
 provide('canvas-board', {
   connected: computed(() => new Set(props.graph.edges.map((e) => `${e.source}:${e.port}`))),
@@ -49,7 +54,11 @@ const send = (ops) => { if (ops?.length) emit('ops', ops) }
 const keep = (changes) => changes.filter((c) => c.type !== 'remove')
 const onNodesChange = (changes) => {
   nodes.value = applyChanges(keep(changes), nodes.value)
-  send(opsFromNodeChanges(props.graph, changes))
+  const drags = changes.filter((c) => c.type === 'position')
+  if (drags.some((c) => c.dragging)) dragging = true
+  else if (drags.length) dragging = false
+  send(opsFromNodeChanges(props.graph, changes, nodes.value))
+  if (!dragging && stale) nextTick(rebuild)
 }
 const onEdgesChange = (changes) => {
   edges.value = applyChanges(keep(changes), edges.value)
@@ -75,22 +84,30 @@ function add(kind, at) {
   attach.value = null
   send([...ops, ...connectOps(applyOps(props.graph, ops), { source: node, port, target: id })])
 }
+const centred = (p) => ({ x: Math.round(p.x - NODE_SIZE.w / 2), y: Math.round(p.y - NODE_SIZE.h / 2) })
+const known = (kind) => PALETTE().some((g) => g.blocks.some((b) => b.kind === kind))
 function pick(kind) {
   if (attach.value) {
     const from = props.graph.nodes.find((n) => n.id === attach.value.node)
+    if (!from) { attach.value = null; return }
     return add(kind, { x: from.position.x + from.size.w + 80, y: from.position.y })
   }
   const box = root.value.getBoundingClientRect()
   const c = screenToFlowCoordinate({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
-  add(kind, { x: Math.round(c.x - NODE_SIZE.w / 2), y: Math.round(c.y - NODE_SIZE.h / 2) })
+  add(kind, centred(c))
 }
 function onDrop(e) {
   const kind = e.dataTransfer?.getData('application/x-dxos-block')
-  if (!kind) return
+  if (!known(kind)) return
   e.preventDefault()
   attach.value = null
   const p = screenToFlowCoordinate({ x: e.clientX, y: e.clientY })
-  add(kind, { x: Math.round(p.x), y: Math.round(p.y) })
+  add(kind, centred(p))
+}
+
+function layout() {
+  const at = autoLayout(props.graph)
+  send(moveOps(Object.fromEntries(props.graph.nodes.filter((n) => at[n.id].x !== n.position.x || at[n.id].y !== n.position.y).map((n) => [n.id, at[n.id]]))))
 }
 
 defineExpose({
@@ -108,7 +125,7 @@ defineExpose({
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true" fit-view-on-init
       :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @node-click="({ node }) => emit('select', node.id)" @node-drag-start="({ node }) => emit('select', node.id)"
+      @node-click="({ node }) => emit('select', node.id)" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => emit('select', edge.id)"
       @pane-click="emit('select', null); attach = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <Background variant="dots" />
@@ -117,7 +134,7 @@ defineExpose({
     </VueFlow>
     <div class="absolute top-3 left-3 z-10"><Palette :editing="editing" :attach="attach" @pick="pick" @cancel="attach = null" /></div>
     <div class="absolute top-3 right-3 z-10">
-      <UiButton size="sm" aria-label="Tự xếp các khối" @click="emit('ops', moveOps(autoLayout(graph)))">⤢ Tự xếp</UiButton>
+      <UiButton size="sm" aria-label="Tự xếp các khối" @click="layout">⤢ Tự xếp</UiButton>
     </div>
   </div>
 </template>

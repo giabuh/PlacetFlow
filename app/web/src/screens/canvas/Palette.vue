@@ -9,7 +9,10 @@ const emit = defineEmits(['pick', 'cancel'])
 const open = ref(!props.editing)
 const q = ref('')
 // Pressing + on an output port, or starting to edit a block, changes whether the card is shown.
-watch(() => props.editing, (on) => { if (on) open.value = false })
+let before = open.value
+watch(() => props.editing, (on) => {
+  if (on) { before = open.value; open.value = false } else open.value = before
+})
 watch(() => props.attach, (a) => { if (a) open.value = true })
 
 const groups = computed(() => {
