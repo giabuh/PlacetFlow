@@ -121,7 +121,8 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng d�
 ```
 CORE-DX/
 ├── app/
-│   ├── server/        # BFF Fastify: API, worker AI, sinh PDF, khung vẽ quy trình
+│   ├── server/        # BFF Fastify: index.js lắp ráp; requests/, documents/, workflow/, org/, insights/,
+│   │                  # system/, integrations/ theo miền; khung vẽ, trợ lý AI và lõi BPMN ở gốc
 │   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
 │   ├── processes/     # Quy trình mẫu BPMN + DMN, triển khai lúc khởi động
 │   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)

@@ -18,7 +18,8 @@ Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện,
 ## 2. Phía Máy chủ BFF (`app/server/`)
 
 - **Môi trường:** Node.js 22, chuẩn ES Modules (`import` / `export`), không dùng dấu chấm phẩy (`;`), dùng nháy đơn (`'...'`), thụt lề 2 dấu cách.
-- **Kích thước & độ phức tạp hàm:** Ưu tiên hàm thuần (pure function) ngắn gọn, mỗi hàm làm một việc. Tách riêng phần tính toán mô hình (ví dụ `org-model.js`, `spec-normalize.js`, `builder.js`) khỏi phần gọi mạng và đăng ký route Fastify (`org.js`, `builder-routes.js`, `index.js`).
+- **Kích thước & độ phức tạp hàm:** Ưu tiên hàm thuần (pure function) ngắn gọn, mỗi hàm làm một việc. Tách riêng phần tính toán mô hình (ví dụ `org-model.js`, `spec-normalize.js`, `builder.js`) khỏi phần gọi mạng và đăng ký route Fastify (`org.js`, `builder-routes.js`, `requests/routes.js`).
+- **Chia theo miền:** Route mới đặt vào thư mục miền của nó (`requests/`, `documents/`, `workflow/`, `org/`, `insights/`, `system/`, `integrations/`), trong hàm `xxxRoutes(app, ctx)` của `routes.js`. `index.js` chỉ lắp ráp, không chứa route. Hàm cần nhiều miền dùng (ví dụ `definitionXml`, `allowedTask`) viết thành hàm tạo nhận `ctx` và gắn vào `ctx` trong `index.js`; hàm thuần không cần `ctx` thì export thẳng.
 - **Xử lý lỗi thống nhất:** Dùng `throw new HttpError(statusCode, message)` từ `app/server/forms.js`. Không bao giờ để lộ stack trace, chuỗi kết nối hay khóa API trong thông báo lỗi trả về trình duyệt.
 - **Không gắn cứng tên quy trình:** Tuyệt đối không viết `if (processKey === '...')` trong mã điều phối chung. Mọi hành vi của quy trình (nguồn dữ liệu liên thông `lookup_<n>_<id>`, tiêu chí sàng lọc AI `screening*`, mẫu văn bản `documentTemplate`, đơn vị phụ trách `phongBan`) phải được đọc động từ khai báo `dataObject` trong tệp BPMN thông qua `app/server/definition.js`.
 

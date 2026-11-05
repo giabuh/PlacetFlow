@@ -47,6 +47,22 @@ flowchart TB
   SQL --> PG
 ```
 
+## Mã BFF theo miền
+
+`app/server/index.js` chỉ lắp ráp: tạo Fastify, gắn xác thực và bắt lỗi, dựng đối tượng `ctx` dùng chung (gọi cổng `gw`, token `bffToken`, từ ngữ của tổ chức `w`/`W`, giới hạn AI `aiLimit`…), rồi gọi route của từng miền. Mỗi miền là một thư mục có `routes.js` xuất `xxxRoutes(app, ctx)`; phần đọc dùng chung giữa các miền là hàm tạo nhận `ctx` và trả về các hàm (`definitions(ctx)`, `requestAccess(ctx)`…), gắn vào `ctx` trước khi đăng ký route.
+
+| Thư mục | Nội dung |
+|---|---|
+| `requests/` | Danh mục quy trình, AI soạn và kiểm tra trước khi gửi, gửi và theo dõi đề nghị, hàng việc, duyệt từng việc hoặc theo lô, tệp đính kèm, quyền trên task (`allowedTask`) |
+| `documents/` | Văn bản đã cấp, sổ ghi và mốc chuỗi băm, worker cấp văn bản, trang kiểm chứng công khai |
+| `workflow/` | Đọc định nghĩa đã triển khai, quản trị quy trình (danh sách, tải lên, xem trước gói), sức khỏe quy trình, worker |
+| `org/` | Người đang đăng nhập, vai trò, tên và từ ngữ của tổ chức |
+| `insights/` | Tổng quan theo vai trò, phân tích vướng mắc, bản đồ vận hành |
+| `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
+| `integrations/` | Chat nội bộ, bot thông báo, cổng ứng dụng |
+
+Khung vẽ (`canvas-*`), trình dựng và trợ lý AI (`builder-*`, `proposal*`, `agent.js`, `llm.js`) và lõi đọc BPMN (`definition.js`, `forms.js`, `screening.js`…) còn ở gốc `app/server/`. Một số tệp trong đó bị bộ đo AI khóa bằng mã băm (`FROZEN_FILES` trong `app/eval/proposal.js`), nên chuyển chỗ ở đợt sau.
+
 ## Luồng token
 
 Mọi truy cập từ trình duyệt và bên ngoài đi qua cổng duy nhất APISIX (`:9080`). Token của realm `dxos` có issuer cố định `${PUBLIC_URL}/auth/realms/dxos` (đặt qua `frontendUrl` của realm và biến `TOKEN_ISSUER` của BFF/PostgREST), dù token được cấp qua lời gọi từ trình duyệt ở `:9080/auth` hay từ container nội bộ `keycloak:8080/auth`. Có ba danh tính cầm token: người dùng, dịch vụ `dxos-bff` và dịch vụ `dxos-users`.
@@ -140,7 +156,7 @@ Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `
 
 ## Số liệu Tổng quan
 
-Trang **Tổng quan** gọi `GET /api/overview?days=7|30|90` (thiếu `days` thì 30, giá trị khác trả 400 "Kỳ thống kê chỉ nhận 7, 30, 90 ngày"). Không có bảng số liệu riêng: mỗi lần gọi, BFF đọc thẳng từ Flowable và sổ văn bản bằng token `dxos-bff`, lọc theo phạm vi của người dùng, rồi chuyển cho hàm thuần `summarize` trong `app/server/overview.js`.
+Trang **Tổng quan** gọi `GET /api/overview?days=7|30|90` (thiếu `days` thì 30, giá trị khác trả 400 "Kỳ thống kê chỉ nhận 7, 30, 90 ngày"). Không có bảng số liệu riêng: mỗi lần gọi, BFF đọc thẳng từ Flowable và sổ văn bản bằng token `dxos-bff`, lọc theo phạm vi của người dùng, rồi chuyển cho hàm thuần `summarize` trong `app/server/insights/overview.js`.
 
 ```mermaid
 flowchart LR

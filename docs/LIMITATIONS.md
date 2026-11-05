@@ -14,7 +14,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Người chiếm máy chủ sửa được mã kiểm tra để luôn báo khớp; chỉ kiểm toán độc lập (bản sao CSDL, `api.check_anchors`, mốc trên các giấy thu thập được) phát hiện được.
   - Khôi phục bản sao lưu cũ hơn giấy đã phát làm các giấy cấp sau đó báo KHÔNG XÁC MINH ĐƯỢC; sổ khi đó thật sự đã mất dòng.
   - Mốc dài 128 bit; giấy cấp trước khi có mốc không kèm mốc.
-- Có bốn mẫu văn bản (giấy xác nhận sinh viên, phiếu ban hành đề cương, phiếu phê duyệt, phiếu xác nhận chung); mẫu mới cần thêm vào `app/server/documents.js` và danh sách cho phép trong `app/server/validate.js`.
+- Có bốn mẫu văn bản (giấy xác nhận sinh viên, phiếu ban hành đề cương, phiếu phê duyệt, phiếu xác nhận chung); mẫu mới cần thêm vào `app/server/documents/documents.js` và danh sách cho phép trong `app/server/validate.js`.
 - Khung vẽ chưa có: tra cứu gắn riêng cho từng khối (nguồn dữ liệu chọn chung cho cả quy trình), duyệt song song, thông báo, nhắc việc và quy trình con. Bảng luật của nhánh ẩn chỉ đọc được các biến mà DMN đọc được.
 - Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
 - "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.

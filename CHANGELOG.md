@@ -30,6 +30,7 @@
 - Đọc tối đa 1000 biến lịch sử của một đề nghị (trước là 100: đề nghị nhiều biến có thể bị ẩn khỏi danh sách).
 - Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.
 - Tài liệu đặt tên theo chuẩn: `docs/ARCHITECTURE.md`, `PROBLEM.md`, `AI_EVALUATION.md`, `LIMITATIONS.md`, `design/DESIGN_SYSTEM.md`, `guides/JUDGING_GUIDE.md`, `CONFIGURATION.md`, `DEPLOY_FOR_ORGANIZATION.md`, `ADD_A_PROCESS.md`, `SSO_GOOGLE.md`, `UPGRADING.md`. Hai kịch bản demo gộp thành `docs/DEMO_SCRIPT.md` theo đúng màn hình hiện tại. README và bài toán viết theo hướng doanh nghiệp, quy trình của trường là ví dụ cài sẵn. Bỏ 16 ảnh chụp màn hình cũ không tài liệu nào dùng.
+- Server Tầng 2 chia theo miền (`app/server/requests`, `documents`, `workflow`, `org`, `insights`, `system`, `integrations`); `index.js` chỉ còn lắp ráp. Không đổi API.
 
 ### Removed
 

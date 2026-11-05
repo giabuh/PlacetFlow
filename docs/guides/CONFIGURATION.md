@@ -12,7 +12,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh s
 | `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
-| `app/server/apps.json` | Các ô trên trang **Ứng dụng**, xem [Trang Ứng dụng](#trang-ứng-dụng) |
+| `app/server/integrations/apps.json` | Các ô trên trang **Ứng dụng**, xem [Trang Ứng dụng](#trang-ứng-dụng) |
 | `.env`: `COMPOSE_PROFILES=chat` | Bật Chat nội bộ, xem [Chat nội bộ](#chat-nội-bộ-mattermost) |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
 
@@ -90,4 +90,4 @@ Giới hạn: đăng xuất khỏi DX-OS không đăng xuất Chat (bản miễn
 
 ## Trang Ứng dụng
 
-Các ô trên trang **Ứng dụng** nằm trong `app/server/apps.json`. Mỗi ô gồm `id`, `name`, `description`, `url` và `roles` (`["*"]` là mọi người, hoặc danh sách mã vai trò). Thêm `"external": true` cho ứng dụng mở ở thẻ mới, và `"needs": "chat"` để ô chỉ hiện khi Chat đang chạy. `url` phải là đường dẫn sau cổng `:9080` (bắt đầu bằng `/` hoặc `#/`), để mọi ứng dụng dùng chung một lần đăng nhập. Sửa xong thì dựng lại ứng dụng: `docker compose up -d --build app`.
+Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.json`. Mỗi ô gồm `id`, `name`, `description`, `url` và `roles` (`["*"]` là mọi người, hoặc danh sách mã vai trò). Thêm `"external": true` cho ứng dụng mở ở thẻ mới, và `"needs": "chat"` để ô chỉ hiện khi Chat đang chạy. `url` phải là đường dẫn sau cổng `:9080` (bắt đầu bằng `/` hoặc `#/`), để mọi ứng dụng dùng chung một lần đăng nhập. Sửa xong thì dựng lại ứng dụng: `docker compose up -d --build app`.
