@@ -7,6 +7,7 @@ const APPROVALS = new Set(['approval', 'approvalTask'])
 const reasonsOf = (g) => g.tables.find((t) => t.role === 'reasons') ?? null
 const byIdOf = (g) => new Map(g.nodes.map((n) => [n.id, n]))
 const nameOf = (n) => n.name || n.id
+// Not canvas-fixes.js `edgeTo` (always a fresh id, empty label) or `hop` (local to insertOps): these fixes keep old ids and labels.
 const addEdge = (id, source, port, target, label = '') => ({ op: 'addEdge', edge: { id, source, port, target, label } })
 const isReasonsRule = (g, n) => n.kind === 'rule' && n.props.table === reasonsOf(g)?.key
 const toward = (from, to, f) => ({ x: Math.round(from.x + (to.x - from.x) * f), y: Math.round(from.y + (to.y - from.y) * f) })
