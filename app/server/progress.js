@@ -7,6 +7,12 @@ import { NS, byTag } from './definition.js'
 const FLOW_NODE = /(?:Event|Task|Gateway)$|^(?:task|subProcess|callActivity|transaction)$/
 const TRAIL_FIELDS = ['by', 'byName', 'at', 'decision', 'comment']
 
+const APPROVED_END = /^end-approved(-[a-z0-9]+)?$/
+const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
+// How a finished request ended, by its end event: a process may have several of each (end-approved-2, ...). The only place
+// that reads these ids; everything else asks this.
+export const outcomeOf = (endId) => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'other')
+
 // Direct BPMN children only: the elements of a nested sub-process are not part of this process's own flow.
 const children = (node) => byTag(node, NS.bpmn, '*').filter((c) => c.parentNode === node)
 
@@ -36,12 +42,16 @@ export function flowGraph(doc) {
     }
     const id = el.getAttribute('id')
     if (!id || !FLOW_NODE.test(kind)) continue
+    const review = kind === 'userTask' && byTag(el, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision')
+    const supplement = kind === 'userTask' && el.getAttributeNS(NS.flowable, 'assignee') === '${initiator}'
     nodes.set(id, {
       id,
       kind,
       name: el.getAttribute('name') ?? '',
-      review: kind === 'userTask' && byTag(el, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision'),
-      supplement: kind === 'userTask' && el.getAttributeNS(NS.flowable, 'assignee') === '${initiator}',
+      review,
+      supplement,
+      // A person fills in values and decides nothing (spec §7 #3): shown to the requester like a review step.
+      staff: kind === 'userTask' && !review && !supplement,
       issue: kind === 'serviceTask' && el.getAttributeNS(NS.flowable, 'topic') === 'issue-document',
       ...(kind === 'boundaryEvent' && { attachedTo: el.getAttribute('attachedToRef') ?? '', duration: byTag(el, NS.bpmn, 'timeDuration')[0]?.textContent.trim() }),
     })
@@ -60,8 +70,8 @@ export function flowGraph(doc) {
 export function graphJson({ start, nodes, next, labels }) {
   return {
     start,
-    nodes: [...nodes.values()].map(({ id, kind, name, review, supplement, issue, attachedTo, duration }) => ({
-      id, kind, name, review, supplement, issue, ...(kind === 'boundaryEvent' && { attachedTo, ...(duration && { duration }) }),
+    nodes: [...nodes.values()].map(({ id, kind, name, review, supplement, staff, issue, attachedTo, duration }) => ({
+      id, kind, name, review, supplement, issue, ...(staff && { staff }), ...(kind === 'boundaryEvent' && { attachedTo, ...(duration && { duration }) }),
     })),
     edges: [...next].flatMap(([from, targets]) => targets.map((to) => {
       const label = labels?.get(`${from}>${to}`)
@@ -74,7 +84,7 @@ export function graphJson({ start, nodes, next, labels }) {
 // contracted through everything else, so automated steps stay out of the picture (spec §9.4).
 // A contracted edge takes the first label met on its path; two paths with different labels leave it unlabelled.
 export function requesterGraph({ start, nodes, edges }) {
-  const kept = new Set(nodes.filter((n) => n.review || n.issue || n.supplement || n.kind === 'startEvent' || n.kind === 'endEvent').map((n) => n.id))
+  const kept = new Set(nodes.filter((n) => n.review || n.staff || n.issue || n.supplement || n.kind === 'startEvent' || n.kind === 'endEvent').map((n) => n.id))
   const after = new Map()
   for (const e of edges) after.set(e.from, [...(after.get(e.from) ?? []), e])
   const out = new Map()
@@ -135,13 +145,13 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
     return order
   }
   const ahead = reach()
-  const target = issue?.id ?? (nodes.get('end-approved')?.kind === 'endEvent' ? 'end-approved' : null)
-  // A step is certain (next) when the target cannot be reached without it; with no known target nothing is certain.
-  const certain = target !== null && ahead.some((n) => n.id === target)
+  const targets = new Set(issue ? [issue.id] : [...nodes.values()].filter((n) => n.kind === 'endEvent' && outcomeOf(n.id) === 'approved').map((n) => n.id))
+  // A step is certain (next) when no target can be reached without it; with no known target nothing is certain.
+  const certain = ahead.some((n) => targets.has(n.id))
   // Issuing goes last whatever the walk met first: an escalating step's gateway goes straight to it, ahead of the steps after.
   for (const n of [...ahead.filter((m) => !m.issue), ...ahead.filter((m) => m.issue)]) {
-    if (!n.review && !n.issue) continue
-    const must = n.issue ? certain : certain && !reach(n.id).some((m) => m.id === target)
+    if (!n.review && !n.staff && !n.issue) continue
+    const must = n.issue ? certain : certain && !reach(n.id).some((m) => targets.has(m.id))
     steps.push({ id: n.id, name: n.name, state: must ? 'next' : 'maybe' })
   }
   return steps
@@ -152,7 +162,7 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
 export function progressOf(steps, graph = null) {
   if (!steps.some((s) => s.state === 'current')) return null
   const node = (id) => graph?.nodes.get(id)
-  const ids = (state) => new Set(steps.filter((s) => s.state === state && !node(s.id)?.supplement).map((s) => s.id))
+  const ids = (state) => new Set(steps.filter((s) => s.state === state && !node(s.id)?.supplement && !node(s.id)?.staff).map((s) => s.id))
   const done = ids('done')
   const ahead = new Set([...ids('current'), ...ids('next')])
   const finished = [...done].filter((id) => !ahead.has(id) && !node(id)?.issue)

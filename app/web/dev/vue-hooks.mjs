@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { parse, compileScript } from 'vue/compiler-sfc'
 
 export async function load(url, context, next) {
+  // A stylesheet import (Vue Flow's) is a browser matter: an empty module here.
+  if (url.endsWith('.css')) return { format: 'module', shortCircuit: true, source: '' }
   if (!url.endsWith('.vue')) return next(url, context)
   const filename = fileURLToPath(url)
   const { descriptor } = parse(await readFile(filename, 'utf8'), { filename })

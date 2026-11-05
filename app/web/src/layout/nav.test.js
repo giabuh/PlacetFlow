@@ -135,13 +135,15 @@ test('the settings page is for ban-giam-doc only, under Thiết kế & vận hà
   assert.equal(itemOf(route('settings')), 'settings')
 })
 
-test('the designer is a page of its own, lit and named under process administration', () => {
-  for (const name of ['designer', 'designerOpen']) {
-    const r = route(name, name === 'designerOpen' ? { key: 'a' } : {})
-    assert.equal(pageOf(r), 'designer')
+test('the canvas is a page of its own, lit and named under process administration', () => {
+  for (const name of ['canvas', 'canvasOpen']) {
+    const r = route(name, name === 'canvasOpen' ? { key: 'a' } : {})
+    assert.equal(pageOf(r), 'canvas')
     assert.equal(itemOf(r), 'admin')
-    assert.match(crumbOf(r), /^Thiết kế & vận hành \//)
+    assert.equal(crumbOf(r), 'Thiết kế & vận hành / Khung vẽ quy trình')
   }
+  assert.equal(pages().admin.desc, 'Tạo quy trình trên khung vẽ, sửa quy trình đã có và theo dõi tình trạng các quy trình đang chạy.')
+  assert.equal(pages().canvas.desc, 'Vẽ và sửa quy trình bằng các khối.')
 })
 
 test('the user page is for quan-tri-he-thong only, under Quản trị hệ thống', () => {

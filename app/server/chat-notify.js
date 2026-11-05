@@ -10,6 +10,7 @@
 // with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
 import { mmUsername } from './chat.js'
 import { loadConfig } from './config.js'
+import { outcomeOf } from './progress.js'
 import { SYSTEM_ADMIN } from './users.js'
 import { t, T } from './terms.js'
 
@@ -62,7 +63,7 @@ export function messagesFor({ tasks = [], ended = [], threads = new Map(), terms
   }
   for (const h of ended) {
     const v = varsOf(h.variables)
-    const approved = h.endActivityId === 'end-approved'
+    const approved = outcomeOf(h.endActivityId) === 'approved'
     const reason = !approved && v.comment ? ` Lý do: ${plain(v.comment, 300)}` : ''
     if (v.initiator) {
       row(`end:${h.id}:dm:${v.initiator}`, `dm:${v.initiator}`, h.id,

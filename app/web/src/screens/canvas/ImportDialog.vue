@@ -1,0 +1,130 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Nạp / Xuất gói" (spec §5.9, §8.5). `ask(path, body)` does the call (api.js cannot load in a test). With `entryId` it is the picker of one
+     "?" chip. `inline` is for a test, as in DeployDialog. -->
+<script setup>
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import { control } from '../../ui/classes.js'
+import { readPicked } from './zip-read.js'
+import { choicesFor, labelOfKind, mappingOf, validKey } from './import-state.js'
+
+const props = defineProps({
+  open: Boolean, graph: { type: Object, required: true }, catalog: { type: Object, required: true },
+  ask: { type: Function, required: true }, entryId: { type: String, default: '' }, inline: Boolean,
+  // An import the screen already read (the start card's files), shown as if picked here.
+  answer: { type: Object, default: null },
+})
+const emit = defineEmits(['open', 'close'])
+
+const result = shallowRef(props.answer)
+const picks = reactive({})
+const badKey = reactive({})
+const error = ref('')
+const busy = ref(false)
+const exportError = ref('')
+const exporting = ref(false)
+
+const current = computed(() => (props.entryId ? { graph: props.graph, diagram: null } : result.value))
+const entries = computed(() => {
+  const g = current.value?.graph
+  if (!g || g.viewOnly) return []
+  const all = g.imports?.unresolved ?? []
+  return props.entryId ? all.filter((u) => u.id === props.entryId) : all
+})
+const clear = () => { for (const k of Object.keys(picks)) delete picks[k]; for (const k of Object.keys(badKey)) delete badKey[k] }
+// Full mode's picks belong to `result`, not to the screen's graph; one entry's pick can go stale with the graph.
+watch(() => [props.entryId, props.entryId ? props.graph : null], clear)
+const choices = (u) => choicesFor(u, current.value.graph, props.catalog)
+const labelOf = (u) => (u.kind === 'key' ? picks[u.id] : choices(u).find((c) => c.value === picks[u.id])?.label)
+
+const pick = (u, value) => {
+  const bad = u.kind === 'key' && value !== '' && !validKey(value)
+  badKey[u.id] = bad
+  picks[u.id] = bad ? '' : value
+}
+const run = async (work) => {
+  busy.value = true
+  error.value = ''
+  try { await work() } catch (e) { error.value = e.message } finally { busy.value = false }
+}
+const load = (files) => run(async () => {
+  result.value = null
+  clear()
+  const out = await props.ask('/admin/canvas/import', { files: await readPicked(Array.from(files)) })
+  result.value = { graph: out.graph, diagram: out.diagram ?? null }
+})
+const onFiles = (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; return load(files) }
+const onDrop = (e) => { e.preventDefault(); load(e.dataTransfer?.files ?? []) }
+const openIt = () => run(async () => {
+  let { graph, diagram } = current.value
+  const ids = new Set(entries.value.map((u) => u.id))
+  const mapping = mappingOf(Object.fromEntries(Object.entries(picks).filter(([k]) => ids.has(k))))
+  if (Object.keys(mapping).length) graph = (await props.ask('/admin/canvas/remap', { graph, mapping })).graph
+  emit('open', { graph, diagram })
+})
+const download = async () => {
+  if (exporting.value) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const blob = await props.ask('/admin/canvas/export', { graph: props.graph })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${props.graph.process.key || 'quy-trinh'}.zip`
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  } catch (e) { exportError.value = e.message } finally { exporting.value = false }
+}
+const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá trị' : 'Nạp / Xuất gói', confirmLabel: 'Xong', busy: busy.value, onClose: () => emit('close'), onConfirm: () => emit('close') })
+</script>
+
+<template>
+  <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
+    <div class="flex flex-col gap-4">
+      <section v-if="!entryId" class="flex flex-col gap-2">
+        <h3 class="text-body font-medium">Nạp gói</h3>
+        <input id="imp-file" type="file" accept=".zip,.xml,.dmn" multiple :class="control" @change="onFiles" />
+        <div id="imp-drop" class="rounded-button border border-dashed border-smoke p-4 text-center text-small text-fog" @dragover.prevent @drop="onDrop">
+          Kéo tệp .zip hoặc .bpmn20.xml và .dmn vào đây
+        </div>
+      </section>
+      <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+
+      <section v-if="current" class="flex flex-col gap-2">
+        <template v-if="current.graph.viewOnly">
+          <p class="text-body">Chỉ xem được, không sửa được trên canvas:</p>
+          <ul class="list-disc pl-5 text-body"><li v-for="r in current.graph.viewOnly.reasons" :key="r">{{ r }}</li></ul>
+        </template>
+        <div v-for="u in entries" :key="u.id" class="flex flex-col gap-1 rounded-button border border-smoke p-2.5">
+          <p class="text-body"><span class="font-medium">{{ labelOfKind(u.kind) }}</span>: {{ u.value }}</p>
+          <template v-if="u.kind === 'key'">
+            <input :id="`imp-pick-${u.id}`" :class="control" maxlength="20" placeholder="Mã mới" :value="picks[u.id] ?? ''" @change="pick(u, $event.target.value)" />
+            <p v-if="badKey[u.id]" class="text-small text-red">Mã gồm chữ thường, số và dấu gạch ngang, tối đa 20 ký tự</p>
+          </template>
+          <p v-else-if="!choices(u).length" class="text-small text-fog">Không có lựa chọn phù hợp trong hệ thống này</p>
+          <select v-else :id="`imp-pick-${u.id}`" :class="control" @change="pick(u, $event.target.value)">
+            <option value="" :selected="!picks[u.id]">Chọn…</option>
+            <option v-for="c in choices(u)" :key="c.value" :value="c.value" :selected="c.value === picks[u.id]">{{ c.label }}</option>
+          </select>
+          <p v-if="picks[u.id]" :id="`imp-done-${u.id}`" class="text-small text-green">{{ `✓ ${labelOf(u)}` }}</p>
+        </div>
+        <template v-if="!entryId && current.graph.dropped?.length">
+          <p class="text-body">Phần bị bỏ khi đọc:</p>
+          <ul class="list-disc pl-5 text-small"><li v-for="d in current.graph.dropped" :key="d">{{ d }}</li></ul>
+        </template>
+        <div><UiButton id="imp-open" variant="primary" :disabled="busy || (!!entryId && !Object.keys(mappingOf(picks)).length)" @click="openIt">{{ entryId ? 'Thay' : 'Mở lên canvas' }}</UiButton></div>
+      </section>
+
+      <section v-if="!entryId" class="flex flex-col gap-2">
+        <h3 class="text-body font-medium">Xuất gói</h3>
+        <div><UiButton id="imp-export" :disabled="exporting" @click="download">Tải gói .zip</UiButton></div>
+        <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
+      </section>
+    </div>
+  </component>
+</template>

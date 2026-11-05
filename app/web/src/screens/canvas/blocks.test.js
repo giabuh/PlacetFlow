@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { PALETTE, KIND_TITLE, KIND_ICON, PORT_LABEL, newBlockOps, newGraph, newFieldId, newEnumId, newLookupName } from './blocks.js'
+import { applyOps } from './ops.js'
+import { KINDS, portsOf } from './contract.js'
+import { checkGraphShape } from '../../../../server/canvas-shape.js'
+
+const ok = (g) => assert.deepEqual(checkGraphShape(g).findings, [])
+const SINGLE = KINDS.filter((k) => k !== 'start' && k !== 'approvalTask' && k !== 'issueTask')
+
+test('newGraph passes the shape check and has the Decision 6 blocks', () => {
+  const g = newGraph({ managers: ['a'] })
+  ok(g)
+  assert.deepEqual(g.nodes.map((n) => [n.id, n.position.x]), [['start', 0], ['end1', 560]])
+  assert.deepEqual(g.process.managers, ['a'])
+  ok(newGraph({ managers: [] }))
+})
+
+test('palette order, titles and icons', () => {
+  assert.deepEqual(PALETTE().map((g) => g.group), ['Dữ liệu & luật', 'Con người', 'Hệ thống', 'Sắp có'])
+  assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', 'end', null])
+  assert.equal(PALETTE()[3].disabled, true)
+  for (const k of KINDS) assert.ok(KIND_TITLE[k] && KIND_ICON[k], k)
+})
+
+test('every kind adds a shape-valid block with ids, parts and defaults', () => {
+  for (const kind of SINGLE) {
+    const g = newGraph({ managers: [] })
+    const { id, ops } = newBlockOps(g, kind, { x: 10, y: 20 })
+    const out = applyOps(g, ops)
+    ok(out)
+    const n = out.nodes.find((x) => x.id === id)
+    assert.equal(n.kind, kind)
+    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, kind === 'end' ? 'Kết thúc 2' : KIND_TITLE[kind]])
+  }
+  const g = newGraph({ managers: [] })
+  assert.equal(newBlockOps(g, 'end', { x: 0, y: 0 }).id, 'end2')
+  assert.equal(newBlockOps(g, 'branch', { x: 0, y: 0 }).id, 'gw1')
+  assert.equal(newBlockOps(g, 'screening', { x: 0, y: 0 }).id, 'screen1')
+  assert.throws(() => newBlockOps(g, 'start', { x: 0, y: 0 }), /unknown kind/)
+})
+
+test('a new Screening block has a PT2M timer and other kinds have none', () => {
+  const g = newGraph({ managers: [] })
+  assert.deepEqual(newBlockOps(g, 'screening', { x: 0, y: 0 }).ops[0].node.timer, { id: 'screen1Timer', duration: 'PT2M', edge: null })
+  for (const kind of ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'issue', 'end']) assert.equal(newBlockOps(g, kind, { x: 0, y: 0 }).ops[0].node.timer, null)
+})
+
+test('approval and issue parts, duplicate names', () => {
+  let g = newGraph({ managers: [] })
+  for (let i = 0; i < 2; i++) g = applyOps(g, newBlockOps(g, 'approval', { x: 0, y: 0 }).ops)
+  const [a, b] = g.nodes.filter((n) => n.kind === 'approval')
+  assert.deepEqual([a.id, a.name, a.parts], ['approval1', 'Duyệt', { gateway: 'approval1Gw', doneFlow: 'approval1Done' }])
+  assert.deepEqual([b.id, b.name], ['approval2', 'Duyệt 2'])
+  g = applyOps(g, newBlockOps(g, 'issue', { x: 0, y: 0 }).ops)
+  assert.deepEqual(g.nodes.find((n) => n.kind === 'issue').parts, { gateway: 'issue1Gw', toFlow: 'issue1Done' })
+  ok(g)
+})
+
+test('rule adds a table; screening and issue add process side ops only when null', () => {
+  let g = newGraph({ managers: [] })
+  g.process.key = 'xin-nghi'
+  const rule = newBlockOps(g, 'rule', { x: 0, y: 0 })
+  assert.equal(rule.ops[1].op, 'setTable')
+  g = applyOps(g, rule.ops)
+  assert.equal(g.nodes.at(-1).props.table, 'xinNghi_t1')
+  assert.deepEqual(g.tables[0], { key: 'xinNghi_t1', file: 't1', fileId: 'xinNghiT1', fileName: 'Luật', name: 'Luật', hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] })
+  g = applyOps(g, newBlockOps(g, 'rule', { x: 0, y: 0 }).ops)
+  assert.deepEqual([g.tables[1].key, g.tables[1].file, g.tables[1].name], ['xinNghi_t2', 't2', 'Luật 2'])
+  ok(g)
+  assert.equal(newBlockOps(newGraph({ managers: [] }), 'rule', { x: 0, y: 0 }).ops[1].key, 'moi_t1')
+  const s = newBlockOps(g, 'screening', { x: 0, y: 0 })
+  assert.deepEqual(s.ops[1].value, { criteria: [], normal: [], fields: [], context: [], attachment: false })
+  g = applyOps(g, s.ops)
+  assert.equal(newBlockOps(g, 'screening', { x: 0, y: 0 }).ops.length, 1)
+  const i = newBlockOps(g, 'issue', { x: 0, y: 0 })
+  assert.deepEqual(i.ops[1].value, { template: null, ledger: null })
+})
+
+test('PORT_LABEL', () => {
+  const row = (id, when) => ({ id, when, reason: '' })
+  const n = { kind: 'branch', timer: { id: 't', duration: 'x', edge: null }, props: { otherwise: true, rows: [row('r1', [{ var: 'a', op: '>', value: 5 }, { var: 'b', op: '==', ref: 'c' }]), row('r2', [])] } }
+  assert.deepEqual(PORT_LABEL(n), { r1: 'a > 5 và b == c', r2: 'Dòng r2', otherwise: 'Còn lại', timer: 'Hết giờ' })
+  const a = { kind: 'approval', timer: null, props: { decisions: ['duyet', 'tu-choi', 'bo-sung'] } }
+  assert.deepEqual(PORT_LABEL(a), { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' })
+  assert.deepEqual(PORT_LABEL({ kind: 'issue', timer: null, props: {} }), { issued: 'Đã cấp', failed: 'Cấp lỗi' })
+  assert.deepEqual(PORT_LABEL({ kind: 'revise', timer: null, props: {} }), { out: '' })
+  assert.deepEqual(Object.keys(PORT_LABEL(a)), portsOf(a))
+})
+
+test('new ids for fields, enum values, lookups', () => {
+  const g = newGraph({ managers: [] })
+  g.nodes[0].props.fields = [{ id: 'muc2', name: 'a', type: 'enum', required: false, values: [{ id: 'gt3', name: 'x' }] }]
+  assert.equal(newFieldId(g), 'muc3')
+  assert.equal(newFieldId(newGraph({ managers: [] })), 'muc1')
+  assert.equal(newEnumId(g.nodes[0].props.fields[0]), 'gt4')
+  assert.equal(newEnumId({ values: [] }), 'gt1')
+  g.lookups = [{ order: 1, name: 'cb', view: 'can_bo', column: 'c', from: 'initiator' }]
+  assert.equal(newLookupName(g, 'can_bo'), 'cbx')
+  assert.equal(newLookupName(g, 'don_vi'), 'dv')
+})
+
+test('lookup names keep letter initials only', () => {
+  const g = newGraph({ managers: [] })
+  assert.equal(newLookupName(g, 'don_vi_2'), 'dv')
+  assert.equal(newLookupName(g, '1_2'), 'x')
+  g.lookups = [{ order: 1, name: 'x', view: 'v', column: 'c', from: 'initiator' }]
+  assert.equal(newLookupName(g, '1_2'), 'xx')
+})

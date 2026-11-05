@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { build, packageFiles } from './builder.js'
+import { build, packageFiles, dmnTable } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { parseXml, byTag, NS, dataObjects, startForm, all } from './definition.js'
 import { flowGraph, planSteps } from './progress.js'
@@ -290,4 +290,74 @@ test('builder names branches and system gateways', () => {
   for (const id of ['issueAfterBgd', 'gwDecisionTp', 'gwIssued', 'toLookup', 'resubmit']) assert.equal(el(id).hasAttribute('name'), false, id)
   assert.equal(el('gwEntryTp').getAttribute('name'), 'Cần Trưởng phòng duyệt?')
   assert.equal(el('gwAfterTp').getAttribute('name'), 'Cần chuyển cấp?')
+})
+
+test('dmnTable writes one decision table from entry text, escaping it, as the builder always has', () => {
+  const xml = dmnTable({ id: 'xDk', name: 'X: điều kiện', decisionId: 'x_dieuKien', hit: 'COLLECT',
+    inputs: [{ label: 'Tìm thấy sv', typeRef: 'boolean', text: 'sv_found' }, { label: 'Số "tiền"', typeRef: 'number', text: 'soTien' }],
+    outputs: [{ name: 'reason', typeRef: 'string' }],
+    rows: [{ cells: ['== true', '> 100'], out: ['"Quá <hạn>"'] }, { cells: ['-', '-'], out: ['""'] }] })
+  assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xDk" name="X: điều kiện" namespace="https://dxos.local/dmn">
+  <decision id="x_dieuKien" name="X: điều kiện">
+    <decisionTable id="x_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Tìm thấy sv"><inputExpression id="e1" typeRef="boolean"><text>sv_found</text></inputExpression></input>
+      <input id="i2" label="Số &quot;tiền&quot;"><inputExpression id="e2" typeRef="number"><text>soTien</text></inputExpression></input>
+      <output id="o1" name="reason" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== true</text></inputEntry><inputEntry id="r1i2"><text>&gt; 100</text></inputEntry><outputEntry id="r1o1"><text>&quot;Quá &lt;hạn&gt;&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
+`)
+})
+
+import * as B from './builder.js'
+import * as V from './validate.js'
+import * as S from './spec.js'
+
+const dec = (decisionId) => ({
+  decisionId, name: decisionId, hit: 'FIRST',
+  inputs: [{ label: 'A', typeRef: 'string', text: 'a' }, { label: 'B', typeRef: 'long', text: 'b' }],
+  outputs: [{ name: 'r', typeRef: 'string' }],
+  rows: [{ cells: ['"x"', '-'], out: ['"1"'] }, { cells: ['-', '> 1'], out: ['"2"'] }],
+})
+
+test('dmnFile writes several decisions with unique ids', () => {
+  const xml = B.dmnFile({ id: 'f', name: 'f', decisions: [dec('d1x'), dec('d2x')] })
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<!-- SPDX-License-Identifier: Apache-2.0 -->\n'))
+  const doc = parseXml(xml)
+  assert.equal(byTag(doc, NS.dmn, 'decision').length, 2)
+  const ids = [...xml.matchAll(/ id="([^"]*)"/g)].map((m) => m[1])
+  assert.equal(new Set(ids).size, ids.length)
+  assert.match(xml, /<input id="d2i1"/)
+  assert.match(xml, /<decisionTable id="d2x_bang"/)
+})
+
+test('dmnFile writes output label, row note and custom licence', () => {
+  const xml = B.dmnFile({
+    id: 'f', name: 'f', licence: ['SPDX-License-Identifier: MIT', 'SPDX-FileCopyrightText: 2026 A'],
+    decisions: [{ decisionId: 'x', name: 'x', hit: 'FIRST', inputs: [{ label: 'A', typeRef: 'string', text: 'a' }],
+      outputs: [{ name: 'reason', typeRef: 'string', label: 'Lý do' }], rows: [{ cells: ['-'], out: ['"x"'], note: 'Ghi chú' }] }],
+  })
+  assert.ok(xml.includes('<output id="o1" label="Lý do" name="reason" typeRef="string"/>'))
+  assert.ok(xml.includes('<rule id="r1"><description>Ghi chú</description><inputEntry id="r1i1">'))
+  assert.ok(xml.includes('<!-- SPDX-License-Identifier: MIT -->\n<!-- SPDX-FileCopyrightText: 2026 A -->\n<definitions'))
+})
+
+test('dataObjectXml omits the document objects without a document', () => {
+  const xml = B.dataObjectXml({ description: '', department: '', managers: ['a'], lookups: [], document: null }, null)
+  assert.ok(!xml.join('\n').includes('documentTemplate'))
+})
+
+test('shared grammars and writers are exported', () => {
+  for (const n of ['esc', 'litFlow', 'litDmn', 'kindsOf', 'withGuards', 'labelOf', 'dataObjectXml', 'formXml', 'dmnFile', 'dmnTable']) assert.equal(typeof B[n], 'function', n)
+  assert.equal(typeof B.DEFAULT_LABELS, 'object')
+  for (const n of ['NAME', 'COMPARE', 'VARIABLE', 'ENTRY', 'OUTPUT', 'DURATION', 'DECISION_KEY', 'GROUPS', 'DATA_OBJECT', 'PROCESS_KEY']) assert.ok(V[n] instanceof RegExp, n)
+  assert.equal(typeof V.LITERAL, 'string')
+  assert.equal(typeof V.MAX_DECISION_KEY, 'number')
+  for (const n of ['ID', 'ENUM_ID', 'LOOKUP_NAME', 'VIEW_OR_COLUMN', 'GROUP', 'KEY', 'CONTROL', 'UNSAFE_LITERAL']) assert.ok(S[n] instanceof RegExp, n)
+  for (const n of ['DECISIONS', 'NOT_FIELD_IDS', 'FIELD_TYPES']) assert.ok(S[n] instanceof Set, n)
+  assert.equal(typeof S.isLedgerUnit, 'function')
 })

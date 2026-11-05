@@ -2,12 +2,23 @@
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
-// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503.
+// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
+// server's own codec and checks on the designer's sample processes.
+import './node-shim.js'
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
 import { apiError } from '../src/api-error.js'
 import { validateConfig, configFrom } from '../../server/terms.js'
 import { DAYS } from '../../server/overview.js'
+import { build, packageFiles } from '../../server/builder.js'
+import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas-codec.js'
+import { checkGraph, checkGraphShape } from '../../server/canvas-check.js'
+import { prepareGraph } from '../../server/canvas-model.js'
+import { remapGraph } from '../../server/canvas-import.js'
+import { normalizeSpec } from '../../server/spec-normalize.js'
+import { portsOf } from '../src/screens/canvas/contract.js'
+import { availableTemplates } from '../../server/templates.js'
+import { SOURCES } from '../../server/test-sources.js'
 
 const params = new URLSearchParams(location.search)
 const who = F.USERS[params.get('as')] ? params.get('as') : 'ctsv'
@@ -134,26 +145,17 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (params.has('deployFail')) throw new Error('Flowable từ chối BPMN: thử nghiệm')
     return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: params.has('stripped') ? B.STRIPPED : null }
   }
-  if (route.startsWith('/admin/builder/') && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if ((route.startsWith('/admin/builder/') || route.startsWith('/admin/canvas/')) && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if (route.startsWith('/admin/canvas/')) return canvasRoute(route, method, body)
+  if (get && route === '/admin/canvas-readiness') {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    return readiness()
+  }
   if (get && route === '/admin/builder/catalog') return B.catalog()
-  if (get && route.startsWith('/admin/builder/spec/')) {
-    const key = decodeURIComponent(route.split('/')[4])
-    const refusal = B.specRefusal(key, who)
-    if (refusal) throw refusal
-    const answer = B.specAnswer(key)
-    return { ...answer, version: state.versions[key] ?? answer.version }
-  }
-  if (route === '/admin/builder/preview') return B.previewAnswer(body.spec, who)
-  if (route === '/admin/builder/try') {
-    const refusal = B.tryRefusal(body, who)
-    if (refusal) throw refusal
-    return B.tryAnswer(body, who)
-  }
   if (route === '/admin/builder/suggest') {
     if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
     return B.suggestAnswer(body.part)
   }
-  if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
@@ -162,6 +164,164 @@ async function respond(path, { method = 'GET', body } = {}) {
     return F.systemStatus()
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
+}
+
+// As server/canvas-routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.
+function canvasRoute(route, method, body) {
+  const latest = (key) => state.versions[key] ?? (B.specRefusal(key, who) ? null : B.specAnswer(key)?.version ?? null)
+  if (method === 'GET' && route.startsWith('/admin/canvas/process/')) {
+    const key = decodeURIComponent(route.split('/')[4])
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const answer = B.specAnswer(key)
+    const spec = answer.spec ?? B.specAnswer('de-nghi-mua-sam').spec
+    const pkg = build({ ...spec, key }, SOURCES)
+    const [bpmn, ...dmns] = packageFiles(key, pkg)
+    const { graph, diagram } = packageToGraph({ bpmn: bpmn.xml, dmns }, { sources: SOURCES, templates: availableTemplates() })
+    graph.process.keySource = 'deployed'
+    if (!answer.spec) graph.viewOnly = { reasons: [answer.viewOnlyReason] }
+    return { graph, diagram, version: latest(key), running: answer.running }
+  }
+  // As the server: from-spec writes the graph from the assistant's spec, and maps each note to its block.
+  if (route === '/admin/canvas/from-spec') {
+    const graph = specToGraph(normalizeSpec(body.spec), { sources: SOURCES, skip: [] })
+    const shape = checkGraphShape(graph)
+    if (!shape.ok) throw apiError(400, { message: 'Quy trình này vượt giới hạn của khung vẽ', findings: shape.findings })
+    return { graph, notes: (body.notes ?? []).map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: body.aiCriteria ?? [] }
+  }
+  if (route === '/admin/canvas/import') return importRoute(body.files)
+  if (route === '/admin/canvas/remap') return { graph: remapGraph(body.graph, body.mapping) }
+  const p = prepareCanvas(body.graph, body.baseVersion ?? null)
+  if (route === '/admin/canvas/try') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    return tryWalk(p.graph)
+  }
+  if (route === '/admin/canvas/export') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    const files = packageFiles(p.key, graphToPackage(p.graph, { sources: SOURCES }))
+    return new Blob([zipStore(files.map((f) => ({ name: f.name, data: f.xml })))], { type: 'application/zip' })
+  }
+  if (route === '/admin/canvas/check') {
+    const yours = p.status === 'yours'
+    const version = latest(p.key)
+    return { graph: p.graph, findings: p.findings, dataMap: p.dataMap, keyStatus: p.status, replaces: yours ? { version, running: 3 } : null, renamed: null }
+  }
+  if (route === '/admin/canvas/deploy') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    if (p.status === 'other') throw apiError(403, { message: 'Quy trình này do nhóm khác quản lý' })
+    const deployed = latest(p.key)
+    if (params.has('stale') && state.versions[p.key] === undefined && deployed !== null) state.versions[p.key] = deployed + 1
+    if (latest(p.key) !== body.baseVersion) throw apiError(409, B.conflictBody(latest(p.key)))
+    state.versions[p.key] = (body.baseVersion ?? 0) + 1
+    return { key: p.key, version: state.versions[p.key] }
+  }
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+// shortcut: copies of canvas-routes.js blockOf and canvas-zip.js zipStore. Both modules reach deploy.js, whose documents.js reads
+// node:crypto at load and stops the mock in a browser; import them instead once blockOf and FILE_NAME live in node-free modules.
+function blockOf(graph, { step, code, params }) {
+  const first = (pred) => graph.nodes.find(pred)?.id ?? null
+  if (step === 2) return first((x) => x.kind === 'start')
+  if (step === 3) return first((x) => x.kind === 'lookup')
+  if (step === 4) {
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+    const reasons = (n) => n.kind === 'rule' && graph.tables.find((t) => t.key === n.props.table)?.role === 'reasons'
+    const seen = new Set()
+    for (const queue = [graph.nodes.find((n) => n.kind === 'start')?.id]; queue.length;) {
+      const id = queue.shift()
+      if (id === undefined || seen.has(id)) continue
+      seen.add(id)
+      if (byId.get(id) && reasons(byId.get(id))) return id
+      queue.push(...graph.edges.filter((e) => e.source === id).map((e) => e.target))
+    }
+    return null
+  }
+  if (step === 5) return typeof params.name === 'string' ? first((x) => (x.kind === 'approval' || x.kind === 'approvalTask') && x.name === params.name) : null
+  if (step === 6) return first((x) => (code === 'no_template' ? x.kind === 'issue' || x.kind === 'issueTask' : x.kind === 'screening'))
+  return null
+}
+const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc32 = (bytes) => { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+function zipStore(files) {
+  const enc = new TextEncoder()
+  const entries = files.map(({ name, data }) => { const bytes = enc.encode(data); return { name: enc.encode(name), bytes, crc: crc32(bytes) } })
+  const out = new Uint8Array(entries.reduce((n, e) => n + e.bytes.length + 2 * e.name.length + 76, 22))
+  const v = new DataView(out.buffer)
+  let p = 0
+  const u16 = (x) => { v.setUint16(p, x, true); p += 2 }
+  const u32 = (x) => { v.setUint32(p, x, true); p += 4 }
+  const put = (b) => { out.set(b, p); p += b.length }
+  const offsets = entries.map((e) => {
+    const off = p
+    u32(0x04034b50); u16(20); u16(0x0800); u16(0); u16(0); u16(0x0021)
+    u32(e.crc); u32(e.bytes.length); u32(e.bytes.length); u16(e.name.length); u16(0)
+    put(e.name); put(e.bytes)
+    return off
+  })
+  const cdStart = p
+  entries.forEach((e, i) => {
+    u32(0x02014b50); u16(20); u16(20); u16(0x0800); u16(0); u16(0); u16(0x0021)
+    u32(e.crc); u32(e.bytes.length); u32(e.bytes.length); u16(e.name.length)
+    u16(0); u16(0); u16(0); u16(0); u32(0); u32(offsets[i])
+    put(e.name)
+  })
+  const cdSize = p - cdStart
+  u32(0x06054b50); u16(0); u16(0); u16(entries.length); u16(entries.length); u32(cdSize); u32(cdStart); u16(0)
+  return out
+}
+
+// Fixed numbers with one ⚠ of each kind the card can show (a unit with no head, people with no unit, a role nobody holds).
+function readiness() {
+  const roles = B.catalog().roles
+  return {
+    units: 5, unitsWithoutHead: [{ ma: 'kho', ten: 'Kho' }], usersWithoutUnit: 2, rolesWithoutHolder: [{ ma: 'thu-quy', ten: 'Thủ quỹ' }],
+    myGroups: roles.filter((r) => r.ma !== 'quan-tri-quy-trinh' && user.realm_access.roles.includes(r.ma)).map((r) => r.ma),
+    canManageOrg: user.realm_access.roles.includes('quan-tri-he-thong'),
+  }
+}
+// A canned dry-run: the first port of each block from Start until an End, at most 30 steps.
+function tryWalk(graph) {
+  const path = []
+  const answer = (outcome, stoppedAt = null) => ({ path, reasons: [], outcome, stoppedAt, defaults: [] })
+  let node = graph.nodes.find((n) => n.kind === 'start')
+  while (node && path.length < 30) {
+    if (node.kind === 'end') {
+      path.push({ node: node.id, port: null, edge: null, why: '' })
+      return answer(node.props.outcome)
+    }
+    const port = portsOf(node)[0]
+    const edge = graph.edges.find((e) => e.source === node.id && e.port === port)
+    path.push({ node: node.id, port, edge: edge?.id ?? null, why: '' })
+    if (!edge) return answer('stopped', { node: node.id, message: `Cổng "${port}" chưa nối tới bước nào` })
+    node = graph.nodes.find((n) => n.id === edge.target)
+  }
+  return answer('stopped', { node: path.at(-1)?.node ?? null, message: 'Quy trình sẽ lặp lại ở bước này' })
+}
+// The real reader on the files; nothing is unresolved except one made-up group when a file name holds "lien-truong".
+function importRoute(files) {
+  const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml'))
+  if (!bpmn) throw apiError(400, { message: 'Gói cần đúng một tệp .bpmn20.xml' })
+  const dmns = files.filter((f) => f.name.endsWith('.dmn')).map((f) => ({ name: f.name, xml: f.content }))
+  const { graph: read, diagram } = packageToGraph({ bpmn: bpmn.content, dmns }, { sources: SOURCES, templates: availableTemplates() })
+  if (read.viewOnly) return { graph: read, diagram }
+  const graph = prepareGraph(read, { sources: SOURCES })
+  const human = graph.nodes.find((n) => ['approval', 'approvalTask', 'staff'].includes(n.kind) && n.props.groups?.length)
+  if (human && files.some((f) => f.name.includes('lien-truong'))) {
+    human.props.groups = ['nhom-lien-truong', ...human.props.groups.slice(1)]
+    graph.imports = { unresolved: [{ id: 'u1', kind: 'group', value: 'nhom-lien-truong', lookup: null, uses: [{ node: human.id, path: 'props.groups' }], mappedTo: null }] }
+  }
+  return { graph, diagram }
+}
+function prepareCanvas(input, baseVersion) {
+  const shape = checkGraphShape(input)
+  if (!shape.ok) throw apiError(400, { message: 'Bản thiết kế không đúng định dạng khung vẽ', findings: shape.findings })
+  const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources: SOURCES })
+  const key = graph.process.key
+  const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
+  const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
+  return { graph, key, status, findings, dataMap }
 }
 
 // As the BFF: 20 a page, q matches username, name or email; only quan-tri-he-thong; own lock and own admin role are refused.

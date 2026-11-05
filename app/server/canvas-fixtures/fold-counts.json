@@ -1,0 +1,45 @@
+{
+  "xac-nhan-sinh-vien": {
+    "approval": 1,
+    "end": 2,
+    "issue": 1,
+    "lookup": 2,
+    "revise": 1,
+    "rule": 2,
+    "screening": 1,
+    "start": 1
+  },
+  "duyet-de-cuong": {
+    "approval": 2,
+    "branch": 1,
+    "end": 2,
+    "issue": 1,
+    "lookup": 2,
+    "revise": 1,
+    "rule": 2,
+    "screening": 1,
+    "start": 1
+  },
+  "duyet-to-trinh": {
+    "approval": 2,
+    "branch": 2,
+    "end": 2,
+    "issue": 1,
+    "lookup": 3,
+    "revise": 1,
+    "rule": 5,
+    "screening": 1,
+    "start": 1
+  },
+  "de-nghi-chung": {
+    "approvalTask": 2,
+    "branch": 2,
+    "end": 2,
+    "issue": 1,
+    "lookup": 2,
+    "revise": 1,
+    "rule": 2,
+    "screening": 1,
+    "start": 1
+  }
+}

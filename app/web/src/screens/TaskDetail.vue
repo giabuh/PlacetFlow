@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- One open task: a review step (decision field) or the initiator's supplement step. A review step shows the case, then
+<!-- One open task: a review step (decision field), a staff step (a group member fills in data, no decision) or the
+     initiator's supplement step. A review step shows the case, then
      the department data (rule result, linked cards, AI opinion), then the decision: in that order in the DOM and on a
      phone; from lg the data floats into a right column. -->
 <script setup>
@@ -31,7 +32,9 @@ const isReview = computed(() => props.task.form.some((f) => f.id === 'decision' 
 // step (linked [], rule null) keeps one column.
 const linked = computed(() => props.task.linked ?? [])
 const verdict = computed(() => ruleVerdict(props.task.rule))
-const hasAside = computed(() => isReview.value && !!(verdict.value || linked.value.length || props.task.ai))
+const mode = computed(() => props.task.mode ?? (isReview.value ? 'review' : 'supplement'))
+const isStaff = computed(() => mode.value === 'staff')
+const hasAside = computed(() => (isReview.value || isStaff.value) && !!(verdict.value || linked.value.length || props.task.ai))
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const isLong = (field) => String(field.value).length > 60
 
@@ -80,7 +83,7 @@ const download = (key) => run('Đang tải…', async () => {
   <form class="flex flex-col gap-4 max-md:pb-20" :class="hasAside ? 'lg:flow-root' : ''" @submit.prevent="decide">
     <UiPanel :title="task.name" :description="`${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
       <div class="flex flex-col gap-4">
-        <dl v-if="isReview" class="grid gap-2.5 sm:grid-cols-2">
+        <dl v-if="isReview || isStaff" class="grid gap-2.5 sm:grid-cols-2">
           <div v-for="d in task.details" :key="d.id" class="min-w-0 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5"
             :class="isLong(d) && 'sm:col-span-2'">
             <dt class="text-small text-fog">{{ d.name }}</dt>
@@ -90,6 +93,13 @@ const download = (key) => run('Đang tải…', async () => {
             </dd>
           </div>
         </dl>
+
+        <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="rounded-card border border-ash p-4" :aria-labelledby="`h-staff-${index}`">
+          <h4 :id="`h-staff-${index}`" class="text-title font-semibold">Thông tin đã nhập ở bước “{{ entry.step }}”</h4>
+          <dl class="mt-2 grid gap-2 sm:grid-cols-2">
+            <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere">{{ f.value }}</dd></div>
+          </dl>
+        </section>
 
         <AiOpinion v-if="task.ai && !hasAside" :ai="task.ai" inset />
         <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
@@ -141,7 +151,7 @@ const download = (key) => run('Đang tải…', async () => {
     </aside>
 
     <div :class="hasAside ? 'lg:float-left lg:clear-left lg:w-2/3 lg:pt-4' : ''">
-      <UiPanel :title="isReview ? 'Quyết định' : 'Nội dung cần bổ sung'" sticky-footer>
+      <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
         <div class="flex flex-col gap-4">
           <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
@@ -154,7 +164,7 @@ const download = (key) => run('Đang tải…', async () => {
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
           <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : 'Gửi bổ sung' }}</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
         </template>
       </UiPanel>
     </div>

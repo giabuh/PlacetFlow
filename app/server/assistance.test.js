@@ -48,3 +48,49 @@ test('guidance follows the organization\'s words, and the default words read as 
   assert.match(requestGuidance({ endTime: 'x', endActivityId: 'end-rejected' }, {}, null, words).summary, /^Phiếu đã bị từ chối\. Hãy đọc ý kiến quản lý; liên hệ bộ phận xử lý/)
   assert.equal(requestGuidance({ endTime: 'x', endActivityId: 'end-approved' }, { documentId: 'd' }, null, words).label, 'Xem giấy tờ')
 })
+
+test('an approved end reads approved whatever its suffix; with no issue step it says approved, not "no document"', () => {
+  const ended = (endActivityId) => ({ endTime: '2026-11-05T00:00:00Z', endActivityId })
+  assert.equal(requestGuidance(ended('end-approved-2'), { documentId: 'd1' }, null).nextAction, 'documents')
+  assert.match(requestGuidance(ended('end-rejected-2'), {}, null).summary, /bị từ chối/)
+  assert.match(requestGuidance(ended('end-approved'), {}, null).summary, /chưa ghi nhận/)
+  const plain = requestGuidance(ended('end-approved-2'), {}, null, undefined, { hasIssue: false })
+  assert.deepEqual({ nextAction: plain.nextAction, label: plain.label }, { nextAction: 'done', label: 'Đã duyệt' })
+  assert.match(plain.summary, /đã được duyệt/)
+  assert.match(requestGuidance(ended('end-other'), {}, null, undefined, { hasIssue: false }).summary, /chưa ghi nhận/)
+})
+
+const reviseProps = [
+  { id: 'title', name: 'Tiêu đề', type: 'string', writable: true, required: true },
+  { id: 'soTien', name: 'Số tiền', type: 'long', writable: true, required: true },
+  { id: 'soLuong', name: 'Số lượng', type: 'long', writable: true },
+]
+
+test('a revise reached without bo-sung compares with the current values, not a stale snapshot', () => {
+  const previous = { title: 'Cũ', soTien: 5, decision: '', supplementBefore: JSON.stringify({ title: 'Rất cũ', soTien: 1 }) }
+  const vars = revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 7 }, 'u1')
+  const changes = JSON.parse(vars.find((v) => v.name === 'supplementChanges').value)
+  assert.deepEqual(changes.map((c) => [c.id, c.before, c.after]), [['soTien', 5, 7]])
+})
+
+test('a revise after bo-sung keeps comparing with the snapshot the reviewer took', () => {
+  const previous = { title: 'Mới hơn', soTien: 9, decision: 'bo-sung', supplementBefore: JSON.stringify({ title: 'Cũ', soTien: 5 }) }
+  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 6 }, 'u1').find((v) => v.name === 'supplementChanges').value)
+  assert.deepEqual(changes.map((c) => c.id), ['soTien'])
+})
+
+test('a malformed snapshot without bo-sung does not throw and compares with the current values', () => {
+  const previous = { title: 'Cũ', soTien: 5, decision: 'duyet', supplementBefore: 'not json' }
+  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 7 }, 'u1').find((v) => v.name === 'supplementChanges').value)
+  assert.deepEqual(changes.map((c) => [c.id, c.before, c.after]), [['soTien', 5, 7]])
+})
+
+test('revised long fields are written as long; an empty optional one stays an empty string', () => {
+  const vars = revisionVariables(reviseProps, { decision: 'bo-sung', supplementBefore: '{}' }, { title: 'A', soTien: 12 }, 'u1')
+  assert.deepEqual(vars.slice(0, 3), [
+    { name: 'title', type: 'string', value: 'A' },
+    { name: 'soTien', type: 'long', value: 12 },
+    { name: 'soLuong', type: 'string', value: '' },
+  ])
+  assert.deepEqual(vars.at(-1), { name: 'ruleOk', type: 'boolean', value: false })
+})

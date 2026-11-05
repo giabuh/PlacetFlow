@@ -7,7 +7,7 @@ import { normalizeSpec, keyFromName, camel, canonical } from './spec-normalize.j
 const base = (over = {}) => ({ name: 'Đề nghị', fields: [], approvals: [], lookups: [], ...over })
 const field = (over) => ({ name: 'Mục', type: 'string', required: false, ...over })
 
-test('the module has no import, so the designer form can load it through Vite', () => {
+test('the module has no import, so web tests can import it through Node', () => {
   assert.doesNotMatch(readFileSync(new URL('./spec-normalize.js', import.meta.url), 'utf8'), /^\s*import\s/m)
 })
 

@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { linkedData, ruleOf, codeLabel, withOrgLabels } from './linked.js'
 import { SOURCES } from './test-sources.js'
+import { parseXml } from './definition.js'
+import { staffData } from './linked.js'
 
 // Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use, without value labels (gia_tri);
 // test-sources.js carries the full registry, labels included.
@@ -176,4 +178,26 @@ test('explicit gia_tri wins, other columns are untouched, and the input is not m
   assert.equal(out.v.cot.don_vi.gia_tri['hanh-chinh'], 'Tên đặt tay')
   assert.equal(out.v.cot.khac.gia_tri, undefined)
   assert.equal(JSON.stringify(src), before)
+})
+
+const STAFF_BPMN_WITH_ENUM = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
+  <process id="p" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="nhap"/>
+    <userTask id="nhap" name="Phòng TC nhập số liệu" flowable:candidateGroups="tc"><extensionElements><flowable:formProperty id="soLieu" name="Số liệu" type="long" required="true"/><flowable:formProperty id="loai" name="Loại" type="enum"><flowable:value id="a" name="Loại A"/><flowable:value id="b" name="Loại B"/></flowable:formProperty></extensionElements></userTask>
+    <sequenceFlow id="f2" sourceRef="nhap" targetRef="chua"/>
+    <userTask id="chua" name="Chưa chạy" flowable:candidateGroups="tc"><extensionElements><flowable:formProperty id="ghiChu" name="Ghi chú" type="string"/></extensionElements></userTask>
+    <sequenceFlow id="f3" sourceRef="chua" targetRef="duyet"/>
+    <userTask id="duyet" name="Lãnh đạo duyệt" flowable:candidateGroups="ld"><extensionElements><flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"><flowable:value id="duyet" name="Duyệt"/></flowable:formProperty></extensionElements></userTask>
+    <sequenceFlow id="f4" sourceRef="duyet" targetRef="end-approved"/>
+    <endEvent id="end-approved"/>
+  </process>
+</definitions>`
+
+test('staffData lists what each staff step that ran entered, as people read it', () => {
+  const doc = parseXml(STAFF_BPMN_WITH_ENUM)
+  assert.deepEqual(staffData(doc, { nhap_by: 'tc1', soLieu: 1200000, loai: 'b' }),
+    [{ step: 'Phòng TC nhập số liệu', fields: [{ id: 'soLieu', name: 'Số liệu', value: '1.200.000' }, { id: 'loai', name: 'Loại', value: 'Loại B' }] }])
+  assert.deepEqual(staffData(doc, {}), [])
 })

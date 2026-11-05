@@ -5,18 +5,26 @@ import { createRenderer, h, shallowRef } from 'vue'
 import './render-sfc.mjs'
 
 // querySelector: UiFormSteps looks up its current step in a watcher; the fake tree has none, so it finds nothing.
-const node = (tag) => ({ tag, props: {}, children: [], parent: null, text: '', querySelector: () => null })
+// assert prints enumerable fields with customInspect off, and the tree is cyclic and holds Vue internals (a failing
+// assert.equal(node, undefined) once ate the machine's RAM): so parent, children and props are not enumerable.
+const hidden = (value) => ({ value, writable: true, configurable: true, enumerable: false })
+const node = (tag) => Object.defineProperties({ tag, text: '', querySelector: () => null,
+  [Symbol.for('nodejs.util.inspect.custom')]() { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
+{ props: hidden({}), children: hidden([]), parent: hidden(null) })
 function insert(child, parent, anchor = null) {
   if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
   const at = anchor ? parent.children.indexOf(anchor) : parent.children.length
   parent.children.splice(at, 0, child)
   child.parent = parent
 }
+// A Teleport to "body" lands here: the latest mount's body (tests run one mount at a time), so a dialog's buttons can be found and clicked.
+let body = null
 const { createApp } = createRenderer({
+  querySelector: () => body,
   insert,
   remove: (child) => { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },
   createElement: node,
-  createText: (text) => ({ ...node(null), text }),
+  createText: (text) => Object.assign(node(null), { text }),
   createComment: () => node(null),
   setText: (n, text) => { n.text = text },
   setElementText: (n, text) => { n.children = []; n.text = text },
@@ -35,6 +43,10 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
   const state = shallowRef(spec)
   const shown = shallowRef(errors)
   const root = node('root')
+  body = node('body')
+  const shell = node('shell')
+  insert(root, shell)
+  insert(body, shell)
   const page = {
     previews: 0,
     focused: null,
@@ -42,18 +54,18 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
     set errors(list) { shown.value = list },
     el(id) {
       let found = null
-      walk(root, (n) => { if (n.props.id === id) found = n })
+      walk(shell, (n) => { if (n.props.id === id) found = n })
       return found
     },
     // The first element for which `test(props)` holds, for ones whose id is generated.
     find(test) {
       let found = null
-      walk(root, (n) => { if (!found && test(n.props)) found = n })
+      walk(shell, (n) => { if (!found && test(n.props)) found = n })
       return found
     },
     get text() {
       let all = ''
-      walk(root, (n) => { all += n.text })
+      walk(shell, (n) => { all += n.text })
       return all
     },
     settle: () => new Promise((resolve) => setImmediate(resolve)),
@@ -61,6 +73,22 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
       const el = page.el(id)
       if (!el) throw new Error(`no element ${id}`)
       return el
+    },
+    // A button by its visible label, for ones with no id (a dialog's).
+    async press(label) {
+      let found = null
+      const text = (n) => n.text + n.children.map(text).join('')
+      walk(shell, (n) => { if (!found && n.tag === 'button' && text(n).trim() === label) found = n })
+      if (!found) throw new Error(`no button ${label}`)
+      // A submit button acts through its form, as in a browser.
+      if (found.props.type === 'submit') {
+        let form = found.parent
+        while (form && form.tag !== 'form') form = form.parent
+        if (!form) throw new Error(`button ${label} has no form`)
+        form.props.onSubmit({ preventDefault() {} })
+      }
+      else found.props.onClick({ target: found })
+      await page.settle()
     },
     async click(id) {
       const el = page.need(id)
@@ -88,7 +116,8 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
       await page.settle()
     },
   }
-  globalThis.document = { getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id } } } }
+  // no-op listeners: UiDialog adds a key handler while open
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id } } } }
   createApp({
     render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next) => { state.value = next }, onPreview: () => { page.previews++ } }),
   }).mount(root)

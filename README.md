@@ -30,7 +30,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 - **Văn bản kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*. Sổ ghi nối chuỗi băm SHA-256, sửa sổ là bị phát hiện.
 - **AI chịu quản trị:** luật DMN quyết định đủ điều kiện; AI chỉ nâng cảnh báo, không bao giờ tự duyệt hay từ chối.
-- **Quy trình mới không viết mã:** trình thiết kế sáu bước, chạy thử ngay trên sơ đồ, hoặc tải tệp BPMN/DMN.
+- **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
 - **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
 - **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
@@ -78,7 +78,7 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 |---|---|
 | `2280600001` | Sinh viên: xin giấy xác nhận, nhờ AI điền giúp, tải PDF có QR |
 | `canbo.ctsv` | Cán bộ CTSV: hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy |
-| `qt.quytrinh` | Quản trị quy trình: trình thiết kế sáu bước, chạy thử, triển khai |
+| `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
 
@@ -105,7 +105,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 |---|---|
 | Vue 3, Tailwind CSS 4, keycloak-js | Giao diện web |
 | Node.js, Fastify | BFF: kiểm quyền từng việc, gọi Tầng 1, sinh PDF và QR (pdf-lib, qrcode) |
-| Claude Haiku hoặc Ollama `qwen3:4b-instruct` | Điền giúp, sàng lọc, gợi ý quy trình |
+| Claude Haiku hoặc Ollama `qwen3:4b-instruct` | Điền giúp, sàng lọc, AI vẽ quy trình |
 
 ## Kiến trúc
 
@@ -118,7 +118,7 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng d�
 ```
 CORE-DX/
 ├── app/
-│   ├── server/        # BFF Fastify: API, worker AI, sinh PDF, trình thiết kế quy trình
+│   ├── server/        # BFF Fastify: API, worker AI, sinh PDF, khung vẽ quy trình
 │   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
 │   ├── processes/     # Quy trình mẫu BPMN + DMN, triển khai lúc khởi động
 │   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)
@@ -155,7 +155,7 @@ docker compose down             # dừng
 - Thu hồi văn bản kèm lý do.
 
 **Quản trị**
-- Tạo quy trình bằng trình thiết kế sáu bước, chạy thử trên sơ đồ, triển khai có kiểm tra phiên bản.
+- Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/them-quy-trinh.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
 - Quản lý người dùng, đơn vị, vai trò; đổi tên và từ ngữ của tổ chức; xem trạng thái sáu dịch vụ lõi.
 
 **Bên nhận văn bản**
@@ -165,7 +165,7 @@ docker compose down             # dừng
 
 Mặc định là **Claude Haiku 5.5** qua API của Anthropic. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được và chữ trong tệp PDF được gửi tới Anthropic. Muốn mọi thứ ở lại máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (nên có GPU NVIDIA từ 4 GB VRAM).
 
-Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý gợi ý quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/danh-gia-ai.md](docs/danh-gia-ai.md).
+Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/danh-gia-ai.md](docs/danh-gia-ai.md).
 
 ## Tài liệu
 
