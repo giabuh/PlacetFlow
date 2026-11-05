@@ -52,7 +52,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
       id: node.id, type: 'block', position: { x: node.position.x, y: node.position.y }, width: node.size.w, height: node.size.h,
       selected: selected.has(node.id),
       data: {
-        kind: node.kind, name: node.name, title: KIND_TITLE[node.kind], icon: KIND_ICON[node.kind], hasInput: node.kind !== 'start',
+        kind: node.kind, name: node.name?.trim() ? node.name : KIND_TITLE[node.kind], title: KIND_TITLE[node.kind], icon: KIND_ICON[node.kind], hasInput: node.kind !== 'start',
         rows: portsOf(node).map((port) => ({ port, label: labels[port], error: bad.some((f) => f.port === port) })),
         errors: bad.length, warnings: mine.filter((f) => f.severity === 'warning').length,
         personal, unresolvedIds: open.map((u) => u.id),

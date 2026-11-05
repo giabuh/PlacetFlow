@@ -58,7 +58,8 @@ export function opsFromKey(graph, selection, event) {
 export const withoutRemovals = (changes) => changes.filter((c) => c.type !== 'remove')
 
 export function opsFromLayout(graph, at) {
-  return orNull(moveOps(Object.fromEntries(graph.nodes.filter((n) => at[n.id].x !== n.position.x || at[n.id].y !== n.position.y).map((n) => [n.id, at[n.id]]))))
+  const moved = [...graph.nodes, ...graph.notes].filter((n) => at[n.id] && (at[n.id].x !== n.position.x || at[n.id].y !== n.position.y))
+  return orNull(moveOps(Object.fromEntries(moved.map((n) => [n.id, at[n.id]]))))
 }
 
 // Where a block picked for an output port goes: right of its block, or null when that block is gone.

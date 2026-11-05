@@ -65,7 +65,7 @@ export function specToGraph(input, { sources, skip = [] }) {
   const ruleKey = rules?.key ?? null
   const routeKey = routing?.key ?? null
 
-  const nodes = [node('start', 'start', '', { fields: fieldsOf(spec.fields) })]
+  const nodes = [node('start', 'start', 'Bắt đầu', { fields: fieldsOf(spec.fields) })]
   const edges = []
   // The spine: every step present links to the next one; the flow is named after its target.
   const spine = []

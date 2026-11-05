@@ -141,3 +141,11 @@ test('assistant badges and open reference ids', () => {
   const n = toFlowNodes(g, { assistantNotes: { [b.id]: 2 } })
   assert.deepEqual([n[0].data.assistant, n[1].data.assistant, n[0].data.unresolvedIds], [0, 2, ['u1']])
 })
+
+test('a blank or whitespace-only block name shows the kind title on the board, the graph is untouched', () => {
+  const g = { ...graph, nodes: graph.nodes.map((n, i) => ({ ...n, name: i === 0 ? '' : i === 1 ? '  ' : n.name })) }
+  const nodes = toFlowNodes(g, {})
+  assert.equal(nodes[0].data.name, KIND_TITLE[g.nodes[0].kind])
+  assert.equal(nodes[1].data.name, KIND_TITLE[g.nodes[1].kind])
+  assert.equal(g.nodes[0].name, '')
+})

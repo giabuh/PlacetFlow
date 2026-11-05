@@ -10,6 +10,7 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { control } from '../../ui/classes.js'
 import { sameGraph } from '../shared/graph-equal.js'
+import { KIND_TITLE } from './blocks.js'
 import { defaultedLabels, emptyTry, lookedOf, missingValues, pathView, tryBody, tryInputs } from './try-state.js'
 
 const props = defineProps({
@@ -43,7 +44,11 @@ const outcomeLine = computed(() => {
   if (a.outcome === 'approved') return 'Kết quả: được duyệt'
   return a.outcome === 'rejected' ? 'Kết quả: bị từ chối' : ''
 })
-const nameOf = (id) => asked.value?.nodes.find((n) => n.id === id)?.name ?? ''
+// A nameless block shows its kind's title; the stored graph is untouched.
+const nameOf = (id) => {
+  const n = asked.value?.nodes.find((x) => x.id === id)
+  return n ? (n.name?.trim() ? n.name : KIND_TITLE[n.kind] ?? '') : ''
+}
 const foundOf = (l) => lookedOf(state.value, l.name).found
 const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
 const YES_NO = [{ id: 'true', name: 'Có' }, { id: 'false', name: 'Không' }]
@@ -199,7 +204,7 @@ async function readReal(name) {
           <p v-if="defaulted.length">Dùng giá trị mặc định cho: {{ defaulted.join(', ') }}</p>
           <p>Các bước sẽ đi qua:</p>
           <ol class="list-decimal pl-5">
-            <li v-for="(s, i) in steps" :key="i">{{ s.name }}<template v-if="s.portLabel"> → {{ s.portLabel }}</template><template v-if="s.why"> ({{ s.why }})</template></li>
+            <li v-for="(s, i) in steps" :key="i">{{ s.name?.trim() ? s.name : nameOf(s.node) }}<template v-if="s.portLabel"> → {{ s.portLabel }}</template><template v-if="s.why"> ({{ s.why }})</template></li>
           </ol>
           <label v-if="steps.length" class="flex items-center gap-2 text-body">
             <input id="try-stepping" type="checkbox" :checked="stepping" @change="stepping = $event.target.checked" />

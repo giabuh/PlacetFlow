@@ -4,6 +4,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { BaseEdge, getSmoothStepPath } from '@vue-flow/core'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps({
   id: String, sourceX: Number, sourceY: Number, targetX: Number, targetY: Number, sourcePosition: String, targetPosition: String,
   markerEnd: String, style: Object, label: [String, Object],

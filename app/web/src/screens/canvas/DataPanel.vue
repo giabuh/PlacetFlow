@@ -26,7 +26,7 @@ const picked = computed(() => props.dataMap[props.variable] ?? null)
       <h2 class="text-title font-semibold">Bản đồ dữ liệu</h2>
       <UiButton id="d-close" size="sm" aria-label="Đóng bản đồ dữ liệu" @click="emit('close')">×</UiButton>
     </div>
-    <input id="d-search" :class="control" type="search" maxlength="200" placeholder="Tìm biến" aria-label="Tìm biến" :value="q" @input="q = $event.target.value" />
+    <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm biến" aria-label="Tìm biến" :value="q" @input="q = $event.target.value" />
     <p class="flex gap-3 text-small"><span class="text-green">● Tạo ra</span><span class="text-blue">● Dùng</span></p>
     <ul class="flex flex-col overflow-auto">
       <li v-for="(v, i) in rows" :key="v.name">

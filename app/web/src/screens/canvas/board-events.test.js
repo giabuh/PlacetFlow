@@ -161,3 +161,11 @@ test('viewCentre is the middle of the visible board in flow coordinates', () => 
   assert.deepEqual(viewCentre({ x: -200, y: 50, zoom: 2 }, size), { x: 350, y: 125 })
   assert.deepEqual(viewCentre({ x: 0, y: 0, zoom: 0.3 }, size), { x: 1667, y: 1000 })
 })
+
+test('opsFromLayout moves notes too, and skips ones already in place', () => {
+  const g = withNote()
+  const at = { start: { x: 0, y: 0 }, end1: { x: 560, y: 0 }, note1: { x: 560, y: -106 }, note2: { x: 300, y: 200 } }
+  const ops = opsFromLayout(g, at)
+  assert.deepEqual(ops, [{ op: 'setProps', id: 'note1', path: 'position', value: { x: 560, y: -106 } }])
+  ok(g, ops)
+})

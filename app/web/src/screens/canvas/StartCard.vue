@@ -37,7 +37,7 @@ const tile = 'flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4
         @dragover.prevent @drop.prevent="files($event.dataTransfer?.files)">
         Kéo tệp vào đây
       </div>
-      <input id="start-files" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" @change="pick" />
+      <input id="start-files" class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" @change="pick" />
     </section>
   </div>
 </template>

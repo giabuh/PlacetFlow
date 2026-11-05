@@ -36,14 +36,16 @@ const manager = computed(() => {
     <h3 class="text-title font-semibold">Tổ chức đã sẵn sàng chưa?</h3>
     <p v-if="!data" class="text-body text-slate">Chưa đọc được tình trạng tổ chức.</p>
     <template v-else>
-      <p v-for="(l, i) in lines" :key="i" class="flex flex-wrap items-baseline gap-2 text-body">
-        <span :class="l.ok ? 'text-green' : 'text-amber'" aria-hidden="true">{{ l.ok ? '✓' : '⚠' }}</span>
+      <p v-for="(l, i) in lines" :key="i" class="flex items-baseline gap-2 text-body">
+        <span :class="l.ok ? 'text-green' : 'text-amber'" class="shrink-0" aria-hidden="true">{{ l.ok ? '✓' : '⚠' }}</span>
         <span class="sr-only">{{ l.ok ? 'Đã sẵn sàng' : 'Chưa sẵn sàng' }}</span>
-        <span>{{ l.text }}</span>
-        <template v-if="!l.ok">
-          <UiButton v-if="data.canManageOrg" :id="`go-${i}`" variant="link" :aria-label="l.aria" @click="emit('go', l.go)">{{ l.label }}</UiButton>
-          <span v-else class="text-slate">Nhờ quản trị hệ thống</span>
-        </template>
+        <span class="min-w-0">
+          {{ l.text }}
+          <template v-if="!l.ok">
+            <UiButton v-if="data.canManageOrg" :id="`go-${i}`" variant="link" :aria-label="l.aria" @click="emit('go', l.go)">{{ l.label }}</UiButton>
+            <span v-else class="text-slate">Nhờ quản trị hệ thống</span>
+          </template>
+        </span>
       </p>
       <p class="text-body">
         <template v-if="manager">Bạn thuộc nhóm {{ manager }}: {{ t('quyTrinh') }} mới sẽ do nhóm này quản lý.</template>

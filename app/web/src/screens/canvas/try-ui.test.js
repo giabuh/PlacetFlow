@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { reactive } from 'vue'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
 import { tryInputs } from './try-state.js'
+import { KIND_TITLE } from './blocks.js'
 import { canonGraph, packageToGraph } from '../../../../server/canvas-codec.js'
 import { build, packageFiles } from '../../../../server/builder.js'
 import { normalizeSpec } from '../../../../server/spec-normalize.js'
@@ -80,7 +81,7 @@ test('stopped outcome and no reasons', async () => {
   const { page } = await mount({ answer: { ...ANSWER, reasons: [], outcome: 'stopped', stoppedAt: { node: graph.nodes[0].id, message: 'Cổng chưa nối' } } })
   await fillRequired(page)
   await page.click('try-run')
-  assert.ok(page.text.includes(`Dừng ở bước "${graph.nodes[0].name}": Cổng chưa nối`))
+  assert.ok(page.text.includes(`Dừng ở bước "${graph.nodes[0].name || KIND_TITLE[graph.nodes[0].kind]}": Cổng chưa nối`))
   assert.ok(page.text.includes('Không có lý do nào được báo.'))
 })
 
@@ -126,4 +127,14 @@ test('own record, a timeout, the issue toggle and a decision reach the body', as
   assert.deepEqual(b.timeouts, ['screen'])
   assert.equal(b.issueFails, true)
   assert.deepEqual(b.choices, { bgdReview: 'duyet', tpReview: 'tu-choi' })
+})
+
+test('a nameless start block shows its kind title in the steps and the stop line', async () => {
+  const nameless = { ...graph, nodes: graph.nodes.map((n, i) => (i === 0 ? { ...n, name: ' ' } : n)) }
+  const title = KIND_TITLE[nameless.nodes[0].kind]
+  const { page } = await mount({ graph: nameless, answer: { ...ANSWER, outcome: 'stopped', stoppedAt: { node: nameless.nodes[0].id, message: 'x' } } })
+  await fillRequired(page)
+  await page.click('try-run')
+  assert.ok(page.text.includes(`Dừng ở bước "${title}": x`))
+  assert.ok(page.text.includes(`Các bước sẽ đi qua:${title}`))
 })
