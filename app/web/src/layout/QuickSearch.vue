@@ -1,0 +1,162 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Quick search palette (Ctrl+K): searches only what the BFF already answered for the signed-in viewer. -->
+<script setup>
+import { ref, computed, watch, nextTick, Teleport } from 'vue'
+import { quickItems, quickSearch } from '../ui/quick-search.js'
+import { useModal } from '../ui/modal.js'
+import { control } from '../ui/classes.js'
+import { t, T } from '../terms.js'
+
+defineOptions({ inheritAttrs: false })
+const props = defineProps({
+  open: Boolean,
+  inline: Boolean,
+  pages: Array,
+  processes: Array,
+  requests: Array,
+  tasks: Array,
+  handled: Array,
+  documents: Array,
+  documentsError: Boolean,
+})
+const emit = defineEmits(['close', 'navigate'])
+const box = ref(null)
+const query = ref('')
+const active = ref(0)
+
+const close = () => emit('close')
+useModal(() => props.open, { box, close })
+
+watch(() => props.open, (isOpen) => {
+  if (!isOpen) return
+  query.value = ''
+  active.value = 0
+})
+
+// shortcut: chỉ dựng nguồn từ danh sách của chính người đang xem (pages, processes, requests, tasks, handled, documents);
+// Ban Giám đốc hay quản trị viên không tìm hồ sơ của người khác qua hộp này.
+const items = computed(() => quickItems({
+  pages: props.pages,
+  processes: props.processes,
+  requests: props.requests,
+  tasks: props.tasks,
+  handled: props.handled,
+  documents: props.documents,
+}))
+const groups = computed(() => quickSearch(items.value, query.value))
+const grouped = computed(() => {
+  let idx = 0
+  return groups.value.map((g) => ({
+    group: g.group,
+    entries: g.items.map((item) => {
+      const index = idx++
+      return { id: `quick-opt-${index}`, index, item }
+    }),
+  }))
+})
+const flat = computed(() => grouped.value.flatMap((g) => g.entries))
+const activeEntry = computed(() => flat.value[active.value] ?? flat.value[0] ?? null)
+const statusText = computed(() => {
+  if (!query.value.trim()) return `${flat.value.length} lối tắt trang`
+  return flat.value.length ? `${flat.value.length} kết quả` : 'Không có kết quả'
+})
+
+watch(active, async () => {
+  await nextTick()
+  const id = activeEntry.value?.id
+  if (id) box.value?.querySelector?.(`[id="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
+})
+
+function onInput(event) {
+  query.value = event.target.value
+  active.value = 0
+}
+
+function go(to) {
+  if (!to) return
+  emit('navigate', to)
+  close()
+}
+
+function choose(item) {
+  if (item?.to) go(item.to)
+}
+
+function onKeydown(event) {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault?.()
+    if (flat.value.length) active.value = (active.value + 1) % flat.value.length
+    return
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault?.()
+    if (flat.value.length) active.value = (active.value - 1 + flat.value.length) % flat.value.length
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault?.()
+    if (activeEntry.value) choose(activeEntry.value.item)
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault?.()
+    event.stopPropagation?.()
+    close()
+  }
+}
+</script>
+
+<template>
+  <component :is="inline ? 'div' : Teleport" v-bind="inline ? {} : { to: 'body' }">
+    <template v-if="open">
+      <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="close"></div>
+      <div ref="box" role="dialog" aria-modal="true" aria-label="Tìm nhanh"
+        class="fixed inset-x-3.5 top-16 z-50 mx-auto max-w-verify rounded-lg border border-ash bg-canvas shadow-pop md:top-24">
+        <div class="flex items-center gap-2 border-b border-ash p-3">
+          <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
+            :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"
+            autocomplete="off" :placeholder="`Tìm trang, việc, ${t('deNghi')}, ${t('quyTrinh')}, ${t('vanBan')} (không cần dấu)…`"
+            :value="query" :class="control" @input="onInput" @keydown="onKeydown" />
+          <button id="quick-search-close" type="button"
+            class="h-9 shrink-0 cursor-pointer rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-slate hover:bg-paper"
+            aria-label="Đóng tìm nhanh" @click="close">Esc</button>
+        </div>
+
+        <p class="sr-only" aria-live="polite">{{ statusText }}</p>
+
+        <div id="quick-search-list" :role="flat.length ? 'listbox' : undefined"
+          :aria-label="flat.length ? 'Kết quả tìm nhanh' : undefined" class="max-h-80 overflow-y-auto p-1.5">
+          <template v-if="flat.length">
+            <div v-for="g in grouped" :key="g.group" role="group" :aria-label="g.group" class="py-1">
+              <p class="px-2.5 pt-1.5 pb-1 text-micro font-semibold tracking-wide text-fog uppercase" aria-hidden="true">{{ g.group }}</p>
+              <div v-for="entry in g.entries" :id="entry.id" :key="entry.id" role="option"
+                :aria-selected="entry.index === active"
+                class="flex cursor-pointer items-baseline justify-between gap-3 rounded-button px-2.5 py-2 text-body"
+                :class="entry.index === active ? 'bg-blue-tint font-medium text-blue-deep' : 'text-charcoal hover:bg-paper'"
+                @mouseenter="active = entry.index" @click="choose(entry.item)">
+                <span class="min-w-0 truncate">{{ entry.item.label }}</span>
+                <span v-if="entry.item.sub" class="min-w-0 shrink truncate text-small"
+                  :class="entry.index === active ? 'text-blue-deep' : 'text-fog'">{{ entry.item.sub }}</span>
+              </div>
+            </div>
+          </template>
+          <div v-else class="flex flex-col items-start gap-2 px-2.5 py-3 text-body text-fog">
+            <p>Không tìm thấy kết quả phù hợp<template v-if="query.trim()"> với “{{ query.trim() }}”</template>.</p>
+            <button id="quick-search-catalog" type="button" class="cursor-pointer font-medium text-blue hover:underline"
+              @click="go({ name: 'catalog', params: {}, query: {} })">Mở Danh mục {{ t('quyTrinh') }}</button>
+          </div>
+        </div>
+
+        <div v-if="documentsError" class="border-t border-ash px-4 py-2.5">
+          <p class="pb-0.5 text-micro font-semibold tracking-wide text-fog uppercase">{{ T('vanBan') }}</p>
+          <p role="status" class="text-small text-red">Không tải được {{ t('vanBan') }}</p>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 border-t border-ash bg-paper-soft px-3.5 py-2 text-micro text-fog rounded-b-lg">
+          <span>↑↓ di chuyển · Enter mở · Esc đóng</span>
+          <span>{{ flat.length }} mục</span>
+        </div>
+      </div>
+    </template>
+  </component>
+</template>

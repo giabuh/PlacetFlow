@@ -7,7 +7,7 @@ import UiButton from '../ui/UiButton.vue'
 import { t } from '../terms.js'
 
 const props = defineProps({ title: String, crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean })
-const emit = defineEmits(['menu', 'refresh', 'create'])
+const emit = defineEmits(['menu', 'search', 'refresh', 'create'])
 // The breadcrumb's path before the page: "Công việc / Hộp việc" shows "Công việc /" then the page title as the h1.
 const trail = computed(() => String(props.crumb ?? '').split(' / ').slice(0, -1).join(' / '))
 </script>
@@ -24,6 +24,10 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').slice(0, -1)
     </div>
     <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
+      <UiButton aria-keyshortcuts="Control+K Meta+K" @click="emit('search')">
+        <span>Tìm nhanh</span>
+        <kbd class="rounded-input border border-ash bg-paper px-1.5 py-0.5 font-sans text-micro text-fog max-md:hidden" aria-hidden="true">Ctrl K</kbd>
+      </UiButton>
       <UiButton :disabled="!!busy" @click="emit('refresh')">Làm mới</UiButton>
       <UiButton v-if="canStart" variant="primary" class="max-sm:hidden" @click="emit('create')">+ Tạo {{ t('deNghi') }}</UiButton>
     </div>

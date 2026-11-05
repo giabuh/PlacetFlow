@@ -7,6 +7,7 @@ import { knownRoute, parseRoute, routeOf } from './router.js'
 import { pages, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
 import { config, t } from './terms.js'
 import AppShell from './layout/AppShell.vue'
+import QuickSearch from './layout/QuickSearch.vue'
 import UiButton from './ui/UiButton.vue'
 import UiPanel from './ui/UiPanel.vue'
 import UiAlert from './ui/UiAlert.vue'
@@ -39,6 +40,9 @@ const tasks = ref([])
 const handled = ref([])
 const insightProcesses = ref([])
 const roleCatalog = ref(null)
+const searchOpen = ref(false)
+const searchDocs = ref(null)
+const searchDocsError = ref(false)
 // The shared lists arrived once: until then an empty list means "not loaded yet", not "nothing there".
 const loaded = ref(false)
 
@@ -53,9 +57,34 @@ const refresh = () => run('Đang tải…', async () => {
 })
 provide(REFRESH, refresh)
 
+async function loadSearchDocs() {
+  searchDocsError.value = false
+  try {
+    searchDocs.value = await api('/documents')
+  } catch {
+    searchDocs.value = []
+    searchDocsError.value = true
+  }
+}
+
+function openSearch() {
+  searchOpen.value = true
+  if (searchDocs.value === null) loadSearchDocs()
+}
+
+function onSearchKey(event) {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    openSearch()
+  }
+}
+
 // "Làm mới" also reloads the data a screen loads by itself (documents, insights, process list).
 async function reloadAll() {
+  searchDocs.value = null
+  searchDocsError.value = false
   await refresh()
+  if (searchOpen.value) loadSearchDocs()
   reloads.value++
 }
 
@@ -128,6 +157,9 @@ const title = computed(() => extra.value ?? page.value.title)
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'DX-OS'}` })
 
 const groups = computed(() => navGroups({ roles, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
+// shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
+// đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
+const searchPages = computed(() => groups.value.flatMap((g) => g.items))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
 const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
@@ -143,18 +175,22 @@ function openItem(id) {
 
 onMounted(() => {
   addEventListener('hashchange', onHash)
+  addEventListener('keydown', onSearchKey)
   refresh()
   // Loaded once for every role label (the unit under the logo, the catalog, process administration); a failure leaves
   // the role codes in their place.
   api('/roles').then((list) => { roleCatalog.value = list }, () => { roleCatalog.value = [] })
 })
-onBeforeUnmount(() => removeEventListener('hashchange', onHash))
+onBeforeUnmount(() => {
+  removeEventListener('hashchange', onHash)
+  removeEventListener('keydown', onSearchKey)
+})
 </script>
 
 <template>
   <AppShell :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
     :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
-    @navigate="openItem" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
+    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
@@ -178,5 +214,8 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
+    <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
+      :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"
+      @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
   </AppShell>
 </template>
