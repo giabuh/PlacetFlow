@@ -20,6 +20,7 @@ export const pages = () => ({
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
   designer: { title: `Thiết kế ${t('quyTrinh')}`, desc: `Điền biểu mẫu 6 bước, chạy thử rồi triển khai ${t('quyTrinh')} mà không cần viết tệp.` },
+  home: { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' },
 })
 
 // Sidebar groups (Giao diện V2): daily work, designing and running processes, system administration.

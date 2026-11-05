@@ -22,13 +22,15 @@ fi
 
 umask 077
 touch .env
+# A file whose last line has no newline would glue the first added value onto it.
+if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi
 rand() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 get() { grep "^$1=" .env | cut -d= -f2- || true; }
 add() { [ -n "$(get "$1")" ] || echo "$1=$2" >> .env; }
 
 for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET USERS_CLIENT_SECRET DEMO_USER_PASSWORD \
-  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD; do
+  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD MATTERMOST_DB_PASSWORD CHAT_CLIENT_SECRET; do
   add "$name" "$(rand)"
 done
 # Quoted: the value has a space, and the scripts `source` this file.

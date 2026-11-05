@@ -7,13 +7,16 @@ The initial platform foundation comes from the mentor's reference repository
 olp-2026-os (GitHub: anhnguyen888/olp-2026-os), licensed under Apache-2.0.
 
 Third-party platform services (Keycloak, Apache APISIX, PostgreSQL, PostgREST,
-SeaweedFS, Flowable REST, Ollama) run from their official container images and
-are not bundled in source form.
+SeaweedFS, Flowable REST, Ollama, and Mattermost Team Edition when the chat
+profile is on) run from their official container images and are not bundled in
+source form.
 
 CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version 2.1
 (https://www.contributor-covenant.org), licensed under CC-BY-4.0.
 
 Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite (MIT); keycloak-js, pdfjs-dist, @anthropic-ai/sdk (Apache-2.0; riêng @anthropic-ai/sdk chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
+
+Một số icon trong `app/web/src/ui/AppIcon.vue` lấy từ Lucide (https://lucide.dev), giấy phép ISC.
 
 Fonts:
 Giao diện dùng font Inter (gói `@fontsource-variable/inter`), giấy phép SIL OFL-1.1, bản quyền The Inter Project Authors. Font cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.

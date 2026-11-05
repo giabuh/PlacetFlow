@@ -32,6 +32,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 - **AI chịu quản trị:** luật DMN quyết định đủ điều kiện; AI chỉ nâng cảnh báo, không bao giờ tự duyệt hay từ chối.
 - **Quy trình mới không viết mã:** trình thiết kế sáu bước, chạy thử ngay trên sơ đồ, hoặc tải tệp BPMN/DMN.
 - **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
+- **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
 - **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng.
 - **Dùng được ngoài trường học:** chế độ sạch cho mọi tổ chức, tự đổi tên và từ ngữ.
@@ -81,6 +82,8 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
 
+Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/cau-hinh.md#chat-nội-bộ-mattermost).
+
 Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/nang-cap.md](docs/guides/nang-cap.md).
 
 ## Công nghệ
@@ -94,6 +97,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 | Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT |
 | Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 |
 | Quy trình BPMN, luật DMN | Flowable REST 7.1 | Apache-2.0 |
+| Chat nội bộ (tùy chọn, profile `chat`) | Mattermost Team Edition 12.0 | MIT (bản dựng Team Edition) |
 
 **Tầng 2**
 
