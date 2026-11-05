@@ -541,3 +541,40 @@ test('3d: a sender chain through an unregistered source is a reference, not a la
   assert.ok(checkReferences(pkg, SOURCES).some((r) => r.kind === 'source' && r.value === 'khong_co'))
   rejects(() => validatePackage(pkg, SOURCES), /khong_co/)
 })
+
+const lookupObj = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+
+test('reference position key: a registered view without the key column', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:khong_co=initiator') }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khong_co', lookup: 'cb', at: 'key' }])
+})
+
+test('reference position from: a missing column of an earlier lookup, never of a later one', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'hp', 'hoc_phan:ma_hp=sv_khongCo') }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'from' }])
+  // lookup 1 (sv) names lookup 2's column: lookup 2 is declared later, so it is not a reference but a plain problem.
+  const later = pkg(bpmn('').replace('students:student_id=initiator', 'students:student_id=hp_khongCo').replace('</process>', `${lookupObj(2, 'hp', 'hoc_phan:ma_hp=initiator')}</process>`))
+  assert.deepEqual(refsOf(later), [])
+  assert.match(checkLanguage(later, SOURCES).join('\n'), /chưa có ở bước trước/)
+})
+
+test('reference position ledger: ledgerUnit naming a missing column of a lookup', () => {
+  const unit = '<dataObject id="ledgerUnit" name="ledgerUnit" itemSubjectRef="xsd:string"><extensionElements><flowable:value>sv_khongCo</flowable:value></extensionElements></dataObject>'
+  const p = pkg(bpmn('', { objects: unit }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'ledger', element: 'ledgerUnit' }])
+})
+
+test('reference position entry: a DMN entry comparing with a missing column', () => {
+  const p = pkg(bpmn(''), [dmn([{ in: ['== true', '== sv_khongCo'], out: '"y"' }])])
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'entry', decision: 'thu_dieuKien' }])
+})
+
+test('a reference message is the text validatePackage refuses with', () => {
+  const p = pkg(bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  const [first] = checkReferences(p, SOURCES)
+  assert.throws(() => validatePackage(p, SOURCES), (e) => e.message.split('; ').includes(first.message))
+})
