@@ -19,6 +19,7 @@ import RequestTrack from './screens/RequestTrack.vue'
 import Tasks from './screens/Tasks.vue'
 import TaskDetail from './screens/TaskDetail.vue'
 import Documents from './screens/Documents.vue'
+import Operations from './screens/Operations.vue'
 import Insights from './screens/Insights.vue'
 import Admin from './screens/Admin.vue'
 import Users from './screens/Users.vue'
@@ -119,6 +120,7 @@ const allowed = computed(() => {
   if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['designer', 'designerOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   return true
 })
@@ -208,6 +210,7 @@ onBeforeUnmount(() => {
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
+    <Operations v-if="route.name === 'operations' && allowed" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Designer v-if="['designer', 'designerOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />

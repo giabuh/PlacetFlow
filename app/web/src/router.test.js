@@ -82,3 +82,8 @@ test('the app portal lives at #/, and #/ung-dung falls back to home', () => {
   assert.deepEqual(parseRoute('#/ung-dung'), { name: 'home', params: {}, query: {} })
   assert.equal(routeOf('home'), '#/')
 })
+
+test('the operations board lives at #/van-hanh', () => {
+  assert.deepEqual(parseRoute('#/van-hanh?quy-trinh=duyet-to-trinh'), { name: 'operations', params: {}, query: { 'quy-trinh': 'duyet-to-trinh' } })
+  assert.equal(routeOf('operations', {}, { 'quy-trinh': 'xac-nhan-sinh-vien' }), '#/van-hanh?quy-trinh=xac-nhan-sinh-vien')
+})
