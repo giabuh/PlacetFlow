@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: Apache-2.0
+// The DX-OS bot in the team chat (on when scripts/setup-chat.sh gave it a token). Every 20 seconds it reads Flowable for
+// tasks created and requests finished lately and writes one row per message into api.chat_outbox (sql/008_chat.sql),
+// then sends what is due, with retries, so a message survives Mattermost being down and goes out at most once:
+//  - a review task: a post in the channel of each candidate group, one thread per request;
+//  - a task given to its requester (a supplement) or to one person: a direct message;
+//  - a finished request: a direct message to its requester and a reply in the request's threads.
+// It reads the candidate groups each process declares, so a process made in the designer is announced with no setting.
+// Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
+// with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
+import { mmUsername } from './chat.js'
+import { loadConfig } from './config.js'
+import { SYSTEM_ADMIN } from './users.js'
+import { t, T } from './terms.js'
+
+const TEAM = 'dxos'
+// Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
+const FULL_ADMIN = 'admin'
+const TICK_MS = 20_000
+// Someone who just opened the chat lands in the team and their channels within a minute.
+const SYNC_MS = 60_000
+// Tasks and endings older than this are not looked at again (a restart inside it loses nothing).
+const WINDOW_MS = 2 * 3600_000
+const RETRY_SEC = [10, 30, 120, 600, 1800]
+const MAX_ATTEMPTS = 8
+// shortcut: one page of 200 for users, members and role holders; page through them when an organization grows past it.
+const PAGE = 200
+const enc = encodeURIComponent
+const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
+
+// Text people typed (titles, reasons) must not format the post or reach everyone with @channel.
+export function plain(s, max = 200) {
+  const one = String(s ?? '').replace(/\s+/g, ' ').trim()
+  const cut = one.length > max ? `${one.slice(0, max - 1)}…` : one
+  return cut.replace(/([\\`*_~#>|[\]()!])/g, '\\$1').replace(/@/g, '@\u200b')
+}
+
+export const channelName = (role) => String(role).toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64)
+export const retryDelay = (attempts) => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
+
+// The outbox rows for what happened. tasks: Flowable tasks with their process variables and `groups`;
+// ended: finished process instances with variables; threads: request id → channels holding a thread about it.
+export function messagesFor({ tasks = [], ended = [], threads = new Map(), terms, url }) {
+  const rows = []
+  const hoSo = t(terms, 'hoSo')
+  const HoSo = T(terms, 'hoSo')
+  const row = (key, target, caseId, message) => rows.push({ key, target, case_id: caseId, message })
+  for (const task of tasks) {
+    const v = varsOf(task.variables)
+    const pid = task.processInstanceId
+    const title = plain(v.title || task.name)
+    const step = plain(task.name)
+    if (task.assignee && task.assignee === v.initiator) {
+      row(`task:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid,
+        `${HoSo} **${title}** cần bổ sung ở bước *${step}*. [Mở ${hoSo}](${url}/#/de-nghi/${enc(pid)})`)
+      continue
+    }
+    const from = v.initiator ? ` · ${T(terms, 'nguoiGui')}: ${plain(v.initiator)}` : ''
+    const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}. [Mở việc](${url}/#/viec/${enc(task.id)})`
+    if (task.groups?.length) for (const g of task.groups) row(`task:${task.id}:ch:${g}`, `ch:${g}`, pid, text)
+    else if (task.assignee) row(`task:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
+  }
+  for (const h of ended) {
+    const v = varsOf(h.variables)
+    const approved = h.endActivityId === 'end-approved'
+    const reason = !approved && v.comment ? ` Lý do: ${plain(v.comment, 300)}` : ''
+    if (v.initiator) {
+      row(`end:${h.id}:dm:${v.initiator}`, `dm:${v.initiator}`, h.id,
+        `${HoSo} **${plain(v.title || h.id)}** ${approved ? 'đã được duyệt' : 'bị từ chối'}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
+    }
+    for (const ch of threads.get(h.id) ?? []) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${approved ? 'Đã duyệt' : 'Từ chối'}.`)
+  }
+  return rows
+}
+
+// Mattermost REST with the bot token. 404 answers null; other failures throw without the token in the message.
+export function mattermost({ url, token, fetcher = fetch }) {
+  return async (method, path, body) => {
+    const res = await fetcher(`${url}/api/v4${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    })
+    const text = await res.text()
+    if (res.status === 404) return null
+    if (!res.ok) throw Object.assign(new Error(`Mattermost ${method} ${path.split('?')[0]} -> ${res.status}`), { status: res.status })
+    return text ? JSON.parse(text) : null
+  }
+}
+
+export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now = Date.now }) {
+  const ids = { bot: null, team: null }
+  const channels = new Map() // role → channel id
+  let labels = new Map() // role → channel display name
+  let cutoff = null // first run ever: nothing before the bot started is announced
+  let lastSync = 0
+  let busy = false
+  const iso = (ms) => new Date(ms).toISOString()
+  const outboxWrite = { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal' }
+
+  const botId = async () => (ids.bot ??= (await mm('GET', '/users/me')).id)
+  async function team() {
+    if (ids.team) return ids.team
+    const found = await mm('GET', `/teams/name/${TEAM}`)
+    ids.team = (found ?? await mm('POST', '/teams', { name: TEAM, display_name: 'DX-OS', type: 'I' })).id
+    return ids.team
+  }
+  async function channel(role) {
+    if (channels.has(role)) return channels.get(role)
+    const tid = await team()
+    const name = channelName(role)
+    let ch = await mm('GET', `/teams/${tid}/channels/name/${name}`)
+    if (!ch) {
+      const label = (labels.get(role) || role).slice(0, 64)
+      ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose: `Việc chờ ${label} duyệt, do bot DX-OS báo` })
+    }
+    channels.set(role, ch.id)
+    return ch.id
+  }
+  // Keycloak usernames → ids of the Mattermost accounts that exist (made when a person first opens the chat).
+  async function accounts(usernames) {
+    if (!usernames.length) return []
+    return ((await mm('POST', '/users/usernames', usernames.map(mmUsername))) ?? []).map((u) => u.id)
+  }
+  async function holders(role) {
+    const res = await idp(`/roles/${enc(role)}/users?first=0&max=${PAGE}`)
+    if (res.status === 404) return []
+    if (res.status !== 200) throw new Error(`holders of ${role}: HTTP ${res.status}`)
+    return res.body.map((u) => u.username)
+  }
+  async function syncChannel(role, chId) {
+    const tid = await team()
+    // The full administrator may decide every task, so it reads every department channel.
+    const want = new Set(await accounts([...await holders(role), ...await holders(FULL_ADMIN)]))
+    const have = ((await mm('GET', `/channels/${chId}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id)
+    for (const id of want) {
+      if (have.includes(id)) continue
+      await mm('POST', `/teams/${tid}/members`, { team_id: tid, user_id: id })
+      await mm('POST', `/channels/${chId}/members`, { user_id: id })
+    }
+    const bot = await botId()
+    for (const id of have) if (!want.has(id) && id !== bot) await mm('DELETE', `/channels/${chId}/members/${id}`)
+  }
+  async function syncTeam() {
+    const tid = await team()
+    const inTeam = new Set(((await mm('GET', `/teams/${tid}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id))
+    const people = ((await mm('GET', `/users?per_page=${PAGE}&active=true`)) ?? []).filter((u) => !u.is_bot && u.username !== 'chat-admin')
+    const admins = new Set(await accounts(await holders(SYSTEM_ADMIN)))
+    for (const u of people) {
+      if (!inTeam.has(u.id)) await mm('POST', `/teams/${tid}/members`, { team_id: tid, user_id: u.id })
+      // Also takes the role back from someone who signed in before setup-chat.sh made its administrator.
+      const isAdmin = String(u.roles ?? '').split(' ').includes('system_admin')
+      if (admins.has(u.id) !== isAdmin) await mm('PUT', `/users/${u.id}/roles`, { roles: admins.has(u.id) ? 'system_user system_admin' : 'system_user' })
+    }
+  }
+  async function sync() {
+    const roles = await gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban')
+    labels = new Map(roles.map((r) => [r.ma, r.phong_ban || r.ten]))
+    await syncTeam()
+    for (const r of roles) if (r.phong_ban) await channel(r.ma)
+    for (const [role, id] of channels) await syncChannel(role, id)
+  }
+
+  async function collect() {
+    const svc = await bffToken()
+    if (cutoff === null) cutoff = (await gw(svc, '/data/chat_outbox?select=key&limit=1')).length ? 0 : now()
+    const since = iso(Math.max(now() - WINDOW_MS, cutoff))
+    const seen = new Set((await gw(svc, `/data/chat_outbox?select=key&created_at=gte.${enc(iso(now() - WINDOW_MS))}`))
+      .map((r) => r.key.split(':').slice(0, 2).join(':')))
+    const fresh = (res, kind) => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
+    const tasks = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
+    const ended = fresh(await gw(svc, '/workflow/query/historic-process-instances',
+      { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
+    const open = []
+    for (const task of tasks) {
+      // A task finished meanwhile answers 404: nothing to announce any more.
+      const links = await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`).catch((e) => (e.status === 404 ? null : Promise.reject(e)))
+      if (links) open.push({ ...task, groups: links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group) })
+    }
+    const threads = new Map()
+    if (ended.length) {
+      for (const r of await gw(svc, `/data/chat_threads?case_id=in.(${ended.map((h) => `"${h.id}"`).join(',')})`)) {
+        threads.set(r.case_id, [...(threads.get(r.case_id) ?? []), r.channel])
+      }
+    }
+    const { terms } = await loadConfig(gw, svc, log)
+    const rows = messagesFor({ tasks: open, ended, threads, terms, url })
+    if (rows.length) await gw(svc, '/data/chat_outbox', { ...outboxWrite, body: rows })
+    return rows.length
+  }
+
+  // 'sent', or 'skipped' for a person who never opened the chat (Mattermost makes the account at the first sign-in).
+  async function deliver(row) {
+    const [kind, ...rest] = row.target.split(':')
+    const who = rest.join(':')
+    if (kind === 'dm') {
+      const user = await mm('GET', `/users/username/${enc(mmUsername(who))}`)
+      if (!user) return 'skipped'
+      const dm = await mm('POST', '/channels/direct', [await botId(), user.id])
+      await mm('POST', '/posts', { channel_id: dm.id, message: row.message })
+      return 'sent'
+    }
+    const chId = await channel(who)
+    const svc = await bffToken()
+    const [thread] = row.case_id ? await gw(svc, `/data/chat_threads?case_id=eq.${enc(row.case_id)}&channel=eq.${enc(who)}`) : []
+    const post = await mm('POST', '/posts', { channel_id: chId, message: row.message, ...(thread ? { root_id: thread.post_id } : {}) })
+    if (!thread && row.case_id) await gw(svc, '/data/chat_threads', { ...outboxWrite, body: { case_id: row.case_id, channel: who, post_id: post.id } })
+    return 'sent'
+  }
+
+  async function flush() {
+    const svc = await bffToken()
+    const due = await gw(svc, `/data/chat_outbox?status=eq.pending&next_try=lte.${enc(iso(now()))}&order=created_at&limit=50`)
+    for (const row of due) {
+      let patch
+      try {
+        patch = { status: await deliver(row), last_error: null }
+      } catch (e) {
+        const attempts = row.attempts + 1
+        const last_error = String(e.message).slice(0, 300)
+        patch = attempts >= MAX_ATTEMPTS ? { status: 'failed', attempts, last_error } : { attempts, last_error, next_try: iso(now() + retryDelay(attempts) * 1000) }
+      }
+      await gw(svc, `/data/chat_outbox?key=eq.${enc(row.key)}`, { method: 'PATCH', body: patch })
+    }
+    return due.length
+  }
+
+  // Each step on its own: Flowable is read into the outbox even while Mattermost is down.
+  async function tick() {
+    if (busy) return
+    busy = true
+    const step = async (name, fn) => { try { await fn() } catch (e) { log.warn({ err: e.message, detail: e.detail }, `chat ${name} failed`) } }
+    try {
+      await step('collect', collect)
+      if (now() - lastSync >= SYNC_MS) await step('sync', async () => { await sync(); lastSync = now() })
+      await step('send', flush)
+    } finally {
+      busy = false
+    }
+  }
+  return { tick, collect, deliver, flush, sync }
+}
+
+export function startChatNotifier({ gw, bffToken, idp, log, env = process.env }) {
+  if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return null
+  const mm = mattermost({ url: env.MATTERMOST_URL, token: env.MATTERMOST_BOT_TOKEN })
+  const url = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
+  const notifier = createNotifier({ mm, gw, bffToken, idp, url, log })
+  setInterval(notifier.tick, TICK_MS).unref?.()
+  notifier.tick()
+  return notifier
+}

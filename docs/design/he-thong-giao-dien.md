@@ -109,13 +109,24 @@ Ba nhóm, nhóm không có mục nào người dùng được mở thì ẩn: **
 nghị của tôi, Văn bản), **Thiết kế & vận hành** (Quản lý quy trình, Vướng mắc, Cài đặt), **Quản trị hệ thống** (Người
 dùng, Đơn vị, Vai trò, Trạng thái hệ thống). Số cạnh một mục chỉ hiện khi API có số đó: Hộp việc đếm việc đang chờ,
 Danh mục đếm quy trình người dùng được gửi. Các quy trình được gửi nằm trong trang Danh mục, không liệt kê trên thanh
-bên.
+bên. Khối thương hiệu **DX-OS** ở đầu thanh bên và nút **Ứng dụng** trên thanh trên (từ 640px trở lên) mở lại Cổng ứng dụng (`#/`).
+
+## Cổng ứng dụng (Tầng 3)
+
+Trang đầu tiên sau khi đăng nhập (`#/`, `Apps.vue`), hiển thị toàn màn hình ngoài `AppShell` (`max-w-portal` 960px). Đầu trang có logo **DX-OS** kèm tên tổ chức và nút **Đăng xuất**; phần giữa gồm lời chào `Chào {tên hiển thị}` và lưới ô ứng dụng từ `/api/apps` (3 cột ≥1100px, 2 cột ≥520px, 1 cột trên điện thoại). Mỗi ô là một thẻ liên kết (`<a>`) có icon nhận diện 48×48 (`AppIcon.vue`), tên, mô tả; ô `workspace` hiện huy hiệu số việc chờ duyệt khi lớn hơn 0; ô mở ứng dụng ngoài (`external: true`) có `target="_blank" rel="noopener"` và dấu `↗`.
+
+## Tìm nhanh
+
+Mở bằng `Ctrl+K` / `Cmd+K` ở bất kỳ màn hình nào hoặc nút **Tìm nhanh** trên thanh trên (`QuickSearch.vue`, hàm dựng và lọc ở `app/web/src/ui/quick-search.js`). Hộp thoại theo mẫu WAI-ARIA `combobox` + `listbox`, tìm không phân biệt dấu và chữ hoa/thường (`plain()` của `table.js`), di chuyển bằng `↑`/`↓`, `Enter` mở mục đang chọn, `Esc` đóng và trả focus về phần tử trước đó (`useModal` trong `modal.js`).
+
+Nguồn dữ liệu được tìm theo thứ tự nhóm cố định (tối đa 5 mục mỗi nhóm, 20 mục tổng): **Việc** (`/api/tasks`), **Đề nghị** (`/api/requests`, `/api/handled`), **Văn bản** (`/api/documents`, tải lười lần đầu mở hộp tìm và làm mới khi bấm **Làm mới**), **Quy trình** (`/api/processes` người dùng được gửi) và **Trang** (`navGroupsFor` của `nav.js`). Khi ô tìm trống, hộp gợi ý các trang người dùng được mở; chọn một văn bản mở `#/van-ban?q=<mã>` và điền sẵn ô lọc. Giới hạn phạm vi: hộp tìm chỉ tìm trên dữ liệu mà BFF đã trả cho chính người đang đăng nhập, không có route tìm kiếm toàn cục nên không thấy hồ sơ hay văn bản ngoài quyền của mình.
 
 ## Component (`app/web/src/ui/`)
 
 | Component | Thuộc tính chính | Khi nào dùng |
 |---|---|---|
 | `UiButton` | `variant`: `primary`, `secondary`, `danger`, `link`, `link-danger`; `size`: `md`, `sm`; `disabled` | Mọi nút. `danger` cho bước không hoàn tác; `link-danger` cho liên kết như "Thu hồi". |
+| `AppIcon` | `name`: `workspace`, `chat`, `account`, `app` | Icon nhận diện ứng dụng trên Cổng ứng dụng (Tầng 3), vẽ bằng SVG nội tuyến nét 2px (`aria-hidden="true"`). |
 | `UiPanel` | `title`, `description`, `flush`; slot `actions`, `footer` | Khung của mọi khối nội dung. `flush` khi thẻ chứa bảng. |
 | `UiTable` | `columns` (`primary`, `actions`), `rows`, `rowKey`, `search`, `searchLabel`, `pageSize`, `empty`, `v-model:query`; slot `cell-<key>`, `toolbar` | Danh sách. Tìm kiếm và phân trang trên dữ liệu đã tải. `v-model:query` cho màn hình đọc chữ đang tìm (Hộp việc chỉ duyệt hàng loạt các dòng đang hiện); slot `toolbar` đặt bộ lọc của màn hình cùng hàng với ô tìm. Bảng rộng hơn thẻ thì cuộn ngang trong thẻ, mép phải có dải mờ báo còn cột bị che cho tới khi cuộn hết. Dưới 760px mỗi dòng là một khối. |
 | `UiBadge` | `tone`: `current`, `system`, `good`, `wait`, `bad`, `neutral` (và `info` đồng nghĩa với `current`) | Trạng thái có chấm `size-1.5` phía trước (`border-dashed` khi `tone="system"`). Lấy `tone` từ `toneOf()` / `stepTone()` trong `status.js`. |
@@ -145,7 +156,7 @@ Ngày giờ và số trên mọi màn hình viết qua `app/web/src/format.js`, 
 
 Giá trị không dùng được thì trả `''` (ngày) hoặc `—` (tiền, giờ), không bao giờ hiện "Invalid Date" hay "NaN".
 
-Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`. Trang kiểm chứng công khai
+Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`, `QuickSearch.vue`. Trang kiểm chứng công khai
 (`verify.html`, `verify.js`) không dùng Vue nhưng dùng cùng token.
 
 ## Xem thử

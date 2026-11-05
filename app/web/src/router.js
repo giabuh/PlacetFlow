@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hash routes of the app: pure functions, no DOM and no Vue. App.vue turns location.hash into the ROUTE ref with
-// parseRoute and screens navigate with routeOf; an unknown hash shows the overview.
+// parseRoute and screens navigate with routeOf; an unknown hash shows the app portal (home).
 export const ROUTES = {
+  home: '',
   overview: 'tong-quan',
   catalog: 'quy-trinh',
   start: 'quy-trinh/:key',
@@ -21,7 +22,7 @@ export const ROUTES = {
   system: 'he-thong',
 }
 
-const FALLBACK = 'overview'
+const FALLBACK = 'home'
 // The old address of the 6-step form still opens the canvas; links are only ever built from ROUTES.
 const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key' }
 const PATTERNS = [...Object.entries(ROUTES), ...Object.entries(ALIASES)].map(([name, path]) => ({ name, parts: path.split('/') }))

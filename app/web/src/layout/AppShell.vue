@@ -20,7 +20,7 @@ defineProps({
   canStart: Boolean,
   error: String,
 })
-const emit = defineEmits(['navigate', 'refresh', 'create', 'logout'])
+const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout'])
 
 // Below 760px the sidebar is a drawer: while closed it is inert (no Tab stops, hidden from screen readers);
 // opening moves focus into it and closing gives focus back to the ☰ button.
@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
     <!-- From 760px the line between the sidebar and the page is this column's left border, so it runs the whole page
          height; the fixed sidebar is only as tall as the window. -->
     <div class="min-w-0 md:ml-60 md:min-h-screen md:border-l md:border-ash">
-      <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @refresh="emit('refresh')" @create="emit('create')" />
+      <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
       <!-- V2: the page name is the top bar's h1; the row here keeps the one-line description and the page's own actions. -->
       <main class="mx-auto max-w-page p-3.5 md:px-6 md:py-5">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">

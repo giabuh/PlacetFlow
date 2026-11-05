@@ -90,5 +90,9 @@ check "ports: app 8000 is not exposed" 000 "$(code --connect-timeout 2 http://lo
 if docker compose ps --status running app 2>/dev/null | grep -q app; then
   check "gateway: / serves the web app" 200 "$(code "$GW/")"
 fi
+if docker compose ps --status running mattermost 2>/dev/null | grep -q mattermost; then
+  check "chat: Mattermost answers behind /chat" 200 "$(code "$GW/chat/api/v4/system/ping")"
+  check "chat: password sign-in is off" true "$(curl -s "$GW/chat/api/v4/config/client?format=old" | jq -r '.EnableSignInWithEmail == "false" and .EnableSignInWithUsername == "false"')"
+fi
 
 exit $fail

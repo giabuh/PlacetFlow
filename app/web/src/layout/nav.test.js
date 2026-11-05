@@ -177,3 +177,11 @@ test('the unit word comes from the terms', async () => {
   applyConfig({ terms: { donVi: 'Phòng ban' } })
   try { assert.equal(pages().units.title, 'Phòng ban') } finally { applyConfig({}) }
 })
+
+test('home page is in pages() and not listed as a sidebar item', () => {
+  assert.deepEqual(pages().home, { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' })
+  for (const roles of [['sinh-vien'], ['ctsv'], ['quan-tri-he-thong']]) {
+    const ids = navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
+    assert.ok(!ids.includes('home') && !ids.includes('apps'))
+  }
+})

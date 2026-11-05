@@ -183,6 +183,13 @@ routes:
           - "return function() return 403, { message = 'only reachable on 127.0.0.1:8081' } end"
     upstream: { type: roundrobin, nodes: { "keycloak:8080": 1 } }
 
+  # Team chat (Mattermost, only with --profile chat). Mattermost signs users in itself through Keycloak.
+  - id: chat
+    uris: ["/chat", "/chat/*"]
+    priority: 10
+    enable_websocket: true
+    upstream: { type: roundrobin, nodes: { "mattermost:8065": 1 } }
+
   # Web, /api and the public verification page. No token check here: the BFF checks /api itself and /v/<id> is public.
   - id: app
     uris: ["/", "/*"]

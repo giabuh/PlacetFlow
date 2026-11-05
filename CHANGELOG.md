@@ -7,6 +7,9 @@
 
 ### Added
 
+- Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
+- Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
+- Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
 - Khung vẽ quy trình (**Quản lý quy trình** → **Tạo quy trình** hoặc **Mở**), thay biểu mẫu sáu bước làm trình thiết kế duy nhất:
   - Vẽ bằng khối (bảng khối, ngăn thiết lập, kiểm tra liên tục với nút sửa nhanh, **Bản đồ dữ liệu**, ghi chú, hoàn tác và làm lại, **Tự xếp**); triển khai có kiểm tra phiên bản, bản nháp khôi phục được, quy trình viết tay mở ở chế độ chỉ xem; chỉ vẽ trên máy tính.
   - **✦ AI vẽ quy trình** (trợ lý ba lượt vẽ khối, kèm ghi chú và tiêu chí AI gợi ý), **▶ Chạy thử** có hoạt ảnh và lý do ở chỗ rẽ nhánh, **⇅ Nạp / Xuất** gói `.zip` hoặc tệp BPMN và DMN rời với bước nối lại tham chiếu chưa khớp, thẻ **Tổ chức đã sẵn sàng chưa?** (`GET /api/admin/canvas-readiness`).
@@ -18,6 +21,7 @@
 ### Fixed
 
 - Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
+- `scripts/init-env.sh` không còn dính giá trị mới vào dòng cuối của `.env` khi tệp không kết thúc bằng dấu xuống dòng.
 
 ### Changed
 
@@ -42,6 +46,7 @@
 ## [1.1.0] - 2026-11-05
 
 ### Added
+- Tìm nhanh (`Ctrl+K` / `Cmd+K` và nút trên thanh trên): tìm không phân biệt dấu qua việc cần xử lý, đề nghị của mình, quy trình được gửi, văn bản được thấy và trang được mở.
 
 - Vận hành và trạng thái hệ thống (Phase 1-A):
   - `scripts/up.sh`: khởi động trọn hệ thống bằng một lệnh (`.env`, kiểm tra môi trường bằng `doctor.sh`, dựng và chờ mọi dịch vụ healthy), rồi in địa chỉ truy cập và danh sách tài khoản đọc động từ tệp realm mà không bao giờ in mật khẩu ra màn hình.

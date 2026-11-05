@@ -128,20 +128,53 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     }
     check(`${account.user} ${width}: signs in through Keycloak`, true)
     await settle(page)
+    const portal = await look(page, '#/', 'cong-ung-dung', account, width, errors)
+    check(`${account.user} ${width}: first page after sign-in is the app portal`,
+      portal.h1.startsWith('Chào ') && portal.text.includes('Duyệt và cấp văn bản') && portal.text.includes('Tài khoản của tôi'),
+      portal.h1)
+    const ext = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel') ?? '',
+    })).catch(() => ({ target: null, rel: '' }))
+    check(`${account.user} ${width}: external app link has target=_blank and rel noopener`,
+      ext.target === '_blank' && ext.rel.includes('noopener'), JSON.stringify(ext))
+    await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+    await page.waitForTimeout(200)
+    await settle(page)
+    check(`${account.user} ${width}: clicking "Duyệt và cấp văn bản" opens #/tong-quan`,
+      (await page.evaluate(() => location.hash)) === '#/tong-quan' &&
+      (await page.locator('h1').innerText()).trim() === 'Tổng quan')
     const nav = await page.locator('nav').first().innerText().catch(() => '')
 
     for (const [hash, heading] of PAGES) {
       const seen = await look(page, hash, hash.slice(2), account, width, errors)
       const allowed = hash === '#/quan-ly' ? account.admin : hash === '#/vuong-mac' ? account.insights : hash === '#/he-thong' ? !!account.system : true
       if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === heading, `h1 "${seen.h1}"`)
-      else check(`${account.user} ${hash} ${width}: foreign page goes to the overview`, seen.hash === '#/tong-quan', seen.hash)
+      else check(`${account.user} ${hash} ${width}: foreign page goes to the app portal`, seen.hash === '#/', seen.hash)
       if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
     }
     const unknown = await look(page, '#/khong-co', 'unknown', account, width, errors)
-    check(`${account.user} ${width}: unknown address becomes #/tong-quan`, unknown.hash === '#/tong-quan', unknown.hash)
+    check(`${account.user} ${width}: unknown address becomes #/`, unknown.hash === '#/', unknown.hash)
+    await page.evaluate(() => { location.hash = '#/tong-quan' })
+    await settle(page)
+    if (width >= 640) {
+      await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
+      await page.waitForTimeout(200)
+      await settle(page)
+      check(`${account.user} ${width}: topbar Ứng dụng button opens #/`,
+        (await page.evaluate(() => location.hash)) === '#/' &&
+        (await page.locator('h1').innerText()).startsWith('Chào '))
+      await page.evaluate(() => { location.hash = '#/tong-quan' })
+      await settle(page)
+    }
     if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
     const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
-    if (width === 390) await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
+    await page.waitForTimeout(200)
+    await settle(page)
+    check(`${account.user} ${width}: sidebar DX-OS brand link returns to the app portal`,
+      (await page.evaluate(() => location.hash)) === '#/' &&
+      (await page.locator('h1').innerText()).startsWith('Chào '))
     check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,
       /Danh mục quy trình/.test(navText) === account.processes)
 
@@ -161,7 +194,10 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     }
     const task = await firstLink(page, '#/viec', (m) => m.getByRole('button', { name: 'Mở', exact: true }), '#/viec/')
     if (task) {
+      await page.evaluate(() => { location.hash = '#/' })
+      await settle(page)
       const seen = await look(page, task, 'task', account, width, errors)
+      check(`${account.user} ${width}: deep link ${task} opens the task directly`, seen.hash === task, seen.hash)
       const review = /Quyết định/.test(seen.text) && !/Bổ sung hồ sơ/.test(seen.h1)
       if (review) check(`${account.user} ${width}: a review shows the rule check`, /Kiểm tra theo luật/.test(seen.text))
     }
@@ -172,6 +208,41 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     if (account.user === 'qt.daotao') {
       const seen = await look(page, '#/quan-ly', 'admin-list', account, width, errors)
       check(`qt.daotao ${width}: manages the syllabus process only`, /duyet-de-cuong/.test(seen.text) && !/xac-nhan-sinh-vien/.test(seen.text))
+    }
+    if (account.user === '2280600001' || account.user === 'canbo.ctsv') {
+      await page.evaluate(() => { location.hash = '#/tong-quan' })
+      await settle(page)
+      const searchBtn = page.getByRole('banner').getByRole('button', { name: 'Tìm nhanh' })
+      await searchBtn.focus()
+      await page.keyboard.press('Control+k')
+      await page.waitForSelector('#quick-search-input', { timeout: 10_000 })
+      check(`${account.user} ${width}: Ctrl+K opens quick search and focuses the input`,
+        await page.evaluate(() => document.activeElement?.id === 'quick-search-input'))
+      const q = account.user === '2280600001' ? 'tuyen 19' : 'tuyen 50'
+      const targetPrefix = account.user === '2280600001' ? '#/de-nghi/' : '#/viec/'
+      await page.keyboard.type(q)
+      await page.waitForTimeout(250)
+      await checkAxe(page, `${account.user} quick-search ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${account.user}-tim-nhanh-${width}.png` })
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(300)
+      await settle(page)
+      check(`${account.user} ${width}: Enter on quick search result opens ${targetPrefix}`,
+        (await page.evaluate(() => location.hash)).startsWith(targetPrefix), await page.evaluate(() => location.hash))
+      await searchBtn.focus()
+      await page.keyboard.press('Control+k')
+      await page.waitForSelector('#quick-search-input', { timeout: 10_000 })
+      if (account.user === '2280600001') {
+        await page.keyboard.type('tuyen 50')
+        await page.waitForTimeout(250)
+        check(`2280600001 ${width}: student does not find another student's request in quick search`,
+          (await page.getByRole('option').count()) === 0 && /Không tìm thấy/.test(await page.getByRole('dialog', { name: 'Tìm nhanh' }).innerText()))
+      }
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(200)
+      check(`${account.user} ${width}: Esc closes quick search and returns focus`,
+        (await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) === 0 &&
+        await page.evaluate(() => document.activeElement?.textContent?.includes('Tìm nhanh') ?? false))
     }
     await context.close()
   }
@@ -297,9 +368,9 @@ async function usersFlow() {
   try {
     await signIn(page, 'quan.tri')
     await settle(page)
-    check('users: quan.tri sees "Người dùng" in the menu', /Người dùng/.test(await page.locator('nav').first().innerText()))
     await page.evaluate(() => { location.hash = '#/nguoi-dung' })
     await settle(page)
+    check('users: quan.tri sees "Người dùng" in the menu', /Người dùng/.test(await page.locator('nav').first().innerText()))
     check('users: the page opens', (await page.locator('h1').first().innerText()).trim() === 'Người dùng')
     await shot(page, '1-list')
     await page.getByRole('button', { name: 'Thêm người dùng' }).click()
@@ -343,10 +414,12 @@ async function usersFlow() {
     await p2.waitForSelector('h1', { timeout: 30_000 })
     await settle(p2)
     await shot(p2, '5-overview')
-    check('users: e2e.tam lands on the overview', (await p2.locator('h1').first().innerText()).trim() === 'Tổng quan', await p2.evaluate(() => location.hash))
+    check('users: e2e.tam lands on the app portal', (await p2.locator('h1').first().innerText()).trim().startsWith('Chào '), await p2.evaluate(() => location.hash))
+    await p2.evaluate(() => { location.hash = '#/tong-quan' })
+    await settle(p2)
     check('users: e2e.tam (nhan-vien) has no "Người dùng" menu', !/Người dùng/.test(await p2.locator('nav').first().innerText()))
     await p2.evaluate(() => { location.hash = '#/nguoi-dung' })
-    const away = await p2.waitForFunction(() => location.hash === '#/tong-quan', null, { timeout: 5_000 }).then(() => true, () => false)
+    const away = await p2.waitForFunction(() => location.hash === '#/', null, { timeout: 5_000 }).then(() => true, () => false)
     check('users: e2e.tam is sent away from #/nguoi-dung', away, await p2.evaluate(() => location.hash))
     await ctx2.close()
   } catch (e) {
@@ -386,9 +459,9 @@ async function orgFlow() {
   try {
     await signIn(page, 'quan.tri')
     await settle(page)
+    await go('#/don-vi')
     const menu = await page.locator('nav').first().innerText()
     check('org: quan.tri sees the units and roles pages in the menu', /Vai trò/.test(menu) && /Người dùng/.test(menu))
-    await go('#/don-vi')
     await shot(page, '1-units')
     await page.getByRole('button', { name: /^Thêm / }).click()
     await page.locator('#unit-name').fill('E2E Phòng thử')

@@ -4,7 +4,7 @@
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../api.js'
 import { t, T } from '../terms.js'
-import { RUN, RELOAD } from '../run.js'
+import { RUN, RELOAD, ROUTE } from '../run.js'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../ui/status.js'
 import { control } from '../ui/classes.js'
 import { filterRows } from '../ui/table.js'
@@ -20,10 +20,15 @@ import UiAlert from '../ui/UiAlert.vue'
 
 defineProps({ busy: String })
 const run = inject(RUN)
+const route = inject(ROUTE, null)
 
 const docs = ref([])
 const statusFilter = ref('all')
-const query = ref('')
+const query = ref(route?.value?.query?.q ?? '')
+if (route) watch(() => route.value.query?.q, (q) => {
+  query.value = q ?? ''
+  if (q) statusFilter.value = 'all'
+})
 const revoking = ref(null) // the document being revoked
 const reason = ref('')
 const revokeError = ref('')

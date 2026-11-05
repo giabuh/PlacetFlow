@@ -8,6 +8,7 @@ if [ "${SKIP_DOCTOR:-}" != 1 ]; then ./scripts/doctor.sh || { echo "Sửa các m
 set -a; . ./.env; set +a
 export COMPOSE_PATH_SEPARATOR=:
 docker compose up -d --build --wait
+case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
 realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}"
 echo ""

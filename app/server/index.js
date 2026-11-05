@@ -23,6 +23,9 @@ import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, pr
 import { flowGraph, graphJson, requesterGraph, planSteps, progressOf, outcomeOf } from './progress.js'
 import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
+import { chatRoutes } from './chat.js'
+import { appRoutes } from './apps.js'
+import { startChatNotifier } from './chat-notify.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf, withOrgLabels, staffData } from './linked.js'
@@ -922,6 +925,8 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 
 userRoutes(app, { idp, gw, bffToken, onOrgChange: clearOrgCache })
 orgRoutes(app, { idp, gw, bffToken, w, W, onOrgChange: clearOrgCache })
+chatRoutes(app)
+appRoutes(app, deps)
 builderRoutes(app, { gw, bffToken })
 canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys })
 app.get('/api/admin/status', async (req) => {
@@ -981,4 +986,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log)
+  startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, log: app.log })
 }

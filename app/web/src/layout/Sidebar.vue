@@ -3,6 +3,7 @@
      the line beside it is AppShell's, so it spans long pages. `unit` is the user's role label. -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { routeOf } from '../router.js'
 import { initials } from './nav.js'
 import { config, t } from '../terms.js'
 
@@ -27,13 +28,13 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
   <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-ash bg-canvas md:border-r-0 px-3 py-4 transition-transform md:translate-x-0"
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="flex h-10.5 items-center justify-between px-2">
-      <span class="flex items-center gap-2.5">
+      <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">
         <span class="grid size-8 place-items-center rounded-button bg-blue text-micro font-semibold text-canvas" aria-hidden="true">DX</span>
         <span class="flex flex-col">
           <span class="text-title font-semibold">DX-OS</span>
           <span class="text-micro text-fog">Điều hành {{ t('quyTrinh') }}</span>
         </span>
-      </span>
+      </a>
       <button type="button" class="grid size-9 cursor-pointer place-items-center rounded-button border border-ash md:hidden" aria-label="Đóng menu" @click="emit('close')">×</button>
     </div>
 

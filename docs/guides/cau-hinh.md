@@ -12,6 +12,8 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh s
 | `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
+| `app/server/apps.json` | Các ô trên trang **Ứng dụng**, xem [Trang Ứng dụng](#trang-ứng-dụng) |
+| `.env`: `COMPOSE_PROFILES=chat` | Bật Chat nội bộ, xem [Chat nội bộ](#chat-nội-bộ-mattermost) |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
 
 
@@ -63,3 +65,29 @@ TOKEN=$(curl -s http://localhost:9080/auth/realms/dxos/protocol/openid-connect/t
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 ```
+
+## Chat nội bộ (Mattermost)
+
+Chat tắt mặc định. Để bật:
+
+1. Thêm dòng `COMPOSE_PROFILES=chat` vào `.env`.
+2. Chạy `./scripts/up.sh`. Lệnh dựng Mattermost sau `/chat` rồi chạy `scripts/setup-chat.sh` (chạy lại bao nhiêu lần cũng được, không in bí mật nào):
+   - thêm client `dxos-chat` vào Keycloak;
+   - tạo `chat-admin`, quản trị Mattermost không ai đăng nhập vào, để người đăng nhập đầu tiên không thành quản trị;
+   - tạo bot `dxos` và ghi token của bot vào `.env` (`MATTERMOST_BOT_TOKEN`).
+
+Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập DX-OS. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên DX-OS trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu tiên. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
+
+Bot `dxos`:
+
+- Mỗi vai trò có cột **Phòng ban** (trang **Vai trò**) có một kênh riêng tư. Trong vòng một phút, bot đưa người có vai trò đó vào kênh và đưa người mất vai trò ra.
+- Việc chờ duyệt được đăng vào kênh của nhóm duyệt mà quy trình khai báo, kèm link mở việc. Mỗi hồ sơ là một luồng; kết quả cuối được trả lời vào luồng đó. Quy trình tạo bằng trình thiết kế cũng được báo, không cần cấu hình thêm.
+- Người gửi nhận tin nhắn riêng khi phải bổ sung, khi được duyệt và khi bị từ chối (kèm lý do). Người chưa mở Chat lần nào thì không nhận được tin.
+- Người có vai trò `quan-tri-he-thong` là quản trị Mattermost.
+- Tin được ghi vào bảng `api.chat_outbox` trước khi gửi; Chat tạm dừng thì bot thử lại tối đa 8 lần.
+
+Giới hạn: đăng xuất khỏi DX-OS không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
+
+## Trang Ứng dụng
+
+Các ô trên trang **Ứng dụng** nằm trong `app/server/apps.json`. Mỗi ô gồm `id`, `name`, `description`, `url` và `roles` (`["*"]` là mọi người, hoặc danh sách mã vai trò). Thêm `"external": true` cho ứng dụng mở ở thẻ mới, và `"needs": "chat"` để ô chỉ hiện khi Chat đang chạy. `url` phải là đường dẫn sau cổng `:9080` (bắt đầu bằng `/` hoặc `#/`), để mọi ứng dụng dùng chung một lần đăng nhập. Sửa xong thì dựng lại ứng dụng: `docker compose up -d --build app`.

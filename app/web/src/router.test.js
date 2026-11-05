@@ -9,9 +9,10 @@ test('parseRoute reads the name, path params and query', () => {
   assert.deepEqual(parseRoute('#/de-nghi/pi-1'), { name: 'track', params: { id: 'pi-1' }, query: {} })
 })
 
-test('parseRoute falls back to the overview', () => {
-  assert.deepEqual(parseRoute(''), { name: 'overview', params: {}, query: {} })
-  assert.deepEqual(parseRoute('#/khong-co'), { name: 'overview', params: {}, query: {} })
+test('parseRoute falls back to home', () => {
+  assert.deepEqual(parseRoute(''), { name: 'home', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/'), { name: 'home', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/khong-co'), { name: 'home', params: {}, query: {} })
 })
 
 test('routeOf builds the hash and encodes params', () => {
@@ -30,12 +31,12 @@ test('every route round-trips through its own path', () => {
   }
 })
 
-test('parseRoute treats a malformed or unusable hash as the overview', () => {
-  const overview = { name: 'overview', params: {}, query: {} }
-  assert.deepEqual(parseRoute('#/viec/%E0%A4%A'), overview)
-  assert.deepEqual(parseRoute('#/viec/a/b'), overview)
-  assert.deepEqual(parseRoute(undefined), overview)
-  assert.deepEqual(parseRoute('#/khong-co?ai=hop-le'), overview)
+test('parseRoute treats a malformed or unusable hash as home', () => {
+  const home = { name: 'home', params: {}, query: {} }
+  assert.deepEqual(parseRoute('#/viec/%E0%A4%A'), home)
+  assert.deepEqual(parseRoute('#/viec/a/b'), home)
+  assert.deepEqual(parseRoute(undefined), home)
+  assert.deepEqual(parseRoute('#/khong-co?ai=hop-le'), home)
 })
 
 test('parseRoute ignores a trailing slash', () => {
@@ -81,4 +82,10 @@ test('units and roles pages', () => {
 test('the system status page lives at #/he-thong', () => {
   assert.deepEqual(parseRoute('#/he-thong'), { name: 'system', params: {}, query: {} })
   assert.equal(routeOf('system'), '#/he-thong')
+})
+
+test('the app portal lives at #/, and #/ung-dung falls back to home', () => {
+  assert.deepEqual(parseRoute('#/'), { name: 'home', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/ung-dung'), { name: 'home', params: {}, query: {} })
+  assert.equal(routeOf('home'), '#/')
 })
