@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Read-only preview of an uploaded package (the answer of POST /admin/processes/preview) in the six designer steps, shown
+<!-- Read-only preview of an uploaded package (the answer of POST /admin/processes/preview) in read-only form steps, shown
      before deploying. A refused package lists its problems instead and offers no deploy. -->
 <script setup>
 import { ref, computed } from 'vue'

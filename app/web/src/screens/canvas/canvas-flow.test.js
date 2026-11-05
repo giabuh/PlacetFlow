@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The canvas screen's draft, check, deploy and conflict wiring, driven through the real Canvas.vue as designer-flow.test.js drives
-// the old form designer. The board is a stub that records its props and emits what Vue Flow would; the api answers by path.
+// The canvas screen's draft, check, deploy and conflict wiring, driven through the real Canvas.vue. The board is a stub that records its props and emits what Vue Flow would; the api answers by path.
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'

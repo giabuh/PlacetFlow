@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The canvas designer screen: one graph in canvas/graph-state.js, edited by the board, the inspector and the process dialog
-     through ops. Drafts, the server check, deploy and the 409 paths follow the old form designer; the check's prepared graph comes from
+     through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
