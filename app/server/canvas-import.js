@@ -34,7 +34,8 @@ export function importUnresolved(graph, { roles, callerRoles, keyStatus, sources
     for (const input of t.inputs) {
       for (const l of g.lookups) {
         const c = input.var.startsWith(`${l.name}_`) ? input.var.slice(l.name.length + 1) : null
-        const col = c && sources?.[l.view]?.cot?.[c]
+        const cots = sources?.[l.view]?.cot
+        const col = c && cots && Object.hasOwn(cots, c) && cots[c]
         if (!col) continue
         if (KIND(col.kieu) !== input.type) add('column', c, l.name, { node: null, path: `tables[${t.key}].inputs` })
         break
@@ -58,13 +59,21 @@ const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o) &&
 function checkMapping(graph, mapping) {
   const list = graph.imports?.unresolved ?? []
   const keys = plain(mapping) ? Object.keys(mapping) : null
-  if (!keys || keys.length > 100 || keys.some((k) => !list.some((u) => u.id === k))) throw new HttpError(400, BAD_ENTRY)
+  if (!keys || !list.length || keys.length > 100 || keys.some((k) => !list.some((u) => u.id === k))) throw new HttpError(400, BAD_ENTRY)
+  const slot = /^lookups\[(\d+)\]\.(view|column)$/
   for (const k of keys) {
+    const { kind, uses } = list.find((u) => u.id === k)
     const to = mapping[k]
-    const kind = list.find((u) => u.id === k).kind
+    // A use path is browser input: refuse a lookup index the graph does not have.
+    if (uses.some((use) => { const i = slot.exec(use.path)?.[1]; return i !== undefined && !graph.lookups[i] })) throw new HttpError(400, BAD_ENTRY)
     const ok = typeof to === 'string' && to.length >= 1 && to.length <= 200 && to === to.normalize('NFC') && to.isWellFormed()
       && !CONTROL.test(to) && !to.includes('${') && !to.includes('#{') && (GRAMMAR[kind]?.test(to) ?? true)
     if (!ok) throw new HttpError(400, BAD_VALUE)
+    if (kind === 'column') {
+      const u = list.find((x) => x.id === k)
+      const [a, b] = [`${u.lookup}_${u.value}`, `${u.lookup}_${to}`]
+      if (graph.tables.some((t) => t.inputs.some((i) => i.var === a) && t.inputs.some((i) => i.var === b))) throw new HttpError(400, BAD_VALUE)
+    }
   }
 }
 

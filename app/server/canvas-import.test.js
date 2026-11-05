@@ -164,3 +164,23 @@ test('remapping every entry clears the unresolved error', () => {
   assert.equal(r.imports, null)
   assert.equal(checkGraph(r, ctx).findings.some((f) => f.code === 'unresolved'), false)
 })
+
+test('remap refuses a mapping when the graph holds no entries', () => refuse(() => remapGraph(minimal(), {}), 'Mục cần thay không có trong gói đã nạp'))
+
+test('remap refuses a use path naming a lookup the graph does not have', () => {
+  for (const [kind, path] of [['source', 'lookups[5].view'], ['column', 'lookups[5].column']]) {
+    refuse(() => remapGraph(withEntries(kind, 'x', 'cb', [{ node: null, path }]), { u1: 'ab' }), 'Mục cần thay không có trong gói đã nạp')
+  }
+})
+
+test('an inherited column name adds no column entry', () => {
+  const g = minimal()
+  g.tables[0].inputs.push({ var: 'cb_constructor', type: 'string', label: '' })
+  assert.equal(imp(g).imports, null)
+})
+
+test('a column remap onto a column the table already uses is refused', () => {
+  const g = withEntries('column', 'ma_cb', 'cb', [], (x) => x.tables[0].inputs.push({ var: 'cb_ma_cb', type: 'string', label: '' }, { var: 'cb_don_vi', type: 'string', label: '' }))
+  refuse(() => remapGraph(g, { u1: 'don_vi' }), 'Giá trị thay không hợp lệ')
+  assert.doesNotThrow(() => remapGraph(g, { u1: 'luong' }))
+})
