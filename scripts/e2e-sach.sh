@@ -270,7 +270,7 @@ check "canvas: the catalog offers the staff source with its approver column" nho
 check "canvas: the minimal spec checks with no error" 0 "$(call admin POST /admin/canvas/check "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: null}')" | jq '[.findings[] | select(.severity=="error")] | length')"
 check "canvas: the minimal spec deploys" de-nghi-toi-gian "$(design $SPECS/minimal.json | jq -r .key)"
 check "canvas: a stale base version answers 409" 409 "$(status admin POST /admin/canvas/deploy "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: 0}')")"
-check "canvas: the deployed process opens on the canvas" true "$(call admin GET /admin/canvas/process/de-nghi-toi-gian | jq '.graph.viewOnly == null')"
+check "canvas: the deployed process opens on the canvas" true "$(call admin GET /admin/canvas/process/de-nghi-toi-gian | jq '.graph != null and .graph.viewOnly == null')"
 check "canvas: the admin list says it has a spec" true "$(call admin GET /admin/processes | jq -r '.[] | select(.key=="de-nghi-toi-gian") | .hasSpec')"
 
 # Minimal: form, one approver, paper; a supplement round returns to screening, since there is no lookup step.
