@@ -298,17 +298,18 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 
 ## Mô hình AI
 
+Mặc định là Claude Haiku 5.5 (`claude-haiku-5-5`) qua API của Anthropic: đặt `ANTHROPIC_API_KEY` trong `.env`. Muốn dùng model tại chỗ, đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (hoặc `COMPOSE_PROFILES=ollama` trong `.env`).
+
 `qwen3:4b-instruct` (Apache-2.0) chạy qua Ollama (MIT) trong Docker. Trên GPU 4 GB (RTX 3050 Ti), một lượt gọi công cụ mất khoảng 1,3 giây.
 Không dùng các model có giấy phép không được OSI phê duyệt (Llama Community License; Gemma 1 đến 3 dùng điều khoản riêng của Google). Gemma 4 theo Apache-2.0 nên không bị loại vì giấy phép, nhưng `qwen3:4b-instruct` được chọn vì vừa GPU 4 GB, đủ tiếng Việt và gọi công cụ ổn định (xem [ADR 0006](docs/adr/0006-ollama-qwen3.md)).
 
-### Dùng Claude qua API (tùy chọn, tắt sẵn)
+### Dùng Claude qua API (mặc định)
 
-Model tại chỗ là mặc định và luôn được cài. Trường muốn dùng Claude của Anthropic thì thêm vào `.env` rồi chạy `docker compose up -d`:
+Claude Haiku 5.5 là mặc định; container Ollama không khởi động. Thêm khóa vào `.env` rồi chạy `docker compose up -d`:
 
 ```bash
-LLM_PROVIDER=anthropic
 ANTHROPIC_API_KEY=<khóa API của trường>
-# Tùy chọn: ANTHROPIC_MODEL (mặc định claude-opus-5-5; claude-haiku-5-5 rẻ và nhanh hơn),
+# Tùy chọn: ANTHROPIC_MODEL (mặc định claude-haiku-5-5),
 # ANTHROPIC_EFFORT (mặc định low; medium hoặc high suy nghĩ kỹ hơn nhưng chậm hơn)
 ```
 
@@ -317,7 +318,7 @@ ANTHROPIC_API_KEY=<khóa API của trường>
 - Cần Internet; mỗi lượt gọi tính phí theo token. Mất mạng, hết hạn mức hay Claude từ chối thì hồ sơ ghi "Trợ lý AI không khả dụng" và luật vẫn quyết định, như khi model tại chỗ tắt.
 - Với Claude Opus 5.5, Sonnet 5.5 và Fable 5.1, yêu cầu bị bộ lọc an toàn từ chối được chạy lại trên model Anthropic đề xuất (`fallbacks: "default"`).
 - Muốn so sánh với model tại chỗ: bật Claude rồi chạy `./scripts/eval-screening.sh screening-holdout.json`; kết quả lưu ở `app/eval/results/`.
-- Container Ollama vẫn chạy nhưng không nhận lượt gọi nào, nên model không được nạp vào bộ nhớ.
+- Quay lại model tại chỗ: `LLM_PROVIDER=ollama` và `--profile ollama`; không cần khóa API.
 
 ### Đánh giá sàng lọc
 

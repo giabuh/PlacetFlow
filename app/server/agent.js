@@ -4,7 +4,7 @@
 import { HttpError } from './forms.js'
 import { chat } from './llm.js'
 
-// The model behind chat() is set in .env (LLM_PROVIDER): the local model by default, Claude when the school opts in.
+// The model behind chat() is set in .env (LLM_PROVIDER): Claude Haiku by default, the local model when the school opts in.
 export { chat }
 
 export const args = (call) => {

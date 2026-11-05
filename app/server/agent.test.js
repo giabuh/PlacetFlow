@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+process.env.LLM_PROVIDER = 'ollama' // these tests mock the Ollama endpoint
 import * as agent from './agent.js'
 
 const fields = [

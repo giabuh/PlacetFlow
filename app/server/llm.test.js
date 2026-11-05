@@ -35,18 +35,18 @@ function recordingClient(answer = ANSWER) {
   return { client, seen }
 }
 
-test('the local model stays the default; anthropic is opt-in and anything else is refused', () => {
-  assert.equal(providerOf({}), 'ollama')
+test('anthropic is the default; the local model is opt-in and anything else is refused', () => {
+  assert.equal(providerOf({}), 'anthropic')
   assert.equal(providerOf({ LLM_PROVIDER: 'ollama' }), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'anthropic' }), 'anthropic')
   assert.throws(() => providerOf({ LLM_PROVIDER: 'openai' }), /LLM_PROVIDER/)
 })
 
 test('the model named for a run is the one that answers: the provider decides which setting counts', () => {
-  assert.equal(modelOf({}), 'qwen3:4b-instruct')
-  assert.equal(modelOf({ LLM_MODEL: 'x' }), 'x')
-  assert.equal(modelOf({ LLM_PROVIDER: 'anthropic' }), 'claude-opus-5-5')
-  assert.equal(modelOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-haiku-5-5', LLM_MODEL: 'x' }), 'claude-haiku-5-5')
+  assert.equal(modelOf({ LLM_PROVIDER: 'ollama' }), 'qwen3:4b-instruct')
+  assert.equal(modelOf({ LLM_PROVIDER: 'ollama', LLM_MODEL: 'x' }), 'x')
+  assert.equal(modelOf({}), 'claude-haiku-5-5')
+  assert.equal(modelOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-opus-5-5', LLM_MODEL: 'x' }), 'claude-opus-5-5')
 })
 
 test('a chat request becomes a Messages request: system on top, tools with input_schema, no forced tool choice', () => {
@@ -70,9 +70,9 @@ test('a declined request is an error, so the step falls back to "AI không khả
   assert.throws(() => toolArgs(fromClaudeResponse(silent), 'submit_note_review'), /Invalid AI tool call/)
 })
 
-test('Claude Opus 5.5 by default: the key in the header, effort set, default fallback opted in, no temperature', async () => {
+test('Claude Opus 5.5 when named: the key in the header, effort set, default fallback opted in, no temperature', async () => {
   const { client, seen } = recordingClient()
-  const msg = await claudeChat(MESSAGES, [TOOL], { client })
+  const msg = await claudeChat(MESSAGES, [TOOL], { client, model: 'claude-opus-5-5' })
   assert.deepEqual(toolArgs(msg, 'submit_note_review'), { flag: false, reason: 'Ghi chú bình thường' })
   assert.equal(seen.length, 1)
   assert.match(seen[0].url, /\/v1\/messages/)
