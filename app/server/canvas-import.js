@@ -69,11 +69,12 @@ function checkMapping(graph, mapping) {
     const ok = typeof to === 'string' && to.length >= 1 && to.length <= 200 && to === to.normalize('NFC') && to.isWellFormed()
       && !CONTROL.test(to) && !to.includes('${') && !to.includes('#{') && (GRAMMAR[kind]?.test(to) ?? true)
     if (!ok) throw new HttpError(400, BAD_VALUE)
-    if (kind === 'column') {
-      const u = list.find((x) => x.id === k)
-      const [a, b] = [`${u.lookup}_${u.value}`, `${u.lookup}_${to}`]
-      if (graph.tables.some((t) => t.inputs.some((i) => i.var === a) && t.inputs.some((i) => i.var === b))) throw new HttpError(400, BAD_VALUE)
-    }
+  }
+  // Final input vars with the whole mapping applied: two inputs of one table must not end up the same variable.
+  const rename = new Map(list.filter((u) => u.kind === 'column' && keys.includes(u.id)).map((u) => [`${u.lookup}_${u.value}`, `${u.lookup}_${mapping[u.id]}`]))
+  for (const t of graph.tables) {
+    const vars = t.inputs.map((i) => rename.get(i.var) ?? i.var)
+    if (t.inputs.some((i) => rename.has(i.var)) && new Set(vars).size !== vars.length) throw new HttpError(400, BAD_VALUE)
   }
 }
 

@@ -184,3 +184,13 @@ test('a column remap onto a column the table already uses is refused', () => {
   refuse(() => remapGraph(g, { u1: 'don_vi' }), 'Giá trị thay không hợp lệ')
   assert.doesNotThrow(() => remapGraph(g, { u1: 'luong' }))
 })
+
+test('two columns of one table mapped to the same name are refused', () => {
+  const g = minimal()
+  g.tables[0].inputs.push({ var: 'cb_luong', type: 'number', label: '' }, { var: 'cb_ma_cb', type: 'string', label: '' })
+  g.imports = { unresolved: [
+    { id: 'u1', kind: 'column', value: 'luong', lookup: 'cb', uses: [], mappedTo: null },
+    { id: 'u2', kind: 'column', value: 'ma_cb', lookup: 'cb', uses: [], mappedTo: null }] }
+  refuse(() => remapGraph(g, { u1: 'don_vi', u2: 'don_vi' }), 'Giá trị thay không hợp lệ')
+  assert.doesNotThrow(() => remapGraph(g, { u1: 'don_vi', u2: 'ho_ten' }))
+})
