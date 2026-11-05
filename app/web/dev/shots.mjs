@@ -34,7 +34,7 @@ const SCREENS = {
   overview: ['overview'], catalog: ['catalog'],
   // The first process the account may start; an account that starts none has no form to show.
   new: (as) => (startable(as).length ? ['start', { key: startable(as)[0].key }] : null),
-  mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], insights: ['insights'], admin: ['admin'],
+  mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], apps: ['apps'], insights: ['insights'], admin: ['admin'],
   settings: (as) => (as === 'lead' ? ['settings'] : null),
   designer: (as) => (USERS[as].realm_access.roles.includes('quan-tri-quy-trinh') ? ['designer'] : null),
   users: (as) => (as === 'ht' ? ['users'] : null),
@@ -45,7 +45,7 @@ const SCREENS = {
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
-const NEW_SCREENS = ['overview', 'catalog', 'track', 'designer', 'designerOpen', 'users', 'units', 'roles', 'system']
+const NEW_SCREENS = ['overview', 'catalog', 'track', 'apps', 'designer', 'designerOpen', 'users', 'units', 'roles', 'system']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -367,6 +367,22 @@ async function behaviour(browser) {
   await settle(page)
   report((await page.getByRole('dialog', { name: 'Tìm nhanh' }).innerText()).includes('Không tải được văn bản'),
     'tìm nhanh: /api/documents lỗi thì ghi "Không tải được văn bản", các nhóm khác vẫn chạy')
+  await page.close()
+
+  // App portal (#/ung-dung): topbar button opens it, shows all 3 tiles, external links open in a new tab with noopener,
+  // and a failed /api/apps shows an error with a retry button.
+  page = await open(browser, '?as=sv', 1440)
+  await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
+  await settle(page)
+  const appsText = await page.locator('main').innerText()
+  report((await page.evaluate(() => location.hash)) === '#/ung-dung' && ['Bàn làm việc', 'Chat', 'Tài khoản của tôi'].every((t) => appsText.includes(t)),
+    'ứng dụng: nút trên thanh trên mở #/ung-dung và hiện đủ 3 ô')
+  const extAttrs = await page.locator('article[aria-label="Tài khoản của tôi"] a').evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
+  report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
+  await page.close()
+  page = await open(browser, `?as=sv&fail=/apps${routeOf('apps')}`, 1440)
+  report((await page.getByRole('alert').count()) >= 1 && (await page.getByRole('button', { name: 'Thử lại' }).count()) === 1,
+    'ứng dụng: /api/apps lỗi hiện cảnh báo và nút Thử lại')
   await page.close()
 
   // An upload that loses its spec says so on the screen until it is dismissed or the next upload; the toast is only for the deploy.

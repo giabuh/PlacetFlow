@@ -53,7 +53,7 @@ const ACCOUNTS = [
   { user: 'gv.an', label: 'giảng viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
 ]
 const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy trình'], ['#/de-nghi', 'Đề nghị của tôi'],
-  ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/vuong-mac', 'Vướng mắc'], ['#/quan-ly', 'Quản lý quy trình'], ['#/he-thong', 'Trạng thái hệ thống']]
+  ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/ung-dung', 'Ứng dụng'], ['#/vuong-mac', 'Vướng mắc'], ['#/quan-ly', 'Quản lý quy trình'], ['#/he-thong', 'Trạng thái hệ thống']]
 
 async function signIn(page, user, password = PASSWORD) {
   await page.goto(`${APP}/`)
@@ -136,9 +136,25 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === heading, `h1 "${seen.h1}"`)
       else check(`${account.user} ${hash} ${width}: foreign page goes to the overview`, seen.hash === '#/tong-quan', seen.hash)
       if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
+      if (hash === '#/ung-dung') {
+        check(`${account.user} ${width}: app portal lists Bàn làm việc and Tài khoản của tôi`,
+          seen.text.includes('Bàn làm việc') && seen.text.includes('Tài khoản của tôi'))
+        const ext = await page.locator('article[aria-label="Tài khoản của tôi"] a').evaluate((a) => ({
+          target: a.getAttribute('target'),
+          rel: a.getAttribute('rel') ?? '',
+        })).catch(() => ({ target: null, rel: '' }))
+        check(`${account.user} ${width}: external app link has target=_blank and rel noopener`,
+          ext.target === '_blank' && ext.rel.includes('noopener'), JSON.stringify(ext))
+      }
     }
     const unknown = await look(page, '#/khong-co', 'unknown', account, width, errors)
     check(`${account.user} ${width}: unknown address becomes #/tong-quan`, unknown.hash === '#/tong-quan', unknown.hash)
+    await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
+    await page.waitForTimeout(200)
+    await settle(page)
+    check(`${account.user} ${width}: topbar Ứng dụng button opens #/ung-dung`,
+      (await page.evaluate(() => location.hash)) === '#/ung-dung' &&
+      (await page.locator('h1').innerText()).trim() === 'Ứng dụng')
     if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
     const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
     if (width === 390) await page.keyboard.press('Escape')

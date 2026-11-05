@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Added
+- Trang Ứng dụng: mở Chat và trang tài khoản bằng cùng một lần đăng nhập.
+
 ## [1.1.1] - 2026-11-05
 
 ### Removed
