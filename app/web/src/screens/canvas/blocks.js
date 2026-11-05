@@ -109,7 +109,8 @@ export function newFieldId(graph) {
 }
 export const newEnumId = (field) => nextId(idsOf(field.values ?? []), 'gt')
 export function newLookupName(graph, view) {
-  let name = view.split('_').filter(Boolean).map((w) => w[0]).join('').toLowerCase()
+  // LOOKUP_NAME is letters only: a word starting with a digit adds nothing, and an empty result starts from x.
+  let name = view.split('_').map((w) => w[0] ?? '').join('').toLowerCase().replace(/[^a-z]/g, '') || 'x'
   const taken = new Set(graph.lookups.map((l) => l.name))
   while (taken.has(name)) name += 'x'
   return name

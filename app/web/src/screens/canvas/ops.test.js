@@ -125,3 +125,28 @@ test('removeOps removes a lone edge', () => {
   const out = run(g, removeOps(g, ['fe1']))
   assert.equal(out.edges.length, g.edges.length - 1)
 })
+
+test('setTable refuses a value whose key differs', () => {
+  const t = { key: 'a_t1', file: 't1', fileId: 'aT1', fileName: 'n', name: 'n', hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] }
+  assert.throws(() => applyOps(base(), [{ op: 'setTable', key: 'other', path: '', value: t }]), /^Error: op: table key/)
+})
+
+test('setProps refuses inherited and array-property targets', () => {
+  const g = base()
+  g.nodes[0].props.fields = [{ id: 'a', name: 'a', type: 'string', required: false }]
+  for (const path of ['props.fields.length', 'props.fields.x', 'props.toString', 'props.fields.0.hasOwnProperty']) {
+    assert.throws(() => applyOps(g, [{ op: 'setProps', id: 'start', path, value: 1 }]), /^Error: op: path/, path)
+  }
+  run(g, [{ op: 'setProps', id: 'start', path: 'props.fields.0.name', value: 'b' }])
+})
+
+test('removeOps removes the table of a removed rule unless another rule shares it', () => {
+  const g = base()
+  const key = g.nodes.find((n) => n.id === 'rule1').props.table
+  const ops = removeOps(g, ['rule1'])
+  assert.deepEqual(ops.filter((o) => o.op === 'setTable'), [{ op: 'setTable', key, path: '', value: null }])
+  assert.equal(run(g, ops).tables.some((t) => t.key === key), false)
+  const shared = applyOps(g, [{ op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'rule1'), id: 'rule2' } }])
+  assert.equal(removeOps(shared, ['rule1']).some((o) => o.op === 'setTable'), false)
+  assert.equal(removeOps(shared, ['rule1', 'rule2']).filter((o) => o.op === 'setTable').length, 1)
+})

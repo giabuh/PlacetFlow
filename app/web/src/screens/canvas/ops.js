@@ -13,11 +13,13 @@ function setPath(target, path, value, roots) {
   if (keys.some((k) => k === '' || UNSAFE.has(k)) || (roots && !roots.includes(keys[0]))) bad(`path ${path}`)
   let at = target
   for (const k of keys.slice(0, -1)) {
-    if (at === null || typeof at !== 'object' || !(k in at)) bad(`path ${path}`)
+    if (at === null || typeof at !== 'object' || !Object.hasOwn(at, k)) bad(`path ${path}`)
     at = at[k]
   }
-  if (at === null || typeof at !== 'object') bad(`path ${path}`)
-  at[keys.at(-1)] = value
+  const last = keys.at(-1)
+  // Arrays take indexes only; an inherited name (length, toString) is never a target.
+  if (at === null || typeof at !== 'object' || (Array.isArray(at) ? !/^\d+$/.test(last) : last in at && !Object.hasOwn(at, last))) bad(`path ${path}`)
+  at[last] = value
 }
 
 function dropEdge(g, id) {
@@ -71,7 +73,8 @@ const STEP = {
     if (value === null) {
       if (i < 0) bad(`no table ${key}`)
       g.tables.splice(i, 1)
-    } else if (i < 0) g.tables.push(value)
+    } else if (value.key !== key) bad('table key')
+    else if (i < 0) g.tables.push(value)
     else g.tables[i] = value
   },
 }
@@ -100,6 +103,10 @@ export function removeOps(graph, ids) {
   const dying = new Set(nodes.map((n) => n.id))
   for (const e of graph.edges) if (gone.has(e.id) && !dying.has(e.source) && !dying.has(e.target)) out.push({ op: 'removeEdge', id: e.id })
   // A document left without an Issue block is a template-missing error nobody can fix.
+  const tables = nodes.filter((n) => n.kind === 'rule' && graph.tables.some((t) => t.key === n.props.table)).map((n) => n.props.table)
+  for (const key of new Set(tables)) {
+    if (!graph.nodes.some((n) => n.kind === 'rule' && n.props.table === key && !dying.has(n.id))) out.push({ op: 'setTable', key, path: '', value: null })
+  }
   const emptied = (test) => nodes.some(test) && !graph.nodes.some((n) => test(n) && !dying.has(n.id))
   if (graph.document !== null && emptied((n) => ISSUE.has(n.kind))) out.push({ op: 'setProcess', path: 'document', value: null })
   if (graph.screening !== null && emptied((n) => n.kind === 'screening')) out.push({ op: 'setProcess', path: 'screening', value: null })

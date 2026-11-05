@@ -94,3 +94,11 @@ test('new ids for fields, enum values, lookups', () => {
   assert.equal(newLookupName(g, 'can_bo'), 'cbx')
   assert.equal(newLookupName(g, 'don_vi'), 'dv')
 })
+
+test('lookup names keep letter initials only', () => {
+  const g = newGraph({ managers: [] })
+  assert.equal(newLookupName(g, 'don_vi_2'), 'dv')
+  assert.equal(newLookupName(g, '1_2'), 'x')
+  g.lookups = [{ order: 1, name: 'x', view: 'v', column: 'c', from: 'initiator' }]
+  assert.equal(newLookupName(g, '1_2'), 'xx')
+})

@@ -37,7 +37,7 @@ test('usedIds reserves lookup data objects by rank', () => {
 })
 
 test('baseOf equals the server on bundled and edge keys', () => {
-  for (const k of ['mau-thu', 'nhap', 'Nhap', 'a-b-c', 'x-', keyFromName('Nhà P'), keyFromName('Xin nghỉ phép năm'), 'a'.repeat(70), `${'a'.repeat(54)}-b`]) {
+  for (const k of ['mau-thu', 'duyet-de-cuong', 'duyet-to-trinh', 'xac-nhan-sinh-vien', 'nhap', 'Nhap', 'a-b-c', 'x-', keyFromName('Nhà P'), keyFromName('Xin nghỉ phép năm'), 'a'.repeat(70), `${'a'.repeat(54)}-b`]) {
     assert.equal(web.baseOf(k), server.baseOf(k), k)
   }
 })
