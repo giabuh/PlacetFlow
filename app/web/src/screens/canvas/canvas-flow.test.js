@@ -896,6 +896,17 @@ test('an import over an existing process opens with no base version', async () =
   assert.equal(screen.dialogOpen(), false)
 })
 
+test('an import over a bundled process clears the bundled notice', async () => {
+  const NOTICE = /có sẵn của hệ thống/
+  const screen = await open({ routes: { [PROCESS_PATH]: () => served({ bundled: true }), '/admin/canvas/import': imported() } })
+  assert.equal(NOTICE.test(screen.text()), true)
+  await screen.click('⇅ Nạp / Xuất')
+  screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  await screen.click('Mở lên canvas')
+  assert.equal(NOTICE.test(screen.text()), false)
+})
+
 test('a "?" chip remaps that one entry as one undo entry', async () => {
   const graph = { ...graphOf(), imports: { unresolved: [GROUP_ENTRY] } }
   const remapped = graphOf({ name: 'Đã thay' })

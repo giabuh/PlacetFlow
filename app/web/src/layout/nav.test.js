@@ -142,6 +142,7 @@ test('the canvas is a page of its own, lit and named under process administratio
     assert.equal(itemOf(r), 'admin')
     assert.equal(crumbOf(r), 'Thiết kế & vận hành / Khung vẽ quy trình')
   }
+  assert.equal(pages().admin.desc, 'Tạo quy trình trên khung vẽ, sửa quy trình đã có và theo dõi tình trạng các quy trình đang chạy.')
   assert.equal(pages().canvas.desc, 'Vẽ và sửa quy trình bằng các khối.')
 })
 

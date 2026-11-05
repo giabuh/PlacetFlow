@@ -456,6 +456,7 @@ function onImportOpen({ graph: next, diagram }) {
 function openGraph(next, diagram) {
   started.value = true
   baseVersion.value = null
+  bundled.value = false
   overwrites.value = null
   running.value = 0
   originalName.value = ''

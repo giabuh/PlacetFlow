@@ -37,5 +37,5 @@ test('every process opens on the canvas from one button, and a new one starts th
   const admin = readFileSync(new URL('./Admin.vue', import.meta.url), 'utf8')
   assert.match(admin, /navigate\('canvasOpen', \{ key: row\.key \}\)">Mở<span class="sr-only">/)
   assert.match(admin, /navigate\('canvas'\)">Tạo \{\{ t\('quyTrinh'\) \}\}</)
-  assert.doesNotMatch(admin, /designer|Chỉ xem|hasSpec/)
+  assert.doesNotMatch(admin, /designer|Chỉ xem|hasSpec|>Khung vẽ<|Vẽ \{\{ t\('quyTrinh'\) \}\} mới/)
 })

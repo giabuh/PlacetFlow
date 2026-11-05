@@ -44,7 +44,9 @@ export async function convertOldDraft({ storage, username, key, canvasKey, ask }
     try {
       const notes = answer.notes ?? []
       const aiCriteria = answer.aiCriteria ?? []
+      // An empty answer also clears a stale goiY, so it is not attached to the new draft.
       if (notes.length || aiCriteria.length) storage.setItem(goiYKey(canvasKey), JSON.stringify({ notes, aiCriteria }))
+      else clearGoiY(storage, canvasKey)
     } catch (e) {
       try { storage.removeItem(canvasKey) } catch { /* the old draft is still there */ }
       throw e

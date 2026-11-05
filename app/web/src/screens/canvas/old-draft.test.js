@@ -115,3 +115,9 @@ test('an answer with no notes and no criteria leaves no canvas goiY key', async 
   assert.ok(storage.getItem(CANVAS))
   assert.equal(storage.getItem(goiYKey(CANVAS)), null)
 })
+
+test('a stale canvas goiY is cleared when the converted draft has none', async () => {
+  const storage = memory({ [OLD]: oldDraft(4), [goiYKey(CANVAS)]: JSON.stringify(GOIY) })
+  assert.equal(await run(storage, async () => ({ graph: GRAPH, notes: [], aiCriteria: [] })), 'converted')
+  assert.equal(storage.getItem(goiYKey(CANVAS)), null)
+})
