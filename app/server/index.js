@@ -23,6 +23,7 @@ import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './p
 import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
 import { chatRoutes } from './chat.js'
+import { appRoutes } from './apps.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf, withOrgLabels } from './linked.js'
@@ -884,6 +885,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 userRoutes(app, { idp, gw, bffToken })
 orgRoutes(app, { idp, gw, bffToken, w, W })
 chatRoutes(app)
+appRoutes(app, deps)
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
 app.get('/api/admin/status', async (req) => {
   if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')

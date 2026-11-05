@@ -1,0 +1,26 @@
+[
+  {
+    "id": "dx-os",
+    "name": "Bàn làm việc",
+    "description": "Đề nghị, việc cần duyệt và văn bản của bạn",
+    "url": "#/",
+    "roles": ["*"]
+  },
+  {
+    "id": "chat",
+    "name": "Chat",
+    "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS",
+    "url": "/chat/oauth/gitlab/login",
+    "external": true,
+    "needs": "chat",
+    "roles": ["*"]
+  },
+  {
+    "id": "tai-khoan",
+    "name": "Tài khoản của tôi",
+    "description": "Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở",
+    "url": "/auth/realms/dxos/account/",
+    "external": true,
+    "roles": ["*"]
+  }
+]
