@@ -6,15 +6,20 @@
 // Mattermost usernames: lowercase, start with a letter, at most 22 characters.
 const MM_NAME_MAX = 22
 
+// The Mattermost username of a Keycloak username; the notifier finds people by it.
+export function mmUsername(username) {
+  let name = String(username ?? '').toLowerCase().replace(/[^a-z0-9._-]/g, '-')
+  if (!/^[a-z]/.test(name)) name = `u${name}`
+  // shortcut: two Keycloak usernames sharing their first 22 characters collide; Mattermost refuses the second one.
+  return name.slice(0, MM_NAME_MAX)
+}
+
 // The GitLab-shaped user Mattermost reads. `id` must be a number: the first 52 bits of the Keycloak user id stay
 // exact in JSON and do not change, so the same person always lands on the same Mattermost account.
 export function gitlabUser(user) {
   const hex = String(user.id ?? '').replace(/-/g, '')
   if (!/^[0-9a-f]{32}$/i.test(hex)) throw new Error('token has no Keycloak user id')
-  let username = String(user.username ?? '').toLowerCase().replace(/[^a-z0-9._-]/g, '-')
-  if (!/^[a-z]/.test(username)) username = `u${username}`
-  // shortcut: two Keycloak usernames sharing their first 22 characters collide; Mattermost refuses the second one.
-  username = username.slice(0, MM_NAME_MAX)
+  const username = mmUsername(user.username)
   // Mattermost splits `name` at the first space into first and last name and shows "first last": family name first
   // keeps the Vietnamese order (Nguyễn Văn An).
   const name = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.name || username

@@ -24,6 +24,7 @@ import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
 import { chatRoutes } from './chat.js'
 import { appRoutes } from './apps.js'
+import { startChatNotifier } from './chat-notify.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf, withOrgLabels } from './linked.js'
@@ -944,4 +945,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log)
+  startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, log: app.log })
 }
