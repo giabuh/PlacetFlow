@@ -173,6 +173,41 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       const seen = await look(page, '#/quan-ly', 'admin-list', account, width, errors)
       check(`qt.daotao ${width}: manages the syllabus process only`, /duyet-de-cuong/.test(seen.text) && !/xac-nhan-sinh-vien/.test(seen.text))
     }
+    if (account.user === '2280600001' || account.user === 'canbo.ctsv') {
+      await page.evaluate(() => { location.hash = '#/tong-quan' })
+      await settle(page)
+      const searchBtn = page.getByRole('banner').getByRole('button', { name: 'Tìm nhanh' })
+      await searchBtn.focus()
+      await page.keyboard.press('Control+k')
+      await page.waitForSelector('#quick-search-input', { timeout: 10_000 })
+      check(`${account.user} ${width}: Ctrl+K opens quick search and focuses the input`,
+        await page.evaluate(() => document.activeElement?.id === 'quick-search-input'))
+      const q = account.user === '2280600001' ? 'tuyen 19' : 'tuyen 50'
+      const targetPrefix = account.user === '2280600001' ? '#/de-nghi/' : '#/viec/'
+      await page.keyboard.type(q)
+      await page.waitForTimeout(250)
+      await checkAxe(page, `${account.user} quick-search ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${account.user}-tim-nhanh-${width}.png` })
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(300)
+      await settle(page)
+      check(`${account.user} ${width}: Enter on quick search result opens ${targetPrefix}`,
+        (await page.evaluate(() => location.hash)).startsWith(targetPrefix), await page.evaluate(() => location.hash))
+      await searchBtn.focus()
+      await page.keyboard.press('Control+k')
+      await page.waitForSelector('#quick-search-input', { timeout: 10_000 })
+      if (account.user === '2280600001') {
+        await page.keyboard.type('tuyen 50')
+        await page.waitForTimeout(250)
+        check(`2280600001 ${width}: student does not find another student's request in quick search`,
+          (await page.getByRole('option').count()) === 0 && /Không tìm thấy/.test(await page.getByRole('dialog', { name: 'Tìm nhanh' }).innerText()))
+      }
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(200)
+      check(`${account.user} ${width}: Esc closes quick search and returns focus`,
+        (await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) === 0 &&
+        await page.evaluate(() => document.activeElement?.textContent?.includes('Tìm nhanh') ?? false))
+    }
     await context.close()
   }
 }

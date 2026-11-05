@@ -326,6 +326,49 @@ async function behaviour(browser) {
   report((await focused(page)).label === 'Tải PDF', 'thu hồi xong: focus về nút "Tải PDF" cùng dòng')
   await page.close()
 
+  // Quick search (Ctrl+K): opens with focus in the combobox, finds accented items from unaccented query, navigates on Enter,
+  // closes on Esc and restores focus; photographed open with results at 1440 and 390 px.
+  for (const w of [1440, 390]) {
+    page = await open(browser, '?as=sv', w)
+    const searchBtn = page.getByRole('banner').getByRole('button', { name: 'Tìm nhanh' })
+    await searchBtn.focus()
+    await page.keyboard.press('Control+k')
+    await settle(page)
+    report(await page.evaluate(() => document.activeElement?.id === 'quick-search-input'), `tìm nhanh ${w}: Ctrl+K mở hộp, focus trong ô nhập`)
+    await page.keyboard.type('giay xac nhan')
+    await settle(page)
+    const paletteText = await page.getByRole('dialog', { name: 'Tìm nhanh' }).innerText()
+    report(paletteText.includes('Giấy xác nhận sinh viên') && paletteText.includes('Giấy xác nhận vay vốn'), `tìm nhanh ${w}: gõ không dấu "giay xac nhan" ra kết quả có dấu`)
+    await shoot(page, `tim-nhanh-${w}`, `tìm nhanh/${w}`)
+    await page.keyboard.press('Escape')
+    await settle(page)
+    report(!(await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) && (await focused(page)).label?.startsWith('Tìm nhanh'), `tìm nhanh ${w}: Esc đóng hộp và trả focus về nút Tìm nhanh`)
+    await page.close()
+  }
+  page = await open(browser, '?as=sv', 1440)
+  await page.keyboard.press('Control+k')
+  await settle(page)
+  await page.keyboard.type('giay xac nhan vay von')
+  await settle(page)
+  await page.keyboard.press('Enter')
+  await settle(page)
+  report((await page.evaluate(() => location.hash)).startsWith('#/de-nghi/'), 'tìm nhanh: Enter trên đề nghị mở đúng trang theo dõi')
+  await page.keyboard.press('Control+k')
+  await settle(page)
+  await page.keyboard.type('2280600001')
+  await settle(page)
+  await page.keyboard.press('Enter')
+  await settle(page)
+  report((await page.evaluate(() => location.hash)).startsWith('#/van-ban?q=') && (await page.getByRole('searchbox').inputValue()) === '2280600001',
+    'tìm nhanh: chọn văn bản mở #/van-ban?q= và điền sẵn ô tìm')
+  await page.close()
+  page = await open(browser, '?as=sv&fail=/documents', 1440)
+  await page.keyboard.press('Control+k')
+  await settle(page)
+  report((await page.getByRole('dialog', { name: 'Tìm nhanh' }).innerText()).includes('Không tải được văn bản'),
+    'tìm nhanh: /api/documents lỗi thì ghi "Không tải được văn bản", các nhóm khác vẫn chạy')
+  await page.close()
+
   // An upload that loses its spec says so on the screen until it is dismissed or the next upload; the toast is only for the deploy.
   page = await open(browser, `?as=admin&stripped=1${routeOf('admin')}`, 1440)
   const uploadPackage = async () => {
