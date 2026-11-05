@@ -80,7 +80,7 @@ function setValue(r, c, raw) {
           </select>
         </UiField>
         <UiField v-else :id="`i-b${r}-c${k}-value`" label="Giá trị">
-          <input :id="`i-b${r}-c${k}-value`" :class="control" :type="kindOf(c.var) === 'number' ? 'number' : 'text'" :value="c.value" @change="setValue(r, k, $event.target.value)" />
+          <input :id="`i-b${r}-c${k}-value`" maxlength="2000" :class="control" :type="kindOf(c.var) === 'number' ? 'number' : 'text'" :value="c.value" @change="setValue(r, k, $event.target.value)" />
         </UiField>
         <div>
           <UiButton :id="`i-b${r}-c${k}-del`" variant="link-danger" :disabled="row.when.length < 2" :aria-label="`Bỏ điều kiện ${k + 1} của nhánh ${r + 1}`"
@@ -91,7 +91,7 @@ function setValue(r, c, raw) {
         <UiButton :id="`i-b${r}-c-add`" :disabled="row.when.length >= 10" @click="edit(r, (x) => ({ ...x, when: [...x.when, fresh(vars[0].id)] }))">Thêm điều kiện</UiButton>
       </div>
       <UiField :id="`i-b${r}-reason`" label="Lý do chuyển cấp">
-        <input :id="`i-b${r}-reason`" :class="control" :value="row.reason" @change="edit(r, (x) => ({ ...x, reason: $event.target.value }))" />
+        <input :id="`i-b${r}-reason`" maxlength="2000" :class="control" :value="row.reason" @change="edit(r, (x) => ({ ...x, reason: $event.target.value }))" />
       </UiField>
       <div><UiButton :id="`i-b${r}-del`" variant="link-danger" :aria-label="`Bỏ nhánh ${r + 1}`" @click="dropRow(r)">Bỏ nhánh</UiButton></div>
     </div>

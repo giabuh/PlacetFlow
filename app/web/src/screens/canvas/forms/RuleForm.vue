@@ -29,7 +29,7 @@ function kind(role) {
       </select>
     </UiField>
     <UiField id="i-r-name" label="Tên bảng">
-      <input id="i-r-name" :class="control" :value="table.name" @change="put({ ...table, name: $event.target.value })" />
+      <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: $event.target.value })" />
     </UiField>
     <UiField v-if="table.role !== 'reasons'" id="i-r-hit" label="Cách chọn dòng">
       <select id="i-r-hit" :class="control" @change="put({ ...table, hit: $event.target.value })">

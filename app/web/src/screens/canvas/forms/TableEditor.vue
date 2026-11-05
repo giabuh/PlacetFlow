@@ -66,7 +66,7 @@ const setCell = (r, key, c, v) => rows((x, k) => (k === r ? { ...x, [key]: x[key
       <h3 class="text-small font-semibold">Cột kết quả</h3>
       <div v-for="(o, i) in table.outputs" :key="i" class="flex flex-col gap-2 rounded-card border border-ash p-3">
         <UiField :id="`i-out${i}-name`" label="Tên kết quả">
-          <input :id="`i-out${i}-name`" :class="control" :value="o.name" @change="nameOutput(i, $event.target.value)" />
+          <input :id="`i-out${i}-name`" maxlength="200" :class="control" :value="o.name" @change="nameOutput(i, $event.target.value)" />
         </UiField>
         <UiField :id="`i-out${i}-type`" label="Kiểu">
           <select :id="`i-out${i}-type`" :class="control" @change="patch({ outputs: at(table.outputs, i, { type: $event.target.value }) })">
@@ -84,13 +84,13 @@ const setCell = (r, key, c, v) => rows((x, k) => (k === r ? { ...x, [key]: x[key
       <div v-for="(r, i) in table.rows" :key="i" class="flex flex-col gap-2 rounded-card border border-ash p-3">
         <p class="text-small font-medium">Dòng {{ i + 1 }}</p>
         <UiField v-for="(c, k) in table.inputs" :id="`i-row${i}-c${k}`" :key="`c${k}`" :label="c.var">
-          <input :id="`i-row${i}-c${k}`" :class="control" :value="r.cells[k]" @change="setCell(i, 'cells', k, $event.target.value)" />
+          <input :id="`i-row${i}-c${k}`" maxlength="2000" :class="control" :value="r.cells[k]" @change="setCell(i, 'cells', k, $event.target.value)" />
         </UiField>
         <UiField v-for="(o, k) in (fixedOut ? [{ name: 'Lý do' }] : table.outputs)" :id="`i-row${i}-o${k}`" :key="`o${k}`" :label="o.name">
-          <input :id="`i-row${i}-o${k}`" :class="control" :value="r.out[k]" @change="setCell(i, 'out', k, $event.target.value)" />
+          <input :id="`i-row${i}-o${k}`" maxlength="2000" :class="control" :value="r.out[k]" @change="setCell(i, 'out', k, $event.target.value)" />
         </UiField>
         <UiField :id="`i-row${i}-note`" label="Ghi chú dòng">
-          <input :id="`i-row${i}-note`" :class="control" :value="r.note" @change="rows((x, k) => (k === i ? { ...x, note: $event.target.value } : x))" />
+          <input :id="`i-row${i}-note`" maxlength="2000" :class="control" :value="r.note" @change="rows((x, k) => (k === i ? { ...x, note: $event.target.value } : x))" />
         </UiField>
         <div><UiButton :id="`i-row${i}-del`" variant="link-danger" :aria-label="`Bỏ dòng ${i + 1}`" @click="dropRow(i)">Bỏ dòng</UiButton></div>
       </div>
