@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hạn chế đã biết
 
-Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [danh-gia-ai.md](danh-gia-ai.md).
+Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [AI_EVALUATION.md](AI_EVALUATION.md).
 
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
@@ -19,3 +19,5 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
 - "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
 - Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
+- Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
+- Văn bản dùng mẫu chung (phiếu phê duyệt, phiếu xác nhận chung) ghi người duyệt ở từng bước bằng tên đăng nhập và mã nhóm (ví dụ `tp.hcth (tp-hcth)`), chưa ghi họ tên.

@@ -26,10 +26,10 @@ Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22+, `curl` và `jq`. Chi 
 ./scripts/doctor.sh                               # kiểm tra điều kiện môi trường máy chủ
 ./scripts/init-env.sh && docker compose up -d     # dựng toàn bộ Tầng 1 + Tầng 2
 ./scripts/smoke.sh                                # kiểm tra 12 điểm khói Tầng 1 Zero-Trust
-cd app && npm ci && npm test && npm run build     # chạy hơn 1.314 bài kiểm thử và build giao diện
+cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test và build giao diện
 ```
 
-Đọc [docs/architecture.md](docs/architecture.md) trước để nắm rõ ranh giới giữa **Tầng 1 Headless Core** (`docker-compose.yml`, `platform/`) và **Tầng 2 Ứng dụng Đa quy trình** (`app/`). Muốn thêm quy trình mới, xem [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) hoặc vẽ trực tiếp trên **khung vẽ quy trình** của giao diện Web.
+Đọc [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) trước để nắm rõ ranh giới giữa **Tầng 1 Headless Core** (`docker-compose.yml`, `platform/`) và **Tầng 2 Ứng dụng Đa quy trình** (`app/`). Muốn thêm quy trình mới, xem [docs/guides/ADD_A_PROCESS.md](docs/guides/ADD_A_PROCESS.md) hoặc vẽ trực tiếp trên **khung vẽ quy trình** của giao diện Web.
 
 ## Quy trình làm việc nhóm
 
@@ -69,7 +69,7 @@ Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các 
 | Lệnh kiểm thử | Khi nào cần chạy |
 |---|---|
 | `./scripts/doctor.sh` | Khi kiểm tra môi trường máy chủ lần đầu hoặc khi gặp lỗi cổng/Docker |
-| `cd app && npm test && npm run build` | **Luôn luôn** (kiểm tra >1.314 unit tests, parity tests, design guards, governance tests và Vite build) |
+| `cd app && npm test && npm run build` | **Luôn luôn** (unit tests, parity tests, design guards, governance tests và Vite build) |
 | `pipx run reuse lint` (hoặc job `reuse` trên CI) | **Luôn luôn** khi thêm tệp mới |
 | `./scripts/test-sql.sh` | Khi thay đổi `app/sql/` (cần container `postgres` đang chạy) |
 | `./scripts/smoke.sh` | Khi thay đổi Tầng 1 (`docker-compose.yml`, `platform/`) |

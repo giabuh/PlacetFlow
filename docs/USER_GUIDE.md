@@ -1,0 +1,94 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Hướng dẫn sử dụng
+
+DX-OS hiện màn hình theo vai trò của người đăng nhập: mỗi người chỉ thấy các mục mình được dùng ở thanh bên. Một người có thể giữ nhiều vai trò. Các từ "đề nghị", "hồ sơ", "văn bản", "quy trình", "đơn vị"… theo từ ngữ tổ chức đặt ở **Cài đặt**, nên trên máy của bạn có thể khác với hướng dẫn này.
+
+Sau khi đăng nhập, trang **Ứng dụng** mở DX-OS, Chat nội bộ (khi bật) và trang tài khoản Keycloak bằng cùng một lần đăng nhập.
+
+## Vai trò và màn hình
+
+Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; server kiểm lại quyền ở từng route ([API_REFERENCE.md](API_REFERENCE.md)).
+
+| Màn hình | Địa chỉ | Ai thấy |
+|---|---|---|
+| Tổng quan | `#/tong-quan` | Mọi người đăng nhập; số liệu theo vai trò |
+| Hộp việc | `#/viec` | Người thuộc ít nhất một nhóm duyệt (vai trò có đơn vị). Người khác thấy cùng mục này với tên **Cần bổ sung**, chỉ chứa hồ sơ của chính họ đang chờ bổ sung |
+| Danh mục quy trình, Tạo đề nghị | `#/quy-trinh` | Người được gửi ít nhất một quy trình |
+| Đề nghị của tôi, Theo dõi | `#/de-nghi` | Mọi người đăng nhập; chỉ hồ sơ do mình gửi |
+| Văn bản | `#/van-ban` | Mọi người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp |
+| Quản lý quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
+| Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
+| Vướng mắc | `#/vuong-mac` | Người duyệt ở một bước của ít nhất một quy trình |
+| Cài đặt | `#/cai-dat` | `ban-giam-doc` |
+| Người dùng, Đơn vị, Vai trò, Trạng thái hệ thống | `#/nguoi-dung`, `#/don-vi`, `#/vai-tro`, `#/he-thong` | `quan-tri-he-thong` |
+| Trang kiểm chứng | `/v/<mã văn bản>` | Bất kỳ ai, không cần đăng nhập |
+
+Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
+
+## Người gửi
+
+Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõi kết quả.
+
+1. **Tạo đề nghị:** mở **Danh mục quy trình**, chọn quy trình. Mỗi quy trình ghi rõ ai duyệt, qua những bước nào và văn bản sẽ nhận.
+2. **Điền biểu mẫu:** tự điền, hoặc mô tả nhu cầu bằng lời rồi bấm **Điền giúp** để AI điền. AI chỉ điền nháp; bạn đọc lại và sửa trước khi gửi.
+3. **Kiểm tra trước khi gửi:** hệ thống báo trường còn thiếu, điều kiện chưa đạt và cảnh báo về nội dung, kèm việc nên làm. Bạn vẫn quyết định có gửi hay không.
+4. **Gửi:** bấm nút gửi. Hồ sơ hiện ở **Đề nghị của tôi** với trạng thái và việc cần làm tiếp.
+5. **Theo dõi:** bấm vào hồ sơ để xem thanh các bước: bước đã qua (ai xử lý, lúc nào), bước đang chờ, bước còn lại. Bạn không thấy luồng nội bộ, dữ liệu tra từ phòng ban hay nhãn AI; đó là thông tin cho người duyệt.
+6. **Bổ sung khi được yêu cầu:** khi người duyệt trả hồ sơ, thanh bước ghi "Đang chờ bạn bổ sung" và có nút **Bổ sung ngay**. Trang bổ sung đưa yêu cầu của người duyệt lên đầu; sửa các trường rồi bấm **Gửi bổ sung**.
+7. **Nhận văn bản:** khi được duyệt, mở **Văn bản**, bấm **Tải PDF**. Văn bản có mã QR để bên ngoài tự kiểm chứng.
+
+## Người duyệt
+
+Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ trách).
+
+1. **Hộp việc** liệt kê hồ sơ đang chờ nhóm của bạn; lọc theo quy trình và theo nhãn AI.
+2. Mở một hồ sơ để xem:
+   - nội dung và tệp đính kèm người gửi nộp;
+   - **Dữ liệu liên thông** tra từ các phòng ban (ví dụ tình trạng học tập, định mức còn lại);
+   - kết quả luật điều kiện (bảng DMN): đạt, hoặc lý do chưa đạt;
+   - nhãn AI ("Hợp lệ", "Cần lưu ý", "AI không khả dụng") và lý do. AI chỉ nâng mức cảnh báo, không tự duyệt hay từ chối; người duyệt quyết định.
+3. Chọn duyệt, từ chối hoặc yêu cầu bổ sung, ghi ý kiến, bấm **Xác nhận**. Yêu cầu bổ sung phải nêu rõ cần bổ sung gì; **Soạn câu hỏi bổ sung** nhờ AI soạn sẵn câu hỏi từ nội dung hồ sơ để bạn sửa.
+4. **Duyệt hàng loạt:** nút "Duyệt n hồ sơ hợp lệ" trong Hộp việc chỉ duyệt các hồ sơ AI gắn "Hợp lệ"; hồ sơ khác ở lại để đọc từng cái.
+5. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
+6. **Vướng mắc:** chọn một quy trình bạn duyệt để xem số hồ sơ phải bổ sung, bị từ chối và các nhóm vướng mắc AI tóm tắt.
+
+## Người vận hành quy trình
+
+Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình quản lý.
+
+1. **Quản lý quy trình** liệt kê quy trình của nhóm bạn: phiên bản, số hồ sơ đang chạy, tình trạng.
+2. **Tạo quy trình** mở khung vẽ. Thẻ **Tổ chức đã sẵn sàng chưa?** cho biết tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng và vai trò có người giữ chưa.
+3. Vẽ bằng các khối, hoặc mô tả bằng lời rồi bấm **Vẽ giúp tôi** để AI vẽ. Chỗ trợ lý muốn nhắc nằm ở thẻ **Trợ lý ghi chú**. Trợ lý không tự chọn ai được gửi và không triển khai.
+4. Sửa theo **Lỗi và cảnh báo**; mở **Bản đồ dữ liệu** để xem mỗi trường đi từ khối nào tới khối nào.
+5. **▶ Chạy thử** với giá trị mẫu để xem hồ sơ đi nhánh nào (bấm **Từng bước** để đi chậm). Chạy thử không tạo hồ sơ thật.
+6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
+7. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
+
+## Lãnh đạo
+
+Vai trò `ban-giam-doc`.
+
+1. **Tổng quan:** số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày).
+2. **Bản đồ vận hành:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
+3. **Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
+
+## Quản trị hệ thống
+
+Vai trò `quan-tri-he-thong`.
+
+1. **Người dùng:** **Thêm người dùng**, gán vai trò và đơn vị, khóa hoặc mở khóa, **Đặt mật khẩu tạm**.
+2. **Đơn vị:** thêm đơn vị và chọn người duyệt. Đơn vị mới tự có vai trò trưởng đơn vị (`truong-<mã>`).
+3. **Vai trò:** tên hiển thị và đơn vị của vai trò; vai trò có đơn vị là một nhóm duyệt.
+4. **Trạng thái hệ thống:** các dịch vụ lõi còn hoạt động không và thời gian phản hồi, đo lúc mở trang.
+
+## Bên nhận văn bản
+
+Ngân hàng, cơ quan, đối tác nhận văn bản không cần tài khoản.
+
+1. Quét mã QR trên văn bản. Trang kiểm chứng báo một trong các trạng thái: **Hợp lệ**, **Hết hạn**, **Đã thu hồi**, **Không tồn tại**, **Không xác minh được** (sổ ghi bị thay đổi sau lần kiểm tra trước).
+2. Trang chỉ hiện tên viết tắt và 4 ký tự cuối của mã người nhận, ngày cấp, hạn dùng.
+3. Thả tệp PDF nhận được vào trang để đối chiếu mã băm với bản gốc (cần HTTPS hoặc mở trên chính máy chủ).
+
+## Tài khoản thử
+
+Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).

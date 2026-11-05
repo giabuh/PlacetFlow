@@ -136,7 +136,7 @@ services:
       retries: 20
 
   # Team chat, only with the chat profile (COMPOSE_PROFILES=chat in .env, then scripts/up.sh). Reached at /chat
-  # through the gateway; people sign in with their Keycloak account (scripts/setup-chat.sh, docs/guides/cau-hinh.md).
+  # through the gateway; people sign in with their Keycloak account (scripts/setup-chat.sh, docs/guides/CONFIGURATION.md).
   chat-db:
     profiles: ["chat"]
     image: pgvector/pgvector:pg17

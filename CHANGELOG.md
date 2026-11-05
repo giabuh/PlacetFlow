@@ -17,6 +17,7 @@
   - Tài liệu: README, hướng dẫn thêm quy trình (có mục nạp và xuất gói), hướng dẫn dùng cho tổ chức khác (thứ tự Đơn vị → Vai trò → Người dùng → Quy trình) và kịch bản demo.
 - Bước nhập liệu của phòng ban (bước người dùng có nhóm, không có `decision`): thành viên nhóm hoàn thành, giá trị hiện cho bước duyệt sau, người gửi thấy bước trên tiến trình; quy trình tải lên tay có bước như vậy (trước đây kẹt) nay hoàn thành được.
 - BPMN tải lên được kèm ghi chú `textAnnotation` / `association`.
+- Mục lục tài liệu theo người đọc (`docs/README.md`), hướng dẫn sử dụng theo vai trò (`docs/USER_GUIDE.md`), tài liệu API (`docs/API_REFERENCE.md`, test giữ khớp với các route của server), danh sách giấy phép bên thứ ba sinh từ lock file (`docs/THIRD_PARTY_LICENSES.md`, CI kiểm bằng `node scripts/third-party.mjs --check`), mẫu cấu hình `.env.example`; test kiểm mọi liên kết trong tài liệu.
 
 ### Fixed
 
@@ -28,6 +29,7 @@
 - Một quy trình có thể có nhiều điểm kết thúc `end-approved…` / `end-rejected…`; đề nghị kết thúc duyệt ở quy trình không cấp văn bản báo "đã được duyệt".
 - Đọc tối đa 1000 biến lịch sử của một đề nghị (trước là 100: đề nghị nhiều biến có thể bị ẩn khỏi danh sách).
 - Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.
+- Tài liệu đặt tên theo chuẩn: `docs/ARCHITECTURE.md`, `PROBLEM.md`, `AI_EVALUATION.md`, `LIMITATIONS.md`, `design/DESIGN_SYSTEM.md`, `guides/JUDGING_GUIDE.md`, `CONFIGURATION.md`, `DEPLOY_FOR_ORGANIZATION.md`, `ADD_A_PROCESS.md`, `SSO_GOOGLE.md`, `UPGRADING.md`. Hai kịch bản demo gộp thành `docs/DEMO_SCRIPT.md` theo đúng màn hình hiện tại. README và bài toán viết theo hướng doanh nghiệp, quy trình của trường là ví dụ cài sẵn. Bỏ 16 ảnh chụp màn hình cũ không tài liệu nào dùng.
 
 ### Removed
 

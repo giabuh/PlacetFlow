@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The app portal (Tier 3, the first page after sign-in): every app sits behind the one gateway and the one Keycloak sign-in. The list lives in apps.json
-// (docs/guides/cau-hinh.md); an entry with "needs": "chat" shows only while the team chat answers.
+// (docs/guides/CONFIGURATION.md); an entry with "needs": "chat" shows only while the team chat answers.
 import { readFileSync } from 'node:fs'
 
 export const APPS = JSON.parse(readFileSync(new URL('./apps.json', import.meta.url), 'utf8'))
