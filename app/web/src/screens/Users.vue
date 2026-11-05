@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- User administration for quan-tri-he-thong (App.vue, and the BFF again): list, add, edit, lock, temporary password. -->
 <script setup>
-import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { api, kc } from '../api.js'
 import { RUN, RELOAD } from '../run.js'
 import { toast } from '../ui/toast.js'
@@ -64,14 +64,49 @@ const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
 const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
 
 const columns = [
-  { key: 'username', label: 'Tên đăng nhập', primary: true },
-  { key: 'fullName', label: 'Họ tên' },
-  { key: 'email', label: 'Email' },
-  { key: 'unit', label: T('donVi') },
-  { key: 'roles', label: 'Vai trò' },
+  { key: 'username', label: 'Tên đăng nhập' },
+  { key: 'fullName', label: 'Họ tên', primary: true },
+  { key: 'unit', label: T('donVi'), class: 'whitespace-normal' },
+  { key: 'roles', label: 'Vai trò', class: 'whitespace-normal' },
   { key: 'enabled', label: 'Trạng thái' },
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
+
+// --- row overflow menu ("⋯") ---
+const menuFor = ref(null)
+let menuOpener = null
+let menuBox = null
+
+function toggleMenu(row, event) {
+  if (menuFor.value === row.id) {
+    menuFor.value = null
+    return
+  }
+  menuOpener = event.currentTarget
+  menuBox = event.currentTarget.parentElement
+  menuFor.value = row.id
+  nextTick(() => menuBox?.querySelector('[role="menuitem"]:not(:disabled)')?.focus())
+}
+function closeMenu(restoreFocus = false) {
+  if (!menuFor.value) return
+  menuFor.value = null
+  if (restoreFocus) menuOpener?.focus()
+}
+function onMenuKey(event) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  const items = [...(menuBox?.querySelectorAll('[role="menuitem"]:not(:disabled)') ?? [])]
+  if (!items.length) return
+  event.preventDefault()
+  const idx = items.indexOf(document.activeElement)
+  const next = event.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length
+  items[next]?.focus()
+}
+const onDocClick = (event) => { if (menuFor.value && !menuBox?.contains(event.target)) menuFor.value = null }
+const onDocKey = (event) => {
+  if (event.key !== 'Escape' || !menuFor.value) return
+  event.stopPropagation()
+  closeMenu(true)
+}
 
 // --- add / edit ---
 const form = reactive({ id: '', username: '', firstName: '', lastName: '', email: '', roles: [], unit: '', title: '', hadUnit: false })
@@ -142,8 +177,17 @@ const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đan
 })
 const openLock = (row) => { lockFor.value = row; lockError.value = '' }
 
-onMounted(() => { loadUnits(); load() })
-onBeforeUnmount(search.cancel)
+onMounted(() => {
+  loadUnits()
+  load()
+  document.addEventListener('click', onDocClick)
+  document.addEventListener('keydown', onDocKey, true)
+})
+onBeforeUnmount(() => {
+  search.cancel()
+  document.removeEventListener('click', onDocClick)
+  document.removeEventListener('keydown', onDocKey, true)
+})
 watch(inject(RELOAD), () => { loadUnits(); load() })
 </script>
 
@@ -155,19 +199,38 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
         <UiButton variant="primary" :disabled="!!busy" @click="openForm()">Thêm người dùng</UiButton>
         <a :href="consoleUrl" target="_blank" rel="noopener" class="text-small text-blue hover:underline">Mở console Keycloak</a>
       </template>
-      <UiTable :columns="columns" :rows="rows.map((r) => ({ ...r, fullName: `${r.lastName} ${r.firstName}`.trim() }))" :page-size="PAGE_SIZE"
+      <UiTable :columns="columns" :rows="rows.map((r, i) => ({ ...r, fullName: `${r.lastName} ${r.firstName}`.trim(), nearBottom: i >= rows.length - 2 && rows.length > 3 }))" :page-size="PAGE_SIZE"
         :empty="busy ? 'Đang tải…' : q.trim() ? 'Không có người dùng khớp từ khóa.' : 'Chưa có người dùng nào.'">
-        <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span></template>
-        <template #cell-email="{ row }">{{ row.email || '—' }}</template>
-        <template #cell-unit="{ row }">{{ row.unit ? unitName(row.unit) : '—' }}</template>
-        <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
-        <template #cell-enabled="{ row }"><UiBadge :tone="toneOf('account', row.enabled)">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
+        <template #cell-username="{ row }"><span class="font-mono whitespace-nowrap">{{ row.username }}</span></template>
+        <template #cell-fullName="{ row }">
+          <div class="font-medium text-charcoal">{{ row.fullName || '—' }}</div>
+          <div v-if="row.email" class="text-micro text-fog">{{ row.email }}</div>
+        </template>
+        <template #cell-unit="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ row.unit ? unitName(row.unit) : '—' }}</span></template>
+        <template #cell-roles="{ row }"><span class="inline-block min-w-36 whitespace-normal">{{ rolesOf(row) }}</span></template>
+        <template #cell-enabled="{ row }"><UiBadge class="whitespace-nowrap" :tone="toneOf('account', row.enabled)">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
           <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
-          <UiButton variant="link" :disabled="!!busy" @click="openPassword(row)" :aria-label="`Đặt mật khẩu tạm cho ${row.username}`">Đặt mật khẩu tạm</UiButton>
-          <UiButton v-if="!row.enabled" variant="link" :disabled="!!busy" @click="setEnabled(row, true)" :aria-label="`Mở khóa ${row.username}`">Mở khóa</UiButton>
-          <UiButton v-else-if="row.id !== me" variant="link-danger" :disabled="!!busy" @click="openLock(row)" :aria-label="`Khóa ${row.username}`">Khóa</UiButton>
-          <UiButton v-else variant="link-danger" disabled :title="SELF_HINT">Khóa</UiButton>
+          <div class="relative">
+            <button type="button" :disabled="!!busy" :aria-label="`Thao tác khác cho ${row.username}`" :aria-expanded="menuFor === row.id" aria-haspopup="menu"
+              class="grid size-8 cursor-pointer place-items-center rounded-button text-fog hover:bg-paper hover:text-charcoal disabled:cursor-not-allowed disabled:opacity-55"
+              @click.stop="toggleMenu(row, $event)">⋯</button>
+            <div v-if="menuFor === row.id" role="menu" :class="row.nearBottom ? 'bottom-full mb-1' : 'top-full mt-1'"
+              class="absolute right-0 z-30 min-w-44 rounded-button border border-ash bg-canvas p-1.5 shadow-pop"
+              @keydown="onMenuKey">
+              <button type="button" role="menuitem" :disabled="!!busy" :aria-label="`Đặt mật khẩu tạm cho ${row.username}`"
+                class="w-full cursor-pointer whitespace-nowrap rounded-input px-2.5 py-2 text-left text-small font-medium text-charcoal hover:bg-paper"
+                @click="closeMenu(); openPassword(row)">Đặt mật khẩu tạm</button>
+              <button v-if="!row.enabled" type="button" role="menuitem" :disabled="!!busy" :aria-label="`Mở khóa ${row.username}`"
+                class="w-full cursor-pointer whitespace-nowrap rounded-input px-2.5 py-2 text-left text-small font-medium text-charcoal hover:bg-paper"
+                @click="closeMenu(); setEnabled(row, true)">Mở khóa</button>
+              <button v-else-if="row.id !== me" type="button" role="menuitem" :disabled="!!busy" :aria-label="`Khóa ${row.username}`"
+                class="w-full cursor-pointer whitespace-nowrap rounded-input px-2.5 py-2 text-left text-small font-medium text-red hover:bg-red-tint"
+                @click="closeMenu(); openLock(row)">Khóa</button>
+              <button v-else type="button" role="menuitem" disabled :title="SELF_HINT"
+                class="w-full cursor-not-allowed whitespace-nowrap rounded-input px-2.5 py-2 text-left text-small font-medium text-red opacity-55">Khóa</button>
+            </div>
+          </div>
         </template>
       </UiTable>
       <nav v-if="pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
