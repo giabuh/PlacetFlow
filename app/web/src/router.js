@@ -12,8 +12,6 @@ export const ROUTES = {
   docs: 'van-ban',
   insights: 'vuong-mac',
   admin: 'quan-ly',
-  designer: 'thiet-ke',
-  designerOpen: 'thiet-ke/:key',
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',
   settings: 'cai-dat',
@@ -24,7 +22,9 @@ export const ROUTES = {
 }
 
 const FALLBACK = 'overview'
-const PATTERNS = Object.entries(ROUTES).map(([name, path]) => ({ name, parts: path.split('/') }))
+// The old address of the 6-step form still opens the canvas; links are only ever built from ROUTES.
+const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key' }
+const PATTERNS = [...Object.entries(ROUTES), ...Object.entries(ALIASES)].map(([name, path]) => ({ name, parts: path.split('/') }))
 
 const decode = (part) => {
   try {

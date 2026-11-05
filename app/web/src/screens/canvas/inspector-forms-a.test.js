@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
 import { checkGraphShape } from '../../../../server/canvas-check.js'
-import { CATALOG } from '../designer/test-catalog.js'
+import { CATALOG } from '../shared/test-catalog.js'
 import { newBlockOps, newGraph } from './blocks.js'
 import { applyOps } from './ops.js'
 

@@ -5,7 +5,7 @@ import { normalizeSpec } from '../../../../server/spec-normalize.js'
 import { validateSpec } from '../../../../server/spec.js'
 import { SOURCES } from '../../../../server/test-sources.js'
 import { parseValue } from './values.js'
-import { emptySpec } from '../designer/form-state.js'
+const emptySpec = () => ({ specVersion: 1, name: '', description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } })
 
 test('condition values: thousands separators are read, what is not a whole number stays as typed for the schema to name', () => {
   for (const [raw, value] of [['50.000.000', 50000000], ['50,000', 50000], ['1 000', 1000], ['-5', -5], ['1,5', '1,5'], ['abc', 'abc']]) assert.equal(parseValue('number', raw), value)

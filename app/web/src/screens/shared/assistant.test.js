@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { NOTE_CODES, repairPart } from '../../../../server/proposal-repair.js'
-import { SOURCES } from '../../../../server/test-sources.js'
-import { aiFromCriteria, BUSY_LIMIT_MS, clearGoiY, createRun, formHasContent, goiYKey, NOTE_TEXT_CODES, noteText, notesByStep, readGoiY, saveGoiY, waitedSeconds } from './assistant.js'
-import { emptySpec, formErrors, loadSpec, setMarkedColumn, setTop } from '../designer/form-state.js'
+import { NOTE_CODES } from '../../../../server/proposal-repair.js'
+import { BUSY_LIMIT_MS, clearGoiY, createRun, formHasContent, goiYKey, NOTE_TEXT_CODES, noteText, notesByStep, readGoiY, saveGoiY, waitedSeconds } from './assistant.js'
 const ok = (part, extra = {}) => ({ part, status: 'ok', spec: { name: `sau-${part}` }, notes: [{ step: part * 2, kind: 'check', code: 'x', params: {} }], openErrors: 0, ...extra })
 const failed = (part) => ({ part, status: 'failed', spec: { name: `giu-${part}` }, notes: [{ step: part, kind: 'fill', code: 'part_failed', params: { steps: [part] } }], openErrors: 0 })
 const http = (status, body) => Object.assign(new Error(body?.message ?? 'x'), { status, body })
@@ -111,12 +109,8 @@ test('Review Focus 5: a second suggestion replaces the old notes; a damaged or m
   assert.equal(readGoiY(memory({ 'k.goiY': '{oops' }), 'k'), null)
   assert.doesNotThrow(() => saveGoiY({ setItem: () => { throw new Error('quota') } }, 'k', {}))
 })
-test('the hand-off keeps the form\'s managers and turns nothing on; only the button sets ai; the manager alone is no content to confirm', () => {
-  assert.deepEqual([formHasContent({ ...emptySpec(), managers: ['x'] }), formHasContent({ ...emptySpec(), name: 'A' })], [false, true])
-  const handed = setTop(loadSpec({ name: 'A', managers: [], fields: [] }), { managers: ['hanh-chinh'] })
-  assert.deepEqual(handed.managers, ['hanh-chinh'])
-  assert.equal('ai' in handed, false)
-  assert.deepEqual(aiFromCriteria(handed, ['Giá cao']).ai, { criteria: ['Giá cao'], fields: [], context: [] })
+test('the manager alone is no content to confirm', () => {
+  assert.deepEqual([formHasContent({ managers: ['x'], fields: [] }), formHasContent({ managers: [], name: 'A' })], [false, true])
 })
 test('every note code has a text, with its params and the organization\'s words', () => {
   assert.deepEqual(NOTE_CODES.filter((c) => !NOTE_TEXT_CODES.includes(c)), [])
@@ -130,18 +124,4 @@ test('every note code has a text, with its params and the organization\'s words'
   assert.ok(NOTE_CODES.every((code) => noteText({ code, params: { name: 'A', level: 'b', label: 'C', group: 'D', view: 'v', reason: 'r', steps: [1, 2], max: 3 } })), 'no code renders blank')
   assert.deepEqual(notesByStep([{ step: 5 }, { step: 1 }, { step: 5 }]).map((g) => [g.step, g.notes.length]), [[1, 1], [5, 2]])
   assert.deepEqual([3999, 5000, 12999].map(waitedSeconds), [0, 5, 10])
-})
-// §7.3 writes only what the form's own controls write, so the server's pattern and setMarkedColumn must agree.
-const CATALOG = { sources: Object.values(SOURCES), roles: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc', phong_ban: '' }], templates: [{ code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt' }] }
-const BASE = { name: 'A', fields: [{ id: 'title', name: 'B', type: 'string', required: true }], lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [] }
-const repaired = (approvals) => repairPart(3, { approvals, template: 'phieu-phe-duyet' }, { catalog: CATALOG, base: BASE }).spec
-test('§7.3 parity: a marked column with a not-found step is what setMarkedColumn writes, and formErrors passes it', () => {
-  const spec = repaired([{ name: 'Trưởng', from_column: 'can_bo.nhom_truong_don_vi' }, { name: 'Lãnh đạo', group: ['ban-giam-doc'], only_if_not_found: true }])
-  const byForm = setMarkedColumn({ ...spec, approvals: [{ name: 'Trưởng', group: [], decisions: spec.approvals[0].decisions, id: spec.approvals[0].id }, spec.approvals[1]] }, 0, 'cb_nhom_truong_don_vi')
-  assert.deepEqual(spec.approvals[0], byForm.approvals[0])
-  assert.deepEqual(formErrors(spec), [])
-})
-test('§7.3 parity: a column step with an ordinary step after it, and an appended not-found step, pass formErrors', () => {
-  assert.deepEqual(formErrors(repaired([{ name: 'Trưởng', from_column: 'can_bo.nhom_truong_don_vi' }, { name: 'Lãnh đạo', group: ['ban-giam-doc'] }])), [])
-  assert.deepEqual(formErrors(repaired([{ name: 'Trưởng', from_column: 'can_bo.nhom_truong_don_vi' }])), [])
 })

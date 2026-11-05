@@ -41,7 +41,6 @@ const who = (a) => (a.kind === 'supplement' ? T('nguoiGui') : a.who?.groups ? a.
   <div v-else class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-2">
       <UiBadge :tone="toneOf('deploy', result)">{{ result.replaces ? `Sẽ thay phiên bản ${result.replaces.version} · ${result.replaces.running} ${t('hoSo')} đang chạy giữ bản cũ` : `${T('quyTrinh')} mới` }}</UiBadge>
-      <span class="min-w-0 text-small text-steel wrap-anywhere">{{ result.opensInDesigner ? 'Sau khi triển khai, mở được trong trình thiết kế để sửa.' : `Sau khi triển khai, ${t('quyTrinh')} này mở ở chế độ chỉ xem.` }}</span>
     </div>
     <p class="min-w-0 text-small text-steel wrap-anywhere">{{ result.opensInCanvas ? 'Mở được trên khung vẽ để sửa.' : `Khung vẽ chỉ mở ${t('quyTrinh')} này ở chế độ xem.` }}</p>
     <UiAlert v-if="result.warnings?.length">

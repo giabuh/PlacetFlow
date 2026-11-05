@@ -94,7 +94,7 @@ function reveal() {
   const at = box && target ? scrollFor(layout.value, target, box.clientWidth, box.clientHeight) : null
   if (at) box.scrollTo(at)
 }
-// A fitted drawing does not scroll inside itself: the column around it does (the designer's side column), or else the
+// A fitted drawing does not scroll inside itself: the column around it does (a side column), or else the
 // page, so the walk is followed there, and only when the box is out of sight.
 function follow(id) {
   const svg = frame.value?.querySelector('svg')

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultManager, roleChoices } from './managers.js'
-import { CATALOG } from '../designer/test-catalog.js'
+import { CATALOG } from './test-catalog.js'
 
 test('the default manager is a held office role, never the administrator', () => {
   assert.equal(defaultManager(['quan-tri-quy-trinh', 'hanh-chinh', 'nhan-vien'], CATALOG.roles), 'hanh-chinh')

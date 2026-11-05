@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { h } from 'vue'
 import { mountSfc } from './mount-sfc.mjs'
-import { CATALOG } from '../src/screens/designer/test-catalog.js'
+import { CATALOG } from '../src/screens/shared/test-catalog.js'
 import { newBlockOps, newGraph } from '../src/screens/canvas/blocks.js'
 import { applyOps } from '../src/screens/canvas/ops.js'
 

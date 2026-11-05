@@ -135,15 +135,6 @@ test('the settings page is for ban-giam-doc only, under Thiết kế & vận hà
   assert.equal(itemOf(route('settings')), 'settings')
 })
 
-test('the designer is a page of its own, lit and named under process administration', () => {
-  for (const name of ['designer', 'designerOpen']) {
-    const r = route(name, name === 'designerOpen' ? { key: 'a' } : {})
-    assert.equal(pageOf(r), 'designer')
-    assert.equal(itemOf(r), 'admin')
-    assert.match(crumbOf(r), /^Thiết kế & vận hành \//)
-  }
-})
-
 test('the canvas is a page of its own, lit and named under process administration', () => {
   for (const name of ['canvas', 'canvasOpen']) {
     const r = route(name, name === 'canvasOpen' ? { key: 'a' } : {})

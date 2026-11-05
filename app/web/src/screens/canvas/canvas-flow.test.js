@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas screen's draft, check, deploy and conflict wiring, driven through the real Canvas.vue as designer-flow.test.js drives
-// Designer.vue. The board is a stub that records its props and emits what Vue Flow would; the api answers by path.
+// the old form designer. The board is a stub that records its props and emits what Vue Flow would; the api answers by path.
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { createRenderer, h, nextTick, ref } from 'vue'
 import { NAVIGATE, REFRESH, RELOAD, RUN, createRun } from '../../run.js'
-import { CATALOG } from '../designer/test-catalog.js'
+import { CATALOG } from '../shared/test-catalog.js'
 import { packageToGraph } from '../../../../server/canvas-codec.js'
 import { SOURCES } from '../../../../server/test-sources.js'
 import { availableTemplates } from '../../../../server/templates.js'
@@ -606,10 +606,7 @@ test('selecting an edge keeps the inspector closed and passes the selection back
   assert.ok(!screen.named('i-name'))
 })
 
-test('the list page reaches the canvas before P6 (Decision 8)', () => {
-  const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
-  assert.match(admin, /navigate\('canvasOpen', \{ key: row\.key \}\)">Khung vẽ<span class="sr-only"> \{\{ processTitle\(row\) \}\}<\/span>/)
-  assert.match(admin, /navigate\('canvas'\)">Vẽ \{\{ t\('quyTrinh'\) \}\} mới</)
+test('the canvas screen is loaded lazily', () => {
   const app = readFileSync(new URL('../../App.vue', import.meta.url), 'utf8')
   assert.match(app, /defineAsyncComponent\(\(\) => import\('\.\/screens\/Canvas\.vue'\)\)/)
 })

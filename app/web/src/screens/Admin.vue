@@ -86,10 +86,7 @@ watch(inject(RELOAD), load)
   <div class="flex flex-col gap-4">
     <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
       <template #actions>
-        <div class="flex flex-wrap gap-2">
-          <UiButton @click="navigate('canvas')">Vẽ {{ t('quyTrinh') }} mới</UiButton>
-          <UiButton variant="primary" @click="navigate('designer')">Tạo {{ t('quyTrinh') }}</UiButton>
-        </div>
+        <UiButton variant="primary" @click="navigate('canvas')">Tạo {{ t('quyTrinh') }}</UiButton>
       </template>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
@@ -97,14 +94,12 @@ watch(inject(RELOAD), load)
         <template #cell-managers="{ row }"><span class="inline-block min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
-        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Sửa' : 'Chỉ xem' }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-          <UiButton variant="link" class="ml-3" @click="navigate('canvasOpen', { key: row.key })">Khung vẽ<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-        </template>
+        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton></template>
       </UiTable>
     </UiPanel>
     <UiAlert v-if="stripped" tone="error">
       <div class="flex flex-wrap items-start justify-between gap-2">
-        <span class="min-w-0">Đã triển khai nhưng không giữ bản biểu mẫu: {{ stripped }}. {{ T('quyTrinh') }} này mở ở chế độ chỉ xem.</span>
+        <span class="min-w-0">Đã triển khai nhưng không giữ bản biểu mẫu: {{ stripped }}. {{ T('quyTrinh') }} này vẫn mở và sửa được trên khung vẽ.</span>
         <UiButton variant="link" @click="stripped = ''">Đóng</UiButton>
       </div>
     </UiAlert>

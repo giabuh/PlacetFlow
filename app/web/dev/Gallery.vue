@@ -18,10 +18,6 @@ import UiStepCards from '../src/ui/UiStepCards.vue'
 import UiStepper from '../src/ui/UiStepper.vue'
 import UiFormSteps from '../src/ui/UiFormSteps.vue'
 import FlowDiagram from '../src/ui/FlowDiagram.vue'
-import AssistantPanel from '../src/screens/designer/AssistantPanel.vue'
-import AssistantNotes from '../src/screens/designer/AssistantNotes.vue'
-import AssistantCriteria from '../src/screens/designer/AssistantCriteria.vue'
-import { emptySpec } from '../src/screens/designer/form-state.js'
 import { control, area } from '../src/ui/classes.js'
 import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
@@ -80,8 +76,6 @@ const rejectedSteps = [
 ]
 const open = ref(false)
 // The assistant's views, from `show`: nothing is sent from here.
-const noSend = async () => ({})
-const assistantNotes = [{ step: 3, kind: 'check', code: 'source_personal', params: { label: 'Hồ sơ nhân viên' } }, { step: 5, kind: 'fill', code: 'approver_missing', params: { name: 'Bước cuối', unmatched: 'trưởng ca' } }]
 const reason = ref('')
 const choice = ref('')
 const colors = [
@@ -185,14 +179,6 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Sơ đồ (FlowDiagram)</h2>
       <UiPanel title="Sáu bước, đang ở cấp duyệt đầu" description="Nét đứt là đường quay lại."><FlowDiagram :graph="flowGraph" current="rev1" label="Sơ đồ quy trình mẫu" toggle /></UiPanel>
-    </section>
-
-    <section class="flex flex-col gap-3">
-      <h2 class="text-title font-semibold">Trợ lý gợi ý quy trình (AssistantPanel, AssistantNotes, AssistantCriteria)</h2>
-      <AssistantPanel :spec="emptySpec()" :send="noSend" :show="{ status: 'running', parts: ['done', 'doing', 'todo'], waited: 15 }" />
-      <AssistantPanel :spec="emptySpec()" :send="noSend" :show="{ status: 'unavailable', parts: ['done', 'failed', 'todo'] }" />
-      <AssistantNotes :notes="assistantNotes" />
-      <AssistantCriteria :criteria="['Số tiền cao bất thường so với nội dung']" />
     </section>
 
     <section class="flex flex-col gap-3">

@@ -14,12 +14,11 @@ export const pages = () => ({
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức và các từ ngữ dùng trên giao diện.' },
-  admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} bằng trình thiết kế 6 bước, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
+  admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
-  designer: { title: `Thiết kế ${t('quyTrinh')}`, desc: `Điền biểu mẫu 6 bước, chạy thử rồi triển khai ${t('quyTrinh')} mà không cần viết tệp.` },
   canvas: { title: `Khung vẽ ${t('quyTrinh')}`, desc: `Vẽ và sửa ${t('quyTrinh')} bằng các khối.` },
 })
 
@@ -46,11 +45,11 @@ export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route) => ({ task: 'tasks', start: 'new', designerOpen: 'designer', canvasOpen: 'canvas' })[route.name] ?? route.name
+export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'canvas' })[route.name] ?? route.name
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
-  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', designer: 'admin', designerOpen: 'admin', canvas: 'admin', canvasOpen: 'admin' })[route.name] ?? route.name
+  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin' })[route.name] ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.
@@ -60,7 +59,7 @@ export function routeOfItem(id) {
 }
 
 // "Group / page"; on a task, a started process or a tracked request, `extra` (its name) replaces the group.
-const GROUP_OF = { insights: DESIGN, admin: DESIGN, settings: DESIGN, designer: DESIGN, designerOpen: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
+const GROUP_OF = { insights: DESIGN, admin: DESIGN, settings: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
 export function crumbOf(route, extra) {
   const page = pages()[pageOf(route)].title
   if (route.name === 'start') return `${pages().catalog.title} / ${extra || page}`

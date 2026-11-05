@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ackKey, browserFix, MANAGER_CODES } from './fixes.js'
-import { CATALOG } from '../designer/test-catalog.js'
+import { CATALOG } from '../shared/test-catalog.js'
 import { newGraph } from './blocks.js'
 import { applyOps } from './ops.js'
 import { checkGraphShape } from '../../../../server/canvas-check.js'

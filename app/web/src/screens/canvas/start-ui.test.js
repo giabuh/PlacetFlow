@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
-import { CATALOG } from '../designer/test-catalog.js'
+import { CATALOG } from '../shared/test-catalog.js'
 
 const OK = { units: 3, unitsWithoutHead: [], usersWithoutUnit: 0, rolesWithoutHolder: [], myGroups: ['hanh-chinh'], canManageOrg: true }
 const BAD = {

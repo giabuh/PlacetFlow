@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as X from './session.js'
 import { sameGraph } from './graph-equal.js'
-import { CATALOG } from '../designer/test-catalog.js'
 
 const memory = (initial = {}) => {
   const data = new Map(Object.entries(initial))
@@ -73,17 +72,6 @@ test('a full or blocked storage is reported, not thrown; only a 409 is a conflic
   assert.equal(X.conflictFrom(Object.assign(new Error('x'), { status: 403 })), null)
 })
 
-test('Chạy thử: values typed by kind, a key sent only for a non-personal source, blanks block, defaults read as labels', () => {
-  const spec = { fields: [{ id: 'title', name: 'Nội dung', type: 'string', required: true }, { id: 'tien', name: 'Số tiền', type: 'long', required: true }], lookups: [{ name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }, { name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'hs_ma' }] }
-  const inputs = X.tryInputs(spec, CATALOG)
-  assert.deepEqual(inputs.lookups.map((l) => [l.name, l.ownRecord, l.keyable]), [['hs', true, false], ['dm', false, true]])
-  const state = { ...X.emptyTry(), values: { title: 'A', tien: '50.000' }, columns: { dm_con_lai: '9', hs_ten: '' }, found: { hs: false }, readKeys: { hs: 'nguoi-khac', dm: 'hanh-chinh' } }
-  const body = X.tryBody({ key: 'k' }, inputs, state)
-  assert.deepEqual([body.values, body.looked, body.readKeys, 'useOwnRecord' in body], [{ title: 'A', tien: 50000 }, { hs_found: false, dm_found: true, dm_con_lai: 9 }, { dm: 'hanh-chinh' }, false])
-  assert.equal(X.tryBody({}, inputs, { ...state, useOwnRecord: true }).useOwnRecord, true)
-  assert.deepEqual(X.missingValues(inputs, { ...X.emptyTry(), values: { title: ' ' } }), ['Nội dung', 'Số tiền'])
-  assert.deepEqual(X.defaultedLabels({ defaults: ['dm_con_lai', 'khong_co'] }, inputs), ['Định mức: Còn lại'])
-})
 
 test('a draft the form could not show is not offered', () => {
   const whole = { specVersion: 1, name: 'A', managers: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } }
@@ -95,10 +83,6 @@ test('a draft the form could not show is not offered', () => {
   assert.equal(X.draftFits({ spec: whole, baseVersion: '3' }), false)
 })
 
-test('Chạy thử never heads a block with the id of a source the catalog no longer has', () => {
-  const inputs = X.tryInputs({ fields: [], lookups: [{ name: 'cu', view: 'nguon_cu', column: 'ma', from: 'initiator' }, { name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }] }, CATALOG)
-  assert.deepEqual(inputs.lookups.map((l) => l.label), ['Hồ sơ nhân viên'])
-})
 
 test('a write that works again clears the warning', () => {
   const failing = { ...memory(), broken: true }
@@ -129,14 +113,6 @@ test('what a 409 is depends on the base it answered', () => {
   assert.equal(X.conflictKind({ version: 5 }, null), 'taken')
 })
 
-test('a step names its group by label, and never by id', () => {
-  const group = (step) => X.groupLabel(step, CATALOG, 'không có trong danh mục')
-  assert.equal(group({ id: 'buoc1Review', group: 'ban-giam-doc' }), 'Ban Giám đốc')
-  assert.equal(group({ id: 'buoc1Review', group: 'hanh-chinh, ban-giam-doc' }), 'Hành chính, Ban Giám đốc')
-  assert.equal(group({ id: 'buoc1Review', group: 'la-hoac' }), 'không có trong danh mục')
-  assert.equal(group({ id: 'buoc1Review', group: '' }), 'không có trong danh mục', 'a marked step whose column came back empty')
-  assert.equal(group({ id: 'issue', group: '' }), '', 'issuing is nobody\'s step')
-})
 
 const GRAPH = { format: 'dxos-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [] }
 const KEEP = { payloadKey: 'graph' }

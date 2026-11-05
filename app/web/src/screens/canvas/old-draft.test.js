@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { convertOldDraft, oldDraftOf, oldWire } from './old-draft.js'
 import { draftKey } from '../shared/session.js'
 import { goiYKey } from '../shared/assistant.js'
-import { emptySpec } from '../designer/form-state.js'
+const emptySpec = () => ({ specVersion: 1, name: '', description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } })
 
 const memory = (initial = {}) => {
   const data = new Map(Object.entries(initial))

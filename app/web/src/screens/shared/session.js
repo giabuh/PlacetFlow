@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Session rules shared by the 6-step form and the canvas, pure: the autosaved draft, the offer to restore it, the 409 of a deploy
-// and what "Chạy thử" sends. The design sits under `payloadKey` (`spec` or `graph`). Storage and timers are passed in, so a test holds them.
-import { sameWire, variablesOf } from '../designer/form-state.js'
-import { parseValue } from './values.js'
+// Session rules of the canvas, pure: the autosaved draft, the offer to restore it and the 409 of a deploy. The design sits under `payloadKey` (`spec` or `graph`). Storage and timers are passed in, so a test holds them.
+
+export const sameWire = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 // "+" cannot be in a process key, so a process named "Mới" (key moi) never shares the slot of a new one. The canvas passes its own prefix.
 export const draftKey = (username, key, prefix = 'thietKe') => `dxos.${prefix}.${username}.${key ?? '+moi'}`
@@ -86,49 +85,4 @@ export function conflictKind({ version }, base) {
   if (version === null) return 'gone'
   if (base === null) return 'taken'
   return base > version ? 'ahead' : 'newer'
-}
-
-// ---- Chạy thử
-// A source the catalog no longer has is an error on step 3, which keeps the button off; it has no label to show here, only its id.
-export function tryInputs(spec, catalog, labels = {}) {
-  const variables = variablesOf(spec, catalog, labels)
-  const lookups = spec.lookups.flatMap((l) => {
-    const source = catalog.sources.find((s) => s.view === l.view)
-    if (!l.name || !source) return []
-    return [{
-      name: l.name,
-      label: source.nhan,
-      ownRecord: l.from === 'initiator',
-      keyable: source.ca_nhan === false,
-      columns: variables.filter((v) => v.lookup === l.name && !v.id.endsWith('_found')),
-    }]
-  })
-  return { fields: variables.filter((v) => !v.lookup && v.id !== 'initiator'), lookups }
-}
-export const emptyTry = () => ({ values: {}, found: {}, columns: {}, useOwnRecord: false, readKeys: {} })
-export const missingValues = (inputs, state) => inputs.fields.filter((f) => !String(state.values[f.id] ?? '').trim()).map((f) => f.label)
-// The body of POST …/try. Only a key typed beside a non-personal source is sent: a personal source is never read by a typed
-// key (§7.6), and the server enforces that too.
-export function tryBody(wire, inputs, state) {
-  const values = Object.fromEntries(inputs.fields.map((f) => [f.id, parseValue(f.kind, state.values[f.id])]))
-  const looked = {}
-  const readKeys = {}
-  for (const l of inputs.lookups) {
-    const found = state.found[l.name] ?? true
-    looked[`${l.name}_found`] = found
-    if (found) for (const c of l.columns) if (state.columns[c.id] !== undefined && state.columns[c.id] !== '') looked[c.id] = parseValue(c.kind, state.columns[c.id])
-    if (l.keyable && String(state.readKeys[l.name] ?? '').trim()) readKeys[l.name] = state.readKeys[l.name]
-  }
-  return { spec: wire, values, looked, ...(state.useOwnRecord && { useOwnRecord: true }), ...(Object.keys(readKeys).length && { readKeys }) }
-}
-// The answer names groups by id, and a marked step by whatever its column held. Issuing belongs to no group.
-export function groupLabel(step, catalog, unknown) {
-  if (step.id === 'issue') return ''
-  const ids = String(step.group ?? '').split(', ').filter(Boolean)
-  return ids.length ? ids.map((id) => catalog.roles.find((r) => r.ma === id)?.ten ?? unknown).join(', ') : unknown
-}
-// The answer names columns by variable; a person reads their labels. The form never shows an id.
-export function defaultedLabels(answer, inputs) {
-  const all = inputs.lookups.flatMap((l) => l.columns)
-  return (answer.defaults ?? []).map((id) => all.find((c) => c.id === id)?.label ?? '').filter(Boolean)
 }
