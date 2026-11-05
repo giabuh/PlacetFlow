@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-05
+
+### Removed
+
+- Kế hoạch và đặc tả làm việc nội bộ (`docs/superpowers/`) không còn nằm trong kho mã nguồn và gói phát hành; tài liệu cho người dùng và quyết định thiết kế vẫn ở `docs/` và `docs/adr/`.
+
 ## [1.1.0] - 2026-11-05
 
 ### Added
@@ -141,6 +147,7 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/CORE-DX/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/giabuh/CORE-DX/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/giabuh/CORE-DX/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/giabuh/CORE-DX/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/giabuh/CORE-DX/releases/tag/v1.0.0
