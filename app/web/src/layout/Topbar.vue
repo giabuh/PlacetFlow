@@ -24,7 +24,7 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').slice(0, -1)
     </div>
     <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
-      <UiButton aria-label="Ứng dụng" class="max-sm:px-2.5" @click="emit('apps')">Ứng dụng</UiButton>
+      <UiButton aria-label="Ứng dụng" class="max-sm:hidden" @click="emit('apps')">Ứng dụng</UiButton>
       <UiButton aria-keyshortcuts="Control+K Meta+K" class="max-sm:px-2.5" @click="emit('search')">
         <span>Tìm nhanh</span>
         <kbd class="rounded-input border border-ash bg-paper px-1.5 py-0.5 font-sans text-micro text-fog max-md:hidden" aria-hidden="true">Ctrl K</kbd>

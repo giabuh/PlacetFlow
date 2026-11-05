@@ -149,12 +149,14 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     }
     const unknown = await look(page, '#/khong-co', 'unknown', account, width, errors)
     check(`${account.user} ${width}: unknown address becomes #/tong-quan`, unknown.hash === '#/tong-quan', unknown.hash)
-    await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
-    await page.waitForTimeout(200)
-    await settle(page)
-    check(`${account.user} ${width}: topbar Ứng dụng button opens #/ung-dung`,
-      (await page.evaluate(() => location.hash)) === '#/ung-dung' &&
-      (await page.locator('h1').innerText()).trim() === 'Ứng dụng')
+    if (width >= 640) {
+      await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
+      await page.waitForTimeout(200)
+      await settle(page)
+      check(`${account.user} ${width}: topbar Ứng dụng button opens #/ung-dung`,
+        (await page.evaluate(() => location.hash)) === '#/ung-dung' &&
+        (await page.locator('h1').innerText()).trim() === 'Ứng dụng')
+    }
     if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
     const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
     if (width === 390) await page.keyboard.press('Escape')
