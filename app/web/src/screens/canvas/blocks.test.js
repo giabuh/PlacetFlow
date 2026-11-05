@@ -32,13 +32,19 @@ test('every kind adds a shape-valid block with ids, parts and defaults', () => {
     ok(out)
     const n = out.nodes.find((x) => x.id === id)
     assert.equal(n.kind, kind)
-    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, null, kind === 'end' ? 'Kết thúc 2' : KIND_TITLE[kind]])
+    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, kind === 'end' ? 'Kết thúc 2' : KIND_TITLE[kind]])
   }
   const g = newGraph({ managers: [] })
   assert.equal(newBlockOps(g, 'end', { x: 0, y: 0 }).id, 'end2')
   assert.equal(newBlockOps(g, 'branch', { x: 0, y: 0 }).id, 'gw1')
   assert.equal(newBlockOps(g, 'screening', { x: 0, y: 0 }).id, 'screen1')
   assert.throws(() => newBlockOps(g, 'start', { x: 0, y: 0 }), /unknown kind/)
+})
+
+test('a new Screening block has a PT2M timer and other kinds have none', () => {
+  const g = newGraph({ managers: [] })
+  assert.deepEqual(newBlockOps(g, 'screening', { x: 0, y: 0 }).ops[0].node.timer, { id: 'screen1Timer', duration: 'PT2M', edge: null })
+  for (const kind of ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'issue', 'end']) assert.equal(newBlockOps(g, kind, { x: 0, y: 0 }).ops[0].node.timer, null)
 })
 
 test('approval and issue parts, duplicate names', () => {

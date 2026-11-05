@@ -88,7 +88,8 @@ export function newBlockOps(graph, kind, position) {
   if (kind === 'issue' && graph.document === null) side.push({ op: 'setProcess', path: 'document', value: { template: null, ledger: null } })
   const parts = kind === 'approval' ? { gateway: partId(id, 'Gw', used), doneFlow: partId(id, 'Done', used) }
     : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) } : {}
-  const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props: PROPS[kind](table), parts, timer: null }
+  const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props: PROPS[kind](table), parts,
+    timer: kind === 'screening' ? { id: partId(id, 'Timer', used), duration: 'PT2M', edge: null } : null }
   return { id, ops: [{ op: 'addNode', node }, ...side] }
 }
 
