@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added
+- Tìm nhanh (`Ctrl+K` / `Cmd+K` và nút trên thanh trên): tìm không phân biệt dấu qua việc cần xử lý, đề nghị của mình, quy trình được gửi, văn bản được thấy và trang được mở.
 - Vận hành và trạng thái hệ thống (Phase 1-A):
   - `scripts/up.sh`: khởi động trọn hệ thống bằng một lệnh (`.env`, kiểm tra môi trường bằng `doctor.sh`, dựng và chờ mọi dịch vụ healthy), rồi in địa chỉ truy cập và danh sách tài khoản đọc động từ tệp realm mà không bao giờ in mật khẩu ra màn hình.
   - `scripts/reset-demo.sh`: đặt lại dữ liệu demo về trạng thái mới cài (`pgdata`, `jwks`, `s3data`), giữ nguyên tệp `.env` và volume mô hình AI (`dxos_ollama`) để không phải tải lại mô hình; hỗ trợ `--yes`/`-y`.
