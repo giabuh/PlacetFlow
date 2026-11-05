@@ -22,10 +22,10 @@ const toggled = (key, id, on, all) => set(key, all.map((x) => x.id).filter((x) =
 <template>
   <div class="flex flex-col gap-4">
     <UiField id="i-sc-criteria" label="Tiêu chí" hint="Mỗi dòng một tiêu chí.">
-      <textarea id="i-sc-criteria" :class="area" rows="4" :value="sc.criteria.join('\n')" @change="set('criteria', lines($event.target.value))"></textarea>
+      <textarea id="i-sc-criteria" maxlength="2000" :class="area" rows="4" :value="sc.criteria.join('\n')" @change="set('criteria', lines($event.target.value))"></textarea>
     </UiField>
     <UiField id="i-sc-normal" label="Trường hợp bình thường" hint="Mỗi dòng một trường hợp.">
-      <textarea id="i-sc-normal" :class="area" rows="3" :value="sc.normal.join('\n')" @change="set('normal', lines($event.target.value))"></textarea>
+      <textarea id="i-sc-normal" maxlength="2000" :class="area" rows="3" :value="sc.normal.join('\n')" @change="set('normal', lines($event.target.value))"></textarea>
     </UiField>
     <fieldset class="flex flex-col gap-1.5">
       <legend class="text-small font-medium">Mục AI được đọc</legend>
