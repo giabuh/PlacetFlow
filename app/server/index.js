@@ -20,7 +20,7 @@ import { parseAnchor } from './anchors.js'
 import { DEMO_DATA, ORG_NAME } from './documents.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
-import { flowGraph, graphJson, requesterGraph, planSteps, progressOf, outcomeOf } from './progress.js'
+import { flowGraph, graphJson, planSteps, progressOf, outcomeOf } from './progress.js'
 import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
 import { chatRoutes } from './chat.js'
@@ -317,7 +317,7 @@ app.get('/api/requests', async (req) => {
       status = currentTask?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
     }
     const issue = hist.endTime && outcomeOf(hist.endActivityId) === 'approved' && !v.documentId ? await hasIssue(hist.processDefinitionId) : true
-    return { ...r, title: v.title ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, aiVerdict: v.aiVerdict, aiReview: v.aiReview, comment: v.comment,
+    return { ...r, title: v.title ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
       guidance: requestGuidance(hist, v, currentTask, terms, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, terms),
@@ -355,7 +355,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, graph: requesterGraph(graphJson(graph)) }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
 })
 
 app.get('/api/tasks', async (req) => {
@@ -412,7 +412,8 @@ app.get('/api/tasks/:id', async (req) => {
     // supplement step keeps their earlier answers to edit.
     form: form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })),
     details: describe(start, vars),
-    ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    // The AI label helps whoever decides; the requester's supplement step never shows it.
+    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null,
     issueError: v.issueError || null,
     escalation: escalationOf(v, task),

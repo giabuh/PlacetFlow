@@ -212,8 +212,9 @@ export function requests() {
   }
   rows.push({ title: 'Giấy xác nhận vay vốn học kỳ 2', status: 'Hồ sơ đang được xử lý', done: false, created_at: ago(0.05), task: null })
   // The api.requests row (id, owner, process_instance_id, process_key, title, created_at), then what the route adds.
-  // comment, aiVerdict and aiReview are the instance variables: absent, not null, while unset.
-  return rows.map(({ task = null, end, documentId, ...r }, i) => ({
+  // comment is an instance variable: absent, not null, while unset.
+  // The AI label is the reviewers': /api/requests never sends it to the requester.
+  return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'duyet-to-trinh' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
     process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
@@ -282,7 +283,7 @@ export function timeline(pid) {
   if (i < 0) return null
   const r = all[i]
   const p = plan(r, i)
-  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))]
+  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
   const documentId = p.approved ? ISSUED_DOC : null
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
@@ -292,7 +293,7 @@ export function timeline(pid) {
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events, graph: TRACK_GRAPHS[r.process_key],
+    documentId, steps, progress: progressOf(steps), events,
   }
 }
 
@@ -426,7 +427,7 @@ export function taskDetail(id) {
     id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, initiator: v.initiator,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
-    ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    ai: review && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null,
     lastComment: v.comment ?? null,

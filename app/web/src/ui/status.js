@@ -33,7 +33,7 @@ export function toneOf(kind, value) {
 // the issuing step is the system's, a step that may not happen ('maybe') is a condition.
 export function stepTone(step, node = null) {
   if (step.state === 'done') return step.decision === 'tu-choi' ? 'bad' : step.decision === 'bo-sung' ? 'wait' : 'good'
-  if (node?.issue) return 'system'
+  if (step.issue || node?.issue) return 'system'
   return { current: 'current', maybe: 'wait' }[step.state] ?? 'neutral'
 }
 
