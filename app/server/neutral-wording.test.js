@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 
 const OLD = [['web/src/screens/NewRequest.vue', 'Ngân hàng cần giấy xác nhận'], ['web/src/screens/NewRequest.vue', 'các trường còn trống'], ['web/src/screens/NewRequest.vue', 'do cán bộ quyết định'],
   ['web/src/screens/Insights.vue', 'để cán bộ đối chiếu'], ['web/src/screens/Documents.vue', 'bị kỷ luật'], ['web/src/verify.js', 'Mã số sinh viên'], ['web/verify.html', 'để kiểm tra giấy'],
-  ['server/index.js', 'các trường bắt buộc'], ['server/documents/routes.js', 'Không tìm thấy giấy'], ['server/documents/routes.js', 'Giấy mẫu không có file PDF'], ['server/documents/routes.js', 'Giấy này đã bị thu hồi'],
+  ['server/requests/routes.js', 'các trường bắt buộc'], ['server/documents/routes.js', 'Không tìm thấy giấy'], ['server/documents/routes.js', 'Giấy mẫu không có file PDF'], ['server/documents/routes.js', 'Giấy này đã bị thu hồi'],
   ['server/documents/issuing.js', 'vừa có tờ trình khác'], ['server/documents/issuing.js', 'chuyển Ban Giám đốc'], ['server/agent.js', 'để cán bộ kiểm tra'], ['server/agent.js', 'xác nhận lại mục đích sử dụng']]
 
 test('the old school wording is gone', () => {

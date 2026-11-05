@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // BFF for the approvals app (Tier 2). Users read /data with their own token (row-level security);
 // workflow calls use the platform service token, so every access check on tasks happens here.
-import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
-import { HttpError, toVariables, describe, shownValue, processName } from './forms.js'
+import { HttpError, processName } from './forms.js'
 import * as platform from './platform.js'
-import { canStart } from './catalog.js'
 import * as agent from './agent.js'
 import { startWorker } from './workers.js'
-import { readAttachment } from './pdftext.js'
-import { screenHandler, reviewContent as screenContent, verdictFrom } from './screening.js'
+import { screenHandler, reviewContent as screenContent } from './screening.js'
 import { issueHandler } from './documents/issuing.js'
 import { DEMO_DATA, ORG_NAME } from './documents/documents.js'
 import { UUID, labelOf, documentLabels } from './documents/labels.js'
 import { documentRoutes } from './documents/routes.js'
-import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
-import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
+import { varsOf, keyOf, hasApprover, parseTrail } from './requests/instances.js'
+import { requestAccess } from './requests/access.js'
+import { requestRoutes } from './requests/routes.js'
+import { definitions, managersOf } from './workflow/definitions.js'
+import { parseRevisions } from './requests/assistance.js'
+import { parseXml, byTag, NS } from './definition.js'
 import { flowGraph, graphJson, planSteps, progressOf, outcomeOf } from './progress.js'
 import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
@@ -30,9 +31,7 @@ import { startChatNotifier } from './chat-notify.js'
 import { operationsBoard } from './operations.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
-import { linkedData, ruleOf, withOrgLabels, staffData } from './linked.js'
-import { runLookups, loadSources, lookupHandler } from './lookup.js'
-import { executeDecision } from './rules.js'
+import { loadSources, lookupHandler } from './lookup.js'
 import { deployBundled, deployPackage, checkPackageFiles, uploadedFiles } from './deploy.js'
 import { previewPackage } from './preview.js'
 import { validatePackage } from './validate.js'
@@ -40,10 +39,10 @@ import { packageToGraph } from './canvas-codec.js'
 import { canvasRoutes } from './canvas-routes.js'
 import { clearOrgCache } from './canvas-org.js'
 import { checkGraph, checkGraphShape } from './canvas-check.js'
-import { templateLabel, availableTemplates } from './templates.js'
+import { availableTemplates } from './templates.js'
 import { suggestRoutes } from './builder-suggest.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from './ownership.js'
-import { summarize, chooseView, periodBounds, DAYS, trailLine } from './overview.js'
+import { summarize, chooseView, periodBounds, DAYS } from './overview.js'
 import { t, T } from './org/terms.js'
 import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
@@ -58,13 +57,6 @@ const QUERY_LIMIT = 1000
 // Document ids per PostgREST id=in.(…) read: 100 UUIDs keep the URL near 4 KB.
 const ID_CHUNK = 100
 const ID_READS = 4
-const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
-const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
-// A nameless process is called by its key (forms.js processName); an instance carries only its definition id.
-const instanceProcess = (h) => h?.processDefinitionName || keyOf(h?.processDefinitionId)
-const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)
-const managersOf = (doc) => processMeta(dataObjects(doc)).managers
-
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
 // Seams so a test can make the canvas read or check fail.
@@ -106,429 +98,17 @@ app.addHook('preHandler', async (req) => {
   if (req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
 })
 
-const startForm = async (svc, processId) =>
-  (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`)).formProperties
-const taskForm = async (svc, taskId) => (await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)).formProperties
-const rawXml = (svc, definitionId) => gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })
-const definitionXml = async (svc, definitionId) => parseXml(await rawXml(svc, definitionId))
-
-// The source registry with unit names and approval-group labels for people to read; the plain one if the org tables fail.
-async function labelledSources(svc) {
-  const [sources, units, roles] = await Promise.all([loadSources(gw, svc), gw(svc, '/data/ns_don_vi?select=ma_dv,ten'), gw(svc, '/data/vai_tro?select=ma,ten')]
-    .map((p, i) => (i ? p.catch((e) => { app.log.warn({ err: e }, 'org labels unavailable'); return null }) : p)))
-  return units && roles ? withOrgLabels(sources, units, roles) : sources
-}
-
-// A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
-async function allowedTask(svc, user, taskId) {
-  const [task, links] = await Promise.all([
-    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch((e) => {
-      throw e instanceof HttpError && e.status === 404 ? new HttpError(404, 'Việc này đã được xử lý hoặc không còn chờ duyệt') : e
-    }),
-    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`),
-  ])
-  task.groups = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
-  if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g))) return task
-  throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
-}
-
-// Supplement changes are stored raw (as entered); people read them like the details, field by field.
-const shownChanges = (props, changes) => (Array.isArray(changes) ? changes : []).map((c) => {
-  const p = props.find((x) => x.id === c?.id)
-  return p ? { ...c, before: shownValue(p, c.before), after: shownValue(p, c.after) } : c
-})
-
-// A review step is any user task whose form has a writable `decision` field (BPMN convention).
-const isReview = (form) => form.some((p) => p.id === 'decision' && p.writable)
-const parseTrail = (value) => { try { const t = JSON.parse(value || '[]'); return Array.isArray(t) ? t : [] } catch { return [] } }
-// Shown when a later rule check moved an already-approved request to a higher level.
-const escalationOf = (v, current) => (current && v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null)
-
-// Returns the definition when the user may start it; hidden processes answer 403 on every route.
-async function startableDefinition(svc, user, processId) {
-  const [def, links] = await Promise.all([
-    gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`),
-    gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}/identitylinks`),
-  ])
-  if (!canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
-  return def
-}
-
 app.get('/healthz', async () => ({ ok: true }))
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck }
-Object.assign(ctx, documentLabels(ctx))
-const { docLabels } = ctx
+Object.assign(ctx, documentLabels(ctx), definitions(ctx))
+Object.assign(ctx, requestAccess(ctx))
+const { docLabels, definitionXml, labelledSources } = ctx
 orgConfigRoutes(app, ctx)
 documentRoutes(app, ctx)
-
-// The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
-// managers (quanLyNhom) stays on the server: it only decides who administers the process.
-app.get('/api/processes', async (req) => {
-  const svc = await bffToken()
-  const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
-  // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.map(async (d) => {
-    // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
-    // read or derived is skipped.
-    const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-    if (!canStart(links, req.user.roles)) return null
-    const [fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
-    try {
-      const doc = parseXml(xml)
-      const objects = dataObjects(doc)
-      const { description, department } = processMeta(objects)
-      const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
-      const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
-      return { id: d.id, key: d.key, name: processName(d), fields, description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
-    } catch (err) {
-      // One definition whose BPMN cannot be read must not empty the whole catalog.
-      req.log.warn({ err, definition: d.id }, 'process skipped in the catalog')
-      return null
-    }
-  }))
-  return rows.filter(Boolean)
-})
-
-// A form opened on an old version still names it: without this, a process that just gained an approver would keep
-// accepting requests on the old path. Only these two routes: an old id on /agent/draft is harmless.
-// Staff read this, so the message follows the organization's word for a process.
-async function requireLatest(svc, def) {
-  const latest = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(def.key)}&latest=true`)).data?.[0]
-  if (latest && latest.id !== def.id) throw new HttpError(409, `${await W('quyTrinh')} vừa được cập nhật, hãy tải lại biểu mẫu`)
-}
-
-app.post('/api/agent/draft', aiLimit, async (req) => {
-  const { processId, text } = req.body ?? {}
-  if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
-  const svc = await bffToken()
-  const def = await startableDefinition(svc, req.user, processId)
-  return draftForm(processName(def), await startForm(svc, def.id), text)
-})
-
-app.post('/api/agent/preflight', aiLimit, async (req) => {
-  const { processId, values } = req.body ?? {}
-  const svc = await bffToken()
-  const def = await startableDefinition(svc, req.user, processId)
-  await requireLatest(svc, def)
-  const props = await startForm(svc, def.id)
-  const draft = validateDraft(props, values)
-  const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name.toLowerCase()}.`)
-  const config = await definitionConfig(gw, svc, def.id)
-  const screening = screeningConfig(config)
-  // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
-  if ((!config.screeningRule && !screening) || draft.missing.length) {
-    const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : `Chưa có bước kiểm tra trước cho ${await w('quyTrinh')} này.`
-    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
-  }
-  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), draft.values),
-    { name: 'initiator', type: 'string', value: req.user.username }]
-  const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
-  const sources = await loadSources(gw, svc)
-  const looked = await runLookups(gw, svc, vars, sources)
-  // Criteria alone turn the AI on (the worker reads them with no rule too), so a missing rule only skips the DMN.
-  const decided = config.screeningRule ? await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked]) : []
-  const reasons = decided.map((r) => r.reason).filter(Boolean)
-  const rule = { ok: !reasons.length, reasons }
-  let ai
-  if (screening) {
-    const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
-    try {
-      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { readAttachment: (key) => readAttachment(key, { getFile }) })
-    } catch (e) {
-      req.log.error({ err: e }, 'preflight AI unavailable')
-      ai = null
-    }
-  } else if (config.aiNoteReview === 'true') {
-    // The worker answers khong-kha-dung on this definition: saying hop-le here would promise what it will not give.
-    ai = null
-  }
-  const verdict = verdictFrom(rule, ai)
-  if (!rule.ok) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
-  if (ai?.flag) nextSteps.push(`Hãy kiểm tra lại nội dung theo cảnh báo; ${await w('nguoiDuyet')} sẽ quyết định.`)
-  if (ai === null) nextSteps.push(`AI chưa kiểm tra được nội dung; bạn vẫn có thể gửi để ${await w('nguoiDuyet')} đọc.`)
-  return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
-})
-
-app.post('/api/requests', async (req) => {
-  const { processId, values } = req.body ?? {}
-  const svc = await bffToken()
-  await requireLatest(svc, await startableDefinition(svc, req.user, processId))
-  const props = await startForm(svc, String(processId))
-  const draft = validateDraft(props, values, false)
-  const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
-  const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
-  const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
-  try {
-    // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
-    const [row] = await gw(svc, '/data/requests', {
-      method: 'POST',
-      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
-    })
-    return row
-  } catch (e) {
-    // Without its row nobody could see the process, so undo it.
-    await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
-    throw e
-  }
-})
-
-app.get('/api/requests', async (req) => {
-  const rows = await gw(req.user.token, '/data/requests?order=created_at.desc&limit=50')
-  const svc = await bffToken()
-  const { terms } = await loadConfig(gw, svc, req.log)
-  // Whether a definition issues a document: read once per definition per call, only for requests that ended approved
-  // without one. An unreadable definition keeps the old wording.
-  const issues = new Map()
-  const hasIssue = (definitionId) => {
-    if (!issues.has(definitionId)) issues.set(definitionId, definitionXml(svc, definitionId)
-      .then((doc) => [...flowGraph(doc).nodes.values()].some((n) => n.issue))
-      .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return true }))
-    return issues.get(definitionId)
-  }
-  // shortcut: 2-3 workflow calls per row; fine for 50 rows, use one Flowable query when lists grow.
-  return Promise.all(rows.map(async (r) => {
-    const pid = enc(r.process_instance_id)
-    const [hist, vars] = await Promise.all([
-      gw(svc, `/workflow/history/historic-process-instances/${pid}`),
-      gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
-    ])
-    const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
-    // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
-    if (v.initiator !== req.user.username) return null
-    let status, currentTask = null
-    if (hist.endTime) status = outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối'
-    else {
-      currentTask = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
-      status = currentTask?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
-    }
-    const issue = hist.endTime && outcomeOf(hist.endActivityId) === 'approved' && !v.documentId ? await hasIssue(hist.processDefinitionId) : true
-    return { ...r, title: v.title ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
-      taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
-      escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, terms, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, terms),
-    }
-  })).then((list) => list.filter(Boolean))
-})
-
-// Where one request stands: its planned steps (done from the approval trail, the open task, what is still ahead)
-// and what happened to it. Only its initiator may read it, as in /api/requests.
-app.get('/api/requests/:pid/timeline', async (req) => {
-  const svc = await bffToken()
-  const { terms } = await loadConfig(gw, svc, req.log)
-  const pid = enc(req.params.pid)
-  const [hist, vars] = await Promise.all([
-    // Flowable answers 404 for an id it does not know; the user reads that the request does not exist.
-    gw(svc, `/workflow/history/historic-process-instances/${pid}`).catch((e) => { throw e.status === 404 ? new HttpError(404, `Không tìm thấy ${t(terms, 'hoSo')}`) : e }),
-    gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
-  ])
-  const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
-  if (v.initiator !== req.user.username) throw new HttpError(403, `Bạn không có quyền xem ${t(terms, 'hoSo')} này`)
-  const done = Boolean(hist.endTime)
-  const [task, doc] = await Promise.all([
-    done ? null : gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`).then((r) => r.data[0] ?? null),
-    definitionXml(svc, hist.processDefinitionId),
-  ])
-  const trail = parseTrail(v.approvalTrail)
-  const graph = flowGraph(doc)
-  const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
-  const documentId = v.documentId || null
-  const events = [
-    { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },
-    ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
-    ...trail.map((r) => ({ at: r.at, text: trailLine(r) })),
-    ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
-  ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
-  return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
-})
-
-app.get('/api/tasks', async (req) => {
-  const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
-  const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
-    gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
-  // A task of an older version is named after the latest version of its process.
-  const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
-  const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
-  return [...tasks.values()].map((t) => {
-    const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
-    const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
-    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
-      escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null }
-  })
-})
-
-app.get('/api/tasks/:id', async (req) => {
-  const svc = await bffToken()
-  const task = await allowedTask(svc, req.user, req.params.id)
-  const [form, vars, pi] = await Promise.all([
-    taskForm(svc, task.id),
-    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
-    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
-  ])
-  const start = await startForm(svc, pi.processDefinitionId)
-  const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  // Department data is for reviewers and staff steps: the requester's supplement step gets none.
-  const review = isReview(form)
-  // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
-  const staff = !review && !task.assignee
-  let linked = [], rule = null, staffValues = []
-  if (review) rule = ruleOf(v)
-  if (review || staff) {
-    try {
-      linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await labelledSources(svc))
-    } catch (e) {
-      // A bad lookup declaration or an unreachable registry must not hide the task itself.
-      req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
-    }
-  }
-  if (review) {
-    try { staffValues = staffData(await definitionXml(svc, pi.processDefinitionId), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
-  }
-  return {
-    id: task.id,
-    taskDefinitionKey: task.taskDefinitionKey,
-    name: task.name,
-    process: instanceProcess(pi),
-    initiator: v.initiator,
-    // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
-    // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
-    // supplement step keeps their earlier answers to edit.
-    form: form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })),
-    details: describe(start, vars),
-    // The AI label helps whoever decides; the requester's supplement step never shows it.
-    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
-    ruleReasons: v.ruleReasons || null,
-    issueError: v.issueError || null,
-    escalation: escalationOf(v, task),
-    lastComment: v.comment ?? null,
-    changes: shownChanges(start, v.supplementChanges ? JSON.parse(v.supplementChanges) : []),
-    revisions: parseRevisions(v.revisionHistory, await words()).map((r) => ({ ...r, changes: shownChanges(start, r?.changes) })),
-    linked,
-    rule,
-    mode: review ? 'review' : staff ? 'staff' : 'supplement',
-    staffData: staffValues,
-  }
-})
-
-app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
-  const svc = await bffToken()
-  const task = await allowedTask(svc, req.user, req.params.id)
-  const form = await taskForm(svc, task.id)
-  if (!isReview(form) || !form.find((p) => p.id === 'decision')?.enumValues?.some((v) => v.id === 'bo-sung')) {
-    throw new HttpError(403, 'Bước này không có yêu cầu bổ sung')
-  }
-  const [vars, pi] = await Promise.all([
-    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
-    gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
-  ])
-  const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '')
-})
-
-async function completeTask(svc, user, task, values) {
-  const props = await taskForm(svc, task.id)
-  const draft = validateDraft(props, values, false)
-  let variables = toVariables(props, draft.values)
-  const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
-  const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
-  if (!isReview(props)) {
-    if (task.assignee) {
-      // The requester's own supplement step: only they complete it.
-      if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
-      variables = revisionVariables(props, previous, draft.values, user.username, await words())
-    } else if (!(task.groups ?? []).some((g) => user.roles.includes(g))) {
-      // A staff step belongs to its candidate groups (allowedTask checked it too; this keeps the rule next to the write).
-      throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
-    }
-    // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
-  } else {
-    if (draft.values.decision === 'bo-sung') {
-      if (!draft.values.comment?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
-      if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)
-      const pi = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`)
-      const start = await startForm(svc, pi.processDefinitionId)
-      const before = Object.fromEntries(start.filter((p) => p.writable).map((p) => [p.id, previous[p.id] ?? '']))
-      variables = [...variables, { name: 'supplementBefore', type: 'string', value: JSON.stringify(before) }]
-    }
-    for (const name of ['comment', 'exceptionNote']) {
-      if (props.some((p) => p.id === name && p.writable) && !variables.some((v) => v.name === name)) variables = [...variables, { name, type: 'string', value: '' }]
-    }
-    const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ''
-    const trail = [...parseTrail(previous.approvalTrail), {
-      step: task.name, by: user.username, byName: user.name, group, at: new Date().toISOString(), decision: draft.values.decision, comment: draft.values.comment ?? '',
-    }].slice(-50)
-    variables = [...variables,
-      { name: 'lastApprover', type: 'string', value: user.username },
-      { name: 'lastApproverGroup', type: 'string', value: group },
-      { name: 'approvalTrail', type: 'string', value: JSON.stringify(trail) },
-      { name: 'approvers', type: 'string', value: (previous.approvers || ',').includes(`,${user.username},`) ? previous.approvers : `${previous.approvers || ','}${user.username},` },
-    ]
-  }
-  variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
-  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
-}
-
-app.post('/api/tasks/:id', async (req) => {
-  const svc = await bffToken()
-  await completeTask(svc, req.user, await allowedTask(svc, req.user, req.params.id), req.body?.values)
-  return { ok: true }
-})
-
-const MAX_BATCH = 100
-
-// Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.
-app.post('/api/tasks/batch', async (req) => {
-  const { ids, values } = req.body ?? {}
-  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BATCH || !ids.every((i) => typeof i === 'string' && i)) {
-    throw new HttpError(400, `Hãy chọn từ 1 đến ${MAX_BATCH} ${await w('hoSo')}`)
-  }
-  const svc = await bffToken()
-  // All-or-nothing authorization: one id the caller may not handle rejects the whole batch (403) before anything completes.
-  const tasks = await Promise.all([...new Set(ids)].map((id) => allowedTask(svc, req.user, id)))
-  const done = []
-  const skipped = []
-  // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
-  for (const task of tasks) {
-    try {
-      const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
-      const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
-      if (!isReview(form)) {
-        skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
-        continue
-      }
-      if (verdict !== 'hop-le') {
-        skipped.push({ id: task.id, message: `${await W('hoSo')} chưa được AI xác nhận là hợp lệ, hãy xem từng ${await w('hoSo')}` })
-        continue
-      }
-      await completeTask(svc, req.user, task, { ...values, decision: 'duyet' })
-      done.push(task.id)
-    } catch (e) {
-      req.log.error({ err: e, detail: e.detail }, 'batch item failed')
-      skipped.push({ id: task.id, message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại' })
-    }
-  }
-  return { done, skipped }
-})
-
-// Requests this user approved that are still running, with where they wait (e.g. moved up to Ban Giám đốc).
-app.get('/api/handled', async (req) => {
-  const svc = await bffToken()
-  const list = await gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
-    finished: false, includeProcessVariables: true, size: 50, sort: 'startTime', order: 'desc',
-    variables: [{ name: 'approvers', value: `%,${req.user.username},%`, operation: 'like', type: 'string' }],
-  } })
-  return Promise.all(list.data.map(async (h) => {
-    const v = Object.fromEntries((h.variables ?? []).map((x) => [x.name, x.value]))
-    const current = (await gw(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id)}`)).data[0] ?? null
-    return { processInstanceId: h.id, process: instanceProcess(h), title: v.title ?? null, waitingFor: current?.name ?? 'Đang xử lý tự động',
-      escalation: escalationOf(v, current), issueError: v.issueError || null }
-  }))
-})
+requestRoutes(app, ctx)
 
 // Fixed candidate groups of a process's review steps (from its deployed BPMN). Groups taken from data
 // (${...}) are not known in advance and do not grant access to the aggregate view.
@@ -878,25 +458,6 @@ canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefus
 app.get('/api/admin/status', async (req) => {
   if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
   return measureStatus({ gw, bffToken, fetch: deps.fetch, env: deps.env })
-})
-
-app.post('/api/files', async (req) => {
-  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
-  let name = String(req.headers['x-file-name'] ?? 'tep')
-  try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
-  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
-  const key = `${randomUUID()}/${name}`
-  await putFile(key, req.body, req.headers['content-type'])
-  return { key }
-})
-
-// shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
-app.get('/api/files/:id/:name', async (req, reply) => {
-  // Certificates live in the same bucket but are only served through /api/documents/:id/pdf.
-  if (req.params.id === 'documents') throw new HttpError(404, 'Không tìm thấy tệp')
-  const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
-  reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
-  return reply.send(Buffer.from(await res.arrayBuffer()))
 })
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
