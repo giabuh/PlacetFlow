@@ -74,3 +74,41 @@ test('conditions are whitespace-normalized', () => {
   assert.notEqual(spaced, base.bpmn)
   assert.equal(meaningOf({ bpmn: spaced, dmns: base.dmnFiles.map((f) => f.xml) }), meaningOf(pkg(base)))
 })
+
+test('every bundled and example package has a meaning', () => {
+  for (const key of KEYS) assert.doesNotThrow(() => meaningOf(pkg(load(key))), key)
+  const ex = new URL('../examples/de-nghi-chung/', import.meta.url)
+  const files = readdirSync(ex)
+  const read = (f) => readFileSync(new URL(f, ex), 'utf8')
+  assert.doesNotThrow(() => meaningOf({ bpmn: read(files.find((f) => f.endsWith('.bpmn20.xml'))), dmns: files.filter((f) => f.endsWith('.dmn')).map(read) }))
+})
+
+test('content meaningOf does not read is refused, naming the element', () => {
+  const base = load('duyet-to-trinh')
+  const dmns = base.dmnFiles.map((f) => f.xml)
+  const bpmn = (from, to) => { assert.ok(base.bpmn.includes(from), from); return { bpmn: base.bpmn.replace(from, to), dmns } }
+  const cap = base.dmnFiles.find((f) => f.name.endsWith('cap-duyet.dmn'))
+  const dmn = (from, to) => { assert.ok(cap.xml.includes(from), from); return { bpmn: base.bpmn, dmns: base.dmnFiles.map((f) => (f === cap ? f.xml.replace(from, to) : f.xml)) } }
+  const probes = [
+    [bpmn('<exclusiveGateway id="gwDecisionTp"/>', '<exclusiveGateway id="gwDecisionTp"/><parallelGateway id="pg"/>'), /parallelGateway/],
+    [bpmn('<exclusiveGateway id="gwDecisionTp"/>', '<exclusiveGateway id="gwDecisionTp"/><scriptTask id="st"/>'), /scriptTask/],
+    [bpmn('<userTask id="tpReview"', '<userTask flowable:formKey="k" id="tpReview"'), /formKey.*tpReview|tpReview.*formKey/],
+    [bpmn('<flowable:formProperty id="comment" name="Ý kiến" type="string"/>', '<flowable:taskListener event="create" class="x"/><flowable:formProperty id="comment" name="Ý kiến" type="string"/>'), /taskListener/],
+    [bpmn('<flowable:formProperty id="comment" name="Ý kiến" type="string"/>', '<flowable:formProperty id="comment" name="Ý kiến" type="string" writable="false"/>'), /writable/],
+    [bpmn('<flowable:field name="decisionTableReferenceKey">', '<flowable:field name="other"><flowable:string>x</flowable:string></flowable:field><flowable:field name="decisionTableReferenceKey">'), /field "other"/],
+    [bpmn('itemSubjectRef="xsd:string"', 'itemSubjectRef="xsd:long"'), /itemSubjectRef/],
+    [bpmn('<sequenceFlow id="doneTp" sourceRef="tpReview" targetRef="gwDecisionTp"/>', '<sequenceFlow id="doneTp" sourceRef="tpReview" targetRef="gwDecisionTp"><documentation>x</documentation></sequenceFlow>'), /documentation.*doneTp|doneTp.*documentation/],
+    [dmn('hitPolicy="FIRST"', 'hitPolicy="FIRST" aggregation="SUM"'), /aggregation/],
+  ]
+  for (const [input, expect] of probes) assert.throws(() => meaningOf(input), (e) => e instanceof Error && e.message.startsWith('meaningOf:') && expect.test(e.message))
+  const noTable = { bpmn: base.bpmn, dmns: [...dmns, '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="d" name="d"/></definitions>'] }
+  assert.throws(() => meaningOf(noTable), /has no decisionTable/)
+})
+
+test('whitespace inside a quoted literal is meaning', () => {
+  const base = load('duyet-to-trinh')
+  const withCond = (lit) => meaningOf({ bpmn: base.bpmn.replace("decision == 'duyet'", `decision == ${lit}`), dmns: base.dmnFiles.map((f) => f.xml) })
+  assert.notEqual(withCond("'a == b'"), withCond("'a==b'"))
+  assert.notEqual(withCond("'du yet'"), withCond("'du  yet'"))
+  assert.equal(withCond("'x'"), withCond("'x'"))
+})
