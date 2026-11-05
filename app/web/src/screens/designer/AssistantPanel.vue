@@ -11,7 +11,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { sameWire } from './form-state.js'
-import { createRun, formHasContent, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from './assistant.js'
+import { createRun, formHasContent, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../shared/assistant.js'
 // `show` is for a test: a server render cannot click, so it starts from a given view.
 const props = defineProps({ spec: Object, send: { type: Function, required: true }, show: Object })
 const emit = defineEmits(['running', 'handoff'])

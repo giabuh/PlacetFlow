@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as X from './session.js'
-import { CATALOG } from './test-catalog.js'
+import { sameGraph } from './graph-equal.js'
+import { CATALOG } from '../designer/test-catalog.js'
 
 const memory = (initial = {}) => {
   const data = new Map(Object.entries(initial))
@@ -135,4 +136,32 @@ test('a step names its group by label, and never by id', () => {
   assert.equal(group({ id: 'buoc1Review', group: 'la-hoac' }), 'không có trong danh mục')
   assert.equal(group({ id: 'buoc1Review', group: '' }), 'không có trong danh mục', 'a marked step whose column came back empty')
   assert.equal(group({ id: 'issue', group: '' }), '', 'issuing is nobody\'s step')
+})
+
+const GRAPH = { format: 'dxos-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [] }
+const KEEP = { payloadKey: 'graph' }
+
+test('canvas drafts: payloadKey graph reads, fits and restores the graph', () => {
+  const store = { getItem: () => JSON.stringify({ graph: GRAPH, baseVersion: 2 }), removeItem() {} }
+  assert.deepEqual(X.readDraft(store, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, KEEP) }).graph, GRAPH)
+  assert.equal(X.readDraft(store, 'k'), null, 'a graph draft is not a form draft')
+  assert.equal(X.draftFits({ graph: GRAPH, baseVersion: 2 }, KEEP), true)
+  assert.equal(X.draftFits({ graph: { ...GRAPH, format: 'x' }, baseVersion: 2 }, KEEP), false)
+  assert.equal(X.draftFits({ graph: { ...GRAPH, notes: null }, baseVersion: 2 }, KEEP), false)
+  assert.equal(X.draftFits({ graph: GRAPH, baseVersion: 'x' }, KEEP), false)
+  assert.equal(X.draftFits({ graph: GRAPH, baseVersion: 2, overwrites: 1.5 }, KEEP), false)
+  let removed = false
+  const bad = { getItem: () => JSON.stringify({ graph: { ...GRAPH, format: 'x' }, baseVersion: 2 }), removeItem: () => { removed = true } }
+  assert.equal(X.readDraft(bad, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, KEEP) }), null)
+  assert.equal(removed, true)
+  assert.equal(X.draftKey('an', null, 'canvas'), 'dxos.canvas.an.+moi')
+  assert.equal(X.draftKey('an', 'mua'), 'dxos.thietKe.an.mua')
+})
+
+test('canvas drafts: restoreOffer treats a moved block as the same graph', () => {
+  const moved = { ...GRAPH, nodes: [{ id: 'n1', position: { x: 9, y: 9 } }] }
+  const server = { graph: { ...GRAPH, nodes: [{ id: 'n1', position: { x: 0, y: 0 } }] }, version: 3 }
+  assert.equal(X.restoreOffer({ graph: moved, baseVersion: 3 }, server, { payloadKey: 'graph', same: sameGraph }), null)
+  assert.ok(X.restoreOffer({ graph: moved, baseVersion: 3 }, server, { payloadKey: 'graph' }), 'by default the wire compare sees the move')
+  assert.equal(X.restoreOffer({ graph: moved, baseVersion: 2 }, server, { payloadKey: 'graph', same: sameGraph }).moved, true)
 })

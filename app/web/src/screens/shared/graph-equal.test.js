@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { sameGraph } from './graph-equal.js'
+
+const graph = () => ({ format: 'dxos-canvas/1', process: { key: 'a', name: 'A' }, nodes: [{ id: 'n1', kind: 'start', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, props: { a: 1, b: 2 } }], edges: [], notes: [{ id: 'g1', text: 'x', position: { x: 5, y: 5 } }], tables: [], lookups: [] })
+
+test('key order does not matter', () => {
+  const b = graph()
+  b.nodes[0].props = { b: 2, a: 1 }
+  assert.equal(sameGraph(graph(), { nodes: b.nodes, ...Object.fromEntries(Object.entries(b).reverse()) }), true)
+})
+
+test('a moved or resized block or note is the same graph', () => {
+  const b = graph()
+  b.nodes[0].position = { x: 90, y: 40 }
+  b.nodes[0].size = { w: 9, h: 9 }
+  b.notes[0].position = { x: 1, y: 1 }
+  assert.equal(sameGraph(graph(), b), true)
+})
+
+test('a real change is a different graph', () => {
+  const b = graph()
+  b.nodes[0].props.a = 2
+  assert.equal(sameGraph(graph(), b), false)
+  const c = graph()
+  c.notes[0].text = 'y'
+  assert.equal(sameGraph(graph(), c), false)
+})

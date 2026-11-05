@@ -7,7 +7,8 @@ import UiAlert from '../../ui/UiAlert.vue'
 import { control, area } from '../../ui/classes.js'
 import { t, T } from '../../terms.js'
 import { stepProps } from './step-props.js'
-import { setTop, startersMode, setOpenToAll, setStarterGroups, roleChoices, defaultManager, GUIDE_URL, errorAt } from './form-state.js'
+import { setTop, startersMode, setOpenToAll, setStarterGroups, GUIDE_URL, errorAt } from './form-state.js'
+import { roleChoices, defaultManager } from '../shared/managers.js'
 
 const props = defineProps(stepProps)
 const emit = defineEmits(['update', 'preview'])

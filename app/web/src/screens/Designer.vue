@@ -8,10 +8,11 @@ import { api } from '../api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../run.js'
 import { t, T } from '../terms.js'
 import { toast } from '../ui/toast.js'
-import { countErrors, defaultManager, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, stepNames as namesOfSteps, toWire, unplacedErrors } from './designer/form-state.js'
-import { CHECK_AFTER_MS, debounce } from './designer/debounce.js'
-import { createPreview } from './designer/preview-state.js'
-import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './designer/session.js'
+import { defaultManager } from './shared/managers.js'
+import { countErrors, emptySpec, formErrors, keyStatusErrors, loadSpec, mergeErrors, errorsOfStep, setTop, stepNames as namesOfSteps, toWire, unplacedErrors } from './designer/form-state.js'
+import { CHECK_AFTER_MS, debounce } from './shared/debounce.js'
+import { createPreview } from './shared/preview-state.js'
+import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './shared/session.js'
 import UiAlert from '../ui/UiAlert.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiFormSteps from '../ui/UiFormSteps.vue'
@@ -25,11 +26,11 @@ import Step4Rules from './designer/Step4Rules.vue'
 import Step5Approvals from './designer/Step5Approvals.vue'
 import Step6AiDocument from './designer/Step6AiDocument.vue'
 import TryPanel from './designer/TryPanel.vue'
-import DeployDialog from './designer/DeployDialog.vue'
+import DeployDialog from './shared/DeployDialog.vue'
 import AssistantPanel from './designer/AssistantPanel.vue'
 import AssistantNotes from './designer/AssistantNotes.vue'
 import AssistantCriteria from './designer/AssistantCriteria.vue'
-import { aiFromCriteria, clearGoiY, readGoiY, saveGoiY } from './designer/assistant.js'
+import { aiFromCriteria, clearGoiY, readGoiY, saveGoiY } from './shared/assistant.js'
 
 const props = defineProps({ processKey: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
@@ -154,7 +155,7 @@ open()
 // "Làm mới" must not throw away what is being typed: with a form open only the catalog is read again.
 watch(inject(RELOAD), () => (spec.value || viewOnly.value ? reloadCatalog() : open()))
 
-// Asked on step changes, when the name loses focus, and CHECK_AFTER_MS after the last edit; the race is in designer/preview-state.js.
+// Asked on step changes, when the name loses focus, and CHECK_AFTER_MS after the last edit; the race is in shared/preview-state.js.
 const preview = createPreview({
   wireOf: () => (spec.value ? toWire(spec.value, { creating: creating.value }) : null),
   ask: (wire) => api('/admin/builder/preview', { method: 'POST', body: { spec: wire } }),

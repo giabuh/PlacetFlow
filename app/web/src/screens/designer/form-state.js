@@ -50,15 +50,6 @@ export const setOpenToAll = (spec) => edit(spec, (s) => {
   s.starterGroups = []
   s.openToAll = true
 })
-const ADMIN = 'quan-tri-quy-trinh'
-const SUPER_ADMIN = 'admin'
-export const roleChoices = (catalogRoles) => catalogRoles.filter((r) => r.ma !== ADMIN && r.ma !== SUPER_ADMIN)
-// §9.2 step 1. Only roles the catalog lists count, which leaves out Keycloak's built-in roles.
-export function defaultManager(userRoles, catalogRoles) {
-  const held = roleChoices(catalogRoles).filter((r) => userRoles.includes(r.ma))
-  return (held.find((r) => String(r.phong_ban ?? '').trim()) ?? held.find((r) => r.ma !== 'nhan-vien'))?.ma ?? null
-}
-
 // A field holding one of these ids cannot change type (§6.4), so its control is disabled rather than refused later.
 export const typeLocked = (field) => field.id === 'title' || field.id === 'attachment'
 export const requiredLocked = (field) => field.id === 'title'
@@ -232,14 +223,6 @@ export function variablesOf(spec, catalog, { initiator = '', found = '' } = {}) 
 export const OP_LABEL = { '==': 'bằng', '!=': 'khác', '<': 'nhỏ hơn', '>': 'lớn hơn', '<=': 'nhỏ hơn hoặc bằng', '>=': 'lớn hơn hoặc bằng' }
 // The schema's operators. One missing here would show blank on a spec that uses it, and choosing another item would turn it into "bằng".
 export const opsFor = (kind) => (kind === 'number' ? ['==', '!=', '<', '>', '<=', '>='] : ['==', '!='])
-// "50.000.000" is how a person here writes a number. What is not a whole number, or is too large to hold exactly, stays as
-// typed: the schema then names the problem on this condition, instead of the form dropping what was typed.
-export function parseValue(kind, raw) {
-  if (kind !== 'number' || typeof raw !== 'string') return raw
-  const text = raw.replace(/\s/g, '')
-  const plain = /^-?\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text
-  return /^-?\d+$/.test(plain) && Number.isSafeInteger(Number(plain)) ? Number(plain) : raw
-}
 const GONE = '(không còn dùng được)'
 // A removed choice has no name to show, and its id must not show. A source's value labels are not a closed list: a value without
 // a label is still the value.

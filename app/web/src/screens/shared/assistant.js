@@ -2,7 +2,7 @@
 // The assistant's flow in the browser, with no Vue (spec §4, §8). The browser drives the three parts so that progress is real,
 // a token refreshes per call, and a failure keeps what came before. `send` is one POST; a test passes a stub.
 import { T, t } from '../../terms.js'
-import { setAiOn } from './form-state.js'
+import { setAiOn } from '../designer/form-state.js'
 export const BUSY_RESEND_MS = 10_000
 export const BUSY_LIMIT_MS = 120_000
 const PARTS = [1, 2, 3]

@@ -2,10 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../dev/render-sfc.mjs'
-import { CATALOG } from './test-catalog.js'
+import { CATALOG } from '../designer/test-catalog.js'
 
 // UiDialog teleports, which leaves no text in a server render, so `inline` renders the dialog's body alone.
-const dialog = (props) => renderSfc('screens/designer/DeployDialog.vue', { inline: true, open: true, running: 0, renamed: false, overwrites: null, error: '', ...props })
+const dialog = (props) => renderSfc('screens/shared/DeployDialog.vue', { inline: true, open: true, running: 0, renamed: false, overwrites: null, error: '', ...props })
 
 test('the confirm screen says how many requests keep the old process, and names a rename and the version overwritten', async () => {
   assert.match(await dialog({ running: 12 }), /12 hồ sơ đang chạy giữ quy trình cũ/)
@@ -27,4 +27,11 @@ test('Chạy thử waits while errors remain', async () => {
   assert.match(html, /Sửa hết lỗi rồi mới chạy thử được/)
   // The attribute itself: every UiButton's class holds the word `disabled:`, and its text sits in a span.
   assert.match(html, /<button(?=[^>]*\sdisabled[\s=>])[^>]*>\s*<span[^>]*>\s*Chạy thử/)
+})
+
+test('the confirm screen lists the warnings before the final line, and omits them when there are none', async () => {
+  const html = await dialog({ warnings: ['Thiếu tên', 'Chưa nối'] })
+  assert.match(html, /Còn 2 cảnh báo:/)
+  assert.ok(html.indexOf('Chưa nối') < html.indexOf('Hệ thống kiểm tra lần cuối'))
+  assert.doesNotMatch(await dialog({}), /cảnh báo/)
 })

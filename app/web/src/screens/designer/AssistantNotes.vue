@@ -3,7 +3,7 @@
 <script setup>
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { notesByStep, noteText } from './assistant.js'
+import { notesByStep, noteText } from '../shared/assistant.js'
 
 defineProps({ notes: { type: Array, required: true } })
 const emit = defineEmits(['open', 'dismiss'])

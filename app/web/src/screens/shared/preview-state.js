@@ -3,7 +3,7 @@
 // was sent; otherwise the current text is asked, so generated ids always arrive and never overwrite a keystroke. The promise
 // preview() returns settles when the form holds the answer to what it holds now, so `await preview()` can be read as "checked":
 // it waits for a question already on its way, and past an older question for the newer one. It never rejects.
-import { sameWire } from './form-state.js'
+import { sameWire } from '../designer/form-state.js'
 
 // `wireOf()`: the spec as it would be sent, or null with nothing to ask. `ask(wire)`: the request. `onAnswer(answer)`: called only
 // when `wireOf()` still equals what was asked. `onFail()`: only when the latest question failed. `alive()`: false once the screen left.

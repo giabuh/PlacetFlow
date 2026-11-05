@@ -1,32 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 // The designer's session rules, pure: the autosaved draft, the offer to restore it, the 409 of a deploy and what "Chạy thử"
 // sends. Storage and timers are passed in, so a test holds them.
-import { parseValue, sameWire, variablesOf } from './form-state.js'
+import { sameWire, variablesOf } from '../designer/form-state.js'
+import { parseValue } from './values.js'
 
-// "+" cannot be in a process key, so a process named "Mới" (key moi) never shares the slot of a new one.
-export const draftKey = (username, key) => `dxos.thietKe.${username}.${key ?? '+moi'}`
+// "+" cannot be in a process key, so a process named "Mới" (key moi) never shares the slot of a new one. The canvas passes its own prefix.
+export const draftKey = (username, key, prefix = 'thietKe') => `dxos.${prefix}.${username}.${key ?? '+moi'}`
 
-// A draft another version of the app wrote, or a damaged one, must not stop the screen from opening.
-export function readDraft(storage, key) {
+// A draft another version of the app wrote, or a damaged one, must not stop the screen from opening. The design sits under
+// payloadKey: `spec` for the form, `graph` for the canvas.
+export function readDraft(storage, key, { payloadKey = 'spec', fits } = {}) {
   let draft = null
   try {
     draft = JSON.parse(storage.getItem(key))
   } catch { /* handled below */ }
-  if (draft && typeof draft.spec === 'object' && draft.spec && 'baseVersion' in draft) return draft
+  if (draft && typeof draft[payloadKey] === 'object' && draft[payloadKey] && 'baseVersion' in draft && (!fits || fits(draft))) return draft
   try { storage.removeItem(key) } catch { /* nothing more to do */ }
   return null
 }
 
+const GRAPH_LISTS = ['nodes', 'edges', 'notes', 'tables', 'lookups']
 // Readable JSON is not yet a form: the steps read these lists without asking, so a draft lacking one would break the screen on restoring.
-export const draftFits = ({ spec, baseVersion, overwrites }) => (baseVersion === null || Number.isSafeInteger(baseVersion))
-  && (overwrites === undefined || overwrites === null || Number.isSafeInteger(overwrites))
-  && ['managers', 'fields', 'lookups', 'rules', 'approvals'].every((list) => Array.isArray(spec[list]))
-  && !!spec.document && typeof spec.document === 'object'
+export const draftFits = (draft, { payloadKey = 'spec' } = {}) => {
+  const { baseVersion, overwrites } = draft
+  const body = draft[payloadKey]
+  const design = payloadKey === 'graph'
+    ? body.format === 'dxos-canvas/1' && GRAPH_LISTS.every((list) => Array.isArray(body[list]))
+    : ['managers', 'fields', 'lookups', 'rules', 'approvals'].every((list) => Array.isArray(body[list])) && !!body.document && typeof body.document === 'object'
+  return (baseVersion === null || Number.isSafeInteger(baseVersion))
+    && (overwrites === undefined || overwrites === null || Number.isSafeInteger(overwrites))
+    && design
+}
 
 // What to ask when a draft exists: null when there is nothing to restore (no draft, or it equals what the server has).
-export function restoreOffer(draft, server) {
+export function restoreOffer(draft, server, { payloadKey = 'spec', same = sameWire } = {}) {
   if (!draft) return null
-  if (server && draft.baseVersion === server.version && sameWire(draft.spec, server.spec)) return null
+  if (server && draft.baseVersion === server.version && same(draft[payloadKey], server[payloadKey])) return null
   return { draft, moved: !!server && draft.baseVersion !== server.version, from: draft.baseVersion, to: server?.version ?? null, overwrites: draft.overwrites ?? null }
 }
 

@@ -6,7 +6,8 @@
 import { computed } from 'vue'
 import { control } from '../../ui/classes.js'
 import UiButton from '../../ui/UiButton.vue'
-import { OP_LABEL, addCondition, conditionOnVar, conditionWithRef, conditionWithValue, errorAt, errorsUnder, opsFor, parseValue, removeCondition, setCondition, varChoices } from './form-state.js'
+import { OP_LABEL, addCondition, conditionOnVar, conditionWithRef, conditionWithValue, errorAt, errorsUnder, opsFor, removeCondition, setCondition, varChoices } from './form-state.js'
+import { parseValue } from '../shared/values.js'
 
 const props = defineProps({
   spec: { type: Object, required: true },

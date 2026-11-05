@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { NOTE_CODES, repairPart } from '../../../../server/proposal-repair.js'
 import { SOURCES } from '../../../../server/test-sources.js'
 import { aiFromCriteria, BUSY_LIMIT_MS, clearGoiY, createRun, formHasContent, goiYKey, NOTE_TEXT_CODES, noteText, notesByStep, readGoiY, saveGoiY, waitedSeconds } from './assistant.js'
-import { emptySpec, formErrors, loadSpec, setMarkedColumn, setTop } from './form-state.js'
+import { emptySpec, formErrors, loadSpec, setMarkedColumn, setTop } from '../designer/form-state.js'
 const ok = (part, extra = {}) => ({ part, status: 'ok', spec: { name: `sau-${part}` }, notes: [{ step: part * 2, kind: 'check', code: 'x', params: {} }], openErrors: 0, ...extra })
 const failed = (part) => ({ part, status: 'failed', spec: { name: `giu-${part}` }, notes: [{ step: part, kind: 'fill', code: 'part_failed', params: { steps: [part] } }], openErrors: 0 })
 const http = (status, body) => Object.assign(new Error(body?.message ?? 'x'), { status, body })

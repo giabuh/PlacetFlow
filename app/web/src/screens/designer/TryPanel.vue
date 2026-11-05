@@ -11,7 +11,7 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { control } from '../../ui/classes.js'
 import { sameWire, toWire } from './form-state.js'
-import { defaultedLabels, emptyTry, groupLabel, missingValues, tryBody, tryInputs } from './session.js'
+import { defaultedLabels, emptyTry, groupLabel, missingValues, tryBody, tryInputs } from '../shared/session.js'
 
 const props = defineProps({ spec: { type: Object, required: true }, catalog: { type: Object, required: true }, creating: Boolean, errorCount: { type: Number, default: 0 }, ask: Function })
 // `result`: the answer shown here, for the diagram to walk ({ reasons, steps: [{ id, name, group }], defaulted }), or null

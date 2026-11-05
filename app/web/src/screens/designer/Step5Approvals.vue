@@ -13,9 +13,11 @@ import UiPanel from '../../ui/UiPanel.vue'
 import ConditionRows from './ConditionRows.vue'
 import {
   addApproval, addCase, approverSummary, cardFootErrors, chooseWho, conditionText, doneIsWritable, errorAt, errorsUnder, isFallbackStep, markedColumns, markedPattern, moveApproval, moveCase,
-  onlyIfChoices, parseValue, patchApproval, patchCase, rememberStep, removeApproval, removeCase, removeEscalateIf, roleChoices, setDoneIsEnough, setFixedGroups,
+  onlyIfChoices, patchApproval, patchCase, rememberStep, removeApproval, removeCase, removeEscalateIf, setDoneIsEnough, setFixedGroups,
   setMarkedColumn, setOffersSupplement, setOnlyIf, setRoutingDefault, setRoutingOn, toBranchValue, toggled, variablesOf,
 } from './form-state.js'
+import { roleChoices } from '../shared/managers.js'
+import { parseValue } from '../shared/values.js'
 import { stepProps } from './step-props.js'
 
 const props = defineProps(stepProps)

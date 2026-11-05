@@ -59,19 +59,11 @@ test('toWire: text goes out as NFC, and the key stays out while creating so a re
   assert.equal(S.toWire(base({ key: 'cu' })).key, 'cu')
 })
 
-test('condition values: thousands separators are read, what is not a whole number stays as typed for the schema to name', () => {
-  for (const [raw, value] of [['50.000.000', 50000000], ['50,000', 50000], ['1 000', 1000], ['-5', -5], ['1,5', '1,5'], ['abc', 'abc']]) assert.equal(S.parseValue('number', raw), value)
-  assert.equal(S.parseValue('text', '50.000'), '50.000')
-})
-
 test('"Mọi người" is its own choice, never assumed; the default manager is a held office role, never the administrator', () => {
   assert.equal(S.startersMode(base()), null)
   const all = S.setOpenToAll(base({ starterGroups: ['nhan-vien'] }))
   assert.deepEqual([S.startersMode(all), all.starterGroups], ['all', []])
   assert.equal('openToAll' in S.setStarterGroups(all, ['hanh-chinh']), false)
-  assert.equal(S.defaultManager(['quan-tri-quy-trinh', 'hanh-chinh', 'nhan-vien'], CATALOG.roles), 'hanh-chinh')
-  assert.equal(S.defaultManager(['quan-tri-quy-trinh', 'nhan-vien', 'ban-giam-doc', 'default-roles-dxos'], CATALOG.roles), 'ban-giam-doc')
-  assert.equal(S.defaultManager(['quan-tri-quy-trinh', 'nhan-vien', 'offline_access'], CATALOG.roles), null)
 })
 
 test('a generated id on a field becoming a file goes away, so normalizeSpec can name it attachment', () => {
@@ -239,14 +231,6 @@ test('not found on a source with no name yet: "báo lý do" changes nothing, and
   const reason = S.setNotFound(named, 0, 'reason', 'Không có')
   assert.deepEqual(reason.rules, [{ when: [{ var: `${named.lookups[0].name}_found`, op: '==', value: false }], reason: 'Không có' }])
   assert.deepEqual(normalizeSpec(S.toWire(reason)), reason)
-})
-
-test('a whole number too large to hold exactly stays as typed, and the schema reports it on the condition', () => {
-  assert.equal(S.parseValue('number', '9007199254740991'), Number.MAX_SAFE_INTEGER)
-  assert.equal(S.parseValue('number', '9.007.199.254.740.991'), Number.MAX_SAFE_INTEGER)
-  for (const raw of ['9007199254740992', '-9007199254740992', '12345678901234567890', '12.345.678.901.234.567.890']) assert.equal(S.parseValue('number', raw), raw)
-  const spec = normalizeSpec(base({ fields: [TITLE, { id: 'tien', name: 'Tiền', type: 'long', required: true }], rules: [{ when: [{ var: 'tien', op: '>', value: S.parseValue('number', '12345678901234567890') }], reason: 'R' }] }))
-  assert.ok(validateSpec(spec, { sources: SOURCES }).some((e) => e.step === 4 && e.field === 'rules.0.when.0.value'))
 })
 
 // After review: each of these silently changed who approves or what a rule reads on a spec that still validated.
