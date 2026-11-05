@@ -18,8 +18,8 @@ import UiAlert from '../ui/UiAlert.vue'
 
 const props = defineProps({ task: { type: Object, required: true }, busy: String })
 const emit = defineEmits(['back', 'done'])
-const run = inject(RUN)
-const refresh = inject(REFRESH)
+const run = inject(RUN, null)
+const refresh = inject(REFRESH, null)
 
 const taskValues = ref({})
 watch(() => props.task, (t) => {
@@ -34,6 +34,7 @@ const linked = computed(() => props.task.linked ?? [])
 const verdict = computed(() => ruleVerdict(props.task.rule))
 const mode = computed(() => props.task.mode ?? (isReview.value ? 'review' : 'supplement'))
 const isStaff = computed(() => mode.value === 'staff')
+const isSupplement = computed(() => !isReview.value && !isStaff.value)
 const hasAside = computed(() => (isReview.value || isStaff.value) && !!(verdict.value || linked.value.length || props.task.ai))
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const isLong = (field) => String(field.value).length > 60
@@ -81,6 +82,10 @@ const download = (key) => run('Đang tải…', async () => {
   <!-- From lg the case and the decision float left (two thirds) and the data floats right: a grid would stretch the
        case row to the data column's height (grid-rows auto/1fr needs an arbitrary value) and open a gap above the decision. -->
   <form class="flex flex-col gap-4 max-md:pb-20" :class="hasAside ? 'lg:flow-root' : ''" @submit.prevent="decide">
+    <UiAlert v-if="isSupplement && task.lastComment" tone="wait">
+      <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
+      <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
+    </UiAlert>
     <UiPanel :title="task.name" :description="`${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
       <div class="flex flex-col gap-4">
         <dl v-if="isReview || isStaff" class="grid gap-2.5 sm:grid-cols-2">
@@ -101,11 +106,11 @@ const download = (key) => run('Đang tải…', async () => {
           </dl>
         </section>
 
-        <AiOpinion v-if="task.ai && !hasAside" :ai="task.ai" inset />
+        <AiOpinion v-if="!isSupplement && task.ai && !hasAside" :ai="task.ai" inset />
         <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
         <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
         <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
-        <p v-if="task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
+        <p v-if="!isSupplement && task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
 
         <section v-if="isReview && task.changes?.length" class="rounded-card border border-amber-tint bg-amber-tint p-4" aria-labelledby="h-changes">
           <h4 id="h-changes" class="text-title font-semibold text-amber">{{ T('nguoiGui') }} đã bổ sung</h4>

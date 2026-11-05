@@ -5,7 +5,7 @@ import { kc, api } from './api.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
 import { knownRoute, parseRoute, routeOf } from './router.js'
 import { pages, navGroups, crumbOf, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
-import { config, t } from './terms.js'
+import { config, t, T } from './terms.js'
 import AppShell from './layout/AppShell.vue'
 import QuickSearch from './layout/QuickSearch.vue'
 import UiButton from './ui/UiButton.vue'
@@ -153,6 +153,8 @@ watch(taskId, (id) => {
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
 const page = computed(() => pages()[pageOf(route.value)])
+const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
+const pageDesc = computed(() => isSupplementTask.value ? `${T('nguoiDuyet')} cần bạn bổ sung thông tin cho ${t('hoSo')} này.` : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 const title = computed(() => extra.value ?? page.value.title)
@@ -191,7 +193,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Apps v-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
-  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="page.desc"
+  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="pageDesc"
     :crumb="crumbOf(route, extra)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <Overview v-if="route.name === 'overview'" :busy="busy" />
