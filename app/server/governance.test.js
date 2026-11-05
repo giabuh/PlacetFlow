@@ -52,6 +52,7 @@ const REQUIRED_FILES = [
   'scripts/third-party.mjs',
   '.env.example',
   'docs/API_REFERENCE.md',
+  'docs/USER_GUIDE.md',
 ]
 
 test('all open-source governance, diagnostic and documentation files exist with LF line endings', { skip }, () => {
@@ -143,6 +144,7 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'scripts/third-party.mjs',
     '.env.example',
     'docs/API_REFERENCE.md',
+    'docs/USER_GUIDE.md',
   ]
   for (const rel of spdxFiles) {
     // REUSE-IgnoreStart
