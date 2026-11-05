@@ -4,15 +4,14 @@
 import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
-import { Controls } from '@vue-flow/controls'
+import { Controls, ControlButton } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
-import UiButton from '../../ui/UiButton.vue'
 import BlockNode from './BlockNode.vue'
 import Palette from './Palette.vue'
-import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges } from './board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift } from './board-events.js'
 import { newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { toFlowEdges, toFlowNodes } from './flow-view.js'
@@ -27,7 +26,7 @@ const props = defineProps({
   editing: Boolean,
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo'])
-const { fitView, setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes } = useVueFlow()
+const { fitView, setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
 const root = ref(null)
 const attach = ref(null)
 
@@ -113,6 +112,17 @@ defineExpose({
     setCenter(n.position.x + n.size.w / 2, n.position.y + n.size.h / 2, { zoom: 1, duration: 200 })
     emit('select', id)
   },
+  // Pans, never zooms, and only when the block is not fully in view (the screen calls it on a selection).
+  revealNode(id) {
+    const n = props.graph.nodes.find((x) => x.id === id)
+    if (!n || !dimensions.value.width) return
+    const h = findNode(id)?.dimensions?.height || n.size.h
+    const v = getViewport()
+    const shift = revealShift({ node: { x: n.position.x, y: n.position.y, w: n.size.w, h }, viewport: v, size: dimensions.value })
+    if (!shift) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
+  },
   fit: () => fitView({ padding: 0.2 }),
 })
 </script>
@@ -127,11 +137,10 @@ defineExpose({
       <Background variant="dots" />
       <MiniMap position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
         mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />
-      <Controls position="bottom-left" />
+      <Controls position="bottom-left">
+        <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
+      </Controls>
     </VueFlow>
-    <div class="absolute top-3 left-3 z-10"><Palette :editing="editing" :attach="attach" @pick="pick" @cancel="attach = null" /></div>
-    <div class="absolute top-3 right-3 z-10">
-      <UiButton size="sm" aria-label="Tự xếp các khối" @click="layout">⤢ Tự xếp</UiButton>
-    </div>
+    <div class="absolute top-16 left-3 z-10"><Palette :editing="editing" :attach="attach" @pick="pick" @cancel="attach = null" /></div>
   </div>
 </template>

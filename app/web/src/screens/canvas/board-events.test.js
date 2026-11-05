@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newGraph } from './blocks.js'
+import { newGraph, PALETTE } from './blocks.js'
 import { applyOps } from './ops.js'
-import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges } from './board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, revealShift } from './board-events.js'
 import { checkGraphShape } from '../../../../server/canvas-shape.js'
 
 const graph = () => {
@@ -92,4 +92,51 @@ test('attach placement is right of the block, null when the block is gone; drops
   assert.equal(attachAt(g, { node: 'gone', port: 'out' }), null)
   assert.equal(isBlockKind('approval'), true)
   for (const k of ['', null, 'nope', undefined]) assert.equal(isBlockKind(k), false)
+})
+
+const withNote = () => {
+  const g = graph()
+  g.notes.push({ id: 'note1', text: 'x', position: { x: 0, y: 200 }, size: { w: 200, h: 90 }, attachedTo: 'end1', linkId: 'note1Link' })
+  g.notes.push({ id: 'note2', text: '', position: { x: 300, y: 200 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  return g
+}
+
+test('a note moves with setProps position, goes with setProcess notes, and the shape stays valid', () => {
+  const g = withNote()
+  const moved = opsFromNodeChanges(g, [{ id: 'note1', type: 'position', dragging: false }], [{ id: 'note1', position: { x: 40.2, y: 210 } }])
+  assert.deepEqual(moved, [{ op: 'setProps', id: 'note1', path: 'position', value: { x: 40, y: 210 } }])
+  ok(g, moved)
+  const gone = opsFromNodeChanges(g, [{ id: 'note1', type: 'remove' }])
+  assert.deepEqual(gone, [{ op: 'setProcess', path: 'notes', value: [g.notes[1]] }])
+  ok(g, gone)
+  const key = opsFromKey(g, 'note2', { key: 'Delete' })
+  assert.deepEqual(key, [{ op: 'setProcess', path: 'notes', value: [g.notes[0]] }])
+  ok(g, key)
+  assert.deepEqual(opsFromKey(g, 'note2', { key: 'ArrowDown' }), [{ op: 'setProps', id: 'note2', path: 'position', value: { x: 300, y: 220 } }])
+  assert.equal(opsFromNodeChanges(g, [{ id: 'nope', type: 'remove' }]), null)
+})
+
+test('a block removed together with its attached note keeps one valid op list', () => {
+  const g = withNote()
+  const ops = opsFromNodeChanges(g, [{ id: 'end1', type: 'remove' }, { id: 'note1', type: 'remove' }])
+  ok(g, ops)
+  assert.equal(applyOps(g, ops).notes.length, 1)
+})
+
+test('revealShift pans only when the block is not fully in view, leaving room for the inspector', () => {
+  const view = { x: 0, y: 0, zoom: 1 }
+  const size = { width: 1000, height: 600 }
+  const node = (x, y) => ({ x, y, w: 240, h: 96 })
+  assert.equal(revealShift({ node: node(100, 100), viewport: view, size }), null)
+  assert.deepEqual(revealShift({ node: node(600, 100), viewport: view, size }), { dx: -176, dy: 0 })
+  assert.deepEqual(revealShift({ node: node(-100, 100), viewport: view, size }), { dx: 116, dy: 0 })
+  assert.deepEqual(revealShift({ node: node(100, 560), viewport: view, size }), { dx: 0, dy: -72 })
+  // zoom is kept in the maths: at 2x the block spans 250..730, past the 664 limit
+  assert.deepEqual(revealShift({ node: node(100, 100), viewport: { x: 50, y: 0, zoom: 2 }, size }), { dx: -66, dy: 0 })
+})
+
+test('a drop accepts no kind of a disabled palette group', () => {
+  const disabled = PALETTE().filter((g) => g.disabled).flatMap((g) => g.blocks.map((b) => b.kind))
+  assert.ok(disabled.length > 0)
+  for (const k of disabled) assert.equal(isBlockKind(k), false)
 })

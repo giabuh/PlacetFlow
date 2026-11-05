@@ -7,13 +7,19 @@ const STEP = 20
 const ARROW = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }
 const orNull = (ops) => (ops.length ? ops : null)
 
-// A drag-end change carries no position in Vue Flow 1.48, so the final one comes from `nodes`, the board's own copy
-// (already updated by the in-flight changes of the same drag).
+// Notes have no remove op: the list is written back without them (Decision 6).
+const noteRemoveOps = (graph, ids) => {
+  const gone = new Set(ids)
+  return graph.notes.some((n) => gone.has(n.id)) ? [{ op: 'setProcess', path: 'notes', value: graph.notes.filter((n) => !gone.has(n.id)) }] : []
+}
+
+// A drag-end change carries no position in Vue Flow 1.48, so the final one comes from `nodes`, the Vue Flow store's
+// getNodes (already updated by the in-flight changes of the same drag). Notes move and go like blocks.
 export function opsFromNodeChanges(graph, changes, nodes = []) {
   const moved = {}
   const gone = []
   for (const c of changes) {
-    const node = graph.nodes.find((n) => n.id === c.id)
+    const node = graph.nodes.find((n) => n.id === c.id) ?? graph.notes.find((n) => n.id === c.id)
     if (!node) continue
     if (c.type === 'remove') gone.push(c.id)
     else if (c.type === 'position' && c.dragging === false) {
@@ -23,7 +29,7 @@ export function opsFromNodeChanges(graph, changes, nodes = []) {
       if (p.x !== node.position.x || p.y !== node.position.y) moved[c.id] = p
     }
   }
-  return orNull([...removeOps(graph, gone), ...moveOps(moved)])
+  return orNull([...removeOps(graph, gone), ...noteRemoveOps(graph, gone), ...moveOps(moved)])
 }
 
 export function opsFromEdgeChanges(graph, changes) {
@@ -41,8 +47,8 @@ export function opsFromKey(graph, selection, event) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
   if (mod || !selection) return null
-  if (event.key === 'Delete' || event.key === 'Backspace') return orNull(removeOps(graph, [selection]))
-  const node = graph.nodes.find((n) => n.id === selection)
+  if (event.key === 'Delete' || event.key === 'Backspace') return orNull([...removeOps(graph, [selection]), ...noteRemoveOps(graph, [selection])])
+  const node = graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
   const d = ARROW[event.key]
   return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null
 }
@@ -61,3 +67,17 @@ export function attachAt(graph, attach) {
 }
 
 export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.blocks.some((b) => b.kind === kind))
+
+// How far to pan so a block is fully in view with room for the inspector on the right; null when it already is.
+// node is { x, y, w, h } in flow coordinates, viewport { x, y, zoom }, size the board's pixel size.
+export function revealShift({ node, viewport: v, size, inspector = 320, pad = 16 }) {
+  const left = node.x * v.zoom + v.x
+  const top = node.y * v.zoom + v.y
+  const right = left + node.w * v.zoom
+  const bottom = top + node.h * v.zoom
+  const room = size.width - inspector - pad
+  const fit = (lo, hi, max) => (lo < pad ? pad - lo : hi > max ? Math.max(max - hi, pad - lo) : 0)
+  const dx = fit(left, right, room)
+  const dy = fit(top, bottom, size.height - pad)
+  return dx || dy ? { dx: Math.round(dx), dy: Math.round(dy) } : null
+}
