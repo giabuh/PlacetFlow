@@ -604,6 +604,17 @@ test('from-spec: a bundled spec gives a shape-valid graph and notes mapped to bl
   assert.deepEqual(body.aiCriteria, ['Tiêu chí một'])
 })
 
+test('from-spec: an approval with an empty group is accepted and the check reports it', async (t) => {
+  const { call } = await harness(t)
+  const spec = specOf('duyet-de-cuong')
+  spec.approvals.find((a) => !a.groupFrom).group = []
+  const res = await call('/api/admin/canvas/from-spec', { spec })
+  assert.equal(res.statusCode, 200, res.body)
+  const { graph } = res.json()
+  const checked = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json()
+  assert.ok(checked.findings.some((f) => f.code === 'approval-group-missing'), JSON.stringify(checked.findings.map((f) => f.code)))
+})
+
 test('from-spec: a failed part 3 leaves approvals out with the note; bad input is a 400', async (t) => {
   const { call } = await harness(t)
   const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 5, code: 'part_failed', params: { part: 3 } }] })

@@ -129,3 +129,14 @@ test('notes for several left-out parts sit side by side', () => {
   const g = lenient(load('../processes/specs/duyet-to-trinh.json'), { skip: ['rules', 'routing'] })
   assert.deepEqual(g.notes.map((n) => n.position), [{ x: 0, y: -160 }, { x: 280, y: -160 }])
 })
+
+test('an approval with an empty group gets groups null, and the missing group is a finding', () => {
+  for (const group of [[]]) {
+    const spec = load('../processes/specs/duyet-to-trinh.json')
+    const a = spec.approvals.find((x) => !x.groupFrom)
+    a.group = group
+    const g = lenient(normalizeSpec(spec))
+    assert.equal(g.nodes.find((n) => n.id === a.id).props.groups, null)
+    assert.ok(codes(g).includes('approval-group-missing'), JSON.stringify(checkGraph(g, ctx).findings.map((f) => f.code)))
+  }
+})

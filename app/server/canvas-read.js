@@ -56,7 +56,8 @@ function approvalForm(fields) {
 const groupsOf = (el) => {
   const raw = fattr(el, 'candidateGroups')
   const v = GROUP_VAR.exec(raw)
-  return v ? { groups: null, groupFrom: v[1] } : { groups: raw.split(',').map((g) => g.trim()).filter(Boolean), groupFrom: null }
+  const list = raw.split(',').map((g) => g.trim()).filter(Boolean)
+  return v ? { groups: null, groupFrom: v[1] } : { groups: list.length ? list : null, groupFrom: null }
 }
 
 function readTables(dmnDocs, dmns, key) {

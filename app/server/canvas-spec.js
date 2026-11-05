@@ -111,7 +111,7 @@ export function specToGraph(input, { sources, skip = [] }) {
         own.edges.push(edge(`enter${S}`, `gwEntry${S}`, 'r1', a.id, 'Có'), edge(`skip${S}`, `gwEntry${S}`, 'otherwise', entry(i + 1), 'Không'))
       }
       own.nodes.push(node(a.id, 'approval', a.name, {
-        groups: a.groupFrom || !a.group ? null : [...a.group], groupFrom: a.groupFrom || null, decisions,
+        groups: a.groupFrom || !a.group?.length ? null : [...a.group], groupFrom: a.groupFrom || null, decisions,
         exceptionNote: i === last || Boolean(a.escalateIf),
       }, { gateway: `gwDecision${S}`, doneFlow: `done${S}` }))
       let approved
