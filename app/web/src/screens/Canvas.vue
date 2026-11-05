@@ -651,7 +651,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
-            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :initial="assistantText" @handoff="handoff" @close="side = null" />
+            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" @handoff="handoff" @close="side = null" />
           </div>
           <div v-if="side === 'try'" class="pointer-events-auto flex flex-col gap-2">
             <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" @result="onTryResult" @step="onTryStep" />

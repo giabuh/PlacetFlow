@@ -58,6 +58,15 @@ test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs 
   assert.equal(calls, 3)
 })
 
+test('a start text sends the first request with it at once, with no confirm', async () => {
+  const sent = []
+  const page = await mountAssistant(async (b) => { sent.push(b); return ok(b.part) }, { hasContent: true, start: LONG })
+  await page.settle()
+  assert.equal(sent[0].part, 1)
+  assert.ok(JSON.stringify(sent[0]).includes(LONG), 'the start text is what is sent')
+  assert.ok(!page.text.includes('Thay nội dung đang có?'))
+})
+
 test('a failing part shows its message, Thử lại bước này and Mở phần đã có; retry reruns it', async () => {
   let down = true
   const send = async (b) => {

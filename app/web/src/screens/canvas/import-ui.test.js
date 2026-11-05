@@ -61,6 +61,15 @@ test('a pick reads as done; open remaps first, then emits', async () => {
   assert.deepEqual(events, [['open', { graph: { ...imported, imports: null }, diagram: '<d/>' }]])
 })
 
+test('an answer passed in shows its rows without asking import again, and open emits it after a pick', async () => {
+  const { page, calls, events } = await mount({ answers: { '/admin/canvas/remap': { graph: { ...imported, imports: null } } }, props: { answer: { graph: imported, diagram: '<d/>' } } })
+  assert.match(page.text, /Vai trò: ke-toan/)
+  await page.change('imp-pick-u1', 'hanh-chinh')
+  await page.click('imp-open')
+  assert.deepEqual(calls.map((c) => c[0]), ['/admin/canvas/remap'])
+  assert.deepEqual(events, [['open', { graph: { ...imported, imports: null }, diagram: '<d/>' }]])
+})
+
 test('open with entries left sends no remap', async () => {
   const { page, calls, events } = await mount({ answers: ANSWERS })
   await upload(page)
