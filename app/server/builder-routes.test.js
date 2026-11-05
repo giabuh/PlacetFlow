@@ -19,7 +19,7 @@ const ADMIN = { username: 'quan.tri', name: 'Q', roles: ['quan-tri-quy-trinh', '
 const xmlOf = (spec) => build(normalizeSpec(spec), SOURCES).bpmn
 
 // A small Flowable and PostgREST: `deployed` maps a key to { version, xml }.
-async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = false, fail = () => {}, down = () => false } = {}) {
+async function harness(t, { user = ADMIN, roles = ['ban-giam-doc'], deployed = {}, rows = {}, logger = false, canvas = {}, fail = () => {}, down = () => false } = {}) {
   const calls = []
   const gw = async (_token, path, opts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
@@ -27,7 +27,7 @@ async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = fal
     if (down(path, calls)) throw new Error('gateway down')
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
-    if (path.startsWith('/data/vai_tro')) return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc', phong_ban: '', ten_mau: 'x' }]
+    if (path.startsWith('/data/vai_tro')) return roles.map((ma) => ({ ma, ten: ma === 'ban-giam-doc' ? 'Ban Giám đốc' : ma, phong_ban: '', ten_mau: 'x' }))
     if (path.startsWith('/workflow/repository/process-definitions?')) {
       const d = deployed[q.get('key')]
       return d ? { total: 1, data: [{ id: `${q.get('key')}:${d.version}:1`, key: q.get('key'), version: d.version }] } : { total: 0, data: [] }
@@ -46,7 +46,7 @@ async function harness(t, { user = ADMIN, deployed = {}, rows = {}, logger = fal
     for (const [view, row] of Object.entries(rows)) if (path.startsWith(`/data/${view}?`)) return row ? [row] : []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const app = await buildApp({ logger, gw, bffToken: async () => 'service', verifyUser: async () => (typeof user === 'function' ? user() : user) })
+  const app = await buildApp({ logger, ...canvas, gw, bffToken: async () => 'service', verifyUser: async () => (typeof user === 'function' ? user() : user) })
   t.after(() => app.close())
   const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
   return { call, calls, deployed }
@@ -644,18 +644,37 @@ test('keyStatus: new, yours, other', async () => {
   assert.equal((await run('theirs', ['phong-b'])).status, 'other')
 })
 
+const bundled = () => ['xac-nhan-sinh-vien.bpmn20.xml', 'xac-nhan-sinh-vien.dieu-kien.dmn']
+  .map((name) => ({ name, content: readFileSync(new URL(`../processes/${name}`, import.meta.url), 'utf8') }))
+const WARNINGS = [
+  'Chưa xử lý trường hợp không tìm thấy dữ liệu "hm" trước bước "Kiểm tra lại điều kiện"',
+  'Chưa xử lý trường hợp không tìm thấy dữ liệu "hm" trước bước "Luật điều kiện"',
+]
+const CTSV = { ...ADMIN, roles: [...ADMIN.roles, 'ctsv'] }
+
 test('upload preview: says whether the canvas opens the package, with its warnings', async (t) => {
-  const { packageToGraph } = await import('./canvas-read.js')
-  const { checkGraph } = await import('./canvas-check.js')
-  const { availableTemplates } = await import('./templates.js')
-  const files = ['xac-nhan-sinh-vien.bpmn20.xml', 'xac-nhan-sinh-vien.dieu-kien.dmn']
-    .map((name) => ({ name, content: readFileSync(new URL(`../processes/${name}`, import.meta.url), 'utf8') }))
-  const user = { ...ADMIN, roles: [...ADMIN.roles, 'ctsv'] }
-  const body = (await (await harness(t, { user })).call(PREVIEW, { files })).json()
+  const { call } = await harness(t, { user: CTSV, roles: ['ban-giam-doc', 'ctsv', 'sinh-vien'] })
+  const body = (await call(PREVIEW, { files: bundled() })).json()
   assert.equal(body.ok, true, JSON.stringify(body)); assert.equal(body.opensInCanvas, true)
-  assert.ok(Array.isArray(body.warnings) && new Set(body.warnings).size === body.warnings.length)
-  // Same findings a direct check gives, with the roles the harness lists.
-  const { graph } = packageToGraph({ bpmn: files[0].content, dmns: [{ name: files[1].name, xml: files[1].content }] }, { sources: SOURCES, templates: availableTemplates() })
-  const want = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: ['ban-giam-doc'], callerGroups: user.roles, isNewKey: true }).findings.map((f) => f.message)
-  assert.deepEqual(body.warnings, [...new Set(want)])
+  assert.deepEqual(body.warnings, WARNINGS)
+})
+
+test('upload preview: a package the canvas reads view-only says so and lists no warnings', async (t) => {
+  const [bpmn, dmn] = bundled()
+  // A requester step that also names a group: valid for the platform, not a block the canvas has.
+  const viewOnly = { ...bpmn, content: bpmn.content.replace('flowable:assignee="${initiator}"', 'flowable:assignee="${initiator}" flowable:candidateGroups="ctsv"') }
+  const { call } = await harness(t, { user: CTSV, roles: ['ban-giam-doc', 'ctsv', 'sinh-vien'] })
+  const body = (await call(PREVIEW, { files: [viewOnly, dmn] })).json()
+  assert.equal(body.ok, true, JSON.stringify(body)); assert.equal(body.opensInCanvas, false); assert.deepEqual(body.warnings, [])
+})
+
+test('upload preview: a canvas read or check that throws still answers, as not opening in the canvas', async (t) => {
+  const boom = () => { throw new Error('boom') }
+  for (const canvas of [{ canvasRead: boom }, { canvasCheck: boom }]) {
+    const { call } = await harness(t, { user: CTSV, roles: ['ban-giam-doc', 'ctsv', 'sinh-vien'], canvas })
+    const res = await call(PREVIEW, { files: bundled() })
+    assert.equal(res.statusCode, 200, res.body)
+    const body = res.json()
+    assert.equal(body.ok, true); assert.equal(body.opensInCanvas, false); assert.deepEqual(body.warnings, [])
+  }
 })

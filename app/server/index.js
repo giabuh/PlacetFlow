@@ -59,6 +59,8 @@ const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
+// Seams so a test can make the canvas read or check fail.
+const { canvasRead = packageToGraph, canvasCheck = checkGraph } = deps
 // A test's fake gateway must not meet another test's value.
 clearConfigCache()
 clearStatusCache()
@@ -898,13 +900,14 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
   let opensInCanvas = false, warnings = []
   try {
     const templates = availableTemplates()
-    const { graph } = packageToGraph({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => ({ name: f.name, xml: f.xml })) }, { sources, templates })
+    const { graph } = canvasRead({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => ({ name: f.name, xml: f.xml })) }, { sources, templates })
     opensInCanvas = graph.viewOnly === null && checkGraphShape(graph).ok
     if (opensInCanvas) {
       const ctx = { sources, templates, roles: roles.map((r) => r.ma), callerGroups: req.user.roles, isNewKey: !current }
-      warnings = [...new Set(checkGraph(graph, ctx).findings.map((f) => f.message))]
+      warnings = [...new Set(canvasCheck(graph, ctx).findings.map((f) => f.message))]
     }
   } catch (err) {
+    opensInCanvas = false
     req.log.warn({ err }, 'canvas could not read an uploaded package')
   }
   return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
