@@ -57,9 +57,39 @@ for (const [code, g] of Object.entries(cases)) {
   test(code, () => assert.deepEqual(codes(g, code === 'managers-admin' ? { ...ctx, roles: null } : ctx), also[code] ?? [code]))
 }
 
-test('managers-unknown and managers-not-mine', () => {
+test('managers-unknown', () => {
   only(copy((g) => { g.process.managers = ['la'] }), 'managers-unknown', { ...ctx, roles: ['phong-a'] })
+})
+
+test('managers-not-mine', () => {
   only(minimal, 'managers-not-mine', { ...ctx, isNewKey: true, callerGroups: ['khac'] })
+})
+
+test('group-unknown on starters has no node', () => {
+  const f = ruleFindings(copy((g) => { g.process.starters = ['la'] }), ctx)
+  assert.deepEqual(f.map((x) => x.code), ['group-unknown'])
+  assert.equal('node' in f[0], false)
+})
+
+test('group-unknown and group-column carry the node', () => {
+  assert.equal(ruleFindings(cases['group-unknown'], ctx)[0].node, 'approval1')
+  assert.equal(ruleFindings(cases['group-column'], ctx)[0].node, 'approval1')
+})
+
+test('template-missing fires for a document without a template and no issue', () => {
+  const g = copy((x) => { x.nodes = x.nodes.filter((n) => n.kind !== 'issue'); x.edges = []; x.document.template = null })
+  const f = ruleFindings(g, ctx)
+  assert.deepEqual(f.map((x) => x.code), ['template-missing'])
+  assert.equal('node' in f[0], false)
+})
+
+test('a lookup chained from an unresolved source is excused', () => {
+  const g = copy((x) => {
+    x.lookups[0].view = 'x'
+    x.lookups.push({ order: 2, name: 'sv', view: 'students', column: 'student_id', from: 'cb_ma_cb' })
+    x.imports = { unresolved: [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }] }
+  })
+  assert.deepEqual(codes(g), [])
 })
 
 test('roles null skips the group existence rules', () => {

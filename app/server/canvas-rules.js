@@ -34,6 +34,9 @@ export function ruleFindings(graph, ctx) {
   }
   const fromOk = (l) => l.from === 'initiator' || fields.some((f) => f.id === l.from && f.required && f.type !== 'file') || !!columnOf(l.from, earlier(l))
 
+  // A chain from a lookup whose source is unresolved cannot be checked until it is mapped.
+  const viaUnresolved = (l) => earlier(l).some((o) => !sourceOf(o.view) && isUnresolved('source', o.view) && l.from.startsWith(`${o.name}_`))
+
   const found = []
   const add = (...a) => found.push(finding(...a))
   const rules = []
@@ -55,11 +58,11 @@ export function ruleFindings(graph, ctx) {
       if (col && col.thu_tu !== 1) add('lookup-key-column', 'Chỉ tra theo cột đầu tiên của nguồn', { var: l.name })
     }
   })
-  rule(() => { for (const l of lookups) if (sourceOf(l.view) && !fromOk(l)) add('lookup-from', 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước', { var: l.name }) })
+  rule(() => { for (const l of lookups) if (sourceOf(l.view) && !fromOk(l) && !viaUnresolved(l)) add('lookup-from', 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước', { var: l.name }) })
   rule(() => {
     for (const l of lookups) {
       const s = sourceOf(l.view)
-      if (s && fromOk(l) && s.ca_nhan !== false && !fromSender(l)) {
+      if (s && fromOk(l) && !viaUnresolved(l) && s.ca_nhan !== false && !fromSender(l)) {
         add('lookup-privacy', 'Nguồn chứa dữ liệu cá nhân chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi', { var: l.name })
       }
     }
@@ -84,7 +87,7 @@ export function ruleFindings(graph, ctx) {
     }
   })
   const at = issues.length ? { node: issues[0].id } : {}
-  rule(() => { if (issues.length && !doc?.template) add('template-missing', 'Hãy chọn mẫu văn bản', at) })
+  rule(() => { if ((issues.length || doc) && !doc?.template) add('template-missing', 'Hãy chọn mẫu văn bản', at) })
   rule(() => {
     const t = doc?.template
     if (t && !ctx.templates.includes(t) && !isUnresolved('template', t)) add('template-unknown', 'Mẫu văn bản không có trong hệ thống này', at)
