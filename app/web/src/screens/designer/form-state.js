@@ -24,8 +24,8 @@ const mover = (path) => (spec, i, delta) => edit(spec, (s) => {
   if (to >= 0 && to < list.length) list.splice(to, 0, list.splice(i, 1)[0])
 })
 
-// The guide is not served by the app (the image has no docs folder), so links go to the repository, from this one place.
-export const GUIDE_URL = 'https://github.com/giabuh/CORE-DX/blob/main/docs/guides/dung-cho-to-chuc.md'
+// Kept for the form until it is deleted; the value lives in shared/guide.js.
+export { GUIDE_URL } from '../shared/guide.js'
 // vanBan comes from the caller's dictionary (no t() here).
 export const stepNames = (vanBan = 'văn bản') => ['Thông tin chung', 'Mục cần điền', 'Nguồn dữ liệu', 'Luật', 'Cấp duyệt', `AI và ${vanBan}`]
 export const sameWire = (a, b) => JSON.stringify(a) === JSON.stringify(b)

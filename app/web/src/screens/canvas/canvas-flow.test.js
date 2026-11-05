@@ -200,6 +200,13 @@ test('a bundled process opens laid out once, with no undo step and no draft', as
   assert.match(screen.text(), /Duyệt đề cương học phần/)
 })
 
+test('the bundled notice shows when the server says bundled, and not otherwise', async () => {
+  const NOTICE = /có sẵn của hệ thống\. Nếu bản cài đặt được cập nhật/
+  assert.equal(NOTICE.test((await open({ routes: { [PROCESS_PATH]: () => served({ bundled: true }) } })).text()), true)
+  assert.equal(NOTICE.test((await open({ routes: { [PROCESS_PATH]: () => served({ bundled: false }) } })).text()), false)
+  assert.equal(NOTICE.test((await open()).text()), false)
+})
+
 test('a view-only process shows its reasons and the diagram, never the board, and is not checked', async () => {
   const graph = { ...graphOf(), viewOnly: { reasons: ['Không đọc được bảng quyết định "x" trên nền tảng'] } }
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })

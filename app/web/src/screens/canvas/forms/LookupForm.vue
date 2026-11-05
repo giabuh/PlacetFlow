@@ -2,7 +2,8 @@
 <!-- The process's data sources (graph.lookups). Every lookup is read at the first lookup block; the key column is the source's own. -->
 <script setup>
 import { computed } from 'vue'
-import { T } from '../../../terms.js'
+import { T, t } from '../../../terms.js'
+import { GUIDE_URL } from '../../shared/guide.js'
 import UiField from '../../../ui/UiField.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { control } from '../../../ui/classes.js'
@@ -62,6 +63,7 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
 <template>
   <div class="flex flex-col gap-4">
     <p class="text-small text-fog">Mọi nguồn được đọc ở khối Tra dữ liệu đầu tiên.</p>
+    <p class="text-small text-fog">{{ `Muốn thêm nguồn của riêng ${t('donVi')} thì làm theo ` }}<a id="i-lk-guide" :href="GUIDE_URL" target="_blank" rel="noopener" class="text-blue underline">hướng dẫn</a>.</p>
     <section v-for="(l, i) in sorted" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="label(l)">
       <UiField :id="`i-lk${i}-view`" label="Nguồn">
         <select :id="`i-lk${i}-view`" :class="control" @change="setView(l, $event.target.value)">

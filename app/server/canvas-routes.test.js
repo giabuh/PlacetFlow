@@ -46,7 +46,7 @@ const zipNames = (buf) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {} } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, bundledKeys } = {}) {
   const calls = []
   const lines = []
   const deps = []
@@ -99,7 +99,7 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
     return { status: 200, body: [{ id: 'kc-1111', username: 'alice' }] }
   }
   const logger = { level: 'info', stream: { write: (l) => lines.push(JSON.parse(l)) } }
-  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user })
+  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }) })
   t.after(() => app.close())
   const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
   return { call, calls, lines, deployed, deps }
@@ -116,6 +116,14 @@ test('every canvas route needs the administrator role', async (t) => {
     assert.equal(res.statusCode, 403, url)
     assert.equal(res.json().message, 'Chỉ quản trị quy trình được dùng chức năng này')
   }
+})
+
+test('open: bundled is true only for a key the system ships', async (t) => {
+  const deployed = { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 3) }
+  const yes = await harness(t, { deployed, bundledKeys: new Set(['xac-nhan-sinh-vien']) })
+  assert.equal((await yes.call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')).json().bundled, true)
+  const no = await harness(t, { deployed, bundledKeys: new Set(['khac']) })
+  assert.equal((await no.call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')).json().bundled, false)
 })
 
 test('open: the deployed graph with its version and running count; 404; 403', async (t) => {

@@ -56,6 +56,7 @@ const store = createGraphState({ graph: newGraph({ managers: [] }) })
 const state = shallowRef(store.get())
 const held = ref(false)
 const baseVersion = ref(null)
+const bundled = ref(false)
 const originalName = ref('')
 const running = ref(0)
 const loadError = ref('')
@@ -175,6 +176,7 @@ const readProcess = (key) => api(`/admin/canvas/process/${encodeURIComponent(key
 const viewOnlyReasonOf = (answer) => answer.graph.viewOnly.reasons.join(' ')
 function holdProcess(answer) {
   baseVersion.value = answer.version
+  bundled.value = answer.bundled === true
   running.value = answer.running
   originalName.value = answer.graph.process.name
   store.replace({ graph: answer.graph, viewOnly: answer.graph.viewOnly, diagram: answer.diagram })
@@ -591,6 +593,7 @@ const openNewer = () => run('Đang mở…', async () => {
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
+    <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, hệ thống sẽ triển khai phiên bản có sẵn mới đè lên bản bạn sửa.` }}</UiAlert>
     <UiAlert v-if="!wide && !processKey">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
 
     <template v-else-if="held && (viewOnly !== null || !wide)">

@@ -7,6 +7,7 @@ import { CATALOG } from '../designer/test-catalog.js'
 import { newBlockOps, newGraph } from './blocks.js'
 import { applyOps } from './ops.js'
 import { CONTROL as SERVER_CONTROL } from '../../../../server/spec.js'
+import { GUIDE_URL } from '../shared/guide.js'
 import { CONTROL, cleanOps, cleanText } from './text.js'
 
 const base = () => newGraph({ managers: [] })
@@ -220,4 +221,11 @@ test('text.js: the web pattern is the server one, and cleanOps cleans nested str
   assert.equal(cleanText('a ${x} #{y} $${z}'), 'a $ {x} # {y} $$ {z}')
   const ops = [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a\nb', values: [{ name: 'c\td' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }]
   assert.deepEqual(cleanOps(ops), [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a b', values: [{ name: 'c d' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }])
+})
+
+test('LookupForm: the data-source hint links to the guide', async () => {
+  const none = withBlock('lookup')
+  const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
+  assert.equal(page.need('i-lk-guide').props.href, GUIDE_URL)
+  assert.match(page.text, /Muốn thêm nguồn của riêng .* thì làm theo /)
 })

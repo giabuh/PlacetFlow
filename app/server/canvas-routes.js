@@ -82,7 +82,7 @@ export function blockOf(graph, { step, code, params }) {
 // Per person, after sign-in, like TRY_LIMIT.
 export const limitOf = (max) => ({ max, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username })
 
-export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, codec = { graphToPackage, validatePackage } }) {
+export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), codec = { graphToPackage, validatePackage } }) {
   const kc = keycloak(idp)
   const guarded = (handler) => async (req, reply) => {
     try {
@@ -185,7 +185,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     }
     const shape = checkGraphShape(graph)
     if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)
-    return { graph, diagram, version: current.version, running: await running(svc, current.key) }
+    return { graph, diagram, version: current.version, running: await running(svc, current.key), bundled: bundledKeys.has(req.params.key) }
   }))
 
   app.post('/api/admin/canvas/check', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(120) } }, guarded(async (req) => {

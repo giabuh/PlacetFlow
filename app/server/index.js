@@ -2,6 +2,7 @@
 // BFF for the approvals app (Tier 2). Users read /data with their own token (row-level security);
 // workflow calls use the platform service token, so every access check on tasks happens here.
 import { randomUUID } from 'node:crypto'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
@@ -62,7 +63,9 @@ const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
 // Seams so a test can make the canvas read or check fail.
-const { canvasRead = packageToGraph, canvasCheck = checkGraph } = deps
+// The packages deployBundled puts back at startup (only with DEMO_DATA): editing one is overwritten when the bundle changes.
+const bundledStems = () => (DEMO_DATA ? readdirSync(join(ROOT, 'processes')).filter((f) => f.endsWith('.bpmn20.xml')).map((f) => f.slice(0, -'.bpmn20.xml'.length)) : [])
+const { canvasRead = packageToGraph, canvasCheck = checkGraph, bundledKeys = new Set(bundledStems()) } = deps
 // A test's fake gateway must not meet another test's value.
 clearConfigCache()
 clearStatusCache()
@@ -920,7 +923,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 userRoutes(app, { idp, gw, bffToken })
 orgRoutes(app, { idp, gw, bffToken, w, W })
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
-canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal })
+canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys })
 app.get('/api/admin/status', async (req) => {
   if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
   return measureStatus({ gw, bffToken, fetch: deps.fetch, env: deps.env })
