@@ -134,6 +134,7 @@ test('revise-entry accepts the bo-sung port', () => {
 test('issue-path', () => one('issue-path', (g) => { edge_(g, 'f5').target = 'issue1' },
   { node: 'issue1', path: ['start', 'lookup1', 'rule1', 'screen1', 'issue1'] }))
 test('approval-group-missing', () => one('approval-group-missing', (g) => { node_(g, 'approval1').props.groups = null }, { node: 'approval1' }))
+test('approval-group-both', () => one('approval-group-both', (g) => { node_(g, 'approval1').props.groups = ['g']; node_(g, 'approval1').props.groupFrom = 'nhom' }, { node: 'approval1' }))
 test('rule-table', () => one('rule-table', (g) => { node_(g, 'rule1').props.table = 'nope' }, { node: 'rule1' }))
 test('unresolved', () => one('unresolved', (g) => {
   g.imports = { unresolved: [{ id: 'u1', kind: 'group', value: 'x', lookup: null, uses: [], mappedTo: null }] }

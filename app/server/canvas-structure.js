@@ -200,6 +200,7 @@ export function structureFindings(graph, ctx) {
   for (const n of nodes) {
     if (!['approval', 'approvalTask', 'staff'].includes(n.kind)) continue
     if (n.props.groupFrom === null && !n.props.groups?.length) err('approval-group-missing', `Bước "${nameOf(n)}" chưa chọn nhóm`, { node: n.id })
+    if (n.props.groupFrom !== null && n.props.groups?.length) err('approval-group-both', `Bước "${nameOf(n)}" chọn cả nhóm cố định lẫn nhóm theo dữ liệu: hãy chọn một`, { node: n.id })
   }
   const tables = new Map(g.tables.map((t) => [t.key, t]))
   for (const n of of('rule')) {
