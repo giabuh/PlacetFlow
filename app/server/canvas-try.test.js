@@ -7,9 +7,7 @@ import { canvasVariables, walkGraph, tryGraph } from './canvas-try.js'
 import { trySteps, DRAFT_FILE } from './builder-try.js'
 import { build, packageFiles } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
-import { packageToGraph } from './canvas-read.js'
-import { graphToPackage } from './canvas-write.js'
-import { prepareGraph } from './canvas-model.js'
+import { packageToGraph, graphToPackage, canonGraph } from './canvas-codec.js'
 import { validateBpmn } from './validate.js'
 import { typed } from './lookup.js'
 import { availableTemplates } from './templates.js'
@@ -145,6 +143,10 @@ test('a staff step sets its fields typed, and a missing required one stops the w
   const missing = await walk(g, { staffValues: {} })
   assert.deepEqual(missing.stoppedAt, stop('s', 'Hãy điền "Số tiền" cho bước này'))
   assert.equal(missing.path.length, 1)
+  const invalid = await walk(g, { staffValues: { s: { soTien: 'abc', ghiChu: { bad: 1 } } } })
+  assert.deepEqual(invalid.stoppedAt, stop('s', 'Số tiền phải là số'), 'an invalid value keeps its own message')
+  const optional = await walk(g, { staffValues: { s: { soTien: '1', ghiChu: { bad: 1 } } } }, [], async () => [])
+  assert.equal(optional.stoppedAt, null, 'an optional field is never checked, so an invalid one does not stop the walk')
 })
 
 test('revise, screening and issue task leave by out with no why', async () => {
@@ -214,7 +216,7 @@ const specs = new URL('../processes/specs/', import.meta.url)
 const specOf = (name) => normalizeSpec(JSON.parse(readFileSync(new URL(name, specs), 'utf8')))
 function graphOf(spec) {
   const files = packageFiles(spec.key, build(spec, SOURCES))
-  return prepareGraph(packageToGraph({ bpmn: files[0].xml, dmns: files.slice(1) }, ctx).graph, { sources: SOURCES })
+  return canonGraph(packageToGraph({ bpmn: files[0].xml, dmns: files.slice(1) }, ctx).graph, { sources: SOURCES })
 }
 
 function fakeGw({ failOn = null, rows = () => [] } = {}) {

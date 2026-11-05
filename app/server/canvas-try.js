@@ -86,8 +86,12 @@ async function step(graph, node, run, vars, set, reasons, runTable) {
   if (kind === 'staff') {
     const r = tryVariables({ fields: props.fields, lookups: [] }, run.sources, { values: run.staffValues?.[node.id], looked: {}, username: '' })
     if (r.errors.length) {
+      // With lookups: [] every error is a field's own, named values.<id>.
       const field = props.fields.find((f) => `values.${f.id}` === r.errors[0].field)
-      return { stop: `Hãy điền "${field.name}" cho bước này` }
+      const value = run.staffValues?.[node.id]?.[field.id]
+      // tryVariables only checks required fields: a blank one is missing, anything else is an invalid value.
+      if (value === undefined || value === null || value === '') return { stop: `Hãy điền "${field.name}" cho bước này` }
+      return { stop: r.errors[0].message }
     }
     for (const v of r.variables) if (v.name !== 'initiator') set(v)
     return { port: 'out', why: '' }
@@ -133,6 +137,7 @@ export async function tryGraph({ gw, svc, log, timeoutMs = CALL_MS }, { graph, p
   const runTable = async (table, vars) => {
     let key = keys.get(table.key)
     if (!key) {
+      // The shape check caps a graph at 9 tables (canvas-shape.js), so this never reaches a person: a plain Error is enough.
       if (keys.size >= MAX_DRAFTS) throw new Error(`a try reaches more than ${MAX_DRAFTS} tables`)
       key = `nhap_${suffix}_t${keys.size + 1}`
       keys.set(table.key, key)
