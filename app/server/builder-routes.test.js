@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { checkUploadedSpec } from './builder-routes.js'
+import { checkUploadedSpec, deployChecked } from './builder-routes.js'
 import { build, packageFiles } from './builder.js'
 import { parseXml, byTag, NS } from './definition.js'
 import { normalizeSpec } from './spec-normalize.js'
@@ -583,4 +583,45 @@ test('upload preview: a designer-made package opens in the designer after deploy
   const files = filesOf(load('../processes/specs/duyet-to-trinh.json')).map((f) => ({ name: f.name, content: f.xml }))
   const body = (await (await harness(t)).call(PREVIEW, { files })).json()
   assert.equal(body.ok, true, JSON.stringify(body.problems)); assert.equal(body.opensInDesigner, true); assert.equal(body.specStripped, null)
+})
+
+test('deployChecked: ownership first, then the base version, then the deploy', async () => {
+  const calls = []
+  const gw = async (_svc, path, opts = {}) => {
+    calls.push(`${opts.method ?? 'GET'} ${path}`)
+    if (path.startsWith('/workflow/repository/process-definitions?key=')) return { data: [{ id: 'k:3:1', key: 'k', version: 3 }] }
+    return { id: 'dep1' }
+  }
+  const log = { info: (o, m) => calls.push(`log ${m} ${JSON.stringify(o)}`), warn: () => {} }
+  const files = [{ name: 'k.bpmn20.xml', xml: '<x/>' }]
+  const user = { username: 'qt1', roles: ['quan-tri-quy-trinh'] }
+  const current = { id: 'k:2:1', key: 'k', version: 2 }
+  const base = { gw, svc: 's', user, key: 'k', files, sources: {}, current, log }
+
+  await assert.rejects(deployChecked({ ...base, baseVersion: 2, ownershipRefusal: async () => 'Quy trình k do nhóm x quản lý' }), (e) => e.status === 403)
+  assert.deepEqual(calls, [])
+
+  assert.deepEqual(await deployChecked({ ...base, baseVersion: 1, ownershipRefusal: async () => null }),
+    { conflict: { message: 'Quy trình đã có phiên bản 2 mới hơn bản bạn đang sửa', version: 2 } })
+  assert.deepEqual(await deployChecked({ ...base, baseVersion: 9, ownershipRefusal: async () => null }),
+    { conflict: { message: 'Không có phiên bản 9 của quy trình này; phiên bản mới nhất là 2', version: 2 } })
+  assert.deepEqual(await deployChecked({ ...base, current: null, baseVersion: 2, ownershipRefusal: async () => null }),
+    { conflict: { message: 'Quy trình đã bị xóa khỏi nền tảng', version: null } })
+  assert.deepEqual(calls, [])
+})
+
+test('deployChecked: a matching base version deploys and logs the origin', async () => {
+  const calls = []
+  const gw = async (_svc, path, opts = {}) => {
+    calls.push(`${opts.method ?? 'GET'} ${path.split('?')[0]}`)
+    if (path.startsWith('/workflow/repository/process-definitions?key=')) return { data: [{ id: 'k:3:1', key: 'de-nghi-cong-ty', version: 3 }] }
+    return { id: 'dep1' }
+  }
+  const lines = []
+  const log = { info: (o, m) => lines.push({ ...o, msg: m }), warn: () => {} }
+  const user = { username: 'qt1', roles: ['quan-tri-quy-trinh'] }
+  const out = await deployChecked({ gw, svc: 's', user, key: 'de-nghi-cong-ty', files: packageFiles('de-nghi-cong-ty', build(normalizeSpec(company()), SOURCES)), sources: SOURCES, current: { version: 2 }, baseVersion: 2, ownershipRefusal: async () => null, log })
+  assert.deepEqual(out, { key: 'de-nghi-cong-ty', version: 3 })
+  assert.ok(calls.includes('POST /workflow/repository/deployments'))
+  assert.deepEqual(lines, [{ key: 'de-nghi-cong-ty', by: 'qt1', version: 3, from: 'designer', msg: 'process deployed' }])
 })

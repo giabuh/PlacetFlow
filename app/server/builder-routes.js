@@ -87,13 +87,35 @@ function embeddedSpecProblem(text, bpmnXml, files, sources) {
   return null
 }
 
+export const latestOf = async (gw, svc, key) => (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0] ?? null
+
+// After the caller's own checks: ownership on the files that will deploy, then the version the author started from,
+// then the deploy. Returns { conflict } without deploying; throws 403 when ownership refuses.
+export async function deployChecked({ gw, svc, user, key, files, sources, current, baseVersion, ownershipRefusal, log, from = 'designer' }) {
+  const refusal = await ownershipRefusal(svc, user, files.map((f) => ({ name: f.name, content: f.xml })))
+  if (refusal) throw new HttpError(403, refusal)
+  // Not atomic with the deploy: two deploys in the same moment are accepted as rare, and the later one is still a
+  // complete, valid version.
+  if (current ? current.version !== baseVersion : baseVersion !== null) {
+    // A base version the platform never had is not "older": it comes from a broken or edited client.
+    const unknown = current && baseVersion !== null && (baseVersion < 1 || baseVersion > current.version)
+    const message = !current ? 'Quy trình đã bị xóa khỏi nền tảng'
+      : unknown ? `Không có phiên bản ${baseVersion} của quy trình này; phiên bản mới nhất là ${current.version}`
+        : `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa`
+    return { conflict: { message, version: current?.version ?? null } }
+  }
+  await deployPackage(gw, svc, files, sources)
+  // The version is live: a failed read of its number must not tell the author the deploy failed.
+  const latest = await latestOf(gw, svc, key).catch((err) => { log.warn({ err, detail: err.detail, key }, 'deployed version unavailable'); return null })
+  log.info({ key, by: user.username, version: latest?.version, from }, 'process deployed')
+  return { key, version: latest?.version ?? null }
+}
+
 export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal }) {
   const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
 
-  const latestOf = async (svc, key) => (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0] ?? null
-
   async function keyStatus(svc, roles, key) {
-    const current = key ? await latestOf(svc, key) : null
+    const current = key ? await latestOf(gw, svc, key) : null
     if (!current) return { status: 'new', current: null }
     return { status: manages(roles, managersOf(await definitionXml(svc, current.id))) ? 'yours' : 'other', current }
   }
@@ -111,7 +133,7 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
   app.get('/api/admin/builder/spec/:key', async (req) => {
     requireAdmin(req.user)
     const svc = await bffToken()
-    const current = await latestOf(svc, req.params.key)
+    const current = await latestOf(gw, svc, req.params.key)
     if (!current) throw new HttpError(404, 'Không tìm thấy quy trình')
     const doc = await definitionXml(svc, current.id)
     if (!manages(req.user.roles, managersOf(doc))) throw new HttpError(403, 'Quy trình này do nhóm khác quản lý')
@@ -152,23 +174,9 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
     const { built, errors: size } = buildChecked(spec, sources)
     if (!built) return refused(reply, 400, HAS_ERRORS, { errors: size })
     const files = packageFiles(spec.key, built)
-    const refusal = await ownershipRefusal(svc, req.user, files.map((f) => ({ name: f.name, content: f.xml })))
-    if (refusal) throw new HttpError(403, refusal)
-    // Not atomic with the deploy: two deploys in the same moment are accepted as rare, and the later one is still a
-    // complete, valid version.
-    if (current ? current.version !== baseVersion : baseVersion !== null) {
-      // A base version the platform never had is not "older": it comes from a broken or edited client.
-      const unknown = current && baseVersion !== null && (baseVersion < 1 || baseVersion > current.version)
-      const message = !current ? 'Quy trình đã bị xóa khỏi nền tảng'
-        : unknown ? `Không có phiên bản ${baseVersion} của quy trình này; phiên bản mới nhất là ${current.version}`
-          : `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa`
-      return refused(reply, 409, message, { version: current?.version ?? null })
-    }
-    await deployPackage(gw, svc, files, sources)
-    // The version is live: a failed read of its number must not tell the author the deploy failed.
-    const latest = await latestOf(svc, spec.key).catch((err) => { req.log.warn({ err, detail: err.detail, key: spec.key }, 'deployed version unavailable'); return null })
-    req.log.info({ key: spec.key, by: req.user.username, version: latest?.version }, 'process deployed from the designer')
-    return { key: spec.key, version: latest?.version ?? null }
+    const result = await deployChecked({ gw, svc, user: req.user, key: spec.key, files, sources, current, baseVersion, ownershipRefusal, log: req.log })
+    if (result.conflict) return refused(reply, 409, result.conflict.message, { version: result.conflict.version })
+    return result
   })
 
   async function tryRun(req, reply, audit) {
