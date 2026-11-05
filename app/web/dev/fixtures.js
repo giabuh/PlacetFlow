@@ -774,7 +774,7 @@ const PREVIEW_GRAPH = {
 }
 
 export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
-  ok: true, key, name: 'Đề nghị chi phí', replaces: null, specStripped: null, opensInDesigner: false, opensInCanvas: true, warnings: [], graph: PREVIEW_GRAPH,
+  ok: true, key, name: 'Đề nghị chi phí', replaces: null, specStripped: null, opensInCanvas: true, warnings: [], graph: PREVIEW_GRAPH,
   steps: {
     info: { name: 'Đề nghị chi phí', key, description: 'Xin duyệt một khoản chi theo mức tiền.', department: 'Phòng Kế hoạch', starters: [{ code: 'giang-vien', label: 'Giảng viên' }], managers: [{ code: 'quan-tri-quy-trinh', label: 'Quản trị quy trình' }] },
     fields: [

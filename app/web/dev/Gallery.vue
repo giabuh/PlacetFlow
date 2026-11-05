@@ -18,6 +18,9 @@ import UiStepCards from '../src/ui/UiStepCards.vue'
 import UiStepper from '../src/ui/UiStepper.vue'
 import UiFormSteps from '../src/ui/UiFormSteps.vue'
 import FlowDiagram from '../src/ui/FlowDiagram.vue'
+import CanvasAssistant from '../src/screens/canvas/CanvasAssistant.vue'
+import AssistantNotes from '../src/screens/canvas/AssistantNotes.vue'
+import StartCard from '../src/screens/canvas/StartCard.vue'
 import { control, area } from '../src/ui/classes.js'
 import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
@@ -75,7 +78,9 @@ const rejectedSteps = [
   { id: 'cap', name: 'Cấp văn bản', state: 'next' },
 ]
 const open = ref(false)
-// The assistant's views, from `show`: nothing is sent from here.
+// The canvas assistant's views: nothing is sent from here.
+const noSend = async () => ({})
+const assistantNotes = [{ node: null, code: 'source_repeated', params: { label: 'Hồ sơ nhân viên' } }]
 const reason = ref('')
 const choice = ref('')
 const colors = [
@@ -179,6 +184,13 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Sơ đồ (FlowDiagram)</h2>
       <UiPanel title="Sáu bước, đang ở cấp duyệt đầu" description="Nét đứt là đường quay lại."><FlowDiagram :graph="flowGraph" current="rev1" label="Sơ đồ quy trình mẫu" toggle /></UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Khung vẽ: thẻ bắt đầu, trợ lý vẽ giúp và ghi chú (StartCard, CanvasAssistant, AssistantNotes)</h2>
+      <StartCard />
+      <CanvasAssistant :send="noSend" />
+      <AssistantNotes :notes="assistantNotes" />
     </section>
 
     <section class="flex flex-col gap-3">

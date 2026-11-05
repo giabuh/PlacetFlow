@@ -151,24 +151,10 @@ async function respond(path, { method = 'GET', body } = {}) {
     return readiness()
   }
   if (get && route === '/admin/builder/catalog') return B.catalog()
-  if (get && route.startsWith('/admin/builder/spec/')) {
-    const key = decodeURIComponent(route.split('/')[4])
-    const refusal = B.specRefusal(key, who)
-    if (refusal) throw refusal
-    const answer = B.specAnswer(key)
-    return { ...answer, version: state.versions[key] ?? answer.version }
-  }
-  if (route === '/admin/builder/preview') return B.previewAnswer(body.spec, who)
-  if (route === '/admin/builder/try') {
-    const refusal = B.tryRefusal(body, who)
-    if (refusal) throw refusal
-    return B.tryAnswer(body, who)
-  }
   if (route === '/admin/builder/suggest') {
     if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
     return B.suggestAnswer(body.part)
   }
-  if (route === '/admin/builder/deploy') return B.deployAnswer(body, who, state.versions, params.has('stale'))
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)

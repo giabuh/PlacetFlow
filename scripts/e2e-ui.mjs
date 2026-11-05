@@ -233,33 +233,32 @@ async function designAndRun() {
     return page
   }
   const go = async (page, hash) => { await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(300); await settle(page) }
-  const step = async (page, label) => { await page.getByRole('navigation', { name: 'Các bước của biểu mẫu' }).getByRole('button', { name: label }).click(); await settle(page) }
   const rowOf = (page) => page.locator('tr, li', { hasText: `Kiểm thử ${stamp}` })
   const until = async (ask) => { for (let i = 0; i < 60; i++) { if (await ask()) return true; await new Promise((r) => setTimeout(r, 2000)) } return false }
   const admin = await asUser('qt.quytrinh')
-  await go(admin, '#/thiet-ke')
-  await admin.getByLabel('Tên quy trình').fill(`Đề nghị kiểm thử ${stamp}`)
-  await admin.getByLabel('Mọi người').check()
-  await step(admin, /Mục cần điền/)
-  await admin.getByRole('button', { name: 'Thêm mục' }).click()
-  await admin.getByLabel('Tên mục').fill('Nội dung cần xử lý')
-  await step(admin, /Cấp duyệt/)
-  await admin.getByRole('button', { name: 'Thêm cấp duyệt' }).click()
-  await admin.getByLabel('Tên cấp duyệt').fill('Nhóm phụ trách duyệt')
-  await admin.locator('input[type="checkbox"][value="ctsv"]').first().check()
-  await step(admin, /AI và văn bản/)
-  await admin.getByRole('combobox', { name: /Mẫu văn bản/ }).selectOption('phieu-phe-duyet')
-  await step(admin, /Thông tin chung/)
-  // The preview of the last edit is still on its way: Triển khai turns on once the server finds nothing left to fix.
-  const deploy = admin.getByRole('button', { name: 'Triển khai', exact: true })
+  // The canvas opens a process from a package: the same minimal process the builder writes, under a key of its own.
+  const [{ build, packageFiles }, { normalizeSpec }, { SOURCES }] = await Promise.all([
+    import('../app/server/builder.js'), import('../app/server/spec-normalize.js'), import('../app/server/test-sources.js')])
+  const key = `de-nghi-kiem-thu-${String(stamp % 1000).padStart(3, '0')}`
+  const spec = normalizeSpec({ ...JSON.parse(readFileSync(new URL('../app/examples/specs/minimal.json', import.meta.url), 'utf8')),
+    key, name: `Đề nghị kiểm thử ${stamp}`, managers: ['ctsv'], starterGroups: [], openToAll: true,
+    approvals: [{ id: 'buoc1Review', name: 'Nhóm phụ trách duyệt', group: ['ctsv'], decisions: ['duyet', 'tu-choi', 'bo-sung'] }],
+    document: { template: 'phieu-phe-duyet', stepName: 'Cấp phiếu' } })
+  const files = packageFiles(key, build(spec, SOURCES)).map((f) => ({ name: f.name, mimeType: 'application/xml', buffer: Buffer.from(f.xml) }))
+  await go(admin, '#/khung-ve')
+  await admin.locator('#start-files').setInputFiles(files)
+  await admin.locator('#imp-open').click()
+  await settle(admin)
+  // The server check of the last edit is still on its way: Triển khai turns on once it finds nothing left to fix.
+  const deploy = admin.locator('#c-deploy')
   await deploy.waitFor({ state: 'visible' })
-  check('designer: no error left on the minimal process', await until(async () => (await deploy.isEnabled()) && !(await admin.getByText(/\d+ lỗi/).count())))
+  check('designer: no error left on the minimal process', await until(async () => (await deploy.isEnabled()) && await admin.getByText('Sẵn sàng triển khai').isVisible()))
   await deploy.click()
-  await admin.getByRole('dialog').getByRole('button', { name: 'Triển khai' }).click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Triển khai', exact: true }).click()
   await admin.waitForFunction(() => location.hash === '#/quan-ly', null, { timeout: 60_000 })
   await settle(admin)
-  const key = (await admin.locator('tr, li', { hasText: `Đề nghị kiểm thử ${stamp}` }).first().locator('.font-mono').innerText()).trim()
-  check('designer: the new process is listed under its generated key', /^[a-z][a-z0-9-]*$/.test(key), key)
+  const listed = (await admin.locator('tr, li', { hasText: `Đề nghị kiểm thử ${stamp}` }).first().locator('.font-mono').innerText()).trim()
+  check('designer: the new process is listed under its key', listed === key, listed)
   await go(admin, `#/quy-trinh/${key}`)
   await admin.getByLabel('Nội dung cần xử lý').fill(`Kiểm thử ${stamp}`)
   await admin.getByRole('button', { name: 'Gửi đề nghị' }).click()

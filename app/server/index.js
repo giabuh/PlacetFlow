@@ -917,12 +917,12 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     req.log.warn({ err }, 'canvas could not read an uploaded package')
   }
   return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
-    opensInDesigner: byTag(doc, NS.spec, 'spec').length > 0, opensInCanvas, warnings, steps, graph: graphJson(flowGraph(doc)) }
+    opensInCanvas, warnings, steps, graph: graphJson(flowGraph(doc)) }
 })
 
 userRoutes(app, { idp, gw, bffToken })
 orgRoutes(app, { idp, gw, bffToken, w, W })
-builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
+builderRoutes(app, { gw, bffToken })
 canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys })
 app.get('/api/admin/status', async (req) => {
   if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')

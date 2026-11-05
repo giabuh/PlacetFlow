@@ -258,18 +258,19 @@ GW=$PUB
 svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 SPECS=app/examples/specs
+graph_of() { call admin POST /admin/canvas/from-spec "$(jq -c '{spec: .}' "$1")" | jq -c .graph; }
 design() { # spec-file: deploys over the version now live, so the script stays safe to rerun
-  local base; base=$(call admin GET "/admin/builder/spec/$(jq -r .key "$1")" | jq '.version // null')
-  call admin POST /admin/builder/deploy "$(jq -c --argjson b "$base" '{spec: ., baseVersion: $b}' "$1")"
+  local base; base=$(call admin GET "/admin/canvas/process/$(jq -r .key "$1")" | jq '.version // null')
+  call admin POST /admin/canvas/deploy "$(jq -c --argjson g "$(graph_of "$1")" --argjson b "$base" -n '{graph: $g, baseVersion: $b}')"
 }
 def_of() { call "$1" GET /processes | jq -r --arg k "$2" '.[] | select(.key==$k) | .id'; }
 docs_of() { call "$1" GET /documents | jq length; }
 
 check "designer: the catalog offers the staff source with its approver column" nhom_truong_don_vi "$(call admin GET /admin/builder/catalog | jq -r '.sources[] | select(.view=="can_bo") | .cot_nhom_duyet[0]')"
-check "designer: the minimal spec previews with no error" 0 "$(call admin POST /admin/builder/preview "$(jq -c '{spec: .}' $SPECS/minimal.json)" | jq '.errors | length')"
+check "designer: the minimal spec checks with no error" 0 "$(call admin POST /admin/canvas/check "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: null}')" | jq '[.findings[] | select(.severity=="error")] | length')"
 check "designer: the minimal spec deploys" de-nghi-toi-gian "$(design $SPECS/minimal.json | jq -r .key)"
-check "designer: a stale base version answers 409" 409 "$(status admin POST /admin/builder/deploy "$(jq -c '{spec: ., baseVersion: 0}' $SPECS/minimal.json)")"
-check "designer: the deployed process opens in the form" null "$(call admin GET /admin/builder/spec/de-nghi-toi-gian | jq -r .viewOnlyReason)"
+check "designer: a stale base version answers 409" 409 "$(status admin POST /admin/canvas/deploy "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: 0}')")"
+check "designer: the deployed process opens on the canvas" null "$(call admin GET /admin/canvas/process/de-nghi-toi-gian | jq -r '.graph.viewOnly.reasons // empty' | head -1 | sed 's/^$/null/')"
 check "designer: the admin list says it has a spec" true "$(call admin GET /admin/processes | jq -r '.[] | select(.key=="de-nghi-toi-gian") | .hasSpec')"
 
 # Minimal: form, one approver, paper; a supplement round returns to screening, since there is no lookup step.
@@ -312,11 +313,12 @@ check "designer, company: ban-giam-doc approves with a note" 200 "$(status admin
 present "designer, company: the exception issues a paper" "$(newest_doc admin "$before6")"
 
 # Try-out: typed values, own record, nothing left on the platform, and a personal source never read by a typed key.
-try5() { jq -c --argjson rest "$1" '{spec: .} + $rest' $SPECS/company.json; }
+try5() { jq -c --argjson g "$(graph_of $SPECS/company.json)" --argjson rest "$1" -n '{graph: $g, baseVersion: null} + $rest'; }
 values5='{"title":"x","muc1":1}'
-check "try: typed found goes to the head" buoc1Review "$(call admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{\"cb_found\":true,\"cb_nhom_truong_don_vi\":\"tp-x\"}}")" | jq -r '.steps[0].id')"
-check "try: my own record (none) goes to ban-giam-doc" buoc2Review "$(call admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | jq -r '.steps[0].id')"
-check "try: a personal source is not read by a typed key" 400 "$(status admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{},\"readKeys\":{\"cb\":\"nv.minh\"}}")")"
+walks() { jq -r '[.path[].node] | join(" ")'; }
+check "try: typed found goes to the head" true "$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{\"cb\":{\"found\":true,\"columns\":{\"nhom_truong_don_vi\":\"tp-x\"}}}}")" | walks | grep -q buoc1Review && echo true || echo false)"
+check "try: my own record (none) goes to ban-giam-doc" true "$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | walks | grep -q buoc2Review && echo true || echo false)"
+check "try: a personal source is not read by a typed key" 400 "$(status admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"readKeys\":{\"cb\":\"nv.minh\"}}")")"
 check "try: no draft table stays behind" 0 "$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow-dmn/dmn-repository/deployments?nameLike=nhap%25&size=100" | jq .total)"
 
 # A source unregistered under a running process: three failed lookups, one dead-letter job, the list says so, and moving
