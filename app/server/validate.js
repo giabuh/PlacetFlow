@@ -198,8 +198,12 @@ function screeningProblems(objects, formIds, lookupNames, hasScreenStep) {
   return problems
 }
 
-export function validateBpmn(xml, sources, templates = availableTemplates()) {
+// Reads a BPMN into its problems; refs are the problems that are only a use of something this install lacks (index: their
+// place in problems). Only the size, depth and one-process rules throw.
+function readBpmn(xml, sources, templates) {
   const problems = []
+  const refs = []
+  const unresolved = (entry, message) => { refs.push({ ...entry, message, index: problems.length }); problems.push(message) }
   const doc = readDoc(xml, problems)
   const root = doc.documentElement
   if (!isEl(root, NS.bpmn, 'definitions')) problems.push('Phần tử gốc phải là <definitions> của BPMN')
@@ -282,12 +286,26 @@ export function validateBpmn(xml, sources, templates = availableTemplates()) {
   const columns = new Set()
   let lookups = []
   try { lookups = parseLookups(objects) } catch (e) { problems.push(e.message) }
-  for (const l of lookups) {
+  // <l>_<c> of a declared lookup l (only the first `before` lookups) that this install cannot resolve: l's view is not
+  // registered (any <l>_…, <l>_found included), or it has no column c. Null for everything else.
+  const refOf = (name, before = lookups.length) => {
+    const l = typeof name === 'string' ? lookups.slice(0, before).find((x) => name.startsWith(`${x.name}_`)) : undefined
+    if (!l) return null
+    const source = Object.hasOwn(sources, l.view) ? sources[l.view] : null
+    if (!source) return { kind: 'source', value: l.view, lookup: l.name }
+    const column = name.slice(l.name.length + 1)
+    return column !== 'found' && !Object.hasOwn(source.cot, column) ? { kind: 'column', value: column, lookup: l.name } : null
+  }
+  for (const [i, l] of lookups.entries()) {
     // Own properties only: "constructor" is a valid view or column name to the lookup syntax.
     const source = Object.hasOwn(sources, l.view) ? sources[l.view] : null
-    if (!source) { problems.push(`Nguồn dữ liệu "${l.view}" chưa đăng ký trong api.nguon_du_lieu`); continue }
-    if (!Object.hasOwn(source.cot, l.column)) problems.push(`Nguồn "${l.view}" không có cột "${l.column}"`)
-    if (!known.has(l.from)) problems.push(`Tra cứu "${l.name}" dùng biến "${l.from}" chưa có ở bước trước`)
+    if (!source) { unresolved({ kind: 'source', value: l.view, lookup: l.name, at: 'lookup' }, `Nguồn dữ liệu "${l.view}" chưa đăng ký trong api.nguon_du_lieu`); continue }
+    if (!Object.hasOwn(source.cot, l.column)) unresolved({ kind: 'column', value: l.column, lookup: l.name, at: 'key' }, `Nguồn "${l.view}" không có cột "${l.column}"`)
+    if (!known.has(l.from)) {
+      const message = `Tra cứu "${l.name}" dùng biến "${l.from}" chưa có ở bước trước`
+      const r = refOf(l.from, i)
+      r ? unresolved({ ...r, at: 'from' }, message) : problems.push(message)
+    }
     for (const c of Object.keys(source.cot)) columns.add(`${l.name}_${c}`)
     for (const v of [`${l.name}_found`, ...Object.keys(source.cot).map((c) => `${l.name}_${c}`)]) { known.add(v); inputs.add(v) }
   }
@@ -302,30 +320,52 @@ export function validateBpmn(xml, sources, templates = availableTemplates()) {
   for (const t of byTag(doc, NS.bpmn, 'userTask')) {
     const groups = t.getAttributeNS(NS.flowable, 'candidateGroups')
     if (groups && !GROUPS.test(groups) && !(VARIABLE.test(groups) && columns.has(groups.slice(2, -1)))) {
-      problems.push(`candidateGroups của ${where(t)}: danh sách nhóm cố định hoặc đúng một \${<tra cứu>_<cột>}`)
+      const message = `candidateGroups của ${where(t)}: danh sách nhóm cố định hoặc đúng một \${<tra cứu>_<cột>}`
+      const r = VARIABLE.test(groups) ? refOf(groups.slice(2, -1)) : null
+      r ? unresolved({ ...r, at: 'group', element: t.getAttribute('id') }, message) : problems.push(message)
     }
   }
   if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
-  if (objects.documentTemplate !== undefined && !templates.includes(objects.documentTemplate)) problems.push(`Không có mẫu văn bản "${objects.documentTemplate}"`)
+  if (objects.documentTemplate !== undefined && !templates.includes(objects.documentTemplate)) {
+    unresolved({ kind: 'template', value: objects.documentTemplate, at: 'template', element: 'documentTemplate' }, `Không có mẫu văn bản "${objects.documentTemplate}"`)
+  }
   problems.push(...screeningProblems(objects, form.map((f) => f.id), lookupNames,
     byTag(doc, NS.bpmn, 'serviceTask').some((t) => t.getAttributeNS(NS.flowable, 'topic') === 'ai-screen')))
   if (objects.moTa !== undefined && chars(objects.moTa) > 300) problems.push('moTa tối đa 300 ký tự')
   if (objects.phongBan !== undefined && chars(objects.phongBan) > 80) problems.push('phongBan tối đa 80 ký tự')
   if (objects.quanLyNhom !== undefined && !GROUPS.test(objects.quanLyNhom)) problems.push('quanLyNhom phải là danh sách nhóm cố định, cách nhau bằng dấu phẩy')
   for (const name of ['ledgerAmount', 'ledgerUnit']) {
-    if (objects[name] !== undefined && !known.has(objects[name])) problems.push(`${name} trỏ tới biến "${objects[name]}" không có`)
+    if (objects[name] !== undefined && !known.has(objects[name])) {
+      const message = `${name} trỏ tới biến "${objects[name]}" không có`
+      const r = refOf(objects[name])
+      r ? unresolved({ ...r, at: 'ledger', element: name }, message) : problems.push(message)
+    }
   }
-  if (problems.length) fail(problems)
   // taken: every variable the process already has (data objects included), which a DMN output must not overwrite.
-  return { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)]) }
+  const context = { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)]), refOf }
+  return { problems, refs, context }
+}
+
+export function validateBpmn(xml, sources, templates = availableTemplates()) {
+  const { problems, context } = readBpmn(xml, sources, templates)
+  if (problems.length) fail(problems)
+  return context
 }
 
 const kids = (el, name) => all(el.childNodes).filter((c) => c.nodeType === 1 && c.namespaceURI === NS.dmn && c.localName === name)
 const textOf = (el) => (el && kids(el, 'text')[0]?.textContent.trim()) ?? ''
 
-export function validateDmn(xml, { inputs, lookupNames, taken }) {
-  if (!(taken instanceof Set)) throw new TypeError('validateDmn needs the validateBpmn result (taken)')
+export function validateDmn(xml, context) {
+  if (!(context.taken instanceof Set)) throw new TypeError('validateDmn needs the validateBpmn result (taken)')
+  const { problems, keys } = readDmn(xml, context)
+  if (problems.length) fail(problems)
+  return { keys }
+}
+
+function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
   const problems = []
+  const refs = []
+  const unresolved = (entry, message) => { refs.push({ ...entry, message, index: problems.length }); problems.push(message) }
   const doc = readDoc(xml, problems)
   if (!isEl(doc.documentElement, NS.dmn, 'definitions')) problems.push('Phần tử gốc phải là <definitions> của DMN')
   for (const node of walk(doc)) {
@@ -364,7 +404,11 @@ export function validateDmn(xml, { inputs, lookupNames, taken }) {
       // Flowable evaluates each input entry as #{<input text> <entry>} (ELInputEntryExpressionPreParser), and the
       // entry is checked below: the input text must be a plain variable name, or it is a JUEL call.
       if (!NAME.test(n)) problems.push(`DMN ${key}: đầu vào "${n}" phải là tên biến (chữ, số, "_")`)
-      else if (!inputs.has(n)) problems.push(`DMN ${key}: đầu vào "${n}" không có (chỉ dùng trường bắt buộc của form, initiator hoặc cột tra cứu)`)
+      else if (!inputs.has(n)) {
+        const message = `DMN ${key}: đầu vào "${n}" không có (chỉ dùng trường bắt buộc của form, initiator hoặc cột tra cứu)`
+        const r = refOf(n)
+        r ? unresolved({ ...r, at: 'input', decision: key }, message) : problems.push(message)
+      }
     }
     const outputs = kids(table, 'output')
     // A single matched row is written back with execution.setVariable(<output name>, value), whatever the hit policy:
@@ -386,9 +430,13 @@ export function validateDmn(xml, { inputs, lookupNames, taken }) {
         if (entry === '-') return
         const m = ENTRY.exec(entry)
         if (!m) { problems.push(`DMN ${key}: ô điều kiện "${entry}" không hợp lệ (dùng -, hoặc == != < > <= >= với hằng hay tên biến)`); return }
-        const ref = NAME.test(m[2]) && !['true', 'false'].includes(m[2]) ? m[2] : null
-        if (ref && !inputs.has(ref)) problems.push(`DMN ${key}: biến "${ref}" không có`)
-        for (const v of [names[i], ref]) { const l = v && lookupOf(v); if (l) needsGuard.add(l) }
+        const named = NAME.test(m[2]) && !['true', 'false'].includes(m[2]) ? m[2] : null
+        if (named && !inputs.has(named)) {
+          const message = `DMN ${key}: biến "${named}" không có`
+          const r = refOf(named)
+          r ? unresolved({ ...r, at: 'entry', decision: key }, message) : problems.push(message)
+        }
+        for (const v of [names[i], named]) { const l = v && lookupOf(v); if (l) needsGuard.add(l) }
       })
       for (const l of needsGuard) {
         const g = names.indexOf(`${l}_found`)
@@ -399,8 +447,7 @@ export function validateDmn(xml, { inputs, lookupNames, taken }) {
     }
   }
   if (!keys.length) problems.push('Tệp DMN không có <decision>')
-  if (problems.length) fail(problems)
-  return { keys }
+  return { problems, refs, keys }
 }
 
 // The tables of a try-out only (§7.6). They reach Flowable through this and never through validatePackage, so the name a
@@ -410,6 +457,27 @@ export function validateDraftDmn(xml, context) {
   if (!keys.length || keys.some((k) => !DRAFT_KEY.test(k))) fail(['Bảng chạy thử chỉ được mang khóa nhap_<32 hex>_dieuKien hoặc nhap_<32 hex>_capDuyet'])
   return { keys }
 }
+
+// validatePackage's rules split for an import (spec §5.6 step 1): problems in the package's own language, and uses of
+// what this install lacks, which the import dialog maps. validateBpmn and validatePackage still report both.
+function checkPackage({ bpmn, dmns }, sources, templates) {
+  const language = []
+  if (dmns.length > 9) language.push('Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)')
+  const b = readBpmn(bpmn, sources, templates)
+  const read = dmns.map((xml) => readDmn(xml, b.context))
+  for (const r of [b, ...read]) {
+    const taken = new Set(r.refs.map((x) => x.index))
+    language.push(...r.problems.filter((_, i) => !taken.has(i)))
+  }
+  const keys = read.flatMap((r) => r.keys)
+  if (keys.some((k) => /^nhap_/i.test(k))) language.push('Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử')
+  if (new Set(keys).size !== keys.length) language.push('Khóa DMN bị trùng giữa các tệp')
+  const missing = b.context.decisions.filter((k) => !keys.includes(k))
+  if (missing.length) language.push(`Thiếu tệp DMN cho: ${missing.join(', ')}`)
+  return { language: [...new Set(language)], references: [b, ...read].flatMap((r) => r.refs.map(({ index, ...entry }) => entry)) }
+}
+export const checkLanguage = (pkg, sources, templates = availableTemplates()) => checkPackage(pkg, sources, templates).language
+export const checkReferences = (pkg, sources, templates = availableTemplates()) => checkPackage(pkg, sources, templates).references
 
 export function validatePackage({ bpmn, dmns }, sources, templates = availableTemplates()) {
   if (dmns.length > 9) fail(['Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)'])

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { validateDraftDmn, validateBpmn, validateDmn, validatePackage } from './validate.js'
+import { validateDraftDmn, validateBpmn, validateDmn, validatePackage, checkLanguage, checkReferences } from './validate.js'
 import { parseXml, dataObjects, processMeta } from './definition.js'
 import { SOURCES } from './test-sources.js'
 
@@ -427,4 +427,71 @@ test('a DMN output cannot be named as an approval field, even with no form decla
   const context = { inputs: new Set(['sv_found', 'sv_status']), lookupNames: [], taken: new Set() }
   assert.doesNotThrow(() => validateDmn(firstDmn(['ketQuaKhac']), context))
   for (const name of ['decision', 'comment', 'exceptionNote']) rejects(() => validateDmn(firstDmn([name]), context), new RegExp(`tên kết quả "${name}"`))
+})
+
+// The exact refusals the upload path gives today; the split must not change one byte of them.
+const EXPECTED_REFUSALS = {
+  source: 'Nguồn dữ liệu "khong_co" chưa đăng ký trong api.nguon_du_lieu',
+  column: 'candidateGroups của <userTask id="lead">: danh sách nhóm cố định hoặc đúng một ${<tra cứu>_<cột>}',
+  template: 'Không có mẫu văn bản "tu-che"',
+  dmnColumn: 'DMN thu_dieuKien: đầu vào "sv_khongCo" không có (chỉ dùng trường bắt buộc của form, initiator hoặc cột tra cứu)',
+}
+test('upload refusals keep their exact messages', () => {
+  const message = (fn) => { try { fn(); return null } catch (e) { return e.message } }
+  const missingSource = bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator')
+  const missingColumn = bpmn('<userTask id="lead" name="Lãnh đạo" flowable:candidateGroups="${sv_khongCo}"/>')
+  const missingTemplate = bpmn('', { objects: '<dataObject id="documentTemplate" name="documentTemplate"><extensionElements><flowable:value>tu-che</flowable:value></extensionElements></dataObject>' })
+  const snapshot = {
+    source: message(() => validateBpmn(missingSource, SOURCES)),
+    column: message(() => validateBpmn(missingColumn, SOURCES)),
+    template: message(() => validateBpmn(missingTemplate, SOURCES)),
+    dmnColumn: message(() => validateDmn(dmn([{ in: ['== true', '== "x"'], out: '"y"' }], ['sv_found', 'sv_khongCo']), validateBpmn(bpmn(''), SOURCES))),
+  }
+  assert.deepEqual(snapshot, EXPECTED_REFUSALS)
+})
+
+const pkg = (b, dmns = [goodDmn]) => ({ bpmn: b, dmns })
+const refsOf = (p) => checkReferences(p, SOURCES).map(({ message, ...r }) => r)
+
+test('a valid package has no language problem and no unresolved reference', () => {
+  assert.deepEqual(checkLanguage(pkg(bpmn('')), SOURCES), [])
+  assert.deepEqual(checkReferences(pkg(bpmn('')), SOURCES), [])
+})
+
+test('an unregistered source gives only references: its declaration and every use of its variables', () => {
+  const p = pkg(bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [
+    { kind: 'source', value: 'khong_co', lookup: 'sv', at: 'lookup' },
+    { kind: 'source', value: 'khong_co', lookup: 'sv', at: 'input', decision: 'thu_dieuKien' },
+    { kind: 'source', value: 'khong_co', lookup: 'sv', at: 'input', decision: 'thu_dieuKien' },
+  ])
+  assert.throws(() => validatePackage(p, SOURCES), /chưa đăng ký/)
+})
+
+test('a column the registered source lacks is a column reference wherever it is used', () => {
+  const p = pkg(bpmn('<userTask id="lead" name="Lãnh đạo" flowable:candidateGroups="${sv_khongCo}"/>'),
+    [dmn([{ in: ['== true', '== "x"'], out: '"y"' }], ['sv_found', 'sv_khongCo'])])
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [
+    { kind: 'column', value: 'khongCo', lookup: 'sv', at: 'group', element: 'lead' },
+    { kind: 'column', value: 'khongCo', lookup: 'sv', at: 'input', decision: 'thu_dieuKien' },
+  ])
+})
+
+test('a missing template is a template reference', () => {
+  const p = pkg(bpmn('', { objects: '<dataObject id="documentTemplate" name="documentTemplate"><extensionElements><flowable:value>tu-che</flowable:value></extensionElements></dataObject>' }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'template', value: 'tu-che', at: 'template', element: 'documentTemplate' }])
+})
+
+test('a language error stays a language error, with references reported beside it', () => {
+  const p = pkg(bpmn('<userTask id="x" flowable:candidateGroups="${title}"/>').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  assert.match(checkLanguage(p, SOURCES).join('\n'), /candidateGroups của <userTask id="x">/)
+  assert.ok(refsOf(p).some((r) => r.kind === 'source' && r.at === 'lookup'))
+})
+
+test('package rules are language problems', () => {
+  assert.match(checkLanguage(pkg(bpmn(''), []), SOURCES).join('\n'), /Thiếu tệp DMN cho: thu_dieuKien/)
+  assert.match(checkLanguage(pkg(bpmn(''), [goodDmn, goodDmn]), SOURCES).join('\n'), /trùng/)
 })
