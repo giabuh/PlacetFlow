@@ -7,6 +7,7 @@ import UiField from '../../../ui/UiField.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { control } from '../../../ui/classes.js'
 import { newLookupName } from '../blocks.js'
+import { LOOKUP_LIMIT } from '../contract.js'
 import { byOrder, columnsIn } from './lookup-columns.js'
 import { formProps } from './form-props.js'
 
@@ -33,28 +34,35 @@ function fromOptions(i) {
   }
   return options
 }
-const keyOf = (view) => columnsIn(sourceOf(view)).find((c) => c.thu_tu === 1)
+// A source with no thu_tu 1 column falls back to its first; the lookup-key-column finding then reports it.
+const keyOf = (view) => { const cols = columnsIn(sourceOf(view)); return cols.find((c) => c.thu_tu === 1) ?? cols[0] }
+const full = computed(() => props.graph.lookups.length >= LOOKUP_LIMIT)
+const label = (l) => `${sourceOf(l.view)?.nhan ?? l.view} (${l.name})`
 
 const save = (lookups, extra = []) => emit('ops', [{ op: 'setProcess', path: 'lookups', value: lookups }, ...extra])
 function add(view) {
-  if (!view) return
+  if (!view || full.value) return
   const order = Math.max(0, ...props.graph.lookups.map((l) => l.order)) + 1
   save([...props.graph.lookups, { order, name: newLookupName(props.graph, view), view, column: keyOf(view)?.id ?? '', from: 'initiator' }])
 }
 // The name stays when the source changes: other blocks may already read `<name>_<column>`.
 const change = (l, patch) => save(props.graph.lookups.map((x) => (x === l ? { ...x, ...patch } : x)))
-const setView = (l, view) => change(l, { view, column: keyOf(view)?.id ?? '', from: 'initiator' })
-function remove(l) {
+// The lookup's columns leave screening.context in the same list.
+function dropContext(l) {
   const sc = props.graph.screening
   const context = sc?.context.filter((c) => !c.startsWith(`${l.name}_`))
-  save(props.graph.lookups.filter((x) => x !== l), sc && context.length !== sc.context.length ? [{ op: 'setProcess', path: 'screening.context', value: context }] : [])
+  return sc && context.length !== sc.context.length ? [{ op: 'setProcess', path: 'screening.context', value: context }] : []
 }
+function setView(l, view) {
+  save(props.graph.lookups.map((x) => (x === l ? { ...x, view, column: keyOf(view)?.id ?? '', from: 'initiator' } : x)), dropContext(l))
+}
+const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropContext(l))
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <p class="text-small text-fog">Mọi nguồn được đọc ở khối Tra dữ liệu đầu tiên.</p>
-    <section v-for="(l, i) in sorted" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="sourceOf(l.view)?.nhan ?? l.view">
+    <section v-for="(l, i) in sorted" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="label(l)">
       <UiField :id="`i-lk${i}-view`" label="Nguồn">
         <select :id="`i-lk${i}-view`" :class="control" @change="setView(l, $event.target.value)">
           <option v-for="s in catalog.sources" :key="s.view" :value="s.view" :selected="s.view === l.view">{{ s.nhan }}</option>
@@ -70,10 +78,10 @@ function remove(l) {
       <UiField :id="`i-lk${i}-col`" label="Cột khóa">
         <input :id="`i-lk${i}-col`" :class="control" readonly :value="sourceOf(l.view)?.cot?.[l.column]?.nhan ?? l.column" />
       </UiField>
-      <div><UiButton :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${sourceOf(l.view)?.nhan ?? l.view}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
+      <div><UiButton :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">
-      <select id="i-lk-add" :class="control" @change="add($event.target.value)">
+      <select id="i-lk-add" :class="control" :disabled="full" @change="add($event.target.value); $event.target.value = ''">
         <option value="" selected>Chọn nguồn…</option>
         <option v-for="s in catalog.sources" :key="s.view" :value="s.view">{{ s.nhan }}</option>
       </select>

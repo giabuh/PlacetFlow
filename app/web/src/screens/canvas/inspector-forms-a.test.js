@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Tests of the Lookup, Screening and Issue inspector forms: the ops they emit and the offers they make.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
@@ -57,7 +58,7 @@ test('LookupForm: change source and key, remove with its screening context', asy
   const [a, b, c] = await emitted(`${F}LookupForm.vue`, { g, node: base.node }, async (p) => {
     await p.change('i-lk1-view', 'ho_so')
     await p.change('i-lk1-from', 'hs_ten')
-    assert.equal(p.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên')
+    assert.equal(p.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên (hs)')
     await p.click('i-lk1-del')
   })
   assert.deepEqual(a[0].value[1], { order: 2, name: 'dm', view: 'ho_so', column: 'ma', from: 'initiator' })
@@ -93,4 +94,24 @@ test('IssueForm: the template is chosen from the catalog and the ledger is only 
   const g = applyOps(base.g, [{ op: 'setProcess', path: 'document', value: { template: null, ledger: { amount: 'muc1', unit: 'muc2' } } }])
   const led = await mountSfc(`${F}IssueForm.vue`, { spec: null, graph: g, node: base.node, catalog: CATALOG })
   assert.match(led.text, /Sổ định mức: muc1 theo muc2/)
+})
+
+test('LookupForm: add is off at the limit, resets after a pick, falls back to the first column, cleans context on a source change', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({ order: i + 1, name: `l${'x'.repeat(i)}`, view: 'dinh_muc', column: 'don_vi', from: 'initiator' }))
+  const full = withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: many }])
+  const p = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: full.g, node: full.node, catalog: CATALOG })
+  assert.equal(p.need('i-lk-add').props.disabled, true)
+  const two = [{ ...LK, name: 'a' }, { ...LK, order: 2, name: 'b' }]
+  const base = withBlock('screening', [{ op: 'setProcess', path: 'lookups', value: two }])
+  const g = applyOps(base.g, [{ op: 'setProcess', path: 'screening.context', value: ['a_ten', 'b_ten'] }])
+  const cat = { ...CATALOG, sources: [...CATALOG.sources, { view: 'la', nhan: 'La', ca_nhan: false, cot: { x: { nhan: 'X', kieu: 'text' }, y: { nhan: 'Y', kieu: 'text' } } }] }
+  const lists = []
+  const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: g, node: base.node, catalog: cat, onOps: (o) => lists.push(o) })
+  assert.equal(page.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên (a)')
+  assert.equal(page.need('i-lk1-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên (b)')
+  await page.change('i-lk-add', 'la')
+  assert.equal(page.need('i-lk-add').value, '')
+  assert.equal(lists[0][0].value[2].column, 'x')
+  await page.change('i-lk0-view', 'dinh_muc')
+  assert.deepEqual(lists[1][1], { op: 'setProcess', path: 'screening.context', value: ['b_ten'] })
 })

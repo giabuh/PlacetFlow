@@ -16,6 +16,7 @@ export const PREFIX = {
 }
 export const NODE_SIZE = { w: 240, h: 96 }
 export const NOTE_SIZE = { w: 200, h: 90 }
+export const LOOKUP_LIMIT = 20
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
   'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit']

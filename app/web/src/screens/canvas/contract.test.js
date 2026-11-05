@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import * as web from './contract.js'
 import * as server from '../../../../server/canvas-model.js'
 import { FILE_NAME } from '../../../../server/deploy.js'
+import { LIMITS } from '../../../../server/spec-normalize.js'
 import { keyFromName } from '../../../../server/spec-normalize.js'
 import { readFileSync } from 'node:fs'
 
@@ -15,6 +16,7 @@ test('constants equal the server', () => {
   }
   for (const k of ['NEW_ID', 'ROW_ID']) assert.equal(web[k].source, server[k].source, k)
   assert.equal(web.FILE_NAME.source, FILE_NAME.source)
+  assert.equal(web.LOOKUP_LIMIT, LIMITS.lookups)
 })
 
 test('helpers behave like the server on a real graph', () => {
