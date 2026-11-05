@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // /api/admin/canvas/*: the canvas designer's routes (spec §10). The browser sends a graph; the server checks it, writes
 // the package itself, and deploys through deployChecked, the validator and the ownership code an upload uses.
+import { createHash } from 'node:crypto'
 import { HttpError } from './forms.js'
 import { serializeXml, byTag, NS } from './definition.js'
-import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG } from './builder-routes.js'
+import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from './builder-routes.js'
 import { loadOrg, readinessOf, orgFindings } from './canvas-org.js'
 import { checkGraphShape, checkGraph, checkFiles } from './canvas-check.js'
 import { prepareGraph } from './canvas-model.js'
-import { graphToPackage, packageToGraph } from './canvas-codec.js'
+import { graphToPackage, packageToGraph, specToGraph } from './canvas-codec.js'
+import { canvasVariables, tryGraph } from './canvas-try.js'
+import { importUnresolved, remapGraph } from './canvas-import.js'
+import { checkPackageFiles, uploadedFiles } from './deploy.js'
+import { normalizeSpec } from './spec-normalize.js'
+import { NOTE_CODES } from './proposal-repair.js'
+import { CONTROL } from './spec.js'
 import { zipStore } from './canvas-zip.js'
 import { packageFiles } from './builder.js'
-import { validatePackage } from './validate.js'
-import { loadSources } from './lookup.js'
+import { validatePackage, validateBpmn } from './validate.js'
+import { loadSources, readLookupRow } from './lookup.js'
 import { availableTemplates } from './templates.js'
 import { manages } from './ownership.js'
 import { keycloak } from './users.js'
@@ -19,8 +26,44 @@ import { keycloak } from './users.js'
 const enc = encodeURIComponent
 const KEY_TAKEN = 'Tên này trùng một quy trình đã có'
 const isError = (f) => f.severity === 'error'
+const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const SHAPE = 'Bản thiết kế không đúng định dạng khung vẽ'
+const TOO_BIG = 'Quy trình này vượt giới hạn của khung vẽ'
+const BAD_RUN = 'Lựa chọn không hợp lệ'
+const BAD_SPEC = 'Bản đặc tả không đọc được'
+const BAD_CRITERIA = 'Gợi ý tiêu chí không hợp lệ'
+const MAX_KEY = 64
+// The parts a failed assistant part leaves out (spec §8.2): part 2 holds the tables, part 3 the steps after them.
+const SKIPS = { 2: ['rules', 'routing'], 3: ['approvals', 'supplement', 'screening', 'document'] }
 // A 400 that carries findings: index.js's error handler answers { message } only.
 const refusal = (status, message, findings) => Object.assign(new HttpError(status, message), { findings })
+
+// The try request's run part (§10.1), checked against the graph: nothing in canvas-try.js checks it again.
+function runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord }) {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const bool = (v) => v === undefined || typeof v === 'boolean'
+  return isPlain(choices) && Object.entries(choices).every(([id, d]) => ['approval', 'approvalTask'].includes(byId.get(id)?.kind) && byId.get(id).props.decisions.includes(d))
+    && Array.isArray(timeouts) && timeouts.every((id) => byId.get(id)?.timer != null)
+    && isPlain(staffValues) && Object.entries(staffValues).every(([id, v]) => byId.get(id)?.kind === 'staff' && isPlain(v))
+    && bool(issueFails) && bool(useOwnRecord)
+}
+
+const noteParam = (v) => (typeof v === 'string' && v.length <= 200) || Number.isFinite(v) || (Array.isArray(v) && v.length <= 10 && v.every(Number.isFinite))
+const keptNote = (n) => isPlain(n) && NOTE_CODES.includes(n.code) && Number.isInteger(n.step) && n.step >= 1 && n.step <= 6
+  && isPlain(n.params) && Object.keys(n.params).length <= 10 && Object.values(n.params).every(noteParam)
+const goodCriteria = (a) => Array.isArray(a) && a.length <= 50
+  && a.every((c) => typeof c === 'string' && c.length <= 2000 && !CONTROL.test(c) && !c.includes('${') && !c.includes('#{'))
+
+// The block an assistant note belongs to (§8.2), or null for the name pill and the "Trợ lý ghi chú" card.
+function blockOf(graph, { step, code, params }) {
+  const first = (pred) => graph.nodes.find(pred)?.id ?? null
+  if (step === 2) return first((x) => x.kind === 'start')
+  if (step === 3) return first((x) => x.kind === 'lookup')
+  if (step === 4) return first((x) => x.kind === 'rule' && graph.tables.find((t) => t.key === x.props.table)?.role === 'reasons')
+  if (step === 5) return typeof params.name === 'string' ? first((x) => (x.kind === 'approval' || x.kind === 'approvalTask') && x.name === params.name) : null
+  if (step === 6) return first((x) => x.kind === (code === 'no_template' ? 'issue' : 'screening'))
+  return null
+}
 
 // Per person, after sign-in, like TRY_LIMIT.
 export const limitOf = (max) => ({ max, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username })
@@ -35,13 +78,12 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       throw e
     }
   }
-  const running = async (svc, key) => (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total
-
-  // Shared by check, deploy, export and try. Throws the 400s; findings are answered, not thrown.
-  async function prepare(req, input, baseVersion) {
-    const shape = checkGraphShape(input)
-    if (!shape.ok) throw refusal(400, 'Bản thiết kế không đúng định dạng khung vẽ', shape.findings)
-    if (baseVersion !== null && !Number.isSafeInteger(baseVersion)) throw new HttpError(400, 'Thiếu phiên bản gốc của bản thiết kế')
+  const codecBug = (req, err) => {
+    req.log.error({ err, detail: err.detail }, 'canvas codec failed')
+    return new HttpError(500, BUILDER_BUG)
+  }
+  // What every graph route reads from the platform. The organization may be down: checks then skip its findings.
+  async function platform(req) {
     const svc = await bffToken()
     const sources = await loadSources(gw, svc)
     const templates = availableTemplates()
@@ -51,7 +93,16 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     } catch (err) {
       req.log.warn({ err, detail: err.detail }, 'organization unavailable for canvas check')
     }
-    const roles = org ? org.roles.map((r) => r.ma) : null
+    return { svc, sources, templates, org, roles: org ? org.roles.map((r) => r.ma) : null }
+  }
+  const running = async (svc, key) => (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total
+
+  // Shared by check, deploy, export and try. Throws the 400s; findings are answered, not thrown.
+  async function prepare(req, input, baseVersion) {
+    const shape = checkGraphShape(input)
+    if (!shape.ok) throw refusal(400, SHAPE, shape.findings)
+    if (baseVersion !== null && !Number.isSafeInteger(baseVersion)) throw new HttpError(400, 'Thiếu phiên bản gốc của bản thiết kế')
+    const { svc, sources, templates, org, roles } = await platform(req)
     const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources })
     const key = graph.process.key
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, key)
@@ -65,15 +116,11 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     let files = null
     if (!findings.some(isError)) {
       // The graph passed every check: a writer throw or a validator refusal is the codec's bug, not the author's.
-      const codecBug = (err) => {
-        req.log.error({ err, detail: err.detail }, 'canvas codec failed')
-        return new HttpError(500, BUILDER_BUG)
-      }
-      try { pkg = codec.graphToPackage(graph, { sources }) } catch (err) { throw codecBug(err) }
+      try { pkg = codec.graphToPackage(graph, { sources }) } catch (err) { throw codecBug(req, err) }
       files = packageFiles(key, pkg)
       findings.push(...checkFiles(files.map(({ name, xml }) => ({ name, xml }))))
       if (!findings.some(isError)) {
-        try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates) } catch (err) { throw codecBug(err) }
+        try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates) } catch (err) { throw codecBug(req, err) }
       }
     }
     return { svc, sources, templates, org, roles, key, status, current, graph, findings, dataMap, pkg, files }
@@ -121,7 +168,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quyết định "${k}" trên nền tảng`), ...(graph.viewOnly?.reasons ?? [])] }
     }
     const shape = checkGraphShape(graph)
-    if (!shape.ok) throw refusal(400, 'Quy trình này vượt giới hạn của khung vẽ', shape.findings)
+    if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)
     return { graph, diagram, version: current.version, running: await running(svc, current.key) }
   }))
 
@@ -151,6 +198,113 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     req.log.info({ by: req.user.username, key }, 'canvas export')
     return reply.header('content-type', 'application/zip').header('content-disposition', `attachment; filename="${key}.zip"`)
       .send(Buffer.from(zipStore(files.map((f) => ({ name: f.name, data: f.xml })))))
+  }))
+
+  // The dry-run (§8.3). The order is the privacy rule: no row is read before every check passed and the package exists.
+  async function tryRun(req, audit) {
+    const refuse = (outcome, err) => { audit.outcome = outcome; return err }
+    audit.outcome = 'not-admin'
+    requireAdmin(req.user)
+    audit.outcome = 'failed'
+    const body = req.body ?? {}
+    if (typeof body.graph?.process?.key === 'string') audit.key = body.graph.process.key.slice(0, MAX_KEY)
+    let p
+    try {
+      p = await prepare(req, body.graph, body.baseVersion ?? null)
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 400) audit.outcome = 'invalid-graph'
+      throw e
+    }
+    const { svc, sources, templates, status, graph, findings, pkg } = p
+    if (typeof graph.process.key === 'string') audit.key = graph.process.key.slice(0, MAX_KEY)
+    if (findings.some(isError)) throw refuse('has-errors', refusal(400, HAS_ERRORS, findings))
+    if (status === 'other') throw refuse('other-group', new HttpError(403, 'Quy trình này do nhóm khác quản lý'))
+    const { values, looked, useOwnRecord, readKeys, choices = {}, timeouts = [], staffValues = {}, issueFails } = body
+    if (!runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord })) throw refuse('bad-input', new HttpError(400, BAD_RUN))
+
+    // Typed values by default. A real row is read only for the caller's own record, or from a non-personal source. A
+    // personal source is never read with a typed key: the answer would reveal that person's record.
+    const rows = {}
+    for (const l of graph.lookups) {
+      const source = sources[l.view]
+      // Own properties only: a lookup may be named "constructor".
+      const key = isPlain(readKeys) && Object.hasOwn(readKeys, l.name) ? readKeys[l.name] : undefined
+      if (key !== undefined && key !== null && key !== '') {
+        if (source.ca_nhan !== false) throw refuse('personal-key', new HttpError(400, `Nguồn "${source.nhan}" chứa dữ liệu cá nhân: không đọc được theo mã nhập tay`))
+        if (typeof key !== 'string' && typeof key !== 'number') throw refuse('bad-key', new HttpError(400, 'Mã tra không hợp lệ'))
+        audit.views.push(l.view)
+        rows[l.name] = (await readLookupRow(gw, svc, l, source, key)) ?? null
+      } else if (useOwnRecord === true && l.from === 'initiator') {
+        audit.views.push(l.view)
+        rows[l.name] = (await readLookupRow(gw, svc, l, source, req.user.username)) ?? null
+      }
+    }
+    const { variables, defaults, errors } = canvasVariables(graph, sources, { values, looked, username: req.user.username, rows })
+    if (errors.length) {
+      throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
+    }
+    const context = validateBpmn(pkg.bpmn, sources, templates)
+    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails } })
+    audit.outcome = 'ok'
+    return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }
+  }
+
+  app.post('/api/admin/canvas/try', { bodyLimit: BODY_LIMIT, config: { rateLimit: TRY_LIMIT } }, guarded(async (req) => {
+    // Every call, whatever it answered: who, which process, what happened, which views. Never a value or a typed key.
+    const audit = { by: req.user.username, key: null, outcome: 'failed', views: [] }
+    try {
+      return await tryRun(req, audit)
+    } finally {
+      req.log.info(audit, 'canvas try')
+    }
+  }))
+
+  const fits = (graph) => {
+    const shape = checkGraphShape(graph)
+    if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)
+  }
+
+  app.post('/api/admin/canvas/import', { bodyLimit: 3 * 1024 * 1024, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
+    requireAdmin(req.user)
+    const files = uploadedFiles(req.body).map((f) => ({ name: f.name, xml: f.content }))
+    const size = checkFiles(files)
+    if (size.length) throw refusal(400, 'Tệp vượt quá 256 KB', size)
+    const { bpmn, dmns } = checkPackageFiles(files)
+    const { svc, sources, templates, roles } = await platform(req)
+    const read = packageToGraph({ bpmn: bpmn.xml, dmns }, { sources, templates })
+    fits(read.graph)
+    // Regenerates hidden tables from this install's sources first, so stored table contents cannot add column entries.
+    const prepared = prepareGraph(read.graph, { sources })
+    const { status } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, prepared.process.key)
+    const graph = importUnresolved(prepared, { roles, callerRoles: req.user.roles, keyStatus: status, sources })
+    fits(graph)
+    req.log.info({ by: req.user.username, key: graph.process.key, files: files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.xml).digest('hex') })),
+      unresolved: graph.imports?.unresolved.length ?? 0 }, 'canvas import')
+    return { graph, diagram: read.diagram }
+  }))
+
+  app.post('/api/admin/canvas/remap', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(60) } }, guarded(async (req) => {
+    requireAdmin(req.user)
+    const before = checkGraphShape(req.body?.graph)
+    if (!before.ok) throw refusal(400, SHAPE, before.findings)
+    const graph = remapGraph(req.body.graph, req.body.mapping)
+    const after = checkGraphShape(graph)
+    if (!after.ok) throw refusal(400, SHAPE, after.findings)
+    return { graph }
+  }))
+
+  app.post('/api/admin/canvas/from-spec', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
+    requireAdmin(req.user)
+    const { spec, notes, aiCriteria } = isPlain(req.body) ? req.body : {}
+    if (!isPlain(spec) || (notes !== undefined && !(Array.isArray(notes) && notes.length <= 200))) throw new HttpError(400, BAD_SPEC)
+    if (aiCriteria != null && !goodCriteria(aiCriteria)) throw new HttpError(400, BAD_CRITERIA)
+    const kept = (notes ?? []).filter(keptNote)
+    const skip = [...new Set(kept.filter((n) => n.code === 'part_failed' && Object.hasOwn(SKIPS, n.params.part)).flatMap((n) => SKIPS[n.params.part]))]
+    const sources = await loadSources(gw, await bffToken())
+    let graph
+    try { graph = specToGraph(normalizeSpec(spec), { sources, skip }) } catch (err) { throw codecBug(req, err) }
+    fits(graph)
+    return { graph, notes: kept.map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: aiCriteria ?? [] }
   }))
 
   app.get('/api/admin/canvas-readiness', { config: { rateLimit: limitOf(30) } }, async (req) => {

@@ -45,7 +45,7 @@ const zipNames = (buf) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], orgDown = false } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], orgDown = false, rows = {} } = {}) {
   const calls = []
   const lines = []
   const deps = []
@@ -59,6 +59,10 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], orgDow
       return [{ ma_dv: 'dv1', ten: 'Đơn vị 1', nhom_truong: 'ctsv' }, { ma_dv: 'dv2', ten: 'Đơn vị 2', nhom_truong: null }]
     }
     if (path.startsWith('/data/ns_can_bo')) return [{ ma_cb: 'alice', don_vi: 'dv1' }]
+    const view = /^\/data\/(\w+)\?/.exec(path)?.[1]
+    if (view && Object.hasOwn(SOURCES, view)) return rows[view] ?? []
+    if (opts.method === 'DELETE' && path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return {}
+    if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
     if (path.startsWith('/workflow/repository/process-definitions?')) {
       const d = deployed[q.get('key')]
       return d ? { total: 1, data: [{ id: `${q.get('key')}:${d.version}:1`, key: q.get('key'), name: d.name, version: d.version }] } : { total: 0, data: [] }
@@ -103,7 +107,8 @@ const errors = (findings) => findings.filter((f) => f.severity === 'error')
 test('every canvas route needs the administrator role', async (t) => {
   const { call } = await harness(t, { user: NOT_ADMIN })
   for (const [url, method] of [['/api/admin/canvas/process/x', 'GET'], ['/api/admin/canvas/check', 'POST'], ['/api/admin/canvas/deploy', 'POST'],
-    ['/api/admin/canvas/export', 'POST'], ['/api/admin/canvas-readiness', 'GET']]) {
+    ['/api/admin/canvas/export', 'POST'], ['/api/admin/canvas-readiness', 'GET'], ['/api/admin/canvas/try', 'POST'], ['/api/admin/canvas/import', 'POST'],
+    ['/api/admin/canvas/remap', 'POST'], ['/api/admin/canvas/from-spec', 'POST']]) {
     const res = await call(url, method === 'POST' ? { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null } : undefined, method)
     assert.equal(res.statusCode, 403, url)
     assert.equal(res.json().message, 'Chỉ quản trị quy trình được dùng chức năng này')
@@ -333,5 +338,225 @@ test('a codec failure is a 500 with the builder-bug message and a log line witho
   for (const l of failed) {
     assert.equal(JSON.parse(l).level, 50)
     assert.ok(!l.includes(graph.process.name) && !l.includes('xac-nhan-sinh-vien'), l)
+  }
+})
+
+// The dry-run (§8.3). A body that would run xac-nhan-sinh-vien through to the end with typed values.
+const TRY = (over = {}) => ({
+  graph: graphOf('xac-nhan-sinh-vien'),
+  values: { docType: 'vay-von', title: 'muc-dich-bi-mat' },
+  looked: { sv: { found: true, columns: { status: 'dang-hoc', disciplined: false } }, hm: { found: true, columns: { so_giay_vay_von: 0, so_giay_nvqs: 0 } } },
+  choices: { ctsvReview: 'duyet' },
+  ...over,
+})
+const reads = (calls) => calls.filter((c) => /^\/data\/(students|han_muc_giay|can_bo|hoc_phan|dinh_muc_con_lai)\?/.test(c.path))
+const tryLine = (lines) => lines.filter((l) => l.msg === 'canvas try').at(-1)
+
+test('try: the happy path walks to the end, deletes every draft and audits without values', async (t) => {
+  const { call, calls, lines } = await harness(t)
+  const res = await call('/api/admin/canvas/try', TRY())
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual(Object.keys(body).sort(), ['defaults', 'outcome', 'path', 'reasons', 'stoppedAt'])
+  assert.equal(body.outcome, 'approved')
+  assert.equal(body.stoppedAt, null)
+  assert.ok(body.path.some((p) => p.node === 'ctsvReview'))
+  assert.equal(res.headers['x-ratelimit-limit'], '10')
+  const posted = calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments' && c.method === 'POST')
+  const deleted = calls.filter((c) => c.method === 'DELETE')
+  assert.ok(posted.length > 0)
+  assert.equal(deleted.length, posted.length)
+  assert.deepEqual(reads(calls), [])
+  const line = tryLine(lines)
+  assert.deepEqual([line.by, line.key, line.outcome, line.views], ['quan.tri', 'xac-nhan-sinh-vien', 'ok', []])
+  assert.ok(!JSON.stringify(line).includes('muc-dich-bi-mat'))
+})
+
+test('try: no read before every check has passed (an error, an unmapped entry)', async (t) => {
+  const { call, calls, lines } = await harness(t, { rows: { students: [{ student_id: 'quan.tri', status: 'dang-hoc' }] } })
+  const bad = TRY({ useOwnRecord: true })
+  bad.graph.process.managers = ['phong-dao-tao']
+  const a = await call('/api/admin/canvas/try', bad)
+  assert.equal(a.statusCode, 400, a.body)
+  assert.equal(a.json().message, 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại')
+  assert.ok(errors(a.json().findings).length > 0)
+  assert.equal(tryLine(lines).outcome, 'has-errors')
+  const open = TRY({ useOwnRecord: true })
+  open.graph.imports = { unresolved: [{ id: 'u1', kind: 'template', value: 'mau-la', lookup: null, uses: [{ node: null, path: 'document.template' }], mappedTo: null }] }
+  const b = await call('/api/admin/canvas/try', open)
+  assert.equal(b.statusCode, 400, b.body)
+  assert.ok(b.json().findings.some((f) => f.code === 'unresolved'))
+  const shape = await call('/api/admin/canvas/try', { graph: { format: 'x' }, useOwnRecord: true })
+  assert.equal(shape.statusCode, 400)
+  assert.equal(tryLine(lines).outcome, 'invalid-graph')
+  assert.deepEqual(reads(calls), [])
+})
+
+test('try: a typed key for a personal source is refused and nothing is read', async (t) => {
+  const { call, calls, lines } = await harness(t)
+  const res = await call('/api/admin/canvas/try', TRY({ readKeys: { sv: 'sv-khac' } }))
+  assert.equal(res.statusCode, 400)
+  assert.deepEqual(res.json(), { message: 'Nguồn "Hồ sơ sinh viên" chứa dữ liệu cá nhân: không đọc được theo mã nhập tay' })
+  assert.deepEqual(reads(calls), [])
+  const line = tryLine(lines)
+  assert.equal(line.outcome, 'personal-key')
+  assert.ok(!JSON.stringify(line).includes('sv-khac'))
+})
+
+test('try: useOwnRecord reads only initiator-keyed lookups; a typed key reads a non-personal source', async (t) => {
+  const { call, calls, lines } = await harness(t, { rows: { can_bo: [{ ma_cb: 'quan.tri', ho_ten: 'Bí Mật', don_vi: 'pdt', bo_mon: 'cntt', chuc_vu: 'gv', nhom_truong_don_vi: 'tbm-cntt' }], hoc_phan: [] } })
+  const graph = graphOf('duyet-de-cuong')
+  graph.process.managers = ['ctsv']
+  const body = { graph, values: { maHocPhan: 'IT1', namHoc: graph.nodes.find((n) => n.kind === 'start').props.fields.find((f) => f.id === 'namHoc').values[0].id, soTinChi: 3, title: 'x' },
+    looked: { hp: { found: false, columns: {} } }, useOwnRecord: true }
+  const res = await call('/api/admin/canvas/try', body)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(reads(calls).map((c) => c.path.split('?')[0]), ['/data/can_bo'])
+  assert.deepEqual(tryLine(lines).views, ['can_bo'])
+  assert.ok(!JSON.stringify(tryLine(lines)).includes('Bí Mật'))
+  const typed = await call('/api/admin/canvas/try', { ...body, looked: { ...body.looked, cb: { found: false, columns: {} } }, useOwnRecord: false, readKeys: { hp: 'IT1' } })
+  assert.equal(typed.statusCode, 200, typed.body)
+  assert.deepEqual(reads(calls).map((c) => c.path.split('?')[0]), ['/data/can_bo', '/data/hoc_phan'])
+  assert.deepEqual(tryLine(lines).views, ['hoc_phan'])
+  const badKey = await call('/api/admin/canvas/try', { ...body, readKeys: { hp: { x: 1 } } })
+  assert.deepEqual(badKey.json(), { message: 'Mã tra không hợp lệ' })
+  assert.equal(tryLine(lines).outcome, 'bad-key')
+})
+
+test('try: bad run input is a 400 before any read', async (t) => {
+  const { call, calls, lines } = await harness(t)
+  for (const over of [{ choices: { ctsvReview: 'bat-ky' } }, { choices: { khongCo: 'duyet' } }, { choices: ['duyet'] }, { timeouts: ['ctsvReview'] }, { timeouts: 'screen' },
+    { staffValues: { ctsvReview: {} } }, { staffValues: [] }, { issueFails: 'yes' }, { useOwnRecord: 1 }]) {
+    const res = await call('/api/admin/canvas/try', TRY({ ...over, useOwnRecord: over.useOwnRecord ?? true }))
+    assert.equal(res.statusCode, 400, JSON.stringify(over))
+    assert.deepEqual(res.json(), { message: 'Lựa chọn không hợp lệ' }, JSON.stringify(over))
+    assert.equal(tryLine(lines).outcome, 'bad-input')
+  }
+  assert.deepEqual(reads(calls), [])
+})
+
+test('try: a missing value is a 400 with try-input findings', async (t) => {
+  const { call, lines } = await harness(t)
+  const res = await call('/api/admin/canvas/try', TRY({ values: { docType: 'vay-von' } }))
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, 'Hãy điền đủ giá trị để chạy thử')
+  assert.ok(res.json().findings.length && res.json().findings.every((f) => f.severity === 'error' && f.code === 'try-input' && typeof f.field === 'string'))
+  assert.equal(tryLine(lines).outcome, 'missing-input')
+})
+
+test('try: another group\'s process is a 403; the 11th call is a 429', async (t) => {
+  const { call, lines } = await harness(t, { deployed: { 'duyet-de-cuong': deployedOf('duyet-de-cuong', 2) } })
+  const res = await call('/api/admin/canvas/try', { graph: graphOf('duyet-de-cuong'), baseVersion: 2 })
+  assert.equal(res.statusCode, 403, res.body)
+  assert.deepEqual(res.json(), { message: 'Quy trình này do nhóm khác quản lý' })
+  assert.equal(tryLine(lines).outcome, 'other-group')
+  for (let i = 0; i < 9; i++) await call('/api/admin/canvas/try', { graph: { format: 'x' } })
+  const limited = await call('/api/admin/canvas/try', { graph: { format: 'x' } })
+  assert.equal(limited.statusCode, 429)
+})
+
+// Import (§5.9): xac-nhan-sinh-vien with its student source renamed to one this install does not have.
+const importFiles = () => {
+  const { built } = builtOf('xac-nhan-sinh-vien')
+  return packageFiles('xac-nhan-sinh-vien', built).map((f) => ({ name: f.name, content: f.xml.replaceAll('<flowable:value>students:', '<flowable:value>sinh_vien_cu:') }))
+}
+
+test('import → remap → deploy: an unregistered source is one entry, remapped, then deployed', async (t) => {
+  const { call, lines, deps } = await harness(t)
+  const files = importFiles()
+  const res = await call('/api/admin/canvas/import', { files })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.headers['x-ratelimit-limit'], '10')
+  const { graph, diagram } = res.json()
+  assert.ok(diagram.nodes.length > 0)
+  for (const x of graph.nodes) assert.ok(diagram.nodes.some((d) => d.id === x.id), x.id)
+  assert.deepEqual(graph.imports.unresolved.map((u) => [u.kind, u.value]), [['source', 'sinh_vien_cu']])
+  const line = lines.find((l) => l.msg === 'canvas import')
+  assert.equal(line.by, 'quan.tri')
+  assert.equal(line.key, 'xac-nhan-sinh-vien')
+  assert.equal(line.unresolved, 1)
+  const { createHash } = await import('node:crypto')
+  assert.deepEqual(line.files, files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.content).digest('hex') })))
+  assert.ok(!JSON.stringify(line).includes('flowable'))
+  const remapped = await call('/api/admin/canvas/remap', { graph, mapping: { [graph.imports.unresolved[0].id]: 'students' } })
+  assert.equal(remapped.statusCode, 200, remapped.body)
+  assert.equal(remapped.headers['x-ratelimit-limit'], '60')
+  const next = remapped.json().graph
+  assert.equal(next.imports, null)
+  assert.ok(next.lookups.some((l) => l.view === 'students'))
+  const deployed = await call('/api/admin/canvas/deploy', { graph: next, baseVersion: null })
+  assert.equal(deployed.statusCode, 200, deployed.body)
+  assert.deepEqual(deps, ['xac-nhan-sinh-vien'])
+})
+
+test('import: a file over 256 KB and 11 files are 400s', async (t) => {
+  const { call } = await harness(t)
+  const files = importFiles()
+  files[0].content += `<!-- ${'x'.repeat(257 * 1024)} -->`
+  const big = await call('/api/admin/canvas/import', { files })
+  assert.equal(big.statusCode, 400, big.body)
+  assert.equal(big.json().message, 'Tệp vượt quá 256 KB')
+  assert.ok(big.json().findings.length > 0)
+  const many = await call('/api/admin/canvas/import', { files: Array.from({ length: 11 }, (_, i) => ({ name: `a${i}.dmn`, content: '<x/>' })) })
+  assert.equal(many.statusCode, 400)
+  assert.deepEqual(many.json(), { message: 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn' })
+})
+
+test('remap: a bad graph or mapping is a 400', async (t) => {
+  const { call } = await harness(t)
+  const shape = await call('/api/admin/canvas/remap', { graph: { format: 'x' }, mapping: {} })
+  assert.equal(shape.statusCode, 400)
+  assert.equal(shape.json().message, 'Bản thiết kế không đúng định dạng khung vẽ')
+  const none = await call('/api/admin/canvas/remap', { graph: graphOf('xac-nhan-sinh-vien'), mapping: { u1: 'x' } })
+  assert.equal(none.statusCode, 400)
+  assert.deepEqual(none.json(), { message: 'Mục cần thay không có trong gói đã nạp' })
+})
+
+// from-spec (§8.2).
+const specOf = (key) => JSON.parse(readFileSync(new URL(`../processes/specs/${key}.json`, import.meta.url), 'utf8'))
+
+test('from-spec: a bundled spec gives a shape-valid graph and notes mapped to blocks', async (t) => {
+  const { call } = await harness(t)
+  const n = (step, code, params = {}) => ({ step, code, params })
+  const notes = [n(1, 'name_blanked'), n(2, 'field_type', { field: 'soTinChi' }), n(3, 'source_unknown', { source: 'x' }), n(4, 'rule_dropped', { count: 1 }),
+    n(5, 'approver_missing', { name: 'Phòng Đào tạo duyệt' }), n(5, 'approver_missing', { name: 'Không có' }), n(5, 'no_approvals'), n(6, 'no_template'),
+    n(6, 'criteria_dropped', { count: 2, ids: [1, 2] }), n(2, 'khong_co'), n(7, 'cut'), n(2, 'cut', { a: { b: 1 } }), n(2, 'cut', { a: 'x'.repeat(201) })]
+  const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes, aiCriteria: ['Tiêu chí một'] })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.headers['x-ratelimit-limit'], '10')
+  const body = res.json()
+  const { checkGraphShape } = await import('./canvas-check.js')
+  assert.equal(checkGraphShape(body.graph).ok, true)
+  const pdt = body.graph.nodes.find((x) => x.name === 'Phòng Đào tạo duyệt').id
+  const reasons = body.graph.tables.find((x) => x.role === 'reasons').key
+  const rule = body.graph.nodes.find((x) => x.kind === 'rule' && x.props.table === reasons).id
+  assert.deepEqual(body.notes.map((x) => x.node), [null, 'start', 'lookup', rule, pdt, null, null, 'issue', 'screen'])
+  assert.deepEqual(body.notes[1], { node: 'start', code: 'field_type', params: { field: 'soTinChi' } })
+  assert.deepEqual(body.aiCriteria, ['Tiêu chí một'])
+})
+
+test('from-spec: a failed part 3 leaves approvals out with the note; bad input is a 400', async (t) => {
+  const { call } = await harness(t)
+  const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 5, code: 'part_failed', params: { part: 3 } }] })
+  assert.equal(res.statusCode, 200, res.body)
+  const { graph, notes, aiCriteria } = res.json()
+  assert.equal(graph.nodes.some((x) => x.kind === 'approval' || x.kind === 'approvalTask'), false)
+  assert.ok(graph.notes.some((x) => x.text.startsWith('Chưa vẽ được phần')))
+  assert.deepEqual(notes, [{ node: null, code: 'part_failed', params: { part: 3 } }])
+  assert.deepEqual(aiCriteria, [])
+})
+
+test('from-spec: bad aiCriteria or spec is a 400', async (t) => {
+  const { call } = await harness(t)
+  for (const aiCriteria of ['x', ['a\u0007'], ['${x}'], ['#{x}'], ['x'.repeat(2001)], Array(51).fill('x'), [1]]) {
+    const bad = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), aiCriteria })
+    assert.equal(bad.statusCode, 400, JSON.stringify(aiCriteria))
+    assert.deepEqual(bad.json(), { message: 'Gợi ý tiêu chí không hợp lệ' })
+  }
+  const again = await harness(t)
+  for (const payload of [{ spec: 'x' }, { spec: null }, { spec: [] }, {}, { spec: {}, notes: 'x' }]) {
+    const bad = await again.call('/api/admin/canvas/from-spec', payload)
+    assert.equal(bad.statusCode, 400, JSON.stringify(payload))
+    assert.deepEqual(bad.json(), { message: 'Bản đặc tả không đọc được' })
   }
 })
