@@ -7,7 +7,7 @@ const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh v
 const route = (name, params = {}, query = {}) => ({ name, params, query })
 
 test('student sees only the work group, with "Cần bổ sung" instead of the reviewers\' inbox; the catalog item counts the processes they may start', () => {
-  const groups = navGroups({ roles: ['sinh-vien'], taskCount: 0, hasInsights: false, processes: PROCESSES })
+  const groups = navGroups({ roles: ['sinh-vien'], reviewer: false, taskCount: 0, hasInsights: false, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
   assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
@@ -15,22 +15,27 @@ test('student sees only the work group, with "Cần bổ sung" instead of the re
   assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', count: 2 })
 })
 
-test('requesters without a review role see "Cần bổ sung" in the sidebar, page title and breadcrumb; reviewers keep "Hộp việc"', () => {
-  for (const roles of [['sinh-vien'], ['giang-vien'], ['nhan-vien'], ['quan-tri-he-thong'], ['default-roles-dxos', 'offline_access', 'sinh-vien']]) {
-    assert.equal(canReview(roles), false, JSON.stringify(roles))
-    assert.equal(tasksTitle(roles), SUPPLEMENT_TITLE)
-    assert.equal(pages(roles).tasks.title, 'Cần bổ sung')
-    assert.equal(navGroups({ roles, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
-    assert.equal(crumbOf(route('tasks'), undefined, roles), 'Công việc / Cần bổ sung')
-    assert.equal(crumbOf(route('task', { id: 't1' }), 'Bổ sung thông tin', roles), 'Cần bổ sung / Bổ sung thông tin')
-  }
-  for (const roles of [['ctsv'], ['nhan-vien', 'tp-hcth'], ['ban-giam-doc'], ['quan-tri-quy-trinh'], []]) {
-    assert.equal(canReview(roles), true, JSON.stringify(roles))
-    assert.equal(tasksTitle(roles), 'Hộp việc')
-    assert.equal(pages(roles).tasks.title, 'Hộp việc')
-    assert.equal(navGroups({ roles, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
-    assert.equal(crumbOf(route('tasks'), undefined, roles), 'Công việc / Hộp việc')
-    assert.equal(crumbOf(route('task', { id: 't1' }), 'Phòng CTSV duyệt', roles), 'Hộp việc / Phòng CTSV duyệt')
+test('canReview: a role with a department reviews, read from the role list, so any organization\'s own roles work', () => {
+  const catalog = [{ ma: 'ke-toan', phong_ban: 'Phòng Kế toán' }, { ma: 'nhan-vien', phong_ban: '' }, { ma: 'quan-tri-he-thong', phong_ban: '' }]
+  assert.equal(canReview(['nhan-vien'], catalog), false)
+  assert.equal(canReview(['default-roles-dxos', 'offline_access', 'quan-tri-he-thong'], catalog), false)
+  assert.equal(canReview(['nhan-vien', 'ke-toan'], catalog), true)
+  assert.equal(canReview(['nhan-vien'], null), true, 'before the role list loads')
+  assert.equal(canReview(['nhan-vien'], []), true, 'an unreadable role list')
+})
+
+test('requesters see "Cần bổ sung" in the sidebar, page title and breadcrumb; reviewers keep "Hộp việc"', () => {
+  assert.equal(tasksTitle(false), SUPPLEMENT_TITLE)
+  assert.equal(pages(false).tasks.title, 'Cần bổ sung')
+  assert.equal(navGroups({ roles: [], reviewer: false, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
+  assert.equal(crumbOf(route('tasks'), undefined, false), 'Công việc / Cần bổ sung')
+  assert.equal(crumbOf(route('task', { id: 't1' }), 'Bổ sung thông tin', false), 'Cần bổ sung / Bổ sung thông tin')
+  for (const reviewer of [true, undefined]) {
+    assert.equal(tasksTitle(reviewer), 'Hộp việc')
+    assert.equal(pages(reviewer).tasks.title, 'Hộp việc')
+    assert.equal(navGroups({ roles: [], reviewer, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
+    assert.equal(crumbOf(route('tasks'), undefined, reviewer), 'Công việc / Hộp việc')
+    assert.equal(crumbOf(route('task', { id: 't1' }), 'Phòng CTSV duyệt', reviewer), 'Hộp việc / Phòng CTSV duyệt')
   }
 })
 
