@@ -181,3 +181,57 @@ test('findings are ordered by code, then node, then var', () => {
     ['no-recheck', 'issue1', undefined], ['not-found-unhandled', 'gw1', 'cb_found'],
   ])
 })
+
+test('a variable belongs to a lookup only when it names a column of that source, longest name first', () => {
+  const g = minimal()
+  byId(g, 'start').props.fields.push({ id: 'cb_ghiChu', name: 'Ghi chú cb', type: 'string', required: true })
+  g.lookups.push({ order: 2, name: 'cb_dv', view: 'don_vi', column: 'ma', from: 'cb_don_vi' })
+  const t = g.tables[0]
+  t.inputs = [{ var: 'cb_ghiChu', type: 'string', label: '' }, { var: 'cb_dv_ten', type: 'string', label: '' }]
+  t.rows = [{ id: 'r1', cells: ['== "X"', '-'], out: ['"Lý do"'], note: '' }, { id: 'r2', cells: ['-', '== false'], out: ['"x"'], note: '' }]
+  const map = dataMapOf(g, ctx)
+  assert.equal(map.cb_ghiChu.personal, false)
+  assert.equal(map.cb_dv_ten.personal, false)
+  assert.equal(map.cb_don_vi.personal, true)
+  // cb_dv_ten is the cb_dv lookup's column (not cb's), so only cb_dv needs a not-found row, and the table has none.
+  assert.deepEqual(codes(g, 'not-found-unhandled').map((f) => f.var), ['cb_dv_found'])
+})
+
+test('the stale-screening witness starts from a revise the start reaches', () => {
+  const g = withSupplement(minimal())
+  g.nodes.push(node('revise0', 'revise', { fields: [] }), node('staff1', 'staff', { groups: ['phong-a'], groupFrom: null, fields: [] }))
+  g.edges.push(edge('f20', 'approval1', 'bo-sung', 'revise1'), edge('f21', 'revise1', 'out', 'staff1'), edge('f22', 'staff1', 'out', 'approval1'),
+    edge('f23', 'revise0', 'out', 'approval1'))
+  assert.deepEqual(codes(g, 'stale-screening').find((f) => f.node === 'approval1').path, ['revise1', 'staff1', 'approval1'])
+})
+
+test('not-found-unhandled skips a branch the start cannot reach', () => {
+  const g = minimal()
+  g.nodes.push(node('gw9', 'branch', { rows: [{ id: 'x', when: [{ var: 'cb_don_vi', op: '==', value: 'X' }], reason: '' }], otherwise: true }))
+  g.edges.push(edge('f20', 'gw9', 'x', 'approval1'), edge('f21', 'gw9', 'otherwise', 'approval1'))
+  assert.deepEqual(codes(g, 'not-found-unhandled'), [])
+})
+
+test('GEN of a hidden branch, of rules by hit policy, and of the bo-sung port', () => {
+  const g = minimal()
+  const hidden = node('gw1', 'branch', { rows: [{ id: 'hi', when: [{ var: 'cb_don_vi', op: '==', value: 'A' }], reason: 'Lý do' }], otherwise: true })
+  const simple = node('gw2', 'branch', { rows: [{ id: 'a', when: [found(true)], reason: '' }], otherwise: true })
+  g.nodes.push(hidden, simple)
+  for (const port of ['hi', 'otherwise']) assert.deepEqual([...genOf(g, hidden, port, ctx)], ['nhanh1', 'lyDoChuyenCap'])
+  assert.deepEqual([...genOf(g, simple, 'a', ctx)], [])
+
+  const rule = byId(g, 'rule1')
+  assert.deepEqual([...genOf(g, rule, 'out', ctx)], ['mauThu_dieuKien'])
+  g.tables[0].hit = 'FIRST'
+  assert.deepEqual([...genOf(g, rule, 'out', ctx)], [])
+  g.tables[0].rows.push({ id: 'r2', cells: ['-'], out: ['""'], note: '' })
+  assert.deepEqual([...genOf(g, rule, 'out', ctx)], ['reason'])
+
+  const approval = byId(g, 'approval1')
+  approval.props.decisions = ['duyet', 'tu-choi', 'bo-sung']
+  approval.timer = { id: 'approval1Timer', duration: 'P1D', edge: null }
+  assert.ok(genOf(g, approval, 'bo-sung', ctx).has('supplementBefore'))
+  assert.ok(!genOf(g, approval, 'duyet', ctx).has('supplementBefore'))
+  assert.ok(genOf(g, approval, 'duyet', ctx).has('approval1_by'))
+  assert.deepEqual([...genOf(g, approval, 'timer', ctx)], [])
+})

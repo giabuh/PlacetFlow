@@ -15,7 +15,10 @@ const startOf = (graph) => graph.nodes.find((n) => n.kind === 'start')
 const tableOf = (graph, node) => graph.tables.find((t) => t.key === node.props.table)
 const lookupGen = (l, sources) => [`${l.name}_found`, ...Object.keys(sources[l.view]?.cot ?? {}).map((c) => `${l.name}_${c}`)]
 const isFound = (c, l, value) => c.var === `${l}_found` && c.op === '==' && c.value === value
-const columnLookup = (graph, v) => graph.lookups.find((l) => v.startsWith(`${l.name}_`) && v !== `${l.name}_found`)
+// The lookup whose source column `v` is (`<l>_<c>`, c a column of the source, not `found`); the longest name wins.
+const columnLookup = (graph, v, sources) => graph.lookups
+  .filter((l) => v.startsWith(`${l.name}_`) && Object.hasOwn(sources[l.view]?.cot ?? {}, v.slice(l.name.length + 1)))
+  .sort((a, b) => b.name.length - a.name.length)[0]
 
 export function genOf(graph, node, port, ctx) {
   const gen = new Set()
@@ -234,7 +237,7 @@ export function flowFindings(graph, ctx) {
 
   const transfer = freshness(g)
   const fresh = solve(g, transfer)
-  const revises = g.nodes.filter((n) => n.kind === 'revise').map((n) => n.id)
+  const revises = g.nodes.filter((n) => n.kind === 'revise' && fresh.has(n.id)).map((n) => n.id)
   const staleEdge = (e) => byId.has(e.source) && fresh.has(e.source) && !transfer(fresh.get(e.source), byId.get(e.source), e.port).has(F)
   for (const n of g.nodes) {
     const IN = fresh.get(n.id)
@@ -251,7 +254,7 @@ export function flowFindings(graph, ctx) {
     if (isIssue && ((g.lookups.length && !IN.has(LK)) || (reasons && !IN.has(RK)))) {
       report('warning', 'no-recheck', n, `Chưa tra lại dữ liệu và kiểm tra lại luật giữa bước duyệt cuối cùng và "${nameOf(n)}"`)
     }
-    const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof n.props.groupFrom === 'string' ? columnLookup(g, n.props.groupFrom) : null
+    const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof n.props.groupFrom === 'string' ? columnLookup(g, n.props.groupFrom, sources) : null
     if (from && !IN.has(G(from.name))) {
       report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu tra cứu "${from.name}" có thể trống: không ai nhận được việc`,
         { var: `${from.name}_found` })
@@ -259,11 +262,12 @@ export function flowFindings(graph, ctx) {
   }
 
   for (const n of g.nodes) {
+    if (!defined.has(n.id)) continue
     if (n.kind !== 'branch' && !(n.kind === 'rule' && reasons && n.props.table === reasons.key)) continue
     const reads = usesOf(g, n, ctx).map((u) => u.var)
     const before = [...ancestors(g, n.id)].filter((id) => id !== n.id && byId.has(id)).map((id) => byId.get(id))
     for (const l of g.lookups) {
-      if (!reads.some((v) => columnLookup(g, v) === l)) continue
+      if (!reads.some((v) => columnLookup(g, v, sources) === l)) continue
       if (handlesNotFound(g, n, l.name) || before.some((b) => handlesNotFound(g, b, l.name))) continue
       report('warning', 'not-found-unhandled', n, `Chưa xử lý trường hợp không tìm thấy dữ liệu "${l.name}" trước bước "${nameOf(n)}"`,
         { var: `${l.name}_found` })
@@ -292,7 +296,7 @@ export function dataMapOf(graph, ctx) {
   const sources = ctx?.sources ?? {}
   const out = {}
   for (const v of [...map.keys()].sort()) {
-    const l = columnLookup(g, v)
+    const l = columnLookup(g, v, sources)
     out[v] = { producers: [...map.get(v).producers], users: [...map.get(v).users], personal: Boolean(l) && sources[l.view]?.ca_nhan !== false }
   }
   return out
