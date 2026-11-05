@@ -31,7 +31,7 @@ body:
       label: Phạm vi
       options:
         - Quy trình mới (BPMN + DMN + Nguồn dữ liệu SQL)
-        - Trình thiết kế quy trình & Bộ kiểm duyệt (Builder / Validator)
+        - Khung vẽ quy trình & Bộ kiểm duyệt (Canvas / Validator)
         - Tính năng ở Tầng 2 (BFF / Giao diện Web / AI)
         - Nền tảng Tầng 1 (Keycloak, APISIX, PostgREST, Flowable, SeaweedFS)
         - Tài liệu
