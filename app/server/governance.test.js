@@ -50,6 +50,7 @@ const REQUIRED_FILES = [
   'docs/design/so-do-kien-truc-dxos.png',
   'docs/THIRD_PARTY_LICENSES.md',
   'scripts/third-party.mjs',
+  '.env.example',
 ]
 
 test('all open-source governance, diagnostic and documentation files exist with LF line endings', { skip }, () => {
@@ -139,6 +140,7 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'docs/DEMO_SCRIPT.md',
     'docs/THIRD_PARTY_LICENSES.md',
     'scripts/third-party.mjs',
+    '.env.example',
   ]
   for (const rel of spdxFiles) {
     // REUSE-IgnoreStart
@@ -188,4 +190,10 @@ test('every relative link in the docs, and every link to this repository on GitH
     }
   }
   assert.deepEqual(problems, [])
+})
+
+test('.env.example names every variable the compose files read', { skip }, () => {
+  const named = new Set([...read('.env.example').matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(([, name]) => name))
+  const used = ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml'].flatMap((f) => [...read(f).matchAll(/\$\{([A-Z][A-Z0-9_]*)/g)].map(([, name]) => name))
+  assert.deepEqual([...new Set(used)].filter((name) => !named.has(name)).sort(), [])
 })
