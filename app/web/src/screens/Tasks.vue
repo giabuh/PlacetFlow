@@ -53,8 +53,10 @@ const approveValid = () => run('Đang duyệt…', async () => {
 
 const taskColumns = [
   { key: 'task', label: T('hoSo'), primary: true },
+  { key: 'step', label: 'Bước của tôi' },
+  { key: 'sender', label: T('nguoiGui') },
   { key: 'process', label: T('quyTrinh') },
-  { key: 'ai', label: 'AI' },
+  { key: 'ai', label: 'Gợi ý AI' },
   { key: 'action', label: 'Hành động', actions: true },
 ]
 const handledColumns = [
@@ -90,15 +92,26 @@ const handledColumns = [
             <p v-if="t.escalation" class="text-amber">Tự động chuyển cấp: {{ t.escalation }}</p>
           </div>
         </template>
+        <template #cell-step="{ row: t }">
+          <UiBadge :tone="t.taskDefinitionKey === 'supplement' ? 'wait' : 'current'">{{ t.name }}</UiBadge>
+        </template>
+        <template #cell-sender="{ row: t }">
+          <span class="font-medium text-charcoal">{{ t.initiator }}</span>
+        </template>
         <template #cell-process="{ row: t }"><span class="block min-w-40 max-w-56 whitespace-normal">{{ processName(t) }}</span></template>
         <template #cell-ai="{ row: t }">
           <UiBadge v-if="t.aiVerdict" :tone="toneOf('verdict', t.aiVerdict)">{{ VERDICT_LABEL[t.aiVerdict] }}</UiBadge>
+          <UiBadge v-else tone="neutral">Không dùng AI</UiBadge>
         </template>
         <template #cell-action="{ row: t }">
           <UiButton size="sm" :disabled="!!busy" @click="emit('open-task', t.id)">Mở</UiButton>
         </template>
       </UiTable>
     </UiPanel>
+
+    <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">
+      Cột "Gợi ý AI" lấy từ kết quả bước tự động của từng {{ t('hoSo') }}. AI chỉ nâng mức cảnh báo, không tự duyệt.
+    </p>
 
     <UiPanel v-if="handled.length" title="Đã xử lý, đang chờ bước sau" flush>
       <UiTable :columns="handledColumns" :rows="handled" row-key="processInstanceId">
@@ -110,7 +123,7 @@ const handledColumns = [
             <p v-if="h.issueError" class="text-red">{{ h.issueError }}</p>
           </div>
         </template>
-        <template #cell-waiting="{ row: h }"><UiBadge tone="wait">{{ h.waitingFor }}</UiBadge></template>
+        <template #cell-waiting="{ row: h }"><UiBadge :tone="toneOf('handled', h)">{{ h.waitingFor }}</UiBadge></template>
       </UiTable>
     </UiPanel>
   </div>

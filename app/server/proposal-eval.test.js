@@ -134,7 +134,7 @@ test('the holdout: the runner refuses another provider, model or effort, a missi
   assert.match(holdoutRefusal({ ...ok, sourceSha: 'x' }), /frozen/)
 })
 test('what the runner records is what llm.js will send: an unset effort reads as low', () => {
-  assert.deepEqual(llmOf({}), { provider: 'ollama', model: 'qwen3:4b-instruct', effort: 'low' })
+  assert.deepEqual(llmOf({}), { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' })
   assert.deepEqual(llmOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-haiku-5-5', ANTHROPIC_EFFORT: '' }), { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' })
   assert.equal(llmOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_EFFORT: 'high' }).effort, 'high')
 })
@@ -155,7 +155,7 @@ test('the runner has a check-only mode that refuses before any call: another mod
   const app = fileURLToPath(new URL('../', import.meta.url))
   const node = (args, env) => spawnSync(process.execPath, ['eval/proposal.js', ...args], { cwd: app, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
   assert.equal(node(['proposal-cases.json', '--check'], {}).status, 0)
-  const wrong = node(['proposal-holdout.json', '--check'], { PROPOSAL_HOLDOUT: 'once' })
+  const wrong = node(['proposal-holdout.json', '--check'], { PROPOSAL_HOLDOUT: 'once', LLM_PROVIDER: 'ollama' })
   assert.equal(wrong.status, 1)
   assert.match(wrong.stderr, /Refused: .*claude-haiku-5-5/)
   const copy = node(['./proposal-holdout.json', '--check'], {})

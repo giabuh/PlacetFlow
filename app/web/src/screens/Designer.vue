@@ -56,6 +56,9 @@ const answeredOnce = ref(false)
 const sidePanel = ref(null)
 // The key of what holds memory of one spec (the kept-alive steps, Chạy thử). Moves only when the spec is replaced wholesale.
 const generation = ref(0)
+// The last Chạy thử answer, walked on the diagram in the side panel; a new generation (another process loaded) drops it.
+const trial = ref(null)
+watch(generation, () => { trial.value = null })
 const draftStoreKey = draftKey(props.username, props.processKey)
 const saveFailed = ref(false)
 const offer = shallowRef(null)
@@ -424,9 +427,9 @@ function selectStep(id) {
           </div>
         </div>
         <aside class="min-w-0 lg:col-span-2 lg:sticky lg:top-22 lg:max-h-side lg:overflow-auto">
-          <SidePanel ref="sidePanel" :graph="graph" :graph-old="graphOld" :errors="errors" :step-names="stepNames()" :pending="!answeredOnce && !previewFailed" @select="selectStep">
+          <SidePanel ref="sidePanel" :graph="graph" :graph-old="graphOld" :errors="errors" :step-names="stepNames()" :pending="!answeredOnce && !previewFailed" :trial="trial" @select="selectStep" @clear-trial="trial = null">
             <template #try>
-              <TryPanel :key="generation" :spec="spec" :catalog="catalog" :creating="creating" :error-count="errors.length" :ask="askTry" />
+              <TryPanel :key="generation" :spec="spec" :catalog="catalog" :creating="creating" :error-count="errors.length" :ask="askTry" @result="trial = $event" />
             </template>
           </SidePanel>
         </aside>

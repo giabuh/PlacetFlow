@@ -86,6 +86,13 @@
 - Giấy PDF nhúng nguyên font. Trước đây bộ cắt font làm trống phần lớn glyph của Noto Serif ghim trong image Docker, khi mở bằng Poppler, Ghostscript và PDFium (bộ dựng PDF của Chrome, thử qua thư viện pypdfium2). Mỗi PDF nay nặng khoảng 0,5 MB thay vì khoảng 20 KB. Giấy cấp trước bản sửa giữ nguyên tệp cũ, vì mã băm của tệp đã niêm phong trong sổ, nên muốn đọc được phải cấp lại.
 
 ### Changed
+- Giao diện V2 (bảng điều khiển sáng, tối giản):
+  - Một màu nhấn xanh dương (`blue`: `#2563eb`), bỏ icon trang trí trên thanh bên/nút/tiêu đề; 6 tone trạng thái (`current`, `system`, `good`, `wait`, `bad`, `neutral`) có chấm đầu nhãn và kiểu viền phân biệt; `fog` đổi sang `#666666` đạt chuẩn tương phản WCAG 2.1 AA trên mọi nền nhạt.
+  - Thanh bên gom thành 3 nhóm (**Công việc**, **Thiết kế & vận hành**, **Quản trị hệ thống**); các quy trình được gửi gom vào mục **Danh mục quy trình** kèm số đếm thay vì liệt kê từng quy trình trên thanh bên.
+  - **Theo dõi hồ sơ**: dải thẻ tiến độ (`UiStepCards`) kèm hộp sơ đồ các bước (`FlowDiagram`, bước hệ thống tự chạy vẽ nét đứt) và chú giải 4 trạng thái trong cùng một thẻ chính.
+  - **Chi tiết việc cần duyệt**: bố cục 2 cột (trái: nội dung đề nghị, lịch sử bổ sung với giá trị mới tô xanh trên nền vàng nhạt, quyết định; phải: kiểm tra theo luật, dữ liệu liên thông theo phòng ban, gợi ý AI).
+  - **Tổng quan** và **Danh mục quy trình**: thanh ngang định mức đơn vị (`UiQuotaList`) cho Ban Giám đốc; thẻ quy trình hiện dải bước đánh số kèm nhãn "nếu cần" và nhãn văn bản cấp ra.
+  - **Văn bản đã cấp**, **Hộp việc**, **Đề nghị của tôi**, **Trạng thái hệ thống**, **Trình thiết kế quy trình** (Chạy thử tô đường đi trên sơ đồ) và trang đăng nhập Keycloak đồng bộ token Giao diện V2; `scripts/e2e-ui.mjs` kiểm tra thêm `@axe-core/playwright` (`wcag2a`, `wcag2aa`) ở 1440px và 390px.
 - **Thay đổi không tương thích:** Gộp một điểm vào duy nhất ở cổng `:9080` (APISIX phục vụ cả giao diện, `/api/*`, `/v/*`, `/public/verify/*` và `/auth/realms/dxos/*`). Cổng `:8000` của ứng dụng và `:8080` của Keycloak không còn mở ra ngoài; `PUBLIC_URL` mặc định đổi từ `http://localhost:8000` sang `http://localhost:9080`, và Keycloak chạy dưới đường dẫn `/auth` với issuer cố định `${PUBLIC_URL}/auth/realms/dxos`. Bản cài cũ cần nhập lại realm (hoặc cập nhật `redirectUris`/`webOrigins` và `frontendUrl`) và đổi `PUBLIC_URL` sang `:9080`; giấy cấp trước đó có mã QR trỏ `:8000` sẽ không mở được nữa.
 - Trình duyệt và Vite dev proxy gọi Keycloak tại `${location.origin}/auth` thay vì cổng `:8080` riêng.
 - Gửi đề nghị trên phiên bản không còn mới nhất trả 409; biểu mẫu tự nạp bản mới và giữ các mục còn dùng được.

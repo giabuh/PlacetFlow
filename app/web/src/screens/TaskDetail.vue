@@ -41,13 +41,16 @@ const AiOpinion = (p) => {
   const title = 'Trợ lý AI thẩm định'
   const badge = () => h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict)
   const body = () => [h('p', p.ai.review), h('small', { class: 'mt-2 block text-micro text-fog' }, 'AI chỉ góp ý. Quyết định thuộc về bạn.')]
-  if (!p.inset) return h(UiPanel, { title }, { actions: badge, default: body })
+  if (!p.inset) return h(UiPanel, { title, class: stripe(toneOf('verdict', p.ai.verdict)) }, { actions: badge, default: body })
   return h('section', { class: 'rounded-card bg-paper-soft p-4', 'aria-labelledby': 'h-ai' }, [
     h('div', { class: 'mb-2 flex flex-wrap items-start justify-between gap-3' }, [h('h4', { id: 'h-ai', class: 'text-title font-semibold' }, title), badge()]),
     ...body(),
   ])
 }
 AiOpinion.props = { ai: { type: Object, required: true }, inset: Boolean }
+// V2: each card beside the case carries a left stripe in the colour of its result.
+const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', current: 'border-l-blue', system: 'border-l-smoke', neutral: 'border-l-smoke' }
+const stripe = (tone) => `border-l-3 ${STRIPE[tone] ?? STRIPE.neutral}`
 const canAskBack = computed(() => isReview.value && props.task.form.some((f) => f.id === 'decision' && f.enumValues?.some((v) => v.id === 'bo-sung')))
 
 const clarify = () => run('Đang soạn câu hỏi…', async () => {
@@ -74,17 +77,18 @@ const download = (key) => run('Đang tải…', async () => {
 <template>
   <!-- From lg the case and the decision float left (two thirds) and the data floats right: a grid would stretch the
        case row to the data column's height (grid-rows auto/1fr needs an arbitrary value) and open a gap above the decision. -->
-  <form class="flex flex-col gap-4" :class="hasAside ? 'lg:flow-root' : ''" @submit.prevent="decide">
+  <form class="flex flex-col gap-4 max-md:pb-20" :class="hasAside ? 'lg:flow-root' : ''" @submit.prevent="decide">
     <UiPanel :title="task.name" :description="`${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
       <div class="flex flex-col gap-4">
-        <dl v-if="isReview" class="grid gap-x-6 gap-y-1 sm:grid-cols-4 sm:gap-y-2.5">
-          <template v-for="d in task.details" :key="d.id">
+        <dl v-if="isReview" class="grid gap-2.5 sm:grid-cols-2">
+          <div v-for="d in task.details" :key="d.id" class="min-w-0 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5"
+            :class="isLong(d) && 'sm:col-span-2'">
             <dt class="text-small text-fog">{{ d.name }}</dt>
-            <dd class="mb-2 font-medium wrap-anywhere sm:col-span-3 sm:mb-0">
+            <dd class="mt-0.5 font-medium wrap-anywhere">
               <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
               <template v-else>{{ d.value }}</template>
             </dd>
-          </template>
+          </div>
         </dl>
 
         <AiOpinion v-if="task.ai && !hasAside" :ai="task.ai" inset />
@@ -93,8 +97,8 @@ const download = (key) => run('Đang tải…', async () => {
         <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
         <p v-if="task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
 
-        <section v-if="isReview && task.changes?.length" class="rounded-card border border-ash p-4" aria-labelledby="h-changes">
-          <h4 id="h-changes" class="text-title font-semibold">{{ T('nguoiGui') }} đã bổ sung</h4>
+        <section v-if="isReview && task.changes?.length" class="rounded-card border border-amber-tint bg-amber-tint p-4" aria-labelledby="h-changes">
+          <h4 id="h-changes" class="text-title font-semibold text-amber">{{ T('nguoiGui') }} đã bổ sung</h4>
           <dl class="mt-2 flex flex-col gap-2">
             <div v-for="change in task.changes" :key="change.id">
               <dt class="font-medium">{{ change.name }}</dt>
@@ -114,7 +118,7 @@ const download = (key) => run('Đang tải…', async () => {
     </UiPanel>
 
     <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
-      <UiPanel v-if="verdict" title="Kiểm tra theo luật">
+      <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
         <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
         <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
           <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
@@ -122,7 +126,8 @@ const download = (key) => run('Đang tải…', async () => {
         <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
         <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
       </UiPanel>
-      <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`">
+      <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
+        <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
         <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
         <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
         <dl v-else class="grid grid-cols-2 gap-x-3 gap-y-2">
@@ -136,7 +141,7 @@ const download = (key) => run('Đang tải…', async () => {
     </aside>
 
     <div :class="hasAside ? 'lg:float-left lg:clear-left lg:w-2/3 lg:pt-4' : ''">
-      <UiPanel :title="isReview ? 'Quyết định' : 'Nội dung cần bổ sung'">
+      <UiPanel :title="isReview ? 'Quyết định' : 'Nội dung cần bổ sung'" sticky-footer>
         <div class="flex flex-col gap-4">
           <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
@@ -146,6 +151,7 @@ const download = (key) => run('Đang tải…', async () => {
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
         </div>
 
+        <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
           <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : 'Gửi bổ sung' }}</UiButton>

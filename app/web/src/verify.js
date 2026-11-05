@@ -3,19 +3,24 @@
 import '@fontsource-variable/inter'
 import './theme.css'
 import { date, dateTime } from './format.js'
+import { toneOf } from './ui/status.js'
 import { readMemory, writeMemory, forgetMemory, verifyQuery, nextMemory, shownAnchor } from './anchor-memory.js'
 
 // Token classes for the nodes built below (Tailwind reads them from this file).
 const CLS = {
-  card: 'flex flex-col gap-4 rounded-lg border border-ash bg-canvas p-4',
-  banner: 'rounded-card px-4 py-5 text-center text-stat font-semibold tracking-stat',
-  tone: { 'hop-le': 'bg-green-tint text-green', 'het-han': 'bg-amber-tint text-amber', 'da-thu-hoi': 'bg-red-tint text-red-deep', 'khong-xac-minh': 'bg-red-tint text-red-deep', 'khong-ton-tai': 'bg-red-tint text-red-deep' },
+  card: 'flex flex-col gap-4 rounded-lg border border-ash bg-canvas p-4.5',
+  banner: 'rounded-card border px-4 py-5 text-center text-stat font-semibold tracking-stat',
+  tone: {
+    good: 'border-green-tint bg-green-tint text-green',
+    wait: 'border-amber-tint bg-amber-tint text-amber',
+    bad: 'border-red-tint bg-red-tint text-red-deep',
+  },
   template: 'text-title font-semibold',
   note: 'text-fog',
   details: 'grid gap-x-6 gap-y-1 sm:grid-cols-3 sm:gap-y-2.5',
   dt: 'text-small text-fog',
   dd: 'mb-2 font-medium wrap-anywhere sm:col-span-2 sm:mb-0',
-  zone: 'flex flex-col gap-2 rounded-card border border-dashed border-smoke p-4',
+  zone: 'flex flex-col gap-2 rounded-card border border-dashed border-smoke bg-paper-soft p-4',
   zoneOver: 'flex flex-col gap-2 rounded-card border border-blue bg-blue-tint p-4',
   label: 'text-small font-medium',
   file: 'w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium',
@@ -60,8 +65,10 @@ function el(tag, props = {}, ...kids) {
 // Why the ledger could not be verified: one paragraph per anchor that did not match. `sent` is the memory that was
 // actually sent with the request, `moc` the paper anchor of the address when it has exactly one.
 function mismatch(doc, { sent, moc, forget }) {
-  const out = el('section', { className: CLS.card }, el('div', { className: `${CLS.banner} ${CLS.tone['khong-xac-minh']}`, textContent: STATUS['khong-xac-minh'] }))
+  const tone = toneOf('document', 'khong-xac-minh')
+  const out = el('section', { className: CLS.card }, el('div', { className: `${CLS.banner} ${CLS.tone[tone]}`, textContent: STATUS['khong-xac-minh'] }))
   out.dataset.status = doc.status
+  out.dataset.tone = tone
   for (const which of doc.khong_khop ?? []) {
     if (which === 'moc') {
       out.append(el('p', { className: CLS.note, textContent: `Sổ ghi của đơn vị cấp không khớp với mốc in trên giấy (${shownAnchor(moc)}). Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã bị thay đổi sau khi in giấy: đề nghị liên hệ đơn vị cấp.` }))
@@ -88,11 +95,13 @@ function render(doc, ctx) {
   dropTarget = null
   if (doc.status === 'khong-xac-minh') return mismatch(doc, ctx)
   const known = doc.status !== 'khong-ton-tai'
-  const banner = el('div', { className: `${CLS.banner} ${CLS.tone[doc.status] ?? CLS.tone['khong-ton-tai']}`, textContent: STATUS[doc.status] ?? doc.status })
+  const tone = toneOf('document', doc.status)
+  const banner = el('div', { className: `${CLS.banner} ${CLS.tone[tone] ?? CLS.tone.bad}`, textContent: STATUS[doc.status] ?? doc.status })
   const out = el('section', { className: CLS.card }, banner)
   // The kind of document (its template), right under the status, only when the ledger knows it.
   if (doc.template_label) out.append(el('p', { className: CLS.template, textContent: doc.template_label }))
   out.dataset.status = doc.status
+  out.dataset.tone = tone
   if (!known) {
     out.append(el('p', { className: CLS.note, textContent: MISSING }))
     return out

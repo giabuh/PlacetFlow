@@ -16,12 +16,14 @@ services:
       postgres: { condition: service_healthy }
 
   ollama:
+    profiles: ["ollama"]
     image: ollama/ollama:0.12.6
     volumes:
       - ollama:/root/.ollama
 
-  # Downloads the model once (~2.5 GB); later runs find it in the volume. The app waits for it.
+  # Downloads the model once (~2.5 GB); later runs find it in the volume. Only with --profile ollama.
   ollama-pull:
+    profiles: ["ollama"]
     image: ollama/ollama:0.12.6
     environment:
       OLLAMA_HOST: ollama:11434
@@ -41,12 +43,12 @@ services:
       KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
-      # AI: the local model (default) or, if the organization opts in, Claude with its own key (README, "Mô hình AI").
-      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      # AI: Claude Haiku with ANTHROPIC_API_KEY (default) or, if the organization opts in, the local model (LLM_PROVIDER=ollama, --profile ollama; README, "Mô hình AI").
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
@@ -55,7 +57,6 @@ services:
       SCHOOL_NAME: ${SCHOOL_NAME:-}
     depends_on:
       app-migrate: { condition: service_completed_successfully }
-      ollama-pull: { condition: service_completed_successfully }
       gateway: { condition: service_healthy }
       storage: { condition: service_healthy }
     healthcheck:

@@ -6,21 +6,21 @@ import { pages, navGroups, crumbOf, initials, itemOf, pageOf, processTitle, rout
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
 const route = (name, params = {}, query = {}) => ({ name, params, query })
 
-test('student sees the workspace and process groups', () => {
+test('student sees only the work group; the catalog item counts the processes they may start', () => {
   const groups = navGroups({ roles: ['sinh-vien'], taskCount: 0, hasInsights: false, processes: PROCESSES })
-  assert.deepEqual(groups.map((g) => g.label), ['Không gian', 'Quy trình'])
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'mine', 'tasks', 'docs'])
+  assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, undefined)
-  assert.deepEqual(groups[1].items, [
-    { id: 'start:xac-nhan-sinh-vien', title: 'Giấy xác nhận sinh viên', icon: '◦' },
-    { id: 'start:duyet-de-cuong', title: 'Duyệt đề cương học phần', icon: '◦' },
-    { id: 'catalog', title: 'Tất cả quy trình', icon: pages().catalog.icon }])
+  assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', count: 2 })
 })
 
-test('a process without a name is listed by its key', () => {
-  const groups = navGroups({ roles: ['sinh-vien'], taskCount: 0, hasInsights: false, processes: [{ key: 'de-nghi-khac', name: '' }, { key: 'khac', name: null }] })
-  assert.deepEqual(groups[1].items.slice(0, 2).map((i) => i.title), ['de-nghi-khac', 'khac'])
+test('no item carries a decorative icon, and processes are not listed one by one', () => {
+  const groups = navGroups({ roles: ['sinh-vien', 'quan-tri-quy-trinh', 'ban-giam-doc', 'quan-tri-he-thong'], taskCount: 3, hasInsights: true, processes: PROCESSES })
+  const items = groups.flatMap((g) => g.items)
+  assert.ok(items.every((i) => !('icon' in i)))
+  assert.ok(items.every((i) => !i.id.startsWith('start:')))
+  assert.ok(Object.values(pages()).every((p) => !('icon' in p)))
 })
 
 test('process title: the name, else the key', () => {
@@ -30,20 +30,23 @@ test('process title: the name, else the key', () => {
   assert.equal(processTitle(undefined), '')
 })
 
-test('no process to start: the process group is hidden', () => {
+test('no process to start: no catalog item', () => {
   const groups = navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: false, processes: [] })
-  assert.deepEqual(groups.map((g) => g.label), ['Không gian'])
-  assert.ok(groups.flatMap((g) => g.items).every((i) => i.id !== 'new'))
+  assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'mine', 'docs'])
 })
 
-test('manager group follows roles and insights', () => {
+test('design group follows roles and insights; system group only for system administrators', () => {
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
-  assert.deepEqual(groups.map((g) => g.label), ['Không gian', 'Quy trình', 'Quản lý'])
-  assert.deepEqual(groups[2], { label: 'Quản lý', items: [
-    { id: 'insights', title: 'Vướng mắc', icon: pages().insights.icon },
-    { id: 'admin', title: 'Quản lý quy trình', icon: pages().admin.icon }] })
+  assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
+  assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
+    { id: 'admin', title: 'Quản lý quy trình' }, { id: 'insights', title: 'Vướng mắc' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['insights'])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['settings'])
+  const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
+  assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị hệ thống'])
+  assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
 })
 
 test('the sidebar item of each route, and the route of each item', () => {
@@ -51,23 +54,23 @@ test('the sidebar item of each route, and the route of each item', () => {
   assert.equal(itemOf(route('task', { id: 't1' })), 'tasks')
   assert.equal(itemOf(route('tasks', {}, { ai: 'hop-le' })), 'tasks')
   assert.equal(itemOf(route('track', { id: 'pi-1' })), 'mine')
-  assert.equal(itemOf(route('start', { key: 'duyet-de-cuong' })), 'start:duyet-de-cuong')
+  assert.equal(itemOf(route('start', { key: 'duyet-de-cuong' })), 'catalog')
   assert.equal(itemOf(route('catalog')), 'catalog')
   assert.deepEqual(routeOfItem('start:duyet-de-cuong'), { name: 'start', params: { key: 'duyet-de-cuong' } })
   assert.deepEqual(routeOfItem('docs'), { name: 'docs', params: {} })
 })
 
 test('crumbs follow the route', () => {
-  assert.equal(crumbOf(route('tasks')), 'Không gian / Hộp việc')
+  assert.equal(crumbOf(route('tasks')), 'Công việc / Hộp việc')
   assert.equal(crumbOf(route('task', { id: 't1' }), 'Phòng CTSV duyệt'), 'Hộp việc / Phòng CTSV duyệt')
-  assert.equal(crumbOf(route('task', { id: 't1' })), 'Không gian / Hộp việc')
-  assert.equal(crumbOf(route('start', { key: 'duyet-de-cuong' }), 'Duyệt đề cương học phần'), 'Quy trình / Duyệt đề cương học phần')
-  assert.equal(crumbOf(route('start', { key: 'x' })), 'Quy trình / Tạo đề nghị')
-  assert.equal(crumbOf(route('catalog')), 'Quy trình / Danh mục quy trình')
-  assert.equal(crumbOf(route('overview')), 'Không gian / Tổng quan')
+  assert.equal(crumbOf(route('task', { id: 't1' })), 'Công việc / Hộp việc')
+  assert.equal(crumbOf(route('start', { key: 'duyet-de-cuong' }), 'Duyệt đề cương học phần'), 'Danh mục quy trình / Duyệt đề cương học phần')
+  assert.equal(crumbOf(route('start', { key: 'x' })), 'Danh mục quy trình / Tạo đề nghị')
+  assert.equal(crumbOf(route('catalog')), 'Công việc / Danh mục quy trình')
+  assert.equal(crumbOf(route('overview')), 'Công việc / Tổng quan')
   assert.equal(crumbOf(route('track', { id: 'pi-1' })), 'Đề nghị của tôi / Theo dõi hồ sơ')
-  assert.equal(crumbOf(route('admin')), 'Quản lý / Quản lý quy trình')
-  assert.equal(crumbOf(route('insights')), 'Quản lý / Vướng mắc')
+  assert.equal(crumbOf(route('admin')), 'Thiết kế & vận hành / Quản lý quy trình')
+  assert.equal(crumbOf(route('insights')), 'Thiết kế & vận hành / Vướng mắc')
 })
 
 test('role label under the logo', () => {
@@ -122,13 +125,13 @@ test('initials', () => {
   assert.equal(initials('canbo.ctsv'), 'C')
 })
 
-test('the settings page is for ban-giam-doc only, under Quản lý', () => {
+test('the settings page is for ban-giam-doc only, under Thiết kế & vận hành', () => {
   const ids = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
   assert.ok(ids(['ban-giam-doc']).includes('settings'))
   assert.ok(!ids(['quan-tri-quy-trinh']).includes('settings'))
   assert.ok(!ids(['nhan-vien']).includes('settings'))
-  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).label, 'Quản lý')
-  assert.equal(crumbOf(route('settings')), 'Quản lý / Cài đặt')
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).label, 'Thiết kế & vận hành')
+  assert.equal(crumbOf(route('settings')), 'Thiết kế & vận hành / Cài đặt')
   assert.equal(itemOf(route('settings')), 'settings')
 })
 
@@ -137,22 +140,22 @@ test('the designer is a page of its own, lit and named under process administrat
     const r = route(name, name === 'designerOpen' ? { key: 'a' } : {})
     assert.equal(pageOf(r), 'designer')
     assert.equal(itemOf(r), 'admin')
-    assert.match(crumbOf(r), /^Quản lý \//)
+    assert.match(crumbOf(r), /^Thiết kế & vận hành \//)
   }
 })
 
-test('the user page is for quan-tri-he-thong only, under Quản lý', () => {
+test('the user page is for quan-tri-he-thong only, under Quản trị hệ thống', () => {
   const groups = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false })
   const ids = (roles) => groups(roles).flatMap((g) => g.items).map((i) => i.id)
-  assert.ok(groups(['quan-tri-he-thong']).find((g) => g.label === 'Quản lý').items.some((i) => i.id === 'users'))
+  assert.ok(groups(['quan-tri-he-thong']).find((g) => g.label === 'Quản trị hệ thống').items.some((i) => i.id === 'users'))
   assert.ok(!ids(['quan-tri-quy-trinh']).includes('users'))
   assert.equal(pages().users.title, 'Người dùng')
-  assert.equal(crumbOf(route('users')), 'Quản lý / Người dùng')
+  assert.equal(crumbOf(route('users')), 'Quản trị hệ thống / Người dùng')
   assert.equal(itemOf(route('users')), 'users')
 })
 
-test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản lý', () => {
-  const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản lý')
+test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản trị hệ thống', () => {
+  const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản trị hệ thống') ?? { items: [] }
   assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
   assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
   assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
@@ -160,9 +163,9 @@ test('units, roles and system status pages are for quan-tri-he-thong only, after
   assert.equal(pages().roles.title, 'Vai trò')
   assert.equal(pages().system.title, 'Trạng thái hệ thống')
   assert.equal(pages().system.desc, 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.')
-  assert.equal(crumbOf(route('units')), 'Quản lý / Đơn vị')
-  assert.equal(crumbOf(route('roles')), 'Quản lý / Vai trò')
-  assert.equal(crumbOf(route('system')), 'Quản lý / Trạng thái hệ thống')
+  assert.equal(crumbOf(route('units')), 'Quản trị hệ thống / Đơn vị')
+  assert.equal(crumbOf(route('roles')), 'Quản trị hệ thống / Vai trò')
+  assert.equal(crumbOf(route('system')), 'Quản trị hệ thống / Trạng thái hệ thống')
   assert.equal(itemOf(route('units')), 'units')
   assert.equal(itemOf(route('system')), 'system')
 })

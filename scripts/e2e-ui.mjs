@@ -9,7 +9,16 @@ import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
 
-const { chromium } = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright')
+const globalRequire = createRequire(`${execSync('npm root -g').toString().trim()}/`)
+const { chromium } = globalRequire('playwright')
+let AxeBuilder
+try {
+  const mod = globalRequire('@axe-core/playwright')
+  AxeBuilder = mod.AxeBuilder ?? mod.default ?? mod
+} catch {
+  console.error('Cần @axe-core/playwright (npm i -g @axe-core/playwright) để kiểm tra a11y.')
+  process.exit(2)
+}
 const APP = process.env.DXOS_URL ?? process.env.APP_URL ?? 'http://localhost:9080'
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
@@ -22,6 +31,14 @@ let failed = 0
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : ` (${detail})`}`)
   if (!ok) failed++
+}
+const axeCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+async function checkAxe(page, name) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  for (const v of violations) axeCounts[v.impact ?? 'minor'] = (axeCounts[v.impact ?? 'minor'] ?? 0) + 1
+  const severe = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+  const detail = severe.map((v) => `${v.id}[${v.impact}]: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join('; ')}`).join(' | ')
+  check(`${name}: axe wcag2a/wcag2aa (0 serious/critical)`, severe.length === 0, detail)
 }
 
 // What each demo account must and must not see, from the realm, the BPMNs and the data scripts/e2e.sh leaves.
@@ -42,6 +59,7 @@ async function signIn(page, user, password = PASSWORD) {
   await page.goto(`${APP}/`)
   await page.waitForSelector('#username', { timeout: 30_000 })
   check(`${user}: the login page is in Vietnamese`, (await page.locator('body').innerText()).includes('Đăng nhập'))
+  if (user === ACCOUNTS[0].user) await checkAxe(page, `${user} login ${page.viewportSize()?.width}`)
   await page.fill('#username', user)
   await page.fill('#password', password)
   await page.click('#kc-login')
@@ -71,6 +89,7 @@ async function look(page, hash, tag, account, width, errors) {
   check(`${name}: no sideways scroll`, !seen.wide)
   check(`${name}: no undefined/NaN on screen`, seen.bad.length === 0, seen.bad.join(', '))
   check(`${name}: title names the page and the organization`, seen.title.endsWith(` · ${ORG}`), seen.title)
+  await checkAxe(page, name)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${account.user}-${tag.replace(/[^a-z0-9-]/gi, '_')}-${width}.png`, fullPage: true })
   return seen
 }
@@ -123,8 +142,8 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
     const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
     if (width === 390) await page.keyboard.press('Escape')
-    check(`${account.user} ${width}: sidebar "Quy trình" group only when the account may start a process`,
-      /Tất cả quy trình/.test(navText) === account.processes)
+    check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,
+      /Danh mục quy trình/.test(navText) === account.processes)
 
     // Detail pages reached the way a person reaches them.
     const start = await firstLink(page, '#/quy-trinh', (m) => m.getByRole('button', { name: 'Gửi đề nghị' }), '#/quy-trinh/')
@@ -170,6 +189,10 @@ if (!ONLY || ONLY.includes('qt.hethong') || ONLY.includes('system')) {
       await signIn(page, account.user)
       check(`${account.user} ${width}: signs in through Keycloak`, true)
       await settle(page)
+      for (const [hash, tag, heading] of [['#/nguoi-dung', 'nguoi-dung', 'Người dùng'], ['#/don-vi', 'don-vi', 'Đơn vị'], ['#/vai-tro', 'vai-tro', 'Vai trò']]) {
+        const sub = await look(page, hash, tag, account, width, errors)
+        check(`${account.user} ${hash} ${width}: opens`, sub.h1 === heading, `h1 "${sub.h1}"`)
+      }
       const seen = await look(page, '#/he-thong', 'he-thong', account, width, errors)
       check(`${account.user} #/he-thong ${width}: opens`, seen.h1 === 'Trạng thái hệ thống', `h1 "${seen.h1}"`)
       check(`${account.user} #/he-thong ${width}: lists all 6 core services`,
@@ -182,8 +205,25 @@ if (!ONLY || ONLY.includes('qt.hethong') || ONLY.includes('system')) {
     }
   }
 }
-// §11: the minimal process, created through the real interface and run to a paper. A new name on each run avoids a clash, but the process is
-// open to everyone, so the account checks above need a fresh volume to pass again.
+// §11: the minimal process, created through the real interface and run to a paper. Cleaned up afterwards so repeated runs stay green.
+async function dropKiemThu() {
+  try {
+    execSync(`docker compose exec -T postgres psql -U postgres -Atc "DELETE FROM api.requests WHERE owner = 'qt.quytrinh' AND title LIKE 'Kiểm thử %'"`, { stdio: 'ignore' })
+    const r = await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, {
+      method: 'POST',
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'dxos-bff', client_secret: env.BFF_CLIENT_SECRET }),
+    })
+    const { access_token } = await r.json()
+    if (!access_token) return
+    const h = { Authorization: `Bearer ${access_token}` }
+    const deps = await (await fetch(`${APP}/workflow/repository/deployments?size=100`, { headers: h })).json()
+    for (const d of deps.data ?? []) {
+      if (/^de-nghi-kiem-thu-/.test(d.name ?? '')) {
+        await fetch(`${APP}/workflow/repository/deployments/${d.id}?cascade=true`, { method: 'DELETE', headers: h })
+      }
+    }
+  } catch {}
+}
 async function designAndRun() {
   const stamp = Date.now()
   const asUser = async (user) => {
@@ -233,6 +273,7 @@ async function designAndRun() {
   await reviewer.getByRole('button', { name: 'Xác nhận' }).click()
   const issued = await until(async () => { await go(admin, '#/de-nghi'); await admin.getByRole('button', { name: 'Làm mới' }).click(); await settle(admin); return /Đã duyệt/.test(await rowOf(admin).first().innerText().catch(() => '')) })
   check('designer: the request ends approved, with a paper', issued)
+  await dropKiemThu()
 }
 // User administration on a clean deployment: quan.tri (quan-tri-he-thong) creates e2e.tam, sets a temporary password; e2e.tam
 // signs in through the themed page, is forced to change it, and lands on the overview. Needs quan.tri with DEMO_USER_PASSWORD.
@@ -390,5 +431,6 @@ if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
 await browser.close()
+console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')
 process.exit(failed ? 1 : 0)

@@ -26,7 +26,7 @@
   --color-smoke: #d4d4d4;
   --color-ink: #0a0a0a;
   --color-charcoal: #171717;
-  --color-fog: #737373;
+  --color-fog: #666666;
   --color-blue: #2563eb;
   --color-blue-deep: #1e40af;
   --color-amber: #b45309;
@@ -61,14 +61,37 @@ body, .pf-v5-c-login { background: var(--color-paper) !important; background-ima
 .pf-v5-c-login::before { display: none; }
 .pf-v5-c-login, .pf-v5-c-login__container { display: block; padding: 0; margin: 0; width: auto; }
 
-/* No Keycloak branding and no realm-name header. */
+/* No Keycloak branding and no realm-name header: the product mark (Giao diện V2) is drawn above the card instead. */
 #kc-header, .pf-v5-c-login__header { display: none; }
+.pf-v5-c-login__container::before {
+  content: "DX";
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 48px auto 12px;
+  border-radius: var(--radius-button);
+  background: var(--color-blue);
+  color: var(--color-canvas);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+.pf-v5-c-login__main-header::before {
+  content: "DX-OS · Điều hành quy trình";
+  display: block;
+  /* The parent header is a grid (title | utilities) from desktop widths: this line takes a whole row above the title. */
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  margin-bottom: 6px;
+  font-size: var(--text-small);
+  color: var(--color-fog);
+}
 
 .pf-v5-c-login__main {
   box-sizing: border-box;
   width: calc(100% - 32px);
-  max-width: 400px;
-  margin: 48px auto;
+  max-width: 420px;
+  margin: 0 auto 48px;
   padding: 24px;
   background: var(--color-canvas);
   border: 1px solid var(--color-ash);
@@ -119,7 +142,7 @@ body, .pf-v5-c-login { background: var(--color-paper) !important; background-ima
   outline: 0;
 }
 .pf-v5-c-form-control:focus-within {
-  border-color: var(--color-charcoal);
+  border-color: var(--color-blue);
   box-shadow: var(--shadow-ring);
 }
 .pf-v5-c-form-control[aria-invalid="true"], .pf-v5-c-form-control.pf-m-error { border-color: var(--color-red); }
@@ -128,7 +151,7 @@ body, .pf-v5-c-login { background: var(--color-paper) !important; background-ima
 .pf-v5-c-input-group__item.pf-m-fill { flex: 1; min-width: 0; }
 .pf-v5-c-helper-text__item-text.pf-m-error, .kc-feedback-text { color: var(--color-red); font-size: var(--text-small); }
 
-/* Buttons: ink primary, quiet secondary, blue links. */
+/* Buttons: blue primary (Giao diện V2), quiet secondary, blue links. */
 .pf-v5-c-button {
   border-radius: var(--radius-button);
   font-size: var(--text-body);
@@ -137,12 +160,12 @@ body, .pf-v5-c-login { background: var(--color-paper) !important; background-ima
 }
 .pf-v5-c-button.pf-m-primary {
   width: 100%;
-  background: var(--color-ink);
+  background: var(--color-blue);
   color: var(--color-canvas);
   border: 0;
   box-shadow: var(--shadow-subtle);
 }
-.pf-v5-c-button.pf-m-primary:hover, .pf-v5-c-button.pf-m-primary:focus { background: var(--color-charcoal); color: var(--color-canvas); }
+.pf-v5-c-button.pf-m-primary:hover, .pf-v5-c-button.pf-m-primary:focus { background: var(--color-blue-deep); color: var(--color-canvas); }
 .pf-v5-c-button.pf-m-secondary, .pf-v5-c-button.pf-m-control {
   background: var(--color-canvas);
   color: var(--color-charcoal);
@@ -176,5 +199,6 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
 #kc-form-options, #kc-registration { font-size: var(--text-body); }
 
 @media (max-width: 520px) {
-  .pf-v5-c-login__main { margin: 16px auto; padding: 20px 16px; }
+  .pf-v5-c-login__container::before { margin-top: 24px; }
+  .pf-v5-c-login__main { margin: 0 auto 16px; padding: 20px 16px; }
 }

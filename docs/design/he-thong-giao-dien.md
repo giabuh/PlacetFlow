@@ -3,8 +3,11 @@
 
 Chuẩn giao diện của ứng dụng "Trình duyệt số" (`app/web`). Mọi lần chỉnh giao diện bám theo tài liệu này.
 
-Phong cách: bảng điều khiển sáng, tối giản. Nền trắng, viền mảnh thay cho đổ bóng, chữ Inter, một màu nhấn xanh.
-Khung trang gồm thanh bên 240px và thanh trên cùng.
+Phong cách (Giao diện V2): bảng điều khiển sáng, tối giản. Nền trắng, viền mảnh thay cho đổ bóng, chữ Inter, một màu
+nhấn xanh dương, không icon trang trí. Khung trang gồm thanh bên 240px và thanh trên cùng.
+
+Tham chiếu hình ảnh: bản phác thảo V2 (`docs/design/giao-dien-v2-ban-phac-thao.png`). Số liệu trên bản phác thảo chỉ là
+minh họa; màn hình thật chỉ hiện số mà API trả về.
 
 ## Muốn đổi giao diện thì sửa ở đâu
 
@@ -33,12 +36,12 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 | `paper-soft` | `#fafafa` | Hàng tiêu đề bảng, khối phụ không viền |
 | `ash` | `#e5e5e5` | Viền mặc định của thẻ, bảng, đường chia |
 | `smoke` | `#d4d4d4` | Viền ô nhập, viền nhấn mạnh |
-| `ink` | `#0a0a0a` | Nền nút chính, ô dấu hiệu |
+| `ink` | `#0a0a0a` | Chữ đậm nhất; nền lớp phủ mờ sau hộp thoại (`bg-ink/32`). Không làm nền nút |
 | `charcoal` | `#171717` | Chữ thân, tiêu đề |
 | `slate`, `steel` | `#404040`, `#525252` | Chữ phụ |
-| `fog` | `#737373` | Chữ mờ, mô tả, nhãn nhỏ |
-| `silver` | `#a3a3a3` | Chỉ cho nhãn nhóm thanh bên và chi tiết trang trí |
-| `blue` | `#2563eb` | Màu nhấn duy nhất: liên kết, mục đang chọn, biểu tượng |
+| `fog` | `#666666` | Chữ mờ, mô tả, nhãn nhỏ (đạt tương phản AA ≥ 4,5:1 trên cả các nền nhạt như `amber-tint`) |
+| `silver` | `#a3a3a3` | Chỉ cho chi tiết trang trí, không cho chữ cần đọc |
+| `blue` | `#2563eb` | Màu nhấn duy nhất: nút chính, liên kết, mục đang chọn, bước đang chờ người, ô logo |
 | `blue-deep`, `blue-tint` | `#1e40af`, `#eaf2ff` | Chữ và nền của mục đang chọn |
 | `green`, `green-tint` | `#15803d`, `#dcfce7` | Trạng thái tốt |
 | `amber`, `amber-tint` | `#b45309`, `#fef3c7` | Trạng thái chờ, cần lưu ý, chuyển cấp |
@@ -81,9 +84,32 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
   báo, ô chọn ngày không lọc gì.
 - Không dùng logo, tên hay hình ảnh của sản phẩm khác.
 - Giữ `label for`, `aria-*`, `role="alert"` cho lỗi và viền focus bàn phím.
-- Viền `border-2` chỉ dùng cho vòng trạng thái của `UiStepper` (mẫu mới, xem dưới); khối và ô nhập vẫn viền 1px.
-- Màu không bao giờ là cách duy nhất để báo trạng thái: kèm hình dạng (dấu ✓, vòng liền, vòng đứt), chữ, hoặc chữ ẩn
+- Viền `border-2` chỉ dùng cho vòng trạng thái của `UiStepCards` / `UiStepper`; khối và ô nhập vẫn viền 1px.
+- Màu không bao giờ là cách duy nhất để báo trạng thái: kèm hình dạng (dấu ✓, vòng liền, vòng đứt, chấm), chữ, hoặc chữ ẩn
   cho trình đọc màn hình (`sr-only`).
+- Không icon trang trí: không ký tự hay hình vẽ cạnh mục thanh bên, tiêu đề hay nút. Chỉ giữ ký hiệu mang thông tin:
+  dấu ✓ của bước đã xong, chấm của bước đang chờ, số thứ tự của bước chưa tới.
+
+## Màu trạng thái
+
+Mọi nhãn trạng thái lấy tone từ `app/web/src/ui/status.js` (`TONES`, `toneOf`, `stepTone`), hiện bằng `UiBadge`.
+
+| Tone | Màu | Nghĩa |
+|---|---|---|
+| `current` | xanh dương | Bước đang chờ một người xử lý |
+| `system` | xám, viền đứt | Bước hệ thống tự chạy: tra cứu, kiểm luật, AI, cấp văn bản |
+| `good` | xanh lá | Đã xong, đã duyệt, hợp lệ |
+| `wait` | cam | Cổng điều kiện, bước "nếu cần", cần bổ sung, chờ lâu, hết hạn |
+| `bad` | đỏ | Chỉ cho từ chối, thu hồi, lỗi |
+| `neutral` | xám nhạt | Chưa tới, không rõ |
+
+## Thanh bên
+
+Ba nhóm, nhóm không có mục nào người dùng được mở thì ẩn: **Công việc** (Tổng quan, Hộp việc, Danh mục quy trình, Đề
+nghị của tôi, Văn bản), **Thiết kế & vận hành** (Quản lý quy trình, Vướng mắc, Cài đặt), **Quản trị hệ thống** (Người
+dùng, Đơn vị, Vai trò, Trạng thái hệ thống). Số cạnh một mục chỉ hiện khi API có số đó: Hộp việc đếm việc đang chờ,
+Danh mục đếm quy trình người dùng được gửi. Các quy trình được gửi nằm trong trang Danh mục, không liệt kê trên thanh
+bên.
 
 ## Component (`app/web/src/ui/`)
 
@@ -92,14 +118,16 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
 | `UiButton` | `variant`: `primary`, `secondary`, `danger`, `link`, `link-danger`; `size`: `md`, `sm`; `disabled` | Mọi nút. `danger` cho bước không hoàn tác; `link-danger` cho liên kết như "Thu hồi". |
 | `UiPanel` | `title`, `description`, `flush`; slot `actions`, `footer` | Khung của mọi khối nội dung. `flush` khi thẻ chứa bảng. |
 | `UiTable` | `columns` (`primary`, `actions`), `rows`, `rowKey`, `search`, `searchLabel`, `pageSize`, `empty`, `v-model:query`; slot `cell-<key>`, `toolbar` | Danh sách. Tìm kiếm và phân trang trên dữ liệu đã tải. `v-model:query` cho màn hình đọc chữ đang tìm (Hộp việc chỉ duyệt hàng loạt các dòng đang hiện); slot `toolbar` đặt bộ lọc của màn hình cùng hàng với ô tìm. Bảng rộng hơn thẻ thì cuộn ngang trong thẻ, mép phải có dải mờ báo còn cột bị che cho tới khi cuộn hết. Dưới 760px mỗi dòng là một khối. |
-| `UiBadge` | `tone`: `good`, `wait`, `bad`, `neutral`, `info` | Trạng thái. Lấy `tone` từ `toneOf()` trong `status.js`. |
+| `UiBadge` | `tone`: `current`, `system`, `good`, `wait`, `bad`, `neutral` (và `info` đồng nghĩa với `current`) | Trạng thái có chấm `size-1.5` phía trước (`border-dashed` khi `tone="system"`). Lấy `tone` từ `toneOf()` / `stepTone()` trong `status.js`. |
 | `UiStatCard` | `label`, `value`, `note`, `trend` (`{ pct, prev }`), `compareLabel` (mặc định "so với kỳ trước") | Một con số thật. `trend` thêm mức đổi so với kỳ trước: nhãn xanh `↗ n%` khi tăng, đỏ `↘ n%` khi giảm, xám `0%`; mũi tên ẩn với trình đọc màn hình, thay bằng chữ ẩn "Tăng"/"Giảm". `pct` là `null` khi kỳ trước không có gì để so thì chỉ ghi "Kỳ trước: n". Không có `trend` thì không có dòng này, không bịa số. |
 | `UiLineChart` | `labels` (ngày `YYYY-MM-DD`), `series` (tối đa 2: `{ id, label, values }`), `ariaLabel` | Số theo ngày trong kỳ (Tổng quan của người duyệt: hồ sơ đến và đã xử lý). SVG viết tay, dãy thứ nhất xanh có nền nhạt, dãy thứ hai xanh lá; ngày dưới trục là HTML (tối đa 6 mốc). Trình đọc màn hình nhận `ariaLabel` và một bảng đủ mọi ngày. Ít hơn 2 ngày hoặc toàn số 0 thì thay bằng câu "Chưa có dữ liệu trong kỳ". |
+| `UiQuotaList` | `rows` (`{ unit, label, approved, remaining, limit }`), `empty` | Định mức theo đơn vị ở trang Tổng quan Ban Giám đốc: tên đơn vị, đã dùng / hạn mức và còn lại (`money()`), thanh ngang theo tỷ lệ `approved / limit` (`bg-blue` khi ≤ 80%, `bg-amber` khi > 80%). |
 | `UiBarList` | `rows` (`{ key, label, segments: [{ label, value, tone }] }`), `empty`, `format` | Thanh xếp chồng, một dòng một thanh: độ dài theo tổng của dòng so với dòng lớn nhất, đoạn màu theo `tone` (`good`, `bad`, `wait`, `info`). `format` viết tổng và từng đoạn (ví dụ `money` của `format.js` cho định mức); độ rộng vẫn tính trên số gốc. Mỗi đoạn có `title`, số được nhắc lại bằng chữ ẩn, có chú giải theo màu. |
-| `UiStepper` | `steps` (`{ id, name, state, by?, byName?, at?, decision? }`, `state`: `done`, `current`, `next`, `maybe`) | Các bước của một hồ sơ (trang Theo dõi hồ sơ): ngang từ 760px, dọc bên dưới. Chấm không đánh số (một bước có thể xong hai lần khi hồ sơ bị trả về bổ sung). Mỗi trạng thái khác nhau về hình dạng, không chỉ màu: `done` dấu ✓ trên nền xanh lá nhạt, `current` vòng `border-2` xanh quanh chấm xanh, `next` vòng `border-2` liền xám, `maybe` vòng `border-2` đứt xám ("Nếu cần"). Trước tên bước có chữ ẩn nói trạng thái. Bước đã xong ghi người và giờ Việt Nam, kèm nhãn quyết định. |
+| `UiStepCards` | `steps` (`{ id, name, state, by?, byName?, at?, decision? }`), `graph` (tùy chọn) | Dải thẻ tiến độ của một hồ sơ (trang Theo dõi hồ sơ): ngang từ 760px, dọc bên dưới. Mỗi bước một thẻ theo `stepTone(step, node)`: `done` dấu ✓ xanh lá và nhãn "Đã xong · HH:MM", `current` chấm xanh dương (bước người duyệt) hoặc chấm xám viền đứt (bước hệ thống tự chạy), `maybe` số thứ tự và nhãn "Nếu cần", `next` số thứ tự và nhãn "Chưa tới". Trước tên bước có chữ ẩn nói trạng thái. |
+| `UiStepper` | `steps` (`{ id, name, state, by?, byName?, at?, decision? }`, `state`: `done`, `current`, `next`, `maybe`) | Dải bước dạng chấm nối dây (dự phòng/trưng bày trong gallery). |
 | `UiField` + `control`/`area` (`classes.js`) | `id`, `label`, `required`, `hint`, `wide`, `error`; slot prop `attrs` (gắn lên ô nhập: `aria-invalid`, `aria-describedby`) | Ô nhập, ô chọn, vùng văn bản. `control`, `area` là chuỗi class cho thẻ gốc (`input`, `select`, `textarea`): khi focus viền đậm lên và có `shadow-ring`; khi focus bằng bàn phím (`:focus-visible`) có thêm viền xanh 2px của `theme.css`, giống nút. Đừng tắt viền focus này. |
-| `UiFormSteps` | `steps` (`{ id, name, errors }`), `current`, `checked` (mặc định tắt); phát `select` | Các bước của một biểu mẫu dài, đi lại tự do (trình thiết kế). Mỗi bước là một nút có `aria-current="step"`, số thứ tự trong vòng tròn, số lỗi ghi bằng chữ ("2 lỗi"); bước không lỗi chỉ hiện "✓" xanh (kèm chữ ẩn "không có lỗi") khi `checked` bật, tức là biểu mẫu đã được kiểm. Dưới 760px là một hàng cuộn trong khung của nó. Khác `UiStepper`, vốn chỉ để đọc. |
-| `FlowDiagram` | `graph`, `current`, `direction` (`down`, `right`), `fit` (mặc định tắt), `label` | Sơ đồ một quy trình, SVG viết tay từ `flow-layout.js`: 160px mỗi bước, 120px mỗi nút trong một lớp. Với `fit`, hình co theo bề rộng khung (`width="100%"`, `max-width` bằng cỡ thật) nên không bao giờ phóng to quá cỡ gốc. Khung `tabindex=0` cuộn trong chính nó, bước hiện tại có vòng xanh và chấm, một danh sách chữ ẩn nói cùng nội dung cho trình đọc màn hình. |
+| `UiFormSteps` | `steps` (`{ id, name, errors }`), `current`, `checked` (mặc định tắt); phát `select` | Các bước của một biểu mẫu dài, đi lại tự do (trình thiết kế). Mỗi bước là một nút có `aria-current="step"`, số thứ tự trong vòng tròn, số lỗi ghi bằng chữ ("2 lỗi"); bước không lỗi chỉ hiện "✓" xanh (kèm chữ ẩn "không có lỗi") khi `checked` bật, tức là biểu mẫu đã được kiểm. Dưới 760px là một hàng cuộn trong khung của nó. Khác `UiStepCards`, vốn chỉ để đọc. |
+| `FlowDiagram` | `graph`, `current`, `walk` (`{ path, current }`), `direction` (`down`, `right`), `fit`, `toggle`, `label` | Sơ đồ một quy trình, SVG viết tay từ `flow-layout.js`: 160px mỗi bước, 120px mỗi nút trong một lớp. Với `fit`, hình co theo bề rộng khung; với `toggle`, có nút chuyển hướng Dọc/Ngang; với `walk` (trên khung Chạy thử của trình thiết kế), tô đường đi dự kiến và đánh số các bước đi qua. Bước hệ thống tự chạy vẽ nét đứt trên nền `paper`. |
 | `AssistantPanel` (`screens/designer/`) | `spec`, `send`, `show`; phát `running`, `handoff` | Khung "Gợi ý bằng trợ lý" trên trình thiết kế: ô mô tả, tiến độ ba phần, **Dừng**, **Thử lại bước này**, **Mở phần đã có**. Hỏi trước khi thay nội dung đang có (`UiDialog`). |
 | `AssistantNotes` | `notes` (`{ step, kind, code, params }`); phát `open`, `dismiss` | Khung ghi chú của trợ lý phía trên các bước, gom theo bước; "Bước n" mở bước đó, **Đã đọc** đóng khung. |
 | `AssistantCriteria` | `criteria` (danh sách câu); phát `enable` | Tiêu chí AI trợ lý đề xuất, ở bước 6, bên cạnh biểu mẫu; AI tắt cho đến khi bấm **Bật AI với các tiêu chí này**. |

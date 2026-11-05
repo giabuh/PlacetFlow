@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one place the BFF talks to a language model. Callers send chat-style messages and tools and read back a
 // chat-style message ({ content, tool_calls }), whichever provider answers:
-// - "ollama" (default): the local model in Docker (qwen3:4b-instruct), nothing leaves the server, no key;
-// - "anthropic": Claude through the Messages API with ANTHROPIC_API_KEY. The prompts, and the department data the
-//   screening step reads, are sent to Anthropic. Opt-in only, set by the school in .env.
+// - "anthropic" (default): Claude Haiku 5.5 through the Messages API with ANTHROPIC_API_KEY. The prompts, and the
+//   department data the screening step reads, are sent to Anthropic;
+// - "ollama": opt-in with LLM_PROVIDER=ollama and `--profile ollama`: the local model in Docker (qwen3:4b-instruct),
+//   nothing leaves the server, no key.
 import Anthropic from '@anthropic-ai/sdk'
 
 const PROVIDERS = ['ollama', 'anthropic']
 const TIMEOUT_MS = 60_000
 
 export function providerOf(env = process.env) {
-  const name = env.LLM_PROVIDER || 'ollama'
+  const name = env.LLM_PROVIDER || 'anthropic'
   if (!PROVIDERS.includes(name)) throw new Error(`LLM_PROVIDER must be one of ${PROVIDERS.join(', ')}; got "${name}"`)
   return name
 }
 
 // The model each provider uses unless .env names one; the eval result is labelled with the same answer.
 const localModel = (env) => env.LLM_MODEL ?? 'qwen3:4b-instruct'
-const claudeModel = (env) => env.ANTHROPIC_MODEL || 'claude-opus-5-5'
+const claudeModel = (env) => env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
 export const modelOf = (env = process.env) => (providerOf(env) === 'anthropic' ? claudeModel(env) : localModel(env))
 // What claudeChat sends as effort unless a caller names one; the eval records and checks the same answer.
 export const effortOf = (env = process.env) => env.ANTHROPIC_EFFORT || 'low'

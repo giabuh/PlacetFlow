@@ -183,7 +183,7 @@ function graphOf(spec) {
     edge(reviewId(a, i), 'end-rejected', 'Từ chối')
     edge(reviewId(a, i), entry(i + 1))
   })
-  node('issue', 'serviceTask', 'Cấp phiếu', { issue: true })
+  node('issue', 'serviceTask', spec.document?.stepName ?? 'Cấp văn bản', { issue: true })
   edge('issue', 'end-approved', 'Đã cấp')
   node('end-approved', 'endEvent', 'Hoàn tất')
   node('end-rejected', 'endEvent', 'Từ chối')

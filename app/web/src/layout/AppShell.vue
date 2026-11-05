@@ -62,7 +62,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-h-screen">
+  <div class="min-h-screen bg-paper-soft">
     <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/32 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
@@ -70,12 +70,10 @@ onBeforeUnmount(() => {
          height; the fixed sidebar is only as tall as the window. -->
     <div class="min-w-0 md:ml-60 md:min-h-screen md:border-l md:border-ash">
       <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @refresh="emit('refresh')" @create="emit('create')" />
-      <main class="mx-auto max-w-page p-3.5 md:p-7">
-        <div class="mb-5.5 flex flex-wrap items-start justify-between gap-4">
-          <div class="min-w-0">
-            <h2 class="text-page font-semibold wrap-anywhere">{{ heading }}</h2>
-            <p class="mt-1.5 text-fog wrap-anywhere">{{ desc }}</p>
-          </div>
+      <!-- V2: the page name is the top bar's h1; the row here keeps the one-line description and the page's own actions. -->
+      <main class="mx-auto max-w-page p-3.5 md:px-6 md:py-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p class="min-w-0 text-fog wrap-anywhere">{{ desc }}</p>
           <slot name="page-actions" />
         </div>
         <UiAlert v-if="error" tone="error" class="mb-4">{{ error }}</UiAlert>
