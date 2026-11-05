@@ -516,7 +516,7 @@ test('#6: text annotations and associations are allowed directly under the proce
   const note = '<textAnnotation id="note1"><text>Ghi chú</text></textAnnotation><association id="note1Link" sourceRef="note1" targetRef="review"/>'
   assert.doesNotThrow(() => validateBpmn(bpmn(note), SOURCES))
   rejects(() => validateBpmn(bpmn('<textAnnotation id="n"><text>${initiator}</text></textAnnotation>'), SOURCES), /Biểu thức/)
-  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><text>x</text></userTask>'), SOURCES), /text/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><text>x</text></userTask>'), SOURCES), /<text> chỉ dùng/)
   rejects(() => validateBpmn(bpmn('<startEvent id="s9"><textAnnotation id="n"><text>x</text></textAnnotation></startEvent>'), SOURCES), /textAnnotation/)
   rejects(() => validateBpmn(bpmn('<association id="a" sourceRef="note1" targetRef="review" associationDirection="One"/>'), SOURCES), /Thuộc tính/)
 })
@@ -528,4 +528,16 @@ test('a draft key may also be nhap_<32 hex>_t<1-9>', () => {
   assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_t1`), context).keys, [`nhap_${hex}_t1`])
   rejects(() => validateDraftDmn(draft(`nhap_${hex}_t0`), context), /chạy thử/)
   rejects(() => validateDraftDmn(draft(`nhap_${hex}_t10`), context), /chạy thử/)
+})
+
+test('an element named like an Object.prototype key is refused with 400, not a TypeError', () => {
+  for (const name of ['constructor', 'toString', '__proto__']) rejects(() => validateBpmn(bpmn(`<${name} id="c"/>`), SOURCES), /Phần tử không được phép/)
+})
+
+test('3d: a sender chain through an unregistered source is a reference, not a language problem', () => {
+  const lookup = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const pkg = { bpmn: bpmn('', { objects: lookup(2, 'kc', 'khong_co:student_id=initiator') + lookup(3, 'cb', 'can_bo:ma_cb=kc_student_id') }), dmns: [goodDmn] }
+  assert.ok(!checkLanguage(pkg, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
+  assert.ok(checkReferences(pkg, SOURCES).some((r) => r.kind === 'source' && r.value === 'khong_co'))
+  rejects(() => validatePackage(pkg, SOURCES), /khong_co/)
 })

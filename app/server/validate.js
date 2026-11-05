@@ -137,11 +137,14 @@ function checkBpmnElement(el, inDiagram, problems) {
     problems.push(`timerEventDefinition chỉ dùng trong boundaryEvent, không trong ${where(el.parentNode)}`)
   }
   // Notes: Flowable ignores them, every reader skips them; they sit only where the canvas writes them.
-  else if (el.namespaceURI === NS.bpmn && el.localName === 'text' && !isEl(el.parentNode, NS.bpmn, 'textAnnotation')) problems.push(`<text> chỉ dùng trong textAnnotation, không trong ${where(el.parentNode)}`)
-  else if (el.namespaceURI === NS.bpmn && ['textAnnotation', 'association'].includes(el.localName) && !isEl(el.parentNode, NS.bpmn, 'process')) problems.push(`${where(el)} chỉ đặt trực tiếp trong process`)
+  else if (el.namespaceURI === NS.bpmn && el.localName === 'text' && !isEl(el.parentNode, NS.bpmn, 'textAnnotation')) {
+    problems.push(`<text> chỉ dùng trong textAnnotation, không trong ${where(el.parentNode)}`)
+  } else if (el.namespaceURI === NS.bpmn && ['textAnnotation', 'association'].includes(el.localName) && !isEl(el.parentNode, NS.bpmn, 'process')) {
+    problems.push(`${where(el)} chỉ đặt trực tiếp trong process`)
+  }
   for (const a of all(el.attributes)) {
     if (isNamespaceDecl(a)) continue
-    const only = el.namespaceURI === NS.bpmn ? NOTE_ATTRS[el.localName] : undefined
+    const only = el.namespaceURI === NS.bpmn && Object.hasOwn(NOTE_ATTRS, el.localName) ? NOTE_ATTRS[el.localName] : undefined
     const ok = only ? !a.namespaceURI && only.has(a.localName)
       : !a.namespaceURI ? PLAIN_ATTRS.has(a.localName)
       : a.namespaceURI === NS.flowable ? FLOWABLE_ATTRS.has(a.localName)
@@ -320,7 +323,8 @@ function readBpmn(xml, sources, templates) {
       r ? unresolved({ ...r, at: 'from' }, message) : problems.push(message)
     }
     // A requester must not read a colleague's row by typing a key (spec.js checkLookups does the same for the form).
-    if (source.ca_nhan !== false && !fromSender.has(l.from)) problems.push(`Tra cứu "${l.name}": nguồn "${l.view}" chứa dữ liệu cá nhân, chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi`)
+    // A sender chain through a source this install lacks is that source's unresolved reference, not a language problem.
+    if (source.ca_nhan !== false && !fromSender.has(l.from) && refOf(l.from, i)?.kind !== 'source') problems.push(`Tra cứu "${l.name}": nguồn "${l.view}" chứa dữ liệu cá nhân, chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi`)
     if (fromSender.has(l.from)) for (const c of Object.keys(source.cot)) fromSender.add(`${l.name}_${c}`)
     for (const c of Object.keys(source.cot)) columns.add(`${l.name}_${c}`)
     for (const v of [`${l.name}_found`, ...Object.keys(source.cot).map((c) => `${l.name}_${c}`)]) { known.add(v); inputs.add(v) }

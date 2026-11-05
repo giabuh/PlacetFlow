@@ -226,7 +226,8 @@ test('cleanup also deletes single-table drafts t1-t9 but not t10 or other suffix
   const deleted = []
   const gw = async (_s, path, opts = {}) => {
     if (opts.method === 'DELETE') { deleted.push(path.split('/').at(-1)); return null }
-    return { data: ['t3', 't10', 'x', 'dieuKien', 'capDuyet'].map((r) => ({ id: r, name: `nhap_${hex}_${r}.dmn`, deploymentTime: old })) }
+    return { data: [...['t3', 't10', 'x', 'dieuKien', 'capDuyet'].map((r) => ({ id: r, name: `nhap_${hex}_${r}.dmn`, deploymentTime: old })),
+      { id: 'recent', name: `nhap_${hex}_t3.dmn`, deploymentTime: '2026-11-02T09:55:00Z' }] }
   }
   await cleanupDrafts(gw, 's', silent, now)
   assert.deepEqual(deleted, ['t3', 'dieuKien', 'capDuyet'])
