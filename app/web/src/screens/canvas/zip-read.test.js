@@ -68,11 +68,33 @@ test('a zip bomb is stopped by the real output size', async () => {
 })
 
 test('readPicked', async () => {
-  const f = (name, body) => ({ name, text: async () => body, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) })
+  const f = (name, body) => { const b = typeof body === 'string' ? enc.encode(body) : body; return { name, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) } }
   const zip = zipStore([{ name: 'a.dmn', data: 'z' }])
   assert.deepEqual(await readPicked([f('p.zip', zip)]), [{ name: 'a.dmn', content: 'z' }])
   assert.deepEqual(await readPicked([f('a.dmn', 'q')]), [{ name: 'a.dmn', content: 'q' }])
+  await assert.rejects(readPicked([f('a.dmn', new Uint8Array([0xff]))]), { message: 'Tệp "a.dmn" không phải văn bản UTF-8' })
+  await assert.rejects(readPicked([f('a.dmn', new Uint8Array(262145))]), { message: 'Tệp "a.dmn" vượt quá 256 KB' })
+  await assert.rejects(readPicked(Array.from({ length: 11 }, (_, i) => f(`a${i}.dmn`, 'x'))), { message: 'Gói có quá 10 tệp' })
   await assert.rejects(readPicked([]), { message: 'Hãy chọn tệp gói' })
   await assert.rejects(readPicked([f('a.txt', 'q')]), { message: 'Tên tệp "a.txt" không hợp lệ' })
   await assert.rejects(readPicked([f('p.zip', zip), f('a.dmn', 'q')]), { message: 'Chỉ chọn một tệp .zip hoặc các tệp .bpmn20.xml và .dmn' })
+})
+
+test('record bounds and size edges', async () => {
+  const F = 'Tệp nén dùng định dạng chưa hỗ trợ', B = 'Tệp nén không đọc được'
+  const one = () => build([ok])
+  // ZIP64 locator right before the end record
+  const z = one(); const loc = new Uint8Array(20); new DataView(loc.buffer).setUint32(0, 0x07064b50, true)
+  await refuses(new Uint8Array([...z.subarray(0, z.length - 22), ...loc, ...z.subarray(z.length - 22)]), F)
+  await refuses(build([ok], (e) => e.writeUInt32LE(0xffffffff, 12)), F)
+  await refuses(build([ok], (e) => e.writeUInt32LE(0xffffffff, 16)), F)
+  for (const off of [20, 24, 42]) { const y = one(); const i = y.length - 22 - 46 - 12; new DataView(y.buffer).setUint32(i + off, 0xffffffff, true); await refuses(y, F) }
+  const y = one(); new DataView(y.buffer).setUint32(y.length - 22 - 46 - 12 + 42, 5000, true); await refuses(y, B)
+  const tr = one(); new DataView(tr.buffer).setUint16(tr.length - 22 - 46 - 12 + 28, 500, true); await refuses(tr, B)
+  await refuses(build([{ name: 'a.dmn', data: new Uint8Array(262145), method: 0, usize: 5 }]), 'Tệp "a.dmn" vượt quá 256 KB')
+  const exact = await readZip(build([{ name: 'a.dmn', data: 'x'.repeat(262144) }]))
+  assert.equal(exact[0].content.length, 262144)
+  await refuses(build([{ name: 'a.dmn', data: 'x', usize: 5 }].map((e) => ({ ...e, data: new Uint8Array(300000).map((_, i) => (i * 7919) % 251) }))), 'Tệp "a.dmn" vượt quá 256 KB')
+  const tail = one(); await refuses(new Uint8Array([...tail, 1, 2, 3]), B)
+  await refuses(build([]), 'Hãy chọn tệp gói')
 })
