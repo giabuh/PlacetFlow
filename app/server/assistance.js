@@ -59,19 +59,25 @@ export function parseRevisions(value, terms = DEFAULT_TERMS) {
 export function revisionVariables(props, previous, next, actor, terms = DEFAULT_TERMS) {
   const revisions = parseRevisions(previous.revisionHistory, terms)
   if (revisions.length >= 50) throw new HttpError(409, `${T(terms, 'hoSo')} đã bổ sung 50 lần; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
-  let before
-  try { before = JSON.parse(previous.supplementBefore || '{}') } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
   const fields = props.filter((p) => p.writable)
+  // Only a "bo-sung" decision takes the snapshot (index.js); a revise step reached any other way compares with the values
+  // as they stand, not with a snapshot left from an earlier round.
+  let before = Object.fromEntries(fields.map((p) => [p.id, previous[p.id] ?? '']))
+  if (previous.decision === 'bo-sung' && previous.supplementBefore) {
+    try { before = JSON.parse(previous.supplementBefore) } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
+  }
   const changes = fields.filter((p) => (before[p.id] ?? '') !== (next[p.id] ?? '')).map((p) => ({
     id: p.id, name: p.name, before: before[p.id] ?? '', after: next[p.id] ?? '',
   }))
   const history = [...revisions, { at: new Date().toISOString(), actor, question: previous.comment ?? '', comment: previous.comment ?? '', changes }]
+  // Typed as the start form types them: a long written as text would compare as text in a gateway or a table.
+  const typed = new Map(toVariables(fields.map((p) => ({ ...p, required: false })), next).map((v) => [v.name, v]))
   const strings = {
-    ...Object.fromEntries(fields.map((p) => [p.id, next[p.id] ?? ''])),
     revisionHistory: JSON.stringify(history), supplementChanges: JSON.stringify(changes),
     aiVerdict: '', aiReview: '', ruleReasons: '', exceptionNote: '', issueError: '', workerError: '', decision: '',
   }
   return [
+    ...fields.map((p) => typed.get(p.id) ?? { name: p.id, type: 'string', value: '' }),
     ...Object.entries(strings).map(([name, value]) => ({ name, type: 'string', value })),
     { name: 'ruleOk', type: 'boolean', value: false },
   ]
