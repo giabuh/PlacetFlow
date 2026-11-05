@@ -87,3 +87,21 @@ test('DataPanel: search, pick and the producers and users of the picked variable
   await page.click('d-close')
   assert.deepEqual(events, [['pick', null], ['pick', 'beta'], ['close']])
 })
+
+test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden, a path emits select-path', async () => {
+  const warn = { severity: 'warning', code: 'not-found-unhandled', node: 'a', var: 'v_found', message: 'Cảnh báo', path: ['a', 'b'] }
+  const err = { severity: 'error', code: 'managers-empty', message: 'Lỗi', fix: { id: 'f', label: 'Sửa', ops: [{ op: 'removeEdge', id: 'f1' }] } }
+  const ev = []
+  const props = { spec: null, findings: [warn, err], onPick: (f) => ev.push(['pick', f.message]), onFix: (o) => ev.push(['fix', o]), onAck: (k) => ev.push(['ack', k]),
+    onSelectPath: (p) => ev.push(['path', p]), onClose: () => ev.push(['close']) }
+  const page = await mountSfc('screens/canvas/FindingList.vue', props)
+  assert.match(page.need('c-finding-0').text + page.text, /Lỗi và cảnh báo/)
+  assert.equal(page.need('c-list-close').props['aria-label'], 'Đóng danh sách')
+  await page.click('c-finding-1')
+  await page.click('c-finding-0-fix')
+  await page.click('c-finding-1-ack')
+  assert.deepEqual(ev, [['pick', 'Cảnh báo'], ['path', ['a', 'b']], ['fix', [{ op: 'removeEdge', id: 'f1' }]], ['ack', ackKey(warn)]])
+  const hidden = await mountSfc('screens/canvas/FindingList.vue', { ...props, acknowledged: new Set([ackKey(warn)]) })
+  assert.equal(hidden.el('c-finding-1'), null)
+  assert.match((await mountSfc('screens/canvas/FindingList.vue', { spec: null, findings: [] })).text, /Không có lỗi hay cảnh báo nào\./)
+})
