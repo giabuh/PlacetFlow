@@ -136,7 +136,7 @@ Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `
 3. Phần lỗi giữ nguyên bản đặc tả và báo `failed`; các phần sau vẫn chạy trừ khi phần đầu lỗi hoặc mô hình không trả lời.
 4. Bản đặc tả gửi tới `POST /api/admin/canvas/from-spec`: `normalizeSpec` rồi `specToGraph` (`canvas-spec.js`, độ lượng: phần thiếu hoặc không vẽ được thì bỏ kèm ghi chú). Máy chủ trả sơ đồ cùng ghi chú gắn vào từng khối và tiêu chí đề xuất; trình duyệt thay sơ đồ trên khung vẽ, giữ nguyên nhóm quản lý hiện có, và lưu ghi chú cạnh bản nháp (`goiY`). Người sửa, chạy thử và triển khai qua các route của khung vẽ, vốn không biết gì về trợ lý. Bản nháp biểu mẫu cũ chưa lưu được đổi sang khung vẽ khi mở (`canvas/old-draft.js`, cũng qua `from-spec`).
 
-**Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh sơ đồ. Sơ đồ phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Chi tiết: [đặc tả Phần D](superpowers/specs/2026-11-02-tro-ly-goi-y-quy-trinh-design.md) và [đặc tả khung vẽ](superpowers/specs/2026-11-04-canvas-designer-design.md) §8.2.
+**Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh sơ đồ. Sơ đồ phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Bộ kiểm tra chung: `checkGraph` trong `app/server/canvas-check.js`.
 
 ## Số liệu Tổng quan
 

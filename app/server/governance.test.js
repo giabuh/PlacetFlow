@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
@@ -140,4 +141,47 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     assert.match(read(rel), /SPDX-License-Identifier:\s*(Apache-2\.0|CC-BY-4\.0)/, `${rel} lacks SPDX header`)
     // REUSE-IgnoreEnd
   }
+})
+
+// The files in git's index: what GitHub will show. Local notes (.ke-hoach/, docs/superpowers/) neither count nor get
+// checked; a new file counts once it is added. -z: paths with Vietnamese letters come unquoted.
+const tracked = () => execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(root), encoding: 'utf8' }).split('\0').filter(Boolean)
+// GitHub's heading anchors: lower case, punctuation dropped, each space a hyphen, a repeated heading numbered -1, -2…
+const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-')
+const FENCED = /```[\s\S]*?```/g
+function anchorsOf(text) {
+  const seen = new Map()
+  const out = new Set()
+  for (const [, heading] of text.replace(FENCED, '').matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
+    const base = slug(heading.replaceAll('`', '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    out.add(n ? `${base}-${n}` : base)
+  }
+  return out
+}
+
+test('every relative link in the docs, and every link to this repository on GitHub, leads to a file and heading that exist', { skip }, () => {
+  const files = tracked()
+  const paths = new Set(files)
+  const exists = (rel) => paths.has(rel.replace(/\/$/, '')) || files.some((f) => f.startsWith(rel.endsWith('/') ? rel : `${rel}/`))
+  const problems = []
+  for (const file of files.filter((f) => f.endsWith('.md'))) {
+    // Links inside code are examples, not links.
+    const text = read(file).replace(FENCED, '').replace(/`[^`\n]*`/g, '')
+    for (const m of text.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(?:img|a)\s[^>]*?(?:src|href)="([^"]+)"/g)) {
+      const target = m[1] ?? m[2]
+      if (/^(https?:|mailto:)/.test(target)) continue
+      const [path, hash] = decodeURIComponent(target).split('#')
+      const rel = path ? posix.normalize(posix.join(posix.dirname(file), path)) : file
+      if (!exists(rel)) problems.push(`${file}: ${target} (no such file)`)
+      else if (hash && rel.endsWith('.md') && !anchorsOf(read(rel)).has(hash.toLowerCase())) problems.push(`${file}: ${target} (no such heading)`)
+    }
+  }
+  for (const file of files.filter((f) => /\.(md|yml|js|mjs|vue)$/.test(f))) {
+    for (const [, rel] of read(file).matchAll(/https:\/\/github\.com\/giabuh\/CORE-DX\/blob\/main\/([^)\s'"`#]+)/g)) {
+      if (!exists(rel)) problems.push(`${file}: ${rel} on GitHub (no such file)`)
+    }
+  }
+  assert.deepEqual(problems, [])
 })
