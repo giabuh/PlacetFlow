@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Spec §9 parity: server behaviours of the old six-step form that no other canvas test proves. Each mutates a bundled graph and
-// asks the real check route, so removing the behaviour makes the test fail.
+// Spec §9 parity: server behaviours of the old six-step form, proven on the canvas. Each mutates a bundled graph and asks the
+// real check route, so removing the behaviour makes the test fail.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -31,7 +31,7 @@ async function harness(t) {
   }
   const app = await buildApp({ logger: false, gw, idp: async () => ({ status: 200, body: [] }), bffToken: async () => 'service', verifyUser: async () => ADMIN })
   t.after(() => app.close())
-  const check = async (graph) => (await app.inject({ method: 'POST', url: '/api/admin/canvas/check', headers: { authorization: 'Bearer t' }, payload: { graph, baseVersion: null } })).json()
+  const check = (graph) => app.inject({ method: 'POST', url: '/api/admin/canvas/check', headers: { authorization: 'Bearer t' }, payload: { graph, baseVersion: null } })
   check.app = app
   return check
 }
@@ -40,13 +40,11 @@ async function harness(t) {
 const raises = async (t, mutate) => {
   const check = await harness(t)
   const errs = (a) => (a.findings ?? []).filter((f) => f.severity === 'error').map((f) => f.code)
-  const before = errs(await check(graphOf('xac-nhan-sinh-vien')))
+  const before = errs((await check(graphOf('xac-nhan-sinh-vien'))).json())
   const g = graphOf('xac-nhan-sinh-vien')
   mutate(g)
-  const body = await check(g)
-  // Only a 400 refusal counts as raised: a 500 BUILDER_BUG has no findings and no statusCode, so it leaves this empty.
-  const after = body.statusCode === 400 ? ['400'] : errs(body)
-  return { before, after, body }
+  const res = await check(g)
+  return { before, after: errs(res.json()), status: res.statusCode }
 }
 const fields = (g) => g.nodes.find((n) => n.kind === 'start').props.fields
 
@@ -54,11 +52,11 @@ test('an untouched bundled graph has no error (baseline for the field and name r
   assert.deepEqual((await raises(t, () => {})).before, [])
 })
 
-// RED (spec §9 "author errors"): a blank name with keySource 'name' passes every check, then graphToPackage fails and the route
-// answers 500 "Hãy báo quản trị hệ thống" (canvas-routes.js codecBug) instead of a finding on the name pill.
+// Spec §9 "author errors": a blank name with keySource 'name' is a finding on the name pill, not a codec 500.
 test('author errors: a blank process name is a finding, not a 500', async (t) => {
-  const { after } = await raises(t, (g) => { g.process.name = ''; g.process.keySource = 'name'; g.process.key = '' })
-  assert.ok(after.includes('process-name') && !after.includes('500'))
+  const { after, status } = await raises(t, (g) => { g.process.name = ''; g.process.keySource = 'name'; g.process.key = '' })
+  assert.equal(status, 200)
+  assert.ok(after.includes('process-name'))
   const { app } = await harness(t)
   const g = graphOf('xac-nhan-sinh-vien')
   Object.assign(g.process, { name: '', keySource: 'name', key: '' })
@@ -66,22 +64,24 @@ test('author errors: a blank process name is a finding, not a 500', async (t) =>
   assert.ok(res.statusCode >= 400 && res.statusCode < 500, `deploy answered ${res.statusCode}`)
 })
 
-// RED (spec §9 "title / attachment rules"): spec.js:159 refuses a title that is not required text; no canvas check does, and check
-// answers no error for the same graph (only 2 not-found and 2 org warnings).
+// Spec §9 "title / attachment rules", as spec.js:159-160 enforced them for the form.
 test('field rule: the title field must stay text and required', async (t) => {
-  const { after } = await raises(t, (g) => { fields(g).find((f) => f.id === 'title').required = false })
+  const { after, status } = await raises(t, (g) => { fields(g).find((f) => f.id === 'title').required = false })
+  assert.equal(status, 200)
   assert.ok(after.includes('title-field'))
 })
 
-// RED: spec.js:160 requires a file field to have id attachment; the canvas check raises no error for id tep of type file.
 test('field rule: a file field must be the attachment', async (t) => {
-  const { after } = await raises(t, (g) => { fields(g).push({ id: 'tep', name: 'Tệp', type: 'file', required: false }) })
+  const { after, status } = await raises(t, (g) => { fields(g).push({ id: 'tep', name: 'Tệp', type: 'file', required: false }) })
+  assert.equal(status, 200)
   assert.ok(after.includes('file-field-id'))
 })
 
 test('field rule: a choice field needs values, and no value twice', async (t) => {
   const none = await raises(t, (g) => { fields(g).push({ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [] }) })
+  assert.equal(none.status, 400)
   assert.ok(none.after.includes('shape'), 'empty values')
   const dup = await raises(t, (g) => { fields(g).push({ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }, { id: 'a', name: 'B' }] }) })
+  assert.equal(dup.status, 400)
   assert.ok(dup.after.includes('shape'), 'duplicate value')
 })
