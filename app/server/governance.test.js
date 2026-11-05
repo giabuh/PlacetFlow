@@ -48,6 +48,8 @@ const REQUIRED_FILES = [
   'docs/DEVELOPMENT_SETUP.md',
   'docs/DEMO_SCRIPT.md',
   'docs/design/so-do-kien-truc-dxos.png',
+  'docs/THIRD_PARTY_LICENSES.md',
+  'scripts/third-party.mjs',
 ]
 
 test('all open-source governance, diagnostic and documentation files exist with LF line endings', { skip }, () => {
@@ -135,6 +137,8 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
     'docs/DEMO_SCRIPT.md',
+    'docs/THIRD_PARTY_LICENSES.md',
+    'scripts/third-party.mjs',
   ]
   for (const rel of spdxFiles) {
     // REUSE-IgnoreStart
