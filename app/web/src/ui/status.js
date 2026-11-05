@@ -7,7 +7,7 @@ export const DOCUMENT_LABEL = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn'
 const VERDICT_TONE = { 'hop-le': 'good', 'can-luu-y': 'wait', 'khong-du-dieu-kien': 'bad' }
 const DOCUMENT_TONE = { 'hop-le': 'good', 'het-han': 'wait', 'da-thu-hoi': 'bad', 'khong-xac-minh': 'bad', 'khong-ton-tai': 'bad' }
 
-// The tones of Giao diện V2 (docs/design/he-thong-giao-dien.md): blue a step waiting on a person, grey dashed a step the
+// The tones of Giao diện V2 (docs/design/DESIGN_SYSTEM.md): blue a step waiting on a person, grey dashed a step the
 // system runs by itself, green done or approved, amber a condition or a supplement, red only a refusal, a revocation or an
 // error, light grey not reached yet.
 export const TONES = ['current', 'system', 'good', 'wait', 'bad', 'neutral']

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The only place for design values; see docs/design/he-thong-giao-dien.md. */
+/* The only place for design values; see docs/design/DESIGN_SYSTEM.md. */
 @import "tailwindcss" source("..");
 
 @theme {

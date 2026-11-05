@@ -109,7 +109,7 @@ Các điểm cần nhớ:
 - **Cán bộ luôn là người quyết định.** Hồ sơ không qua luật vẫn đến cán bộ; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Trước khi cấp, quy trình tra dữ liệu và chạy bảng luật lại; nếu không còn đạt, hồ sơ quay về cán bộ kèm lý do.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong cả dòng giấy. `api.verify_ledger()` duyệt cả chuỗi và báo sự kiện đầu tiên bị phá. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md). Để việc viết lại sổ khó giấu hơn, mỗi giấy in và nhúng trong QR một mốc (số thứ tự và mã băm dòng cuối sổ lúc cấp), trình duyệt người kiểm tra nhớ mốc đầu sổ, và `verify_document` so cả hai bằng `api.check_anchors`; không khớp thì trả "không xác minh được". Xem [ADR 0008](adr/0008-moc-so-ghi.md), gồm các giới hạn.
 - **Trạng thái giấy suy ra, không lưu.** `hop-le`, `het-han`, `da-thu-hoi` tính từ sự kiện mới nhất và hạn dùng. Trang kiểm chứng còn cho thả file PDF để so SHA-256 với sổ (file không rời khỏi trình duyệt).
-- **Một file BPMN là một dịch vụ.** Form, danh mục và quyền khởi tạo (`flowable:candidateStarterGroups`) đều đọc từ BPMN. Xem [hướng dẫn thêm quy trình](guides/them-quy-trinh.md).
+- **Một file BPMN là một dịch vụ.** Form, danh mục và quyền khởi tạo (`flowable:candidateStarterGroups`) đều đọc từ BPMN. Xem [hướng dẫn thêm quy trình](guides/ADD_A_PROCESS.md).
 
 ## Lõi đa quy trình
 

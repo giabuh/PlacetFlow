@@ -5,9 +5,9 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh s
 
 | Tệp | Nội dung |
 |---|---|
-| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển sang Claude ([Mô hình AI và kết quả đo](../danh-gia-ai.md)) |
+| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển sang Claude ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
 | `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/dxos`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
-| `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của trường (dữ liệu mẫu, realm `realm-dxos.json`). Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](../guides/dung-cho-to-chuc.md) |
+| `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của trường (dữ liệu mẫu, realm `realm-dxos.json`). Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](../guides/DEPLOY_FOR_ORGANIZATION.md) |
 | `platform/keycloak/realm-dxos.json` | Realm `dxos`, client, vai trò, user thử |
 | `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
@@ -38,10 +38,10 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 
 Một vai trò (phòng ban, nhóm duyệt, nhóm quản lý quy trình) cần có ở hai nơi:
 
-1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-dxos.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm ([Nâng cấp bản cài cũ](nang-cap.md)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
+1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-dxos.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm ([Nâng cấp bản cài cũ](UPGRADING.md)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
 2. **Bảng nhãn `api.vai_tro`:** thêm một dòng `(ma, ten, phong_ban)` vào `app/sql/005_vai_tro.sql`: `ma` là mã vai trò, `ten` chép `description` của realm, `phong_ban` là phòng ban (để trống nếu không thuộc phòng nào). Tệp chạy lại mỗi lần `docker compose up -d`, an toàn khi chạy lại.
 
-Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Trang **Vai trò** (người có `quan-tri-he-thong`) tạo vai trò và đặt nhãn mà không cần SQL; vai trò duyệt của đơn vị do trang **Đơn vị** tạo. Người duyệt đọc tên đơn vị và nhãn vai trò thay cho mã ở cột `don_vi` và các cột `cot_nhom_duyet` của nguồn dữ liệu, tự động (xem [hướng dẫn](../guides/them-quy-trinh.md)).
+Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Trang **Vai trò** (người có `quan-tri-he-thong`) tạo vai trò và đặt nhãn mà không cần SQL; vai trò duyệt của đơn vị do trang **Đơn vị** tạo. Người duyệt đọc tên đơn vị và nhãn vai trò thay cho mã ở cột `don_vi` và các cột `cot_nhom_duyet` của nguồn dữ liệu, tự động (xem [hướng dẫn](../guides/ADD_A_PROCESS.md)).
 
 
 ## Nạp danh sách sinh viên

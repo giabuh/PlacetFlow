@@ -12,7 +12,7 @@
   ·
   <a href="./docs/">Tài liệu</a>
   ·
-  <a href="./docs/guides/huong-dan-cham-thi.md">Hướng dẫn chấm thi</a>
+  <a href="./docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 - **Tầng 1, nền tảng dịch vụ lõi (không có giao diện):** định danh/SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
 - **Tầng 2, ứng dụng duyệt và cấp văn bản:** giao diện web, BFF, worker AI và trang kiểm chứng công khai.
 
-Bài toán, điểm mới và nguồn trích dẫn: [docs/bai-toan.md](docs/bai-toan.md).
+Bài toán, điểm mới và nguồn trích dẫn: [docs/PROBLEM.md](docs/PROBLEM.md).
 
 ## Chạy nhanh
 
@@ -82,9 +82,9 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
 
-Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/cau-hinh.md#chat-nội-bộ-mattermost).
+Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/CONFIGURATION.md#chat-nội-bộ-mattermost).
 
-Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/nang-cap.md](docs/guides/nang-cap.md).
+Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md).
 
 ## Công nghệ
 
@@ -111,7 +111,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 <img src="docs/design/so-do-kien-truc-dxos.png" alt="Sơ đồ kiến trúc hệ thống DX-OS: Tầng 1 Keycloak, APISIX, PostgreSQL, SeaweedFS, Flowable; Tầng 2 Vue, BFF Fastify, worker AI, trang kiểm chứng QR" width="100%">
 
-Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng dụng và Keycloak không mở ra ngoài. Luồng token, đường đi của một văn bản từ lúc xin đến lúc quét QR: [docs/architecture.md](docs/architecture.md). Lý do chọn từng thành phần: [docs/adr/](docs/adr/).
+Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng dụng và Keycloak không mở ra ngoài. Luồng token, đường đi của một văn bản từ lúc xin đến lúc quét QR: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Lý do chọn từng thành phần: [docs/adr/](docs/adr/).
 
 ## Cấu trúc thư mục
 
@@ -155,7 +155,7 @@ docker compose down             # dừng
 - Thu hồi văn bản kèm lý do.
 
 **Quản trị**
-- Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/them-quy-trinh.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
+- Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/ADD_A_PROCESS.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
 - Quản lý người dùng, đơn vị, vai trò; đổi tên và từ ngữ của tổ chức; xem trạng thái sáu dịch vụ lõi.
 
 **Bên nhận văn bản**
@@ -165,22 +165,22 @@ docker compose down             # dừng
 
 Mặc định là **Claude Haiku 5.5** qua API của Anthropic. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được và chữ trong tệp PDF được gửi tới Anthropic. Muốn mọi thứ ở lại máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (nên có GPU NVIDIA từ 4 GB VRAM).
 
-Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/danh-gia-ai.md](docs/danh-gia-ai.md).
+Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
 ## Tài liệu
 
 | Tài liệu | Nội dung |
 |---|---|
-| [Hướng dẫn chấm thi](docs/guides/huong-dan-cham-thi.md) | Dành cho Ban giám khảo: chạy, trình diễn, kiểm thử |
+| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Dành cho Ban giám khảo: chạy, trình diễn, kiểm thử |
 | [Kịch bản demo 10 phút](docs/demo-script.md), [15 phút](docs/guides/kich-ban-demo-15-phut.md) | Thuyết trình; đứng máy kèm đường lui |
-| [Kiến trúc](docs/architecture.md), [ADR](docs/adr/) | Luồng token, luồng một văn bản; quyết định công nghệ |
-| [Cấu hình](docs/guides/cau-hinh.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu |
-| [Thêm quy trình](docs/guides/them-quy-trinh.md) | Tệp BPMN + bảng luật DMN |
-| [Dùng cho tổ chức khác](docs/guides/dung-cho-to-chuc.md) | Triển khai sạch, không dữ liệu mẫu |
-| [Đăng nhập Google](docs/guides/sso-google.md) | SSO bằng Google Workspace |
-| [Mô hình AI và kết quả đo](docs/danh-gia-ai.md) | Dữ liệu gửi đi, bộ đo, giới hạn |
-| [Hạn chế đã biết](docs/han-che.md) | Những gì bản hiện tại chưa làm |
-| [Hệ thống giao diện](docs/design/he-thong-giao-dien.md) | Token, component, cách xem thử |
+| [Kiến trúc](docs/ARCHITECTURE.md), [ADR](docs/adr/) | Luồng token, luồng một văn bản; quyết định công nghệ |
+| [Cấu hình](docs/guides/CONFIGURATION.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu |
+| [Thêm quy trình](docs/guides/ADD_A_PROCESS.md) | Tệp BPMN + bảng luật DMN |
+| [Dùng cho tổ chức khác](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Triển khai sạch, không dữ liệu mẫu |
+| [Đăng nhập Google](docs/guides/SSO_GOOGLE.md) | SSO bằng Google Workspace |
+| [Mô hình AI và kết quả đo](docs/AI_EVALUATION.md) | Dữ liệu gửi đi, bộ đo, giới hạn |
+| [Hạn chế đã biết](docs/LIMITATIONS.md) | Những gì bản hiện tại chưa làm |
+| [Hệ thống giao diện](docs/design/DESIGN_SYSTEM.md) | Token, component, cách xem thử |
 | [Môi trường phát triển](docs/DEVELOPMENT_SETUP.md), [Quy ước mã](docs/CODE_STYLE_GUIDE.md) | Cài đặt, test, quy ước |
 
 ## Đóng góp

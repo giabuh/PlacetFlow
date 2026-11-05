@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Sign-in pages in the look of the app (docs/design/he-thong-giao-dien.md). Token values here are checked against
+/* Sign-in pages in the look of the app (docs/design/DESIGN_SYSTEM.md). Token values here are checked against
    app/web/src/theme.css by app/web/src/login-theme.test.js. */
 
 @font-face {

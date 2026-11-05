@@ -18,7 +18,7 @@ EX=app/examples/de-nghi-chung
 
 if [ "$(docker compose exec -T app printenv DEMO_DATA 2>/dev/null | tr -d '\r')" != false ]; then
   echo "Refusing to run: the running app container does not have DEMO_DATA=false (start it with DEMO_DATA=false," >&2
-  echo "KEYCLOAK_REALM_FILE=./platform/keycloak/realm-sach.json and ORG_NAME, on empty volumes; see docs/guides/dung-cho-to-chuc.md)." >&2
+  echo "KEYCLOAK_REALM_FILE=./platform/keycloak/realm-sach.json and ORG_NAME, on empty volumes; see docs/guides/DEPLOY_FOR_ORGANIZATION.md)." >&2
   exit 2
 fi
 ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')

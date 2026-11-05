@@ -24,7 +24,7 @@ if [[ $cases == proposal-holdout.json ]]; then
   names=$( { for f in ${earlier[@]+"${earlier[@]}"}; do basename "$f"; done; [[ -z $past ]] || while IFS= read -r f; do basename "$f"; done <<<"$past"; } | sort -u)
   if [[ -n $names ]]; then
     last=$(tail -n 1 <<<"$names")
-    [[ ${PROPOSAL_HOLDOUT_RERUN:-} == "$last" ]] || refuse "$last already exists. A rerun needs PROPOSAL_HOLDOUT_RERUN=$last, and docs/danh-gia-ai.md must record the earlier run and that the set is no longer unseen."
+    [[ ${PROPOSAL_HOLDOUT_RERUN:-} == "$last" ]] || refuse "$last already exists. A rerun needs PROPOSAL_HOLDOUT_RERUN=$last, and docs/AI_EVALUATION.md must record the earlier run and that the set is no longer unseen."
   fi
   dirty=$(git status --porcelain -- app/server app/eval ':(exclude)app/eval/results') || refuse "git status failed, so the tree cannot be shown clean."
   [[ -z $dirty ]] || refuse "commit the prompts, repairs, scorer and cases first, so the result can be tied to their text."

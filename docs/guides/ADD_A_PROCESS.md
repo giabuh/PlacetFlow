@@ -7,7 +7,7 @@ Quy trình đã triển khai mở lại bằng nút **Mở** ở dòng của nó
 
 Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-trinh`), có sẵn trong kho mã ở [`app/processes/duyet-to-trinh.bpmn20.xml`](../../app/processes/duyet-to-trinh.bpmn20.xml), [`duyet-to-trinh.dieu-kien.dmn`](../../app/processes/duyet-to-trinh.dieu-kien.dmn) và [`duyet-to-trinh.cap-duyet.dmn`](../../app/processes/duyet-to-trinh.cap-duyet.dmn). Nhân viên gửi tờ trình kèm số tiền; hệ thống tra đơn vị của người gửi và định mức còn lại của đơn vị, luật DMN chọn cấp duyệt (Trưởng phòng hay Ban Giám đốc), người duyệt quyết định, hệ thống cấp phiếu phê duyệt có mã QR.
 
-Các tài khoản thử trong hướng dẫn này (`qt.quytrinh`, `qt.daotao`, `tp.qtvt`…) chỉ có trong bản demo của trường. Đơn vị khác xem [Dùng cho một tổ chức khác](dung-cho-to-chuc.md): ở đó người quản trị là `quan.tri` và quy trình mẫu trung tính nằm ở `app/examples/de-nghi-chung/`.
+Các tài khoản thử trong hướng dẫn này (`qt.quytrinh`, `qt.daotao`, `tp.qtvt`…) chỉ có trong bản demo của trường. Đơn vị khác xem [Dùng cho một tổ chức khác](DEPLOY_FOR_ORGANIZATION.md): ở đó người quản trị là `quan.tri` và quy trình mẫu trung tính nằm ở `app/examples/de-nghi-chung/`.
 
 Cần có: hệ thống đang chạy (`docker compose up -d --wait`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
 
@@ -64,7 +64,7 @@ Quy trình chỉ đọc dữ liệu phòng ban qua các view đã đăng ký tro
 
 `nhom_truong_*` là vai trò Keycloak của người đứng đầu; đơn vị hay bộ môn chưa có trưởng thì view trả nhóm cấp trên (`ban-giam-doc`, `phong-dao-tao`), nên bước duyệt không có nhóm rỗng với đơn vị chưa có trưởng; nhưng khi tra cứu không tìm thấy dòng nào (`<ten>_found = false`) thì cột nhóm là chuỗi rỗng, nên BPMN phải rẽ nhánh theo `<ten>_found` trước khi dùng nó làm `candidateGroups` (xem `gwApprover` ở `app/examples/de-nghi-chung/`). `dinh_muc_con_lai` tính trực tiếp: định mức năm của Phòng Tài chính trừ các phiếu phê duyệt còn hiệu lực trong sổ văn bản.
 
-Cần nguồn mới: một tệp SQL trong `app/sql/to-chuc/`, theo mẫu ở [Dùng cho một tổ chức khác](dung-cho-to-chuc.md#thêm-nguồn-dữ-liệu-của-riêng-bạn). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
+Cần nguồn mới: một tệp SQL trong `app/sql/to-chuc/`, theo mẫu ở [Dùng cho một tổ chức khác](DEPLOY_FOR_ORGANIZATION.md#thêm-nguồn-dữ-liệu-của-riêng-bạn). Đây là chỗ **duy nhất** cần viết SQL. View không được trả `NULL` (Flowable không có kiểu biến null): dùng `coalesce`.
 
 Mỗi cột đăng ký là `{"nhan", "kieu", "thu_tu", "gia_tri"?}`:
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hạn chế đã biết
 
-Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [danh-gia-ai.md](danh-gia-ai.md).
+Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [AI_EVALUATION.md](AI_EVALUATION.md).
 
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.

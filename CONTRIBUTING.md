@@ -29,7 +29,7 @@ Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22+, `curl` và `jq`. Chi 
 cd app && npm ci && npm test && npm run build     # chạy hơn 1.314 bài kiểm thử và build giao diện
 ```
 
-Đọc [docs/architecture.md](docs/architecture.md) trước để nắm rõ ranh giới giữa **Tầng 1 Headless Core** (`docker-compose.yml`, `platform/`) và **Tầng 2 Ứng dụng Đa quy trình** (`app/`). Muốn thêm quy trình mới, xem [docs/guides/them-quy-trinh.md](docs/guides/them-quy-trinh.md) hoặc vẽ trực tiếp trên **khung vẽ quy trình** của giao diện Web.
+Đọc [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) trước để nắm rõ ranh giới giữa **Tầng 1 Headless Core** (`docker-compose.yml`, `platform/`) và **Tầng 2 Ứng dụng Đa quy trình** (`app/`). Muốn thêm quy trình mới, xem [docs/guides/ADD_A_PROCESS.md](docs/guides/ADD_A_PROCESS.md) hoặc vẽ trực tiếp trên **khung vẽ quy trình** của giao diện Web.
 
 ## Quy trình làm việc nhóm
 

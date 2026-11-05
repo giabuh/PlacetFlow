@@ -82,7 +82,7 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
   }
   assert.equal(read('SECURITY.md').includes('https://github.com/giabuh/CORE-DX/security/advisories/new'), true)
   assert.equal(read('.github/ISSUE_TEMPLATE/config.yml').includes('https://github.com/giabuh/CORE-DX'), true)
-  assert.equal(read('app/web/src/screens/shared/guide.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/dung-cho-to-chuc.md'), true)
+  assert.equal(read('app/web/src/screens/shared/guide.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/DEPLOY_FOR_ORGANIZATION.md'), true)
 })
 
 test('gateway config only exposes the allowlisted dxos realm and theme paths on public /auth routes to keycloak', { skip }, () => {
