@@ -162,7 +162,9 @@ run=$(date +%s)
 def=$(call nv.minh GET /processes | jq -r '.[] | select(.key=="de-nghi-chung") | .id')
 present "staff member sees de-nghi-chung" "$def"
 check "the head of another unit does not decide for this unit" 0 "$(call nv.lan GET /tasks | jq length)"
-verdict_of() { call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiVerdict'; }
+# A request's screening variable as Flowable keeps it: the requester's own list does not carry the AI label.
+screening() { docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT text_ FROM act_hi_varinst WHERE proc_inst_id_='$1' AND name_='$2'" | tr -d ''; } # instance variable
+verdict_of() { screening "$2" aiVerdict; } # user process-instance (the user is kept for the callers)
 task_titled() { call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty'; }
 wait_verdict() { poll verdict_of "$@"; } # user process-instance
 wait_task() { poll task_titled "$@"; } # user title -> task id
@@ -213,7 +215,7 @@ pi3=$(call admin POST /requests "$(jq -nc --arg p "$def" --arg t "$title3" '{pro
 check "sender not in the staff list: khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi3")"
 task3=$(wait_task admin "$title3")
 present "sender not in the staff list: the task is in ban-giam-doc's inbox" "$task3"
-check "sender not in the staff list: the reason is shown" 1 "$(call admin GET /requests | jq -r --arg pi "$pi3" '.[] | select(.process_instance_id==$pi) | .aiReview' | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
+check "sender not in the staff list: the reason is shown" 1 "$(screening "$pi3" aiReview | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
 # The note is enforced when the paper is issued: without it the approval is accepted, nothing is issued, and the task
 # comes back to the approvers.
 check "approving without an exception note issues nothing" 200 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"

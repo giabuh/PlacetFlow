@@ -48,13 +48,15 @@ draft=$(call sv1 POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, t
 echo "     AI draft: $draft"
 check "AI draft: document type" xe-buyt "$(jq -r .docType <<<"$draft")"
 run=$(date +%s)
+# A request's screening variable as Flowable keeps it: the requester's own list does not carry the AI label.
+screening() { docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT text_ FROM act_hi_varinst WHERE proc_inst_id_='$1' AND name_='$2'" | tr -d ''; } # instance variable
 wait_verdict() { # user process-instance
-  local v=null
+  local v=
   for _ in $(seq 40); do
-    v=$(call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiVerdict')
-    [ "$v" != null ] && break; sleep 3
+    v=$(screening "$2" aiVerdict)
+    [ -n "$v" ] && break; sleep 3
   done
-  echo "     screening: $(call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiReview')" >&2
+  echo "     screening: $(screening "$2" aiReview)" >&2
   echo "$v"
 }
 # Checks that reach the model: its judgement may go either way, but it must have answered.
@@ -197,7 +199,7 @@ check "valid syllabus: the model answered" answered "$(screened "$(wait_verdict 
 dc_bad="Đề cương sai tín chỉ ($run)"
 pi_bad=$(call gv.binh POST /requests "$(jq -nc --arg p "$dc_def" --arg k "$dc_key" --arg t "$dc_bad" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:4, title:$t, attachment:$k}}')" | jq -r .process_instance_id)
 check "wrong department and credits: khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict gv.binh "$pi_bad")"
-check "rule reasons name both problems" 2 "$(call gv.binh GET /requests | jq -r --arg pi "$pi_bad" '.[] | select(.process_instance_id==$pi) | .aiReview' | grep -oE 'không thuộc bộ môn|khác danh mục' | wc -l)"
+check "rule reasons name both problems" 2 "$(screening "$pi_bad" aiReview | grep -oE 'không thuộc bộ môn|khác danh mục' | wc -l)"
 # A file that only claims to be a PDF goes to people with a warning, whatever a model would say; the same before sending.
 fake=$(mktemp --suffix=.pdf); printf '%%PDF-1.4\n%% khong co noi dung %s\n' "$run" >"$fake"
 fake_key=$(upload gv.an "$fake")
@@ -205,7 +207,7 @@ fake_values=$(jq -nc --arg p "$dc_def" --arg k "$fake_key" --arg t "Đề cươn
 check "unreadable syllabus, before sending: can-luu-y" can-luu-y "$(call gv.an POST /agent/preflight "$fake_values" | jq -r .verdict)"
 pi_fake=$(call gv.an POST /requests "$fake_values" | jq -r .process_instance_id)
 check "unreadable syllabus: can-luu-y" can-luu-y "$(wait_verdict gv.an "$pi_fake")"
-check "unreadable syllabus says so" true "$(call gv.an GET /requests | jq --arg pi "$pi_fake" 'any(.[]; .process_instance_id==$pi and (.aiReview | contains("Không đọc được tệp")))')"
+check "unreadable syllabus says so" true "$(screening "$pi_fake" aiReview | grep -qF 'Không đọc được tệp' && echo true || echo false)"
 t_tbm=$(wait_task tbm.cntt "$dc_ok")
 check "head of CNTT gets the syllabus" true "$([ -n "$t_tbm" ] && echo true)"
 check "Phòng Đào tạo cannot open it yet" 403 "$(status pdt.lan GET "/tasks/$t_tbm")"
