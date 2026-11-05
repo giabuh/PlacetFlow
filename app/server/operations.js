@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The operations board (K15): for one process, where every open request stands right now. Columns are the process's
 // user tasks in flow order, read from its BPMN, so a process made in the designer gets a board with no setting; a card
-// is one open request; a request waiting longer than OVERDUE_HOURS on a person is flagged.
+// is one open request; a request waiting OVERDUE_HOURS (3 days, as the overview counts) on a person is flagged.
 
-export const OVERDUE_HOURS = 24
+import { STALE_HOURS } from './overview.js'
+
+export const OVERDUE_HOURS = STALE_HOURS
 // A request with no open user task is in an automated step: lookups, AI screening or issuing.
 export const AUTO = 'auto'
 

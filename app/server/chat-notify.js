@@ -4,7 +4,8 @@
 // then sends what is due, with retries, so a message survives Mattermost being down and goes out at most once:
 //  - a review task: a post in the channel of each candidate group, one thread per request;
 //  - a task given to its requester (a supplement) or to one person: a direct message;
-//  - a finished request: a direct message to its requester and a reply in the request's threads.
+//  - a finished request: a direct message to its requester and a reply in the request's threads;
+//  - a task still open OVERDUE_HOURS after it was created: a reminder in the same places as the task (once per task).
 // It reads the candidate groups each process declares, so a process made in the designer is announced with no setting.
 // Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
 // with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
@@ -12,6 +13,7 @@ import { mmUsername } from './chat.js'
 import { loadConfig } from './config.js'
 import { SYSTEM_ADMIN } from './users.js'
 import { t, T } from './terms.js'
+import { OVERDUE_HOURS } from './operations.js'
 
 const TEAM = 'dxos'
 // Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
@@ -21,6 +23,7 @@ const TICK_MS = 20_000
 const SYNC_MS = 60_000
 // Tasks and endings older than this are not looked at again (a restart inside it loses nothing).
 const WINDOW_MS = 2 * 3600_000
+const LATE_MS = OVERDUE_HOURS * 3600_000
 const RETRY_SEC = [10, 30, 120, 600, 1800]
 const MAX_ATTEMPTS = 8
 // shortcut: one page of 200 for users, members and role holders; page through them when an organization grows past it.
@@ -39,8 +42,9 @@ export const channelName = (role) => String(role).toLowerCase().replace(/[^a-z0-
 export const retryDelay = (attempts) => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
 
 // The outbox rows for what happened. tasks: Flowable tasks with their process variables and `groups`;
-// ended: finished process instances with variables; threads: request id → channels holding a thread about it.
-export function messagesFor({ tasks = [], ended = [], threads = new Map(), terms, url }) {
+// ended: finished process instances with variables; threads: request id → channels holding a thread about it;
+// late: tasks (as `tasks`) open for OVERDUE_HOURS or more.
+export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), terms, url }) {
   const rows = []
   const hoSo = t(terms, 'hoSo')
   const HoSo = T(terms, 'hoSo')
@@ -59,6 +63,20 @@ export function messagesFor({ tasks = [], ended = [], threads = new Map(), terms
     const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}. [Mở việc](${url}/#/viec/${enc(task.id)})`
     if (task.groups?.length) for (const g of task.groups) row(`task:${task.id}:ch:${g}`, `ch:${g}`, pid, text)
     else if (task.assignee) row(`task:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
+  }
+  for (const task of late) {
+    const v = varsOf(task.variables)
+    const pid = task.processInstanceId
+    const title = plain(v.title || task.name)
+    const step = plain(task.name)
+    if (task.assignee && task.assignee === v.initiator) {
+      row(`late:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid,
+        `Nhắc: ${hoSo} **${title}** vẫn chờ bạn bổ sung ở bước *${step}* sau hơn ${OVERDUE_HOURS / 24} ngày. [Mở ${hoSo}](${url}/#/de-nghi/${enc(pid)})`)
+      continue
+    }
+    const text = `Chờ quá ${OVERDUE_HOURS / 24} ngày: **${title}** vẫn chờ ở bước *${step}*. [Mở việc](${url}/#/viec/${enc(task.id)})`
+    if (task.groups?.length) for (const g of task.groups) row(`late:${task.id}:ch:${g}`, `ch:${g}`, pid, text)
+    else if (task.assignee) row(`late:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
   }
   for (const h of ended) {
     const v = varsOf(h.variables)
@@ -172,12 +190,15 @@ export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now 
     const tasks = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
     const ended = fresh(await gw(svc, '/workflow/query/historic-process-instances',
       { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
-    const open = []
-    for (const task of tasks) {
-      // A task finished meanwhile answers 404: nothing to announce any more.
+    // Tasks that crossed the overdue mark inside the window (the same window, moved back by OVERDUE_HOURS).
+    const late = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: {
+      createdAfter: iso(Math.max(now() - WINDOW_MS, cutoff) - LATE_MS), createdBefore: iso(now() - LATE_MS), includeProcessVariables: true, size: 200 } }), 'late')
+    // A task finished meanwhile answers 404: nothing to announce any more.
+    const withGroups = async (list) => (await Promise.all(list.map(async (task) => {
       const links = await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`).catch((e) => (e.status === 404 ? null : Promise.reject(e)))
-      if (links) open.push({ ...task, groups: links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group) })
-    }
+      return links && { ...task, groups: links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group) }
+    }))).filter(Boolean)
+    const [open, overdue] = [await withGroups(tasks), await withGroups(late)]
     const threads = new Map()
     if (ended.length) {
       for (const r of await gw(svc, `/data/chat_threads?case_id=in.(${ended.map((h) => `"${h.id}"`).join(',')})`)) {
@@ -185,7 +206,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now 
       }
     }
     const { terms } = await loadConfig(gw, svc, log)
-    const rows = messagesFor({ tasks: open, ended, threads, terms, url })
+    const rows = messagesFor({ tasks: open, ended, late: overdue, threads, terms, url })
     if (rows.length) await gw(svc, '/data/chat_outbox', { ...outboxWrite, body: rows })
     return rows.length
   }

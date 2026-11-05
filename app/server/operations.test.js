@@ -20,7 +20,7 @@ test('boardColumns lists the user tasks in flow order and marks the supplement s
   assert.deepEqual(boardColumns({ start: null, nodes: new Map(), next: new Map() }), [])
 })
 
-test('operationsBoard puts each open request on its step and flags waits of 24 hours or more', () => {
+test('operationsBoard puts each open request on its step and flags waits of 3 days or more', () => {
   const board = operationsBoard({ graph, now,
     instances: [
       { id: 'p1', startTime: '2026-11-03T08:00:00Z', variables: vars({ title: 'A', initiator: 'sv1' }) },
@@ -29,13 +29,13 @@ test('operationsBoard puts each open request on its step and flags waits of 24 h
       { id: 'p4', startTime: '2026-11-01T00:00:00Z', variables: vars({ title: 'D' }) },
     ],
     tasks: [
-      { id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'ctsv', name: 'CTSV duyệt', createTime: '2026-11-04T11:00:00Z' },
+      { id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'ctsv', name: 'CTSV duyệt', createTime: "2026-11-02T11:00:00Z" },
       { id: 't2', processInstanceId: 'p2', taskDefinitionKey: 'ctsv', name: 'CTSV duyệt', createTime: '2026-11-05T10:30:00Z' },
       { id: 't4', processInstanceId: 'p4', taskDefinitionKey: 'old-step', name: 'Bước cũ', createTime: '2026-11-01T01:00:00Z' },
     ] })
   const col = (id) => board.columns.find((c) => c.id === id)
   assert.deepEqual(board.columns.map((c) => c.id), ['ctsv', 'fix', 'lead', 'old-step', AUTO])
-  assert.deepEqual(col('ctsv').cases.map((c) => [c.id, c.hours, c.overdue]), [['p1', 25, true], ['p2', 1, false]])
+  assert.deepEqual(col('ctsv').cases.map((c) => [c.id, c.hours, c.overdue]), [['p1', 73, true], ['p2', 1, false]])
   assert.equal(col('ctsv').cases[1].aiVerdict, 'hop-le')
   assert.deepEqual(col(AUTO).cases.map((c) => [c.id, c.hours, c.overdue]), [['p3', null, false]])
   assert.equal(col('old-step').name, 'Bước cũ')
@@ -63,7 +63,7 @@ test('GET /api/operations lists only the processes the viewer watches; another p
     if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: [{ id: 'a:1', key: 'a', name: 'Quy trình A' }, { id: 'b:1', key: 'b', name: 'Quy trình B' }] }
     if (path.includes('/resourcedata')) return bpmn(path.includes('a%3A1') || path.includes('a:1') ? 'ctsv' : 'khac')
     if (path === '/workflow/query/historic-process-instances') return { total: 1, data: [{ id: 'p1', startTime: '2026-11-05T00:00:00Z', variables: [{ name: 'title', value: 'Đơn' }] }] }
-    if (path === '/workflow/query/tasks') { assert.equal(opts.body.processDefinitionKey, 'a'); return { total: 1, data: [{ id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'review', name: 'Duyệt', createTime: new Date(Date.now() - 30 * 3_600_000).toISOString() }] } }
+    if (path === '/workflow/query/tasks') { assert.equal(opts.body.processDefinitionKey, 'a'); return { total: 1, data: [{ id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'review', name: 'Duyệt', createTime: new Date(Date.now() - 80 * 3_600_000).toISOString() }] } }
     return { data: [] }
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', verifyUser: async () => ({ username: 'c', roles: ['ctsv'] }) })
