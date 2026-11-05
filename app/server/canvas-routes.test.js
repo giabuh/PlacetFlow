@@ -612,6 +612,15 @@ test('import: a file over 256 KB and 11 files are 400s', async (t) => {
   assert.deepEqual(many.json(), { message: 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn' })
 })
 
+test('import: the body limit is 3 MB, over it is a 413 and just under it is not refused for size', async (t) => {
+  const { call } = await harness(t)
+  const body = (bytes) => ({ files: [], pad: 'x'.repeat(bytes) })
+  const over = await call('/api/admin/canvas/import', body(3 * 1024 * 1024 + 100 * 1024))
+  assert.equal(over.statusCode, 413, over.body)
+  const under = await call('/api/admin/canvas/import', body(3 * 1024 * 1024 - 100 * 1024))
+  assert.notEqual(under.statusCode, 413)
+})
+
 test('remap: a bad graph or mapping is a 400', async (t) => {
   const { call } = await harness(t)
   const shape = await call('/api/admin/canvas/remap', { graph: { format: 'x' }, mapping: {} })

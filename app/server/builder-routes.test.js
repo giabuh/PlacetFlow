@@ -51,6 +51,15 @@ test('every builder route needs the administrator role', async (t) => {
   assert.equal((await call('/api/admin/builder/catalog', undefined, 'GET')).statusCode, 403)
 })
 
+test('the removed builder routes answer 404, the catalog and suggest stay', async (t) => {
+  const { call } = await harness(t)
+  for (const route of ['spec', 'preview', 'deploy', 'try']) {
+    const res = await call(`/api/admin/builder/${route}`, {})
+    assert.equal(res.statusCode, 404, route)
+  }
+  assert.equal((await call('/api/admin/builder/catalog', undefined, 'GET')).statusCode, 200)
+})
+
 test('catalog: sources with flags, roles without markers, templates', async (t) => {
   const { call } = await harness(t)
   const res = await call('/api/admin/builder/catalog', undefined, 'GET')
