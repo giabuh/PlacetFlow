@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas dry-run: what the person types (spec §8.3), the request body (§10.1 plus baseVersion) and the path to draw.
+import { columnsIn } from './forms/lookup-columns.js'
 import { parseValue } from '../shared/values.js'
 import { PORT_LABEL } from './blocks.js'
 
@@ -19,7 +20,7 @@ export function tryInputs(graph, catalog) {
       label: source.nhan,
       ownRecord: l.from === 'initiator',
       keyable: source.ca_nhan === false,
-      columns: source.cot.map((c) => ({ id: c.ma, label: c.nhan, kind: c.kieu })),
+      columns: columnsIn(source).map((c) => ({ id: c.id, label: c.nhan, kind: c.kieu })),
     }]
   })
   const of = (...kinds) => graph.nodes.filter((n) => kinds.includes(n.kind))

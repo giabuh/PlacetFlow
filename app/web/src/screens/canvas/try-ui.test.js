@@ -14,7 +14,7 @@ import { SOURCES } from '../../../../server/test-sources.js'
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../processes/specs/duyet-to-trinh.json', import.meta.url), 'utf8'))), SOURCES)
 const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
-const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: Object.entries(s.cot).map(([ma, c]) => ({ ma, nhan: c.nhan, kieu: c.kieu })) })) }
+const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: s.cot })) }
 const inputs = tryInputs(graph, catalog)
 const keyable = inputs.lookups.find((l) => l.keyable)
 const ANSWER = { path: [{ node: graph.nodes[0].id, port: null, why: '' }], reasons: ['Thiếu số tiền'], outcome: 'rejected', stoppedAt: null, defaults: [] }

@@ -12,7 +12,7 @@ import { SOURCES } from '../../../../server/test-sources.js'
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../processes/specs/duyet-to-trinh.json', import.meta.url), 'utf8'))), SOURCES)
 const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
-const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: Object.entries(s.cot).map(([ma, c]) => ({ ma, nhan: c.nhan, kieu: c.kieu })) })) }
+const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: s.cot })) }
 const inputs = tryInputs(graph, catalog)
 
 test('inputs of a bundled graph', () => {
@@ -25,6 +25,13 @@ test('inputs of a bundled graph', () => {
   assert.deepEqual(inputs.staff, [])
   assert.deepEqual(inputs.timed, [{ id: 'screen', name: 'Sàng lọc' }])
   assert.equal(inputs.hasIssue, true)
+})
+
+test('lookup columns come from the keyed cot, in thu_tu order', () => {
+  const cb = graph.lookups.find((l) => l.name === 'cb')
+  const cot = { b: { nhan: 'B', kieu: 'text', thu_tu: 2 }, a: { nhan: 'A', kieu: 'number', thu_tu: 1 } }
+  const one = tryInputs(graph, { sources: [{ view: cb.view, nhan: 'N', ca_nhan: true, cot }] })
+  assert.deepEqual(one.lookups.find((l) => l.name === 'cb').columns, [{ id: 'a', label: 'A', kind: 'number' }, { id: 'b', label: 'B', kind: 'text' }])
 })
 
 test('a typed 25.000.000 on the bundled graph goes out as a number', () => {
