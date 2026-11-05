@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { tryVariables, trySteps, runDrafts, cleanupDrafts, cleanupDraftsLater } from './builder-try.js'
+import { tryVariables, trySteps, draftXml, runDrafts, cleanupDrafts, cleanupDraftsLater } from './builder-try.js'
 import { build } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { validateBpmn } from './validate.js'
@@ -203,4 +203,31 @@ test('cleanup later: stops after its tries and never rejects, whether the listin
   assert.equal(warned.length, 5)
   await cleanupDraftsLater(async () => ({ data: [] }), async () => { throw new Error('no token') }, log, { tries: 1, waitMs: 1 })
   assert.equal(warned.length, 6)
+})
+
+test('draftXml keeps one decision of a file under the draft key', () => {
+  const two = `<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="f" name="f" namespace="https://dxos.local/dmn">
+  <decision id="a_t1" name="A"><decisionTable id="ta" hitPolicy="FIRST"><output id="o" name="x" typeRef="string"/><rule id="r"><outputEntry id="e"><text>"1"</text></outputEntry></rule></decisionTable></decision>
+  <decision id="a_t2" name="B"><decisionTable id="tb" hitPolicy="FIRST"><output id="o2" name="y" typeRef="string"/><rule id="r2"><outputEntry id="e2"><text>"2"</text></outputEntry></rule></decisionTable></decision>
+</definitions>`
+  const key = `nhap_${'a'.repeat(32)}_t2`
+  const out = draftXml(two, key, 'a_t2')
+  assert.match(out, new RegExp(`<decision id="${key}" name="B">`))
+  assert.doesNotMatch(out, /a_t1|name="A"|SPDX/)
+  assert.match(draftXml(two, key), /name="A"/)
+})
+
+test('cleanup also deletes single-table drafts t1-t9 but not t10 or other suffixes', async () => {
+  const hex = 'b'.repeat(32)
+  const now = Date.parse('2026-11-02T10:00:00Z')
+  const old = '2026-11-02T09:00:00Z'
+  const deleted = []
+  const gw = async (_s, path, opts = {}) => {
+    if (opts.method === 'DELETE') { deleted.push(path.split('/').at(-1)); return null }
+    return { data: ['t3', 't10', 'x', 'dieuKien', 'capDuyet'].map((r) => ({ id: r, name: `nhap_${hex}_${r}.dmn`, deploymentTime: old })) }
+  }
+  await cleanupDrafts(gw, 's', silent, now)
+  assert.deepEqual(deleted, ['t3', 'dieuKien', 'capDuyet'])
 })

@@ -10,7 +10,7 @@ export const MAX_FILE = 256 * 1024
 
 const BPMN_TAGS = new Set(['definitions', 'process', 'documentation', 'extensionElements', 'startEvent', 'endEvent', 'userTask',
   'exclusiveGateway', 'sequenceFlow', 'conditionExpression', 'dataObject', 'boundaryEvent', 'timerEventDefinition',
-  'timeDuration', 'serviceTask'])
+  'timeDuration', 'serviceTask', 'textAnnotation', 'text', 'association'])
 const FLOWABLE_TAGS = new Set(['formProperty', 'value', 'field', 'string'])
 // Layout only. Flowable reads extension elements by local name whatever their namespace (<di:taskListener> in
 // extensionElements is a listener), so diagram elements are allowed only inside a bpmndi:BPMNDiagram that is a
@@ -22,6 +22,8 @@ const DMN_TAGS = new Set(['definitions', 'decision', 'decisionTable', 'input', '
 const PLAIN_ATTRS = new Set(['id', 'name', 'sourceRef', 'targetRef', 'attachedToRef', 'cancelActivity', 'isExecutable',
   'default', 'itemSubjectRef', 'targetNamespace', 'type', 'required', 'readable', 'writable', 'exporter', 'exporterVersion'])
 const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateStarterGroups', 'assignee'])
+// The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
+const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
 const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
@@ -43,7 +45,7 @@ const COMPARE = new RegExp(`^\\$\\{\\s*${IDENT}\\s*(==|!=|<=|>=|<|>)\\s*('[^'$#{
 const VARIABLE = new RegExp(`^\\$\\{${IDENT}\\}$`)
 const GROUPS = /^[a-z0-9-]+(,[a-z0-9-]+)*$/
 const DECISION_KEY = /^[a-zA-Z][a-zA-Z0-9]*(_[a-zA-Z0-9]+)*$/
-const DRAFT_KEY = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet)$/
+const DRAFT_KEY = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet|t[1-9])$/
 const PROCESS_KEY = /^[a-z][a-z0-9-]*$/
 const DURATION = /^P(?=\d|T\d)(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/
 const LITERAL = '"[^"$#{}\\\\]*"|-?\\d+(\\.\\d+)?|true|false'
@@ -134,9 +136,14 @@ function checkBpmnElement(el, inDiagram, problems) {
   else if (el.localName === 'timerEventDefinition' && !isEl(el.parentNode, NS.bpmn, 'boundaryEvent')) {
     problems.push(`timerEventDefinition chỉ dùng trong boundaryEvent, không trong ${where(el.parentNode)}`)
   }
+  // Notes: Flowable ignores them, every reader skips them; they sit only where the canvas writes them.
+  else if (el.namespaceURI === NS.bpmn && el.localName === 'text' && !isEl(el.parentNode, NS.bpmn, 'textAnnotation')) problems.push(`<text> chỉ dùng trong textAnnotation, không trong ${where(el.parentNode)}`)
+  else if (el.namespaceURI === NS.bpmn && ['textAnnotation', 'association'].includes(el.localName) && !isEl(el.parentNode, NS.bpmn, 'process')) problems.push(`${where(el)} chỉ đặt trực tiếp trong process`)
   for (const a of all(el.attributes)) {
     if (isNamespaceDecl(a)) continue
-    const ok = !a.namespaceURI ? PLAIN_ATTRS.has(a.localName)
+    const only = el.namespaceURI === NS.bpmn ? NOTE_ATTRS[el.localName] : undefined
+    const ok = only ? !a.namespaceURI && only.has(a.localName)
+      : !a.namespaceURI ? PLAIN_ATTRS.has(a.localName)
       : a.namespaceURI === NS.flowable ? FLOWABLE_ATTRS.has(a.localName)
       : a.namespaceURI === NS.xsi && a.localName === 'type'
     if (!ok) problems.push(`Thuộc tính không được phép: ${a.name} trên ${where(el)}`)
@@ -276,6 +283,11 @@ function readBpmn(xml, sources, templates) {
       if (APPROVAL_FIELDS.has(p.getAttribute('id'))) problems.push(`Biểu mẫu của ${where(owner)} không được khai báo trường "${p.getAttribute('id')}"`)
     }
   }
+  // comment and exceptionNote are a reviewer's: a step that writes them without a decision could unlock issuing (issuing.js).
+  for (const t of byTag(doc, NS.bpmn, 'userTask')) {
+    const ids = byTag(t, NS.flowable, 'formProperty').map((p) => p.getAttribute('id'))
+    if (ids.some((id) => id === 'comment' || id === 'exceptionNote') && !ids.includes('decision')) problems.push(`${where(t)} khai báo trường comment hoặc exceptionNote thì phải có trường decision`)
+  }
   for (const t of byTag(doc, NS.bpmn, 'userTask')) {
     // A fixed person would bypass the candidate groups a reviewer is checked against; only the requester's own step has an assignee.
     if (t.hasAttributeNS(NS.flowable, 'assignee') && t.getAttributeNS(NS.flowable, 'assignee') !== '${initiator}') problems.push(`flowable:assignee của ${where(t)} chỉ được là \${initiator}`)
@@ -296,6 +308,7 @@ function readBpmn(xml, sources, templates) {
     const column = name.slice(l.name.length + 1)
     return column !== 'found' && !Object.hasOwn(source.cot, column) ? { kind: 'column', value: column, lookup: l.name } : null
   }
+  const fromSender = new Set(['initiator'])
   for (const [i, l] of lookups.entries()) {
     // Own properties only: "constructor" is a valid view or column name to the lookup syntax.
     const source = Object.hasOwn(sources, l.view) ? sources[l.view] : null
@@ -306,6 +319,9 @@ function readBpmn(xml, sources, templates) {
       const r = refOf(l.from, i)
       r ? unresolved({ ...r, at: 'from' }, message) : problems.push(message)
     }
+    // A requester must not read a colleague's row by typing a key (spec.js checkLookups does the same for the form).
+    if (source.ca_nhan !== false && !fromSender.has(l.from)) problems.push(`Tra cứu "${l.name}": nguồn "${l.view}" chứa dữ liệu cá nhân, chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi`)
+    if (fromSender.has(l.from)) for (const c of Object.keys(source.cot)) fromSender.add(`${l.name}_${c}`)
     for (const c of Object.keys(source.cot)) columns.add(`${l.name}_${c}`)
     for (const v of [`${l.name}_found`, ...Object.keys(source.cot).map((c) => `${l.name}_${c}`)]) { known.add(v); inputs.add(v) }
   }
@@ -454,7 +470,7 @@ function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
 // startup cleanup deletes by can never belong to a real process.
 export function validateDraftDmn(xml, context) {
   const { keys } = validateDmn(xml, context)
-  if (!keys.length || keys.some((k) => !DRAFT_KEY.test(k))) fail(['Bảng chạy thử chỉ được mang khóa nhap_<32 hex>_dieuKien hoặc nhap_<32 hex>_capDuyet'])
+  if (!keys.length || keys.some((k) => !DRAFT_KEY.test(k))) fail(['Bảng chạy thử chỉ được mang khóa nhap_<32 hex>_dieuKien, nhap_<32 hex>_capDuyet hoặc nhap_<32 hex>_t<1-9>'])
   return { keys }
 }
 

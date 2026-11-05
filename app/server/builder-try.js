@@ -11,7 +11,7 @@ import { HttpError } from './forms.js'
 
 const enc = encodeURIComponent
 const NUMBER_TEXT = /^-?\d+(\.\d+)?$/
-const DRAFT_FILE = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet)\.dmn$/
+const DRAFT_FILE = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet|t[1-9])\.dmn$/
 const STALE_MS = 10 * 60 * 1000
 const CALL_MS = 30 * 1000
 const ROLE_OF = { 'dieu-kien': 'dieuKien', 'cap-duyet': 'capDuyet' }
@@ -84,10 +84,14 @@ export function trySteps(spec, vars) {
 }
 
 // The draft table is deployed alone, under a random key, so two administrators never share one; it loses the comment
-// before its root, which makes Flowable pick the wrong DMN schema (deploy.js).
-function draftXml(xml, key) {
+// before its root, which makes Flowable pick the wrong DMN schema (deploy.js). A file of several decisions gives one draft
+// per decision: the others are removed.
+export function draftXml(xml, key, decision = null) {
   const doc = onlyRoot(parseXml(xml))
-  byTag(doc, NS.dmn, 'decision')[0].setAttribute('id', key)
+  const decisions = byTag(doc, NS.dmn, 'decision')
+  const keep = decision === null ? decisions[0] : decisions.find((d) => d.getAttribute('id') === decision)
+  for (const d of decisions) if (d !== keep) d.parentNode.removeChild(d)
+  keep.setAttribute('id', key)
   return serializeXml(doc)
 }
 

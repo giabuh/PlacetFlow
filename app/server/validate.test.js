@@ -360,7 +360,9 @@ test('decision, comment and exceptionNote are refused on a start form and on the
   for (const id of ['decision', 'comment', 'exceptionNote']) {
     rejects(() => validateBpmn(bpmn(FORM(id)), SOURCES), /không được khai báo/)
     rejects(() => validateBpmn(bpmn(`<userTask id="u" flowable:assignee="\${initiator}"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></userTask>`), SOURCES), /không được khai báo/)
-    assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" flowable:candidateGroups="a"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></userTask>`), SOURCES), id)
+    // 3c: comment and exceptionNote need the step's decision beside them.
+    const decision = id === 'decision' ? '' : '<flowable:formProperty id="decision" name="d" type="string"/>'
+    assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" flowable:candidateGroups="a"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/>${decision}</extensionElements></userTask>`), SOURCES), id)
   }
 })
 
@@ -494,4 +496,36 @@ test('a language error stays a language error, with references reported beside i
 test('package rules are language problems', () => {
   assert.match(checkLanguage(pkg(bpmn(''), []), SOURCES).join('\n'), /Thiếu tệp DMN cho: thu_dieuKien/)
   assert.match(checkLanguage(pkg(bpmn(''), [goodDmn, goodDmn]), SOURCES).join('\n'), /trùng/)
+})
+
+test('3c: a user task that declares comment or exceptionNote must declare decision', () => {
+  rejects(() => validateBpmn(bpmn('<userTask id="staff" name="Nhập" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="comment" name="Ý kiến" type="string"/></extensionElements></userTask>'), SOURCES), /phải có trường decision/)
+  rejects(() => validateBpmn(bpmn('<userTask id="staff" name="Nhập" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="exceptionNote" name="Lý do" type="string"/></extensionElements></userTask>'), SOURCES), /phải có trường decision/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('<userTask id="staff" name="Nhập" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="soLieu" name="Số liệu" type="long"/></extensionElements></userTask>'), SOURCES))
+})
+
+test('3d: a personal source is keyed by the sender or by a column of a lookup keyed from the sender', () => {
+  const lookup = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  rejects(() => validateBpmn(bpmn('', { objects: lookup(2, 'cb', 'can_bo:ma_cb=title') }), SOURCES), /dữ liệu cá nhân/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('', { objects: lookup(2, 'hp', 'hoc_phan:ma_hp=title') }), SOURCES))
+  assert.doesNotThrow(() => validateBpmn(bpmn('', { objects: lookup(2, 'cb', 'can_bo:ma_cb=sv_student_id') }), SOURCES))
+  rejects(() => validateBpmn(bpmn('', { objects: lookup(2, 'hp', 'hoc_phan:ma_hp=title') + lookup(3, 'cb', 'can_bo:ma_cb=hp_ma_hp') }), SOURCES), /dữ liệu cá nhân/)
+})
+
+test('#6: text annotations and associations are allowed directly under the process, nowhere else', () => {
+  const note = '<textAnnotation id="note1"><text>Ghi chú</text></textAnnotation><association id="note1Link" sourceRef="note1" targetRef="review"/>'
+  assert.doesNotThrow(() => validateBpmn(bpmn(note), SOURCES))
+  rejects(() => validateBpmn(bpmn('<textAnnotation id="n"><text>${initiator}</text></textAnnotation>'), SOURCES), /Biểu thức/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><text>x</text></userTask>'), SOURCES), /text/)
+  rejects(() => validateBpmn(bpmn('<startEvent id="s9"><textAnnotation id="n"><text>x</text></textAnnotation></startEvent>'), SOURCES), /textAnnotation/)
+  rejects(() => validateBpmn(bpmn('<association id="a" sourceRef="note1" targetRef="review" associationDirection="One"/>'), SOURCES), /Thuộc tính/)
+})
+
+test('a draft key may also be nhap_<32 hex>_t<1-9>', () => {
+  const hex = 'a'.repeat(32)
+  const context = validateBpmn(bpmn(''), SOURCES)
+  const draft = (key) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
+  assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_t1`), context).keys, [`nhap_${hex}_t1`])
+  rejects(() => validateDraftDmn(draft(`nhap_${hex}_t0`), context), /chạy thử/)
+  rejects(() => validateDraftDmn(draft(`nhap_${hex}_t10`), context), /chạy thử/)
 })
