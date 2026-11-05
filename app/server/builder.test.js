@@ -348,11 +348,11 @@ test('dmnFile writes output label, row note and custom licence', () => {
 
 test('dataObjectXml omits the document objects without a document', () => {
   const xml = B.dataObjectXml({ description: '', department: '', managers: ['a'], lookups: [], document: null }, null)
-  assert.ok(!xml.includes('documentTemplate'))
+  assert.ok(!xml.join('\n').includes('documentTemplate'))
 })
 
 test('shared grammars and writers are exported', () => {
-  for (const n of ['esc', 'litFlow', 'litDmn', 'kindsOf', 'withGuards', 'labelOf', 'dataObjectXml', 'formXml', 'dmnFile']) assert.equal(typeof B[n], 'function', n)
+  for (const n of ['esc', 'litFlow', 'litDmn', 'kindsOf', 'withGuards', 'labelOf', 'dataObjectXml', 'formXml', 'dmnFile', 'dmnTable']) assert.equal(typeof B[n], 'function', n)
   assert.equal(typeof B.DEFAULT_LABELS, 'object')
   for (const n of ['NAME', 'COMPARE', 'VARIABLE', 'ENTRY', 'OUTPUT', 'DURATION', 'DECISION_KEY', 'GROUPS', 'DATA_OBJECT', 'PROCESS_KEY']) assert.ok(V[n] instanceof RegExp, n)
   assert.equal(typeof V.LITERAL, 'string')
