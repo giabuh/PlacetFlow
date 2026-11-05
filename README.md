@@ -435,7 +435,7 @@ Dùng mục Issues của kho mã nguồn (có mẫu báo lỗi và đề xuất 
 ## Giấy phép
 
 Apache License 2.0, xem [LICENSE](LICENSE). Các thành phần bên thứ ba được dùng qua image Docker chính thức của từng dự án, không đóng gói kèm mã nguồn.
-Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite, @vue-flow/core, @vue-flow/minimap, @vue-flow/controls, @vue-flow/background, @dagrejs/dagre (MIT, kèm @vueuse/core, @dagrejs/graphlib (MIT) và d3-drag, d3-zoom, d3-selection, d3-interpolate (ISC)); keycloak-js, pdfjs-dist, @anthropic-ai/sdk (Apache-2.0; riêng @anthropic-ai/sdk chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
+Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài qua npm): Fastify, @fastify/static, @fastify/rate-limit, jose, pdf-lib, @pdf-lib/fontkit, qrcode, @xmldom/xmldom, Vue, Vite, @vitejs/plugin-vue, tailwindcss, @tailwindcss/vite, @vue-flow/core, @vue-flow/minimap, @vue-flow/controls, @vue-flow/background, @dagrejs/dagre (MIT); các thư viện đi kèm Vue Flow và dagre: @vueuse/core, @vueuse/shared, @vueuse/metadata, vue-demi, @dagrejs/graphlib (MIT), d3-drag, d3-zoom, d3-selection, d3-interpolate, d3-transition, d3-dispatch, d3-timer, d3-color (ISC), d3-ease (BSD-3-Clause); keycloak-js, pdfjs-dist, @anthropic-ai/sdk (Apache-2.0; riêng @anthropic-ai/sdk chỉ được gọi khi bật `LLM_PROVIDER=anthropic`).
 
 ### Font giao diện
 
