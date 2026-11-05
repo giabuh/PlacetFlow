@@ -955,3 +955,45 @@ test('full-mode import picks survive a graph change; an entry pick is cleared by
   await entry.emit('ops', named('Đổi'))
   assert.ok(!entry.find('imp-done-u1'), 'an entry pick may be stale once the graph changes')
 })
+
+// The retired form's draft: converted before the offer, only when nothing else is in the way.
+const FROM_SPEC = '/admin/canvas/from-spec'
+const OLD_KEY = `dxos.thietKe.an.${KEY}`
+const oldSpecDraft = () => JSON.stringify({ spec: { specVersion: 1, name: 'Từ biểu mẫu', key: KEY, description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } }, baseVersion: 2 })
+const converted = () => ({ graph: graphOf({ name: 'Từ biểu mẫu' }), notes: [], aiCriteria: [] })
+
+test('an old form draft is converted, offered as a canvas draft, and the old keys go', async () => {
+  const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const screen = await open({ storage, routes: { [FROM_SPEC]: converted } })
+  assert.equal(screen.posted(FROM_SPEC).length, 1)
+  assert.match(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.equal(storage.getItem(OLD_KEY), null)
+  assert.equal(screen.saved().baseVersion, 2)
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Từ biểu mẫu')
+})
+
+test('a failed conversion keeps the old draft, says so, and the screen still opens', async () => {
+  const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const screen = await open({ storage, routes: { [FROM_SPEC]: thrown(400, { message: 'Không đọc được' }) } })
+  assert.match(screen.text(), /Chưa chuyển được bản nháp cũ sang khung vẽ: Không đọc được/)
+  assert.ok(storage.getItem(OLD_KEY))
+  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.ok(screen.board, 'the server graph opens')
+})
+
+test('an old draft is left alone beside a canvas draft, on a phone and on a view-only process', async () => {
+  const both = memoryStorage({ [OLD_KEY]: oldSpecDraft(), [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
+  const first = await open({ storage: both })
+  assert.deepEqual(first.posted(FROM_SPEC), [])
+  assert.ok(both.getItem(OLD_KEY))
+  const phoneStore = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const phone = await open({ storage: phoneStore, wide: false })
+  assert.deepEqual(phone.posted(FROM_SPEC), [])
+  assert.ok(phoneStore.getItem(OLD_KEY))
+  const viewStore = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const graph = { ...graphOf(), viewOnly: { reasons: ['x'] } }
+  const view = await open({ storage: viewStore, routes: { [PROCESS_PATH]: () => served({ graph }) } })
+  assert.deepEqual(view.posted(FROM_SPEC), [])
+  assert.ok(viewStore.getItem(OLD_KEY))
+})

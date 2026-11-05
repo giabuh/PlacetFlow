@@ -35,6 +35,7 @@ import TryPanel from './canvas/TryPanel.vue'
 import DataPanel from './canvas/DataPanel.vue'
 import ImportDialog from './canvas/ImportDialog.vue'
 import { clearGoiY, readGoiY, saveGoiY } from './shared/assistant.js'
+import { convertOldDraft } from './canvas/old-draft.js'
 import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './canvas/contract.js'
 import { revealOrder } from './canvas/flow-view.js'
 import { ackKey } from './canvas/fixes.js'
@@ -200,6 +201,13 @@ function offerDraft() {
   offer.value = restoreOffer(usableDraft(), props.processKey ? { graph: graph.value, version: baseVersion.value } : null, DRAFT)
   if (!offer.value && props.processKey) dropDraft()
 }
+// The retired form's draft becomes a canvas draft before the offer. Only an editable board on a computer: nothing is read or dropped elsewhere.
+const convertError = ref('')
+async function convertOld() {
+  if (!wide || viewOnly.value !== null) return
+  const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: draftStoreKey, ask: (body) => api('/admin/canvas/from-spec', { method: 'POST', body }) })
+  convertError.value = done?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${done.failed}` : ''
+}
 const reloadCatalog = () => api('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
 // One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
 let loading = null
@@ -211,12 +219,18 @@ const open = () => {
     } catch (e) {
       loadError.value = e?.message || 'Lỗi không rõ'
       // The process is gone, and the draft may be all that is left of it. Any other failure may pass, so the draft just waits.
-      if (e?.status === 404 && catalog.value && wide) offer.value = restoreOffer(usableDraft(), null, DRAFT)
+      if (e?.status === 404 && catalog.value && wide) {
+        await convertOld()
+        offer.value = restoreOffer(usableDraft(), null, DRAFT)
+      }
       return
     }
     // Held only once the offer is decided, so the board never shows the server graph for a moment before the offer.
     // A phone only shows the diagram, so a draft is neither offered nor dropped there.
-    if (wide) offerDraft()
+    if (wide) {
+      await convertOld()
+      offerDraft()
+    }
     held.value = true
     if (!offer.value) preview()
   }).finally(() => { loading = null })
@@ -576,6 +590,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
     </div>
 
+    <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
     <UiAlert v-if="!wide && !processKey">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
 
     <template v-else-if="held && (viewOnly !== null || !wide)">
