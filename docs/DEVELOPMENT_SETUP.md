@@ -114,3 +114,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 node ./scripts/e2e-ui.mjs
 ./scripts/e2e-sach.sh
 ```
+
+## Font của giấy PDF khi chạy test ngoài Docker
+
+Chạy test ngoài Docker: đặt `FONT_PATH` và `FONT_BOLD_PATH` tới font TTF có tiếng Việt. Mặc định là `/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf` (`fonts-noto-core` trên Debian/Ubuntu), nếu không có thì test bị bỏ qua. Ví dụ: `cd app && FONT_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf FONT_BOLD_PATH=/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf npm test`.
