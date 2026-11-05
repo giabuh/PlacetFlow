@@ -489,6 +489,22 @@ test('import → remap → deploy: an unregistered source is one entry, remapped
   assert.deepEqual(deps, ['xac-nhan-sinh-vien'])
 })
 
+test('import: the diagram follows the end renames prepareGraph makes', async (t) => {
+  const { call } = await harness(t)
+  const files = importFiles().map((f) => ({ ...f, content: f.content.replaceAll('"end-rejected"', '"EndEvent_1"') }))
+  assert.ok(files[0].content.includes('"EndEvent_1"'))
+  const res = await call('/api/admin/canvas/import', { files })
+  assert.equal(res.statusCode, 200, res.body)
+  const { graph, diagram } = res.json()
+  assert.ok(graph.nodes.some((x) => x.id === 'end-rejected'))
+  const ids = new Set(diagram.nodes.map((d) => d.id))
+  const ends = new Set(diagram.edges.flatMap((e) => [e.from, e.to]))
+  assert.equal(ids.has('EndEvent_1') || ends.has('EndEvent_1'), false)
+  for (const x of graph.nodes) assert.ok(ids.has(x.id), x.id)
+  for (const e of graph.edges) assert.ok(ends.has(e.source) && ends.has(e.target), e.id)
+  assert.ok(ids.has(diagram.start))
+})
+
 test('import: a file over 256 KB and 11 files are 400s', async (t) => {
   const { call } = await harness(t)
   const files = importFiles()
@@ -529,8 +545,8 @@ test('from-spec: a bundled spec gives a shape-valid graph and notes mapped to bl
   assert.equal(checkGraphShape(body.graph).ok, true)
   const pdt = body.graph.nodes.find((x) => x.name === 'Phòng Đào tạo duyệt').id
   const reasons = body.graph.tables.find((x) => x.role === 'reasons').key
-  const rule = body.graph.nodes.find((x) => x.kind === 'rule' && x.props.table === reasons).id
-  assert.deepEqual(body.notes.map((x) => x.node), [null, 'start', 'lookup', rule, pdt, null, null, 'issue', 'screen'])
+  assert.ok(body.graph.nodes.filter((x) => x.kind === 'rule' && x.props.table === reasons).length > 1, 'a re-check shares the reasons table')
+  assert.deepEqual(body.notes.map((x) => x.node), [null, 'start', 'lookup', 'rule', pdt, null, null, 'issue', 'screen'])
   assert.deepEqual(body.notes[1], { node: 'start', code: 'field_type', params: { field: 'soTinChi' } })
   assert.deepEqual(body.aiCriteria, ['Tiêu chí một'])
 })
@@ -544,6 +560,20 @@ test('from-spec: a failed part 3 leaves approvals out with the note; bad input i
   assert.ok(graph.notes.some((x) => x.text.startsWith('Chưa vẽ được phần')))
   assert.deepEqual(notes, [{ node: null, code: 'part_failed', params: { part: 3 } }])
   assert.deepEqual(aiCriteria, [])
+})
+
+test('from-spec: part 2 fails leave the tables out; a string part or null notes skip nothing', async (t) => {
+  const { call } = await harness(t)
+  const two = (await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 4, code: 'part_failed', params: { part: 2 } }] })).json()
+  assert.equal(two.graph.nodes.some((x) => x.kind === 'rule'), false)
+  assert.ok(two.graph.nodes.some((x) => x.kind === 'approval' || x.kind === 'approvalTask'))
+  assert.ok(two.graph.notes.some((x) => x.text.startsWith('Chưa vẽ được phần')))
+  const str = (await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 5, code: 'part_failed', params: { part: '3' } }] })).json()
+  assert.ok(str.graph.nodes.some((x) => x.kind === 'approval' || x.kind === 'approvalTask'))
+  assert.deepEqual(str.notes, [{ node: null, code: 'part_failed', params: { part: '3' } }])
+  const none = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: null, aiCriteria: null })
+  assert.equal(none.statusCode, 200, none.body)
+  assert.deepEqual([none.json().notes, none.json().aiCriteria], [[], []])
 })
 
 test('from-spec: bad aiCriteria or spec is a 400', async (t) => {

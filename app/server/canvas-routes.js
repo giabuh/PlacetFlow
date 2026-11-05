@@ -7,7 +7,7 @@ import { serializeXml, byTag, NS } from './definition.js'
 import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from './builder-routes.js'
 import { loadOrg, readinessOf, orgFindings } from './canvas-org.js'
 import { checkGraphShape, checkGraph, checkFiles } from './canvas-check.js'
-import { prepareGraph } from './canvas-model.js'
+import { prepareGraph, fillIds, followKey, endRenames } from './canvas-model.js'
 import { graphToPackage, packageToGraph, specToGraph } from './canvas-codec.js'
 import { canvasVariables, tryGraph } from './canvas-try.js'
 import { importUnresolved, remapGraph } from './canvas-import.js'
@@ -59,9 +59,22 @@ function blockOf(graph, { step, code, params }) {
   const first = (pred) => graph.nodes.find(pred)?.id ?? null
   if (step === 2) return first((x) => x.kind === 'start')
   if (step === 3) return first((x) => x.kind === 'lookup')
-  if (step === 4) return first((x) => x.kind === 'rule' && graph.tables.find((t) => t.key === x.props.table)?.role === 'reasons')
+  if (step === 4) {
+    // Breadth-first from start, so the main rule wins over a re-check that shares its table.
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+    const reasons = (n) => n.kind === 'rule' && graph.tables.find((t) => t.key === n.props.table)?.role === 'reasons'
+    const seen = new Set()
+    for (const queue = [graph.nodes.find((n) => n.kind === 'start')?.id]; queue.length;) {
+      const id = queue.shift()
+      if (id === undefined || seen.has(id)) continue
+      seen.add(id)
+      if (byId.get(id) && reasons(byId.get(id))) return id
+      queue.push(...graph.edges.filter((e) => e.source === id).map((e) => e.target))
+    }
+    return null
+  }
   if (step === 5) return typeof params.name === 'string' ? first((x) => (x.kind === 'approval' || x.kind === 'approvalTask') && x.name === params.name) : null
-  if (step === 6) return first((x) => x.kind === (code === 'no_template' ? 'issue' : 'screening'))
+  if (step === 6) return first((x) => (code === 'no_template' ? x.kind === 'issue' || x.kind === 'issueTask' : x.kind === 'screening'))
   return null
 }
 
@@ -275,12 +288,18 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     fits(read.graph)
     // Regenerates hidden tables from this install's sources first, so stored table contents cannot add column entries.
     const prepared = prepareGraph(read.graph, { sources })
+    // prepareGraph renames ends to their outcome (the only node ids it changes on reader output); the diagram follows.
+    const renames = endRenames(followKey(fillIds(read.graph)))
+    const to = (id) => renames.get(id) ?? id
+    const diagram = { ...read.diagram, start: to(read.diagram.start),
+      nodes: read.diagram.nodes.map((n) => ({ ...n, id: to(n.id), ...(n.attachedTo !== undefined && { attachedTo: to(n.attachedTo) }) })),
+      edges: read.diagram.edges.map((e) => ({ ...e, from: to(e.from), to: to(e.to) })) }
     const { status } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, prepared.process.key)
     const graph = importUnresolved(prepared, { roles, callerRoles: req.user.roles, keyStatus: status, sources })
     fits(graph)
     req.log.info({ by: req.user.username, key: graph.process.key, files: files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.xml).digest('hex') })),
       unresolved: graph.imports?.unresolved.length ?? 0 }, 'canvas import')
-    return { graph, diagram: read.diagram }
+    return { graph, diagram }
   }))
 
   app.post('/api/admin/canvas/remap', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(60) } }, guarded(async (req) => {
@@ -289,17 +308,18 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     if (!before.ok) throw refusal(400, SHAPE, before.findings)
     const graph = remapGraph(req.body.graph, req.body.mapping)
     const after = checkGraphShape(graph)
-    if (!after.ok) throw refusal(400, SHAPE, after.findings)
+    // remapGraph checked every value: a graph it breaks is the server's bug, not the person's.
+    if (!after.ok) throw codecBug(req, Object.assign(new Error('remap broke the graph shape'), { detail: `${after.findings.length} shape findings` }))
     return { graph }
   }))
 
   app.post('/api/admin/canvas/from-spec', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
     requireAdmin(req.user)
     const { spec, notes, aiCriteria } = isPlain(req.body) ? req.body : {}
-    if (!isPlain(spec) || (notes !== undefined && !(Array.isArray(notes) && notes.length <= 200))) throw new HttpError(400, BAD_SPEC)
+    if (!isPlain(spec) || (notes != null && !(Array.isArray(notes) && notes.length <= 200))) throw new HttpError(400, BAD_SPEC)
     if (aiCriteria != null && !goodCriteria(aiCriteria)) throw new HttpError(400, BAD_CRITERIA)
     const kept = (notes ?? []).filter(keptNote)
-    const skip = [...new Set(kept.filter((n) => n.code === 'part_failed' && Object.hasOwn(SKIPS, n.params.part)).flatMap((n) => SKIPS[n.params.part]))]
+    const skip = [...new Set(kept.filter((n) => n.code === 'part_failed' && (n.params.part === 2 || n.params.part === 3)).flatMap((n) => SKIPS[n.params.part]))]
     const sources = await loadSources(gw, await bffToken())
     let graph
     try { graph = specToGraph(normalizeSpec(spec), { sources, skip }) } catch (err) { throw codecBug(req, err) }
