@@ -95,7 +95,7 @@ watch(inject(RELOAD), load)
             <span class="grid size-12 shrink-0 place-items-center rounded-card" :class="iconTone(a.icon)" aria-hidden="true">
               <AppIcon :name="a.icon" />
             </span>
-            <UiBadge v-if="a.icon === 'workspace' && taskCount > 0" tone="current">{{ taskCount }} việc chờ duyệt</UiBadge>
+            <UiBadge v-if="a.icon === 'workspace' && taskCount > 0" tone="current">{{ taskCount }} việc cần xử lý</UiBadge>
             <span v-else-if="a.external" class="text-small text-fog group-hover:text-blue-deep" aria-hidden="true">↗</span>
           </div>
           <div class="flex flex-col gap-1">
