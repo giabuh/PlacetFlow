@@ -578,3 +578,10 @@ test('a reference message is the text validatePackage refuses with', () => {
   const [first] = checkReferences(p, SOURCES)
   assert.throws(() => validatePackage(p, SOURCES), (e) => e.message.split('; ').includes(first.message))
 })
+
+test('3d: a sender chain through a missing column of a registered source is a reference too', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:ma_cb=sv_khongCo') }))
+  assert.ok(!checkLanguage(p, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'from' }])
+  rejects(() => validatePackage(p, SOURCES), /chưa có ở bước trước/)
+})
