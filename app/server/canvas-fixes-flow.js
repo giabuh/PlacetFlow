@@ -1,3 +1,270 @@
 // SPDX-License-Identifier: Apache-2.0
-// Quick fixes for the flow-check findings; Task 2 replaces this stub. Returns { label, ops } or null.
-export const flowFix = () => null
+// Quick fixes for the flow-check findings (spec §10.1, plan Decisions 4–5): graph surgery on witness paths. Each
+// returns { label, ops } or null; withFix adds the id. Ops are plain §10.1 ops against the same graph.
+import { PREFIX, HUMAN, ISSUE, nextId, partId, usedIds, isSimpleRow, effectiveExceptionNote, sortCanonical } from './canvas-model.js'
+
+const APPROVALS = new Set(['approval', 'approvalTask'])
+const reasonsOf = (g) => g.tables.find((t) => t.role === 'reasons') ?? null
+const byIdOf = (g) => new Map(g.nodes.map((n) => [n.id, n]))
+const nameOf = (n) => n.name || n.id
+const freshEdge = (used) => { const id = nextId(used, PREFIX.edge); used.add(id); return id }
+const addEdge = (id, source, port, target, label = '') => ({ op: 'addEdge', edge: { id, source, port, target, label } })
+const isReasonsRule = (g, n) => n.kind === 'rule' && n.props.table === reasonsOf(g)?.key
+const toward = (from, to, f) => ({ x: Math.round(from.x + (to.x - from.x) * f), y: Math.round(from.y + (to.y - from.y) * f) })
+
+// Greatest fixpoint of one must-fact: IN(start) = false, IN(n) = AND of transfer(IN(source), source, port) over the
+// incoming edges of reached sources. Returns { IN, out(edge) }.
+function mustFact(g, transfer) {
+  const byId = byIdOf(g)
+  const start = g.nodes.find((n) => n.kind === 'start')
+  const IN = new Map()
+  const out = (e) => transfer(IN.get(e.source), byId.get(e.source), e.port)
+  if (!start) return { IN, out }
+  IN.set(start.id, false)
+  const queue = [start.id]
+  while (queue.length) {
+    const id = queue.shift()
+    for (const e of g.edges) {
+      if (e.source !== id || e.target === start.id || !byId.has(e.target)) continue
+      const v = out(e)
+      const cur = IN.get(e.target)
+      if (cur !== undefined && (cur === false || v === true)) continue
+      IN.set(e.target, v)
+      if (!queue.includes(e.target)) queue.push(e.target)
+    }
+  }
+  return { IN, out }
+}
+
+// The first path start -> target in BFS over edge order, as node ids.
+function pathTo(g, from, to) {
+  const parent = new Map([[from, null]])
+  const queue = [from]
+  while (queue.length) {
+    const id = queue.shift()
+    if (id === to) {
+      const path = []
+      for (let at = id; at !== null; at = parent.get(at)) path.unshift(at)
+      return path
+    }
+    for (const e of g.edges) if (e.source === id && !parent.has(e.target)) { parent.set(e.target, id); queue.push(e.target) }
+  }
+  return null
+}
+
+const reachesBack = (g, id) => {
+  const seen = new Set()
+  const queue = [id]
+  while (queue.length) {
+    const at = queue.shift()
+    for (const e of g.edges) if (e.target === at && !seen.has(e.source)) { seen.add(e.source); queue.push(e.source) }
+  }
+  return seen
+}
+
+function undefinedVar(f, g, ctx, { insertOps, newBlock }, used) {
+  const start = g.nodes.find((n) => n.kind === 'start')
+  const field = start?.props.fields.find((x) => x.id === f.var)
+  if (field && !field.required) {
+    return { label: 'Đặt mục thành bắt buộc', ops: [{ op: 'setProps', id: start.id, path: 'props.fields', value: start.props.fields.map((x) => (x === field ? { ...x, required: true } : x)) }] }
+  }
+  const path = f.path
+  if (!Array.isArray(path) || path.length < 2) return null
+  const lastEdge = g.edges.find((e) => e.source === path.at(-2) && e.target === path.at(-1))
+  if (!lastEdge) return null
+  const sources = ctx?.sources ?? {}
+  const isLookupVar = g.lookups.some((l) => f.var === `${l.name}_found`
+    || (f.var.startsWith(`${l.name}_`) && Object.hasOwn(sources[l.view]?.cot ?? {}, f.var.slice(l.name.length + 1))))
+  if (isLookupVar) return { label: 'Chèn bước Tra dữ liệu ở đây', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'lookup', { x: 0, y: 0 })]) }
+  const reasons = reasonsOf(g)
+  const node = g.nodes.find((n) => n.id === f.node)
+  if (reasons && node?.kind === 'screening' && f.var === reasons.key) {
+    return { label: 'Chèn bảng luật trước Sàng lọc', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })]) }
+  }
+  return null
+}
+
+// Decision 5: the Revise's way out loops back to the recheck entry.
+// shortcut: assumes the path to the Screening passes a reasons Rule when one exists; else F stays stale, upgrade by inserting one.
+function staleScreening(f, g) {
+  const byId = byIdOf(g)
+  const revise = byId.get(f.path?.[0])
+  const start = g.nodes.find((n) => n.kind === 'start')
+  const screen = g.nodes.find((n) => n.kind === 'screening')
+  if (revise?.kind !== 'revise' || !start || !screen) return null
+  const outEdge = g.edges.find((e) => e.source === revise.id && e.port === 'out')
+  const entry = (pathTo(g, start.id, screen.id) ?? []).map((id) => byId.get(id))
+    .find((n) => n.kind === 'lookup' || n.kind === 'screening' || isReasonsRule(g, n))
+  if (!outEdge || !entry || outEdge.target === entry.id) return null
+  return { label: 'Chèn bước kiểm tra lại', ops: [{ op: 'removeEdge', id: outEdge.id }, addEdge(outEdge.id, revise.id, 'out', entry.id, outEdge.label)] }
+}
+
+// The finding has no witness path: walk back from the Issue over the edges that arrive without a fresh note, up to the
+// human blocks they leave. Every one must be an approval left by a non-timer port, so the note fixes all of them.
+function issueStaleNote(f, g) {
+  const byId = byIdOf(g)
+  const issue = byId.get(f.node)
+  if (!issue || !ISSUE.has(issue.kind)) return null
+  const L = mustFact(g, (v, n, port) => (n.kind === 'start' ? false
+    : HUMAN.has(n.kind) ? port !== 'timer' && APPROVALS.has(n.kind) && effectiveExceptionNote(g, n.id) : v))
+  const fix = new Set()
+  const seen = new Set([issue.id])
+  const queue = [issue.id]
+  while (queue.length) {
+    const at = queue.shift()
+    for (const e of g.edges) {
+      if (e.target !== at || !L.IN.has(e.source) || L.out(e)) continue
+      const src = byId.get(e.source)
+      if (HUMAN.has(src.kind)) {
+        if (!APPROVALS.has(src.kind) || e.port === 'timer') return null
+        fix.add(src.id)
+      } else if (src.kind === 'start') return null
+      else if (!seen.has(src.id)) { seen.add(src.id); queue.push(src.id) }
+    }
+  }
+  if (!fix.size) return null
+  return { label: 'Thêm ô ghi lý do duyệt ngoại lệ', ops: [...fix].map((id) => ({ op: 'setProps', id, path: 'props.exceptionNote', value: true })) }
+}
+
+// Decision 5, second paragraph: Lookup -> Rule (reasons) on the first edge into the Issue that arrives without them.
+function noRecheck(f, g, ctx, { insertOps, newBlock }, used) {
+  const issue = g.nodes.find((n) => n.id === f.node)
+  const reasons = reasonsOf(g)
+  if (!issue || !ISSUE.has(issue.kind) || (!g.lookups.length && !reasons)) return null
+  const fact = (test) => mustFact(g, (v, n) => (n.kind === 'start' || APPROVALS.has(n.kind) ? false : test(n) ? true : v))
+  const LK = fact((n) => n.kind === 'lookup')
+  const RK = fact((n) => isReasonsRule(g, n))
+  const edge = g.edges.find((e) => e.target === issue.id && LK.IN.has(e.source)
+    && ((g.lookups.length && !LK.out(e)) || (reasons && !RK.out(e))))
+  if (!edge) return null
+  const blocks = [
+    ...(g.lookups.length ? [newBlock(g, used, 'lookup', { x: 0, y: 0 })] : []),
+    ...(reasons ? [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })] : []),
+  ]
+  return { label: 'Chèn bước kiểm tra lại', ops: insertOps(g, used, edge, blocks) }
+}
+
+function groupMayBeEmpty(f, g, ctx, { newBlock }, used) {
+  const a = g.nodes.find((n) => n.id === f.node)
+  const l = typeof f.var === 'string' && f.var.endsWith('_found') ? f.var.slice(0, -'_found'.length) : null
+  if (!a || !APPROVALS.has(a.kind) || !l) return null
+  const branch = newBlock(g, used, 'branch', { x: a.position.x - 280, y: a.position.y }, {
+    rows: [{ id: 'r1', when: [{ var: `${l}_found`, op: '==', value: false }], reason: '' }], otherwise: true,
+  })
+  const groups = ctx?.roles == null || ctx.roles.includes('ban-giam-doc') ? ['ban-giam-doc'] : null
+  const a2 = newBlock(g, used, a.kind, { x: a.position.x, y: a.position.y + 160 }, {
+    groups, groupFrom: null, decisions: [...a.props.decisions], exceptionNote: a.props.exceptionNote,
+  })
+  a2.name = `${nameOf(a)} (không tìm thấy)`
+  if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }
+  const into = g.edges.filter((e) => e.target === a.id)
+  return {
+    label: 'Không tìm thấy → chuyển cho nhóm cố định',
+    ops: [
+      { op: 'addNode', node: branch }, { op: 'addNode', node: a2 },
+      ...into.flatMap((e) => [{ op: 'removeEdge', id: e.id }, addEdge(e.id, e.source, e.port, branch.id, e.label)]),
+      addEdge(freshEdge(used), branch.id, 'r1', a2.id), addEdge(freshEdge(used), branch.id, 'otherwise', a.id),
+      // An edge A -> A now runs A -> B, so A2's copy goes to B too.
+      ...g.edges.filter((e) => e.source === a.id).map((e) => addEdge(freshEdge(used), a2.id, e.port, e.target === a.id ? branch.id : e.target, e.label)),
+    ],
+  }
+}
+
+function notFoundUnhandled(f, g, ctx) {
+  const reasons = reasonsOf(g)
+  const l = g.lookups.find((x) => f.var === `${x.name}_found`)
+  const node = g.nodes.find((n) => n.id === f.node)
+  if (!reasons || !l || !node || !reasons.outputs.length) return null
+  // The row only helps where the reasons Rule runs at or before the block.
+  const before = reachesBack(g, node.id)
+  if (!g.nodes.some((n) => isReasonsRule(g, n) && (n.id === node.id || before.has(n.id)))) return null
+  const v = `${l.name}_found`
+  const t = structuredClone(reasons)
+  if (!t.inputs.some((i) => i.var === v)) {
+    t.inputs.push({ var: v, type: 'boolean', label: '' })
+    for (const r of t.rows) r.cells.push('-')
+  }
+  const col = t.inputs.findIndex((i) => i.var === v)
+  const nhan = String(ctx?.sources?.[l.view]?.nhan ?? l.view).replaceAll('; ', '').replace(/["\\$#{}]/g, '')
+  const reason = `"Không tìm thấy dữ liệu ${nhan}"`
+  // Cells read as the reader stores them: `== false`, as handlesNotFound and the bundled tables have it.
+  t.rows.push({ id: nextId(new Set(t.rows.map((r) => r.id)), 'r'), cells: t.inputs.map((_, i) => (i === col ? '== false' : '-')), out: t.outputs.map((_, i) => (i ? '""' : reason)), note: '' })
+  return { label: 'Thêm luật: không tìm thấy → báo lý do', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
+}
+
+function idCollision(f, g) {
+  const n = g.nodes.find((x) => x.id === f.node)
+  if (!n || n.kind === 'start') return null
+  const taken = usedIds(g)
+  for (const l of g.lookups) taken.add(l.name)
+  for (const x of g.nodes) for (const fd of x.props.fields ?? []) taken.add(fd.id)
+  const id = nextId(taken, PREFIX[n.kind])
+  const rename = (v) => (v === n.id ? id : v)
+  const notes = g.notes.filter((x) => x.attachedTo === n.id)
+  return {
+    label: `Đổi mã bước thành "${id}"`,
+    ops: [
+      { op: 'removeNode', id: n.id },
+      { op: 'addNode', node: { ...structuredClone(n), id, timer: n.timer ? { ...n.timer, edge: null } : null } },
+      // addEdge on the timer port sets timer.edge again.
+      ...g.edges.filter((e) => e.source === n.id || e.target === n.id).map((e) => addEdge(e.id, rename(e.source), e.port, rename(e.target), e.label)),
+      // removeNode clears the link; the shape wants it back with the attachment.
+      ...notes.flatMap((x) => [{ op: 'setProps', id: x.id, path: 'attachedTo', value: id }, { op: 'setProps', id: x.id, path: 'linkId', value: x.linkId }]),
+    ],
+  }
+}
+
+// Rows with several simple conditions become a chain of one-condition branches, so no hidden table is needed.
+function branchNotCompilable(f, g, ctx, { newBlock }, used) {
+  const n = g.nodes.find((x) => x.id === f.node)
+  if (n?.kind !== 'branch' || !n.props.otherwise) return null
+  const { rows } = n.props
+  // COMPARE-simple: a quoted string, an integer or a boolean, no ref.
+  if (!rows.every((r) => r.reason === '' && r.when.length && r.when.every((c) => isSimpleRow({ when: [c], reason: '' })))) return null
+  const byId = byIdOf(g)
+  const portEdge = (p) => g.edges.find((e) => e.source === n.id && e.port === p)
+  const exits = [...rows.map((r) => portEdge(r.id)), portEdge('otherwise')]
+  if (exits.some((e) => !e || !byId.has(e.target))) return null
+  const names = new Set(g.nodes.map((x) => x.name))
+  // chain[i][j] = the block for row i, condition j; chain[0][0] is N itself.
+  const chain = rows.map((r, i) => r.when.map((c, j) => {
+    if (!i && !j) return n
+    const b = newBlock(g, used, 'branch', toward(n.position, byId.get(exits[i].target).position, (j + 1) / (r.when.length + 1)),
+      { rows: [{ id: 'r1', when: [c], reason: '' }], otherwise: true })
+    for (let k = 2; names.has(b.name); k++) b.name = `${nameOf(n)} (${k})`
+    names.add(b.name)
+    return b
+  }))
+  const ops = [
+    ...exits.map((e) => ({ op: 'removeEdge', id: e.id })),
+    { op: 'setProps', id: n.id, path: 'props.rows', value: [{ id: 'r1', when: [rows[0].when[0]], reason: '' }] },
+    { op: 'setProps', id: n.id, path: 'props.otherwise', value: true },
+    ...chain.flat().filter((b) => b !== n).map((node) => ({ op: 'addNode', node })),
+  ]
+  chain.forEach((row, i) => row.forEach((b, j) => {
+    const last = j === row.length - 1
+    ops.push(last ? addEdge(exits[i].id, b.id, 'r1', exits[i].target, exits[i].label) : addEdge(freshEdge(used), b.id, 'r1', row[j + 1].id))
+    const next = chain[i + 1]?.[0]
+    const other = exits.at(-1)
+    // The last row's blocks all fall through to the old target; only the first keeps the old edge id.
+    ops.push(next ? addEdge(freshEdge(used), b.id, 'otherwise', next.id) : addEdge(j ? freshEdge(used) : other.id, b.id, 'otherwise', other.target, other.label))
+  }))
+  return { label: 'Tách thành các rẽ nhánh nối tiếp', ops }
+}
+
+const FIXES = {
+  'undefined-var': undefinedVar,
+  'stale-screening': staleScreening,
+  'issue-stale-note': issueStaleNote,
+  'no-recheck': noRecheck,
+  'group-may-be-empty': groupMayBeEmpty,
+  'not-found-unhandled': notFoundUnhandled,
+  'id-collision': idCollision,
+  'branch-not-compilable': branchNotCompilable,
+}
+
+export function flowFix(finding, graph, ctx, helpers) {
+  if (!Object.hasOwn(FIXES, finding.code)) return null
+  const g = sortCanonical(graph)
+  return FIXES[finding.code](finding, g, ctx, helpers, usedIds(g)) ?? null
+}
