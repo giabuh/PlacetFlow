@@ -7,7 +7,8 @@ const STEP = 20
 const ARROW = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }
 const orNull = (ops) => (ops.length ? ops : null)
 
-// Notes have no remove op: the list is written back without them (Decision 6).
+// Notes have no remove op: the list is written back without them (Decision 6). It goes before any block removal, which
+// clears the links of the notes still in the list; written after, it would put a removed block's link back.
 const noteRemoveOps = (graph, ids) => {
   const gone = new Set(ids)
   return graph.notes.some((n) => gone.has(n.id)) ? [{ op: 'setProcess', path: 'notes', value: graph.notes.filter((n) => !gone.has(n.id)) }] : []
@@ -29,7 +30,7 @@ export function opsFromNodeChanges(graph, changes, nodes = []) {
       if (p.x !== node.position.x || p.y !== node.position.y) moved[c.id] = p
     }
   }
-  return orNull([...removeOps(graph, gone), ...noteRemoveOps(graph, gone), ...moveOps(moved)])
+  return orNull([...noteRemoveOps(graph, gone), ...removeOps(graph, gone), ...moveOps(moved)])
 }
 
 export function opsFromEdgeChanges(graph, changes) {
@@ -47,7 +48,7 @@ export function opsFromKey(graph, selection, event) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
   if (mod || !selection) return null
-  if (event.key === 'Delete' || event.key === 'Backspace') return orNull([...removeOps(graph, [selection]), ...noteRemoveOps(graph, [selection])])
+  if (event.key === 'Delete' || event.key === 'Backspace') return orNull([...noteRemoveOps(graph, [selection]), ...removeOps(graph, [selection])])
   const node = graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
   const d = ARROW[event.key]
   return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null

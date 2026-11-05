@@ -24,7 +24,8 @@ function commit() {
       class="nodrag nopan nowheel min-h-0 w-full flex-1 resize-none bg-transparent text-small outline-none" @blur="commit" />
     <div class="flex items-center justify-end gap-2">
       <button v-if="data.linked" type="button" class="nodrag nopan cursor-pointer text-small text-blue hover:underline" @click.stop="board?.noteLink(id, null)">Bỏ nối</button>
-      <button type="button" aria-label="Nối ghi chú với một khối" class="nodrag nopan cursor-pointer rounded-pill border border-amber px-2 text-small hover:bg-paper"
+      <button type="button" aria-label="Nối ghi chú với một khối" :aria-pressed="board?.linking.value === id"
+        class="nodrag nopan cursor-pointer rounded-pill border px-2 text-small hover:bg-paper" :class="board?.linking.value === id ? 'border-blue bg-canvas text-blue' : 'border-amber'"
         @click.stop="board?.linkNote(id)">⛓</button>
     </div>
     <Handle id="link" type="source" :position="Position.Bottom" :connectable="false" class="opacity-0" />

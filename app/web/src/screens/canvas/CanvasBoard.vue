@@ -27,6 +27,8 @@ const props = defineProps({
   selection: { type: String, default: null },
   editing: Boolean,
   overlay: { type: Object, default: null },
+  // Whether the palette starts open: null = open on a new process (no edges), the + rail on an existing one.
+  paletteOpen: { type: Boolean, default: null },
   assistantNotes: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link'])
@@ -54,6 +56,7 @@ provide('canvas-board', {
   noteText: (id, text) => emit('note-text', { id, text }),
   noteLink: (id, target) => emit('note-link', { id, target }),
   linkNote: (id) => { linking.value = id },
+  linking,
 })
 // Link mode: the next block clicked is the note's target; Escape or a click on the board cancels.
 const linking = ref(null)
@@ -147,7 +150,7 @@ defineExpose({
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true" fit-view-on-init
       :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => emit('select', edge.id)"
+      @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); attach = null; linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <template #node-note="p"><NoteNode v-bind="p" /></template>
@@ -159,6 +162,6 @@ defineExpose({
         <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
       </Controls>
     </VueFlow>
-    <div class="absolute top-16 left-3 z-10"><Palette :editing="editing" :attach="attach" @pick="pick" @cancel="attach = null" /></div>
+    <div class="absolute top-16 left-3 z-10"><Palette :editing="editing" :start="paletteOpen ?? props.graph.edges.length === 0" :attach="attach" @pick="pick" @cancel="attach = null" /></div>
   </div>
 </template>

@@ -13,7 +13,7 @@ test('the palette lists the groups, labels its search and keeps Sắp có disabl
 })
 
 test('a block card shows its badges and one row per port', async () => {
-  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: '✓', hasInput: true, errors: 2, warnings: 1, personal: true, unresolved: 3, unresolvedIds: ['u1', 'u2', 'u3'], assistant: 2, chip: 'Đạt', role: 'producer', current: false,
+  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: '✓', hasInput: true, errors: 2, warnings: 1, personal: true, unresolvedIds: ['u1', 'u2', 'u3'], assistant: 2, chip: 'Đạt', role: 'producer', current: false,
     rows: [{ port: 'duyet', label: 'Duyệt', error: true }, { port: 'tu-choi', label: 'Từ chối', error: false }] }
   const html = await renderSfc('screens/canvas/BlockNode.vue', { id: 'a1', data })
   for (const l of ['2 lỗi', '1 cảnh báo', 'Có dữ liệu cá nhân', '2 ghi chú của trợ lý']) assert.match(html, new RegExp(`aria-label="${l}"`))
@@ -24,7 +24,7 @@ test('a block card shows its badges and one row per port', async () => {
 
 
 test('a block card shows the overlay: ring, dim, chip, and one button per open reference', async () => {
-  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolved: 2, unresolvedIds: ['u1', 'u2'],
+  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: ['u1', 'u2'],
     assistant: 2, chip: 'Đạt', role: 'producer', tried: null, current: false, rows: [] }
   const html = await renderSfc('screens/canvas/BlockNode.vue', { id: 'a1', data })
   assert.match(html, /ring-green/)
@@ -41,4 +41,10 @@ test('a note shows its text, the link button, and Bỏ nối only when linked', 
   assert.match(html, /aria-label="Nối ghi chú với một khối"/)
   assert.doesNotMatch(html, /Bỏ nối/)
   assert.match(await renderSfc('screens/canvas/NoteNode.vue', { id: 'n1', data: { text: '', linked: true } }), /Bỏ nối/)
+})
+
+test('the palette starts as the + rail when told to', async () => {
+  const html = await renderSfc('screens/canvas/Palette.vue', { editing: false, start: false })
+  assert.doesNotMatch(html, /Tìm khối/)
+  assert.match(html, /aria-label="Thêm khối"/)
 })

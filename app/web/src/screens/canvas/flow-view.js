@@ -55,7 +55,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
         kind: node.kind, name: node.name, title: KIND_TITLE[node.kind], icon: KIND_ICON[node.kind], hasInput: node.kind !== 'start',
         rows: portsOf(node).map((port) => ({ port, label: labels[port], error: bad.some((f) => f.port === port) })),
         errors: bad.length, warnings: mine.filter((f) => f.severity === 'warning').length,
-        personal, unresolved: open.length, unresolvedIds: open.map((u) => u.id),
+        personal, unresolvedIds: open.map((u) => u.id),
         role: mark.role, tried: mark.tried, chip: mark.chip, current: mark.current, assistant: assistantNotes?.[node.id] ?? 0,
       },
     }

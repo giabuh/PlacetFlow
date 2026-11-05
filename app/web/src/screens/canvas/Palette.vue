@@ -4,9 +4,9 @@
 import { computed, ref, watch } from 'vue'
 import { PALETTE } from './blocks.js'
 
-const props = defineProps({ editing: Boolean, attach: { type: Object, default: null } })
+const props = defineProps({ editing: Boolean, attach: { type: Object, default: null }, start: { type: Boolean, default: true } })
 const emit = defineEmits(['pick', 'cancel'])
-const open = ref(!props.editing)
+const open = ref(props.start && !props.editing)
 const q = ref('')
 // Pressing + on an output port, or starting to edit a block, changes whether the card is shown.
 let before = open.value

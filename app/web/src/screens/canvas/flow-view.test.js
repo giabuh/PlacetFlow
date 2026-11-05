@@ -54,8 +54,8 @@ test('personal and unresolved', () => {
     { id: 'u2', kind: 'group', value: 'h', lookup: null, mappedTo: 'k', uses: [{ node: a.id, path: 'p' }] },
   ] } }
   const nodes = toFlowNodes(g, { dataMap: { v: { producers: [b.id], users: [], personal: true }, w: { producers: [a.id], users: [], personal: false } } })
-  assert.deepEqual([nodes[0].data.personal, nodes[0].data.unresolved], [false, 1])
-  assert.deepEqual([nodes[1].data.personal, nodes[1].data.unresolved], [true, 0])
+  assert.deepEqual([nodes[0].data.personal, nodes[0].data.unresolvedIds.length], [false, 1])
+  assert.deepEqual([nodes[1].data.personal, nodes[1].data.unresolvedIds.length], [true, 0])
 })
 
 test('accepts the store values: one selected id, null data map and findings', () => {
@@ -100,8 +100,8 @@ test('path overlay marks the nodes and the edges between consecutive nodes', () 
   assert.equal(n.filter((x) => x.data.role === 'dim').length, graph.nodes.length - 2)
   const edges = byId(toFlowEdges(graph, { overlay }))
   assert.equal(edges[e.id].data.role, 'path')
-  assert.equal(toFlowEdges(graph, { overlay }).filter((x) => x.data.role === 'path').length >= 1, true)
-  assert.equal(edges[e.id].data.role === 'path' && toFlowEdges(graph, { overlay: { mode: 'path', path: [e.target, e.source] } }).find((x) => x.id === e.id).data.role, 'dim')
+  const back = byId(toFlowEdges(graph, { overlay: { mode: 'path', path: [e.target, e.source] } }))
+  assert.equal(back[e.id].data.role, 'dim')
 })
 
 test('reveal overlay leaves hidden nodes, their edges and notes out', () => {

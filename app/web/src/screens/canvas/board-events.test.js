@@ -140,3 +140,17 @@ test('a drop accepts no kind of a disabled palette group', () => {
   assert.ok(disabled.length > 0)
   for (const k of disabled) assert.equal(isBlockKind(k), false)
 })
+
+test('removing a block and its attached note together leaves no link back, whatever the change order', () => {
+  const g = withNote()
+  for (const changes of [[{ id: 'end1', type: 'remove' }, { id: 'note1', type: 'remove' }], [{ id: 'note1', type: 'remove' }, { id: 'end1', type: 'remove' }]]) {
+    const after = applyOps(g, opsFromNodeChanges(g, changes))
+    assert.deepEqual(after.notes.map((n) => n.id), ['note2'])
+    assert.equal(checkGraphShape(after).ok, true)
+  }
+  const del = applyOps(g, opsFromKey(g, 'note1', { key: 'Delete' }))
+  assert.equal(checkGraphShape(del).ok, true)
+  // the block alone: its note stays, unlinked
+  const alone = applyOps(g, opsFromNodeChanges(g, [{ id: 'end1', type: 'remove' }]))
+  assert.deepEqual(alone.notes.map((n) => [n.id, n.attachedTo, n.linkId]), [['note1', null, null], ['note2', null, null]])
+})
