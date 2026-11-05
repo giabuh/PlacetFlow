@@ -11,7 +11,8 @@ import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../shared/assistant.js'
 
-const props = defineProps({ send: { type: Function, required: true }, hasContent: Boolean })
+// `initial`: a description typed on the start card; the run starts with it at once (the start card shows only on an empty canvas).
+const props = defineProps({ send: { type: Function, required: true }, hasContent: Boolean, initial: { type: String, default: '' } })
 const emit = defineEmits(['handoff', 'close'])
 const MAX = 4000
 const description = ref('')
@@ -70,6 +71,10 @@ function stop() {
   goId++
   run?.stop()
   clearTimer()
+}
+if (props.initial) {
+  description.value = props.initial
+  start()
 }
 </script>
 

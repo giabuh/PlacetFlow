@@ -13,10 +13,12 @@ import { choicesFor, labelOfKind, mappingOf, validKey } from './import-state.js'
 const props = defineProps({
   open: Boolean, graph: { type: Object, required: true }, catalog: { type: Object, required: true },
   ask: { type: Function, required: true }, entryId: { type: String, default: '' }, inline: Boolean,
+  // An import the screen already read (the start card's files), shown as if picked here.
+  answer: { type: Object, default: null },
 })
 const emit = defineEmits(['open', 'close'])
 
-const result = shallowRef(null)
+const result = shallowRef(props.answer)
 const picks = reactive({})
 const badKey = reactive({})
 const error = ref('')
