@@ -8,8 +8,8 @@ import { reasonsOf } from './rules.js'
 import { describe, processName } from './forms.js'
 import { renderDocument, sha256Hex } from './documents.js'
 import { EMPTY_ANCHOR } from './anchors.js'
-import { readConfig, loadConfig } from './config.js'
-import { DEFAULT_TERMS, t, T } from './terms.js'
+import { readConfig, loadConfig } from './org/config.js'
+import { DEFAULT_TERMS, t, T } from './org/terms.js'
 
 const systemError = (terms) => `Lỗi hệ thống khi cấp ${t(terms, 'vanBan')}, vui lòng duyệt lại`
 const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +

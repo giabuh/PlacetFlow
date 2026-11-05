@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { previewPackage, conditionText, durationText } from './preview.js'
 import { SOURCES, BASE_SOURCES } from './test-sources.js'
 import { templateLabel } from './templates.js'
-import { DEFAULT_TERMS } from './terms.js'
+import { DEFAULT_TERMS } from './org/terms.js'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const ROLES = [{ ma: 'nhan-vien', ten: 'Nhân viên' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]

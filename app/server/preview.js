@@ -5,7 +5,7 @@ import { flowGraph } from './progress.js'
 import { parseXml, byTag, NS, dataObjects, processMeta, startForm, parseLookups, screeningConfig } from './definition.js'
 import { templateLabel } from './templates.js'
 import { shownValue } from './forms.js'
-import { DEFAULT_TERMS, t, T } from './terms.js'
+import { DEFAULT_TERMS, t, T } from './org/terms.js'
 
 const OPS = { '==': 'bằng', '!=': 'khác', '<': 'nhỏ hơn', '>': 'lớn hơn', '<=': 'nhỏ hơn hoặc bằng', '>=': 'lớn hơn hoặc bằng' }
 const OUTPUT_LABELS = { capDuyet: 'Cấp duyệt', lyDoChuyenCap: 'Lý do chuyển cấp' }

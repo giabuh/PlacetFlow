@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The organization's name and words on screen. The defaults are declared again here (see server/terms.js) because web code
+// The organization's name and words on screen. The defaults are declared again here (see server/org/terms.js) because web code
 // does not import from server/; terms.test.js asserts the two are equal. No module may call t or T at top level: main.js
 // fills this after the imports have run, so a value computed at import would keep the default words for good.
 import { shallowRef } from 'vue'

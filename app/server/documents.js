@@ -6,7 +6,7 @@ import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
 import { formatAnchor } from './anchors.js'
 import { DEMO_DATA, templateTitle } from './templates.js'
-import { DEFAULT_TERMS, t, T } from './terms.js'
+import { DEFAULT_TERMS, t, T } from './org/terms.js'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')

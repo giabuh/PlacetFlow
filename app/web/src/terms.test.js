@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_TERMS as SERVER_TERMS } from '../../server/terms.js'
+import { DEFAULT_TERMS as SERVER_TERMS } from '../../server/org/terms.js'
 import { DEFAULT_TERMS, config, t, T, applyConfig, startupConfig } from './terms.js'
 import { pages, navGroups } from './layout/nav.js'
 import { requestStatus } from './ui/status.js'

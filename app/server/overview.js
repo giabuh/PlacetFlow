@@ -4,7 +4,7 @@
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from './linked.js'
 import { outcomeOf } from './progress.js'
-import { DEFAULT_TERMS, t, T } from './terms.js'
+import { DEFAULT_TERMS, t, T } from './org/terms.js'
 
 export const DAYS = [7, 30, 90]
 

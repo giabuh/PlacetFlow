@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { HttpError, toVariables } from './forms.js'
-import { DEFAULT_TERMS, t, T } from './terms.js'
+import { DEFAULT_TERMS, t, T } from './org/terms.js'
 import { outcomeOf } from './progress.js'
 
 export function validateDraft(props, raw, partial = true) {

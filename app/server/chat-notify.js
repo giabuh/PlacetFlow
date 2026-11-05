@@ -10,10 +10,10 @@
 // Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
 // with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
 import { mmUsername } from './chat.js'
-import { loadConfig } from './config.js'
+import { loadConfig } from './org/config.js'
 import { outcomeOf } from './progress.js'
 import { SYSTEM_ADMIN } from './users.js'
-import { t, T } from './terms.js'
+import { t, T } from './org/terms.js'
 import { OVERDUE_HOURS } from './operations.js'
 
 const TEAM = 'dxos'

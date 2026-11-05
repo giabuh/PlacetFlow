@@ -2,7 +2,7 @@
 // The organization's own words and name (spec §4.6). Pure: the BFF, the PDF renderers and the mock's fixtures use it.
 // The defaults are declared again in web/src/terms.js, because the production image has no web/ folder and web code does
 // not import from server/; web/src/terms.test.js asserts the two are equal.
-import { HttpError } from './forms.js'
+import { HttpError } from '../forms.js'
 
 export const DEFAULT_TERMS = Object.freeze({
   hoSo: 'hồ sơ', deNghi: 'đề nghị', vanBan: 'văn bản', quyTrinh: 'quy trình', nguoiGui: 'người gửi',
