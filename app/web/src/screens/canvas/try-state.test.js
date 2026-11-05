@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { emptyTry, tryInputs, missingValues, tryBody, defaultedLabels, pathView } from './try-state.js'
+import { emptyTry, lookedOf, tryInputs, missingValues, tryBody, defaultedLabels, pathView } from './try-state.js'
 import { canonGraph, packageToGraph } from '../../../../server/canvas-codec.js'
 import { build, packageFiles } from '../../../../server/builder.js'
 import { normalizeSpec } from '../../../../server/spec-normalize.js'
@@ -16,11 +16,30 @@ const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nh
 const inputs = tryInputs(graph, catalog)
 
 test('inputs of a bundled graph', () => {
-  assert.ok(inputs.fields.length > 0 && inputs.fields.every((f) => f.kind !== 'file'))
-  assert.equal(inputs.lookups.length, graph.lookups.length)
-  assert.deepEqual(inputs.approvals.map((a) => a.id), graph.nodes.filter((n) => /^approval/.test(n.kind)).map((n) => n.id))
+  assert.deepEqual(inputs.fields.map((f) => [f.id, f.kind, f.label, f.required]), [
+    ['title', 'text', 'Nội dung tờ trình', true], ['hangMuc', 'enum', 'Hạng mục', true], ['soTien', 'number', 'Số tiền (đồng)', true], ['note', 'text', 'Thuyết minh', false],
+  ])
+  assert.equal(inputs.fields[1].values.length, 4)
+  assert.deepEqual(inputs.lookups.map((l) => [l.name, l.label, l.ownRecord, l.keyable, l.columns.length]), [['cb', 'Hồ sơ cán bộ', true, false, 6], ['dm', 'Định mức ngân sách còn lại', false, true, 7]])
+  assert.deepEqual(inputs.approvals.map((a) => a.id), ['bgdReview', 'tpReview'])
+  assert.deepEqual(inputs.staff, [])
+  assert.deepEqual(inputs.timed, [{ id: 'screen', name: 'Sàng lọc' }])
   assert.equal(inputs.hasIssue, true)
-  assert.ok(inputs.lookups.every((l) => l.columns.length && l.label))
+})
+
+test('a typed 25.000.000 on the bundled graph goes out as a number', () => {
+  const s = { ...emptyTry(), values: { title: 'x', hangMuc: 'thiet-bi', soTien: '25.000.000' } }
+  assert.equal(tryBody(graph, 1, inputs, s).values.soTien, 25000000)
+})
+
+test('lookedOf defaults to found with no columns', () => {
+  assert.deepEqual(lookedOf(emptyTry(), 'cb'), { found: true, columns: {} })
+  assert.deepEqual(lookedOf({ looked: { cb: { found: false } } }, 'cb'), { found: false })
+})
+
+test('timeouts of a block that no longer has a timer are dropped', () => {
+  const s = { ...emptyTry(), timeouts: ['screen', 'gone'] }
+  assert.deepEqual(tryBody(graph, 1, inputs, s).timeouts, ['screen'])
 })
 
 const hand = {
@@ -31,7 +50,7 @@ const hand = {
   ],
   approvals: [{ id: 'approval1', name: 'A', decisions: ['duyet', 'tu-choi'] }, { id: 'approval2', name: 'B', decisions: ['duyet'] }],
   staff: [{ id: 'staff1', name: 'S', fields: [{ id: 'x', label: 'X', kind: 'number', required: true }] }],
-  timed: [], hasIssue: true,
+  timed: [{ id: 't1', name: 'T' }], hasIssue: true,
 }
 
 test('missingValues', () => {
@@ -54,14 +73,14 @@ test('body: defaults, typing, found and not found', () => {
 })
 
 test('body: own record, read key, choices, timeouts, issueFails', () => {
-  const s = { ...emptyTry(), values: { amount: '1' }, useOwnRecord: true, readKeys: { unit: ' K1 ', person: 'no' }, choices: { approval1: 'tu-choi' }, timeouts: ['approval2'], issueFails: true }
+  const s = { ...emptyTry(), values: { amount: '1' }, useOwnRecord: true, readKeys: { unit: ' K1 ', person: 'no' }, choices: { approval1: 'tu-choi' }, timeouts: ['t1', 'gone'], issueFails: true }
   s.looked = { person: { found: true, columns: {} } }
   const b = tryBody({}, null, hand, s)
   assert.equal(b.useOwnRecord, true)
   assert.deepEqual(b.readKeys, { unit: ' K1 ' })
   assert.deepEqual(b.looked.person, { found: true })
   assert.equal(b.choices.approval1, 'tu-choi')
-  assert.deepEqual([b.timeouts, b.issueFails, b.baseVersion], [['approval2'], true, null])
+  assert.deepEqual([b.timeouts, b.issueFails, b.baseVersion], [['t1'], true, null])
 })
 
 test('defaultedLabels', () => {

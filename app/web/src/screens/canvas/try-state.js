@@ -5,7 +5,9 @@ import { PORT_LABEL } from './blocks.js'
 
 export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false })
 
-const fieldOf = (f) => ({ id: f.id, label: f.name, kind: f.type, required: f.required === true, ...(f.values && { values: f.values }) })
+// The graph says string / long / enum; the form and parseValue say text / number / enum.
+const KIND = { string: 'text', long: 'number', enum: 'enum' }
+const fieldOf = (f) => ({ id: f.id, label: f.name, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }) })
 
 export function tryInputs(graph, catalog) {
   const start = graph.nodes.find((n) => n.kind === 'start')
@@ -24,13 +26,14 @@ export function tryInputs(graph, catalog) {
   return {
     fields: (start?.props.fields ?? []).filter((f) => f.type !== 'file').map(fieldOf),
     lookups,
-    approvals: of('approval', 'approvalTask').map((n) => ({ id: n.id, name: n.name, decisions: n.props.decisions ?? ['duyet', 'tu-choi'] })),
-    staff: of('staff').map((n) => ({ id: n.id, name: n.name, fields: n.props.fields.filter((f) => f.required).map(fieldOf) })),
+    approvals: of('approval', 'approvalTask').map((n) => ({ id: n.id, name: n.name, decisions: n.props.decisions })),
+    staff: of('staff').map((n) => ({ id: n.id, name: n.name, fields: n.props.fields.filter((f) => f.required === true).map(fieldOf) })),
     timed: graph.nodes.filter((n) => n.timer).map((n) => ({ id: n.id, name: n.name })),
     hasIssue: of('issue', 'issueTask').length > 0,
   }
 }
 
+export const lookedOf = (state, name) => state.looked[name] ?? { found: true, columns: {} }
 const empty = (v) => !String(v ?? '').trim()
 
 export const missingValues = (inputs, state) => [
@@ -45,8 +48,7 @@ export function tryBody(graph, baseVersion, inputs, state) {
   const looked = {}
   const readKeys = {}
   for (const l of inputs.lookups) {
-    const found = state.looked[l.name]?.found ?? true
-    const raw = state.looked[l.name]?.columns ?? {}
+    const { found, columns: raw = {} } = lookedOf(state, l.name)
     const columns = {}
     if (found) for (const c of l.columns) if (!empty(raw[c.id])) columns[c.id] = parseValue(c.kind, raw[c.id])
     looked[l.name] = { found, ...(found && Object.keys(columns).length && { columns }) }
@@ -64,7 +66,7 @@ export function tryBody(graph, baseVersion, inputs, state) {
     ...(Object.keys(readKeys).length && { readKeys }),
     choices: Object.fromEntries(inputs.approvals.map((a) => [a.id, state.choices[a.id] ?? 'duyet'])),
     staffValues,
-    timeouts: state.timeouts,
+    timeouts: state.timeouts.filter((id) => inputs.timed.some((t) => t.id === id)),
     issueFails: state.issueFails,
   }
 }
