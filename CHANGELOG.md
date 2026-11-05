@@ -6,7 +6,7 @@
 ## [Unreleased]
 
 ### Added
-- Trang Ứng dụng: mở Chat và trang tài khoản bằng cùng một lần đăng nhập.
+- Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
 - Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
 

@@ -31,10 +31,10 @@ const TRACKED = requests()[0].process_instance_id
 // Screens to photograph: file id → route (routeOf name and params), or a function of the account giving one (null: the
 // screen does not apply to it). The behaviour checks click through the sidebar instead.
 const SCREENS = {
-  overview: ['overview'], catalog: ['catalog'],
+  home: ['home'], overview: ['overview'], catalog: ['catalog'],
   // The first process the account may start; an account that starts none has no form to show.
   new: (as) => (startable(as).length ? ['start', { key: startable(as)[0].key }] : null),
-  mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], apps: ['apps'], insights: ['insights'], admin: ['admin'],
+  mine: ['mine'], track: ['track', { id: TRACKED }], tasks: ['tasks'], docs: ['docs'], insights: ['insights'], admin: ['admin'],
   settings: (as) => (as === 'lead' ? ['settings'] : null),
   designer: (as) => (USERS[as].realm_access.roles.includes('quan-tri-quy-trinh') ? ['designer'] : null),
   users: (as) => (as === 'ht' ? ['users'] : null),
@@ -45,7 +45,7 @@ const SCREENS = {
 }
 const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
-const NEW_SCREENS = ['overview', 'catalog', 'track', 'apps', 'designer', 'designerOpen', 'users', 'units', 'roles', 'system']
+const NEW_SCREENS = ['home', 'overview', 'catalog', 'track', 'designer', 'designerOpen', 'users', 'units', 'roles', 'system']
 const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name) => !wanted.length || wanted.includes(name)
@@ -230,7 +230,7 @@ async function behaviour(browser) {
     report(!(await go(page, '?as=admin', ['settings'])), 'cài đặt: quản trị quy trình bị chuyển về tổng quan')
     await page.close()
   }
-  let page = await open(browser, '?as=ctsv', 1440)
+  let page = await open(browser, `?as=ctsv${routeOf('overview')}`, 1440)
   await clickNav(page, TITLES.tasks)
   const batch = page.getByRole('button', { name: /hồ sơ hợp lệ/ })
   await batch.click()
@@ -259,7 +259,7 @@ async function behaviour(browser) {
   report((await page.locator('#f-comment').inputValue().catch(() => '')) === 'Ý kiến đang soạn', 'bấm lại "Hộp việc" không mất ý kiến đang soạn')
   await page.close()
 
-  page = await open(browser, '?as=sv', 1440)
+  page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
   await clickNav(page, 'Danh mục quy trình')
   await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
   await settle(page)
@@ -271,7 +271,7 @@ async function behaviour(browser) {
   report((await page.locator('#f-title').inputValue().catch(() => '')) === 'Giữ lại khi chuyển trang', 'biểu mẫu đang điền còn nguyên khi quay lại')
   await page.close()
 
-  page = await open(browser, '?as=ctsv', 390)
+  page = await open(browser, `?as=ctsv${routeOf('overview')}`, 390)
   await page.keyboard.press('Tab')
   report((await focused(page)).label === 'Mở menu', '390: Tab đầu tiên tới nút ☰, không vào ngăn kéo đang đóng')
   await page.keyboard.press('Enter')
@@ -282,7 +282,7 @@ async function behaviour(browser) {
   report((await focused(page)).label === 'Mở menu', '390: Esc đóng ngăn kéo và trả focus về ☰')
   await page.close()
 
-  page = await open(browser, '?as=ctsv', 1440)
+  page = await open(browser, `?as=ctsv${routeOf('overview')}`, 1440)
   await clickNav(page, 'Văn bản')
   await page.getByRole('button', { name: 'Thu hồi' }).first().click()
   await settle(page)
@@ -299,7 +299,7 @@ async function behaviour(browser) {
   await page.close()
 
   const DOC0 = '/documents/00000000-0000-4000-8000-000000000000/revoke'
-  page = await open(browser, `?as=ctsv&fail=${DOC0}`, 1440)
+  page = await open(browser, `?as=ctsv&fail=${DOC0}${routeOf('overview')}`, 1440)
   await clickNav(page, 'Văn bản')
   // The description names the document of the row the dialog was opened from: its own type label.
   const revokeRow = page.locator('tr, li').filter({ has: page.getByRole('button', { name: 'Thu hồi' }) }).first()
@@ -316,7 +316,7 @@ async function behaviour(browser) {
   report((await dialog.getByRole('alert').innerText().catch(() => '')).includes('Lỗi thử nghiệm'), 'thu hồi lỗi: báo lỗi ngay trong hộp thoại')
   await page.close()
 
-  page = await open(browser, '?as=ctsv', 1440)
+  page = await open(browser, `?as=ctsv${routeOf('overview')}`, 1440)
   await clickNav(page, 'Văn bản')
   await page.getByRole('button', { name: 'Thu hồi' }).first().click()
   await settle(page)
@@ -329,7 +329,7 @@ async function behaviour(browser) {
   // Quick search (Ctrl+K): opens with focus in the combobox, finds accented items from unaccented query, navigates on Enter,
   // closes on Esc and restores focus; photographed open with results at 1440 and 390 px.
   for (const w of [1440, 390]) {
-    page = await open(browser, '?as=sv', w)
+    page = await open(browser, `?as=sv${routeOf('overview')}`, w)
     const searchBtn = page.getByRole('banner').getByRole('button', { name: 'Tìm nhanh' })
     await searchBtn.focus()
     await page.keyboard.press('Control+k')
@@ -345,7 +345,7 @@ async function behaviour(browser) {
     report(!(await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) && (await focused(page)).label?.startsWith('Tìm nhanh'), `tìm nhanh ${w}: Esc đóng hộp và trả focus về nút Tìm nhanh`)
     await page.close()
   }
-  page = await open(browser, '?as=sv', 1440)
+  page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
   await page.keyboard.press('Control+k')
   await settle(page)
   await page.keyboard.type('giay xac nhan vay von')
@@ -362,27 +362,39 @@ async function behaviour(browser) {
   report((await page.evaluate(() => location.hash)).startsWith('#/van-ban?q=') && (await page.getByRole('searchbox').inputValue()) === '2280600001',
     'tìm nhanh: chọn văn bản mở #/van-ban?q= và điền sẵn ô tìm')
   await page.close()
-  page = await open(browser, '?as=sv&fail=/documents', 1440)
+  page = await open(browser, `?as=sv&fail=/documents${routeOf('overview')}`, 1440)
   await page.keyboard.press('Control+k')
   await settle(page)
   report((await page.getByRole('dialog', { name: 'Tìm nhanh' }).innerText()).includes('Không tải được văn bản'),
     'tìm nhanh: /api/documents lỗi thì ghi "Không tải được văn bản", các nhóm khác vẫn chạy')
   await page.close()
 
-  // App portal (#/ung-dung): topbar button opens it, shows all 3 tiles, external links open in a new tab with noopener,
-  // and a failed /api/apps shows an error with a retry button.
-  page = await open(browser, '?as=sv', 1440)
+  // Tier 3 app portal (#/): first page after sign-in, lists the 3 tiles with icons and task count badge, external links
+  // open in a new tab with noopener, workspace tile opens #/tong-quan, sidebar brand and topbar button return to #/.
+  page = await open(browser, '?as=ctsv', 1440)
+  const appsText = await page.locator('main').innerText()
+  report((await page.locator('h1').innerText()).trim() === `Chào ${USERS.ctsv.name}` &&
+    ['Duyệt và cấp văn bản', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc chờ duyệt`].every((t) => appsText.includes(t)),
+    'cổng ứng dụng: trang đầu hiện lời chào, đủ 3 ô và số việc chờ duyệt')
+  const extAttrs = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
+  report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'cổng ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
+  await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+  await settle(page)
+  report((await page.evaluate(() => location.hash)) === '#/tong-quan' && (await page.locator('h1').innerText()).trim() === 'Tổng quan',
+    'cổng ứng dụng: bấm "Duyệt và cấp văn bản" mở #/tong-quan')
+  await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
+  await settle(page)
+  report((await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '),
+    'cổng ứng dụng: khối DX-OS trên thanh bên về lại #/')
+  await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+  await settle(page)
   await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
   await settle(page)
-  const appsText = await page.locator('main').innerText()
-  report((await page.evaluate(() => location.hash)) === '#/ung-dung' && ['Bàn làm việc', 'Chat', 'Tài khoản của tôi'].every((t) => appsText.includes(t)),
-    'ứng dụng: nút trên thanh trên mở #/ung-dung và hiện đủ 3 ô')
-  const extAttrs = await page.locator('article[aria-label="Tài khoản của tôi"] a').evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
-  report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
+  report((await page.evaluate(() => location.hash)) === '#/', 'cổng ứng dụng: nút "Ứng dụng" trên thanh trên về #/')
   await page.close()
-  page = await open(browser, `?as=sv&fail=/apps${routeOf('apps')}`, 1440)
+  page = await open(browser, '?as=sv&fail=/apps', 1440)
   report((await page.getByRole('alert').count()) >= 1 && (await page.getByRole('button', { name: 'Thử lại' }).count()) === 1,
-    'ứng dụng: /api/apps lỗi hiện cảnh báo và nút Thử lại')
+    'cổng ứng dụng: /api/apps lỗi hiện cảnh báo và nút Thử lại')
   await page.close()
 
   // An upload that loses its spec says so on the screen until it is dismissed or the next upload; the toast is only for the deploy.
@@ -457,7 +469,7 @@ async function behaviour(browser) {
 
   // Insights lists the processes the account reviews (fixed review groups): the memory check picks the second one, and
   // is skipped when the account has only one to choose from.
-  page = await open(browser, '?as=admin', 1440)
+  page = await open(browser, `?as=admin${routeOf('overview')}`, 1440)
   await clickNav(page, 'Vướng mắc')
   const insightOptions = page.locator('#insight-process option')
   if ((await insightOptions.count()) < 2) {
@@ -476,7 +488,7 @@ async function behaviour(browser) {
   report(/Đăng xuất/.test((await focused(page)).label ?? ''), 'menu tài khoản: Tab từ nút tới "Đăng xuất"')
   await page.close()
 
-  // Routes: a page opens from its address, survives a reload, Back returns, forbidden pages go to the overview.
+  // Routes: a page opens from its address, survives a reload, Back returns, forbidden pages go to the app portal.
   const hash = (p) => p.evaluate(() => location.hash)
   const heading = (p) => p.locator('h1').innerText()
   page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
@@ -499,7 +511,7 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, `?as=sv${routeOf('admin')}`, 1440)
-  report((await hash(page)) === '#/tong-quan' && (await heading(page)) === 'Tổng quan', 'sv mở #/quan-ly thì về #/tong-quan')
+  report((await hash(page)) === routeOf('home') && (await heading(page)).startsWith('Chào '), 'sv mở #/quan-ly thì về #/')
   await page.close()
 
   page = await open(browser, `?as=ctsv&fail=/tasks/task-1${routeOf('task', { id: 'task-1' })}`, 1440)
@@ -543,7 +555,7 @@ async function behaviour(browser) {
     return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span')].map((s) => s.textContent.trim()) : null }
   })
   for (const as of ['sv', 'ctsv']) {
-    page = await open(browser, `?as=${as}`, 1440)
+    page = await open(browser, `?as=${as}${routeOf('overview')}`, 1440)
     const info = await catalogSidebarItem(page)
     const n = startable(as).length
     if (n) {
@@ -555,12 +567,15 @@ async function behaviour(browser) {
     await page.close()
   }
 
-  // An address the router does not know is replaced by the overview's, with its sidebar item lit; also when it is
-  // reached by a link inside the running app, and Back then skips it.
+  // An address the router does not know (or the old #/ung-dung) is replaced by #/, also when reached inside the running app,
+  // and Back then skips it.
   page = await open(browser, '?as=ctsv#/khong-co', 1440)
-  const lit = page.getByRole('navigation', { name: 'Chức năng' }).locator('[aria-current="page"]')
-  report((await hash(page)) === routeOf('overview') && (await heading(page)) === 'Tổng quan' && (await lit.innerText()).includes('Tổng quan'),
-    '#/khong-co về #/tong-quan, thanh bên sáng mục Tổng quan')
+  report((await hash(page)) === routeOf('home') && (await heading(page)).startsWith('Chào '),
+    '#/khong-co về #/ (cổng ứng dụng)')
+  await page.goto(`${BASE}/?as=ctsv#/ung-dung`)
+  await settle(page)
+  report((await hash(page)) === routeOf('home') && (await heading(page)).startsWith('Chào '),
+    '#/ung-dung chuyển sang #/ (cổng ứng dụng)')
   await page.goto(`${BASE}/?as=ctsv${routeOf('docs')}`)
   await settle(page)
   await page.evaluate(() => { location.hash = '#/khong-co' })
@@ -568,7 +583,7 @@ async function behaviour(browser) {
   const replaced = await hash(page)
   await page.goBack()
   await settle(page)
-  report(replaced === routeOf('overview') && (await hash(page)) === routeOf('docs'), 'liên kết #/khong-co trong ứng dụng về #/tong-quan, Back về trang trước đó')
+  report(replaced === routeOf('home') && (await hash(page)) === routeOf('docs'), 'liên kết #/khong-co trong ứng dụng về #/, Back về trang trước đó')
   await page.close()
 
   // An account that may start nothing: the catalog says so, a process address says it is not theirs, and the top bar
@@ -670,7 +685,7 @@ async function behaviour(browser) {
   await page.close()
 
   for (const id of ['docs', 'tasks', 'mine']) {
-    page = await open(browser, '?as=ctsv', 820)
+    page = await open(browser, `?as=ctsv${routeOf('overview')}`, 820)
     await clickNav(page, TITLES[id])
     await noSideScroll(page, `ctsv/${id}/820`)
     await page.close()
@@ -685,7 +700,7 @@ async function behaviour(browser) {
     await page.close()
   }
   for (const w of [390, 1440]) {
-    page = await open(browser, '?as=ctsv&many=1', w)
+    page = await open(browser, `?as=ctsv&many=1${routeOf('overview')}`, w)
     await clickNav(page, TITLES.tasks)
     await noSideScroll(page, `ctsv/400 việc/${w}`)
     await page.close()
@@ -907,7 +922,7 @@ try {
   for (const [w, h] of WIDTHS) {
     for (const as of ACCOUNTS) {
       const page = await browser.newPage({ viewport: { width: w, height: h } })
-      await page.goto(`${BASE}/?as=${as}`)
+      await page.goto(`${BASE}/?as=${as}${routeOf('overview')}`)
       await settle(page)
       if (w < 760) {
         await page.getByRole('button', { name: 'Mở menu' }).click()
