@@ -215,6 +215,8 @@ test('text.js: the web pattern is the server one, and cleanOps cleans nested str
     assert.equal(new RegExp(CONTROL.source, 'u').test(ch), SERVER_CONTROL.test(ch), c.toString(16))
   }
   assert.equal(cleanText('a\r\nb\u0000c\uFFFFd'), 'a  b c d')
+  assert.equal(cleanText('a\ud800b'), 'a\ufffdb')
+  assert.equal(CONTROL.global, false)
   assert.equal(cleanText('a ${x} #{y} $${z}'), 'a $ {x} # {y} $$ {z}')
   const ops = [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a\nb', values: [{ name: 'c\td' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }]
   assert.deepEqual(cleanOps(ops), [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a b', values: [{ name: 'c d' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }])
