@@ -185,7 +185,8 @@ function readFlow(proc, tables, screeningRule, dropped) {
     owner.set(id, id)
   }
   const claim = (part, id) => owner.set(part, id)
-  const start = fieldsOf([...byId.values()].find((e) => is(e, 'startEvent')))
+  const first = [...byId.values()].find((e) => is(e, 'startEvent'))
+  const start = first ? fieldsOf(first) : []
   const refKey = (t) => byTag(t, NS.flowable, 'string')[0]?.textContent.trim() ?? ''
   const refCount = (key) => [...byId.values()].filter((t) => fattr(t, 'type') === 'dmn' && refKey(t) === key).length + (screeningRule === key ? 1 : 0)
   const relabelled = []
@@ -331,7 +332,7 @@ function readFlow(proc, tables, screeningRule, dropped) {
     return { id, text: kids(e, NS.bpmn, 'text')[0]?.textContent.trim() ?? '', position: { x: 0, y: 0 }, size: { ...NOTE_SIZE },
       attachedTo: link && !noteIds.has(other) ? owner.get(other) : null, linkId: link && !noteIds.has(other) ? attr(link, 'id') : null }
   })
-  if (reasons.size) return { reasons: [...reasons], nodes: [], edges: [], notes: [], owner }
+  if (reasons.size) return { reasons: [...reasons], nodes: [], edges: [], notes: [], owner: new Map() }
   for (const id of relabelled) dropped.add(`Nhãn biểu mẫu của bước ${id} được thay bằng nhãn chuẩn`)
   return { reasons: [], nodes: [...nodes.values()], edges, notes, owner }
 }

@@ -137,6 +137,19 @@ test('an unregistered lookup view gives one grouped source entry, not view-only'
   assert.ok(g.nodes.length > 0)
 })
 
+test('a view-only package keeps its unresolved entries without node references', () => {
+  const bpmn = CHUNG.bpmn.replace('can_bo:ma_cb', 'can_bo_x:ma_cb').replace('targetRef="end-rejected"', 'targetRef="nope"')
+  const g = packageToGraph({ ...CHUNG, bpmn }, ctx).graph
+  assert.deepEqual(g.viewOnly, { reasons: ['Luồng rejected nối tới phần tử không có'] })
+  assert.ok(g.imports.unresolved[0].uses.every((u) => u.node === null))
+})
+
+test('a process without a start event reads without one', () => {
+  const g = graphOf(`${STAFF('s1')}${END}${flow('f1', 's1', 'end-approved')}`)
+  assert.equal(g.viewOnly, null)
+  assert.deepEqual(kinds(g, 'start'), [])
+})
+
 test('a language failure is view-only with the validator message and no nodes', () => {
   const g = graphOf(`${START}<scriptTask id="s1"/>${END}`)
   assert.deepEqual(g.viewOnly, { reasons: ['Phần tử không được phép: <scriptTask id="s1">'] })
