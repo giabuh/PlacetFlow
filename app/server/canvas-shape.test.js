@@ -47,6 +47,48 @@ test('caps', () => {
   expectFinding(c, 'nodes[8].props.rows[0].when', 'quá nhiều mục (tối đa 10)')
 })
 
+test('input caps hold at the limit and fail one past it', () => {
+  const enumField = () => ({ id: 'e', name: 'e', type: 'enum', required: false, values: [] })
+  const unresolved = () => ({ id: 'u1', kind: 'group', value: 'x', lookup: null, uses: [], mappedTo: null })
+  const scr = (g) => (g.screening = { criteria: [], normal: [], fields: [], context: [], attachment: false })
+  // [path, cap, getter of the array to pad (creating its parent when the fixture lacks it)]
+  const caps = [
+    ['edges', 400, (g) => g.edges], ['notes', 100, (g) => g.notes], ['tables', 9, (g) => g.tables], ['lookups', 20, (g) => g.lookups],
+    ['tables[0].inputs', 10, (g) => g.tables[0].inputs], ['tables[0].outputs', 50, (g) => g.tables[0].outputs],
+    ['tables[0].rows', 200, (g) => g.tables[0].rows], ['tables[0].rows[0].cells', 10, (g) => g.tables[0].rows[0].cells],
+    ['tables[0].rows[0].out', 50, (g) => g.tables[0].rows[0].out],
+    ['graph.screening.criteria', 50, (g) => scr(g).criteria], ['graph.screening.normal', 50, (g) => scr(g).normal],
+    ['graph.screening.fields', 50, (g) => scr(g).fields], ['graph.screening.context', 50, (g) => scr(g).context],
+    ['graph.viewOnly.reasons', 20, (g) => (g.viewOnly = { reasons: [] }).reasons],
+    ['process.managers', 20, (g) => g.process.managers], ['process.starters', 20, (g) => (g.process.starters = [])],
+    ['process.licence.copyright', 50, (g) => (g.process.licence = { id: 'apache-2.0', copyright: [] }).copyright],
+    ['nodes[1].props.groups', 20, (g) => g.nodes[1].props.groups],
+    ['nodes[0].props.fields', 100, (g) => g.nodes[0].props.fields],
+    ['nodes[0].props.fields[0].values', 200, (g) => (g.nodes[0].props.fields = [enumField()])[0].values],
+    ['graph.imports.unresolved', 100, (g) => (g.imports = { unresolved: [] }).unresolved],
+    ['graph.imports.unresolved[0].uses', 200, (g) => (g.imports = { unresolved: [unresolved()] }).unresolved[0].uses],
+    ['dropped', 50, (g) => g.dropped],
+  ]
+  for (const [path, cap, arr] of caps) {
+    for (const over of [false, true]) {
+      const g = minimal()
+      const a = arr(g)
+      a.length = 0
+      while (a.length < cap + (over ? 1 : 0)) a.push(0) // junk items add other findings, never a cap finding
+      const hit = checkGraphShape(g).findings.some((f) => f.message.startsWith(`${path}: quá nhiều mục`))
+      assert.ok(hit === over, `${path} at ${cap + (over ? 1 : 0)}: cap finding ${hit}`)
+    }
+  }
+})
+
+test('mappedTo can only be null: the server sets it, never the client', () => {
+  const g = minimal()
+  g.imports = { unresolved: [{ id: 'u1', kind: 'group', value: 'x', lookup: null, uses: [], mappedTo: 'x' }] }
+  expectFinding(g, 'graph.imports.unresolved[0].mappedTo', 'giá trị không được hỗ trợ')
+  g.imports.unresolved[0].mappedTo = null
+  assert.ok(checkGraphShape(g).ok)
+})
+
 test('ids and uniqueness', () => {
   let g = minimal()
   g.nodes[1].id = 'a b'

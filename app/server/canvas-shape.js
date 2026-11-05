@@ -355,7 +355,7 @@ function walk(g, findings) {
       oneOf(u.kind, `${up}.kind`, ['group', 'source', 'column', 'template', 'key', 'managers'])
       str(u.value, `${up}.value`)
       nullable(u.lookup, () => str(u.lookup, `${up}.lookup`))
-      nullable(u.mappedTo, () => str(u.mappedTo, `${up}.mappedTo`))
+      if (u.mappedTo !== null) bad(`${up}.mappedTo`, 'giá trị không được hỗ trợ') // only the server sets it (spec 5.9)
       each(u.uses, `${up}.uses`, 200, (x, xp) => {
         if (!object(x, xp, ['node', 'path'])) return
         nullable(x.node, () => str(x.node, `${xp}.node`))
