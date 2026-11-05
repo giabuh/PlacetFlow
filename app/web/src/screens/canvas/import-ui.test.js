@@ -18,7 +18,7 @@ const xmlFile = zipFile('p.bpmn20.xml', '<a/>')
 const mount = (extra = {}) => {
   const calls = []; const events = []
   return mountSfc('screens/canvas/ImportDialog.vue', {
-    spec: undefined, inline: true, open: true, graph: current, catalog,
+    inline: true, open: true, graph: current, catalog,
     ask: async (path, body) => { calls.push([path, body]); const r = extra.answers?.[path]; if (r instanceof Error) throw r; return r ?? {} },
     onOpen: (v) => events.push(['open', v]), onClose: () => events.push(['close']), ...extra.props,
   }).then((page) => ({ page, calls, events }))
@@ -107,19 +107,32 @@ test('export asks for the package and makes a download link', async () => {
   const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
   URL.createObjectURL = (b) => { made.push(b); return 'blob:x' }
   URL.revokeObjectURL = (u) => revoked.push(u)
+  const realCreate = document.createElement
   try {
     const { page, calls } = await mount({ answers: { '/admin/canvas/export': blob } })
-    const link = { click() { this.clicked = true } }
+    const link = { click() { this.clicked = true }, remove() { this.removed = true } }
     document.createElement = (tag) => { link.tag = tag; return link }
+    document.body = { append: (a) => { link.appended = a === link } }
     await page.click('imp-export')
     assert.deepEqual(calls, [['/admin/canvas/export', { graph: current }]])
-    assert.deepEqual([link.tag, link.download, link.href, link.clicked], ['a', 'nghi-phep.zip', 'blob:x', true])
+    await new Promise((r) => setTimeout(r, 5))
+    assert.deepEqual([link.tag, link.download, link.href, link.appended, link.clicked, link.removed], ['a', 'nghi-phep.zip', 'blob:x', true, true, true])
     assert.deepEqual([made, revoked], [[blob], ['blob:x']])
-  } finally { URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke }
+  } finally { document.createElement = realCreate; delete document.body; URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke }
 })
 
 test('an export refusal shows in the dialog', async () => {
   const { page } = await mount({ answers: { '/admin/canvas/export': new Error('Bản thiết kế có lỗi') } })
   await page.click('imp-export')
   assert.match(page.text, /Bản thiết kế có lỗi/)
+})
+
+test('entry mode: Thay is disabled until a pick, and a changed entry resets the pick', async () => {
+  const { page, calls } = await mount({ props: { graph: imported, entryId: 'u1' } })
+  assert.equal(page.need('imp-open').props.disabled, true)
+  await page.change('imp-pick-u1', 'nhan-vien')
+  assert.equal(page.need('imp-open').props.disabled, false)
+  const other = await mount({ props: { graph: imported, entryId: 'u2' } })
+  assert.equal(other.page.need('imp-open').props.disabled, true)
+  assert.equal(calls.length, 0)
 })

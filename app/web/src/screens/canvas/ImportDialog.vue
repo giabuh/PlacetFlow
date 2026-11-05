@@ -2,8 +2,7 @@
 <!-- "Nạp / Xuất gói" (spec §5.9, §8.5). `ask(path, body)` does the call (api.js cannot load in a test). With `entryId` it is the picker of one
      "?" chip. `inline` is for a test, as in DeployDialog. -->
 <script setup>
-import { computed, reactive, ref, shallowRef } from 'vue'
-import { t } from '../../terms.js'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -23,6 +22,7 @@ const badKey = reactive({})
 const error = ref('')
 const busy = ref(false)
 const exportError = ref('')
+const exporting = ref(false)
 
 const current = computed(() => (props.entryId ? { graph: props.graph, diagram: null } : result.value))
 const entries = computed(() => {
@@ -31,6 +31,8 @@ const entries = computed(() => {
   const all = g.imports?.unresolved ?? []
   return props.entryId ? all.filter((u) => u.id === props.entryId) : all
 })
+const clear = () => { for (const k of Object.keys(picks)) delete picks[k]; for (const k of Object.keys(badKey)) delete badKey[k] }
+watch(() => [props.entryId, props.graph], clear)
 const choices = (u) => choicesFor(u, current.value.graph, props.catalog)
 const labelOf = (u) => (u.kind === 'key' ? picks[u.id] : choices(u).find((c) => c.value === picks[u.id])?.label)
 
@@ -46,19 +48,22 @@ const run = async (work) => {
 }
 const load = (files) => run(async () => {
   result.value = null
-  for (const k of Object.keys(picks)) delete picks[k]
+  clear()
   const out = await props.ask('/admin/canvas/import', { files: await readPicked(Array.from(files)) })
   result.value = { graph: out.graph, diagram: out.diagram ?? null }
 })
-const onFiles = (e) => load(e.target.files ?? [])
+const onFiles = (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; return load(files) }
 const onDrop = (e) => { e.preventDefault(); load(e.dataTransfer?.files ?? []) }
 const openIt = () => run(async () => {
   let { graph, diagram } = current.value
-  const mapping = mappingOf(picks)
+  const ids = new Set(entries.value.map((u) => u.id))
+  const mapping = mappingOf(Object.fromEntries(Object.entries(picks).filter(([k]) => ids.has(k))))
   if (Object.keys(mapping).length) graph = (await props.ask('/admin/canvas/remap', { graph, mapping })).graph
   emit('open', { graph, diagram })
 })
 const download = async () => {
+  if (exporting.value) return
+  exporting.value = true
   exportError.value = ''
   try {
     const blob = await props.ask('/admin/canvas/export', { graph: props.graph })
@@ -66,9 +71,11 @@ const download = async () => {
     const a = document.createElement('a')
     a.href = url
     a.download = `${props.graph.process.key || 'quy-trinh'}.zip`
+    document.body.append(a)
     a.click()
-    URL.revokeObjectURL(url)
-  } catch (e) { exportError.value = e.message }
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  } catch (e) { exportError.value = e.message } finally { exporting.value = false }
 }
 const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá trị' : 'Nạp / Xuất gói', confirmLabel: 'Xong', busy: busy.value, onClose: () => emit('close'), onConfirm: () => emit('close') })
 </script>
@@ -107,12 +114,12 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
           <p class="text-body">Phần bị bỏ khi đọc:</p>
           <ul class="list-disc pl-5 text-small"><li v-for="d in current.graph.dropped" :key="d">{{ d }}</li></ul>
         </template>
-        <div><UiButton id="imp-open" variant="primary" :disabled="busy" @click="openIt">{{ entryId ? 'Thay' : 'Mở lên canvas' }}</UiButton></div>
+        <div><UiButton id="imp-open" variant="primary" :disabled="busy || (!!entryId && !Object.keys(mappingOf(picks)).length)" @click="openIt">{{ entryId ? 'Thay' : 'Mở lên canvas' }}</UiButton></div>
       </section>
 
       <section v-if="!entryId" class="flex flex-col gap-2">
         <h3 class="text-body font-medium">Xuất gói</h3>
-        <div><UiButton id="imp-export" @click="download">Tải gói .zip</UiButton></div>
+        <div><UiButton id="imp-export" :disabled="exporting" @click="download">Tải gói .zip</UiButton></div>
         <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
       </section>
     </div>
