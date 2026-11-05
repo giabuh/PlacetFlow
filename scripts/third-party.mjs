@@ -43,7 +43,9 @@ const all = [...packages.values()]
 const table = (list) => list.toSorted(by((p) => `${p.name}@${p.version}`)).map((p) => `| ${p.name} | ${p.version} | ${p.license} |`)
 const counts = Object.entries(Object.groupBy(all, (p) => p.license)).map(([license, list]) => [license, list.length])
 const text = [
+  // REUSE-IgnoreStart
   '<!-- SPDX-License-Identifier: Apache-2.0 -->',
+  // REUSE-IgnoreEnd
   '# Giấy phép của thành phần bên thứ ba',
   '',
   'Tệp do `node scripts/third-party.mjs` sinh từ `app/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mjs --check` để tệp luôn khớp với các gói đang dùng.',
