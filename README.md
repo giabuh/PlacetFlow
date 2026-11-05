@@ -2,7 +2,7 @@
 <h1 align="center">DX-OS Open-Core</h1>
 
 <p align="center">
-  Hệ điều hành chuyển đổi số trên lõi nguồn mở: nộp đề nghị, duyệt theo luật, cấp văn bản có mã QR mà bên thứ ba tự kiểm chứng được.
+  Nền tảng chuyển đổi số cho doanh nghiệp trên lõi nguồn mở: mỗi thủ tục nội bộ là một quy trình vẽ được, duyệt theo luật, kết thúc bằng văn bản có mã QR mà bên ngoài tự kiểm chứng.
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   ·
   <a href="https://github.com/giabuh/CORE-DX/issues/new?template=feature_request.yml">Đề xuất tính năng</a>
   ·
-  <a href="./docs/">Tài liệu</a>
+  <a href="./docs/README.md">Tài liệu</a>
   ·
   <a href="./docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a>
 </p>
@@ -28,14 +28,14 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 ## Điểm nổi bật
 
+- **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
 - **Văn bản kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*. Sổ ghi nối chuỗi băm SHA-256, sửa sổ là bị phát hiện.
 - **AI chịu quản trị:** luật DMN quyết định đủ điều kiện; AI chỉ nâng cảnh báo, không bao giờ tự duyệt hay từ chối.
-- **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
 - **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
 - **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
 - **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng.
-- **Dùng được ngoài trường học:** chế độ sạch cho mọi tổ chức, tự đổi tên và từ ngữ.
+- **Một lõi cho mọi tổ chức:** chế độ sạch dựng hệ thống trống; tên tổ chức và từ ngữ (đề nghị, hồ sơ, phòng ban…) đổi ở màn hình Cài đặt.
 
 <details>
 <summary><b>Mục lục</b></summary>
@@ -56,10 +56,12 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 ## DX-OS là gì?
 
-Ở nhiều trường, đăng ký giấy xác nhận đã trực tuyến nhưng sinh viên vẫn phải đến nhận bản in, và bên nhận (ngân hàng chính sách, Ban Chỉ huy quân sự phường) không có cách tự kiểm tra giấy thật hay giả. DX-OS cấp văn bản PDF có mã QR mà ai cũng quét để kiểm chứng, và để mỗi phòng ban tự dựng quy trình duyệt của mình trên cùng một lõi.
+Trong doanh nghiệp, mỗi thủ tục nội bộ (tạm ứng, mua sắm, nghỉ phép, xác nhận công tác) đi qua nhiều phòng ban; dữ liệu để duyệt nằm rải rác, người gửi không biết hồ sơ đang ở đâu, và giấy tờ phát ra thì bên ngoài không tự kiểm tra được. DX-OS đưa các thủ tục đó lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban và cấp văn bản PDF có mã QR.
+
+Bản demo cài sẵn bộ quy trình của một trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) làm ví dụ. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn.
 
 - **Tầng 1, nền tảng dịch vụ lõi (không có giao diện):** định danh/SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2, ứng dụng duyệt và cấp văn bản:** giao diện web, BFF, worker AI và trang kiểm chứng công khai.
+- **Tầng 2, ứng dụng quy trình:** giao diện web, BFF, khung vẽ quy trình, worker AI và trang kiểm chứng công khai.
 
 Bài toán, điểm mới và nguồn trích dẫn: [docs/PROBLEM.md](docs/PROBLEM.md).
 
@@ -79,12 +81,13 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 | `2280600001` | Sinh viên: xin giấy xác nhận, nhờ AI điền giúp, tải PDF có QR |
 | `canbo.ctsv` | Cán bộ CTSV: hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy |
 | `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
+| `bgd.hieutruong` | Lãnh đạo: tổng quan, bản đồ vận hành, cài đặt tên và từ ngữ của tổ chức |
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
 
 Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/CONFIGURATION.md#chat-nội-bộ-mattermost).
 
-Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md).
+Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md). Mẫu cấu hình (chỉ để đọc, `up.sh` tự sinh `.env`): [.env.example](.env.example).
 
 ## Công nghệ
 
@@ -125,7 +128,7 @@ CORE-DX/
 │   └── eval/          # Bộ đo sàng lọc AI và trợ lý gợi ý quy trình
 ├── platform/          # Cấu hình Keycloak, APISIX, PostgreSQL
 ├── scripts/           # up.sh, reset-demo.sh, smoke.sh, e2e.sh, import-csv.sh…
-├── docs/              # Kiến trúc, ADR, hướng dẫn, thiết kế giao diện
+├── docs/              # Tài liệu, mục lục ở docs/README.md
 └── docker-compose.yml # Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
 
@@ -147,19 +150,28 @@ docker compose down             # dừng
 **Người gửi**
 - Xem danh mục quy trình theo phòng ban, có chuỗi bước và văn bản sẽ nhận.
 - Mô tả bằng lời để AI điền biểu mẫu, kiểm tra rồi mới gửi.
-- Theo dõi hồ sơ: ai duyệt, lúc nào, đang chờ bước nào.
+- Theo dõi hồ sơ bằng thanh bước: đã qua, đang chờ ai, việc mình cần bổ sung. Luồng nội bộ và nhãn AI không hiện cho người gửi.
 
 **Người duyệt**
 - Hộp việc lọc theo quy trình và nhãn AI; duyệt hàng loạt chỉ áp cho hồ sơ "Hợp lệ".
 - Thấy dữ liệu tra từ các phòng ban và kết quả luật ngay trong hồ sơ.
 - Thu hồi văn bản kèm lý do.
+- Xem những điểm hồ sơ hay phải bổ sung hoặc bị từ chối ở quy trình mình duyệt.
 
-**Quản trị**
+**Người vận hành quy trình**
 - Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/ADD_A_PROCESS.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
-- Quản lý người dùng, đơn vị, vai trò; đổi tên và từ ngữ của tổ chức; xem trạng thái sáu dịch vụ lõi.
+
+**Lãnh đạo**
+- Tổng quan theo kỳ, bản đồ vận hành (hồ sơ đang ở bước nào, chờ bao lâu).
+- Đổi tên tổ chức và từ ngữ trên giao diện.
+
+**Quản trị hệ thống**
+- Quản lý người dùng, đơn vị, vai trò; xem trạng thái sáu dịch vụ lõi.
 
 **Bên nhận văn bản**
 - Quét QR là mở trang công khai, không cần đăng nhập; thả tệp PDF để đối chiếu với sổ.
+
+Chi tiết từng vai trò và ai thấy màn hình nào: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## Mô hình AI
 
@@ -169,19 +181,16 @@ Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 5
 
 ## Tài liệu
 
+Mục lục đầy đủ theo người đọc: [docs/README.md](docs/README.md).
+
 | Tài liệu | Nội dung |
 |---|---|
 | [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Dành cho Ban giám khảo: chạy, trình diễn, kiểm thử |
 | [Kịch bản demo 15 phút](docs/DEMO_SCRIPT.md) | Thuyết trình và đứng máy, kèm đường lui |
 | [Kiến trúc](docs/ARCHITECTURE.md), [ADR](docs/adr/) | Luồng token, luồng một văn bản; quyết định công nghệ |
-| [Cấu hình](docs/guides/CONFIGURATION.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu |
-| [Thêm quy trình](docs/guides/ADD_A_PROCESS.md) | Tệp BPMN + bảng luật DMN |
+| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) | Việc của từng vai trò, ai thấy màn hình nào |
+| [Tài liệu API](docs/API_REFERENCE.md) | Mọi route, ai được gọi, dữ liệu vào và ra |
 | [Dùng cho tổ chức khác](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Triển khai sạch, không dữ liệu mẫu |
-| [Đăng nhập Google](docs/guides/SSO_GOOGLE.md) | SSO bằng Google Workspace |
-| [Mô hình AI và kết quả đo](docs/AI_EVALUATION.md) | Dữ liệu gửi đi, bộ đo, giới hạn |
-| [Hạn chế đã biết](docs/LIMITATIONS.md) | Những gì bản hiện tại chưa làm |
-| [Hệ thống giao diện](docs/design/DESIGN_SYSTEM.md) | Token, component, cách xem thử |
-| [Môi trường phát triển](docs/DEVELOPMENT_SETUP.md), [Quy ước mã](docs/CODE_STYLE_GUIDE.md) | Cài đặt, test, quy ước |
 
 ## Đóng góp
 
@@ -189,4 +198,4 @@ Báo lỗi và đề xuất qua [Issues](https://github.com/giabuh/CORE-DX/issue
 
 ## Giấy phép
 
-[Apache License 2.0](LICENSE). Thư viện và font của bên thứ ba (đều là giấy phép nguồn mở được OSI phê duyệt) ghi trong [NOTICE](NOTICE); các dịch vụ Tầng 1 chạy từ image Docker chính thức của từng dự án.
+[Apache License 2.0](LICENSE). Thư viện và font của bên thứ ba (đều là giấy phép nguồn mở được OSI phê duyệt) ghi trong [NOTICE](NOTICE); các dịch vụ Tầng 1 chạy từ image Docker chính thức của từng dự án. Danh sách đủ thư viện và image kèm giấy phép: [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
