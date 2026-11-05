@@ -25,9 +25,9 @@ import { processRoutes } from './workflow/routes.js'
 import { definitions, managersOf } from './workflow/definitions.js'
 import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
-import { chatRoutes } from './chat.js'
-import { appRoutes } from './apps.js'
-import { startChatNotifier } from './chat-notify.js'
+import { chatRoutes } from './integrations/chat.js'
+import { appRoutes } from './integrations/apps.js'
+import { startChatNotifier } from './integrations/chat-notify.js'
 import { builderRoutes } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
 import { loadSources, lookupHandler } from './lookup.js'
@@ -40,7 +40,8 @@ import { suggestRoutes } from './builder-suggest.js'
 import { t, T } from './org/terms.js'
 import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
-import { clearStatusCache, isSystemAdmin, measureStatus } from './status.js'
+import { clearStatusCache } from './system/status.js'
+import { systemRoutes } from './system/routes.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -99,7 +100,9 @@ documentRoutes(app, ctx)
 requestRoutes(app, ctx)
 insightRoutes(app, ctx)
 processRoutes(app, ctx)
+systemRoutes(app, ctx)
 
+// Users, org units, chat, the app portal, the builder and the canvas: still at the server root, each with its own arguments.
 suggestRoutes(app, { gw, bffToken, chat: deps.chat, ...(deps.provider && { provider: deps.provider }) })
 userRoutes(app, { idp, gw, bffToken, onOrgChange: clearOrgCache })
 orgRoutes(app, { idp, gw, bffToken, w, W, onOrgChange: clearOrgCache })
@@ -107,10 +110,6 @@ chatRoutes(app)
 appRoutes(app, deps)
 builderRoutes(app, { gw, bffToken })
 canvasRoutes(app, { gw, bffToken, idp, definitionXml: ctx.definitionXml, managersOf, ownershipRefusal: ctx.ownershipRefusal, bundledKeys })
-app.get('/api/admin/status', async (req) => {
-  if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
-  return measureStatus({ gw, bffToken, fetch: deps.fetch, env: deps.env })
-})
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app

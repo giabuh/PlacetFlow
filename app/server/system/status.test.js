@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ALLOWED_NOTES, SERVICES, clearStatusCache, createChecks, isAllowedNote, measureStatus, runChecks } from './status.js'
-import { buildApp } from './index.js'
+import { buildApp } from '../index.js'
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -159,7 +159,7 @@ test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-
     verifyUser: async (h) => {
       const k = h?.replace('Bearer ', '')
       if (!k || !users[k]) {
-        const { HttpError } = await import('./forms.js')
+        const { HttpError } = await import('../forms.js')
         throw new HttpError(401, 'Chưa đăng nhập')
       }
       return users[k]

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { APPS, ICONS, appsFor, chatRunning, clearChatPing } from './apps.js'
-import { buildApp } from './index.js'
+import { buildApp } from '../index.js'
 
 const list = [
   { id: 'all', name: 'A', description: 'a', url: '#/', roles: ['*'] },
