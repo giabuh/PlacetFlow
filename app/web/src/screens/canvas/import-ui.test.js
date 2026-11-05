@@ -44,7 +44,7 @@ test('a source with no catalog match reads "no choice"', async () => {
   const { page } = await mount({ answers: ANSWERS, props: { catalog: { ...catalog, sources: [] } } })
   await upload(page)
   assert.match(page.text, /Không có lựa chọn phù hợp trong hệ thống này/)
-  assert.equal(page.el('imp-pick-u2'), null)
+  assert.ok(!page.el('imp-pick-u2'))
 })
 
 test('a pick reads as done; open remaps first, then emits', async () => {
@@ -53,7 +53,7 @@ test('a pick reads as done; open remaps first, then emits', async () => {
   await page.change('imp-pick-u1', 'hanh-chinh')
   assert.match(page.need('imp-done-u1').text + page.text, /✓ Hành chính/)
   await page.change('imp-pick-u3', 'Bad Key')
-  assert.equal(page.el('imp-done-u3'), null)
+  assert.ok(!page.el('imp-done-u3'))
   assert.match(page.text, /Mã gồm chữ thường/)
   await page.change('imp-pick-u3', 'nghi-phep-2')
   await page.click('imp-open')
@@ -83,7 +83,7 @@ test('a view-only graph lists its reasons and still opens', async () => {
   const { page, events } = await mount({ answers: { '/admin/canvas/import': { graph: vo, diagram: null } } })
   await upload(page)
   assert.match(page.text, /Có việc thủ công/)
-  assert.equal(page.el('imp-pick-u1'), null)
+  assert.ok(!page.el('imp-pick-u1'))
   await page.click('imp-open')
   assert.equal(events[0][1].graph, vo)
 })
@@ -101,9 +101,9 @@ test('entry mode shows one picker and emits open after the remap', async () => {
   const { page, calls, events } = await mount({
     props: { graph: imported, entryId: 'u1' }, answers: { '/admin/canvas/remap': { graph: { ...imported, imports: null } } },
   })
-  assert.equal(page.el('imp-file'), null)
-  assert.equal(page.el('imp-export'), null)
-  assert.equal(page.el('imp-pick-u2'), null)
+  assert.ok(!page.el('imp-file'))
+  assert.ok(!page.el('imp-export'))
+  assert.ok(!page.el('imp-pick-u2'))
   await page.change('imp-pick-u1', 'nhan-vien')
   await page.click('imp-open')
   assert.deepEqual(calls, [['/admin/canvas/remap', { graph: imported, mapping: { u1: 'nhan-vien' } }]])

@@ -33,8 +33,8 @@ test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidd
   assert.deepEqual(acks, [ackKey(warn)])
   const hidden = await mountSfc(INSPECTOR, { ...props, acknowledged: new Set([ackKey(warn)]) })
   assert.match(hidden.text, /Lỗi \(1\)/)
-  assert.equal(hidden.el('i-err-1-ack'), null)
-  assert.equal(hidden.el('i-err-0-ack'), null)
+  assert.ok(!hidden.el('i-err-1-ack'))
+  assert.ok(!hidden.el('i-err-0-ack'))
 })
 
 test('Inspector Lỗi tab: a manager finding offers the person\'s group, and no button when they hold none', async () => {
@@ -83,7 +83,7 @@ test('DataPanel: search, pick and the producers and users of the picked variable
   assert.match(text(page.need('d-detail')), /Tạo ra: Bắt đầu|Tạo ra: start/i)
   assert.match(text(page.need('d-var-0')), /alpha/)
   await page.input('d-search', 'bet')
-  assert.equal(page.el('d-var-1'), null)
+  assert.ok(!page.el('d-var-1'))
   assert.match(text(page.need('d-var-0')), /beta/)
   await page.input('d-search', '')
   await page.click('d-var-0')
@@ -106,7 +106,7 @@ test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden,
   await page.click('c-finding-1-ack')
   assert.deepEqual(ev, [['pick', 'Cảnh báo'], ['path', ['a', 'b']], ['fix', [{ op: 'removeEdge', id: 'f1' }]], ['ack', ackKey(warn)]])
   const hidden = await mountSfc('screens/canvas/FindingList.vue', { ...props, acknowledged: new Set([ackKey(warn)]) })
-  assert.equal(hidden.el('c-finding-1'), null)
+  assert.ok(!hidden.el('c-finding-1'))
   assert.match((await mountSfc('screens/canvas/FindingList.vue', { spec: null, findings: [] })).text, /Không có lỗi hay cảnh báo nào\./)
 })
 
@@ -117,7 +117,7 @@ test('FindingList and Inspector: no path means pick only, and an error with an a
   const page = await mountSfc('screens/canvas/FindingList.vue', { spec: null, findings: [plain, err], onPick: () => ev.push('pick'), onSelectPath: () => ev.push('path') })
   await page.click('c-finding-1')
   assert.deepEqual(ev, ['pick'])
-  assert.equal(page.el('c-finding-0-ack'), null)
-  assert.equal(page.el('c-finding-1-ack'), null)
+  assert.ok(!page.el('c-finding-0-ack'))
+  assert.ok(!page.el('c-finding-1-ack'))
 }
 )

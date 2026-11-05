@@ -50,11 +50,11 @@ const nodeOps = {
     el.parent = null
   },
   createElement: (tag) => element(tag),
-  createText: (text) => ({ text, parent: null, children: [] }),
-  createComment: () => ({ text: '', parent: null, children: [] }),
+  createText: (text) => plain({ text }),
+  createComment: () => plain({ text: '' }),
   setText(node, text) { node.text = text },
   setElementText(el, text) {
-    el.children = text === '' ? [] : [{ text, parent: el, children: [] }]
+    el.children = text === '' ? [] : [Object.assign(plain({ text }), { parent: el })]
   },
   parentNode: (node) => node.parent,
   nextSibling(node) {
@@ -64,7 +64,11 @@ const nodeOps = {
   querySelector: () => body,
   patchProp(el, key, _, next) { el.props[key] = next },
 }
-const element = (tag) => ({ tag, props: {}, style: {}, children: [], parent: null, scrolled: 0, focused: 0, addEventListener() {}, removeEventListener() {}, scrollIntoView() { this.scrolled++ }, focus() { this.focused++ }, querySelector: () => null, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) })
+// assert prints enumerable fields with customInspect off, and the tree is cyclic and holds Vue internals (a failing
+// assert.equal(node, undefined) once ate the machine's RAM): so parent, children and props are not enumerable.
+const hidden = (value) => ({ value, writable: true, configurable: true, enumerable: false })
+const plain = (extra) => Object.defineProperties({ [Symbol.for('nodejs.util.inspect.custom')]() { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` }, ...extra }, { props: hidden({}), children: hidden([]), parent: hidden(null) })
+const element = (tag) => plain({ tag, style: {}, scrolled: 0, focused: 0, addEventListener() {}, removeEventListener() {}, scrollIntoView() { this.scrolled++ }, focus() { this.focused++ }, querySelector: () => null, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) })
 const body = element('body')
 const { render } = createRenderer(nodeOps)
 

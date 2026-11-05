@@ -81,7 +81,7 @@ test('a failing part shows its message, Thử lại bước này and Mở phần
   down = false
   await page.click('c-assistant-retry')
   await page.settle()
-  assert.equal(page.el('c-assistant-retry'), null)
+  assert.ok(!page.el('c-assistant-retry'))
 })
 
 test('Dừng stops a running call and offers the retry', async () => {
@@ -123,7 +123,7 @@ test('ScreeningForm offers the criteria only while there are none, and the butto
   assert.deepEqual(checkGraphShape(applyOps(g, lists[0])).findings, [])
   const had = screeningGraph(['đã có'])
   const again = await mountSfc('screens/canvas/forms/ScreeningForm.vue', { spec: null, graph: had.g, node: had.node, aiCriteria: ['Giá cao'] })
-  assert.equal(again.el('i-sc-accept'), null)
+  assert.ok(!again.el('i-sc-accept'))
   // an imported graph may have no screening object: the whole object is written, and the shape check accepts it
   const bare = { ...g, screening: null }
   const nullLists = []
@@ -132,5 +132,5 @@ test('ScreeningForm offers the criteria only while there are none, and the butto
   assert.equal(nullLists[0][0].path, 'screening')
   assert.deepEqual(checkGraphShape(applyOps(bare, nullLists[0])).findings, [])
   const none = await mountSfc('screens/canvas/forms/ScreeningForm.vue', { spec: null, graph: g, node })
-  assert.equal(none.el('i-sc-accept'), null)
+  assert.ok(!none.el('i-sc-accept'))
 })

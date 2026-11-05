@@ -35,7 +35,7 @@ test('deploy and cancel are emitted; deploy waits while busy', async () => {
 test('a refused package lists each problem and offers no deploy', async () => {
   const page = await mountSfc('screens/UploadPreview.vue', { spec: null, result: uploadPreviewInvalid() })
   assert.ok(page.text.includes('Phần tử không được phép: <scriptTask id="s1">'))
-  assert.equal(page.el('preview-deploy'), null); assert.ok(page.text.includes('Chọn tệp khác'))
+  assert.ok(!page.el('preview-deploy')); assert.ok(page.text.includes('Chọn tệp khác'))
 })
 
 const stepText = async (result, nexts) => {

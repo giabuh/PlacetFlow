@@ -177,7 +177,7 @@ test('Inspector: name and note change, tabs and counts, data marks personal vari
 test('Inspector: the kind picks the form, and only some kinds have a time limit', async () => {
   const mount = (kind) => { const x = withBlock(kind); return mountSfc('screens/canvas/Inspector.vue', { spec: null, graph: x.g, node: x.node, catalog: CATALOG }) }
   assert.ok((await mount('approval')).el('i-timer-on'))
-  assert.equal((await mount('end')).el('i-timer-on'), null)
+  assert.ok(!(await mount('end')).el('i-timer-on'))
   const FORM_ID = { start: 'i-f-add', approval: 'i-who-fixed', approvalTask: 'i-who-fixed', staff: 'i-f-add', revise: 'i-rf-none', end: 'i-out-approved',
     lookup: 'i-lk-add', screening: 'i-sc-criteria', issue: 'i-doc-template', rule: 'i-r-role', branch: 'i-b-add' }
   for (const [kind, id] of Object.entries(FORM_ID)) {

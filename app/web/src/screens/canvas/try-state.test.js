@@ -109,3 +109,10 @@ test('pathView', () => {
   assert.equal(v.steps.length, 3)
   assert.equal(v.steps[1].why, 'Hết giờ')
 })
+
+test('pathView stays linear: 100 path entries give 100 steps', () => {
+  const a = graph.nodes.find((n) => n.kind === 'start')
+  const v = pathView(graph, { path: Array.from({ length: 100 }, () => ({ node: a.id, port: 'out', edge: 'f1', why: '' })) })
+  assert.equal(v.steps.length, 100)
+  assert.equal(v.visited.size, 1)
+})

@@ -5,7 +5,12 @@ import { createRenderer, h, shallowRef } from 'vue'
 import './render-sfc.mjs'
 
 // querySelector: UiFormSteps looks up its current step in a watcher; the fake tree has none, so it finds nothing.
-const node = (tag) => ({ tag, props: {}, children: [], parent: null, text: '', querySelector: () => null })
+// assert prints enumerable fields with customInspect off, and the tree is cyclic and holds Vue internals (a failing
+// assert.equal(node, undefined) once ate the machine's RAM): so parent, children and props are not enumerable.
+const hidden = (value) => ({ value, writable: true, configurable: true, enumerable: false })
+const node = (tag) => Object.defineProperties({ tag, text: '', querySelector: () => null,
+  [Symbol.for('nodejs.util.inspect.custom')]() { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
+{ props: hidden({}), children: hidden([]), parent: hidden(null) })
 function insert(child, parent, anchor = null) {
   if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
   const at = anchor ? parent.children.indexOf(anchor) : parent.children.length
@@ -19,7 +24,7 @@ const { createApp } = createRenderer({
   insert,
   remove: (child) => { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },
   createElement: node,
-  createText: (text) => ({ ...node(null), text }),
+  createText: (text) => Object.assign(node(null), { text }),
   createComment: () => node(null),
   setText: (n, text) => { n.text = text },
   setElementText: (n, text) => { n.children = []; n.text = text },

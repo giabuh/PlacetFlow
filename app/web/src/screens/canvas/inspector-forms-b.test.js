@@ -162,7 +162,7 @@ test('RuleForm: a new output takes the first free kq<n>, and a rename to a taken
     assert.ok(p.el('i-out-error'))
     await p.change('i-out1-name', 'kq3')
     await p.change('i-out1-name', 'ket')
-    assert.equal(p.el('i-out-error'), null)
+    assert.ok(!p.el('i-out-error'))
   })
   assert.equal(lists.length, 2, 'the taken name emits nothing; the unchanged and a free name do')
   assert.equal(tableOf(g, lists[1]).outputs[1].name, 'ket')

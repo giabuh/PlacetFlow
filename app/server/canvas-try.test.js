@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { canvasVariables, walkGraph, tryGraph } from './canvas-try.js'
-import { trySteps, DRAFT_FILE } from './builder-try.js'
+import { trySteps, DRAFT_FILE, draftXml } from './builder-try.js'
 import { build, packageFiles } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { packageToGraph, graphToPackage, canonGraph } from './canvas-codec.js'
@@ -262,6 +262,33 @@ test('tryGraph deploys each reached table once, numbered by first reach, and del
   const executed = calls.filter(([, p]) => p.endsWith('/execute'))
   assert.ok(executed.length > names.length, 'a table reached again is executed again')
   assert.deepEqual(calls.filter(([m]) => m === 'DELETE').map(([, p]) => p).sort(), ['dep1', 'dep2'].map((d) => `/workflow-dmn/dmn-repository/deployments/${d}`))
+})
+
+test('a walk that reaches more than 9 tables stops with its error and deploys no tenth', async () => {
+  const { graph: base, pkg: basePkg, context } = toTrinh()
+  const proto = base.tables.find((t) => t.role === 'value')
+  const xml = basePkg.dmns[proto.file]
+  const ids = Array.from({ length: 10 }, (_, i) => i + 1)
+  const tables = ids.map((i) => ({ ...proto, key: `k${i}`, file: `f${i}.dmn` }))
+  const dmns = Object.fromEntries(ids.map((i) => [`f${i}.dmn`, draftXml(xml, `k${i}`, proto.key)]))
+  const g = G([N('start', 'start'), ...ids.map((i) => N(`r${i}`, 'rule', { table: `k${i}` })), END],
+    [E('start', 'out', 'r1'), ...ids.slice(0, -1).map((i) => E(`r${i}`, 'out', `r${i + 1}`)), E('r10', 'out', 'end')], { tables })
+  const { gw, calls } = fakeGw()
+  await assert.rejects(tryGraph({ gw, svc: 's', log: silent }, { graph: g, pkg: { ...basePkg, dmns }, context, variables: [], run: { sources: SOURCES } }),
+    (e) => e.message === 'a try reaches more than 9 tables')
+  assert.equal(deployedNames(calls).length, 9)
+  assert.equal(calls.filter(([m]) => m === 'DELETE').length, 9, 'the nine are still cleaned up')
+})
+
+test('a long loop of blocks stops within 3 visits each, so 3 x blocks + 1 path entries', async () => {
+  const names = Array.from({ length: 12 }, (_, i) => `b${i}`)
+  const g = G([N('start', 'start'), ...names.map((n) => N(n, 'revise', { fields: [] })), END],
+    [E('start', 'out', 'b0'), ...names.map((n, i) => E(n, 'out', names[(i + 1) % names.length]))])
+  const r = await walk(g)
+  assert.equal(r.outcome, 'stopped')
+  assert.ok(r.path.length <= 3 * names.length + 1, `path of ${r.path.length}`)
+  assert.equal(r.path.length, 3 * names.length + 1)
+  assert.equal(r.stoppedAt.node, 'b0')
 })
 
 test('tryGraph deploys only the tables the walk reaches', async () => {

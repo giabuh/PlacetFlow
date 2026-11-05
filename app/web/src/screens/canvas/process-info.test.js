@@ -19,13 +19,13 @@ test('each field emits setProcess on change', async () => {
   assert.deepEqual(lists, [set('name', 'Nghỉ phép'), set('description', 'Mô tả'), set('department', 'Kế toán'), set('managers', ['hanh-chinh', 'ban-giam-doc'])])
   assert.equal(page.need('p-desc').props.maxlength, '300')
   assert.equal(page.need('p-dept').props.maxlength, '80')
-  assert.equal(page.el('p-mgr-quan-tri-quy-trinh'), null)
+  assert.ok(!page.el('p-mgr-quan-tri-quy-trinh'))
 })
 
 test('Ai được gửi: everyone is null, the groups option shows a pick list', async () => {
   const g = newGraph({ managers: [] })
   const { page, lists } = await mount(g)
-  assert.equal(page.el('p-st-hanh-chinh'), null)
+  assert.ok(!page.el('p-st-hanh-chinh'))
   await page.check('p-starters-some')
   assert.deepEqual(lists, [set('starters', [])])
   const some = await mount({ ...g, process: { ...g.process, starters: ['hanh-chinh'] } })
