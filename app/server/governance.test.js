@@ -53,6 +53,7 @@ const REQUIRED_FILES = [
   '.env.example',
   'docs/API_REFERENCE.md',
   'docs/USER_GUIDE.md',
+  'docs/README.md',
 ]
 
 test('all open-source governance, diagnostic and documentation files exist with LF line endings', { skip }, () => {
@@ -145,6 +146,7 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     '.env.example',
     'docs/API_REFERENCE.md',
     'docs/USER_GUIDE.md',
+    'docs/README.md',
   ]
   for (const rel of spdxFiles) {
     // REUSE-IgnoreStart
