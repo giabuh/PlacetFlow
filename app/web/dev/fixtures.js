@@ -778,7 +778,7 @@ export const config = (long = false) => (long
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
 export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')
 
-// POST /api/admin/processes/preview answer (server/preview.js previewPackage), plain data.
+// POST /api/admin/processes/preview answer (server/workflow/preview.js previewPackage), plain data.
 const PREVIEW_GRAPH = {
   start: 'start',
   nodes: [node('start', 'startEvent', ''), node('rule', 'businessRuleTask', 'Xác định cấp duyệt'), node('truongPhong', 'userTask', 'Trưởng phòng duyệt', { review: true }),
