@@ -135,7 +135,77 @@ services:
       interval: 5s
       retries: 20
 
+  # Team chat, only with the chat profile (COMPOSE_PROFILES=chat in .env, then scripts/up.sh). Reached at /chat
+  # through the gateway; people sign in with their Keycloak account (scripts/setup-chat.sh, docs/guides/cau-hinh.md).
+  chat-db:
+    profiles: ["chat"]
+    image: pgvector/pgvector:pg17
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      MM_PW: ${MATTERMOST_DB_PASSWORD:-}
+    # Idempotent, so it also runs on an installation whose database volume predates the chat.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        [ -n "$$MM_PW" ] || { echo "MATTERMOST_DB_PASSWORD is empty: run scripts/init-env.sh" >&2; exit 1; }
+        psql -v ON_ERROR_STOP=1 -v pw="$$MM_PW" <<'SQL'
+        SELECT format('CREATE ROLE mattermost LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mattermost')\gexec
+        SELECT format('ALTER ROLE mattermost PASSWORD %L', :'pw')\gexec
+        SELECT 'CREATE DATABASE mattermost OWNER mattermost' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mattermost')\gexec
+        SQL
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mattermost:
+    profiles: ["chat"]
+    image: mattermost/mattermost-team-edition:12.0.2
+    mem_limit: 1g
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mattermost:${MATTERMOST_DB_PASSWORD:-}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: ${PUBLIC_URL:-http://localhost:9080}/chat
+      # Server-to-server calls of the sign-in (token at Keycloak, user lookup at the BFF) go to private addresses.
+      MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS: keycloak app
+      MM_SERVICESETTINGS_ENABLEBOTACCOUNTCREATION: "true"
+      MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
+      # Logging out of DX-OS ends the Keycloak session but not Mattermost's (the free edition has no back-channel
+      # logout), so its own session is kept short.
+      MM_SERVICESETTINGS_SESSIONLENGTHWEBINHOURS: "12"
+      MM_SERVICESETTINGS_ENABLESECURITYFIXALERT: "false"
+      MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
+      MM_PLUGINSETTINGS_ENABLE: "false"
+      MM_EMAILSETTINGS_ENABLESIGNUPWITHEMAIL: "false"
+      MM_EMAILSETTINGS_ENABLESIGNINWITHEMAIL: "false"
+      MM_EMAILSETTINGS_ENABLESIGNINWITHUSERNAME: "false"
+      MM_EMAILSETTINGS_SENDEMAILNOTIFICATIONS: "false"
+      MM_TEAMSETTINGS_SITENAME: DX-OS Chat
+      MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE: vi
+      MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE: vi
+      # "GitLab" is the only SSO in the free edition; it points at Keycloak. Scope stays empty: a scope with
+      # openid switches Mattermost to its paid OpenID provider. The user lookup is the BFF (app/server/chat.js).
+      MM_GITLABSETTINGS_ENABLE: "true"
+      MM_GITLABSETTINGS_ID: dxos-chat
+      MM_GITLABSETTINGS_SECRET: ${CHAT_CLIENT_SECRET:-}
+      MM_GITLABSETTINGS_AUTHENDPOINT: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos/protocol/openid-connect/auth
+      MM_GITLABSETTINGS_TOKENENDPOINT: http://keycloak:8080/auth/realms/dxos/protocol/openid-connect/token
+      MM_GITLABSETTINGS_USERAPIENDPOINT: http://app:8000/api/chat/user
+      MM_GITLABSETTINGS_BUTTONTEXT: Đăng nhập bằng tài khoản DX-OS
+    volumes:
+      - mmdata:/mattermost/data
+    depends_on:
+      chat-db: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "mmctl", "system", "status", "--local"]
+      interval: 5s
+      retries: 40
+
 volumes:
   pgdata:
   jwks:
   s3data:
+  mmdata:
