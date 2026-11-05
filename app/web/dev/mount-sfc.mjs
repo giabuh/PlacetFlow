@@ -12,7 +12,10 @@ function insert(child, parent, anchor = null) {
   parent.children.splice(at, 0, child)
   child.parent = parent
 }
+// A Teleport to "body" lands here (set per mount), so a dialog's buttons can be found and clicked.
+let body = null
 const { createApp } = createRenderer({
+  querySelector: () => body,
   insert,
   remove: (child) => { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },
   createElement: node,
@@ -35,6 +38,10 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
   const state = shallowRef(spec)
   const shown = shallowRef(errors)
   const root = node('root')
+  body = node('body')
+  const shell = node('shell')
+  insert(root, shell)
+  insert(body, shell)
   const page = {
     previews: 0,
     focused: null,
@@ -42,18 +49,18 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
     set errors(list) { shown.value = list },
     el(id) {
       let found = null
-      walk(root, (n) => { if (n.props.id === id) found = n })
+      walk(shell, (n) => { if (n.props.id === id) found = n })
       return found
     },
     // The first element for which `test(props)` holds, for ones whose id is generated.
     find(test) {
       let found = null
-      walk(root, (n) => { if (!found && test(n.props)) found = n })
+      walk(shell, (n) => { if (!found && test(n.props)) found = n })
       return found
     },
     get text() {
       let all = ''
-      walk(root, (n) => { all += n.text })
+      walk(shell, (n) => { all += n.text })
       return all
     },
     settle: () => new Promise((resolve) => setImmediate(resolve)),
@@ -61,6 +68,17 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
       const el = page.el(id)
       if (!el) throw new Error(`no element ${id}`)
       return el
+    },
+    // A button by its visible label, for ones with no id (a dialog's).
+    async press(label) {
+      let found = null
+      const text = (n) => n.text + n.children.map(text).join('')
+      walk(shell, (n) => { if (!found && n.tag === 'button' && text(n).trim() === label) found = n })
+      if (!found) throw new Error(`no button ${label}`)
+      // A submit button acts through its form, as in a browser.
+      if (found.props.type === 'submit') found.parent.parent.props.onSubmit({ preventDefault() {} })
+      else found.props.onClick({ target: found })
+      await page.settle()
     },
     async click(id) {
       const el = page.need(id)

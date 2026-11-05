@@ -150,6 +150,27 @@ const TEXT = {
   part_failed: ({ steps }) => `Trợ lý chưa gợi ý được phần này. Hãy tự điền bước ${STEPS_OF(steps)}.`,
 }
 export const noteText = ({ code, params = {} }) => TEXT[code]?.(params) ?? ''
+// The canvas has no numbered steps: the same texts, naming the block each one is about (P5 Task 8).
+const LK = 'khối Tra dữ liệu'
+const STEP_FREE = {
+  source_repeated: ({ label }) => `Đã bỏ nguồn ${quoted(label)} thứ hai. Bạn có thể tự thêm ở ${LK}.`,
+  source_personal: ({ label }) => `${T('nguoiDuyet')} sẽ thấy dữ liệu của ${quoted(label)}. Hãy xem lại ở ${LK}.`,
+  source_from_sender: ({ label }) => `Nguồn ${quoted(label)} đang tra theo ${t('nguoiGui')}. Nếu nguồn này không có dòng theo từng người thì sẽ luôn "không tìm thấy". Hãy xem lại ở ${LK}.`,
+  approver_reads: ({ group, label }) => `${T('nguoiDuyet')} thuộc ${quoted(group)} sẽ thấy dữ liệu của ${label ? quoted(label) : 'các nguồn đã chọn'}. Hãy xem lại ở ${LK}.`,
+  not_found_row: ({ label }) => `Đã thêm luật báo lý do khi không tìm thấy dữ liệu trong ${quoted(label)}. Nếu không có dữ liệu là bình thường, hãy chọn "Bỏ qua" ở ${LK}.`,
+  rule_dropped: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì không đọc được điều kiện. Hãy đặt lại ở khối Luật nếu cần.`,
+  routing_unread: ({ reason }) => (reason ? `Không đọc được điều kiện ${quoted(reason)}. Hãy đặt lại phân cấp ở khối Rẽ nhánh.` : 'Không đọc được phân cấp trợ lý đề xuất. Hãy đặt lại ở khối Rẽ nhánh nếu cần.'),
+  not_found_no_column: ({ name }) => `Bước ${quoted(name)} được ghi là chỉ dùng khi không tìm thấy dữ liệu, nhưng không có bước nào trước nó lấy nhóm duyệt theo dữ liệu, nên bước này luôn chạy. Hãy xem lại ở khối Rẽ nhánh.`,
+  not_found_unread: ({ name }) => `Không rõ bước ${quoted(name)} có chỉ dùng khi không tìm thấy dữ liệu hay không, nên bước này luôn chạy. Hãy xem lại ở khối Rẽ nhánh.`,
+  level_single_step: ({ name, level }) => `Chỉ có bước ${quoted(name)} nên bước này duyệt mọi ${t('hoSo')}, không riêng cấp ${quoted(level)}. Hãy xem lại ở khối Rẽ nhánh.`,
+  routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}: nếu chỉ cho cấp này đi tiếp thì sẽ có bước duyệt trước đó bị bỏ qua. Hãy xem lại phân cấp ở khối Rẽ nhánh.`,
+  routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở khối Rẽ nhánh.',
+  no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm khối Duyệt.',
+  no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở khối Cấp ${t('vanBan')}.`,
+  part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part - 1]}.`,
+}
+export const STEP_FREE_CODES = Object.keys(STEP_FREE)
+export const canvasNoteText = (note) => (Object.hasOwn(STEP_FREE, note.code) ? STEP_FREE[note.code](note.params ?? {}) : noteText(note))
 export const NOTE_TEXT_CODES = Object.keys(TEXT)
 // Grouped by step, in step order, for the list above the steps.
 export function notesByStep(notes) {
