@@ -6,10 +6,10 @@ import { ruleFindings } from './canvas-rules.js'
 import { flowFindings, dataMapOf } from './canvas-flow.js'
 export { checkGraphShape } from './canvas-shape.js'
 
-const VIEW_ONLY = { severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa trên khung vẽ được' }
+const viewOnly = () => ({ severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa trên khung vẽ được' })
 
 export const checkGraph = (graph, ctx) => (graph.viewOnly != null
-  ? { findings: [VIEW_ONLY], dataMap: {} }
+  ? { findings: [viewOnly()], dataMap: {} }
   : {
     findings: [...structureFindings(graph, ctx), ...ruleFindings(graph, ctx), ...flowFindings(graph, ctx)],
     dataMap: dataMapOf(graph, ctx),

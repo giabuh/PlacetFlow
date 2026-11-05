@@ -47,10 +47,10 @@ export function structureFindings(graph, ctx) {
   }
   for (const e of edges) if (byId.get(e.target)?.kind === 'start') err('start-incoming', 'Bước Bắt đầu không được có luồng vào', { edge: e.id })
 
-  for (const n of nodes) for (const port of portsOf(n)) {
-    const count = outEdges.get(n.id).filter((e) => e.port === port).length
-    if (count === 0) err('port-open', `Cổng "${port}" của bước "${nameOf(n)}" chưa nối tới đâu`, { node: n.id, port })
-    else if (count > 1) err('port-multi', `Cổng "${port}" của bước "${nameOf(n)}" nối tới nhiều nơi`, { node: n.id, port })
+  for (const [code, bad, text] of [['port-open', (c) => c === 0, 'chưa nối tới đâu'], ['port-multi', (c) => c > 1, 'nối tới nhiều nơi']]) {
+    for (const n of nodes) for (const port of portsOf(n)) {
+      if (bad(outEdges.get(n.id).filter((e) => e.port === port).length)) err(code, `Cổng "${port}" của bước "${nameOf(n)}" ${text}`, { node: n.id, port })
+    }
   }
 
   // BFS from the start, keeping parents so the issue-path finding can show the way.
@@ -113,12 +113,15 @@ export function structureFindings(graph, ctx) {
   })
 
   const kind = (v) => varKind(g, ctx.sources, v)
-  const mismatch = (n, r, v) => err('kind-mismatch', `So sánh "${v}" với giá trị sai kiểu`, { node: n.id, row: r.id, var: v })
-  for (const n of branches) for (const r of n.props.rows) for (const c of r.when) {
+  for (const n of branches) for (const r of n.props.rows) {
+    const bad = new Set()
+    for (const c of r.when) {
     const k = kind(c.var)
     const other = 'ref' in c ? kind(c.ref) : kindOfValue(c.value)
     const ordered = c.op !== '==' && c.op !== '!='
-    if ((k && other && k !== other) || (ordered && (k === 'boolean' || other === 'boolean'))) mismatch(n, r, c.var)
+    if ((k && other && k !== other) || (ordered && (k === 'boolean' || other === 'boolean'))) bad.add(c.var)
+    }
+    for (const v of bad) err('kind-mismatch', `So sánh "${v}" với giá trị sai kiểu`, { node: n.id, row: r.id, var: v })
   }
   for (const t of g.tables) for (const i of t.inputs) {
     const k = kind(i.var)
@@ -167,12 +170,15 @@ export function structureFindings(graph, ctx) {
 
   if (!of('screening').length) add('warning', 'no-screening', 'Quy trình chưa có bước Sàng lọc: không có thẻ luật và không duyệt hàng loạt được')
 
-  for (const e of edges) {
-    const t = byId.get(e.target), s = byId.get(e.source)
-    if (t?.kind !== 'revise' || !s) continue
-    const row = s.kind === 'branch' ? s.props.rows.find((r) => r.id === e.port) : null
-    const viaRow = row && row.when.length === 1 && condEq(row.when[0], { var: 'decision', op: '==', value: 'bo-sung', ref: undefined })
-    if (!(s.kind === 'approval' && e.port === 'bo-sung') && !viaRow) add('warning', 'revise-entry', `Bước Bổ sung "${nameOf(t)}" được nối từ một cổng khác "Yêu cầu bổ sung"`, { node: t.id, edge: e.id })
+  for (const t of of('revise')) {
+    const e = edges.find((x) => {
+      const src = byId.get(x.source)
+      if (x.target !== t.id || !src) return false
+      const row = src.kind === 'branch' ? src.props.rows.find((r) => r.id === x.port) : null
+      const viaRow = row && row.when.length === 1 && condEq(row.when[0], { var: 'decision', op: '==', value: 'bo-sung', ref: undefined })
+      return !(src.kind === 'approval' && x.port === 'bo-sung') && !viaRow
+    })
+    if (e) add('warning', 'revise-entry', `Bước Bổ sung "${nameOf(t)}" được nối từ một cổng khác "Yêu cầu bổ sung"`, { node: t.id, edge: e.id })
   }
 
   if (start) {

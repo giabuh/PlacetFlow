@@ -144,3 +144,21 @@ test('checkGraph returns only view-only for a view-only graph', () => {
     dataMap: {},
   })
 })
+
+test('port-open comes before port-multi', () => {
+  const g = minimal()
+  g.edges.push(edge('fx', 'start', 'out', 'end-approved'))
+  g.edges = g.edges.filter((e) => e.id !== 'f7')
+  assert.deepEqual(structureFindings(g, ctx).filter((f) => f.code.startsWith('port-')).map((f) => `${f.code} ${f.node}`), ['port-open approval1', 'port-multi start'])
+})
+test('revise-entry follows node order, one per revise node', () => {
+  const g = minimal()
+  g.nodes.push(node('reviseB', 'revise', { fields: [] }), node('reviseA', 'revise', { fields: [] }))
+  g.edges.push(edge('f20', 'lookup1', 'out', 'reviseB'), edge('f21', 'lookup1', 'out', 'reviseA'), edge('f22', 'lookup1', 'out', 'reviseA'))
+  assert.deepEqual(run(g, 'revise-entry').map((f) => f.node), ['reviseA', 'reviseB'])
+})
+test('kind-mismatch is reported once per row and variable', () => {
+  const g = minimal()
+  g.nodes.push(node('gw1', 'branch', { rows: [{ id: 'ra', when: [eq('soTien', 'a'), eq('soTien', 'b')], reason: '' }], otherwise: true }))
+  assert.equal(run(g, 'kind-mismatch').length, 1)
+})
