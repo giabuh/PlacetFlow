@@ -227,3 +227,29 @@ test('with no issue step, a step is certain when every approved end needs it', (
     next: new Map([['s', ['a']], ['a', ['gw']], ['gw', ['end-approved', 'end-approved-2', 'b']], ['b', ['end-rejected']], ['end-approved', []], ['end-approved-2', []], ['end-rejected', []]]) }
   assert.deepEqual(planSteps(graph).map(({ id, state }) => [id, state]), [['a', 'next'], ['b', 'maybe']])
 })
+
+const STAFF_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
+  <process id="p" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="nhap"/>
+    <userTask id="nhap" name="Phòng TC nhập số liệu" flowable:candidateGroups="tc"><extensionElements><flowable:formProperty id="soLieu" name="Số liệu" type="long" required="true"/></extensionElements></userTask>
+    <sequenceFlow id="f2" sourceRef="nhap" targetRef="duyet"/>
+    <userTask id="duyet" name="Lãnh đạo duyệt" flowable:candidateGroups="ld"><extensionElements><flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"><flowable:value id="duyet" name="Duyệt"/></flowable:formProperty></extensionElements></userTask>
+    <sequenceFlow id="f3" sourceRef="duyet" targetRef="end-approved"/>
+    <endEvent id="end-approved"/>
+  </process>
+</definitions>`
+
+test('a staff step is flagged, kept for the requester, listed ahead, and not counted in "bước x/y"', () => {
+  const graph = flowGraph(parseXml(STAFF_BPMN))
+  assert.equal(graph.nodes.get('nhap').staff, true)
+  assert.equal(graph.nodes.get('duyet').staff, false)
+  const json = graphJson(graph)
+  assert.equal(json.nodes.find((n) => n.id === 'nhap').staff, true)
+  assert.equal('staff' in json.nodes.find((n) => n.id === 'duyet'), false)
+  assert.ok(requesterGraph(json).nodes.some((n) => n.id === 'nhap'))
+  const steps = planSteps(graph, { current: 'nhap' })
+  assert.deepEqual(steps.map(({ id, state }) => [id, state]), [['nhap', 'current'], ['duyet', 'next']])
+  assert.deepEqual(progressOf(steps, graph), { at: 1, of: 1 })
+})

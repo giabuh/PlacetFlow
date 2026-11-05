@@ -24,7 +24,7 @@ import { userRoutes } from './users.js'
 import { orgRoutes } from './org.js'
 import { builderRoutes, checkUploadedSpec } from './builder-routes.js'
 import { cleanupDraftsLater } from './builder-try.js'
-import { linkedData, ruleOf, withOrgLabels } from './linked.js'
+import { linkedData, ruleOf, withOrgLabels, staffData } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage, checkPackageFiles } from './deploy.js'
@@ -371,16 +371,21 @@ app.get('/api/tasks/:id', async (req) => {
   const start = await startForm(svc, pi.processDefinitionId)
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
   // Department data is for reviewers only: the requester's supplement step gets none.
-  let linked = [], rule = null
   const review = isReview(form)
-  if (review) {
-    rule = ruleOf(v)
+  // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
+  const staff = !review && !task.assignee
+  let linked = [], rule = null, staffValues = []
+  if (review) rule = ruleOf(v)
+  if (review || staff) {
     try {
       linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await labelledSources(svc))
     } catch (e) {
       // A bad lookup declaration or an unreachable registry must not hide the task itself.
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
     }
+  }
+  if (review) {
+    try { staffValues = staffData(await definitionXml(svc, pi.processDefinitionId), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
   }
   return {
     id: task.id,
@@ -402,6 +407,8 @@ app.get('/api/tasks/:id', async (req) => {
     revisions: parseRevisions(v.revisionHistory, await words()).map((r) => ({ ...r, changes: shownChanges(start, r?.changes) })),
     linked,
     rule,
+    mode: review ? 'review' : staff ? 'staff' : 'supplement',
+    staffData: staffValues,
   }
 })
 
@@ -427,9 +434,15 @@ async function completeTask(svc, user, task, values) {
   const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
   if (!isReview(props)) {
-    // The only non-review user task is the submitter's supplement step.
-    if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
-    variables = revisionVariables(props, previous, draft.values, user.username, await words())
+    if (task.assignee) {
+      // The requester's own supplement step: only they complete it.
+      if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
+      variables = revisionVariables(props, previous, draft.values, user.username, await words())
+    } else if (!(task.groups ?? []).some((g) => user.roles.includes(g))) {
+      // A staff step belongs to its candidate groups (allowedTask checked it too; this keeps the rule next to the write).
+      throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
+    }
+    // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
     if (draft.values.decision === 'bo-sung') {
       if (!draft.values.comment?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)

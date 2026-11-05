@@ -423,6 +423,7 @@ export function taskDetail(id) {
     // Department data is for reviewers only: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
+    mode: review ? 'review' : 'supplement', staffData: [],
   }
 }
 
