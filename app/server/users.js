@@ -41,7 +41,7 @@ export const keycloak = (idp) => async function kc(req, path, opts, { password =
   throw err
 }
 
-export function userRoutes(app, { idp, gw, bffToken }) {
+export function userRoutes(app, { idp, gw, bffToken, onOrgChange = () => {} }) {
   const guard = adminGuard
   const kc = keycloak(idp)
 
@@ -121,6 +121,7 @@ export function userRoutes(app, { idp, gw, bffToken }) {
       req.log.warn({ detail: e.detail ?? e.message }, 'staff record not saved')
       throw new HttpError(502, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở Sửa để lưu lại')
     }
+    onOrgChange()
     return row({ id: uid, ...rep }, picked)
   })
 
@@ -146,6 +147,7 @@ export function userRoutes(app, { idp, gw, bffToken }) {
       throw e
     }
     audit(req, { id: u.id, added, removed, unit: req.body.unit }, 'user changed')
+    onOrgChange()
     return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r) && known.has(r))])
   })
 
@@ -155,6 +157,7 @@ export function userRoutes(app, { idp, gw, bffToken }) {
     if (u.id === req.user.id && !req.body.enabled) throw new HttpError(400, SELF)
     await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, enabled: req.body.enabled } })
     audit(req, { id: u.id, enabled: req.body.enabled }, 'user enabled or disabled')
+    onOrgChange()
     return { ok: true }
   })
 

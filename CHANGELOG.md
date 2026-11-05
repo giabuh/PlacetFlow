@@ -6,12 +6,36 @@
 ## [Unreleased]
 
 ### Added
+
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
 - Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
+- Khung vẽ quy trình (**Quản lý quy trình** → **Tạo quy trình** hoặc **Mở**), thay biểu mẫu sáu bước làm trình thiết kế duy nhất:
+  - Vẽ bằng khối (bảng khối, ngăn thiết lập, kiểm tra liên tục với nút sửa nhanh, **Bản đồ dữ liệu**, ghi chú, hoàn tác và làm lại, **Tự xếp**); triển khai có kiểm tra phiên bản, bản nháp khôi phục được, quy trình viết tay mở ở chế độ chỉ xem; chỉ vẽ trên máy tính.
+  - **✦ AI vẽ quy trình** (trợ lý ba lượt vẽ khối, kèm ghi chú và tiêu chí AI gợi ý), **▶ Chạy thử** có hoạt ảnh và lý do ở chỗ rẽ nhánh, **⇅ Nạp / Xuất** gói `.zip` hoặc tệp BPMN và DMN rời với bước nối lại tham chiếu chưa khớp, thẻ **Tổ chức đã sẵn sàng chưa?** (`GET /api/admin/canvas-readiness`).
+  - Các route `/api/admin/canvas/{process,check,try,deploy,export,import,remap,from-spec}`; bản nháp của biểu mẫu cũ được chuyển sang khung vẽ một lần khi mở.
+  - Tài liệu: README, hướng dẫn thêm quy trình (có mục nạp và xuất gói), hướng dẫn dùng cho tổ chức khác (thứ tự Đơn vị → Vai trò → Người dùng → Quy trình) và kịch bản demo.
+- Bước nhập liệu của phòng ban (bước người dùng có nhóm, không có `decision`): thành viên nhóm hoàn thành, giá trị hiện cho bước duyệt sau, người gửi thấy bước trên tiến trình; quy trình tải lên tay có bước như vậy (trước đây kẹt) nay hoàn thành được.
+- BPMN tải lên được kèm ghi chú `textAnnotation` / `association`.
 
 ### Fixed
+
+- Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
 - `scripts/init-env.sh` không còn dính giá trị mới vào dòng cuối của `.env` khi tệp không kết thúc bằng dấu xuống dòng.
+
+### Changed
+
+- Một quy trình có thể có nhiều điểm kết thúc `end-approved…` / `end-rejected…`; đề nghị kết thúc duyệt ở quy trình không cấp văn bản báo "đã được duyệt".
+- Đọc tối đa 1000 biến lịch sử của một đề nghị (trước là 100: đề nghị nhiều biến có thể bị ẩn khỏi danh sách).
+- Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.
+
+### Removed
+
+- Biểu mẫu sáu bước của trình thiết kế (`Designer.vue` và các tệp chỉ phục vụ nó) và bốn route `/api/admin/builder/{spec,preview,deploy,try}`; khung vẽ thay thế. `/api/admin/builder/{catalog,suggest}` giữ lại. Địa chỉ `#/thiet-ke` và `#/thiet-ke/<khóa>` vẫn mở được, chuyển sang `#/khung-ve`. Không quay lại được BFF cũ hơn bản này nếu đã triển khai định nghĩa dùng nhiều điểm kết thúc hoặc bước nhập liệu của phòng ban (xem Changed).
+
+### Security
+
+- Bước người dùng khai báo `comment` hoặc `exceptionNote` phải có `decision`; nguồn dữ liệu cá nhân chỉ tra theo người gửi (hoặc cột của nguồn đã tra từ người gửi), cả trên đường tải lên.
 
 ## [1.1.1] - 2026-11-05
 

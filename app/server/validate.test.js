@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { validateDraftDmn, validateBpmn, validateDmn, validatePackage } from './validate.js'
+import { validateDraftDmn, validateBpmn, validateDmn, validatePackage, checkLanguage, checkReferences } from './validate.js'
 import { parseXml, dataObjects, processMeta } from './definition.js'
 import { SOURCES } from './test-sources.js'
 
@@ -360,7 +360,9 @@ test('decision, comment and exceptionNote are refused on a start form and on the
   for (const id of ['decision', 'comment', 'exceptionNote']) {
     rejects(() => validateBpmn(bpmn(FORM(id)), SOURCES), /không được khai báo/)
     rejects(() => validateBpmn(bpmn(`<userTask id="u" flowable:assignee="\${initiator}"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></userTask>`), SOURCES), /không được khai báo/)
-    assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" flowable:candidateGroups="a"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></userTask>`), SOURCES), id)
+    // 3c: comment and exceptionNote need the step's decision beside them.
+    const decision = id === 'decision' ? '' : '<flowable:formProperty id="decision" name="d" type="string"/>'
+    assert.doesNotThrow(() => validateBpmn(bpmn(`<userTask id="u" flowable:candidateGroups="a"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/>${decision}</extensionElements></userTask>`), SOURCES), id)
   }
 })
 
@@ -427,4 +429,178 @@ test('a DMN output cannot be named as an approval field, even with no form decla
   const context = { inputs: new Set(['sv_found', 'sv_status']), lookupNames: [], taken: new Set() }
   assert.doesNotThrow(() => validateDmn(firstDmn(['ketQuaKhac']), context))
   for (const name of ['decision', 'comment', 'exceptionNote']) rejects(() => validateDmn(firstDmn([name]), context), new RegExp(`tên kết quả "${name}"`))
+})
+
+// The exact refusals the upload path gives today; the split must not change one byte of them.
+const EXPECTED_REFUSALS = {
+  source: 'Nguồn dữ liệu "khong_co" chưa đăng ký trong api.nguon_du_lieu',
+  column: 'candidateGroups của <userTask id="lead">: danh sách nhóm cố định hoặc đúng một ${<tra cứu>_<cột>}',
+  template: 'Không có mẫu văn bản "tu-che"',
+  dmnColumn: 'DMN thu_dieuKien: đầu vào "sv_khongCo" không có (chỉ dùng trường bắt buộc của form, initiator hoặc cột tra cứu)',
+}
+test('upload refusals keep their exact messages', () => {
+  const message = (fn) => { try { fn(); return null } catch (e) { return e.message } }
+  const missingSource = bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator')
+  const missingColumn = bpmn('<userTask id="lead" name="Lãnh đạo" flowable:candidateGroups="${sv_khongCo}"/>')
+  const missingTemplate = bpmn('', { objects: '<dataObject id="documentTemplate" name="documentTemplate"><extensionElements><flowable:value>tu-che</flowable:value></extensionElements></dataObject>' })
+  const snapshot = {
+    source: message(() => validateBpmn(missingSource, SOURCES)),
+    column: message(() => validateBpmn(missingColumn, SOURCES)),
+    template: message(() => validateBpmn(missingTemplate, SOURCES)),
+    dmnColumn: message(() => validateDmn(dmn([{ in: ['== true', '== "x"'], out: '"y"' }], ['sv_found', 'sv_khongCo']), validateBpmn(bpmn(''), SOURCES))),
+  }
+  assert.deepEqual(snapshot, EXPECTED_REFUSALS)
+})
+
+const pkg = (b, dmns = [goodDmn]) => ({ bpmn: b, dmns })
+const refsOf = (p) => checkReferences(p, SOURCES).map(({ message, ...r }) => r)
+
+test('a valid package has no language problem and no unresolved reference', () => {
+  assert.deepEqual(checkLanguage(pkg(bpmn('')), SOURCES), [])
+  assert.deepEqual(checkReferences(pkg(bpmn('')), SOURCES), [])
+})
+
+test('an unregistered source gives only references: its declaration and every use of its variables', () => {
+  const p = pkg(bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [
+    { kind: 'source', value: 'khong_co', lookup: 'sv', at: 'lookup' },
+    { kind: 'source', value: 'khong_co', lookup: 'sv', at: 'input', decision: 'thu_dieuKien' },
+    { kind: 'source', value: 'khong_co', lookup: 'sv', at: 'input', decision: 'thu_dieuKien' },
+  ])
+  assert.throws(() => validatePackage(p, SOURCES), /chưa đăng ký/)
+})
+
+test('a column the registered source lacks is a column reference wherever it is used', () => {
+  const p = pkg(bpmn('<userTask id="lead" name="Lãnh đạo" flowable:candidateGroups="${sv_khongCo}"/>'),
+    [dmn([{ in: ['== true', '== "x"'], out: '"y"' }], ['sv_found', 'sv_khongCo'])])
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [
+    { kind: 'column', value: 'khongCo', lookup: 'sv', at: 'group', element: 'lead' },
+    { kind: 'column', value: 'khongCo', lookup: 'sv', at: 'input', decision: 'thu_dieuKien' },
+  ])
+})
+
+test('a missing template is a template reference', () => {
+  const p = pkg(bpmn('', { objects: '<dataObject id="documentTemplate" name="documentTemplate"><extensionElements><flowable:value>tu-che</flowable:value></extensionElements></dataObject>' }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'template', value: 'tu-che', at: 'template', element: 'documentTemplate' }])
+})
+
+test('a language error stays a language error, with references reported beside it', () => {
+  const p = pkg(bpmn('<userTask id="x" flowable:candidateGroups="${title}"/>').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  assert.match(checkLanguage(p, SOURCES).join('\n'), /candidateGroups của <userTask id="x">/)
+  assert.ok(refsOf(p).some((r) => r.kind === 'source' && r.at === 'lookup'))
+})
+
+test('package rules are language problems', () => {
+  assert.match(checkLanguage(pkg(bpmn(''), []), SOURCES).join('\n'), /Thiếu tệp DMN cho: thu_dieuKien/)
+  assert.match(checkLanguage(pkg(bpmn(''), [goodDmn, goodDmn]), SOURCES).join('\n'), /trùng/)
+})
+
+test('3c: a user task that declares comment or exceptionNote must declare decision', () => {
+  rejects(() => validateBpmn(bpmn('<userTask id="staff" name="Nhập" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="comment" name="Ý kiến" type="string"/></extensionElements></userTask>'), SOURCES), /phải có trường decision/)
+  rejects(() => validateBpmn(bpmn('<userTask id="staff" name="Nhập" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="exceptionNote" name="Lý do" type="string"/></extensionElements></userTask>'), SOURCES), /phải có trường decision/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('<userTask id="staff" name="Nhập" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="soLieu" name="Số liệu" type="long"/></extensionElements></userTask>'), SOURCES))
+})
+
+test('3d: a personal source is keyed by the sender or by a column of a lookup keyed from the sender', () => {
+  const lookup = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  rejects(() => validateBpmn(bpmn('', { objects: lookup(2, 'cb', 'can_bo:ma_cb=title') }), SOURCES), /dữ liệu cá nhân/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('', { objects: lookup(2, 'hp', 'hoc_phan:ma_hp=title') }), SOURCES))
+  assert.doesNotThrow(() => validateBpmn(bpmn('', { objects: lookup(2, 'cb', 'can_bo:ma_cb=sv_student_id') }), SOURCES))
+  rejects(() => validateBpmn(bpmn('', { objects: lookup(2, 'hp', 'hoc_phan:ma_hp=title') + lookup(3, 'cb', 'can_bo:ma_cb=hp_ma_hp') }), SOURCES), /dữ liệu cá nhân/)
+})
+
+test('#6: text annotations and associations are allowed directly under the process, nowhere else', () => {
+  const note = '<textAnnotation id="note1"><text>Ghi chú</text></textAnnotation><association id="note1Link" sourceRef="note1" targetRef="review"/>'
+  assert.doesNotThrow(() => validateBpmn(bpmn(note), SOURCES))
+  rejects(() => validateBpmn(bpmn('<textAnnotation id="n"><text>${initiator}</text></textAnnotation>'), SOURCES), /Biểu thức/)
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><text>x</text></userTask>'), SOURCES), /<text> chỉ dùng/)
+  rejects(() => validateBpmn(bpmn('<startEvent id="s9"><textAnnotation id="n"><text>x</text></textAnnotation></startEvent>'), SOURCES), /textAnnotation/)
+  rejects(() => validateBpmn(bpmn('<association id="a" sourceRef="note1" targetRef="review" associationDirection="One"/>'), SOURCES), /Thuộc tính/)
+})
+
+test('a draft key may also be nhap_<32 hex>_t<1-9>', () => {
+  const hex = 'a'.repeat(32)
+  const context = validateBpmn(bpmn(''), SOURCES)
+  const draft = (key) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
+  assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_t1`), context).keys, [`nhap_${hex}_t1`])
+  rejects(() => validateDraftDmn(draft(`nhap_${hex}_t0`), context), /chạy thử/)
+  rejects(() => validateDraftDmn(draft(`nhap_${hex}_t10`), context), /chạy thử/)
+})
+
+test('an element named like an Object.prototype key is refused with 400, not a TypeError', () => {
+  for (const name of ['constructor', 'toString', '__proto__']) rejects(() => validateBpmn(bpmn(`<${name} id="c"/>`), SOURCES), /Phần tử không được phép/)
+})
+
+test('3d: a sender chain through an unregistered source is a reference, not a language problem', () => {
+  const lookup = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const pkg = { bpmn: bpmn('', { objects: lookup(2, 'kc', 'khong_co:student_id=initiator') + lookup(3, 'cb', 'can_bo:ma_cb=kc_student_id') }), dmns: [goodDmn] }
+  assert.ok(!checkLanguage(pkg, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
+  assert.ok(checkReferences(pkg, SOURCES).some((r) => r.kind === 'source' && r.value === 'khong_co'))
+  rejects(() => validatePackage(pkg, SOURCES), /khong_co/)
+})
+
+const lookupObj = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+
+test('reference position key: a registered view without the key column', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:khong_co=initiator') }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khong_co', lookup: 'cb', at: 'key' }])
+})
+
+test('reference position from: a missing column of an earlier lookup, never of a later one', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'hp', 'hoc_phan:ma_hp=sv_khongCo') }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'from' }])
+  // lookup 1 (sv) names lookup 2's column: lookup 2 is declared later, so it is not a reference but a plain problem.
+  const later = pkg(bpmn('').replace('students:student_id=initiator', 'students:student_id=hp_khongCo').replace('</process>', `${lookupObj(2, 'hp', 'hoc_phan:ma_hp=initiator')}</process>`))
+  assert.deepEqual(refsOf(later), [])
+  assert.match(checkLanguage(later, SOURCES).join('\n'), /chưa có ở bước trước/)
+})
+
+test('reference position ledger: ledgerUnit naming a missing column of a lookup', () => {
+  const unit = '<dataObject id="ledgerUnit" name="ledgerUnit" itemSubjectRef="xsd:string"><extensionElements><flowable:value>sv_khongCo</flowable:value></extensionElements></dataObject>'
+  const p = pkg(bpmn('', { objects: unit }))
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'ledger', element: 'ledgerUnit' }])
+})
+
+test('reference position entry: a DMN entry comparing with a missing column', () => {
+  const p = pkg(bpmn(''), [dmn([{ in: ['== true', '== sv_khongCo'], out: '"y"' }])])
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'entry', decision: 'thu_dieuKien' }])
+})
+
+test('a reference message is the text validatePackage refuses with', () => {
+  const p = pkg(bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  const [first] = checkReferences(p, SOURCES)
+  assert.throws(() => validatePackage(p, SOURCES), (e) => e.message.split('; ').includes(first.message))
+})
+
+test('3d: a sender chain through a missing column is a reference, whether the sender lookup source exists or not', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:ma_cb=sv_khongCo') }))
+  assert.ok(!checkLanguage(p, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
+  assert.deepEqual(refsOf(p), [{ kind: 'column', value: 'khongCo', lookup: 'sv', at: 'from' }])
+  rejects(() => validatePackage(p, SOURCES), /chưa có ở bước trước/)
+  const gone = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:ma_cb=sv_student_id') }).replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
+  assert.ok(!checkLanguage(gone, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
+  assert.ok(refsOf(gone).some((r) => r.kind === 'source' && r.value === 'khong_co'))
+})
+
+test('3d: a chain rooted in a start field keeps the personal-data problem even through a missing column', () => {
+  const p = pkg(bpmn('', { objects: lookupObj(2, 'hp', 'hoc_phan:ma_hp=title') + lookupObj(3, 'cb', 'can_bo:ma_cb=hp_khongCo') }))
+  assert.match(checkLanguage(p, SOURCES).join('\n'), /dữ liệu cá nhân/)
+  rejects(() => validatePackage(p, SOURCES), /dữ liệu cá nhân/)
+})
+
+test('a sender chain through an unresolved link stays rooted three deep', () => {
+  const chain = (a, b) => pkg(bpmn('', { objects: [lookupObj(2, 'a', a), lookupObj(3, 'b', b), lookupObj(4, 'c', 'can_bo:ma_cb=b_ma_cb')].join('') }))
+  const p = chain('khong_co:x=initiator', 'can_bo:ma_cb=a_x')
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.ok(checkReferences(p, SOURCES).some((r) => r.kind === 'source' && r.lookup === 'a'))
+  const q = chain('can_bo:ma_cb=initiator', 'can_bo:ma_cb=a_khong_co')
+  assert.deepEqual(checkLanguage(q, SOURCES), [])
+  assert.ok(checkReferences(q, SOURCES).some((r) => r.kind === 'column'))
 })

@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+// The canvas dry-run: what the person types (spec §8.3), the request body (§10.1 plus baseVersion) and the path to draw.
+import { columnsIn } from './forms/lookup-columns.js'
+import { parseValue } from '../shared/values.js'
+import { PORT_LABEL } from './blocks.js'
+
+export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false })
+
+// The graph says string / long / enum; the form and parseValue say text / number / enum.
+const KIND = { string: 'text', long: 'number', enum: 'enum' }
+const fieldOf = (f) => ({ id: f.id, label: f.name, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }) })
+
+export function tryInputs(graph, catalog) {
+  const start = graph.nodes.find((n) => n.kind === 'start')
+  const lookups = graph.lookups.flatMap((l) => {
+    const source = catalog.sources.find((s) => s.view === l.view)
+    if (!l.name || !source) return []
+    return [{
+      name: l.name,
+      label: source.nhan,
+      ownRecord: l.from === 'initiator',
+      keyable: source.ca_nhan === false,
+      columns: columnsIn(source).map((c) => ({ id: c.id, label: c.nhan, kind: c.kieu })),
+    }]
+  })
+  const of = (...kinds) => graph.nodes.filter((n) => kinds.includes(n.kind))
+  return {
+    fields: (start?.props.fields ?? []).filter((f) => f.type !== 'file').map(fieldOf),
+    lookups,
+    approvals: of('approval', 'approvalTask').map((n) => ({ id: n.id, name: n.name, decisions: n.props.decisions })),
+    staff: of('staff').map((n) => ({ id: n.id, name: n.name, fields: n.props.fields.filter((f) => f.required === true).map(fieldOf) })),
+    timed: graph.nodes.filter((n) => n.timer).map((n) => ({ id: n.id, name: n.name })),
+    hasIssue: of('issue', 'issueTask').length > 0,
+  }
+}
+
+export const lookedOf = (state, name) => state.looked[name] ?? { found: true, columns: {} }
+const empty = (v) => !String(v ?? '').trim()
+
+export const missingValues = (inputs, state) => [
+  ...inputs.fields.filter((f) => f.required && empty(state.values[f.id])).map((f) => f.label),
+  ...inputs.staff.flatMap((s) => s.fields.filter((f) => empty(state.staffValues[s.id]?.[f.id])).map((f) => f.label)),
+]
+
+// Only a key typed beside a non-personal source is sent: a personal source is never read by a typed key, and the server enforces that too.
+export function tryBody(graph, baseVersion, inputs, state) {
+  const values = {}
+  for (const f of inputs.fields) if (!empty(state.values[f.id])) values[f.id] = parseValue(f.kind, state.values[f.id])
+  const looked = {}
+  const readKeys = {}
+  for (const l of inputs.lookups) {
+    const { found, columns: raw = {} } = lookedOf(state, l.name)
+    const columns = {}
+    if (found) for (const c of l.columns) if (!empty(raw[c.id])) columns[c.id] = parseValue(c.kind, raw[c.id])
+    looked[l.name] = { found, ...(found && Object.keys(columns).length && { columns }) }
+    if (l.keyable && !empty(state.readKeys[l.name])) readKeys[l.name] = state.readKeys[l.name]
+  }
+  const staffValues = {}
+  for (const s of inputs.staff) {
+    const typed = {}
+    for (const f of s.fields) if (!empty(state.staffValues[s.id]?.[f.id])) typed[f.id] = parseValue(f.kind, state.staffValues[s.id][f.id])
+    if (Object.keys(typed).length) staffValues[s.id] = typed
+  }
+  return {
+    graph, baseVersion, values, looked,
+    ...(state.useOwnRecord && { useOwnRecord: true }),
+    ...(Object.keys(readKeys).length && { readKeys }),
+    choices: Object.fromEntries(inputs.approvals.map((a) => [a.id, state.choices[a.id] ?? 'duyet'])),
+    staffValues,
+    timeouts: state.timeouts.filter((id) => inputs.timed.some((t) => t.id === id)),
+    issueFails: state.issueFails,
+  }
+}
+
+export function defaultedLabels(answer, inputs) {
+  return (answer.defaults ?? []).flatMap(({ lookup, column }) => {
+    const l = inputs.lookups.find((x) => x.name === lookup)
+    const c = l?.columns.find((x) => x.id === column)
+    return c ? [`${l.label} \u00b7 ${c.label}`] : []
+  })
+}
+
+// Edges and nodes the dry-run walked, a chip per node (why it went that way, else the port) and the steps in order.
+export function pathView(graph, answer) {
+  const visited = new Set()
+  const edges = new Set()
+  const chips = {}
+  const steps = []
+  for (const p of answer.path ?? []) {
+    const node = graph.nodes.find((n) => n.id === p.node)
+    if (!node) continue
+    const portLabel = p.port ? (PORT_LABEL(node)[p.port] ?? '') : ''
+    const why = p.why ?? ''
+    visited.add(node.id)
+    if (p.edge) edges.add(p.edge)
+    chips[node.id] = why || portLabel
+    steps.push({ node: node.id, name: node.name, port: p.port, portLabel, why })
+  }
+  return { visited, edges, chips, steps }
+}

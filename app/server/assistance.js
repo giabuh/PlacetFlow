@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { HttpError, toVariables } from './forms.js'
 import { DEFAULT_TERMS, t, T } from './terms.js'
+import { outcomeOf } from './progress.js'
 
 export function validateDraft(props, raw, partial = true) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
@@ -21,16 +22,19 @@ export function validateDraft(props, raw, partial = true) {
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history, vars, task, terms = DEFAULT_TERMS) {
+export function requestGuidance(history, vars, task, terms = DEFAULT_TERMS, { hasIssue = true } = {}) {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name,
   }
   if (history.endTime) {
-    if (history.endActivityId === 'end-approved' && vars.documentId) return {
+    const outcome = outcomeOf(history.endActivityId)
+    if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải tại mục ${T(terms, 'vanBan')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
+    // A process with no issuing step ends approved with no document, and that is the whole answer.
+    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã được duyệt.`, nextAction: 'done', label: 'Đã duyệt' }
     return {
-      summary: history.endActivityId === 'end-rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
+      summary: outcome === 'rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
       nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,
     }
   }
@@ -55,19 +59,25 @@ export function parseRevisions(value, terms = DEFAULT_TERMS) {
 export function revisionVariables(props, previous, next, actor, terms = DEFAULT_TERMS) {
   const revisions = parseRevisions(previous.revisionHistory, terms)
   if (revisions.length >= 50) throw new HttpError(409, `${T(terms, 'hoSo')} đã bổ sung 50 lần; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
-  let before
-  try { before = JSON.parse(previous.supplementBefore || '{}') } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
   const fields = props.filter((p) => p.writable)
+  // Only a "bo-sung" decision takes the snapshot (index.js); a revise step reached any other way compares with the values
+  // as they stand, not with a snapshot left from an earlier round.
+  let before = Object.fromEntries(fields.map((p) => [p.id, previous[p.id] ?? '']))
+  if (previous.decision === 'bo-sung' && previous.supplementBefore) {
+    try { before = JSON.parse(previous.supplementBefore) } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
+  }
   const changes = fields.filter((p) => (before[p.id] ?? '') !== (next[p.id] ?? '')).map((p) => ({
     id: p.id, name: p.name, before: before[p.id] ?? '', after: next[p.id] ?? '',
   }))
   const history = [...revisions, { at: new Date().toISOString(), actor, question: previous.comment ?? '', comment: previous.comment ?? '', changes }]
+  // Typed as the start form types them: a long written as text would compare as text in a gateway or a table.
+  const typed = new Map(toVariables(fields.map((p) => ({ ...p, required: false })), next).map((v) => [v.name, v]))
   const strings = {
-    ...Object.fromEntries(fields.map((p) => [p.id, next[p.id] ?? ''])),
     revisionHistory: JSON.stringify(history), supplementChanges: JSON.stringify(changes),
     aiVerdict: '', aiReview: '', ruleReasons: '', exceptionNote: '', issueError: '', workerError: '', decision: '',
   }
   return [
+    ...fields.map((p) => typed.get(p.id) ?? { name: p.id, type: 'string', value: '' }),
     ...Object.entries(strings).map(([name, value]) => ({ name, type: 'string', value })),
     { name: 'ruleOk', type: 'boolean', value: false },
   ]

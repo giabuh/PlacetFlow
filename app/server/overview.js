@@ -3,6 +3,7 @@
 // register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from './linked.js'
+import { outcomeOf } from './progress.js'
 import { DEFAULT_TERMS, t, T } from './terms.js'
 
 export const DAYS = [7, 30, 90]
@@ -134,8 +135,8 @@ export function summarize(input) {
     return {
       key: p.key, name: p.name,
       running: count(own, running),
-      approved: count(ended, (i) => i.endActivityId === 'end-approved'),
-      rejected: count(ended, (i) => i.endActivityId === 'end-rejected'),
+      approved: count(ended, (i) => outcomeOf(i.endActivityId) === 'approved'),
+      rejected: count(ended, (i) => outcomeOf(i.endActivityId) === 'rejected'),
       avgHours: hours.length ? Math.round((hours.reduce((a, b) => a + b, 0) / hours.length) * 10) / 10 : null,
       aiWarnRate: started.length ? Math.round((100 * count(started, (i) => AI_WARNING.has(i.aiVerdict))) / started.length) : null,
     }

@@ -9,6 +9,8 @@ import { NS, parseXml, serializeXml, byTag, all } from './definition.js'
 import { validatePackage } from './validate.js'
 import { sha256Hex } from './documents.js'
 
+export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
+
 const enc = encodeURIComponent
 // 128 bits: a pinned key must not be reachable by brute-forcing a file whose hash shares a victim's suffix.
 const HASH_HEX = 32
@@ -145,4 +147,13 @@ export async function deployBundled(gw, svc, dir, sources, log) {
       log.error({ err, detail: err.detail, key }, 'bundled process not deployed')
     }
   }
+}
+
+// The body check both upload routes share.
+export function uploadedFiles(body) {
+  const files = body?.files
+  if (!Array.isArray(files) || !files.length || files.length > 10 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string' && FILE_NAME.test(f.name))) {
+    throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
+  }
+  return files
 }

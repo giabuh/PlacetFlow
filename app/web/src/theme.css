@@ -80,17 +80,81 @@
   --container-toast: 320px;
 }
 
-/* The designer's side column fills the screen under the top bar and scrolls inside itself. */
+/* The canvas palette fills the screen under the top bar and scrolls inside itself. */
 @utility max-h-side {
   max-height: calc(100vh - 6.5rem);
 }
 
-@layer components {
-  /* An open assistant panel takes the whole toolbar row; its opening button stays at the right. Relies on the open
-     AssistantPanel rendering UiPanel's <section>, while its closed state is a <div> with a button. */
-  [data-designer-toolbar] > :has(section) {
-    flex-basis: 100%;
+/* A dialog never outgrows the screen; its body scrolls inside it. */
+@utility max-h-dialog {
+  max-height: calc(100dvh - 2rem);
+}
+
+/* The canvas screen is full-bleed: while the board shows, the page column is one screen high under the top bar (h-15) and
+   as wide as the content area, so the board takes what the description row leaves and the page never scrolls. Unlayered,
+   so it wins over main's max-w-page utility. */
+@media (min-width: 760px) {
+  main:has(> [data-canvas-screen]) {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: calc(100vh - 3.75rem);
   }
+}
+
+/* The canvas board: Vue Flow's structural stylesheet is imported and is not in a layer, so these rules are not either, and
+   each starts from .vue-flow to out-rank the library's single-class selectors. Tokens only. */
+.vue-flow {
+  background: var(--color-paper-soft);
+}
+.vue-flow .vue-flow__edge-path {
+  stroke: var(--color-steel);
+  stroke-width: 1.5;
+}
+.vue-flow .vue-flow__edge.selected .vue-flow__edge-path,
+.vue-flow .vue-flow__edge:focus .vue-flow__edge-path,
+.vue-flow .vue-flow__edge:focus-visible .vue-flow__edge-path {
+  stroke: var(--color-blue);
+}
+.vue-flow .vue-flow__edge.edge-error .vue-flow__edge-path {
+  stroke: var(--color-red);
+  stroke-dasharray: 6 4;
+}
+.vue-flow .vue-flow__edge-text {
+  fill: var(--color-slate);
+  font-size: var(--text-small);
+}
+.vue-flow .vue-flow__edge-textbg {
+  fill: var(--color-canvas);
+}
+.vue-flow .vue-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-canvas);
+  border-radius: var(--radius-pill);
+  background: var(--color-steel);
+}
+.vue-flow .vue-flow__handle.handle-error {
+  background: var(--color-red);
+}
+.vue-flow .vue-flow__handle.connectable:hover {
+  background: var(--color-blue);
+}
+.vue-flow .vue-flow__controls,
+.vue-flow .vue-flow__minimap {
+  border: 1px solid var(--color-smoke);
+  border-radius: var(--radius-button);
+  background-color: var(--color-canvas);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+}
+.vue-flow .vue-flow__controls-button {
+  border-bottom: 1px solid var(--color-ash);
+  background: var(--color-canvas);
+  fill: var(--color-charcoal);
+}
+.vue-flow .vue-flow__controls-button:hover {
+  background: var(--color-paper);
 }
 
 @layer base {

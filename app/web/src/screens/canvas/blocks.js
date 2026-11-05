@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// The canvas block catalog: palette, titles, icons, port labels, and the ops that add a new block or start a new graph.
+import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } from './contract.js'
+
+export const PALETTE = () => [
+  { group: 'Dữ liệu & luật', blocks: [
+    { kind: 'lookup', title: 'Tra dữ liệu', desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
+    { kind: 'rule', title: 'Luật', desc: 'Bảng luật cho ra giá trị hoặc lý do' },
+    { kind: 'branch', title: 'Rẽ nhánh', desc: 'Chọn đường đi theo điều kiện' },
+  ] },
+  { group: 'Con người', blocks: [
+    { kind: 'approval', title: 'Duyệt', desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung' },
+    { kind: 'staff', title: 'Nhập thông tin', desc: 'Người phụ trách điền thêm thông tin' },
+    { kind: 'revise', title: 'Bổ sung', desc: 'Người gửi sửa lại hồ sơ' },
+  ] },
+  { group: 'Hệ thống', blocks: [
+    { kind: 'screening', title: 'Sàng lọc AI', desc: 'AI đọc hồ sơ theo tiêu chí' },
+    { kind: 'issue', title: 'Cấp văn bản', desc: 'Tạo và ký văn bản' },
+    { kind: 'end', title: 'Kết thúc', desc: 'Kết quả cuối của hồ sơ' },
+  ] },
+  { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
+]
+
+export const KIND_TITLE = {
+  start: 'Bắt đầu', lookup: 'Tra dữ liệu', rule: 'Luật', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)',
+  staff: 'Nhập thông tin', revise: 'Bổ sung', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết thúc',
+}
+export const KIND_ICON = {
+  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', end: '■',
+}
+
+const FIXED_LABEL = {
+  duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại', out: '',
+}
+
+export function PORT_LABEL(node) {
+  const label = {}
+  for (const port of portsOf(node)) {
+    const row = node.kind === 'branch' ? node.props.rows.find((r) => r.id === port) : undefined
+    if (row) label[port] = row.when.map((c) => `${c.var} ${c.op} ${c.ref ?? c.value}`).join(' và ') || `Dòng ${row.id}`
+    else label[port] = FIXED_LABEL[port] ?? port
+  }
+  return label
+}
+
+const PROPS = {
+  lookup: () => ({}),
+  rule: (table) => ({ table }),
+  branch: () => ({ rows: [], otherwise: true }),
+  approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false }),
+  staff: () => ({ groups: null, groupFrom: null, fields: [] }),
+  revise: () => ({ fields: [] }),
+  screening: () => ({}),
+  issue: () => ({}),
+  end: () => ({ outcome: 'approved' }),
+}
+
+function defaultName(graph, kind) {
+  const title = KIND_TITLE[kind]
+  const taken = new Set(graph.nodes.map((n) => n.name))
+  let name = title
+  for (let n = 2; taken.has(name); n++) name = `${title} ${n}`
+  return name
+}
+
+export function newBlockOps(graph, kind, position) {
+  if (!Object.hasOwn(PROPS, kind)) throw new Error(`block: unknown kind ${kind}`)
+  const used = usedIds(graph)
+  const id = nextId(used, PREFIX[kind])
+  used.add(id)
+  const name = defaultName(graph, kind)
+  const side = []
+  let table = ''
+  if (kind === 'rule') {
+    const base = baseOf(graph.process.key || 'moi')
+    const files = new Set(graph.tables.map((t) => t.file))
+    const keys = new Set(graph.tables.map((t) => t.key))
+    let m = 1
+    while (files.has(`t${m}`) || keys.has(`${base}_t${m}`)) m++
+    table = `${base}_t${m}`
+    side.push({ op: 'setTable', key: table, path: '', value: {
+      key: table, file: `t${m}`, fileId: `${base}T${m}`, fileName: name, name, hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [],
+    } })
+  }
+  if (kind === 'screening' && graph.screening === null) {
+    side.push({ op: 'setProcess', path: 'screening', value: { criteria: [], normal: [], fields: [], context: [], attachment: false } })
+  }
+  if (kind === 'issue' && graph.document === null) side.push({ op: 'setProcess', path: 'document', value: { template: null, ledger: null } })
+  const parts = kind === 'approval' ? { gateway: partId(id, 'Gw', used), doneFlow: partId(id, 'Done', used) }
+    : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) } : {}
+  const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props: PROPS[kind](table), parts,
+    timer: kind === 'screening' ? { id: partId(id, 'Timer', used), duration: 'PT2M', edge: null } : null }
+  return { id, ops: [{ op: 'addNode', node }, ...side] }
+}
+
+export function newGraph({ managers }) {
+  const node = (id, kind, name, x, props) => ({ id, kind, name, position: { x, y: 0 }, size: { ...NODE_SIZE }, doc: '', props, parts: {}, timer: null })
+  return {
+    format: FORMAT,
+    process: { key: '', keySource: 'name', name: '', description: '', department: '', managers, starters: null, licence: null, doc: '' },
+    layout: 'di', viewOnly: null, lookups: [], tables: [], screening: null, document: null,
+    nodes: [node('start', 'start', KIND_TITLE.start, 0, { fields: [] }), node('end1', 'end', KIND_TITLE.end, 560, { outcome: 'approved' })],
+    edges: [], notes: [], imports: null, dropped: [],
+  }
+}
+
+const idsOf = (list) => new Set(list.map((x) => x.id))
+export function newFieldId(graph) {
+  return nextId(new Set([...usedIds(graph), ...graph.nodes.flatMap((n) => [...idsOf(n.props.fields ?? [])])]), 'muc')
+}
+export const newEnumId = (field) => nextId(idsOf(field.values ?? []), 'gt')
+export function newLookupName(graph, view) {
+  // LOOKUP_NAME is letters only: a word starting with a digit adds nothing, and an empty result starts from x.
+  let name = view.split('_').map((w) => w[0] ?? '').join('').toLowerCase().replace(/[^a-z]/g, '') || 'x'
+  const taken = new Set(graph.lookups.map((l) => l.name))
+  while (taken.has(name)) name += 'x'
+  return name
+}

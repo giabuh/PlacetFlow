@@ -432,9 +432,10 @@ export function taskDetail(id) {
     lastComment: v.comment ?? null,
     changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges) : []),
     revisions: (v.revisionHistory ? JSON.parse(v.revisionHistory) : []).map((r) => ({ ...r, changes: shownChanges(row.processKey, r.changes) })),
-    // Department data is for reviewers only: the requester's supplement step gets none.
+    // Department data is for reviewers and staff steps: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
+    mode: review ? 'review' : 'supplement', staffData: [],
   }
 }
 
@@ -785,7 +786,7 @@ const PREVIEW_GRAPH = {
 }
 
 export const uploadPreview = (key = 'de-nghi-chi-phi') => ({
-  ok: true, key, name: 'Đề nghị chi phí', replaces: null, specStripped: null, opensInDesigner: false, graph: PREVIEW_GRAPH,
+  ok: true, key, name: 'Đề nghị chi phí', replaces: null, specStripped: null, opensInCanvas: true, warnings: [], graph: PREVIEW_GRAPH,
   steps: {
     info: { name: 'Đề nghị chi phí', key, description: 'Xin duyệt một khoản chi theo mức tiền.', department: 'Phòng Kế hoạch', starters: [{ code: 'giang-vien', label: 'Giảng viên' }], managers: [{ code: 'quan-tri-quy-trinh', label: 'Quản trị quy trình' }] },
     fields: [

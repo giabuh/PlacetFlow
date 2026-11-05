@@ -344,6 +344,7 @@ test('batch approves only screened staff reviews and skips unreviewed tasks', as
   const skipped = await call('/api/tasks/batch', { ids: ['t1'] })
   assert.equal(skipped.json().done.length, 0)
   assert.equal(skipped.json().skipped.length, 1)
+  assert.match(skipped.json().skipped[0].message, /chưa được AI xác nhận là hợp lệ/)
 })
 
 test('a review records who approved, for which group, in the trail and the approvers list', async (t) => {
@@ -1253,4 +1254,95 @@ test('a request or preflight on a version that is no longer the latest answers 4
     if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien' }] }
   }
   assert.equal((await call('/api/requests', body)).statusCode, 200)
+})
+
+test('request lists read every approved and rejected end id, and guide an approval with no issue step as approved', async (t) => {
+  const { state, call } = await fixture(t, {
+    requests: [{ id: 1, process_instance_id: 'p1' }, { id: 2, process_instance_id: 'p2' }, { id: 3, process_instance_id: 'p3' }],
+    histories: { p1: { endTime: '2026-10-26', endActivityId: 'end-rejected-2' }, p2: { endTime: '2026-10-26', endActivityId: 'end-approved-2' }, p3: { endTime: '2026-10-26', endActivityId: 'end-approved' } },
+    variablesByProcess: { p1: { initiator: 'sv1' }, p2: { initiator: 'sv1', documentId: 'doc1' }, p3: { initiator: 'sv1' } },
+  })
+  let rows = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual(rows.map((r) => r.status), ['Từ chối', 'Đã duyệt', 'Đã duyệt'])
+  assert.match(rows[0].guidance.summary, /bị từ chối/)
+  assert.equal(rows[1].guidance.nextAction, 'documents')
+  assert.match(rows[2].guidance.summary, /chưa ghi nhận/, 'the bundled definition issues a document')
+  state.bpmnXml = BPMN_XML.replace(/<serviceTask id="issue"[^>]*\/>/, '')
+  rows = (await call('/api/requests', undefined, 'GET')).json()
+  assert.equal(rows[2].guidance.nextAction, 'done')
+  assert.equal(rows[1].guidance.nextAction, 'documents')
+})
+
+test('the timeline of a request ending at end-approved-2 reads approved', async (t) => {
+  const { call } = await fixture(t, { histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved-2' } } })
+  assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().status, 'Đã duyệt')
+})
+
+test('history variable reads ask for up to 1000', async (t) => {
+  const { state, call } = await fixture(t, { requests: [{ id: 1, process_instance_id: 'p1' }] })
+  await call('/api/requests', undefined, 'GET')
+  await call('/api/requests/p1/timeline', undefined, 'GET')
+  const reads = state.paths.filter((p) => p.path.includes('historic-variable-instances'))
+  assert.ok(reads.length >= 2 && reads.every((p) => p.path.endsWith('size=1000')))
+})
+
+test('insights read history variables up to 1000', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, history: [{ id: 'p1', endActivityId: 'end-rejected' }] })
+  assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 200)
+  const reads = state.paths.filter((p) => p.path.includes('historic-variable-instances'))
+  assert.ok(reads.length >= 1 && reads.every((p) => p.path.endsWith('size=1000')))
+})
+
+const STAFF_FORM = { formProperties: [{ id: 'soLieu', name: 'Số liệu', type: 'long', writable: true, required: true }] }
+const staffTask = { id: 't1', taskDefinitionKey: 'nhap', processInstanceId: 'p1', assignee: null, name: 'Phòng TC nhập số liệu' }
+const staffFixture = (t, extra = {}) => fixture(t, { task: staffTask, user: { username: 'tc1', name: 'Kế toán', roles: ['ctsv'], token: 'user' },
+  route: (path) => (path.startsWith('/workflow/form/form-data?taskId') ? STAFF_FORM : undefined), ...extra })
+
+test('a member of the candidate group completes a staff step: typed values and _by only, no trail', async (t) => {
+  const { state, call } = await staffFixture(t)
+  const res = await call('/api/tasks/t1', { values: { soLieu: '1200' } })
+  assert.equal(res.statusCode, 200, res.body)
+  const complete = state.writes.find((w) => w.path === '/workflow/runtime/tasks/t1')
+  assert.deepEqual(complete.body.variables, [{ name: 'soLieu', type: 'long', value: 1200 }, { name: 'nhap_by', type: 'string', value: 'tc1' }])
+})
+
+test('a user outside the candidate groups cannot complete a staff step', async (t) => {
+  const { state, call } = await staffFixture(t, { user: { username: 'x1', name: 'Khác', roles: ['khac'], token: 'user' } })
+  assert.equal((await call('/api/tasks/t1', { values: { soLieu: '1200' } })).statusCode, 403)
+  assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
+})
+
+test('GET a staff task answers mode staff with linked data and no rule', async (t) => {
+  const { state, call } = await staffFixture(t)
+  const body = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.equal(body.mode, 'staff')
+  assert.equal(body.rule, null)
+  assert.deepEqual(body.staffData, [])
+  assert.ok(state.paths.some((p) => p.path === '/data/nguon_du_lieu'))
+})
+
+test('a review task is mode review and lists what the staff steps that ran entered', async (t) => {
+  const officer = { username: 'officer', name: 'CB', roles: ['ctsv'], token: 'user' }
+  const plain = await fixture(t, { user: officer })
+  const r = await plain.call('/api/tasks/t1', undefined, 'GET'); assert.equal(r.json().mode, 'review', r.body)
+  const staffUserTask = '<userTask id="nhap" name="Phòng TC nhập số liệu" flowable:candidateGroups="tc"><extensionElements><flowable:formProperty id="soLieu" name="Số liệu" type="long"/></extensionElements></userTask>'
+  const { call } = await fixture(t, { bpmnXml: BPMN_XML.replace('<userTask id="ctsvReview"', `${staffUserTask}<userTask id="ctsvReview"`), user: officer, vars: { initiator: 'sv1', nhap_by: 'tc1', soLieu: 1200 } })
+  const body = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual(body.staffData, [{ step: 'Phòng TC nhập số liệu', fields: [{ id: 'soLieu', name: 'Số liệu', value: '1.200' }] }])
+})
+
+test('the supplement task is mode supplement with no staff data', async (t) => {
+  const { call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1', name: 'Bổ sung' } })
+  const body = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.equal(body.mode, 'supplement')
+  assert.deepEqual(body.staffData, [])
+})
+
+test('batch approval skips a staff task', async (t) => {
+  const { state, call } = await staffFixture(t)
+  const res = (await call('/api/tasks/batch', { ids: ['t1'] })).json()
+  assert.deepEqual(res.done, [])
+  assert.equal(res.skipped[0].id, 't1')
+  assert.equal(res.skipped[0].message, 'Việc "Phòng TC nhập số liệu" không phải bước duyệt, hãy mở để xử lý')
+  assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
 })

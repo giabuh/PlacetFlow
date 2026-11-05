@@ -12,28 +12,28 @@ const STEP_OF = { key: 1, specVersion: 1, nextFieldNo: 2, nextStepNo: 5, name: 1
   fields: 2, lookups: 3, rules: 4, routing: 5, approvals: 5, supplementName: 5, ai: 6, document: 6 }
 const ROOT_KEYS = Object.keys(STEP_OF)
 const NAME_MAX = 100
-const ID = /^[a-zA-Z][a-zA-Z0-9_]*$/
-const ENUM_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
-const LOOKUP_NAME = /^[a-z]+$/
-const VIEW_OR_COLUMN = /^[a-z][a-z0-9_]*$/
-const GROUP = /^[a-z0-9-]+$/
+export const ID = /^[a-zA-Z][a-zA-Z0-9_]*$/
+export const ENUM_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
+export const LOOKUP_NAME = /^[a-z]+$/
+export const VIEW_OR_COLUMN = /^[a-z][a-z0-9_]*$/
+export const GROUP = /^[a-z0-9-]+$/
 // No hyphen at the end or twice: camel() drops them, so "a-" and "a" would be one decision key.
-const KEY = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+export const KEY = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 const STEP_ID = /^[a-z][a-zA-Z0-9]*Review$/
 const FLOW_VALUE = /^[a-z0-9-]+$/
 const NUMBER = /^-?\d+(\.\d+)?$/
 const OPS = new Set(['==', '!=', '<', '>', '<=', '>='])
 const EQUALITY = new Set(['==', '!='])
-const UNSAFE_LITERAL = /["\\$#{}]/
+export const UNSAFE_LITERAL = /["\\$#{}]/
 // U+FFFE and U+FFFF are not XML 1.0: Flowable's parser refuses the file, though xmldom reads it.
-const CONTROL = /[\p{Cc}\uFFFE\uFFFF]/u
+export const CONTROL = /[\p{Cc}\uFFFE\uFFFF]/u
 // No real key is near this. Each string under a key carries its path, so a long one would be copied thousands of times.
 const MAX_KEY_LENGTH = 100
 const MAX_ERRORS = 100
-const NOT_FIELD_IDS = new Set(['moTa', 'phongBan', 'quanLyNhom', 'reason', 'decision', 'comment', 'exceptionNote', '__proto__', 'constructor', 'prototype'])
-const DECISIONS = new Set(['duyet', 'tu-choi', 'bo-sung'])
+export const NOT_FIELD_IDS = new Set(['moTa', 'phongBan', 'quanLyNhom', 'reason', 'decision', 'comment', 'exceptionNote', '__proto__', 'constructor', 'prototype'])
+export const DECISIONS = new Set(['duyet', 'tu-choi', 'bo-sung'])
 const BAD_STEMS = new Set(['issue', 'issued', 'recheck'])
-const FIELD_TYPES = new Set(['string', 'long', 'enum', 'file'])
+export const FIELD_TYPES = new Set(['string', 'long', 'enum', 'file'])
 
 const chars = (text) => [...String(text).normalize('NFC')].length
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -182,7 +182,7 @@ function checkEnumValues(values, path, add) {
 
 // issue_document looks the budget up by this value (003_ledger.sql:156), so it must be what the budget lookup itself
 // reads by, or the column it matched. Any other column gives a wrong unit, or a number or a name in its place.
-function isLedgerUnit(unit, lookups, sources) {
+export function isLedgerUnit(unit, lookups, sources) {
   if (typeof unit !== 'string') return false
   const named = lookups.filter((l) => typeof l?.name === 'string')
   const isTextColumn = named.some((l) => {

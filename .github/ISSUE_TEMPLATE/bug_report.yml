@@ -31,7 +31,7 @@ body:
       label: Khu vực
       options:
         - Tầng 1 (Keycloak, APISIX, PostgreSQL/PostgREST, SeaweedFS, Flowable)
-        - Trình thiết kế quy trình 6 bước (Designer & Builder)
+        - Khung vẽ quy trình (Canvas & Builder)
         - Ứng dụng web (Giao diện Vue 3)
         - BFF (Máy chủ ứng dụng Fastify)
         - Sàng lọc AI & Trợ lý AI

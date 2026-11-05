@@ -30,7 +30,6 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 - Mã trên thẻ của người duyệt chỉ được đổi thành tên khi nằm ở cột `don_vi` (tên đơn vị) hoặc cột trong `cot_nhom_duyet` (nhãn vai trò); cột text khác hiện nguyên mã, trừ khi nguồn khai `gia_tri`.
 - Bước ghi sổ ngân sách hay nâng cấp duyệt sau phê duyệt trên quy trình mới không tạo được trong biểu mẫu, ngoài mẫu cột đánh dấu.
 - Người duyệt thấy mọi cột đã đăng ký của nguồn được chọn; biểu mẫu nói rõ điều này trước khi chọn.
-- Không kiểm tra vai trò có người giữ hay chưa; danh sách quản trị báo các dấu hiệu kẹt.
 - Trên bản demo không tài khoản nào mở được `duyet-to-trinh` trong trình thiết kế, vì không quản trị viên nào giữ `ban-giam-doc`.
 
 

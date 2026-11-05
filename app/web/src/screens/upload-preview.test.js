@@ -11,7 +11,7 @@ const render = (result, extra = {}) => renderSfc('screens/UploadPreview.vue', { 
 
 test('step 1 shows the process, new or replacing, and what happens after deploy', async () => {
   const html = await render(valid())
-  for (const s of ['Thông tin chung', 'AI và văn bản', valid().steps.info.name, 'Quy trình mới', 'mở ở chế độ chỉ xem', 'Triển khai', 'Hủy']) assert.ok(html.includes(s), s)
+  for (const s of ['Thông tin chung', 'AI và văn bản', valid().steps.info.name, 'Quy trình mới', 'Triển khai', 'Hủy']) assert.ok(html.includes(s), s)
   assert.match(await render({ ...valid(), replaces: { version: 3, running: 2 } }), /Sẽ thay phiên bản 3 · 2 hồ sơ đang chạy giữ bản cũ/)
   assert.match(await render({ ...valid(), specStripped: 'Tệp BPMN khác với quy trình dựng từ bản thiết kế' }), /Bản thiết kế trong tệp sẽ không được giữ: Tệp BPMN khác/)
 })
@@ -35,7 +35,7 @@ test('deploy and cancel are emitted; deploy waits while busy', async () => {
 test('a refused package lists each problem and offers no deploy', async () => {
   const page = await mountSfc('screens/UploadPreview.vue', { spec: null, result: uploadPreviewInvalid() })
   assert.ok(page.text.includes('Phần tử không được phép: <scriptTask id="s1">'))
-  assert.equal(page.el('preview-deploy'), null); assert.ok(page.text.includes('Chọn tệp khác'))
+  assert.ok(!page.el('preview-deploy')); assert.ok(page.text.includes('Chọn tệp khác'))
 })
 
 const stepText = async (result, nexts) => {
@@ -69,4 +69,13 @@ test('empty states', async () => {
   assert.match(await stepText(r, 3), /Không có bảng luật/)
   const last = await stepText(r, 5)
   assert.match(last, /AI không chạy với/); assert.match(last, /Không ghi sổ ngân sách/)
+})
+
+test('the canvas line says whether the package opens there, and warnings are listed', async () => {
+  assert.doesNotMatch(await render(valid()), /trình thiết kế|chế độ chỉ xem\./)
+  const open = await render({ ...valid(), opensInCanvas: true, warnings: [] })
+  assert.match(open, /Mở được trên khung vẽ để sửa\./); assert.ok(!open.includes('Cần xem lại'))
+  const view = await render({ ...valid(), opensInCanvas: false, warnings: ['Thiếu nhóm duyệt', 'Bảng luật trống'] })
+  assert.match(view, /Khung vẽ chỉ mở quy trình này ở chế độ xem\./)
+  assert.match(view, /Cần xem lại/); assert.ok(view.includes('Thiếu nhóm duyệt') && view.includes('Bảng luật trống'))
 })

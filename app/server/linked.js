@@ -2,7 +2,8 @@
 // What a reviewer sees of a case's looked-up department data: each lookup the process declares, with the
 // department and source it came from, plus the result of its screening rule. Read from the instance's variables
 // (the lookup step wrote them as <name>_found and <name>_<column>); nothing is stored or computed here.
-import { parseLookups } from './definition.js'
+import { NS, byTag, parseLookups } from './definition.js'
+import { shownValue } from './forms.js'
 
 const GAP = '—'
 const NUMBER = new Intl.NumberFormat('vi-VN')
@@ -70,4 +71,19 @@ export function ruleOf(vars) {
   if (vars?.ruleOk === undefined || vars.ruleOk === null) return null
   const reasons = typeof vars.ruleReasons === 'string' ? vars.ruleReasons.split('; ').map((r) => r.trim()).filter(Boolean) : []
   return { ok: isTrue(vars.ruleOk), reasons }
+}
+
+// What the staff steps that already ran entered (their <id>_by is set), for a reviewer's card, labelled by step (spec §7 #3b).
+// Never printed on a document: documents describe the start form only.
+export function staffData(doc, vars) {
+  return byTag(doc, NS.bpmn, 'userTask').flatMap((t) => {
+    const props = byTag(t, NS.flowable, 'formProperty')
+    const id = t.getAttribute('id')
+    if (t.hasAttributeNS(NS.flowable, 'assignee') || props.some((p) => p.getAttribute('id') === 'decision') || !vars?.[`${id}_by`]) return []
+    const fields = props.filter((p) => vars[p.getAttribute('id')] !== undefined).map((p) => {
+      const field = { type: p.getAttribute('type') || 'string', enumValues: byTag(p, NS.flowable, 'value').map((v) => ({ id: v.getAttribute('id'), name: v.getAttribute('name') })) }
+      return { id: p.getAttribute('id'), name: p.getAttribute('name') || p.getAttribute('id'), value: shownValue(field, vars[p.getAttribute('id')]) }
+    })
+    return [{ step: t.getAttribute('name') || id, fields }]
+  })
 }

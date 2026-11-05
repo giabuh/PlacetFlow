@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { parseXml } from './definition.js'
-import { flowGraph, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
+import { flowGraph, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from './progress.js'
 import { build } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { SOURCES } from './test-sources.js'
@@ -206,4 +206,50 @@ test('requesterGraph drops a label when paths disagree', () => {
   const r = requesterGraph({ start: 'a', nodes: [n('a'), n('m1', 'exclusiveGateway'), n('m2', 'exclusiveGateway'), n('b')],
     edges: [{ from: 'a', to: 'm1', label: 'X' }, { from: 'a', to: 'm2', label: 'Y' }, { from: 'm1', to: 'b' }, { from: 'm2', to: 'b' }] })
   assert.deepEqual(r.edges, [{ from: 'a', to: 'b' }])
+})
+
+test('outcomeOf reads every approved and rejected end id, and nothing else', () => {
+  for (const id of ['end-approved', 'end-approved-2', 'end-approved-x1']) assert.equal(outcomeOf(id), 'approved')
+  for (const id of ['end-rejected', 'end-rejected-2']) assert.equal(outcomeOf(id), 'rejected')
+  for (const id of ['end-approved-', 'end-approvedX', 'end-Approved', 'end', '', null, undefined]) assert.equal(outcomeOf(id), 'other')
+})
+
+test('no server file compares end ids itself', () => {
+  const dir = new URL('./', import.meta.url)
+  const offenders = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js') && !['progress.js', 'builder.js'].includes(f))
+    .filter((f) => /end-(approved|rejected)/.test(readFileSync(new URL(f, dir), 'utf8')))
+  assert.deepEqual(offenders, [])
+})
+
+test('with no issue step, a step is certain when every approved end needs it', () => {
+  const node = (id, extra = {}) => [id, { id, kind: id.startsWith('end') ? 'endEvent' : 'userTask', name: id, review: !id.startsWith('end') && id !== 'gw', supplement: false, issue: false, ...extra }]
+  const graph = { start: 's', nodes: new Map([node('s', { kind: 'startEvent', review: false }), node('a'), node('gw', { kind: 'exclusiveGateway', review: false }), node('b'), node('end-approved'), node('end-approved-2'), node('end-rejected')]),
+    next: new Map([['s', ['a']], ['a', ['gw']], ['gw', ['end-approved', 'end-approved-2', 'b']], ['b', ['end-rejected']], ['end-approved', []], ['end-approved-2', []], ['end-rejected', []]]) }
+  assert.deepEqual(planSteps(graph).map(({ id, state }) => [id, state]), [['a', 'next'], ['b', 'maybe']])
+})
+
+const STAFF_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
+  <process id="p" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="nhap"/>
+    <userTask id="nhap" name="Phòng TC nhập số liệu" flowable:candidateGroups="tc"><extensionElements><flowable:formProperty id="soLieu" name="Số liệu" type="long" required="true"/></extensionElements></userTask>
+    <sequenceFlow id="f2" sourceRef="nhap" targetRef="duyet"/>
+    <userTask id="duyet" name="Lãnh đạo duyệt" flowable:candidateGroups="ld"><extensionElements><flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"><flowable:value id="duyet" name="Duyệt"/></flowable:formProperty></extensionElements></userTask>
+    <sequenceFlow id="f3" sourceRef="duyet" targetRef="end-approved"/>
+    <endEvent id="end-approved"/>
+  </process>
+</definitions>`
+
+test('a staff step is flagged, kept for the requester, listed ahead, and not counted in "bước x/y"', () => {
+  const graph = flowGraph(parseXml(STAFF_BPMN))
+  assert.equal(graph.nodes.get('nhap').staff, true)
+  assert.equal(graph.nodes.get('duyet').staff, false)
+  const json = graphJson(graph)
+  assert.equal(json.nodes.find((n) => n.id === 'nhap').staff, true)
+  assert.equal('staff' in json.nodes.find((n) => n.id === 'duyet'), false)
+  assert.ok(requesterGraph(json).nodes.some((n) => n.id === 'nhap'))
+  const steps = planSteps(graph, { current: 'nhap' })
+  assert.deepEqual(steps.map(({ id, state }) => [id, state]), [['nhap', 'current'], ['duyet', 'next']])
+  assert.deepEqual(progressOf(steps, graph), { at: 1, of: 1 })
 })
