@@ -59,6 +59,12 @@ test('the designer routes', () => {
   assert.equal(routeOf('designerOpen', { key: 'a' }), '#/thiet-ke/a')
 })
 
+test('the canvas routes', () => {
+  assert.deepEqual(parseRoute('#/khung-ve'), { name: 'canvas', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/khung-ve/de-nghi-mua-sam'), { name: 'canvasOpen', params: { key: 'de-nghi-mua-sam' }, query: {} })
+  assert.equal(routeOf('canvasOpen', { key: 'a' }), '#/khung-ve/a')
+})
+
 test('the user administration page lives at #/nguoi-dung', () => {
   assert.deepEqual(parseRoute('#/nguoi-dung'), { name: 'users', params: {}, query: {} })
   assert.equal(routeOf('users'), '#/nguoi-dung')

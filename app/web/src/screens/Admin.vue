@@ -85,14 +85,21 @@ watch(inject(RELOAD), load)
 <template>
   <div class="flex flex-col gap-4">
     <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
-      <template #actions><UiButton variant="primary" @click="navigate('designer')">Tạo {{ t('quyTrinh') }}</UiButton></template>
+      <template #actions>
+        <div class="flex flex-wrap gap-2">
+          <UiButton @click="navigate('canvas')">Vẽ {{ t('quyTrinh') }} mới</UiButton>
+          <UiButton variant="primary" @click="navigate('designer')">Tạo {{ t('quyTrinh') }}</UiButton>
+        </div>
+      </template>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
         <template #cell-managers="{ row }"><span class="inline-block min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
-        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Sửa' : 'Chỉ xem' }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton></template>
+        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('designerOpen', { key: row.key })">{{ row.hasSpec ? 'Sửa' : 'Chỉ xem' }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+          <UiButton variant="link" class="ml-3" @click="navigate('canvasOpen', { key: row.key })">Khung vẽ<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+        </template>
       </UiTable>
     </UiPanel>
     <UiAlert v-if="stripped" tone="error">

@@ -144,6 +144,16 @@ test('the designer is a page of its own, lit and named under process administrat
   }
 })
 
+test('the canvas is a page of its own, lit and named under process administration', () => {
+  for (const name of ['canvas', 'canvasOpen']) {
+    const r = route(name, name === 'canvasOpen' ? { key: 'a' } : {})
+    assert.equal(pageOf(r), 'canvas')
+    assert.equal(itemOf(r), 'admin')
+    assert.equal(crumbOf(r), 'Thiết kế & vận hành / Khung vẽ quy trình')
+  }
+  assert.equal(pages().canvas.desc, 'Vẽ và sửa quy trình bằng các khối.')
+})
+
 test('the user page is for quan-tri-he-thong only, under Quản trị hệ thống', () => {
   const groups = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false })
   const ids = (roles) => groups(roles).flatMap((g) => g.items).map((i) => i.id)

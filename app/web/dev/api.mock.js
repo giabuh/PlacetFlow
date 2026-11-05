@@ -2,12 +2,20 @@
 // Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
-// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503.
+// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
+// server's own codec and checks on the designer's sample processes.
+import './node-shim.js'
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
 import { apiError } from '../src/api-error.js'
 import { validateConfig, configFrom } from '../../server/terms.js'
 import { DAYS } from '../../server/overview.js'
+import { build, packageFiles } from '../../server/builder.js'
+import { packageToGraph } from '../../server/canvas-codec.js'
+import { checkGraph, checkGraphShape } from '../../server/canvas-check.js'
+import { prepareGraph } from '../../server/canvas-model.js'
+import { availableTemplates } from '../../server/templates.js'
+import { SOURCES } from '../../server/test-sources.js'
 
 const params = new URLSearchParams(location.search)
 const who = F.USERS[params.get('as')] ? params.get('as') : 'ctsv'
@@ -133,7 +141,8 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (params.has('deployFail')) throw new Error('Flowable từ chối BPMN: thử nghiệm')
     return { key: F.uploadedKey(body.files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: params.has('stripped') ? B.STRIPPED : null }
   }
-  if (route.startsWith('/admin/builder/') && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if ((route.startsWith('/admin/builder/') || route.startsWith('/admin/canvas/')) && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if (route.startsWith('/admin/canvas/')) return canvasRoute(route, method, body)
   if (get && route === '/admin/builder/catalog') return B.catalog()
   if (get && route.startsWith('/admin/builder/spec/')) {
     const key = decodeURIComponent(route.split('/')[4])
@@ -161,6 +170,51 @@ async function respond(path, { method = 'GET', body } = {}) {
     return F.systemStatus()
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
+}
+
+// As server/canvas-routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.
+function canvasRoute(route, method, body) {
+  const latest = (key) => state.versions[key] ?? (B.specRefusal(key, who) ? null : B.specAnswer(key)?.version ?? null)
+  if (method === 'GET' && route.startsWith('/admin/canvas/process/')) {
+    const key = decodeURIComponent(route.split('/')[4])
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const answer = B.specAnswer(key)
+    const spec = answer.spec ?? B.specAnswer('de-nghi-mua-sam').spec
+    const pkg = build({ ...spec, key }, SOURCES)
+    const [bpmn, ...dmns] = packageFiles(key, pkg)
+    const { graph, diagram } = packageToGraph({ bpmn: bpmn.xml, dmns }, { sources: SOURCES, templates: availableTemplates() })
+    graph.process.keySource = 'deployed'
+    if (!answer.spec) graph.viewOnly = { reasons: [answer.viewOnlyReason] }
+    return { graph, diagram, version: latest(key), running: answer.running }
+  }
+  const p = prepareCanvas(body.graph, body.baseVersion)
+  if (route === '/admin/canvas/check') {
+    const yours = p.status === 'yours'
+    const version = latest(p.key)
+    return { graph: p.graph, findings: p.findings, dataMap: p.dataMap, keyStatus: p.status, replaces: yours ? { version, running: 3 } : null, renamed: null }
+  }
+  if (route === '/admin/canvas/deploy') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    if (p.status === 'other') throw apiError(403, { message: 'Quy trình này do nhóm khác quản lý' })
+    const deployed = latest(p.key)
+    if (params.has('stale') && state.versions[p.key] === undefined && deployed !== null) state.versions[p.key] = deployed + 1
+    if (latest(p.key) !== body.baseVersion) throw apiError(409, B.conflictBody(latest(p.key)))
+    state.versions[p.key] = (body.baseVersion ?? 0) + 1
+    return { key: p.key, version: state.versions[p.key] }
+  }
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+function prepareCanvas(input, baseVersion) {
+  const shape = checkGraphShape(input)
+  if (!shape.ok) throw apiError(400, { message: 'Bản thiết kế không đúng định dạng khung vẽ', findings: shape.findings })
+  const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources: SOURCES })
+  const key = graph.process.key
+  const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
+  const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
+  return { graph, key, status, findings, dataMap }
 }
 
 // As the BFF: 20 a page, q matches username, name or email; only quan-tri-he-thong; own lock and own admin role are refused.

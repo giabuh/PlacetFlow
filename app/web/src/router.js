@@ -14,6 +14,8 @@ export const ROUTES = {
   admin: 'quan-ly',
   designer: 'thiet-ke',
   designerOpen: 'thiet-ke/:key',
+  canvas: 'khung-ve',
+  canvasOpen: 'khung-ve/:key',
   settings: 'cai-dat',
   users: 'nguoi-dung',
   units: 'don-vi',

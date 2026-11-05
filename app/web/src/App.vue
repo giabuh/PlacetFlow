@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup>
-import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { kc, api } from './api.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './run.js'
 import { knownRoute, parseRoute, routeOf } from './router.js'
@@ -26,6 +26,8 @@ import Roles from './screens/Roles.vue'
 import SystemStatus from './screens/SystemStatus.vue'
 import Settings from './screens/Settings.vue'
 import Designer from './screens/Designer.vue'
+// Vue Flow and dagre load only when the canvas opens.
+const Canvas = defineAsyncComponent(() => import('./screens/Canvas.vue'))
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -88,7 +90,7 @@ const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
   if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
-  if (['designer', 'designerOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
+  if (['designer', 'designerOpen', 'canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   return true
 })
@@ -173,6 +175,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Designer v-if="['designer', 'designerOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
