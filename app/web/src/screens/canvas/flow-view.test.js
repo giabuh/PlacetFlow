@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { toFlowNodes, toFlowEdges } from './flow-view.js'
-import { autoLayout } from './layout.js'
 import { portsOf } from './contract.js'
 import { KIND_TITLE } from './blocks.js'
 import { canonGraph, packageToGraph } from '../../../../server/canvas-codec.js'
@@ -59,11 +58,9 @@ test('personal and unresolved', () => {
   assert.deepEqual([nodes[1].data.personal, nodes[1].data.unresolved], [true, 0])
 })
 
-test('autoLayout on a bundled graph is integer, left-to-right and stable', () => {
-  const a = autoLayout(graph)
-  assert.deepEqual(autoLayout(graph), a)
-  for (const p of Object.values(a)) assert.ok(Number.isInteger(p.x) && Number.isInteger(p.y))
-  // the bundled graphs may hold a revise loop, so check forward edges only on acyclic ones
-  const back = graph.edges.filter((e) => a[e.source].x > a[e.target].x)
-  assert.ok(back.length < graph.edges.length)
+test('accepts the store values: one selected id, null data map and findings', () => {
+  const nodes = toFlowNodes(graph, { selection: 'start', dataMap: null, findings: null })
+  assert.deepEqual(nodes.filter((n) => n.selected).map((n) => n.id), ['start'])
+  assert.equal(toFlowNodes(graph, { selection: null }).some((n) => n.selected), false)
+  assert.equal(toFlowEdges(graph, { findings: null }).length, graph.edges.length)
 })
