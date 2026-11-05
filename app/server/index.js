@@ -30,7 +30,9 @@ import { executeDecision } from './rules.js'
 import { deployBundled, deployPackage, checkPackageFiles, uploadedFiles } from './deploy.js'
 import { previewPackage } from './preview.js'
 import { validatePackage } from './validate.js'
-import { packageToGraph } from './canvas-read.js'
+import { packageToGraph } from './canvas-codec.js'
+import { canvasRoutes } from './canvas-routes.js'
+import { clearOrgCache } from './canvas-org.js'
 import { checkGraph, checkGraphShape } from './canvas-check.js'
 import { templateLabel, availableTemplates } from './templates.js'
 import { suggestRoutes } from './builder-suggest.js'
@@ -64,6 +66,7 @@ const { canvasRead = packageToGraph, canvasCheck = checkGraph } = deps
 // A test's fake gateway must not meet another test's value.
 clearConfigCache()
 clearStatusCache()
+clearOrgCache()
 // The organization's word at the moment a text is built. Cached, and never fails.
 const words = async () => (await loadConfig(gw, await bffToken(), app.log)).terms
 const w = async (key) => t(await words(), key)
@@ -917,6 +920,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
 userRoutes(app, { idp, gw, bffToken })
 orgRoutes(app, { idp, gw, bffToken, w, W })
 builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal })
+canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal })
 app.get('/api/admin/status', async (req) => {
   if (!isSystemAdmin(req.user.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
   return measureStatus({ gw, bffToken, fetch: deps.fetch, env: deps.env })
