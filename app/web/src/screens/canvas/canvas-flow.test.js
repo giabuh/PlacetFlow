@@ -512,6 +512,15 @@ test('selecting a block opens the inspector beside the board', async () => {
   assert.equal(screen.board.props.selection, null)
 })
 
+test('selecting an edge keeps the inspector closed and passes the selection back to the board', async () => {
+  const screen = await open()
+  const edge = screen.board.props.graph.edges[0].id
+  await screen.emit('select', edge)
+  assert.equal(screen.board.props.selection, edge)
+  assert.equal(screen.board.props.editing, false)
+  assert.equal(screen.named('i-name'), undefined)
+})
+
 test('the list page reaches the canvas before P6 (Decision 8)', () => {
   const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
   assert.match(admin, /navigate\('canvasOpen', \{ key: row\.key \}\)">Khung vẽ<span class="sr-only"> \{\{ processTitle\(row\) \}\}<\/span>/)
