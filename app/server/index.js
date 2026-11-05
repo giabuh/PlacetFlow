@@ -14,10 +14,11 @@ import { canStart } from './catalog.js'
 import * as agent from './agent.js'
 import { startWorker } from './workers.js'
 import { readAttachment } from './pdftext.js'
-import { screenHandler, docTypeNames, reviewContent as screenContent, verdictFrom } from './screening.js'
-import { issueHandler } from './issuing.js'
-import { parseAnchor } from './anchors.js'
-import { DEMO_DATA, ORG_NAME } from './documents.js'
+import { screenHandler, reviewContent as screenContent, verdictFrom } from './screening.js'
+import { issueHandler } from './documents/issuing.js'
+import { DEMO_DATA, ORG_NAME } from './documents/documents.js'
+import { UUID, labelOf, documentLabels } from './documents/labels.js'
+import { documentRoutes } from './documents/routes.js'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from './assistance.js'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta } from './definition.js'
 import { flowGraph, graphJson, planSteps, progressOf, outcomeOf } from './progress.js'
@@ -50,7 +51,6 @@ import { clearStatusCache, isSystemAdmin, measureStatus } from './status.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 const enc = encodeURIComponent
 // Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
@@ -159,7 +159,10 @@ app.get('/healthz', async () => ({ ok: true }))
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck }
+Object.assign(ctx, documentLabels(ctx))
+const { docLabels } = ctx
 orgConfigRoutes(app, ctx)
+documentRoutes(app, ctx)
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -608,76 +611,6 @@ app.get('/api/insights', aiLimit, async (req) => {
   return { total: rows.length, needsSupplement: rows.filter(({ v, revisions }) => v.decision === 'bo-sung' || revisions.length).length,
     rejected: rows.filter(({ h }) => outcomeOf(h.endActivityId) === 'rejected').length,
     groups, aiAvailable, analyzed: cases.length, scope: `Số đếm trên tối đa 100 ${hoSo} "${process.name}" gần nhất (${rows.length}/${history.total ?? rows.length} ${hoSo}); AI nhóm ${cases.length} ${hoSo} có vướng mắc gần nhất, mỗi nhóm chỉ đếm ${hoSo} trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
-})
-
-// Documents. Users read the list through RLS (holders: their own, issuing groups: what they issued); writes go through the ledger RPCs.
-// Label per document: the enum label of its process's docType field, else the process name.
-async function docLabels(svc, keys) {
-  return Object.fromEntries(await Promise.all([...new Set(keys)].map(async (key) => {
-    const def = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data[0]
-    return [key, def ? { name: processName(def), types: await docTypeNames(svc, def.id) } : { name: key, types: {} }]
-  })))
-}
-const labelOf = (labels, doc) => labels[doc.process_key]?.types[doc.doc_type] ?? labels[doc.process_key]?.name ?? doc.doc_type
-
-app.get('/api/documents', async (req) => {
-  const svc = await bffToken()
-  const rows = await gw(req.user.token, '/data/document_list?order=issued_at.desc')
-  const labels = await docLabels(svc, rows.map((r) => r.process_key))
-  return rows.map((r) => ({ ...r, doc_type_label: labelOf(labels, r), can_revoke: r.status !== 'da-thu-hoi' && req.user.roles.includes(r.issuer_group) }))
-})
-
-// Public: no login. verify_document returns only the abbreviated name and the last 4 digits of the student id.
-app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
-  reply.header('Cache-Control', 'no-store')
-  if (!UUID.test(req.params.id)) return { status: 'khong-ton-tai' }
-  // Anchors are optional. A malformed paper anchor (even an empty or repeated one) is a mismatch without asking
-  // the ledger; a malformed browser anchor is ignored. Absent anchors are omitted: SQL treats a JSON null as malformed.
-  const query = req.query ?? {}
-  const moc = parseAnchor(query.moc)
-  if (Object.hasOwn(query, 'moc') && !moc) return { status: 'khong-xac-minh', khong_khop: ['moc'] }
-  const nho = parseAnchor(query.nho)
-  const svc = await bffToken()
-  const doc = await gw(svc, '/data/rpc/verify_document', { method: 'POST', body: { p: { id: req.params.id, ...(moc && { moc }), ...(nho && { nho }) } } })
-  if (doc.status === 'khong-ton-tai') return { status: doc.status, ...(doc.dau_so && { dau_so: doc.dau_so }) }
-  if (doc.status === 'khong-xac-minh') return { status: doc.status, khong_khop: doc.khong_khop }
-  const labels = await docLabels(svc, [doc.process_key]).catch(() => ({}))
-  return { ...doc, doc_type_label: labelOf(labels, doc), template_label: templateLabel(doc.template), org_name: doc.org_name ?? ORG_NAME }
-})
-
-app.get('/v/:id', (_req, reply) => reply.sendFile('verify.html'))
-
-async function visibleDocument(user, id) {
-  const [doc] = UUID.test(id) ? await gw(user.token, `/data/document_list?id=eq.${id}`) : []
-  if (!doc) throw new HttpError(404, `Không tìm thấy ${await w('vanBan')}`)
-  return doc
-}
-
-app.get('/api/documents/:id/pdf', async (req, reply) => {
-  const doc = await visibleDocument(req.user, req.params.id)
-  // Seeded sample certificates have a ledger row but no file.
-  const { terms } = await loadConfig(gw, await bffToken(), req.log)
-  const res = await getFile(`documents/${doc.id}.pdf`).catch((e) => {
-    throw e.status === 404 ? new HttpError(404, `${T(terms, 'vanBan')} này không có file PDF`) : e
-  })
-  reply.header('Content-Type', 'application/pdf')
-  return reply.send(Buffer.from(await res.arrayBuffer()))
-})
-
-app.post('/api/documents/:id/revoke', async (req) => {
-  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
-  if (!reason || reason.length > 500) throw new HttpError(400, 'Hãy nhập lý do thu hồi (tối đa 500 ký tự)')
-  const doc = await visibleDocument(req.user, req.params.id)
-  if (!req.user.roles.includes(doc.issuer_group)) throw new HttpError(403, `Chỉ ${await w('donVi')} đã cấp ${await w('vanBan')} được thu hồi`)
-  if (doc.status === 'da-thu-hoi') throw new HttpError(409, `${await W('vanBan')} này đã bị thu hồi`)
-  try {
-    await gw(await bffToken(), '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason, actor: req.user.username } } })
-  } catch (e) {
-    // Another officer revoked it between the check above and the call.
-    if (String(e.detail ?? '').includes('đã bị thu hồi')) throw new HttpError(409, `${await W('vanBan')} này đã bị thu hồi`)
-    throw e
-  }
-  return { ok: true }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope

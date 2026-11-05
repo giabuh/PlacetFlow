@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who is signed in, the roles and the organization's name and words.
 import { HttpError } from '../forms.js'
-import { ORG_NAME } from '../documents.js'
+import { ORG_NAME } from '../documents/documents.js'
 import { validateConfig, configFrom } from './terms.js'
 import { loadConfig, clearConfigCache, CONFIG_ROLE } from './config.js'
 

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { HttpError } from './forms.js'
 import { NS, parseXml, serializeXml, byTag, all } from './definition.js'
 import { validatePackage } from './validate.js'
-import { sha256Hex } from './documents.js'
+import { sha256Hex } from './documents/documents.js'
 
 export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 
