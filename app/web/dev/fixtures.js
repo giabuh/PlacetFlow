@@ -73,6 +73,18 @@ export const systemStatus = () => ({
   ],
 })
 
+// The BFF's /api/apps (server/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
+const PORTAL_APPS = [
+  { id: 'dx-os', name: 'Bàn làm việc', description: 'Đề nghị, việc cần duyệt và văn bản của bạn', url: '#/', external: false, roles: ['*'] },
+  { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS', url: '/chat/oauth/gitlab/login', external: true, roles: ['*'] },
+  { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/dxos/account/', external: true, roles: ['*'] },
+]
+export const apps = (who = 'ctsv') => ({
+  apps: PORTAL_APPS
+    .filter((a) => a.roles.includes('*') || a.roles.some((r) => (USERS[who]?.realm_access?.roles ?? []).includes(r)))
+    .map(({ roles: _, ...a }) => a),
+})
+
 // api.vai_tro: the label of each Keycloak realm role (`ten` copies the realm description) and its office.
 export const roles = () => [
   ['admin', 'Quản trị toàn quyền hệ thống', ''],

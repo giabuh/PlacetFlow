@@ -58,6 +58,7 @@ async function respond(path, { method = 'GET', body } = {}) {
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
   if (get && route === '/roles') return F.roles()
+  if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
     if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')

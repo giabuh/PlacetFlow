@@ -745,3 +745,10 @@ for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
     assert.deepEqual(mock.edges.map(edgeKey), real.edges.map(edgeKey)) // in order: the layout follows edge order
   })
 }
+
+test('mock /api/apps has the BFF shape and lists the three apps of apps.json', async () => {
+  const [realApps] = await realAll('sv', ['/api/apps'])
+  sameShape([realApps], [F.apps('sv'), F.apps('ctsv')])
+  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['dx-os', 'chat', 'tai-khoan'])
+  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['dx-os', 'chat', 'tai-khoan'])
+})
