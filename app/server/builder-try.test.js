@@ -232,3 +232,10 @@ test('cleanup also deletes single-table drafts t1-t9 but not t10 or other suffix
   await cleanupDrafts(gw, 's', silent, now)
   assert.deepEqual(deleted, ['t3', 'dieuKien', 'capDuyet'])
 })
+
+test('draftXml names a missing decision; CALL_MS is 30 s', async () => {
+  const { CALL_MS } = await import('./builder-try.js')
+  assert.equal(CALL_MS, 30000)
+  const xml = '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="a" name="a"/></definitions>'
+  assert.throws(() => draftXml(xml, 'nhap_x', 'nope'), /no decision nope/)
+})

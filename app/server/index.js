@@ -27,7 +27,7 @@ import { cleanupDraftsLater } from './builder-try.js'
 import { linkedData, ruleOf, withOrgLabels, staffData } from './linked.js'
 import { runLookups, loadSources, lookupHandler } from './lookup.js'
 import { executeDecision } from './rules.js'
-import { deployBundled, deployPackage, checkPackageFiles, FILE_NAME } from './deploy.js'
+import { deployBundled, deployPackage, checkPackageFiles, uploadedFiles } from './deploy.js'
 import { previewPackage } from './preview.js'
 import { validatePackage } from './validate.js'
 import { templateLabel } from './templates.js'
@@ -846,15 +846,6 @@ async function ownershipRefusal(svc, user, files) {
   const names = new Map(roles.map((r) => [r.ma, r.ten]))
   return uploadRefusal({ roles: user.roles, key, deployedManagers: current ? managersOf(await definitionXml(svc, current.id)) : null,
     uploadedManagers: managersOf(doc), label: (g) => names.get(g) ?? g })
-}
-
-// The body check both upload routes share.
-function uploadedFiles(body) {
-  const files = body?.files
-  if (!Array.isArray(files) || !files.length || files.length > 10 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string' && FILE_NAME.test(f.name))) {
-    throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
-  }
-  return files
 }
 
 // Text bodies, not multipart: the files are small XML and this avoids another dependency.

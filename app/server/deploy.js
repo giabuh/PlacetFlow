@@ -148,3 +148,12 @@ export async function deployBundled(gw, svc, dir, sources, log) {
     }
   }
 }
+
+// The body check both upload routes share.
+export function uploadedFiles(body) {
+  const files = body?.files
+  if (!Array.isArray(files) || !files.length || files.length > 10 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string' && FILE_NAME.test(f.name))) {
+    throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
+  }
+  return files
+}

@@ -16,14 +16,14 @@ import { manages, ADMIN_ROLE } from './ownership.js'
 import { loadCatalog } from './builder-catalog.js'
 
 const enc = encodeURIComponent
-const BODY_LIMIT = 512 * 1024
+export const BODY_LIMIT = 512 * 1024
 const MAX_KEY = 64
-const BUILDER_BUG = 'Không tạo được quy trình từ bản thiết kế này. Hãy báo quản trị hệ thống.'
-const HAS_ERRORS = 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại'
+export const BUILDER_BUG = 'Không tạo được quy trình từ bản thiết kế này. Hãy báo quản trị hệ thống.'
+export const HAS_ERRORS = 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại'
 const isObject = (x) => typeof x === 'object' && x !== null
 const refused = (reply, status, message, extra = {}) => reply.code(status).send({ message, ...extra })
 // Per person, after sign-in: counted per address, ten refused calls by anyone at an office would lock out its administrators.
-const TRY_LIMIT = { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username }
+export const TRY_LIMIT = { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username }
 const TOO_BIG = [{ step: 1, field: 'name', message: 'Quy trình quá lớn: tệp sinh ra vượt 256 KB. Hãy bớt mục hoặc bước duyệt.' }]
 
 // A validator refusal after a passing schema is a bug of the builder, not the author's to fix: a short message for them,
@@ -111,14 +111,16 @@ export async function deployChecked({ gw, svc, user, key, files, sources, curren
   return { key, version: latest?.version ?? null }
 }
 
-export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal }) {
-  const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
+export const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, 'Chỉ quản trị quy trình được dùng chức năng này') }
 
-  async function keyStatus(svc, roles, key) {
-    const current = key ? await latestOf(gw, svc, key) : null
-    if (!current) return { status: 'new', current: null }
-    return { status: manages(roles, managersOf(await definitionXml(svc, current.id))) ? 'yours' : 'other', current }
-  }
+export async function keyStatus({ gw, definitionXml, managersOf }, svc, roles, key) {
+  const current = key ? await latestOf(gw, svc, key) : null
+  if (!current) return { status: 'new', current: null }
+  return { status: manages(roles, managersOf(await definitionXml(svc, current.id))) ? 'yours' : 'other', current }
+}
+
+export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ownershipRefusal }) {
+  const keyStatusIn = (svc, roles, key) => keyStatus({ gw, definitionXml, managersOf }, svc, roles, key)
 
   // Nobody may create a process for a department they are not in. An existing key is ownershipRefusal's alone, so a
   // current owner may still hand a process over.
@@ -148,7 +150,7 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
     const sources = await loadSources(gw, svc)
     const spec = normalizeSpec(req.body?.spec)
     const errors = validateSpec(spec, { sources })
-    const { status } = await keyStatus(svc, req.user.roles, spec.key)
+    const { status } = await keyStatusIn(svc, req.user.roles, spec.key)
     errors.push(...authorErrors(spec, req.user.roles, status))
     let graph = null
     if (!errors.length) {
@@ -168,7 +170,7 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
     const spec = normalizeSpec(raw)
     const errors = validateSpec(spec, { sources })
     if (errors.length) return refused(reply, 400, HAS_ERRORS, { errors })
-    const { status, current } = await keyStatus(svc, req.user.roles, spec.key)
+    const { status, current } = await keyStatusIn(svc, req.user.roles, spec.key)
     const author = authorErrors(spec, req.user.roles, status)
     if (author.length) return refused(reply, 400, HAS_ERRORS, { errors: author })
     const { built, errors: size } = buildChecked(spec, sources)
@@ -191,7 +193,7 @@ export function builderRoutes(app, { gw, bffToken, definitionXml, managersOf, ow
     if (typeof spec.key === 'string') audit.key = spec.key.slice(0, MAX_KEY)
     const errors = validateSpec(spec, { sources })
     if (errors.length) return refuse('invalid-spec', 400, HAS_ERRORS, { errors })
-    const { status } = await keyStatus(svc, req.user.roles, spec.key)
+    const { status } = await keyStatusIn(svc, req.user.roles, spec.key)
     if (status === 'other') return refuse('other-group', 403, 'Quy trình này do nhóm khác quản lý')
     const author = authorErrors(spec, req.user.roles, status)
     if (author.length) return refuse('not-your-group', 400, HAS_ERRORS, { errors: author })

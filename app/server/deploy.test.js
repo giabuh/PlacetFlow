@@ -270,3 +270,11 @@ test('FILE_NAME accepts bpmn/dmn names only', () => {
   assert.ok(FILE_NAME.test('a.bpmn20.xml') && FILE_NAME.test('a.b.dmn'))
   assert.ok(!FILE_NAME.test('a/b.dmn') && !FILE_NAME.test('a.txt'))
 })
+
+test('uploadedFiles refuses bad bodies and returns good ones', async () => {
+  const { uploadedFiles } = await import('./deploy.js')
+  const ok = { name: 'a.bpmn20.xml', content: 'x' }
+  const refusal = { status: 400, message: 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn' }
+  for (const files of [Array(11).fill(ok), [{ name: 'a.txt', content: 'x' }], [{ name: 'a.dmn', content: 5 }]]) assert.throws(() => uploadedFiles({ files }), refusal)
+  assert.deepEqual(uploadedFiles({ files: [ok] }), [ok])
+})

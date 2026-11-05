@@ -594,3 +594,14 @@ test('3d: a chain rooted in a start field keeps the personal-data problem even t
   assert.match(checkLanguage(p, SOURCES).join('\n'), /dữ liệu cá nhân/)
   rejects(() => validatePackage(p, SOURCES), /dữ liệu cá nhân/)
 })
+
+
+test('a sender chain through an unresolved link stays rooted three deep', () => {
+  const chain = (a, b) => pkg(bpmn('', { objects: [lookupObj(2, 'a', a), lookupObj(3, 'b', b), lookupObj(4, 'c', 'can_bo:ma_cb=b_ma_cb')].join('') }))
+  const p = chain('khong_co:x=initiator', 'can_bo:ma_cb=a_x')
+  assert.deepEqual(checkLanguage(p, SOURCES), [])
+  assert.ok(checkReferences(p, SOURCES).some((r) => r.kind === 'source' && r.lookup === 'a'))
+  const q = chain('can_bo:ma_cb=initiator', 'can_bo:ma_cb=a_khong_co')
+  assert.deepEqual(checkLanguage(q, SOURCES), [])
+  assert.ok(checkReferences(q, SOURCES).some((r) => r.kind === 'column'))
+})

@@ -22,13 +22,15 @@ const route = (schema) => ({ attachValidation: true, schema })
 const nameOf = (u) => `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim()
 const ignoreMissing = (e) => { if (e.status !== 404) throw e; return null }
 
+// The people holding a role (null when Keycloak has no such role). Service accounts are never listed or touched.
+export const holdersWith = (kc) => async (req, role) => (await kc(req, `/roles/${role}/users${HOLDERS}`, undefined, { notFound: 'role' }).catch(ignoreMissing))?.body.filter((u) => !u.username?.startsWith(SERVICE)) ?? null
+
 export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
   const kc = keycloak(idp)
   const data = async (path, opts) => gw(await bffToken(), path, opts)
   const allUnits = () => data('/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
   const labelRole = (ma, name, dept) => data('/data/vai_tro?on_conflict=ma', { method: 'POST', body: { ma, ten: name, phong_ban: dept }, prefer: 'resolution=merge-duplicates,return=minimal' })
-  // The people holding a role (null when Keycloak has no such role). Service accounts are never listed or touched.
-  const holdersOf = async (req, role) => (await kc(req, `/roles/${role}/users${HOLDERS}`, undefined, { notFound: 'role' }).catch(ignoreMissing))?.body.filter((u) => !u.username?.startsWith(SERVICE)) ?? null
+  const holdersOf = holdersWith(kc)
   const roleNames = async (req) => new Set((await kc(req, '/roles?max=1000')).body.map((r) => r.name))
   const audit = (req, what) => req.log.info({ by: req.user.username, ...what }, 'organization changed')
 

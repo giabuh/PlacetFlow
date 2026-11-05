@@ -625,3 +625,21 @@ test('deployChecked: a matching base version deploys and logs the origin', async
   assert.ok(calls.includes('POST /workflow/repository/deployments'))
   assert.deepEqual(lines, [{ key: 'de-nghi-cong-ty', by: 'qt1', version: 3, from: 'designer', msg: 'process deployed' }])
 })
+
+test('the helpers the canvas routes reuse are exported', async () => {
+  const m = await import('./builder-routes.js')
+  for (const k of ['BODY_LIMIT', 'TRY_LIMIT', 'HAS_ERRORS', 'BUILDER_BUG', 'requireAdmin', 'keyStatus']) assert.ok(m[k] !== undefined, k)
+  assert.equal(m.BODY_LIMIT, 524288)
+  assert.equal(m.TRY_LIMIT.max, 10)
+  assert.throws(() => m.requireAdmin({ roles: ['nhan-vien'] }), (e) => e instanceof HttpError && e.status === 403)
+})
+
+test('keyStatus: new, yours, other', async () => {
+  const { keyStatus } = await import('./builder-routes.js')
+  const gw = async (svc, path) => ({ data: path.includes('key=mine') || path.includes('key=theirs') ? [{ id: 'd1' }] : [] })
+  const deps = { gw, definitionXml: async () => '', managersOf: () => null }
+  const run = (key, managers) => keyStatus({ ...deps, managersOf: () => managers }, 's', ['quan-tri-quy-trinh', 'phong-a'], key)
+  assert.equal((await run('none', null)).status, 'new')
+  assert.equal((await run('mine', ['phong-a'])).status, 'yours')
+  assert.equal((await run('theirs', ['phong-b'])).status, 'other')
+})

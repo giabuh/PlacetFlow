@@ -11,14 +11,14 @@ import { HttpError } from './forms.js'
 
 const enc = encodeURIComponent
 const NUMBER_TEXT = /^-?\d+(\.\d+)?$/
-const DRAFT_FILE = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet|t[1-9])\.dmn$/
+export const DRAFT_FILE = /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet|t[1-9])\.dmn$/
 const STALE_MS = 10 * 60 * 1000
-const CALL_MS = 30 * 1000
+export const CALL_MS = 30 * 1000
 const ROLE_OF = { 'dieu-kien': 'dieuKien', 'cap-duyet': 'capDuyet' }
 
 // gw has no timeout of its own, and a Flowable that stops answering must not leave the route, or the delete behind it,
 // waiting. The call itself is not cancelled: one that succeeds later leaves a table, which startup cleanup removes.
-function bounded(call, ms) {
+export function bounded(call, ms) {
   let timer
   const late = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new HttpError(504, 'Nền tảng không trả lời kịp, hãy chạy thử lại'), { detail: `draft call took over ${ms} ms` })), ms)
@@ -90,6 +90,7 @@ export function draftXml(xml, key, decision = null) {
   const doc = onlyRoot(parseXml(xml))
   const decisions = byTag(doc, NS.dmn, 'decision')
   const keep = decision === null ? decisions[0] : decisions.find((d) => d.getAttribute('id') === decision)
+  if (!keep) throw new Error(`no decision ${decision} in draft file`)
   for (const d of decisions) if (d !== keep) d.parentNode.removeChild(d)
   keep.setAttribute('id', key)
   return serializeXml(doc)
