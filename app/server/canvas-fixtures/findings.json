@@ -1,0 +1,23 @@
+{
+  "de-nghi-chung": [],
+  "duyet-de-cuong": [],
+  "duyet-to-trinh": [
+    {
+      "code": "group-may-be-empty",
+      "node": "tpReview",
+      "var": "cb_found"
+    }
+  ],
+  "xac-nhan-sinh-vien": [
+    {
+      "code": "not-found-unhandled",
+      "node": "recheckRule",
+      "var": "hm_found"
+    },
+    {
+      "code": "not-found-unhandled",
+      "node": "rule",
+      "var": "hm_found"
+    }
+  ]
+}
