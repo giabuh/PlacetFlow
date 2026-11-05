@@ -2,7 +2,7 @@
 // The canvas graph contract (dxos-canvas/1): constants and pure helpers for ids, keys, hidden tables and canonical order.
 // Every helper returns a new graph and leaves its input alone.
 import { withGuards, labelOf, litDmn } from './builder.js'
-import { COMPARE } from './validate.js'
+import { COMPARE, ENTRY } from './validate.js'
 import { camel, keyFromName } from './spec-normalize.js'
 import { outcomeOf } from './progress.js'
 
@@ -29,6 +29,7 @@ const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'scree
   'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit']
 const GENERATED_KEY = /^[a-zA-Z0-9]+_(dieuKien|capDuyet|t\d+|nhanh\d+)$/
 const MAX_BASE = 55
+const HIDDEN_OUT = /^nhanh[1-9]\d*$/
 const blank = (v) => v === undefined || v === null || v === ''
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const startFieldsOf = (graph) => graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []
@@ -188,6 +189,36 @@ export function withoutGuards(lookups, rows) {
     && row.when.some((x) => [x.var, x.ref].some((v) => lookupOf(v) !== undefined && `${lookupOf(v)}_found` === c.var))
   const out = rows.map((r) => ({ ...r, when: r.when.filter((c) => !guard(c, r)) }))
   return out.some((r) => !isSimpleRow(r)) ? out : rows
+}
+
+export const litValue = (lit) => (lit[0] === "'" || lit[0] === '"' ? lit.slice(1, -1) : lit === 'true' ? true : lit === 'false' ? false : Number(lit))
+
+function entryCond(name, cell) {
+  const m = ENTRY.exec(cell)
+  if (!m) return null
+  const x = m[2]
+  return /^(".*"|-?\d+(\.\d+)?|true|false)$/.test(x) ? { var: name, op: m[1], value: litValue(x) } : { var: name, op: m[1], ref: x }
+}
+
+// The rows of a table that has the hidden-branch shape (spec §5.6), or null. A table whose rows all turn simple is no
+// hidden branch: the writer would put those conditions on the flows, so it stays a rule.
+export function hiddenRows(table, lookups) {
+  if (table.hit !== 'FIRST') return null
+  const [o, reason, ...more] = table.outputs
+  if (!HIDDEN_OUT.test(o?.name ?? '') || more.length || (reason && reason.name !== 'lyDoChuyenCap')) return null
+  const last = table.rows.at(-1)
+  if (table.rows.length < 2 || !last.cells.every((c) => c === '-') || last.out[0] !== '"khac"' || (reason && last.out[1] !== '""')) return null
+  const rows = []
+  for (const r of table.rows.slice(0, -1)) {
+    const id = /^"(.*)"$/.exec(r.out[0] ?? '')?.[1]
+    const why = reason ? /^"([^"]*)"$/.exec(r.out[1] ?? '')?.[1] : ''
+    const when = r.cells.flatMap((c, i) => (c === '-' ? [] : [entryCond(table.inputs[i].var, c)]))
+    if (!id || !ROW_ID.test(id) || id === 'khac' || why === undefined || !when.length || when.length > 10 || when.includes(null)) return null
+    rows.push({ id, when, reason: why })
+  }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) return null
+  const kept = withoutGuards(lookups, rows)
+  return kept.every(isSimpleRow) ? null : kept
 }
 
 export function isDmnReadable(graph, name) {

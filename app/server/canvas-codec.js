@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // canonGraph (spec §5.10): the graph the reader returns for what the writer writes, computed from the graph alone, so the
 // round-trip tests can hold the reader, the writer and the meaning function to one answer.
-import { prepareGraph, renameNodes, sortCanonical, withoutGuards, DECISION_ORDER } from './canvas-model.js'
-import { hiddenRows } from './canvas-read.js'
+import { prepareGraph, renameNodes, sortCanonical, withoutGuards, hiddenRows, DECISION_ORDER } from './canvas-model.js'
 
 export { packageToGraph } from './canvas-read.js'
 export { graphToPackage } from './canvas-write.js'
@@ -46,6 +45,7 @@ function foldOnce(g) {
       for (const x of out.edges) if (ids.has(x.id)) x.port = port.get(x.port)
       const n = out.nodes.find((x) => x.id === a.id)
       Object.assign(n, { kind: 'approval', parts: { gateway: b.id, doneFlow: e.id } })
+      // The reader lists an approval's decisions in DECISION_ORDER, whatever order the task stored them in.
       n.props.decisions = DECISION_ORDER.filter((d) => n.props.decisions.includes(d))
       return out
     }
@@ -94,6 +94,13 @@ export function canonGraph(graph, { sources }) {
   for (let next = foldOnce(g); next; next = foldOnce(g)) g = next
   for (const n of g.nodes) if (n.kind === 'branch' && n.parts.dmn) n.props.rows = withoutGuards(g.lookups, n.props.rows)
   g = prepareGraph(g, { sources })
+  // The reader numbers plain-branch rows r1..rn in flow order, which the writer writes in row order.
+  for (const n of g.nodes) {
+    if (n.kind !== 'branch' || n.parts.dmn) continue
+    const ids = new Map(n.props.rows.map((r, i) => [r.id, `r${i + 1}`]))
+    for (const e of g.edges) if (e.source === n.id && ids.has(e.port)) e.port = ids.get(e.port)
+    for (const r of n.props.rows) r.id = ids.get(r.id)
+  }
   for (const n of g.nodes) {
     if (n.kind !== 'branch' || !n.parts.dmn) continue
     const cols = g.tables.find((t) => t.key === n.parts.dmn.table).inputs.map((i) => i.var)

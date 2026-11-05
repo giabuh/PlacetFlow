@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// The round-trip guarantee (spec §5.10): reader, writer and meaningOf agree on every package, fixture and bundled spec.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -71,16 +72,43 @@ for (const name of ['minimal.json', 'fold-approval.json', 'fold-issue.json', 'fo
     const g = fixture(name)
     const canon = canonGraph(g, ctx)
     assert.deepEqual(read(asInput(write(g))), canon)
-    assert.notDeepEqual(canon, g)
+    // minimal differs by its licence alone; each fold fixture loses the node its fold absorbs.
+    if (name === 'minimal.json') assert.deepEqual([g.process.licence, canon.process.licence], [null, { id: 'Apache-2.0', copyright: [] }])
+    else assert.equal(canon.nodes.length, g.nodes.length - 1)
     assert.deepEqual(canonGraph(canon, ctx), canon)
   })
 }
 
 test('the approval and issue folds give back minimal.json', () => {
   const minimal = canonGraph(fixture('minimal.json'), ctx)
-  assert.deepEqual(canonGraph(fixture('fold-approval.json'), ctx).nodes.map(({ position, ...n }) => n), minimal.nodes.map(({ position, ...n }) => n))
-  assert.deepEqual(canonGraph(fixture('fold-approval.json'), ctx).edges, minimal.edges)
-  assert.deepEqual(canonGraph(fixture('fold-issue.json'), ctx).edges, minimal.edges)
+  const nodes = (g) => g.nodes.map(({ position, ...n }) => n)
+  for (const name of ['fold-approval.json', 'fold-issue.json']) {
+    const g = canonGraph(fixture(name), ctx)
+    assert.deepEqual(nodes(g), nodes(minimal), name)
+    assert.deepEqual(g.edges, minimal.edges, name)
+  }
+})
+
+test('canonGraph numbers plain-branch rows r1..rn like the reader', () => {
+  const g = canonGraph(fixture('fold-hidden.json'), ctx)
+  const gw = g.nodes.find((n) => n.id === 'gw1')
+  gw.parts = {}
+  gw.props.rows = [{ id: 'cao', when: [{ var: 'soTien', op: '>', value: 5 }], reason: '' }, { id: 'r1', when: [{ var: 'soTien', op: '>', value: 1 }], reason: '' }]
+  g.tables = g.tables.filter((t) => t.role !== 'branch')
+  for (const e of g.edges) if (e.source === 'gw1' && e.port !== 'otherwise') e.port = 'cao'
+  g.edges.push({ id: 'f12', source: 'gw1', port: 'r1', target: 'end-approved', label: '' })
+  const canon = canonGraph(g, ctx)
+  assert.deepEqual(canon.nodes.find((n) => n.id === 'gw1').props.rows.map((r) => r.id), ['r1', 'r2'])
+  assert.deepEqual(canon.edges.filter((e) => e.source === 'gw1').map((e) => [e.id, e.port]), [['f10', 'r1'], ['f12', 'r2'], ['f11', 'otherwise']])
+  assert.deepEqual(read(asInput(write(g))), canon)
+})
+
+test('a folded value table with stored labels of its own reads back regenerated', () => {
+  const g = fixture('fold-hidden.json')
+  g.tables.find((t) => t.key === 'mauThu_nhanh1').inputs[0].label = 'Khác'
+  const canon = canonGraph(g, ctx)
+  assert.equal(canon.tables.find((t) => t.key === 'mauThu_nhanh1').inputs[0].label, 'Tìm thấy cb')
+  assert.deepEqual(read(asInput(write(g))), canon)
 })
 
 test('the hidden fold makes one branch over the rule table', () => {

@@ -3,10 +3,10 @@
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from './forms.js'
 import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups } from './definition.js'
-import { checkLanguage, checkReferences, COMPARE, ENTRY } from './validate.js'
+import { checkLanguage, checkReferences, COMPARE } from './validate.js'
 import { flowGraph, graphJson, outcomeOf } from './progress.js'
 import { DEFAULT_LABELS } from './builder.js'
-import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, ROW_ID, TIMER_KINDS, sortCanonical, withoutGuards, isSimpleRow } from './canvas-model.js'
+import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable } from './canvas-model.js'
 
 const PIN = /__[0-9a-f]{32}$/
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI'
@@ -15,7 +15,6 @@ const SPDX = /^SPDX-(License-Identifier|FileCopyrightText):\s*(.*)$/
 // COMPARE (validate.js) checks the shape; this reads its parts.
 const PARTS = /^\$\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=|<=|>=|<|>)\s*('[^']*'|-?\d+|true|false)\s*\}$/
 const GROUP_VAR = /^\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}$/
-const HIDDEN_OUT = /^nhanh[1-9]\d*$/
 const FORM_LABELS = { decision: 'Quyết định', comment: 'Ý kiến', exceptionNote: 'Lý do duyệt ngoại lệ' }
 
 const kids = (el, ns, name) => all(el?.childNodes).filter((c) => c.nodeType === 1 && (!ns || (c.namespaceURI === ns && c.localName === name)))
@@ -28,19 +27,10 @@ function parse(name, xml) {
   try { return parseXml(xml) } catch { throw new HttpError(400, `Tệp ${name} không đọc được`) }
 }
 
-const litValue = (lit) => (lit[0] === "'" || lit[0] === '"' ? lit.slice(1, -1) : lit === 'true' ? true : lit === 'false' ? false : Number(lit))
-
 function condOf(text) {
   if (text === null || !COMPARE.test(text)) return null
   const [, v, op, lit] = PARTS.exec(text)
   return { var: v, op, value: litValue(lit) }
-}
-
-function entryCond(name, cell) {
-  const m = ENTRY.exec(cell)
-  if (!m) return null
-  const x = m[2]
-  return /^(".*"|-?\d+(\.\d+)?|true|false)$/.test(x) ? { var: name, op: m[1], value: litValue(x) } : { var: name, op: m[1], ref: x }
 }
 
 const fieldsOf = (el) => byTag(el, NS.flowable, 'formProperty').map((p) => {
@@ -141,27 +131,6 @@ function unresolvedOf(refs, lookups, owner) {
     for (const use of useOf(r, lookups, owner)) if (!u.uses.some((x) => x.node === use.node && x.path === use.path)) u.uses.push(use)
   }
   return list.length ? { unresolved: list } : null
-}
-
-// The rows of a table that has the hidden-branch shape (spec §5.6), or null. A table whose rows all turn simple is no
-// hidden branch: the writer would put those conditions on the flows, so it stays a rule.
-export function hiddenRows(table, lookups) {
-  if (table.hit !== 'FIRST') return null
-  const [o, reason, ...more] = table.outputs
-  if (!HIDDEN_OUT.test(o?.name ?? '') || more.length || (reason && reason.name !== 'lyDoChuyenCap')) return null
-  const last = table.rows.at(-1)
-  if (table.rows.length < 2 || !last.cells.every((c) => c === '-') || last.out[0] !== '"khac"' || (reason && last.out[1] !== '""')) return null
-  const rows = []
-  for (const r of table.rows.slice(0, -1)) {
-    const id = /^"(.*)"$/.exec(r.out[0] ?? '')?.[1]
-    const why = reason ? /^"([^"]*)"$/.exec(r.out[1] ?? '')?.[1] : ''
-    const when = r.cells.flatMap((c, i) => (c === '-' ? [] : [entryCond(table.inputs[i].var, c)]))
-    if (!id || !ROW_ID.test(id) || id === 'khac' || why === undefined || !when.length || when.length > 10 || when.includes(null)) return null
-    rows.push({ id, when, reason: why })
-  }
-  if (new Set(rows.map((r) => r.id)).size !== rows.length) return null
-  const kept = withoutGuards(lookups, rows)
-  return kept.every(isSimpleRow) ? null : kept
 }
 
 // The flow part of the graph: nodes, edges and notes, or the reasons the graph cannot hold them.
@@ -407,6 +376,12 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
     notes: flow.notes,
     imports,
     dropped: [...dropped],
+  })
+  // A folded hidden table is derived from its branch, never trusted as stored (contract, Keys and tables).
+  const plan = hiddenPlan(g)
+  g.tables = g.tables.map((t) => {
+    const n = g.nodes.find((x) => x.parts.dmn?.table === t.key)
+    return n ? hiddenTable(g, n, plan.branches[n.id], sources) : t
   })
   const num = (b, name) => Math.round(Number(attr(b, name)))
   const place = (item, i, y, at) => {

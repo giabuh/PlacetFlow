@@ -283,6 +283,13 @@ test('a hidden branch table folds into one branch node', () => {
   assert.deepEqual(g.tables.map((t) => [t.key, t.role, t.file, t.fileId]), [['mauThu_nhanh1', 'branch', 't1', 'mauThuT1']])
 })
 
+test('a folded hidden table is regenerated from its branch, not kept as stored', () => {
+  const g = graphOf(HIDDEN, '', [{ name: 'mau-thu.t1.dmn', xml: HIDDEN_DMN.replace('label="Số tiền"', 'label="Khác"') }])
+  const t = g.tables[0]
+  assert.deepEqual(t.inputs, [{ var: 'soTien', type: 'number', label: 'Số tiền' }])
+  assert.deepEqual(t.rows.map((r) => [r.cells, r.out]), [[['>= 1000'], ['"lon"', '"Số tiền lớn"']], [['-'], ['"khac"', '""']]])
+})
+
 test('a dmn task whose table is not a hidden branch table stays a rule', () => {
   const g = graphOf(HIDDEN.replace("nhanh1 == 'lon'", "nhanh1 == 'nho'"), '', [{ name: 'other.dmn', xml: HIDDEN_DMN }])
   assert.equal(node(g, 'gwDmn').kind, 'rule')
