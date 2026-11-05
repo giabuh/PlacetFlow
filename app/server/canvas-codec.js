@@ -6,6 +6,7 @@ import { prepareGraph, renameNodes, sortCanonical, withoutGuards, hiddenRows, DE
 export { packageToGraph } from './canvas-read.js'
 export { graphToPackage } from './canvas-write.js'
 export { meaningOf } from './canvas-meaning.js'
+export { specToGraph } from './canvas-spec.js'
 
 const sameCond = (c, v, value) => c.length === 1 && c[0].var === v && c[0].op === '==' && c[0].value === value && !('ref' in c[0])
 
