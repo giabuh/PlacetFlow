@@ -79,17 +79,14 @@
   --container-toast: 320px;
 }
 
-/* The designer's side column fills the screen under the top bar and scrolls inside itself. */
+/* The canvas palette fills the screen under the top bar and scrolls inside itself. */
 @utility max-h-side {
   max-height: calc(100vh - 6.5rem);
 }
 
-@layer components {
-  /* An open assistant panel takes the whole toolbar row; its opening button stays at the right. Relies on the open
-     AssistantPanel rendering UiPanel's <section>, while its closed state is a <div> with a button. */
-  [data-designer-toolbar] > :has(section) {
-    flex-basis: 100%;
-  }
+/* A dialog never outgrows the screen; its body scrolls inside it. */
+@utility max-h-dialog {
+  max-height: calc(100dvh - 2rem);
 }
 
 /* The canvas screen is full-bleed: while the board shows, the page column is one screen high under the top bar (h-15) and
