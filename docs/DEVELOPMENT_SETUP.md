@@ -79,7 +79,7 @@ Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASS
 | `qt.daotao` | Phòng Đào tạo (`phong-dao-tao`, `quan-tri-quy-trinh`) | Duyệt đề cương học phần, quản lý quy trình của Phòng Đào tạo |
 | `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
 | `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **Trình thiết kế quy trình 6 bước**, nhờ AI gợi ý quy trình, chạy thử luật DMN và triển khai |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **khung vẽ quy trình**, nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** luật DMN và triển khai |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
 | `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
 

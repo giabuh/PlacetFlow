@@ -169,8 +169,8 @@
   <div class="callout" style="left: 335px; top: 490px; width: 420px;">
     <div class="callout-title">Trình thiết kế &amp; Kiểm duyệt Quy trình (Builder &amp; Validator)</div>
     <ul>
-      <li>Thiết kế quy trình 6 bước trên Web (<code>Designer.vue</code>), tự sinh tệp BPMN 2.0 &amp; DMN 1.3 chuẩn.</li>
-      <li>Hỗ trợ <b>Chạy thử (Dry-run)</b> luật điều kiện và luồng duyệt ngay trên trình duyệt trước khi triển khai.</li>
+      <li>Khung vẽ quy trình trên Web (<code>Canvas.vue</code>, Vue Flow), sinh gói BPMN 2.0 &amp; DMN 1.3.</li>
+      <li>Hỗ trợ <b>Chạy thử (Dry-run)</b> luật điều kiện và luồng duyệt, tô đường đi trên khung vẽ, trước khi triển khai.</li>
       <li>Bộ kiểm duyệt tĩnh (<code>validate.js</code>) chặn <code>&lt;scriptTask&gt;</code>, Java class, XXE và biểu thức JUEL tùy ý.</li>
       <li class="red">Ghim phiên bản bảng luật DMN theo mã băm SHA-256 (<code>__&lt;hash&gt;</code>) để hồ sơ đang chạy giữ nguyên luật cũ.</li>
       <li class="red">Một gói BPMN + DMN là một dịch vụ mới: tự sinh biểu mẫu, bộ kiểm dữ liệu và công cụ cho AI.</li>
@@ -199,7 +199,7 @@
     <ul>
       <li>Điền nháp biểu mẫu đề nghị từ lời mô tả tự nhiên và kiểm tra thiếu sót trước khi gửi (<code>preflight</code>).</li>
       <li>Soạn câu hỏi yêu cầu bổ sung hồ sơ giúp cán bộ duyệt (<code>clarification</code>).</li>
-      <li>Gợi ý cấu trúc quy trình 6 bước và bảng luật từ mô tả tiếng Việt, có cơ chế tự sửa lỗi (<code>proposal-repair.js</code>).</li>
+      <li>AI vẽ quy trình lên khung vẽ từ mô tả tiếng Việt, có cơ chế tự sửa lỗi (<code>proposal-repair.js</code>).</li>
       <li class="red">Được kiểm định trên bộ ca đối chứng độc lập (<code>holdout</code>) khóa bằng mã băm <code>prompt-freeze.json</code>.</li>
     </ul>
   </div>
@@ -292,7 +292,7 @@
       <li><code>duyet-de-cuong</code> &rarr; DUYỆT ĐỀ CƯƠNG HỌC PHẦN (ĐÀO TẠO)</li>
       <li><code>duyet-to-trinh</code> &rarr; DUYỆT TỜ TRÌNH ĐỊNH MỨC (ĐƠN VỊ / BGH)</li>
       <li><code>de-nghi-chung</code> &rarr; QUY TRÌNH MẪU TỔ CHỨC SẠCH (<code>--sach</code>)</li>
-      <li><code>process-designer</code> &rarr; TỰ THIẾT KẾ TRÊN WEB (6 BƯỚC, KHÔNG CODE)</li>
+      <li><code>process-designer</code> &rarr; TỰ THIẾT KẾ TRÊN WEB (KHUNG VẼ, KHÔNG CODE)</li>
     </ul>
   </div>
 
