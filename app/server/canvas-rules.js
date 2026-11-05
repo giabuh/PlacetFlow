@@ -35,7 +35,14 @@ export function ruleFindings(graph, ctx) {
   const fromOk = (l) => l.from === 'initiator' || fields.some((f) => f.id === l.from && f.required && f.type !== 'file') || !!columnOf(l.from, earlier(l))
 
   // A chain from a lookup whose source is unresolved cannot be checked until it is mapped.
-  const viaUnresolved = (l) => earlier(l).some((o) => !sourceOf(o.view) && isUnresolved('source', o.view) && l.from.startsWith(`${o.name}_`))
+  const viaUnresolved = (l, seen = new Set()) => {
+    if (seen.has(l)) return false
+    seen.add(l)
+    // The longest declared name wins, as in columnOf, so `cb_x_y` belongs to `cb_x` before `cb`.
+    const parent = earlier(l).filter((o) => l.from.startsWith(`${o.name}_`)).sort((x, y) => y.name.length - x.name.length)[0]
+    if (!parent) return false
+    return (!sourceOf(parent.view) && isUnresolved('source', parent.view)) || viaUnresolved(parent, seen)
+  }
 
   const found = []
   const add = (...a) => found.push(finding(...a))

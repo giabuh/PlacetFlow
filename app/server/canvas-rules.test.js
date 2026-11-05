@@ -127,3 +127,21 @@ test('lookup-privacy', () => {
   const chain = copy((g) => { g.lookups[0].from = 'title'; g.lookups[0].view = 'dinh_muc_con_lai'; g.lookups[0].column = 'don_vi'; g.lookups.push({ ...sv, from: 'cb_don_vi' }) })
   assert.deepEqual(codes(chain), ['lookup-privacy'])
 })
+
+test('an unresolved source excuses the whole chain, and only the lookup it names', () => {
+  const unresolved = [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }]
+  const chain = (fn) => copy((g) => {
+    g.lookups[0].view = 'x'
+    g.lookups.push({ order: 2, name: 'sv', view: 'students', column: 'student_id', from: 'cb_ma_cb' })
+    g.lookups.push({ order: 3, name: 'sv2', view: 'students', column: 'student_id', from: 'sv_student_id' })
+    g.imports = { unresolved }
+    fn?.(g)
+  })
+  assert.deepEqual(codes(chain()), [])
+  // `cb_x_bogus` points at the resolved lookup `cb_x`, so the unresolved `cb` does not excuse it
+  const g = chain((x) => {
+    x.lookups.splice(1, 2, { order: 2, name: 'cb_x', view: 'can_bo', column: 'ma_cb', from: 'initiator' },
+      { order: 3, name: 'sv', view: 'students', column: 'student_id', from: 'cb_x_bogus' })
+  })
+  assert.deepEqual(codes(g), ['lookup-from'])
+})
