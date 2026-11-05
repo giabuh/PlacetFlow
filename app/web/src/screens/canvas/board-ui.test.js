@@ -48,3 +48,12 @@ test('the palette starts as the + rail when told to', async () => {
   assert.doesNotMatch(html, /Tìm khối/)
   assert.match(html, /aria-label="Thêm khối"/)
 })
+
+test('the board runs its setup and renders (a read before its declaration would throw here)', async () => {
+  const { newGraph } = await import('./blocks.js')
+  const g = newGraph({ managers: [] })
+  g.notes.push({ id: 'note1', text: 'x', position: { x: 0, y: 200 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  const html = await renderSfc('screens/canvas/CanvasBoard.vue', { graph: g })
+  assert.match(html, /Khung vẽ/)
+  assert.match(html, /Thêm khối/)
+})

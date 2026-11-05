@@ -35,6 +35,7 @@ const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-t
 const { fitView, setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
 const root = ref(null)
 const attach = ref(null)
+const linking = ref(null) // read by the provide below, so declared before it
 
 // Vue Flow measures the node's height itself, so a branch with many ports grows past the default size.
 const nodes = shallowRef([])
@@ -59,7 +60,6 @@ provide('canvas-board', {
   linking,
 })
 // Link mode: the next block clicked is the note's target; Escape or a click on the board cancels.
-const linking = ref(null)
 function onNodeClick({ node }) {
   if (linking.value && node.type === 'block') {
     emit('note-link', { id: linking.value, target: node.id })
