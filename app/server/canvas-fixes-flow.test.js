@@ -285,3 +285,15 @@ test('no-recheck inserts on every stale edge into the Issue', () => {
   assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
   assert.ok(!findings(after).some((x) => x.code === 'no-recheck'))
 })
+
+test('making the field a lookup reads by required swaps lookup-from for the lookup-privacy it hid', () => {
+  const g = made((x) => { x.lookups[0].from = 'note' })
+  const codes = (gr) => checkGraph(gr, ctx).findings.map((f) => f.code).sort()
+  const before = codes(g)
+  const f = checkGraph(g, ctx).findings.find((x) => x.code === 'undefined-var' && x.var === 'note')
+  assert.equal(f.fix.label, 'Đặt mục thành bắt buộc')
+  const after = checkGraph(applyOps(g, f.fix.ops), ctx)
+  const expected = [...before.filter((c) => c !== 'undefined-var' && c !== 'lookup-from'), 'lookup-privacy'].sort()
+  assert.deepEqual(after.findings.map((x) => x.code).sort(), expected)
+  assert.equal(after.findings.find((x) => x.code === 'lookup-privacy').fix.label, 'Tra theo người gửi')
+})

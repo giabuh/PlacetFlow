@@ -166,6 +166,7 @@ const STEP_FREE = {
   routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}: nếu chỉ cho cấp này đi tiếp thì sẽ có bước duyệt trước đó bị bỏ qua. Hãy xem lại phân cấp ở khối Rẽ nhánh.`,
   escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các khối trước và chỉ xem được; muốn đổi thì xóa khối đó rồi thêm lại ở khối Rẽ nhánh.`,
   routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở khối Rẽ nhánh.',
+  both_run: () => `Hai cấp đều duyệt mọi ${t('hoSo')}. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy thêm khối Rẽ nhánh trước cấp đó.`,
   no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm khối Duyệt.',
   no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở khối Cấp ${t('vanBan')}.`,
   part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part - 1] ?? 'này'}.`,

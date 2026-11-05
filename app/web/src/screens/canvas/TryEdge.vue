@@ -23,6 +23,6 @@ onMounted(async () => {
 <template>
   <BaseEdge :id="id" :path="edgePath" :marker-end="markerEnd" :style="style" :label="label" />
   <circle v-if="!still" r="5" fill="currentColor" class="text-blue" :visibility="moving ? 'visible' : 'hidden'">
-    <animateMotion ref="run" begin="indefinite" dur="1.2s" repeatCount="1" :path="edgePath" @endEvent="moving = false" />
+    <animateMotion ref="run" begin="indefinite" dur="1.2s" repeatCount="1" fill="freeze" :path="edgePath" @endEvent="moving = false" />
   </circle>
 </template>

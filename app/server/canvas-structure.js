@@ -5,7 +5,7 @@ import { DURATION, RESERVED } from './validate.js'
 import { NOT_FIELD_IDS } from './spec.js'
 
 const nameOf = (n) => n.name || n.id
-const condEq = (a, b) => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
+export const condEq = (a, b) => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
 const kindOfValue = (v) => typeof v
 
 // Strongly connected components (Tarjan) over node ids; `succ` maps id -> [id].

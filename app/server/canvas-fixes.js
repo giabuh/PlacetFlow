@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Quick fixes (spec §10.1): each fixable finding gets one `fix: { id, label, ops }` of plain graph ops against the same graph.
 import { NODE_SIZE, PREFIX, ISSUE, nextId, partId, usedIds, sortCanonical } from './canvas-model.js'
+import { condEq } from './canvas-structure.js'
 import { flowFix } from './canvas-fixes-flow.js'
 
 const TITLE = {
@@ -104,11 +105,10 @@ const BUILDERS = {
     const rows = n?.props.rows
     const j = rows?.findIndex((r) => r.id === f.row)
     if (!(j > 0)) return null
-    const same = (a, b) => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
-    const at = rows.slice(0, j).findIndex((p) => p.when.every((c) => rows[j].when.some((d) => same(c, d))))
+    const at = rows.slice(0, j).findIndex((p) => p.when.every((c) => rows[j].when.some((d) => condEq(c, d))))
     if (at < 0) return null
     // Equal conditions would only swap the two rows' roles, so there is nothing to fix.
-    if (rows[at].when.every((c) => rows[j].when.some((d) => same(c, d))) && rows[j].when.every((c) => rows[at].when.some((d) => same(c, d)))) return null
+    if (rows[at].when.every((c) => rows[j].when.some((d) => condEq(c, d))) && rows[j].when.every((c) => rows[at].when.some((d) => condEq(c, d)))) return null
     const value = [...rows.slice(0, at), rows[j], ...rows.slice(at, j), ...rows.slice(j + 1)]
     return { label: 'Đưa dòng lên trên', ops: [{ op: 'setProps', id: n.id, path: 'props.rows', value }] }
   },

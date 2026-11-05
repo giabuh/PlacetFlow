@@ -25,6 +25,8 @@ test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest f
   for (const code of NOTE_TEXT_CODES) assert.doesNotMatch(canvasNoteText({ code, params: PARAMS }), /bước \d/, code)
   assert.equal(canvasNoteText({ code: 'part_failed', params: { steps: [1] } }), 'Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần này.')
   for (const code of NOTE_TEXT_CODES.filter((c) => !STEP_FREE_CODES.includes(c))) assert.equal(canvasNoteText({ code, params: PARAMS }), noteText({ code, params: PARAMS }))
+  assert.doesNotMatch(canvasNoteText({ code: 'both_run', params: PARAMS }), /Duyệt xong là đủ/)
+  assert.match(noteText({ code: 'both_run', params: PARAMS }), /Duyệt xong là đủ/)
   assert.equal(canvasNoteText({ code: 'nope' }), '')
 })
 
