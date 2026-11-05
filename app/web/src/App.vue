@@ -90,8 +90,8 @@ async function reloadAll() {
 }
 
 // The page lives in location.hash, so a reload keeps it and Back returns to the previous page. An address that names no
-// page shows the overview under the overview's own address; replace() leaves no history entry to come Back to.
-const toKnown = () => { if (!knownRoute(location.hash)) location.replace(routeOf('overview')) }
+// page shows the app portal under its own address (#/); replace() leaves no history entry to come Back to.
+const toKnown = () => { if (!knownRoute(location.hash)) location.replace(routeOf('home')) }
 toKnown()
 const route = ref(parseRoute(location.hash))
 const onHash = () => {
@@ -113,7 +113,7 @@ provide(NAVIGATE, navigate)
 const samePage = (a, b) => a.name === b.name && JSON.stringify(a.params) === JSON.stringify(b.params)
 watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
 
-// Pages the user may not open go to the overview; replace() leaves no history entry to come Back to.
+// Pages the user may not open go to the app portal; replace() leaves no history entry to come Back to.
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
   if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
@@ -122,7 +122,7 @@ const allowed = computed(() => {
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   return true
 })
-watch(allowed, (ok) => { if (!ok) location.replace(routeOf('overview')) }, { immediate: true })
+watch(allowed, (ok) => { if (!ok) location.replace(routeOf('home')) }, { immediate: true })
 
 // The inbox filters a task was opened from, so "Quay lại" and a decision return to the same list.
 const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
-    <Apps v-if="route.name === 'apps'" :busy="busy" />
+    <Apps v-if="route.name === 'home'" :busy="busy" />
     <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
       :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"
       @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />

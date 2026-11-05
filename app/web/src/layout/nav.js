@@ -20,7 +20,7 @@ export const pages = () => ({
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
   designer: { title: `Thiết kế ${t('quyTrinh')}`, desc: `Điền biểu mẫu 6 bước, chạy thử rồi triển khai ${t('quyTrinh')} mà không cần viết tệp.` },
-  apps: { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' },
+  home: { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' },
 })
 
 // Sidebar groups (Giao diện V2): daily work, designing and running processes, system administration.
@@ -37,7 +37,7 @@ const withCount = (id, n) => item(id, n > 0 ? { count: n } : {})
 // The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
 export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
-  const work = [item('overview'), withCount('tasks', taskCount), processes.length && withCount('catalog', processes.length), item('mine'), item('docs'), item('apps')]
+  const work = [item('overview'), withCount('tasks', taskCount), processes.length && withCount('catalog', processes.length), item('mine'), item('docs')]
   const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), hasInsights && item('insights'), roles.includes('ban-giam-doc') && item('settings')]
   const system = roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles', 'system'].map((id) => item(id)) : []
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]

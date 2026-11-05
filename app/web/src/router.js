@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hash routes of the app: pure functions, no DOM and no Vue. App.vue turns location.hash into the ROUTE ref with
-// parseRoute and screens navigate with routeOf; an unknown hash shows the overview.
+// parseRoute and screens navigate with routeOf; an unknown hash shows the app portal (home).
 export const ROUTES = {
+  home: '',
   overview: 'tong-quan',
   catalog: 'quy-trinh',
   start: 'quy-trinh/:key',
@@ -19,10 +20,9 @@ export const ROUTES = {
   units: 'don-vi',
   roles: 'vai-tro',
   system: 'he-thong',
-  apps: 'ung-dung',
 }
 
-const FALLBACK = 'overview'
+const FALLBACK = 'home'
 const PATTERNS = Object.entries(ROUTES).map(([name, path]) => ({ name, parts: path.split('/') }))
 
 const decode = (part) => {
