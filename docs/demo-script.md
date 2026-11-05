@@ -55,10 +55,10 @@ Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trì
 - **Thao tác tại Cửa sổ 2 (`qt.quytrinh`):**
   1. **Tổ chức đã sẵn sàng chưa?** Vào **Quản lý quy trình** → **Tạo quy trình**. Khung vẽ trống hiện thẻ bắt đầu và thẻ **Tổ chức đã sẵn sàng chưa?** với các dòng ✓ và ⚠ (đơn vị, trưởng đơn vị, người dùng, vai trò có người giữ).
   2. **AI vẽ.** Ở ô **✦ Mô tả bằng lời, AI vẽ giúp** nhập: *"Quy trình đề nghị mua sắm thiết bị dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt"*, bấm **Vẽ giúp tôi**. Các khối hiện lên từng khối một; chỗ trợ lý muốn nhắc hiện huy hiệu tím và thẻ **Trợ lý ghi chú**.
-  3. **Sửa lỗi và cảnh báo.** Thanh dưới ghi `⚠ n lỗi` (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn). Bấm vào để mở **Lỗi và cảnh báo**, nhảy tới khối, dùng nút sửa nhanh hoặc tự sửa ở ngăn bên phải. Mở **Bản đồ dữ liệu** để chỉ biến `soTien` đi từ khối nào tới khối nào. Khi hết lỗi, nút ghi **Sẵn sàng triển khai**.
+  3. **Sửa lỗi và cảnh báo.** Thanh dưới ghi `⚠ n lỗi` (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn: chọn nhóm có cả tài khoản của Cửa sổ 1). Bấm vào để mở **Lỗi và cảnh báo**, nhảy tới khối, dùng nút sửa nhanh hoặc tự sửa ở ngăn bên phải. Mở **Bản đồ dữ liệu** để chỉ biến `soTien` đi từ khối nào tới khối nào. Khi hết lỗi, nút ghi **Sẵn sàng triển khai**.
   4. **Chạy thử.** Bấm **▶ Chạy thử**, nhập số tiền `25.000.000`: chấm sáng chạy qua đường rẽ nhánh sang *Ban Giám đốc*, chỗ rẽ nhánh nêu lý do so sánh; bấm **Từng bước** để đi chậm. Nhập `15.000.000` để thấy nhánh còn lại.
   5. **Triển khai.** Bấm **Triển khai bản mới**: quy trình hoạt động ngay mà không cần viết một dòng code.
-  6. **Một hồ sơ chạy thật.** Sang **Cửa sổ 1**, vào **Tạo đề nghị**, chọn quy trình vừa triển khai, gửi với số tiền `25.000.000`; ở **Cửa sổ 3** người của Ban Giám đốc thấy việc trong **Hộp việc**.
+  6. **Một hồ sơ chạy thật.** Sang **Cửa sổ 1**, vào **Tạo đề nghị**, chọn quy trình vừa triển khai, gửi với số tiền `25.000.000`; ở **Cửa sổ 3** đăng nhập `bgd.hieutruong` thấy việc trong **Hộp việc**.
 
 - **Kịch bản phụ: nạp gói có sẵn trên bản `--sach`** (sau `./scripts/init-env.sh --sach "<Tên đơn vị>"` và `docker compose up -d --wait`):
   1. Đăng nhập `quan.tri`, **Quản lý quy trình** → **Tạo quy trình**, thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.

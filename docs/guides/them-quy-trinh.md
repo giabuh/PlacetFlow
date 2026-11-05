@@ -3,7 +3,7 @@
 
 Cách thường dùng là khung vẽ: ở **Quản lý quy trình** chọn **Tạo quy trình**, vẽ các khối (nhập thông tin, tra dữ liệu, luật, duyệt, cấp văn bản), bấm **▶ Chạy thử** rồi **Triển khai bản mới**. Không viết tệp nào. Phần còn lại của hướng dẫn này là đường nâng cao: tự viết một tệp BPMN + các bảng luật DMN và tải lên cùng trang. Cả hai đường không sửa JS, Vue hay SQL.
 
-Quy trình đã triển khai mở lại bằng nút **Mở** ở dòng của nó. Quy trình không mở sửa được thì khung vẽ ở chế độ chỉ xem: chỉ vẽ sơ đồ và nêu lý do, vì tệp không mang bản thiết kế hoặc có phần khung vẽ chưa đọc được (viết tay, hoặc sửa tay sau khi sinh). Muốn sửa thì nạp lại gói bằng **⇅ Nạp / Xuất** (xem [Nạp và xuất gói](#nạp-và-xuất-gói)). Địa chỉ cũ `#/thiet-ke` vẫn mở được và chuyển sang khung vẽ.
+Quy trình đã triển khai mở lại bằng nút **Mở** ở dòng của nó. Quy trình viết tay hay sửa tay cũng mở sửa được trên khung vẽ. Chỉ gói có cấu trúc khung vẽ chưa biểu diễn được mới mở ở chế độ chỉ xem: khung vẽ vẽ sơ đồ của gói và nêu lý do. Địa chỉ cũ `#/thiet-ke` vẫn mở được và chuyển sang khung vẽ.
 
 Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-trinh`), có sẵn trong kho mã ở [`app/processes/duyet-to-trinh.bpmn20.xml`](../../app/processes/duyet-to-trinh.bpmn20.xml), [`duyet-to-trinh.dieu-kien.dmn`](../../app/processes/duyet-to-trinh.dieu-kien.dmn) và [`duyet-to-trinh.cap-duyet.dmn`](../../app/processes/duyet-to-trinh.cap-duyet.dmn). Nhân viên gửi tờ trình kèm số tiền; hệ thống tra đơn vị của người gửi và định mức còn lại của đơn vị, luật DMN chọn cấp duyệt (Trưởng phòng hay Ban Giám đốc), người duyệt quyết định, hệ thống cấp phiếu phê duyệt có mã QR.
 
@@ -13,9 +13,9 @@ Cần có: hệ thống đang chạy (`docker compose up -d --wait`, xem [README
 
 ## Vẽ trên khung vẽ
 
-1. **Bắt đầu.** Khung vẽ trống hiện thẻ bắt đầu với ba ô: **✦ Mô tả bằng lời, AI vẽ giúp**, **▷ Tự vẽ từ đầu** (đặt sẵn khối Bắt đầu và Kết thúc) và **⇧ Nạp gói có sẵn**. Bên cạnh là thẻ **Tổ chức đã sẵn sàng chưa?**: đếm đơn vị, vai trò, người dùng đã có; dòng ⚠ dẫn tới **Đơn vị**, **Vai trò** hay **Người dùng** nếu bạn có quyền `quan-tri-he-thong`, nếu không thì ghi "Nhờ quản trị hệ thống". Tên quy trình, mô tả, phòng ban và nhóm quản lý đặt ở hộp thoại mở bằng cách bấm tên quy trình ở góc trên bên trái.
+1. **Bắt đầu.** Khung vẽ trống hiện thẻ bắt đầu với ba ô: **✦ Mô tả bằng lời, AI vẽ giúp**, **▷ Tự vẽ từ đầu** (đặt sẵn khối Bắt đầu và Kết thúc) và **⇧ Nạp gói có sẵn**. Bên cạnh là thẻ **Tổ chức đã sẵn sàng chưa?**: đếm đơn vị, đơn vị chưa có trưởng, người dùng chưa thuộc đơn vị nào và vai trò chưa ai giữ; dòng ⚠ dẫn tới **Đơn vị**, **Vai trò** hay **Người dùng** nếu bạn có quyền `quan-tri-he-thong`, nếu không thì ghi "Nhờ quản trị hệ thống". Tên quy trình, mô tả, phòng ban và nhóm quản lý đặt ở hộp thoại mở bằng cách bấm tên quy trình ở góc trên bên trái.
 2. **Thêm khối.** Bảng khối bên trái chia ba nhóm **Dữ liệu & luật**, **Con người**, **Hệ thống**; gõ vào ô tìm để lọc. Kéo khối vào khung vẽ, hoặc bấm ＋ ở cổng ra còn trống để thêm khối đã nối sẵn vào cổng đó. Nhóm **Sắp có** (Song song) chưa dùng được.
-3. **Sửa khối.** Bấm một khối: ngăn bên phải có thẻ **Thiết lập** (các ô của khối), **Dữ liệu** (khối này dùng và tạo ra biến nào) và **Lỗi**. Delete xóa khối đang chọn; Ctrl+Z và Ctrl+Shift+Z hoàn tác và làm lại; **Tự xếp** sắp lại các khối.
+3. **Sửa khối.** Bấm một khối: ngăn bên phải có thẻ **Thiết lập** (các ô của khối), **Dữ liệu** (khối này dùng và tạo ra biến nào) và **Lỗi**. Delete xóa khối đang chọn; Ctrl+Z và Ctrl+Shift+Z hoàn tác và làm lại; nút ⤢ (**Tự xếp các khối**) sắp lại các khối.
 4. **Đọc lỗi.** Khối có lỗi hiện huy hiệu đỏ, khối có cảnh báo hiện huy hiệu vàng. Thanh dưới ghi `⚠ n lỗi`: bấm để mở danh sách **Lỗi và cảnh báo**, bấm một dòng để nhảy tới khối. Lỗi nào có cách sửa sẵn thì có nút sửa nhanh, bấm một lần là sửa xong và hoàn tác được. **Bản đồ dữ liệu** liệt kê từng biến, khối tạo ra nó và các khối dùng nó. Khi không còn lỗi, nút ghi **Sẵn sàng triển khai**.
 5. **Ghi chú.** Nút **Ghi chú** ở thanh dưới thêm một thẻ vàng lên khung vẽ, nối được tới một khối. Ghi chú nằm trong BPMN (`textAnnotation`), không ảnh hưởng cách chạy.
 6. **▶ Chạy thử.** Nhập giá trị cho các mục của khối Bắt đầu; với mỗi khối Tra dữ liệu chọn tìm thấy hay không và gõ giá trị cột; với mỗi khối duyệt chọn kết quả (mặc định Duyệt). Ô để trống dùng giá trị mặc định, danh sách ghi lại giá trị đó. Một chấm sáng chạy theo đường đi, khối chưa tới bị mờ, mỗi khối có một thẻ kết quả, chỗ rẽ nhánh nêu lý do (ví dụ "25.000.000 > 18.000.000"); **Từng bước** cho đi chậm từng khối. Chạy thử không gửi đề nghị thật và AI không chạy. Phải sửa hết lỗi mới chạy thử được.
@@ -41,7 +41,7 @@ Một số thứ trợ lý cố ý không đặt:
 - **Nhóm quản lý** (ai được sửa quy trình về sau) giữ mặc định của khung vẽ; bạn chọn.
 - **Nhóm duyệt (`group`) để trống** ở một cấp khi mô tả nêu một người hay chức danh mà danh mục không có nhóm nào khớp. Cấp đó báo lỗi ở khối Duyệt đó cho đến khi bạn chọn nhóm; trợ lý không đoán.
 - **AI sàng lọc** không được bật. Nếu có tiêu chí đề xuất, chúng hiện ở khối Sàng lọc AI kèm nút **Bật AI với n tiêu chí gợi ý**; chỉ nút đó mới bật AI.
-- **Hai cấp đều duyệt.** Khi mô tả kiểu "trưởng đơn vị, nếu không có thì cấp trên" mà mô hình thiếu điều kiện "chỉ khi không tìm thấy", kết quả là hai cấp duyệt nối tiếp mọi hồ sơ. Ghi chú **Hai cấp đều duyệt** báo điều đó; muốn chỉ dùng cấp sau khi không tìm thấy, bật **Duyệt xong là đủ** ở cấp trước.
+- **Hai cấp đều duyệt.** Khi mô tả kiểu "trưởng đơn vị, nếu không có thì cấp trên" mà mô hình thiếu điều kiện "chỉ khi không tìm thấy", kết quả là hai cấp duyệt nối tiếp mọi hồ sơ. Ghi chú **Hai cấp đều duyệt** báo điều đó; muốn chỉ dùng cấp sau khi không tìm thấy, thêm một khối **Rẽ nhánh** theo kết quả tìm thấy của khối Tra dữ liệu ngay trước khối Duyệt thứ hai, để hồ sơ đã có người duyệt ở cấp trước đi thẳng tới kết thúc.
 
 ## Nạp và xuất gói
 
@@ -191,7 +191,7 @@ Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật s
 
 ## Tệp sinh từ bản thiết kế
 
-Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình chỉ xem được trên khung vẽ. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) và trang Quản lý quy trình hiện dòng "Đã triển khai nhưng không giữ bản biểu mẫu"; `specStripped` là `null` khi bản thiết kế được giữ.
+Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình mất bản thiết kế nhưng vẫn mở được trên khung vẽ. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) và trang Quản lý quy trình hiện dòng "Đã triển khai nhưng không giữ bản biểu mẫu"; `specStripped` là `null` khi bản thiết kế được giữ.
 
 Có thể gửi thẳng một bản thiết kế, không cần XML: `from-spec` đổi bản thiết kế thành sơ đồ khối, `deploy` kiểm tra rồi triển khai sơ đồ đó.
 

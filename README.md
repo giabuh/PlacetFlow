@@ -130,14 +130,14 @@ Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu ti�
 Người có vai trò `quan-tri-quy-trinh` vẽ quy trình trên một khung vẽ, không viết tệp: **Quản lý quy trình** → **Tạo quy trình** (hoặc **Mở** ở một dòng để sửa quy trình đã triển khai). Khung vẽ là trình thiết kế duy nhất; địa chỉ cũ `#/thiet-ke` vẫn mở được và chuyển sang `#/khung-ve`. Mỗi bước của quy trình là một khối nối bằng đường dẫn:
 
 - **Bảng khối** bên trái, chia nhóm **Dữ liệu & luật**, **Con người**, **Hệ thống**: kéo khối vào khung vẽ, hoặc bấm ＋ ở cổng ra còn trống để thêm khối đã nối sẵn. Chọn một khối thì ngăn bên phải mở ra với ba thẻ **Thiết lập**, **Dữ liệu** và **Lỗi**.
-- **Kiểm tra và sửa nhanh.** Hệ thống kiểm tra liên tục: khối có lỗi hiện huy hiệu đỏ, thanh dưới ghi `⚠ n lỗi` (bấm để mở danh sách **Lỗi và cảnh báo**, bấm một dòng để nhảy tới khối), nhiều lỗi có nút sửa nhanh. **Bản đồ dữ liệu** cho biết mỗi biến do khối nào tạo ra và khối nào dùng. Nút **Tự xếp** sắp lại các khối.
+- **Kiểm tra và sửa nhanh.** Hệ thống kiểm tra liên tục: khối có lỗi hiện huy hiệu đỏ, thanh dưới ghi `⚠ n lỗi` (bấm để mở danh sách **Lỗi và cảnh báo**, bấm một dòng để nhảy tới khối), nhiều lỗi có nút sửa nhanh. **Bản đồ dữ liệu** cho biết mỗi biến do khối nào tạo ra và khối nào dùng. Nút ⤢ (**Tự xếp các khối**) sắp lại các khối.
 - **✦ AI vẽ quy trình** mô tả bằng lời để trợ lý vẽ giúp (xem [Trợ lý gợi ý quy trình](#trợ-lý-gợi-ý-quy-trình)).
 - **▶ Chạy thử** nhập giá trị mẫu, chọn kết quả của từng bước duyệt rồi xem một chấm sáng chạy trên đường đi, kèm lý do ở mỗi chỗ rẽ nhánh; không gửi đề nghị thật, AI không chạy.
 - **⇅ Nạp / Xuất** nạp gói `.zip` (hoặc các tệp BPMN và DMN rời) lên khung vẽ, nối lại những tham chiếu chưa khớp, và xuất quy trình đang vẽ thành gói để cất giữ hay chuyển sang hệ thống khác.
 - **Ghi chú** là thẻ vàng đặt trên khung vẽ, có thể nối tới một khối; lưu trong BPMN dưới dạng `textAnnotation`.
 - **Triển khai bản mới** lưu quy trình thành phiên bản mới. Nếu người khác vừa triển khai trước, hệ thống giữ bản đang vẽ và cho chọn giữ bản của mình hay mở bản mới.
 - **Bản nháp** được giữ trong trình duyệt (`Bản nháp · đã lưu`); tải lại trang thì chọn **Khôi phục bản nháp**. Bản nháp của biểu mẫu sáu bước cũ được chuyển sang khung vẽ một lần khi mở.
-- Quy trình viết tay mở được ở chế độ **chỉ xem**: khung vẽ nêu phần nào chưa đọc được và vẽ sơ đồ của gói, không sửa được.
+- Quy trình viết tay mở được trên khung vẽ như quy trình vẽ sẵn. Chỉ gói có cấu trúc khung vẽ chưa biểu diễn được mới mở ở chế độ **chỉ xem**: khung vẽ nêu lý do và vẽ sơ đồ của gói, không sửa được.
 - Chỉ vẽ và sửa trên máy tính; trên điện thoại chỉ xem sơ đồ.
 - Giới hạn: một khối Cấp văn bản và một khối Sàng lọc AI cho mỗi quy trình, tối đa 9 bảng luật. Đầy đủ ở mục [Tên và từ ngữ của tổ chức](#tên-và-từ-ngữ-của-tổ-chức) và [Hạn chế đã biết](#hạn-chế-đã-biết).
 
