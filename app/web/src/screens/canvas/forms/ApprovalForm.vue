@@ -33,7 +33,7 @@ function decide(d, on) {
     <fieldset class="flex flex-col gap-2">
       <legend class="text-small font-medium">Ai duyệt</legend>
       <label class="flex items-center gap-2 text-body">
-        <input id="i-who-fixed" type="radio" name="i-who" :checked="!fromColumn" @change="emit('ops', [set('groups', node.props.groups), set('groupFrom', null)])" />
+        <input id="i-who-fixed" type="radio" name="i-who" :checked="!fromColumn" @change="emit('ops', [set('groupFrom', null)])" />
         Nhóm cố định
       </label>
       <label class="flex items-center gap-2 text-body">

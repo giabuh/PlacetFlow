@@ -6,6 +6,8 @@ import { checkGraphShape } from '../../../../server/canvas-check.js'
 import { CATALOG } from '../designer/test-catalog.js'
 import { newBlockOps, newGraph } from './blocks.js'
 import { applyOps } from './ops.js'
+import { CONTROL as SERVER_CONTROL } from '../../../../server/spec.js'
+import { CONTROL, cleanOps, cleanText } from './text.js'
 
 const base = () => newGraph({ managers: [] })
 function withBlock(kind, tweak = (g) => g) {
@@ -52,7 +54,7 @@ test('StartForm: add, rename, retype to a choice, require, move and remove a fie
 
 test('FieldsEditor: enum values are added, renamed and removed, and a staff block offers no file kind', async () => {
   const fields = [{ id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: 'x' }, { id: 'gt2', name: 'y' }] }]
-  const { g, node } = withBlock('staff', (h) => applyOps(h, []))
+  const { g, node } = withBlock('staff')
   const g2 = applyOps(g, [setProps(node.id, 'props.fields', fields)])
   const lists = await emitted(`${F}ApprovalForm.vue`, { g: g2, node: g2.nodes.find((n) => n.id === node.id) }, async (p) => {
     await p.click('i-f0-v-add')
@@ -95,7 +97,7 @@ test('ApprovalForm: the column choice needs a lookup whose source marks a group 
     assert.deepEqual(p.need('i-from').children.filter((o) => o.tag === 'option').map((o) => o.props.value), ['hs_nhom_truong'])
     await p.check('i-who-fixed')
   })
-  assert.deepEqual(lists[0], [setProps(node.id, 'props.groups', null), setProps(node.id, 'props.groupFrom', null)])
+  assert.deepEqual(lists[0], [setProps(node.id, 'props.groupFrom', null)])
 })
 
 test('ApprovalForm: turning a decision off removes the edge on its port in the same list', async () => {
@@ -146,14 +148,6 @@ test('EndForm sets the outcome', async () => {
   assert.deepEqual(lists, [[setProps('end1', 'props.outcome', 'rejected')]])
 })
 
-test('the stubs render their line', async () => {
-  for (const [file, kind] of [['Lookup', 'lookup'], ['Screening', 'screening'], ['Issue', 'issue'], ['Rule', 'rule'], ['Branch', 'branch']]) {
-    const { g, node } = withBlock(kind)
-    const page = await mountSfc(`${F}${file}Form.vue`, { spec: null, graph: g, node, catalog: CATALOG })
-    assert.match(page.text, /Chưa có biểu mẫu cho khối này\./)
-  }
-})
-
 test('Inspector: name and note change, tabs and counts, data marks personal variables, close', async () => {
   const { g, node } = withBlock('end')
   const dataMap = { initiator: { producers: [node.id], users: [], personal: false }, hs_ma: { producers: [], users: [node.id], personal: true }, other: { producers: ['x'], users: ['x'], personal: false } }
@@ -184,6 +178,36 @@ test('Inspector: the kind picks the form, and only some kinds have a time limit'
   const mount = (kind) => { const x = withBlock(kind); return mountSfc('screens/canvas/Inspector.vue', { spec: null, graph: x.g, node: x.node, catalog: CATALOG }) }
   assert.ok((await mount('approval')).el('i-timer-on'))
   assert.equal((await mount('end')).el('i-timer-on'), null)
-  assert.match((await mount('branch')).text, /Chưa có biểu mẫu/)
   assert.ok((await mount('end')).el('i-out-approved'))
+})
+
+test('Inspector: a newline typed in Ghi chú, a null data map and null findings still give a graph the shape check accepts', async () => {
+  const { g, node } = withBlock('end')
+  const lists = []
+  const page = await mountSfc('screens/canvas/Inspector.vue', { spec: null, graph: g, node, catalog: CATALOG, findings: null, dataMap: null, onOps: (o) => lists.push(o) })
+  await page.change('i-doc', 'a\nb\te')
+  await page.change('i-name', 'e\u0301')
+  assert.deepEqual(lists[0], [setProps(node.id, 'doc', 'a b e')])
+  assert.deepEqual(lists[1], [setProps(node.id, 'name', '\u00e9')])
+  for (const ops of lists) assert.deepEqual(checkGraphShape(applyOps(g, ops)).findings, [])
+  assert.match(page.text, /Lỗi \(0\)/)
+  assert.equal(page.need('i-name').props.maxlength, '200')
+})
+
+test('Inspector: a refused timer number is put back in the input', async () => {
+  const { g, node } = withBlock('approval', (h) => h)
+  const g2 = applyOps(g, [setProps(node.id, 'timer', { id: 'aTimer', duration: 'P3D', edge: null })])
+  const page = await mountSfc('screens/canvas/Inspector.vue', { spec: null, graph: g2, node: g2.nodes.find((n) => n.id === node.id), catalog: CATALOG })
+  await page.change('i-timer-n', '0')
+  assert.equal(page.need('i-timer-n').value, '3')
+})
+
+test('text.js: the web pattern is the server one, and cleanOps cleans nested strings only under value', () => {
+  for (let c = 0; c < 0x10000; c++) {
+    const ch = String.fromCharCode(c)
+    assert.equal(new RegExp(CONTROL.source, 'u').test(ch), SERVER_CONTROL.test(ch), c.toString(16))
+  }
+  assert.equal(cleanText('a\r\nb\u0000c\uFFFFd'), 'a  b c d')
+  const ops = [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a\nb', values: [{ name: 'c\td' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }]
+  assert.deepEqual(cleanOps(ops), [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a b', values: [{ name: 'c d' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }])
 })

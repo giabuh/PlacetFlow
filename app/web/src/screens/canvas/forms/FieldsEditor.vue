@@ -37,7 +37,7 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
   <div class="flex flex-col gap-3">
     <div v-for="(f, i) in node.props.fields" :key="f.id" class="flex flex-col gap-3 rounded-card border border-ash p-3">
       <UiField :id="`i-f${i}-name`" label="Tên mục">
-        <input :id="`i-f${i}-name`" :class="control" :value="f.name" @change="patch(i, { name: $event.target.value })" />
+        <input :id="`i-f${i}-name`" :class="control" maxlength="200" :value="f.name" @change="patch(i, { name: $event.target.value })" />
       </UiField>
       <UiField :id="`i-f${i}-type`" label="Kiểu">
         <select :id="`i-f${i}-type`" :class="control" @change="retype(i, $event.target.value)">
@@ -51,7 +51,7 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">
         <div v-for="(v, c) in f.values" :key="v.id" class="flex items-center gap-2">
           <label :for="`i-f${i}-v${c}`" class="sr-only">Tên lựa chọn</label>
-          <input :id="`i-f${i}-v${c}`" :class="control" :value="v.name" @change="values(i, (vs) => vs.map((x, k) => (k === c ? { ...x, name: $event.target.value } : x)))" />
+          <input :id="`i-f${i}-v${c}`" :class="control" maxlength="200" :value="v.name" @change="values(i, (vs) => vs.map((x, k) => (k === c ? { ...x, name: $event.target.value } : x)))" />
           <UiButton :id="`i-f${i}-v${c}-del`" variant="link-danger" :disabled="f.values.length < 2" @click="values(i, (vs) => vs.filter((_, k) => k !== c))">Bỏ</UiButton>
         </div>
         <div><UiButton :id="`i-f${i}-v-add`" @click="values(i, (vs) => [...vs, { id: newEnumId(f), name: '' }])">Thêm lựa chọn</UiButton></div>

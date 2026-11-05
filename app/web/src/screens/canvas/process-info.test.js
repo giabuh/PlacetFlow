@@ -4,17 +4,19 @@ import assert from 'node:assert/strict'
 import { mountSfc } from '../../../dev/mount-sfc.mjs'
 import { CATALOG } from '../designer/test-catalog.js'
 import { newGraph } from './blocks.js'
+import { applyOps } from './ops.js'
+import { checkGraphShape } from '../../../../server/canvas-check.js'
 
-const mount = (graph, extra = {}) => { const lists = []; return mountSfc('screens/canvas/ProcessInfoDialog.vue', { spec: null, inline: true, open: true, graph, catalog: CATALOG, onOps: (o) => lists.push(o), ...extra }).then((page) => ({ page, lists })) }
+const mount = (graph, extra = {}) => { const lists = []; return mountSfc('screens/canvas/ProcessInfoDialog.vue', { spec: null, inline: true, open: true, graph, catalog: CATALOG, onOps: (o) => { assert.deepEqual(checkGraphShape(applyOps(graph, o)).findings, []); lists.push(o) }, ...extra }).then((page) => ({ page, lists })) }
 const set = (path, value) => [{ op: 'setProcess', path: `process.${path}`, value }]
 
 test('each field emits setProcess on change', async () => {
   const { page, lists } = await mount(newGraph({ managers: ['hanh-chinh'] }))
   await page.change('p-name', 'Nghỉ phép')
-  await page.change('p-desc', 'Mô')
+  await page.change('p-desc', 'Mô\ntả')
   await page.change('p-dept', 'Kế toán')
   await page.check('p-mgr-ban-giam-doc')
-  assert.deepEqual(lists, [set('name', 'Nghỉ phép'), set('description', 'Mô'), set('department', 'Kế toán'), set('managers', ['hanh-chinh', 'ban-giam-doc'])])
+  assert.deepEqual(lists, [set('name', 'Nghỉ phép'), set('description', 'Mô tả'), set('department', 'Kế toán'), set('managers', ['hanh-chinh', 'ban-giam-doc'])])
   assert.equal(page.need('p-desc').props.maxlength, '300')
   assert.equal(page.need('p-dept').props.maxlength, '80')
   assert.equal(page.el('p-mgr-quan-tri-quy-trinh'), null)

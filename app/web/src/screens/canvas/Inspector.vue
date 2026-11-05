@@ -6,6 +6,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import { control, area } from '../../ui/classes.js'
 import { KIND_TITLE } from './blocks.js'
+import { cleanOps } from './text.js'
 import { TIMER_KINDS } from './contract.js'
 import ApprovalForm from './forms/ApprovalForm.vue'
 import BranchForm from './forms/BranchForm.vue'
@@ -26,12 +27,14 @@ const FORM = {
   lookup: LookupForm, screening: ScreeningForm, issue: IssueForm, issueTask: IssueForm, rule: RuleForm, branch: BranchForm,
 }
 const tab = ref('set')
-const mine = computed(() => props.findings.filter((f) => f.node === props.node.id))
+const dataMap = computed(() => props.dataMap ?? {})
+const out = (ops) => emit('ops', cleanOps(ops))
+const mine = computed(() => (props.findings ?? []).filter((f) => f.node === props.node.id))
 const TABS = computed(() => [{ id: 'set', name: 'Thiết lập' }, { id: 'data', name: 'Dữ liệu' }, { id: 'err', name: `Lỗi (${mine.value.length})` }])
-const vars = (role) => Object.entries(props.dataMap).filter(([, v]) => v[role].includes(props.node.id)).map(([name, v]) => ({ name, personal: v.personal }))
+const vars = (role) => Object.entries(dataMap.value).filter(([, v]) => v[role].includes(props.node.id)).map(([name, v]) => ({ name, personal: v.personal }))
 const produced = computed(() => vars('producers'))
 const used = computed(() => vars('users'))
-const setProps = (path, value) => emit('ops', [{ op: 'setProps', id: props.node.id, path, value }])
+const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path, value }])
 </script>
 
 <template>
@@ -41,10 +44,10 @@ const setProps = (path, value) => emit('ops', [{ op: 'setProps', id: props.node.
       <UiButton id="i-close" size="sm" aria-label="Đóng bảng thiết lập" @click="emit('close')">×</UiButton>
     </div>
     <UiField id="i-name" label="Tên bước">
-      <input id="i-name" :class="control" :value="node.name" @change="setProps('name', $event.target.value)" />
+      <input id="i-name" :class="control" maxlength="200" :value="node.name" @change="setProps('name', $event.target.value)" />
     </UiField>
     <UiField id="i-doc" label="Ghi chú">
-      <textarea id="i-doc" :class="area" rows="2" :value="node.doc" @change="setProps('doc', $event.target.value)"></textarea>
+      <textarea id="i-doc" :class="area" rows="2" maxlength="2000" :value="node.doc" @change="setProps('doc', $event.target.value)"></textarea>
     </UiField>
     <div role="tablist" aria-label="Bảng thiết lập" class="flex gap-2">
       <button v-for="x in TABS" :id="`i-tab-${x.id}`" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" :aria-controls="`i-panel-${x.id}`"
@@ -54,8 +57,8 @@ const setProps = (path, value) => emit('ops', [{ op: 'setProps', id: props.node.
       </button>
     </div>
     <div id="i-panel-set" role="tabpanel" aria-labelledby="i-tab-set" :hidden="tab !== 'set'" class="flex min-w-0 flex-col gap-4">
-      <component :is="FORM[node.kind]" :graph="graph" :node="node" :catalog="catalog" :findings="mine" :data-map="dataMap" :user-roles="userRoles" @ops="emit('ops', $event)" />
-      <TimerEditor v-if="TIMER_KINDS.has(node.kind)" :graph="graph" :node="node" @ops="emit('ops', $event)" />
+      <component :is="FORM[node.kind]" :graph="graph" :node="node" :catalog="catalog" :findings="mine" :data-map="dataMap" :user-roles="userRoles" @ops="out($event)" />
+      <TimerEditor v-if="TIMER_KINDS.has(node.kind)" :graph="graph" :node="node" @ops="out($event)" />
     </div>
     <div id="i-panel-data" role="tabpanel" aria-labelledby="i-tab-data" :hidden="tab !== 'data'" class="flex min-w-0 flex-col gap-3">
       <section v-for="part in [{ title: 'Khối này tạo ra', list: produced }, { title: 'Khối này dùng', list: used }]" :key="part.title">

@@ -5,6 +5,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { control, area } from '../../ui/classes.js'
 import { T, t } from '../../terms.js'
+import { cleanOps } from './text.js'
 import { roleChoices } from '../shared/managers.js'
 import GroupPicker from './forms/GroupPicker.vue'
 
@@ -13,7 +14,7 @@ const props = defineProps({
   serverName: { type: String, default: '' }, inline: Boolean,
 })
 const emit = defineEmits(['ops', 'close'])
-const set = (path, value) => emit('ops', [{ op: 'setProcess', path: `process.${path}`, value }])
+const set = (path, value) => emit('ops', cleanOps([{ op: 'setProcess', path: `process.${path}`, value }]))
 const everyone = () => props.graph.process.starters === null
 const dialog = () => ({ open: props.open, title: `Thông tin ${t('quyTrinh')}`, confirmLabel: 'Xong', onClose: () => emit('close'), onConfirm: () => emit('close') })
 </script>
@@ -23,7 +24,7 @@ const dialog = () => ({ open: props.open, title: `Thông tin ${t('quyTrinh')}`, 
     <div class="flex flex-col gap-3">
       <p v-if="serverName && serverName !== graph.process.name" class="text-small text-fog">Tên trên máy chủ: {{ serverName }}</p>
       <UiField id="p-name" label="Tên">
-        <input id="p-name" :class="control" :value="graph.process.name" @change="set('name', $event.target.value)" />
+        <input id="p-name" :class="control" maxlength="200" :value="graph.process.name" @change="set('name', $event.target.value)" />
       </UiField>
       <UiField id="p-desc" label="Mô tả">
         <textarea id="p-desc" :class="area" rows="3" maxlength="300" :value="graph.process.description" @change="set('description', $event.target.value)"></textarea>
