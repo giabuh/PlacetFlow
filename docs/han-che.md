@@ -1,0 +1,21 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Hạn chế đã biết
+
+Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [danh-gia-ai.md](danh-gia-ai.md).
+
+- SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
+- Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
+- Keycloak chạy chế độ `start-dev` (HTTP).
+- Chưa đưa lên Internet (HTTPS, tên miền, Keycloak production): QR chỉ quét được trong cùng mạng với `PUBLIC_URL`.
+- Giấy chưa có chữ ký số (PAdES); tính xác thực đến từ sổ ghi và trang kiểm chứng. Chuỗi băm phát hiện sửa dữ liệu nhưng không ngăn được quản trị viên CSDL dựng lại cả chuỗi ([ADR 0007](adr/0007-so-ghi-postgresql.md)); mốc sổ ghi trên giấy và trên máy người kiểm tra giúp bắt việc đó, trong giới hạn sau ([ADR 0008](adr/0008-moc-so-ghi.md)):
+  - Người có quyền quản trị CSDL có thể thay các hàm kiểm tra (`api.check_anchors`) để luôn báo khớp; khi đó chỉ kiểm toán độc lập phát hiện được (bản sao CSDL, nạp hàm từ mã nguồn, so với mốc trên các giấy thu thập được). Mốc cũng không phát hiện việc thêm một giấy giả mới.
+  - Xóa dòng thu hồi chỉ bị phát hiện khi máy kiểm tra đã nhớ mốc sau dòng đó, hoặc có người quét một giấy cấp sau dòng đó. Máy chưa từng quét thì không có gì để so: trong một lần chạy thật, sau khi sổ bị viết lại, một thiết bị chưa từng quét mở đường dẫn QR của chính giấy đó vẫn thấy HỢP LỆ, vì mốc in trên giấy có trước dòng bị xóa.
+  - Người chỉ có quyền CSDL và để nguyên hàm kiểm tra bị phát hiện khi một giấy cấp sau dòng bị sửa được quét, hoặc khi một máy đã nhớ mốc sau dòng đó quét bất kỳ giấy nào.
+  - Người chiếm máy chủ sửa được mã kiểm tra để luôn báo khớp; chỉ kiểm toán độc lập (bản sao CSDL, `api.check_anchors`, mốc trên các giấy thu thập được) phát hiện được.
+  - Khôi phục bản sao lưu cũ hơn giấy đã phát làm các giấy cấp sau đó báo KHÔNG XÁC MINH ĐƯỢC; sổ khi đó thật sự đã mất dòng.
+  - Mốc dài 128 bit; giấy cấp trước khi có mốc không kèm mốc.
+- Có bốn mẫu văn bản (giấy xác nhận sinh viên, phiếu ban hành đề cương, phiếu phê duyệt, phiếu xác nhận chung); mẫu mới cần thêm vào `app/server/documents.js` và danh sách cho phép trong `app/server/validate.js`.
+- Khung vẽ chưa có: tra cứu gắn riêng cho từng khối (nguồn dữ liệu chọn chung cho cả quy trình), duyệt song song, thông báo, nhắc việc và quy trình con. Bảng luật của nhánh ẩn chỉ đọc được các biến mà DMN đọc được.
+- Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
+- "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
+- Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
