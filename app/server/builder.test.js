@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { build, packageFiles } from './builder.js'
+import { build, packageFiles, dmnTable } from './builder.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { parseXml, byTag, NS, dataObjects, startForm, all } from './definition.js'
 import { flowGraph, planSteps } from './progress.js'
@@ -290,4 +290,25 @@ test('builder names branches and system gateways', () => {
   for (const id of ['issueAfterBgd', 'gwDecisionTp', 'gwIssued', 'toLookup', 'resubmit']) assert.equal(el(id).hasAttribute('name'), false, id)
   assert.equal(el('gwEntryTp').getAttribute('name'), 'Cần Trưởng phòng duyệt?')
   assert.equal(el('gwAfterTp').getAttribute('name'), 'Cần chuyển cấp?')
+})
+
+test('dmnTable writes one decision table from entry text, escaping it, as the builder always has', () => {
+  const xml = dmnTable({ id: 'xDk', name: 'X: điều kiện', decisionId: 'x_dieuKien', hit: 'COLLECT',
+    inputs: [{ label: 'Tìm thấy sv', typeRef: 'boolean', text: 'sv_found' }, { label: 'Số "tiền"', typeRef: 'number', text: 'soTien' }],
+    outputs: [{ name: 'reason', typeRef: 'string' }],
+    rows: [{ cells: ['== true', '> 100'], out: ['"Quá <hạn>"'] }, { cells: ['-', '-'], out: ['""'] }] })
+  assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xDk" name="X: điều kiện" namespace="https://dxos.local/dmn">
+  <decision id="x_dieuKien" name="X: điều kiện">
+    <decisionTable id="x_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Tìm thấy sv"><inputExpression id="e1" typeRef="boolean"><text>sv_found</text></inputExpression></input>
+      <input id="i2" label="Số &quot;tiền&quot;"><inputExpression id="e2" typeRef="number"><text>soTien</text></inputExpression></input>
+      <output id="o1" name="reason" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== true</text></inputEntry><inputEntry id="r1i2"><text>&gt; 100</text></inputEntry><outputEntry id="r1o1"><text>&quot;Quá &lt;hạn&gt;&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
+`)
 })

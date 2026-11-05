@@ -56,30 +56,41 @@ function labelOf(spec, v) {
   return v
 }
 
-function table({ id, decisionId, name, hit, rows, outputs, spec, kinds }) {
-  const guarded = rows.map((r) => ({ ...r, when: withGuards(spec, r.when) }))
-  const cols = []
-  for (const r of guarded) for (const c of r.when) if (!cols.includes(c.var)) cols.push(c.var)
-  const inputs = cols.map((v, i) => `      <input id="i${i + 1}" label="${esc(labelOf(spec, v))}"><inputExpression id="e${i + 1}" typeRef="${esc(kinds.get(v))}"><text>${esc(v)}</text></inputExpression></input>`)
-  const outs = outputs.map((o, i) => `      <output id="o${i + 1}" name="${o.name}" typeRef="string"/>`)
-  const body = guarded.map((r, n) => {
-    const cells = cols.map((v, i) => {
-      const c = r.when.find((x) => x.var === v)
-      return `<inputEntry id="r${n + 1}i${i + 1}"><text>${esc(c ? `${c.op} ${c.ref ?? litDmn(c.value)}` : '-')}</text></inputEntry>`
-    }).join('')
-    const res = outputs.map((o, i) => `<outputEntry id="r${n + 1}o${i + 1}"><text>${esc(litDmn(r[o.from] ?? ''))}</text></outputEntry>`).join('')
+export function dmnTable({ id, name, decisionId, hit, inputs, outputs, rows }) {
+  const ins = inputs.map((c, i) => `      <input id="i${i + 1}" label="${esc(c.label)}"><inputExpression id="e${i + 1}" typeRef="${esc(c.typeRef)}"><text>${esc(c.text)}</text></inputExpression></input>`)
+  const outs = outputs.map((o, i) => `      <output id="o${i + 1}" name="${esc(o.name)}" typeRef="${esc(o.typeRef)}"/>`)
+  const body = rows.map((r, n) => {
+    const cells = r.cells.map((c, i) => `<inputEntry id="r${n + 1}i${i + 1}"><text>${esc(c)}</text></inputEntry>`).join('')
+    const res = r.out.map((o, i) => `<outputEntry id="r${n + 1}o${i + 1}"><text>${esc(o)}</text></outputEntry>`).join('')
     return `      <rule id="r${n + 1}">${cells}${res}</rule>`
   })
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://dxos.local/dmn">
   <decision id="${esc(decisionId)}" name="${esc(name)}">
-    <decisionTable id="${esc(decisionId)}_bang" hitPolicy="${hit}">
-${[...inputs, ...outs, ...body].join('\n')}
+    <decisionTable id="${esc(decisionId)}_bang" hitPolicy="${esc(hit)}">
+${[...ins, ...outs, ...body].join('\n')}
     </decisionTable>
   </decision>
 </definitions>
 `
+}
+
+// A spec's rules or routing as a table: lookup guards added, one column per variable in first-use order.
+function table({ id, decisionId, name, hit, rows, outputs, spec, kinds }) {
+  const guarded = rows.map((r) => ({ ...r, when: withGuards(spec, r.when) }))
+  const cols = []
+  for (const r of guarded) for (const c of r.when) if (!cols.includes(c.var)) cols.push(c.var)
+  return dmnTable({ id, name, decisionId, hit,
+    inputs: cols.map((v) => ({ label: labelOf(spec, v), typeRef: kinds.get(v), text: v })),
+    outputs: outputs.map((o) => ({ name: o.name, typeRef: 'string' })),
+    rows: guarded.map((r) => ({
+      cells: cols.map((v) => {
+        const c = r.when.find((x) => x.var === v)
+        return c ? `${c.op} ${c.ref ?? litDmn(c.value)}` : '-'
+      }),
+      out: outputs.map((o) => litDmn(r[o.from] ?? '')),
+    })) })
 }
 
 function dataObjectXml(spec, ruleKey) {
