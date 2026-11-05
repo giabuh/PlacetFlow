@@ -23,7 +23,7 @@ const mount = (extra = {}) => {
   const calls = []; const events = []
   const g = extra.graph ?? graph
   return mountSfc('screens/canvas/TryPanel.vue', {
-    spec: undefined, graph: g, baseVersion: 4, catalog, errorCount: 0,
+    graph: g, baseVersion: 4, catalog, errorCount: 0,
     ask: async (body) => { calls.push(body); return extra.answer ?? ANSWER },
     onResult: (a) => events.push(['result', a]), onStep: (k) => events.push(['step', k]), ...extra.props,
   }).then((page) => ({ page, calls, events }))
@@ -49,7 +49,12 @@ test('a filled form sends its body, the read key once', async () => {
   assert.equal(calls[0].baseVersion, 4)
   assert.ok(!('readKeys' in calls[0]))
   assert.deepEqual(events.at(-1), ['result', ANSWER])
-  if (!keyable) return
+  const b = calls[0]
+  assert.deepEqual(b.values, { title: '5', hangMuc: 'thiet-bi', soTien: 5 })
+  assert.deepEqual(b.looked, { cb: { found: true }, dm: { found: true } })
+  assert.deepEqual(b.choices, { bgdReview: 'duyet', tpReview: 'duyet' })
+  assert.deepEqual([b.timeouts, b.issueFails, 'useOwnRecord' in b], [[], false, false])
+  assert.ok(keyable, 'the fixture has a non-personal source')
   await page.click(`try-read-${keyable.name}`)
   assert.ok(page.text.includes('Hãy điền: Mã để tra'))
   await page.input(`try-key-${keyable.name}`, ' K1 ')
@@ -106,4 +111,19 @@ test('a 400 lists its findings', async () => {
   await fillRequired(page)
   await page.click('try-run')
   assert.ok(page.text.includes('Lỗi một') && page.text.includes('Lỗi hai'))
+})
+
+test('own record, a timeout, the issue toggle and a decision reach the body', async () => {
+  const { page, calls } = await mount()
+  await fillRequired(page)
+  await page.check('try-own')
+  await page.check('try-timeout-screen')
+  await page.check('try-issue')
+  await page.change('try-choice-tpReview', 'tu-choi')
+  await page.click('try-run')
+  const b = calls[0]
+  assert.equal(b.useOwnRecord, true)
+  assert.deepEqual(b.timeouts, ['screen'])
+  assert.equal(b.issueFails, true)
+  assert.deepEqual(b.choices, { bgdReview: 'duyet', tpReview: 'tu-choi' })
 })

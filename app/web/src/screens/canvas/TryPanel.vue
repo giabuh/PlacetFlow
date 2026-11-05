@@ -40,7 +40,8 @@ const outcomeLine = computed(() => {
   const a = answer.value
   if (!a) return ''
   if (a.outcome === 'stopped') return `Dừng ở bước "${nameOf(a.stoppedAt?.node)}": ${a.stoppedAt?.message ?? ''}`
-  return a.outcome === 'rejected' ? 'Kết quả: bị từ chối' : 'Kết quả: được duyệt'
+  if (a.outcome === 'approved') return 'Kết quả: được duyệt'
+  return a.outcome === 'rejected' ? 'Kết quả: bị từ chối' : ''
 })
 const nameOf = (id) => asked.value?.nodes.find((n) => n.id === id)?.name ?? ''
 const foundOf = (l) => lookedOf(state.value, l.name).found
@@ -96,6 +97,7 @@ async function call() {
 async function readReal(name) {
   const key = String(typedKeys.value[name] ?? '').trim()
   if (!key) {
+    findings.value = []
     failure.value = 'Hãy điền: Mã để tra'
     return
   }
@@ -109,8 +111,8 @@ async function readReal(name) {
     <div class="flex flex-col gap-4">
       <UiField v-for="f in inputs.fields" :id="`try-${f.id}`" :key="f.id" :label="f.label" :required="f.required">
         <select v-if="choicesOf(f)" :id="`try-${f.id}`" :class="control" @change="setValue(f.id, $event.target.value)">
-          <option value="">Chọn…</option>
-          <option v-for="v in choicesOf(f)" :key="v.id ?? v" :value="v.id ?? v">{{ v.name ?? v }}</option>
+          <option value="" :selected="!state.values[f.id]">Chọn…</option>
+          <option v-for="v in choicesOf(f)" :key="v.id ?? v" :value="v.id ?? v" :selected="state.values[f.id] === (v.id ?? v)">{{ v.name ?? v }}</option>
         </select>
         <input v-else :id="`try-${f.id}`" type="text" :class="control" :value="state.values[f.id] ?? ''" @input="setValue(f.id, $event.target.value)" />
       </UiField>
@@ -157,11 +159,12 @@ async function readReal(name) {
         </select>
       </UiField>
 
-      <section v-for="s in inputs.staff" :key="s.id" class="flex flex-col gap-3">
+      <section v-for="s in inputs.staff" :key="s.id" class="flex flex-col gap-3" :aria-label="s.name">
+        <h4 class="text-body font-semibold">{{ s.name }}</h4>
         <UiField v-for="f in s.fields" :id="`try-staff-${s.id}-${f.id}`" :key="f.id" :label="f.label" required>
           <select v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" :class="control" @change="setStaff(s.id, f.id, $event.target.value)">
-            <option value="">Chọn…</option>
-            <option v-for="v in choicesOf(f)" :key="v.id ?? v" :value="v.id ?? v">{{ v.name ?? v }}</option>
+            <option value="" :selected="!state.staffValues[s.id]?.[f.id]">Chọn…</option>
+            <option v-for="v in choicesOf(f)" :key="v.id ?? v" :value="v.id ?? v" :selected="state.staffValues[s.id]?.[f.id] === (v.id ?? v)">{{ v.name ?? v }}</option>
           </select>
           <input v-else :id="`try-staff-${s.id}-${f.id}`" type="text" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, $event.target.value)" />
         </UiField>
@@ -190,15 +193,15 @@ async function readReal(name) {
           <p class="font-semibold">{{ outcomeLine }}</p>
           <template v-if="answer.reasons?.length">
             <p>{{ `${T('nguoiDuyet')} sẽ thấy các lý do:` }}</p>
-            <ul class="list-disc pl-5"><li v-for="r in answer.reasons" :key="r">{{ r }}</li></ul>
+            <ul class="list-disc pl-5"><li v-for="(r, i) in answer.reasons" :key="i">{{ r }}</li></ul>
           </template>
           <p v-else>Không có lý do nào được báo.</p>
           <p v-if="defaulted.length">Dùng giá trị mặc định cho: {{ defaulted.join(', ') }}</p>
           <p>Các bước sẽ đi qua:</p>
           <ol class="list-decimal pl-5">
-            <li v-for="(s, i) in steps" :key="i">{{ s.name }} → {{ s.portLabel }}<template v-if="s.why"> ({{ s.why }})</template></li>
+            <li v-for="(s, i) in steps" :key="i">{{ s.name }}<template v-if="s.portLabel"> → {{ s.portLabel }}</template><template v-if="s.why"> ({{ s.why }})</template></li>
           </ol>
-          <label class="flex items-center gap-2 text-body">
+          <label v-if="steps.length" class="flex items-center gap-2 text-body">
             <input id="try-stepping" type="checkbox" :checked="stepping" @change="stepping = $event.target.checked" />
             Từng bước
           </label>
