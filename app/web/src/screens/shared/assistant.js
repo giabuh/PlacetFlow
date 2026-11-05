@@ -164,10 +164,11 @@ const STEP_FREE = {
   not_found_unread: ({ name }) => `Không rõ bước ${quoted(name)} có chỉ dùng khi không tìm thấy dữ liệu hay không, nên bước này luôn chạy. Hãy xem lại ở khối Rẽ nhánh.`,
   level_single_step: ({ name, level }) => `Chỉ có bước ${quoted(name)} nên bước này duyệt mọi ${t('hoSo')}, không riêng cấp ${quoted(level)}. Hãy xem lại ở khối Rẽ nhánh.`,
   routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}: nếu chỉ cho cấp này đi tiếp thì sẽ có bước duyệt trước đó bị bỏ qua. Hãy xem lại phân cấp ở khối Rẽ nhánh.`,
+  escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các khối trước và chỉ xem được; muốn đổi thì xóa khối đó rồi thêm lại ở khối Rẽ nhánh.`,
   routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở khối Rẽ nhánh.',
   no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm khối Duyệt.',
   no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở khối Cấp ${t('vanBan')}.`,
-  part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part - 1]}.`,
+  part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part - 1] ?? 'này'}.`,
 }
 export const STEP_FREE_CODES = Object.keys(STEP_FREE)
 export const canvasNoteText = (note) => (Object.hasOwn(STEP_FREE, note.code) ? STEP_FREE[note.code](note.params ?? {}) : noteText(note))

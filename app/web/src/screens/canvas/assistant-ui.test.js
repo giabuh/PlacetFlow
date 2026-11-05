@@ -16,13 +16,14 @@ const write = (page, text) => page.input('c-assistant-text', text)
 const LONG = 'Một mô tả đủ dài để vượt qua hai mươi ký tự'
 
 test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest fall back to noteText', () => {
-  assert.equal(STEP_FREE_CODES.length, 15)
   for (const code of STEP_FREE_CODES) {
     assert.ok(canvasNoteText({ code, params: PARAMS }), code)
     assert.doesNotMatch(canvasNoteText({ code, params: PARAMS }), /bước \d/, code)
   }
   assert.equal(canvasNoteText({ code: 'part_failed', params: PARAMS }), 'Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần Nguồn dữ liệu và luật.')
   assert.match(canvasNoteText({ code: 'source_repeated', params: PARAMS }), /ở khối Tra dữ liệu\.$/)
+  for (const code of NOTE_TEXT_CODES) assert.doesNotMatch(canvasNoteText({ code, params: PARAMS }), /bước \d/, code)
+  assert.equal(canvasNoteText({ code: 'part_failed', params: { steps: [1] } }), 'Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần này.')
   for (const code of NOTE_TEXT_CODES.filter((c) => !STEP_FREE_CODES.includes(c))) assert.equal(canvasNoteText({ code, params: PARAMS }), noteText({ code, params: PARAMS }))
   assert.equal(canvasNoteText({ code: 'nope' }), '')
 })
@@ -47,7 +48,6 @@ test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs 
   let calls = 0
   const page = await mountAssistant(async (b) => { calls++; return ok(b.part) }, { hasContent: true })
   await write(page, LONG)
-  Object.assign(globalThis.document, { addEventListener() {}, removeEventListener() {} }) // UiDialog's key handler
   await page.click('c-assistant-go')
   assert.equal(calls, 0)
   assert.ok(page.text.includes('Khi bản vẽ xong, nội dung đang có trên khung vẽ sẽ được thay.'))
@@ -113,6 +113,13 @@ test('ScreeningForm offers the criteria only while there are none, and the butto
   const had = screeningGraph(['đã có'])
   const again = await mountSfc('screens/canvas/forms/ScreeningForm.vue', { spec: null, graph: had.g, node: had.node, aiCriteria: ['Giá cao'] })
   assert.equal(again.el('i-sc-accept'), null)
+  // an imported graph may have no screening object: the whole object is written, and the shape check accepts it
+  const bare = { ...g, screening: null }
+  const nullLists = []
+  const nullPage = await mountSfc('screens/canvas/forms/ScreeningForm.vue', { spec: null, graph: bare, node, aiCriteria: ['Giá cao'], onOps: (o) => nullLists.push(o) })
+  await nullPage.click('i-sc-accept')
+  assert.equal(nullLists[0][0].path, 'screening')
+  assert.deepEqual(checkGraphShape(applyOps(bare, nullLists[0])).findings, [])
   const none = await mountSfc('screens/canvas/forms/ScreeningForm.vue', { spec: null, graph: g, node })
   assert.equal(none.el('i-sc-accept'), null)
 })

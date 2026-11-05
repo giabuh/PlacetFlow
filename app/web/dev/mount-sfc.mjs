@@ -12,7 +12,7 @@ function insert(child, parent, anchor = null) {
   parent.children.splice(at, 0, child)
   child.parent = parent
 }
-// A Teleport to "body" lands here (set per mount), so a dialog's buttons can be found and clicked.
+// A Teleport to "body" lands here: the latest mount's body (tests run one mount at a time), so a dialog's buttons can be found and clicked.
 let body = null
 const { createApp } = createRenderer({
   querySelector: () => body,
@@ -76,7 +76,12 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
       walk(shell, (n) => { if (!found && n.tag === 'button' && text(n).trim() === label) found = n })
       if (!found) throw new Error(`no button ${label}`)
       // A submit button acts through its form, as in a browser.
-      if (found.props.type === 'submit') found.parent.parent.props.onSubmit({ preventDefault() {} })
+      if (found.props.type === 'submit') {
+        let form = found.parent
+        while (form && form.tag !== 'form') form = form.parent
+        if (!form) throw new Error(`button ${label} has no form`)
+        form.props.onSubmit({ preventDefault() {} })
+      }
       else found.props.onClick({ target: found })
       await page.settle()
     },
@@ -106,7 +111,8 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
       await page.settle()
     },
   }
-  globalThis.document = { getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id } } } }
+  // no-op listeners: UiDialog adds a key handler while open
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id } } } }
   createApp({
     render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next) => { state.value = next }, onPreview: () => { page.previews++ } }),
   }).mount(root)

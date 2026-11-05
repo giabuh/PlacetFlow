@@ -8,7 +8,6 @@ import { lookupColumns } from './lookup-columns.js'
 import { formProps } from './form-props.js'
 import { cleanOps } from '../text.js'
 import UiButton from '../../../ui/UiButton.vue'
-import UiPanel from '../../../ui/UiPanel.vue'
 
 const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: () => [] } })
 const emit = defineEmits(['ops'])
@@ -29,14 +28,15 @@ const toggled = (key, id, on, all) => set(key, all.map((x) => x.id).filter((x) =
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel v-if="offer" title="Trợ lý gợi ý các tiêu chí này. AI vẫn đang tắt.">
+    <section v-if="offer" class="flex flex-col gap-3 rounded-card border border-violet p-3" aria-label="Trợ lý gợi ý">
+      <h3 class="text-body font-semibold text-violet">Trợ lý gợi ý các tiêu chí này. AI vẫn đang tắt.</h3>
       <div class="flex flex-col items-start gap-3">
         <ul class="flex list-disc flex-col gap-1 pl-5 text-body">
           <li v-for="(line, i) in aiCriteria" :key="i">{{ line }}</li>
         </ul>
         <UiButton id="i-sc-accept" @click="accept">Bật AI với {{ aiCriteria.length }} tiêu chí gợi ý</UiButton>
       </div>
-    </UiPanel>
+    </section>
     <UiField id="i-sc-criteria" label="Tiêu chí" hint="Mỗi dòng một tiêu chí.">
       <textarea id="i-sc-criteria" maxlength="2000" :class="area" rows="4" :value="sc.criteria.join('\n')" @change="set('criteria', lines($event.target.value))"></textarea>
     </UiField>
