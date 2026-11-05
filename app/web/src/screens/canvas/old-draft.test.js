@@ -99,3 +99,19 @@ test('no old draft, or a corrupt or non-form one, is none and asks nothing', asy
   assert.equal(asked, 0)
   assert.equal(oldDraftOf(memory({ [OLD]: oldDraft(2) }), 'an', 'k').draft.baseVersion, 2)
 })
+
+test('a canvas draft written by another tab while the answer was awaited is kept, and the old draft stays', async () => {
+  const storage = memory({ [OLD]: oldDraft(4) })
+  const other = JSON.stringify({ graph: GRAPH, baseVersion: 9 })
+  assert.equal(await run(storage, async () => { storage.setItem(CANVAS, other); return answer() }), 'none')
+  assert.equal(storage.getItem(CANVAS), other)
+  assert.ok(storage.getItem(OLD))
+  assert.equal(storage.getItem(goiYKey(CANVAS)), null)
+})
+
+test('an answer with no notes and no criteria leaves no canvas goiY key', async () => {
+  const storage = memory({ [OLD]: oldDraft(4) })
+  assert.equal(await run(storage, async () => ({ graph: GRAPH, notes: [], aiCriteria: [] })), 'converted')
+  assert.ok(storage.getItem(CANVAS))
+  assert.equal(storage.getItem(goiYKey(CANVAS)), null)
+})

@@ -13,7 +13,7 @@ const nfc = (value) => {
 
 // What the form sent: NFC text, and no key while creating (a refused name could otherwise never be fixed by renaming).
 export function oldWire(spec, baseVersion) {
-  const wire = nfc(structuredClone(spec))
+  const wire = nfc(spec)
   if (baseVersion === null) delete wire.key
   return wire
 }
@@ -25,9 +25,11 @@ export function oldDraftOf(storage, username, key) {
   return draft ? { storageKey, draft, goiY: readGoiY(storage, storageKey) } : null
 }
 
+const canvasDraftExists = (storage, canvasKey) => Boolean(readDraft(storage, canvasKey, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) }))
+
 export async function convertOldDraft({ storage, username, key, canvasKey, ask }) {
   if (!storage) return 'none'
-  if (readDraft(storage, canvasKey, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })) return 'none'
+  if (canvasDraftExists(storage, canvasKey)) return 'none'
   const old = oldDraftOf(storage, username, key)
   if (!old) return 'none'
   const { draft, goiY, storageKey } = old
@@ -36,9 +38,13 @@ export async function convertOldDraft({ storage, username, key, canvasKey, ask }
     answer = await ask({ spec: oldWire(draft.spec, draft.baseVersion), notes: goiY?.notes ?? [], aiCriteria: goiY?.aiCriteria ?? [] })
     const next = { graph: answer.graph, baseVersion: draft.baseVersion, ...(draft.overwrites != null && { overwrites: draft.overwrites }) }
     if (!draftFits(next, { payloadKey: 'graph' })) throw new Error('Máy chủ trả về khung vẽ không đọc được')
+    // Another tab may have saved a canvas draft while we waited: keep it, and the old draft with it. No await from here to setItem.
+    if (canvasDraftExists(storage, canvasKey)) return 'none'
     storage.setItem(canvasKey, JSON.stringify(next))
     try {
-      storage.setItem(goiYKey(canvasKey), JSON.stringify({ notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [] }))
+      const notes = answer.notes ?? []
+      const aiCriteria = answer.aiCriteria ?? []
+      if (notes.length || aiCriteria.length) storage.setItem(goiYKey(canvasKey), JSON.stringify({ notes, aiCriteria }))
     } catch (e) {
       try { storage.removeItem(canvasKey) } catch { /* the old draft is still there */ }
       throw e
