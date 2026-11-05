@@ -144,3 +144,14 @@ test('an approval with an empty group gets groups null, and the missing group is
     assert.ok(codes(g).includes('approval-group-missing'), JSON.stringify(checkGraph(g, ctx).findings.map((f) => f.code)))
   }
 })
+
+test('a step after an escalation pair still runs when the first approver does not escalate', () => {
+  const spec = load('../processes/specs/duyet-to-trinh.json')
+  spec.approvals[1].onlyIf = { var: 'capDuyet', value: 'ban-giam-doc' }
+  spec.approvals.push({ id: 'ktReview', name: 'Kế toán xác nhận chi', group: ['ban-giam-doc'], decisions: ['duyet', 'tu-choi'] })
+  const target = (g, id) => g.edges.find((e) => e.id === id)?.target
+  for (const [how, g] of [['canvas', specToGraph(spec, { sources: SOURCES })]]) {
+    assert.equal(target(g, 'issueAfterTp'), 'ktReview', `${how}: not escalated goes on to the next step, not to the paper`)
+    assert.equal(target(g, 'escalateTp'), 'gwEntryBgd', how)
+  }
+})

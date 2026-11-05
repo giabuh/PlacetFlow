@@ -118,8 +118,9 @@ export function specToGraph(input, { sources, skip = [] }) {
       if (i === last) approved = recheck(s, S, false, 'issue', `issueAfter${S}`)
       else if (a.escalateIf) {
         approved = recheck(s, S, a.escalateIf.var === 'capDuyet', `gwAfter${S}`, `toAfter${S}`)
+        // Not escalating skips only the step escalated to (i + 1): a step after it, such as accounting, still runs.
         own.nodes.push(node(`gwAfter${S}`, 'branch', 'Cần chuyển cấp?', branchProps(a.escalateIf)))
-        own.edges.push(edge(`escalate${S}`, `gwAfter${S}`, 'r1', entry(i + 1), 'Có'), edge(`issueAfter${S}`, `gwAfter${S}`, 'otherwise', 'issue', 'Không'))
+        own.edges.push(edge(`escalate${S}`, `gwAfter${S}`, 'r1', entry(i + 1), 'Có'), edge(`issueAfter${S}`, `gwAfter${S}`, 'otherwise', entry(i + 2), 'Không'))
       } else approved = entry(i + 1)
       own.edges.push(edge(`approved${S}`, a.id, 'duyet', approved, 'Duyệt'))
       if (decisions.includes('tu-choi')) own.edges.push(edge(`rejected${S}`, a.id, 'tu-choi', endOf('rejected'), 'Từ chối'))
