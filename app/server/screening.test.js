@@ -7,6 +7,7 @@ import { screeningConfig } from './definition.js'
 import { extractInWorker } from './pdftext.js'
 import { SOURCES } from './test-sources.js'
 import { textToPdf } from '../eval/make-pdf.js'
+process.env.LLM_PROVIDER = 'ollama' // these tests mock the Ollama endpoint
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const noFont = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH (tried ${fontPath})`
