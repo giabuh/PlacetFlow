@@ -178,7 +178,7 @@ const BUILDERS = {
 export function withFix(finding, graph, ctx) {
   try {
     const used = usedIds(graph)
-    const helpers = { insertOps, rejectedEnd, newBlock }
+    const helpers = { insertOps, rejectedEnd, newBlock, freshEdge }
     const made = Object.hasOwn(BUILDERS, finding.code) ? BUILDERS[finding.code](finding, graph, ctx, used) : flowFix(finding, graph, ctx, helpers)
     if (!made?.ops?.length) return finding
     return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.port ?? finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ops: made.ops } }

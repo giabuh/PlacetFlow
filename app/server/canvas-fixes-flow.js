@@ -2,7 +2,6 @@
 // Quick fixes for the flow-check findings (spec §10.1, plan Decisions 4–5): graph surgery on witness paths. Each
 // returns { label, ops } or null; withFix adds the id. Ops are plain §10.1 ops against the same graph.
 import { PREFIX, HUMAN, ISSUE, nextId, partId, usedIds, isSimpleRow, effectiveExceptionNote, sortCanonical } from './canvas-model.js'
-import { freshEdge } from './canvas-fixes.js'
 
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const reasonsOf = (g) => g.tables.find((t) => t.role === 'reasons') ?? null
@@ -13,7 +12,8 @@ const isReasonsRule = (g, n) => n.kind === 'rule' && n.props.table === reasonsOf
 const toward = (from, to, f) => ({ x: Math.round(from.x + (to.x - from.x) * f), y: Math.round(from.y + (to.y - from.y) * f) })
 
 // Greatest fixpoint of one must-fact: IN(start) = false, IN(n) = AND of transfer(IN(source), source, port) over the
-// incoming edges of reached sources. Returns { IN, out(edge) }.
+// incoming edges of reached sources. Returns { IN, out(edge) }. The transfers passed here copy canvas-flow.js
+// `freshness` (L, LK, RK), since those findings carry no witness path: change them together.
 function mustFact(g, transfer) {
   const byId = byIdOf(g)
   const start = g.nodes.find((n) => n.kind === 'start')
@@ -52,6 +52,7 @@ function pathTo(g, from, to) {
   return null
 }
 
+// Same as canvas-flow.js `ancestors`, which is not exported.
 const reachesBack = (g, id) => {
   const seen = new Set()
   const queue = [id]
@@ -84,8 +85,8 @@ function undefinedVar(f, g, ctx, { insertOps, newBlock }, used) {
   return null
 }
 
-// Decision 5: the Revise's way out loops back to the recheck entry.
-// shortcut: assumes the path to the Screening passes a reasons Rule when one exists; else F stays stale, upgrade by inserting one.
+// Decision 5: the Revise's way out loops back to the recheck entry. With a reasons table, the Screening is fresh only
+// after a reasons Rule, so without one between the entry and the Screening the loop would not clear the finding.
 function staleScreening(f, g) {
   const byId = byIdOf(g)
   const revise = byId.get(f.path?.[0])
@@ -93,9 +94,11 @@ function staleScreening(f, g) {
   const screen = g.nodes.find((n) => n.kind === 'screening')
   if (revise?.kind !== 'revise' || !start || !screen) return null
   const outEdge = g.edges.find((e) => e.source === revise.id && e.port === 'out')
-  const entry = (pathTo(g, start.id, screen.id) ?? []).map((id) => byId.get(id))
-    .find((n) => n.kind === 'lookup' || n.kind === 'screening' || isReasonsRule(g, n))
+  const path = (pathTo(g, start.id, screen.id) ?? []).map((id) => byId.get(id))
+  const at = path.findIndex((n) => n.kind === 'lookup' || n.kind === 'screening' || isReasonsRule(g, n))
+  const entry = path[at]
   if (!outEdge || !entry || outEdge.target === entry.id) return null
+  if (reasonsOf(g) && !path.slice(at).some((n) => isReasonsRule(g, n))) return null
   return { label: 'Chèn bước kiểm tra lại', ops: [{ op: 'removeEdge', id: outEdge.id }, addEdge(outEdge.id, revise.id, 'out', entry.id, outEdge.label)] }
 }
 
@@ -126,7 +129,7 @@ function issueStaleNote(f, g) {
   return { label: 'Thêm ô ghi lý do duyệt ngoại lệ', ops: [...fix].map((id) => ({ op: 'setProps', id, path: 'props.exceptionNote', value: true })) }
 }
 
-// Decision 5, second paragraph: Lookup -> Rule (reasons) on the first edge into the Issue that arrives without them.
+// Decision 5, second paragraph: Lookup -> Rule (reasons) on every edge into the Issue that arrives without them.
 function noRecheck(f, g, ctx, { insertOps, newBlock }, used) {
   const issue = g.nodes.find((n) => n.id === f.node)
   const reasons = reasonsOf(g)
@@ -134,17 +137,17 @@ function noRecheck(f, g, ctx, { insertOps, newBlock }, used) {
   const fact = (test) => mustFact(g, (v, n) => (n.kind === 'start' || APPROVALS.has(n.kind) ? false : test(n) ? true : v))
   const LK = fact((n) => n.kind === 'lookup')
   const RK = fact((n) => isReasonsRule(g, n))
-  const edge = g.edges.find((e) => e.target === issue.id && LK.IN.has(e.source)
+  const stale = g.edges.filter((e) => e.target === issue.id && LK.IN.has(e.source)
     && ((g.lookups.length && !LK.out(e)) || (reasons && !RK.out(e))))
-  if (!edge) return null
-  const blocks = [
+  if (!stale.length) return null
+  const blocks = () => [
     ...(g.lookups.length ? [newBlock(g, used, 'lookup', { x: 0, y: 0 })] : []),
     ...(reasons ? [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })] : []),
   ]
-  return { label: 'Chèn bước kiểm tra lại', ops: insertOps(g, used, edge, blocks) }
+  return { label: 'Chèn bước kiểm tra lại', ops: stale.flatMap((e) => insertOps(g, used, e, blocks())) }
 }
 
-function groupMayBeEmpty(f, g, ctx, { newBlock }, used) {
+function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
   const a = g.nodes.find((n) => n.id === f.node)
   const l = typeof f.var === 'string' && f.var.endsWith('_found') ? f.var.slice(0, -'_found'.length) : null
   if (!a || !APPROVALS.has(a.kind) || !l) return null
@@ -179,6 +182,9 @@ function notFoundUnhandled(f, g, ctx) {
   const before = reachesBack(g, node.id)
   if (!g.nodes.some((n) => isReasonsRule(g, n) && (n.id === node.id || before.has(n.id)))) return null
   const v = `${l.name}_found`
+  // The table is shared: every reasons Rule then reads `<l>_found`, so each must run after a Lookup on every way in.
+  const looked = mustFact(g, (x, n) => (n.kind === 'start' ? false : n.kind === 'lookup' ? true : x))
+  if (g.nodes.some((n) => isReasonsRule(g, n) && looked.IN.get(n.id) === false)) return null
   const t = structuredClone(reasons)
   if (!t.inputs.some((i) => i.var === v)) {
     t.inputs.push({ var: v, type: 'boolean', label: '' })
@@ -194,7 +200,8 @@ function notFoundUnhandled(f, g, ctx) {
 
 function idCollision(f, g) {
   const n = g.nodes.find((x) => x.id === f.node)
-  if (!n || n.kind === 'start') return null
+  // No op writes `imports`, so a rename would leave its uses pointing at the old id.
+  if (!n || (g.imports?.unresolved ?? []).some((u) => u.uses.some((x) => x.node === n.id))) return null
   const taken = usedIds(g)
   for (const l of g.lookups) taken.add(l.name)
   for (const x of g.nodes) for (const fd of x.props.fields ?? []) taken.add(fd.id)
@@ -215,7 +222,7 @@ function idCollision(f, g) {
 }
 
 // Rows with several simple conditions become a chain of one-condition branches, so no hidden table is needed.
-function branchNotCompilable(f, g, ctx, { newBlock }, used) {
+function branchNotCompilable(f, g, ctx, { newBlock, freshEdge }, used) {
   const n = g.nodes.find((x) => x.id === f.node)
   if (n?.kind !== 'branch' || !n.props.otherwise) return null
   const { rows } = n.props
@@ -231,7 +238,8 @@ function branchNotCompilable(f, g, ctx, { newBlock }, used) {
     if (!i && !j) return n
     const b = newBlock(g, used, 'branch', toward(n.position, byId.get(exits[i].target).position, (j + 1) / (r.when.length + 1)),
       { rows: [{ id: 'r1', when: [c], reason: '' }], otherwise: true })
-    for (let k = 2; names.has(b.name); k++) b.name = `${nameOf(n)} (${k})`
+    b.name = `${nameOf(n)} (2)`
+    for (let k = 3; names.has(b.name); k++) b.name = `${nameOf(n)} (${k})`
     names.add(b.name)
     return b
   }))

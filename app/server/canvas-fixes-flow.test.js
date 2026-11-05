@@ -8,6 +8,7 @@ import { applyOps } from '../web/src/screens/canvas/ops.js'
 import { checkGraph, checkGraphShape } from './canvas-check.js'
 import { prepareGraph } from './canvas-model.js'
 import { availableTemplates } from './templates.js'
+import { withFix } from './canvas-fixes.js'
 import { SOURCES } from './test-sources.js'
 
 const ROLES = ['ban-giam-doc', 'ctsv', 'giang-vien', 'nhan-vien', 'phong-a', 'phong-dao-tao', 'sinh-vien']
@@ -51,7 +52,10 @@ const splitRows = [row('r1', cond('decision', '==', 'duyet'), cond('soTien', '>'
 
 // [code, label, mutate, node the finding is at, first op expected (optional)]
 const CASES = [
-  ['undefined-var', 'Đặt mục thành bắt buộc', (g) => { g.lookups[0].from = 'note' }, 'lookup1'],
+  ['undefined-var', 'Đặt mục thành bắt buộc', (g) => {
+    g.nodes.push(blank('gw1', 'branch', { rows: [row('r1', cond('note', '==', 'a'))], otherwise: true }))
+    drop(g, 'f1'); edge(g, 'fa', 'start', 'out', 'gw1'); edge(g, 'fb', 'gw1', 'r1', 'lookup1'); edge(g, 'fc', 'gw1', 'otherwise', 'lookup1')
+  }, 'gw1'],
   ['undefined-var', 'Chèn bước Tra dữ liệu ở đây', lookupTwoPaths, 'gw1', { op: 'removeEdge', id: 'fc' }],
   ['undefined-var', 'Chèn bảng luật trước Sàng lọc', (g) => {
     g.nodes = g.nodes.filter((n) => n.id !== 'rule1'); drop(g, 'f2', 'f3'); edge(g, 'fa', 'lookup1', 'out', 'screen1')
@@ -93,7 +97,11 @@ CASES.forEach(([code, label, mutate, at, first], i) => {
     if (first) assert.deepEqual(Object.fromEntries(Object.keys(first).map((k) => [k, f.fix.ops[0][k]])), first)
     const after = applyOps(g, f.fix.ops)
     assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
-    assert.ok(!findings(after).some((x) => x.code === code && x.node === f.node && x.row === f.row && x.var === f.var), `${code} still reported`)
+    const again = findings(after)
+    assert.ok(!again.some((x) => x.code === code && x.node === f.node && x.row === f.row && x.var === f.var), `${code} still reported`)
+    const key = (x) => `${x.code}@${x.node}:${x.row ?? ''}:${x.var ?? ''}`
+    const old = new Set(checkGraph(g, ctx).findings.filter((x) => x.severity === 'error').map(key))
+    assert.deepEqual(again.filter((x) => x.severity === 'error' && !old.has(key(x))).map(key), [], 'the fix adds an error')
   })
 })
 
@@ -169,6 +177,8 @@ test('the branch split reaches the same block as before for every combination of
   const after = applyOps(g, f.fix.ops)
   assert.ok(after.nodes.filter((n) => n.kind === 'branch').every((n) => n.props.rows.length === 1 && n.props.rows[0].when.length === 1))
   assert.equal(new Set(after.nodes.map((n) => n.name)).size, after.nodes.length)
+  const fresh = after.nodes.filter((n) => n.kind === 'branch' && n.id !== 'gw1').map((n) => n.name)
+  assert.deepEqual(fresh, fresh.map((_, k) => `gw1 (${k + 2})`))
   const domain = {}
   for (const c of splitRows.flatMap((r) => r.when)) {
     const d = (domain[c.var] ??= new Set())
@@ -194,4 +204,84 @@ test('no-recheck inserts Lookup then Rule on the reasons table', () => {
   const g = made(recheckTwoPaths)
   const kinds = (x) => checkGraph(x, ctx).findings.find((y) => y.code === 'no-recheck').fix.ops.filter((o) => o.op === 'addNode').map((o) => [o.node.kind, o.node.props.table])
   assert.deepEqual(kinds(g), [['lookup', undefined], ['rule', 'mauThu_dieuKien']])
+})
+
+const fixOf = (g, code, at) => checkGraph(g, ctx).findings.find((x) => x.code === code && (at === undefined || x.node === at))
+
+test('not-found-unhandled: no fix when a reasons Rule runs before the Lookup', () => {
+  const g = made((x) => {
+    Object.assign(x.tables[0], { inputs: [{ var: 'title', type: 'string', label: '' }], rows: [{ id: 'r1', cells: ['== "x"'], out: ['"Sai"'], note: '' }] })
+    x.nodes.push(blank('gw1', 'branch', { rows: [row('r1', cond('cb_chuc_vu', '==', 'x'))], otherwise: true }))
+    drop(x, 'f1', 'f2', 'f3')
+    edge(x, 'fa', 'start', 'out', 'rule1'); edge(x, 'fb', 'rule1', 'out', 'lookup1'); edge(x, 'fc', 'lookup1', 'out', 'gw1')
+    edge(x, 'fd', 'gw1', 'r1', 'screen1'); edge(x, 'fe', 'gw1', 'otherwise', 'screen1')
+  })
+  const f = fixOf(g, 'not-found-unhandled', 'gw1')
+  assert.ok(f, 'not triggered')
+  assert.equal(f.fix, undefined)
+})
+
+test('stale-screening: no fix when a reasons table exists but no reasons Rule leads to the Screening', () => {
+  const g = made((x) => {
+    CASES[3][2](x)
+    x.nodes = x.nodes.filter((n) => n.id !== 'rule1'); drop(x, 'f2', 'f3'); edge(x, 'fz', 'lookup1', 'out', 'screen1')
+  })
+  const f = fixOf(g, 'stale-screening', 'approval1')
+  assert.ok(f, 'not triggered')
+  assert.equal(f.fix, undefined)
+})
+
+test('stale-screening: two Revise blocks, only the stale one is looped back', () => {
+  const g = made((x) => {
+    CASES[3][2](x)
+    x.nodes.push(blank('revise2', 'revise', { fields: [] }))
+    x.edges.find((e) => e.id === 'f9').target = 'revise2'; edge(x, 'fc', 'revise2', 'out', 'lookup1')
+  })
+  const f = fixOf(g, 'stale-screening', 'approval1')
+  assert.deepEqual(f.path.slice(0, 1), ['revise1'])
+  assert.deepEqual(f.fix.ops, [{ op: 'removeEdge', id: 'fb' }, { op: 'addEdge', edge: { id: 'fb', source: 'revise1', port: 'out', target: 'lookup1', label: '' } }])
+  assert.ok(!findings(applyOps(g, f.fix.ops)).some((x) => x.code === 'stale-screening'))
+})
+
+test('undefined-var (reasons table): the Rule goes on the witness edge, not the one through rule1', () => {
+  const g = made((x) => {
+    x.nodes.push(blank('gw1', 'branch', { rows: [row('r1', cond('title', '==', 'a'))], otherwise: true }))
+    drop(x, 'f2'); edge(x, 'fa', 'lookup1', 'out', 'gw1'); edge(x, 'fb', 'gw1', 'r1', 'rule1'); edge(x, 'fc', 'gw1', 'otherwise', 'screen1')
+  })
+  const f = fixOf(g, 'undefined-var', 'screen1')
+  assert.equal(f.fix.label, 'Chèn bảng luật trước Sàng lọc')
+  assert.deepEqual(f.fix.ops[0], { op: 'removeEdge', id: 'fc' })
+  assert.ok(!findings(applyOps(g, f.fix.ops)).some((x) => x.code === 'undefined-var' && x.node === 'screen1'))
+})
+
+test('id-collision: no fix when an unresolved import points at the block', () => {
+  const g = made((x) => {
+    CASES[8][2](x)
+    x.imports = { unresolved: [{ id: 'u1', kind: 'group', value: 'x', lookup: null, uses: [{ node: 'cb', path: 'props.groups' }], mappedTo: null }] }
+  })
+  const f = fixOf(g, 'id-collision', 'cb')
+  assert.ok(f, 'not triggered')
+  assert.equal(f.fix, undefined)
+})
+
+test('id-collision on the start block renames it like any other', () => {
+  const g = made((x) => { x.lookups[0].name = 'start' ; x.tables[0].inputs[0].var = 'start_found' })
+  const f = withFix({ severity: 'error', code: 'id-collision', message: '', node: 'start' }, g, ctx)
+  assert.equal(f.fix.label, 'Đổi mã bước thành "start1"')
+  const after = applyOps(g, f.fix.ops)
+  assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
+  assert.deepEqual(after.edges.find((e) => e.id === 'f1'), { id: 'f1', source: 'start1', port: 'out', target: 'lookup1', label: '' })
+})
+
+test('no-recheck inserts on every stale edge into the Issue', () => {
+  const g = made((x) => {
+    x.nodes.push(blank('gw1', 'branch', { rows: [row('r1', cond('title', '==', 'a'))], otherwise: true }))
+    drop(x, 'f6'); edge(x, 'fa', 'approval1', 'duyet', 'gw1'); edge(x, 'fb', 'gw1', 'r1', 'issue1'); edge(x, 'fc', 'gw1', 'otherwise', 'issue1')
+  })
+  const f = fixOf(g, 'no-recheck', 'issue1')
+  assert.deepEqual(f.fix.ops.filter((o) => o.op === 'removeEdge').map((o) => o.id), ['fb', 'fc'])
+  assert.deepEqual(f.fix.ops.filter((o) => o.op === 'addNode').map((o) => o.node.kind), ['lookup', 'rule', 'lookup', 'rule'])
+  const after = applyOps(g, f.fix.ops)
+  assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
+  assert.ok(!findings(after).some((x) => x.code === 'no-recheck'))
 })
