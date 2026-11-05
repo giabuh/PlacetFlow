@@ -115,3 +115,24 @@ test('flush retries a failed send later and gives up after eight attempts', asyn
 test('the notifier stays off without a bot token', () => {
   assert.equal(startChatNotifier({ env: {} }), null)
 })
+
+test('sync puts role holders and the full administrator in the role channel, and takes others out', async () => {
+  const f = fakes()
+  const ids = { 'canbo.ctsv': 'C1', uadmin: 'A1' }
+  const mm = async (method, path, body) => {
+    if (path === '/users/usernames') return body.filter((u) => ids[u]).map((u) => ({ id: ids[u] }))
+    if (path.startsWith('/channels/CH-ctsv/members?')) return [{ user_id: 'BOT' }, { user_id: 'OLD' }]
+    return f.mm(method, path, body)
+  }
+  const gw = async (svc, path, opts) => (path.startsWith('/data/vai_tro') ? [{ ma: 'ctsv', ten: 'Cán bộ CTSV', phong_ban: 'Phòng CTSV' }] : f.gw(svc, path, opts))
+  const holders = { ctsv: ['canbo.ctsv'], admin: ['admin'] }
+  const idp = async (path) => {
+    const role = path.split('/')[2]
+    return role in holders ? { status: 200, body: holders[role].map((username) => ({ username })) } : { status: 404, body: null }
+  }
+  await createNotifier({ mm, gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
+  const added = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels/CH-ctsv/members').map(([, , b]) => b.user_id)
+  assert.deepEqual(added.sort(), ['A1', 'C1'])
+  assert.ok(f.calls.some(([m, p]) => m === 'DELETE' && p === '/channels/CH-ctsv/members/OLD'))
+  assert.ok(!f.calls.some(([m, p]) => m === 'DELETE' && p.endsWith('/BOT')))
+})

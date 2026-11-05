@@ -17,6 +17,7 @@ test('gitlabUser gives a stable numeric id from the Keycloak user id', () => {
 test('gitlabUser makes a valid Mattermost username', () => {
   assert.equal(gitlabUser(base).username, 'canbo.ctsv')
   assert.equal(gitlabUser({ ...base, username: '2280600001' }).username, 'u2280600001')
+  assert.equal(gitlabUser({ ...base, username: 'admin' }).username, 'uadmin')
   assert.equal(gitlabUser({ ...base, username: 'Ten.Dai+X' }).username, 'ten.dai-x')
   assert.equal(gitlabUser({ ...base, username: 'a'.repeat(40) }).username.length, 22)
 })

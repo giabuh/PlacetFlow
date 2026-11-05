@@ -5,11 +5,13 @@
 
 // Mattermost usernames: lowercase, start with a letter, at most 22 characters.
 const MM_NAME_MAX = 22
+// Names Mattermost keeps for itself; it would give such a person a random name the bot cannot find.
+const MM_RESERVED = new Set(['admin', 'all', 'channel', 'here', 'matterbot', 'system', 'everyone'])
 
 // The Mattermost username of a Keycloak username; the notifier finds people by it.
 export function mmUsername(username) {
   let name = String(username ?? '').toLowerCase().replace(/[^a-z0-9._-]/g, '-')
-  if (!/^[a-z]/.test(name)) name = `u${name}`
+  if (!/^[a-z]/.test(name) || MM_RESERVED.has(name)) name = `u${name}`
   // shortcut: two Keycloak usernames sharing their first 22 characters collide; Mattermost refuses the second one.
   return name.slice(0, MM_NAME_MAX)
 }

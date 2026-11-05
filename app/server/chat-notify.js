@@ -14,6 +14,8 @@ import { SYSTEM_ADMIN } from './users.js'
 import { t, T } from './terms.js'
 
 const TEAM = 'dxos'
+// Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
+const FULL_ADMIN = 'admin'
 const TICK_MS = 20_000
 // Someone who just opened the chat lands in the team and their channels within a minute.
 const SYNC_MS = 60_000
@@ -123,12 +125,14 @@ export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now 
   }
   async function holders(role) {
     const res = await idp(`/roles/${enc(role)}/users?first=0&max=${PAGE}`)
+    if (res.status === 404) return []
     if (res.status !== 200) throw new Error(`holders of ${role}: HTTP ${res.status}`)
     return res.body.map((u) => u.username)
   }
   async function syncChannel(role, chId) {
     const tid = await team()
-    const want = new Set(await accounts(await holders(role)))
+    // The full administrator may decide every task, so it reads every department channel.
+    const want = new Set(await accounts([...await holders(role), ...await holders(FULL_ADMIN)]))
     const have = ((await mm('GET', `/channels/${chId}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id)
     for (const id of want) {
       if (have.includes(id)) continue
