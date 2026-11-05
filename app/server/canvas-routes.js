@@ -240,14 +240,24 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
     // Typed values by default. A real row is read only for the caller's own record, or from a non-personal source. A
     // personal source is never read with a typed key: the answer would reveal that person's record.
+    // Own properties only: a lookup may be named "constructor".
+    const typedKey = (l) => {
+      const key = isPlain(readKeys) && Object.hasOwn(readKeys, l.name) ? readKeys[l.name] : undefined
+      return key !== undefined && key !== null && key !== '' ? key : undefined
+    }
+    // Every typed key is checked before any row is read, so a later refusal never follows an earlier read.
+    for (const l of graph.lookups) {
+      const key = typedKey(l)
+      if (key === undefined) continue
+      const source = sources[l.view]
+      if (source.ca_nhan !== false) throw refuse('personal-key', new HttpError(400, `Nguồn "${source.nhan}" chứa dữ liệu cá nhân: không đọc được theo mã nhập tay`))
+      if (typeof key !== 'string' && typeof key !== 'number') throw refuse('bad-key', new HttpError(400, 'Mã tra không hợp lệ'))
+    }
     const rows = {}
     for (const l of graph.lookups) {
       const source = sources[l.view]
-      // Own properties only: a lookup may be named "constructor".
-      const key = isPlain(readKeys) && Object.hasOwn(readKeys, l.name) ? readKeys[l.name] : undefined
-      if (key !== undefined && key !== null && key !== '') {
-        if (source.ca_nhan !== false) throw refuse('personal-key', new HttpError(400, `Nguồn "${source.nhan}" chứa dữ liệu cá nhân: không đọc được theo mã nhập tay`))
-        if (typeof key !== 'string' && typeof key !== 'number') throw refuse('bad-key', new HttpError(400, 'Mã tra không hợp lệ'))
+      const key = typedKey(l)
+      if (key !== undefined) {
         audit.views.push(l.view)
         rows[l.name] = (await readLookupRow(gw, svc, l, source, key)) ?? null
       } else if (useOwnRecord === true && l.from === 'initiator') {

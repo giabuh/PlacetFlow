@@ -464,6 +464,14 @@ test('try: a typed key for a personal source is refused and nothing is read', as
   assert.ok(!JSON.stringify(line).includes('sv-khac'))
 })
 
+test('try: every typed key is checked before any own-record row is read', async (t) => {
+  const { call, calls } = await harness(t)
+  const personal = await call('/api/admin/canvas/try', TRY({ useOwnRecord: true, readKeys: { hm: 'sv-khac' } }))
+  assert.equal(personal.statusCode, 400)
+  assert.match(personal.json().message, /chứa dữ liệu cá nhân/)
+  assert.deepEqual(reads(calls), [])
+})
+
 test('try: useOwnRecord reads only initiator-keyed lookups; a typed key reads a non-personal source', async (t) => {
   const { call, calls, lines } = await harness(t, { rows: { can_bo: [{ ma_cb: 'quan.tri', ho_ten: 'Bí Mật', don_vi: 'pdt', bo_mon: 'cntt', chuc_vu: 'gv', nhom_truong_don_vi: 'tbm-cntt' }], hoc_phan: [] } })
   const graph = graphOf('duyet-de-cuong')
