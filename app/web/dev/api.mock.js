@@ -86,6 +86,12 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/insights') {
     return F.insightsFor(who, new URLSearchParams(query).get('processKey'))
   }
+  if (get && route === '/operations') return list(F.operations(who))
+  if (get && /^\/operations\/[\w-]+$/.test(route)) {
+    const key = route.split('/')[2]
+    if (!F.operations(who).some((p) => p.key === key)) throw apiError(403, { message: F.NOT_WATCHING })
+    return F.operationsBoard(key, empty)
+  }
   if (get && route === '/documents') return state.documents
   if (get && route === '/admin/processes') {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
