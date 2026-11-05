@@ -920,8 +920,8 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     opensInCanvas, warnings, steps, graph: graphJson(flowGraph(doc)) }
 })
 
-userRoutes(app, { idp, gw, bffToken })
-orgRoutes(app, { idp, gw, bffToken, w, W })
+userRoutes(app, { idp, gw, bffToken, onOrgChange: clearOrgCache })
+orgRoutes(app, { idp, gw, bffToken, w, W, onOrgChange: clearOrgCache })
 builderRoutes(app, { gw, bffToken })
 canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys })
 app.get('/api/admin/status', async (req) => {

@@ -25,7 +25,7 @@ const ignoreMissing = (e) => { if (e.status !== 404) throw e; return null }
 // The people holding a role (null when Keycloak has no such role). Service accounts are never listed or touched.
 export const holdersWith = (kc) => async (req, role) => (await kc(req, `/roles/${role}/users${HOLDERS}`, undefined, { notFound: 'role' }).catch(ignoreMissing))?.body.filter((u) => !u.username?.startsWith(SERVICE)) ?? null
 
-export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
+export function orgRoutes(app, { idp, gw, bffToken, w, W, onOrgChange = () => {} }) {
   const kc = keycloak(idp)
   const data = async (path, opts) => gw(await bffToken(), path, opts)
   const allUnits = () => data('/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
@@ -156,6 +156,7 @@ export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
     await data('/data/ns_don_vi', { method: 'POST', body: { ma_dv: ma, ten: unit.ten } })
     const changed = await saveUnit(req, unit, wanted, { plan }, { wrote: true, message, log: { unit: ma, created: true } })
     audit(req, { unit: ma, created: true, ...changed })
+    onOrgChange()
     const [row] = await presentUnits(req, await allUnits(), ma)
     return row
   })
@@ -181,6 +182,7 @@ export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
     const relabel = Boolean(role) && !lockOf(current, units) && !(plan && !plan.empty) && (await holdersOf(req, role)) !== null // not for a role that is gone
     const changed = await saveUnit(req, { ...current, ten: name }, wanted, { rename, relabel, plan }, { log: { unit: current.ma_dv } })
     audit(req, { unit: current.ma_dv, renamed: rename, ...changed })
+    onOrgChange()
     const [row] = await presentUnits(req, await allUnits(), current.ma_dv)
     return row
   })
@@ -216,6 +218,7 @@ export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
       throw err
     })
     audit(req, { role: code, created: true })
+    onOrgChange()
     return { ma: code, ten: name, phong_ban: req.body.phong_ban, kind: 'custom', holders: 0 }
   })
 
@@ -228,6 +231,7 @@ export function orgRoutes(app, { idp, gw, bffToken, w, W }) {
     const name = req.body.ten.trim()
     await labelRole(ma, name, req.body.phong_ban)
     audit(req, { role: ma, relabeled: true })
+    onOrgChange()
     return { ma, ten: name, phong_ban: req.body.phong_ban }
   })
 }

@@ -50,6 +50,7 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
   const calls = []
   const lines = []
   const deps = []
+  const added = [] // units created through the BFF
   const gw = async (_token, path, opts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET' })
     const q = new URLSearchParams(path.split('?')[1] ?? '')
@@ -57,7 +58,8 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
     if (path.startsWith('/data/vai_tro')) return ['ctsv', 'phong-dao-tao', 'sinh-vien', 'giang-vien', 'trong'].map((ma) => ({ ma, ten: `Nhóm ${ma}`, phong_ban: '' }))
     if (path.startsWith('/data/ns_don_vi')) {
       if (orgDown) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /data/ns_don_vi -> 500' })
-      return [{ ma_dv: 'dv1', ten: 'Đơn vị 1', nhom_truong: 'ctsv' }, { ma_dv: 'dv2', ten: 'Đơn vị 2', nhom_truong: null }]
+      if (opts.method === 'POST') { added.push({ ma_dv: opts.body.ma_dv, ten: opts.body.ten, nhom_truong: null }); return null }
+      return [{ ma_dv: 'dv1', ten: 'Đơn vị 1', nhom_truong: 'ctsv' }, { ma_dv: 'dv2', ten: 'Đơn vị 2', nhom_truong: null }, ...added]
     }
     if (path.startsWith('/data/ns_can_bo')) return [{ ma_cb: 'alice', don_vi: 'dv1' }]
     const view = /^\/data\/(\w+)\?/.exec(path)?.[1]
@@ -359,6 +361,16 @@ test('readiness: six count-only fields, no personal data, rate limited', async (
   for (const s of ['alice', 'bob', 'Alice', 'alice@x.vn', 'kc-1111', 'kc-2222', 'quan.tri', 'Quản Trị Viên']) assert.ok(!text.includes(s), s)
   assert.equal(res.headers['x-ratelimit-limit'], '30')
   assert.ok(lines.some((l) => l.msg === 'canvas readiness' && l.by === 'quan.tri'))
+})
+
+test('an organization write through the BFF drops the cached organization at once', async (t) => {
+  const { call } = await harness(t, { user: { ...ADMIN, roles: ['quan-tri-he-thong', 'quan-tri-quy-trinh', 'ctsv'] } })
+  const units = async () => (await call('/api/admin/canvas-readiness', undefined, 'GET')).json().units
+  assert.equal(await units(), 2)
+  assert.equal((await call('/api/units', { approvers: [] })).statusCode, 400) // refused: nothing written, nothing dropped
+  assert.equal(await units(), 2)
+  assert.equal((await call('/api/units', { ten: 'X', approvers: [] })).statusCode, 200)
+  assert.equal(await units(), 3)
 })
 
 // The codec seam is not reachable through buildApp: a small app with index.js's user hook and error handler.
