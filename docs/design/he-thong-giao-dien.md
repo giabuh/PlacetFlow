@@ -111,6 +111,12 @@ dùng, Đơn vị, Vai trò, Trạng thái hệ thống). Số cạnh một mụ
 Danh mục đếm quy trình người dùng được gửi. Các quy trình được gửi nằm trong trang Danh mục, không liệt kê trên thanh
 bên.
 
+## Tìm nhanh
+
+Mở bằng `Ctrl+K` / `Cmd+K` ở bất kỳ màn hình nào hoặc nút **Tìm nhanh** trên thanh trên (`QuickSearch.vue`, hàm dựng và lọc ở `app/web/src/ui/quick-search.js`). Hộp thoại theo mẫu WAI-ARIA `combobox` + `listbox`, tìm không phân biệt dấu và chữ hoa/thường (`plain()` của `table.js`), di chuyển bằng `↑`/`↓`, `Enter` mở mục đang chọn, `Esc` đóng và trả focus về phần tử trước đó (`useModal` trong `modal.js`).
+
+Nguồn dữ liệu được tìm theo thứ tự nhóm cố định (tối đa 5 mục mỗi nhóm, 20 mục tổng): **Việc** (`/api/tasks`), **Đề nghị** (`/api/requests`, `/api/handled`), **Văn bản** (`/api/documents`, tải lười lần đầu mở hộp tìm và làm mới khi bấm **Làm mới**), **Quy trình** (`/api/processes` người dùng được gửi) và **Trang** (`navGroupsFor` của `nav.js`). Khi ô tìm trống, hộp gợi ý các trang người dùng được mở; chọn một văn bản mở `#/van-ban?q=<mã>` và điền sẵn ô lọc. Giới hạn phạm vi: hộp tìm chỉ tìm trên dữ liệu mà BFF đã trả cho chính người đang đăng nhập, không có route tìm kiếm toàn cục nên không thấy hồ sơ hay văn bản ngoài quyền của mình.
+
 ## Component (`app/web/src/ui/`)
 
 | Component | Thuộc tính chính | Khi nào dùng |
@@ -146,7 +152,7 @@ Ngày giờ và số trên mọi màn hình viết qua `app/web/src/format.js`, 
 
 Giá trị không dùng được thì trả `''` (ngày) hoặc `—` (tiền, giờ), không bao giờ hiện "Invalid Date" hay "NaN".
 
-Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`. Trang kiểm chứng công khai
+Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`, `QuickSearch.vue`. Trang kiểm chứng công khai
 (`verify.html`, `verify.js`) không dùng Vue nhưng dùng cùng token.
 
 ## Xem thử

@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Modal confirmation. Focus moves in on open and back to the opener on close; Esc closes this layer only. -->
 <script setup>
-import { ref, watch, nextTick, useId, onBeforeUnmount } from 'vue'
+import { ref, useId } from 'vue'
 import UiButton from './UiButton.vue'
+import { useModal } from './modal.js'
 
 const props = defineProps({
   open: Boolean,
@@ -18,44 +19,8 @@ const emit = defineEmits(['close', 'confirm'])
 const close = () => { if (!props.busy) emit('close') }
 const box = ref(null)
 const id = useId()
-let opener = null
-let openerRow = null
 
-// While open, the page behind (#app; the dialog is teleported outside it) is inert, so Tab cannot leave the dialog,
-// and Esc is caught on the document before any other layer sees it.
-function onKey(event) {
-  if (event.key !== 'Escape') return
-  event.stopPropagation()
-  event.preventDefault()
-  close()
-}
-function release() {
-  const app = document.getElementById('app')
-  if (app) app.inert = false
-  document.removeEventListener('keydown', onKey, true)
-}
-
-// Focus goes back to the button that opened the dialog; if the action removed that button (a revoked document
-// has no "Thu hồi" any more), to the first button left in its table row. Runs after the DOM update for that reason.
-function giveFocusBack() {
-  if (opener?.isConnected) return opener.focus()
-  if (openerRow?.isConnected) openerRow.querySelector('button, a[href], input')?.focus()
-}
-
-watch(() => props.open, async (open) => {
-  if (!open) {
-    release()
-    return giveFocusBack()
-  }
-  opener = document.activeElement
-  openerRow = opener?.closest?.('tr, li') ?? null
-  const app = document.getElementById('app')
-  if (app) app.inert = true
-  document.addEventListener('keydown', onKey, true)
-  await nextTick()
-  ;(box.value.querySelector('input, textarea, select') ?? box.value.querySelector('[data-confirm]'))?.focus()
-}, { flush: 'post' })
-onBeforeUnmount(release)
+useModal(() => props.open, { box, close })
 </script>
 
 <template>
