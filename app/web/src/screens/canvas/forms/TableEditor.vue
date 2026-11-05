@@ -31,10 +31,18 @@ function pickVar(i, id) {
   const v = vars.value.find((x) => x.id === id)
   patch({ inputs: at(props.table.inputs, i, { var: id, type: v?.kind ?? props.table.inputs[i].type }) })
 }
-const addOutput = () => patch({ outputs: [...props.table.outputs, { name: `kq${props.table.outputs.length + 1}`, type: 'string', label: '' }], rows: props.table.rows.map((r) => ({ ...r, out: [...r.out, ''] })) })
+function freeName() {
+  const taken = new Set(props.table.outputs.map((o) => o.name))
+  let n = 1
+  while (taken.has(`kq${n}`)) n++
+  return `kq${n}`
+}
+const addOutput = () => patch({ outputs: [...props.table.outputs, { name: freeName(), type: 'string', label: '' }], rows: props.table.rows.map((r) => ({ ...r, out: [...r.out, ''] })) })
 const dropOutput = (i) => patch({ outputs: props.table.outputs.filter((_, k) => k !== i), rows: props.table.rows.map((r) => ({ ...r, out: r.out.filter((_, k) => k !== i) })) })
 function nameOutput(i, name) {
-  bad.value = NAME.test(name) ? '' : `Tên kết quả chỉ gồm chữ không dấu, số và dấu gạch dưới, và không bắt đầu bằng số (cột ${i + 1}).`
+  if (!NAME.test(name)) bad.value = `Tên kết quả chỉ gồm chữ không dấu, số và dấu gạch dưới, và không bắt đầu bằng số (cột ${i + 1}).`
+  else if (props.table.outputs.some((o, k) => k !== i && o.name === name)) bad.value = `Tên kết quả "${name}" đã có ở cột khác.`
+  else bad.value = ''
   if (!bad.value) patch({ outputs: at(props.table.outputs, i, { name }) })
 }
 const addRow = () => patch({ rows: renumber([...props.table.rows, { id: '', cells: props.table.inputs.map(() => '-'), out: props.table.outputs.map(() => ''), note: '' }]) })

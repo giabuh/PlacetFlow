@@ -149,3 +149,21 @@ test('BranchForm: removing a row or the otherwise exit removes its edge in the s
   const back = await emitted(`${F}BranchForm.vue`, on, id, (p) => p.check('i-b-otherwise'))
   assert.deepEqual(back[0], [setProps(id, 'props.otherwise', true)])
 })
+
+test('RuleForm: a new output takes the first free kq<n>, and a rename to a taken name is refused', async () => {
+  let { g, id } = base('rule')
+  const key = g.tables[0].key
+  const out = (name) => ({ name, type: 'string', label: '' })
+  g = applyOps(g, [{ op: 'setTable', key, path: 'outputs', value: [out('kq2'), out('kq3')] }])
+  const [add] = await emitted(`${F}RuleForm.vue`, g, id, (p) => p.click('i-out-add'))
+  assert.deepEqual(tableOf(g, add).outputs.map((o) => o.name), ['kq2', 'kq3', 'kq1'])
+  const lists = await emitted(`${F}RuleForm.vue`, g, id, async (p) => {
+    await p.change('i-out1-name', 'kq2')
+    assert.ok(p.el('i-out-error'))
+    await p.change('i-out1-name', 'kq3')
+    await p.change('i-out1-name', 'ket')
+    assert.equal(p.el('i-out-error'), null)
+  })
+  assert.equal(lists.length, 2, 'the taken name emits nothing; the unchanged and a free name do')
+  assert.equal(tableOf(g, lists[1]).outputs[1].name, 'ket')
+})
