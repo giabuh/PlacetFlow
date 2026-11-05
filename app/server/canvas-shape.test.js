@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: Apache-2.0
+// Tests for the graph shape check: one mutation per rule group, each asserting the path and the reason.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { checkGraphShape } from './canvas-shape.js'
+
+const minimal = () => JSON.parse(readFileSync(new URL('./canvas-fixtures/minimal.json', import.meta.url), 'utf8'))
+const nodeOf = (g, id) => g.nodes.find((n) => n.id === id)
+const plain = (id, kind, props = {}) => ({ id, kind, name: id, position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
+const cond = (var_ = 'cb_found') => ({ var: var_, op: '==', value: true })
+const branch = (rows) => plain('gw1', 'branch', { rows, otherwise: true })
+const expectFinding = (g, path, reason) => {
+  const r = checkGraphShape(g)
+  assert.equal(r.ok, false)
+  const hit = r.findings.find((f) => f.message.startsWith(`${path}: `) && f.message.endsWith(reason))
+  assert.ok(hit, `no finding ${path}: ${reason} in ${JSON.stringify(r.findings.map((f) => f.message))}`)
+  assert.equal(hit.severity, 'error')
+  assert.equal(hit.code, 'shape')
+  return hit
+}
+
+test('minimal graph passes', () => {
+  assert.deepEqual(checkGraphShape(minimal()), { ok: true, findings: [] })
+})
+
+test('objects need exactly their keys', () => {
+  const g = minimal()
+  g.nodes[1].extra = 1
+  delete g.nodes[1].doc
+  g.nodes[1].props.more = 1
+  expectFinding(g, 'nodes[1].extra', 'thuộc tính không được hỗ trợ')
+  expectFinding(g, 'nodes[1].doc', 'thiếu thuộc tính')
+  const hit = expectFinding(g, 'nodes[1].props.more', 'thuộc tính không được hỗ trợ')
+  assert.equal(hit.node, 'approval1')
+})
+
+test('caps', () => {
+  const g = minimal()
+  for (let i = 0; i < 201; i++) g.nodes.push(plain(`n${i}`, 'lookup'))
+  expectFinding(g, 'nodes', 'quá nhiều mục (tối đa 200)')
+  const b = minimal()
+  b.nodes.push(branch(Array.from({ length: 51 }, (_, i) => ({ id: `r${i}`, when: [cond()], reason: '' }))))
+  expectFinding(b, 'nodes[8].props.rows', 'quá nhiều mục (tối đa 50)')
+  const c = minimal()
+  c.nodes.push(branch([{ id: 'r1', when: Array.from({ length: 11 }, () => cond()), reason: '' }]))
+  expectFinding(c, 'nodes[8].props.rows[0].when', 'quá nhiều mục (tối đa 10)')
+})
+
+test('ids and uniqueness', () => {
+  let g = minimal()
+  g.nodes[1].id = 'a b'
+  expectFinding(g, 'nodes[1].id', 'mã không hợp lệ')
+  g = minimal()
+  g.nodes.push(branch([{ id: 'R1', when: [cond()], reason: '' }]))
+  expectFinding(g, 'nodes[8].props.rows[0].id', 'mã không hợp lệ')
+  g = minimal()
+  g.nodes.push(plain('lookup1', 'lookup'))
+  expectFinding(g, 'nodes[8].id', 'trùng mã "lookup1"')
+  g = minimal()
+  g.nodes[5].id = 'moTa'
+  expectFinding(g, 'nodes[5].id', 'trùng mã "moTa"')
+  g = minimal()
+  g.nodes.push(branch([{ id: 'a', when: [cond()], reason: '' }, { id: 'a', when: [cond()], reason: '' }]))
+  expectFinding(g, 'nodes[8].props.rows[1].id', 'trùng mã "a"')
+  g = minimal()
+  g.tables.push({ ...structuredClone(g.tables[0]), file: 'x' })
+  expectFinding(g, 'tables[1].key', 'trùng mã "mauThu_dieuKien"')
+  g = minimal()
+  g.lookups.push({ ...g.lookups[0] })
+  expectFinding(g, 'lookups[1].name', 'trùng mã "cb"')
+  g = minimal()
+  g.nodes[0].props.fields[1].id = 'title'
+  expectFinding(g, 'nodes[0].props.fields[1].id', 'trùng mã "title"')
+})
+
+test('strings', () => {
+  let g = minimal()
+  g.nodes[1].name = 'x'.repeat(201)
+  expectFinding(g, 'nodes[1].name', 'quá dài (tối đa 200 ký tự)')
+  g = minimal()
+  g.nodes[1].name = '${x}'
+  expectFinding(g, 'nodes[1].name', 'không được chứa ${ hoặc #{')
+  g = minimal()
+  g.notes.push({ id: 'note1', text: '#{x}', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  expectFinding(g, 'notes[0].text', 'không được chứa ${ hoặc #{')
+  g = minimal()
+  g.tables[0].rows[0].cells[0] = '== "${x}"'
+  assert.equal(checkGraphShape(g).ok, true)
+  g = minimal()
+  g.nodes[1].name = 'é'
+  expectFinding(g, 'nodes[1].name', 'chứa ký tự điều khiển hoặc không chuẩn Unicode NFC')
+  g = minimal()
+  g.nodes[1].doc = '\u0007'
+  expectFinding(g, 'nodes[1].doc', 'chứa ký tự điều khiển hoặc không chuẩn Unicode NFC')
+  g = minimal()
+  g.process.licence = { id: 'MIT; rm', copyright: [] }
+  expectFinding(g, 'process.licence.id', 'mã không hợp lệ')
+})
+
+test('numbers', () => {
+  let g = minimal()
+  g.nodes[1].position.x = 1e7
+  expectFinding(g, 'nodes[1].position.x', 'phải là số trong khoảng ±1000000')
+  g = minimal()
+  g.nodes[1].size.w = NaN
+  expectFinding(g, 'nodes[1].size.w', 'phải là số trong khoảng ±1000000')
+  g = minimal()
+  g.nodes[1].size.h = 0
+  expectFinding(g, 'nodes[1].size.h', 'phải là số trong khoảng ±1000000')
+})
+
+test('kind rules', () => {
+  let g = minimal()
+  g.nodes[1].props.decisions = ['tu-choi']
+  expectFinding(g, 'nodes[1].props.decisions', 'giá trị không được hỗ trợ')
+  g = minimal()
+  g.nodes[1].props.decisions = ['tu-choi', 'duyet']
+  expectFinding(g, 'nodes[1].props.decisions', 'giá trị không được hỗ trợ')
+  g = minimal()
+  g.edges[0].source = 'lookup1'
+  g.edges[0].port = 'duyet'
+  expectFinding(g, 'edges[0].port', 'cổng không có trên khối này')
+  g = minimal()
+  g.edges[0].target = 'nope'
+  expectFinding(g, 'edges[0].target', 'trỏ tới khối không có')
+  g = minimal()
+  g.notes.push({ id: 'note1', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: 'note1Link' })
+  expectFinding(g, 'notes[0].linkId', 'sai kiểu dữ liệu')
+  g = minimal()
+  g.nodes[0].props.fields[0].type = 'bogus'
+  expectFinding(g, 'nodes[0].props.fields[0].type', 'giá trị không được hỗ trợ')
+  g = minimal()
+  g.nodes[0].props.fields[0] = { id: 'e', name: 'e', type: 'enum', required: false }
+  expectFinding(g, 'nodes[0].props.fields[0].values', 'thiếu thuộc tính')
+  g = minimal()
+  g.nodes[7].timer.edge = 'f1'
+  expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
+  g = minimal()
+  g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==' }], reason: '' }]))
+  expectFinding(g, 'nodes[8].props.rows[0].when[0].value', 'thiếu thuộc tính')
+})
+
+test('nesting deeper than 8 levels is refused first', () => {
+  const g = minimal()
+  g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: [[[1]]] }], reason: '' }]))
+  const r = checkGraphShape(g)
+  assert.equal(r.findings.length, 1)
+  assert.ok(r.findings[0].message.endsWith('Đồ thị lồng quá sâu'))
+})
+
+test('stops at 20 findings', () => {
+  const g = minimal()
+  for (const n of [...g.nodes, ...g.edges]) { n.name = '${x}'; n.doc = '${y}'; n.label = '${z}' }
+  const r = checkGraphShape(g)
+  assert.equal(r.findings.length, 20)
+  assert.equal(r.ok, false)
+})
+
+test('non-objects do not throw', () => {
+  for (const v of [null, 1, 'x', [], {}]) assert.equal(checkGraphShape(v).ok, false)
+})
