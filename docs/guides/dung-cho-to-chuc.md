@@ -45,6 +45,8 @@ Lần đầu mất vài phút (dựng image, Keycloak và Flowable khởi độn
 
 Đăng nhập bằng `quan.tri` (vai trò `quan-tri-he-thong`). Menu có ba trang; không cần vào Keycloak.
 
+Làm theo thứ tự **Đơn vị → Vai trò → Người dùng → Quy trình**: vai trò duyệt do trang Đơn vị tạo, người dùng chọn đơn vị và vai trò đã có, và khung vẽ quy trình chỉ chọn được những vai trò và đơn vị đã tồn tại. Thứ tự này khớp với thẻ **Tổ chức đã sẵn sàng chưa?** ở bước 7.
+
 1. **Đơn vị**, **Thêm đơn vị**: nhập tên (mã tự sinh từ tên, hoặc tự đặt một mã gồm chữ thường, số và dấu gạch nối; mã không đổi được sau khi tạo). Ô **Người duyệt** nhận 0 đến 10 người: tìm theo tên hoặc email rồi bấm chọn. Chọn người nào thì họ được gán một vai trò duyệt của đơn vị (hệ thống tự tạo, ví dụ `truong-hanh-chinh`, nhãn "Trưởng Phòng Hành chính"); để trống thì Ban Giám đốc duyệt. Muốn đổi người duyệt, mở **Sửa** và chọn lại. Bỏ trống hết người duyệt bị từ chối khi còn việc đang chờ họ; xử lý xong hoặc chọn người mới trước.
 2. **Người dùng**, **Thêm người dùng**: điền tên đăng nhập (tên này **phải đúng bằng** mã cán bộ `ma_cb`), họ tên, email, chọn `nhan-vien` cho mọi người được gửi đề nghị, chọn **đơn vị** và **chức vụ** nếu họ thuộc một đơn vị. Chọn đơn vị thì hệ thống tự ghi hồ sơ cán bộ, nên không cần nhập CSV cho những người này. Vai trò duyệt của đơn vị chỉ gán ở trang **Đơn vị**, ô vai trò đó trên trang Người dùng bị khóa. Nút **Đặt mật khẩu tạm** cho người dùng một mật khẩu để đăng nhập lần đầu; họ phải đổi ngay.
 3. **Vai trò**: đặt tên hiển thị cho vai trò (giao diện hiện nhãn thay cho mã), thêm vai trò dùng riêng cho tổ chức (ví dụ "Kế toán" cho quy trình của bạn), và xem mỗi vai trò có bao nhiêu người giữ. Vai trò của đơn vị đổi tên ở trang Đơn vị. Gán người vào một vai trò thường: mở **Sửa** ở trang Người dùng.
@@ -96,7 +98,9 @@ Quy trình mẫu: đăng nhập `quan.tri`, trang **Quản lý quy trình**, ch�
 ADMIN_USER=quan.tri scripts/deploy-process.sh app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml app/examples/de-nghi-chung/de-nghi-chung.*.dmn
 ```
 
-Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](them-quy-trinh.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình thiết kế trong trình thiết kế chỉ chọn được vai trò có một dòng `vai_tro` (bước 5 và 6): vai trò tạo thẳng trong Keycloak mà chưa có dòng này sẽ không được đề xuất; đặt tên cho nó ở trang **Vai trò**. Vai trò tạo ở trang Vai trò hoặc Đơn vị đã có dòng này.
+Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](them-quy-trinh.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình vẽ trên khung vẽ chỉ chọn được vai trò có một dòng `vai_tro` (khối Duyệt và khối Nhập thông tin): vai trò tạo thẳng trong Keycloak mà chưa có dòng này sẽ không được đề xuất; đặt tên cho nó ở trang **Vai trò**. Vai trò tạo ở trang Vai trò hoặc Đơn vị đã có dòng này.
+
+Trước khi vẽ quy trình, mở **Quản lý quy trình** → **Tạo quy trình**: khung vẽ trống hiện thẻ **Tổ chức đã sẵn sàng chưa?** với các dòng ✓ và ⚠: có đơn vị chưa, mỗi đơn vị có trưởng chưa, mọi người dùng thuộc một đơn vị chưa, mọi vai trò có người giữ chưa (vai trò chưa ai giữ thì không ai nhận được việc). Dòng ⚠ dẫn tới trang **Đơn vị**, **Vai trò** hoặc **Người dùng** nếu bạn giữ `quan-tri-he-thong`; người khác thấy "Nhờ quản trị hệ thống". Thẻ cũng ghi quy trình mới sẽ do nhóm nào của bạn quản lý. Dữ liệu của thẻ không chứa tên đăng nhập của ai.
 
 ## Bước 8. Kiểm tra
 
@@ -168,7 +172,6 @@ curl -s 'http://localhost:9080/auth/realms/dxos/protocol/openid-connect/auth?cli
 ## Giới hạn hiện tại
 
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, hoặc tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`. Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Mô hình mặc định `qwen3:4b-instruct` chưa được đo cho trợ lý này; xem [README](../../README.md#trợ-lý-gợi-ý-quy-trình).
-- **Không kiểm tra vai trò có người giữ hay chưa.** Trang Quản lý quy trình báo bước duyệt chờ quá 3 ngày để phát hiện việc này.
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
 - **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `dxos` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `dxos-web`. Đưa lên Internet cần HTTPS và tên miền công khai, hướng dẫn này không bao quát.
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.

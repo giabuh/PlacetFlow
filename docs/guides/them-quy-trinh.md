@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Thêm một quy trình mới
 
-Cách thường dùng là trình thiết kế: ở **Quản lý quy trình** chọn **Tạo quy trình**, điền sáu bước (Thông tin chung, Mục cần điền, Nguồn dữ liệu, Luật, Cấp duyệt, AI và văn bản), bấm **Chạy thử** rồi **Triển khai**. Không viết tệp nào. Phần còn lại của hướng dẫn này là đường nâng cao: tự viết một tệp BPMN + các bảng luật DMN và tải lên cùng trang. Cả hai đường không sửa JS, Vue hay SQL.
+Cách thường dùng là khung vẽ: ở **Quản lý quy trình** chọn **Tạo quy trình**, vẽ các khối (nhập thông tin, tra dữ liệu, luật, duyệt, cấp văn bản), bấm **▶ Chạy thử** rồi **Triển khai bản mới**. Không viết tệp nào. Phần còn lại của hướng dẫn này là đường nâng cao: tự viết một tệp BPMN + các bảng luật DMN và tải lên cùng trang. Cả hai đường không sửa JS, Vue hay SQL.
 
-Quy trình đã triển khai mở lại bằng **Mở trong trình thiết kế**. Quy trình không mở được thì nút ghi **Chỉ xem**: trình thiết kế chỉ vẽ sơ đồ và nêu lý do, vì tệp không mang bản thiết kế (viết tay, hoặc sửa tay sau khi sinh).
+Quy trình đã triển khai mở lại bằng nút **Mở** ở dòng của nó. Quy trình không mở sửa được thì khung vẽ ở chế độ chỉ xem: chỉ vẽ sơ đồ và nêu lý do, vì tệp không mang bản thiết kế hoặc có phần khung vẽ chưa đọc được (viết tay, hoặc sửa tay sau khi sinh). Muốn sửa thì nạp lại gói bằng **⇅ Nạp / Xuất** (xem [Nạp và xuất gói](#nạp-và-xuất-gói)). Địa chỉ cũ `#/thiet-ke` vẫn mở được và chuyển sang khung vẽ.
 
 Ví dụ xuyên suốt: quy trình **"Duyệt tờ trình"** (khóa `duyet-to-trinh`), có sẵn trong kho mã ở [`app/processes/duyet-to-trinh.bpmn20.xml`](../../app/processes/duyet-to-trinh.bpmn20.xml), [`duyet-to-trinh.dieu-kien.dmn`](../../app/processes/duyet-to-trinh.dieu-kien.dmn) và [`duyet-to-trinh.cap-duyet.dmn`](../../app/processes/duyet-to-trinh.cap-duyet.dmn). Nhân viên gửi tờ trình kèm số tiền; hệ thống tra đơn vị của người gửi và định mức còn lại của đơn vị, luật DMN chọn cấp duyệt (Trưởng phòng hay Ban Giám đốc), người duyệt quyết định, hệ thống cấp phiếu phê duyệt có mã QR.
 
@@ -11,25 +11,44 @@ Các tài khoản thử trong hướng dẫn này (`qt.quytrinh`, `qt.daotao`, `
 
 Cần có: hệ thống đang chạy (`docker compose up -d --wait`, xem [README](../../README.md)), tài khoản có vai trò `quan-tri-quy-trinh` và thuộc nhóm sẽ quản lý quy trình (tài khoản thử `qt.quytrinh` quản lý các quy trình của nhóm `ctsv`, `qt.daotao` quản lý các quy trình của nhóm `phong-dao-tao`; xem [Ai được tải lên](#ai-được-tải-lên)).
 
+## Vẽ trên khung vẽ
+
+1. **Bắt đầu.** Khung vẽ trống hiện thẻ bắt đầu với ba ô: **✦ Mô tả bằng lời, AI vẽ giúp**, **▷ Tự vẽ từ đầu** (đặt sẵn khối Bắt đầu và Kết thúc) và **⇧ Nạp gói có sẵn**. Bên cạnh là thẻ **Tổ chức đã sẵn sàng chưa?**: đếm đơn vị, vai trò, người dùng đã có; dòng ⚠ dẫn tới **Đơn vị**, **Vai trò** hay **Người dùng** nếu bạn có quyền `quan-tri-he-thong`, nếu không thì ghi "Nhờ quản trị hệ thống". Tên quy trình, mô tả, phòng ban và nhóm quản lý đặt ở hộp thoại mở bằng cách bấm tên quy trình ở góc trên bên trái.
+2. **Thêm khối.** Bảng khối bên trái chia ba nhóm **Dữ liệu & luật**, **Con người**, **Hệ thống**; gõ vào ô tìm để lọc. Kéo khối vào khung vẽ, hoặc bấm ＋ ở cổng ra còn trống để thêm khối đã nối sẵn vào cổng đó. Nhóm **Sắp có** (Song song) chưa dùng được.
+3. **Sửa khối.** Bấm một khối: ngăn bên phải có thẻ **Thiết lập** (các ô của khối), **Dữ liệu** (khối này dùng và tạo ra biến nào) và **Lỗi**. Delete xóa khối đang chọn; Ctrl+Z và Ctrl+Shift+Z hoàn tác và làm lại; **Tự xếp** sắp lại các khối.
+4. **Đọc lỗi.** Khối có lỗi hiện huy hiệu đỏ, khối có cảnh báo hiện huy hiệu vàng. Thanh dưới ghi `⚠ n lỗi`: bấm để mở danh sách **Lỗi và cảnh báo**, bấm một dòng để nhảy tới khối. Lỗi nào có cách sửa sẵn thì có nút sửa nhanh, bấm một lần là sửa xong và hoàn tác được. **Bản đồ dữ liệu** liệt kê từng biến, khối tạo ra nó và các khối dùng nó. Khi không còn lỗi, nút ghi **Sẵn sàng triển khai**.
+5. **Ghi chú.** Nút **Ghi chú** ở thanh dưới thêm một thẻ vàng lên khung vẽ, nối được tới một khối. Ghi chú nằm trong BPMN (`textAnnotation`), không ảnh hưởng cách chạy.
+6. **▶ Chạy thử.** Nhập giá trị cho các mục của khối Bắt đầu; với mỗi khối Tra dữ liệu chọn tìm thấy hay không và gõ giá trị cột; với mỗi khối duyệt chọn kết quả (mặc định Duyệt). Ô để trống dùng giá trị mặc định, danh sách ghi lại giá trị đó. Một chấm sáng chạy theo đường đi, khối chưa tới bị mờ, mỗi khối có một thẻ kết quả, chỗ rẽ nhánh nêu lý do (ví dụ "25.000.000 > 18.000.000"); **Từng bước** cho đi chậm từng khối. Chạy thử không gửi đề nghị thật và AI không chạy. Phải sửa hết lỗi mới chạy thử được.
+7. **Triển khai bản mới.** Hộp thoại nói số hồ sơ đang chạy và các cảnh báo còn lại. Nếu người khác vừa triển khai trước, bạn chọn **Giữ bản của tôi** hoặc **Mở bản mới**.
+8. **Bản nháp.** Mỗi lần sửa, bản nháp được lưu trong trình duyệt (`Bản nháp · đã lưu`; nếu không lưu được thì `Chưa lưu được bản nháp`). Tải lại trang thì chọn **Khôi phục bản nháp** hoặc **Bỏ bản nháp**. Bản nháp của biểu mẫu sáu bước cũ được chuyển sang khung vẽ một lần khi mở.
+9. **Chỉ vẽ trên máy tính.** Trên màn hình hẹp, khung vẽ chỉ cho xem sơ đồ.
+
 ## Dùng trợ lý gợi ý
 
-Ở trình thiết kế, trên biểu mẫu có nút **Gợi ý bằng trợ lý**. Không bắt buộc: bỏ qua nó thì biểu mẫu chạy như bình thường.
+Không bắt buộc: bỏ qua nó thì khung vẽ chạy như bình thường. Trợ lý chỉ hiện khi bạn tạo quy trình mới.
 
-1. Bấm **Gợi ý bằng trợ lý**, mô tả quy trình bằng vài câu: ai gửi, cần điền gì, tra dữ liệu nào, luật nào, ai duyệt theo thứ tự nào. Bấm **Gợi ý**. Nếu biểu mẫu đã có nội dung, hệ thống hỏi lại vì bản gợi ý sẽ thay nội dung đó.
-2. Trợ lý làm ba phần liền nhau; trong lúc chờ biểu mẫu bị ẩn. Bấm **Dừng** để thôi. Phần nào lỗi thì có nút **Thử lại bước này**, hoặc **Mở phần đã có** để lấy những gì đã xong.
-3. Kết quả mở ngay trong biểu mẫu. Đọc lại từng bước, sửa, bấm **Chạy thử** rồi mới **Triển khai**. Trợ lý không triển khai được.
+1. Ở thẻ bắt đầu nhập mô tả vào ô **✦ Mô tả bằng lời, AI vẽ giúp** (hoặc bấm **✦ AI vẽ quy trình** ở góc trên bên phải) rồi bấm **Vẽ giúp tôi**: ai gửi, cần điền gì, tra dữ liệu nào, luật nào, ai duyệt theo thứ tự nào. Nếu khung vẽ đã có nội dung, hệ thống hỏi lại vì bản vẽ sẽ thay nội dung đó.
+2. Trợ lý làm ba phần liền nhau rồi vẽ các khối lên khung vẽ từng khối một. Bấm **Dừng** để thôi. Phần nào lỗi thì có nút **Thử lại bước này**, hoặc **Mở phần đã có** để lấy những gì đã xong.
+3. Kết quả nằm ngay trên khung vẽ. Đọc lại, sửa lỗi, bấm **▶ Chạy thử** rồi mới **Triển khai bản mới**. Trợ lý không triển khai được.
 
 Mô tả và nhãn trong danh mục (nguồn dữ liệu, cột, vai trò, mẫu văn bản) được gửi tới mô hình đã cấu hình, không gửi dòng dữ liệu nào. Đừng đưa thông tin cá nhân hay bí mật vào mô tả.
 
-**Đọc các ghi chú.** Phía trên các bước có một khung ghi chú gom theo bước; bấm "Bước n" để nhảy tới bước đó, đọc xong thì bấm **Đã đọc**. Có hai loại ghi chú. Loại thứ nhất nhắc bạn xem lại điều trợ lý đã chọn: mỗi nguồn dữ liệu cá nhân và mỗi nhóm duyệt đều có ghi chú vì người duyệt sẽ thấy dữ liệu của nguồn đó; mô tả của bạn cũng được nhắc là đi vào câu lệnh của AI sàng lọc. Loại thứ hai báo chỗ trợ lý để trống vì không tìm được trong danh mục (ví dụ người duyệt gọi bằng một tên không khớp nhóm nào). Trợ lý chỉ chọn trong danh mục; điều nó nêu mà danh mục không có thì bị bỏ, và ghi chú nói mô tả của bạn đã viết gì.
+**Đọc các ghi chú.** Ghi chú của trợ lý hiện thành huy hiệu tím trên khối liên quan; ghi chú không gắn được vào khối nằm trong thẻ **Trợ lý ghi chú**, đọc xong thì bấm **Đã đọc**. Có hai loại ghi chú. Loại thứ nhất nhắc bạn xem lại điều trợ lý đã chọn: mỗi nguồn dữ liệu cá nhân và mỗi nhóm duyệt đều có ghi chú vì người duyệt sẽ thấy dữ liệu của nguồn đó; mô tả của bạn cũng được nhắc là đi vào câu lệnh của AI sàng lọc. Loại thứ hai báo chỗ trợ lý để trống vì không tìm được trong danh mục (ví dụ người duyệt gọi bằng một tên không khớp nhóm nào). Trợ lý chỉ chọn trong danh mục; điều nó nêu mà danh mục không có thì bị bỏ, và ghi chú nói mô tả của bạn đã viết gì.
 
 Một số thứ trợ lý cố ý không đặt:
 
-- **Ai được gửi** để trống, bước 1 báo lỗi cho đến khi bạn tự chọn. Để trống nghĩa là mọi người đều gửi được, nên đó phải là một lựa chọn rõ ràng của bạn.
-- **Nhóm quản lý** (ai được sửa quy trình về sau) giữ mặc định của biểu mẫu; bạn chọn.
-- **Nhóm duyệt (`group`) để trống** ở một cấp khi mô tả nêu một người hay chức danh mà danh mục không có nhóm nào khớp. Cấp đó báo lỗi ở bước 5 cho đến khi bạn chọn nhóm; trợ lý không đoán.
-- **AI sàng lọc** không được bật. Nếu có tiêu chí đề xuất, chúng hiện ở bước 6 kèm nút **Bật AI với các tiêu chí này**; chỉ nút đó mới bật AI.
+- **Ai được gửi** để trống, khối Nhập thông tin báo lỗi cho đến khi bạn tự chọn. Để trống nghĩa là mọi người đều gửi được, nên đó phải là một lựa chọn rõ ràng của bạn.
+- **Nhóm quản lý** (ai được sửa quy trình về sau) giữ mặc định của khung vẽ; bạn chọn.
+- **Nhóm duyệt (`group`) để trống** ở một cấp khi mô tả nêu một người hay chức danh mà danh mục không có nhóm nào khớp. Cấp đó báo lỗi ở khối Duyệt đó cho đến khi bạn chọn nhóm; trợ lý không đoán.
+- **AI sàng lọc** không được bật. Nếu có tiêu chí đề xuất, chúng hiện ở khối Sàng lọc AI kèm nút **Bật AI với n tiêu chí gợi ý**; chỉ nút đó mới bật AI.
 - **Hai cấp đều duyệt.** Khi mô tả kiểu "trưởng đơn vị, nếu không có thì cấp trên" mà mô hình thiếu điều kiện "chỉ khi không tìm thấy", kết quả là hai cấp duyệt nối tiếp mọi hồ sơ. Ghi chú **Hai cấp đều duyệt** báo điều đó; muốn chỉ dùng cấp sau khi không tìm thấy, bật **Duyệt xong là đủ** ở cấp trước.
+
+## Nạp và xuất gói
+
+Nút **⇅ Nạp / Xuất** (hoặc ô **⇧ Nạp gói có sẵn** ở thẻ bắt đầu) mở hộp thoại **Nạp / Xuất gói**.
+
+- **Nạp.** Thả một tệp `.zip` hoặc các tệp `.bpmn20.xml` và `.dmn` lên hộp thoại. Hệ thống đọc gói, dựng thành các khối và liệt kê **Phần bị bỏ khi đọc** nếu có chỗ khung vẽ không biểu diễn được. Tham chiếu chưa khớp hệ thống này (một nguồn dữ liệu, vai trò hay mẫu văn bản không có) hiện chấm "?" đỏ: chọn giá trị thay thế ở hộp thoại, hoặc bỏ qua rồi sửa sau. Nạp xong, khối đã nối được sửa, chạy thử và triển khai như quy trình vẽ tay; chưa khớp hết thì chưa chạy thử hay triển khai được.
+- **Xuất.** **Xuất gói** tạo gói của quy trình đang vẽ (**Tải gói .zip**): tệp BPMN và các bảng DMN, chính là những tệp sẽ được triển khai. Tải gói này lên trang **Quản lý quy trình** ở hệ thống khác, hoặc nạp lại bằng hộp thoại này, đều được.
 
 ## Bước 1. Chọn nguồn dữ liệu
 
@@ -172,16 +191,18 @@ Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật s
 
 ## Tệp sinh từ bản thiết kế
 
-Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình chỉ xem được trong trình thiết kế. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) và trang Quản lý quy trình hiện dòng "Đã triển khai nhưng không giữ bản biểu mẫu"; `specStripped` là `null` khi bản thiết kế được giữ.
+Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình chỉ xem được trên khung vẽ. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) và trang Quản lý quy trình hiện dòng "Đã triển khai nhưng không giữ bản biểu mẫu"; `specStripped` là `null` khi bản thiết kế được giữ.
 
-Có thể gửi thẳng một bản thiết kế, không cần XML:
+Có thể gửi thẳng một bản thiết kế, không cần XML: `from-spec` đổi bản thiết kế thành sơ đồ khối, `deploy` kiểm tra rồi triển khai sơ đồ đó.
 
 ```bash
 token=$(curl -s http://localhost:9080/auth/realms/dxos/protocol/openid-connect/token -d grant_type=password -d client_id=dxos-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-jq -c '{spec: ., baseVersion: null}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- http://localhost:9080/api/admin/builder/deploy | jq .
+api=http://localhost:9080/api/admin/canvas
+graph=$(jq -c '{spec: .}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/from-spec | jq -c .graph)
+jq -nc --argjson graph "$graph" '{graph: $graph, baseVersion: null}' | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/deploy | jq .
 ```
 
-`baseVersion` là phiên bản đang sửa, `null` khi tạo mới; lệch phiên bản trả 409 kèm phiên bản mới hơn.
+`baseVersion` là phiên bản đang sửa, `null` khi tạo mới; lệch phiên bản trả 409 kèm phiên bản mới hơn. Sơ đồ còn lỗi thì `deploy` từ chối và nêu lỗi.
 
 ## Hồ sơ dừng ở bước tự động
 

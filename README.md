@@ -127,13 +127,19 @@ Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu ti�
 
 ### Trình thiết kế quy trình
 
-Người có vai trò `quan-tri-quy-trinh` tạo quy trình mà không viết tệp: **Quản lý quy trình** → **Tạo quy trình**. Biểu mẫu có sáu bước, đi lại tự do, mỗi bước ghi số lỗi còn lại: 1. Thông tin chung (tên, ai được gửi, nhóm quản lý), 2. Mục cần điền, 3. Nguồn dữ liệu, 4. Luật, 5. Cấp duyệt, 6. AI và văn bản. Bên phải là sơ đồ quy trình, cập nhật khi sửa (dưới 760px ẩn sau nút **Xem sơ đồ**).
+Người có vai trò `quan-tri-quy-trinh` vẽ quy trình trên một khung vẽ, không viết tệp: **Quản lý quy trình** → **Tạo quy trình** (hoặc **Mở** ở một dòng để sửa quy trình đã triển khai). Khung vẽ là trình thiết kế duy nhất; địa chỉ cũ `#/thiet-ke` vẫn mở được và chuyển sang `#/khung-ve`. Mỗi bước của quy trình là một khối nối bằng đường dẫn:
 
-- **Chạy thử** điền các mục mẫu và cho xem kết quả của luật và sơ đồ; không gửi đề nghị thật, AI không chạy.
-- **Triển khai** lưu quy trình thành phiên bản mới. Nếu người khác vừa triển khai trước, hệ thống giữ bản đang sửa và cho chọn giữ bản của mình hay lấy bản mới.
-- Bản nháp được giữ trong trình duyệt; tải lại trang thì chọn **Khôi phục bản nháp**.
-- Quy trình viết tay mở được ở chế độ **Chỉ xem** (chỉ có sơ đồ và lý do).
-- Giới hạn: bước ghi sổ ngân sách hay nâng cấp duyệt sau phê duyệt ngoài mẫu cột đánh dấu phải viết tay; người duyệt thấy mọi cột đã đăng ký của nguồn; không kiểm tra vai trò có người giữ; trên bản demo không tài khoản nào mở được `duyet-to-trinh`. Đầy đủ ở mục [Tên và từ ngữ của tổ chức](#tên-và-từ-ngữ-của-tổ-chức) và [Hạn chế đã biết](#hạn-chế-đã-biết).
+- **Bảng khối** bên trái, chia nhóm **Dữ liệu & luật**, **Con người**, **Hệ thống**: kéo khối vào khung vẽ, hoặc bấm ＋ ở cổng ra còn trống để thêm khối đã nối sẵn. Chọn một khối thì ngăn bên phải mở ra với ba thẻ **Thiết lập**, **Dữ liệu** và **Lỗi**.
+- **Kiểm tra và sửa nhanh.** Hệ thống kiểm tra liên tục: khối có lỗi hiện huy hiệu đỏ, thanh dưới ghi `⚠ n lỗi` (bấm để mở danh sách **Lỗi và cảnh báo**, bấm một dòng để nhảy tới khối), nhiều lỗi có nút sửa nhanh. **Bản đồ dữ liệu** cho biết mỗi biến do khối nào tạo ra và khối nào dùng. Nút **Tự xếp** sắp lại các khối.
+- **✦ AI vẽ quy trình** mô tả bằng lời để trợ lý vẽ giúp (xem [Trợ lý gợi ý quy trình](#trợ-lý-gợi-ý-quy-trình)).
+- **▶ Chạy thử** nhập giá trị mẫu, chọn kết quả của từng bước duyệt rồi xem một chấm sáng chạy trên đường đi, kèm lý do ở mỗi chỗ rẽ nhánh; không gửi đề nghị thật, AI không chạy.
+- **⇅ Nạp / Xuất** nạp gói `.zip` (hoặc các tệp BPMN và DMN rời) lên khung vẽ, nối lại những tham chiếu chưa khớp, và xuất quy trình đang vẽ thành gói để cất giữ hay chuyển sang hệ thống khác.
+- **Ghi chú** là thẻ vàng đặt trên khung vẽ, có thể nối tới một khối; lưu trong BPMN dưới dạng `textAnnotation`.
+- **Triển khai bản mới** lưu quy trình thành phiên bản mới. Nếu người khác vừa triển khai trước, hệ thống giữ bản đang vẽ và cho chọn giữ bản của mình hay mở bản mới.
+- **Bản nháp** được giữ trong trình duyệt (`Bản nháp · đã lưu`); tải lại trang thì chọn **Khôi phục bản nháp**. Bản nháp của biểu mẫu sáu bước cũ được chuyển sang khung vẽ một lần khi mở.
+- Quy trình viết tay mở được ở chế độ **chỉ xem**: khung vẽ nêu phần nào chưa đọc được và vẽ sơ đồ của gói, không sửa được.
+- Chỉ vẽ và sửa trên máy tính; trên điện thoại chỉ xem sơ đồ.
+- Giới hạn: một khối Cấp văn bản và một khối Sàng lọc AI cho mỗi quy trình, tối đa 9 bảng luật. Đầy đủ ở mục [Tên và từ ngữ của tổ chức](#tên-và-từ-ngữ-của-tổ-chức) và [Hạn chế đã biết](#hạn-chế-đã-biết).
 
 ## Yêu cầu
 
@@ -291,10 +297,9 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 - Nếu đọc cấu hình lỗi đúng lúc cấp giấy, bước `issue` bị từ chối và đề nghị quay về người duyệt; không có thử lại tự động.
 - Hai cột "trong 7 ngày" của `dinh_muc_con_lai` chỉ đếm `duyet-to-trinh`, nên không được đăng ký cho tổ chức khác.
 - Mã trên thẻ của người duyệt chỉ được đổi thành tên khi nằm ở cột `don_vi` (tên đơn vị) hoặc cột trong `cot_nhom_duyet` (nhãn vai trò); cột text khác hiện nguyên mã, trừ khi nguồn khai `gia_tri`.
-- Bước ghi sổ ngân sách hay nâng cấp duyệt sau phê duyệt trên quy trình mới không tạo được trong biểu mẫu, ngoài mẫu cột đánh dấu.
-- Người duyệt thấy mọi cột đã đăng ký của nguồn được chọn; biểu mẫu nói rõ điều này trước khi chọn.
-- Không kiểm tra vai trò có người giữ hay chưa; danh sách quản trị báo các dấu hiệu kẹt.
-- Trên bản demo không tài khoản nào mở được `duyet-to-trinh` trong trình thiết kế, vì không quản trị viên nào giữ `ban-giam-doc`.
+- Bước ghi sổ ngân sách hay nâng cấp duyệt sau phê duyệt trên quy trình mới không tạo được trên khung vẽ, ngoài mẫu cột đánh dấu.
+- Người duyệt thấy mọi cột đã đăng ký của nguồn được chọn; khung vẽ nói rõ điều này trước khi chọn.
+- Trên bản demo không tài khoản nào mở được `duyet-to-trinh` trên khung vẽ, vì không quản trị viên nào giữ `ban-giam-doc`.
 
 ## Mô hình AI
 
@@ -369,9 +374,9 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 
 ### Trợ lý gợi ý quy trình
 
-Ở trình thiết kế (**Tạo quy trình**), nút **Gợi ý bằng trợ lý** mở một khung nhập: người quản trị mô tả quy trình bằng tiếng Việt, trợ lý gọi mô hình ba lượt (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt) rồi điền sẵn biểu mẫu sáu bước. Người quản trị đọc lại, sửa, **Chạy thử** và **Triển khai** bằng chính các đường của trình thiết kế; trợ lý không có quyền nào mà biểu mẫu chưa có, và biểu mẫu vẫn chạy y như cũ khi không dùng nó.
+Trên khung vẽ trống (**Tạo quy trình**), ô **✦ Mô tả bằng lời, AI vẽ giúp** và nút **✦ AI vẽ quy trình** ở góc trên bên phải mở một khung nhập: người quản trị mô tả quy trình bằng tiếng Việt, trợ lý gọi mô hình ba lượt (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt) rồi vẽ các khối lên khung vẽ, từng khối một, có nút **Dừng**. Người quản trị đọc lại, sửa, **Chạy thử** và **Triển khai bản mới** bằng chính các đường của khung vẽ; trợ lý không có quyền nào mà khung vẽ chưa có, và khung vẽ vẫn chạy y như cũ khi không dùng nó. Chỗ trợ lý muốn nhắc hiện thành huy hiệu tím trên khối; ghi chú không gắn được vào khối nằm trong thẻ **Trợ lý ghi chú**, đọc xong bấm **Đã đọc**.
 
-**Trợ lý không làm:** không triển khai; không bật AI sàng lọc (tiêu chí đề xuất chỉ hiện bên cạnh, tắt cho đến khi người quản trị bấm chọn); không chọn nhóm quản lý (`managers`), không chọn ai được gửi (`starterGroups`, `openToAll`: bước 1 báo lỗi cho đến khi người quản trị tự trả lời); không đặt `missingOk`, `ai.normal`, ngữ cảnh hay đọc tệp đính kèm, không ghi sổ ngân sách. Mỗi nguồn dữ liệu cá nhân và mỗi nhóm duyệt được chọn đều có ghi chú nhắc xem lại.
+**Trợ lý không làm:** không triển khai; không bật AI sàng lọc (tiêu chí đề xuất chỉ hiện bên cạnh, tắt cho đến khi người quản trị bấm chọn); không chọn nhóm quản lý (`managers`), không chọn ai được gửi (`starterGroups`, `openToAll`: khối Nhập thông tin báo lỗi cho đến khi người quản trị tự trả lời); không đặt `missingOk`, `ai.normal`, ngữ cảnh hay đọc tệp đính kèm, không ghi sổ ngân sách. Mỗi nguồn dữ liệu cá nhân và mỗi nhóm duyệt được chọn đều có ghi chú nhắc xem lại.
 
 **Dữ liệu gửi đi.** Phần mô tả và nhãn trong danh mục (nguồn dữ liệu, cột, vai trò, mẫu văn bản) được gửi tới mô hình đã cấu hình; với `LLM_PROVIDER=anthropic` thì tới Anthropic. Không gửi dòng dữ liệu nào. Đừng ghi thông tin cá nhân hay bí mật vào mô tả.
 
@@ -410,7 +415,7 @@ Các số trên đo trên sourceSha256 `4087c2ed…`. Thay đổi từ đó: m�
 3. **Hợp lệ không có nghĩa là đúng.** Bộ đo không chấm xem luật có khớp ý mô tả không, câu chữ của tên và lý do, hay chất lượng tiêu chí AI (tắt cho đến khi người quản trị chọn). Mười hai ca nghĩa là một ca bằng 8,3 điểm, trên một mẫu của một mô hình có biến động.
 4. **Gợi ý có thể làm sàng lọc chậm đi trên Ollama.** Các lượt gọi dùng chung một mô hình, và một lượt sàng lọc quá thời gian chờ thì ra `khong-kha-dung`. Cổng giới hạn chỉ áp cho gợi ý (sàng lọc gọi `chat` trực tiếp), nên chỉ giảm chứ không loại bỏ; thứ tự hàng đợi của Ollama chưa biết.
 5. **Không diễn đạt được:** sổ ngân sách, `missingOk`, `ai.normal`, ngữ cảnh, đọc tệp đính kèm, và nâng cấp duyệt sau phê duyệt ngoài các mẫu cố định. Những phần này do người quản trị hoặc đường tải lên đảm nhận.
-6. **Mỗi bước tra cứu một nguồn.** Cần nguồn thứ hai thì thêm trong biểu mẫu.
+6. **Mỗi bước tra cứu một nguồn.** Cần nguồn thứ hai thì thêm một khối Tra dữ liệu trên khung vẽ.
 7. **Mô tả "trưởng đơn vị, nếu không có thì Ban Giám đốc" có thể thành hai cấp duyệt liên tiếp** nếu mô hình bỏ `only_if_not_found`; có ghi chú và công tắc, nhưng bộ đo không trừ điểm; luật chuyển cấp đã chọn hiện chỉ đọc, muốn đổi thì thay bước.
 8. **Mục văn bản bắt buộc đầu tiên thành tiêu đề của hộp việc.** Lời nhắc yêu cầu đặt mục chính lên đầu nhưng không bảo đảm.
 9. **Mô tả của một tổ chức có thể mang theo từ ngữ riêng**, hoặc mô hình viết chữ nghe lạ: chữ do AI viết không theo từ điển và bộ kiểm tra từ ngữ.
@@ -460,4 +465,8 @@ Tên in trên giấy: tên đã lưu ở màn hình **Cài đặt**, nếu chưa
   - Người chiếm máy chủ sửa được mã kiểm tra để luôn báo khớp; chỉ kiểm toán độc lập (bản sao CSDL, `api.check_anchors`, mốc trên các giấy thu thập được) phát hiện được.
   - Khôi phục bản sao lưu cũ hơn giấy đã phát làm các giấy cấp sau đó báo KHÔNG XÁC MINH ĐƯỢC; sổ khi đó thật sự đã mất dòng.
   - Mốc dài 128 bit; giấy cấp trước khi có mốc không kèm mốc.
+- Khung vẽ chưa có: tra cứu gắn riêng cho từng khối (nguồn dữ liệu chọn chung cho cả quy trình), duyệt song song, thông báo, nhắc việc và quy trình con. Bảng luật của nhánh ẩn chỉ đọc được các biến mà DMN đọc được.
+- Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
+- "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
+- Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
 - Có bốn mẫu văn bản (giấy xác nhận sinh viên, phiếu ban hành đề cương, phiếu phê duyệt, phiếu xác nhận chung); mẫu mới cần thêm vào `app/server/documents.js` và danh sách cho phép trong `app/server/validate.js`.

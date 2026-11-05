@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Kịch bản Thuyết trình & Demo 10 Phút (OLP PMNM 2026)
 
-Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trình bày trọn vẹn giá trị cốt lõi của **DX-OS Open-Core (CORE-DX)** trước Ban Giám khảo: từ nền tảng Tầng 1 Headless Zero-Trust, luồng xử lý đa quy trình kết hợp Luật DMN + AI Sàng lọc Nội bộ, Văn bản PDF/QR có Mốc sổ ghi chống sửa CSDL, cho tới Trình thiết kế quy trình 6 bước không cần viết code và chế độ triển khai sạch (`--sach`) cho mọi tổ chức.
+Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trình bày trọn vẹn giá trị cốt lõi của **DX-OS Open-Core (CORE-DX)** trước Ban Giám khảo: từ nền tảng Tầng 1 Headless Zero-Trust, luồng xử lý đa quy trình kết hợp Luật DMN + AI Sàng lọc Nội bộ, Văn bản PDF/QR có Mốc sổ ghi chống sửa CSDL, cho tới khung vẽ quy trình trực quan không cần viết code và chế độ triển khai sạch (`--sach`) cho mọi tổ chức.
 
 ---
 
@@ -18,7 +18,7 @@ Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trì
    ```
 3. Mở sẵn 3 cửa sổ trình duyệt tại `http://localhost:9080` (dùng chế độ Ẩn danh hoặc 3 profile khác nhau):
    - **Cửa sổ 1 (Người gửi):** Đăng nhập sẵn `2280600001` (Sinh viên Nguyễn Văn An).
-   - **Cửa sổ 2 (Cán bộ duyệt & Thiết kế quy trình):** Đăng nhập sẵn `qt.quytrinh` (Lê Minh Châu — có cả quyền `ctsv` và `quan-tri-quy-trinh`).
+   - **Cửa sổ 2 (Cán bộ duyệt & Vẽ quy trình):** Đăng nhập sẵn `qt.quytrinh` (Lê Minh Châu — có cả quyền `ctsv` và `quan-tri-quy-trinh`).
    - **Cửa sổ 3 (Quản trị hệ thống / Ban Giám đốc):** Đăng nhập sẵn `admin` (hoặc `qt.hethong` / `bgd.hieutruong`).
 
 ---
@@ -50,18 +50,21 @@ Tài liệu này là kịch bản bấm giờ chuẩn 10 phút giúp đội trì
 
 ---
 
-## Phút 4:30 – 7:30 | Kịch bản 2: Trình Thiết kế Quy trình 6 Bước (No-Code + AI Gợi ý + Chạy thử DMN)
+## Phút 4:30 – 7:30 | Kịch bản 2: Khung vẽ Quy trình (No-Code + AI vẽ giúp + Chạy thử + Triển khai)
 
 - **Thao tác tại Cửa sổ 2 (`qt.quytrinh`):**
-  - Vào **Quản lý quy trình** → bấm **Thiết kế quy trình mới** (`Designer.vue`).
-  - Bấm **Trợ lý AI gợi ý quy trình**, nhập mô tả tiếng Việt: *"Quy trình đề nghị mua sắm thiết bị dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt"*.
-  - Đi qua **6 bước trực quan**:
-    1. **Thông tin chung** (Tên, đơn vị phụ trách, nhóm được gửi).
-    2. **Biểu mẫu người gửi** (Tự động sinh các trường biểu mẫu).
-    3. **Nguồn dữ liệu & Luật từ chối sớm (DMN)** (Chọn nguồn tra cứu liên thông phòng ban).
-    4. **Sàng lọc AI** (Khai báo tiêu chí để AI kiểm tra hồ sơ/tệp PDF).
-    5. **Các bước duyệt & Điều kiện chuyển cấp** (Sơ đồ quy trình tự vẽ trực tiếp bằng `FlowDiagram.vue` ngay khi chỉnh!).
-    6. **Văn bản đầu ra & Chạy thử (Dry-run)**: Nhập thử số tiền `25.000.000` ngay trên trình duyệt để xem luồng duyệt tự rẽ nhánh sang *Ban Giám đốc*, sau đó bấm **Triển khai quy trình** — quy trình mới hoạt động ngay lập tức mà không cần viết 1 dòng code!
+  1. **Tổ chức đã sẵn sàng chưa?** Vào **Quản lý quy trình** → **Tạo quy trình**. Khung vẽ trống hiện thẻ bắt đầu và thẻ **Tổ chức đã sẵn sàng chưa?** với các dòng ✓ và ⚠ (đơn vị, trưởng đơn vị, người dùng, vai trò có người giữ).
+  2. **AI vẽ.** Ở ô **✦ Mô tả bằng lời, AI vẽ giúp** nhập: *"Quy trình đề nghị mua sắm thiết bị dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt"*, bấm **Vẽ giúp tôi**. Các khối hiện lên từng khối một; chỗ trợ lý muốn nhắc hiện huy hiệu tím và thẻ **Trợ lý ghi chú**.
+  3. **Sửa lỗi và cảnh báo.** Thanh dưới ghi `⚠ n lỗi` (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn). Bấm vào để mở **Lỗi và cảnh báo**, nhảy tới khối, dùng nút sửa nhanh hoặc tự sửa ở ngăn bên phải. Mở **Bản đồ dữ liệu** để chỉ biến `soTien` đi từ khối nào tới khối nào. Khi hết lỗi, nút ghi **Sẵn sàng triển khai**.
+  4. **Chạy thử.** Bấm **▶ Chạy thử**, nhập số tiền `25.000.000`: chấm sáng chạy qua đường rẽ nhánh sang *Ban Giám đốc*, chỗ rẽ nhánh nêu lý do so sánh; bấm **Từng bước** để đi chậm. Nhập `15.000.000` để thấy nhánh còn lại.
+  5. **Triển khai.** Bấm **Triển khai bản mới**: quy trình hoạt động ngay mà không cần viết một dòng code.
+  6. **Một hồ sơ chạy thật.** Sang **Cửa sổ 1**, vào **Tạo đề nghị**, chọn quy trình vừa triển khai, gửi với số tiền `25.000.000`; ở **Cửa sổ 3** người của Ban Giám đốc thấy việc trong **Hộp việc**.
+
+- **Kịch bản phụ: nạp gói có sẵn trên bản `--sach`** (sau `./scripts/init-env.sh --sach "<Tên đơn vị>"` và `docker compose up -d --wait`):
+  1. Đăng nhập `quan.tri`, **Quản lý quy trình** → **Tạo quy trình**, thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.
+  2. Quay lại khung vẽ, bấm **⇧ Nạp gói có sẵn** (hoặc **⇅ Nạp / Xuất**), thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
+  3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu không có trong tổ chức) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
+  4. **▶ Chạy thử**, **Triển khai bản mới**, rồi gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
 
 ---
 
