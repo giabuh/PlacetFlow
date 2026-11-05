@@ -51,6 +51,7 @@ const REQUIRED_FILES = [
   'docs/THIRD_PARTY_LICENSES.md',
   'scripts/third-party.mjs',
   '.env.example',
+  'docs/API_REFERENCE.md',
 ]
 
 test('all open-source governance, diagnostic and documentation files exist with LF line endings', { skip }, () => {
@@ -141,6 +142,7 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'docs/THIRD_PARTY_LICENSES.md',
     'scripts/third-party.mjs',
     '.env.example',
+    'docs/API_REFERENCE.md',
   ]
   for (const rel of spdxFiles) {
     // REUSE-IgnoreStart
@@ -196,4 +198,12 @@ test('.env.example names every variable the compose files read', { skip }, () =>
   const named = new Set([...read('.env.example').matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(([, name]) => name))
   const used = ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml'].flatMap((f) => [...read(f).matchAll(/\$\{([A-Z][A-Z0-9_]*)/g)].map(([, name]) => name))
   assert.deepEqual([...new Set(used)].filter((name) => !named.has(name)).sort(), [])
+})
+
+test('docs/API_REFERENCE.md lists exactly the routes the server registers', { skip }, () => {
+  const code = new Set(walk('app/server/', ['.js']).filter((f) => !f.endsWith('.test.js'))
+    .flatMap((f) => [...read(f).matchAll(/\bapp\.(get|post|put|patch|delete)\(\s*['`]([^'`]+)['`]/g)].map(([, method, path]) => `${method.toUpperCase()} ${path}`)))
+  const documented = new Set([...read('docs/API_REFERENCE.md').matchAll(/`(GET|POST|PUT|PATCH|DELETE) (\/[^`\s]*)`/g)].map(([, method, path]) => `${method} ${path}`))
+  assert.deepEqual([...code].filter((r) => !documented.has(r)).sort(), [], 'routes missing from docs/API_REFERENCE.md')
+  assert.deepEqual([...documented].filter((r) => !code.has(r)).sort(), [], 'documented routes the server does not register')
 })
