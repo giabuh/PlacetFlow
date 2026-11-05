@@ -20,7 +20,8 @@ const SCREENING = () => ({ criteria: [], normal: [], fields: [], context: [], at
 const nameOf = (n) => n.name || n.id
 const round = (p) => ({ x: Math.round(p.x), y: Math.round(p.y) })
 
-// A new block with the P4 defaults; `used` gets its ids.
+// A new block with the P4 defaults; `used` gets its ids. Names come from the graph's nodes only, so a caller making two blocks of
+// one kind must add the first to a graph copy. Rule, issue and screening come without P4's side ops (table, document, screening).
 export function newBlock(graph, used, kind, position, props = {}) {
   const id = nextId(used, PREFIX[kind])
   used.add(id)
@@ -33,6 +34,8 @@ export function newBlock(graph, used, kind, position, props = {}) {
   return { id, kind, name, position: round(position), size: { ...NODE_SIZE }, doc: '', props: { ...PROPS[kind](), ...props }, parts, timer: null }
 }
 
+const freshEdge = (used) => { const id = nextId(used, PREFIX.edge); used.add(id); return id }
+
 // Decision 4: blocks placed evenly on the segment source -> target, the edge id kept on the first hop.
 export function insertOps(graph, used, edge, blocks) {
   const from = graph.nodes.find((n) => n.id === edge.source)
@@ -43,7 +46,7 @@ export function insertOps(graph, used, edge, blocks) {
     b.position = round({ x: from.position.x + ((to.position.x - from.position.x) * (i + 1)) / (k + 1), y: from.position.y + ((to.position.y - from.position.y) * (i + 1)) / (k + 1) })
   })
   const hop = (source, port, target, id, label) => ({ op: 'addEdge', edge: { id, source, port, target, label } })
-  const fresh = () => { const id = nextId(used, PREFIX.edge); used.add(id); return id }
+  const fresh = () => freshEdge(used)
   return [
     { op: 'removeEdge', id: edge.id },
     ...blocks.map((node) => ({ op: 'addNode', node })),
@@ -62,7 +65,7 @@ export function rejectedEnd(graph, used, near) {
   return { id: node.id, ops: [{ op: 'addNode', node }] }
 }
 
-const edgeTo = (used, source, port, target) => ({ op: 'addEdge', edge: { id: (() => { const id = nextId(used, PREFIX.edge); used.add(id); return id })(), source, port, target, label: '' } })
+const edgeTo = (used, source, port, target) => ({ op: 'addEdge', edge: { id: freshEdge(used), source, port, target, label: '' } })
 const smallest = (taken, make) => { for (let n = 2; ; n++) if (!taken.has(make(n))) return make(n) }
 
 const BUILDERS = {
@@ -84,6 +87,10 @@ const BUILDERS = {
     const last = (test) => test(n) && !g.nodes.some((o) => o.id !== n.id && test(o))
     if (g.document !== null && last((x) => ISSUE.has(x.kind))) ops.push({ op: 'setProcess', path: 'document', value: null })
     if (g.screening !== null && last((x) => x.kind === 'screening')) ops.push({ op: 'setProcess', path: 'screening', value: null })
+    const key = n.kind === 'rule' ? n.props.table : null
+    if (key && g.tables.some((t) => t.key === key) && !g.nodes.some((o) => o.id !== n.id && (o.props.table === key || o.parts?.dmn?.table === key))) {
+      ops.push({ op: 'setTable', key, path: '', value: null })
+    }
     return { label: 'Xoá bước này', ops }
   },
   'branch-otherwise'(f, g, ctx, used) {
@@ -100,6 +107,8 @@ const BUILDERS = {
     const same = (a, b) => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
     const at = rows.slice(0, j).findIndex((p) => p.when.every((c) => rows[j].when.some((d) => same(c, d))))
     if (at < 0) return null
+    // Equal conditions would only swap the two rows' roles, so there is nothing to fix.
+    if (rows[at].when.every((c) => rows[j].when.some((d) => same(c, d))) && rows[j].when.every((c) => rows[at].when.some((d) => same(c, d)))) return null
     const value = [...rows.slice(0, at), rows[j], ...rows.slice(at, j), ...rows.slice(j + 1)]
     return { label: 'Đưa dòng lên trên', ops: [{ op: 'setProps', id: n.id, path: 'props.rows', value }] }
   },
@@ -172,7 +181,7 @@ export function withFix(finding, graph, ctx) {
     const helpers = { insertOps, rejectedEnd, newBlock }
     const made = Object.hasOwn(BUILDERS, finding.code) ? BUILDERS[finding.code](finding, graph, ctx, used) : flowFix(finding, graph, ctx, helpers)
     if (!made?.ops?.length) return finding
-    return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ops: made.ops } }
+    return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.port ?? finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ops: made.ops } }
   } catch {
     return finding
   }

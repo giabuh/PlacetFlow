@@ -6,7 +6,9 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { applyOps } from '../web/src/screens/canvas/ops.js'
 import { checkGraph, checkGraphShape } from './canvas-check.js'
 import { prepareGraph } from './canvas-model.js'
-import { withFix } from './canvas-fixes.js'
+import { withFix, newBlock } from './canvas-fixes.js'
+import { newBlockOps } from '../web/src/screens/canvas/blocks.js'
+import { usedIds } from './canvas-model.js'
 import { specToGraph } from './canvas-codec.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { availableTemplates } from './templates.js'
@@ -15,7 +17,6 @@ import { SOURCES } from './test-sources.js'
 const ROLES = ['ban-giam-doc', 'ctsv', 'giang-vien', 'nhan-vien', 'phong-a', 'phong-dao-tao', 'sinh-vien']
 const ctx = { sources: SOURCES, templates: availableTemplates(), roles: ROLES, callerGroups: [], isNewKey: false }
 const base = () => JSON.parse(readFileSync(new URL('./canvas-fixtures/minimal.json', import.meta.url), 'utf8'))
-const minimal = base
 const made = (mutate) => { const g = base(); mutate(g); return g }
 const run = (g) => checkGraph(prepareGraph(g, { sources: SOURCES }), ctx).findings
 const node = (g, id) => g.nodes.find((n) => n.id === id)
@@ -71,7 +72,7 @@ CASES.forEach(([code, label, mutate], i) => {
     const f = found.find((x) => x.fix)
     assert.ok(f, `${code} has no fix`)
     assert.equal(f.fix.label, label)
-    assert.equal(f.fix.id, `${code}:${f.node ?? ''}:${f.row ?? f.field ?? f.var ?? ''}`)
+    assert.equal(f.fix.id, `${code}:${f.node ?? ''}:${f.port ?? f.row ?? f.field ?? f.var ?? ''}`)
     const after = applyOps(g, f.fix.ops)
     assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
     assert.ok(!run(after).some((x) => x.code === code && x.node === f.node && x.row === f.row), `${code} still reported`)
@@ -98,7 +99,7 @@ test('rows and names: the shadowed row lands before its shadow; renamed duplicat
 })
 
 test('withFix never throws and gives no fix for a missing node or an unknown code', () => {
-  const g = prepareGraph(minimal(), { sources: SOURCES })
+  const g = prepareGraph(base(), { sources: SOURCES })
   for (const code of ['start-count', 'port-open', 'unreachable', 'branch-otherwise', 'row-shadowed', 'human-name-dup', 'staff-field-start', 'revise-field', 'reserved-field', 'lookup-privacy']) {
     const f = { severity: 'error', code, message: '', node: 'nope', port: 'out', row: 'r9', field: 'q', var: 'zz' }
     assert.equal(withFix(f, g, ctx), f)
@@ -115,5 +116,45 @@ test('every bundled spec keeps its node ids across prepareGraph', () => {
     const g = specToGraph(spec, { sources: SOURCES })
     const ids = (x) => x.nodes.map((n) => n.id).sort()
     assert.deepEqual(ids(prepareGraph(g, { sources: SOURCES })), ids(g), `${dir}${name}`)
+  }
+})
+
+test('row-shadowed offers no fix for equivalent rows, so a click never just moves the finding', () => {
+  const g = prepareGraph(made((x) => {
+    x.nodes.push(blank('gw1', 'branch', { otherwise: true, rows: [
+      { id: 'r1', when: [{ var: 'title', op: '==', value: 'a' }], reason: '' },
+      { id: 'r2', when: [{ var: 'title', op: '==', value: 'a' }], reason: '' }] }))
+    x.edges = x.edges.filter((e) => e.id !== 'f1'); edge(x, 'fa', 'start', 'out', 'gw1')
+    for (const p of ['r1', 'r2', 'otherwise']) edge(x, `fb${p}`, 'gw1', p, 'lookup1')
+  }), { sources: SOURCES })
+  const f = checkGraph(g, ctx).findings.find((x) => x.code === 'row-shadowed')
+  assert.ok(f)
+  assert.equal(f.fix, undefined)
+})
+
+test('fix ids carry the port, so two open ports on one node differ', () => {
+  const g = prepareGraph(made((x) => { x.edges = x.edges.filter((e) => e.source !== 'approval1' || e.port === 'x') }), { sources: SOURCES })
+  const ids = checkGraph(g, ctx).findings.filter((f) => f.code === 'port-open' && f.node === 'approval1').map((f) => f.fix.id)
+  assert.deepEqual(ids, ['port-open:approval1:duyet', 'port-open:approval1:tu-choi'])
+})
+
+test('unreachable: removing the last rule step drops its table', () => {
+  const g = prepareGraph(made((x) => { x.edges = x.edges.filter((e) => e.source !== 'lookup1' && e.target !== 'rule1' && e.source !== 'rule1'); x.edges = x.edges.filter((e) => e.id !== 'f1'); edge(x, 'fa', 'start', 'out', 'approval1') }), { sources: SOURCES })
+  const f = checkGraph(g, ctx).findings.find((x) => x.code === 'unreachable' && x.node === 'rule1')
+  assert.ok(f.fix.ops.some((o) => o.op === 'setTable' && o.key === 'mauThu_dieuKien' && o.value === null))
+  const after = applyOps(g, f.fix.ops)
+  assert.equal(checkGraphShape(after).ok, true)
+  assert.ok(!after.tables.some((t) => t.key === 'mauThu_dieuKien'))
+  assert.ok(!run(after).some((x) => x.code === 'unreachable' && x.node === 'rule1'))
+})
+
+test('newBlock props match the P4 newBlockOps defaults', () => {
+  const g = base()
+  for (const kind of ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', 'end']) {
+    const web = newBlockOps(g, kind, { x: 1, y: 2 }).ops[0].node
+    const mine = newBlock(g, usedIds(g), kind, { x: 1, y: 2 }, kind === 'rule' ? { table: web.props.table } : {})
+    assert.deepEqual(mine.props, web.props, kind)
+    assert.deepEqual(mine.size, web.size)
+    assert.equal(mine.name, web.name)
   }
 })
