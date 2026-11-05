@@ -92,6 +92,64 @@
   }
 }
 
+/* The canvas board: Vue Flow's own structural stylesheet is imported, its theme is set here from the tokens. */
+@layer components {
+  .vue-flow {
+    --vf-node-bg: var(--color-canvas);
+    --vf-node-text: var(--color-charcoal);
+    --vf-connection-path: var(--color-steel);
+    --vf-handle: var(--color-steel);
+    background: var(--color-paper-soft);
+  }
+  .vue-flow__edge-path {
+    stroke: var(--color-steel);
+    stroke-width: 1.5;
+  }
+  .vue-flow__edge.selected .vue-flow__edge-path {
+    stroke: var(--color-blue);
+  }
+  .vue-flow__edge.edge-error .vue-flow__edge-path {
+    stroke: var(--color-red);
+    stroke-dasharray: 6 4;
+  }
+  .vue-flow__edge-text {
+    fill: var(--color-slate);
+    font-size: var(--text-small);
+  }
+  .vue-flow__handle {
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--color-canvas);
+    border-radius: var(--radius-pill);
+    background: var(--color-steel);
+  }
+  .vue-flow__handle.handle-error {
+    background: var(--color-red);
+  }
+  .vue-flow__handle.connectable:hover {
+    background: var(--color-blue);
+  }
+  .vue-flow__controls,
+  .vue-flow__minimap {
+    border: 1px solid var(--color-smoke);
+    border-radius: var(--radius-button);
+    background: var(--color-canvas);
+    box-shadow: var(--shadow-subtle);
+    overflow: hidden;
+  }
+  .vue-flow__controls-button {
+    border-color: var(--color-ash);
+    background: var(--color-canvas);
+    fill: var(--color-charcoal);
+  }
+  .vue-flow__controls-button:hover {
+    background: var(--color-paper);
+  }
+  .vue-flow__minimap {
+    --vf-node-bg: var(--color-smoke);
+  }
+}
+
 @layer base {
   body {
     margin: 0;
