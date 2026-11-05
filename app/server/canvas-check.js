@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+// The graph checks (spec §6): the shape gate, then structure, data and flow rules, in one answer.
+import { MAX_FILE } from './validate.js'
+import { structureFindings } from './canvas-structure.js'
+import { ruleFindings } from './canvas-rules.js'
+import { flowFindings, dataMapOf } from './canvas-flow.js'
+export { checkGraphShape } from './canvas-shape.js'
+
+export const checkGraph = (graph, ctx) => ({
+  findings: [...structureFindings(graph, ctx), ...ruleFindings(graph, ctx), ...flowFindings(graph, ctx)],
+  dataMap: dataMapOf(graph, ctx),
+})
+
+export const checkFiles = (files) => files.filter((f) => Buffer.byteLength(f.xml) > MAX_FILE)
+  .map((f) => ({ severity: 'error', code: 'file-size', message: `Tệp ${f.name} vượt quá 256 KB` }))
