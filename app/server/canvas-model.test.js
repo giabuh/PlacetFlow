@@ -188,6 +188,14 @@ test('sortCanonical orders nodes, edges, notes and tables', () => {
   assert.deepEqual(s.tables.map((t) => t.key), ['aa', 'mauThu_dieuKien', 'zz'])
 })
 
+test('prepareGraph numbers lookups 1..n in their order', () => {
+  const g = minimal()
+  g.lookups = [{ ...g.lookups[0], order: 5, name: 'b' }, { ...g.lookups[0], order: 2 }]
+  const p = prepareGraph(g, { sources })
+  assert.deepEqual(p.lookups.map((l) => [l.order, l.name]), [[1, 'cb'], [2, 'b']])
+  assert.deepEqual(prepareGraph(p, { sources }), p)
+})
+
 test('minimal.json is already canonical', () => {
   const g = minimal()
   assert.deepEqual(prepareGraph(g, { sources }), g)

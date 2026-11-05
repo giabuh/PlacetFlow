@@ -291,7 +291,8 @@ export function sortCanonical(graph) {
   g.edges.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; return x[0] === y[0] ? (x[1] === y[1] ? 0 : x[1] < y[1] ? -1 : 1) : x[0] < y[0] ? -1 : 1 })
   g.notes.sort((a, b) => cmp(a.id, b.id))
   g.tables = g.tables.map((t, i) => [t, i]).sort(([a, i], [b, j]) => cmp(a.file, b.file) || i - j).map(([t]) => t)
-  g.lookups.sort((a, b) => a.order - b.order)
+  // Lookups are referenced by name; their order only ranks them, and the data objects are numbered lookup_1.. by it.
+  g.lookups = g.lookups.sort((a, b) => a.order - b.order).map((l, i) => ({ ...l, order: i + 1 }))
   return g
 }
 

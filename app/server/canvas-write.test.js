@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { graphToPackage } from './canvas-write.js'
-import { dmnTable } from './builder.js'
+import { dmnTable, dataObjectXml } from './builder.js'
 import { validatePackage } from './validate.js'
 import { SOURCES } from './test-sources.js'
 
@@ -214,4 +214,42 @@ test('a graph it cannot write throws a codec error', () => {
   const badTarget = minimal()
   badTarget.edges[0].target = 'nowhere'
   assert.throws(() => write(badTarget), /^Error: codec: /)
+})
+
+test('more codec errors: a second edge on a port, a licence comment, a missing template, no groups', () => {
+  const twice = minimal()
+  twice.edges.push(edge('f10', 'lookup1', 'out', 'screen1'))
+  assert.throws(() => write(twice), /^Error: codec: two edges on port out of lookup1/)
+  for (const line of ['2026 a--b', '2026 a-']) {
+    const g = minimal()
+    g.process.licence = { id: 'MIT', copyright: [line] }
+    assert.throws(() => write(g), /^Error: codec: a licence line/)
+  }
+  const noTemplate = minimal()
+  noTemplate.document.template = null
+  assert.throws(() => write(noTemplate), /^Error: codec: the document has no template/)
+  const noGroups = minimal()
+  noGroups.nodes.find((n) => n.id === 'approval1').props.groups = []
+  assert.throws(() => write(noGroups), /^Error: codec: approval1 has no groups/)
+})
+
+test('an approval timer comes after the head and its gateway', () => {
+  const g = minimal()
+  g.nodes.find((n) => n.id === 'approval1').timer = { id: 'approval1Timer', duration: 'P2D', edge: null }
+  g.edges.push(edge('f10', 'approval1', 'timer', 'end-rejected'))
+  const out = write(g)
+  assert.match(out.bpmn, /<\/userTask>\n {4}<exclusiveGateway id="approval1Gw"\/>\n {4}<boundaryEvent id="approval1Timer" attachedToRef="approval1" cancelActivity="true">/)
+  assert.ok(at(out.bpmn, 'id="f7"') < at(out.bpmn, 'id="f10" sourceRef="approval1Timer"'))
+  valid(out)
+})
+
+test('lookup data objects follow builder bytes and are numbered by order', () => {
+  const g = minimal()
+  g.lookups = [{ ...g.lookups[0], order: 5, name: 'bb' }, { ...g.lookups[0], order: 2 }]
+  const out = write(g)
+  const expected = dataObjectXml({ description: '', department: '', managers: ['phong-a'], document: g.document, ai: null,
+    lookups: [g.lookups[1], g.lookups[0]] }, 'mauThu_dieuKien').join('\n')
+  assert.ok(out.bpmn.includes(`isExecutable="true">\n${expected}\n\n`))
+  assert.ok(at(out.bpmn, 'id="lookup_1_cb"') < at(out.bpmn, 'id="lookup_2_bb"'))
+  valid(out)
 })

@@ -24,7 +24,7 @@ const element = (tag, attrs, doc, body = []) => {
 }
 const head = (n) => ` id="${esc(n.id)}"${nm(n.name)}`
 const groupsOf = (n) => (n.props.groupFrom ? `\${${esc(n.props.groupFrom)}}`
-  : n.props.groups ? esc(n.props.groups.join(',')) : codec(`${n.id} has no groups`))
+  : n.props.groups?.length ? esc(n.props.groups.join(',')) : codec(`${n.id} has no groups`))
 
 function approvalXml(n) {
   const values = DECISION_ORDER.filter((d) => n.props.decisions.includes(d))
@@ -146,7 +146,12 @@ export function graphToPackage(graph, { sources }) {
 
   const ruleKey = g.tables.find((t) => t.role === 'reasons')?.key ?? null
   const objects = dataObjectXml({ description: g.process.description, department: g.process.department, managers: g.process.managers,
-    lookups: g.lookups, document: g.document && { template: g.document.template, ledger: g.document.ledger }, ai: g.screening }, ruleKey)
+    lookups: [], document: g.document && { template: g.document.template, ledger: g.document.ledger }, ai: g.screening }, ruleKey)
+  // dataObjectXml numbers lookups by position; the ids reserved for them use order, so they are written here, where it puts them.
+  objects.splice(objects.findIndex((o) => o.includes('id="quanLyNhom"')) + 1, 0, ...g.lookups.map((l) => {
+    const id = esc(`lookup_${l.order}_${l.name}`)
+    return `    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(`${l.view}:${l.column}=${l.from}`)}</flowable:value></extensionElements>\n    </dataObject>`
+  }))
   const elements = g.nodes.flatMap((n) => nodeXml(n, tables, edgeOn))
   const flows = flowsOf(g, byId, tables, edgeOn)
   const notes = [
