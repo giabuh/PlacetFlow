@@ -16,8 +16,11 @@ const node = (id, kind, name, props = {}, parts = {}, timer = null) => ({ id, ki
 const endOf = (outcome) => `end-${outcome}`
 const edge = (id, source, port, target, label = '') => ({ id, source, port, target, label })
 const branchProps = (c) => ({ rows: [{ id: 'r1', when: [{ var: c.var, op: '==', value: c.value }], reason: '' }], otherwise: true })
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+const objects = (list) => (Array.isArray(list) ? list.filter(isObject) : [])
 const fieldsOf = (fields) => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: f.required === true,
-  ...(f.type === 'enum' && { values: (f.values ?? []).map((v) => ({ id: v.id, name: v.name })) }) }))
+  ...(f.type === 'enum' && { values: objects(f.values).map((v) => ({ id: v.id, name: v.name })) }) }))
+const decisionsOf = (a) => DECISION_ORDER.filter((d) => d === 'duyet' || (Array.isArray(a.decisions) && a.decisions.includes(d)))
 
 // builder.js table(): lookup guards added, one column per variable in first-use order.
 function table(spec, kinds, { key, file, fileId, name, hit, role, rows, outputs }) {
@@ -38,7 +41,9 @@ function table(spec, kinds, { key, file, fileId, name, hit, role, rows, outputs 
 
 export function specToGraph(input, { sources, skip = [] }) {
   const spec = { ...canonical(input ?? {}) }
-  for (const k of ['fields', 'lookups', 'rules', 'approvals', 'managers', 'starterGroups']) spec[k] ??= []
+  // The spec may not have passed validateSpec: items that are not objects are dropped so that nothing here throws.
+  for (const k of ['fields', 'lookups', 'rules', 'approvals']) spec[k] = objects(spec[k])
+  for (const k of ['managers', 'starterGroups']) spec[k] = Array.isArray(spec[k]) ? spec[k] : []
   const base = camel(spec.key ?? '')
   // A view that is not registered has no columns: its variables fall back to string.
   const kinds = kindsOf(spec, { ...Object.fromEntries(spec.lookups.map((l) => [l.view, { cot: {} }])), ...sources })
@@ -47,7 +52,7 @@ export function specToGraph(input, { sources, skip = [] }) {
   const part = (name, present, make) => {
     if (!present) return null
     if (!skip.includes(name)) try { return make() } catch { /* drawn without it */ }
-    notes.push({ id: '', text: `Chưa vẽ được phần "${LABELS[name]}" của bản đặc tả: hãy bổ sung trên khung vẽ.`, position: { x: 0, y: -160 },
+    notes.push({ id: '', text: `Chưa vẽ được phần "${LABELS[name]}" của bản đặc tả: hãy bổ sung trên khung vẽ.`, position: { x: 280 * notes.length, y: -160 },
       size: { ...NOTE_SIZE }, attachedTo: null, linkId: null })
     return null
   }
@@ -75,6 +80,7 @@ export function specToGraph(input, { sources, skip = [] }) {
   const A = spec.approvals
   const flow = part('approvals', A.length, () => {
     const own = { nodes: [], edges: [] }
+    if (new Set(A.map((a) => a.id)).size !== A.length) throw new Error('duplicate approval id')
     const last = A.length - 1
     const entry = (i) => (i > last ? 'issue' : A[i].onlyIf ? `gwEntry${cap(stem(A[i].id))}` : A[i].id)
     let recheckUsed = false
@@ -99,7 +105,7 @@ export function specToGraph(input, { sources, skip = [] }) {
     A.forEach((a, i) => {
       const s = stem(a.id)
       const S = cap(s)
-      const decisions = DECISION_ORDER.filter((d) => d === 'duyet' || a.decisions?.includes(d))
+      const decisions = decisionsOf(a)
       if (a.onlyIf) {
         own.nodes.push(node(`gwEntry${S}`, 'branch', `Cần ${a.name}?`, branchProps(a.onlyIf)))
         own.edges.push(edge(`enter${S}`, `gwEntry${S}`, 'r1', a.id, 'Có'), edge(`skip${S}`, `gwEntry${S}`, 'otherwise', entry(i + 1), 'Không'))
@@ -115,10 +121,11 @@ export function specToGraph(input, { sources, skip = [] }) {
         own.nodes.push(node(`gwAfter${S}`, 'branch', 'Cần chuyển cấp?', branchProps(a.escalateIf)))
         own.edges.push(edge(`escalate${S}`, `gwAfter${S}`, 'r1', entry(i + 1), 'Có'), edge(`issueAfter${S}`, `gwAfter${S}`, 'otherwise', 'issue', 'Không'))
       } else approved = entry(i + 1)
-      own.edges.push(edge(`approved${S}`, a.id, 'duyet', approved, 'Duyệt'), edge(`rejected${S}`, a.id, 'tu-choi', endOf('rejected'), 'Từ chối'))
+      own.edges.push(edge(`approved${S}`, a.id, 'duyet', approved, 'Duyệt'))
+      if (decisions.includes('tu-choi')) own.edges.push(edge(`rejected${S}`, a.id, 'tu-choi', endOf('rejected'), 'Từ chối'))
       if (decisions.includes('bo-sung')) own.edges.push(edge(`more${S}`, a.id, 'bo-sung', 'supplement', 'Bổ sung'))
     })
-    return { ...own, first: entry(0), last: A[last].id, more: A.some((a) => a.decisions?.includes('bo-sung')) }
+    return { ...own, first: entry(0), last: A[last].id, more: A.some((a) => decisionsOf(a).includes('bo-sung')) }
   })
   if (flow) {
     nodes.push(...flow.nodes)
@@ -140,7 +147,7 @@ export function specToGraph(input, { sources, skip = [] }) {
   const document = part('document', spec.document, () => ({ template: spec.document.template ?? null,
     ledger: spec.document.ledger ? { amount: spec.document.ledger.amount, unit: spec.document.ledger.unit } : null }))
 
-  const unresolved = spec.lookups.flatMap((l, i) => (sources[l.view] ? [] : [{ kind: 'source', value: l.view, lookup: l.name,
+  const unresolved = spec.lookups.flatMap((l, i) => (Object.hasOwn(sources, l.view) ? [] : [{ kind: 'source', value: l.view, lookup: l.name,
     uses: [{ node: null, path: `lookups[${i}].view` }], mappedTo: null }])).map((u, i) => ({ id: `u${i + 1}`, ...u }))
   // A left-out part takes its blocks with it: flows into them are dropped and the checks report the open ports.
   const ids = new Set(nodes.map((n) => n.id))

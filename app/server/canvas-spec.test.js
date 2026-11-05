@@ -33,9 +33,11 @@ const lenient = (spec, opts = {}) => {
   return g
 }
 
-for (const path of SPECS) {
+const VALID = SPECS.filter((path) => !validateSpec(load(path), { sources: SOURCES, templates }).length)
+test('every bundled spec validates and is compared', () => assert.deepEqual([SPECS.length, VALID.length], [5, 5]))
+
+for (const path of VALID) {
   const spec = load(path)
-  if (validateSpec(spec, { sources: SOURCES, templates }).length) continue
   test(`${path}: specToGraph is the canonical read of the built package`, () => {
     const g = specToGraph(spec, { sources: SOURCES })
     assert.deepEqual(strip(g), strip(canonGraph(readBuilt(spec), { sources: SOURCES })))
@@ -88,4 +90,42 @@ test('approvals that cannot be drawn are left out with their flows', () => {
   assert.equal(g.edges.some((e) => e.source === 'screen'), false)
   assert.equal(g.nodes.find((n) => n.id === 'screen').timer.edge, null)
   assert.equal(g.notes.length, 1)
+})
+
+test('an approval gets only the decision edges it has', () => {
+  for (const decisions of [undefined, ['duyet']]) {
+    const spec = load('../examples/specs/minimal.json')
+    spec.approvals[0].decisions = decisions
+    const g = lenient(spec)
+    assert.deepEqual(g.edges.filter((e) => e.source === 'buoc1Review').map((e) => e.port), ['duyet'])
+    assert.equal(g.nodes.some((n) => n.kind === 'revise'), false)
+  }
+})
+
+test('items that are not objects are dropped, never thrown on', () => {
+  const spec = load('../processes/specs/duyet-to-trinh.json')
+  spec.fields.push(null, 'x')
+  spec.fields[1].values.push(null)
+  spec.lookups.unshift(null)
+  spec.rules.push(7)
+  spec.approvals.splice(1, 0, null, [])
+  spec.managers = 'ban-giam-doc'
+  const g = lenient(normalizeSpec(spec))
+  assert.equal(g.lookups.length, 2)
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'approval').map((n) => n.id), ['bgdReview', 'tpReview'])
+  assert.deepEqual(g.process.managers, [])
+  assert.doesNotThrow(() => specToGraph(normalizeSpec({ fields: [null], lookups: [null], approvals: [null], rules: [null] }), { sources: SOURCES }))
+})
+
+test('duplicate approval ids leave the approvals out with a note', () => {
+  const spec = load('../processes/specs/duyet-to-trinh.json')
+  spec.approvals[1].id = spec.approvals[0].id
+  const g = lenient(spec)
+  assert.equal(g.nodes.some((n) => n.kind === 'approval'), false)
+  assert.deepEqual(g.notes.map((n) => n.text), ['Chưa vẽ được phần "Các bước duyệt" của bản đặc tả: hãy bổ sung trên khung vẽ.'])
+})
+
+test('notes for several left-out parts sit side by side', () => {
+  const g = lenient(load('../processes/specs/duyet-to-trinh.json'), { skip: ['rules', 'routing'] })
+  assert.deepEqual(g.notes.map((n) => n.position), [{ x: 0, y: -160 }, { x: 280, y: -160 }])
 })
