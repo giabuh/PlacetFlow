@@ -146,3 +146,12 @@ test('a load that started before clearOrgCache does not refill the cache', async
   await loadOrg({ gw, svc: 's', kc, log })
   assert.ok(calls.length > n)
 })
+
+test('loadOrg: a unit head that is not a string counts as no head', async () => {
+  clearOrgCache()
+  const { kc } = stubs()
+  const gw = async (_s, path) => path.startsWith('/data/ns_don_vi') ? [{ ma_dv: 'a', ten: 'A', nhom_truong: 5 }, { ma_dv: 'b', ten: 'B', nhom_truong: ' ' }, { ma_dv: 'c', ten: 'C', nhom_truong: ' x ' }]
+    : path.startsWith('/data/vai_tro') ? [] : []
+  const org = await loadOrg({ gw, svc: 's', kc, log })
+  assert.deepEqual(org.units.map((u) => u.head), [null, null, 'x'])
+})

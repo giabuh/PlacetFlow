@@ -6,10 +6,11 @@ import Fastify from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 import { buildApp } from './index.js'
 import { HttpError } from './forms.js'
-import { canvasRoutes } from './canvas-routes.js'
+import { canvasRoutes, blockOf } from './canvas-routes.js'
 import { clearOrgCache } from './canvas-org.js'
-import { canonGraph, packageToGraph } from './canvas-codec.js'
+import { canonGraph, packageToGraph, graphToPackage } from './canvas-codec.js'
 import { build, packageFiles } from './builder.js'
+import { pinDecisions } from './deploy.js'
 import { normalizeSpec } from './spec-normalize.js'
 import { parseXml } from './definition.js'
 import { validatePackage } from './validate.js'
@@ -45,7 +46,7 @@ const zipNames = (buf) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], orgDown = false, rows = {} } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {} } = {}) {
   const calls = []
   const lines = []
   const deps = []
@@ -70,6 +71,7 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], orgDow
     if (path.startsWith('/workflow/repository/process-definitions/')) return deployed[decodeURIComponent(path.split('/')[4]).split(':')[0]].xml
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 2, data: [] }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) {
+      if (failDmn === 'lookup') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       const key = q.get('key')
       for (const [pk, d] of Object.entries(deployed)) {
         const file = d.dmns?.find((f) => f.xml.includes(`id="${key}"`))
@@ -78,6 +80,7 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], orgDow
       return { total: 0, data: [] }
     }
     if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) {
+      if (failDmn === 'resource') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       const [, , , , dep, , name] = path.split('/')
       return deployed[dep.slice(4)].dmns.find((f) => f.name === decodeURIComponent(name)).xml
     }
@@ -143,6 +146,37 @@ test('open: a DMN the platform cannot give opens view-only with its reason and a
   const { graph, diagram } = res.json()
   assert.equal(graph.viewOnly.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
   assert.ok(diagram.nodes.length > 0)
+})
+
+test('open: a pinned decision key shows its base key in the view-only reason', async (t) => {
+  const { spec, built } = builtOf('xac-nhan-sinh-vien')
+  const pinned = pinDecisions(built.bpmn, dmnsOf('xac-nhan-sinh-vien', built))
+  const pin = [...pinned.pinned.values()].find((k) => k.startsWith('xacNhanSinhVien_dieuKien__'))
+  assert.ok(pin)
+  const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': { version: 1, name: spec.name, xml: pinned.bpmn, dmns: pinned.dmns } }, missingDmn: [pin] })
+  const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().graph.viewOnly.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
+})
+
+test('open: a failed decision lookup or resource read opens view-only with that key\'s reason', async (t) => {
+  for (const failDmn of ['lookup', 'resource']) {
+    const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 1) }, failDmn })
+    const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
+    assert.equal(res.statusCode, 200, `${failDmn} ${res.body}`)
+    assert.equal(res.json().graph.viewOnly.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng', failDmn)
+  }
+})
+
+test('open: a read graph over the canvas limits is a 400 TOO_BIG', async (t) => {
+  const d = deployedOf('xac-nhan-sinh-vien', 1)
+  const field = (k) => `<flowable:field name="decisionTableReferenceKey"><flowable:string>${k}</flowable:string></flowable:field>`
+  const extra = Array.from({ length: 25 }, (_, i) => field(`thieu${i}`)).join('')
+  d.xml = d.xml.replace('<flowable:string>xacNhanSinhVien_dieuKien</flowable:string></flowable:field>', (m) => m + extra)
+  const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': d } })
+  const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
+  assert.equal(res.statusCode, 400, res.body)
+  assert.equal(res.json().message, 'Quy trình này vượt giới hạn của khung vẽ')
 })
 
 test('check: a clean bundled graph has no error and keyStatus new; nothing is written', async (t) => {
@@ -220,6 +254,17 @@ test('check: with the organization unreadable the check still answers and logs w
   assert.equal(res.json().findings.some((f) => f.code.startsWith('org-')), false)
   const warn = lines.find((l) => l.msg === 'organization unavailable for canvas check')
   assert.ok(warn && warn.level === 40 && warn.detail === 'GET /data/ns_don_vi -> 500')
+})
+
+test('check: with the organization unreadable roles is null, so a group unknown to the org is not flagged', async (t) => {
+  const graph = graphOf('xac-nhan-sinh-vien')
+  graph.process.managers = ['nhom-la']
+  const unknown = (res) => res.json().findings.some((f) => f.code === 'managers-unknown')
+  const up = await harness(t)
+  assert.equal(unknown(await up.call('/api/admin/canvas/check', { graph, baseVersion: null })), true, 'org readable: flagged')
+  clearOrgCache()
+  const down = await harness(t, { orgDown: true })
+  assert.equal(unknown(await down.call('/api/admin/canvas/check', { graph, baseVersion: null })), false, 'org unreadable: not flagged')
 })
 
 test('deploy: deploys the generated files and logs from canvas', async (t) => {
@@ -310,6 +355,14 @@ test('readiness: six count-only fields, no personal data, rate limited', async (
 
 // The codec seam is not reachable through buildApp: a small app with index.js's user hook and error handler.
 test('a codec failure is a 500 with the builder-bug message and a log line without the graph', async (t) => {
+  await codecFails(t, { graphToPackage: () => { throw new Error('x') }, validatePackage })
+})
+
+test('a validatePackage failure on a graph with no error findings is the same 500 BUILDER_BUG', async (t) => {
+  await codecFails(t, { graphToPackage: undefined, validatePackage: () => { throw new Error('x') } })
+})
+
+async function codecFails(t, codec) {
   const lines = []
   const app = Fastify({ logger: { level: 'info', stream: { write: (l) => lines.push(l) } } })
   clearOrgCache()
@@ -325,7 +378,7 @@ test('a codec failure is a 500 with the builder-bug message and a log line witho
     throw new Error('organization down')
   }
   canvasRoutes(app, { gw, bffToken: async () => 's', idp: async () => ({ status: 200, body: [] }), definitionXml: async () => parseXml('<x/>'),
-    managersOf: () => [], ownershipRefusal: async () => null, codec: { graphToPackage: () => { throw new Error('x') }, validatePackage } })
+    managersOf: () => [], ownershipRefusal: async () => null, codec: { graphToPackage: codec.graphToPackage ?? graphToPackage, validatePackage: codec.validatePackage } })
   t.after(() => app.close())
   const graph = graphOf('xac-nhan-sinh-vien')
   for (const url of ['/api/admin/canvas/check', '/api/admin/canvas/deploy', '/api/admin/canvas/export']) {
@@ -339,7 +392,7 @@ test('a codec failure is a 500 with the builder-bug message and a log line witho
     assert.equal(JSON.parse(l).level, 50)
     assert.ok(!l.includes(graph.process.name) && !l.includes('xac-nhan-sinh-vien'), l)
   }
-})
+}
 
 // The dry-run (§8.3). A body that would run xac-nhan-sinh-vien through to the end with typed values.
 const TRY = (over = {}) => ({
@@ -589,4 +642,12 @@ test('from-spec: bad aiCriteria or spec is a 400', async (t) => {
     assert.equal(bad.statusCode, 400, JSON.stringify(payload))
     assert.deepEqual(bad.json(), { message: 'Bản đặc tả không đọc được' })
   }
+})
+
+test('blockOf: a no_template note lands on an issueTask block when the graph has no issue block', () => {
+  const note = { step: 6, code: 'no_template', params: {} }
+  const g = (...kinds) => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, kind, props: {} })), edges: [], tables: [] })
+  assert.equal(blockOf(g('start', 'issueTask'), note), 'n1')
+  assert.equal(blockOf(g('issueTask', 'issue'), note), 'n0', 'the first of either kind')
+  assert.equal(blockOf(g('start', 'screening'), note), null)
 })

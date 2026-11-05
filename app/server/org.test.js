@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { Writable } from 'node:stream'
 import { buildApp } from './index.js'
 import { SYSTEM_ADMIN } from './users.js'
+import { holdersWith } from './org.js'
 import { isProtected, slug, uniqueCode, lockOf, managedRoles } from './org-model.js'
 
 test('slug folds Vietnamese text into a code', () => {
@@ -510,4 +511,16 @@ test('adding a disabled user to an unchanged list is refused with no write', asy
   assert.equal(res.statusCode, 400)
   assert.equal(res.json().message, 'Tài khoản đã khóa không thể làm người duyệt')
   assert.equal(h.writes().length, 0)
+})
+
+test('holdersWith lists a role\'s people without service accounts; an unknown role gives null', async () => {
+  const kc = async (_req, path, _o, opts) => {
+    if (path.startsWith('/roles/ghost/')) { assert.equal(opts.notFound, 'role'); throw Object.assign(new Error('x'), { status: 404 }) }
+    if (path.startsWith('/roles/boom/')) throw Object.assign(new Error('x'), { status: 500 })
+    return { body: [{ username: 'alice' }, { username: 'service-account-x' }, { id: 'no-name' }] }
+  }
+  const holders = holdersWith(kc)
+  assert.deepEqual(await holders({}, 'r'), [{ username: 'alice' }, { id: 'no-name' }])
+  assert.equal(await holders({}, 'ghost'), null)
+  await assert.rejects(holders({}, 'boom'), { status: 500 })
 })

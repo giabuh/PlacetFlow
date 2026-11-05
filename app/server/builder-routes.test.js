@@ -637,7 +637,7 @@ test('the helpers the canvas routes reuse are exported', async () => {
 test('keyStatus: new, yours, other', async () => {
   const { keyStatus } = await import('./builder-routes.js')
   const gw = async (svc, path) => ({ data: path.includes('key=mine') || path.includes('key=theirs') ? [{ id: 'd1' }] : [] })
-  const deps = { gw, definitionXml: async () => '', managersOf: () => null }
+  const deps = { gw, definitionXml: async () => '' }
   const run = (key, managers) => keyStatus({ ...deps, managersOf: () => managers }, 's', ['quan-tri-quy-trinh', 'phong-a'], key)
   assert.equal((await run('none', null)).status, 'new')
   assert.equal((await run('mine', ['phong-a'])).status, 'yours')

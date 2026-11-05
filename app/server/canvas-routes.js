@@ -33,6 +33,7 @@ const BAD_RUN = 'Lựa chọn không hợp lệ'
 const BAD_SPEC = 'Bản đặc tả không đọc được'
 const BAD_CRITERIA = 'Gợi ý tiêu chí không hợp lệ'
 const MAX_KEY = 64
+const PIN = /__[0-9a-f]{32}$/ // deploy.js pinDecisions suffix
 // The parts a failed assistant part leaves out (spec §8.2): part 2 holds the tables, part 3 the steps after them.
 const SKIPS = { 2: ['rules', 'routing'], 3: ['approvals', 'supplement', 'screening', 'document'] }
 // A 400 that carries findings: index.js's error handler answers { message } only.
@@ -55,7 +56,7 @@ const goodCriteria = (a) => Array.isArray(a) && a.length <= 50
   && a.every((c) => typeof c === 'string' && c.length <= 2000 && !CONTROL.test(c) && !c.includes('${') && !c.includes('#{'))
 
 // The block an assistant note belongs to (§8.2), or null for the name pill and the "Trợ lý ghi chú" card.
-function blockOf(graph, { step, code, params }) {
+export function blockOf(graph, { step, code, params }) {
   const first = (pred) => graph.nodes.find(pred)?.id ?? null
   if (step === 2) return first((x) => x.kind === 'start')
   if (step === 3) return first((x) => x.kind === 'lookup')
@@ -130,8 +131,10 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     if (!findings.some(isError)) {
       // The graph passed every check: a writer throw or a validator refusal is the codec's bug, not the author's.
       try { pkg = codec.graphToPackage(graph, { sources }) } catch (err) { throw codecBug(req, err) }
-      files = packageFiles(key, pkg)
-      findings.push(...checkFiles(files.map(({ name, xml }) => ({ name, xml }))))
+      try {
+        files = packageFiles(key, pkg)
+        findings.push(...checkFiles(files.map(({ name, xml }) => ({ name, xml }))))
+      } catch (err) { throw codecBug(req, err) }
       if (!findings.some(isError)) {
         try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates) } catch (err) { throw codecBug(req, err) }
       }
@@ -178,7 +181,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const { graph, diagram } = packageToGraph({ bpmn: serializeXml(doc), dmns }, { sources, templates })
     graph.process.keySource = 'deployed'
     if (missing.length) {
-      graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quyết định "${k}" trên nền tảng`), ...(graph.viewOnly?.reasons ?? [])] }
+      graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quyết định "${k.replace(PIN, '')}" trên nền tảng`), ...(graph.viewOnly?.reasons ?? [])] }
     }
     const shape = checkGraphShape(graph)
     if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)

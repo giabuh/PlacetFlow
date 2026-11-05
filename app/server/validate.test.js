@@ -595,7 +595,6 @@ test('3d: a chain rooted in a start field keeps the personal-data problem even t
   rejects(() => validatePackage(p, SOURCES), /dữ liệu cá nhân/)
 })
 
-
 test('a sender chain through an unresolved link stays rooted three deep', () => {
   const chain = (a, b) => pkg(bpmn('', { objects: [lookupObj(2, 'a', a), lookupObj(3, 'b', b), lookupObj(4, 'c', 'can_bo:ma_cb=b_ma_cb')].join('') }))
   const p = chain('khong_co:x=initiator', 'can_bo:ma_cb=a_x')

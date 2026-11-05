@@ -34,7 +34,7 @@ async function readOrg({ gw, svc, kc, log }) {
   return {
     roles,
     holders: Object.fromEntries(counts),
-    units: unitRows.map((u) => ({ ma: u.ma_dv, ten: u.ten, head: u.nhom_truong?.trim() || null })),
+    units: unitRows.map((u) => ({ ma: u.ma_dv, ten: u.ten, head: (typeof u.nhom_truong === 'string' && u.nhom_truong.trim()) || null })),
     usersWithoutUnit,
   }
 }
