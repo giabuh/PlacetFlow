@@ -70,13 +70,16 @@ function checkMapping(graph, mapping) {
       && !CONTROL.test(to) && !to.includes('${') && !to.includes('#{') && (GRAMMAR[kind]?.test(to) ?? true)
     if (!ok) throw new HttpError(400, BAD_VALUE)
   }
-  // Final input vars with the whole mapping applied: two inputs of one table must not end up the same variable.
-  const rename = new Map(list.filter((u) => u.kind === 'column' && keys.includes(u.id)).map((u) => [`${u.lookup}_${u.value}`, `${u.lookup}_${mapping[u.id]}`]))
+  // Only duplicates the remap itself creates are refused.
+  const rename = renamesOf(list, mapping)
   for (const t of graph.tables) {
-    const vars = t.inputs.map((i) => rename.get(i.var) ?? i.var)
-    if (t.inputs.some((i) => rename.has(i.var)) && new Set(vars).size !== vars.length) throw new HttpError(400, BAD_VALUE)
+    const final = t.inputs.map((i) => rename.get(i.var) ?? i.var)
+    if (t.inputs.some((i, k) => rename.has(i.var) && final[k] !== i.var && final.filter((v) => v === final[k]).length > 1)) throw new HttpError(400, BAD_VALUE)
   }
 }
+
+// Variable renames of the mapped column entries, all applied at once from the original names.
+const renamesOf = (list, mapping) => new Map(list.filter((u) => u.kind === 'column' && Object.hasOwn(mapping, u.id)).map((u) => [`${u.lookup}_${u.value}`, `${u.lookup}_${mapping[u.id]}`]))
 
 const swap = (arr, from, to) => [...new Set(arr.map((c) => (c === from ? to : c)))]
 
@@ -100,7 +103,6 @@ export function remapGraph(graph, mapping) {
         const i = /^lookups\[(\d+)\]\.column$/.exec(use.path)?.[1]
         if (i !== undefined && g.lookups[i].column === from) g.lookups[i].column = to
       }
-      renameVar(g, `${u.lookup}_${from}`, `${u.lookup}_${to}`)
     } else if (u.kind === 'template') {
       if (g.document) g.document.template = to
     } else if (u.kind === 'key') {
@@ -110,13 +112,14 @@ export function remapGraph(graph, mapping) {
       g.process.managers = [to]
     }
   }
+  renameVars(g, renamesOf(g.imports.unresolved, mapping))
   const left = g.imports.unresolved.filter((u) => !done.has(u.id))
   g.imports = left.length ? { unresolved: left } : null
   return g
 }
 
-function renameVar(g, from, to) {
-  const re = (v) => (v === from ? to : v)
+function renameVars(g, rename) {
+  const re = (v) => rename.get(v) ?? v
   for (const l of g.lookups) l.from = re(l.from)
   for (const t of g.tables) for (const i of t.inputs) i.var = re(i.var)
   for (const n of g.nodes) {

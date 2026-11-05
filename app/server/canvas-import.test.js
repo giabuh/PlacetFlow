@@ -194,3 +194,30 @@ test('two columns of one table mapped to the same name are refused', () => {
   refuse(() => remapGraph(g, { u1: 'don_vi', u2: 'don_vi' }), 'Giá trị thay không hợp lệ')
   assert.doesNotThrow(() => remapGraph(g, { u1: 'don_vi', u2: 'ho_ten' }))
 })
+
+const twoColumns = (inputs) => {
+  const g = minimal()
+  g.tables[0].inputs.push(...inputs.map((v) => ({ var: v, type: 'string', label: '' })))
+  g.imports = { unresolved: [
+    { id: 'u1', kind: 'column', value: 'luong', lookup: 'cb', uses: [], mappedTo: null },
+    { id: 'u2', kind: 'column', value: 'ma_cb', lookup: 'cb', uses: [], mappedTo: null }] }
+  return g
+}
+const vars = (g) => g.tables[0].inputs.map((i) => i.var)
+
+test('a chained column mapping that merges two variables is refused', () => {
+  refuse(() => remapGraph(twoColumns(['cb_luong', 'cb_ma_cb']), { u1: 'ma_cb', u2: 'ma_cb' }), 'Giá trị thay không hợp lệ')
+})
+
+test('a chain that keeps variables apart renames each from its original name', () => {
+  assert.deepEqual(vars(remapGraph(twoColumns(['cb_luong', 'cb_ma_cb']), { u1: 'ma_cb', u2: 'x' })), ['cb_found', 'cb_ma_cb', 'cb_x'])
+})
+
+test('a swap of two columns works', () => {
+  assert.deepEqual(vars(remapGraph(twoColumns(['cb_luong', 'cb_ma_cb']), { u1: 'ma_cb', u2: 'luong' })), ['cb_found', 'cb_ma_cb', 'cb_luong'])
+})
+
+test('a duplicate the table already had is not blamed on the mapping', () => {
+  const g = twoColumns(['cb_luong', 'cb_don_vi', 'cb_don_vi'])
+  assert.deepEqual(vars(remapGraph(g, { u1: 'x' })), ['cb_found', 'cb_x', 'cb_don_vi', 'cb_don_vi'])
+})
