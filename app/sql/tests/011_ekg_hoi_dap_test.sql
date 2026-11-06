@@ -14,11 +14,11 @@ INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
    now() - interval '1 day'),
   ('Request:pi:t-r1', 'Request', 'Hồ sơ 1', 'process:t-chi', '{"submitter": "test-x", "unit": "t-a", "year": 2026, "amount": 1000000,
     "status": "approved", "category": "t-qc", "vendor": "Vendor:mst:t1", "process": "t-chi", "title": "In banner sự kiện",
-    "reasons": ["Sự kiện", "Sự kiện", ""], "submittedAt": "2026-03-01"}', now() - interval '1 day'),
+    "reasons": ["Sự kiện", "Sự kiện", ""], "submittedAt": "2026-03-01", "decidedAt": "2026-03-05"}', now() - interval '1 day'),
   ('Request:pi:t-r2', 'Request', 'Hồ sơ 2', 'process:t-chi', '{"submitter": "khac", "unit": "t-a", "year": 2026, "amount": 5000000,
     "status": "pending", "process": "t-chi", "title": "In ấn standee hội chợ", "submittedAt": "2026-03-02"}', now() - interval '1 day'),
   ('Request:pi:t-r3', 'Request', 'Hồ sơ 3', 'process:t-chi', '{"submitter": "khac", "unit": "t-b", "year": 2026, "amount": 7000000,
-    "status": "approved", "process": "t-chi", "title": "Mua máy in", "submittedAt": "2026-03-03"}', now() - interval '1 day');
+    "status": "approved", "process": "t-chi", "title": "Mua máy in", "submittedAt": "2026-03-03", "decidedAt": "2026-03-06"}', now() - interval '1 day');
 -- A closed version of a request: never counted, never readable as a row.
 INSERT INTO ekg.node (key, kind, label, scope, props, valid_from, valid_to) VALUES
   ('Request:pi:t-cu', 'Request', 'Hồ sơ cũ', 'process:t-chi', '{"submitter": "test-x", "unit": "t-a", "year": 2026, "amount": 9000000,
@@ -113,7 +113,10 @@ BEGIN
   ASSERT jsonb_path_exists(t, '$.groups[*] ? (@.group == "t-b" && @.label == "Đơn vị B thử")');
   t := api.ekg_hoi_tong_hop('{"by": "category"}');
   ASSERT jsonb_path_exists(t, '$.groups[*] ? (@.group == "" && @.label == "Không rõ" && @.count == 2)'), 'a missing group';
-  ASSERT (api.ekg_hoi_tong_hop('{"by": "status", "tokens": ["may", "banner"]}') ->> 'count')::int = 2, 'a row must match one word';
+  ASSERT (api.ekg_hoi_tong_hop('{"by": "status", "phrases": [["may"], ["banner"]]}') ->> 'count')::int = 2, 'two phrases: a row matches either';
+  ASSERT (api.ekg_hoi_tong_hop('{"by": "status", "phrases": [["in", "banner"]]}') ->> 'count')::int = 1, 'one phrase: every word, only R1';
+  ASSERT (api.ekg_hoi_tong_hop('{"by": "status", "phrases": [["quang", "cao"]]}') ->> 'count')::int = 0, 'quang cao must not match "bao cao" or part of a phrase';
+  ASSERT (api.ekg_hoi_tong_hop('{"by": "status", "phrases": [["in%"], []]}') ->> 'count')::int = 3, 'bad phrases are dropped, nothing is filtered';
   BEGIN PERFORM api.ekg_hoi_tong_hop('{"by": "submitter"}'); ASSERT false, 'an unknown grouping is refused';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END $$;
@@ -128,6 +131,18 @@ BEGIN
     "approved": 1000000, "pending": 5000000}', 'the totals of its unit and year, not the closed version';
   ASSERT api.ekg_hoi_ngan_sach('{"year": 2026, "unit": "t-b"}') = '[]', 'by unit';
   ASSERT api.ekg_hoi_ngan_sach('{"year": 2025}') = '[]', 'by year';
+  -- A request sent 2025-12-29 and decided 2026-01-05 is approved spending of 2026, not of 2025.
+  RESET ROLE;
+  INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
+    ('Budget:t-a:2025', 'Budget', 'Ngân sách A 2025', 'unit:t-a', '{"unit": "t-a", "year": 2025, "limit": 100000000, "headThreshold": 20000000}', now() - interval '1 day'),
+    ('Request:pi:t-qua-nam', 'Request', 'Hồ sơ qua năm', 'process:t-chi', '{"submitter": "khac", "unit": "t-a", "year": 2025, "amount": 300000,
+      "status": "approved", "process": "t-chi", "submittedAt": "2025-12-29", "decidedAt": "2026-01-05"}', now() - interval '1 day');
+  SET LOCAL ROLE app_user;
+  ASSERT (api.ekg_hoi_ngan_sach('{"year": 2026}') -> 0 ->> 'approved')::numeric = 1300000, 'counted in the year it was decided';
+  ASSERT (api.ekg_hoi_ngan_sach('{"year": 2025}') -> 0 ->> 'approved')::numeric = 0, 'not in the year it was sent';
+  RESET ROLE;
+  DELETE FROM ekg.node WHERE key IN ('Budget:t-a:2025', 'Request:pi:t-qua-nam');
+  SET LOCAL ROLE app_user;
   ASSERT (api.ekg_hoi_ho_so('{}') ->> 'total')::int = 0, 'it reads no request';
 END $$;
 
