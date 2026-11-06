@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS ekg.edge (
   dst text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule', 'readsSource',
     'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
-    'sameAs', 'sharesContact')),
+    'sameAs', 'sharesContact', 'suppliedBy')),
   props jsonb NOT NULL DEFAULT '{}',
   source jsonb NOT NULL DEFAULT '{}',
   valid_from timestamptz NOT NULL,
@@ -222,7 +222,7 @@ GRANT EXECUTE ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ek
 CREATE TABLE IF NOT EXISTS api.ekg_nguon (
   view text PRIMARY KEY CHECK (view ~ '^[a-z_]+$'),
   khoa text NOT NULL CHECK (khoa ~ '^[a-z_]+$'),                      -- the view's own key column
-  thuc_the text NOT NULL CHECK (thuc_the IN ('Person', 'Vendor', 'Category')),
+  thuc_the text NOT NULL CHECK (thuc_the IN ('Person', 'Vendor', 'Category', 'Asset')),
   khai_niem jsonb NOT NULL DEFAULT '{}',                               -- column -> concept, e.g. {"mst": "Vendor.taxCode"}
   nhan text NOT NULL,
   phong_ban text NOT NULL,
