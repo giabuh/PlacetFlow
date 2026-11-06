@@ -23,7 +23,7 @@ function harness(over = {}) {
     if (path === '/data/rpc/ekg_slice') {
       if (over.sliceDown) throw new Error('database down')
       assert.deepEqual(opts.body.p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
-      return SLICE
+      return { ...SLICE, state: { version: over.sliceVersion ?? version } }
     }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -51,6 +51,13 @@ test('the slice is read once per graph version and the start date once per insta
   assert.equal(count(calls, '/data/rpc/ekg_slice'), 1)
   assert.equal(count(calls, '/workflow/history/'), 1)
   bump()
+  await service.impactFor(REVIEWER, TASK, VARS)
+  assert.equal(count(calls, '/data/rpc/ekg_slice'), 2)
+})
+
+test('a slice read under another graph version than the one held is used once, not cached', async () => {
+  const { service, calls } = harness({ sliceVersion: 0 })
+  await service.impactFor(REVIEWER, TASK, VARS)
   await service.impactFor(REVIEWER, TASK, VARS)
   assert.equal(count(calls, '/data/rpc/ekg_slice'), 2)
 })

@@ -36,7 +36,8 @@ export function impactOf({ request: r, slice, viewer, today }) {
   const factors = []
   const add = (code, dimension, level, text, facts, path, related = []) => factors.push({ code, dimension, level, text, facts, path, related })
   const here = { node: r.key, label: 'Hồ sơ này' }
-  const b = slice.budget
+  // A limit of 0 is no budget: a share of it would read "Infinity%".
+  const b = slice.budget?.props.limit > 0 ? slice.budget : null
   const head = b?.props.headThreshold > 0 ? b.props.headThreshold : null
   const vendorKey = slice.vendor?.key ?? (r.vendorTaxCode ? `Vendor:mst:${r.vendorTaxCode}` : null)
   const vendorName = slice.vendor?.label ?? (r.vendorTaxCode ? `nhà cung cấp mã số thuế ${r.vendorTaxCode}` : null)
@@ -57,7 +58,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
     const pending = sum(pendingList)
     const limit = b.props.limit
     const after = approved + pending + r.amount
-    const used = limit > 0 ? after / limit : Infinity
+    const used = after / limit
     const remaining = limit - after
     const burn = sum(peers.filter((p) => p.props.unit === r.unit && p.props.status === 'approved' && within(p.props.decidedAt, today, T.burnDays)))
     const yearEnd = `${r.year}-12-31`
@@ -187,7 +188,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
       const gap = Math.round(median(pairs.map((x) => x.gap)))
       const expected = Math.round(ratio * r.amount)
       const when = addDays(r.submittedAt, gap)
-      const against = slice.nextBudget ?? b
+      const against = (slice.nextBudget?.props.limit > 0 ? slice.nextBudget : null) ?? b
       const share = against ? expected / against.props.limit : null
       const level = share === null ? null : share < R.low ? 'thap' : share < R.high ? 'trung-binh' : 'cao'
       add('knockon.recurring', 'knockon', level, `${pairs.length}/${past.length} khoản chi cùng loại cho ${vendorName} trước đây có khoản tiếp theo sau khoảng ${Math.round(gap / 30)} tháng, bằng ${pct(ratio)} khoản trước: dự kiến khoảng ${vnd(expected)} vào khoảng ${month(when)}${against ? `, bằng ${pct(share)} ${against.label}` : ''}.`,

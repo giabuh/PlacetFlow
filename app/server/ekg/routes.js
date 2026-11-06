@@ -25,7 +25,7 @@ app.get('/api/tasks/:id/impact', async (req) => {
     req.log.error({ err: e, detail: e.detail, task: task.id }, 'impact failed')
     throw new HttpError(503, 'Chưa tính được tác động, hãy thử lại sau')
   }
-  if (!impact) throw new HttpError(404, 'Hồ sơ này chưa có số tiền hoặc đơn vị chịu chi hợp lệ')
+  if (!impact) throw new HttpError(422, 'Hồ sơ này chưa có số tiền hoặc đơn vị chịu chi hợp lệ')
   return impact
 })
 

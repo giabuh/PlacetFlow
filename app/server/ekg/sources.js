@@ -8,7 +8,8 @@ import { expenseConfig } from './expense.js'
 import { isSystemProcess } from '../workflow/system.js'
 
 const enc = encodeURIComponent
-// shortcut: one page of 1000 per Flowable and Keycloak list, warned when exceeded; page with start/first past that size.
+// shortcut: one page of 1000 per Keycloak list and process-definition list, warned when exceeded; page with start/first past that size.
+// The requests and open tasks of expense processes are read in full (budget usage counts every one).
 const PAGE = 1000
 const BUILT_IN = /^(default-roles-.*|offline_access|uma_authorization)$/
 const VIEW = /^[a-z][a-z0-9_]*$/
@@ -75,8 +76,10 @@ export async function readSources({ gw, svc, idp, log }) {
   const records = Object.fromEntries(registry.map((e, i) => [e.view, recordRows[i]]))
 
   const processes = (await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
+    // A fetch that fails fails the read; only a BPMN that cannot be read is skipped, else one broken definition blocks every sync.
+    const xml = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/resourcedata`, { raw: true })
     try {
-      return processOf(d, await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/resourcedata`, { raw: true }))
+      return processOf(d, xml)
     } catch (e) {
       // As the catalog does: one unreadable BPMN is left out, the others are kept.
       log?.warn({ err: e, process: d.id }, 'ekg: process definition unreadable, left out of the graph')
@@ -84,15 +87,25 @@ export async function readSources({ gw, svc, idp, log }) {
     }
   }))).filter(Boolean)
 
-  // Requests only of expense processes (spec decision 6): the newest page, with variables, and the step each one waits at.
+  // Every page of a Flowable query; a row that a new one pushed across a page boundary is kept once.
+  const all = async (path, body) => {
+    const rows = []
+    for (let total = 1; rows.length < total;) {
+      const page = await gw(svc, path, { method: 'POST', body: { ...body, start: rows.length, size: PAGE } })
+      rows.push(...page.data)
+      total = page.data.length ? page.total ?? 0 : 0
+    }
+    return [...new Map(rows.map((r) => [r.id, r])).values()]
+  }
+
+  // Requests only of expense processes (spec decision 6): all of them, with variables, and the step each one waits at.
   const expense = processes.filter((p) => expenseConfig(p.objects)).map((p) => p.key)
   const perProcess = await Promise.all(expense.map(async (key) => {
-    const [hist, open] = await Promise.all([
-      gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processDefinitionKey: key, includeProcessVariables: true, size: PAGE, sort: 'startTime', order: 'desc' } }),
-      gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: PAGE } }),
+    const [instances, open] = await Promise.all([
+      all('/workflow/query/historic-process-instances', { processDefinitionKey: key, includeProcessVariables: true, sort: 'startTime', order: 'desc' }),
+      all('/workflow/query/tasks', { processDefinitionKey: key }),
     ])
-    warnIfFull(Math.max(hist.total ?? 0, open.total ?? 0), `requests of ${key}`)
-    return { instances: hist.data, openTasks: open.data.map((t) => ({ processInstanceId: t.processInstanceId, taskDefinitionKey: t.taskDefinitionKey })) }
+    return { instances, openTasks: open.map((t) => ({ processInstanceId: t.processInstanceId, taskDefinitionKey: t.taskDefinitionKey })) }
   }))
   const [documents, events] = expense.length
     ? await Promise.all([

@@ -172,3 +172,14 @@ test('spec 2: a key value the departments record differently — assigned, repor
   assert.equal(run({ conflicts: [c()] }).level, 'cao', 'it alone raises the level')
   assert.equal(run().factors.some((f) => f.code === 'anomaly.dataConflict' || f.code === 'anomaly.assetHeld'), false, 'a spec 1 slice has neither')
 })
+
+test('a budget with a limit of 0 is no budget: no usage share, no recurring share, never "Infinity"', () => {
+  const zero = (x) => ({ ...x, props: { ...x.props, limit: 0 } })
+  const i = run({ budget: zero(B), nextBudget: zero(NEXT), peers: RENEWALS })
+  assert.equal(factor(i, 'budget.usage'), undefined)
+  assert.equal(factor(i, 'budget.none').level, null)
+  assert.equal(i.budget, null)
+  assert.equal(factor(i, 'knockon.recurring').level, null)
+  assert.equal(i.factors.some((f) => /Infinity/.test(f.text)), false)
+  assert.match(factor(run({ nextBudget: zero(NEXT), peers: RENEWALS }), 'knockon.recurring').text, /bằng \d+% Ngân sách Phòng Marketing 2026\./, 'a 0 limit next year falls back to this year')
+})

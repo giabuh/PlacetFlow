@@ -16,6 +16,8 @@ function fakes(over = {}) {
   const warnings = []
   const gw = async (_token, path, opts = {}) => {
     calls.push({ path, body: opts.body })
+    if (opts.raw && over.rawDown && path.includes('duyet-to-trinh')) throw Object.assign(new Error('Flowable 503'), { status: 503 })
+    if (opts.raw && over.badXml && path.includes('xac-nhan-sinh-vien')) return '<definitions'
     if (opts.raw) return XML(path.includes('duyet-to-trinh') ? 'duyet-to-trinh' : 'xac-nhan-sinh-vien')
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong') return [{ ma_dv: 'hcth', ten: 'Phòng Hành chính', nhom_truong: 'tp-hcth' }]
     if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') return [{ ma_cb: 'NV1', ho_ten: 'Đỗ Minh Hải', don_vi: 'hcth', chuc_vu: 'Chuyên viên' }]
@@ -26,9 +28,9 @@ function fakes(over = {}) {
     if (path === '/data/mh_ncc?select=*') return [{ mst: '9900100001', ten: 'Vân Khê' }]
     if (path === '/data/nguon_du_lieu?select=view,nhan,phong_ban') return [{ view: 'can_bo', nhan: 'Cán bộ', phong_ban: 'Phòng Tổ chức' }]
     if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }]
-    if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return { total: 3, data: DEFS }
-    if (path === '/workflow/query/historic-process-instances') return over.hist ?? { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
-    if (path === '/workflow/query/tasks') return { total: 1, data: [{ id: 't1', name: 'Trưởng phòng duyệt', processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }] }
+    if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return over.defs ?? { total: 3, data: DEFS }
+    if (path === '/workflow/query/historic-process-instances') return over.hist ? over.hist(opts.body) : { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
+    if (path === '/workflow/query/tasks') return over.tasks ? over.tasks(opts.body) : { total: 1, data: [{ id: 't1', name: 'Trưởng phòng duyệt', processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }] }
     if (path === '/data/documents?select=id,process_instance_id,issued_at,template&process_key=in.(duyet-to-trinh)') return [{ id: 'd1', process_instance_id: 'p0', issued_at: '2026-09-01T00:00:00Z', template: 'phieu-phe-duyet' }]
     if (path === '/data/document_events?select=document_id&kind=eq.thu-hoi') return [{ document_id: 'd1' }]
     throw new Error(`Unexpected gateway request: ${path}`)
@@ -65,7 +67,7 @@ test('the rows: department views, accounts without service accounts and built-in
   assert.deepEqual(rows.links, [{ view: 'mh_ncc', record_id: 'NCC-9', vendor_key: 'Vendor:mst:1', trang_thai: 'dong-y', nguoi: 'tp.kho' }])
   assert.equal(f.calls.some((c) => c.path.includes('xac-nhan-lien-thong')), false, 'a system process is never read into the graph')
   assert.deepEqual(f.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').map((c) => c.body),
-    [{ processDefinitionKey: 'duyet-to-trinh', includeProcessVariables: true, size: 1000, sort: 'startTime', order: 'desc' }])
+    [{ processDefinitionKey: 'duyet-to-trinh', includeProcessVariables: true, start: 0, size: 1000, sort: 'startTime', order: 'desc' }])
   assert.deepEqual(rows.instances.map((h) => h.id), ['p1'])
   assert.deepEqual(rows.openTasks, [{ processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }])
   assert.deepEqual([rows.documents.map((d) => d.id), rows.revoked], [['d1'], ['d1']])
@@ -76,8 +78,40 @@ test('the rows: department views, accounts without service accounts and built-in
 test('a source that cannot be read fails the read; more than one page is warned', async () => {
   const down = fakes({ idpDown: true })
   await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /Keycloak GET \/roles -> 503/)
-  const full = fakes({ hist: { total: 1500, data: [] } })
+  const full = fakes({ defs: { total: 1500, data: DEFS } })
   await readSources({ gw: full.gw, svc: 'service', idp: full.idp, log: full.log })
   assert.equal(full.warnings.length, 1)
   assert.match(full.warnings[0], /more than one page/)
+})
+
+test('a process definition that cannot be fetched fails the read; one that cannot be parsed is left out, the others kept', async () => {
+  const down = fakes({ rawDown: true })
+  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /Flowable 503/)
+  const bad = fakes({ badXml: true })
+  const rows = await readSources({ gw: bad.gw, svc: 'service', idp: bad.idp, log: bad.log })
+  assert.deepEqual(rows.processes.map((p) => p.key), ['duyet-to-trinh'])
+  assert.equal(bad.warnings.length, 1)
+})
+
+test('every request of an expense process is read, page by page, and so is every open task', async () => {
+  const rows = (n, start, size) => Array.from({ length: Math.max(0, Math.min(size, n - start)) }, (_, i) => `p${start + i}`)
+  const f = fakes({
+    hist: (b) => ({ total: 1500, data: rows(1500, b.start, b.size).map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }),
+    tasks: (b) => ({ total: 1200, data: rows(1200, b.start, b.size).map((id) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: 'tpReview' })) }),
+  })
+  const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  assert.equal(out.instances.length, 1500)
+  assert.equal(new Set(out.instances.map((h) => h.id)).size, 1500)
+  assert.equal(out.openTasks.length, 1200)
+  assert.deepEqual(f.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').map((c) => c.body.start), [0, 1000])
+  assert.deepEqual(f.warnings, [])
+})
+
+test('a request that moves across a page boundary while the pages are read is kept once', async () => {
+  // A new request started between the two reads pushes the newest-first list down by one: p999 comes back on the second page.
+  const f = fakes({ hist: (b) => ({ total: 1001, data: (b.start ? ['p999', 'p1000'] : Array.from({ length: 1000 }, (_, i) => `p${i}`))
+    .map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }) })
+  const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  assert.equal(out.instances.length, 1001)
+  assert.equal(new Set(out.instances.map((h) => h.id)).size, 1001)
 })

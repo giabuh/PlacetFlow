@@ -169,7 +169,7 @@ export function project(rows) {
       amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category: facts.category,
       vendor: vendorOf(facts.vendorTaxCode), vendorName: null, submittedAt: facts.submittedAt, status,
       sentBack: trail.some((d) => d.decision === 'bo-sung'),
-      decidedAt: status === 'pending' || status === 'returned' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) : null,
+      decidedAt: status === 'pending' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) : null,
       reasons: trail.filter((d) => d.decision !== 'duyet' && d.comment).map((d) => d.comment), title: facts.label,
     }, source, h.startTime)
     edge(facts.key, people.who(facts.submitter), 'submittedBy')

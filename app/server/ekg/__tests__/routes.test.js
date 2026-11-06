@@ -66,6 +66,16 @@ test('a reviewer or staff member of an expense request gets its impact; the subm
   assert.equal((await call('GET', '/api/tasks/t1/impact')).statusCode, 403)
 })
 
+test('an expense request whose amount or unit is invalid answers 422, not the 404 of a process without an amount', async (t) => {
+  const { state, call } = await harness(t)
+  for (const vars of [{ ...VARS, soTien: 0 }, { ...VARS, soTien: 'abc' }, { ...VARS, donVi: '' }]) {
+    state.vars = vars
+    const res = await call('GET', '/api/tasks/t1/impact')
+    assert.equal(res.statusCode, 422, JSON.stringify(vars))
+    assert.equal(res.json().message, 'Hồ sơ này chưa có số tiền hoặc đơn vị chịu chi hợp lệ')
+  }
+})
+
 test('a graph that cannot be read answers 503 with a plain message', async (t) => {
   const { call } = await harness(t, { sliceDown: true })
   const res = await call('GET', '/api/tasks/t1/impact')
