@@ -85,6 +85,18 @@ test('splitClauses: a wrapped forward reference does not swallow the real clause
   assert.equal(c[0].noi_dung, 'xem Điều 2. giả')
 })
 
+test('splitClauses: headings without punctuation, and an uppercase-word forward reference', () => {
+  const a = splitClauses('Điều 1 Phạm vi\nmột\nĐiều 2 Định mức\nhai\nĐiều 3 của quy chế\nba')
+  assert.deepEqual(a.map((x) => [x.ref, x.tieu_de]), [['Điều 1', 'Phạm vi'], ['Điều 2', 'Định mức']])
+  assert.equal(a[1].noi_dung, 'hai Điều 3 của quy chế ba')
+  const lines = ['Điều 1 A', 'a', 'Điều 2 B', 'b', 'Điều 3 C', 'Người duyệt theo', 'Điều 8 Quy chế này.']
+  for (const n of [4, 5, 6, 7, 8]) lines.push(`Điều ${n} T${n}`, `nội dung ${n}`)
+  const b = splitClauses(lines.join('\n'))
+  assert.deepEqual(b.map((x) => x.ref), [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Điều ${n}`))
+  assert.equal(b[2].noi_dung, 'Người duyệt theo Điều 8 Quy chế này.')
+  assert.equal(b[7].noi_dung, 'nội dung 8')
+})
+
 test('splitClauses: chapter heading needs a real heading shape, years are kept, em dash stripped', () => {
   const a = splitClauses('Điều 1. A\nnội dung\nChương II của quy chế này và\ntiếp\nChương III. Quy định chung\nCHƯƠNG IV QUY ĐỊNH')
   assert.equal(a[0].noi_dung, 'nội dung Chương II của quy chế này và tiếp')

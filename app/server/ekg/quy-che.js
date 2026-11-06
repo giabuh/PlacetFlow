@@ -25,7 +25,7 @@ const unquote = (s) => squash(s).replace(/^"(.*)"$/, '$1')
 // references to it), so a wrapped "theo\nĐiều 7." inside Điều 3 stays body text and refs come out unique. A khoản opens only
 // when greater than the last khoản of its Điều.
 // shortcut: numbering that restarts per chapter is read as one run (the longest part wins); handle chapters if that appears.
-const DIEU = /^Điều\s+(\d+)(?:\s*(?:\.(?!\d)|[:\-–—])|\s*$)\s*(.*)$/u
+const DIEU = /^Điều\s+(\d+)(?:\s*(?:\.(?!\d)|[:\-–—])|\s*$|\s+(?=\p{Lu}))\s*(.*)$/u
 const KHOAN = /^(\d{1,3})\s*[.)]\s+(.*)$/u
 const PAGE = /^(Trang\s+\d{1,4}|\d{1,3})$/iu
 const CHAPTER = /^(Chương|CHƯƠNG|Mục|MỤC)\s+[IVXLCDM\d]+(?:\s*$|\s*[.:\-–—]|\s+\p{Lu})/u
