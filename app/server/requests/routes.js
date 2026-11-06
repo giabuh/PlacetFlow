@@ -5,7 +5,7 @@ import { HttpError } from '../errors.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
-import { readAttachment } from '../infra/pdftext.js'
+import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
 import { linkedData, ruleOf, staffData } from '../sources/linked.js'
 import { runLookups, loadSources } from '../sources/lookup.js'
@@ -344,6 +344,8 @@ app.post('/api/files', async (req) => {
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
   name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
+  if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
   await putFile(key, req.body, req.headers['content-type'])
   return { key }
@@ -351,8 +353,8 @@ app.post('/api/files', async (req) => {
 
 // shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
 app.get('/api/files/:id/:name', async (req, reply) => {
-  // Certificates live in the same bucket but are only served through /api/documents/:id/pdf.
-  if (req.params.id === 'documents') throw new HttpError(404, 'Không tìm thấy tệp')
+  // Only keys POST /api/files writes: certificates (documents/) and bucket listings ("." or "..") never pass.
+  if (!KEY.test(`${req.params.id}/${req.params.name}`)) throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
   return reply.send(Buffer.from(await res.arrayBuffer()))
