@@ -128,6 +128,17 @@ Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏ
 | `POST /api/hoi-dap` | Người đăng nhập; giới hạn 10 lượt mỗi phút như các lời gọi AI khác | `{ cauHoi }` từ 3 đến 500 ký tự | `{ answer: { text, by: 'ai' \| 'mau' }, citations: [{ key, kind, kindLabel, label, line, open }], steps: [{ tool, label, count }], search: 'semantic' \| 'keyword' \| null }`: AI lập tối đa 3 bước tra cứu cố định rồi trả lời kèm trích dẫn đã đối chiếu số liệu; AI lỗi hay trả lời sai thì có câu trả lời mẫu. `400`, `429`, `502` |
 | `GET /api/hoi-dap/nut/:key` | Người đăng nhập | khóa tối đa 300 ký tự | `{ key, kind, kindLabel, label, facts: [{ name, value }], links: [{ edge, edgeLabel, key, kind, kindLabel, label }] }`: thẻ của một nút được trích dẫn. `404 Không có dữ liệu này hoặc bạn không được xem`, `502` |
 
+## Bài học
+
+Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 ngày thành bài học (cần ít nhất 3 đề nghị khác nhau). Đồ thị được đọc bằng token dịch vụ, nên mỗi route tự kiểm tra ai được xem. Lỗi nền tảng: `502 Chưa đọc được bài học, hãy thử lại sau`.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, fields: { category, amount } \| null, reasonsTable, items: [{ khoa, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`. `403`, `404`, `400`, `502` |
+| `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, khoa, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
+| `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, khoa, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
+| `GET /api/bai-hoc/canh-bao` | Người được khởi tạo quy trình | `?processId=<id định nghĩa>` | `{ fields, items: [{ text, count, categories }] }` tối đa 10 mục, không có khóa đề nghị, đơn vị, số tiền hay người. `400`, `403`, `502` |
+
 ## Hệ thống và tích hợp
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
