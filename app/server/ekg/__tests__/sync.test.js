@@ -20,8 +20,8 @@ function harness(over = {}) {
     if (path === '/data/rpc/ekg_sync_error') return null
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const sync = createSync({ gw, bffToken: async () => 'service', idp: async () => ({ status: 200, body: [] }), log: { warn() {} },
-    orgName: 'CÔNG TY MẪU', read: over.read ?? (async () => ROWS), debounceMs: 5, everyMs: 60_000 })
+  const sync = createSync({ gw, bffToken: async () => 'service', idp: async () => ({ status: 200, body: [] }), log: { warn: over.warn ?? (() => {}) },
+    orgName: 'CÔNG TY MẪU', read: over.read ?? (async () => ROWS), debounceMs: 5, everyMs: 60_000, reconcile: over.reconcile })
   return { sync, posts }
 }
 
@@ -66,4 +66,17 @@ test('touch does nothing before start, then one run follows a burst of changes',
   sync.touch()
   await wait(30)
   assert.equal(reads, 2)
+})
+
+test('after a written graph the proposals follow it; their failure never fails the sync; a refused graph reconciles nothing', async () => {
+  const seen = []
+  await harness({ reconcile: async (svc, rows) => { seen.push([svc, rows]) } }).sync.run()
+  assert.deepEqual(seen, [['service', ROWS]])
+  const warned = []
+  const failing = harness({ reconcile: async () => { throw new Error('flowable down') }, warn: (_o, m) => warned.push(m) })
+  assert.equal((await failing.sync.run()).inserted, 1)
+  assert.deepEqual(warned, ['ekg reconcile failed'])
+  const none = []
+  await assert.rejects(harness({ refuse: true, reconcile: async () => { none.push(1) } }).sync.run())
+  assert.deepEqual(none, [])
 })

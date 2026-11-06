@@ -67,10 +67,22 @@ export function project(rows) {
   const categories = resolveCategories(records)
   for (const x of [...vendors.entities, ...categories.entities]) node(x.key, x.kind, x.label, x.personal ? 'restricted' : 'org', x.props, { kind: 'derived' })
   for (const r of records) {
-    node(r.key, 'Record', r.label, r.personal ? 'restricted' : 'org', { view: r.view, id: r.id }, view(r.view))
+    // An asset keeps the facts the impact panel reads; the vendor name typed by hand stays out (a confirmed link is the edge).
+    const props = r.kind === 'Asset'
+      ? { view: r.view, id: r.id, name: r.values.name ?? null, purchasedAt: r.values.purchasedAt ?? null, expiresAt: r.values.expiresAt ?? null }
+      : { view: r.view, id: r.id }
+    node(r.key, 'Record', r.label, r.personal ? 'restricted' : 'org', props, view(r.view))
     edge(r.key, KEY.source(r.view), 'fromSource')
-    const target = r.kind === 'Vendor' ? vendors.entityOf.get(r.key) : r.kind === 'Category' ? categories.entityOf.get(r.key) : people.match(r.values)
+    const target = r.kind === 'Vendor' ? vendors.entityOf.get(r.key) : r.kind === 'Category' ? categories.entityOf.get(r.key)
+      : r.kind === 'Person' ? people.match(r.values) : null
     if (target) edge(r.key, target.entity, 'sameAs', { via: target.via, confidence: 1 })
+  }
+  // Links a department head confirmed (spec 2, C4). A vendor that no longer exists leaves the link inert: its edge is dropped below.
+  const recordOf = new Map(records.map((r) => [r.key, r]))
+  for (const l of rows.links ?? []) {
+    const r = l.trang_thai === 'dong-y' ? recordOf.get(KEY.record(l.view, l.record_id)) : null
+    if (r?.kind === 'Asset') edge(r.key, l.vendor_key, 'suppliedBy', { confirmedBy: l.nguoi })
+    else if (r?.kind === 'Vendor' && !vendors.entityOf.has(r.key)) edge(r.key, l.vendor_key, 'sameAs', { via: 'name', confirmedBy: l.nguoi })
   }
   // A vendor and a person's contact record with the same phone, email or bank account: two entities and a signal.
   const personRecords = records.filter((r) => r.kind === 'Person')
