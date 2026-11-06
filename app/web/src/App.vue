@@ -218,12 +218,12 @@ onBeforeUnmount(() => {
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
-    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
+    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"

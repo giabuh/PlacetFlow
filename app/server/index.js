@@ -41,6 +41,7 @@ import { suggestRoutes } from './builder/suggest.js'
 import { t, T } from './org/terms.js'
 import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
+import { goiRoutes } from './goi/routes.js'
 import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
 
@@ -110,6 +111,7 @@ appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
+goiRoutes(app, ctx)
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app

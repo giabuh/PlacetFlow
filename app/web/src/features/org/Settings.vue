@@ -11,7 +11,10 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
-defineProps({ busy: String })
+import PackInstall from './PackInstall.vue'
+defineProps({ busy: String, roles: { type: Array, default: () => [] } })
+// A pack writes what each of these roles guards; the BFF checks again.
+const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const run = inject(RUN)
 const keys = Object.keys(DEFAULT_TERMS)
 const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])), header: true })
@@ -38,10 +41,11 @@ const restore = () => run('Đang khôi phục…', async () => {
   restoring.value = false
 })
 // Read again: another administrator may have saved since this tab started.
-onMounted(() => run('Đang tải…', async () => {
+const reread = async () => {
   applyConfig(await api('/config'))
   fill()
-}))
+}
+onMounted(() => run('Đang tải…', reread))
 fill()
 </script>
 <template>
@@ -72,4 +76,5 @@ fill()
   <UiDialog :open="restoring" danger title="Khôi phục mặc định"
     description="Tên tổ chức trở về tên lúc cài đặt, các từ ngữ về mặc định và giấy in lại quốc hiệu." confirm-label="Khôi phục"
     :busy="!!busy" @close="restoring = false" @confirm="restore" />
+  <PackInstall v-if="PACK_ROLES.every((r) => roles.includes(r))" class="mt-4" :busy="busy" @installed="reread" />
 </template>
