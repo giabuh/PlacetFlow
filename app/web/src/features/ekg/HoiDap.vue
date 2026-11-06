@@ -2,7 +2,7 @@
 <!-- Hỏi đáp (spec 9, D5): ask in plain words, read the answer with its sources; a chip opens the node it cites in a dialog.
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty). -->
 <script setup>
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import { api } from '../../core/api.js'
 import { t } from '../../core/terms.js'
 import { textarea } from '../../ui/classes.js'
@@ -14,9 +14,9 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
 
-const props = defineProps({ initial: Object, busy: String })
+const props = defineProps({ initial: Object, busy: String, initialNodeError: String })
 // Buttons that wrap their text (UiButton cuts it with an ellipsis): examples and chips can be long at 390 px.
-const WRAP = 'max-w-full cursor-pointer rounded-button border border-smoke bg-canvas px-3 py-1.5 text-left text-small text-charcoal hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
+const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
 const id = useId()
 const question = ref('')
 const answer = ref(props.initial ?? null)
@@ -24,8 +24,11 @@ const loading = ref(false)
 const error = ref('')
 // The nodes opened in the dialog, the last one shown; "Quay lại" pops it.
 const stack = ref([])
-const nodeError = ref('')
+const nodeError = ref(props.initialNodeError ?? '')
 const node = computed(() => stack.value.at(-1))
+// The dialog opens only in a browser (its modal helper needs `document`; the render tests run without one).
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 const nodeLoading = ref(false)
 const top = ref(null)
 
@@ -33,6 +36,7 @@ async function ask() {
   if (!canAsk(question.value, loading.value)) return
   loading.value = true
   error.value = ''
+  close()
   try {
     answer.value = await api('/hoi-dap', { method: 'POST', body: { cauHoi: question.value.trim() } })
   } catch (e) {
@@ -80,7 +84,6 @@ const close = () => { stack.value = []; nodeError.value = '' }
     </UiPanel>
 
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
-    <UiAlert v-if="nodeError && !stack.length" tone="error">{{ nodeError }}</UiAlert>
     <p v-else-if="loading" class="text-body text-fog" role="status">Đang tra cứu và soạn câu trả lời…</p>
 
     <UiPanel v-else-if="answer" title="Câu trả lời">
@@ -109,9 +112,9 @@ const close = () => { stack.value = []; nodeError.value = '' }
     </UiPanel>
     <UiPanel v-else><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
 
-    <UiDialog :open="stack.length > 0" :title="node ? `${node.kindLabel}: ${node.label}` : ''" confirm-label="Đóng" @close="close" @confirm="close">
+    <UiDialog :open="mounted && (stack.length > 0 || !!nodeError)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" confirm-label="Đóng" @close="close" @confirm="close">
+      <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>
       <template v-if="node">
-        <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>
         <div ref="top" tabindex="-1" class="sr-only">{{ node.kindLabel }}: {{ node.label }}</div>
         <dl class="flex flex-col gap-1 text-small">
           <div v-for="f in node.facts" :key="f.name" class="flex gap-3">

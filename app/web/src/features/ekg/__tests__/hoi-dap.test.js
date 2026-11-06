@@ -63,3 +63,9 @@ test('the page is busy: Hỏi and the examples are disabled', async () => {
   assert.doesNotMatch(html, /<button type="button"(?![^>]*disabled)[^>]*title="Năm nay/)
   assert.match(html, /<button type="button"[^>]*disabled[^>]*title="Năm nay/)
 })
+
+test('a failed node load never hides the answer', async () => {
+  const html = await renderSfc('features/ekg/HoiDap.vue', { initial: hoiDapAnswer(), initialNodeError: 'Không có dữ liệu này hoặc bạn không được xem' })
+  assert.match(html, /Công ty In Mẫu \(21\.000\.000 đ\)/)
+  assert.match(html, /Đã tra cứu/)
+})
