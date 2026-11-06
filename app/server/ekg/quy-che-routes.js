@@ -9,16 +9,17 @@ import { managersOf } from '../workflow/definitions.js'
 import { parseXml } from '../workflow/bpmn.js'
 import { readAttachment, QueueFullError, extractInWorker } from '../infra/pdftext.js'
 import { processOf } from './sources.js'
+import { dmnXml } from './dmn-cache.js'
 import { splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState } from './quy-che.js'
 
 const enc = encodeURIComponent
 const BAD = 'Thiếu hoặc sai thông tin'
 const NO_POLICY = 'Không tìm thấy quy chế này'
 const NO_VIEW = 'Bạn không được xem quy chế'
-const OTHER_TEAM = 'Quy trình này do nhóm khác quản lý'
-const NO_PROCESS = 'Không tìm thấy quy trình'
 const BUSY = 'Đang bận đọc tệp, hãy thử lại sau ít phút'
 const MA = /^[a-z0-9-]{2,60}$/
+// Path words under /api/quy-che/ that a regulation code must not take.
+const RESERVED = new Set(['ung-vien', 'so-sanh', 'de-xuat', 'lien-ket'])
 const MAX_TEXT = 200_000
 const MAX_CLAUSES = 500
 const MAX_CLAUSE = 20_000
@@ -28,7 +29,9 @@ const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/
 const candId = (l) => `${l.loai}:${l.quy_trinh}:${l.dich}`
 
 export function quyCheRoutes(app, ctx) {
-const { gw, bffToken, rawXml, getFile } = ctx
+const { gw, bffToken, rawXml, getFile, w: word, W: Word } = ctx
+const otherTeam = async () => new HttpError(403, `${await Word('quyTrinh')} này do nhóm khác quản lý`)
+const noProcess = async () => new HttpError(404, `Không tìm thấy ${await word('quyTrinh')} này`)
 const ai = ctx.deps?.quyCheAi ?? createQuyCheAi({ log: ctx.log })
 const extract = ctx.deps?.pdfExtract ?? extractInWorker
 
@@ -52,31 +55,41 @@ async function world(svc) {
     }
     return infos.get(key)
   }
-  const dmnsOf = async (p) => {
-    const seen = new Set()
-    const out = []
-    for (const k of p.rules) {
-      const found = (await gw(svc, `/workflow-dmn/dmn-repository/decisions?key=${enc(k)}&latest=true`)).data?.[0]
-      if (!found || seen.has(`${found.deploymentId}\n${found.resourceName}`)) continue
-      seen.add(`${found.deploymentId}\n${found.resourceName}`)
-      out.push({ xml: await gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(found.deploymentId)}/resourcedata/${enc(found.resourceName)}`, { raw: true }) })
-    }
-    return out
-  }
+  // Processes whose candidates could not be read in full: their links are "unknown", never "gone".
+  const failed = new Set()
   const candMemo = new Map()
-  // id -> candidate for one process; empty when the process is gone.
+  // id -> candidate for one process; a failure is logged and leaves that DMN's rows out.
   const cands = (key) => {
     if (!candMemo.has(key)) {
       candMemo.set(key, (async () => {
-        const p = await info(key)
-        return new Map(p ? candidatesOf([{ key, name: p.name, steps: p.steps, dmns: await dmnsOf(p) }]).map((c) => [c.id, c]) : [])
+        try {
+          const p = await info(key)
+          if (!p) return new Map()
+          const dmns = (await Promise.all(p.rules.map((k) => dmnXml(gw, svc, k).catch((err) => {
+            ctx.log?.warn?.({ err, detail: err.detail, key: k }, 'quy che: decision table unreadable, its rows are left out')
+            failed.add(key)
+            return null
+          })))).filter(Boolean).map((xml) => ({ xml }))
+          return new Map(candidatesOf([{ key, name: p.name, steps: p.steps, dmns }]).map((c) => [c.id, c]))
+        } catch (err) {
+          ctx.log?.warn?.({ err, detail: err.detail, key }, 'quy che: candidates unreadable')
+          failed.add(key)
+          return new Map()
+        }
       })())
     }
     return candMemo.get(key)
   }
+  const mine = async (user, key) => { try { const p = await info(key); return Boolean(p) && manages(user.roles, p.managers) } catch { return false } }
   return {
     keys: defs.map((d) => d.key), info, cands,
-    manages: async (user, key) => { const p = await info(key); return Boolean(p) && manages(user.roles, p.managers) },
+    manages: mine,
+    managedBy: async (user) => (await Promise.all(defs.map((d) => mine(user, d.key).then((ok) => ok && d.key)))).filter(Boolean),
+    // 'ok' | 'xem-lai' | 'mat' | null (not known: the process could not be read)
+    state: async (l, clause) => {
+      const cand = (await cands(l.quy_trinh)).get(candId(l))
+      return !cand && failed.has(l.quy_trinh) ? null : linkState(l, clause, cand)
+    },
   }
 }
 
@@ -107,22 +120,32 @@ async function linkViews(w, user, links, clause) {
     if (!isLeader(user) && !(await w.manages(user, l.quy_trinh))) continue
     const cand = (await w.cands(l.quy_trinh)).get(candId(l))
     out.push({ loai: l.loai, quyTrinh: l.quy_trinh, quyTrinhTen: (await w.info(l.quy_trinh))?.name ?? l.quy_trinh, dich: l.dich, nhan: cand?.label ?? l.dich,
-      trangThai: l.trang_thai, nguon: l.nguon, lyDo: l.ly_do ?? null, tinhTrang: l.trang_thai === 'dong-y' ? linkState(l, clause, cand) : null })
+      trangThai: l.trang_thai, nguon: l.nguon, lyDo: l.ly_do ?? null, tinhTrang: l.trang_thai === 'dong-y' ? await w.state(l, clause) : null })
   }
   return out
+}
+
+// A clause is enforced by a confirmed link whose target is not gone (an unreadable target counts as there).
+const enforcedRefs = async (w, clauses, links) => {
+  const ok = new Set()
+  await Promise.all(clauses.map(async (d) => {
+    for (const l of links.filter((x) => x.ref === d.ref && x.trang_thai === 'dong-y')) {
+      if (await w.state(l, d) !== 'mat') { ok.add(d.ref); return }
+    }
+  }))
+  return ok
 }
 
 app.get('/api/quy-che', async (req) => {
   reader(req.user)
   const svc = await bffToken()
-  const policies = await gw(svc, '/data/quy_che?select=ma,ten,phien_ban,at&order=ma')
-  const [dieu, links] = await Promise.all([gw(svc, '/data/quy_che_dieu?select=ma,phien_ban,ref'),
-    gw(svc, '/data/quy_che_lien_ket?select=ma,ref&trang_thai=eq.dong-y')])
-  return { items: policies.map((p) => {
-    const mine = dieu.filter((d) => d.ma === p.ma && d.phien_ban === p.phien_ban)
-    const linked = new Set(links.filter((l) => l.ma === p.ma).map((l) => l.ref))
-    return { ma: p.ma, ten: p.ten, phienBan: p.phien_ban, soDieu: mine.length, chuaThucThi: mine.filter((d) => !linked.has(d.ref)).length, at: p.at }
-  }) }
+  const [policies, links, w] = await Promise.all([gw(svc, '/data/quy_che?select=ma,ten,phien_ban,at&order=ma'),
+    gw(svc, '/data/quy_che_lien_ket?select=*&trang_thai=eq.dong-y'), world(svc)])
+  return { items: await Promise.all(policies.map(async (p) => {
+    const dieu = await dieuOf(svc, p.ma, p.phien_ban)
+    const ok = await enforcedRefs(w, dieu, links.filter((l) => l.ma === p.ma))
+    return { ma: p.ma, ten: p.ten, phienBan: p.phien_ban, soDieu: dieu.length, chuaThucThi: dieu.filter((d) => !ok.has(d.ref)).length, at: p.at }
+  })) }
 })
 
 app.post('/api/quy-che', async (req) => {
@@ -130,10 +153,11 @@ app.post('/api/quy-che', async (req) => {
   const b = req.body ?? {}
   const ten = typeof b.ten === 'string' ? b.ten.trim() : ''
   const hasText = typeof b.text === 'string' && b.text.trim() !== ''
-  const hasFile = typeof b.fileKey === 'string' && b.fileKey !== ''
-  const ma = b.ma === undefined ? slug(ten) : b.ma
-  if (!ten || ten.length > 300 || hasText === hasFile || (b.text !== undefined && !hasText && !hasFile) || (hasText && b.text.length > MAX_TEXT)
-    || (b.ma !== undefined && typeof b.ma !== 'string') || !MA.test(ma)) throw new HttpError(400, BAD)
+  const hasFile = typeof b.fileKey === 'string' && b.fileKey.trim() !== ''
+  let ma = b.ma === undefined ? slug(ten) : b.ma
+  if (b.ma === undefined && RESERVED.has(ma)) ma = `${ma}-1`
+  if (!ten || ten.length > 300 || hasText === hasFile || (b.text != null && b.fileKey != null) || (hasText && b.text.length > MAX_TEXT)
+    || (b.ma !== undefined && typeof b.ma !== 'string') || !MA.test(ma) || RESERVED.has(ma)) throw new HttpError(400, BAD)
   let text = b.text
   if (hasFile) {
     let read
@@ -144,7 +168,8 @@ app.post('/api/quy-che', async (req) => {
       throw e
     }
     if (read.unreadable) throw new HttpError(400, `Không đọc được tệp: ${read.unreadable}`)
-    text = read.text.slice(0, MAX_TEXT)
+    text = read.text
+    if (text.length > MAX_TEXT) throw new HttpError(400, BAD)
   }
   const now = splitClauses(text)
   if (!now.length) throw new HttpError(400, 'Không tìm thấy Điều nào trong văn bản')
@@ -162,8 +187,8 @@ app.get('/api/quy-che/ung-vien', async (req) => {
   const key = req.query.quyTrinh
   if (typeof key !== 'string' || !key || key.length > 200) throw new HttpError(400, BAD)
   const w = await world(await bffToken())
-  if (!(await w.info(key))) throw new HttpError(404, NO_PROCESS)
-  if (!(await w.manages(req.user, key))) throw new HttpError(403, OTHER_TEAM)
+  if (!(await w.info(key))) throw await noProcess()
+  if (!(await w.manages(req.user, key))) throw await otherTeam()
   return { items: [...(await w.cands(key)).values()].map(({ id, loai, quyTrinh, dich, label, text }) => ({ id, loai, quyTrinh, dich, label, text })) }
 })
 
@@ -175,18 +200,11 @@ app.get('/api/quy-che/:ma', async (req) => {
   if (v === null) throw new HttpError(400, BAD)
   if (v < 1 || v > p.phien_ban) throw new HttpError(404, NO_POLICY)
   const [dieu, links, w] = await Promise.all([dieuOf(svc, p.ma, v), linksOf(svc, p.ma), world(svc)])
-  const chua = []
+  // The unfiltered links decide enforcement: a clause is not unenforced just because the viewer manages no linked process.
+  const ok = await enforcedRefs(w, dieu, links)
+  const chua = dieu.filter((d) => !ok.has(d.ref)).map((d) => d.ref)
   const out = []
-  for (const d of dieu) {
-    const mine = links.filter((l) => l.ref === d.ref)
-    // The unfiltered links decide enforcement: a clause is not unenforced just because the viewer manages no linked process.
-    let enforced = false
-    for (const l of mine.filter((x) => x.trang_thai === 'dong-y')) {
-      if (linkState(l, d, (await w.cands(l.quy_trinh)).get(candId(l))) !== 'mat') { enforced = true; break }
-    }
-    if (!enforced) chua.push(d.ref)
-    out.push({ ref: d.ref, tieuDe: d.tieu_de, noiDung: d.noi_dung, lienKet: await linkViews(w, req.user, mine, d) })
-  }
+  for (const d of dieu) out.push({ ref: d.ref, tieuDe: d.tieu_de, noiDung: d.noi_dung, lienKet: await linkViews(w, req.user, links.filter((l) => l.ref === d.ref), d) })
   return { ma: p.ma, ten: p.ten, phienBan: v, phienBans: Array.from({ length: p.phien_ban }, (_, i) => i + 1), dieu: out, chuaThucThi: chua }
 })
 
@@ -230,7 +248,7 @@ app.post('/api/quy-che/:ma/de-xuat', ctx.aiLimit, async (req) => {
   const w = await world(svc)
   const { clause, view } = await clauseLinks(svc, w, req.user, p, ref)
   const all = new Map()
-  for (const key of w.keys) if (await w.manages(req.user, key)) for (const [id, c] of await w.cands(key)) all.set(id, c)
+  for (const m of await Promise.all((await w.managedBy(req.user)).map((key) => w.cands(key)))) for (const [id, c] of m) all.set(id, c)
   const candidates = [...all.values()]
   let nguon = 'ai'
   let proposals = await ai.propose(clause, candidates)
@@ -254,14 +272,15 @@ app.post('/api/quy-che/:ma/lien-ket', async (req) => {
   const svc = await bffToken()
   const p = await policyOf(svc, req.params.ma)
   const w = await world(svc)
-  if (!(await w.info(b.quyTrinh))) throw new HttpError(400, BAD)
-  if (!(await w.manages(req.user, b.quyTrinh))) throw new HttpError(403, OTHER_TEAM)
+  if (!(await w.info(b.quyTrinh))) throw await noProcess()
+  if (!(await w.manages(req.user, b.quyTrinh))) throw await otherTeam()
   const { clause, view } = await clauseLinks(svc, w, req.user, p, b.ref)
   const cand = (await w.cands(b.quyTrinh)).get(`${b.loai}:${b.quyTrinh}:${b.dich}`)
-  if (!cand) throw new HttpError(400, BAD)
-  const old = (await linksOf(svc, p.ma, b.ref)).find((l) => candId(l) === cand.id)
+  const old = (await linksOf(svc, p.ma, b.ref)).find((l) => l.loai === b.loai && l.quy_trinh === b.quyTrinh && l.dich === b.dich)
+  // A target that is gone can still be dismissed, but no new link may point at it.
+  if (!cand && !(old && b.trangThai === 'tu-choi')) throw new HttpError(400, BAD)
   await save(svc, { ma: p.ma, ref: b.ref, loai: b.loai, quy_trinh: b.quyTrinh, dich: b.dich, trang_thai: b.trangThai, nguon: old?.nguon ?? 'nguoi',
-    ly_do: old?.ly_do ?? null, bam_dieu: clause.bam, bam_dich: cand.bam, nguoi: req.user.username })
+    ly_do: old?.ly_do ?? null, bam_dieu: clause.bam, bam_dich: cand?.bam ?? old.bam_dich, nguoi: req.user.username })
   ctx.ekgSync?.touch?.()
   return view()
 })

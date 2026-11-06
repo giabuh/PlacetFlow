@@ -6,6 +6,7 @@ import { parseXml, dataObjects, parseLookups, byTag, NS } from '../workflow/bpmn
 import { fixedReviewGroups } from '../insights/watch.js'
 import { expenseConfig } from './expense.js'
 import { isSystemProcess } from '../workflow/system.js'
+import { dmnXml } from './dmn-cache.js'
 
 const enc = encodeURIComponent
 // shortcut: one page of 1000 per Keycloak list and process-definition list, warned when exceeded; page with start/first past that size.
@@ -91,6 +92,12 @@ export async function readSources({ gw, svc, idp, log }) {
     }
   }))).filter(Boolean)
 
+  // The decision tables of processes that a confirmed regulation link points into, to know which rows still exist (spec 4, C4).
+  // A pinned key names one deployment, so each is read once (dmn-cache); a failed read fails the whole read.
+  const withRules = new Set(quyCheLienKet.filter((l) => l.trang_thai === 'dong-y' && l.loai === 'luat').map((l) => l.quy_trinh))
+  const quyCheDmns = Object.fromEntries(await Promise.all(processes.filter((p) => withRules.has(p.key)).map(async (p) =>
+    [p.key, (await Promise.all(p.rules.map((k) => dmnXml(gw, svc, k)))).filter(Boolean)])))
+
   // Every page of a Flowable query; a row that a new one pushed across a page boundary is kept once.
   // shortcut: an open task completed between two page reads pulls the next page up by one and can skip a task (only above 1000 open tasks of one process), page by a stable key (e.g. createTime asc) if that size is reached.
   const all = async (path, body) => {
@@ -120,7 +127,7 @@ export async function readSources({ gw, svc, idp, log }) {
     : [[], []]
 
   return {
-    units, staff, budgets, history, registry, links, records, sources, quyChe, quyCheDieu, quyCheLienKet,
+    units, staff, budgets, history, registry, links, records, sources, quyChe, quyCheDieu, quyCheLienKet, quyCheDmns,
     roles: roleNames.map((ma) => ({ ma, ten: label.get(ma) ?? ma })),
     users, processes,
     instances: perProcess.flatMap((x) => x.instances),

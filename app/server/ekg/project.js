@@ -5,6 +5,7 @@
 import { KEY, CONTACT, BUDGET_READERS, processScope, unitScope, normalize } from './concepts.js'
 import { recordsOf, resolveVendors, resolveCategories, personIndex } from './resolve.js'
 import { expenseConfig, requestFacts } from './expense.js'
+import { candidatesOf, linkState } from './quy-che.js'
 import { vnDate } from './dates.js'
 import { day } from './format.js'
 import { outcomeOf } from '../workflow/progress.js'
@@ -126,9 +127,8 @@ export function project(rows) {
   }
 
   // Internal regulations (spec 4): the latest version's clauses; a confirmed link counts only while its target exists now.
-  // A luat link names the decision without its deploy pin; it points at the current Rule node of that key.
-  const ruleOf = new Map()
-  for (const p of rows.processes) for (const r of p.rules) if (!ruleOf.has(r.replace(PIN, ''))) ruleOf.set(r.replace(PIN, ''), KEY.rule(r))
+  // A luat link names the decision without its deploy pin and a row id; it points at the Rule node of that key in its own
+  // process, and only while the row is still in that table's current DMN (state not 'mat'). A buoc link, while the step exists.
   const latest = new Map((rows.quyChe ?? []).map((q) => [q.ma, q.phien_ban]))
   for (const q of rows.quyChe ?? []) node(KEY.policy(q.ma), 'Policy', q.ten, 'org', { ma: q.ma, version: q.phien_ban }, view('quy_che'))
   for (const d of rows.quyCheDieu ?? []) {
@@ -136,12 +136,27 @@ export function project(rows) {
     const ck = node(KEY.clause(d.ma, d.ref), 'Clause', d.tieu_de ? `${d.ref}. ${d.tieu_de}` : d.ref, 'org', { policy: d.ma, ref: d.ref, title: d.tieu_de, version: d.phien_ban }, view('quy_che_dieu'))
     edge(KEY.policy(d.ma), ck, 'hasClause')
   }
+  const procOf = new Map(rows.processes.map((p) => [p.key, p]))
+  const candsOf = new Map()
+  const cands = (key) => {
+    if (!candsOf.has(key)) {
+      const p = procOf.get(key)
+      candsOf.set(key, new Map(p ? candidatesOf([{ key, name: p.name, steps: p.steps, dmns: (rows.quyCheDmns?.[key] ?? []).map((xml) => ({ xml })) }]).map((c) => [c.id, c]) : []))
+    }
+    return candsOf.get(key)
+  }
+  const ruleRows = new Map() // `${clause key}\n${rule key}` -> row ids
   for (const l of rows.quyCheLienKet ?? []) {
     if (l.trang_thai !== 'dong-y') continue
+    const clause = KEY.clause(l.ma, l.ref)
+    if (l.loai === 'buoc') { edge(clause, KEY.step(l.quy_trinh, l.dich), 'enforcedBy', {}, view('quy_che_lien_ket')); continue }
     const at = l.dich.lastIndexOf('#')
-    const to = l.loai === 'luat' ? ruleOf.get(l.dich.slice(0, at)) : KEY.step(l.quy_trinh, l.dich)
-    edge(KEY.clause(l.ma, l.ref), to, 'enforcedBy', l.loai === 'luat' ? { row: l.dich.slice(at + 1) } : {}, view('quy_che_lien_ket'))
+    const rule = procOf.get(l.quy_trinh)?.rules.find((r) => r.replace(PIN, '') === l.dich.slice(0, at))
+    if (!rule || linkState(l, null, cands(l.quy_trinh).get(`luat:${l.quy_trinh}:${l.dich}`)) === 'mat') continue
+    const k = `${clause}\n${KEY.rule(rule)}`
+    ruleRows.set(k, [...(ruleRows.get(k) ?? []), l.dich.slice(at + 1)])
   }
+  for (const [k, ids] of ruleRows) { const [clause, rule] = k.split('\n'); edge(clause, rule, 'enforcedBy', { rows: ids.sort() }, view('quy_che_lien_ket')) }
 
   // The old spending ledger: each row is a request and its decision, valid from its date.
   for (const h of rows.history) {

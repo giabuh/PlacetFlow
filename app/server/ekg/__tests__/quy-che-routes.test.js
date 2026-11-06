@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
+import { clearDmnCache } from '../dmn-cache.js'
 import { QueueFullError } from '../../infra/pdftext.js'
 
 const read = (p) => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
@@ -24,7 +25,9 @@ async function harness(t, user = ADMIN, deps = {}) {
     db.paths.push(path)
     const url = new URL(`http://x${path}`)
     if (opts.raw && path.includes('/process-definitions/')) return path.includes('khac') ? OTHER : MUA
+    if (opts.raw && db.dmnDown) throw Object.assign(new Error('Flowable 503'), { status: 503 })
     if (opts.raw) return DMN
+    if (path.startsWith('/data/cau_hinh?')) return []
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: DEFS }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
@@ -190,4 +193,44 @@ test('a 22023 from SQL is a 400 with a fixed message, or a 404 for an unknown re
   db.sqlError = 'Không tìm thấy quy chế này'
   assert.equal((await call('POST', '/api/quy-che', { ten: 'Quy chế', text: V1 })).statusCode, 404)
   assert.equal((await call('POST', '/api/quy-che', { ten: 'a'.repeat(301), text: V1, ma: 'ok-ma' })).statusCode, 400)
+})
+
+const link = { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'dong-y' }
+const U = '/api/quy-che/quy-che-chi-tieu/lien-ket'
+
+test('a long PDF text is refused, never cut; whitespace-only text with a fileKey is not "one input"; reserved codes', async (t) => {
+  const long = await harness(t, ADMIN, { getFile: async () => pdf(), pdfExtract: async () => `${'x'.repeat(200_001)}\n${V1}` })
+  const r = await long.call('POST', '/api/quy-che', { ten: 'Dài', fileKey: KEY })
+  assert.equal(r.statusCode, 400, r.body); assert.equal(long.db.rpc.length, 0)
+  const { call } = await harness(t)
+  assert.equal((await call('POST', '/api/quy-che', { ten: 'Tệp', text: '   ', fileKey: KEY })).statusCode, 400)
+  assert.equal((await call('POST', '/api/quy-che', { ten: 'Tệp', text: V1, fileKey: KEY })).statusCode, 400)
+  assert.equal((await call('POST', '/api/quy-che', { ten: 'Tệp', text: V1, ma: 'ung-vien' })).statusCode, 400)
+  assert.equal((await call('POST', '/api/quy-che', { ten: 'Ung vien', text: V1 })).json().ma, 'ung-vien-1')
+})
+
+test('an unreadable decision table never fails the page; its links are unknown, not gone', async (t) => {
+  const { db, call } = await harness(t)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  assert.equal((await call('POST', U, link)).statusCode, 200)
+  clearDmnCache()
+  db.dmnDown = true
+  const d = await call('GET', '/api/quy-che/quy-che-chi-tieu')
+  assert.equal(d.statusCode, 200, d.body)
+  assert.equal(d.json().dieu[0].lienKet[0].tinhTrang, null)
+  assert.equal((await call('GET', '/api/quy-che')).statusCode, 200)
+})
+
+test('list and detail agree on a vanished row; it can still be dismissed with tu-choi, not confirmed again', async (t) => {
+  const { db, call } = await harness(t)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push({ ma: 'quy-che-chi-tieu', ref: 'Điều 1', loai: 'luat', quy_trinh: 'mua-sam', dich: 'muaSam_capDuyet#r99', trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: 'a', bam_dich: 'b' })
+  const d = (await call('GET', '/api/quy-che/quy-che-chi-tieu')).json()
+  assert.deepEqual([d.dieu[0].lienKet[0].tinhTrang, d.chuaThucThi], ['mat', ['Điều 1', 'Điều 2']])
+  assert.equal((await call('GET', '/api/quy-che')).json().items[0].chuaThucThi, 2)
+  const gone = { ...link, dich: 'muaSam_capDuyet#r99' }
+  assert.equal((await call('POST', U, gone)).statusCode, 400)
+  assert.equal((await call('POST', U, { ...gone, trangThai: 'tu-choi' })).statusCode, 200)
+  assert.equal(db.lk[0].trang_thai, 'tu-choi')
+  assert.equal((await call('POST', U, { ...link, quyTrinh: 'khong-co' })).statusCode, 404)
 })
