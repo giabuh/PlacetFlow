@@ -68,7 +68,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     <div ref="footer" class="relative shrink-0 border-t border-sidebar-border p-3">
       <button type="button" class="flex w-full cursor-pointer items-center gap-2.25 rounded-button p-2.25 text-left hover:bg-sidebar-chip"
         :aria-expanded="menu" aria-label="Tài khoản" @click="menu = !menu">
-        <span class="grid size-7.5 shrink-0 place-items-center rounded-full bg-brand-50 text-micro font-semibold text-blue-deep" aria-hidden="true">{{ initials(user.name) }}</span>
+        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-micro font-semibold text-blue-deep" aria-hidden="true">{{ initials(user.name) }}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium text-canvas">{{ user.name }}</span>
           <span class="block truncate text-micro text-sidebar-muted">{{ user.username }}</span>
