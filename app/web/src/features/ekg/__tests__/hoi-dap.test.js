@@ -24,7 +24,8 @@ test('an AI answer: text, badge, search note, one chip per citation (open ones a
   assert.match(html, /AI trả lời, đã đối chiếu số liệu/)
   assert.match(html, /Tìm theo nghĩa/)
   for (const c of a.citations) assert.ok(html.includes(`${c.kindLabel}: ${c.label}`), c.label)
-  assert.equal((html.match(/<button[^>]*title="[^"]*"/g) ?? []).length, 2)
+  assert.equal((html.match(/<button[^>]*title="(Đề nghị|Ngân sách): /g) ?? []).length, 2)
+  assert.match(html, /title="Đề nghị: In ấn tài liệu sự kiện cuối năm\. Đã duyệt, 21\.000\.000 đ"/)
   assert.match(html, /Đã tra cứu/)
   assert.match(html, /Tổng hợp chi theo nhà cung cấp \(4 kết quả\)/)
   assert.doesNotMatch(html, /Chưa có câu hỏi nào/)
@@ -55,4 +56,10 @@ test('impact panel: similar requests with "giống 87%"; none when the search is
   for (const similar of [{ items: similarRequests().items, search: 'off' }, { items: [], search: 'semantic' }, null]) {
     assert.doesNotMatch(await renderSfc('features/ekg/ImpactPanel.vue', { ...base, similar }), /gần giống/)
   }
+})
+
+test('the page is busy: Hỏi and the examples are disabled', async () => {
+  const html = await renderSfc('features/ekg/HoiDap.vue', { busy: 'Đang tải…' })
+  assert.doesNotMatch(html, /<button type="button"(?![^>]*disabled)[^>]*title="Năm nay/)
+  assert.match(html, /<button type="button"[^>]*disabled[^>]*title="Năm nay/)
 })

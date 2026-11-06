@@ -2,7 +2,7 @@
 <!-- Hỏi đáp (spec 9, D5): ask in plain words, read the answer with its sources; a chip opens the node it cites in a dialog.
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty). -->
 <script setup>
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { api } from '../../core/api.js'
 import { t } from '../../core/terms.js'
 import { textarea } from '../../ui/classes.js'
@@ -14,7 +14,9 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
 
-const props = defineProps({ initial: Object })
+const props = defineProps({ initial: Object, busy: String })
+// Buttons that wrap their text (UiButton cuts it with an ellipsis): examples and chips can be long at 390 px.
+const WRAP = 'max-w-full cursor-pointer rounded-button border border-smoke bg-canvas px-3 py-1.5 text-left text-small text-charcoal hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 const id = useId()
 const question = ref('')
 const answer = ref(props.initial ?? null)
@@ -24,6 +26,8 @@ const error = ref('')
 const stack = ref([])
 const nodeError = ref('')
 const node = computed(() => stack.value.at(-1))
+const nodeLoading = ref(false)
+const top = ref(null)
 
 async function ask() {
   if (!canAsk(question.value, loading.value)) return
@@ -41,15 +45,22 @@ async function ask() {
 
 // Loads a node into the dialog on top of the ones already opened.
 async function open(key) {
+  if (nodeLoading.value) return
+  nodeLoading.value = true
   nodeError.value = ''
+  const first = !stack.value.length
   try {
     const card = await api(`/hoi-dap/nut/${encodeURIComponent(key)}`)
     stack.value = [...stack.value, card]
+    if (!first) { await nextTick(); top.value?.focus() }
   } catch (e) {
-    if (stack.value.length) nodeError.value = errorText(e)
-    else error.value = errorText(e)
+    // The answer card stays; the message shows in the dialog, or above the chips when no card is open yet.
+    nodeError.value = errorText(e)
+  } finally {
+    nodeLoading.value = false
   }
 }
+const back = async () => { nodeError.value = ''; stack.value = stack.value.slice(0, -1); await nextTick(); top.value?.focus() }
 const close = () => { stack.value = []; nodeError.value = '' }
 </script>
 
@@ -62,13 +73,14 @@ const close = () => { stack.value = []; nodeError.value = '' }
           <small class="self-end text-micro text-fog">{{ question.length }}/{{ MAX }}</small>
         </UiField>
         <div class="flex flex-wrap items-center gap-2">
-          <UiButton type="submit" variant="primary" :disabled="!canAsk(question, loading)">Hỏi</UiButton>
-          <UiButton v-for="e in EXAMPLES" :key="e" size="sm" class="max-w-full" @click="question = e">{{ e }}</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!canAsk(question, loading || !!busy)">Hỏi</UiButton>
+          <button v-for="e in EXAMPLES" :key="e" type="button" :class="WRAP" :disabled="loading || !!busy" :title="e" @click="question = e">{{ e }}</button>
         </div>
       </form>
     </UiPanel>
 
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <UiAlert v-if="nodeError && !stack.length" tone="error">{{ nodeError }}</UiAlert>
     <p v-else-if="loading" class="text-body text-fog" role="status">Đang tra cứu và soạn câu trả lời…</p>
 
     <UiPanel v-else-if="answer" title="Câu trả lời">
@@ -82,8 +94,8 @@ const close = () => { stack.value = []; nodeError.value = '' }
           <h4 id="h-hd-cite" class="text-small font-medium">Căn cứ</h4>
           <ul class="mt-1.5 flex flex-wrap gap-2">
             <li v-for="c in answer.citations" :key="c.key" class="min-w-0 max-w-full">
-              <UiButton v-if="c.open" size="sm" class="max-w-full" :title="c.line" @click="open(c.key)">{{ c.kindLabel }}: {{ c.label }}</UiButton>
-              <UiBadge v-else tone="neutral" :title="c.line">{{ c.kindLabel }}: {{ c.label }}</UiBadge>
+              <button v-if="c.open" type="button" :class="WRAP" :disabled="nodeLoading" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
+              <UiBadge v-else tone="neutral" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</UiBadge>
             </li>
           </ul>
         </section>
@@ -100,6 +112,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
     <UiDialog :open="stack.length > 0" :title="node ? `${node.kindLabel}: ${node.label}` : ''" confirm-label="Đóng" @close="close" @confirm="close">
       <template v-if="node">
         <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>
+        <div ref="top" tabindex="-1" class="sr-only">{{ node.kindLabel }}: {{ node.label }}</div>
         <dl class="flex flex-col gap-1 text-small">
           <div v-for="f in node.facts" :key="f.name" class="flex gap-3">
             <dt class="w-2/5 shrink-0 text-fog wrap-anywhere">{{ f.name }}</dt>
@@ -110,11 +123,11 @@ const close = () => { stack.value = []; nodeError.value = '' }
           <h4 id="h-hd-links" class="text-small font-medium">Liên quan</h4>
           <ul class="mt-1.5 flex flex-col gap-1.5">
             <li v-for="(l, k) in node.links" :key="`${l.edge}-${l.key}-${k}`">
-              <UiButton size="sm" class="max-w-full" @click="open(l.key)">{{ l.edgeLabel }}: {{ l.kindLabel }} {{ l.label }}</UiButton>
+              <button type="button" :class="WRAP" :disabled="nodeLoading" :title="`${l.edgeLabel}: ${l.kindLabel} ${l.label}`" @click="open(l.key)">{{ l.edgeLabel }}: {{ l.kindLabel }} {{ l.label }}</button>
             </li>
           </ul>
         </section>
-        <div v-if="stack.length > 1"><UiButton size="sm" @click="stack = stack.slice(0, -1)">Quay lại</UiButton></div>
+        <div v-if="stack.length > 1"><UiButton size="sm" @click="back">Quay lại</UiButton></div>
       </template>
     </UiDialog>
   </div>
