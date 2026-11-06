@@ -27,6 +27,9 @@ function fakes(over = {}) {
     if (path === '/data/ekg_lien_ket?select=view,record_id,vendor_key,trang_thai,nguoi&order=view,record_id,vendor_key') return [{ view: 'mh_ncc', record_id: 'NCC-9', vendor_key: 'Vendor:mst:1', trang_thai: 'dong-y', nguoi: 'tp.kho' }]
     if (path === '/data/mh_ncc?select=*') return [{ mst: '9900100001', ten: 'Vân Khê' }]
     if (path === '/data/nguon_du_lieu?select=view,nhan,phong_ban') return [{ view: 'can_bo', nhan: 'Cán bộ', phong_ban: 'Phòng Tổ chức' }]
+    if (path === '/data/quy_che?select=ma,ten,phien_ban&order=ma') { if (over.quyCheDown) throw new Error('PostgREST 503'); return [{ ma: 'qc', ten: 'Quy chế', phien_ban: 1 }] }
+    if (path === '/data/quy_che_dieu?select=ma,phien_ban,ref,thu_tu,tieu_de&order=ma,phien_ban,thu_tu') return [{ ma: 'qc', phien_ban: 1, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Phạm vi' }]
+    if (path === '/data/quy_che_lien_ket?select=ma,ref,loai,quy_trinh,dich,trang_thai&order=ma,ref,loai,quy_trinh,dich') return []
     if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }]
     if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return over.defs ?? { total: 3, data: DEFS }
     if (path === '/workflow/query/historic-process-instances') return over.hist ? over.hist(opts.body) : { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
@@ -82,6 +85,14 @@ test('a source that cannot be read fails the read; more than one page is warned'
   await readSources({ gw: full.gw, svc: 'service', idp: full.idp, log: full.log })
   assert.equal(full.warnings.length, 1)
   assert.match(full.warnings[0], /more than one page/)
+})
+
+test('the regulations are read, and a failed read fails the whole read', async () => {
+  const f = fakes()
+  const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  assert.deepEqual([rows.quyChe.length, rows.quyCheDieu.length, rows.quyCheLienKet], [1, 1, []])
+  const down = fakes({ quyCheDown: true })
+  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /PostgREST 503/)
 })
 
 test('a process definition that cannot be fetched fails the read; one that cannot be parsed is left out, the others kept', async () => {

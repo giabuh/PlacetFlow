@@ -3,6 +3,7 @@
 // vendor, a shared contact is a signal and never a merge, history becomes requests and decisions, the projection is stable.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { project } from '../project.js'
 
 const MEANS = 'soTien=amount, loaiChi=category, mstNcc=vendor'
@@ -169,4 +170,43 @@ test('spec 2: an asset row is a record with its dates; confirmed links make it s
   assert.deepEqual(edgesOf(g, 'suppliedBy').map((e) => [e.src, e.dst, e.props.confirmedBy]), [['Record:kho_tai_san:TS-003', 'Vendor:mst:9900100001', 'tp.kho']])
   assert.deepEqual(edgesOf(g, 'sameAs').filter((e) => e.props.via === 'name').map((e) => [e.src, e.dst, e.props.confirmedBy]),
     [['Record:kt_ten:T-1', 'Vendor:mst:9900100001', 'ketoan']], 'a rejected link, a missing record and a vanished vendor write nothing')
+})
+
+const DMN = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.cap-duyet.dmn', import.meta.url), 'utf8')
+const PIN_A = 'muaSam_capDuyet__0123456789abcdef0123456789abcdef'
+
+test('regulations: latest version as Policy and Clause; only confirmed links to targets that exist now become enforcedBy', () => {
+  const link = (ref, loai, dich, trang_thai = 'dong-y', quy_trinh = 'mua-sam') => ({ ma: 'qc', ref, loai, quy_trinh, dich, trang_thai })
+  const g = project(rows({
+    processes: [{ ...rows().processes[0], rules: [PIN_A] }, { ...rows().processes[0], key: 'b', rules: ['muaSam_capDuyet__ffffffffffffffffffffffffffffffff'] }],
+    quyCheDmns: { 'mua-sam': [DMN] },
+    quyChe: [{ ma: 'qc', ten: 'Quy chế chi tiêu', phien_ban: 2 }],
+    quyCheDieu: [
+      { ma: 'qc', phien_ban: 1, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Cũ', bam: 'x' },
+      { ma: 'qc', phien_ban: 2, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Phạm vi', bam: 'y' },
+      { ma: 'qc', phien_ban: 2, ref: 'Điều 4', thu_tu: 2, tieu_de: 'Thẩm quyền', bam: 'z' },
+    ],
+    quyCheLienKet: [
+      link('Điều 4', 'luat', 'muaSam_capDuyet#r4'), link('Điều 4', 'luat', 'muaSam_capDuyet#r2'), link('Điều 4', 'buoc', 'tpReview'),
+      link('Điều 1', 'buoc', 'bgdReview', 'de-xuat'), link('Điều 1', 'buoc', 'tpReview', 'tu-choi'),
+      link('Điều 4', 'buoc', 'daBiXoa'), link('Điều 4', 'luat', 'khongCo#r1'), link('Điều 4', 'luat', 'muaSam_capDuyet#r99'), link('Điều 9', 'buoc', 'tpReview'),
+      link('Điều 1', 'luat', 'muaSam_capDuyet#r4', 'dong-y', 'b'), // process b has no DMN read: it never points at mua-sam's Rule
+    ],
+  }))
+  assert.equal(nodeOf(g, 'Policy:qc').props.version, 2)
+  assert.equal(nodeOf(g, 'Policy:qc').scope, 'org')
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'Clause').map((n) => [n.key, n.scope, n.label]),
+    [['Clause:qc:Điều 1', 'org', 'Điều 1. Phạm vi'], ['Clause:qc:Điều 4', 'org', 'Điều 4. Thẩm quyền']])
+  assert.deepEqual(edgesOf(g, 'hasClause').map((e) => [e.src, e.dst]), [['Policy:qc', 'Clause:qc:Điều 1'], ['Policy:qc', 'Clause:qc:Điều 4']])
+  assert.deepEqual(edgesOf(g, 'enforcedBy').map((e) => [e.src, e.dst, e.props]),
+    [['Clause:qc:Điều 4', `Rule:${PIN_A}`, { rows: ['r2', 'r4'] }], ['Clause:qc:Điều 4', 'Step:mua-sam:tpReview', {}]])
+})
+
+test('regulations: a row whose text changed is still projected; a vanished row is not', () => {
+  const base = { processes: [{ ...rows().processes[0], rules: [PIN_A] }], quyChe: [{ ma: 'qc', ten: 'Q', phien_ban: 1 }],
+    quyCheDieu: [{ ma: 'qc', phien_ban: 1, ref: 'Điều 4', thu_tu: 1, tieu_de: 'T', bam: 'z' }] }
+  const l = { ma: 'qc', ref: 'Điều 4', loai: 'luat', quy_trinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trang_thai: 'dong-y', bam_dieu: 'old', bam_dich: 'old' }
+  const edges = (xml) => edgesOf(project(rows({ ...base, quyCheLienKet: [l], quyCheDmns: { 'mua-sam': [xml] } })), 'enforcedBy').length
+  assert.equal(edges(DMN), 1, 'hashes differ (xem-lai) and the row is still enforcing')
+  assert.equal(edges(DMN.replace('id="r4"', 'id="r44"')), 0)
 })
