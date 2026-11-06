@@ -940,8 +940,10 @@ async function realThayDoi() {
     if (url.pathname === '/data/ns_don_vi') return [{ ma_dv: 'hcth', ten: 'Phòng HCTH' }]
     if (url.pathname === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (url.pathname === '/data/quy_che') return [{ ma: 'qc', ten: 'Quy chế chi', phien_ban: 3 }]
-    if (url.pathname === '/data/quy_che_dieu') return [{ ma: 'qc', ref: 'Điều 4', tieu_de: 'Thẩm quyền', bam: 'D4' }]
-    if (url.pathname === '/data/quy_che_lien_ket') return [link, stepLink]
+    // eq. values are read literally, as PostgREST does: a quoted key finds nothing.
+    const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '') ?? null
+    if (url.pathname === '/data/quy_che_dieu') return eq('ma') === null || eq('ma') === 'qc' ? [{ ma: 'qc', ref: 'Điều 4', tieu_de: 'Thẩm quyền', bam: 'D4' }] : []
+    if (url.pathname === '/data/quy_che_lien_ket') return eq('quy_trinh') === 'mua-sam' ? [link, stepLink] : []
     if (url.pathname === '/data/cau_hinh') return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }

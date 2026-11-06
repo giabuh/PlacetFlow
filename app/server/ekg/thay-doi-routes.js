@@ -30,7 +30,6 @@ const PAGE = 1000
 const MAX_PAGES = 10
 const VERSION = /^[1-9]\d{0,5}$/
 const toVersion = (v) => (VERSION.test(String(v)) ? Number(v) : null)
-const quoted = (s) => enc(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 
 // Our own 4xx pass; a gateway error (gw always sets `detail`) or anything unexpected is the house 502.
 async function platform(fn) {
@@ -93,7 +92,7 @@ async function clausesOf(svc, links) {
   const out = {}
   await Promise.all([...new Set(links.map((l) => l.ma))].filter((ma) => policies.has(ma)).map(async (ma) => {
     const p = policies.get(ma)
-    for (const d of await gw(svc, `/data/quy_che_dieu?select=ref,tieu_de,bam&ma=eq.${quoted(ma)}&phien_ban=eq.${p.phien_ban}`)) out[`${ma}#${d.ref}`] = { ten: p.ten, tieuDe: d.tieu_de, bam: d.bam }
+    for (const d of await gw(svc, `/data/quy_che_dieu?select=ref,tieu_de,bam&ma=eq.${enc(ma)}&phien_ban=eq.${p.phien_ban}`)) out[`${ma}#${d.ref}`] = { ten: p.ten, tieuDe: d.tieu_de, bam: d.bam }
   }))
   return out
 }
@@ -136,7 +135,7 @@ async function impact(svc, key, latest, before, after, truoc, sau) {
   const [shapeB, shapeA] = [shapeFrom(key, before), shapeFrom(key, after)]
   const diff = diffShapes(shapeB, shapeA)
   const [roles, links] = await Promise.all([gw(svc, '/data/vai_tro?select=ma,ten'),
-    gw(svc, `/data/quy_che_lien_ket?select=*&trang_thai=eq.dong-y&quy_trinh=eq.${quoted(key)}`)])
+    gw(svc, `/data/quy_che_lien_ket?select=*&trang_thai=eq.dong-y&quy_trinh=eq.${enc(key)}`)])
   const [clauses, work] = await Promise.all([clausesOf(svc, links), openWork(svc, key, latest, diff.buoc)])
   const [viewB, viewA] = [sideView(shapeB, labels(roles)), sideView(shapeA, labels(roles))]
   const buoc = diff.buoc.map((b) => ({ id: b.id, trangThai: b.trangThai, doi: b.doi, ten: b.sau?.ten ?? b.truoc.ten,

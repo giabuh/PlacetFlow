@@ -69,8 +69,10 @@ async function harness(t, user = ADMIN, over = {}) {
     if (url.pathname === '/data/ns_don_vi') return [{ ma_dv: 'hcth', ten: 'Phòng HCTH' }, { ma_dv: 'qtvt', ten: 'Phòng QTVT' }]
     if (url.pathname === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (url.pathname === '/data/quy_che') return [{ ma: 'qc', ten: 'Quy chế chi', phien_ban: 3 }]
-    if (url.pathname === '/data/quy_che_dieu') return s.clauseRows
-    if (url.pathname === '/data/quy_che_lien_ket') return s.links
+    // PostgREST reads an eq. value literally, quotes included: a quoted key matches nothing.
+    const eq = (k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '') }
+    if (url.pathname === '/data/quy_che_dieu') return s.clauseRows.filter((r) => eq('ma') === null || r.ma === eq('ma'))
+    if (url.pathname === '/data/quy_che_lien_ket') return s.links.filter((l) => (eq('quy_trinh') === null || l.quy_trinh === eq('quy_trinh')) && (eq('trang_thai') === null || l.trang_thai === eq('trang_thai')))
     if (url.pathname === '/data/cau_hinh') return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -291,4 +293,20 @@ test('draft: a user with both roles still cannot post for another team; a plain 
   const posted = await plain.call('POST', '/api/thay-doi/khac/nhap', { graph: draftGraph((g) => { g.process.key = 'khac'; return g }), baseVersion: 1 })
   assert.equal(posted.statusCode, 200, posted.body)
   assert.equal(posted.json().key, 'khac')
+})
+
+test('draft over a seeded link: the clause of the changed row comes back (eq. filters carry no quotes)', async (t) => {
+  const { shapeOf } = await import('../thay-doi.js')
+  const r4 = shapeOf({ key: 'mua-sam', name: 'x', bpmn: BPMN, dmns: [{ xml: CAP }, { xml: DK }] }).candidates.find((c) => c.dich === 'muaSam_capDuyet#r4')
+  const link = { ma: 'qc', ref: 'Điều 4', loai: 'luat', quy_trinh: 'mua-sam', dich: r4.dich, bam_dieu: 'D4', bam_dich: r4.bam, trang_thai: 'dong-y' }
+  const h = await harness(t, ADMIN, { links: [link], versions: { 'mua-sam': [1], khac: [1] }, bpmn: { 'mua-sam:1': V1, 'khac:1': OTHER }, dmn: { [PIN1]: CAP, muaSam_capDuyet: CAP, muaSam_dieuKien: DK } })
+  const g = draftGraph()
+  const row = g.tables.find((x) => x.key === 'muaSam_capDuyet').rows.find((x) => x.id === 'r4')
+  row.cells = row.cells.map((c) => (c === '== true' ? '== false' : c))
+  const r = await h.call('POST', '/api/thay-doi/mua-sam/nhap', { graph: g, baseVersion: 1 })
+  assert.equal(r.statusCode, 200, r.body)
+  const l = r.json().quyChe.lienKet
+  assert.deepEqual(l.map((x) => [x.ref, x.ten, x.truoc, x.sau]), [['Điều 4', 'Quy chế chi', 'ok', 'xem-lai']])
+  assert.ok(h.s.calls.some((c) => c.includes('quy_trinh=eq.mua-sam&') || c.endsWith('quy_trinh=eq.mua-sam')))
+  assert.ok(h.s.calls.every((c) => !c.includes('eq.%22')))
 })
