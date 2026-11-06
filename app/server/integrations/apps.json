@@ -1,8 +1,8 @@
 [
   {
     "id": "dx-os",
-    "name": "Duyệt và cấp văn bản",
-    "description": "Gửi đề nghị, duyệt hồ sơ và tải văn bản có mã QR",
+    "name": "Đề nghị và phê duyệt",
+    "description": "Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR",
     "url": "#/tong-quan",
     "icon": "workspace",
     "roles": ["*"]
