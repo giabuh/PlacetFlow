@@ -18,6 +18,7 @@ export const ROUTES = {
   hopDen: 'hop-den',
   hopDenChiTiet: 'hop-den/:seq',
   theoNgay: 'theo-ngay',
+  vangMat: 'vang-mat',
   admin: 'quan-ly',
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',

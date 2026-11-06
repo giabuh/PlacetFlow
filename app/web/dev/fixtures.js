@@ -1108,3 +1108,55 @@ export const theoNgay = (who, ngay) => {
   })
   return { ngay: answer(ngay, 1), homNay: answer(today, 2) }
 }
+
+// Spec 8 (thử vắng mặt), in the shapes of the BFF: GET /api/vang-mat and /api/vang-mat/thu. The enterprise demo: Marketing's
+// open request waits on tp-mkt, whose only holder is tp.mkt; the accountants share their role; three unit heads have no account.
+export const NO_VANG_MAT = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+export const BAD_VANG_MAT = 'Thiếu hoặc sai thông tin'
+export const vangMatReads = (who) => ['lead', 'admin', 'qtdt'].includes(who)
+const VM_PEOPLE = {
+  giamdoc: { username: 'giamdoc', name: 'Đỗ Minh Quân', vaiTro: ['ban-giam-doc'], decisions: 108 },
+  'tp.mkt': { username: 'tp.mkt', name: 'Hoàng Thu Hà', vaiTro: ['tp-mkt'], decisions: 12 },
+  'tp.kho': { username: 'tp.kho', name: 'Vũ Đức Kho', vaiTro: ['tp-kho'], decisions: 20 },
+  ketoan: { username: 'ketoan', name: 'Lê Thị Kế', vaiTro: ['ke-toan'], decisions: 30 },
+  ketoan2: { username: 'ketoan2', name: 'Phạm Thị Lan', vaiTro: ['ke-toan'], decisions: 18 },
+}
+const VM_ROLES = [
+  { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh', muc: 'khong-ai', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
+  { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự', muc: 'khong-ai', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
+  { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng', muc: 'khong-ai', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
+  { ma: 'ban-giam-doc', ten: 'Ban giám đốc', muc: 'mot-nguoi', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Giám đốc duyệt' }] },
+  { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', muc: 'mot-nguoi', dangCho: 1, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
+  { ma: 'tp-kho', ten: 'Trưởng phòng Kho', muc: 'mot-nguoi', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
+  { ma: 'ke-toan', ten: 'Kế toán', muc: 'du', dangCho: 2, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Kế toán kiểm tra' }] },
+]
+const vmPerson = ({ username, name }) => ({ username, name })
+const vmHolders = (ma) => Object.values(VM_PEOPLE).filter((p) => p.vaiTro.includes(ma))
+export const vangMat = () => ({
+  processes: [{ key: 'mua-sam', name: 'Mua sắm' }],
+  nguoi: Object.values(VM_PEOPLE).map(({ decisions, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+  vaiTro: VM_ROLES.map((r) => ({ ...r, nguoi: vmHolders(r.ma).map(vmPerson), quyetDinh90: vmHolders(r.ma).reduce((n, p) => n + p.decisions, 0) })),
+  limited: false,
+})
+// null when the input is bad: 1-5 distinct known usernames, 1-30 whole days.
+export const vangMatThu = (nguoi, soNgay) => {
+  const list = String(nguoi ?? '').split(',')
+  if (!/^\d+$/.test(String(soNgay)) || soNgay < 1 || soNgay > 30 || list.length > 5 || new Set(list).size !== list.length || !list.every((u) => VM_PEOPLE[u])) return null
+  const absent = new Set(list)
+  const label = Object.fromEntries(VM_ROLES.map((r) => [r.ma, r.ten]))
+  const tac = absent.has('tp.mkt') ? [{
+    processInstanceId: 'pi-mkt-1', quyTrinh: 'mua-sam', quyTrinhTen: 'Mua sắm', buoc: 'Trưởng phòng duyệt', title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt',
+    since: ago(30), lyDo: 'Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing',
+  }] : []
+  const shared = absent.has('ketoan') && !absent.has('ketoan2') ? [{ ma: 'ke-toan', ten: label['ke-toan'], count: 2, thay: ['Phạm Thị Lan'] }] : []
+  const duBao = list.map((u) => {
+    const p = VM_PEOPLE[u]
+    const motMinh = p.vaiTro.filter((ma) => vmHolders(ma).every((h) => absent.has(h.username)))
+    const thay = [...new Set(p.vaiTro.flatMap((ma) => vmHolders(ma)).filter((h) => !absent.has(h.username)).map((h) => h.name))].slice(0, 3)
+    return { username: u, name: p.name, quyetDinh90: p.decisions, duKien: motMinh.length ? Math.round((p.decisions / 90) * soNgay) : 0, motMinh: motMinh.map((ma) => ({ ma, ten: label[ma] })), thay }
+  })
+  return {
+    soNgay: Number(soNgay), nguoi: list.map((u) => vmPerson(VM_PEOPLE[u])), tac, tacSan: 0, chuaRo: 0, coNguoiThay: shared, duBao,
+    tong: { tac: tac.length, duKien: duBao.reduce((n, d) => n + d.duKien, 0) }, limited: false,
+  }
+}

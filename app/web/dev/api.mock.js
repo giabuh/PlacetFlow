@@ -113,6 +113,14 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
     return F.theoNgay(who, ngay)
   }
+  if (get && (route === '/vang-mat' || route === '/vang-mat/thu')) {
+    if (!F.vangMatReads(who)) throw apiError(403, { message: F.NO_VANG_MAT })
+    if (route === '/vang-mat') return F.vangMat()
+    const q = new URLSearchParams(query)
+    const answer = F.vangMatThu(q.get('nguoi'), q.get('soNgay'))
+    if (!answer) throw apiError(400, { message: F.BAD_VANG_MAT })
+    return answer
+  }
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())

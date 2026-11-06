@@ -32,6 +32,7 @@ import BanDo from './features/ekg/BanDo.vue'
 import HoiDap from './features/ekg/HoiDap.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import TheoNgay from './features/ekg/TheoNgay.vue'
+import VangMat from './features/vang-mat/VangMat.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
@@ -136,7 +137,7 @@ const allowed = computed(() => {
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (route.value.name === 'theoNgay') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['theoNgay', 'vangMat'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return !loaded.value || roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || canReview(roles, roleCatalog.value)
   if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
   return true
@@ -235,6 +236,7 @@ onBeforeUnmount(() => {
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :busy="busy" />
     <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
+    <VangMat v-if="route.name === 'vangMat' && allowed" :busy="busy" />
     <HoiDap v-if="route.name === 'hoiDap' && loaded && allowed" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
