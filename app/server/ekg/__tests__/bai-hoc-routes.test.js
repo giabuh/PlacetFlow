@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+// Spec 5 (C3) through the real app with a fake gateway: who sees what, the item shape, and the 409 cases of "luat".
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../../index.js'
+import { HttpError } from '../../errors.js'
+
+const bpmn = (objects) => `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">` +
+  Object.entries(objects).map(([id, v]) => `<dataObject id="${id}"><extensionElements><flowable:value>${v}</flowable:value></extensionElements></dataObject>`).join('') + '</process></definitions>'
+const MUA = bpmn({ quanLyNhom: 'ban-giam-doc', screeningRule: 'muaSamDk', fieldMeanings: 'soTien=amount, donVi=unit, loaiChi=category' })
+const DEFS = [
+  { id: 'mua-sam:3:9', key: 'mua-sam', name: 'Mua sắm', version: 3, xml: MUA },
+  { id: 'mua-sam:2:5', key: 'mua-sam', name: 'Mua sắm', version: 2, xml: MUA, old: true },
+  { id: 'tam-ung:1:2', key: 'tam-ung', name: 'Tạm ứng', version: 1, xml: bpmn({ quanLyNhom: 'nhom-khac' }) },
+  { id: 'xac-nhan-lien-thong:1:3', key: 'xac-nhan-lien-thong', name: 'Xác nhận', version: 1, xml: bpmn({}) },
+]
+const dmn = (rows) => `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="muaSamDk"><decisionTable hitPolicy="COLLECT">` +
+  '<input><inputExpression><text>loaiChi</text></inputExpression></input><input><inputExpression><text>soTien</text></inputExpression></input><output name="reason"/>' +
+  `${rows}</decisionTable></decision></definitions>`
+const ROW = '<rule><inputEntry><text>== &quot;thiet-bi&quot;</text></inputEntry><inputEntry><text>&gt;= 21000000</text></inputEntry><outputEntry><text>&quot;Thiết bị cần báo giá&quot;</text></outputEntry></rule>'
+
+const REASON = 'Thiết bị cần báo giá'
+const req = (key, extra = {}) => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: REASON }], ...extra })
+const ROWS = [req('Request:1'), req('Request:2'), req('Request:3'), req('Request:4', { amount: 26_000_000, reasons: [] }), req('Request:5', { amount: 30_000_000, reasons: [] })]
+
+async function harness(t) {
+  const state = { rows: ROWS, states: [], dmn: dmn(''), saved: [], links: [], dmnFound: true, down: false }
+  const gw = async (_token, path, opts = {}) => {
+    if (state.down && path.startsWith('/data/rpc/ekg_bai_hoc_nguon')) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
+    let m
+    if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { data: DEFS.filter((d) => !d.old) }
+    m = /^\/workflow\/repository\/process-definitions\?key=([^&]*)&latest=true$/.exec(path)
+    if (m) return { data: DEFS.filter((d) => !d.old && d.key === decodeURIComponent(m[1])) }
+    m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/resourcedata$/.exec(path)
+    if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1])).xml
+    m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/identitylinks$/.exec(path)
+    if (m) return state.links
+    m = /^\/workflow\/repository\/process-definitions\/([^/?]+)$/.exec(path)
+    if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1]))
+    if (path.startsWith('/workflow/form/form-data?processDefinitionId=')) {
+      return { formProperties: [{ id: 'soTien', name: 'Số tiền', type: 'long', required: state.optional !== 'soTien' }, { id: 'loaiChi', name: 'Loại chi', type: 'enum', required: state.optional !== 'loaiChi', enumValues: [{ id: 'thiet-bi', name: 'Thiết bị' }, { id: 'khac', name: 'Khác' }] }] }
+    }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=muaSamDk&latest=true')) return { data: state.dmnFound ? [{ deploymentId: 'd1', resourceName: 'mua-sam.dmn' }] : [] }
+    if (path === '/workflow-dmn/dmn-repository/deployments/d1/resourcedata/mua-sam.dmn') return state.dmn
+    if (path === '/data/rpc/ekg_bai_hoc_nguon') { state.nguon = opts.body.p; return state.rows }
+    if (path.startsWith('/data/bai_hoc?quy_trinh=eq.')) return state.states.filter((s) => path.endsWith(s.quy_trinh))
+    if (path === '/data/rpc/bai_hoc_luu') {
+      const p = opts.body.p
+      state.saved.push(p)
+      const old = state.states.find((s) => s.khoa === p.khoa)
+      const row = { quy_trinh: p.quy_trinh, khoa: p.khoa, an: p.an ?? old?.an ?? false, luat: p.luat ?? old?.luat ?? null, phien_ban: p.phien_ban ?? old?.phien_ban ?? null, nguoi: p.nguoi, at: '2026-11-06T00:00:00Z' }
+      state.states = [...state.states.filter((s) => s.khoa !== p.khoa), row]
+      return row
+    }
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const users = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'] }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
+    ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    verifyUser: async (header) => {
+      const who = /^Bearer (\w+)$/.exec(header ?? '')?.[1]
+      if (!users[who]) throw new HttpError(401, 'Chưa đăng nhập')
+      return { username: `u.${who}`, roles: users[who], token: who }
+    } })
+  t.after(() => app.close())
+  const call = (method, url, payload, as = 'admin') => app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...(payload && { payload }) })
+  return { state, call }
+}
+
+const GOOD = { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia', version: 3, text: REASON, category: 'thiet-bi', min: 21_000_000 }
+
+test('the lessons page is for administrators who manage the process', async (t) => {
+  const { call } = await harness(t)
+  const res = await call('GET', '/api/bai-hoc', null, 'staff')
+  assert.equal(res.statusCode, 403)
+  assert.equal(res.json().message, 'Chỉ quản trị quy trình được dùng chức năng này')
+  assert.deepEqual((await call('GET', '/api/bai-hoc', null, 'lonely')).json(), { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] })
+  for (const key of ['tam-ung', 'khong-co', 'xac-nhan-lien-thong']) {
+    const no = await call('GET', `/api/bai-hoc?quyTrinh=${key}`)
+    assert.equal(no.statusCode, 404, key)
+    assert.equal(no.json().message, 'Không tìm thấy quy trình này')
+  }
+  assert.equal((await call('GET', '/api/bai-hoc?quyTrinh=')).statusCode, 400)
+})
+
+test('the page lists managed processes and the full item', async (t) => {
+  const { state, call } = await harness(t)
+  const res = await call('GET', '/api/bai-hoc')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual(body.processes, [{ key: 'mua-sam', name: 'Mua sắm' }])
+  assert.equal(body.quyTrinh, 'mua-sam')
+  assert.deepEqual(body.fields, { category: 'loaiChi', amount: 'soTien' })
+  assert.equal(body.reasonsTable, true)
+  assert.match(state.nguon.tu, /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(state.nguon.quy_trinh, 'mua-sam')
+  assert.deepEqual(body.items, [{
+    khoa: 'thiet bi can bao gia', text: REASON, count: 3, requests: 3, tuChoi: 3, boSung: 0,
+    units: [{ code: 'tc', label: 'Phòng Tài chính', count: 3 }], categories: [{ id: 'thiet-bi', label: 'Thiết bị', count: 3 }],
+    first: '2026-05-01', last: '2026-05-01', hidden: false, rule: null,
+    proposal: { category: { field: 'loaiChi', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'soTien', min: 25_000_000 }, text: REASON, matched: 5, hits: 3 },
+  }])
+})
+
+test('a platform failure reads as 502', async (t) => {
+  const { state, call } = await harness(t)
+  state.down = true
+  assert.equal((await call('GET', '/api/bai-hoc')).statusCode, 502)
+})
+
+test('an: hides and shows a lesson, 404 for an unknown khoa, 400 for a bad body', async (t) => {
+  const { state, call } = await harness(t)
+  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia', an: true })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().item.hidden, true)
+  assert.deepEqual(state.saved, [{ quy_trinh: 'mua-sam', khoa: 'thiet bi can bao gia', nguoi: 'u.admin', an: true }])
+  assert.equal((await call('POST', '/api/bai-hoc/an', { ...GOOD, an: false })).json().item.hidden, false)
+  const none = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'khac', an: true })
+  assert.equal(none.statusCode, 404)
+  assert.equal(none.json().message, 'Không tìm thấy bài học này')
+  assert.equal((await call('POST', '/api/bai-hoc/an', { quyTrinh: 'tam-ung', khoa: 'x', an: true })).statusCode, 404)
+  assert.equal((await call('POST', '/api/bai-hoc/an', {}, 'staff')).statusCode, 403)
+  for (const body of [null, {}, { quyTrinh: 'mua-sam', khoa: 'x', an: 'yes' }, { quyTrinh: 'mua-sam', khoa: '', an: true }, { quyTrinh: 5, khoa: 'x', an: true }]) {
+    const bad = await call('POST', '/api/bai-hoc/an', body)
+    assert.equal(bad.statusCode, 400, JSON.stringify(body))
+    assert.equal(bad.json().message, 'Thiếu hoặc sai thông tin')
+  }
+})
+
+test('luat: 409 for a wrong version and for a DMN without the row, 200 with it', async (t) => {
+  const { state, call } = await harness(t)
+  const wrong = await call('POST', '/api/bai-hoc/luat', { ...GOOD, version: 2 })
+  assert.equal(wrong.statusCode, 409)
+  assert.equal(wrong.json().message, 'Phiên bản đang chạy chưa có luật này')
+  assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)
+  state.dmn = dmn(ROW.replace('21000000', '22000000'))
+  assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)
+  state.dmnFound = false
+  assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)
+  assert.deepEqual(state.saved, [])
+  state.dmnFound = true
+  state.dmn = dmn(ROW)
+  const ok = await call('POST', '/api/bai-hoc/luat', GOOD)
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.deepEqual(ok.json().item.rule, { text: REASON, category: 'thiet-bi', min: 21_000_000, version: 3, by: 'u.admin', at: '2026-11-06T00:00:00Z' })
+  assert.equal(ok.json().item.proposal, null)
+  assert.deepEqual(state.saved[0].luat, { text: REASON, category: 'thiet-bi', min: 21_000_000, field_category: 'loaiChi', field_amount: 'soTien' })
+  assert.equal(state.saved[0].phien_ban, 3)
+  assert.equal((await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'khac' })).statusCode, 404)
+})
+
+test('luat: malformed bodies are 400, a non-admin 403', async (t) => {
+  const { call } = await harness(t)
+  assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD, 'staff')).statusCode, 403)
+  for (const patch of [{ version: '3' }, { text: '' }, { text: '"{}"' }, { category: '' }, { min: 0 }, { min: 1.5 }, { min: '21' }, { quyTrinh: undefined }]) {
+    const bad = await call('POST', '/api/bai-hoc/luat', { ...GOOD, ...patch })
+    assert.equal(bad.statusCode, 400, JSON.stringify(patch))
+    assert.equal(bad.json().message, 'Thiếu hoặc sai thông tin')
+  }
+  assert.equal((await call('POST', '/api/bai-hoc/luat', null)).statusCode, 400)
+})
+
+test('canh-bao: for anyone who may start the process; no key, unit, amount or person', async (t) => {
+  const { state, call } = await harness(t)
+  state.links = [{ type: 'candidate', group: 'nv-mkt' }]
+  const res = await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { fields: { category: 'loaiChi', amount: 'soTien' }, items: [{ text: REASON, count: 3, categories: ['thiet-bi'] }] })
+  assert.doesNotMatch(res.body, /Request:|tc|25000000|u\.admin|Phòng/)
+  state.states = [{ quy_trinh: 'mua-sam', khoa: 'thiet bi can bao gia', an: true, luat: null, phien_ban: null, nguoi: 'x', at: '2026-06-01T00:00:00Z' }]
+  assert.deepEqual((await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')).json().items, [])
+  state.links = [{ type: 'candidate', group: 'khac' }]
+  assert.equal((await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')).statusCode, 403)
+  assert.equal((await call('GET', '/api/bai-hoc/canh-bao?processId=xac-nhan-lien-thong:1:3', null, 'staff')).statusCode, 403)
+  for (const q of ['', '?processId=', `?processId=${'a'.repeat(201)}`]) assert.equal((await call('GET', `/api/bai-hoc/canh-bao${q}`, null, 'staff')).statusCode, 400, q)
+})
+
+const OLD = { quy_trinh: 'mua-sam', khoa: 'thiet bi can bao gia', an: false, luat: { text: REASON, category: 'thiet-bi', min: 21_000_000 }, phien_ban: 4, nguoi: 'u.a', at: '2026-06-01T00:00:00Z' }
+const NCC = [req('Request:1', { reasons: [{ decision: 'tu-choi', reason: REASON }] }), req('Request:2', { reasons: [{ decision: 'tu-choi', reason: `${REASON} NCC` }] }),
+  req('Request:3', { reasons: [{ decision: 'tu-choi', reason: `${REASON} NCC` }] })]
+
+test('one state row per lesson: hiding after a label change keeps the rule, and the rule after hiding keeps the hiding', async (t) => {
+  const { state, call } = await harness(t)
+  state.rows = NCC
+  state.states = [OLD]
+  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia ncc', an: true })
+  assert.equal(hide.statusCode, 200, hide.body)
+  assert.equal(hide.json().item.khoa, 'thiet bi can bao gia ncc')
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia')
+  assert.equal(hide.json().item.hidden, true)
+  assert.equal(hide.json().item.rule.version, 4)
+  state.links = []
+  const warn = await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')
+  assert.deepEqual(warn.json().items, [])
+  // reverse: hidden under the old key, the rule recorded later
+  state.states = [{ ...OLD, luat: null, phien_ban: null, an: true }]
+  state.saved = []
+  state.dmn = dmn(ROW.replace('21000000', '25000000'))
+  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'thiet bi can bao gia ncc', min: 25_000_000 })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia')
+  assert.equal(ok.json().item.hidden, true)
+  assert.equal(ok.json().item.rule.min, 25_000_000)
+})
+
+test('a lesson with a very long reason can still be hidden', async (t) => {
+  const { state, call } = await harness(t)
+  const long = `Thiết bị cần báo giá ${'rất kỹ '.repeat(60)}`
+  state.rows = [1, 2, 3].map((i) => req(`Request:${i}`, { reasons: [{ decision: 'tu-choi', reason: long }] }))
+  const list = (await call('GET', '/api/bai-hoc')).json().items
+  assert.equal(list[0].khoa.length, 300)
+  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: list[0].khoa, an: true })
+  assert.equal(res.statusCode, 200, res.body)
+  state.links = []
+  assert.deepEqual((await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')).json().items, [])
+})
+
+test('a proposal needs both fields to be required fields of the start form', async (t) => {
+  const { state, call } = await harness(t)
+  assert.ok((await call('GET', '/api/bai-hoc')).json().items[0].proposal)
+  for (const optional of ['loaiChi', 'soTien']) {
+    state.optional = optional
+    const body = (await call('GET', '/api/bai-hoc')).json()
+    assert.equal(body.fields, null)
+    assert.equal(body.items[0].proposal, null)
+  }
+})
+
+test('canh-bao refuses an old definition id', async (t) => {
+  const { state, call } = await harness(t)
+  state.links = []
+  const res = await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:2:5', null, 'staff')
+  assert.equal(res.statusCode, 409)
+  assert.match(res.json().message, /vừa được cập nhật/)
+})
+
+test('with two state rows a write goes to the newest, so hiding and the rule both survive', async (t) => {
+  const { state, call } = await harness(t)
+  state.rows = NCC
+  const NEW = { ...OLD, khoa: 'thiet bi can bao gia ncc', luat: null, phien_ban: null, an: true, at: '2026-07-01T00:00:00Z' }
+  state.states = [{ ...OLD, luat: null, phien_ban: null, an: false }, NEW]
+  state.dmn = dmn(ROW)
+  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'thiet bi can bao gia ncc' })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
+  assert.equal(ok.json().item.hidden, true)
+  assert.equal(ok.json().item.rule.version, 3)
+  // reverse: the newer row has the rule; hiding keeps it
+  state.saved = []
+  state.states = [{ ...OLD, luat: null, phien_ban: null, an: false }, { ...NEW, an: false, luat: OLD.luat, phien_ban: 4 }]
+  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia ncc', an: true })
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
+  assert.equal(hide.json().item.hidden, true)
+  assert.equal(hide.json().item.rule.version, 4)
+})
