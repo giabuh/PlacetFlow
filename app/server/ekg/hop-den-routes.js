@@ -20,6 +20,7 @@ const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được d
 export function guard(req) {
   if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
 }
+
 // A PostgREST list value is double-quoted so a comma or parenthesis in a name cannot split it.
 const encAll = (s) => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 const quoted = (s) => encAll(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)

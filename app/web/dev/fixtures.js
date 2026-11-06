@@ -1470,7 +1470,7 @@ export const quyCheDeXuat = (who, store, ma, body) => {
 }
 export const quyCheLink = (who, store, ma, body) => {
   need(who, store, ma, true)
-  const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['de-xuat', 'dong-y', 'tu-choi'].includes(body.trangThai)
+  const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['dong-y', 'tu-choi'].includes(body.trangThai)
   if (!ok) throw apiError(400, { message: BAD_POLICY })
   mustManage(who, body.quyTrinh)
   const mine = store.links.find((l) => l.ref === body.ref && l.loai === body.loai && l.quyTrinh === body.quyTrinh && l.dich === body.dich)

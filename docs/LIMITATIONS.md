@@ -50,6 +50,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.
   - Văn bản dài hơn 200 000 ký tự bị từ chối; tối đa 500 Điều/khoản, mỗi Điều tối đa 20 000 ký tự.
   - Đề xuất theo từ khóa thô (cần chung ít nhất hai từ có nghĩa); AI chỉ chọn trong danh sách ứng viên và có thể chọn sai, nên mọi liên kết cần người xác nhận.
+  - Đề xuất liên kết chỉ xét 100 quy trình đầu tiên.
   - Liên kết theo mã dòng luật, mà mã này theo thứ tự (`r1`, `r2`, …): chèn một dòng lên trên làm các mã sau dịch chuyển. Liên kết khi đó hiện **Cần xem lại** (`xem-lai`) hoặc **Dòng luật không còn** (`mat`); người xác nhận lại.
   - Liên kết tới quy trình đã gỡ chỉ người đã xác nhận nó mới từ chối được; nếu tài khoản đó bị xóa, liên kết vẫn ở trạng thái "mất" cho đến khi được xóa trong cơ sở dữ liệu.
   - Chỉ nối được tới dòng luật và bước duyệt của quy trình đã triển khai; chưa nối tới điều kiện ngoài bảng luật.

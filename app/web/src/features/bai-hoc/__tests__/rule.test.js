@@ -36,6 +36,16 @@ test('the same output text with other conditions is refused, not deployed as a n
   assert.match(addReasonRow(graph(t), args).error, /điều kiện khác/)
 })
 
+test('with both columns present, same text and other category or minimum is refused; identical is a no-op', () => {
+  const inputs = [{ var: 'hangMuc', type: 'string', label: 'Loại chi' }, { var: 'soTien', type: 'number', label: 'Tiền' }]
+  const g = graph(table({ inputs, rows: [{ id: 'r1', cells: ['== "thiet-bi"', '>= 21000000'], out: ['"Chưa có biên bản nghiệm thu"'], note: '' }] }))
+  assert.match(addReasonRow(g, { ...args, min: 5000000 }).error, /điều kiện khác/)
+  assert.match(addReasonRow(g, { ...args, category: 'xay-dung' }).error, /điều kiện khác/)
+  const same = addReasonRow(g, args)
+  assert.equal(same.error, undefined)
+  assert.deepEqual(same.graph, g)
+})
+
 test('the same output text again leaves the content unchanged', () => {
   const once = addReasonRow(graph(), args).graph
   const twice = addReasonRow(once, args).graph
