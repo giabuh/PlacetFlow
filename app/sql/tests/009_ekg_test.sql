@@ -149,4 +149,23 @@ DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM ekg.edge WHERE src = 'Person:cb:test-x' OR dst = 'Person:cb:test-x'), 'nor its edges';
   ASSERT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Unit:test-u'), 'other org nodes stay readable';
 END $$;
+
+-- The slice never hands out a record of a personal source: only the org one is a vendor record.
+SET LOCAL ROLE app_service;
+DO $$
+DECLARE
+  n jsonb := '[{"key": "DataSource:v", "kind": "DataSource", "label": "Nguồn thử", "scope": "org", "props": {"view": "v", "department": "d"}},
+    {"key": "Record:v:org", "kind": "Record", "label": "Bản ghi chung", "scope": "org", "props": {}},
+    {"key": "Record:v:res", "kind": "Record", "label": "Bản ghi cá nhân", "scope": "restricted", "props": {}}]';
+  e jsonb := '[{"src": "Record:v:org", "dst": "DataSource:v", "kind": "fromSource"}, {"src": "Record:v:res", "dst": "DataSource:v", "kind": "fromSource"},
+    {"src": "Record:v:org", "dst": "Vendor:mst:9999000001", "kind": "sameAs"}, {"src": "Record:v:res", "dst": "Vendor:mst:9999000001", "kind": "sameAs"}]';
+  r jsonb;
+BEGIN
+  PERFORM api.ekg_sync(jsonb_build_object('at', now() + interval '2 minutes',
+    'nodes', (SELECT jsonb_agg(jsonb_build_object('key', key, 'kind', kind, 'label', label, 'source', source, 'props', props, 'scope', scope)) FROM ekg.node WHERE valid_to IS NULL) || n,
+    'edges', (SELECT jsonb_agg(jsonb_build_object('src', src, 'dst', dst, 'kind', kind, 'props', props, 'source', source)) FROM ekg.edge WHERE valid_to IS NULL) || e,
+    'grants', '[]'::jsonb));
+  r := api.ekg_slice('{"vendorTaxCode": "9999000001"}') -> 'vendorRecords';
+  ASSERT jsonb_array_length(r) = 1 AND r -> 0 ->> 'key' = 'Record:v:org', 'a restricted record is left out of vendorRecords';
+END $$;
 ROLLBACK;

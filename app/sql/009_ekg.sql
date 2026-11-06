@@ -181,7 +181,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
            nullif(p ->> 'category', '') AS category, p ->> 'process' AS process, p ->> 'submitter' AS submitter
   ),
   -- Inlined into every use, so each lookup by key takes the open-key index.
-  live AS NOT MATERIALIZED (SELECT key, kind, label, props FROM ekg.node WHERE valid_to IS NULL),
+  live AS NOT MATERIALIZED (SELECT key, kind, label, scope, props FROM ekg.node WHERE valid_to IS NULL),
   vendor AS (SELECT l.* FROM live l, arg WHERE l.kind = 'Vendor' AND arg.tax IS NOT NULL AND l.props -> 'taxCodes' ? arg.tax ORDER BY l.key LIMIT 1)
   SELECT jsonb_build_object(
     'budget', (SELECT jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) FROM live l, arg WHERE l.key = 'Budget:' || arg.unit || ':' || arg.year),
@@ -202,7 +202,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
         'source', jsonb_build_object('view', ds.props ->> 'view', 'label', ds.label, 'department', ds.props ->> 'department')) ORDER BY r.key)
       FROM ekg.edge s JOIN live r ON r.key = s.src
       JOIN ekg.edge f ON f.src = r.key AND f.kind = 'fromSource' AND f.valid_to IS NULL JOIN live ds ON ds.key = f.dst
-      WHERE s.kind = 'sameAs' AND s.valid_to IS NULL AND s.dst = (SELECT key FROM vendor)), '[]'::jsonb),
+      WHERE r.scope <> 'restricted' AND s.kind = 'sameAs' AND s.valid_to IS NULL AND s.dst = (SELECT key FROM vendor)), '[]'::jsonb),
     'contacts', coalesce((SELECT jsonb_agg(jsonb_build_object('via', e.props ->> 'via', 'tail', e.props ->> 'tail',
         'record', jsonb_build_object('key', rec.key, 'label', rec.label),
         'person', CASE WHEN per.key IS NULL THEN NULL ELSE jsonb_build_object('key', per.key, 'label', per.label, 'props', per.props,
