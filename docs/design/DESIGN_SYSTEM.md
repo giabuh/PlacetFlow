@@ -45,7 +45,7 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 | `silver` | `#98a2b3` | Chỉ cho chi tiết trang trí, không cho chữ cần đọc |
 | `blue`, `blue-deep`, `blue-tint` | `#0b6fc0`, `#0a5ea6`, `#e8f3fc` | Màu nhấn: nút chính, liên kết, bước đang chờ người; chữ và nền của mục đang chọn |
 | `brand-50/100/500/700/800` | `#e8f3fc`, `#cfe6f8`, `#1c86d1`, `#0a5ea6`, `#0a4f8c` | Thang xanh thương hiệu (viền nút chính `brand-800`) |
-| `accent-50/400/500/600/text` | `#fff6d6`, `#fbbf24`, `#f5a700`, `#c98a00`, `#7a4d00` | Vàng nhấn: mục đang chọn của thanh bên, chữ trên nền vàng là `accent-text` |
+| `accent-50/400/500/600/text` | `#fff6d6`, `#fbbf24`, `#f5a700`, `#c98a00`, `#704700` | Vàng nhấn: mục đang chọn của thanh bên, chữ trên nền vàng là `accent-text` |
 | `green`, `green-fill`, `green-tint` | `#127d58`, `#1fa971`, `#e3f6ee` | Trạng thái tốt (`green` cho chữ, `green-fill` cho nền đặc) |
 | `amber`, `amber-fill`, `amber-tint` | `#9a5b00`, `#f4a62a`, `#fef1dc` | Trạng thái chờ, cần lưu ý |
 | `red`, `red-deep`, `red-tint`, `danger-edge` | `#c22f34`, `#9f2428`, `#fdecec`, `#9f2428` | Nút nguy hiểm, lỗi, trạng thái xấu |
