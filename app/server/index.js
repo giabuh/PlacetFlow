@@ -48,6 +48,7 @@ import { systemRoutes } from './system/routes.js'
 import { createNarrator } from './ekg/narrate.js'
 import { createSync } from './ekg/sync.js'
 import { createImpactService } from './ekg/service.js'
+import { createEmbedder, indexRequests } from './ekg/embed.js'
 import { ekgRoutes } from './ekg/routes.js'
 import { createLienThong } from './ekg/lien-thong.js'
 import { createMapper } from './ekg/mapping.js'
@@ -103,14 +104,16 @@ app.get('/healthz', async () => ({ ok: true }))
 // The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
 // Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
 const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
-const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile })
+const embedder = deps.embedder ?? createEmbedder({ log: app.log })
+const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile,
+  index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, lienThong, mapper }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, lienThong, mapper, embedder }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)

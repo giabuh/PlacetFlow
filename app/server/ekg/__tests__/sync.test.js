@@ -83,3 +83,18 @@ test('after a written graph the proposals follow it; their failure never fails t
   await assert.rejects(harness({ refuse: true, reconcile: async () => { none.push(1) } }).sync.run())
   assert.deepEqual(none, [])
 })
+
+test('the index hook gets the service token after sync and reconcile; its failure leaves the result and writes one warning', async () => {
+  const order = []
+  const base = { reconcile: async () => { order.push('reconcile') } }
+  const gw = async (_t, path) => { order.push(path); return { inserted: 1 } }
+  const mk = (index, warn) => createSync({ gw, bffToken: async () => 'service', idp: async () => ({}), log: { warn }, read: async () => ROWS,
+    reconcile: base.reconcile, index })
+  const seen = []
+  await mk(async (svc) => { seen.push(svc); order.push('index') }, () => {}).run()
+  assert.deepEqual(seen, ['service'])
+  assert.deepEqual(order, ['/data/rpc/ekg_sync', 'reconcile', 'index'])
+  const warned = []
+  assert.equal((await mk(async () => { throw new Error('ollama down') }, (_o, m) => warned.push(m)).run()).inserted, 1)
+  assert.deepEqual(warned, ['ekg index failed'])
+})
