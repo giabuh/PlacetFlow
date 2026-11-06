@@ -31,7 +31,7 @@ const filtered = computed(() => filterTasks(props.tasks, filter.value))
 const hasFilter = computed(() => !!(filter.value.process || filter.value.ai || filter.value.muc))
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
-const searchFields = (t) => [t.title, t.initiator]
+const searchFields = (t) => [t.title, senderName(t)]
 const query = ref('')
 const shown = computed(() => filterRows(filtered.value, query.value, searchFields))
 

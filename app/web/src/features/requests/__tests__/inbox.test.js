@@ -130,3 +130,16 @@ test('a system task (no initiator) is sent by "Hệ thống"', () => {
   assert.equal(senderName({ initiator: 'sv1' }), 'sv1')
   assert.equal(senderName({}), 'Hệ thống')
 })
+
+test('the inbox row of a system task names no sender after "từ" and shows "Hệ thống"; a failed level reads "Chưa tính được"', async () => {
+  const { renderSfc } = await import('../../../../dev/render-sfc.mjs')
+  const { ref } = await import('vue')
+  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.js')
+  const row = { id: 't1', name: 'Xác nhận nguồn', title: 'Nguồn tp.kho', processKey: 'xac-nhan-lien-thong', aiVerdict: 'hop-le', impactLevel: null, impactFailed: true }
+  const html = await renderSfc('features/requests/Tasks.vue', { tasks: [row], handled: [], busy: '' }, {},
+    { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) })
+  assert.match(html, /Nguồn tp\.kho/)
+  assert.doesNotMatch(html, /· từ/)
+  assert.match(html, />Hệ thống</)
+  assert.match(html, />Chưa tính được</)
+})

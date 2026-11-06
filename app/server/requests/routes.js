@@ -211,7 +211,8 @@ app.get('/api/tasks', async (req) => {
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // Newest first, like the requests list: the two queries overlap and come back in no shared order.
   const tasks = [...new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
-  // Advisory only: a level that cannot be computed is null with impactFailed, so the inbox tells it from "no amount" and leaves it out of batch approval.
+  // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
+  // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
   const levels = await ekg.levelsFor(req.user, tasks)
   return tasks.map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
