@@ -40,10 +40,10 @@ async function load(key) {
 onMounted(() => { if (!data.value) load() })
 
 const COLUMNS = [
-  { key: 'text', label: 'Lý do', primary: true },
-  { key: 'count', label: 'Số lần', class: 'min-w-40' },
-  { key: 'units', label: T('donVi'), class: 'min-w-40' },
-  { key: 'categories', label: 'Nhóm', class: 'min-w-40' },
+  { key: 'text', label: 'Lý do', primary: true, class: 'w-full min-w-48 wrap-anywhere' },
+  { key: 'count', label: 'Số lần', class: 'min-w-24 whitespace-normal' },
+  { key: 'units', label: T('donVi'), class: 'min-w-24 whitespace-normal' },
+  { key: 'categories', label: 'Nhóm', class: 'min-w-24 whitespace-normal' },
   { key: 'last', label: 'Gần nhất' },
   { key: 'state', label: 'Trạng thái' },
   { key: 'act', label: 'Thao tác', actions: true },
@@ -175,8 +175,10 @@ async function deploy() {
           <UiBadge :tone="ruleState(row).tone">{{ ruleState(row).text }}</UiBadge>
         </template>
         <template #cell-act="{ row }">
-          <UiButton v-if="canRule(row)" size="sm" :disabled="working || !!busy" @click="openRule(row)">Đưa vào luật</UiButton>
-          <UiButton variant="link" :disabled="working || !!busy" @click="hide(row, !row.hidden)">{{ row.hidden ? 'Hiện lại' : `Ẩn với ${t('nguoiGui')}` }}</UiButton>
+          <div class="flex flex-col items-start gap-1">
+            <UiButton v-if="canRule(row)" size="sm" :disabled="working || !!busy" @click="openRule(row)">Đưa vào luật</UiButton>
+            <UiButton variant="link" :disabled="working || !!busy" @click="hide(row, !row.hidden)">{{ row.hidden ? 'Hiện lại' : `Ẩn với ${t('nguoiGui')}` }}</UiButton>
+          </div>
         </template>
       </UiTable>
     </UiPanel>
