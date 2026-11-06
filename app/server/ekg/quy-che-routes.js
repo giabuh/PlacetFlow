@@ -48,8 +48,12 @@ async function world(svc) {
   const info = (key) => {
     if (!infos.has(key)) {
       infos.set(key, (async () => {
-        const def = byKey.get(key)
-        if (!def) return null
+        // The listing is one truncated page: a key missing from it is looked up directly before it counts as gone.
+        let def = byKey.get(key)
+        if (!def) {
+          def = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0]
+          if (!def || isSystemProcess(def.key)) return null
+        }
         const xml = await rawXml(svc, def.id)
         return { ...processOf(def, xml), managers: managersOf(parseXml(xml)) }
       })())
@@ -290,6 +294,8 @@ app.post('/api/quy-che/:ma/lien-ket', async (req) => {
   // A link whose process is no longer deployed can still be rejected (by an administrator, as every write here); nothing new may point at it.
   const gone = !(await w.info(b.quyTrinh))
   if (gone && !(old && b.trangThai === 'tu-choi')) throw await noProcess()
+  // No team owns a gone process any more: only whoever confirmed the link may dismiss it.
+  if (gone && old.nguoi !== req.user.username) throw await otherTeam()
   if (!gone && !(await w.manages(req.user, b.quyTrinh))) throw await otherTeam()
   const { clause, view } = await clauseLinks(svc, w, req.user, p, b.ref)
   const cand = (await w.cands(b.quyTrinh)).get(`${b.loai}:${b.quyTrinh}:${b.dich}`)

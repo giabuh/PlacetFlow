@@ -31,7 +31,12 @@ async function harness(t, user = ADMIN, deps = {}) {
     if (opts.raw && db.dmnDown) throw Object.assign(new Error('Flowable 503'), { status: 503 })
     if (opts.raw) return DMN
     if (path.startsWith('/data/cau_hinh?')) return []
-    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: DEFS.filter((d) => d.key !== db.hide) }
+    if (path.startsWith('/workflow/repository/process-definitions?')) {
+      const key = url.searchParams.get('key')
+      // db.hide: deployed no more; db.unlisted: deployed but past the listing's page.
+      if (key) return { total: 1, data: DEFS.filter((d) => d.key === key && d.key !== db.hide) }
+      return { total: 2, data: DEFS.filter((d) => d.key !== db.hide && d.key !== db.unlisted) }
+    }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
     if (url.pathname === '/data/quy_che') return db.quy_che.filter((r) => !val(url, 'ma') || r.ma === val(url, 'ma'))
@@ -216,7 +221,7 @@ test('so-sanh counts running instances once per process, however many Điều ch
 test('a link to a process that is no longer deployed can be rejected by an administrator, not confirmed or created', async (t) => {
   const { db, call } = await harness(t, ADMIN)
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
-  db.lk.push(confirmed())
+  db.lk.push(confirmed({ nguoi: ADMIN.username }))
   db.hide = 'khac'
   const body = { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'khac', dich: 'tpReview' }
   assert.equal((await call('POST', U, { ...body, trangThai: 'dong-y' })).statusCode, 404)
@@ -226,6 +231,34 @@ test('a link to a process that is no longer deployed can be rejected by an admin
   assert.equal(db.lk[0].trang_thai, 'tu-choi')
   const staff = await harness(t, { username: 'nv', roles: ['nhan-vien'], token: 'u' })
   assert.equal((await staff.call('POST', U, { ...body, trangThai: 'tu-choi' })).statusCode, 403)
+})
+
+test('on a gone process only the admin who confirmed the link may reject it', async (t) => {
+  const { db, call } = await harness(t, ADMIN)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ nguoi: 'someone-else' }))
+  db.hide = 'khac'
+  const body = { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'khac', dich: 'tpReview', trangThai: 'tu-choi' }
+  const r = await call('POST', U, body)
+  assert.equal(r.statusCode, 403); assert.equal(r.json().message, 'Quy trình này do nhóm khác quản lý')
+  assert.equal(db.lk[0].trang_thai, 'dong-y')
+  db.lk[0].nguoi = ADMIN.username
+  assert.equal((await call('POST', U, body)).statusCode, 200)
+  assert.equal(db.lk[0].trang_thai, 'tu-choi')
+})
+
+test('a process missing from the listing but found by key is present: its owner is checked, not skipped', async (t) => {
+  const other = { username: 'qt2', roles: ['quan-tri-quy-trinh'], token: 'u' } // khac names tp-kd
+  const { db, call } = await harness(t, other)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ nguoi: 'qt2' }))
+  db.unlisted = 'khac'
+  const r = await call('POST', U, { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'khac', dich: 'tpReview', trangThai: 'tu-choi' })
+  assert.equal(r.statusCode, 403); assert.equal(db.lk[0].trang_thai, 'dong-y')
+  const adm = await harness(t, ADMIN)
+  adm.db.unlisted = 'mua-sam'
+  const c = await adm.call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')
+  assert.equal(c.statusCode, 200, c.body)
 })
 
 test('a text with too many "Điều" lines is a 400 with its own message', async (t) => {
