@@ -55,7 +55,6 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 | `grid-line`, `row-hover` | `#edf1f6`, `#f5f9fe` | Đường kẻ biểu đồ; nền hàng bảng khi rê chuột |
 | `sidebar-bg`, `sidebar-text`, `sidebar-muted`, `sidebar-chip`, `sidebar-active`, `sidebar-focus` | `#0a5ea6`, trắng 90%, trắng 80%, trắng 12%, trắng 14%, `#ffffff` | Thanh bên |
 | `sidebar-hover`, `sidebar-chip-hover`, `sidebar-border` | trắng 10%, trắng 20%, trắng 14% | Thanh bên: mục khi rê chuột, ô icon khi rê chuột, viền (`bg-…`, `border-…`) |
-| `sidebar-card` | đen 14% | Khối tổ chức ở đầu thanh bên: tối hơn nền thanh bên một chút, viền mảnh `ring-sidebar-border` (chữ `sidebar-muted` trên nền này 5.83:1) |
 
 ### Chữ
 
@@ -122,7 +121,7 @@ Ba nhóm, nhóm không có mục nào người dùng được mở thì ẩn: **
 nghị của tôi, Văn bản), **Thiết kế & vận hành** (Quản lý quy trình, Vướng mắc, Cài đặt), **Quản trị hệ thống** (Người
 dùng, Đơn vị, Vai trò, Trạng thái hệ thống). Số cạnh một mục chỉ hiện khi API có số đó: Hộp việc đếm việc đang chờ,
 Danh mục đếm quy trình người dùng được gửi. Các quy trình được gửi nằm trong trang Danh mục, không liệt kê trên thanh
-bên. Mỗi mục có icon Lucide 17px (`NavIcon.vue`, dữ liệu chép từ Lucide theo tên, giấy phép ISC, không thêm thư viện; tên lạ hiện hình vuông), chọn ở `ICON` trong `layout/nav.js`; mục đang chọn có ô icon vàng `accent`. Thanh bên rộng 232px (`w-58`), tên nhóm `text-label` chữ hoa. Tên trang (`h1`) nằm trong vùng nội dung ở `AppShell`, kèm mô tả một dòng; thanh trên chỉ giữ đường dẫn nhỏ (breadcrumb) và các nút. Khối thương hiệu **DX-OS** ở đầu thanh bên và nút **Ứng dụng** trên thanh trên (từ 640px trở lên) mở lại Cổng ứng dụng (`#/`).
+bên. Mỗi mục có icon Lucide 17px (`NavIcon.vue`, dữ liệu chép từ Lucide theo tên, giấy phép ISC, không thêm thư viện; tên lạ hiện hình vuông), chọn ở `ICON` trong `layout/nav.js`; mục đang chọn có ô icon vàng `accent`. Thanh bên rộng 232px (`w-58`), tên nhóm `text-label` chữ hoa. Tên trang (`h1`) nằm trong vùng nội dung ở `AppShell`, kèm mô tả một dòng; thanh trên chỉ giữ đường dẫn nhỏ (breadcrumb) và các nút. Khối tổ chức (chữ cái đầu, tên tổ chức, vai trò) ở đầu thanh bên, nằm thẳng trên nền xanh, không có nền thẻ riêng, và nút **Ứng dụng** trên thanh trên (từ 640px trở lên) mở lại Cổng ứng dụng (`#/`).
 
 ## Vùng giữ giao diện cũ (khung vẽ)
 

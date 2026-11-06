@@ -395,7 +395,7 @@ async function behaviour(browser) {
   await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
   await settle(page)
   report((await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '),
-    'cổng ứng dụng: khối DX-OS trên thanh bên về lại #/')
+    'cổng ứng dụng: khối tổ chức đầu thanh bên về lại #/')
   await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
   await settle(page)
   await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()

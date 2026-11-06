@@ -4,7 +4,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { routeOf } from '../core/router.js'
 import { initials } from './nav.js'
-import { config, t } from '../core/terms.js'
+import { config } from '../core/terms.js'
 import NavIcon from './NavIcon.vue'
 
 defineProps({ groups: { type: Array, required: true }, current: String, user: { type: Object, required: true }, unit: String, open: Boolean })
@@ -29,22 +29,14 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="flex h-15 shrink-0 items-center justify-between gap-2.5 border-b-2 border-sidebar-border px-4">
       <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex min-w-0 items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">
-        <span class="grid size-10 shrink-0 place-items-center rounded-md bg-canvas p-1 font-display text-small font-extrabold text-blue-deep" aria-hidden="true">DX</span>
+        <span class="grid size-10 shrink-0 place-items-center rounded-md bg-canvas p-1 font-display text-small font-extrabold text-blue-deep" aria-hidden="true">{{ orgInitial }}</span>
         <span class="flex min-w-0 flex-col">
-          <span class="truncate font-display text-title font-extrabold tracking-tight text-canvas">DX-OS</span>
-          <span class="truncate text-micro text-sidebar-muted">Điều hành {{ t('quyTrinh') }}</span>
+          <span class="truncate font-bold text-canvas" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
+          <!-- A blank line until the role list arrives, so the block does not change height. -->
+          <span class="truncate text-micro text-sidebar-muted">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
         </span>
       </a>
       <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-button border border-sidebar-chip text-canvas md:hidden" aria-label="Đóng menu" @click="emit('close')">×</button>
-    </div>
-
-    <div class="mx-3 mt-3 flex items-center gap-2.25 rounded-md bg-sidebar-card p-2.25 ring-1 ring-sidebar-border">
-      <span class="grid size-7.5 shrink-0 place-items-center rounded-button bg-canvas text-small font-semibold text-blue-deep" aria-hidden="true">{{ orgInitial }}</span>
-      <span class="min-w-0">
-        <span class="block truncate font-medium text-canvas" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
-        <!-- A blank line until the role list arrives, so the block does not change height. -->
-        <span class="block truncate text-micro text-sidebar-muted">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
-      </span>
     </div>
 
     <nav aria-label="Chức năng" class="sidebar-scroll flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">

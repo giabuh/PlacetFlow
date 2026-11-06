@@ -58,7 +58,6 @@
   --color-sidebar-hover: rgba(255, 255, 255, 0.1);
   --color-sidebar-chip-hover: rgba(255, 255, 255, 0.2);
   --color-sidebar-border: rgba(255, 255, 255, 0.14);
-  --color-sidebar-card: rgba(0, 0, 0, 0.14);   /* org card: a shade darker than the sidebar, not a white glare */
   --color-sidebar-focus: #ffffff;
   --color-transparent: transparent;
   --color-current: currentColor;
