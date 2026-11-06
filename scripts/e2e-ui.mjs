@@ -960,7 +960,7 @@ async function thayDoiFlow() {
       check(`${name}: the page opens with the form`, true)
       await checkAxe(page, `${name} form`)
       await go.click()
-      await page.getByText('Đang chạy').filter({ visible: true }).first().waitFor({ timeout: 30_000 })
+      await page.getByText(/phiên bản \d+ so với/).filter({ visible: true }).first().waitFor({ timeout: 30_000 }) // only the result shows it
       await settle(page)
       let text = await page.locator('main').innerText()
       check(`${name}: the four panels are shown`, ['Bước', 'Luật', 'Quy chế', 'Đang chạy'].every((h) => text.includes(h)))

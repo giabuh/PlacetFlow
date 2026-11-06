@@ -146,11 +146,16 @@ Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài h
 
 ## Kịch bản phụ: tác động của một thay đổi
 
-Dùng bản cài doanh nghiệp mới, sau khi chạy `scripts/e2e-doanh-nghiep.sh` để có đề nghị thật trên phiên bản 1 của Mua sắm (kể cả một vòng Bổ sung). Dùng tài khoản `qt.quytrinh`.
+Dùng bản cài doanh nghiệp mới. `scripts/e2e-doanh-nghiep.sh` tự làm một vòng Bổ sung rồi từ chối đề nghị đó, nên không để lại đề nghị nào đang mở; hãy chuẩn bị tay trước khi demo.
 
-1. **Sửa trên khung vẽ.** Mở **Khung vẽ**, mở Đề nghị mua sắm, nâng ngưỡng ở dòng đầu của bảng cấp duyệt. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
-2. **Tác động.** Mở **Tác động thay đổi**, chọn Mua sắm, **Bản nháp trên khung vẽ**, **Xem tác động**. Bảng **Luật** có một dòng **Đổi** của bảng cấp duyệt; bảng **Quy chế** có Điều 4 ở **Cần xem lại**; bảng **Đang chạy** cho thấy các đề nghị vẫn ở phiên bản 1 và đơn vị của chúng.
-3. **Đường đi thực tế.** Chọn phiên bản 1, **Xem đường đi**: các bước chuyển mà đề nghị của e2e đã đi, vòng **Bổ sung** ở mục lặp lại, và giờ trung bình ở từng bước.
+**Chuẩn bị.** `nv.mkt` gửi một **Đề nghị mua sắm** (ví dụ văn phòng phẩm 2 triệu); `tp.mkt` mở việc, chọn **Yêu cầu bổ sung** và ghi lý do; `nv.mkt` mở việc bổ sung rồi gửi lại. Đề nghị lại chờ ở `tp.mkt` và cứ để mở.
+
+1. **Sửa trên khung vẽ.** `qt.quytrinh` mở **Khung vẽ**, mở Đề nghị mua sắm, sửa dòng ngưỡng của Trưởng phòng trong bảng cấp duyệt (dòng "Vượt ngưỡng Trưởng phòng được duyệt", r4), ví dụ đổi điều kiện hoặc nâng ngưỡng. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
+2. **Tác động.** Mở **Tác động thay đổi**, chọn Mua sắm, **Bản nháp trên khung vẽ**, **Xem tác động**. Người trình bày thấy:
+   - bảng **Luật**: đúng một dòng **Đổi** của bảng cấp duyệt;
+   - bảng **Quy chế**: Điều 3 (nối với dòng đó) chuyển từ Khớp sang **Cần xem lại**. Nếu trước đó đã đăng quy chế bản 2 thì các liên kết của Điều 4 vốn đã ở **Cần xem lại**, hãy chỉ vào Điều 3;
+   - bảng **Đang chạy**: đề nghị đang mở ở phiên bản đang dùng, kèm đơn vị Phòng Marketing.
+3. **Đường đi thực tế.** Chọn phiên bản đang dùng, **Xem đường đi**: các bước chuyển mà đề nghị đã đi, vòng **Bổ sung** (Trưởng phòng sang Bổ sung rồi quay lại) ở mục lặp lại, và giờ trung bình ở từng bước.
 4. **Quyền.** `giamdoc` mở được trang nhưng chỉ so hai phiên bản; nhân viên thường không thấy mục này.
 
 ## Đường lui

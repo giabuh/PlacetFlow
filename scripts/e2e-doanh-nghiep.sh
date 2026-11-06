@@ -323,11 +323,35 @@ ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id
 pre=$(call nv.mkt POST /agent/preflight "$(jq -nc --arg p "$ms_def" '{processId:$p, values:{title:"Mua máy in màu (e2e bài học)", loaiChi:"thiet-bi", soTien:25000000, mstNcc:"9900100001"}}')")
 check "bai-hoc: preflight of equipment above the minimum lists the new reason" true "$(echo "$pre" | jq --arg t "$pl_text" '[.rule.reasons[]? | select(. == $t)] | length > 0')"
 
-# --- Tác động thay đổi (spec 6): qt.quytrinh edits the head row of Mua sắm's cấp duyệt table on a copy of the canvas graph and
-# posts it as a draft (nothing is deployed): one row changes, Điều 4's link needs a second look, the open requests are counted.
-# The paths of version 1 come from the requests the sections above sent (Flowable history must be at audit level).
-# Re-runnable: it reads and posts only, so a run leaves nothing behind.
-for u in qt.quytrinh giamdoc nv.mkt; do tokens[$u]=$(token "$u"); done
+# --- Tác động thay đổi (spec 6): qt.quytrinh edits r4 of Mua sắm's cấp duyệt table (the department head's threshold row, "Vượt
+# ngưỡng Trưởng phòng được duyệt") on a copy of the canvas graph and posts it as a draft (nothing is deployed): one row changes,
+# the Điều 3 link on r4 turns from ok to xem-lai (Điều 3 is the same text in both regulation versions, unlike Điều 4), and the
+# open request below is counted with its unit. The demo's "Bổ sung" round is made here: nv.mkt sends a request, tp.mkt asks for a
+# supplement, nv.mkt answers, so it waits at the head again and the loop shows in the paths of the deployed version. The request
+# is rejected at the end, so a run leaves nothing open. Flowable's history level is the default (audit): nothing in
+# docker-compose.yml sets it, and the activity rows below prove it.
+for u in qt.quytrinh giamdoc nv.mkt tp.mkt; do tokens[$u]=$(token "$u"); done
+td_title="Mua văn phòng phẩm Marketing (e2e thay-doi $run)"
+td_vals=$(jq -nc --arg t "$td_title" '{title:$t, loaiChi:"van-phong-pham", soTien:2000000, mstNcc:"9900100001", note:"Kiểm thử e2e"}')
+ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id')
+td_pi=$(call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --argjson v "$td_vals" '{processId:$p, values:$v}')" | jq -r .process_instance_id)
+td_t1=$(wait_task tp.mkt "$td_title")
+check "thay-doi: the request reaches the head of Marketing" true "$([ -n "$td_t1" ] && echo true)"
+check "thay-doi: the head asks for a supplement" 200 "$(status tp.mkt POST "/tasks/$td_t1" '{"values":{"decision":"bo-sung","comment":"e2e: bổ sung"}}')"
+td_sup=
+for _ in $(seq 40); do
+  td_sup=$(call nv.mkt GET /requests | jq -r --arg pi "$td_pi" '[.[] | select(.process_instance_id==$pi)][0].taskId // empty')
+  [ -n "$td_sup" ] && break; sleep 3
+done
+check "thay-doi: the requester gets the supplement step" true "$([ -n "$td_sup" ] && echo true)"
+check "thay-doi: the requester resubmits" 200 "$(status nv.mkt POST "/tasks/$td_sup" "$(jq -nc --argjson v "$td_vals" '{values: ($v + {note:"e2e: đã bổ sung"})}')")"
+td_t2=
+for _ in $(seq 40); do
+  td_t2=$(call tp.mkt GET /tasks | jq -r --arg t "$td_title" --arg old "$td_t1" '[.[] | select(.title==$t and .id != $old)][0].id // empty')
+  [ -n "$td_t2" ] && break; sleep 3
+done
+check "thay-doi: it waits at the head again" true "$([ -n "$td_t2" ] && echo true)"
+check "thay-doi: Flowable keeps activity history (default audit level)" true "$([ "$(docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT count(*) FROM act_hi_actinst WHERE proc_inst_id_='$td_pi'" | tr -d '\r')" -ge 3 ] && echo true)"
 TD=/thay-doi
 check "thay-doi: a staff member is refused the list" 403 "$(status nv.mkt GET "$TD")"
 check "thay-doi: a leader reads the list" 200 "$(status giamdoc GET "$TD")"
@@ -344,21 +368,25 @@ check "thay-doi: the draft is the canvas draft and is not stale" "nhap false" "$
 check "thay-doi: one table changed, in place" "muaSam_capDuyet doi" "$(echo "$td" | jq -r '.luat | map(select(.key=="muaSam_capDuyet")) | "\(.[0].key) \(.[0].trangThai)"')"
 check "thay-doi: only the head row changed" "r4" "$(echo "$td" | jq -r '[.luat[].dong[] | select(.trangThai != "giu") | (.sau // .truoc).id] | unique | join(",")')"
 check "thay-doi: no step changed" 0 "$(echo "$td" | jq '[.buoc[] | select(.trangThai != "giu")] | length')"
-check "thay-doi: Điều 4's link on the row needs a second look" true "$(echo "$td" | jq '[.quyChe.lienKet[] | select(.ref=="Điều 4" and .loai=="luat" and (.dich | endswith("#r4")) and .sau=="xem-lai")] | length >= 1')"
-check "thay-doi: the open requests are counted, the counts add up" true "$(echo "$td" | jq '(.dangChay.tong >= 0) and (([.dangChay.theoPhienBan[].so] | add // 0) == .dangChay.tong)')"
-check "thay-doi: the units come with the expense process" true "$(echo "$td" | jq '.donVi != null')"
+check "thay-doi: the Điều 3 link on r4 was ok and now needs a second look" "ok xem-lai" "$(echo "$td" | jq -r '[.quyChe.lienKet[] | select(.ref=="Điều 3" and .loai=="luat" and (.dich | endswith("#r4")))][0] | "\(.truoc) \(.sau)"')"
+check "thay-doi: the open request is counted, the counts add up" true "$(echo "$td" | jq '(.dangChay.tong >= 1) and (([.dangChay.theoPhienBan[].so] | add // 0) == .dangChay.tong)')"
+check "thay-doi: it is counted on the deployed version" true "$(echo "$td" | jq --argjson v "$td_base" '[.dangChay.theoPhienBan[] | select(.phienBan == $v and .so >= 1)] | length == 1')"
+check "thay-doi: its unit (Marketing) is listed" true "$(echo "$td" | jq '[.donVi[] | select(.ma == "mkt" and .so >= 1)] | length == 1')"
 check "thay-doi: a leader cannot post a draft" "Chỉ quản trị quy trình được dùng chức năng này" "$(call giamdoc POST "$TD/mua-sam/nhap" "$td_body" | jq -r .message)"
 check "thay-doi: a bad draft is 400" 400 "$(status qt.quytrinh POST "$TD/mua-sam/nhap" '{"graph":{"nope":true},"baseVersion":1}')"
 check "thay-doi: a draft without a base version is 400" 400 "$(status qt.quytrinh POST "$TD/mua-sam/nhap" "$(echo "$td_body" | jq -c 'del(.baseVersion)')")"
-if [ "$td_base" -ge 2 ]; then
-  check "thay-doi: two versions are compared" 200 "$(status qt.quytrinh GET "$TD/mua-sam?tu=1&den=$td_base")"
-fi
-tdp=$(call qt.quytrinh GET "$TD/mua-sam/duong-di?phienBan=1")
-check "thay-doi: version 1 has requests with history" true "$(echo "$tdp" | jq '.soHoSo >= 1')"
+# The Bài học section above always deploys a second version of Mua sắm (or an earlier run did).
+check "thay-doi: there are at least two versions" true "$([ "$td_base" -ge 2 ] && echo true)"
+check "thay-doi: two versions are compared" 200 "$(status qt.quytrinh GET "$TD/mua-sam?tu=1&den=$td_base")"
+tdp=$(call qt.quytrinh GET "$TD/mua-sam/duong-di?phienBan=$td_base")
+check "thay-doi: the deployed version has requests with history" true "$(echo "$tdp" | jq '.soHoSo >= 1')"
+check "thay-doi: the Bổ sung loop is in the paths (head to supplement and back)" true "$(echo "$tdp" | jq '([.canh[] | select(.tu=="tpReview" and .den=="supplement" and .so >= 1 and .thietKe)] | length >= 1) and ([.canh[] | select(.tu=="supplement" and .den=="tpReview" and .so >= 1)] | length >= 1)')"
+check "thay-doi: the head step is listed as repeated" true "$(echo "$tdp" | jq '[.lapLai[] | select(.buoc=="tpReview" and .soHoSo >= 1)] | length >= 1')"
 check "thay-doi: the transitions taken start from the start event" true "$(echo "$tdp" | jq '[.canh[] | select(.tu=="bat-dau")] | length >= 1')"
 check "thay-doi: a taken transition says whether it was designed" true "$(echo "$tdp" | jq '.canh | length >= 1 and all(.[]; .thietKe | type == "boolean")')"
 check "thay-doi: a step has an average time" true "$(echo "$tdp" | jq '[.thoiGian[] | select(.so >= 1 and (.gioTrungBinh | type == "number"))] | length >= 1')"
 check "thay-doi: a leader reads the paths" 200 "$(status giamdoc GET "$TD/mua-sam/duong-di")"
+check "thay-doi: the head rejects the request, nothing is left open" 200 "$(status tp.mkt POST "/tasks/$td_t2" '{"values":{"decision":"tu-choi","comment":"e2e: dọn dẹp"}}')"
 
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
