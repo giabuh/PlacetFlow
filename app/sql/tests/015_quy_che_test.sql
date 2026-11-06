@@ -33,7 +33,10 @@ DO $$ DECLARE r jsonb; d jsonb; bad jsonb; BEGIN
     '{"ma":"qc-x","ten":"","nguoi":"n","dieu":[{"ref":"a","thu_tu":1,"tieu_de":"","noi_dung":"x","bam":"h"}]}',
     '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"a","thu_tu":1,"tieu_de":"","noi_dung":"x","bam":"h"},{"ref":"a","thu_tu":2,"tieu_de":"","noi_dung":"y","bam":"h2"}]}',
     '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"","thu_tu":1,"tieu_de":"","noi_dung":"x","bam":"h"}]}',
-    '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"a","thu_tu":1,"tieu_de":"","noi_dung":"x"}]}'
+    '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"a","thu_tu":1,"tieu_de":"","noi_dung":"x"}]}',
+    '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"a","thu_tu":1.5,"tieu_de":"","noi_dung":"x","bam":"h"}]}',
+    '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"a","thu_tu":1e12,"tieu_de":"","noi_dung":"x","bam":"h"}]}',
+    '{"ma":"qc-x","ten":"t","nguoi":"n","dieu":[{"ref":"a","thu_tu":-1,"tieu_de":"","noi_dung":"x","bam":"h"}]}'
   ] LOOP
     BEGIN PERFORM api.quy_che_luu(bad); ASSERT false, bad::text;
     EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;

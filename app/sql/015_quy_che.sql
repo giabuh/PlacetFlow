@@ -5,13 +5,23 @@
 -- The graph gains Policy and Clause nodes and hasClause and enforcedBy edges.
 
 -- Widen the graph's kinds (009 made these inline, so the constraints carry the default names).
-ALTER TABLE ekg.node DROP CONSTRAINT IF EXISTS node_kind_check;
-ALTER TABLE ekg.node ADD CONSTRAINT node_kind_check CHECK (kind IN ('Organization', 'Unit', 'Person', 'Role', 'Process', 'Step', 'Rule', 'DataSource',
-  'Request', 'Decision', 'Document', 'Budget', 'Vendor', 'Category', 'Record', 'Policy', 'Clause'));
-ALTER TABLE ekg.edge DROP CONSTRAINT IF EXISTS edge_kind_check;
-ALTER TABLE ekg.edge ADD CONSTRAINT edge_kind_check CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule',
-  'readsSource', 'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
-  'sameAs', 'sharesContact', 'suppliedBy', 'hasClause', 'enforcedBy'));
+-- Each widening runs only while the list lacks this file's newest kind: every start reruns all files in order, and an
+-- older file's list must never replace a newer one once rows of the new kinds exist.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'ekg.node'::regclass AND conname = 'node_kind_check'
+                 AND pg_get_constraintdef(oid) LIKE '%''Clause''%') THEN
+    ALTER TABLE ekg.node DROP CONSTRAINT IF EXISTS node_kind_check;
+    ALTER TABLE ekg.node ADD CONSTRAINT node_kind_check CHECK (kind IN ('Organization', 'Unit', 'Person', 'Role', 'Process', 'Step', 'Rule', 'DataSource',
+      'Request', 'Decision', 'Document', 'Budget', 'Vendor', 'Category', 'Record', 'Policy', 'Clause'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'ekg.edge'::regclass AND conname = 'edge_kind_check'
+                 AND pg_get_constraintdef(oid) LIKE '%''enforcedBy''%') THEN
+    ALTER TABLE ekg.edge DROP CONSTRAINT IF EXISTS edge_kind_check;
+    ALTER TABLE ekg.edge ADD CONSTRAINT edge_kind_check CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule',
+      'readsSource', 'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
+      'sameAs', 'sharesContact', 'suppliedBy', 'hasClause', 'enforcedBy'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS api.quy_che (
   ma text PRIMARY KEY CHECK (ma ~ '^[a-z0-9-]{2,60}$'),
@@ -82,7 +92,7 @@ BEGIN
   FOR c IN SELECT * FROM jsonb_array_elements(d) LOOP
     IF jsonb_typeof(c) IS DISTINCT FROM 'object'
        OR jsonb_typeof(c -> 'ref') IS DISTINCT FROM 'string' OR (c ->> 'ref') = ''
-       OR jsonb_typeof(c -> 'thu_tu') IS DISTINCT FROM 'number'
+       OR jsonb_typeof(c -> 'thu_tu') IS DISTINCT FROM 'number' OR (c ->> 'thu_tu') !~ '^[0-9]{1,9}$'
        OR jsonb_typeof(c -> 'bam') IS DISTINCT FROM 'string' OR (c ->> 'bam') = ''
        OR jsonb_typeof(c -> 'noi_dung') IS DISTINCT FROM 'string' OR length(c ->> 'noi_dung') > 20000
        OR jsonb_typeof(c -> 'tieu_de') IS DISTINCT FROM 'string' THEN
@@ -125,7 +135,7 @@ DECLARE
 BEGIN
   FOREACH k IN ARRAY ARRAY['ma', 'ref', 'loai', 'quy_trinh', 'dich', 'trang_thai', 'nguon', 'nguoi'] LOOP
     IF jsonb_typeof(p -> k) IS DISTINCT FROM 'string' OR (p ->> k) = '' OR length(p ->> k) > 500 THEN
-      RAISE EXCEPTION 'Thiếu hoặc sai %', k USING ERRCODE = '22023';
+      RAISE EXCEPTION 'Thiếu hoặc sai thông tin' USING ERRCODE = '22023', DETAIL = k;
     END IF;
   END LOOP;
   IF p ->> 'loai' NOT IN ('luat', 'buoc') OR p ->> 'trang_thai' NOT IN ('de-xuat', 'dong-y', 'tu-choi')

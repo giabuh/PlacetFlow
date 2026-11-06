@@ -53,6 +53,11 @@ SQL
 api_schema "$P"
 # The demo sample data runs after all migrations; the tests in app/sql/tests rely on it.
 for pass in 1 2; do for f in app/sql/*.sql app/sql/demo/*.sql; do $P < "$f" >/dev/null; done; done
+# A start after rows of the newest kinds exist: no older file may narrow the kind lists again (an earlier one did once).
+$P -c "INSERT INTO ekg.node (key, kind, scope, valid_from) VALUES ('Policy:rerun', 'Policy', 'org', now()), ('Clause:rerun:Điều 1', 'Clause', 'org', now());
+  INSERT INTO ekg.edge (src, dst, kind, valid_from) VALUES ('Policy:rerun', 'Clause:rerun:Điều 1', 'hasClause', now()), ('Clause:rerun:Điều 1', 'Rule:rerun', 'enforcedBy', now())"
+for f in app/sql/*.sql app/sql/demo/*.sql; do $P < "$f" >/dev/null || { echo "rerun failed at $f" >&2; exit 1; }; done
+$P -c "DELETE FROM ekg.edge WHERE src LIKE '%:rerun%'; DELETE FROM ekg.node WHERE key LIKE '%:rerun%'"
 for f in app/sql/tests/*.sql; do echo "== $f"; $P < "$f" >/dev/null; done
 # A clean database: the migrations alone, no demo files.
 $P -c 'CREATE DATABASE sach'
