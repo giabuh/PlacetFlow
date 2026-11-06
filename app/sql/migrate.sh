@@ -11,5 +11,8 @@ run() {
   done
 }
 run "$dir"
-if [ "$DEMO_DATA" != false ]; then run "$dir/demo"; fi
+if [ "$DEMO_DATA" != false ]; then
+  # The school's sample data is demo/*.sql; the enterprise's is demo/doanh-nghiep/*.sql (run is not recursive).
+  if [ "${DEMO_ORG:-truong}" = doanh-nghiep ]; then run "$dir/demo/doanh-nghiep"; else run "$dir/demo"; fi
+fi
 run "$dir/to-chuc"

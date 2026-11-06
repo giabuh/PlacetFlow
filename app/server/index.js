@@ -15,6 +15,7 @@ import { screenHandler, reviewContent as screenContent } from './requests/screen
 import { issueHandler } from './documents/issuing.js'
 import { DEMO_DATA } from './workflow/templates.js'
 import { ORG_NAME } from './org/config.js'
+import { bundledDir } from './org/demo.js'
 import { documentLabels } from './documents/labels.js'
 import { documentRoutes } from './documents/routes.js'
 import { requestAccess } from './requests/access.js'
@@ -52,7 +53,7 @@ export async function buildApp(deps = {}) {
 const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
 // Seams so a test can make the canvas read or check fail.
 // The packages deployBundled puts back at startup (only with DEMO_DATA): editing one is overwritten when the bundle changes.
-const bundledStems = () => (DEMO_DATA ? readdirSync(join(ROOT, 'processes')).filter((f) => f.endsWith('.bpmn20.xml')).map((f) => f.slice(0, -'.bpmn20.xml'.length)) : [])
+const bundledStems = () => (DEMO_DATA ? readdirSync(bundledDir(ROOT)).filter((f) => f.endsWith('.bpmn20.xml')).map((f) => f.slice(0, -'.bpmn20.xml'.length)) : [])
 const { canvasRead = packageToGraph, canvasCheck = checkGraph, bundledKeys = new Set(bundledStems()) } = deps
 // A test's fake gateway must not meet another test's value.
 clearConfigCache()
@@ -120,7 +121,7 @@ async function waitForPlatform(app) {
     try {
       const svc = await platform.bffToken()
       // The bundled demo processes are school content; a clean deployment starts with none.
-      if (DEMO_DATA) await deployBundled(platform.gw, svc, join(ROOT, 'processes'), await loadSources(platform.gw, svc), app.log)
+      if (DEMO_DATA) await deployBundled(platform.gw, svc, bundledDir(ROOT), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
       return
     } catch (e) {

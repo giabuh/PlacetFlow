@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Creates or completes .env with random secrets. Existing values are never changed.
 #   scripts/init-env.sh                     the demo deployment (school sample data and demo accounts)
+#   scripts/init-env.sh --doanh-nghiep   the enterprise demo (DEMO_ORG=doanh-nghiep, its own accounts)
 #   scripts/init-env.sh --sach "<Tên đơn vị>"  a clean deployment: no sample data, one administrator (quan.tri), and the
 #                                           organization name printed on papers. Adds DEMO_DATA=false,
 #                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
@@ -9,6 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 sach=""
+doanh=""
 if [ "${1:-}" = --sach ]; then
   [ $# -eq 2 ] || { echo "usage: scripts/init-env.sh --sach \"<organization name>\"" >&2; exit 1; }
   sach=$2
@@ -16,8 +18,11 @@ if [ "${1:-}" = --sach ]; then
   case $sach in
     *\"* | *\$* | *\`* | *\\*) echo 'error: the organization name may not contain " $ ` or \ (the file is sourced by the scripts)' >&2; exit 1 ;;
   esac
+elif [ "${1:-}" = --doanh-nghiep ]; then
+  [ $# -eq 1 ] || { echo "usage: scripts/init-env.sh --doanh-nghiep" >&2; exit 1; }
+  doanh=1
 elif [ $# -gt 0 ]; then
-  echo "usage: scripts/init-env.sh [--sach \"<organization name>\"]" >&2; exit 1
+  echo "usage: scripts/init-env.sh [--sach \"<organization name>\" | --doanh-nghiep]" >&2; exit 1
 fi
 
 umask 077
@@ -54,6 +59,17 @@ if [ -n "$sach" ]; then
     add DEMO_DATA false
     add KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
     add ORG_NAME "\"$sach\""
+  fi
+fi
+
+if [ -n "$doanh" ]; then
+  # add never changes a value, so a .env that already chose another demo or a clean install is left alone, loudly.
+  if [ "$(get DEMO_DATA)" = false ] || { [ -n "$(get DEMO_ORG)" ] && [ "$(get DEMO_ORG)" != doanh-nghiep ]; } \
+     || { [ -n "$(get KEYCLOAK_REALM_FILE)" ] && [ "$(get KEYCLOAK_REALM_FILE)" != ./platform/keycloak/realm-doanh-nghiep.json ]; }; then
+    echo "warning: .env already sets another deployment mode; the enterprise values were not added, the file was left as it is" >&2
+  else
+    add DEMO_ORG doanh-nghiep
+    add KEYCLOAK_REALM_FILE ./platform/keycloak/realm-doanh-nghiep.json
   fi
 fi
 
