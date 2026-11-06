@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: Apache-2.0
+// Questions over the graph (spec 9 D3): the plan is checked against the catalog, every read runs as the asker, the model
+// reads whitelisted facts only, and its answer is kept only when citations and numbers match those facts.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { HttpError } from '../../errors.js'
+import { createHoiDap, tokensOf } from '../hoi-dap.js'
+
+const USER = { username: 'tp.mkt', token: 'user-token' }
+const CATALOG = {
+  units: [{ code: 'mkt', name: 'Phòng Marketing' }], processes: [{ key: 'mua-sam', name: 'Mua sắm' }],
+  categories: [{ code: 'qc', name: 'Quảng cáo' }], vendors: [{ key: 'Vendor:stk:0123456789', name: 'Công ty Quảng Cáo Sao' }],
+  years: [2025, 2026], expense: true,
+}
+const REQ = { key: 'Request:pi:p1', label: 'Quảng cáo mạng xã hội', score: 0.9, props: {
+  amount: 12_000_000, unit: 'mkt', category: 'qc', vendor: null, vendorName: 'Báo Tuổi Trẻ', submitter: 'nv.mkt', status: 'approved',
+  submittedAt: '2026-03-05', decidedAt: '2026-03-07', title: 'Quảng cáo mạng xã hội', reasons: ['Thiếu báo giá', 'Bổ sung hợp đồng'], process: 'mua-sam', year: 2026 } }
+
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {} } = {}) {
+  const calls = []
+  const prompts = []
+  const warns = []
+  const gw = async (token, path, opts = {}) => {
+    calls.push({ token, path, p: opts.body?.p })
+    if (gwFail(path, opts.body?.p)) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
+    const name = path.slice('/data/rpc/'.length)
+    if (name === 'ekg_hoi_danh_muc') { if (catalogFail) throw new Error('catalog down'); return catalog }
+    if (name === 'ekg_hoi_ho_so') return typeof rows === 'function' ? rows(opts.body.p) : { total: rows.length, rows }
+    if (name === 'ekg_hoi_tong_hop') return tongHop ?? { count: 3, amount: 30_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 30_000_000 }] }
+    if (name === 'ekg_hoi_ngan_sach') return [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000, ...budget }]
+    if (name === 'ekg_hoi_nut') return nut
+    if (name === 'ekg_hoi_tuong_tu') return similar
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const call = (name, args) => ({ tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] })
+  const chat = async (messages, tools) => {
+    prompts.push(messages)
+    const name = tools[0].function.name
+    const given = name === 'lap_ke_hoach' ? plan : answer
+    if (given instanceof Error) throw given
+    return call(name, typeof given === 'function' ? given(JSON.parse(messages[1].content)) : given)
+  }
+  const log = { warn: (...a) => warns.push(a), info() {}, error() {} }
+  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => new Date('2026-12-31T18:00:00Z') })
+  const rpcs = (name) => calls.filter((c) => c.path === `/data/rpc/${name}`)
+  return { hoiDap, calls, prompts, warns, rpcs }
+}
+const FIND = { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'quảng cáo' }] }
+const GOOD = { cau_tra_loi: 'Đề nghị quảng cáo 12.000.000 đ đã được duyệt ngày 07/03/2026.', trich_dan: ['Request:pi:p1'], du_du_lieu: true }
+
+test('every read runs with the asking user\'s token', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }, { cong_cu: 'tong_hop' }, { cong_cu: 'ngan_sach' }] }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Năm nay phòng mình đã chi bao nhiêu cho quảng cáo?')
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(new Set(h.calls.map((c) => c.path)), new Set(['ekg_hoi_danh_muc', 'ekg_hoi_ho_so', 'ekg_hoi_tong_hop', 'ekg_hoi_ngan_sach'].map((n) => `/data/rpc/${n}`)))
+  assert.ok(h.calls.every((c) => c.token === 'user-token'))
+})
+
+test('the plan is checked again in code: unknown codes, unknown tools, extra steps, xem outside the catalog', async () => {
+  let h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so', don_vi: 'khong-co', so_tien_tu: 1.5 }, { cong_cu: 'xoa' }, { cong_cu: 'ngan_sach' },
+    { cong_cu: 'tong_hop' }] }, answer: GOOD })
+  let out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(out.steps.map((s) => s.tool), ['tim_ho_so', 'ngan_sach'], 'xoa skipped, the 4th step dropped')
+  assert.match(out.steps[0].label, /không rõ đơn vị/)
+  const p = h.rpcs('ekg_hoi_ho_so')[0].p
+  assert.equal('unit' in p, false)
+  assert.equal('min' in p, false)
+  assert.equal(h.rpcs('ekg_hoi_tong_hop').length, 0)
+
+  h = harness({ plan: { buoc: [{ cong_cu: 'xem', doi_tuong_loai: 'don_vi', doi_tuong: 'khac' }, { cong_cu: 'xem', doi_tuong: 'mkt' }] }, answer: GOOD })
+  out = await h.hoiDap.ask(USER, 'Phòng khác thế nào?')
+  assert.equal(out.answer.by, 'mau', 'zero valid steps')
+  assert.equal(h.rpcs('ekg_hoi_nut').length, 0)
+  assert.equal(out.answer.text, 'Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.')
+})
+
+test('each tool maps to its function and parameters', async () => {
+  const h = harness({ plan: { buoc: [
+    { cong_cu: 'tim_ho_so', don_vi: 'mkt', quy_trinh: 'mua-sam', loai_chi: 'qc', nha_cung_cap: 'ncc-1', trang_thai: 'tu-choi', nam: 2026, so_tien_tu: 1_000_000, so_tien_den: 50_000_000 },
+    { cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap', trang_thai: 'dang-cho' },
+    { cong_cu: 'ngan_sach', don_vi: 'mkt' },
+  ] }, answer: GOOD })
+  await h.hoiDap.ask(USER, 'Các đề nghị bị từ chối')
+  assert.deepEqual(h.rpcs('ekg_hoi_ho_so')[0].p, { unit: 'mkt', process: 'mua-sam', category: 'qc', vendor: 'Vendor:stk:0123456789', status: 'rejected',
+    year: 2026, min: 1_000_000, max: 50_000_000, limit: 8, tokens: ['de', 'nghi', 'bi', 'choi'] })
+  assert.deepEqual(h.rpcs('ekg_hoi_tong_hop')[0].p, { status: 'pending', by: 'vendor' })
+  assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach')[0].p, { unit: 'mkt', year: 2027 }, 'the current year in Vietnam time')
+  const planPrompt = h.prompts[0][1].content
+  assert.doesNotMatch(planPrompt, /0123456789/, 'a vendor key holding a bank account never reaches the model')
+  assert.deepEqual(JSON.parse(planPrompt).danhMuc.nha_cung_cap, [{ ma: 'ncc-1', ten: 'Công ty Quảng Cáo Sao' }])
+
+  const t = harness({ plan: { buoc: [{ cong_cu: 'tong_hop', nhom_theo: 'xx' }, { cong_cu: 'xem', doi_tuong_loai: 'nha_cung_cap', doi_tuong: 'ncc-1' },
+    { cong_cu: 'xem', doi_tuong_loai: 'loai_chi', doi_tuong: 'qc' }] }, answer: GOOD })
+  await t.hoiDap.ask(USER, 'Nhà cung cấp quảng cáo')
+  assert.equal(t.rpcs('ekg_hoi_tong_hop')[0].p.by, 'unit', 'default group')
+  assert.deepEqual(t.rpcs('ekg_hoi_nut').map((c) => c.p), [{ key: 'Vendor:stk:0123456789' }, { key: 'Category:qc' }])
+
+  const v = harness({ plan: { buoc: [{ cong_cu: 'xem', doi_tuong_loai: 'nha_cung_cap', doi_tuong: 'ncc-1' }, { cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap' }] },
+    answer: { cau_tra_loi: 'Có một nhà cung cấp.', trich_dan: ['ncc-1'], du_du_lieu: true },
+    nut: { key: 'Vendor:stk:0123456789', kind: 'Vendor', label: 'Công ty Quảng Cáo Sao', props: {}, links: [] },
+    tongHop: { count: 1, amount: 5, groups: [{ group: 'Vendor:stk:0123456789', label: 'Công ty Quảng Cáo Sao', count: 1, amount: 5 }] } })
+  const out = await v.hoiDap.ask(USER, 'Nhà cung cấp nào?')
+  assert.doesNotMatch(v.prompts[1][1].content, /0123456789/, 'nor through a fact id of the answer call')
+  assert.deepEqual(out.citations.map((c) => c.key), ['Vendor:stk:0123456789'])
+
+  const empty = harness({ plan: FIND, rows: [], answer: { cau_tra_loi: 'Không có đề nghị nào khớp.', trich_dan: [], du_du_lieu: false } })
+  const none = await empty.hoiDap.ask(USER, 'Có đề nghị bị từ chối nào không?')
+  assert.deepEqual(none.answer, { text: 'Không có đề nghị nào khớp.', by: 'ai' }, 'an empty result is still answered by the model')
+})
+
+test('semantic search with one embed call, keyword search when it is off, fails or finds nothing', async () => {
+  const embeds = []
+  const on = { enabled: true, model: 'embeddinggemma', embed: async (texts, o) => { embeds.push([texts, o]); return [[0.1, 0.2]] } }
+  let h = harness({ plan: FIND, answer: GOOD, embedder: on })
+  let out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(embeds, [[['quảng cáo'], { kind: 'query' }]])
+  assert.deepEqual(h.rpcs('ekg_hoi_ho_so').map((c) => c.p), [{ limit: 8, vec: [0.1, 0.2], model: 'embeddinggemma' }])
+  assert.equal(out.search, 'semantic')
+
+  h = harness({ plan: FIND, answer: GOOD, embedder: on, rows: (p) => (p.vec ? { total: 0, rows: [] } : { total: 1, rows: [REQ] }) })
+  out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(h.rpcs('ekg_hoi_ho_so').map((c) => c.p.tokens), [undefined, ['quang', 'cao']])
+  assert.equal(out.search, 'keyword')
+
+  h = harness({ plan: FIND, answer: GOOD, embedder: { ...on, embed: async () => { throw new Error('down') } } })
+  out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(h.rpcs('ekg_hoi_ho_so').map((c) => c.p.tokens), [['quang', 'cao']])
+  assert.equal(out.search, 'keyword')
+
+  h = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }] }, answer: { ...GOOD, cau_tra_loi: 'Ngân sách còn 80.000.000 đ.', trich_dan: ['Budget:mkt:2026'] } })
+  out = await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')
+  assert.equal(out.search, null)
+  assert.equal(out.answer.by, 'ai')
+})
+
+test('the model reads facts: no username, amounts and dates as shown, at most 30', async () => {
+  const many = Array.from({ length: 15 }, (_, i) => ({ ...REQ, key: `Request:pi:p${i}` }))
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }, { cong_cu: 'tim_ho_so', tu_khoa: 'khác' }, { cong_cu: 'tong_hop' }] }, answer: GOOD,
+    rows: (p) => ({ total: 8, rows: p.tokens.includes('khac') ? many.map((r) => ({ ...r, key: `${r.key}b` })) : many }) })
+  await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  const content = h.prompts[1][1].content
+  assert.doesNotMatch(content, /nv\.mkt|submitter/)
+  const { facts } = JSON.parse(content)
+  const f = facts.find((x) => x.id === 'Request:pi:p0')
+  assert.deepEqual(f.chiTiet, ['Số tiền: 12.000.000 đ', 'Đơn vị: Phòng Marketing', 'Loại chi: Quảng cáo', 'Nhà cung cấp: Báo Tuổi Trẻ', 'Ngày gửi: 05/03/2026',
+    'Trạng thái: Đã duyệt', 'Ngày quyết định: 07/03/2026', 'Tiêu đề: Quảng cáo mạng xã hội', 'Lý do: Thiếu báo giá; Bổ sung hợp đồng'])
+  assert.equal(f.loai, 'Đề nghị')
+  assert.equal(facts.length, 30, '15 + 15 rows and 2 aggregates, cut at 30')
+})
+
+test('guards: unknown citation, enough-data claim without a citation, a number not in the facts, a long answer', async () => {
+  for (const answer of [
+    { ...GOOD, trich_dan: ['Request:pi:khac'] },
+    { ...GOOD, trich_dan: [] },
+    { ...GOOD, cau_tra_loi: 'Đã chi 15.000.000 đ.' },
+    { ...GOOD, cau_tra_loi: 'a'.repeat(1201) },
+    { ...GOOD, cau_tra_loi: 'Một khoản 12 triệu.' },
+    { ...GOOD, cau_tra_loi: 'Phòng có 12 đề nghị.' },
+    { ...GOOD, cau_tra_loi: 'Có 000 đề nghị.' },
+  ]) {
+    const h = harness({ plan: FIND, answer })
+    const out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+    assert.equal(out.answer.by, 'mau', JSON.stringify(answer).slice(0, 80))
+    assert.equal(h.warns.length, 1)
+  }
+  const ok = await harness({ plan: FIND, answer: GOOD }).hoiDap.ask(USER, 'Có đề nghị 15.000.000 đ nào không?')
+  assert.equal(ok.answer.by, 'ai', 'a number of the question is allowed')
+})
+
+test('a valid answer keeps the citations in its order; aggregates do not open', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }, { cong_cu: 'tong_hop' }] },
+    answer: { cau_tra_loi: 'Phòng Marketing có 3 đề nghị, tổng 30.000.000 đ; một khoản 12.000.000 đ.', trich_dan: ['tong-hop:2:mkt', 'Request:pi:p1', 'tong-hop:2:mkt'], du_du_lieu: true } })
+  const out = await h.hoiDap.ask(USER, 'Phòng mình chi bao nhiêu?')
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(out.citations, [
+    { key: 'tong-hop:2:mkt', kind: 'TongHop', kindLabel: 'Tổng hợp', label: 'Phòng Marketing', line: 'Số đề nghị: 3 · Tổng tiền: 30.000.000 đ', open: false },
+    { key: 'Request:pi:p1', kind: 'Request', kindLabel: 'Đề nghị', label: 'Quảng cáo mạng xã hội', line: 'Số tiền: 12.000.000 đ · Đơn vị: Phòng Marketing', open: true },
+  ])
+  assert.deepEqual(out.steps, [{ tool: 'tim_ho_so', label: 'Tìm hồ sơ', count: 1 }, { tool: 'tong_hop', label: 'Tổng hợp theo đơn vị', count: 3 }])
+})
+
+test('the model failing falls back with one warning, never a throw; a graph failure is a 502', async () => {
+  for (const [plan, answer] of [[new Error('down'), GOOD], [FIND, new Error('down')], [{ nope: 1 }, GOOD]]) {
+    const h = harness({ plan, answer })
+    const out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+    assert.equal(out.answer.by, 'mau')
+    assert.equal(h.warns.length, 1)
+  }
+  const none = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(none.answer, { text: 'Không tìm thấy dữ liệu bạn được xem khớp với câu hỏi.', by: 'mau' })
+  assert.deepEqual(none.citations, [])
+  assert.equal(none.search, 'keyword')
+
+  const some = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }, { cong_cu: 'ngan_sach' }] }, answer: { ...GOOD, cau_tra_loi: 'Ngân sách còn 80.000.000 đ.', trich_dan: ['Budget:mkt:2026'] },
+    gwFail: (path) => path.endsWith('ekg_hoi_ho_so') })
+  const out = await some.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.equal(out.answer.by, 'ai')
+  assert.equal(out.steps[0].count, 0)
+
+  const all = harness({ plan: FIND, answer: GOOD, gwFail: (path) => path.endsWith('ekg_hoi_ho_so') })
+  await assert.rejects(all.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => e.status === 502 && e.message === 'Chưa tra cứu được đồ thị, hãy thử lại sau')
+})
+
+test('keyword tokens: folded, no stop words, length 2 or more, at most 12', () => {
+  assert.deepEqual(tokensOf('Năm nay phòng mình đã chi bao nhiêu cho quảng cáo?'), ['quang', 'cao'])
+  assert.deepEqual(tokensOf('a b xe'), ['xe'])
+  assert.equal(tokensOf(Array.from({ length: 20 }, (_, i) => `tu${i}`).join(' ')).length, 12)
+})
+
+test('the node card: 404 when hidden, whitelisted facts, labelled links, no person', async () => {
+  await assert.rejects(harness().hoiDap.node(USER, 'Request:pi:x'), (e) => e.status === 404 && e.message === 'Không có dữ liệu này hoặc bạn không được xem')
+  const h = harness({ nut: { key: 'Request:pi:p1', kind: 'Request', label: 'Quảng cáo', props: REQ.props, links: [
+    { edge: 'chargedTo', dir: 'out', key: 'Budget:mkt:2026', kind: 'Budget', label: 'Ngân sách 2026' },
+    { edge: 'on', dir: 'in', key: 'Decision:pi:p1:0', kind: 'Decision', label: 'Duyệt' },
+    { edge: 'submittedBy', dir: 'out', key: 'Person:kc:nv.mkt', kind: 'Person', label: 'Nguyễn Văn A' },
+    { edge: 'atStep', dir: 'out', key: 'Step:mua-sam:x', kind: 'Step', label: 'Bước x' },
+  ] } })
+  const card = await h.hoiDap.node(USER, 'Request:pi:p1')
+  assert.equal(card.kindLabel, 'Đề nghị')
+  assert.deepEqual(card.facts.slice(0, 2), [{ name: 'Số tiền', value: '12.000.000 đ' }, { name: 'Đơn vị', value: 'Phòng Marketing' }])
+  assert.ok(card.facts.some((f) => f.name === 'Trạng thái' && f.value === 'Đã duyệt'))
+  assert.doesNotMatch(JSON.stringify(card), /submitter|nv\.mkt/)
+  assert.deepEqual(card.links.map((l) => l.edgeLabel), ['Tính vào ngân sách', 'Quyết định liên quan', 'atStep'])
+  assert.ok(h.calls.every((c) => c.token === 'user-token'))
+})
+
+test('similar requests: off without embeddings, semantic rows above 0.5 otherwise', async () => {
+  const off = harness()
+  assert.deepEqual(await off.hoiDap.similar(USER, 'Request:pi:p1'), { items: [], search: 'off' })
+  assert.equal(off.calls.length, 0)
+  const on = harness({ embedder: { enabled: true, model: 'm', embed: async () => [[1]] }, similar: [
+    { key: 'Request:pi:p2', label: 'Gần', props: { amount: 5_000_000, status: 'pending', submittedAt: '2026-04-01' }, similarity: 0.83 },
+    { key: 'Request:pi:p3', label: 'Xa', props: { amount: 1, status: 'approved', submittedAt: '2026-04-02' }, similarity: 0.42 },
+  ] })
+  assert.deepEqual(await on.hoiDap.similar(USER, 'Request:pi:p1'), { search: 'semantic', items: [
+    { key: 'Request:pi:p2', label: 'Gần', amount: 5_000_000, status: 'pending', statusLabel: 'Đang chờ', submittedAt: '2026-04-01', similarity: 0.83 }] })
+  assert.deepEqual(on.calls.map((c) => [c.token, c.p]), [['user-token', { key: 'Request:pi:p1', limit: 3 }]])
+})
+
+test('fix round 1: numbers, vendor names, aggregate names, labels, empty groups', async () => {
+  const unnamed = { ...CATALOG, vendors: [{ key: 'Vendor:stk:0123456789', name: 'Vendor:stk:0123456789' }] }
+  const v = harness({ catalog: unnamed, plan: { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: '777' }, { cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap', tu_khoa: '999' },
+    { cong_cu: 'xem', doi_tuong_loai: 'nha_cung_cap', doi_tuong: 'ncc-1' }] },
+    rows: [{ ...REQ, label: 'x'.repeat(300), props: { ...REQ.props, vendor: 'Vendor:stk:0123456789', vendorName: null } }],
+    nut: { key: 'Vendor:stk:0123456789', kind: 'Vendor', label: 'Vendor:stk:0123456789', props: {}, links: [] },
+    tongHop: { count: 2, amount: 7, groups: [{ group: 'Vendor:stk:0123456789', label: 'Vendor:stk:0123456789', count: 1, amount: 5 }, { group: '', label: '', count: 1, amount: 2 }] },
+    answer: { cau_tra_loi: 'Có 999 đề nghị.', trich_dan: [], du_du_lieu: false } })
+  const out = await v.hoiDap.ask(USER, 'Nhà cung cấp nào?')
+  for (const m of v.prompts) assert.doesNotMatch(m[1].content, /0123456789/)
+  const { facts } = JSON.parse(v.prompts[1][1].content)
+  assert.ok(facts.find((f) => f.id === 'Request:pi:p1').chiTiet.includes('Nhà cung cấp: Nhà cung cấp chưa rõ tên'))
+  assert.equal(facts.find((f) => f.id === 'Request:pi:p1').ten.length, 200)
+  assert.equal(facts.find((f) => f.id === 'ncc-1').ten, 'Nhà cung cấp chưa rõ tên')
+  assert.equal(facts.find((f) => f.id === 'tong-hop:2:tat-ca').ten, 'Tất cả')
+  assert.ok(facts.some((f) => f.id === 'tong-hop:2:khong-ro'))
+  assert.equal(out.answer.by, 'mau', 'the planner\'s 999 is not an allowed number')
+})
+
+test('fix round 1: a negative remainder allows its absolute value', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }] }, answer: { cau_tra_loi: 'Ngân sách đã vượt 5.000.000 đ.', trich_dan: ['Budget:mkt:2026'], du_du_lieu: true },
+    budget: { limit: 100_000_000, approved: 100_000_000, pending: 5_000_000 } })
+  const out = await h.hoiDap.ask(USER, 'Ngân sách?')
+  assert.equal(out.answer.by, 'ai')
+})
+
+test('fix round 1: the node card survives a catalog failure; a capped link count is not exact', async () => {
+  const links = Array.from({ length: 30 }, (_, i) => ({ edge: 'inCategory', dir: 'in', key: `Request:pi:r${i}`, kind: 'Request', label: `R${i}` }))
+  const h = harness({ catalogFail: true, nut: { key: 'Category:qc', kind: 'Category', label: 'Quảng cáo', props: {}, links } })
+  const card = await h.hoiDap.node(USER, 'Category:qc')
+  assert.deepEqual(card.facts, [{ name: 'Tên', value: 'Quảng cáo' }, { name: 'Liên kết', value: 'từ 30 Đề nghị trở lên' }])
+})
+
+test('fix round 1: a failed guard then a failed fallback runs the fallback once and logs the guard reason', async () => {
+  let n = 0
+  const h = harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['khac'] }, rows: () => { if (++n > 1) throw Object.assign(new Error('down'), { detail: 'x' }); return { total: 1, rows: [REQ] } } })
+  await assert.rejects(h.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => e.status === 502)
+  assert.equal(n, 2)
+  assert.deepEqual(h.warns.map((w) => w[0]?.reason), ['citation is not a fact'])
+})
