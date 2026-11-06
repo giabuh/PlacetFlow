@@ -61,9 +61,10 @@ export function impactOf({ request: r, slice, viewer, today }) {
     add('budget.none', 'budget', null, `${unitName} chưa có định mức năm ${r.year}: chưa đủ dữ liệu về ngân sách.`, { unit: r.unit, year: r.year },
       [here, { fact: 'không có định mức' }])
   } else {
-    const ofYear = peers.filter((p) => p.props.unit === r.unit && p.props.year === r.year)
-    const pendingList = ofYear.filter((p) => p.props.status === 'pending')
-    const approved = sum(ofYear.filter((p) => p.props.status === 'approved'))
+    // Budget year of spending: approved by the year it was decided (as api.dinh_muc_con_lai), pending by the year it was sent.
+    const ofUnit = peers.filter((p) => p.props.unit === r.unit)
+    const pendingList = ofUnit.filter((p) => p.props.status === 'pending' && p.props.year === r.year)
+    const approved = sum(ofUnit.filter((p) => p.props.status === 'approved' && String(p.props.decidedAt ?? '').startsWith(`${r.year}-`)))
     const pending = sum(pendingList)
     const limit = b.props.limit
     const after = approved + pending + r.amount

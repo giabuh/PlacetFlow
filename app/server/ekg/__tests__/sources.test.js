@@ -31,7 +31,7 @@ function fakes(over = {}) {
     if (path === '/data/tc_so_chi_cu?select=*&order=ma') return []
     if (path === '/data/ekg_nguon?select=*&trang_thai=eq.hoat-dong&order=view') return [{ view: 'mh_ncc', khoa: 'mst', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode' }, nhan: 'Nhà cung cấp', phong_ban: 'Mua hàng', don_vi: 'mh', ca_nhan: false }]
     if (path === '/data/ekg_lien_ket?select=view,record_id,vendor_key,trang_thai,nguoi&order=view,record_id,vendor_key') return [{ view: 'mh_ncc', record_id: 'NCC-9', vendor_key: 'Vendor:mst:1', trang_thai: 'dong-y', nguoi: 'tp.kho' }]
-    if (path === '/data/mh_ncc?select=*') return [{ mst: '9900100001', ten: 'Vân Khê' }]
+    if (path === '/data/mh_ncc?select=*') { if (over.viewDown) throw Object.assign(new Error('PostgREST 404'), { detail: 'relation does not exist' }); return [{ mst: '9900100001', ten: 'Vân Khê' }] }
     if (path === '/data/nguon_du_lieu?select=view,nhan,phong_ban') return [{ view: 'can_bo', nhan: 'Cán bộ', phong_ban: 'Phòng Tổ chức' }]
     if (path === '/data/quy_che?select=ma,ten,phien_ban&order=ma') { if (over.quyCheDown) throw new Error('PostgREST 503'); return [{ ma: 'qc', ten: 'Quy chế', phien_ban: 1 }] }
     if (path === '/data/quy_che_dieu?select=ma,phien_ban,ref,thu_tu,tieu_de&order=ma,phien_ban,thu_tu') return [{ ma: 'qc', phien_ban: 1, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Phạm vi' }]
@@ -99,6 +99,11 @@ test('the regulations are read, and a failed read fails the whole read', async (
   assert.deepEqual([rows.quyChe.length, rows.quyCheDieu.length, rows.quyCheLienKet], [1, 1, []])
   const down = fakes({ quyCheDown: true })
   await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /PostgREST 503/)
+})
+
+test('a registered view that cannot be read fails the read with an error naming it', async () => {
+  const f = fakes({ viewDown: true })
+  await assert.rejects(readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log }), /Không đọc được nguồn "mh_ncc": relation does not exist/)
 })
 
 test('a process definition that cannot be fetched fails the read; one that cannot be parsed is left out, the others kept', async () => {
