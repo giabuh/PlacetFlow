@@ -520,7 +520,8 @@ async function impactFlow() {
     body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
   const api = async (user, path, body) => {
     const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
-      headers: { Authorization: `Bearer ${await token(user)}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })
+      // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
+      headers: { Authorization: `Bearer ${await token(user)}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
     if (!res.ok) throw new Error(`${res.status} ${path}`)
     return res.json()
   }
@@ -578,7 +579,8 @@ async function lienThongFlow() {
     body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
   const api = async (user, path, body, method = body ? 'POST' : 'GET') => {
     const res = await fetch(`${APP}/api${path}`, { method,
-      headers: { Authorization: `Bearer ${await token(user)}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })
+      // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
+      headers: { Authorization: `Bearer ${await token(user)}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
     if (!res.ok) throw new Error(`${res.status} ${path}`)
     return res.json()
   }
