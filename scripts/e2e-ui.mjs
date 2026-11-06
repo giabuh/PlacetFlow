@@ -668,9 +668,10 @@ async function hopDenFlow() {
       await signIn(page, 'giamdoc')
       await page.evaluate(() => { location.hash = '#/hop-den' })
       await settle(page)
-      const link = page.locator('a[href^="#/hop-den/"]').first()
+      // UiTable renders a hidden desktop table and a phone list; take the links the viewer can see.
+      const link = page.locator('a[href^="#/hop-den/"]:visible').first()
       await link.waitFor({ timeout: 30_000 })
-      check(`hop-den ${width}: the list has a sealed decision`, (await page.locator('a[href^="#/hop-den/"]').count()) > 0)
+      check(`hop-den ${width}: the list has a sealed decision`, (await page.locator('a[href^="#/hop-den/"]:visible').count()) > 0)
       check(`hop-den ${width}: list no sideways scroll`, await noSideways())
       await checkAxe(page, `hop-den ${width} list`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-list-${width}.png`, fullPage: true })
@@ -701,6 +702,35 @@ async function hopDenFlow() {
       check(`hop-den ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`hop-den ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+  // The requester's tracking page says the head's approval was sealed, beside that step, without the body.
+  const grant = new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: 'giamdoc', password: PASSWORD })
+  const { access_token: token } = await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
+  const { items = [] } = await (await fetch(`${APP}/api/hop-den`, { headers: { authorization: `Bearer ${token}` } })).json()
+  const sealedPid = items.find((x) => x.decision === 'duyet' && x.by?.username === 'tp.kho')?.processInstanceId
+  check('hop-den: a sealed approval by the head of Kho is listed', Boolean(sealedPid))
+  if (!sealedPid) return
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'nv.kho')
+      await page.evaluate((id) => { location.hash = `#/de-nghi/${id}` }, sealedPid)
+      await settle(page)
+      const seals = page.getByRole('list', { name: 'Niêm phong quyết định' })
+      await seals.waitFor({ timeout: 30_000 })
+      const line = await seals.innerText()
+      check(`hop-den ${width}: the tracking page shows "Trưởng phòng duyệt · Duyệt" sealed`, /Trưởng phòng duyệt/.test(line) && line.includes('Đã niêm phong'), line.slice(0, 120))
+      check(`hop-den ${width}: tracking no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      await checkAxe(page, `hop-den ${width} tracking`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-track-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`hop-den ${width}: the tracking flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`hop-den ${width}: tracking no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
   }
 }
