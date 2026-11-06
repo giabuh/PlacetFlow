@@ -22,7 +22,7 @@ const run = inject(RUN)
 // Vietnam's calendar day, as yyyy-mm-dd.
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 const ngay = ref('') // '' = today
-const skeleton = ref({ nodes: [], edges: [], limited: false })
+const skeleton = ref({ ngay: null, nodes: [], edges: [], limited: false })
 const added = ref({ nodes: [], edges: [] })
 const loaded = ref(false)
 const selected = ref(null)
@@ -31,6 +31,7 @@ const notice = ref('')
 const showList = ref(false)
 const q = ref('')
 const found = ref([])
+const searched = ref(false) // a search of 2+ characters has answered
 let alive = true
 let seen = 0
 let seenNode = 0
@@ -49,14 +50,14 @@ function load() {
     try {
       const a = await api(`/ban-sao/khung${asOf() && `?${asOf()}`}`)
       if (mine !== seen) return
-      skeleton.value = { nodes: a.nodes, edges: a.edges, limited: a.limited }
+      skeleton.value = { ngay: a.ngay, nodes: a.nodes, edges: a.edges, limited: a.limited }
       loaded.value = true
     } catch (e) {
       if (alive && mine === seen) throw e
     }
   })
 }
-function reset() { added.value = { nodes: [], edges: [] }; selected.value = null; panel.value = null; notice.value = '' }
+function reset() { seenNode++; added.value = { nodes: [], edges: [] }; selected.value = null; panel.value = null; notice.value = '' }
 onMounted(load)
 watch(ngay, () => { reset(); load() })
 watch(inject(RELOAD), load)
@@ -78,11 +79,11 @@ function open(key) {
 const finder = debounce(() => {
   const text = q.value.trim()
   const mine = ++seenFind
-  if (text.length < 2) { found.value = []; return }
+  if (text.length < 2) { found.value = []; searched.value = false; return }
   run('Đang tìm…', async () => {
     try {
       const a = await api(`/ban-sao/tim?q=${encodeURIComponent(text)}`)
-      if (mine === seenFind) found.value = a.items
+      if (mine === seenFind) { found.value = a.items; searched.value = true }
     } catch (e) {
       if (alive && mine === seenFind) throw e
     }
@@ -96,6 +97,7 @@ function pickFound(item) {
     added.value = { nodes: [...added.value.nodes, { ...item, an: 0 }], edges: added.value.edges }
   }
   found.value = []
+  searched.value = false
   q.value = ''
   open(item.key)
 }
@@ -115,7 +117,7 @@ function download(dang) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/ld+json' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: exportName(dang, ngay.value, today) })
     a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
   })
 }
 
@@ -150,11 +152,16 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
           Xem tại ngày
           <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = $event.target.value === today ? '' : $event.target.value" />
         </label>
+        <UiButton class="hidden md:inline-flex" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
         <UiButton :disabled="!ngay" @click="ngay = ''">Hôm nay</UiButton>
         <UiButton :disabled="!hasAdded && !selected" @click="reset">Thu gọn</UiButton>
-        <UiButton @click="download('jsonld')">Tải JSON-LD</UiButton>
-        <UiButton @click="download('ngsi')">Tải NGSI-LD</UiButton>
+        <UiButton :disabled="!valid || !!busy" @click="download('jsonld')">Tải JSON-LD</UiButton>
+        <UiButton :disabled="!valid || !!busy" @click="download('ngsi')">Tải NGSI-LD</UiButton>
         <a href="#/trinh-dien" class="text-small text-blue hover:underline">Mở màn hình trình chiếu</a>
+      </div>
+      <div role="status" aria-live="polite">
+        <p v-if="searched" class="mt-3 text-small text-fog">{{ found.length ? `${found.length} kết quả` : 'Không tìm thấy mục nào' }}</p>
+        <p v-if="loaded" class="text-small text-fog">{{ summary }}<template v-if="skeleton.ngay"> Tại ngày {{ date(skeleton.ngay + 'T12:00:00+07:00') }}.</template></p>
       </div>
       <ul v-if="found.length" class="mt-3 flex flex-col gap-1" aria-label="Kết quả tìm">
         <li v-for="f in found" :key="f.key">
@@ -164,15 +171,11 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
       <UiAlert v-if="!valid" tone="error" class="mt-3">Ngày không hợp lệ</UiAlert>
       <UiAlert v-if="notice" tone="error" class="mt-3">{{ notice }}</UiAlert>
       <p class="mt-3 text-small text-fog">{{ PERMISSION_LINE }}</p>
-      <p v-if="loaded" class="text-small text-fog">{{ summary }}<template v-if="ngay"> Tại ngày {{ date(ngay + 'T12:00:00+07:00') }}.</template></p>
     </UiPanel>
 
     <div class="grid gap-4 lg:grid-cols-3">
       <UiPanel flush class="lg:col-span-2">
-        <template #actions>
-          <UiButton class="hidden md:inline-flex" size="sm" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
-        </template>
-        <div :class="showList ? 'hidden' : 'hidden md:block'" class="h-screen">
+        <div :class="showList ? 'hidden' : 'hidden md:block'" class="h-80 lg:h-screen">
           <GraphView :nodes="shown.nodes" :edges="shown.edges" :selected="selected" @select="open" />
         </div>
         <div :class="showList ? '' : 'md:hidden'">

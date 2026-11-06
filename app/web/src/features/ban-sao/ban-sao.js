@@ -11,16 +11,25 @@ export const FULL_MESSAGE = `Hình đã có ${MAX_DRAWN} mục, hãy thu gọn t
 
 // Token classes only (design.test.js bans colour literals).
 export const GROUPS = [
-  { name: 'tổ chức', classes: 'fill-blue-tint stroke-blue', kinds: ['Organization', 'Unit', 'Person', 'Role'] },
-  { name: 'quy trình', classes: 'fill-paper stroke-violet', kinds: ['Process', 'Step', 'Rule', 'Policy', 'Clause'] },
-  { name: 'tiền', classes: 'fill-amber-tint stroke-amber', kinds: ['Budget', 'Request', 'Decision', 'Document'] },
-  { name: 'bên ngoài', classes: 'fill-green-tint stroke-green', kinds: ['Vendor', 'Category'] },
-  { name: 'dữ liệu', classes: 'fill-paper stroke-steel', kinds: ['DataSource', 'Record'] },
+  { name: 'tổ chức', fill: 'fill-blue-tint', stroke: 'stroke-blue', classes: 'fill-blue-tint stroke-blue', kinds: ['Organization', 'Unit', 'Person', 'Role'] },
+  { name: 'quy trình', fill: 'fill-paper', stroke: 'stroke-violet', classes: 'fill-paper stroke-violet', kinds: ['Process', 'Step', 'Rule', 'Policy', 'Clause'] },
+  { name: 'tiền', fill: 'fill-amber-tint', stroke: 'stroke-amber', classes: 'fill-amber-tint stroke-amber', kinds: ['Budget', 'Request', 'Decision', 'Document'] },
+  { name: 'bên ngoài', fill: 'fill-green-tint', stroke: 'stroke-green', classes: 'fill-green-tint stroke-green', kinds: ['Vendor', 'Category'] },
+  { name: 'dữ liệu', fill: 'fill-paper', stroke: 'stroke-steel', classes: 'fill-paper stroke-steel', kinds: ['DataSource', 'Record'] },
 ]
 const DATA = GROUPS[4]
 export const groupOf = (kind) => {
   const g = GROUPS.find((x) => x.kinds.includes(kind)) ?? DATA
-  return { name: g.name, classes: g.classes }
+  return { name: g.name, classes: g.classes, fill: g.fill, stroke: g.stroke }
+}
+
+// The classes of a drawn node: exactly one stroke colour (Tailwind orders same-property utilities by name, not by class
+// order, so a state colour next to the group colour would lose). Selection and pulse also thicken the line, which
+// stays visible without animation.
+export function nodeClasses(kind, { selected = false, pulsing = false } = {}) {
+  const g = groupOf(kind)
+  const stroke = pulsing ? 'stroke-red' : selected ? 'stroke-charcoal' : g.stroke
+  return [g.fill, stroke, selected || pulsing ? 'stroke-2' : 'stroke-1', pulsing ? 'animate-pulse motion-reduce:animate-none' : ''].filter(Boolean).join(' ')
 }
 
 // Words come from t()/T() at call time: the organization's terms are known only after startup.

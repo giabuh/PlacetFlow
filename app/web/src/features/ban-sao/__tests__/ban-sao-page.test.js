@@ -15,7 +15,7 @@ const EDGES = [{ src: 'Budget:mkt:2026', dst: 'Unit:mkt', kind: 'ofUnit' }]
 test('the page: one permission line, downloads, showcase link, legend, list and drawing both in the markup', async () => {
   const html = await renderSfc('features/ban-sao/BanSao.vue', {}, {}, { [RUN]: async () => {}, [RELOAD]: ref(0) })
   assert.equal(html.split('Bạn thấy những gì quyền của bạn cho phép xem.').length, 2)
-  for (const s of ['Tải JSON-LD', 'Tải NGSI-LD', 'Mở màn hình trình chiếu', 'href="#/trinh-dien"', 'Hôm nay', 'Thu gọn', 'Xem dạng danh sách']) assert.ok(html.includes(s), s)
+  for (const s of ['Tải JSON-LD', 'Tải NGSI-LD', 'Mở màn hình trình chiếu', 'href="#/trinh-dien"', 'Hôm nay', 'Thu gọn', 'Xem dạng danh sách', 'role="status"']) assert.ok(html.includes(s), s)
   for (const g of ['tổ chức', 'quy trình', 'tiền', 'bên ngoài', 'dữ liệu']) assert.ok(html.includes(g), g)
   assert.ok(html.includes('hidden md:block') && html.includes('md:hidden'))
   assert.ok(/<input[^>]*type="date"/.test(html))
@@ -28,8 +28,9 @@ test('the graph: accessible nodes, +N, cut labels, group classes, selected and p
   assert.ok(html.includes('role="button"') && html.includes('tabindex="0"'))
   assert.ok(html.includes('>+4<') && !html.includes('>+0<'))
   assert.ok(html.includes('<title>Ngân sách Phòng Marketing 2026 và một tên rất dài</title>') && html.includes('Ngân sách Phòng Marke…'))
-  assert.ok(html.includes('fill-blue-tint stroke-blue') && html.includes('fill-amber-tint stroke-amber'))
+  assert.ok(html.includes('fill-blue-tint stroke-charcoal stroke-2') && html.includes('fill-amber-tint stroke-red stroke-2'))
   assert.ok(html.includes('stroke-charcoal') && html.includes('animate-pulse motion-reduce:animate-none') && html.includes('stroke-red'))
+  assert.ok(!html.includes('stroke-amber'))
   assert.ok(html.includes('stroke-blue') && html.includes('Vừa khung'))
 })
 

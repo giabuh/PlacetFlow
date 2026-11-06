@@ -117,8 +117,8 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route.startsWith('/ban-sao/')) {
     const q = new URLSearchParams(query)
     const day = q.get('ngay') ?? undefined
-    if (route === '/ban-sao/khung') return empty ? { ngay: day ?? null, nodes: [], edges: [], limited: false } : F.banSaoKhung(who, day)
-    if (route === '/ban-sao/tim') return { items: empty ? [] : F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined).items }
+    if (route === '/ban-sao/khung') { const r = F.banSaoKhung(who, day); return empty ? { ...r, nodes: [], edges: [], limited: false } : r }
+    if (route === '/ban-sao/tim') { const r = F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined); return empty ? { items: [] } : r }
     if (route === '/ban-sao/nut') {
       if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong bản sao số' })
       return F.banSaoNut(who, q.get('key') ?? '', day)

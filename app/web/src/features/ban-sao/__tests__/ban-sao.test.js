@@ -2,9 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GROUPS, groupOf, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, MAX_DRAWN } from '../ban-sao.js'
+import { createDrag } from '../drag.js'
+import { GROUPS, nodeClasses, groupOf, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, MAX_DRAWN } from '../ban-sao.js'
 import * as F from '../../../../dev/fixtures.js'
-import { UNITS, CATEGORIES, VENDORS, BUDGETS } from '../../../../../data/doanh-nghiep/seed.mjs'
+import { UNITS, STAFF, CATEGORIES, VENDORS, BUDGETS } from '../../../../../data/doanh-nghiep/seed.mjs'
 
 const KINDS = ['Organization', 'Unit', 'Person', 'Role', 'Process', 'Step', 'Rule', 'DataSource', 'Request', 'Decision', 'Document', 'Budget', 'Vendor', 'Category', 'Record', 'Policy', 'Clause']
 
@@ -85,4 +86,45 @@ test('mock answers: skeleton, role-based sight, search, node, date and export sh
   assert.throws(() => F.banSaoNut('admin', 'Budget:mkt:2026'), /Không tìm thấy/)
   assert.ok(F.banSaoXuat('lead', 'jsonld')['@context'].org && Array.isArray(F.banSaoXuat('lead', 'jsonld')['@graph']))
   assert.ok(Array.isArray(F.banSaoXuat('lead', 'ngsi')))
+})
+
+test('a node has exactly one stroke colour and a width, in every group and state', () => {
+  const kinds = GROUPS.map((g) => g.kinds[0])
+  for (const kind of kinds) for (const state of [{}, { selected: true }, { pulsing: true }, { selected: true, pulsing: true }]) {
+    const c = nodeClasses(kind, state).split(' ')
+    assert.equal(c.filter((x) => /^stroke-(?!\d)/.test(x)).length, 1, `${kind} ${JSON.stringify(state)}`)
+    assert.equal(c.filter((x) => /^stroke-\d$/.test(x)).length, 1)
+    assert.equal(c.filter((x) => x.startsWith('fill-')).length, 1)
+    assert.equal(c.includes('stroke-charcoal'), !!state.selected && !state.pulsing)
+    assert.equal(c.includes('stroke-red'), !!state.pulsing)
+    assert.equal(c.includes('stroke-2'), !!(state.selected || state.pulsing))
+    assert.equal(c.includes('animate-pulse'), !!state.pulsing)
+  }
+  assert.equal(nodeClasses('Process'), 'fill-paper stroke-violet stroke-1')
+})
+
+test('a drag suppresses only the click after it, and the keyboard is never blocked', () => {
+  const d = createDrag()
+  d.down(10, 10, { x: 0, y: 0 })
+  assert.equal(d.move(12, 11), null)
+  assert.equal(d.moved, false)
+  assert.deepEqual(d.move(30, 10), { dx: 20, dy: 0, pan: { x: 0, y: 0 } })
+  assert.equal(d.moved, true)
+  d.up()
+  assert.equal(d.moved, true) // the click that ends the drag is still ignored
+  d.settle()
+  assert.equal(d.moved, false) // then Enter and click select again
+  assert.equal(d.move(99, 99), null)
+  d.down(0, 0, { x: 1, y: 1 })
+  assert.equal(d.moved, false)
+})
+
+test('the mock twin has people of the seed in their units', () => {
+  const people = F.TWIN.nodes.filter((n) => n.kind === 'Person')
+  assert.ok(people.length >= 5)
+  for (const p of people) {
+    const s = STAFF.find((x) => `Person:${x.ma_cb}` === p.key)
+    assert.ok(s && s.ho_ten === p.label, p.key)
+    assert.ok(F.TWIN.edges.some((e) => e.src === p.key && e.kind === 'memberOf' && e.dst === `Unit:${p.props.unit}`))
+  }
 })

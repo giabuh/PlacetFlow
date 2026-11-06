@@ -1149,6 +1149,7 @@ const TWIN_VENDORS = [['NCC-01', 'Công ty TNHH Phần mềm Vân Khê (mẫu)',
   ['NCC-04', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', 'quang-cao'], ['NCC-05', 'Công ty TNHH Vận tải Hòa Bình (mẫu)', 'van-chuyen'], ['NCC-06', 'Công ty CP Sự kiện Mặt Trời (mẫu)', 'su-kien'], ['NCC-07', 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', 'phan-mem']]
 const TWIN_BUDGETS = { mkt: [600, 50], kd: [800, 60], kho: [400, 30], ktoan: [150, 20], ns: [200, 20], mh: [300, 40] }
 const TWIN_PROCESSES = [['mua-sam', 'Đề nghị mua sắm', 'Bổ sung đề nghị'], ['thanh-toan', 'Đề nghị thanh toán', 'Bổ sung đề nghị thanh toán'], ['tam-ung', 'Đề nghị tạm ứng', 'Bổ sung đề nghị tạm ứng']]
+const TWIN_PEOPLE = [['giamdoc', 'Đỗ Minh Quân', 'bgd', 'Giám đốc'], ['tp.mkt', 'Hoàng Thu Hà', 'mkt', 'Trưởng phòng'], ['nv.mkt', 'Vũ Đức Long', 'mkt', 'Nhân viên'], ['nv.kho', 'Bùi Văn Tài', 'kho', 'Nhân viên kho'], ['ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'], ['tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng']]
 const TWIN_SINCE = '2026-01-01T00:00:00Z'
 const TWIN_LATER = { 'Unit:mh': '2026-03-01T00:00:00Z', 'Budget:mh:2026': '2026-03-01T00:00:00Z', 'Vendor:NCC-07': '2026-05-01T00:00:00Z' }
 const twin = (() => {
@@ -1173,11 +1174,12 @@ const twin = (() => {
     for (const [id, label, review] of [['tpReview', 'Trưởng phòng duyệt', 'Role:tp-mkt'], ['bgdReview', 'Ban Giám đốc duyệt', 'Role:ban-giam-doc'], ['supplement', supplement, null]]) {
       node('Step', `${key}:${id}`, label, { process: key, id, review: review ? 'duyệt' : 'bổ sung' }, { kind: 'flowable', ref: `${key}:${id}` })
       edge(`Process:${key}`, `Step:${key}:${id}`, 'hasStep')
-      if (review) edge(`Step:${key}:${id}`, review, 'reviewedBy')
+      if (review === 'Role:ban-giam-doc') edge(`Step:${key}:${id}`, review, 'reviewedBy')
     }
   }
   for (const [code, name] of TWIN_CATEGORIES) node('Category', code, name, { code }, { kind: 'view', ref: 'kt_loai_chi' })
   for (const [code, name, category] of TWIN_VENDORS) { node('Vendor', code, name, {}, { kind: 'view', ref: 'mh_ncc' }); edge(`Vendor:${code}`, `Category:${category}`, 'inCategory') }
+  for (const [id, name, unit, position] of TWIN_PEOPLE) { node('Person', id, name, { unit, position }, { kind: 'view', ref: 'ns_nhan_su' }); edge(`Person:${id}`, `Unit:${unit}`, 'memberOf') }
   node('DataSource', 'mh_ncc', 'Nhà cung cấp', { view: 'mh_ncc', department: 'Phòng Mua hàng' }, { kind: 'view', ref: 'mh_ncc' })
   // The history, outside the skeleton: it shows as "+N" on the unit and the process.
   for (let i = 1; i <= 8; i += 1) {
@@ -1244,7 +1246,7 @@ export const banSaoXuat = (who, dang, ngay) => {
   if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:dxos', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN DX-OS' } }]
   if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
   return {
-    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dxos: 'urn:dxos:ns:' },
+    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', dxos: 'urn:dxos:ns:' },
     'dct:created': new Date().toISOString(), 'dxos:asOf': ngay ?? null, 'dxos:limited': false,
     '@graph': [{ '@id': 'urn:dxos:Organization:dxos', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN DX-OS' }],
   }
