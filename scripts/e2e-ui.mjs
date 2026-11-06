@@ -6,6 +6,7 @@
 // content the BFF builds from live data. Run it after scripts/e2e.sh so there are requests, tasks and documents.
 // Needs Playwright (npm i -g playwright) and the stack on localhost. Usage: node scripts/e2e-ui.mjs [screenshot dir]
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
+// ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -580,6 +581,37 @@ async function impactFlow() {
   check('impact: the request is rejected so no budget is used', rejected)
 }
 
+// Spec 9: the head of Marketing asks from an example, reads the answer card, opens its first chip and sees the facts, at 1440 and 390 px with axe.
+async function hoiDapFlow() {
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'tp.mkt')
+      await page.evaluate(() => { location.hash = '#/hoi-dap' })
+      await settle(page)
+      await page.getByRole('button', { name: /Năm nay đơn vị mình đã chi/ }).click()
+      await page.getByRole('button', { name: 'Hỏi', exact: true }).click()
+      const card = page.getByRole('region', { name: 'Câu trả lời' })
+      await card.waitFor({ timeout: 90_000 })
+      check(`hoi-dap ${width}: the answer card has text`, (await card.innerText()).trim().length > 20)
+      await card.getByRole('button', { name: /^(Đề nghị|Ngân sách|Nhà cung cấp|Đơn vị|Loại chi|Quy trình|Tổng hợp): / }).first().click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor({ timeout: 30_000 })
+      check(`hoi-dap ${width}: the dialog shows facts`, (await dialog.locator('dt').count()) > 0)
+      check(`hoi-dap ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `hoi-dap ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/hoi-dap-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`hoi-dap ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`hoi-dap ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 // Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
 // match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
 // unregistered at the end, so the run leaves the graph as it found it.
@@ -660,6 +692,7 @@ if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
 if (ONLY?.includes('impact')) await impactFlow()
 if (ONLY?.includes('lien-thong')) await lienThongFlow()
+if (ONLY?.includes('hoi-dap')) await hoiDapFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

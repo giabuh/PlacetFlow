@@ -15,6 +15,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Hộp việc | `#/viec` | Người thuộc ít nhất một nhóm duyệt (vai trò có đơn vị). Người khác thấy cùng mục này với tên **Cần bổ sung**, chỉ chứa hồ sơ của chính họ đang chờ bổ sung |
 | Danh mục quy trình, Tạo đề nghị | `#/quy-trinh` | Người được gửi ít nhất một quy trình |
 | Đề nghị của tôi, Theo dõi | `#/de-nghi` | Mọi người đăng nhập; chỉ hồ sơ do mình gửi |
+| Hỏi đáp | `#/hoi-dap` | Mọi người đăng nhập, khi đồ thị có quy trình chi tiền; chỉ thấy dữ liệu mình được xem |
 | Văn bản | `#/van-ban` | Mọi người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp |
 | Quản lý quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
 | Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
@@ -57,8 +58,13 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
    - giờ đồ thị được cập nhật lần cuối.
 
    Mức chỉ để tham khảo và không đổi đường đi của hồ sơ; bạn quyết định. Người gửi không thấy mức này.
+   Khi máy chủ có model nhúng, bảng còn liệt kê tối đa 3 **đề nghị có nội dung gần giống** trước đây, kèm số tiền, trạng thái và độ giống.
 6. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
-6. **Vướng mắc:** chọn một quy trình bạn duyệt để xem số hồ sơ phải bổ sung, bị từ chối và các nhóm vướng mắc AI tóm tắt.
+7. **Vướng mắc:** chọn một quy trình bạn duyệt để xem số hồ sơ phải bổ sung, bị từ chối và các nhóm vướng mắc AI tóm tắt.
+
+## Hỏi đáp
+
+Mọi người đăng nhập đều dùng được mục **Hỏi đáp** khi đồ thị có quy trình chi tiền, không chỉ người duyệt. Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
 
 ## Người vận hành quy trình
 

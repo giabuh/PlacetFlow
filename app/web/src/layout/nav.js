@@ -15,6 +15,7 @@ export const pages = (reviewer = true) => ({
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
   operations: { title: 'Bản đồ vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
   lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },
+  hoiDap: { title: 'Hỏi đáp', desc: `Hỏi bằng lời thường về chi tiêu, ngân sách và các ${t('deNghi')}; câu trả lời dẫn về dữ liệu gốc.` },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
@@ -46,15 +47,16 @@ export function canReview(roles, catalog) {
 export const tasksTitle = (reviewer = true) => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
-const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network' }
+const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network', hoiDap: 'message-circle-question' }
 const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
 const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
 // The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
+// The Q&A page shows when /api/hoi-dap/quyen says so (the graph has an expense process), App.vue passes it as hoiDap.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
-export function navGroups({ roles, reviewer, taskCount, hasInsights, processes = [], lienThong = false }) {
-  const work = [item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), item('docs')]
+export function navGroups({ roles, reviewer, taskCount, hasInsights, processes = [], lienThong = false, hoiDap = false }) {
+  const work = [item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), item('docs'), hoiDap && item('hoiDap')]
   const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), (roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || hasInsights) && item('operations'), hasInsights && item('insights'), lienThong && item('lienThong'), roles.includes('ban-giam-doc') && item('settings')]
   const system = roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles', 'system'].map((id) => item(id)) : []
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]

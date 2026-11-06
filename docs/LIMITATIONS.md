@@ -5,11 +5,12 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 
 - Dữ liệu doanh nghiệp mẫu mang ngày 2025-11-01 … 2026-10-31, ngân sách cho 2026 và 2027. Sau 2027 phải dời ngày trong bộ sinh dữ liệu. Chuyển một bản cài giữa hai chế độ (trường và doanh nghiệp) cần volume trống.
 - Đồ thị tri thức:
-  - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
+  - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp tên nhà cung cấp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
   - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.
   - Mức tác động chỉ để tham khảo và không đổi định tuyến.
   - Mỗi lần đồng bộ đọc đủ mọi hồ sơ và bước đang chờ của quy trình chi; danh sách tài khoản, người giữ vai trò và quy trình đã triển khai đọc tối đa 1000 dòng và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
   - Một bản cài là một tổ chức.
+  - Hỏi đáp: tối đa 3 bước tra cứu mỗi câu hỏi, chỉ trên đề nghị chi, ngân sách và các danh mục; không trả lời về một người cụ thể. Tìm theo nghĩa cần model nhúng chạy trên máy chủ (`EMBED_MODEL`); không có thì tìm theo từ khóa. Tìm tuần tự trên vector, chưa có chỉ mục (chậm dần khi trên khoảng 20.000 đề nghị).
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
   - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
   - Một mục dữ liệu lệch được nhận ra qua các lần đồng bộ bằng dấu vân tay gồm cả các giá trị lệch. Khi giá trị của một mục đang mở đổi mà vẫn lệch (ví dụ một phòng sửa sang giá trị thứ ba), mục cũ tự đóng và việc của nó bị hủy, rồi một mục mới mở với việc mới, không mang ghi chú của mục cũ; mục cũ giữ lịch sử của nó. Mục đã "chấp nhận khác biệt" cũng thành mục mới cần xử lý khi giá trị đổi.

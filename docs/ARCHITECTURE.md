@@ -65,7 +65,7 @@ flowchart TB
 | `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
 | `integrations/` | Chat nội bộ, bot thông báo, cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
-| `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), route (`routes.js`) |
+| `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), hỏi đáp (`hoi-dap.js`, `hoi-dap-routes.js`), vector hóa đề nghị (`embed.js`), route (`routes.js`) |
 
 Gốc `app/server/` nay chỉ còn `index.js` (lắp ráp) và `errors.js` (lỗi trả cho người dùng, `HttpError`). Bộ so khớp từ ngữ của trường nằm ở `app/eval/school-words.js`, sổ nguồn dùng cho kiểm thử ở `app/test/support/test-sources.js` (không vào ảnh chạy). `FROZEN_FILES` trong `app/eval/proposal.js` khóa bằng mã băm các tệp của bộ đo AI (kể cả `builder/`, `ai/`, `workflow/bpmn.js`, `workflow/forms.js`, `workflow/validate.js`, `workflow/templates.js`, `requests/screening.js`, `errors.js`, `eval/school-words.js`), nên mỗi lần dời các tệp này phải ghi lại `app/eval/proposal-freeze.json`.
 
@@ -153,7 +153,9 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
 
 Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng khóa chính xác để người duyệt một khoản chi thấy một bức tranh của cả tổ chức.
 
-**Dữ liệu nằm ở đâu.** Schema `ekg` (`app/sql/009_ekg.sql`). Mỗi dòng có thời gian hiệu lực (`valid_from`/`valid_to`) và nguồn; dòng cũ được đóng chứ không xóa. RLS theo phạm vi (scope): khóa được đọc theo dòng mới nhất của nó (`ekg.key_readable`), nên khi phạm vi của một khóa siết lại thì các phiên bản cũ của khóa đó cũng bị ẩn. PostgREST không phơi `ekg`; chỉ các hàm và view `api.ekg_*` của dịch vụ chạm tới nó (đồng bộ, lát đồ thị, sổ nguồn, đề xuất và quyết định liên thông, bản đồ) và `api.ekg_ngan_sach`. `ekg.de_xuat` và `ekg.lien_ket` chỉ dịch vụ đọc được, người dùng không đọc trực tiếp hay qua view.
+**Dữ liệu nằm ở đâu.** Schema `ekg` (`app/sql/009_ekg.sql`). Mỗi dòng có thời gian hiệu lực (`valid_from`/`valid_to`) và nguồn; dòng cũ được đóng chứ không xóa. RLS theo phạm vi (scope): khóa được đọc theo dòng mới nhất của nó (`ekg.key_readable`), nên khi phạm vi của một khóa siết lại thì các phiên bản cũ của khóa đó cũng bị ẩn. PostgREST không phơi `ekg`; chỉ các hàm và view `api.ekg_*` của dịch vụ chạm tới nó (đồng bộ, lát đồ thị, sổ nguồn, đề xuất và quyết định liên thông, bản đồ) và `api.ekg_ngan_sach`. Các hàm `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) cũng đọc `ekg`, nhưng bằng token của người dùng, dưới row-level security.
+
+**Trưởng đơn vị đọc đề nghị của đơn vị mình.** `ekg.readable` (009) còn cho người dùng đọc một nút `Request` của đơn vị mà nút `Unit` đang mở có `props.head` là vai trò họ giữ; việc kiểm tra do `ekg.heads_unit` làm (SECURITY DEFINER, vì chính sách trên `ekg.node` không đọc được `ekg.node` dưới RLS của nó). Lý do: nhóm ứng viên của bước trưởng đơn vị là động nên không phạm vi nào cấp sẵn được; trưởng đơn vị vốn đã xử lý các đề nghị đó trong quy trình. `ekg.de_xuat` và `ekg.lien_ket` chỉ dịch vụ đọc được, người dùng không đọc trực tiếp hay qua view.
 
 **Đồng bộ.**
 
@@ -176,6 +178,13 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 **LLM không bao giờ truy vấn đồ thị.** Mọi con số và mức do mã tất định tính; model chỉ nhận mức và chữ của các yếu tố.
 
 **Chỉ số duy nhất luật được đọc** là view `api.ekg_ngan_sach` (chỉ khoản chi đã duyệt), đăng ký trong sổ nguồn.
+
+**Hỏi đáp và tìm đề nghị tương tự.**
+
+- `POST /api/hoi-dap`: model chỉ chọn tối đa 3 bước trong 4 công cụ cố định (`tim_ho_so`, `tong_hop`, `ngan_sach`, `xem`); mã kiểm tra lại kế hoạch theo danh mục, rồi gọi các hàm SQL `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) bằng token của người hỏi, nên quyền xem do row-level security của đồ thị quyết định, không do prompt. Model không viết truy vấn. Ngoại lệ duy nhất là `api.ekg_hoi_ngan_sach`, hàm SECURITY DEFINER đọc cho người dùng: nó kiểm tra quyền đọc ngân sách bằng claims của người gọi và chỉ trả tổng.
+- Model nhận một danh sách dữ kiện cho phép (không có người gửi, không có khóa nhà cung cấp) và trả lời kèm trích dẫn; câu trả lời chỉ được giữ khi mỗi trích dẫn là một dữ kiện đã đưa và mọi con số có trong dữ kiện. Nếu không, hiện câu trả lời mẫu dựng từ kết quả tìm.
+- Thẻ một nút (`GET /api/hoi-dap/nut/:key`) đọc cũng bằng token người dùng; nút Người (Person) không được mở.
+- Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; vector được dựng lại khi nội dung (mã băm) hoặc model đổi. Khi `EMBED_MODEL` trống, bảng tác động không hiện mục đề nghị tương tự và việc tìm theo từ khóa; khi model lỗi, dòng giữ vector cũ hoặc chưa có vector và được thử lại ở lần đồng bộ sau.
 
 ## Liên thông dữ liệu
 

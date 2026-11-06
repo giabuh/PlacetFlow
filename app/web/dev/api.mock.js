@@ -109,6 +109,10 @@ async function respond(path, { method = 'GET', body } = {}) {
     return list(B.adminRows(who))
   }
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
+  if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
+  if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
+  if (route === '/hoi-dap' && !get) return F.hoiDapAnswer()
+  if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
