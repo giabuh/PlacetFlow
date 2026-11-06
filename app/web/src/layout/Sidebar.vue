@@ -29,7 +29,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="flex h-15 shrink-0 items-center justify-between gap-2.5 border-b-2 border-sidebar-border px-4">
       <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex min-w-0 items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">
-        <span class="grid size-10 shrink-0 place-items-center rounded-md bg-canvas p-1 font-display text-small font-extrabold text-blue-deep" aria-hidden="true">{{ orgInitial }}</span>
+        <span class="grid size-10 shrink-0 place-items-center rounded-md bg-accent-400 p-1 font-display text-small font-extrabold text-accent-text shadow-press-accent" aria-hidden="true">{{ orgInitial }}</span>
         <span class="flex min-w-0 flex-col">
           <span class="truncate font-bold text-canvas" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
           <!-- A blank line until the role list arrives, so the block does not change height. -->
@@ -58,9 +58,9 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     </nav>
 
     <div ref="footer" class="relative shrink-0 border-t border-sidebar-border p-3">
-      <button type="button" class="flex w-full cursor-pointer items-center gap-2.25 rounded-button p-2.25 text-left hover:bg-sidebar-chip"
+      <button type="button" class="flex w-full cursor-pointer items-center gap-2.25 rounded-button p-2.25 text-left transition-colors hover:bg-sidebar-hover"
         :aria-expanded="menu" aria-label="Tài khoản" @click="menu = !menu">
-        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-micro font-semibold text-blue-deep" aria-hidden="true">{{ initials(user.name) }}</span>
+        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-accent-400 text-micro font-semibold text-accent-text shadow-press-accent" aria-hidden="true">{{ initials(user.name) }}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium text-canvas">{{ user.name }}</span>
           <span class="block truncate text-micro text-sidebar-muted">{{ user.username }}</span>
