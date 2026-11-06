@@ -192,6 +192,18 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 - Thẻ một nút (`GET /api/hoi-dap/nut/:key`) đọc cũng bằng token người dùng; nút Người (Person) không được mở.
 - Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; vector được dựng lại khi nội dung (mã băm) hoặc model đổi. Khi `EMBED_MODEL` trống, bảng tác động không hiện mục đề nghị tương tự và việc tìm theo từ khóa; khi model lỗi, dòng giữ vector cũ hoặc chưa có vector và được thử lại ở lần đồng bộ sau.
 
+## Quy chế nội bộ
+
+Quy chế tách thành các Điều, mỗi Điều nối với dòng luật (DMN) hoặc bước duyệt đang thực thi nó, do một người xác nhận.
+
+- **Dữ liệu.** SQL 015 (`app/sql/015_quy_che.sql`): `api.quy_che` (phiên bản mới nhất), `api.quy_che_dieu` (các Điều của từng phiên bản, kèm mã băm `bam`), `api.quy_che_lien_ket` (liên kết, lưu mã băm của Điều và của đích lúc xác nhận). Bảng chỉ dịch vụ đọc; ghi qua `api.quy_che_luu` và `api.quy_che_lien_ket_luu` (SECURITY DEFINER), vai trò do BFF kiểm tra.
+- **Lõi thuần** `app/server/ekg/quy-che.js`: `splitClauses` tách theo "Điều N" và khoản "N."; `diffVersions` so hai phiên bản theo mã băm; `candidatesOf` dựng ứng viên `luat:<quy trình>:<khóa bảng luật>#<mã dòng>` và `buoc:<quy trình>:<mã bước>` từ DMN và BPMN đã triển khai; `keywordProposals` và `createQuyCheAi` đề xuất liên kết; `linkState` cho `ok`, `xem-lai` hoặc `mat`.
+- **Mã băm** `bamOf`: md5 của văn bản sau khi chuẩn hóa NFC, chữ thường, gộp khoảng trắng, giữ dấu. Đổi chữ thì đổi mã băm; liên kết đã xác nhận mà Điều hoặc dòng luật đổi mã thì hiện **Cần xem lại**; dòng luật không còn thì **Dòng luật không còn**.
+- **Route** `quy-che-routes.js`: đăng phiên bản (từ chữ dán hoặc PDF qua bộ đọc tệp của sàng lọc), xem, so sánh, đề xuất, xác nhận, ứng viên ([API_REFERENCE.md](API_REFERENCE.md)). Phiên bản mới giống hệt bản mới nhất thì không tạo gì. Ảnh hưởng của bản mới là các quy trình có liên kết đã xác nhận tới Điều đổi hoặc bị bỏ, cùng số đề nghị đang chạy.
+- **Đề xuất.** AI chọn tối đa 3 ứng viên trong danh sách thật (id ngoài danh sách bị bỏ); AI lỗi thì rơi về từ khóa. Đề xuất lưu là `de-xuat` và không có hiệu lực cho đến khi người xác nhận; không ghi đè liên kết người đã chốt.
+- **Đồ thị.** `project.js` thêm nút `Policy:<mã>`, `Clause:<mã>:<Điều>` (chỉ phiên bản mới nhất), cạnh `hasClause` và `enforcedBy` (tới nút `Rule` hoặc `Step`). Chỉ liên kết `dong-y` có đích còn tồn tại mới thành cạnh. Đăng phiên bản mới và xác nhận liên kết gọi `touch()` để đồng bộ.
+- **Dữ liệu mẫu.** `seed.mjs` ghi quy chế bản 1 và 8 liên kết đã xác nhận vào `app/sql/demo/doanh-nghiep/004_quy_che.sql`, chỉ khi quy chế chưa có (khởi động lại không ghi đè bản 2).
+
 ## Liên thông dữ liệu
 
 Đồ thị chỉ đọc nguồn đã được đơn vị sở hữu xác nhận, và chỉ nối hai hồ sơ không chung khóa khi người có trách nhiệm đồng ý.

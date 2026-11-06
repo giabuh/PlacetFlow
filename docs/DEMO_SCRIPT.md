@@ -123,6 +123,19 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
    - đường nối hai nguồn ghi số nhà cung cấp chung;
    - bảng việc đang chờ xếp theo đơn vị.
 
+## Kịch bản phụ: quy chế thành đồ thị
+
+Dùng bản cài doanh nghiệp mới; quy chế mẫu "Quy chế chi tiêu nội bộ" (bản 1, 6 Điều) đã có sẵn cùng 8 liên kết đã xác nhận. Cần tài khoản `admin` (quản trị quy trình và Ban Giám đốc, nên quản lý được `mua-sam`).
+
+1. **Quy chế hôm nay.** `admin` mở **Quy chế**, mở quy chế mẫu. Điều 2, 3, 4 và 6 đã nối với dòng luật hoặc bước duyệt (Điều 4: cấp duyệt dòng "Vượt ngưỡng Trưởng phòng được duyệt" của ba quy trình và bước "Trưởng phòng duyệt" của mua sắm). Khung **Chưa có luật thực thi** chỉ còn Điều 1 (phạm vi) và Điều 5 (hồ sơ chứng từ).
+2. **Đề xuất.** Ở Điều 5 bấm **Đề xuất liên kết**: AI (hoặc từ khóa) đưa vài ứng viên kèm lý do. Đề xuất chưa có hiệu lực; không cần xác nhận cho kịch bản này.
+3. **Bản mới.** **Đăng phiên bản mới**, dán nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt` (Điều 4 đổi ngưỡng và thêm khoản về Kế toán trưởng, thêm Điều 7), bấm **Đăng**. Bấm **So sánh với bản trước**: Điều 4 "đổi", Điều 7 "thêm", và dưới Điều 4 là các quy trình bị ảnh hưởng (mua sắm, tạm ứng, thanh toán) kèm số đề nghị đang chạy.
+4. **Phải xem lại.** Về quy chế: các liên kết của Điều 4 hiện **Cần xem lại**. Bấm **Xác nhận lại** sau khi đọc.
+5. **Đồ thị.** `qt.hethong` gọi `POST /api/admin/ekg/sync` (hoặc đợi 5 phút): nút `Clause:quy-che-chi-tieu:Điều 4` có cạnh `enforcedBy` tới nút luật của ba quy trình.
+6. **Quyền.** `giamdoc` mở **Quy chế**: đọc được nhưng không có nút **Đăng quy chế**. Nhân viên thường không thấy mục này.
+
+Chạy lại: đăng cùng nội dung bản 2 lần thứ hai báo "Nội dung không đổi", không tạo bản 3. Muốn quay về bản 1 phải đặt lại dữ liệu demo (`scripts/reset-demo.sh`).
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

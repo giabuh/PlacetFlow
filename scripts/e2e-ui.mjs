@@ -8,6 +8,7 @@
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
+// ONLY=quy-che (same stack, after scripts/e2e-doanh-nghiep.sh): the seeded regulation's list and page for the administrator at 1440/390; a leader gets no register button.
 // ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -810,6 +811,42 @@ async function lienThongFlow() {
   }
 }
 
+// Spec 4: the regulations page on the enterprise stack (ONLY=quy-che): the administrator opens the seeded regulation at 1440 and
+// 390 px with axe; the director reads the list but is offered no way to register one. Read-only: the API script registers v2.
+async function quyCheFlow() {
+  const TEN = 'Quy chế chi tiêu nội bộ'
+  for (const [user, width] of [['admin', 1440], ['admin', 390], ['giamdoc', 1440]]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const name = `quy-che ${user} ${width}`
+    try {
+      await signIn(page, user)
+      await page.evaluate(() => { location.hash = '#/quy-che' })
+      await settle(page)
+      const open = page.getByRole('button', { name: `Mở ${TEN}` })
+      await open.waitFor({ timeout: 30_000 })
+      check(`${name}: the seeded regulation is listed`, true)
+      check(`${name}: the register button shows for the administrator only`, (await page.getByRole('button', { name: 'Đăng quy chế' }).count()) === (user === 'admin' ? 1 : 0))
+      await checkAxe(page, `${name} list`)
+      await open.click()
+      await page.getByText('Điều 4. Thẩm quyền phê duyệt').first().waitFor({ timeout: 30_000 })
+      await settle(page)
+      const text = await page.locator('main').innerText()
+      check(`${name}: the unenforced Điều are listed`, text.includes('Chưa có luật thực thi') && text.includes('Điều 5'))
+      check(`${name}: no undefined/NaN on screen`, !/\b(undefined|NaN|\[object Object\])\b/.test(text))
+      check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `${name} regulation`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/quy-che-${user}-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
@@ -818,6 +855,7 @@ if (ONLY?.includes('lien-thong')) await lienThongFlow()
 if (ONLY?.includes('hoi-dap')) await hoiDapFlow()
 if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 if (ONLY?.includes('hop-den')) await hopDenFlow()
+if (ONLY?.includes('quy-che')) await quyCheFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

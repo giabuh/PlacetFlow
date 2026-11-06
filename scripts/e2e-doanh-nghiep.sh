@@ -247,6 +247,33 @@ check "nguon-goc: a staff member's finished lineage lists requests" true "$(echo
 check "nguon-goc: every item links to #/de-nghi/" true "$(echo "$nv_fin" | jq '[.items[] | select((.href // "") | startswith("#/de-nghi/") | not)] | length == 0')"
 check "nguon-goc: a staff member has no quota lineage" 404 "$(status nv.mkt GET "/overview/nguon-goc?days=30&so=quota.used&donVi=mkt")"
 
+# --- Quy chế (spec 4): the seeded regulation lists its two unenforced Điều; v2 is registered as an administrator who manages
+# mua-sam (admin; qt.quytrinh manages no enterprise process) and the comparison shows Điều 4 changed with mua-sam affected.
+# Re-runnable: the second registration of the same text says moi=false; version 1 is read by number, so a run after another still sees the seed.
+for u in admin giamdoc nv.mkt; do tokens[$u]=$(token "$u"); done
+QC=/quy-che/quy-che-chi-tieu
+check "quy-che: the seeded regulation is listed" quy-che-chi-tieu "$(call admin GET /quy-che | jq -r '.items[] | select(.ma=="quy-che-chi-tieu") | .ma')"
+qc1=$(call admin GET "$QC?phienBan=1")
+check "quy-che: version 1 has six Điều" 6 "$(echo "$qc1" | jq '.dieu | length')"
+check "quy-che: Điều 1 and Điều 5 are unenforced" "Điều 1,Điều 5" "$(echo "$qc1" | jq -r '.chuaThucThi | sort | join(",")')"
+check "quy-che: the seeded links are all in order" 8 "$(echo "$qc1" | jq '[.dieu[].lienKet[] | select(.trangThai=="dong-y" and .tinhTrang=="ok")] | length')"
+qc_body=$(jq -nc --rawfile t app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt '{ten:"Quy chế chi tiêu nội bộ", text:$t}')
+qc_v2=$(call admin POST /quy-che "$qc_body")
+check "quy-che: registering v2 gives version 2" 2 "$(echo "$qc_v2" | jq .phienBan)"
+check "quy-che: registering the same text again is not new" false "$(call admin POST /quy-che "$qc_body" | jq .moi)"
+qc_cmp=$(call admin GET "$QC/so-sanh?tu=1")
+check "quy-che: Điều 4 is changed" doi "$(echo "$qc_cmp" | jq -r '.dieu[] | select(.ref=="Điều 4") | .status')"
+check "quy-che: Điều 7 is added" them "$(echo "$qc_cmp" | jq -r '.dieu[] | select(.ref=="Điều 7") | .status')"
+check "quy-che: mua-sam is affected by Điều 4" true "$(echo "$qc_cmp" | jq '[.dieu[] | select(.ref=="Điều 4") | .anhHuong[].key] | index("mua-sam") != null')"
+check "quy-che: Điều 4's links now ask for a second look" true "$(call admin GET "$QC" | jq '[.dieu[] | select(.ref=="Điều 4") | .lienKet[].tinhTrang] | all(. == "xem-lai")')"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+qc_edges=$(sql "SELECT count(*) FROM ekg.edge WHERE src = 'Clause:quy-che-chi-tieu:Điều 4' AND kind = 'enforcedBy' AND valid_to IS NULL AND dst LIKE 'Rule:%'")
+check "quy-che: the graph has Điều 4 enforced by a rule" true "$([ "$qc_edges" -ge 1 ] && echo true || echo false)"
+check "quy-che: a leader reads but cannot register" 403 "$(status giamdoc POST /quy-che "$qc_body")"
+check "quy-che: the leader reads the list" 200 "$(status giamdoc GET /quy-che)"
+check "quy-che: a staff member is refused the page routes" 403 "$(status nv.mkt GET /quy-che)"
+check "quy-che: a staff member cannot read one regulation" 403 "$(status nv.mkt GET "$QC")"
+
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
 tokens[qt.hethong]=$(token qt.hethong)
