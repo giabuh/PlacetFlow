@@ -183,6 +183,8 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 
 **Thử vắng mặt.** `GET /api/vang-mat` và `GET /api/vang-mat/thu` (`ekg/vang-mat-routes.js`) chỉ cho `ban-giam-doc` và `quan-tri-quy-trinh`. BFF đọc bằng token dịch vụ rồi tự giới hạn theo các quy trình `watchable` (như bản đồ vận hành): việc đang chờ và biến của từng hồ sơ từ Flowable (tối đa 1000 mỗi quy trình), người giữ vai trò từ Keycloak (`holdersWith`, chỉ tài khoản đang bật), và số quyết định theo người và quy trình từ `api.ekg_quyet_dinh_theo_nguoi` (`app/sql/016_vang_mat.sql`, 90 ngày gần nhất, chỉ dịch vụ gọi). Phần tính là hàm thuần trong `ekg/vang-mat.js`, không ghi gì: `stepsOf` đọc các bước `userTask` từ BPMN, `rolesOfTask` lấy vai trò duyệt của một việc (nhóm cố định, hoặc nhóm biến đọc từ biến của hồ sơ), `keyPeople` lập bảng người then chốt, `simulate` tính việc tắc và dự báo. Giao diện: `features/vang-mat/`.
 
+**Bài học.** `api.ekg_bai_hoc_nguon` (`app/sql/014_bai_hoc.sql`, bằng token dịch vụ vì quản trị quy trình không có quyền đọc đề nghị) trả các đề nghị của một quy trình trong 365 ngày qua kèm lý do từ chối và bổ sung. `app/server/ekg/bai-hoc.js` (hàm thuần) gom lý do theo từ (Jaccard ≥ 0,6); một nhóm cần lý do từ ít nhất 3 đề nghị khác nhau mới thành bài học. Chỉ lựa chọn của quản trị (ẩn, luật đã áp dụng) được lưu, ở `api.bai_hoc`. Route ở `ekg/bai-hoc-routes.js`: `GET /api/bai-hoc` và hai `POST` cho `quan-tri-quy-trinh` quản lý quy trình đó; `GET /api/bai-hoc/canh-bao` cho người được gửi quy trình, chỉ trả chữ, số lần và mã loại chi (tối đa 10, hiện tối đa 3 ở biểu mẫu). Khi bài học gắn với một loại chi (≥ 3 đề nghị, ≥ 50% đề nghị cùng loại từ mức tối thiểu bị trả về vì lý do đó) trang đề xuất một dòng cho bảng lý do; `features/bai-hoc/rule.js` thêm dòng vào đồ thị khung vẽ rồi trang gọi chính các route kiểm tra và triển khai của khung vẽ (cùng quyền, giới hạn tần suất và kiểm tra phiên bản). `POST /api/bai-hoc/luat` chỉ ghi nhận luật sau khi đọc lại bảng quyết định đã triển khai và thấy dòng đó. Luật chỉ đặt trên hai trường bắt buộc có ý nghĩa Loại chi và Số tiền, vì trường tùy chọn để trống không được gửi cho Flowable.
+
 **LLM không bao giờ truy vấn đồ thị.** Mọi con số và mức do mã tất định tính; model chỉ nhận mức và chữ của các yếu tố.
 
 **Chỉ số duy nhất luật được đọc** là view `api.ekg_ngan_sach` (chỉ khoản chi đã duyệt), đăng ký trong sổ nguồn.
@@ -193,6 +195,18 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 - Model nhận một danh sách dữ kiện cho phép (không có người gửi, không có khóa nhà cung cấp) và trả lời kèm trích dẫn; câu trả lời chỉ được giữ khi mỗi trích dẫn là một dữ kiện đã đưa và mọi con số có trong dữ kiện. Nếu không, hiện câu trả lời mẫu dựng từ kết quả tìm.
 - Thẻ một nút (`GET /api/hoi-dap/nut/:key`) đọc cũng bằng token người dùng; nút Người (Person) không được mở.
 - Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; vector được dựng lại khi nội dung (mã băm) hoặc model đổi. Khi `EMBED_MODEL` trống, bảng tác động không hiện mục đề nghị tương tự và việc tìm theo từ khóa; khi model lỗi, dòng giữ vector cũ hoặc chưa có vector và được thử lại ở lần đồng bộ sau.
+
+## Quy chế nội bộ
+
+Quy chế tách thành các Điều, mỗi Điều nối với dòng luật (DMN) hoặc bước duyệt đang thực thi nó, do một người xác nhận.
+
+- **Dữ liệu.** SQL 015 (`app/sql/015_quy_che.sql`): `api.quy_che` (phiên bản mới nhất), `api.quy_che_dieu` (các Điều của từng phiên bản, kèm mã băm `bam`), `api.quy_che_lien_ket` (liên kết, lưu mã băm của Điều và của đích lúc xác nhận). Bảng chỉ dịch vụ đọc; ghi qua `api.quy_che_luu` và `api.quy_che_lien_ket_luu` (SECURITY DEFINER), vai trò do BFF kiểm tra.
+- **Lõi thuần** `app/server/ekg/quy-che.js`: `splitClauses` tách theo "Điều N" và khoản "N."; `diffVersions` so hai phiên bản theo mã băm; `candidatesOf` dựng ứng viên `luat:<quy trình>:<khóa bảng luật>#<mã dòng>` và `buoc:<quy trình>:<mã bước>` từ DMN và BPMN đã triển khai; `keywordProposals` và `createQuyCheAi` đề xuất liên kết; `linkState` cho `ok`, `xem-lai` hoặc `mat`.
+- **Mã băm** `bamOf`: md5 của văn bản sau khi chuẩn hóa NFC, chữ thường, gộp khoảng trắng, giữ dấu. Đổi chữ thì đổi mã băm; liên kết đã xác nhận mà Điều hoặc dòng luật đổi mã thì hiện **Cần xem lại**; dòng luật không còn thì **Dòng luật không còn**.
+- **Route** `quy-che-routes.js`: đăng phiên bản (từ chữ dán hoặc PDF qua bộ đọc tệp của sàng lọc), xem, so sánh, đề xuất, xác nhận, ứng viên ([API_REFERENCE.md](API_REFERENCE.md)). Phiên bản mới giống hệt bản mới nhất thì không tạo gì. Ảnh hưởng của bản mới là các quy trình có liên kết đã xác nhận tới Điều đổi hoặc bị bỏ, cùng số đề nghị đang chạy.
+- **Đề xuất.** AI chọn tối đa 3 ứng viên trong danh sách thật (id ngoài danh sách bị bỏ); AI lỗi thì rơi về từ khóa. Đề xuất lưu là `de-xuat` và không có hiệu lực cho đến khi người xác nhận; không ghi đè liên kết người đã chốt.
+- **Đồ thị.** `project.js` thêm nút `Policy:<mã>`, `Clause:<mã>:<Điều>` (chỉ phiên bản mới nhất), cạnh `hasClause` và `enforcedBy` (tới nút `Rule` hoặc `Step`). Chỉ liên kết `dong-y` có đích còn tồn tại mới thành cạnh. Đăng phiên bản mới và xác nhận liên kết gọi `touch()` để đồng bộ.
+- **Dữ liệu mẫu.** `seed.mjs` ghi quy chế bản 1 và 8 liên kết đã xác nhận vào `app/sql/demo/doanh-nghiep/004_quy_che.sql`, chỉ khi quy chế chưa có (khởi động lại không ghi đè bản 2).
 
 ## Liên thông dữ liệu
 

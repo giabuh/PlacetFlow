@@ -118,6 +118,20 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | `DELETE /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | | `{ view, removed: true }`: bỏ nguồn, các liên kết, đề xuất và việc đang mở của nó. `403`, `404` chưa đăng ký |
 | `GET /api/tasks/:id/lien-thong` | Người được giao hoặc thuộc nhóm của việc | | Nội dung cần xác nhận theo loại: bảng nghĩa cột và dạng dữ liệu (`nguon`), hồ sơ và các ứng viên kèm lý do (`gop`), giá trị của từng phòng và nguồn gốc (`xung-dot`). `403`, `404` việc của quy trình khác |
 
+## Quy chế
+
+Quy chế nội bộ tách thành các Điều, nối với dòng luật và bước duyệt. `quan-tri-quy-trinh` và `ban-giam-doc` được xem; chỉ `quan-tri-quy-trinh` được ghi; nối tới quy trình phải thuộc nhóm quản lý quy trình đó (`403 Quy trình này do nhóm khác quản lý`). Người khác nhận `403 Bạn không được xem quy chế`.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/quy-che` | `quan-tri-quy-trinh`, `ban-giam-doc` | | `{ items: [{ ma, ten, phienBan, soDieu, chuaThucThi, at }] }`: `chuaThucThi` là số Điều của bản mới nhất chưa có liên kết đã xác nhận |
+| `POST /api/quy-che` | `quan-tri-quy-trinh` | `{ ten, ma?, text? \| fileKey? }`: đúng một trong `text` (tối đa 200 000 ký tự) và `fileKey` | `{ ma, phienBan, moi, soSanh: [{ ref, status, truoc, sau }] \| null }`. `400 Thiếu hoặc sai thông tin`, `400 Không tìm thấy Điều nào trong văn bản`, `400` kèm lý do không đọc được tệp, `503 Đang bận đọc tệp, hãy thử lại sau ít phút` |
+| `GET /api/quy-che/ung-vien` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` | `{ items: [{ id, loai, quyTrinh, dich, label, text }] }`: dòng luật và bước duyệt để nối tay. `404 Không tìm thấy quy trình` |
+| `GET /api/quy-che/:ma` | Như `GET /api/quy-che`; người quản trị chỉ thấy liên kết của quy trình mình quản lý | `?phienBan=<n>` | `{ ma, ten, phienBan, phienBans, dieu: [{ ref, tieuDe, noiDung, lienKet: [{ loai, quyTrinh, quyTrinhTen, dich, nhan, trangThai, nguon, lyDo, tinhTrang }] }], chuaThucThi: [ref] }`. `404 Không tìm thấy quy chế này` |
+| `GET /api/quy-che/:ma/so-sanh` | Như trên | `?tu=<n>` (mặc định: bản liền trước) | `{ tu, den, dieu: [{ ref, status, tieuDe, anhHuong: [{ key, name, dangChay }] }] }`: quy trình bị ảnh hưởng và số đề nghị đang chạy. `400` |
+| `POST /api/quy-che/:ma/de-xuat` | `quan-tri-quy-trinh`; giới hạn 10 lượt một phút | `{ ref }` | `{ lienKet: [...] }`: đề xuất lưu với `nguon` `ai` hoặc `tu-khoa`, không ghi đè liên kết đã chốt |
+| `POST /api/quy-che/:ma/lien-ket` | `quan-tri-quy-trinh` quản lý quy trình | `{ ref, loai: luat\|buoc, quyTrinh, dich, trangThai: dong-y\|tu-choi\|de-xuat }` | `{ lienKet: [...] }`: các liên kết của Điều đó. `400`, `403` |
+
 ## Hỏi đáp
 
 Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏi, nên chỉ thấy những gì người đó được xem. Lỗi nền tảng: `502 Chưa tra cứu được đồ thị, hãy thử lại sau`.
@@ -132,6 +146,17 @@ Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏ
 | `GET /api/vang-mat` | `ban-giam-doc` và `quan-tri-quy-trinh`; chỉ các quy trình người xem được theo dõi; khác `403 Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này` | | `{ processes: [{ key, name }], nguoi: [{ username, name, vaiTro: [ma] }], vaiTro: [{ ma, ten, nguoi: [{ username, name }], dangCho, quyetDinh90, buoc: [{ quyTrinh, ten }], muc: 'khong-ai' \| 'mot-nguoi' \| 'du' }], limited }`: ai giữ vai trò duyệt (chỉ tài khoản đang bật), việc đang chờ và số quyết định 90 ngày gần nhất. `502 Chưa đọc được dữ liệu vắng mặt, hãy thử lại sau` |
 | `GET /api/vang-mat/thu` | Như trên | `?nguoi=<u1,u2>` (1 đến 5 tên đăng nhập khác nhau, đều là người giữ vai trò duyệt) `&soNgay=<n>` (số nguyên 1 đến 30) | `{ soNgay, nguoi, tac, tacSan, chuaRo, coNguoiThay: [{ ma, ten, count, thay }], duBao: [{ username, name, quyetDinh90, duKien, motMinh: [{ ma, ten }], thay }], tong: { tac, duKien }, limited }`: thử giả định những người này vắng; không ghi gì. `400 Thiếu hoặc sai thông tin`, `403`, `502` |
 | `GET /api/theo-ngay` | Người đăng nhập (quyền đọc đồ thị theo token của họ) | `?ngay=YYYY-MM-DD` | `{ ngay, homNay }`: tổ chức tại ngày đó và hôm nay (`api.ekg_tai_ngay`). `400 Ngày không hợp lệ` |
+
+## Bài học
+
+Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 ngày thành bài học (cần ít nhất 3 đề nghị khác nhau). Đồ thị được đọc bằng token dịch vụ, nên mỗi route tự kiểm tra ai được xem. Lỗi nền tảng: `502 Chưa đọc được bài học, hãy thử lại sau`.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, fields: { category, amount } \| null, reasonsTable, items: [{ ma, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`. `403`, `404`, `400`, `502` |
+| `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, ma, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
+| `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, ma, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
+| `GET /api/bai-hoc/canh-bao` | Người được khởi tạo quy trình | `?processId=<id định nghĩa>` | `{ fields, items: [{ text, count, categories }] }` tối đa 10 mục, không có khóa đề nghị, đơn vị, số tiền hay người. `400`, `403`, `502` |
 
 ## Hệ thống và tích hợp
 

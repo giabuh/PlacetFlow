@@ -2,10 +2,10 @@
 // The fixed vocabulary of the knowledge graph (spec 1, B2-B4): node and edge kinds (W3C ORG and PROV-O in spirit, for the
 // JSON-LD export of spec 10), the concepts a department column can mean, how a key is normalized, node keys and scopes.
 export const NODE_KINDS = ['Organization', 'Unit', 'Person', 'Role', 'Process', 'Step', 'Rule', 'DataSource', 'Request', 'Decision',
-  'Document', 'Budget', 'Vendor', 'Category', 'Record']
+  'Document', 'Budget', 'Vendor', 'Category', 'Record', 'Policy', 'Clause']
 export const EDGE_KINDS = ['memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule', 'readsSource', 'ofProcess',
   'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy', 'sameAs', 'sharesContact',
-  'suppliedBy']
+  'suppliedBy', 'hasClause', 'enforcedBy']
 // What a column of a registered department view can mean (api.ekg_nguon.khai_niem: {"mst": "Vendor.taxCode"}).
 export const CONCEPTS = {
   Person: ['id', 'username', 'email', 'phone', 'bankAccount', 'unit'],
@@ -97,6 +97,8 @@ export const KEY = {
   vendorBank: (account) => `Vendor:stk:${account}`,
   category: (code) => `Category:${code}`,
   record: (view, id) => `Record:${view}:${id}`,
+  policy: (ma) => `Policy:${ma}`,
+  clause: (ma, ref) => `Clause:${ma}:${ref}`,
 }
 
 // The SQL CHECK accepts only these shapes; anything else is unreadable to users rather than refused, so one odd code never

@@ -4,9 +4,11 @@
 // spending ledger. Everything is fictional; vendor names end in "(mẫu)", tax codes start with 99001 (no province uses 99).
 // Deterministic, so the committed SQL and CSV are checked against it (app/test/doanh-nghiep-seed.test.js) and the demo guard
 // can compute the staged request's impact with no database.
-// Usage: node app/data/doanh-nghiep/seed.mjs   rewrites app/sql/demo/doanh-nghiep/002_du_lieu.sql, 003_ekg.sql and so-chi-cu.csv here.
-import { writeFileSync } from 'node:fs'
+// Usage: node app/data/doanh-nghiep/seed.mjs   rewrites app/sql/demo/doanh-nghiep/002_du_lieu.sql, 003_ekg.sql, 004_quy_che.sql and so-chi-cu.csv here.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { splitClauses, candidatesOf } from '../../server/ekg/quy-che.js'
+import { processOf } from '../../server/ekg/sources.js'
 
 export const NOW = '2026-11-01'
 export const ORG_NAME = 'CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)'
@@ -43,7 +45,7 @@ export const STAFF = [
 export const ACCOUNTS = [
   { username: 'admin', roles: ['admin'] },
   { username: 'qt.hethong', roles: ['quan-tri-he-thong'] },
-  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien'] },
+  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien', 'qt-tai-chinh'] },
   { username: 'giamdoc', roles: ['ban-giam-doc', 'nhan-vien'] },
   { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'] },
   { username: 'nv.mkt', roles: ['nhan-vien'] },
@@ -54,6 +56,8 @@ export const ACCOUNTS = [
 ]
 
 export const ROLES = [
+  // Manages the enterprise processes (their `managers`), and holds no data grant.
+  { ma: 'qt-tai-chinh', ten: 'Quản trị quy trình tài chính', phong_ban: 'Phòng Kế toán' },
   { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Phòng Kế toán' },
   { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', phong_ban: 'Phòng Marketing' },
   { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh', phong_ban: 'Phòng Kinh doanh' },
@@ -173,6 +177,17 @@ const PLANTED = [
   row('2026-06-09', 'kho', 'nv.kho', 'thiet-bi', '9900100003', 18_000_000),
 ]
 
+// The lessons demo (EKG spec 5): ten mua-sam thiet-bi requests sent back above 21M, in three paraphrases of one reason, so a
+// rule "thiet-bi from 21M" can be proposed. Mua hàng only: the other units with a thiet-bi vendor are Kho (staged demo) and none else.
+// Appended after the coded history with no random draws, so no existing row or code changes.
+const QUOTE = ['Thiết bị từ 20 triệu cần báo giá của hai nhà cung cấp', 'Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp', 'Thiết bị từ 20 triệu cần hai nhà cung cấp báo giá']
+const LESSON = [
+  ['2025-12-09', 'NV-MH-01', 24_000_000, 'tu-choi', 0], ['2026-01-20', 'tp.kho', 33_500_000, 'bo-sung', 1], ['2026-02-17', 'NV-MH-01', 21_000_000, 'tu-choi', 2],
+  ['2026-03-24', 'NV-MH-01', 42_000_000, 'tu-choi', 0], ['2026-04-14', 'tp.kho', 27_000_000, 'bo-sung', 2], ['2026-05-26', 'NV-MH-01', 38_500_000, 'tu-choi', 1],
+  ['2026-07-07', 'tp.kho', 45_000_000, 'tu-choi', 0], ['2026-08-11', 'NV-MH-01', 29_000_000, 'bo-sung', 1], ['2026-09-22', 'tp.kho', 36_000_000, 'tu-choi', 2],
+  ['2026-10-20', 'NV-MH-01', 22_500_000, 'tu-choi', 1],
+].map(([ngay, who, amount, result, reason]) => row(ngay, 'mh', who, 'thiet-bi', '9900100003', amount, result, QUOTE[reason]))
+
 // Marketing's approved spending per month of 2026 (millions), faster each month: 510 of its 600 by the end of October.
 const MKT_2026 = { '01': 25, '02': 28, '03': 31, '04': 35, '05': 40, '06': 45, '07': 52, '08': 60, '09': 86, '10': 108 }
 const POOL = {
@@ -232,7 +247,7 @@ export function history(seed = 2026) {
   // Keep the split purchase the only Kho order to that vendor in early June, whatever the random part drew.
   for (let i = out.length - 1; i >= 0; i--) if (!PLANTED.includes(out[i]) && out[i].don_vi === 'kho' && out[i].nha_cung_cap === '9900100003' && out[i].ngay >= '2026-06-01' && out[i].ngay <= '2026-06-14') out.splice(i, 1)
   out.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.don_vi.localeCompare(b.don_vi) || a.so_tien - b.so_tien)
-  return out.map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
+  return [...out, ...LESSON].map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
 }
 
 const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)
@@ -284,6 +299,47 @@ export function ekgSql() {
   ].join('\n')
 }
 
+// The sample regulation (spec 4, C6): v1 of the text file, with the confirmed links the demo starts from. Điều 1 (phạm vi) and
+// Điều 5 (hồ sơ chứng từ) stay unenforced. Link hashes come from the bundled processes, so they start as "ok".
+export const QUY_CHE = { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', nguoi: 'qt.quytrinh', file: 'quy-che-chi-tieu.txt' }
+const CD = (key) => `${{ 'mua-sam': 'muaSam', 'tam-ung': 'tamUng', 'thanh-toan': 'thanhToan' }[key]}_capDuyet`
+export const QUY_CHE_LINKS = [
+  ['Điều 2', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r2`], ['Điều 2', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r3`],
+  ['Điều 3', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r4`],
+  ['Điều 4', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r4`], ['Điều 4', 'mua-sam', 'buoc:mua-sam:tpReview'],
+  ['Điều 4', 'tam-ung', `luat:tam-ung:${CD('tam-ung')}#r4`], ['Điều 4', 'thanh-toan', `luat:thanh-toan:${CD('thanh-toan')}#r4`],
+  ['Điều 6', 'tam-ung', 'buoc:tam-ung:tpReview'],
+]
+const bundled = (name) => readFileSync(new URL(`../../processes/doanh-nghiep/${name}`, import.meta.url), 'utf8')
+export const quyCheText = (file = QUY_CHE.file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+
+export function quyCheSql() {
+  const dieu = splitClauses(quyCheText())
+  const candidates = new Map(candidatesOf(['mua-sam', 'tam-ung', 'thanh-toan'].map((key) => {
+    const xml = bundled(`${key}.bpmn20.xml`)
+    const { steps } = processOf({ key, name: /<process [^>]*\bname="([^"]*)"/.exec(xml)[1] }, xml)
+    return { key, name: /<process [^>]*\bname="([^"]*)"/.exec(xml)[1], steps, dmns: ['cap-duyet', 'dieu-kien'].map((d) => ({ xml: bundled(`${key}.${d}.dmn`) })) }
+  })).map((c) => [c.id, c]))
+  const links = QUY_CHE_LINKS.map(([ref, quy_trinh, id]) => {
+    const c = candidates.get(id)
+    if (!c) throw new Error(`quy che seed: no candidate ${id}`)
+    return { ma: QUY_CHE.ma, ref, loai: c.loai, quy_trinh, dich: c.dich, trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: dieu.find((d) => d.ref === ref).bam, bam_dich: c.bam, nguoi: QUY_CHE.nguoi }
+  })
+  return [
+    '-- SPDX-License-Identifier: Apache-2.0',
+    '-- Generated by app/data/doanh-nghiep/seed.mjs: do not edit, run `node app/data/doanh-nghiep/seed.mjs`. The sample regulation',
+    '-- (v1) with its confirmed links. Written once: when the regulation exists (a v2 registered, a link changed) a restart leaves it.',
+    '',
+    'DO $seed$ BEGIN',
+    `  IF NOT EXISTS (SELECT 1 FROM api.quy_che WHERE ma = ${sql(QUY_CHE.ma)}) THEN`,
+    `    PERFORM api.quy_che_luu(${sql(JSON.stringify({ ma: QUY_CHE.ma, ten: QUY_CHE.ten, nguoi: QUY_CHE.nguoi, dieu }))}::jsonb);`,
+    ...links.map((l) => `    PERFORM api.quy_che_lien_ket_luu(${sql(JSON.stringify(l))}::jsonb);`),
+    '  END IF;',
+    'END $seed$;',
+    '',
+  ].join('\n')
+}
+
 // The same history as Phòng Tài chính's CSV export, for `scripts/import-csv.sh tc_so_chi_cu app/data/doanh-nghiep/so-chi-cu.csv`.
 export function historyCsv() {
   const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
@@ -293,5 +349,6 @@ export function historyCsv() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(new URL('../../sql/demo/doanh-nghiep/002_du_lieu.sql', import.meta.url), seedSql())
   writeFileSync(new URL('../../sql/demo/doanh-nghiep/003_ekg.sql', import.meta.url), ekgSql())
+  writeFileSync(new URL('../../sql/demo/doanh-nghiep/004_quy_che.sql', import.meta.url), quyCheSql())
   writeFileSync(new URL('./so-chi-cu.csv', import.meta.url), historyCsv())
 }

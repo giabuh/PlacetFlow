@@ -135,13 +135,15 @@ const taiNgay = (ngay) => ({ ngay, nam: Number(ngay.slice(0, 4)),
     { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách 2026', at: ago(40), truoc: { limit: 50000000, headThreshold: 5000000 }, sau: { limit: 60000000, headThreshold: 5000000 } },
     { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: ago(30), truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'a' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'b' } },
     { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: ago(20), truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } }] })
-async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [] } = {}) {
+async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [], baiHoc = null } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     let m
-    if (opts.raw) return XML[keyFrom(path)]
+    if (baiHoc && path.startsWith('/workflow-dmn/dmn-repository/deployments/d1/resourcedata/')) return baiHoc.dmn
+    // Spec 5: with the meanings, the tờ trình has a category and an amount field a lesson rule may test.
+    if (opts.raw) return baiHoc?.meanings && keyFrom(path) === 'duyet-to-trinh' ? XML['duyet-to-trinh'].replace(/(<process [^>]*>)/, '$1<dataObject id="fieldMeanings"><extensionElements><flowable:value>hangMuc=category, soTien=amount</flowable:value></extensionElements></dataObject>') : XML[keyFrom(path)]
     if (starters && path.includes('/identitylinks') && path.includes('process-definitions')) return starterLinks(keyFrom(path))
     if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
     if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')], version: 1 }] } : { total: 0, data: [] }
@@ -187,6 +189,10 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       if (healthUnread) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       return { total: 0, data: [] }
     }
+    if (baiHoc && path === '/data/rpc/ekg_bai_hoc_nguon') return baiHoc.rows
+    if (baiHoc && path.startsWith('/data/bai_hoc?')) return baiHoc.states
+    if (baiHoc && path === '/data/rpc/bai_hoc_luu') { const p = opts.body.p; return { quy_trinh: p.quy_trinh, khoa: p.khoa, an: p.an ?? false, luat: p.luat ?? null, phien_ban: p.phien_ban ?? null, nguoi: p.nguoi, at: ago(0) } }
+    if (baiHoc && path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) return { data: [{ deploymentId: 'd1', resourceName: 'x.dmn' }] }
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: dmnRows }
     if (path === '/workflow-dmn/dmn-repository/deployments') return { id: 'dmn-1' }
     if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return null
@@ -772,5 +778,122 @@ test('mock thử vắng mặt routes have the BFF shape', async () => {
     sameShape([list], [F.vangMat('lead'), F.vangMat('qtdt'), F.vangMat('lead', { limited: true })])
     sameShape([thu], [F.vangMatThu('tp.mkt,tp.kho', 5), F.vangMatThu('giamdoc', 30, 'lead', { limited: true })])
     sameShape([await get('/api/vang-mat/thu?nguoi=x&soNgay=5')], [{ message: F.BAD_VANG_MAT }])
+  } finally { await app.close() }
+})
+
+// Spec 5 (bài học): the reasons are the graph's (C1 shape); the tờ trình gets the category and amount meanings so a proposal can exist.
+const BH_REASON = 'Chưa có biên bản nghiệm thu'
+const bhRow = (n, extra) => ({ key: `Request:bh${n}`, unit: 'hcth', unit_label: 'Phòng Hành chính - Tổng hợp', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: BH_REASON }], ...extra })
+const BH_ROWS = [1, 2, 3, 4].map((n) => bhRow(n)).concat(['thiet-bi', 'dich-vu', 'cong-tac-phi'].map((category, n) => bhRow(10 + n, { category, reasons: [{ decision: 'bo-sung', reason: 'Thuyết minh chưa rõ mục đích' }] })))
+const BH_DMN = '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="duyetToTrinh_dieuKien"><decisionTable hitPolicy="COLLECT"><input><inputExpression><text>hangMuc</text></inputExpression></input>'
+  + '<input><inputExpression><text>soTien</text></inputExpression></input><output name="reason"/><rule><inputEntry><text>== &quot;thiet-bi&quot;</text></inputEntry><inputEntry><text>&gt;= 25000000</text></inputEntry>'
+  + `<outputEntry><text>&quot;${BH_REASON}&quot;</text></outputEntry></rule></decisionTable></decision></definitions>`
+
+test('mock lesson routes have the BFF shape: the list (with and without fields), hide, apply a rule, the requester warnings', async () => {
+  const admin = { username: 'qt.quytrinh', name: 'Lê Minh Châu', roles: ['quan-tri-quy-trinh', 'ban-giam-doc', 'ctsv'] }
+  const staff = { username: 'nv1', name: 'Nhân viên', roles: ['sinh-vien', 'nhan-vien'] }
+  const baiHoc = { rows: BH_ROWS, states: [], dmn: BH_DMN, meanings: true }
+  const app = await real(admin, { baiHoc })
+  let list, other, hidden, applied
+  try {
+    list = await app.call('GET', '/api/bai-hoc?quyTrinh=duyet-to-trinh')
+    other = await app.call('GET', '/api/bai-hoc?quyTrinh=xac-nhan-sinh-vien')
+    const ma = list.items[0].ma
+    hidden = await app.call('POST', '/api/bai-hoc/an', { quyTrinh: 'duyet-to-trinh', ma, an: true })
+    applied = await app.call('POST', '/api/bai-hoc/luat', { quyTrinh: 'duyet-to-trinh', ma, version: 1, text: BH_REASON, category: 'thiet-bi', min: 25_000_000 })
+  } finally { await app.close() }
+  assert.equal(list.items.length, 2)
+  assert.ok(list.items[0].proposal && list.items[1].proposal === null, 'one lesson with a proposal, one without')
+  assert.equal(hidden.item.hidden, true)
+  assert.equal(applied.item.rule.version, 1)
+  const mockRule = { text: BH_REASON, category: 'thiet-bi', min: 25_000_000, version: 1, by: 'qt.quytrinh', at: new Date().toISOString() }
+  const mockList = F.baiHoc('de-nghi-chi-phi')
+  sameShape([list, other, hidden, applied], [mockList, F.baiHoc('de-nghi-mua-sam'), { item: mockList.items[0] }, { item: { ...mockList.items[0], rule: mockRule } }])
+  const warn = await real(staff, { baiHoc, starters: true })
+  let withFields, without
+  try {
+    withFields = await warn.get('/api/bai-hoc/canh-bao?processId=duyet-to-trinh%3A1%3A1')
+    without = await warn.get('/api/bai-hoc/canh-bao?processId=xac-nhan-sinh-vien%3A1%3A1')
+  } finally { await warn.close() }
+  assert.ok(withFields.fields && without.fields === null)
+  sameShape([withFields, without], [F.canhBao('duyet-to-trinh:1:1'), F.canhBao('xac-nhan-sinh-vien:1:1')])
+})
+
+// Spec 4 (quy chế): the seven routes over a fake gateway holding the enterprise's bundled processes and one decision table.
+const DN = (p) => readFileSync(new URL(`../../../processes/doanh-nghiep/${p}`, import.meta.url), 'utf8')
+async function realQuyChe() {
+  const db = { quy_che: [], dieu: [], lk: [] }
+  const val = (url, k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '').replace(/^"|"$/g, '') }
+  const gw = async (_tok, path, opts = {}) => {
+    const url = new URL(`http://x${path}`)
+    if (opts.raw && path.includes('/process-definitions/')) return DN(`${path.includes('tam-ung') ? 'tam-ung' : 'mua-sam'}.bpmn20.xml`)
+    if (opts.raw) return DN('mua-sam.cap-duyet.dmn')
+    if (path.startsWith('/data/cau_hinh?')) return []
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Đề nghị mua sắm' }, { id: 'tam-ung:1:1', key: 'tam-ung', name: 'Tạm ứng' }] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
+    if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
+    const by = (r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'ref') || r.ref === val(url, 'ref'))
+    if (url.pathname === '/data/quy_che') return db.quy_che.filter(by)
+    if (url.pathname === '/data/quy_che_dieu') return db.dieu.filter((r) => by(r) && (!val(url, 'phien_ban') || r.phien_ban === +val(url, 'phien_ban'))).map(({ ma, phien_ban, ...c }) => c)
+    if (url.pathname === '/data/quy_che_lien_ket') return db.lk.filter((r) => by(r) && (!val(url, 'trang_thai') || r.trang_thai === val(url, 'trang_thai')))
+    if (path === '/data/rpc/quy_che_luu') {
+      const p = opts.body.p
+      const cur = db.quy_che.find((r) => r.ma === p.ma)
+      const v = (cur?.phien_ban ?? 0) + 1
+      db.quy_che = db.quy_che.filter((r) => r.ma !== p.ma).concat({ ma: p.ma, ten: p.ten, phien_ban: v, at: ago(0) })
+      db.dieu.push(...p.dieu.map((d) => ({ ma: p.ma, phien_ban: v, ...d })))
+      return { ma: p.ma, phien_ban: v, moi: true }
+    }
+    if (path === '/data/rpc/quy_che_lien_ket_luu') {
+      const p = opts.body.p
+      db.lk = db.lk.filter((r) => !(r.ma === p.ma && r.ref === p.ref && r.loai === p.loai && r.quy_trinh === p.quy_trinh && r.dich === p.dich)).concat({ ...p, at: ago(0) })
+      return p
+    }
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const user = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
+  const quyCheAi = { propose: async () => [{ id: 'luat:mua-sam:muaSam_capDuyet#r4', lyDo: 'Cùng ngưỡng' }] }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} }, verifyUser: async () => user, quyCheAi })
+  const call = async (method, url, payload) => {
+    const res = await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+    assert.equal(res.statusCode, 200, `${method} ${url}: ${res.body}`)
+    return res.json()
+  }
+  return { app, call }
+}
+
+test('mock quy chế answers have the BFF shape: all seven routes, a new version with its comparison, links of every state', async () => {
+  const { app, call } = await realQuyChe()
+  const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt ngưỡng Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'
+  const V2 = 'Điều 1. Thẩm quyền phê duyệt\nVượt mức mới thì Ban Giám đốc duyệt.\nĐiều 3. Khác\nNội dung khác.' // Điều 1 changed, Điều 2 gone, Điều 3 new
+  try {
+    const reg1 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+    const base = '/api/quy-che/quy-che-chi-tieu'
+    const link = { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4' }
+    const proposed = await call('POST', `${base}/de-xuat`, { ref: 'Điều 1' })
+    // R4 stays proposed (state null in the detail), the step is confirmed (state ok).
+    const manual = await call('POST', `${base}/lien-ket`, { ...link, loai: 'buoc', dich: 'tpReview', trangThai: 'dong-y' })
+    const reg2 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
+    const [list, detail, detail1, compare, cands] = await Promise.all([call('GET', '/api/quy-che'), call('GET', base), call('GET', `${base}?phienBan=1`),
+      call('GET', `${base}/so-sanh`), call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')])
+    assert.ok(detail.chuaThucThi.length > 0 && cands.items.length > 0 && compare.dieu.some((d) => d.anhHuong.length > 0))
+
+    const s = F.quyCheSeed()
+    const mReg2 = F.quyCheRegister('admin', s, { ten: 'Quy chế chi tiêu', text: 'Điều 1. Phạm vi áp dụng\nMới.\nĐiều 2. Định mức chi\nMỗi phòng chi trong định mức năm được giao.\nĐiều 3. Chia nhỏ khoản chi\nKhông chia nhỏ khoản chi để né ngưỡng phê duyệt.\nĐiều 4. Thẩm quyền phê duyệt\nĐã đổi.' })
+    sameShape([reg1, reg2], [mReg2])
+    sameShape([list], [F.quyCheList('admin', s), F.quyCheList('lead', s)])
+    sameShape([detail, detail1], [F.quyCheDetail('admin', s, s.ma), F.quyCheDetail('lead', s, s.ma, 1)])
+    sameShape([compare], [F.quyCheCompare('admin', s, s.ma)])
+    sameShape([proposed, manual], [F.quyCheDeXuat('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 1' }), F.quyCheLink('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'dinh-muc#r1', trangThai: 'dong-y' })])
+    sameShape([cands], [F.quyCheUngVien('admin', 'mua-sam')])
+    // Both sides refuse the same requests with the same status: version 0 is 404, a target that is no candidate is 400.
+    const status = async (method, url, payload) => (await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })).statusCode
+    const mockStatus = (fn) => { try { fn(); return 200 } catch (e) { return e.status } }
+    assert.equal(await status('GET', `${base}?phienBan=0`), 404)
+    assert.equal(mockStatus(() => F.quyCheDetail('admin', s, s.ma, 0)), 404)
+    assert.equal(await status('POST', `${base}/lien-ket`, { ...link, dich: 'muaSam_capDuyet#r99', trangThai: 'dong-y' }), 400)
+    assert.equal(mockStatus(() => F.quyCheLink('admin', s, s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'khong-co#r9', trangThai: 'dong-y' })), 400)
+    // The mock's errors carry the BFF's words.
+    assert.throws(() => F.quyCheDetail('admin', s, 'khong-co'), { status: 404, body: { message: 'Không tìm thấy quy chế này' } })
   } finally { await app.close() }
 })

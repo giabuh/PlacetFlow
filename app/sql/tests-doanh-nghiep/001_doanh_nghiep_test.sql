@@ -23,6 +23,12 @@ DO $$ BEGIN
   ASSERT (SELECT nhan || ' (' || phong_ban || ')' FROM api.nguon_du_lieu WHERE view = 'kho_tai_san') = 'Tài sản (Kho vận)',
     'the source confirmation title the e2e scripts wait for';
 END $$;
+DO $$ BEGIN
+  ASSERT (SELECT phien_ban FROM api.quy_che WHERE ma = 'quy-che-chi-tieu') = 1, 'the sample regulation is version 1 after two runs';
+  ASSERT (SELECT count(*) FROM api.quy_che_dieu WHERE ma = 'quy-che-chi-tieu') = 6, 'six Điều';
+  ASSERT (SELECT count(*) FROM api.quy_che_lien_ket WHERE ma = 'quy-che-chi-tieu' AND trang_thai = 'dong-y') = 8, 'eight confirmed links';
+  ASSERT NOT EXISTS (SELECT 1 FROM api.quy_che_lien_ket WHERE ref IN ('Điều 1', 'Điều 5')), 'phạm vi and hồ sơ chứng từ are unenforced';
+END $$;
 SET LOCAL ROLE app_user;
 DO $$ BEGIN
   BEGIN PERFORM 1 FROM api.ns_lien_he; ASSERT false, 'personal contacts are service-only';

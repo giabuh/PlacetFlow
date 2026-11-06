@@ -42,14 +42,30 @@ const state = {
   documents: list(F.documents(user.preferred_username)),
   staleForm: false,
   versions: {},
+  baiHoc: {},
   users: list(F.managedUsers()),
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
+  quyChe: F.quyCheSeed(),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
+
+// Spec 4: the regulation pages, in the shapes of the BFF (spec C3); one regulation held in `state.quyChe`.
+function quyCheRoute(route, method, body, query) {
+  const q = new URLSearchParams(query)
+  const s = state.quyChe
+  if (route === '/quy-che') return method === 'GET' ? F.quyCheList(who, s) : F.quyCheRegister(who, s, body)
+  if (route === '/quy-che/ung-vien') return F.quyCheUngVien(who, q.get('quyTrinh'))
+  const [, , ma, tail] = route.split('/')
+  if (method === 'GET' && !tail) return F.quyCheDetail(who, s, decodeURIComponent(ma), q.get('phienBan'))
+  if (method === 'GET' && tail === 'so-sanh') return F.quyCheCompare(who, s, decodeURIComponent(ma), q.get('tu'))
+  if (method === 'POST' && tail === 'de-xuat') return F.quyCheDeXuat(who, s, decodeURIComponent(ma), body)
+  if (method === 'POST' && tail === 'lien-ket') return F.quyCheLink(who, s, decodeURIComponent(ma), body)
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
 export async function api(path, options) {
@@ -122,6 +138,7 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!answer) throw apiError(400, { message: F.BAD_VANG_MAT })
     return answer
   }
+  if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body, query)
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
@@ -145,6 +162,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
   if (route === '/hoi-dap' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
+  if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body)
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
@@ -207,6 +225,31 @@ async function respond(path, { method = 'GET', body } = {}) {
     return F.systemStatus()
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
+}
+
+// As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`.
+function baiHocRoute(route, method, query, body) {
+  if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
+  if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  const view = (key) => {
+    const answer = F.baiHoc(key)
+    const mine = state.baiHoc[answer.quyTrinh] ?? {}
+    return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.ma] })) }
+  }
+  if (method === 'GET') {
+    const key = new URLSearchParams(query).get('quyTrinh')
+    if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
+    return empty ? { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] } : view(key)
+  }
+  const item = view(body?.quyTrinh).items.find((l) => l.ma === body?.ma)
+  if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  const mine = (state.baiHoc[body.quyTrinh] ??= {})
+  if (route === '/bai-hoc/an') mine[body.ma] = { ...mine[body.ma], hidden: body.an === true }
+  else if (route === '/bai-hoc/luat') {
+    if (state.versions[body.quyTrinh] !== undefined && state.versions[body.quyTrinh] !== body.version) throw apiError(409, { message: 'Phiên bản đang chạy chưa có luật này' })
+    mine[body.ma] = { ...mine[body.ma], rule: { text: body.text, category: body.category, min: body.min, version: body.version, by: user.preferred_username, at: new Date().toISOString() } }
+  } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  return { item: view(body.quyTrinh).items.find((l) => l.ma === body.ma) }
 }
 
 // As server/canvas/routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.
