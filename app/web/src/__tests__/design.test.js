@@ -64,6 +64,55 @@ test('the canvas keeps the old look through a legacy token scope', () => {
     '--radius-button': '8px', '--radius-card': '12px', '--radius-input': '6px', '--font-sans': '"Inter Variable", ui-sans-serif, system-ui, sans-serif' }
   for (const [name, value] of Object.entries(OLD)) assert.equal(legacy[name], value, `${name} in the legacy block`)
   for (const name of Object.keys(OLD)) assert.notEqual(now[name], undefined, `${name} still exists in @theme`)
+  const OLD_ALL = {
+    '--color-canvas': '#ffffff',
+    '--color-paper': '#f5f5f5',
+    '--color-paper-soft': '#fafafa',
+    '--color-ash': '#e5e5e5',
+    '--color-smoke': '#d4d4d4',
+    '--color-ink': '#0a0a0a',
+    '--color-charcoal': '#171717',
+    '--color-slate': '#404040',
+    '--color-steel': '#525252',
+    '--color-fog': '#666666',
+    '--color-silver': '#a3a3a3',
+    '--color-blue': '#2563eb',
+    '--color-blue-deep': '#1e40af',
+    '--color-blue-tint': '#eaf2ff',
+    '--color-green': '#15803d',
+    '--color-green-tint': '#dcfce7',
+    '--color-amber': '#b45309',
+    '--color-amber-tint': '#fef3c7',
+    '--color-red': '#dc2626',
+    '--color-red-deep': '#b91c1c',
+    '--color-red-tint': '#fee2e2',
+    '--color-violet': '#7c3aed',
+    '--font-sans': '"Inter Variable", ui-sans-serif, system-ui, sans-serif',
+    '--font-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    '--text-micro': '11px',
+    '--text-micro--line-height': '1.5',
+    '--text-small': '12px',
+    '--text-small--line-height': '1.5',
+    '--text-body': '14px',
+    '--text-body--line-height': '1.43',
+    '--text-title': '15px',
+    '--text-title--line-height': '1.4',
+    '--text-heading': '18px',
+    '--text-heading--line-height': '1.4',
+    '--text-page': '24px',
+    '--text-page--line-height': '1.33',
+    '--text-stat': '30px',
+    '--text-stat--line-height': '1.2',
+    '--tracking-stat': '-0.03em',
+    '--radius-pill': '9999px',
+    '--radius-lg': '16px',
+    '--radius-card': '12px',
+    '--radius-button': '8px',
+    '--radius-input': '6px',
+  }
+  for (const [name, value] of Object.entries(OLD_ALL)) {
+    if (now[name] !== value) assert.equal(legacy[name], value, `${name} changed in @theme, so the legacy block must restore it`)
+  }
   const canvas = readFileSync(new URL('../features/canvas/Canvas.vue', import.meta.url), 'utf8')
   assert.match(canvas, /data-theme-legacy/)
   assert.match(canvas, /provide\('legacyTheme', true\)/)

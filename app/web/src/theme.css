@@ -144,6 +144,11 @@
   line-height: var(--text-body--line-height);
 }
 
+/* The canvas root has no background of its own: the board's rounded corners would show the shell's page colour, which is outside the scope. */
+main > [data-theme-legacy] {
+  background: var(--color-paper-soft);
+}
+
 /* The canvas palette fills the screen under the top bar and scrolls inside itself. */
 @utility max-h-side {
   max-height: calc(100vh - 6.5rem);

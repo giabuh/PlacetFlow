@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pixel check that the process canvas screen does not change while the rest of the app is restyled.
 // Start the mock app first (`npx vite --mode mock --port 5173`).
+// The palette shot is clipped to the canvas root's rect: the palette column is taller than the root, and the part below
+// it is the shell's page background, which the restyle changes on purpose.
 // Usage: node web/dev/canvas-freeze.mjs shoot <dir> | compare <baseDir> <newDir>
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -38,13 +40,20 @@ async function run(dir) {
       await page.waitForTimeout(800)
       await page.evaluate(() => document.fonts.ready)
     }
-    const take = async (name, el) => {
+    const take = async (name, el, within) => {
       await el.waitFor({ state: 'visible' })
       await page.evaluate(() => document.fonts.ready)
       if (!dir) return
-      const r = await el.evaluate((n) => { const { x, y, width, height } = n.getBoundingClientRect(); return { x, y, width, height } })
+      const rect = (n) => { const { x, y, width, height } = n.getBoundingClientRect(); return { x: x + scrollX, y: y + scrollY, width, height } }
+      let r = await el.evaluate(rect)
+      if (within) {
+        const w = await within.evaluate(rect)
+        const [x, y] = [Math.max(r.x, w.x), Math.max(r.y, w.y)]
+        r = { x, y, width: Math.min(r.x + r.width, w.x + w.width) - x, height: Math.min(r.y + r.height, w.y + w.height) - y }
+      }
       writeFileSync(`${dir}/${name}.json`, JSON.stringify(r, null, 1))
-      await el.screenshot({ path: `${dir}/${name}.png` })
+      if (within) await page.screenshot({ path: `${dir}/${name}.png`, clip: r, fullPage: true })
+      else await el.screenshot({ path: `${dir}/${name}.png` })
       console.log(`${name}.png`, JSON.stringify(r))
     }
     const root = () => page.locator('main > :last-child[data-canvas-screen], main [data-canvas-screen]').first()
@@ -52,7 +61,7 @@ async function run(dir) {
     await go(['canvas'])
     await take('canvas-new', root())
     const search = page.getByPlaceholder('Tìm khối')
-    if (await search.isVisible().catch(() => false)) await take('canvas-palette', search.locator('xpath=ancestor::section[1]'))
+    if (await search.isVisible().catch(() => false)) await take('canvas-palette', search.locator('xpath=ancestor::section[1]'), root())
     else console.log('SKIP canvas-palette (no visible block palette)')
 
     await go(['canvasOpen', { key: 'de-nghi-chi-phi' }])
