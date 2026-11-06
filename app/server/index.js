@@ -57,6 +57,7 @@ import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
+import { vangMatRoutes } from './ekg/vang-mat-routes.js'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -141,6 +142,7 @@ hoiDapRoutes(app, ctx)
 quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 thayDoiRoutes(app, ctx)
+vangMatRoutes(app, ctx)
 baiHocRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)

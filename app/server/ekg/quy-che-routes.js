@@ -24,8 +24,7 @@ const RESERVED = new Set(['ung-vien', 'so-sanh', 'de-xuat', 'lien-ket'])
 const MAX_TEXT = 200_000
 const MAX_CLAUSES = 500
 const MAX_CLAUSE = 20_000
-// A PostgREST filter value is double-quoted so a comma or parenthesis cannot split it.
-const quoted = (s) => enc(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+// PostgREST takes an eq. value literally (quotes would be matched too); only in.() and or=() lists need double quotes.
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '')
 const candId = (l) => `${l.loai}:${l.quy_trinh}:${l.dich}`
 
@@ -102,11 +101,11 @@ async function world(svc) {
 
 const policyOf = async (svc, ma) => {
   if (!MA.test(ma)) throw new HttpError(404, NO_POLICY)
-  const [p] = await gw(svc, `/data/quy_che?select=ma,ten,phien_ban,at&ma=eq.${quoted(ma)}`)
+  const [p] = await gw(svc, `/data/quy_che?select=ma,ten,phien_ban,at&ma=eq.${enc(ma)}`)
   if (!p) throw new HttpError(404, NO_POLICY)
   return p
 }
-const dieuOf = (svc, ma, v) => gw(svc, `/data/quy_che_dieu?select=ref,thu_tu,tieu_de,noi_dung,bam&ma=eq.${quoted(ma)}&phien_ban=eq.${v}&order=thu_tu`)
+const dieuOf = (svc, ma, v) => gw(svc, `/data/quy_che_dieu?select=ref,thu_tu,tieu_de,noi_dung,bam&ma=eq.${enc(ma)}&phien_ban=eq.${v}&order=thu_tu`)
 // A writer's 22023 is the caller's mistake: a fixed message, never the SQL text.
 async function rpc(svc, name, p) {
   try {
@@ -118,7 +117,7 @@ async function rpc(svc, name, p) {
   }
 }
 const save = (svc, row) => rpc(svc, 'quy_che_lien_ket_luu', row)
-const linksOf = (svc, ma, ref) => gw(svc, `/data/quy_che_lien_ket?select=*&ma=eq.${quoted(ma)}${ref ? `&ref=eq.${quoted(ref)}` : ''}&order=ref,loai,quy_trinh,dich`)
+const linksOf = (svc, ma, ref) => gw(svc, `/data/quy_che_lien_ket?select=*&ma=eq.${enc(ma)}${ref ? `&ref=eq.${enc(ref)}` : ''}&order=ref,loai,quy_trinh,dich`)
 
 // A link as the page shows it: only for a process the viewer manages (a leader sees all).
 async function linkViews(w, user, links, clause) {
@@ -188,7 +187,7 @@ app.post('/api/quy-che', async (req) => {
   if (!now.length) throw new HttpError(400, 'Không tìm thấy Điều nào trong văn bản')
   if (now.length > MAX_CLAUSES || now.some((c) => c.noi_dung.length > MAX_CLAUSE)) throw new HttpError(400, BAD)
   const svc = await bffToken()
-  const [existing] = await gw(svc, `/data/quy_che?select=ma,phien_ban&ma=eq.${quoted(ma)}`)
+  const [existing] = await gw(svc, `/data/quy_che?select=ma,phien_ban&ma=eq.${enc(ma)}`)
   const previous = existing ? await dieuOf(svc, ma, existing.phien_ban) : null
   const saved = await rpc(svc, 'quy_che_luu', { ma, ten, nguoi: req.user.username, dieu: now })
   if (saved.moi) ctx.ekgSync?.touch?.()
