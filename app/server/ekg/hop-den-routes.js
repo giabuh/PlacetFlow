@@ -11,6 +11,8 @@ const enc = encodeURIComponent
 const PAGE = 30
 const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
 const BAD_DATE = 'Ngày không hợp lệ'
+const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
+const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 // A PostgREST list value is double-quoted so a comma or parenthesis in a name cannot split it.
 const encAll = (s) => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 const quoted = (s) => encAll(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
@@ -96,6 +98,7 @@ app.get('/api/hop-den/:seq', async (req) => {
 
 // The organization at a date and today, both read with the user's own token (row-level security decides what they see).
 app.get('/api/theo-ngay', async (req) => {
+  if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
   const ngay = req.query.ngay
   const valid = typeof ngay === 'string' && realDate(ngay)
   const today = vnToday()
