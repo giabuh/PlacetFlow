@@ -3,6 +3,7 @@
 // mock answers the page reads, through the pure helpers.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import * as F from '../../../../dev/fixtures.js'
 import { RUN } from '../../../core/run.js'
@@ -63,4 +64,16 @@ test('mock: a shared role moves work to the other holder, and stalls when both a
 test('mock: bad input is null, only the leader roles read', () => {
   for (const [n, d] of [['', '5'], ['nobody', '5'], ['giamdoc', '0'], ['giamdoc', '31'], ['giamdoc', '2.5'], ['giamdoc,giamdoc', '5'], ['giamdoc,tp.mkt,tp.kho,ketoan,nv.kho,x', '5']]) assert.equal(F.vangMatThu(n, d), null, `${n} ${d}`)
   assert.deepEqual(['lead', 'admin', 'qtdt', 'tp', 'sv', 'ht'].map(F.vangMatReads), [true, true, true, false, false, false])
+})
+
+// onMounted/submit cannot run in a string render, so the error paragraph (shown only after a bad submit) is checked in the source:
+// it is announced (role=alert), both controls point at it, and a bad submit moves focus to the first invalid control.
+test('page: the submit error is a role=alert paragraph the invalid control points at, and focus moves to it', async () => {
+  const src = readFileSync(new URL('../VangMat.vue', import.meta.url), 'utf8')
+  assert.match(src, /<p v-if="formError" id="vm-form-error" role="alert"/)
+  assert.equal([...src.matchAll(/aria-describedby="[^"]*'vm-form-error'/g)].length, 2)
+  assert.match(src, /fieldsetEl\.value : daysEl\.value\)\?\.focus\(\)/)
+  const html = await renderSfc('features/vang-mat/VangMat.vue', { busy: '' }, {}, { [RUN]: () => {} })
+  assert.doesNotMatch(html, /vm-form-error|aria-invalid/)
+  assert.match(html, /<fieldset[^>]*tabindex="-1"/)
 })

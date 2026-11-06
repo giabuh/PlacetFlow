@@ -1129,13 +1129,14 @@ const VM_PEOPLE = {
   'tp.mkt': { name: 'Hoàng Thu Hà', vaiTro: ['tp-mkt'], decisions: { 'mua-sam': 12 } },
   'tp.kho': { name: 'Ngô Thị Lan', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 20 } },
   ketoan: { name: 'Đặng Thị Mai', vaiTro: ['tp-ktoan'], decisions: { 'thanh-toan': 30 } },
-  // Preview-only addition, not in the demo: a second holder of tp-kho so the "Đủ người" row and the "moved" list can be seen.
+  // Preview-only addition: nv.kho is a real demo account (a warehouse clerk) who holds no review role in the demo; here he is made a
+  // second holder of tp-kho so the "Đủ người" row and the "moved" list can be seen.
   'nv.kho': { name: 'Bùi Văn Tài', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 4 } },
 }
 const VM_TASKS = [
   { id: 'pi-mkt-1', process: 'mua-sam', step: 'Trưởng phòng duyệt', roles: ['tp-mkt'], assignee: null, title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt', since: ago(30) },
-  { id: 'pi-tu-1', process: 'tam-ung', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'nv.kho', since: ago(20) },
-  { id: 'pi-tu-2', process: 'tam-ung', step: 'Trưởng phòng duyệt', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'nv.kho', since: ago(10) },
+  { id: 'pi-tu-1', process: 'tam-ung', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'NV-MH-01', since: ago(20) },
+  { id: 'pi-tu-2', process: 'tam-ung', step: 'Trưởng phòng duyệt', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'NV-MH-01', since: ago(10) },
   { id: 'pi-tt-1', process: 'thanh-toan', step: 'Trưởng phòng duyệt', roles: ['tp-ktoan'], assignee: null, title: 'Thanh toán hợp đồng quảng cáo Ánh Dương', initiator: 'tp.mkt', since: ago(50) },
   { id: 'pi-tt-2', process: 'thanh-toan', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: 'giamdoc', title: 'Thanh toán phí bản quyền phần mềm', initiator: 'tp.mkt', since: ago(5) },
 ]

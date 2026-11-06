@@ -2,7 +2,7 @@
 <!-- Thử vắng mặt (spec 8, C4): who holds each review role alone, and what would wait if chosen people were away for some
      days. GET /api/vang-mat fills the first table and the picker, GET /api/vang-mat/thu answers one try. Nothing is stored. -->
 <script setup>
-import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { dateTime } from '../../core/format.js'
@@ -26,6 +26,8 @@ const soNgay = ref(5)
 const result = ref(null)
 const formError = ref('')
 let lastQuery = ''
+const fieldsetEl = ref(null)
+const daysEl = ref(null)
 let alive = true
 let seenOverview = 0
 let seenTry = 0
@@ -33,6 +35,7 @@ onBeforeUnmount(() => { alive = false })
 
 // The latest request wins: a slower answer for an earlier call is dropped.
 function sendTry(query) {
+  lastQuery = query
   const mine = ++seenTry
   return run('Đang thử…', async () => {
     try {
@@ -59,16 +62,20 @@ function load() {
     }
   })
   // "Làm mới" also asks the last try again, so the list of stalled work is as fresh as the table above it.
-  if (lastQuery && result.value) sendTry(lastQuery)
+  if (lastQuery) sendTry(lastQuery)
 }
 onMounted(load)
 watch(inject(RELOAD), load)
 
 function tryIt() {
   formError.value = validInput({ nguoi: picked.value, soNgay: soNgay.value }) ?? ''
-  if (formError.value) return
-  lastQuery = `nguoi=${encodeURIComponent(picked.value.join(','))}&soNgay=${Number(soNgay.value)}`
-  sendTry(lastQuery)
+  if (formError.value) {
+    // The first invalid control takes focus, and the message (role=alert) is read out.
+    nextTick(() => (peopleBad.value ? fieldsetEl.value : daysEl.value)?.focus())
+    return
+  }
+  const query = `nguoi=${encodeURIComponent(picked.value.join(','))}&soNgay=${Number(soNgay.value)}`
+  sendTry(query)
 }
 watch([picked, soNgay], () => { formError.value = '' })
 const peopleBad = computed(() => !!formError.value && (picked.value.length < 1 || picked.value.length > MAX_PEOPLE))
@@ -126,7 +133,7 @@ const stalled = computed(() => result.value?.tac ?? [])
 
     <UiPanel title="Thử vắng mặt" description="Chọn người và số ngày; kết quả chỉ để xem, không lưu lại.">
       <form class="flex flex-col gap-4" novalidate @submit.prevent="tryIt">
-        <fieldset class="min-w-0" :aria-describedby="peopleBad ? 'vm-people-error' : undefined">
+        <fieldset ref="fieldsetEl" tabindex="-1" class="min-w-0" :aria-describedby="peopleBad ? 'vm-form-error' : undefined">
           <legend class="mb-2 text-small font-medium">Người vắng (chọn tối đa {{ MAX_PEOPLE }})</legend>
           <ul class="grid gap-2 sm:grid-cols-2">
             <li v-for="p in people" :key="p.username">
@@ -136,14 +143,13 @@ const stalled = computed(() => result.value?.tac ?? [])
               </label>
             </li>
           </ul>
-          <p v-if="peopleBad" id="vm-people-error" class="mt-2 text-small text-red-deep">{{ formError }}</p>
           <p v-if="overview && !people.length" class="text-fog">Chưa có ai giữ vai trò duyệt.</p>
         </fieldset>
-        <UiField id="vm-days" label="Số ngày vắng" :error="formError && !peopleBad ? formError : ''" class="max-w-xs">
-          <template #default="{ attrs }">
-            <input id="vm-days" v-model.number="soNgay" v-bind="attrs" type="number" inputmode="numeric" min="1" :max="MAX_DAYS" step="1" :class="input" />
-          </template>
+        <UiField id="vm-days" label="Số ngày vắng" class="max-w-xs">
+          <input id="vm-days" ref="daysEl" v-model.number="soNgay" type="number" inputmode="numeric" min="1" :max="MAX_DAYS" step="1" :class="input"
+            :aria-invalid="formError && !peopleBad ? 'true' : undefined" :aria-describedby="formError && !peopleBad ? 'vm-form-error' : undefined" />
         </UiField>
+        <p v-if="formError" id="vm-form-error" role="alert" class="text-small text-red-deep">{{ formError }}</p>
         <div><UiButton type="submit" variant="primary" :disabled="!!busy || !people.length">Thử</UiButton></div>
       </form>
     </UiPanel>
