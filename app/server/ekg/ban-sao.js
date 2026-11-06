@@ -42,10 +42,15 @@ export const publicEdgeProps = (kind, props) => pick(EDGE_PROPS[kind], props)
 
 export const exportKey = (key) => {
   const k = String(key)
-  return k.startsWith('Person:') || k.startsWith('Vendor:') ? `${k.slice(0, k.indexOf(':'))}:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
+  return /^(Person|Vendor|Record):/.test(k) ? `${k.slice(0, k.indexOf(':'))}:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
 }
 // A label that is the node key, or a Person's username (resolve.js falls back to both), would leak what the key hides.
-const labelOf = (n) => (n.label === n.key || (n.kind === 'Person' && (n.label === n.props?.username || n.label === n.key.replace(/^Person:(kc|cb):/, ''))) ? exportKey(n.key) : n.label)
+const labelOf = (n) => {
+  const id = n.kind === 'Record' ? n.key.split(':').slice(2).join(':') : ''
+  if (id && n.label.endsWith(`: ${id}`)) return `${n.label.slice(0, -id.length)}${exportKey(n.key).slice(7)}`
+  return plainLabel(n)
+}
+const plainLabel = (n) => (n.label === n.key || (n.kind === 'Person' && (n.label === n.props?.username || n.label === n.key.replace(/^Person:(kc|cb):/, ''))) ? exportKey(n.key) : n.label)
 const tail = (key) => exportKey(key).split(':').map(encodeURIComponent).join(':')
 export const iri = (key) => `urn:dxos:${tail(key)}`
 const expand = (term) => {
@@ -65,7 +70,7 @@ export function toJsonLd({ nodes, edges, ngay, at, limited }) {
   const sorted = byKey(nodes)
   const out = sorted.map((n) => ({
     '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': labelOf(n), 'prov:generatedAtTime': n.tu,
-    'dxos:sourceKind': n.source?.kind ?? null,
+    ...(n.source?.kind == null ? {} : { 'dxos:sourceKind': n.source.kind }),
     ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).map(([k, v]) => [`dxos:${k}`, v])),
   }))
   const at$ = new Map(out.map((o, i) => [sorted[i].key, o]))
@@ -104,7 +109,7 @@ export function toNgsiLd({ nodes, edges }) {
   const ents = new Map(byKey(nodes).map((n) => [n.key, {
     id: `urn:ngsi-ld:${tail(n.key)}`, type: n.kind, '@context': [NGSI_CORE, NGSI_TERMS],
     name: { type: 'Property', value: labelOf(n) },
-    validFrom: { type: 'Property', value: { '@type': 'DateTime', '@value': n.tu } },
+    ...(n.tu ? { validFrom: { type: 'Property', value: { '@type': 'DateTime', '@value': n.tu } } } : {}),
     ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).filter(([k]) => !RESERVED.has(k)).map(([k, v]) => [k, { type: 'Property', value: v }])),
   }]))
   const groups = new Map()

@@ -123,3 +123,23 @@ test('a Person labelled with the key tail does not leak it', () => {
   const text = JSON.stringify(toJsonLd({ nodes: n, edges: [] })) + JSON.stringify(toNgsiLd({ nodes: n, edges: [] }))
   assert.ok(!text.includes('nv.abc'))
 })
+
+test('Record keys and the id in their label are pseudonymous', () => {
+  const ns = [
+    { key: 'Record:ns_ncc:0123456789', kind: 'Record', label: 'Nhà cung cấp: 0123456789', props: {}, source: { kind: null }, tu: 't' },
+    { key: 'Unit:mkt', kind: 'Unit', label: 'Mkt', props: {}, source: { kind: 'view' } },
+  ]
+  const es = [{ src: 'Record:ns_ncc:0123456789', dst: 'Unit:mkt', kind: 'ownedBy', props: {}, tu: '' }]
+  const ld = toJsonLd({ nodes: ns, edges: es })
+  const ng = toNgsiLd({ nodes: ns, edges: es })
+  const text = JSON.stringify(ld) + JSON.stringify(ng)
+  assert.ok(!text.includes('0123456789'))
+  const hex = exportKey('Record:ns_ncc:0123456789').slice(7)
+  assert.match(hex, /^[0-9a-f]{16}$/)
+  const r = ld['@graph'].find((o) => o['@id'] === iri('Record:ns_ncc:0123456789'))
+  assert.equal(r['rdfs:label'], `Nhà cung cấp: ${hex}`)
+  assert.ok(!('dxos:sourceKind' in r))
+  assert.equal(r['prov:ownedBy'], undefined)
+  assert.ok(r['prov:wasAttributedTo'].some((x) => x['@id'] === iri('Unit:mkt')))
+  assert.ok(!('validFrom' in ng.find((e) => e.type === 'Unit')))
+})

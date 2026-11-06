@@ -52,6 +52,8 @@ test('unsubscribe twice is harmless; one unsubscribed during a publish is not ca
   assert.deepEqual(calls, ['a'])
   offB()
   assert.equal(live.size(), 1)
-  live.publish({ loai: 'dong-bo', version: NaN, quyTrinh: '' })
-  assert.deepEqual(Object.keys(calls), ['0', '1'])
+  const got = []
+  live.subscribe('c', (e) => got.push(e))
+  live.publish({ loai: 'dong-bo', version: NaN, quyTrinh: '', buoc: 'ok' })
+  assert.deepEqual(Object.keys(got[0]).sort(), ['at', 'buoc', 'loai'])
 })
