@@ -570,10 +570,82 @@ async function impactFlow() {
   check('impact: the request is rejected so no budget is used', rejected)
 }
 
+// Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
+// match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
+// unregistered at the end, so the run leaves the graph as it found it.
+async function lienThongFlow() {
+  const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
+  const api = async (user, path, body, method = body ? 'POST' : 'GET') => {
+    const res = await fetch(`${APP}/api${path}`, { method,
+      headers: { Authorization: `Bearer ${await token(user)}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })
+    if (!res.ok) throw new Error(`${res.status} ${path}`)
+    return res.json()
+  }
+  // A task appears once a sync has proposed it: sync, then look again.
+  const waitTask = async (user, title) => {
+    for (let i = 0; i < 40; i++) {
+      const found = (await api(user, '/tasks')).find((t) => t.title === title)
+      if (found) return found
+      await api('qt.hethong', '/admin/ekg/sync', {}).catch(() => {})
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+    return null
+  }
+  const KHO = '/admin/lien-thong/nguon/kho_tai_san'
+  await api('qt.hethong', KHO, null, 'DELETE').catch(() => {})
+  await api('qt.hethong', '/admin/ekg/sync', {})
+  try {
+    await api('qt.hethong', '/admin/lien-thong/nguon', { view: 'kho_tai_san', thuc_the: 'Asset', khoa: 'ma_ts', goc: [], don_vi: 'kho',
+      khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.vendorName', ngay_mua: 'Asset.purchasedAt', het_bao_hanh: 'Asset.expiresAt' } })
+    const source = await waitTask('tp.kho', 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)')
+    check('lien-thong: the head of Kho gets the source confirmation', Boolean(source))
+    if (!source) return
+    await api('tp.kho', `/tasks/${encodeURIComponent(source.id)}`, { values: { decision: 'duyet' } })
+    const match = await waitTask('tp.kho', 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)')
+    check('lien-thong: a vendor match reaches the head of Kho', Boolean(match))
+    const visits = [['qt.hethong', '#/lien-thong', 'Liên thông giữa các nguồn', /Kho vận/]]
+    if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp có thể là', /An Phát/])
+    for (const width of [1440, 390]) {
+      for (const [user, hash, region, expected] of visits) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+        const page = await ctx.newPage()
+        const errors = []
+        page.on('pageerror', (e) => errors.push(e.message))
+        const name = `lien-thong ${user} ${width}`
+        try {
+          await signIn(page, user)
+          await page.evaluate((h) => { location.hash = h }, hash)
+          await settle(page)
+          const panel = page.getByRole('region', { name: region })
+          await panel.waitFor({ timeout: 30_000 })
+          await page.waitForFunction(() => !document.body.innerText.includes('Đang tải nội dung cần xác nhận…'), null, { timeout: 30_000 })
+          const text = await panel.innerText()
+          check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
+          if (user === 'qt.hethong') {
+            check(`${name}: Kho's source is active`, /Đang hoạt động/.test(await page.getByRole('region', { name: 'Nguồn đã đăng ký' }).innerText()))
+          }
+          check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+          await checkAxe(page, name)
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/lien-thong-${user}-${width}.png`, fullPage: true })
+        } catch (e) {
+          check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+        }
+        check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+        await ctx.close()
+      }
+    }
+  } finally {
+    check('lien-thong: Kho\'s source is unregistered again', await api('qt.hethong', KHO, null, 'DELETE').then(() => true, () => false))
+    await api('qt.hethong', '/admin/ekg/sync', {}).catch(() => {})
+  }
+}
+
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
 if (ONLY?.includes('impact')) await impactFlow()
+if (ONLY?.includes('lien-thong')) await lienThongFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

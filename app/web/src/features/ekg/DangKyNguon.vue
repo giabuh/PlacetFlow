@@ -1,0 +1,230 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The system administrator's part of the integration map (spec 2, C3 and C9): the registered sources with their state,
+     "Sửa và gửi lại" for one waiting or returned, the master values of an active one, "Bỏ đăng ký", and "Đăng ký nguồn":
+     pick a catalog view, ask the AI, check each column's meaning, the key and the master values, pick the owner, and send it
+     for the owner's head to confirm. Nothing reaches the graph before that confirmation. -->
+<script setup>
+import { ref, computed, inject } from 'vue'
+import { api } from '../../core/api.js'
+import { RUN } from '../../core/run.js'
+import { toast } from '../../ui/toast.js'
+import { input } from '../../ui/classes.js'
+import { t, T } from '../../core/terms.js'
+import { KEY, sourceState, formOf, setKind, setMeaning, formGap } from './ban-do.js'
+import { shapeText } from './lien-thong.js'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiTable from '../../ui/UiTable.vue'
+import UiButton from '../../ui/UiButton.vue'
+import UiBadge from '../../ui/UiBadge.vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import UiField from '../../ui/UiField.vue'
+
+const props = defineProps({ registry: { type: Object, required: true }, busy: String })
+const emit = defineEmits(['changed'])
+const run = inject(RUN)
+
+const unitName = (code) => props.registry.units.find((u) => u.code === code)?.name ?? code
+const conceptLabel = (value) => props.registry.concepts[String(value).split('.')[0]]?.concepts.find((c) => c.value === value)?.label ?? value
+
+const sourceColumns = computed(() => [
+  { key: 'nhan', label: 'Nguồn', primary: true },
+  { key: 'owner', label: `${T('donVi')} sở hữu` },
+  { key: 'state', label: 'Trạng thái' },
+  { key: 'goc', label: 'Là nguồn gốc của' },
+  { key: 'actions', label: 'Thao tác', actions: true },
+])
+
+// --- register, or send a waiting or returned registration again ---
+const form = ref(null)
+const resend = ref(false)
+const shapes = ref({})
+const formError = ref('')
+const candidate = computed(() => props.registry.candidates.find((c) => c.view === form.value?.view) ?? null)
+const meanings = computed(() => props.registry.concepts[form.value?.thuc_the]?.concepts ?? [])
+const gap = computed(() => (form.value ? formGap(form.value) : ''))
+const mappingColumns = [
+  { key: 'label', label: 'Cột', primary: true },
+  { key: 'meaning', label: 'Nghĩa' },
+  { key: 'key', label: 'Khóa' },
+  { key: 'master', label: 'Nguồn gốc' },
+  { key: 'shape', label: 'Dạng dữ liệu' },
+]
+
+function openForm(source = null) {
+  resend.value = !!source
+  form.value = formOf(source?.view ?? '', source)
+  shapes.value = {}
+  formError.value = ''
+}
+const pick = (view) => { form.value = formOf(view, null); shapes.value = {}; formError.value = '' }
+const patch = (fields) => { form.value = { ...form.value, ...fields } }
+const toggleMaster = (value, on) => patch({ goc: on ? [...form.value.goc, value] : form.value.goc.filter((g) => g !== value) })
+
+// The proposal fills the form; nothing is saved until "Gửi xác nhận".
+const propose = () => run('Đang đề xuất…', async () => {
+  formError.value = ''
+  try {
+    const answer = await api('/admin/lien-thong/goi-y', { method: 'POST', body: { view: form.value.view } })
+    form.value = formOf(form.value.view, answer)
+    shapes.value = answer.shapes ?? {}
+  } catch (e) {
+    formError.value = e.message
+  }
+})
+
+const send = () => run('Đang gửi…', async () => {
+  formError.value = ''
+  try {
+    await api('/admin/lien-thong/nguon', { method: 'POST', body: form.value })
+  } catch (e) {
+    formError.value = e.message
+    return
+  }
+  toast({ title: `Đã gửi ${unitName(form.value.don_vi)} xác nhận`, message: 'Nguồn vào đồ thị tri thức sau khi được xác nhận.' })
+  form.value = null
+  emit('changed')
+})
+
+// --- the master values of an active source (no confirmation: spec 2, C3) ---
+const master = ref(null) // { source, goc }
+const masterError = ref('')
+const openMaster = (source) => { master.value = { source, goc: [...(source.goc ?? [])] }; masterError.value = '' }
+const toggleOwn = (value, on) => { master.value.goc = on ? [...master.value.goc, value] : master.value.goc.filter((g) => g !== value) }
+const saveMaster = () => run('Đang lưu…', async () => {
+  masterError.value = ''
+  try {
+    await api(`/admin/lien-thong/nguon/${encodeURIComponent(master.value.source.view)}`, { method: 'PATCH', body: { goc: master.value.goc } })
+  } catch (e) {
+    masterError.value = e.message
+    return
+  }
+  master.value = null
+  toast({ title: 'Đã lưu nguồn gốc' })
+  emit('changed')
+})
+
+// --- undo a registration ---
+const removing = ref(null)
+const remove = () => run('Đang bỏ đăng ký…', async () => {
+  const source = removing.value
+  try {
+    await api(`/admin/lien-thong/nguon/${encodeURIComponent(source.view)}`, { method: 'DELETE' })
+  } catch (e) {
+    removing.value = null
+    toast({ title: e.message, tone: 'bad' })
+    return
+  }
+  removing.value = null
+  toast({ title: `Đã bỏ đăng ký ${source.nhan}`, message: 'Bản đồ cập nhật sau lần đồng bộ tới.' })
+  emit('changed')
+})
+</script>
+
+<template>
+  <UiPanel flush title="Nguồn đã đăng ký" :description="`Chỉ nguồn được trưởng ${t('donVi')} sở hữu xác nhận mới vào đồ thị tri thức.`">
+    <template v-if="!form" #actions>
+      <UiButton variant="primary" :disabled="!!busy || !registry.candidates.length" @click="openForm()">Đăng ký nguồn</UiButton>
+    </template>
+    <UiTable :columns="sourceColumns" :rows="registry.sources" row-key="view" :page-size="20" empty="Chưa đăng ký nguồn nào.">
+      <template #cell-nhan="{ row }">
+        <span class="font-medium">{{ row.nhan }}</span> · {{ row.phong_ban }} <span class="font-mono text-micro text-fog">{{ row.view }}</span>
+      </template>
+      <template #cell-owner="{ row }">{{ unitName(row.don_vi) }}</template>
+      <template #cell-state="{ row }">
+        <UiBadge :tone="sourceState(row).tone">{{ sourceState(row).label }}</UiBadge>
+        <small v-if="row.returned" class="mt-1 block whitespace-normal text-micro text-steel">{{ row.returned.by }}: {{ row.returned.note }}</small>
+      </template>
+      <template #cell-goc="{ row }">
+        <span v-if="row.goc?.length" class="whitespace-normal">{{ row.goc.map(conceptLabel).join(', ') }}</span>
+        <span v-else class="text-fog">Không</span>
+      </template>
+      <template #cell-actions="{ row }">
+        <UiButton v-if="row.trang_thai !== 'hoat-dong'" variant="link" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
+        <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Đổi nguồn gốc của ${row.nhan}`" @click="openMaster(row)">Đổi nguồn gốc</UiButton>
+        <UiButton variant="link" :disabled="!!busy" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
+      </template>
+    </UiTable>
+  </UiPanel>
+
+  <UiPanel v-if="form" :title="resend ? `Sửa và gửi lại: ${candidate?.nhan ?? form.view}` : 'Đăng ký nguồn'"
+    :description="`Trưởng ${t('donVi')} sở hữu đọc bảng này rồi xác nhận hoặc trả lại; chỉ tên cột và dạng dữ liệu được gửi, không có giá trị nào.`">
+    <div class="flex flex-col gap-4">
+      <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="min-w-0 flex-1">
+          <UiField id="lt-view" label="Nguồn" required>
+            <select id="lt-view" :class="input" :value="form.view" :disabled="resend" required @change="pick($event.target.value)">
+              <option value="" disabled>Chọn nguồn trong danh mục dữ liệu</option>
+              <option v-for="c in registry.candidates" :key="c.view" :value="c.view">{{ c.nhan }} · {{ c.phong_ban }}{{ c.ca_nhan ? ' · dữ liệu cá nhân' : '' }}</option>
+            </select>
+          </UiField>
+        </div>
+        <UiButton :disabled="!form.view || !!busy" @click="propose">Đề xuất bằng AI</UiButton>
+      </div>
+      <UiAlert v-if="form.ly_do" tone="info">{{ form.nguon === 'ai' ? `AI: ${form.ly_do}` : form.ly_do }} Hãy kiểm tra từng cột trước khi gửi.</UiAlert>
+      <template v-if="candidate">
+        <div class="grid gap-3 md:grid-cols-2">
+          <UiField id="lt-kind" label="Loại thực thể" required>
+            <select id="lt-kind" :class="input" :value="form.thuc_the" required @change="form = setKind(form, $event.target.value)">
+              <option value="" disabled>Chọn loại</option>
+              <option v-for="(k, kind) in registry.concepts" :key="kind" :value="kind">{{ k.label }}</option>
+            </select>
+          </UiField>
+          <UiField id="lt-unit" :label="`${T('donVi')} sở hữu`" required :hint="`Chỉ ${t('donVi')} có trưởng mới xác nhận được.`">
+            <select id="lt-unit" :class="input" :value="form.don_vi" required @change="patch({ don_vi: $event.target.value })">
+              <option value="" disabled>Chọn {{ t('donVi') }}</option>
+              <option v-for="u in registry.units" :key="u.code" :value="u.code" :disabled="!u.coTruong">{{ u.name }}{{ u.coTruong ? '' : ' (chưa có trưởng)' }}</option>
+            </select>
+          </UiField>
+        </div>
+        <UiTable :columns="mappingColumns" :rows="candidate.columns" row-key="name" :page-size="50" empty="Nguồn này chưa khai báo cột.">
+          <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span> <span class="font-mono text-micro text-fog">{{ row.name }}</span></template>
+          <template #cell-meaning="{ row }">
+            <select :class="input" :value="form.khai_niem[row.name] ?? ''" :disabled="!form.thuc_the" :aria-label="`Nghĩa của cột ${row.label}`"
+              @change="form = setMeaning(form, row.name, $event.target.value)">
+              <option value="">Không dùng</option>
+              <option v-for="c in meanings" :key="c.value" :value="c.value">{{ c.label }}</option>
+            </select>
+          </template>
+          <template #cell-key="{ row }">
+            <input type="radio" name="lt-key" :value="row.name" :checked="form[KEY] === row.name" :aria-label="`Cột khóa: ${row.label}`" @change="patch({ [KEY]: row.name })" />
+          </template>
+          <template #cell-master="{ row }">
+            <input type="checkbox" :disabled="!form.khai_niem[row.name]" :checked="form.goc.includes(form.khai_niem[row.name])"
+              :aria-label="`Nguồn này là gốc của cột ${row.label}`" @change="toggleMaster(form.khai_niem[row.name], $event.target.checked)" />
+          </template>
+          <template #cell-shape="{ row }">
+            <span class="whitespace-normal text-steel">{{ shapes[row.name] ? shapeText(shapes[row.name]) : '—' }}</span>
+          </template>
+        </UiTable>
+      </template>
+    </div>
+    <template #footer>
+      <small class="text-micro text-fog">{{ gap }}</small>
+      <div class="flex flex-wrap gap-2">
+        <UiButton :disabled="!!busy" @click="form = null">Hủy</UiButton>
+        <UiButton variant="primary" :disabled="!!gap || !!busy" @click="send">Gửi xác nhận</UiButton>
+      </div>
+    </template>
+  </UiPanel>
+
+  <UiDialog :open="!!master" :title="`Nguồn gốc của ${master?.source.nhan ?? ''}`" confirm-label="Lưu" :busy="!!busy"
+    description="Khi dữ liệu lệch giữa các nguồn, giá trị của nguồn gốc được coi là đúng. Đổi ở đây không cần xác nhận lại."
+    @close="master = null" @confirm="saveMaster">
+    <div v-if="master" class="flex flex-col gap-3">
+      <UiAlert v-if="masterError" tone="error">{{ masterError }}</UiAlert>
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 text-small font-medium">Nguồn này là gốc của</legend>
+        <label v-for="v in Object.values(master.source.khai_niem ?? {})" :key="v" class="flex items-center gap-2 text-body">
+          <input type="checkbox" :checked="master.goc.includes(v)" @change="toggleOwn(v, $event.target.checked)" />
+          {{ conceptLabel(v) }}
+        </label>
+      </fieldset>
+    </div>
+  </UiDialog>
+
+  <UiDialog :open="!!removing" danger :title="`Bỏ đăng ký ${removing?.nhan ?? ''}?`" confirm-label="Bỏ đăng ký" :busy="!!busy"
+    :description="`Liên kết đã xác nhận, các đề xuất và việc đang mở của nguồn này bị xóa; dữ liệu của ${t('phongBan')} không đổi.`"
+    @close="removing = null" @confirm="remove" />
+</template>

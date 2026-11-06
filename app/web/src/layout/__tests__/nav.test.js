@@ -220,3 +220,14 @@ test('operations board item is under Thiết kế & vận hành for leadership, 
   assert.ok(ids(['ctsv'], true).includes('operations'))
   assert.ok(!ids(['sinh-vien'], false).includes('operations'))
 })
+
+test('the integration map: an item under Thiết kế & vận hành for whoever /api/lien-thong/quyen lets see it, a unit head included', () => {
+  const design = (over) => navGroups({ roles: ['tp-kho'], taskCount: 0, hasInsights: false, ...over }).find((g) => g.label === 'Thiết kế & vận hành')
+  assert.equal(design({}), undefined)
+  assert.deepEqual(design({ lienThong: true }).items.map((i) => [i.id, i.title, i.icon]), [['lienThong', 'Bản đồ liên thông', 'network']])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false, lienThong: true })[1].items.map((i) => i.id), ['operations', 'lienThong', 'settings'])
+  assert.equal(crumbOf({ name: 'lienThong', params: {} }), 'Thiết kế & vận hành / Bản đồ liên thông')
+  assert.deepEqual(routeOfItem('lienThong'), { name: 'lienThong', params: {} })
+  assert.equal(itemOf({ name: 'lienThong', params: {} }), 'lienThong')
+  assert.equal(pages().lienThong.desc, 'Dữ liệu của các phòng ban nối với nhau ở đâu, và việc xác nhận nào đang chờ.')
+})
