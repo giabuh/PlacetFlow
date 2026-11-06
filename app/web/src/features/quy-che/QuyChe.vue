@@ -117,7 +117,7 @@ const startAdd = (ref_) => run('Đang tải…', async () => {
 })
 const pickProcess = (key) => run('Đang tải…', async () => {
   adding.value = { ...adding.value, quyTrinh: key, candidates: [], id: '' }
-  try { adding.value = { ...adding.value, candidates: await api(`/quy-che/ung-vien?quyTrinh=${encodeURIComponent(key)}`) } } catch (e) { addError.value = e.message }
+  try { adding.value = { ...adding.value, candidates: (await api(`/quy-che/ung-vien?quyTrinh=${encodeURIComponent(key)}`)).items } } catch (e) { addError.value = e.message }
 })
 const chosen = computed(() => adding.value?.candidates.find((c) => c.id === adding.value.id))
 const confirmAdd = () => run('Đang lưu…', async () => {

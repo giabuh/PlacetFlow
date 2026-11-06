@@ -1116,6 +1116,8 @@ export const NO_POLICY_VIEW = 'Bạn không được xem quy chế'
 export const NO_CLAUSE = 'Không tìm thấy Điều nào trong văn bản'
 export const BAD_POLICY = 'Thiếu hoặc sai thông tin'
 const PROCESS_NAME = { 'mua-sam': 'Đề nghị mua sắm', 'tam-ung': 'Tạm ứng', 'thanh-toan': 'Thanh toán' }
+// Who manages each process (the BPMN's quanLyNhom); an unknown key has no managers, so any administrator manages it.
+const QC_MANAGERS = { 'mua-sam': ['ctsv'], 'tam-ung': ['ctsv'], 'thanh-toan': ['ctsv'] }
 const RUNNING = { 'mua-sam': 3, 'tam-ung': 1, 'thanh-toan': 0 }
 const bamOf = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(16).padStart(8, '0').repeat(4) }
 const V1 = [
@@ -1151,6 +1153,8 @@ const need = (who, store, ma, write) => {
   if (write ? !isAdmin(who) : !reads(who)) throw apiError(403, { message: write ? NOT_ADMIN : NO_POLICY_VIEW })
   if (ma && ma !== store.ma) throw apiError(404, { message: NO_POLICY })
 }
+// The links a viewer sees: all for a leader, else those of processes they manage.
+const seen = (who, store, ref) => store.links.filter((l) => l.ref === ref && (!isAdmin(who) || manages(who, QC_MANAGERS[l.quyTrinh] ?? [])))
 const unenforced = (s, v) => s.versions[v].map((c) => c.ref).filter((r) => !s.links.some((l) => l.ref === r && l.trangThai === 'dong-y' && l.tinhTrang !== 'mat'))
 export const quyCheList = (who, store) => {
   need(who, store, null, false)
@@ -1164,7 +1168,7 @@ export const quyCheDetail = (who, store, ma, phienBan) => {
   const phienBans = Object.keys(store.versions).map(Number).sort((a, b) => a - b)
   return {
     ma, ten: store.ten, phienBan: n, phienBans,
-    dieu: store.versions[n].map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung, lienKet: store.links.filter((l) => l.ref === c.ref) })),
+    dieu: store.versions[n].map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung, lienKet: seen(who, store, c.ref) })),
     chuaThucThi: unenforced(store, n),
   }
 }
@@ -1205,30 +1209,31 @@ export const quyCheRegister = (who, store, body) => {
   for (const d of diff) if (d.status === 'doi') for (const l of store.links) if (l.ref === d.ref && l.trangThai === 'dong-y') l.tinhTrang = 'xem-lai'
   return { ma: store.ma, phienBan: n + 1, moi: true, soSanh: diff }
 }
-const clauseLinks = (store, ref) => store.links.filter((l) => l.ref === ref)
 const known = (store, ref) => store.versions[latest(store)].some((c) => c.ref === ref)
 export const quyCheDeXuat = (who, store, ma, body) => {
   need(who, store, ma, true)
   if (!known(store, body?.ref)) throw apiError(400, { message: BAD_POLICY })
   for (const q of ['mua-sam', 'tam-ung']) {
     const c = quyCheCandidates(q)[0]
-    if (store.links.some((l) => l.ref === body.ref && l.quyTrinh === q && l.dich === c.dich)) continue
+    if (!manages(who, QC_MANAGERS[q] ?? []) || store.links.some((l) => l.ref === body.ref && l.quyTrinh === q && l.dich === c.dich)) continue
     store.links.push({ ref: body.ref, loai: c.loai, quyTrinh: q, quyTrinhTen: PROCESS_NAME[q], dich: c.dich, nhan: c.label, trangThai: 'de-xuat', nguon: 'tu-khoa', lyDo: 'Dùng chung các từ: duyệt, ngưỡng', tinhTrang: 'ok' })
   }
-  return clauseLinks(store, body.ref)
+  return { lienKet: seen(who, store, body.ref) }
 }
 export const quyCheLink = (who, store, ma, body) => {
   need(who, store, ma, true)
   const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['de-xuat', 'dong-y', 'tu-choi'].includes(body.trangThai)
   if (!ok) throw apiError(400, { message: BAD_POLICY })
+  if (!manages(who, QC_MANAGERS[body.quyTrinh] ?? [])) throw apiError(403, { message: NOT_ADMIN })
   const mine = store.links.find((l) => l.ref === body.ref && l.loai === body.loai && l.quyTrinh === body.quyTrinh && l.dich === body.dich)
   const c = quyCheCandidates(body.quyTrinh).find((x) => x.dich === body.dich)
   if (mine) Object.assign(mine, { trangThai: body.trangThai, nguon: 'nguoi', tinhTrang: 'ok' })
   else store.links.push({ ref: body.ref, loai: body.loai, quyTrinh: body.quyTrinh, quyTrinhTen: PROCESS_NAME[body.quyTrinh] ?? body.quyTrinh, dich: body.dich, nhan: c?.label ?? body.dich, trangThai: body.trangThai, nguon: 'nguoi', lyDo: null, tinhTrang: 'ok' })
-  return clauseLinks(store, body.ref)
+  return { lienKet: seen(who, store, body.ref) }
 }
 export const quyCheUngVien = (who, quyTrinh) => {
   if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
   if (!quyTrinh) throw apiError(400, { message: BAD_POLICY })
-  return quyCheCandidates(quyTrinh)
+  if (!manages(who, QC_MANAGERS[quyTrinh] ?? [])) throw apiError(403, { message: NOT_ADMIN })
+  return { items: quyCheCandidates(quyTrinh).map(({ bam, ...c }) => c) }
 }

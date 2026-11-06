@@ -61,3 +61,28 @@ test('mock: the seeded regulation has 2 unenforced clauses; a changed Điều 4 
   assert.deepEqual(F.quyCheDetail('lead', s, s.ma).dieu[3].lienKet.map((l) => l.tinhTrang), ['xem-lai', 'xem-lai'])
   assert.throws(() => F.quyCheRegister('lead', s, { ten: 'x', text }), /Chỉ quản trị/)
 })
+
+test('mock access: links only for managed processes, a leader reads all and writes nothing, a manual link to an unmanaged process is refused', async () => {
+  const F = await import('../../../../dev/fixtures.js')
+  const s = F.quyCheSeed()
+  assert.equal(F.quyCheDetail('qtdt', s, s.ma).dieu[3].lienKet.length, 0)
+  assert.equal(F.quyCheDetail('admin', s, s.ma).dieu[3].lienKet.length, 2)
+  assert.throws(() => F.quyCheDeXuat('lead', s, s.ma, { ref: 'Điều 1' }), /Chỉ quản trị/)
+  const body = { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'cap-duyet#r4', trangThai: 'dong-y' }
+  assert.throws(() => F.quyCheLink('qtdt', s, s.ma, body), /Chỉ quản trị/)
+  assert.deepEqual(Object.keys(F.quyCheLink('admin', s, s.ma, body)), ['lienKet'])
+  assert.deepEqual(Object.keys(F.quyCheDeXuat('admin', s, s.ma, { ref: 'Điều 5' })), ['lienKet'])
+  const uv = F.quyCheUngVien('admin', 'mua-sam')
+  assert.deepEqual(Object.keys(uv.items[0]), ['id', 'loai', 'quyTrinh', 'dich', 'label', 'text'])
+  assert.throws(() => F.quyCheUngVien('qtdt', 'mua-sam'), /Chỉ quản trị/)
+})
+
+test('QuyChe.vue renders the list shell to a string: the register button only for a process admin', async () => {
+  const { renderSfc } = await import('../../../../dev/render-sfc.mjs')
+  const { RUN } = await import('../../../core/run.js')
+  const provide = { [RUN]: async () => {} }
+  const admin = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['quan-tri-quy-trinh'] }, {}, provide)
+  assert.ok(admin.includes('Quy chế nội bộ') && admin.includes('Đăng quy chế'))
+  const lead = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['ban-giam-doc'] }, {}, provide)
+  assert.ok(lead.includes('Quy chế nội bộ') && !lead.includes('Đăng quy chế'))
+})
