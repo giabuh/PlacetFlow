@@ -29,7 +29,13 @@ export function addReasonRow(graph, { categoryField, category, amountField, min,
   if (typeof category !== 'string' || !category || UNSAFE.test(category) || !Number.isSafeInteger(min) || min <= 0) return { error: 'Thiếu hoặc sai thông tin của luật' }
   const old = graph.tables[at]
   const out = `"${text}"`
-  if (old.rows.some((r) => r.out?.[0] === out)) return { graph: structuredClone(graph) }
+  const same = old.rows.filter((r) => r.out?.[0] === out)
+  if (same.length) {
+    const a = old.inputs.findIndex((c) => c.var === categoryField)
+    const b = old.inputs.findIndex((c) => c.var === amountField)
+    if (a >= 0 && b >= 0 && same.some((r) => r.cells[a] === `== "${category}"` && r.cells[b] === `>= ${min}`)) return { graph: structuredClone(graph) }
+    return { error: 'Bảng lý do đã có dòng cùng nội dung với điều kiện khác' }
+  }
   const inputs = [...old.inputs]
   const index = (v, type) => {
     let i = inputs.findIndex((c) => c.var === v)

@@ -4,6 +4,7 @@
 import { HttpError } from '../errors.js'
 import { requireAdmin } from '../builder/routes.js'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.js'
+import { latestDefinitions } from './hop-den-routes.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { managersOf } from '../workflow/definitions.js'
 import { parseXml } from '../workflow/bpmn.js'
@@ -41,7 +42,7 @@ const parseNat = (v) => (/^\d{1,6}$/.test(String(v)) ? Number(v) : null)
 
 // The deployed processes as one request sees them; each process's facts and decision tables are read once.
 async function world(svc) {
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=1000&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const defs = await latestDefinitions(gw, svc)
   const byKey = new Map(defs.map((d) => [d.key, d]))
   const infos = new Map()
   const info = (key) => {
@@ -187,9 +188,10 @@ app.post('/api/quy-che', async (req) => {
   if (!now.length) throw new HttpError(400, 'Không tìm thấy Điều nào trong văn bản')
   if (now.length > MAX_CLAUSES || now.some((c) => c.noi_dung.length > MAX_CLAUSE)) throw new HttpError(400, BAD)
   const svc = await bffToken()
-  const [existing] = await gw(svc, `/data/quy_che?select=ma,phien_ban&ma=eq.${enc(ma)}`)
-  const previous = existing ? await dieuOf(svc, ma, existing.phien_ban) : null
   const saved = await rpc(svc, 'quy_che_luu', { ma, ten, nguoi: req.user.username, dieu: now })
+  // Read after the RPC: the version it picked under its lock, not one that another upload may have passed since.
+  const prevVersion = saved.moi ? saved.phien_ban - 1 : saved.phien_ban
+  const previous = prevVersion >= 1 ? await dieuOf(svc, ma, prevVersion) : null
   if (saved.moi) ctx.ekgSync?.touch?.()
   return { ma, phienBan: saved.phien_ban, moi: saved.moi, soSanh: previous ? diffVersions(previous, now) : null }
 })
@@ -270,11 +272,10 @@ app.post('/api/quy-che/:ma/de-xuat', ctx.aiLimit, async (req) => {
   let nguon = 'ai'
   let proposals = await ai.propose(clause, candidates)
   if (proposals === null) { nguon = 'tu-khoa'; proposals = keywordProposals(clause, candidates) }
-  const have = new Set((await linksOf(svc, p.ma, ref)).map(candId))
   for (const x of proposals) {
     const c = all.get(x.id)
-    // A proposal never overwrites a link a person already settled.
-    if (!c || have.has(x.id)) continue
+    // The SQL keeps a link a person already settled: a proposal only refreshes a proposal.
+    if (!c) continue
     await save(svc, { ma: p.ma, ref, loai: c.loai, quy_trinh: c.quyTrinh, dich: c.dich, trang_thai: 'de-xuat', nguon, ly_do: x.lyDo,
       bam_dieu: clause.bam, bam_dich: c.bam, nguoi: req.user.username })
   }
@@ -285,7 +286,7 @@ app.post('/api/quy-che/:ma/lien-ket', async (req) => {
   requireAdmin(req.user)
   const b = req.body ?? {}
   const str = (v) => typeof v === 'string' && v !== '' && v.length <= 500
-  if (![b.ref, b.quyTrinh, b.dich].every(str) || !['luat', 'buoc'].includes(b.loai) || !['dong-y', 'tu-choi', 'de-xuat'].includes(b.trangThai)) throw new HttpError(400, BAD)
+  if (![b.ref, b.quyTrinh, b.dich].every(str) || !['luat', 'buoc'].includes(b.loai) || !['dong-y', 'tu-choi'].includes(b.trangThai)) throw new HttpError(400, BAD)
   const svc = await bffToken()
   const p = await policyOf(svc, req.params.ma)
   const w = await world(svc)

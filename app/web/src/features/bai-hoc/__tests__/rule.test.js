@@ -31,6 +31,11 @@ test('existing inputs are reused in place, the new cells follow the input order'
   assert.equal(o.rows.at(-1).id, 'r2', 'the first free r<n>')
 })
 
+test('the same output text with other conditions is refused, not deployed as a no-op version', () => {
+  const t = table({ inputs: [{ var: 'soTien', type: 'number', label: 'Tiền' }], rows: [{ id: 'r1', cells: ['>= 100000000'], out: ['"Chưa có biên bản nghiệm thu"'], note: '' }] })
+  assert.match(addReasonRow(graph(t), args).error, /điều kiện khác/)
+})
+
 test('the same output text again leaves the content unchanged', () => {
   const once = addReasonRow(graph(), args).graph
   const twice = addReasonRow(once, args).graph
