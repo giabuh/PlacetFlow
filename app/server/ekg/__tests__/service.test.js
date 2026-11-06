@@ -19,6 +19,9 @@ function harness(over = {}) {
   const gw = async (_token, path, opts) => {
     calls.push(path)
     if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (path === '/data/rpc/ekg_state') {
+      if (over.stateDown) throw new Error('database down')
+    }
     if (path === '/data/rpc/ekg_state') return { version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') {
       if (over.sliceDown) throw new Error('database down')
@@ -27,8 +30,8 @@ function harness(over = {}) {
     }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const service = createImpactService({ gw, bffToken: async () => 'service', narrate: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }),
-    log: { warn() {} }, today: () => '2026-11-01' })
+  const service = createImpactService({ gw, bffToken: async () => 'service', narrate: async (i) => { over.narrated?.push(1); return ({ text: `Mức ${i.level}`, by: 'template' }) },
+    log: { warn() {}, error() {} }, today: () => '2026-11-01' })
   return { service, calls, bump: () => { version++ } }
 }
 const count = (calls, prefix) => calls.filter((p) => p.startsWith(prefix)).length
@@ -83,4 +86,24 @@ test('inbox levels: nothing to do costs no call, the submitter\'s own step gets 
   assert.deepEqual([...await down.service.levelsFor(REVIEWER, [TASK])], [['t1', { level: null, failed: true }]])
   assert.deepEqual(await down.service.levelOf(REVIEWER, TASK, VARS), { level: null, failed: true })
   await assert.rejects(down.service.impactFor(REVIEWER, TASK, VARS), /database down/)
+})
+
+test('sealFor: the body of what the reviewer saw, without the narration; a graph that cannot be read is recorded as such', async () => {
+  const narrated = []
+  const mk = (over) => harness(over)
+  const { service } = mk({ narrated })
+  const user = { username: 'tp.mkt', name: 'Trần Phương' }
+  const body = await service.sealFor(user, { ...TASK, name: 'Trưởng phòng duyệt' }, VARS)
+  assert.deepEqual(Object.keys(body), ['v', 'request', 'decider', 'step', 'graph', 'impact'])
+  assert.deepEqual(body.request, { pid: 'p1', key: 'Request:pi:p1', title: 'Mua bản quyền', amount: 45_000_000, unit: 'mkt', category: null })
+  assert.deepEqual(body.decider, { username: 'tp.mkt', name: 'Trần Phương' })
+  assert.deepEqual(body.graph, { version: 1, syncedAt: '2026-11-01T01:00:00Z', syncError: false })
+  assert.ok(body.impact.factors.every((f) => Object.keys(f).every((k) => ['code', 'dimension', 'level', 'text', 'facts'].includes(k))))
+  assert.ok(!JSON.stringify(body).includes('"summary"'))
+  assert.equal(narrated.length, 0)
+  assert.equal(await service.sealFor(user, TASK, { initiator: 'sv1' }), null, 'not an expense process')
+  const down = await mk({ sliceDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
+  const stateDown = await mk({ stateDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
+  assert.equal(stateDown.loi, 'Không đọc được đồ thị lúc quyết định')
+  assert.deepEqual(down, { v: 1, request: { pid: 'p1' }, decider: user, step: 'S', graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' })
 })

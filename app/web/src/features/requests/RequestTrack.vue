@@ -10,8 +10,10 @@ import { toneOf, requestStatus } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStepCards from '../../ui/UiStepCards.vue'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.js'
 
 const props = defineProps({ id: { type: String, required: true }, busy: String })
 const run = inject(RUN)
@@ -44,6 +46,9 @@ const back = () => run('Đang mở…', async () => navigate('mine'))
 
 // While an automated step runs, progress may come with no position yet.
 const hasProgress = (p) => p?.at != null && p?.of != null
+// The seals sit beside the done steps they belong to (hop-den.js sealsByStep), as a line of badges under the steps.
+const sealed = (found) => sealsByStep(found.steps, found.seals).map((seal, i) => seal && { seal, step: found.steps[i] }).filter(Boolean)
+const orphans = (found) => unmatchedSeals(found.steps, found.seals)
 const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s) => s.state === 'current'))
 </script>
 
@@ -56,6 +61,13 @@ const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s
           <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
         </template>
         <UiStepCards :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="navigate('task', { id: $event })" />
+        <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
+        <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">
+          <li v-for="x in sealed(timeline)" :key="x.seal.seq" class="flex flex-wrap items-center gap-2 text-small">
+            <span class="min-w-0 wrap-anywhere">{{ x.step.name }} · {{ decisionLabel(x.seal.decision) }}</span>
+            <UiBadge :tone="sealBadge(x.seal).tone">{{ sealBadge(x.seal).text }}</UiBadge>
+          </li>
+        </ul>
         <template #footer>
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">

@@ -54,6 +54,7 @@ import { createLienThong } from './ekg/lien-thong.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
+import { hopDenRoutes } from './ekg/hop-den-routes.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -134,6 +135,7 @@ goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
+hopDenRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 
