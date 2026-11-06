@@ -1109,54 +1109,93 @@ export const theoNgay = (who, ngay) => {
   return { ngay: answer(ngay, 1), homNay: answer(today, 2) }
 }
 
-// Spec 8 (thử vắng mặt), in the shapes of the BFF: GET /api/vang-mat and /api/vang-mat/thu. The enterprise demo: Marketing's
-// open request waits on tp-mkt, whose only holder is tp.mkt; the accountants share their role; three unit heads have no account.
+// Spec 8 (thử vắng mặt), in the shapes of the BFF: GET /api/vang-mat and /api/vang-mat/thu. The data is the enterprise demo
+// (app/data/doanh-nghiep/seed.mjs, app/processes/doanh-nghiep/*.bpmn20.xml): three processes, each with the unit head step
+// "Trưởng phòng duyệt" (group = the requester's unit head role) and "Ban Giám đốc duyệt" (ban-giam-doc); tp-kd, tp-ns and tp-mh
+// have no account. The open tasks and the 90-day decision counts are made up to tell the demo moment; the rules are the BFF's.
 export const NO_VANG_MAT = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 export const BAD_VANG_MAT = 'Thiếu hoặc sai thông tin'
 export const vangMatReads = (who) => ['lead', 'admin', 'qtdt'].includes(who)
-const VM_PEOPLE = {
-  giamdoc: { username: 'giamdoc', name: 'Đỗ Minh Quân', vaiTro: ['ban-giam-doc'], decisions: 108 },
-  'tp.mkt': { username: 'tp.mkt', name: 'Hoàng Thu Hà', vaiTro: ['tp-mkt'], decisions: 12 },
-  'tp.kho': { username: 'tp.kho', name: 'Vũ Đức Kho', vaiTro: ['tp-kho'], decisions: 20 },
-  ketoan: { username: 'ketoan', name: 'Lê Thị Kế', vaiTro: ['ke-toan'], decisions: 30 },
-  ketoan2: { username: 'ketoan2', name: 'Phạm Thị Lan', vaiTro: ['ke-toan'], decisions: 18 },
-}
+const VM_PROCESSES = [{ key: 'mua-sam', name: 'Đề nghị mua sắm' }, { key: 'tam-ung', name: 'Đề nghị tạm ứng' }, { key: 'thanh-toan', name: 'Đề nghị thanh toán' }]
+// A process admin sees only the processes they manage (the mock's qtdt manages one); the leadership sees all three.
+const vmWatch = (who) => (who === 'qtdt' ? VM_PROCESSES.filter((p) => p.key === 'tam-ung') : VM_PROCESSES)
 const VM_ROLES = [
-  { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh', muc: 'khong-ai', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
-  { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự', muc: 'khong-ai', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
-  { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng', muc: 'khong-ai', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
-  { ma: 'ban-giam-doc', ten: 'Ban giám đốc', muc: 'mot-nguoi', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Giám đốc duyệt' }] },
-  { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', muc: 'mot-nguoi', dangCho: 1, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
-  { ma: 'tp-kho', ten: 'Trưởng phòng Kho', muc: 'mot-nguoi', dangCho: 0, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Trưởng phòng duyệt' }] },
-  { ma: 'ke-toan', ten: 'Kế toán', muc: 'du', dangCho: 2, buoc: [{ quyTrinh: 'Mua sắm', ten: 'Kế toán kiểm tra' }] },
+  { ma: 'ban-giam-doc', ten: 'Ban giám đốc', step: 'Ban Giám đốc duyệt' },
+  { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' },
+  { ma: 'tp-ktoan', ten: 'Kế toán trưởng' }, { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự' }, { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng' },
+].map((r) => ({ step: 'Trưởng phòng duyệt', ...r }))
+const VM_PEOPLE = {
+  giamdoc: { name: 'Đỗ Minh Quân', vaiTro: ['ban-giam-doc'], decisions: { 'mua-sam': 60, 'tam-ung': 30, 'thanh-toan': 18 } },
+  'tp.mkt': { name: 'Hoàng Thu Hà', vaiTro: ['tp-mkt'], decisions: { 'mua-sam': 12 } },
+  'tp.kho': { name: 'Ngô Thị Lan', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 20 } },
+  ketoan: { name: 'Đặng Thị Mai', vaiTro: ['tp-ktoan'], decisions: { 'thanh-toan': 30 } },
+  // Preview-only addition, not in the demo: a second holder of tp-kho so the "Đủ người" row and the "moved" list can be seen.
+  'nv.kho': { name: 'Bùi Văn Tài', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 4 } },
+}
+const VM_TASKS = [
+  { id: 'pi-mkt-1', process: 'mua-sam', step: 'tpReview', roles: ['tp-mkt'], assignee: null, title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt', since: ago(30) },
+  { id: 'pi-tu-1', process: 'tam-ung', step: 'bgdReview', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'nv.kho', since: ago(20) },
+  { id: 'pi-tu-2', process: 'tam-ung', step: 'tpReview', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'nv.kho', since: ago(10) },
+  { id: 'pi-tt-1', process: 'thanh-toan', step: 'tpReview', roles: ['tp-ktoan'], assignee: null, title: 'Thanh toán hợp đồng quảng cáo Ánh Dương', initiator: 'tp.mkt', since: ago(50) },
+  { id: 'pi-tt-2', process: 'thanh-toan', step: 'bgdReview', roles: ['ban-giam-doc'], assignee: 'giamdoc', title: 'Thanh toán phí bản quyền phần mềm', initiator: 'tp.mkt', since: ago(5) },
 ]
-const vmPerson = ({ username, name }) => ({ username, name })
-const vmHolders = (ma) => Object.values(VM_PEOPLE).filter((p) => p.vaiTro.includes(ma))
-export const vangMat = () => ({
-  processes: [{ key: 'mua-sam', name: 'Mua sắm' }],
-  nguoi: Object.values(VM_PEOPLE).map(({ decisions, ...p }) => p).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
-  vaiTro: VM_ROLES.map((r) => ({ ...r, nguoi: vmHolders(r.ma).map(vmPerson), quyetDinh90: vmHolders(r.ma).reduce((n, p) => n + p.decisions, 0) })),
-  limited: false,
-})
+const vmHolders = (ma) => Object.entries(VM_PEOPLE).filter(([, p]) => p.vaiTro.includes(ma)).map(([username, p]) => ({ username, name: p.name }))
+const vmDecisions = (p, keys) => keys.reduce((n, k) => n + (p.decisions[k] ?? 0), 0)
+const MUC_RANK = { 'khong-ai': 0, 'mot-nguoi': 1, du: 2 }
+
+export const vangMat = (who = 'lead', { empty = false, limited = false } = {}) => {
+  const keys = vmWatch(who).map((p) => p.key)
+  const vaiTro = VM_ROLES.map((r) => {
+    const nguoi = vmHolders(r.ma)
+    return {
+      ma: r.ma, ten: r.ten, nguoi,
+      dangCho: VM_TASKS.filter((t) => keys.includes(t.process) && !t.assignee && t.roles.includes(r.ma)).length,
+      quyetDinh90: nguoi.reduce((n, h) => n + vmDecisions(VM_PEOPLE[h.username], keys), 0),
+      buoc: keys.map((quyTrinh) => ({ quyTrinh, ten: r.step })),
+      muc: nguoi.length === 0 ? 'khong-ai' : nguoi.length === 1 ? 'mot-nguoi' : 'du',
+    }
+  }).sort((a, b) => MUC_RANK[a.muc] - MUC_RANK[b.muc] || (a.muc === 'mot-nguoi' ? b.dangCho + b.quyetDinh90 - (a.dangCho + a.quyetDinh90) : 0) || a.ma.localeCompare(b.ma))
+  const nguoi = Object.entries(VM_PEOPLE).map(([username, p]) => ({ username, name: p.name, vaiTro: p.vaiTro })).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+  return empty ? { processes: [], nguoi: [], vaiTro: [], limited: false } : { processes: vmWatch(who), nguoi, vaiTro, limited }
+}
+
 // null when the input is bad: 1-5 distinct known usernames, 1-30 whole days.
-export const vangMatThu = (nguoi, soNgay) => {
+export const vangMatThu = (nguoi, soNgay, who = 'lead', { empty = false, limited = false } = {}) => {
   const list = String(nguoi ?? '').split(',')
   if (!/^\d+$/.test(String(soNgay)) || soNgay < 1 || soNgay > 30 || list.length > 5 || new Set(list).size !== list.length || !list.every((u) => VM_PEOPLE[u])) return null
+  const days = Number(soNgay)
+  const keys = vmWatch(who).map((p) => p.key)
   const absent = new Set(list)
   const label = Object.fromEntries(VM_ROLES.map((r) => [r.ma, r.ten]))
-  const tac = absent.has('tp.mkt') ? [{
-    processInstanceId: 'pi-mkt-1', quyTrinh: 'mua-sam', quyTrinhTen: 'Mua sắm', buoc: 'Trưởng phòng duyệt', title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt',
-    since: ago(30), lyDo: 'Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing',
-  }] : []
-  const shared = absent.has('ketoan') && !absent.has('ketoan2') ? [{ ma: 'ke-toan', ten: label['ke-toan'], count: 2, thay: ['Phạm Thị Lan'] }] : []
+  const nameOf = (u) => VM_PEOPLE[u].name
+  const tac = []
+  const moved = new Map()
+  let tacSan = 0
+  for (const t of empty ? [] : VM_TASKS.filter((x) => keys.includes(x.process))) {
+    const row = (lyDo) => ({ processInstanceId: t.id, quyTrinh: t.process, quyTrinhTen: VM_PROCESSES.find((p) => p.key === t.process).name, buoc: t.step, title: t.title, initiator: t.initiator, since: t.since, lyDo })
+    if (t.assignee) { if (absent.has(t.assignee)) tac.push(row(`Đã giao cho ${nameOf(t.assignee)}`)); continue }
+    const all = t.roles.flatMap(vmHolders)
+    if (!all.length) { tacSan++; continue }
+    if (all.every((h) => absent.has(h.username))) { tac.push(row(`Chỉ ${all.map((h) => h.name).join(', ')} giữ vai trò ${t.roles.map((m) => label[m]).join(', ')}`)); continue }
+    for (const ma of t.roles) {
+      const holders = vmHolders(ma)
+      if (holders.some((h) => absent.has(h.username))) {
+        const m = moved.get(ma) ?? { ma, ten: label[ma], count: 0, thay: holders.filter((h) => !absent.has(h.username)).map((h) => h.name).slice(0, 3) }
+        m.count++
+        moved.set(ma, m)
+      }
+    }
+  }
   const duBao = list.map((u) => {
     const p = VM_PEOPLE[u]
-    const motMinh = p.vaiTro.filter((ma) => vmHolders(ma).every((h) => absent.has(h.username)))
-    const thay = [...new Set(p.vaiTro.flatMap((ma) => vmHolders(ma)).filter((h) => !absent.has(h.username)).map((h) => h.name))].slice(0, 3)
-    return { username: u, name: p.name, quyetDinh90: p.decisions, duKien: motMinh.length ? Math.round((p.decisions / 90) * soNgay) : 0, motMinh: motMinh.map((ma) => ({ ma, ten: label[ma] })), thay }
+    const quyetDinh90 = vmDecisions(p, keys)
+    const alone = p.vaiTro.filter((ma) => vmHolders(ma).every((h) => absent.has(h.username)))
+    const thay = [...new Set(p.vaiTro.flatMap(vmHolders).filter((h) => !absent.has(h.username)).map((h) => h.name))].slice(0, 3)
+    return { username: u, name: p.name, quyetDinh90, duKien: alone.length ? Math.round((quyetDinh90 / 90) * days) : 0, motMinh: alone.map((ma) => ({ ma, ten: label[ma] })), thay }
   })
+  tac.sort((a, b) => b.since.localeCompare(a.since))
   return {
-    soNgay: Number(soNgay), nguoi: list.map((u) => vmPerson(VM_PEOPLE[u])), tac, tacSan: 0, chuaRo: 0, coNguoiThay: shared, duBao,
-    tong: { tac: tac.length, duKien: duBao.reduce((n, d) => n + d.duKien, 0) }, limited: false,
+    soNgay: days, nguoi: list.map((u) => ({ username: u, name: nameOf(u) })), tac, tacSan, chuaRo: 0, coNguoiThay: [...moved.values()], duBao,
+    tong: { tac: tac.length, duKien: duBao.reduce((n, d) => n + d.duKien, 0) }, limited,
   }
 }

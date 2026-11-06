@@ -13,22 +13,37 @@ import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { summary, mucBadge, needsHolder, validInput, MAX_PEOPLE, MAX_DAYS } from './vang-mat.js'
+import UiField from '../../ui/UiField.vue'
+import { summary, summaryTone, noteLines, mucBadge, needsHolder, validInput, MAX_PEOPLE, MAX_DAYS } from './vang-mat.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
 
 const overview = ref(null)
+const loadFailed = ref(false)
 const picked = ref([])
 const soNgay = ref(5)
 const result = ref(null)
 const formError = ref('')
+let lastQuery = ''
 let alive = true
 let seenOverview = 0
 let seenTry = 0
 onBeforeUnmount(() => { alive = false })
 
 // The latest request wins: a slower answer for an earlier call is dropped.
+function sendTry(query) {
+  const mine = ++seenTry
+  return run('Đang thử…', async () => {
+    try {
+      const found = await api(`/vang-mat/thu?${query}`)
+      if (mine === seenTry) result.value = found
+    } catch (e) {
+      // An old answer must not stay under the error of the new one.
+      if (alive && mine === seenTry) { result.value = null; throw e }
+    }
+  })
+}
 function load() {
   const mine = ++seenOverview
   run('Đang tải…', async () => {
@@ -36,12 +51,15 @@ function load() {
       const found = await api('/vang-mat')
       if (mine !== seenOverview) return
       overview.value = found
+      loadFailed.value = false
       const known = new Set(found.nguoi.map((p) => p.username))
       picked.value = picked.value.filter((u) => known.has(u))
     } catch (e) {
-      if (alive && mine === seenOverview) throw e
+      if (alive && mine === seenOverview) { loadFailed.value = true; throw e }
     }
   })
+  // "Làm mới" also asks the last try again, so the list of stalled work is as fresh as the table above it.
+  if (lastQuery && result.value) sendTry(lastQuery)
 }
 onMounted(load)
 watch(inject(RELOAD), load)
@@ -49,21 +67,16 @@ watch(inject(RELOAD), load)
 function tryIt() {
   formError.value = validInput({ nguoi: picked.value, soNgay: soNgay.value }) ?? ''
   if (formError.value) return
-  const mine = ++seenTry
-  const query = `nguoi=${encodeURIComponent(picked.value.join(','))}&soNgay=${Number(soNgay.value)}`
-  run('Đang thử…', async () => {
-    try {
-      const found = await api(`/vang-mat/thu?${query}`)
-      if (mine === seenTry) result.value = found
-    } catch (e) {
-      if (alive && mine === seenTry) throw e
-    }
-  })
+  lastQuery = `nguoi=${encodeURIComponent(picked.value.join(','))}&soNgay=${Number(soNgay.value)}`
+  sendTry(lastQuery)
 }
+watch([picked, soNgay], () => { formError.value = '' })
+const peopleBad = computed(() => !!formError.value && (picked.value.length < 1 || picked.value.length > MAX_PEOPLE))
 
 const roles = computed(() => overview.value?.vaiTro ?? [])
 const people = computed(() => overview.value?.nguoi ?? [])
 const label = computed(() => Object.fromEntries(roles.value.map((r) => [r.ma, r.ten])))
+const processName = computed(() => Object.fromEntries((overview.value?.processes ?? []).map((p) => [p.key, p.name])))
 const roleNames = (p) => p.vaiTro.map((ma) => label.value[ma] ?? ma).join(', ')
 const full = computed(() => picked.value.length >= MAX_PEOPLE)
 const names = (list) => list.map((p) => p.name).join(', ') || '—'
@@ -93,7 +106,6 @@ const forecastColumns = [
 ]
 const rolesOf = (list) => list.map((r) => r.ten).join(', ') || '—'
 const stalled = computed(() => result.value?.tac ?? [])
-const bad = computed(() => (result.value ? result.value.tong.tac + result.value.tong.duKien > 0 : false))
 </script>
 
 <template>
@@ -101,20 +113,20 @@ const bad = computed(() => (result.value ? result.value.tong.tac + result.value.
     <UiAlert v-if="overview?.limited" tone="wait">Chỉ đọc được một phần dữ liệu vì có quá nhiều việc đang mở; số liệu có thể thấp hơn thực tế.</UiAlert>
 
     <UiPanel flush title="Người then chốt" description="Mỗi vai trò duyệt do ai giữ, và bao nhiêu việc dựa vào họ.">
-      <UiTable :columns="roleColumns" :rows="roles" row-key="ma" :page-size="20" :empty="overview ? 'Chưa có vai trò duyệt nào.' : 'Đang tải…'">
+      <UiTable :columns="roleColumns" :rows="roles" row-key="ma" :page-size="20" :empty="overview ? 'Chưa có vai trò duyệt nào.' : loadFailed ? 'Không đọc được dữ liệu, hãy làm mới.' : 'Đang tải…'">
         <template #cell-ten="{ row }">
           <span class="block font-medium">{{ row.ten }}</span>
           <span v-if="needsHolder(row.muc)" class="block text-micro text-amber">Giao thêm người giữ vai trò này để không bị tắc khi vắng</span>
         </template>
         <template #cell-muc="{ row }"><UiBadge :tone="mucBadge(row.muc).tone">{{ mucBadge(row.muc).text }}</UiBadge></template>
         <template #cell-nguoi="{ row }">{{ names(row.nguoi) }}</template>
-        <template #cell-buoc="{ row }">{{ row.buoc.map((b) => `${b.ten} (${b.quyTrinh})`).join(', ') || '—' }}</template>
+        <template #cell-buoc="{ row }">{{ row.buoc.map((b) => `${b.ten} (${processName[b.quyTrinh] ?? b.quyTrinh})`).join(', ') || '—' }}</template>
       </UiTable>
     </UiPanel>
 
     <UiPanel title="Thử vắng mặt" description="Chọn người và số ngày; kết quả chỉ để xem, không lưu lại.">
-      <form class="flex flex-col gap-4" @submit.prevent="tryIt">
-        <fieldset class="min-w-0">
+      <form class="flex flex-col gap-4" novalidate @submit.prevent="tryIt">
+        <fieldset class="min-w-0" :aria-describedby="peopleBad ? 'vm-people-error' : undefined">
           <legend class="mb-2 text-small font-medium">Người vắng (chọn tối đa {{ MAX_PEOPLE }})</legend>
           <ul class="grid gap-2 sm:grid-cols-2">
             <li v-for="p in people" :key="p.username">
@@ -124,24 +136,26 @@ const bad = computed(() => (result.value ? result.value.tong.tac + result.value.
               </label>
             </li>
           </ul>
+          <p v-if="peopleBad" id="vm-people-error" class="mt-2 text-small text-red-deep">{{ formError }}</p>
           <p v-if="overview && !people.length" class="text-fog">Chưa có ai giữ vai trò duyệt.</p>
         </fieldset>
-        <label class="flex max-w-xs flex-col gap-1.5 text-small font-medium">
-          Số ngày vắng
-          <input v-model.number="soNgay" type="number" inputmode="numeric" min="1" :max="MAX_DAYS" step="1" :class="input" />
-        </label>
-        <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
+        <UiField id="vm-days" label="Số ngày vắng" :error="formError && !peopleBad ? formError : ''" class="max-w-xs">
+          <template #default="{ attrs }">
+            <input id="vm-days" v-model.number="soNgay" v-bind="attrs" type="number" inputmode="numeric" min="1" :max="MAX_DAYS" step="1" :class="input" />
+          </template>
+        </UiField>
         <div><UiButton type="submit" variant="primary" :disabled="!!busy || !people.length">Thử</UiButton></div>
       </form>
     </UiPanel>
 
-    <!-- One persistent live region: it is in the page before the first answer, so a screen reader hears each new one. -->
-    <div aria-live="polite" aria-atomic="false" class="flex flex-col gap-4">
-      <template v-if="result">
-        <UiAlert :tone="bad ? 'error' : 'info'">{{ summary(result) }}</UiAlert>
-        <UiAlert v-if="result.limited" tone="wait">Chỉ đọc được một phần dữ liệu vì có quá nhiều việc đang mở; kết quả có thể thấp hơn thực tế.</UiAlert>
-        <p v-if="result.tacSan > 0">Đã tắc sẵn, dù ai vắng: {{ result.tacSan }} {{ t('hoSo') }} chưa có ai được giao duyệt.</p>
-        <p v-if="result.chuaRo > 0">Chưa xác định được ai duyệt: {{ result.chuaRo }} {{ t('hoSo') }}.</p>
+    <!-- One persistent live region holding only the summary: it is in the page before the first answer, so a screen reader
+         hears each new one without reading the tables. -->
+    <div aria-live="polite">
+      <UiAlert v-if="result" :tone="summaryTone(result)">{{ summary(result) }}</UiAlert>
+    </div>
+    <template v-if="result">
+      <UiAlert v-if="result.limited" tone="wait">Chỉ đọc được một phần dữ liệu vì có quá nhiều việc đang mở; kết quả có thể thấp hơn thực tế.</UiAlert>
+      <p v-for="line in noteLines(result)" :key="line">{{ line }}</p>
 
         <UiPanel flush title="Việc sẽ tắc">
           <UiTable :columns="stalledColumns" :rows="stalled" row-key="processInstanceId" :page-size="10" empty="Không có việc nào bị tắc.">
@@ -163,7 +177,6 @@ const bad = computed(() => (result.value ? result.value.tong.tac + result.value.
             <template #cell-thay="{ row }">{{ row.thay.join(', ') || '—' }}</template>
           </UiTable>
         </UiPanel>
-      </template>
-    </div>
+    </template>
   </div>
 </template>

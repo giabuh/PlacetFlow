@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summary, mucBadge, validInput, needsHolder } from '../vang-mat.js'
+import { summary, summaryTone, noteLines, mucBadge, validInput, needsHolder } from '../vang-mat.js'
 
 const base = { soNgay: 5, nguoi: [{ username: 'giamdoc', name: 'Đỗ Minh Quân' }] }
 
@@ -32,4 +32,17 @@ test('validInput: 1-5 people and 1-30 whole days', () => {
   assert.ok(validInput({ ...ok, nguoi: [] }))
   assert.ok(validInput({ ...ok, nguoi: ['a', 'b', 'c', 'd', 'e', 'f'] }))
   for (const soNgay of [0, 31, 2.5, '', null, undefined, 'x']) assert.ok(validInput({ ...ok, soNgay }), String(soNgay))
+})
+
+test('summaryTone: amber when anything would wait, info when nothing would', () => {
+  assert.equal(summaryTone({ tong: { tac: 0, duKien: 0 } }), 'info')
+  assert.equal(summaryTone({ tong: { tac: 1, duKien: 0 } }), 'wait')
+  assert.equal(summaryTone({ tong: { tac: 0, duKien: 2 } }), 'wait')
+})
+
+test('noteLines: one line each for already-stalled and unresolved, none at zero', () => {
+  assert.deepEqual(noteLines({ tacSan: 0, chuaRo: 0 }), [])
+  assert.deepEqual(noteLines({ tacSan: 2, chuaRo: 0 }), ['Đã tắc sẵn, dù ai vắng: 2 hồ sơ chưa có ai được giao duyệt.'])
+  assert.deepEqual(noteLines({ tacSan: 0, chuaRo: 1 }), ['Chưa xác định được ai duyệt: 1 hồ sơ.'])
+  assert.equal(noteLines({ tacSan: 1, chuaRo: 1 }).length, 2)
 })

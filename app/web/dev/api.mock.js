@@ -115,9 +115,10 @@ async function respond(path, { method = 'GET', body } = {}) {
   }
   if (get && (route === '/vang-mat' || route === '/vang-mat/thu')) {
     if (!F.vangMatReads(who)) throw apiError(403, { message: F.NO_VANG_MAT })
-    if (route === '/vang-mat') return F.vangMat()
+    const opts = { empty, limited: params.has('limited') }
+    if (route === '/vang-mat') return F.vangMat(who, opts)
     const q = new URLSearchParams(query)
-    const answer = F.vangMatThu(q.get('nguoi'), q.get('soNgay'))
+    const answer = F.vangMatThu(q.get('nguoi'), q.get('soNgay'), who, opts)
     if (!answer) throw apiError(400, { message: F.BAD_VANG_MAT })
     return answer
   }

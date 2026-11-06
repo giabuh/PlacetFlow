@@ -30,3 +30,14 @@ export function summary(result) {
   if (duKien) return `${head}không ${t('hoSo')} nào đang chờ bị tắc, ${waiting}.`
   return `${head}không ${t('hoSo')} nào bị tắc: việc chuyển sang người khác.`
 }
+
+// The summary alert is amber when something would wait, calm when nothing would.
+export const summaryTone = (result) => (result.tong.tac + result.tong.duKien > 0 ? 'wait' : 'info')
+
+// The lines under the summary for what stalls whoever is away, and what the roles could not tell.
+export function noteLines(result) {
+  return [
+    result.tacSan > 0 && `Đã tắc sẵn, dù ai vắng: ${result.tacSan} ${t('hoSo')} chưa có ai được giao duyệt.`,
+    result.chuaRo > 0 && `Chưa xác định được ai duyệt: ${result.chuaRo} ${t('hoSo')}.`,
+  ].filter(Boolean)
+}
