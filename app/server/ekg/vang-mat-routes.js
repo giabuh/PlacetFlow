@@ -47,7 +47,7 @@ async function gather(req) {
       const vars = new Map(hist.data.map((h) => [h.id, Object.fromEntries((h.variables ?? []).map((v) => [v.name, v.value]))]))
       return t.data.flatMap((task) => {
         const step = steps.find((s) => s.quyTrinh === procs[i].key && s.buoc === task.taskDefinitionKey)
-        return [{ task, step: step ?? null, vars: vars.get(task.processInstanceId) ?? {} }]
+        return [{ task, step: step ?? null, proc: { key: procs[i].key, name: procs[i].name }, vars: vars.get(task.processInstanceId) ?? {} }]
       })
     })
     const decisions = Object.create(null)

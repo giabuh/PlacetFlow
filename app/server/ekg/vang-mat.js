@@ -63,9 +63,9 @@ export function simulate({ absent: absentIn, roleNames = {}, soNgay, steps, role
   const thayCount = new Map()
   let tacSan = 0
   let chuaRo = 0
-  for (const { task, step, vars } of tasks) {
+  for (const { task, step, vars, proc } of tasks) {
     const row = (lyDo) => tac.push({
-      processInstanceId: task.processInstanceId, quyTrinh: step?.quyTrinh ?? '', quyTrinhTen: step?.quyTrinhTen ?? '', buoc: step?.ten ?? '',
+      processInstanceId: task.processInstanceId, quyTrinh: step?.quyTrinh ?? proc?.key ?? '', quyTrinhTen: step?.quyTrinhTen ?? proc?.name ?? '', buoc: step?.ten ?? '',
       title: vars?.title ?? '', initiator: vars?.initiator ?? '', since: task.createTime, lyDo,
     })
     if (task.assignee) {

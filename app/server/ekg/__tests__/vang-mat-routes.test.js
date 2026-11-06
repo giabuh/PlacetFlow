@@ -33,11 +33,12 @@ async function harness(t, roles = ['ban-giam-doc']) {
     if (path === '/workflow/query/tasks') {
       return { total: 1, data: opts.body.processDefinitionKey === 'a'
         ? [{ id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'tp', assignee: null, createTime: '2026-11-05T00:00:00Z' },
+          ...(state.old ? [{ id: 't4', processInstanceId: 'p1', taskDefinitionKey: 'gone', assignee: state.old === 'assigned' ? 'giamdoc' : null, createTime: '2026-11-03T00:00:00Z' }] : []),
           ...(state.assigned ? [{ id: 't3', processInstanceId: 'p1', taskDefinitionKey: 'bgd', assignee: 'giamdoc', createTime: '2026-11-04T00:00:00Z' }] : [])]
         : [{ id: 't2', processInstanceId: 'p2', taskDefinitionKey: 'kt', assignee: null, createTime: '2026-11-05T00:00:00Z' }] }
     }
     if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'ban-giam-doc', ten: 'Ban giám đốc' }]
-    if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', nhom_truong: 'tp-mkt' }, { ma_dv: 'x', nhom_truong: null }]
+    if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', nhom_truong: 'tp-mkt' }, { ma_dv: 'x', nhom_truong: null }, ...(state.badHead ? [{ ma_dv: 'y', nhom_truong: '../admin' }] : [])]
     if (path === '/data/rpc/ekg_quyet_dinh_theo_nguoi') {
       state.seen.push(['rpc', opts.body.p.tu.length])
       return [{ username: 'giamdoc', quy_trinh: 'a', so: 9 }, { username: 'giamdoc', quy_trinh: 'b', so: 4 }, { username: 'kt1', quy_trinh: 'zz', so: 50 }]
@@ -45,6 +46,7 @@ async function harness(t, roles = ['ban-giam-doc']) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const idp = async (path) => {
+    state.idpSeen?.push(path)
     if (state.kc500) return { status: 500, body: {} }
     const m = /^\/roles\/([^/]+)\/users/.exec(path)
     return m && USERS[m[1]] ? { status: 200, body: USERS[m[1]] } : { status: 404, body: {} }
@@ -167,4 +169,25 @@ test('an assigned task of an absent person is a stalled row', async (t) => {
   state.assigned = true
   const r = (await call('/api/vang-mat/thu?nguoi=giamdoc&soNgay=5')).json()
   assert.ok(r.tac.some((x) => x.processInstanceId === 'p1' && x.lyDo === 'Đã giao cho Lê Văn'), JSON.stringify(r.tac))
+})
+
+test('a task at a step the latest version lacks is unknown, or stalled when assigned to an absent person', async (t) => {
+  const { state, call } = await harness(t)
+  state.old = 'open'
+  assert.equal((await call('/api/vang-mat/thu?nguoi=kt1&soNgay=2')).json().chuaRo, 1)
+  state.old = 'assigned'
+  const r = (await call('/api/vang-mat/thu?nguoi=giamdoc&soNgay=5')).json()
+  const row = r.tac.find((x) => x.processInstanceId === 'p1' && x.buoc === '')
+  assert.deepEqual([row?.quyTrinh, row?.quyTrinhTen, row?.lyDo], ['a', 'Quy trình A', 'Đã giao cho Lê Văn'])
+})
+
+test('a unit head role that is not a plain role name never reaches Keycloak', async (t) => {
+  const { state, call } = await harness(t)
+  state.badHead = true
+  const asked = []
+  const seen = state.idpSeen = asked
+  const b = (await call('/api/vang-mat')).json()
+  assert.ok(!b.vaiTro.some((r) => r.ma.includes('.') || r.ma.includes('/')))
+  assert.ok(!asked.some((p) => p.includes('admin')), asked.join())
+  assert.ok(seen.length > 0)
 })
