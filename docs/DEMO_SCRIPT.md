@@ -160,7 +160,7 @@ Dùng bản cài doanh nghiệp mới. `scripts/e2e-doanh-nghiep.sh` tự làm m
 
 **Chuẩn bị.** `nv.mkt` gửi một **Đề nghị mua sắm** (ví dụ văn phòng phẩm 2 triệu); `tp.mkt` mở việc, chọn **Yêu cầu bổ sung** và ghi lý do; `nv.mkt` mở việc bổ sung rồi gửi lại. Đề nghị lại chờ ở `tp.mkt` và cứ để mở.
 
-1. **Sửa trên khung vẽ.** `qt.quytrinh` mở **Khung vẽ**, mở Đề nghị mua sắm, sửa dòng ngưỡng của Trưởng phòng trong bảng cấp duyệt (dòng "Vượt ngưỡng Trưởng phòng được duyệt", r4), ví dụ đổi điều kiện hoặc nâng ngưỡng. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
+1. **Sửa trên khung vẽ.** `qt.quytrinh` mở **Khung vẽ**, mở Đề nghị mua sắm, sửa dòng ngưỡng của Trưởng phòng trong bảng cấp duyệt (dòng "Vượt ngưỡng Trưởng phòng được duyệt", r4), bằng cách đổi điều kiện của dòng đó. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
 2. **Tác động.** Mở **Tác động thay đổi**, chọn Mua sắm, **Bản nháp trên khung vẽ**, **Xem tác động**. Người trình bày thấy:
    - bảng **Luật**: đúng một dòng **Đổi** của bảng cấp duyệt;
    - bảng **Quy chế**: Điều 3 (nối với dòng đó) chuyển từ Khớp sang **Cần xem lại**. Nếu trước đó đã đăng quy chế bản 2 thì các liên kết của Điều 4 vốn đã ở **Cần xem lại**, hãy chỉ vào Điều 3;
