@@ -1,10 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the pack screen decides without a screen: which files are in, and how far the person has come.
 import { ref } from 'vue'
+import { DRAW_CHANNEL } from '../../core/router.js'
 
 // The screen's work outlives the screen for the whole visit, so leaving Settings and coming back loses nothing.
 // Memory only, never storage: the result holds the first-time passwords. A sign-out reloads the page and clears it.
-export const kept = { files: ref([]), preview: ref(null), result: ref(null), suggestion: ref(null), failure: ref(null), asking: ref(false), table: ref('units'), tab: ref('org'), picks: 0 }
+export const kept = { files: ref([]), preview: ref(null), result: ref(null), suggestion: ref(null), failure: ref(null), asking: ref(false), table: ref('units'), tab: ref('org'), picks: 0, drawing: ref({}) }
+
+// How far each suggestion has come, by its name; only forward, so a late message cannot undo a deploy.
+export const DRAW_STATE = {
+  opened: { rank: 1, tone: 'current', text: 'Đang vẽ ở thẻ khác' },
+  drawn: { rank: 2, tone: 'wait', text: 'AI đã vẽ, chưa triển khai' },
+  deployed: { rank: 3, tone: 'good', text: 'Đã triển khai' },
+}
+export function noteDrawing(drawing, { id, state, name, key } = {}) {
+  const entry = Object.values(drawing).find((d) => d.id === id)
+  if (!entry || !DRAW_STATE[state] || DRAW_STATE[state].rank <= DRAW_STATE[entry.state].rank) return false
+  Object.assign(entry, { state }, name ? { name } : {}, key ? { key } : {})
+  return true
+}
+let channel = null
+// Opened on the first drawing only, so a page that never draws (and a test) holds no channel.
+export function hearDrawing() {
+  if (channel || typeof BroadcastChannel !== 'function') return
+  channel = new BroadcastChannel(DRAW_CHANNEL)
+  channel.onmessage = (e) => noteDrawing(kept.drawing.value, e.data)
+}
 
 export const REQUIRED_FILES = ['don-vi.csv', 'nhan-vien.csv']
 

@@ -16,12 +16,12 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiTable from '../../ui/UiTable.vue'
-import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FILES, kept } from './pack.js'
+import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing } from './pack.js'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
 const run = inject(RUN)
-const { files, preview, result, suggestion, failure, asking, table } = kept // failure: { step, message }
+const { files, preview, result, suggestion, failure, asking, table, drawing } = kept // failure: { step, message }
 const confirming = ref(false)
 
 const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', 'Cài vào hệ thống', `AI đề xuất ${t('quyTrinh')}`])
@@ -113,6 +113,7 @@ const check = () => act(2, 'Đang đọc tệp…', async () => {
 async function take(list) {
   const mine = ++kept.picks
   preview.value = result.value = suggestion.value = failure.value = null
+  drawing.value = {}
   const read = await Promise.all([...list].map(async (f) => ({ name: f.name, content: await f.text() })))
   if (mine !== kept.picks) return
   files.value = mergeFiles(files.value, read)
@@ -128,6 +129,7 @@ const clear = () => {
   kept.picks++
   files.value = []
   preview.value = result.value = suggestion.value = failure.value = null
+  drawing.value = {}
 }
 const install = () => act(3, 'Đang cài gói, có thể mất một phút…', async () => {
   confirming.value = false
@@ -140,6 +142,7 @@ const askAi = () => act(4, 'AI đang đọc tệp…', async () => {
   asking.value = true
   try {
     suggestion.value = await api('/admin/goi/de-xuat', { method: 'POST', body: { files: files.value } })
+    drawing.value = {}
   } finally {
     asking.value = false
   }
@@ -153,8 +156,11 @@ function draw(p) {
     toast({ title: 'Trình duyệt chặn lưu tạm. Hãy mở "Xem mô tả", sao chép rồi dán vào khung vẽ.' })
     return
   }
+  hearDrawing()
+  drawing.value[p.ten] = { id, state: 'opened' }
   window.open(routeOf('canvas', {}, { 'mo-ta': id }), '_blank', 'noopener')
 }
+const openDrawn = (d) => window.open(d.key ? routeOf('canvasOpen', { key: d.key }) : routeOf('canvas'), '_blank', 'noopener')
 function saveAccounts() {
   const quote = (v) => `"${String(v).replaceAll('"', '""')}"`
   const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...result.value.accounts.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
@@ -307,16 +313,24 @@ function saveAccounts() {
         </UiPanel>
         <UiAlert v-if="!installed" tone="wait">Gói chưa được cài. Khung vẽ cần {{ t('donVi') }} và trưởng {{ t('donVi') }} có trong hệ thống, nên bấm <strong>Cài gói để vẽ</strong> trước; cài xong nút sẽ đổi thành <strong>Vẽ trên khung vẽ</strong>.</UiAlert>
         <div class="grid gap-3 md:grid-cols-2">
-          <article v-for="(p, i) in suggestion.processes" :key="p.ten" class="flex min-w-0 flex-col gap-2.5 rounded-card border border-ash bg-canvas p-4.5">
+          <article v-for="(p, i) in suggestion.processes" :key="p.ten" class="flex min-w-0 flex-col gap-2.5 rounded-card border p-4.5" :class="drawing[p.ten]?.state === 'deployed' ? 'border-green-tint bg-green-tint/40' : 'border-ash bg-canvas'">
             <h4 class="flex items-start gap-2.5 text-title font-semibold">
               <span class="grid size-6 shrink-0 place-items-center rounded-pill bg-blue-tint text-small text-blue-deep" aria-hidden="true">{{ i + 1 }}</span>
               <span class="min-w-0 wrap-anywhere">{{ p.ten }}</span>
             </h4>
+            <p v-if="drawing[p.ten]" class="flex flex-wrap items-center gap-2" role="status">
+              <UiBadge :tone="DRAW_STATE[drawing[p.ten].state].tone">{{ DRAW_STATE[drawing[p.ten].state].text }}</UiBadge>
+              <span v-if="drawing[p.ten].name" class="min-w-0 text-small text-steel wrap-anywhere">{{ drawing[p.ten].name }}</span>
+            </p>
             <p class="wrap-anywhere">{{ p.lyDo }}</p>
             <p class="rounded-input bg-paper-soft px-2.5 py-2 text-small wrap-anywhere"><span class="font-medium">{{ capitalize(t('nguoiDuyet')) }}:</span> {{ p.nguoiDuyet }}</p>
             <details class="text-small"><summary class="cursor-pointer text-steel">Xem mô tả AI sẽ dùng để vẽ</summary><p class="mt-1 wrap-anywhere">{{ p.moTaVe }}</p></details>
-            <div class="mt-auto pt-1">
-              <UiButton v-if="installed" variant="primary" :disabled="!!busy" :aria-label="`Vẽ ${p.ten} trên khung vẽ, mở thẻ mới`" @click="draw(p)">Vẽ trên khung vẽ ↗</UiButton>
+            <div class="mt-auto flex flex-wrap items-center gap-3 pt-1">
+              <template v-if="installed && ['drawn', 'deployed'].includes(drawing[p.ten]?.state)">
+                <UiButton :variant="drawing[p.ten].state === 'deployed' ? 'secondary' : 'primary'" :aria-label="`Mở ${p.ten} trên khung vẽ, mở thẻ mới`" @click="openDrawn(drawing[p.ten])">{{ drawing[p.ten].state === 'deployed' ? 'Mở trên khung vẽ ↗' : 'Mở bản vẽ ↗' }}</UiButton>
+                <UiButton v-if="drawing[p.ten].state === 'drawn'" variant="link" :disabled="!!busy" :aria-label="`Vẽ lại ${p.ten}`" @click="draw(p)">Vẽ lại</UiButton>
+              </template>
+              <UiButton v-else-if="installed" variant="primary" :disabled="!!busy" :aria-label="`Vẽ ${p.ten} trên khung vẽ, mở thẻ mới`" @click="draw(p)">Vẽ trên khung vẽ ↗</UiButton>
               <!-- Never a dead end: without the install the canvas has no approver groups to draw with, so this offers the install. -->
               <UiButton v-else variant="primary" :disabled="!!busy" :aria-label="`Cài gói trước khi vẽ ${p.ten}`" @click="confirming = true">Cài gói để vẽ</UiButton>
             </div>

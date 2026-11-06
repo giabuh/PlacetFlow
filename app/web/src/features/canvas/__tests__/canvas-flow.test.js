@@ -1077,3 +1077,21 @@ test('without a suggestion waiting the draft card reads as before', async () => 
   assert.match(screen.text(), /bỏ để bắt đầu lại từ đầu/)
   assert.ok(screen.button('Khôi phục bản nháp') && screen.button('Bỏ bản nháp'))
 })
+
+test('a canvas opened from a pack suggestion tells the pack screen when the AI has drawn it', async () => {
+  const heard = []
+  const ear = new BroadcastChannel('dxos-goi-ve')
+  ear.onmessage = (e) => heard.push(e.data)
+  try {
+    await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
+    for (let i = 0; i < 50 && !heard.length; i++) await new Promise((r) => setTimeout(r, 10))
+    assert.deepEqual(heard.map(({ id, state, name }) => ({ id, state, name })), [{ id: 'k1', state: 'drawn', name: 'Từ trợ lý' }])
+    heard.length = 0
+    const plain = await open({ processKey: null, routes: AI_ROUTES, reduced: true })
+    await describe(plain)
+    await new Promise((r) => setTimeout(r, 50))
+    assert.deepEqual(heard, [], 'a drawing not from a suggestion says nothing')
+  } finally {
+    ear.close()
+  }
+})

@@ -40,7 +40,7 @@ import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
 import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
 import { cleanText } from './model/text.js'
-import { routeOf, DESCRIBE_KEY } from '../../core/router.js'
+import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
 import { pathView } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
@@ -322,6 +322,15 @@ function discard() {
 }
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 let describedDone = false
+// Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
+function tellPack(state, process) {
+  if (!describedDone) return
+  try {
+    const c = new BroadcastChannel(DRAW_CHANNEL)
+    c.postMessage({ id: props.describe, state, name: process.name, key: process.key })
+    c.close()
+  } catch { /* an old browser: the card just keeps its state */ }
+}
 function startDescribed() {
   if (!described || describedDone) return
   describedDone = true
@@ -429,6 +438,7 @@ async function handoff({ spec, notes, aiCriteria }) {
   saveGoiY(storage, draftStoreKey, goiY.value)
   side.value = null
   runReveal(next)
+  tellPack('drawn', next.process)
 }
 function readNotes() {
   goiY.value = { ...goiY.value, notes: goiY.value.notes.filter((n) => n.node != null) }
@@ -551,6 +561,7 @@ const deploy = () => run('Đang triển khai…', async () => {
   autosave.clear()
   forgetGoiY()
   confirming.value = false
+  tellPack('deployed', graph.value.process)
   toast({ title: `Đã triển khai ${graph.value.process.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
   await refresh()
   navigate('admin')
