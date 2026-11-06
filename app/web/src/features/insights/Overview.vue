@@ -8,8 +8,8 @@ import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
 import { input } from '../../ui/classes.js'
-import { ago, dateTime, hours, number, personName, shortDateTime, vietnamHour } from '../../core/format.js'
-import { sourceQuery, sourceText } from './source.js'
+import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
+import { itemTime, sourceQuery, sourceText } from './source.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -239,7 +239,7 @@ const closeSource = () => { sourceToken++; source.value = null }
             <li v-for="(it, i) in source.answer.items" :key="i" class="flex flex-col gap-0.5 text-small">
               <a v-if="it.href" :href="it.href" class="font-medium text-blue underline" @click="closeSource">{{ it.title }}</a>
               <span v-else class="font-medium">{{ it.title }}</span>
-              <span class="text-micro text-fog">{{ shortDateTime(it.at) }}<template v-if="it.note"> · {{ it.note }}</template></span>
+              <span class="text-micro text-fog">{{ itemTime(it.at) }}<template v-if="it.note"> · {{ it.note }}</template></span>
             </li>
           </ul>
           <p v-if="source.text.more" class="text-small text-fog">{{ source.text.more }}</p>

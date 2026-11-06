@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure helpers of the "Nguồn" dialog on the overview: the request path and the lines of text for one figure's lineage.
-import { date, dateTime, hours, money, number } from '../../core/format.js'
+import { date, dateTime, hours, money, number, shortDateTime } from '../../core/format.js'
 
 // Path of /api/overview/nguon-goc for one figure; keys with no value are left out.
 export function sourceQuery({ so, quyTrinh, donVi }, days) {
   const q = Object.entries({ days, so, quyTrinh, donVi }).filter(([, v]) => v !== undefined && v !== null && v !== '')
   return `/overview/nguon-goc?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`
 }
+
+// When one lineage item happened: an old-ledger row carries a date only, so it shows no (made-up) clock time.
+export const itemTime = (at) => (/^\d{4}-\d{2}-\d{2}$/.test(at ?? '') ? date(at) : shortDateTime(at))
 
 const FORMAT = {
   count: (n) => number(n),

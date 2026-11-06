@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sourceQuery, sourceText } from '../source.js'
+import { itemTime, sourceQuery, sourceText } from '../source.js'
 
 test('sourceQuery encodes values and drops empty keys', () => {
   assert.equal(sourceQuery({ so: 'process.avgHours', quyTrinh: 'mua-sam' }, 30), '/overview/nguon-goc?days=30&so=process.avgHours&quyTrinh=mua-sam')
@@ -34,4 +34,10 @@ test('sourceText check', () => {
   const q = { ...base, unit: 'vnd', value: 300 }
   assert.equal(sourceText({ ...q, check: { sum: 300, matches: true } }).check, 'Tổng các dòng: 300 đ, khớp với số trên thẻ')
   assert.equal(sourceText({ ...q, check: { sum: 299, matches: false } }).check, 'Tổng các dòng: 299 đ, không khớp với số trên thẻ (300 đ)')
+})
+
+test('itemTime shows a date-only value as a date and a timestamp with its clock', () => {
+  assert.equal(itemTime('2026-03-01'), '01/03/2026')
+  assert.equal(itemTime('2026-11-06T03:00:00Z'), '06/11 10:00')
+  assert.equal(itemTime(null), '')
 })
