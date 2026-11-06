@@ -189,7 +189,7 @@ async function respond(path, { method = 'GET', body } = {}) {
 
 // As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`.
 function baiHocRoute(route, method, query, body) {
-  if (route === '/bai-hoc/canh-bao') return F.canhBao()
+  if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
   if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
   const view = (key) => {
     const answer = F.baiHoc(key)

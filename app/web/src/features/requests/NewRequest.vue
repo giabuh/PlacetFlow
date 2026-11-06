@@ -34,17 +34,17 @@ watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 // "Lưu ý từ các lần trước": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
 const lessons = ref(null)
 const warnings = computed(() => (lessons.value ? matchingWarnings(lessons.value.items, values.value, lessons.value.fields) : []))
-async function loadLessons(processId) {
+async function loadLessons(processId, key) {
   lessons.value = null
   try {
     const answer = await api(`/bai-hoc/canh-bao?processId=${encodeURIComponent(processId)}`)
-    if (selected.value?.id === processId && Array.isArray(answer?.items)) lessons.value = answer
+    if (selected.value?.key === key && Array.isArray(answer?.items)) lessons.value = answer
   } catch { /* advisory only */ }
 }
 
 function pick(p) {
   selected.value = p
-  loadLessons(p.id)
+  loadLessons(p.id, p.key)
   values.value = {}
   prompt.value = ''
   preflight.value = null

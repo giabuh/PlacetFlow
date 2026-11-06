@@ -39,3 +39,10 @@ test('matchingWarnings: no category field means only lessons without categories;
   assert.deepEqual(matchingWarnings(items, { x: 'tb' }, null).map((i) => i.text), ['b'])
   assert.deepEqual(matchingWarnings(undefined, {}, null), [])
 })
+
+test('canhBao mock honours the process: category field only on the tờ trình definition', async () => {
+  const { canhBao } = await import('../../../../dev/fixtures.js')
+  assert.deepEqual(canhBao('duyet-to-trinh:1:7').fields, { category: 'hangMuc', amount: 'soTien' })
+  assert.equal(canhBao('xac-nhan-sinh-vien:1:2').fields, null)
+  assert.ok(canhBao('xac-nhan-sinh-vien:1:2').items.every((i) => !i.categories.length))
+})

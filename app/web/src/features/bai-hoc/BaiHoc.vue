@@ -16,7 +16,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { countLine, evidenceLine, ruleState, topLine } from './lessons.js'
-import { addReasonRow, fieldNames, ruleWords } from './rule.js'
+import { addReasonRow, fieldNames, parseMin, ruleWords } from './rule.js'
 
 const props = defineProps({ busy: String, initial: Object })
 const id = useId()
@@ -93,7 +93,9 @@ const edited = () => { checked.value = null; findings.value = []; dlgError.value
 function patched() {
   const { l, graph, names, text, min } = dlg.value
   const p = l.proposal
-  return addReasonRow(graph, { categoryField: p.category.field, category: p.category.id, amountField: p.amount.field, min: /^\d+$/.test(min.trim()) ? Number(min) : NaN, text: text.trim(), labels: names })
+  const parsed = parseMin(min)
+  if (parsed.error) return parsed
+  return addReasonRow(graph, { categoryField: p.category.field, category: p.category.id, amountField: p.amount.field, min: parsed.min, text: text.trim(), labels: names })
 }
 
 async function check() {
@@ -131,7 +133,7 @@ async function deploy() {
     }
     const key = data.value.quyTrinh
     try {
-      const { item } = await api('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, khoa: l.khoa, version: answer.version, text: text.trim(), category: l.proposal.category.id, min: Number(min) } })
+      const { item } = await api('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, khoa: l.khoa, version: answer.version, text: text.trim(), category: l.proposal.category.id, min: parseMin(min).min } })
       data.value = { ...data.value, items: data.value.items.map((x) => (x.khoa === item.khoa ? item : x)) }
       notice.value = `Đã triển khai phiên bản ${answer.version} có luật mới.`
     } catch (e) {

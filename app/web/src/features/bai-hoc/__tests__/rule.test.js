@@ -2,7 +2,7 @@
 // addReasonRow patches a canvas graph's reasons table; ruleWords reads a proposal aloud. Pure, no DOM.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addReasonRow, ruleWords, fieldNames } from '../rule.js'
+import { addReasonRow, ruleWords, fieldNames, parseMin } from '../rule.js'
 
 const table = (extra = {}) => ({ key: 'lyDo', name: 'Lý do', hit: 'COLLECT', role: 'reasons', inputs: [], outputs: [{ name: 'reason', type: 'string', label: 'Lý do' }],
   rows: [{ id: 'r1', cells: [], out: ['"Thiếu báo giá"'], note: '' }], ...extra })
@@ -44,7 +44,7 @@ test('refusals: no reasons table, too many inputs, too many rows, unsafe values'
   assert.match(addReasonRow(graph(wide), args).error, /10/)
   const rows = Array.from({ length: 200 }, (_, i) => ({ id: `r${i + 1}`, cells: [], out: [`"t${i}"`], note: '' }))
   assert.match(addReasonRow(graph(table({ rows })), args).error, /200/)
-  for (const bad of [{ text: '' }, { text: 'a"b' }, { text: 'a${b}' }, { text: 'x'.repeat(161) }, { min: 0 }, { min: 1.5 }, { category: 'a"b' }]) assert.ok(addReasonRow(graph(), { ...args, ...bad }).error, JSON.stringify(bad))
+  for (const bad of [{ text: '' }, { text: 'a"b' }, { text: 'a${b}' }, { text: 'x'.repeat(161) }, { min: 0 }, { min: 1.5 }, { text: 'Thiếu A; thiếu B' }, { min: 99999999999999999 }, { category: 'a"b' }]) assert.ok(addReasonRow(graph(), { ...args, ...bad }).error, JSON.stringify(bad))
 })
 
 test('every generated row id fits the canvas pattern', () => {
@@ -60,4 +60,10 @@ test('ruleWords reads the rule with the money format; fieldNames reads the start
   assert.equal(ruleWords(p), 'Loại = Thiết bị và Số tiền ≥ 21.000.000 đ')
   assert.deepEqual(fieldNames(graph()), { hangMuc: 'Loại chi', soTien: 'Số tiền' })
   assert.deepEqual(fieldNames({}), {})
+})
+
+test('parseMin: digits or dotted thousands; anything else names the field', () => {
+  assert.deepEqual(parseMin('21000000'), { min: 21000000 })
+  assert.deepEqual(parseMin(' 21.000.000 '), { min: 21000000 })
+  for (const bad of ['', '0', '21,5', '21.00', '1.2.3', 'abc', '99999999999999999', '99.999.999.999.999.999']) assert.match(parseMin(bad).error, /Số tiền tối thiểu/, bad)
 })

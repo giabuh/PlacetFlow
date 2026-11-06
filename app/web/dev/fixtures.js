@@ -1062,7 +1062,7 @@ export const baiHoc = (key) => {
   const quyTrinh = key && processes.some((p) => p.key === key) ? key : processes[0].key
   return { processes, quyTrinh, fields: BAI_HOC_FIELDS[quyTrinh] ?? null, reasonsTable: true, items: baiHocLessons(quyTrinh) }
 }
-export const canhBao = () => ({
-  fields: BAI_HOC_FIELDS['de-nghi-chi-phi'],
-  items: [{ text: 'Chưa có biên bản nghiệm thu', count: 11, categories: ['thiet-bi'] }, { text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }],
-})
+// By definition id (`<key>:<n>:<id>`): the tờ trình process has the category and amount meanings (hangMuc, soTien), as in its form.
+export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:')
+  ? { fields: { category: 'hangMuc', amount: 'soTien' }, items: [{ text: 'Chưa có biên bản nghiệm thu', count: 11, categories: ['thiet-bi'] }, { text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
+  : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }

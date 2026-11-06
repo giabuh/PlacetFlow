@@ -6,7 +6,13 @@ import { money } from '../../core/format.js'
 const MAX_INPUTS = 10
 const MAX_ROWS = 200
 const ROW_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
-const UNSAFE = /["\\$#{}]/
+const UNSAFE = /["\\$#{}]|; /
+// The minimum amount as typed: plain digits or dots as thousands separators ("21.000.000") → { min } or { error }.
+export function parseMin(text) {
+  const s = String(text ?? '').trim()
+  const n = /^\d+$/.test(s) ? Number(s) : /^\d{1,3}(\.\d{3})+$/.test(s) ? Number(s.replaceAll('.', '')) : NaN
+  return Number.isSafeInteger(n) && n > 0 ? { min: n } : { error: 'Số tiền tối thiểu phải là số nguyên dương, ví dụ 21000000 hoặc 21.000.000' }
+}
 export const NOTE = 'Từ bài học trả về'
 
 // { fieldId: name } of the start block's form fields, for the words of a rule.
@@ -20,7 +26,7 @@ export function addReasonRow(graph, { categoryField, category, amountField, min,
   const at = (graph?.tables ?? []).findIndex((t) => t.role === 'reasons')
   if (at < 0) return { error: 'Phiên bản này chưa có bảng lý do để thêm luật' }
   if (typeof text !== 'string' || !text.trim() || text.length > 160 || UNSAFE.test(text) || text !== text.trim()) return { error: 'Nội dung luật để trống, quá 160 ký tự hoặc có ký tự không dùng được' }
-  if (typeof category !== 'string' || !category || UNSAFE.test(category) || !Number.isInteger(min) || min <= 0) return { error: 'Thiếu hoặc sai thông tin của luật' }
+  if (typeof category !== 'string' || !category || UNSAFE.test(category) || !Number.isSafeInteger(min) || min <= 0) return { error: 'Thiếu hoặc sai thông tin của luật' }
   const old = graph.tables[at]
   const out = `"${text}"`
   if (old.rows.some((r) => r.out?.[0] === out)) return { graph: structuredClone(graph) }
