@@ -30,6 +30,13 @@ INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
   ('Unit:bs-hub', 'Unit', 'Trung tâm', 'org', '{}', now() - interval '30 days');
 INSERT INTO ekg.node (key, kind, label, scope, props, valid_from, valid_to)
   VALUES ('Unit:bs-v', 'Unit', 'Phòng Cũ Marketing', 'org', '{}', now() - interval '10 days', now() - interval '5 days');
+-- Readable now, but unreadable until 2 days ago: a unit and a request (the request is not in the skeleton, so it counts in 'an').
+INSERT INTO ekg.node (key, kind, label, scope, props, valid_from, valid_to) VALUES
+  ('Unit:bs-gone', 'Unit', 'Đơn vị lộ muộn', 'unit:bs-sec', '{}', now() - interval '30 days', now() - interval '2 days'),
+  ('Request:pi:bs-gone', 'Request', 'Hồ sơ lộ muộn', 'process:bs-hid', '{"unit": "bs-a"}', now() - interval '30 days', now() - interval '2 days');
+INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
+  ('Unit:bs-gone', 'Unit', 'Đơn vị lộ muộn', 'org', '{}', now() - interval '2 days'),
+  ('Request:pi:bs-gone', 'Request', 'Hồ sơ lộ muộn', 'org', '{"unit": "bs-a"}', now() - interval '2 days');
 INSERT INTO ekg.node (key, kind, label, scope, props, valid_from)
   SELECT 'Person:bs-m' || i, 'Person', 'Cùng nhãn ' || lpad(i::text, 2, '0'), 'org', '{}', now() - interval '30 days' FROM generate_series(1, 25) i;
 INSERT INTO ekg.node (key, kind, label, scope, props, valid_from)
@@ -42,7 +49,9 @@ INSERT INTO ekg.edge (src, dst, kind, valid_from) VALUES
   ('Request:pi:bs-1', 'Unit:bs-a', 'ofUnit', now() - interval '30 days'),
   ('Request:pi:bs-1', 'Budget:bs-a:2026', 'chargedTo', now() - interval '30 days'),
   ('Request:pi:bs-1', 'Vendor:bs-r', 'pays', now() - interval '30 days'),
-  ('Request:pi:bs-hid', 'Unit:bs-a', 'ofUnit', now() - interval '30 days');
+  ('Request:pi:bs-hid', 'Unit:bs-a', 'ofUnit', now() - interval '30 days'),
+  ('Request:pi:bs-gone', 'Unit:bs-a', 'ofUnit', now() - interval '30 days'),
+  ('Unit:bs-gone', 'Unit:bs-a', 'subOrganizationOf', now() - interval '30 days');
 INSERT INTO ekg.edge (src, dst, kind, valid_from) SELECT 'Person:bs-h' || i, 'Unit:bs-hub', 'memberOf', now() - interval '30 days'
   FROM generate_series(1, 70) i;
 
@@ -88,7 +97,7 @@ BEGIN
       'Role', 'Rule', 'Vendor', 'Person'], e ->> 'kind')) OVER (ORDER BY i) AS nxt
     FROM jsonb_array_elements(k -> 'nodes') WITH ORDINALITY t(e, i)) a WHERE a.nxt IS NOT NULL), 'nodes follow the fill order';
   -- an: only readable, undrawn ends (Request:pi:bs-1 yes, the hidden request no, Record via sharesContact no)
-  ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Unit:bs-a') = 1, 'an of the unit';
+  ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Unit:bs-a') = 2, 'an of the unit';
   ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Budget:bs-a:2026') = 1, 'an of the budget';
   ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Person:bs-1') = 0, 'sharesContact does not count';
 
@@ -167,7 +176,7 @@ BEGIN
   ASSERT NOT jsonb_path_exists(k, '$.nodes[*] ? (@.kind == "Budget")'), 'no Budget in the skeleton';
   ASSERT NOT jsonb_path_exists(k, '$.edges[*] ? (@.src like_regex "^Budget:" || @.dst like_regex "^Budget:")'), 'no edge to a Budget';
   ASSERT jsonb_path_exists(k, '$.nodes[*] ? (@.key == "Unit:bs-a")'), 'but the unit';
-  ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Unit:bs-a') = 1, 'an without the budget';
+  ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Unit:bs-a') = 2, 'an without the budget';
   ASSERT api.ekg_ban_sao_nut('{"key": "Budget:bs-a:2026"}') IS NULL, 'the Budget node is null';
   n := api.ekg_ban_sao_nut('{"key": "Unit:bs-a"}');
   ASSERT NOT jsonb_path_exists(n, '$.links[*] ? (@.kind == "Budget")'), 'the unit has no Budget link';
@@ -193,6 +202,16 @@ BEGIN
   ASSERT api.ekg_ban_sao_nut('{"key": "Unit:bs-v"}') ->> 'label' = 'Phòng Marketing', 'today: the new label';
   ASSERT jsonb_path_exists(api.ekg_ban_sao_xuat(jsonb_build_object('phan', 'nut', 'ngay', d)), '$.rows[*] ? (@.label == "Phòng Cũ Marketing")');
   ASSERT NOT jsonb_path_exists(api.ekg_ban_sao_xuat(jsonb_build_object('phan', 'nut', 'ngay', d)), '$.rows[*] ? (@.label == "Phòng Marketing")');
+  -- a link to a node that was unreadable at the date is neither counted, nor listed, nor exported
+  ASSERT (SELECT (e ->> 'an')::int FROM jsonb_array_elements(k -> 'nodes') e WHERE e ->> 'key' = 'Unit:bs-a') = 1, 'an as of: the later-readable request is not counted';
+  ASSERT NOT jsonb_path_exists(api.ekg_ban_sao_nut(jsonb_build_object('key', 'Unit:bs-a', 'ngay', d)), '$.links[*] ? (@.key == "Request:pi:bs-gone")'), 'nut as of: not listed';
+  ASSERT (api.ekg_ban_sao_nut(jsonb_build_object('key', 'Unit:bs-a', 'ngay', d)) ->> 'total')::int
+       = (api.ekg_ban_sao_nut('{"key": "Unit:bs-a"}') ->> 'total')::int - 2, 'nut as of: total without the two later-readable links';
+  ASSERT api.ekg_ban_sao_nut(jsonb_build_object('key', 'Unit:bs-gone', 'ngay', d)) IS NULL, 'nut of a key unreadable then';
+  ASSERT NOT jsonb_path_exists(api.ekg_ban_sao_xuat(jsonb_build_object('phan', 'canh', 'ngay', d)), '$.rows[*] ? (@.src == "Unit:bs-gone" || @.src == "Request:pi:bs-gone")'),
+    'xuat canh as of: no edge from a node unreadable then';
+  ASSERT jsonb_path_exists(api.ekg_ban_sao_xuat('{"phan": "canh"}'), '$.rows[*] ? (@.src == "Unit:bs-gone" && @.dst == "Unit:bs-a")'), 'xuat canh today: present';
+  ASSERT jsonb_path_exists(api.ekg_ban_sao_xuat('{"phan": "canh"}'), '$.rows[*] ? (@.src == "Request:pi:bs-gone")'), 'and the request edge';
   ASSERT api.ekg_ban_sao_nut(jsonb_build_object('key', 'Unit:bs-new', 'ngay', to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD'))) IS NOT NULL,
     'today is allowed';
 END $$;

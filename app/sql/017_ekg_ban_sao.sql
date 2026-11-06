@@ -3,15 +3,19 @@
 -- SECURITY DEFINER): the user_read policies of ekg.node / ekg.edge (009_ekg.sql) decide what each leader sees, as they do for
 -- api.ekg_hoi_nut. Edges of kind sharesContact never leave. Safe to run many times; no table, no new kind.
 
--- Lower case without diacritics (đ = d), for search. translate only: no extension, and no dependence on the locale's lower().
+-- Lower case without diacritics (đ = d), for search. translate only (no extension) folds every Vietnamese letter to ASCII; lower() then only sees ASCII, so the locale does not matter.
 CREATE OR REPLACE FUNCTION ekg.bo_dau(t text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path = pg_catalog, pg_temp AS $$
   SELECT lower(translate(t, 'aAàÀáÁảẢãÃạẠăĂằẰắẮẳẲẵẴặẶâÂầẦấẤẩẨẫẪậẬeEèÈéÉẻẺẽẼẹẸêÊềỀếẾểỂễỄệỆiIìÌíÍỉỈĩĨịỊoOòÒóÓỏỎõÕọỌôÔồỒốỐổỔỗỖộỘơƠờỜớỚởỞỡỠợỢuUùÙúÚủỦũŨụỤưƯừỪứỨửỬữỮựỰyYỳỲýÝỷỶỹỸỵỴđĐ', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeeeeeeeeeiiiiiiiiiiiioooooooooooooooooooooooooooooooooooouuuuuuuuuuuuuuuuuuuuuuuuyyyyyyyyyyyydd'))
 $$;
 
 -- The end of the Vietnam day p.ngay (timestamptz), or 'infinity' with no ngay: then "valid_from < e AND (valid_to IS NULL OR
--- valid_to >= e)" is exactly "open row". Same rule as api.ekg_tai_ngay. shortcut: the 'infinity' form does not use the partial
--- open-row indexes when no date is given; fine at a few thousand rows, split the two cases if the graph grows past that.
+-- valid_to >= e)" is exactly "open row". Same rule as api.ekg_tai_ngay. shortcut: neither form can use the partial open-row
+-- indexes of 009 (dated or not), so node reads by kind scan the table; edge reads use the full indexes below. Fine for a graph
+-- of some tens of thousands of rows; add dated/undated branches with partial-index predicates if it grows past that.
+-- Edge lookups by end, for every row (the 009 indexes cover open rows only, which an as-of filter cannot use).
+CREATE INDEX IF NOT EXISTS ekg_edge_src_all ON ekg.edge (src);
+CREATE INDEX IF NOT EXISTS ekg_edge_dst_all ON ekg.edge (dst);
 CREATE OR REPLACE FUNCTION ekg.ban_sao_luc(p jsonb) RETURNS timestamptz
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -50,20 +54,29 @@ BEGIN
     SELECT x.src, x.dst, x.kind FROM ekg.edge x
     WHERE x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)
       AND x.src IN (SELECT key FROM ch) AND x.dst IN (SELECT key FROM ch)
-    ORDER BY x.src, x.dst, x.kind LIMIT 2000)
+    ORDER BY x.src, x.dst, x.kind LIMIT 2000),
+  -- 'an' in one pass: visible links from a drawn node to a visible node that is not drawn, one arm per end so each uses its index.
+  an AS (
+    SELECT t.k, count(*) AS n FROM (
+      SELECT x.src AS k, x.dst AS o, x.id FROM ekg.edge x
+      WHERE x.src IN (SELECT key FROM ch) AND x.dst NOT IN (SELECT key FROM ch)
+        AND x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)
+      UNION ALL
+      SELECT x.dst, x.src, x.id FROM ekg.edge x
+      WHERE x.dst IN (SELECT key FROM ch) AND x.src NOT IN (SELECT key FROM ch)
+        AND x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)) t
+    JOIN ekg.node o ON o.key = t.o AND o.valid_from < e AND (o.valid_to IS NULL OR o.valid_to >= e)
+    GROUP BY t.k)
   SELECT jsonb_build_object(
-    'nodes', coalesce((SELECT jsonb_agg(jsonb_build_object('key', c.key, 'kind', c.kind, 'label', c.label, 'an',
-        (SELECT count(*) FROM ekg.edge x JOIN ekg.node o ON o.key = CASE WHEN x.src = c.key THEN x.dst ELSE x.src END
-           AND o.valid_from < e AND (o.valid_to IS NULL OR o.valid_to >= e)
-         WHERE x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)
-           AND (x.src = c.key OR x.dst = c.key) AND o.key NOT IN (SELECT key FROM ch)))
-      ORDER BY array_position(fill, c.kind), c.label, c.key) FROM ch c), '[]'),
+    'nodes', coalesce((SELECT jsonb_agg(jsonb_build_object('key', c.key, 'kind', c.kind, 'label', c.label,
+        'an', coalesce(a.n, 0)) ORDER BY array_position(fill, c.kind), c.label, c.key) FROM ch c LEFT JOIN an a ON a.k = c.key), '[]'),
     'edges', coalesce((SELECT jsonb_agg(jsonb_build_object('src', d.src, 'dst', d.dst, 'kind', d.kind)
       ORDER BY d.src, d.dst, d.kind) FROM ed d), '[]'),
     'limited', (SELECT count(*) FROM el) > 150) INTO out;
   RETURN out;
 END $$;
 
+-- shortcut: reads every open node (about 1.3 s at 20,000 nodes); add a pg_trgm index on ekg.bo_dau(label) when the graph grows.
 -- Search by label without diacritics (or by exact key), open rows only. q 2..100 characters; %, _ and \ are literal.
 CREATE OR REPLACE FUNCTION api.ekg_ban_sao_tim(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -142,8 +155,12 @@ BEGIN
   ELSE
     SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'src', r.src, 'dst', r.dst, 'kind', r.kind, 'props', r.props,
              'tu', r.valid_from) ORDER BY r.id), '[]') INTO rows
-    FROM (SELECT * FROM ekg.edge x WHERE x.id > sau AND x.kind <> 'sharesContact' AND x.valid_from < e
-            AND (x.valid_to IS NULL OR x.valid_to >= e)
+    FROM (SELECT x.* FROM ekg.edge x
+          -- both ends need a row the caller may read at that date (the edge policy only judges their newest row); LIMIT 1
+          -- keeps the planner on a per-edge index lookup instead of a join that would run the node policy over every node
+          CROSS JOIN LATERAL (SELECT 1 FROM ekg.node a WHERE a.key = x.src AND a.valid_from < e AND (a.valid_to IS NULL OR a.valid_to >= e) LIMIT 1) sa
+          CROSS JOIN LATERAL (SELECT 1 FROM ekg.node b WHERE b.key = x.dst AND b.valid_from < e AND (b.valid_to IS NULL OR b.valid_to >= e) LIMIT 1) sb
+          WHERE x.id > sau AND x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)
           ORDER BY x.id LIMIT lim) r;
   END IF;
   RETURN jsonb_build_object('rows', rows, 'sau', (rows -> -1 ->> 'id')::bigint);
