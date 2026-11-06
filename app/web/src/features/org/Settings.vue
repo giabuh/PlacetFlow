@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The organization's name, its words and the national header. Only ban-giam-doc reaches this (App.vue, and the BFF again). -->
 <script setup>
-import { reactive, ref, inject, onMounted } from 'vue'
+import { reactive, ref, computed, inject, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
 import { DEFAULT_TERMS, config, applyConfig, capitalize, t } from '../../core/terms.js'
@@ -12,9 +12,12 @@ import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import PackInstall from './PackInstall.vue'
-defineProps({ busy: String, roles: { type: Array, default: () => [] } })
+const props = defineProps({ busy: String, roles: { type: Array, default: () => [] } })
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
+const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
+const TABS = [{ id: 'org', name: 'Tổ chức và từ ngữ' }, { id: 'pack', name: 'Cài gói ngành' }]
+const tab = ref('org')
 const run = inject(RUN)
 const keys = Object.keys(DEFAULT_TERMS)
 const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])), header: true })
@@ -49,7 +52,14 @@ onMounted(() => run('Đang tải…', reread))
 fill()
 </script>
 <template>
-  <form class="flex flex-col gap-4" @submit.prevent="save">
+  <div v-if="canInstall" role="tablist" aria-label="Các mục cài đặt" class="mb-4 flex flex-wrap gap-2">
+    <button v-for="x in TABS" :id="`settings-tab-${x.id}`" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" :aria-controls="`settings-panel-${x.id}`"
+      class="h-10 cursor-pointer rounded-button border px-4 text-body font-semibold"
+      :class="tab === x.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'" @click="tab = x.id">
+      {{ x.name }}
+    </button>
+  </div>
+  <form id="settings-panel-org" :role="canInstall ? 'tabpanel' : undefined" :hidden="tab !== 'org'" class="flex flex-col gap-4" @submit.prevent="save">
     <UiPanel title="Tổ chức" :description="`Thay đổi chỉ áp dụng cho ${t('vanBan')} cấp từ nay; ${t('vanBan')} đã cấp giữ nguyên.`">
       <div class="flex flex-col gap-4">
         <UiField id="settings-name" label="Tên tổ chức" required hint="Tối đa 100 ký tự; in trên giấy và trang kiểm tra công khai.">
@@ -76,5 +86,8 @@ fill()
   <UiDialog :open="restoring" danger title="Khôi phục mặc định"
     description="Tên tổ chức trở về tên lúc cài đặt, các từ ngữ về mặc định và giấy in lại quốc hiệu." confirm-label="Khôi phục"
     :busy="!!busy" @close="restoring = false" @confirm="restore" />
-  <PackInstall v-if="PACK_ROLES.every((r) => roles.includes(r))" class="mt-4" :busy="busy" @installed="reread" />
+  <!-- Hidden, not removed: leaving the tab must not lose the first-time passwords on it. -->
+  <div v-if="canInstall" id="settings-panel-pack" role="tabpanel" aria-labelledby="settings-tab-pack" :hidden="tab !== 'pack'">
+    <PackInstall :busy="busy" @installed="reread" />
+  </div>
 </template>

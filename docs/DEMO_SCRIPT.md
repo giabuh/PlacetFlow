@@ -53,11 +53,12 @@ Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài 
 
 Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
 
-1. **Cài đặt**, kéo xuống **Cài gói ngành**, chọn cả năm tệp trong `app/examples/cong-ty-moi/`. Màn hình đọc tệp, báo xưởng chưa có trưởng và chưa có định mức, liệt kê phần sẽ thêm. Chưa ghi gì.
-2. **Cài gói**. Tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
-3. **✦ AI đề xuất quy trình**. AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí.
-4. **Vẽ quy trình này** mở khung vẽ ở thẻ mới và AI vẽ luôn. Bấm tên quy trình, chọn ai được gửi (AI không tự quyết việc này), rồi **Triển khai bản mới**.
-5. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
+1. **Cài đặt**, thẻ **Cài gói ngành**, bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
+2. Bước 2: màn hình báo xưởng chưa có trưởng và chưa có định mức; xem từng bảng phòng ban, nhân sự, định mức. Chưa ghi gì.
+3. Bước 3, **Cài vào hệ thống**: tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
+4. Bước 4, **✦ AI đề xuất quy trình**: AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí. Nút này bấm được ngay khi tệp không có lỗi, kể cả trước khi cài; riêng việc vẽ phải chờ cài xong.
+5. **Vẽ trên khung vẽ** mở thẻ mới và AI vẽ luôn. Bấm tên quy trình, chọn ai được gửi (AI không tự quyết việc này), rồi **Triển khai bản mới**.
+6. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
 
 ## Đường lui
 
