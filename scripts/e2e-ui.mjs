@@ -1020,7 +1020,7 @@ async function banSaoFlow() {
       await settle(page)
       await page.getByRole('button', { name: 'Tải JSON-LD' }).waitFor({ timeout: 30_000 })
       await page.getByRole('searchbox', { name: 'Tìm một mục' }).fill('marketing')
-      const hit = page.getByRole('list', { name: 'Kết quả tìm' }).getByRole('button').filter({ visible: true }).first()
+      const hit = page.getByRole('list', { name: 'Kết quả tìm' }).getByRole('button', { name: /^Phòng Marketing/ }).filter({ visible: true }).first()
       await hit.waitFor({ timeout: 30_000 })
       check(`ban-sao ${width}: search finds Marketing`, /Marketing/.test(await hit.innerText()))
       await hit.click()
@@ -1030,7 +1030,7 @@ async function banSaoFlow() {
       if (width >= 768) {
         await page.getByRole('button', { name: 'Xem dạng danh sách' }).click()
       }
-      const row = page.getByRole('button', { name: /Phòng Marketing/ }).filter({ visible: true })
+      const row = page.getByRole('button', { name: 'Phòng Marketing', exact: true }).filter({ visible: true })
       await row.first().waitFor({ timeout: 30_000 })
       check(`ban-sao ${width}: the list view shows the unit`, (await row.count()) > 0)
       const text = await page.locator('main').innerText()

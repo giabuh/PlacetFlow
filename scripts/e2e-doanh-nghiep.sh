@@ -338,8 +338,8 @@ check "ban-sao: the Marketing unit has links" true "$(call giamdoc GET "$BS/nut?
 check "ban-sao: an unknown key is 404" 404 "$(status giamdoc GET "$BS/nut?key=Unit:khong-co")"
 bs_ld=$(call giamdoc GET "$BS/xuat?dang=jsonld")
 check "ban-sao: JSON-LD names ORG and PROV-O" true "$(echo "$bs_ld" | jq '(.["@context"].org != null) and (.["@context"].prov != null)')"
-check "ban-sao: JSON-LD leaves out usernames" false "$(echo "$bs_ld" | jq 'tostring | test("\"username\"|nv\\.mkt")')"
-check "ban-sao: every NGSI-LD entity id starts with urn:ngsi-ld:" true "$(call giamdoc GET "$BS/xuat?dang=ngsi" | jq 'all(.[]; .id | startswith("urn:ngsi-ld:"))')"
+check "ban-sao: JSON-LD leaves out usernames" false "$(echo "$bs_ld" | jq 'tostring | test("username|nv\\.mkt")')"
+check "ban-sao: NGSI-LD has entities, each with a urn:ngsi-ld: id and a type" true "$(call giamdoc GET "$BS/xuat?dang=ngsi" | jq 'length > 0 and all(.[]; (.id | startswith("urn:ngsi-ld:")) and (.type | type == "string"))')"
 for r in khung tim nut xuat truc-tiep; do
   check "ban-sao: an employee is refused $r" 403 "$(status nv.mkt GET "$BS/$r?q=marketing&key=Unit:mkt&dang=jsonld")"
 done
@@ -355,12 +355,13 @@ sleep 3
 call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$bs_title" '{processId:$p, values:{title:$t, loaiChi:"van-phong-pham", soTien:500000, mstNcc:"9900100002", note:"e2e bản sao số"}}')" >/dev/null
 bs_task=$(wait_task tp.mkt "$bs_title")
 check "ban-sao: the head of Marketing gets the request" true "$([ -n "$bs_task" ] && echo true)"
-[ -n "$bs_task" ] && call tp.mkt POST "/tasks/$bs_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra màn hình trực tiếp"}}' >/dev/null
+# The decision has to land inside the 75 s of the stream (wait_task allows up to 120 s: on a slow stack the stream checks below fail first).
+check "ban-sao: the head of Marketing rejects it" 200 "$(status tp.mkt POST "/tasks/${bs_task:-none}" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra màn hình trực tiếp"}}')"
 wait "$bs_pid" || bs_rc=$?
 check "ban-sao: the stream stayed open for 75 s" "28 75" "$bs_rc $([ $(( $(date +%s) - start )) -ge 74 ] && echo 75 || echo short)"
 check "ban-sao: stream starts with chao" 1 "$(grep -c '^event: chao' "$bs_out")"
 check "ban-sao: stream has at least 4 pings" true "$([ "$(grep -c '^: ping' "$bs_out")" -ge 4 ] && echo true || echo false)"
-check "ban-sao: stream carries the sent request" true "$(grep -q '^event: gui' "$bs_out" && echo true || echo false)"
+check "ban-sao: stream carries the sent request" true "$(grep -A1 '^event: gui' "$bs_out" | grep -q '"quyTrinh":"mua-sam"' && echo true || echo false)"
 check "ban-sao: stream carries the decision" true "$(grep -q '^event: quyet-dinh' "$bs_out" && echo true || echo false)"
 rm -f "$bs_out"
 
