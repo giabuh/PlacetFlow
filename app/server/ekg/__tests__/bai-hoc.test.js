@@ -63,7 +63,7 @@ test('a state matches by any variant of the cluster and carries over a label cha
   const [l] = lessonsOf(rows, { states })
   assert.equal(l.text, 'Thiếu báo giá.')
   assert.equal(l.hidden, true)
-  assert.equal(l.khoa, foldText('Thiếu báo giá'))
+  assert.equal(l.ma, foldText('Thiếu báo giá'))
   const [none] = lessonsOf(rows, { states: [{ ...states[0], khoa: 'khac' }] })
   assert.equal(none.hidden, false)
   assert.equal(none.rule, null)
@@ -130,7 +130,7 @@ test('dmnText drops the characters a DMN literal cannot hold', () => {
 })
 
 test('warnings drop hidden lessons, list categories with two requests, and stop at ten', () => {
-  const lesson = (i, hidden, cats) => ({ text: `L${i}`, count: 5, hidden, requests: 4, categories: cats, khoa: `k${i}`, units: [], amount: 1 })
+  const lesson = (i, hidden, cats) => ({ text: `L${i}`, count: 5, hidden, requests: 4, categories: cats, ma: `k${i}`, units: [], amount: 1 })
   const ls = [lesson(0, true, []), lesson(1, false, [{ id: 'a', count: 2 }, { id: 'b', count: 1 }]),
     ...Array.from({ length: 12 }, (_, i) => lesson(i + 2, false, []))]
   const w = warningsOf(ls)
@@ -178,7 +178,7 @@ test('a khoa is cut at 300 characters and still matches its state', () => {
   const long = `Thiếu ${'báo giá '.repeat(60)}`
   const rows = ['1', '2', '3'].map((k) => row(k, long))
   const [l] = lessonsOf(rows, { states: [{ khoa: foldText(long).slice(0, 300), an: true, luat: null, nguoi: 'a', at: '2026-01-01T00:00:00Z' }] })
-  assert.equal(l.khoa.length, 300)
+  assert.equal(l.ma.length, 300)
   assert.equal(l.hidden, true)
 })
 

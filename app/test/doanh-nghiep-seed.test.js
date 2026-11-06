@@ -151,5 +151,5 @@ test('the planted lesson is found with a thiet-bi proposal; "Thiếu báo giá" 
   assert.ok(planted.proposal.hits / planted.proposal.matched >= 0.5, `${planted.proposal.hits}/${planted.proposal.matched}`)
   const missing = lessons.find((l) => l.text === 'Thiếu báo giá')
   assert.ok(missing && missing.proposal === null)
-  assert.notEqual(missing.khoa, planted.khoa)
+  assert.notEqual(missing.ma, planted.ma)
 })

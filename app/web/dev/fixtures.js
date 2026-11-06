@@ -1044,18 +1044,18 @@ export const BAI_HOC_PROCESSES = [{ key: 'de-nghi-mua-sam', name: 'Đề nghị 
 export const BAI_HOC_FIELDS = { 'de-nghi-chi-phi': { category: 'title', amount: 'muc2' } }
 export const baiHocLessons = (key) => key === 'de-nghi-chi-phi'
   ? [{
-    khoa: 'chua co bien ban nghiem thu', text: 'Chưa có biên bản nghiệm thu', count: 11, requests: 11, tuChoi: 7, boSung: 4,
+    ma: 'chua co bien ban nghiem thu', text: 'Chưa có biên bản nghiệm thu', count: 11, requests: 11, tuChoi: 7, boSung: 4,
     units: [{ code: 'qtvt', label: 'Phòng Quản trị - Vật tư', count: 8 }, { code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 3 }],
     categories: [{ id: 'thiet-bi', label: 'Thiết bị', count: 10 }, { id: 'dich-vu', label: 'Dịch vụ', count: 1 }],
     first: '2026-01-14', last: '2026-10-29', hidden: false, rule: null,
     proposal: { category: { field: 'title', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'muc2', min: 21000000 }, text: 'Chưa có biên bản nghiệm thu', matched: 11, hits: 9 },
   }, {
-    khoa: 'bao gia khong ro nha cung cap', text: 'Báo giá không ghi rõ nhà cung cấp', count: 4, requests: 4, tuChoi: 0, boSung: 4,
+    ma: 'bao gia khong ro nha cung cap', text: 'Báo giá không ghi rõ nhà cung cấp', count: 4, requests: 4, tuChoi: 0, boSung: 4,
     units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 4 }], categories: [{ id: 'van-phong-pham', label: 'Văn phòng phẩm', count: 4 }],
     first: '2026-05-02', last: '2026-09-18', hidden: true, rule: null, proposal: null,
   }]
   : [{
-    khoa: 'thieu chu ky nguoi de nghi', text: 'Thiếu chữ ký người đề nghị', count: 5, requests: 5, tuChoi: 5, boSung: 0,
+    ma: 'thieu chu ky nguoi de nghi', text: 'Thiếu chữ ký người đề nghị', count: 5, requests: 5, tuChoi: 5, boSung: 0,
     units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 5 }], categories: [],
     first: '2026-03-03', last: '2026-10-02', hidden: false, rule: null, proposal: null,
   }]

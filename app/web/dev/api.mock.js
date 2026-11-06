@@ -209,22 +209,22 @@ function baiHocRoute(route, method, query, body) {
   const view = (key) => {
     const answer = F.baiHoc(key)
     const mine = state.baiHoc[answer.quyTrinh] ?? {}
-    return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.khoa] })) }
+    return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.ma] })) }
   }
   if (method === 'GET') {
     const key = new URLSearchParams(query).get('quyTrinh')
     if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
     return empty ? { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] } : view(key)
   }
-  const item = view(body?.quyTrinh).items.find((l) => l.khoa === body?.khoa)
+  const item = view(body?.quyTrinh).items.find((l) => l.ma === body?.ma)
   if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
   const mine = (state.baiHoc[body.quyTrinh] ??= {})
-  if (route === '/bai-hoc/an') mine[body.khoa] = { ...mine[body.khoa], hidden: body.an === true }
+  if (route === '/bai-hoc/an') mine[body.ma] = { ...mine[body.ma], hidden: body.an === true }
   else if (route === '/bai-hoc/luat') {
     if (state.versions[body.quyTrinh] !== undefined && state.versions[body.quyTrinh] !== body.version) throw apiError(409, { message: 'Phiên bản đang chạy chưa có luật này' })
-    mine[body.khoa] = { ...mine[body.khoa], rule: { text: body.text, category: body.category, min: body.min, version: body.version, by: user.preferred_username, at: new Date().toISOString() } }
+    mine[body.ma] = { ...mine[body.ma], rule: { text: body.text, category: body.category, min: body.min, version: body.version, by: user.preferred_username, at: new Date().toISOString() } }
   } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
-  return { item: view(body.quyTrinh).items.find((l) => l.khoa === body.khoa) }
+  return { item: view(body.quyTrinh).items.find((l) => l.ma === body.ma) }
 }
 
 // As server/canvas/routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.

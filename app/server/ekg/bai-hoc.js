@@ -16,7 +16,7 @@ const ALL_CATEGORIES = Symbol('categories')
 const VARIANTS = Symbol('variants')
 const STATE_KHOA = Symbol('stateKhoa')
 // The key to store a choice under: the newest state row of this lesson (a write refreshes its `at`, so it must be the row read as current), else the label's own key (one row per lesson).
-export const writeKhoa = (lesson) => lesson[STATE_KHOA] ?? lesson.khoa
+export const writeKhoa = (lesson) => lesson[STATE_KHOA] ?? lesson.ma
 export const hasVariant = (lesson, khoa) => lesson[VARIANTS].has(khoa)
 
 const tokens = (folded) => new Set(folded.split(' ').filter(Boolean))
@@ -106,7 +106,7 @@ export function lessonsOf(rows, { states = [], categoryLabels = {}, fields = nul
     const rule = ruled ? { text: ruled.luat.text, category: ruled.luat.category, min: ruled.luat.min, version: ruled.phien_ban, by: ruled.nguoi, at: ruled.at } : null
     const unitLabel = (code) => [...c.rows.values()].find((r) => r.unit === code)?.unit_label || code
     const lesson = {
-      khoa: c.khoa, text: c.label.slice(0, TEXT_MAX), count: c.decisions.tuChoi + c.decisions.boSung, requests: c.requests.size,
+      ma: c.khoa, text: c.label.slice(0, TEXT_MAX), count: c.decisions.tuChoi + c.decisions.boSung, requests: c.requests.size,
       tuChoi: c.decisions.tuChoi, boSung: c.decisions.boSung,
       units: top(c.units, 3).map(([code, count]) => ({ code, label: unitLabel(code), count })),
       categories: top(c.categories, 3).map(([id, count]) => ({ id, label: categoryLabels[id] ?? id, count })),

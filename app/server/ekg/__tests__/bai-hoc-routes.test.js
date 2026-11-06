@@ -67,7 +67,7 @@ async function harness(t) {
   return { state, call }
 }
 
-const GOOD = { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia', version: 3, text: REASON, category: 'thiet-bi', min: 21_000_000 }
+const GOOD = { quyTrinh: 'mua-sam', ma: 'thiet bi can bao gia', version: 3, text: REASON, category: 'thiet-bi', min: 21_000_000 }
 
 test('the lessons page is for administrators who manage the process', async (t) => {
   const { call } = await harness(t)
@@ -95,7 +95,7 @@ test('the page lists managed processes and the full item', async (t) => {
   assert.match(state.nguon.tu, /^\d{4}-\d{2}-\d{2}$/)
   assert.equal(state.nguon.quy_trinh, 'mua-sam')
   assert.deepEqual(body.items, [{
-    khoa: 'thiet bi can bao gia', text: REASON, count: 3, requests: 3, tuChoi: 3, boSung: 0,
+    ma: 'thiet bi can bao gia', text: REASON, count: 3, requests: 3, tuChoi: 3, boSung: 0,
     units: [{ code: 'tc', label: 'Phòng Tài chính', count: 3 }], categories: [{ id: 'thiet-bi', label: 'Thiết bị', count: 3 }],
     first: '2026-05-01', last: '2026-05-01', hidden: false, rule: null,
     proposal: { category: { field: 'loaiChi', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'soTien', min: 25_000_000 }, text: REASON, matched: 5, hits: 3 },
@@ -108,19 +108,19 @@ test('a platform failure reads as 502', async (t) => {
   assert.equal((await call('GET', '/api/bai-hoc')).statusCode, 502)
 })
 
-test('an: hides and shows a lesson, 404 for an unknown khoa, 400 for a bad body', async (t) => {
+test('an: hides and shows a lesson, 404 for an unknown key, 400 for a bad body', async (t) => {
   const { state, call } = await harness(t)
-  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia', an: true })
+  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', ma: 'thiet bi can bao gia', an: true })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().item.hidden, true)
   assert.deepEqual(state.saved, [{ quy_trinh: 'mua-sam', khoa: 'thiet bi can bao gia', nguoi: 'u.admin', an: true }])
   assert.equal((await call('POST', '/api/bai-hoc/an', { ...GOOD, an: false })).json().item.hidden, false)
-  const none = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'khac', an: true })
+  const none = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', ma: 'khac', an: true })
   assert.equal(none.statusCode, 404)
   assert.equal(none.json().message, 'Không tìm thấy bài học này')
-  assert.equal((await call('POST', '/api/bai-hoc/an', { quyTrinh: 'tam-ung', khoa: 'x', an: true })).statusCode, 404)
+  assert.equal((await call('POST', '/api/bai-hoc/an', { quyTrinh: 'tam-ung', ma: 'x', an: true })).statusCode, 404)
   assert.equal((await call('POST', '/api/bai-hoc/an', {}, 'staff')).statusCode, 403)
-  for (const body of [null, {}, { quyTrinh: 'mua-sam', khoa: 'x', an: 'yes' }, { quyTrinh: 'mua-sam', khoa: '', an: true }, { quyTrinh: 5, khoa: 'x', an: true }]) {
+  for (const body of [null, {}, { quyTrinh: 'mua-sam', ma: 'x', an: 'yes' }, { quyTrinh: 'mua-sam', ma: '', an: true }, { quyTrinh: 5, ma: 'x', an: true }]) {
     const bad = await call('POST', '/api/bai-hoc/an', body)
     assert.equal(bad.statusCode, 400, JSON.stringify(body))
     assert.equal(bad.json().message, 'Thiếu hoặc sai thông tin')
@@ -146,7 +146,7 @@ test('luat: 409 for a wrong version and for a DMN without the row, 200 with it',
   assert.equal(ok.json().item.proposal, null)
   assert.deepEqual(state.saved[0].luat, { text: REASON, category: 'thiet-bi', min: 21_000_000, field_category: 'loaiChi', field_amount: 'soTien' })
   assert.equal(state.saved[0].phien_ban, 3)
-  assert.equal((await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'khac' })).statusCode, 404)
+  assert.equal((await call('POST', '/api/bai-hoc/luat', { ...GOOD, ma: 'khac' })).statusCode, 404)
 })
 
 test('luat: malformed bodies are 400, a non-admin 403', async (t) => {
@@ -183,9 +183,9 @@ test('one state row per lesson: hiding after a label change keeps the rule, and 
   const { state, call } = await harness(t)
   state.rows = NCC
   state.states = [OLD]
-  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia ncc', an: true })
+  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', ma: 'thiet bi can bao gia ncc', an: true })
   assert.equal(hide.statusCode, 200, hide.body)
-  assert.equal(hide.json().item.khoa, 'thiet bi can bao gia ncc')
+  assert.equal(hide.json().item.ma, 'thiet bi can bao gia ncc')
   assert.equal(state.saved[0].khoa, 'thiet bi can bao gia')
   assert.equal(hide.json().item.hidden, true)
   assert.equal(hide.json().item.rule.version, 4)
@@ -196,7 +196,7 @@ test('one state row per lesson: hiding after a label change keeps the rule, and 
   state.states = [{ ...OLD, luat: null, phien_ban: null, an: true }]
   state.saved = []
   state.dmn = dmn(ROW.replace('21000000', '25000000'))
-  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'thiet bi can bao gia ncc', min: 25_000_000 })
+  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, ma: 'thiet bi can bao gia ncc', min: 25_000_000 })
   assert.equal(ok.statusCode, 200, ok.body)
   assert.equal(state.saved[0].khoa, 'thiet bi can bao gia')
   assert.equal(ok.json().item.hidden, true)
@@ -208,8 +208,8 @@ test('a lesson with a very long reason can still be hidden', async (t) => {
   const long = `Thiết bị cần báo giá ${'rất kỹ '.repeat(60)}`
   state.rows = [1, 2, 3].map((i) => req(`Request:${i}`, { reasons: [{ decision: 'tu-choi', reason: long }] }))
   const list = (await call('GET', '/api/bai-hoc')).json().items
-  assert.equal(list[0].khoa.length, 300)
-  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: list[0].khoa, an: true })
+  assert.equal(list[0].ma.length, 300)
+  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', ma: list[0].ma, an: true })
   assert.equal(res.statusCode, 200, res.body)
   state.links = []
   assert.deepEqual((await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')).json().items, [])
@@ -240,7 +240,7 @@ test('with two state rows a write goes to the newest, so hiding and the rule bot
   const NEW = { ...OLD, khoa: 'thiet bi can bao gia ncc', luat: null, phien_ban: null, an: true, at: '2026-07-01T00:00:00Z' }
   state.states = [{ ...OLD, luat: null, phien_ban: null, an: false }, NEW]
   state.dmn = dmn(ROW)
-  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'thiet bi can bao gia ncc' })
+  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, ma: 'thiet bi can bao gia ncc' })
   assert.equal(ok.statusCode, 200, ok.body)
   assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
   assert.equal(ok.json().item.hidden, true)
@@ -248,7 +248,7 @@ test('with two state rows a write goes to the newest, so hiding and the rule bot
   // reverse: the newer row has the rule; hiding keeps it
   state.saved = []
   state.states = [{ ...OLD, luat: null, phien_ban: null, an: false }, { ...NEW, an: false, luat: OLD.luat, phien_ban: 4 }]
-  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia ncc', an: true })
+  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', ma: 'thiet bi can bao gia ncc', an: true })
   assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
   assert.equal(hide.json().item.hidden, true)
   assert.equal(hide.json().item.rule.version, 4)

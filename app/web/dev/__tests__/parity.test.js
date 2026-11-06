@@ -758,9 +758,9 @@ test('mock lesson routes have the BFF shape: the list (with and without fields),
   try {
     list = await app.call('GET', '/api/bai-hoc?quyTrinh=duyet-to-trinh')
     other = await app.call('GET', '/api/bai-hoc?quyTrinh=xac-nhan-sinh-vien')
-    const khoa = list.items[0].khoa
-    hidden = await app.call('POST', '/api/bai-hoc/an', { quyTrinh: 'duyet-to-trinh', khoa, an: true })
-    applied = await app.call('POST', '/api/bai-hoc/luat', { quyTrinh: 'duyet-to-trinh', khoa, version: 1, text: BH_REASON, category: 'thiet-bi', min: 25_000_000 })
+    const ma = list.items[0].ma
+    hidden = await app.call('POST', '/api/bai-hoc/an', { quyTrinh: 'duyet-to-trinh', ma, an: true })
+    applied = await app.call('POST', '/api/bai-hoc/luat', { quyTrinh: 'duyet-to-trinh', ma, version: 1, text: BH_REASON, category: 'thiet-bi', min: 25_000_000 })
   } finally { await app.close() }
   assert.equal(list.items.length, 2)
   assert.ok(list.items[0].proposal && list.items[1].proposal === null, 'one lesson with a proposal, one without')

@@ -89,30 +89,30 @@ app.get('/api/bai-hoc', async (req) => {
 
 app.post('/api/bai-hoc/an', async (req) => {
   requireAdmin(req.user)
-  const { quyTrinh, khoa, an } = req.body ?? {}
-  if (!isText(quyTrinh, 200) || !isText(khoa, KHOA_MAX) || typeof an !== 'boolean') throw new HttpError(400, BAD)
+  const { quyTrinh, ma, an } = req.body ?? {}
+  if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX) || typeof an !== 'boolean') throw new HttpError(400, BAD)
   return platform(async () => {
     const svc = await bffToken()
     const def = await managedDefinition(svc, req, quyTrinh)
     const now = await read(svc, def)
-    const lesson = now.items.find((l) => hasVariant(l, khoa))
+    const lesson = now.items.find((l) => hasVariant(l, ma))
     if (!lesson) throw new HttpError(404, NO_LESSON)
     const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username, an })
-    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, khoa)) }
+    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, ma)) }
   })
 })
 
 app.post('/api/bai-hoc/luat', async (req) => {
   requireAdmin(req.user)
-  const { quyTrinh, khoa, version, category, min } = req.body ?? {}
+  const { quyTrinh, ma, version, category, min } = req.body ?? {}
   const text = typeof req.body?.text === 'string' ? dmnText(req.body.text) : ''
-  if (!isText(quyTrinh, 200) || !isText(khoa, KHOA_MAX) || !Number.isInteger(version) || !text || !isText(category, 200)
+  if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX) || !Number.isInteger(version) || !text || !isText(category, 200)
     || !Number.isSafeInteger(min) || min <= 0) throw new HttpError(400, BAD)
   return platform(async () => {
     const svc = await bffToken()
     const def = await managedDefinition(svc, req, quyTrinh)
     const now = await read(svc, def)
-    const lesson = now.items.find((l) => hasVariant(l, khoa))
+    const lesson = now.items.find((l) => hasVariant(l, ma))
     if (!lesson) throw new HttpError(404, NO_LESSON)
     if (def.version !== version) throw new HttpError(409, NO_RULE)
     const { config, fields } = now
@@ -123,7 +123,7 @@ app.post('/api/bai-hoc/luat', async (req) => {
     if (!xml || !ruleInDmn(xml, { categoryField: fields.category, category, amountField: fields.amount, min, text, decision: config.screeningRule })) throw new HttpError(409, NO_RULE)
     const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username,
       luat: { text, category, min, field_category: fields.category, field_amount: fields.amount }, phien_ban: version })
-    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, khoa)) }
+    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, ma)) }
   })
 })
 

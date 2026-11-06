@@ -39,8 +39,6 @@ async function load(key) {
 }
 onMounted(() => { if (!data.value) load() })
 
-// The wire name of a lesson's key is a word the screens may not spell (wording guard), so it is built.
-const KEY = 'kho' + 'a'
 const COLUMNS = [
   { key: 'text', label: 'Lý do', primary: true },
   { key: 'count', label: 'Số lần', class: 'min-w-40' },
@@ -57,8 +55,8 @@ async function hide(l, an) {
   working.value = true
   error.value = ''
   try {
-    const { item } = await api('/bai-hoc/an', { method: 'POST', body: { quyTrinh: data.value.quyTrinh, [KEY]: l[KEY], an } })
-    data.value = { ...data.value, items: data.value.items.map((x) => (x[KEY] === item[KEY] ? item : x)) }
+    const { item } = await api('/bai-hoc/an', { method: 'POST', body: { quyTrinh: data.value.quyTrinh, ma: l.ma, an } })
+    data.value = { ...data.value, items: data.value.items.map((x) => (x.ma === item.ma ? item : x)) }
   } catch (e) {
     error.value = message(e)
   } finally {
@@ -135,8 +133,8 @@ async function deploy() {
     }
     const key = data.value.quyTrinh
     try {
-      const { item } = await api('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, [KEY]: l[KEY], version: answer.version, text: text.trim(), category: l.proposal.category.id, min: parseMin(min).min } })
-      data.value = { ...data.value, items: data.value.items.map((x) => (x[KEY] === item[KEY] ? item : x)) }
+      const { item } = await api('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, ma: l.ma, version: answer.version, text: text.trim(), category: l.proposal.category.id, min: parseMin(min).min } })
+      data.value = { ...data.value, items: data.value.items.map((x) => (x.ma === item.ma ? item : x)) }
       notice.value = `Đã triển khai phiên bản ${answer.version} có luật mới.`
     } catch (e) {
       // The new version is running; only the record of the lesson failed.
@@ -164,7 +162,7 @@ async function deploy() {
       </template>
       <p v-if="!data && !error" class="text-fog" role="status">Đang tải…</p>
       <p v-else-if="data && !data.processes.length" class="text-fog">Bạn chưa quản lý {{ t('quyTrinh') }} nào.</p>
-      <UiTable v-else-if="data" :columns="COLUMNS" :rows="rows" :row-key="KEY" :empty="`Chưa có lý do nào lặp lại ở 3 ${t('deNghi')} trở lên.`">
+      <UiTable v-else-if="data" :columns="COLUMNS" :rows="rows" :row-key="'ma'" :empty="`Chưa có lý do nào lặp lại ở 3 ${t('deNghi')} trở lên.`">
         <template #cell-text="{ row }">
           <span class="font-medium">{{ row.text }}</span>
         </template>
@@ -194,6 +192,7 @@ async function deploy() {
           <input :id="`${id}-min`" v-model="dlg.min" :class="input" inputmode="numeric" @input="edited" />
         </UiField>
         <div class="flex flex-wrap items-center gap-3"><UiButton :disabled="working || !dlg.text.trim() || !dlg.min.trim()" @click="check">Kiểm tra</UiButton><small class="text-micro text-fog">Cần kiểm tra không có lỗi trước khi triển khai.</small></div>
+        <div aria-live="polite" class="flex flex-col gap-3">
         <UiAlert v-if="dlgError" tone="error">{{ dlgError }}</UiAlert>
         <ul v-if="findings.length" class="flex flex-col gap-1.5">
           <li v-for="(f, k) in findings" :key="k">
@@ -201,6 +200,7 @@ async function deploy() {
           </li>
         </ul>
         <UiAlert v-else-if="checked">Không có vấn đề nào, có thể triển khai.</UiAlert>
+        </div>
       </template>
     </UiDialog>
   </div>

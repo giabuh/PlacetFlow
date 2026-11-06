@@ -137,9 +137,9 @@ Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
-| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, fields: { category, amount } \| null, reasonsTable, items: [{ khoa, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`. `403`, `404`, `400`, `502` |
-| `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, khoa, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
-| `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, khoa, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
+| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, fields: { category, amount } \| null, reasonsTable, items: [{ ma, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`. `403`, `404`, `400`, `502` |
+| `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, ma, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
+| `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, ma, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
 | `GET /api/bai-hoc/canh-bao` | Người được khởi tạo quy trình | `?processId=<id định nghĩa>` | `{ fields, items: [{ text, count, categories }] }` tối đa 10 mục, không có khóa đề nghị, đơn vị, số tiền hay người. `400`, `403`, `502` |
 
 ## Hệ thống và tích hợp
