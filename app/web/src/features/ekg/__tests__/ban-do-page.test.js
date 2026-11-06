@@ -48,6 +48,17 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, /Xác nhận nhà cung cấp: “An Phat” \(Kho vận\)/)
 })
 
+test('the map: the drawing hides below md; the pair counts are a table at every width', async () => {
+  const html = await renderSfc('features/ekg/BanDoMap.vue', { map: MAP })
+  assert.match(html, /<figure[^>]*class="[^"]*hidden md:block/)
+  assert.match(html, /Nguồn dùng chung thực thể/)
+  assert.match(html, /Thực thể chung/)
+  assert.match(html, /Phòng Mua hàng<\/span> · Nhà cung cấp/)
+  assert.match(html, />\s*3\s*</)
+  const none = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, links: [] } })
+  assert.doesNotMatch(none, />Nguồn dùng chung thực thể</)
+})
+
 test('an empty map says so; a failed sync shows its error', async () => {
   const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { sources: [], links: [], open: [], state: { syncedAt: null, error: 'Không đọc được nguồn mh_ncc' } } })
   assert.match(html, /Chưa có nguồn nào được đưa vào đồ thị tri thức\./)

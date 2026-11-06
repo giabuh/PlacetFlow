@@ -16,6 +16,16 @@ const props = defineProps({ map: { type: Object, required: true } })
 const layout = computed(() => mapLayout(props.map.sources, props.map.links))
 const counts = computed(() => openCounts(props.map.open))
 const sources = computed(() => props.map.sources.map((s) => ({ ...s, lone: s.records - s.linked, open: openText(counts.value.get(s.view)) })))
+const name = computed(() => new Map(props.map.sources.map((s) => [s.key, s])))
+const pairs = computed(() => layout.value.lines.map((l) => {
+  const [a, b] = l.key.split('|')
+  return { key: l.key, a: name.value.get(a), b: name.value.get(b), shared: l.shared }
+}))
+const pairColumns = [
+  { key: 'a', label: 'Nguồn', primary: true },
+  { key: 'b', label: 'Nguồn' },
+  { key: 'shared', label: 'Thực thể chung' },
+]
 const open = computed(() => openRows(props.map.open))
 const waiting = (b) => { const n = openTotal(counts.value.get(b.view)); return n ? `${n} việc đang chờ` : 'Không có việc chờ' }
 const synced = computed(() => (props.map.state?.syncedAt ? `Đồ thị tri thức cập nhật lúc ${dateTime(props.map.state.syncedAt)}` : 'Đồ thị tri thức chưa đồng bộ lần nào'))
@@ -42,8 +52,8 @@ const openColumns = computed(() => [
     <UiAlert v-if="map.state?.error" tone="error">Lần đồng bộ gần nhất bị lỗi: {{ map.state.error }}</UiAlert>
     <UiPanel title="Liên thông giữa các nguồn" :description="synced">
       <p v-if="!map.sources.length" class="text-body text-fog">Chưa có nguồn nào được đưa vào đồ thị tri thức.</p>
-      <figure v-else class="flex flex-col gap-2">
-        <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" class="h-auto w-full" role="img"
+      <figure v-else class="hidden md:block">
+        <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" class="mb-2 h-auto w-full" role="img"
           :aria-label="`Bản đồ liên thông: ${layout.blocks.length} nguồn, ${layout.lines.length} cặp nguồn có thực thể chung`">
           <g v-for="l in layout.lines" :key="l.key">
             <line :x1="l.x1" :y1="l.y1" :x2="l.x2" :y2="l.y2" stroke-width="2" class="stroke-smoke" />
@@ -61,9 +71,15 @@ const openColumns = computed(() => [
         </svg>
         <figcaption class="text-micro text-fog">
           Mỗi khối là một nguồn dữ liệu của một {{ t('phongBan') }}: phần trăm bản ghi đã liên kết (số đã liên kết trên tổng số) và số việc đang chờ xác nhận; số trên đường nối là số thực thể
-          (nhà cung cấp, người, loại chi) hai nguồn cùng nói tới.
+          (nhà cung cấp, người, loại chi) hai nguồn cùng nói tới; các số này cũng có trong bảng "Nguồn dùng chung thực thể" bên dưới.
         </figcaption>
       </figure>
+    </UiPanel>
+    <UiPanel v-if="pairs.length" flush title="Nguồn dùng chung thực thể">
+      <UiTable :columns="pairColumns" :rows="pairs" row-key="key" :page-size="20" empty="Chưa có cặp nguồn nào.">
+        <template #cell-a="{ row }"><span class="font-medium">{{ row.a.department }}</span> · {{ row.a.label }}</template>
+        <template #cell-b="{ row }"><span class="font-medium">{{ row.b.department }}</span> · {{ row.b.label }}</template>
+      </UiTable>
     </UiPanel>
     <UiPanel flush title="Nguồn trong đồ thị">
       <UiTable :columns="sourceColumns" :rows="sources" row-key="key" :page-size="20" empty="Chưa có nguồn nào.">
