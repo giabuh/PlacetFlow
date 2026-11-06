@@ -12,7 +12,7 @@ import { VERDICT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
 import Fields from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
-import { fetchImpact } from '../ekg/impact.js'
+import { fetchImpact, fetchSimilar } from '../ekg/impact.js'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
 import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -63,9 +63,11 @@ watch(() => props.task.id, loadProposal)
 const impact = ref(null)
 const impactError = ref('')
 const impactLoading = ref(false)
+const similar = ref(null)
 async function loadImpact() {
   const id = props.task.id
   impact.value = null
+  similar.value = null
   impactError.value = ''
   impactLoading.value = !lienThong.value && (mode.value === 'review' || mode.value === 'staff')
   if (!impactLoading.value) return
@@ -74,6 +76,9 @@ async function loadImpact() {
   impact.value = found.impact
   impactError.value = found.error
   impactLoading.value = false
+  if (!found.impact) return
+  const near = await fetchSimilar(api, id)
+  if (props.task.id === id) similar.value = near
 }
 onMounted(loadImpact)
 watch(() => props.task.id, loadImpact)
@@ -177,7 +182,7 @@ const download = (key) => run('Đang tải…', async () => {
 
     <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
       <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
-      <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" />
+      <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
       <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
         <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
         <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
