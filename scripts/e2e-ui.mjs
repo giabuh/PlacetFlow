@@ -597,7 +597,7 @@ async function hoiDapFlow() {
       const card = page.getByRole('region', { name: 'Câu trả lời' })
       await card.waitFor({ timeout: 90_000 })
       check(`hoi-dap ${width}: the answer card has text`, (await card.innerText()).trim().length > 20)
-      await card.getByRole('button', { name: /^(Đề nghị|Ngân sách|Nhà cung cấp|Đơn vị|Loại chi|Quy trình): / }).first().click()
+      await card.getByRole('button', { name: /^(Đề nghị|Ngân sách|Nhà cung cấp|Đơn vị|Loại chi|Quy trình|Tổng hợp): / }).first().click()
       const dialog = page.getByRole('dialog')
       await dialog.waitFor({ timeout: 30_000 })
       check(`hoi-dap ${width}: the dialog shows facts`, (await dialog.locator('dt').count()) > 0)
