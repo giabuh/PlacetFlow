@@ -36,3 +36,10 @@ test('the AI can be asked as soon as the files read clean, before the install: i
   assert.match(button, /:disabled="!!busy \|\| !preview\.ok"/)
   assert.doesNotMatch(button, /result/)
 })
+
+test('a suggestion is never a dead end: before the install its button offers the install', () => {
+  const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(screen, /:disabled="!installed"/)
+  assert.match(screen, /<UiButton v-if="installed"[^>]*@click="draw\(p\)"/)
+  assert.match(screen, /<UiButton v-else[^>]*@click="confirming = true">Cài gói để vẽ</)
+})

@@ -140,7 +140,7 @@ const install = () => act(3, 'Đang cài gói, có thể mất một phút…', 
   confirming.value = false
   result.value = await api('/admin/goi/cai', { method: 'POST', body: { files: files.value } })
   emit('installed')
-  if (result.value.ok) toast({ title: 'Đã cài gói' })
+  if (result.value.ok) toast({ title: suggestion.value ? 'Đã cài gói. Hãy lưu mật khẩu, rồi kéo xuống bấm Vẽ trên khung vẽ.' : 'Đã cài gói' })
   await reveal('pack-step-3')
 })
 const askAi = () => act(4, 'AI đang đọc tệp…', async () => {
@@ -312,7 +312,7 @@ function saveAccounts() {
         <UiPanel v-if="suggestion.notes.length" title="AI nhận xét về cách bố trí" description="Chỉ là gợi ý để bạn xem lại, hệ thống không tự đổi gì.">
           <ul class="list-disc pl-5"><li v-for="n in suggestion.notes" :key="n" class="mb-1">{{ n }}</li></ul>
         </UiPanel>
-        <UiAlert v-if="!installed" tone="wait">Hãy làm bước 3 trước: khung vẽ cần {{ t('donVi') }} và trưởng {{ t('donVi') }} đã có trong hệ thống.</UiAlert>
+        <UiAlert v-if="!installed" tone="wait">Gói chưa được cài. Khung vẽ cần {{ t('donVi') }} và trưởng {{ t('donVi') }} có trong hệ thống, nên bấm <strong>Cài gói để vẽ</strong> trước; cài xong nút sẽ đổi thành <strong>Vẽ trên khung vẽ</strong>.</UiAlert>
         <div class="grid gap-3 md:grid-cols-2">
           <article v-for="(p, i) in suggestion.processes" :key="p.ten" class="flex min-w-0 flex-col gap-2.5 rounded-card border border-ash bg-canvas p-4.5">
             <h4 class="flex items-start gap-2.5 text-title font-semibold">
@@ -323,7 +323,9 @@ function saveAccounts() {
             <p class="rounded-input bg-paper-soft px-2.5 py-2 text-small wrap-anywhere"><span class="font-medium">{{ capitalize(t('nguoiDuyet')) }}:</span> {{ p.nguoiDuyet }}</p>
             <details class="text-small"><summary class="cursor-pointer text-steel">Xem mô tả AI sẽ dùng để vẽ</summary><p class="mt-1 wrap-anywhere">{{ p.moTaVe }}</p></details>
             <div class="mt-auto pt-1">
-              <UiButton variant="primary" :disabled="!installed" :aria-label="`Vẽ ${p.ten} trên khung vẽ, mở thẻ mới`" @click="draw(p)">Vẽ trên khung vẽ ↗</UiButton>
+              <UiButton v-if="installed" variant="primary" :disabled="!!busy" :aria-label="`Vẽ ${p.ten} trên khung vẽ, mở thẻ mới`" @click="draw(p)">Vẽ trên khung vẽ ↗</UiButton>
+              <!-- Never a dead end: without the install the canvas has no approver groups to draw with, so this offers the install. -->
+              <UiButton v-else variant="primary" :disabled="!!busy" :aria-label="`Cài gói trước khi vẽ ${p.ten}`" @click="confirming = true">Cài gói để vẽ</UiButton>
             </div>
           </article>
         </div>
