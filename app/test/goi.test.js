@@ -49,7 +49,8 @@ test('people belong to units of the pack, heads are people of the pack, budgets 
     if (existsSync(new URL(`${p}/dinh-muc.csv`, root))) {
       for (const [donVi, hanMuc, nguong] of csv(p, 'dinh-muc.csv').rows) {
         assert.ok(units.has(donVi), `${p}: budget of unknown unit ${donVi}`)
-        assert.ok(Number(nguong) > 0 && Number(nguong) <= Number(hanMuc), `${p}: ${donVi} threshold within the budget`)
+        // 0: every request of that unit goes to Ban Giám đốc.
+        assert.ok(Number(nguong) >= 0 && Number(nguong) <= Number(hanMuc), `${p}: ${donVi} threshold within the budget`)
       }
     }
   }

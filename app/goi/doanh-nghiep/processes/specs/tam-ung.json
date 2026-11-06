@@ -173,6 +173,16 @@
   },
   "rules": [
     {
+      "reason": "Số tiền phải lớn hơn 0",
+      "when": [
+        {
+          "op": "<=",
+          "value": 0,
+          "var": "soTien"
+        }
+      ]
+    },
+    {
       "reason": "Không tìm thấy người gửi trong danh sách nhân viên",
       "when": [
         {

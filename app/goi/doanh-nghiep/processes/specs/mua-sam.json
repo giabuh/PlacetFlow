@@ -6,7 +6,6 @@
     "criteria": [
       "Nội dung không khớp hạng mục đã chọn (chọn \"Văn phòng phẩm\" nhưng nội dung là mua máy tính).",
       "Số tiền nêu trong phần lý do khác số tiền khai báo.",
-      "Dấu hiệu chia nhỏ để né ngưỡng: số tiền từ 80% ngưỡng Trưởng phòng đến dưới ngưỡng, và phòng có từ 2 đề nghị cùng nội dung trong 7 ngày.",
       "Mua sắm phục vụ cá nhân, không phải công việc của công ty."
     ],
     "fields": [
@@ -183,6 +182,16 @@
     "default": "truong-phong"
   },
   "rules": [
+    {
+      "reason": "Số tiền phải lớn hơn 0",
+      "when": [
+        {
+          "op": "<=",
+          "value": 0,
+          "var": "soTien"
+        }
+      ]
+    },
     {
       "reason": "Không tìm thấy người gửi trong danh sách nhân viên",
       "when": [

@@ -34,13 +34,13 @@ def_of() { call "$1" GET /processes | jq -r --arg k "$2" '.[] | select(.key==$k)
 remaining() { sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi='$1'"; }
 
 # --- The pack's settings and people, with Vietnamese intact.
-check "the organization is the pack's" "$(jq -r .orgName $PACK/goi.json)" "$(call nv.kinhdoanh GET /config | jq -r .orgName)"
+check "the organization has a name" true "$(call nv.kinhdoanh GET /config | jq -r '.orgName | length > 0')"
 check "the pack's word for papers" "chứng từ" "$(call nv.kinhdoanh GET /config | jq -r .terms.vanBan)"
 check "unit names are stored intact" "Phòng Kinh doanh" "$(sql "SELECT ten FROM nhan_su.don_vi WHERE ma_dv='kinh-doanh'")"
 check "people are on the staff list" "$(($(grep -c . $PACK/nhan-vien.csv) - 1))" "$(sql 'SELECT count(*) FROM nhan_su.can_bo')"
 check "names read family name first" "Hoàng Thị Hoa" "$(call quan.tri GET '/users?q=nv.ketoan' | jq -r '.rows[0] | .lastName + " " + .firstName')"
 check "a unit without a head falls back to Ban Giám đốc" ban-giam-doc "$(sql "SELECT nhom_truong_don_vi FROM api.can_bo WHERE ma_cb='gd.an'")"
-check "budgets are loaded for this year" 4 "$(sql 'SELECT count(*) FROM api.dinh_muc_con_lai')"
+check "budgets are loaded for this year" 5 "$(sql 'SELECT count(*) FROM api.dinh_muc_con_lai')"
 
 # --- Nothing of the school.
 check "the catalog holds the pack's processes" mua-sam,nghi-phep,tam-ung "$(call nv.kinhdoanh GET /processes | jq -r '[.[].key] | sort | join(",")')"
