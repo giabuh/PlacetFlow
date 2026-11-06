@@ -16,7 +16,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBarList from '../../ui/UiBarList.vue'
-import { summary, pathSummary, changeBadge, linkBadge, draftOf, stepDetail } from './thay-doi.js'
+import { summary, pathSummary, changeBadge, linkBadge, draftOf, stepDetail, reloadQuery } from './thay-doi.js'
 
 const props = defineProps({ userRoles: { type: Array, default: () => [] }, username: { type: String, default: '' }, startKey: String, busy: String, start: Object })
 const run = inject(RUN)
@@ -38,6 +38,7 @@ let lastPaths = null
 const gone = ref(false) // the draft vanished (deployed from the canvas elsewhere) before it was read
 let seen = 0
 let seenPaths = 0
+let seenList = 0
 
 const current = computed(() => processes.value?.find((p) => p.key === key.value) ?? null)
 const versions = computed(() => (current.value ? [current.value.phienBan, ...current.value.phienBanCu] : []))
@@ -86,7 +87,10 @@ function submit() {
     if (!draft.value) { gone.value = true; mode.value = 'phien-ban'; return }
     gone.value = false
     ask({ key: key.value, mode: 'nhap', body: draft.value })
-  } else ask({ key: key.value, mode: 'phien-ban', tu: tu.value, den: den.value })
+  } else {
+    gone.value = false
+    ask({ key: key.value, mode: 'phien-ban', tu: tu.value, den: den.value })
+  }
 }
 function loadPaths(asked = { key: key.value, v: pathVersion.value }) {
   lastPaths = asked
@@ -101,13 +105,15 @@ function loadPaths(asked = { key: key.value, v: pathVersion.value }) {
   })
 }
 function loadList() {
+  const mine = ++seenList // the latest list answer wins
   run('Đang tải…', async () => {
     try {
       const found = await api('/thay-doi')
+      if (mine !== seenList) return
       processes.value = found.processes
       const wanted = found.processes.some((p) => p.key === key.value) ? key.value : found.processes.some((p) => p.key === props.startKey) ? props.startKey : found.processes[0]?.key ?? ''
       if (wanted !== key.value) key.value = wanted
-      else if (!result.value) reset()
+      else if (!result.value && !last) reset() // a query already asked is not dropped by a list answer
     } catch (e) {
       if (alive) throw e
     }
@@ -115,9 +121,13 @@ function loadList() {
 }
 onMounted(() => { if (!processes.value) loadList() })
 watch(inject(RELOAD), () => {
-  if (!last && !lastPaths) return loadList()
-  // A draft query reads the draft again, so Làm mới sees a newer canvas save.
-  if (last) ask(last.mode === 'nhap' ? { ...last, body: readDraft() ?? last.body } : last)
+  loadList() // a version deployed meanwhile shows in the selects
+  // A draft query reads the draft again, so Làm mới sees a newer canvas save; a vanished draft falls back as submit does.
+  if (last) {
+    const q = reloadQuery(last, readDraft(), processes.value?.find((p) => p.key === last.key))
+    if (q?.mode === 'phien-ban' && last.mode === 'nhap') { gone.value = true; mode.value = 'phien-ban'; draft.value = null; tu.value = q.tu; den.value = q.den }
+    if (q) ask(q)
+  }
   if (lastPaths) loadPaths(lastPaths)
 })
 
@@ -190,7 +200,7 @@ const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
             </select>
           </label>
         </div>
-        <UiAlert v-if="gone" tone="wait">Bản nháp trên khung vẽ không còn nữa, hãy chọn hai phiên bản để so.</UiAlert>
+        <UiAlert v-if="gone && canCompare" tone="wait">Bản nháp trên khung vẽ không còn nữa, hãy chọn hai phiên bản để so.</UiAlert>
         <UiAlert v-if="mode === 'phien-ban' && current && !canCompare">Chỉ có một phiên bản, chưa có gì để so.</UiAlert>
         <UiAlert v-else-if="mode === 'phien-ban' && canCompare && !pickable" tone="wait">Chọn phiên bản đầu nhỏ hơn phiên bản sau.</UiAlert>
         <p v-if="isAdmin && !draft && key" class="text-small text-fog">Chưa có bản nháp nào của bạn cho {{ t('quyTrinh') }} này trên khung vẽ.</p>

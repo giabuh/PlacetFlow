@@ -53,3 +53,11 @@ export function draftOf(storage, username, key) {
     return null
   }
 }
+
+// The query Làm mới asks again. A comparison repeats as it was; a draft query reads the draft anew, and when the draft is gone
+// it becomes the comparison submit falls back to (latest against the one before), or null when there is nothing to compare.
+export function reloadQuery(last, draft, process) {
+  if (last.mode !== 'nhap') return last
+  if (draft) return { ...last, body: draft }
+  return process?.phienBanCu?.length ? { key: last.key, mode: 'phien-ban', tu: String(process.phienBanCu[0]), den: String(process.phienBan) } : null
+}

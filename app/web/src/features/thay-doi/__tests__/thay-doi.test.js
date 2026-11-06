@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summary, pathSummary, changeBadge, linkBadge, draftOf, stepDetail } from '../thay-doi.js'
+import { summary, pathSummary, changeBadge, linkBadge, draftOf, stepDetail, reloadQuery } from '../thay-doi.js'
 import { draftKey } from '../../canvas/model/session.js'
 
 const RESULT = {
@@ -69,4 +69,16 @@ test('draftOf reads the canvas draft of this user and process only when it is wh
   assert.equal(draftOf(store(JSON.stringify({ graph: GRAPH, baseVersion: 2 })), 'qt', 'tam-ung'), null)
   assert.equal(draftOf(null, 'qt', 'mua-sam'), null)
   assert.equal(draftOf({ getItem: () => { throw new Error('blocked') } }, 'qt', 'mua-sam'), null)
+})
+
+test('reloadQuery: a comparison repeats; a draft query reads the new draft, or falls back to the comparison submit uses', () => {
+  const cmp = { key: 'mua-sam', mode: 'phien-ban', tu: '1', den: '2' }
+  assert.equal(reloadQuery(cmp, { graph: {}, baseVersion: 1 }, null), cmp)
+  const old = { key: 'mua-sam', mode: 'nhap', body: { baseVersion: 1 } }
+  const fresh = { graph: {}, baseVersion: 2 }
+  assert.deepEqual(reloadQuery(old, fresh, null), { key: 'mua-sam', mode: 'nhap', body: fresh })
+  const p = { phienBan: 3, phienBanCu: [2, 1] }
+  assert.deepEqual(reloadQuery(old, null, p), { key: 'mua-sam', mode: 'phien-ban', tu: '2', den: '3' })
+  assert.equal(reloadQuery(old, null, { phienBan: 1, phienBanCu: [] }), null)
+  assert.equal(reloadQuery(old, null, undefined), null)
 })
