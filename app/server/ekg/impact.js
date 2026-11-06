@@ -24,6 +24,14 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const within = (date, end, days) => Boolean(date) && daysBetween(date, end) >= 0 && daysBetween(date, end) < days
 const close = (a, b) => a / b >= T.ratioLow && a / b <= T.ratioHigh
 const kindOf = (key) => key.split(':')[0]
+// A record's key and label carry its key column's value (a phone number when that column is left unmapped): a contact record
+// leaves the server named by its source (the "nhan" before ": <id>" in its label) and keyed by its view and place only.
+const maskedContacts = (contacts) => contacts.map((c, i) => {
+  const [, view] = c.record.key.split(':')
+  const id = c.record.key.slice(`Record:${view}:`.length)
+  const source = c.record.label?.endsWith(`: ${id}`) ? c.record.label.slice(0, -id.length - 2) : view
+  return { ...c, record: { key: `Record:${view}:lien-he-${i + 1}`, label: source } }
+})
 
 function topReasons(requests) {
   const count = new Map()
@@ -33,6 +41,7 @@ function topReasons(requests) {
 
 export function impactOf({ request: r, slice, viewer, today }) {
   const peers = slice.peers ?? []
+  const contacts = maskedContacts(slice.contacts ?? [])
   const factors = []
   const add = (code, dimension, level, text, facts, path, related = []) => factors.push({ code, dimension, level, text, facts, path, related })
   const here = { node: r.key, label: 'Hồ sơ này' }
@@ -130,7 +139,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
         { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cộng lại ${vnd(total)}` }], group.map((p) => p.key))
     }
   }
-  for (const c of slice.contacts ?? []) {
+  for (const c of contacts) {
     const who = c.person?.props?.username ?? null
     const personal = who !== null && (who === viewer.username || who === r.submitter)
     const whom = who !== null && who === viewer.username ? 'chính bạn'
@@ -198,7 +207,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
   }
 
   factors.sort((a, c) => (RANK[c.level] ?? -1) - (RANK[a.level] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
-  return { level: highest(factors.map((f) => f.level)), factors, budget, graph: graphOf(r, slice, factors, vendorKey, vendorName) }
+  return { level: highest(factors.map((f) => f.level)), factors, budget, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
 }
 
 // The panel's small graph: the request in the middle, what it touches around it, then the records and precedents behind

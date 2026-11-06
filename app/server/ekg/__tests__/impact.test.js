@@ -183,3 +183,14 @@ test('a budget with a limit of 0 is no budget: no usage share, no recurring shar
   assert.equal(i.factors.some((f) => /Infinity/.test(f.text)), false)
   assert.match(factor(run({ nextBudget: zero(NEXT), peers: RENEWALS }), 'knockon.recurring').text, /bằng \d+% Ngân sách Phòng Marketing 2026\./, 'a 0 limit next year falls back to this year')
 })
+
+test('a contact record keyed by its phone number is named by its source: the number is in no text, label or node id', () => {
+  const contacts = [{ via: 'email', tail: 'n', record: { key: 'Record:ns_lien_he:0908123456', label: 'Liên hệ cá nhân: 0908123456' }, person: null }]
+  const i = run({ contacts })
+  const f = factor(i, 'anomaly.sharedContact')
+  assert.match(f.text, /với một hồ sơ liên hệ của Phòng Nhân sự \(Liên hệ cá nhân\)\./)
+  assert.equal(JSON.stringify(i).includes('0908123456'), false, 'nor in the path or the graph')
+  const node = i.graph.nodes.find((n) => n.kind === 'Record')
+  assert.deepEqual([node.label, i.graph.edges.some((e) => e.target === node.id && e.kind === 'sharesContact')], ['Liên hệ cá nhân', true])
+  assert.equal(f.path.some((s) => s.node === node.id), true, 'the factor path and the graph name the same node')
+})
