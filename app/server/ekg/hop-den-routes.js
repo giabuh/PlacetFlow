@@ -34,7 +34,7 @@ export async function sealsOf(gw, svc, pid, log) {
     ok: sealOk(await kiem(gw, svc, r.seq).catch((err) => { log?.warn({ err, pid, seq: r.seq }, 'decision seal check failed'); return null })) })))
 }
 // A real calendar date: build it from its parts and compare them back.
-const realDate = (s) => {
+export const realDate = (s) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
   if (!m) return false
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))

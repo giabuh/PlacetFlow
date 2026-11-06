@@ -34,6 +34,7 @@ async function fixture(t, options = {}) {
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
+    live: { publish: (e) => { (state.events ??= []).push(e) } },
     ekgSync: { run: async () => ({}), touch: () => { state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token, path, opts = {}) => {
       state.paths.push({ token, path, body: opts.body })
@@ -288,6 +289,7 @@ test('only the BFF writes the request row: through the service token, naming the
   assert.deepEqual(insert.body, { owner: 'sv1', process_instance_id: 'p1', process_key: 'xac-nhan-sinh-vien', title: 'Đi xe buýt' })
   assert.deepEqual(created.json(), { id: 1, ...insert.body })
   assert.equal(state.touches, 1, 'the graph learns of the new request')
+  assert.deepEqual(state.events, [{ loai: 'gui', quyTrinh: 'xac-nhan-sinh-vien' }], 'the live screen sees the start and nothing else')
 })
 
 test('a request whose row cannot be written is undone; reading the list keeps the user\'s own token', async (t) => {
@@ -361,6 +363,20 @@ test('batch approves only screened staff reviews and skips unreviewed tasks', as
   assert.equal(skipped.json().done.length, 0)
   assert.equal(skipped.json().skipped.length, 1)
   assert.match(skipped.json().skipped[0].message, /chưa được AI xác nhận là hợp lệ/)
+})
+
+test('a decision tells the live screen the process, step and outcome only; a plain step has no outcome', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.task.processDefinitionId = 'xac-nhan-sinh-vien:2:1'
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
+  assert.deepEqual(state.events, [{ loai: 'quyet-dinh', quyTrinh: 'xac-nhan-sinh-vien', buoc: 'ctsvReview', ketQua: 'bo-sung' }])
+})
+
+test('a system process publishes nothing to the live screen', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.task.processDefinitionId = 'xac-nhan-lien-thong:1:1'
+  await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })
+  assert.equal(state.events, undefined)
 })
 
 test('a review records who approved, for which group, in the trail and the approvers list', async (t) => {

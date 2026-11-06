@@ -28,7 +28,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -127,6 +127,7 @@ app.post('/api/requests', async (req) => {
       body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
     ekgSync?.touch()
+    if (!isSystemProcess(row?.process_key)) live?.publish({ loai: 'gui', quyTrinh: row?.process_key })
     return row
   } catch (e) {
     // Without its row nobody could see the process, so undo it.

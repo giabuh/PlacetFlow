@@ -9,7 +9,7 @@ import { ORG_NAME } from '../org/config.js'
 // shortcut: the whole graph in one request; above 5 MB, send the diff by source instead.
 const WARN_BYTES = 5 * 1024 * 1024
 
-export function createSync({ gw, bffToken, idp, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null, index = null }) {
+export function createSync({ gw, bffToken, idp, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null, index = null, onSynced = null }) {
   let running = null
   let started = false
   let timer = null
@@ -28,6 +28,8 @@ export function createSync({ gw, bffToken, idp, log, read = readSources, orgName
       if (reconcile) await reconcile(svc, rows, readAt).catch((err) => log.warn({ err, detail: err.detail }, 'ekg reconcile failed'))
       // The texts of open requests for question answering (spec 9); a failure here never fails the sync.
       if (index) await index(svc).catch((err) => log.warn({ err, detail: err.detail }, 'ekg index failed'))
+      // The live screen (spec 10); never fails the sync.
+      try { onSynced?.(written) } catch (err) { log.warn({ err }, 'ekg onSynced failed') }
       return written
     } catch (e) {
       // The panel shows the last error next to the last sync time, so a stale graph is never silent.

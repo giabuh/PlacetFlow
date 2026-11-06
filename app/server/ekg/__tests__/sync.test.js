@@ -98,3 +98,12 @@ test('the index hook gets the service token after sync and reconcile; its failur
   assert.equal((await mk(async () => { throw new Error('ollama down') }, (_o, m) => warned.push(m)).run()).inserted, 1)
   assert.deepEqual(warned, ['ekg index failed'])
 })
+
+test('onSynced hears the written counts after a good sync; its failure never fails the sync', async () => {
+  const seen = []
+  const gw = async (_t, path, opts) => (path === '/data/rpc/ekg_sync' ? { inserted: 2, closed: 0, version: 3 } : null)
+  const mk = (onSynced) => createSync({ gw, bffToken: async () => 'service', idp: async () => ({}), log: { warn: () => {} }, read: async () => ROWS, onSynced })
+  assert.equal((await mk((w) => seen.push(w)).run()).version, 3)
+  assert.deepEqual(seen, [{ inserted: 2, closed: 0, version: 3 }])
+  assert.equal((await mk(() => { throw new Error('boom') }).run()).version, 3)
+})
