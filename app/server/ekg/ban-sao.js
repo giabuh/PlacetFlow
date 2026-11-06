@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Digital twin export (spec 10, C2): one mapping table drives JSON-LD and NGSI-LD, and an allow-list keeps private props out.
 // Pure: no IO.
-import { createHash } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 
 export const NODE_TYPES = {
   Organization: ['org:FormalOrganization'], Unit: ['org:OrganizationalUnit'], Person: ['foaf:Person', 'prov:Agent'],
@@ -40,9 +40,13 @@ const pick = (allowed, props) => Object.fromEntries((allowed ?? []).filter((k) =
 export const publicProps = (kind, props) => pick(PROPS[kind], props)
 export const publicEdgeProps = (kind, props) => pick(EDGE_PROPS[kind], props)
 
+// Keyed with the BFF's own client secret (compose refuses to start without it): the inputs are low-entropy, so a plain hash can be brute-forced.
 export const exportKey = (key) => {
   const k = String(key)
-  return /^(Person|Vendor|Record):/.test(k) ? `${k.slice(0, k.indexOf(':'))}:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
+  if (!/^(Person|Vendor|Record):/.test(k)) return k
+  const secret = process.env.BFF_CLIENT_SECRET
+  if (!secret) throw new Error('BFF_CLIENT_SECRET is not set')
+  return `${k.slice(0, k.indexOf(':'))}:${createHmac('sha256', `ban-sao:${secret}`).update(k).digest('hex').slice(0, 16)}`
 }
 // A label that is the node key, or a Person's username (resolve.js falls back to both), would leak what the key hides.
 const labelOf = (n) => {
@@ -95,13 +99,12 @@ export function toJsonLd({ nodes, edges, ngay, at, limited }) {
 
 // What an NGSI-LD context maps each name to; attribute names that would clash with NGSI's own (name, validFrom) are skipped.
 const RESERVED = new Set(['id', 'type', 'name', 'validFrom', 'location', '@context'])
-const termFor = (term) => (term.startsWith('dxos:') ? `${CONTEXT.dxos}${term.slice(5)}` : expand(term))
 const NGSI_TERMS = (() => {
   const m = { name: expand('rdfs:label') }
-  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = termFor(types.find((t) => t.startsWith('dxos:')) ?? types[0])
+  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = expand(types.find((t) => t.startsWith('dxos:')) ?? types[0])
   for (const [k, list] of Object.entries(PROPS)) for (const p of list) if (!RESERVED.has(p)) m[p] = `${CONTEXT.dxos}${p}`
   for (const [k, p] of Object.entries(EDGE_PROPS)) for (const x of p) m[x] ??= `${CONTEXT.dxos}${x}`
-  for (const [k, t] of Object.entries(EDGE_TERMS)) if (t) m[k] = termFor(t)
+  for (const [k, t] of Object.entries(EDGE_TERMS)) if (t) m[k] = expand(t)
   return m
 })()
 

@@ -73,7 +73,7 @@ export async function api(path, options) {
   return result instanceof Blob ? result : structuredClone(result)
 }
 
-async function respond(path, { method = 'GET', body } = {}) {
+async function respond(path, { method = 'GET', body, raw = false } = {}) {
   await pause()
   console.info('[mock]', method, path)
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
@@ -138,7 +138,10 @@ async function respond(path, { method = 'GET', body } = {}) {
       if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong bản sao số' })
       return F.banSaoNut(who, q.get('key') ?? '', day)
     }
-    if (route === '/ban-sao/xuat') return F.banSaoXuat(who, q.get('dang'), day)
+    if (route === '/ban-sao/xuat') {
+      const doc = F.banSaoXuat(who, q.get('dang'), day)
+      return raw ? new Blob([JSON.stringify(doc)], { type: 'application/ld+json' }) : doc
+    }
   }
   if (route === '/thay-doi' || route.startsWith('/thay-doi/')) {
     const q = new URLSearchParams(query)

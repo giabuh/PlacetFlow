@@ -134,7 +134,7 @@ DECLARE
   e timestamptz := ekg.ban_sao_luc(p);
   phan text := p ->> 'phan';
   sau bigint := 0;
-  lim int := 500;
+  lim int := 5000;
   rows jsonb;
 BEGIN
   IF phan IS NULL OR phan NOT IN ('nut', 'canh') THEN
@@ -146,7 +146,7 @@ BEGIN
   EXCEPTION WHEN others THEN
     RAISE EXCEPTION 'Thiếu hoặc sai thông tin' USING ERRCODE = '22023';
   END;
-  IF sau < 0 OR lim NOT BETWEEN 1 AND 500 THEN
+  IF sau < 0 OR lim NOT BETWEEN 1 AND 5000 THEN
     RAISE EXCEPTION 'Thiếu hoặc sai thông tin' USING ERRCODE = '22023';
   END IF;
   IF phan = 'nut' THEN

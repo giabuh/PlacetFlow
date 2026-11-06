@@ -8,7 +8,7 @@ export const kc = new Keycloak({
   clientId: 'dxos-web',
 })
 
-export async function api(path, { method = 'GET', body, headers = {} } = {}) {
+export async function api(path, { method = 'GET', body, headers = {}, raw = false } = {}) {
   await kc.updateToken(30)
   const isJson = body !== undefined && !(body instanceof Blob)
   const res = await fetch(`/api${path}`, {
@@ -17,6 +17,7 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
     body: isJson ? JSON.stringify(body) : body,
   })
   if (!res.ok) throw apiError(res.status, await res.json().catch(() => null))
+  if (raw) return res.blob()
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
 

@@ -96,3 +96,21 @@ test('connect: abort during the backoff stops', async () => {
   await connect({ open: async () => { calls++; throw new Error('x') }, onEvent() {}, signal: ctl.signal, delays: [60000], sleep: (ms, signal) => new Promise((r) => { signal.addEventListener('abort', r); setTimeout(() => ctl.abort(), 5) }) })
   assert.equal(calls, 1)
 })
+
+test('connect: a stream that goes silent is cancelled by the watchdog and retried', async () => {
+  const states = []
+  const ctl = new AbortController()
+  let opens = 0
+  await connect({
+    open: async () => {
+      if (++opens === 2) return body(CHAO)
+      let release
+      return { getReader: () => ({ read: () => new Promise((r) => { release = () => r({ done: true }) }), cancel: async () => release() }) }
+    },
+    onEvent() {}, onState: (s) => states.push(s), signal: ctl.signal,
+    setTimer: (f) => { setTimeout(f, 0); return 1 }, clearTimer() {},
+    sleep: async () => { if (opens === 2) ctl.abort() },
+  })
+  assert.ok(opens >= 2)
+  assert.ok(states.includes('retrying'))
+})
