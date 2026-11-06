@@ -134,6 +134,8 @@ test('export: dang is required, pages stop at the caps and say limited, with typ
   assert.equal(main.filter((c) => c.p.phan === 'nut').reduce((a, c) => a + c.p.gioiHan, 0), 5000)
   assert.equal(main.filter((c) => c.p.phan === 'canh').reduce((a, c) => a + c.p.gioiHan, 0), 20000)
   assert.ok(calls.every((c) => c.p.gioiHan <= 5000))
+  assert.equal(main.filter((c) => c.p.phan === 'nut').length, 1) // 5000 nodes = one page
+  assert.equal(main.filter((c) => c.p.phan === 'canh').length, 4) // 20000 edges = four pages
   assert.match(res.body, /limited/)
   const ngsi = await call('/api/ban-sao/xuat?dang=ngsi&ngay=2026-01-05')
   assert.equal(ngsi.statusCode, 200)

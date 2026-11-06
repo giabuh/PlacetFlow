@@ -121,6 +121,7 @@ BEGIN
   x := api.ekg_ban_sao_xuat('{"phan": "nut", "gioiHan": 500}');
   ASSERT jsonb_path_exists(x, '$.rows[*] ? (@.key == "Budget:bs-a:2026")'), 'the director exports the Budget';
   ASSERT NOT jsonb_path_exists(x, '$.rows[*] ? (@.key == "Vendor:bs-r" || @.key == "Request:pi:bs-hid")'), 'no hidden node in the export';
+  x := api.ekg_ban_sao_xuat('{"phan": "nut", "gioiHan": 5000}'); -- the largest page is accepted; 5001 is refused below
   x := api.ekg_ban_sao_xuat('{"phan": "canh", "gioiHan": 500}');
   ASSERT NOT jsonb_path_exists(x, '$.rows[*] ? (@.kind == "sharesContact")'), 'no sharesContact in the export';
   ASSERT jsonb_path_exists(x, '$.rows[*] ? (@.dst == "Budget:bs-a:2026")'), 'the Budget edge is exported';

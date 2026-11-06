@@ -62,18 +62,18 @@ export async function connect({ open, onEvent, onState = () => {}, signal, delay
       let stalled = false
       const arm = () => { clearTimer(dog); dog = setTimer(() => { stalled = true; reader.cancel().catch(() => {}) }, WATCHDOG) }
       try {
-      for (;;) {
-        arm()
-        const { done, value } = await reader.read()
-        if (done) break
-        const { events, rest } = parseSse(tail + decoder.decode(value, { stream: true }))
-        tail = rest
-        for (const e of events) {
-          if (signal?.aborted) return
-          if (e.event === 'chao') { greeted = true; onState('live') }
-          onEvent(e)
+        for (;;) {
+          arm()
+          const { done, value } = await reader.read()
+          if (done) break
+          const { events, rest } = parseSse(tail + decoder.decode(value, { stream: true }))
+          tail = rest
+          for (const e of events) {
+            if (signal?.aborted) return
+            if (e.event === 'chao') { greeted = true; onState('live') }
+            onEvent(e)
+          }
         }
-      }
       } finally { clearTimer(dog) }
       state = !stalled && greeted && now() - born >= MIN_LIFE ? 'clean' : 'retrying'
     } catch (e) {

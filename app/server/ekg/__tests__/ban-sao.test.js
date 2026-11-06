@@ -148,16 +148,16 @@ test('Record keys and the id in their label are pseudonymous', () => {
 })
 
 test('exportKey is keyed: not the plain sha256 prefix, stable, and needs the secret', () => {
-  const plain = `Vendor:${createHash('sha256').update('Vendor:stk:1').digest('hex').slice(0, 16)}`
-  assert.notEqual(exportKey('Vendor:stk:1'), plain)
-  assert.equal(exportKey('Vendor:stk:1'), exportKey('Vendor:stk:1'))
   const keep = process.env.BFF_CLIENT_SECRET
-  process.env.BFF_CLIENT_SECRET = 'other'
-  const other = exportKey('Vendor:stk:1')
-  process.env.BFF_CLIENT_SECRET = keep
-  assert.notEqual(other, exportKey('Vendor:stk:1'))
-  delete process.env.BFF_CLIENT_SECRET
-  assert.throws(() => exportKey('Vendor:stk:1'))
-  assert.equal(exportKey('Unit:mkt'), 'Unit:mkt')
-  process.env.BFF_CLIENT_SECRET = keep
+  try {
+    const plain = `Vendor:${createHash('sha256').update('Vendor:stk:1').digest('hex').slice(0, 16)}`
+    const mine = exportKey('Vendor:stk:1')
+    assert.notEqual(mine, plain)
+    assert.equal(mine, exportKey('Vendor:stk:1'))
+    process.env.BFF_CLIENT_SECRET = 'other'
+    assert.notEqual(exportKey('Vendor:stk:1'), mine)
+    delete process.env.BFF_CLIENT_SECRET
+    assert.throws(() => exportKey('Vendor:stk:1'))
+    assert.equal(exportKey('Unit:mkt'), 'Unit:mkt')
+  } finally { process.env.BFF_CLIENT_SECRET = keep }
 })
