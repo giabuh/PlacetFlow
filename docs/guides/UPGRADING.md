@@ -51,3 +51,7 @@ docker compose restart jwks postgrest gateway app
 ## Bật Chat nội bộ (từ 05/11/2026)
 
 Không cần nhập lại realm. Thêm dòng `COMPOSE_PROFILES=chat` vào `.env`, rồi chạy `./scripts/up.sh`. Lệnh tự thêm các giá trị còn thiếu vào `.env`, tạo database `mattermost`, thêm client `dxos-chat` vào Keycloak đang chạy và tạo bot. Xem [Chat nội bộ](CONFIGURATION.md#chat-nội-bộ-mattermost).
+
+## Chế độ doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`)
+
+Chế độ doanh nghiệp có realm Keycloak và tài khoản riêng, mà Keycloak chỉ nhập realm một lần. Vì vậy muốn chuyển một bản cài sẵn có sang chế độ này phải chạy `./scripts/reset-demo.sh --yes` (xóa volume). Không bao giờ đặt `DEMO_ORG` trên bản cài đang giữ dữ liệu thật.

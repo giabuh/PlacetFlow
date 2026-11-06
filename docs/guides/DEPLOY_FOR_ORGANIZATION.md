@@ -79,6 +79,7 @@ Khi đã có sẵn danh sách lớn, nhập CSV nhanh hơn gõ từng người. 
 | `ns_can_bo` | cán bộ | `ma_cb` (trùng tên đăng nhập), `ho_ten`, `don_vi` (`ma_dv`), `bo_mon`, `chuc_vu` |
 | `vai_tro` | nhãn vai trò | `ma` (tên vai trò Keycloak), `ten`, `phong_ban`: giao diện hiện nhãn thay cho mã vai trò. Vai trò chưa có nhãn hiện nguyên mã (trang Vai trò đặt được nhãn) |
 | `tc_dinh_muc` | định mức năm | `don_vi`, `nam`, `han_muc`, `nguong_truong_phong` (chỉ quy trình dùng định mức, như `duyet-to-trinh`, mới cần) |
+| `tc_so_chi_cu` | sổ chi cũ | `ma`, `ngay`, `don_vi`, `nguoi_gui`, `quy_trinh`, `loai_chi`, `nha_cung_cap`, `so_tien`, `ket_qua` (`duyet`, `tu-choi` hoặc `bo-sung`), `ly_do`, `nguoi_duyet`; dòng `duyet` của năm hiện tại được trừ vào định mức |
 
 Ví dụ với dữ liệu mẫu của "Công ty Cổ phần Ánh Dương":
 

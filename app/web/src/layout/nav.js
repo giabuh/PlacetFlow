@@ -44,7 +44,9 @@ export function canReview(roles, catalog) {
 }
 export const tasksTitle = (reviewer = true) => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
-const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, ...extra })
+// Lucide icon name of each sidebar item (drawn by NavIcon.vue).
+const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse' }
+const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
 const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
 // The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item

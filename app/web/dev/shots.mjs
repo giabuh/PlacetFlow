@@ -10,7 +10,8 @@ import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
-for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`]) {
+// Third place: a project of this machine whose playwright matches the installed Chromium build (same as canvas-freeze.mjs).
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, () => '/home/giabao/dev/hutech-admit/e2e/']) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
     break
@@ -394,7 +395,7 @@ async function behaviour(browser) {
   await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
   await settle(page)
   report((await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '),
-    'cổng ứng dụng: khối DX-OS trên thanh bên về lại #/')
+    'cổng ứng dụng: khối tổ chức đầu thanh bên về lại #/')
   await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
   await settle(page)
   await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
@@ -561,7 +562,7 @@ async function behaviour(browser) {
     const nav = document.querySelector('nav[aria-label="Chức năng"]')
     const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
     const btn = [...nav.querySelectorAll('button')].find((el) => el.getAttribute('title') === 'Danh mục quy trình')
-    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span')].map((s) => s.textContent.trim()) : null }
+    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent.trim()) : null }
   })
   for (const as of ['sv', 'ctsv']) {
     page = await open(browser, `?as=${as}${routeOf('overview')}`, 1440)

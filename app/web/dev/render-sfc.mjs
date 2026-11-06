@@ -8,9 +8,12 @@ import { renderToString } from 'vue/server-renderer'
 register('./vue-hooks.mjs', import.meta.url)
 
 // `file` is relative to web/src, `slots` maps a name to a function returning vnodes.
-export async function renderSfc(file, props = {}, slots = {}) {
+// `provide` maps an injection key to its value (e.g. { legacyTheme: true }).
+export async function renderSfc(file, props = {}, slots = {}, provide = {}) {
   const { default: component } = await import(new URL(`../src/${file}`, import.meta.url))
-  const html = await renderToString(createSSRApp({ render: () => h(component, props, slots) }))
+  const app = createSSRApp({ render: () => h(component, props, slots) })
+  for (const [key, value] of Object.entries(provide)) app.provide(key, value)
+  const html = await renderToString(app)
   // Vue's fragment markers would split a sentence a test reads.
   return html.replace(/<!--[\s\S]*?-->/g, '')
 }

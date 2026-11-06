@@ -1,0 +1,358 @@
+{
+  "realm": "dxos",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginTheme": "dxos",
+  "internationalizationEnabled": true,
+  "defaultLocale": "vi",
+  "supportedLocales": [
+    "vi"
+  ],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "attributes": {
+    "frontendUrl": "${PUBLIC_URL}/auth"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Quản trị toàn quyền hệ thống",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "quan-tri-he-thong",
+            "quan-tri-quy-trinh",
+            "ban-giam-doc",
+            "nhan-vien",
+            "ke-toan",
+            "tp-mkt",
+            "tp-kd",
+            "tp-kho",
+            "tp-ktoan",
+            "tp-ns",
+            "tp-mh"
+          ]
+        }
+      },
+      {
+        "name": "nhan-vien",
+        "description": "Nhân viên"
+      },
+      {
+        "name": "ban-giam-doc",
+        "description": "Ban giám đốc"
+      },
+      {
+        "name": "quan-tri-quy-trinh",
+        "description": "Quản trị quy trình"
+      },
+      {
+        "name": "quan-tri-he-thong",
+        "description": "Quản trị người dùng và phân quyền"
+      },
+      {
+        "name": "ke-toan",
+        "description": "Kế toán"
+      },
+      {
+        "name": "tp-mkt",
+        "description": "Trưởng phòng Marketing"
+      },
+      {
+        "name": "tp-kd",
+        "description": "Trưởng phòng Kinh doanh"
+      },
+      {
+        "name": "tp-kho",
+        "description": "Trưởng phòng Kho"
+      },
+      {
+        "name": "tp-ktoan",
+        "description": "Trưởng phòng Kế toán"
+      },
+      {
+        "name": "tp-ns",
+        "description": "Trưởng phòng Nhân sự"
+      },
+      {
+        "name": "tp-mh",
+        "description": "Trưởng phòng Mua hàng"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "dxos-web",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "${PUBLIC_URL}/*",
+        "http://localhost:9080/*",
+        "http://127.0.0.1:9080/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "${PUBLIC_URL}",
+        "http://localhost:9080",
+        "http://127.0.0.1:9080",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_user",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "dxos-gateway",
+      "publicClient": false,
+      "secret": "${GATEWAY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "dxos-bff",
+      "description": "Platform service identity: the only caller allowed on /workflow",
+      "publicClient": false,
+      "secret": "${BFF_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_service",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "dxos-users",
+      "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages.",
+      "publicClient": false,
+      "secret": "${USERS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@dxos-demo.example",
+      "firstName": "Toàn quyền",
+      "lastName": "Quản trị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "admin"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "qt.hethong",
+      "email": "qt.hethong@dxos-demo.example",
+      "firstName": "Minh Tuấn",
+      "lastName": "Lý",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "quan-tri-he-thong"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "qt.quytrinh",
+      "email": "qt.quytrinh@dxos-demo.example",
+      "firstName": "Văn Khoa",
+      "lastName": "Phan",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "quan-tri-quy-trinh",
+        "nhan-vien"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "giamdoc",
+      "email": "giamdoc@dxos-demo.example",
+      "firstName": "Minh Quân",
+      "lastName": "Đỗ",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "ban-giam-doc",
+        "nhan-vien"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "tp.mkt",
+      "email": "tp.mkt@dxos-demo.example",
+      "firstName": "Thu Hà",
+      "lastName": "Hoàng",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien",
+        "tp-mkt"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "nv.mkt",
+      "email": "nv.mkt@dxos-demo.example",
+      "firstName": "Đức Long",
+      "lastName": "Vũ",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "nv.kho",
+      "email": "nv.kho@dxos-demo.example",
+      "firstName": "Văn Tài",
+      "lastName": "Bùi",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "tp.kho",
+      "email": "tp.kho@dxos-demo.example",
+      "firstName": "Thị Lan",
+      "lastName": "Ngô",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien",
+        "tp-kho"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "ketoan",
+      "email": "ketoan@dxos-demo.example",
+      "firstName": "Thị Mai",
+      "lastName": "Đặng",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien",
+        "ke-toan"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-dxos-users",
+      "enabled": true,
+      "serviceAccountClientId": "dxos-users",
+      "realmRoles": [
+        "default-roles-dxos"
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "query-users",
+          "manage-users",
+          "view-realm",
+          "manage-realm"
+        ]
+      }
+    }
+  ]
+}

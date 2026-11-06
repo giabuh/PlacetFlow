@@ -25,11 +25,12 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
+// fieldMeanings: a form field of that name would let a submitter say which field is the amount.
 // le, ne, not and the rest: a DMN input is evaluated as #{<input> <entry>}, where a JUEL word is an operator, not a variable.
-export const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement|(?:le|ne|eq|lt|gt|ge|div|mod|and|or|not|empty|null|true|false|instanceof)$)/
+export const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|fieldMeanings$|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement|(?:le|ne|eq|lt|gt|ge|div|mod|and|or|not|empty|null|true|false|instanceof)$)/
 // The platform's own approval fields: a start form or the requester's supplement step must not write them (decision
 // would turn the step into a review, exceptionNote would unlock issuing). A task with candidate groups may declare them.
 const APPROVAL_FIELDS = new Set(['decision', 'comment', 'exceptionNote'])

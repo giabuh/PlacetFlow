@@ -16,7 +16,7 @@ function checkAttachment(values) {
 }
 
 export function requestAccess(ctx) {
-const { gw, taskForm, startForm, words, w, W } = ctx
+const { gw, taskForm, startForm, words, w, W, ekgSync } = ctx
 
 // A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
@@ -96,6 +96,8 @@ async function completeTask(svc, user, task, values) {
     if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
     throw e
   })
+  // The graph learns of the decision a few seconds later; never fails the decision.
+  ekgSync?.touch()
 }
 
 return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment }

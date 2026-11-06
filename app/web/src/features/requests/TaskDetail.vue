@@ -1,16 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One open task: a review step (decision field), a staff step (a group member fills in data, no decision) or the
      initiator's supplement step. A review step shows the case, then
-     the department data (rule result, linked cards, AI opinion), then the decision: in that order in the DOM and on a
+     the department data (impact of approving, rule result, linked cards, AI opinion), then the decision: in that order in the DOM and on a
      phone; from lg the data floats into a right column. -->
 <script setup>
-import { ref, computed, watch, inject, h } from 'vue'
+import { ref, computed, watch, inject, h, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
 import Fields from './Fields.vue'
+import ImpactPanel from '../ekg/ImpactPanel.vue'
+import { fetchImpact } from '../ekg/impact.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -35,7 +37,27 @@ const verdict = computed(() => ruleVerdict(props.task.rule))
 const mode = computed(() => props.task.mode ?? (isReview.value ? 'review' : 'supplement'))
 const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
-const hasAside = computed(() => (isReview.value || isStaff.value) && !!(verdict.value || linked.value.length || props.task.ai))
+// The impact of approving, first beside the case of a review or staff step. Loaded after the task itself; an answer for a
+// task the reviewer has left meanwhile is dropped.
+const impact = ref(null)
+const impactError = ref('')
+const impactLoading = ref(false)
+async function loadImpact() {
+  const id = props.task.id
+  impact.value = null
+  impactError.value = ''
+  impactLoading.value = mode.value === 'review' || mode.value === 'staff'
+  if (!impactLoading.value) return
+  const found = await fetchImpact(api, { id, mode: mode.value })
+  if (props.task.id !== id) return
+  impact.value = found.impact
+  impactError.value = found.error
+  impactLoading.value = false
+}
+onMounted(loadImpact)
+watch(() => props.task.id, loadImpact)
+const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
+const hasAside = computed(() => (isReview.value || isStaff.value) && !!(verdict.value || linked.value.length || props.task.ai || showImpact.value))
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const isLong = (field) => String(field.value).length > 60
 
@@ -133,6 +155,7 @@ const download = (key) => run('Đang tải…', async () => {
     </UiPanel>
 
     <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
+      <ImpactPanel v-if="showImpact" :impact="impact" :error="impactError" :loading="impactLoading" />
       <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
         <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
         <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">

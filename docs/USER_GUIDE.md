@@ -48,8 +48,16 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
    - kết quả luật điều kiện (bảng DMN): đạt, hoặc lý do chưa đạt;
    - nhãn AI ("Hợp lệ", "Cần lưu ý", "AI không khả dụng") và lý do. AI chỉ nâng mức cảnh báo, không tự duyệt hay từ chối; người duyệt quyết định.
 3. Chọn duyệt, từ chối hoặc yêu cầu bổ sung, ghi ý kiến, bấm **Xác nhận**. Yêu cầu bổ sung phải nêu rõ cần bổ sung gì; **Soạn câu hỏi bổ sung** nhờ AI soạn sẵn câu hỏi từ nội dung hồ sơ để bạn sửa.
-4. **Duyệt hàng loạt:** nút "Duyệt n hồ sơ hợp lệ" trong Hộp việc chỉ duyệt các hồ sơ AI gắn "Hợp lệ"; hồ sơ khác ở lại để đọc từng cái.
-5. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
+4. **Duyệt hàng loạt:** nút "Duyệt n hồ sơ hợp lệ" trong Hộp việc chỉ duyệt các hồ sơ AI gắn "Hợp lệ"; hồ sơ khác ở lại để đọc từng cái. Hồ sơ mức Cao hoặc Nghiêm trọng cũng ở lại, và hồ sơ mà việc tính mức tác động bị lỗi (báo "Chưa tính được mức tác động") cũng ở lại. Hồ sơ "Chưa đủ dữ liệu" thì không bị chặn vì lý do này.
+5. **Mức tác động:** với quy trình có số tiền và đơn vị chịu chi, **Hộp việc** có cột "Tác động" và bộ lọc "Mức tác động". Mở hồ sơ để thấy bảng **Tác động nếu duyệt**:
+   - mức chung (Thấp, Trung bình, Cao, Nghiêm trọng) là mức của yếu tố cao nhất; "Chưa đủ dữ liệu" nghĩa là chưa đủ dữ liệu để xếp mức;
+   - câu tóm tắt, ghi rõ do AI viết (mọi con số đã đối chiếu) hay là câu mẫu;
+   - thanh ngân sách: đã duyệt, đang chờ, hồ sơ này, so với hạn mức;
+   - các yếu tố theo bốn nhóm: Ngân sách, Tiền lệ, Dấu hiệu cần kiểm tra, Ảnh hưởng về sau; bấm một yếu tố để xem căn cứ sáng lên trong đồ thị nhỏ;
+   - giờ đồ thị được cập nhật lần cuối.
+
+   Mức chỉ để tham khảo và không đổi đường đi của hồ sơ; bạn quyết định. Người gửi không thấy mức này.
+6. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
 6. **Vướng mắc:** chọn một quy trình bạn duyệt để xem số hồ sơ phải bổ sung, bị từ chối và các nhóm vướng mắc AI tóm tắt.
 
 ## Người vận hành quy trình
@@ -62,7 +70,8 @@ Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình qu�
 4. Sửa theo **Lỗi và cảnh báo**; mở **Bản đồ dữ liệu** để xem mỗi trường đi từ khối nào tới khối nào.
 5. **▶ Chạy thử** với giá trị mẫu để xem hồ sơ đi nhánh nào (bấm **Từng bước** để đi chậm). Chạy thử không tạo hồ sơ thật.
 6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
-7. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
+7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
+8. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
 
 ## Lãnh đạo
 
@@ -81,6 +90,7 @@ Vai trò `quan-tri-he-thong`.
 3. **Vai trò:** tên hiển thị và đơn vị của vai trò; vai trò có đơn vị là một nhóm duyệt.
 4. **Trạng thái hệ thống:** các dịch vụ lõi còn hoạt động không và thời gian phản hồi, đo lúc mở trang.
 5. **Cài đặt**, thẻ **Cài gói ngành** (cần đủ `quan-tri-he-thong`, `ban-giam-doc`, `quan-tri-quy-trinh`): dựng phòng ban, nhân sự, định mức từ tệp CSV, xem trước rồi mới ghi; tải cùng tệp lại chỉ thêm hoặc cập nhật. Mẫu: `app/examples/cong-ty-moi/`. CSV lưu dạng UTF-8; số tiền viết liền, không dấu chấm. Tiến độ được giữ trong trình duyệt của từng người, nên sang trang khác, mở thẻ khác hay tải lại trang vẫn ở đúng bước; riêng mật khẩu lần đầu không được lưu, chỉ hiện ở thẻ vừa cài, hãy tải danh sách ngay. Mỗi đề xuất của AI hiện trạng thái theo khung vẽ: đang vẽ, đã vẽ và còn việc gì, đã triển khai.
+6. **Đồ thị tri thức:** sau khi nhập CSV vào view của một phòng, gọi `POST /api/admin/ekg/sync` để cập nhật đồ thị ngay, không chờ lần đồng bộ 5 phút ([API_REFERENCE.md](API_REFERENCE.md)).
 
 ## Bên nhận văn bản
 

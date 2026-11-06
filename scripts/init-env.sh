@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Creates or completes .env with random secrets. Existing values are never changed, except the demo-mode keys of --goi.
 #   scripts/init-env.sh                     the demo deployment (school sample data and demo accounts)
+#   scripts/init-env.sh --doanh-nghiep   the enterprise demo (DEMO_ORG=doanh-nghiep, its own accounts)
 #   scripts/init-env.sh --sach "<Tên đơn vị>"  a clean deployment: no sample data, one administrator (quan.tri), and the
 #                                           organization name printed on papers. Adds DEMO_DATA=false,
 #                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
@@ -13,6 +14,7 @@ cd "$(dirname "$0")/.."
 
 sach=""
 pack=""
+doanh=""
 if [ "${1:-}" = --goi ]; then
   [ $# -eq 2 ] && [[ $2 =~ ^[a-z0-9-]+$ ]] || { echo "usage: scripts/init-env.sh --goi <truong|pack in app/goi>" >&2; exit 1; }
   pack=$2
@@ -23,8 +25,11 @@ elif [ "${1:-}" = --sach ]; then
   case $sach in
     *\"* | *\$* | *\`* | *\\*) echo 'error: the organization name may not contain " $ ` or \ (the file is sourced by the scripts)' >&2; exit 1 ;;
   esac
+elif [ "${1:-}" = --doanh-nghiep ]; then
+  [ $# -eq 1 ] || { echo "usage: scripts/init-env.sh --doanh-nghiep" >&2; exit 1; }
+  doanh=1
 elif [ $# -gt 0 ]; then
-  echo "usage: scripts/init-env.sh [--sach \"<organization name>\" | --goi <pack>]" >&2; exit 1
+  echo "usage: scripts/init-env.sh [--sach \"<organization name>\" | --doanh-nghiep | --goi <pack>]" >&2; exit 1
 fi
 
 umask 077
@@ -67,6 +72,8 @@ fi
 if [ -n "$pack" ]; then
   set_mode() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
   set_mode DEMO_PACK "$pack"
+  # A pack decides the demo, so the enterprise sample of --doanh-nghiep does not stay chosen under it.
+  sed -i '/^DEMO_ORG=/d' .env
   if [ "$pack" = truong ]; then
     set_mode DEMO_DATA true
     set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-dxos.json
@@ -79,6 +86,17 @@ if [ -n "$pack" ]; then
     org=$(jq -r '.orgName // empty' "app/goi/$pack/goi.json" | tr -d '\r')
     [ -n "$org" ] || { echo "error: app/goi/$pack/goi.json has no orgName" >&2; exit 1; }
     set_mode ORG_NAME "\"$org\""
+  fi
+fi
+
+if [ -n "$doanh" ]; then
+  # add never changes a value, so a .env that already chose another demo or a clean install is left alone, loudly.
+  if [ "$(get DEMO_DATA)" = false ] || { [ -n "$(get DEMO_ORG)" ] && [ "$(get DEMO_ORG)" != doanh-nghiep ]; } \
+     || { [ -n "$(get KEYCLOAK_REALM_FILE)" ] && [ "$(get KEYCLOAK_REALM_FILE)" != ./platform/keycloak/realm-doanh-nghiep.json ]; }; then
+    echo "warning: .env already sets another deployment mode; the enterprise values were not added, the file was left as it is" >&2
+  else
+    add DEMO_ORG doanh-nghiep
+    add KEYCLOAK_REALM_FILE ./platform/keycloak/realm-doanh-nghiep.json
   fi
 fi
 

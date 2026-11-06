@@ -5,6 +5,7 @@
 // "undefined"/"NaN" on screen, the page title, redirects of foreign and unknown addresses, and the role-specific
 // content the BFF builds from live data. Run it after scripts/e2e.sh so there are requests, tasks and documents.
 // Needs Playwright (npm i -g playwright) and the stack on localhost. Usage: node scripts/e2e-ui.mjs [screenshot dir]
+// ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -520,9 +521,67 @@ async function orgFlow() {
   await cleanup()
   check('org: cleaned up', psql("SELECT count(*) FROM nhan_su.don_vi WHERE ma_dv='e2e-phong-thu'") === '0')
 }
+// The reviewer's impact panel on the enterprise stack (ONLY=impact, DEMO_ORG=doanh-nghiep): Marketing sends the staged request
+// through the API, the head of Marketing opens it at 1440 and 390 px, then it is rejected so no budget is used.
+async function impactFlow() {
+  const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
+  const api = async (user, path, body) => {
+    const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
+      headers: { Authorization: `Bearer ${await token(user)}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })
+    if (!res.ok) throw new Error(`${res.status} ${path}`)
+    return res.json()
+  }
+  const title = `Mua bản quyền phần mềm thiết kế (giao diện ${Date.now()})`
+  const def = (await api('nv.mkt', '/processes')).find((p) => p.key === 'mua-sam')
+  await api('nv.mkt', '/requests', { processId: def.id, values: { title, loaiChi: 'phan-mem', soTien: 45_000_000, mstNcc: '9900100001', note: 'Gia hạn 12 tháng' } })
+  let task = null
+  for (let i = 0; i < 60 && !task; i++) {
+    task = (await api('tp.mkt', '/tasks')).find((t) => t.title === title) ?? null
+    if (!task) await new Promise((r) => setTimeout(r, 3000))
+  }
+  check('impact: the staged request reaches the head of Marketing', Boolean(task))
+  if (!task) return
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'tp.mkt')
+      await page.evaluate((h) => { location.hash = h }, `#/viec/${encodeURIComponent(task.id)}`)
+      await settle(page)
+      const panel = page.getByRole('region', { name: 'Tác động nếu duyệt' })
+      await panel.waitFor({ timeout: 30_000 })
+      await page.waitForFunction(() => !document.body.innerText.includes('Đang tính tác động…'), null, { timeout: 30_000 })
+      const text = await panel.innerText()
+      check(`impact ${width}: the panel says Cao`, /\bCao\b/.test(text), text.slice(0, 120))
+      check(`impact ${width}: the shared phone is masked`, text.includes('(…456)') && !/0908 ?123 ?456/.test(text))
+      const graph = panel.locator('svg')
+      check(`impact ${width}: the graph shows on a wide screen and folds on a phone`, (await graph.isVisible()) === (width === 1440))
+      if (width === 390) {
+        await panel.getByRole('button', { name: 'Xem đồ thị' }).click()
+        check('impact 390: "Xem đồ thị" opens the graph', await graph.isVisible())
+      }
+      await panel.getByRole('button', { name: /số điện thoại/ }).click()
+      check(`impact ${width}: a factor shows its evidence`, /Căn cứ: Hồ sơ này ›/.test(await panel.innerText()))
+      check(`impact ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `impact ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/impact-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`impact ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`impact ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+  const rejected = await api('tp.mkt', `/tasks/${encodeURIComponent(task.id)}`, { values: { decision: 'tu-choi', comment: 'e2e-ui: kiểm tra tác động' } }).then(() => true, () => false)
+  check('impact: the request is rejected so no budget is used', rejected)
+}
+
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
+if (ONLY?.includes('impact')) await impactFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

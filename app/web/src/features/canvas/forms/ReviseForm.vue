@@ -8,7 +8,7 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 function toggle(id, on) {
-  const value = startFields.value.filter((f) => (f.id === id ? on : props.node.props.fields.some((x) => x.id === f.id))).map((f) => structuredClone(f))
+  const value = startFields.value.filter((f) => (f.id === id ? on : props.node.props.fields.some((x) => x.id === f.id))).map(({ meaning, ...f }) => structuredClone(f))
   emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value }])
 }
 </script>

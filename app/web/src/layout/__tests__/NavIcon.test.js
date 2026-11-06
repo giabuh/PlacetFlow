@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderSfc } from '../../../dev/render-sfc.mjs'
+
+test('NavIcon draws the named icon at 17px, stroke 2, hidden from assistive tech', async () => {
+  const html = await renderSfc('layout/NavIcon.vue', { name: 'inbox' })
+  assert.ok(html.includes('size-4.25') && html.includes('stroke-width="2"') && html.includes('aria-hidden="true"'))
+  assert.ok(html.includes('<polyline'))
+})
+
+test('every icon name nav.js uses is drawn by NavIcon, not the square fallback (the only 18-wide rect)', async () => {
+  const { navGroups } = await import('../nav.js')
+  const names = new Set(navGroups({ roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'], taskCount: 1, hasInsights: true, processes: [{ key: 'a', name: 'A' }] }).flatMap((g) => g.items.map((i) => i.icon)))
+  assert.equal(names.size, 13)
+  for (const name of names) assert.ok(!(await renderSfc('layout/NavIcon.vue', { name })).includes('width="18"'), name)
+})
+
+test('NavIcon: an unknown name is a plain square', async () => {
+  const html = await renderSfc('layout/NavIcon.vue', { name: 'nope' })
+  assert.ok(html.includes('<rect') && !html.includes('<path'))
+})

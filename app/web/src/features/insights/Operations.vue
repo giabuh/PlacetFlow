@@ -5,7 +5,7 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
-import { control } from '../../ui/classes.js'
+import { input, card } from '../../ui/classes.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.js'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -77,7 +77,7 @@ watch(inject(RELOAD), loadAll)
       <span v-else class="min-w-0"></span>
       <div class="flex w-full flex-col gap-1.5 sm:w-72">
         <label for="operations-process" class="text-small font-medium wrap-anywhere">{{ T('quyTrinh') }}</label>
-        <select id="operations-process" :value="selectedKey" :disabled="!!busy" :class="control" @change="onSelect($event.target.value)">
+        <select id="operations-process" :value="selectedKey" :disabled="!!busy" :class="input" @change="onSelect($event.target.value)">
           <option v-for="p in processes" :key="p.key" :value="p.key">{{ p.name }}</option>
         </select>
       </div>
@@ -95,8 +95,8 @@ watch(inject(RELOAD), loadAll)
     <div v-else-if="!board && busy" class="flex flex-col gap-4 lg:flex-row lg:items-start" aria-label="Đang tải">
       <div v-for="n in 3" :key="n" class="flex flex-col gap-3 rounded-card border border-ash bg-paper-soft p-4 lg:w-72 lg:shrink-0">
         <div class="h-4 w-36 rounded-input bg-paper"></div>
-        <div class="h-20 rounded-card border border-ash bg-canvas p-3.5"></div>
-        <div class="h-20 rounded-card border border-ash bg-canvas p-3.5"></div>
+        <div class="h-20 p-3.5" :class="card"></div>
+        <div class="h-20 p-3.5" :class="card"></div>
       </div>
     </div>
 
@@ -109,7 +109,7 @@ watch(inject(RELOAD), loadAll)
           :class="col.id === 'auto' ? 'border-ash border-dashed bg-paper' : 'border-ash bg-paper-soft'">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <h2 :id="`col-${col.id}`" class="text-body font-semibold text-charcoal wrap-anywhere">{{ col.name }}</h2>
+              <h2 :id="`col-${col.id}`" class="font-display text-body font-bold text-charcoal wrap-anywhere">{{ col.name }}</h2>
               <p v-if="col.kind === 'supplement'" class="text-micro font-medium text-amber">chờ {{ t('nguoiGui') }}</p>
               <p v-else-if="col.id === 'auto'" class="text-micro text-fog">tự động</p>
             </div>
@@ -120,8 +120,8 @@ watch(inject(RELOAD), loadAll)
 
           <ul v-else class="m-0 flex list-none flex-col gap-2.5 p-0">
             <li v-for="c in col.cases" :key="c.id"
-              class="flex flex-col gap-2 rounded-card border border-ash bg-canvas p-3.5 shadow-subtle wrap-anywhere"
-              :class="c.overdue && 'border-l-3 border-l-red'">
+              class="flex flex-col gap-2 p-3.5 wrap-anywhere"
+              :class="[card, c.overdue && 'border-l-3 border-l-red']">
               <p class="font-medium text-charcoal">{{ c.title || 'Không có tiêu đề' }}</p>
               <div class="flex flex-wrap items-center justify-between gap-2 text-micro text-fog">
                 <span v-if="c.initiator">{{ c.initiator }}</span>

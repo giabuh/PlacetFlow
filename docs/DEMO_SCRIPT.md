@@ -60,6 +60,23 @@ Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một b�
 5. **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn. Vẽ xong, danh sách lỗi tự mở với việc còn lại: AI không tự quyết ai được gửi, nên bấm **Để mọi người cùng gửi** hoặc bấm vào dòng lỗi để chọn nhóm, rồi **Triển khai bản mới**. Triển khai xong, màn hình về lại Cài đặt: thẻ đề xuất đã đổi thành **Đã triển khai** và bước 4 đếm số quy trình đã triển khai.
 6. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
 
+## Kịch bản phụ: đồ thị tri thức trên doanh nghiệp mẫu
+
+Khi được hỏi "các phòng giữ dữ liệu riêng thì người duyệt biết gì". Cần bản cài mới: `./scripts/init-env.sh --doanh-nghiep` trên volume trống, rồi `./scripts/up.sh`. Mỗi lần chạy e2e để lại một đề nghị bị từ chối, về sau được tính là tiền lệ, nên đừng dùng bản đã chạy e2e.
+
+Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sách dời theo ngày hiện tại.
+
+1. **Dữ liệu rời rạc.** Cho xem ba dòng của nhà cung cấp được cài sẵn, bằng các lệnh `psql` của `scripts/e2e-doanh-nghiep.sh`: Mua hàng có mã số thuế (`api.mh_ncc`), Kế toán không có (`api.kt_doi_tuong`), Kho gõ tay tên nhà cung cấp (`api.kho_tai_san`).
+2. **Gửi đề nghị dựng sẵn.** `nv.mkt` gửi "Mua bản quyền phần mềm thiết kế": loại chi "Phần mềm, bản quyền", 45.000.000 đ, mã số thuế 9900100001.
+3. **Mở với tư cách người duyệt.** `tp.mkt` mở đề nghị từ **Hộp việc**. Đọc bảng **Tác động nếu duyệt**:
+   - mức **Cao**;
+   - đã dùng 92% ngân sách năm, hết trước cuối năm;
+   - số điện thoại của nhà cung cấp (…456) trùng nhân viên Trần Thị Thu (Phòng Kinh doanh), hiện là "cần kiểm tra, chưa phải kết luận";
+   - khoản gia hạn hằng năm tăng khoảng 20%.
+4. **Cho xem căn cứ.** Bấm yếu tố trùng số điện thoại: đường căn cứ sáng lên trong đồ thị. Bấm nút nhà cung cấp: một nhà cung cấp, "hợp nhất từ 2 hồ sơ" của Mua hàng và Kế toán.
+5. **Hộp việc.** Cột "Tác động" và bộ lọc "Mức tác động". Duyệt hàng loạt bỏ qua đề nghị này.
+6. **Người gửi.** `nv.mkt` không thấy mức nào.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

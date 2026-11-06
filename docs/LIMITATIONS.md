@@ -3,6 +3,14 @@
 
 Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [AI_EVALUATION.md](AI_EVALUATION.md).
 
+- Dữ liệu doanh nghiệp mẫu mang ngày 2025-11-01 … 2026-10-31, ngân sách cho 2026 và 2027. Sau 2027 phải dời ngày trong bộ sinh dữ liệu. Chuyển một bản cài giữa hai chế độ (trường và doanh nghiệp) cần volume trống.
+- Đồ thị tri thức:
+  - Hồ sơ chỉ hợp nhất theo khóa chính xác. Tên gõ tay vẫn đứng riêng, như nhà cung cấp của Kho; so khớp tên mới ở dạng kế hoạch.
+  - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.
+  - Mức tác động chỉ để tham khảo và không đổi định tuyến.
+  - Mỗi lần đồng bộ đọc tối đa 1000 dòng mỗi trang và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
+  - Một bản cài là một tổ chức.
+  - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP).

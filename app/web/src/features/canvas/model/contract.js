@@ -17,9 +17,12 @@ export const PREFIX = {
 export const NODE_SIZE = { w: 240, h: 96 }
 export const NOTE_SIZE = { w: 200, h: 90 }
 export const LOOKUP_LIMIT = 20
+// What a start field can mean to the knowledge graph; equal to server/workflow/meanings.js (contract.test.js).
+export const MEANINGS = ['amount', 'unit', 'category', 'vendor']
+export const MEANING_LABEL = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)' }
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings']
 const MAX_BASE = 55
 const blank = (v) => v === undefined || v === null || v === ''
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')

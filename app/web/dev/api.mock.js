@@ -108,6 +108,7 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list(B.adminRows(who))
   }
+  if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {

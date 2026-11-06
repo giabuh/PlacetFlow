@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter } from '../inbox.js'
+import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter } from '../inbox.js'
 import { routeOf } from '../../../core/router.js'
 
 const tasks = [
@@ -38,13 +38,13 @@ test('AI_FILTERS lists the verdict choices', () => {
 })
 
 test('readFilter reads both filters from the route query', () => {
-  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', ai: 'hop-le' })
-  assert.deepEqual(readFilter({}), { process: '', ai: '' })
-  assert.deepEqual(readFilter(), { process: '', ai: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', ai: 'hop-le', muc: '' })
+  assert.deepEqual(readFilter({}), { process: '', ai: '', muc: '' })
+  assert.deepEqual(readFilter(), { process: '', ai: '', muc: '' })
 })
 
 test('readFilter ignores an unknown AI value but keeps an unknown process key', () => {
-  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', ai: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', ai: '', muc: '' })
 })
 
 test('filterQuery is the inverse of readFilter through the route', () => {
@@ -108,4 +108,19 @@ test('approveInBatches: a failure part-way says what already went through', asyn
 test('approveInBatches: a failure on the first call is passed on as it is', async () => {
   const boom = new Error('Hãy chọn từ 1 đến 100 hồ sơ')
   await assert.rejects(approveInBatches(['a'], async () => { throw boom }), (e) => e === boom)
+})
+
+test('the impact filter reads, writes and filters by level; an unknown level is ignored', () => {
+  const rows = [{ id: 'a', impactLevel: 'cao' }, { id: 'b', impactLevel: null }, { id: 'c', impactLevel: 'thap' }]
+  assert.deepEqual(filterTasks(rows, { muc: 'cao' }).map((t) => t.id), ['a'])
+  assert.deepEqual(readFilter({ muc: 'nghiem-trong' }), { process: '', ai: '', muc: 'nghiem-trong' })
+  assert.deepEqual(readFilter({ muc: 'rat-cao' }), { process: '', ai: '', muc: '' })
+  assert.equal(routeOf('tasks', {}, filterQuery({ muc: 'cao' })), '#/viec?muc=cao')
+  assert.deepEqual(IMPACT_FILTERS.map(([v]) => v), ['', 'thap', 'trung-binh', 'cao', 'nghiem-trong'])
+})
+
+test('bulk approval takes AI-valid tasks below Cao', () => {
+  const t = (aiVerdict, impactLevel) => ({ aiVerdict, impactLevel })
+  assert.deepEqual([t('hop-le', null), t('hop-le', 'trung-binh'), t('hop-le', 'cao'), t('hop-le', 'nghiem-trong'), t('can-luu-y', 'thap')].map(batchable),
+    [true, true, false, false, false])
 })

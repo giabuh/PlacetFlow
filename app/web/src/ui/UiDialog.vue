@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Modal confirmation. Focus moves in on open and back to the opener on close; Esc closes this layer only. -->
 <script setup>
-import { ref, useId } from 'vue'
+import { ref, useId, inject } from 'vue'
 import UiButton from './UiButton.vue'
 import { useModal } from './modal.js'
 
@@ -19,20 +19,23 @@ const emit = defineEmits(['close', 'confirm'])
 const close = () => { if (!props.busy) emit('close') }
 const box = ref(null)
 const id = useId()
+const legacy = inject('legacyTheme', false)
 
 useModal(() => props.open, { box, close })
 </script>
 
 <template>
   <Teleport to="body">
-    <template v-if="open">
-      <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="close"></div>
+    <div v-if="open" :data-theme-legacy="legacy ? '' : undefined">
+      <div class="fixed inset-0 z-50" :class="legacy ? 'bg-ink/32' : 'bg-ink/45'" aria-hidden="true" @click="close"></div>
       <form ref="box" :role="danger ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-labelledby="id" :aria-describedby="description ? `${id}-desc` : undefined"
-        class="fixed inset-x-3.5 top-1/2 z-50 mx-auto flex max-h-dialog max-w-dialog -translate-y-1/2 flex-col rounded-lg border border-ash bg-canvas shadow-pop"
+        :class="legacy
+          ? 'fixed inset-x-3.5 top-1/2 z-50 mx-auto flex max-h-dialog max-w-dialog -translate-y-1/2 flex-col rounded-lg border border-ash bg-canvas shadow-pop'
+          : 'fixed inset-x-3.5 top-1/2 z-50 mx-auto flex max-h-dialog max-w-dialog -translate-y-1/2 flex-col rounded-lg border-2 border-card-border bg-canvas shadow-overlay'"
         @submit.prevent="emit('confirm')">
         <div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-5.5">
           <div v-if="danger" class="grid size-10.5 place-items-center rounded-pill bg-red-tint font-semibold text-red" aria-hidden="true">!</div>
-          <h3 :id="id" class="min-w-0 text-title font-semibold wrap-anywhere">{{ title }}</h3>
+          <h3 :id="id" :class="legacy ? 'min-w-0 text-title font-semibold wrap-anywhere' : 'min-w-0 font-display text-title font-bold wrap-anywhere'">{{ title }}</h3>
           <p v-if="description" :id="`${id}-desc`" class="text-body text-fog">{{ description }}</p>
           <slot />
         </div>
@@ -41,6 +44,6 @@ useModal(() => props.open, { box, close })
           <UiButton type="submit" data-confirm :variant="danger ? 'danger' : 'primary'" :disabled="confirmDisabled || busy">{{ confirmLabel }}</UiButton>
         </div>
       </form>
-    </template>
+    </div>
   </Teleport>
 </template>

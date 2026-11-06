@@ -9,3 +9,5 @@ docs/notes/
 # Internal working plans and specs stay on each machine.
 docs/superpowers/
 app/sql/to-chuc/
+
+app/web/dev/freeze/

@@ -6,6 +6,7 @@ import * as server from '../../../../../server/canvas/model.js'
 import { FILE_NAME } from '../../../../../server/workflow/deploy.js'
 import { LIMITS } from '../../../../../server/builder/spec-normalize.js'
 import { keyFromName } from '../../../../../server/builder/spec-normalize.js'
+import * as meanings from '../../../../../server/workflow/meanings.js'
 import { readFileSync } from 'node:fs'
 
 const fixture = (n) => JSON.parse(readFileSync(new URL(`../../../../../server/canvas/__tests__/fixtures/${n}.json`, import.meta.url), 'utf8'))
@@ -42,4 +43,9 @@ test('baseOf equals the server on bundled and edge keys', () => {
   for (const k of ['mau-thu', 'duyet-de-cuong', 'duyet-to-trinh', 'xac-nhan-sinh-vien', 'nhap', 'Nhap', 'a-b-c', 'x-', keyFromName('Nhà P'), keyFromName('Xin nghỉ phép năm'), 'a'.repeat(70), `${'a'.repeat(54)}-b`]) {
     assert.equal(web.baseOf(k), server.baseOf(k), k)
   }
+})
+
+test('field meanings and their labels equal the server', () => {
+  assert.deepEqual(web.MEANINGS, meanings.MEANINGS)
+  assert.deepEqual(web.MEANING_LABEL, meanings.MEANING_LABEL)
 })

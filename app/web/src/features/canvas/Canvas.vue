@@ -3,7 +3,7 @@
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, provide, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { api } from '../../core/api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
@@ -48,6 +48,7 @@ const props = defineProps({ processKey: String, describe: String, userRoles: { t
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const refresh = inject(REFRESH)
+provide('legacyTheme', true)
 
 // Read once: a window widened later must not turn a phone's read-only page into a board that skipped the draft offer.
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
@@ -627,7 +628,7 @@ const openNewer = () => run('Đang mở…', async () => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-4" :data-canvas-screen="editable && catalog ? '' : undefined">
+  <div class="flex min-h-0 flex-1 flex-col gap-4" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
       <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
     </div>
