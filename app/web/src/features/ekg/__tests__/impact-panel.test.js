@@ -58,7 +58,7 @@ test('the budget line shows what is left, or the overrun, and the run-out date',
   const left = await render({ remaining: 1_500_000, runOut: '2026-11-20', yearEnd: '2026-12-31' })
   assert.match(left, /· còn lại 1\.500\.000 đ/)
   assert.match(left, /· hết vào khoảng 20\/11\/2026 \(cuối năm 31\/12\/2026\)/)
-  const over = await render({ remaining: -2_000_000, runOut: null })
+  const over = await render({ remaining: -2_000_000, runOut: '2026-11-07' }) // the server sets runOut to today when nothing is left
   assert.match(over, /· vượt 2\.000\.000 đ/)
   assert.doesNotMatch(over, /còn lại|hết vào khoảng/)
 })
