@@ -880,7 +880,8 @@ const RULES = {
 }
 const COLUMN = { running: 'Đang chạy (hiện tại)', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
 const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
-const KIND = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan', 'process.approved': 'vanBan' }
+const staleNote = (t) => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
+const KIND = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
 export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) {
   const o = overview(who, days, empty)
   let label, value, unit = 'count', trend = null, ratio = null
@@ -895,7 +896,7 @@ export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) 
     unit = key === 'avgHours' ? 'hours' : key === 'aiWarnRate' ? 'percent' : 'count'
     if (unit === 'percent' && value !== null) ratio = { counted: Math.round(row.running * value / 100), of: row.running }
   } else if (quota) {
-    label = `Đã duyệt · ${quota.unit}`
+    label = `Đã dùng · ${quota.unit}`
     value = quota.used
     unit = 'vnd'
   } else return null
@@ -903,14 +904,18 @@ export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) 
   const n = Math.min(total, 50)
   // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
   const members = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
-    : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, href: `#/viec/${t.id}` }))
-    : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, href: `#/viec/${t.id}` }))
+    : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : []
-  const synthetic = (_, i) => ({ kind: KIND[so] ?? 'hoSo', id: `m${i}`, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), href: null })
+  // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
+  const synthetic = (_, i) => {
+    const kind = KIND[so] ?? 'hoSo', id = kind === 'vanBan' ? null : `m${i}`
+    return { kind, id, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), note: kind === 'hoSo' ? NAME['xac-nhan-sinh-vien'] : null, href: kind === 'hoSo' && o.view === 'requester' ? `#/de-nghi/${id}` : null }
+  }
   const items = quota
     ? [{ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: ago(48), note: money(quota.used - 3500000), href: null },
       { kind: 'soChiCu', id: 'SC-001', title: 'SC-001 · Mua sắm', at: ago(240), note: money(3500000), href: null }]
-    : Array.from({ length: n }, (_, i) => ({ note: null, ...(members[i] ?? synthetic(null, i)) }))
+    : Array.from({ length: n }, (_, i) => ({ note: null, ...(members[i] ?? synthetic(null, i)) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   return {
     metric: so, label, value, unit, rule: RULES[unit],
     period: NOW.has(so) ? null : { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() },
