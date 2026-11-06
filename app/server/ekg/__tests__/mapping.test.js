@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+// A source's mapping proposal: value shapes are counts and booleans (never values), the AI sees names, labels, types and
+// shapes only, its answer is checked against the vocabulary, and column-name rules answer when the AI cannot.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { columnsOf, shapesOf, ruleProposal, checkProposal, createMapper } from '../mapping.js'
+
+const KHO = { view: 'kho_tai_san', nhan: 'Tài sản', phong_ban: 'Kho vận', cot: {
+  ma_ts: { nhan: 'Mã tài sản', kieu: 'text', thu_tu: 1 }, ten: { nhan: 'Tên tài sản', kieu: 'text', thu_tu: 2 },
+  ncc_ghi_tay: { nhan: 'Nhà cung cấp (ghi tay)', kieu: 'text', thu_tu: 3 }, ngay_mua: { nhan: 'Ngày mua', kieu: 'text', thu_tu: 4 },
+  het_bao_hanh: { nhan: 'Hết bảo hành', kieu: 'text', thu_tu: 5 } } }
+const ROWS = [
+  { ma_ts: 'TS-001', ten: 'Máy in màu A3', ncc_ghi_tay: 'An Phat', ngay_mua: '2026-06-02', het_bao_hanh: '2028-06-02' },
+  { ma_ts: 'TS-002', ten: 'Kệ kho 5 tầng', ncc_ghi_tay: 'Thiet bi An Phat', ngay_mua: '2026-06-09', het_bao_hanh: '2027-06-09' },
+  { ma_ts: 'TS-003', ten: 'Bản quyền phần mềm thiết kế (12 tháng)', ncc_ghi_tay: 'Phan mem Van Khe', ngay_mua: '2025-11-25', het_bao_hanh: '2026-11-25' },
+]
+const UNITS = [{ ma_dv: 'kho', ten: 'Kho vận', nhom_truong: 'tp-kho' }, { ma_dv: 'mh', ten: 'Phòng Mua hàng', nhom_truong: 'tp-mh' }]
+const COLUMNS = columnsOf(KHO.cot).map((c) => c.name)
+const MAPPING = { ten: 'Asset.name', ncc_ghi_tay: 'Asset.vendorName', ngay_mua: 'Asset.purchasedAt', het_bao_hanh: 'Asset.expiresAt' }
+
+test('value shapes describe a column without any of its values', () => {
+  const s = shapesOf(ROWS, COLUMNS)
+  assert.equal(s.ngay_mua.date, true)
+  assert.equal(s.ten.accents, true)
+  assert.equal(s.ncc_ghi_tay.accents, false)
+  assert.equal(s.ma_ts.digits, null)
+  assert.equal(s.ma_ts.distinct, 1)
+  const all = JSON.stringify(s)
+  for (const v of ['TS-001', 'An Phat', '2026', 'Máy in']) assert.equal(all.includes(v), false, v)
+  const tax = shapesOf([{ mst: '9900100001' }, { mst: '0312-345-678' }, { mst: '' }], ['mst']).mst
+  assert.deepEqual([tax.digits, tax.empty, tax.email], [{ min: 10, max: 10 }, 0.33, false])
+})
+
+test('column-name rules: Kho vận assets and a vendor list', () => {
+  assert.deepEqual(ruleProposal(KHO, shapesOf(ROWS, COLUMNS)), { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: '',
+    ly_do: 'Đề xuất theo tên cột (không dùng AI)', nguon: 'quy-tac' })
+  const mh = { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', cot: { ma_ncc: { thu_tu: 1 }, mst: { thu_tu: 2 }, ten: { thu_tu: 3 },
+    sdt: { thu_tu: 4 }, email: { thu_tu: 5 }, stk: { thu_tu: 6 } } }
+  assert.deepEqual(ruleProposal(mh, {}).khai_niem, { mst: 'Vendor.taxCode', ten: 'Vendor.name', sdt: 'Vendor.phone', email: 'Vendor.email', stk: 'Vendor.bankAccount' })
+  assert.equal(ruleProposal(mh, {}).khoa, 'ma_ncc')
+})
+
+test('an AI answer keeps only what the vocabulary, the columns and the units allow', () => {
+  const ctx = { columns: COLUMNS, units: ['kho', 'mh'] }
+  assert.deepEqual(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ...MAPPING, ma_ts: 'Vendor.taxCode', khong_co: 'Asset.name' }, don_vi: 'kho', ly_do: 'Cột ngày' }, ctx),
+    { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Cột ngày', nguon: 'ai' })
+  assert.equal(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'xyz' }, ctx).don_vi, '')
+  assert.deepEqual(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.name' } }, ctx).khai_niem, { ten: 'Asset.name' }, 'one column per concept')
+  assert.equal(checkProposal({ thuc_the: 'Ship', khoa: 'ma_ts', khai_niem: {} }, ctx), null)
+  assert.equal(checkProposal({ thuc_the: 'Asset', khoa: 'id', khai_niem: {} }, ctx), null)
+})
+
+test('the mapper asks the AI with names, labels, types and shapes only, and falls back to the rules', async () => {
+  const seen = []
+  const reply = (args) => ({ tool_calls: [{ function: { name: 'propose_mapping', arguments: JSON.stringify(args) } }] })
+  const ai = createMapper({ chat: async (messages, tools) => { seen.push({ messages, tools }); return reply({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Tài sản có ngày hết bảo hành' }) } })
+  const shapes = shapesOf(ROWS, COLUMNS)
+  const got = await ai({ source: KHO, shapes, units: UNITS })
+  assert.deepEqual([got.nguon, got.don_vi, got.khai_niem], ['ai', 'kho', MAPPING])
+  const prompt = seen[0].messages.map((m) => m.content).join('\n')
+  assert.match(prompt, /ncc_ghi_tay/)
+  assert.match(prompt, /Hết bảo hành/)
+  for (const v of ['TS-001', 'An Phat', 'Phan mem Van Khe', '2028-06-02']) assert.equal(prompt.includes(v), false, v)
+  assert.equal(seen[0].tools[0].function.name, 'propose_mapping')
+
+  const down = createMapper({ chat: async () => { throw new Error('down') }, log: { warn() {} } })
+  assert.equal((await down({ source: KHO, shapes, units: UNITS })).nguon, 'quy-tac')
+  const wrong = createMapper({ chat: async () => reply({ thuc_the: 'Ship', khoa: 'x', khai_niem: {} }), log: { warn() {} } })
+  assert.equal((await wrong({ source: KHO, shapes, units: UNITS })).nguon, 'quy-tac')
+})
