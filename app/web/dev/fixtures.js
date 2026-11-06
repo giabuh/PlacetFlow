@@ -307,12 +307,12 @@ const PEOPLE = {
   ...Object.fromEntries(CTSV_QUEUE.map((person, i) => [`22806000${10 + i}`, person])),
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }
-const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ...rest })
+const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, impactLevel: null, ...rest })
 
 export function tasks(who = 'ctsv') {
   if (who === 'sv') {
     return [{ id: 'task-supp', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, impactLevel: null,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {

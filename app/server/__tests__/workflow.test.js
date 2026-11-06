@@ -34,6 +34,7 @@ async function fixture(t, options = {}) {
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
+    ekgSync: { run: async () => ({}), touch: () => { state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token, path, opts = {}) => {
       state.paths.push({ token, path, body: opts.body })
       if (state.route) {
@@ -284,6 +285,7 @@ test('only the BFF writes the request row: through the service token, naming the
   assert.equal(insert.token, 'service')
   assert.deepEqual(insert.body, { owner: 'sv1', process_instance_id: 'p1', process_key: 'xac-nhan-sinh-vien', title: 'Đi xe buýt' })
   assert.deepEqual(created.json(), { id: 1, ...insert.body })
+  assert.equal(state.touches, 1, 'the graph learns of the new request')
 })
 
 test('a request whose row cannot be written is undone; reading the list keeps the user\'s own token', async (t) => {

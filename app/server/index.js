@@ -44,6 +44,10 @@ import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
 import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
+import { createNarrator } from './ekg/narrate.js'
+import { createSync } from './ekg/sync.js'
+import { createImpactService } from './ekg/service.js'
+import { ekgRoutes } from './ekg/routes.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -92,10 +96,14 @@ app.addHook('preHandler', async (req) => {
 
 app.get('/healthz', async () => ({ ok: true }))
 
+// The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
+const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log })
+const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
+
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -111,6 +119,8 @@ appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
+ekgRoutes(app, ctx)
+app.decorate('ekgSync', ekgSync)
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app
@@ -140,6 +150,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
+  // The graph's first sync, then every 5 minutes and after each change.
+  app.ekgSync.start()
   // On every deployment: a draft left by a crash is never used again. In the background, so it delays nothing.
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })

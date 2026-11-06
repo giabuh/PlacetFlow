@@ -16,13 +16,14 @@ import { loadConfig } from '../org/config.js'
 import { t, T } from '../org/terms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
-import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf } from './instances.js'
+import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
+import { LEVEL_LABEL } from '../ekg/format.js'
 
 const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ekg, ekgSync } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -119,6 +120,7 @@ app.post('/api/requests', async (req) => {
       method: 'POST',
       body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
+    ekgSync?.touch()
     return row
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
@@ -205,12 +207,14 @@ app.get('/api/tasks', async (req) => {
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
   // A task of an older version is named after the latest version of its process.
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
-  const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
-  return [...tasks.values()].map((t) => {
+  const tasks = [...new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t])).values()]
+  // Advisory only: a level that cannot be computed is null here and stops the task from batch approval.
+  const levels = await ekg.levelsFor(req.user, tasks)
+  return tasks.map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
     const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
-      escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null }
+      escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null, impactLevel: levels.get(t.id)?.level ?? null }
   })
 })
 
@@ -312,6 +316,16 @@ app.post('/api/tasks/batch', async (req) => {
       }
       if (verdict !== 'hop-le') {
         skipped.push({ id: task.id, message: `${await W('hoSo')} chưa được AI xác nhận là hợp lệ, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      // A request that would cost the organization much is read one by one, never approved in bulk (spec B7).
+      const impact = await ekg.levelOf(req.user, task, varsOf(vars))
+      if (impact?.failed) {
+        skipped.push({ id: task.id, message: `Chưa tính được mức tác động, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      if (impact?.level === 'cao' || impact?.level === 'nghiem-trong') {
+        skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL[impact.level]}, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' })
