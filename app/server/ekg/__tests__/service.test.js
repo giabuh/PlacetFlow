@@ -40,7 +40,7 @@ test('the impact of a task: level, summary, budget, factors, graph and the sync 
   assert.equal(res.level, 'trung-binh', '45.000.000 đ is within 90% of the head\'s threshold')
   assert.deepEqual(res.summary, { text: 'Mức trung-binh', by: 'template' })
   assert.equal(res.budget.remaining, 555_000_000)
-  assert.deepEqual([res.syncedAt, res.syncError], ['2026-11-01T01:00:00Z', null])
+  assert.deepEqual([res.syncedAt, res.syncError], ['2026-11-01T01:00:00Z', false])
   assert.equal(res.graph.nodes[0].facts, '45.000.000 đ · 01/11/2026', 'started 20:00 UTC is the next day in Vietnam')
 })
 
@@ -69,6 +69,9 @@ test('inbox levels: nothing to do costs no call, the submitter\'s own step gets 
   assert.equal(await service.levelOf(REVIEWER, plain, { initiator: 'sv1' }), null)
   const supplement = { ...TASK, id: 't3', assignee: 'nv.mkt' }
   assert.deepEqual([...await service.levelsFor(REVIEWER, [TASK, supplement, plain])], [['t1', { level: 'trung-binh', failed: false }]])
+  const noAmount = { ...TASK, id: 't4', variables: list({ ...VARS, soTien: '' }) }
+  assert.deepEqual(await service.levelOf(REVIEWER, noAmount, { ...VARS, soTien: '' }), { level: null, failed: true }, 'unreadable facts are a failure, not "no data"')
+  assert.deepEqual([...await service.levelsFor(REVIEWER, [noAmount])], [['t4', { level: null, failed: true }]])
   const down = harness({ sliceDown: true })
   assert.deepEqual([...await down.service.levelsFor(REVIEWER, [TASK])], [['t1', { level: null, failed: true }]])
   assert.deepEqual(await down.service.levelOf(REVIEWER, TASK, VARS), { level: null, failed: true })

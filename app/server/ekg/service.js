@@ -58,14 +58,16 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
     return { level: impact.level, summary: await narrate(impact), budget: impact.budget, factors: impact.factors, graph: impact.graph,
-      syncedAt: state?.syncedAt ?? null, syncError: state?.error ?? null }
+      syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
 
   async function levelOf(user, task, vars) {
     if (!expenseConfig(vars)) return null
     try {
       const svc = await bffToken()
-      return { level: (await compute(svc, user, task, vars, await stateOf(svc)))?.level ?? null, failed: false }
+      const impact = await compute(svc, user, task, vars, await stateOf(svc))
+      // Facts that cannot be read (no amount, no unit) are not "no data": batch approval must not pass them unchecked.
+      return impact ? { level: impact.level, failed: false } : { level: null, failed: true }
     } catch (e) {
       log.warn({ err: e, detail: e.detail, task: task.id }, 'impact level unavailable')
       return { level: null, failed: true }
@@ -91,7 +93,8 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     // shortcut: one slice read per task on the first load after a sync (cached after); batch them into one RPC if inboxes grow past ~200.
     await Promise.all(wanted.map(async ({ t, vars }) => {
       try {
-        levels.set(t.id, { level: (await compute(svc, user, t, vars, state))?.level ?? null, failed: false })
+        const impact = await compute(svc, user, t, vars, state)
+        levels.set(t.id, impact ? { level: impact.level, failed: false } : { level: null, failed: true })
       } catch (e) {
         log.warn({ err: e, detail: e.detail, task: t.id }, 'impact level unavailable')
         levels.set(t.id, { level: null, failed: true })

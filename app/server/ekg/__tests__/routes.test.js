@@ -90,6 +90,10 @@ test('the inbox shows each expense task\'s level; batch approval leaves Cao and 
   state.slice = SLICE
   assert.deepEqual((await call('POST', '/api/tasks/batch', { ids: ['t1'] })).json().done, ['t1'])
   assert.equal(state.touches, 1, 'a decision updates the graph')
+  state.vars = { ...VARS, soTien: '' }
+  const nofacts = await call('POST', '/api/tasks/batch', { ids: ['t1'] })
+  assert.deepEqual(nofacts.json().done, [], 'no amount: not approved in bulk')
+  assert.equal(nofacts.json().skipped[0].message, 'Chưa tính được mức tác động, hãy xem từng hồ sơ')
 })
 
 test('only a system administrator runs a sync now; a failure says so without internals', async (t) => {
