@@ -62,7 +62,7 @@ const head = 'py-2 pr-3 text-left text-micro font-semibold text-fog'
       </template>
 
       <template v-else-if="proposal.loai === 'xung-dot'">
-        <p class="wrap-anywhere">{{ proposal.conceptLabel }} của {{ proposal.entityLabel }} không giống nhau giữa các {{ t('phongBan') }}. Sửa trong hệ thống của {{ t('phongBan') }} rồi quyết định “Đã sửa trong hệ thống của {{ t('phongBan') }}”, hoặc ghi lý do nếu khác biệt là đúng.</p>
+        <p class="wrap-anywhere">{{ proposal.conceptLabel }} của {{ proposal.entityLabel }} không giống nhau giữa các {{ t('phongBan') }}. Sửa trong hệ thống của {{ t('phongBan') }} rồi quyết định “Đã sửa trong hệ thống của phòng”, hoặc ghi lý do nếu khác biệt là đúng.</p>
         <table class="w-full text-small">
           <thead><tr class="border-b border-ash"><th scope="col" :class="head">{{ T('phongBan') }}</th><th scope="col" :class="head">Mã</th><th scope="col" :class="head">{{ proposal.conceptLabel }}</th></tr></thead>
           <tbody>
