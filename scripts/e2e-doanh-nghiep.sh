@@ -93,6 +93,56 @@ check "the head of Kho does not get it" 0 "$(call tp.kho GET /tasks | jq --arg t
 check "the director rejects it with a comment" 200 "$(status giamdoc POST "/tasks/$t_big" '{"values":{"decision":"tu-choi","comment":"e2e: không dùng ngân sách"}}')"
 check "a rejected request uses no budget" "$left_before" "$(kho_left)"
 
+# Fresh tokens for the integration section (the waits above can outlast a 300 s token).
+for u in nv.kho tp.kho qt.hethong ketoan; do tokens[$u]=$(token "$u"); done
+# --- Integration (spec 2): the system administrator registers Kho's assets, the head of Kho approves the mapping and confirms
+# that "Phan mem Van Khe" is Công ty TNHH Phần mềm Vân Khê; the Kế toán trưởng has the planted bank-account conflict.
+# A re-run starts clean: the registration of an earlier run is removed first (404 when there is none).
+status qt.hethong DELETE /admin/lien-thong/nguon/kho_tai_san >/dev/null
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+proposal=$(call qt.hethong POST /admin/lien-thong/goi-y '{"view":"kho_tai_san"}')
+check "registration: the AI or the column rules propose a mapping" true \
+  "$(echo "$proposal" | jq '(.thuc_the | type) == "string" and (.nguon == "ai" or .nguon == "quy-tac") and (.shapes.het_bao_hanh | type) == "object"')"
+kho_entry='{"view":"kho_tai_san","thuc_the":"Asset","khoa":"ma_ts","khai_niem":{"ten":"Asset.name","ncc_ghi_tay":"Asset.vendorName","ngay_mua":"Asset.purchasedAt","het_bao_hanh":"Asset.expiresAt"},"goc":[],"don_vi":"kho"}'
+check "registration: only the system administrator registers" 403 "$(status tp.kho POST /admin/lien-thong/nguon "$kho_entry")"
+check "registration: saved as pending" cho-xac-nhan "$(call qt.hethong POST /admin/lien-thong/nguon "$kho_entry" | jq -r .state)"
+t_src=$(wait_task tp.kho "Xác nhận nguồn dữ liệu: Tài sản (Kho vận)")
+check "registration: the head of Kho gets the confirmation" true "$([ -n "$t_src" ] && echo true)"
+src_panel=$(call tp.kho GET "/tasks/$t_src/lien-thong")
+check "registration: the head reads the meaning of each column" "Ngày hết hạn" \
+  "$(echo "$src_panel" | jq -r '.mapping[] | select(.column=="het_bao_hanh") | .conceptLabel')"
+check "registration: shapes, never a value" false "$(echo "$src_panel" | jq 'tostring | test("2026-11-25|Phan mem Van Khe")')"
+check "registration: the head approves" 200 "$(status tp.kho POST "/tasks/$t_src" '{"values":{"decision":"duyet"}}')"
+src_state=
+for _ in $(seq 40); do
+  src_state=$(sql "SELECT trang_thai FROM api.ekg_nguon WHERE view = 'kho_tai_san'")
+  [ "$src_state" = hoat-dong ] && break; sleep 3
+done
+check "registration: the approval activates the source" hoat-dong "$src_state"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+t_vk=$(wait_task tp.kho 'Xác nhận nhà cung cấp: “Phan mem Van Khe” (Kho vận)')
+check "match: the head of Kho is asked who Phan mem Van Khe is" true "$([ -n "$t_vk" ] && echo true)"
+check "match: Vân Khê is among the candidates" true \
+  "$(call tp.kho GET "/tasks/$t_vk/lien-thong" | jq '[.candidates[].key] | index("Vendor:mst:9900100001") != null')"
+check "match: a vendor outside the candidates is refused" 400 \
+  "$(status tp.kho POST "/tasks/$t_vk" '{"values":{"decision":"dong-y","ungVien":"Vendor:mst:9900100002"}}')"
+check "match: the head of Kho confirms Vân Khê" 200 \
+  "$(status tp.kho POST "/tasks/$t_vk" '{"values":{"decision":"dong-y","ungVien":"Vendor:mst:9900100001"}}')"
+linked=
+for _ in $(seq 40); do
+  linked=$(sql "SELECT count(*) FROM ekg.lien_ket WHERE view = 'kho_tai_san' AND record_id = 'TS-003' AND trang_thai = 'dong-y'")
+  [ "$linked" = 1 ] && break; sleep 3
+done
+check "match: the confirmed link is stored" 1 "$linked"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+t_kt=$(wait_task ketoan 'Dữ liệu lệch: Số tài khoản của Quảng cáo Ánh Dương (mẫu)')
+check "conflict: the Kế toán trưởng has the bank-account conflict" true "$([ -n "$t_kt" ] && echo true)"
+check "conflict: Mua hàng is the master, Kế toán deviates" "mh_ncc kt_doi_tuong" \
+  "$(call ketoan GET "/tasks/$t_kt/lien-thong" | jq -r '"\(.master.view) \(.deviating.view)"')"
+check "map: the head of Kho sees Kho's linked assets" true \
+  "$(call tp.kho GET /lien-thong/ban-do | jq '[.sources[] | select(.view=="kho_tai_san") | .linked][0] >= 1')"
+check "map: an employee does not see the map" 403 "$(status nv.kho GET /lien-thong/ban-do)"
+
 # Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
 for u in nv.mkt tp.mkt qt.hethong; do tokens[$u]=$(token "$u"); done
 # --- Impact before approval: the knowledge graph links the silos; Marketing sends the staged request; the head of Marketing
@@ -109,6 +159,11 @@ ekg_task=$(wait_task tp.mkt "$ekg_title")
 check "impact: the staged request reaches the head of Marketing" true "$([ -n "$ekg_task" ] && echo true)"
 impact=$(call tp.mkt GET "/tasks/$ekg_task/impact")
 check "impact: Cao" cao "$(echo "$impact" | jq -r .level)"
+# TS-003 is valid until 25/11/2026: after that day the factor is rightly gone (docs/LIMITATIONS.md).
+if [[ "$(date +%F)" < 2026-11-26 ]]; then
+  check "impact: Kho holds the licence bought from Vân Khê" TS-003 \
+    "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.assetHeld") | .facts.asset')"
+fi
 check "impact: the vendor shares a phone with an employee, masked" "cao 456" \
   "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.sharedContact") | "\(.level) \(.facts.tail)"')"
 check "impact: no contact value leaves the server" false "$(echo "$impact" | jq 'tostring | test("0908 ?123 ?456|thu\\.tran@|0711 ?0000 ?1003")')"
@@ -118,5 +173,11 @@ check "impact: the sender cannot see it" 403 "$(status nv.mkt GET "/tasks/$ekg_t
 check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/batch "$(jq -nc --arg id "$ekg_task" '{ids:[$id], values:{decision:"duyet"}}')" | jq '.done | length')"
 call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
 check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
+
+# Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
+# registers it again from the start.
+tokens[qt.hethong]=$(token qt.hethong)
+check "registration: unregistering Kho's source" 200 "$(status qt.hethong DELETE /admin/lien-thong/nguon/kho_tai_san)"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
 
 exit $fail
