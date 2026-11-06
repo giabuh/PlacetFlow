@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { HttpError, toVariables } from '../forms.js'
+import { HttpError } from '../errors.js'
+import { toVariables } from '../workflow/forms.js'
 import { DEFAULT_TERMS, t, T } from '../org/terms.js'
-import { outcomeOf } from '../progress.js'
+import { outcomeOf } from '../workflow/progress.js'
 
 export function validateDraft(props, raw, partial = true) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')

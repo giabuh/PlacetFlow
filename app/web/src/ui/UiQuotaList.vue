@@ -4,7 +4,7 @@
      carrier. A quota is { unit, used, limit, left } as /api/overview gives it (left may be below zero). -->
 <script setup>
 import { computed } from 'vue'
-import { money } from '../format.js'
+import { money } from '../core/format.js'
 
 const props = defineProps({ quotas: { type: Array, required: true }, empty: { type: String, default: 'Chưa có định mức.' } })
 

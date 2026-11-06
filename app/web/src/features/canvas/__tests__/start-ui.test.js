@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc } from '../../../../dev/mount-sfc.mjs'
+import { CATALOG } from './test-catalog.js'
+
+const OK = { units: 3, unitsWithoutHead: [], usersWithoutUnit: 0, rolesWithoutHolder: [], myGroups: ['hanh-chinh'], canManageOrg: true }
+const BAD = {
+  units: 0, unitsWithoutHead: ['A', 'B', 'C', 'D'].map((ten) => ({ ma: ten, ten })), usersWithoutUnit: 2,
+  rolesWithoutHolder: [1, 2, 3, 4, 5, 6].map((n) => ({ ma: `r${n}`, ten: `R${n}` })), myGroups: [], canManageOrg: true,
+}
+const card = (data, extra = {}) => { const gone = []; return mountSfc('features/canvas/components/ReadinessCard.vue', { spec: null, data, catalog: CATALOG, userRoles: [], onGo: (r) => gone.push(r), ...extra }).then((page) => ({ page, gone })) }
+
+test('every line is a tick when the organization is ready', async () => {
+  const { page } = await card(OK)
+  for (const s of ['Tổ chức đã sẵn sàng chưa?', 'Có 3 đơn vị', 'Mọi đơn vị đều có trưởng', 'Mọi người dùng đều thuộc một đơn vị', 'Mọi vai trò đều có người giữ', 'Bạn thuộc nhóm Hành chính: quy trình mới sẽ do nhóm này quản lý.']) assert.ok(page.text.includes(s), s)
+  assert.ok(!page.text.includes('⚠'))
+  assert.equal(page.text.match(/✓/g).length, 4)
+})
+
+test('every problem is a warning with a link to the page that fixes it', async () => {
+  const { page, gone } = await card(BAD)
+  for (const s of ['Chưa có đơn vị nào', '4 đơn vị chưa có trưởng: A, B, C, …', '2 người dùng chưa thuộc đơn vị nào', 'Vai trò R5 chưa có ai giữ: không ai nhận được việc', 'Bạn chưa thuộc nhóm nào quản lý được quy trình. Hãy nhờ quản trị hệ thống thêm bạn vào một nhóm.']) assert.ok(page.text.includes(s), s)
+  assert.ok(!page.text.includes('R6'))
+  assert.ok(!page.text.includes('✓'))
+  for (const b of ['Mở Đơn vị', 'Mở Người dùng', 'Mở Vai trò']) assert.ok(page.text.includes(b), b)
+  await page.click('go-0'); await page.click('go-1'); await page.click('go-2'); await page.click('go-3')
+  assert.deepEqual(gone, ['units', 'units', 'users', 'roles'])
+  assert.equal(page.need('go-3').props['aria-label'], 'Mở Vai trò R1')
+  assert.ok(page.text.includes('Chưa sẵn sàng'))
+})
+
+test('without canManageOrg the lines ask the system administrator', async () => {
+  const { page } = await card({ ...BAD, canManageOrg: false })
+  assert.ok(!page.text.includes('Mở '))
+  assert.equal(page.text.split('Nhờ quản trị hệ thống').length - 1, 8)
+})
+
+test('a failed read shows one line', async () => {
+  const { page } = await card(null)
+  assert.ok(page.text.includes('Chưa đọc được tình trạng tổ chức.'))
+})
+
+test('the start card emits its three ways, the describe button needs 20 to 4000 characters', async () => {
+  const seen = []
+  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, onDescribe: (x) => seen.push(['describe', x]), onBlank: () => seen.push(['blank']), onFiles: (x) => seen.push(['files', x]) })
+  assert.equal(page.need('start-describe-go').props.disabled, true)
+  await page.input('start-describe', 'ngắn quá')
+  assert.equal(page.need('start-describe-go').props.disabled, true)
+  await page.input('start-describe', '  Nghỉ phép: nhân viên gửi,\ttrưởng nhóm ${x} duyệt  ')
+  await page.click('start-describe-go')
+  await page.click('start-blank')
+  const input = page.need('start-files')
+  assert.equal(input.props.accept, '.zip,.xml,.dmn')
+  assert.ok('multiple' in input.props)
+  const target = { files: ['a.zip'], value: 'a.zip' }
+  input.props.onChange({ target })
+  assert.equal(target.value, '')
+  page.need('start-drop').props.onDrop({ preventDefault() {}, dataTransfer: { files: ['b.xml'] } })
+  assert.deepEqual(seen, [['describe', 'Nghỉ phép: nhân viên gửi, trưởng nhóm $ {x} duyệt'], ['blank'], ['files', ['a.zip']], ['files', ['b.xml']]])
+  await page.input('start-describe', 'x'.repeat(4001))
+  assert.equal(page.need('start-describe-go').props.disabled, true)
+})

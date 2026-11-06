@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading a process instance and its variables: plain functions, no I/O.
-import { shownValue } from '../forms.js'
+import { shownValue } from '../workflow/forms.js'
 
 export const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 export const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null

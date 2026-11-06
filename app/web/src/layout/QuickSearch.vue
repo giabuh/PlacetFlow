@@ -5,7 +5,7 @@ import { ref, computed, watch, nextTick, Teleport } from 'vue'
 import { quickItems, quickSearch } from '../ui/quick-search.js'
 import { useModal } from '../ui/modal.js'
 import { control } from '../ui/classes.js'
-import { t, T } from '../terms.js'
+import { t, T } from '../core/terms.js'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({

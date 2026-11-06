@@ -4,7 +4,7 @@
 // shortcut: a leader or an administrator finds only what is in their own lists, not every request of the organization;
 // upgrade with a BFF route that checks the viewer's scope if that is ever needed.
 import { plain } from './table.js'
-import { T } from '../terms.js'
+import { T } from '../core/terms.js'
 import { processTitle } from '../layout/nav.js'
 
 export const GROUPS = () => ['Trang', 'Việc', T('deNghi'), T('quyTrinh'), T('vanBan')]

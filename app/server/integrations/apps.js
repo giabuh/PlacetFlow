@@ -30,6 +30,6 @@ export async function chatRunning(env = process.env, fetcher = fetch) {
   return ok
 }
 
-export function appRoutes(app, { isChatRunning = chatRunning } = {}) {
+export function appRoutes(app, { deps: { isChatRunning = chatRunning } = {} } = {}) {
   app.get('/api/apps', async (req) => ({ apps: appsFor(APPS, req.user.roles, { chat: await isChatRunning() }) }))
 }

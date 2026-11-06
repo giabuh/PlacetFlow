@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Process administration: who may administer, the health of a process, and refusing an upload over another group's process.
-import { HttpError } from '../forms.js'
-import { parseXml, byTag, NS } from '../definition.js'
-import { ADMIN_ROLE, NOT_ADMIN, uploadRefusal } from '../ownership.js'
+import { HttpError } from '../errors.js'
+import { parseXml, byTag, NS } from './bpmn.js'
+import { ADMIN_ROLE, NOT_ADMIN, uploadRefusal } from './ownership.js'
 import { managersOf } from './definitions.js'
 
 const enc = encodeURIComponent

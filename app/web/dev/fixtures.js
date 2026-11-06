@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sample data for `vite --mode mock`, shaped like the BFF responses (app/server/index.js). Never part of a build.
-// The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/parity.test.js checks the
+// The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/__tests__/parity.test.js checks the
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.js'
-import { describe, shownValue } from '../../server/forms.js'
-import { progressOf as progressOfSteps } from '../../server/progress.js'
-import { linkedData, ruleOf, codeLabel } from '../../server/linked.js'
-import { SOURCES } from '../../server/test-sources.js'
+import { describe, shownValue } from '../../server/workflow/forms.js'
+import { progressOf as progressOfSteps } from '../../server/workflow/progress.js'
+import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.js'
+import { SOURCES } from '../../test/support/test-sources.js'
 import { chooseView, trailLine } from '../../server/insights/overview.js'
 import { DEFAULT_TERMS } from '../../server/org/terms.js'
 import { canStart } from '../../server/requests/catalog.js'
-import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
-import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
+import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
+import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
 
 export const USERS = {
   sv: { name: 'Nguyễn Văn An', preferred_username: '2280600001', realm_access: { roles: ['sinh-vien'] } },
@@ -151,7 +151,7 @@ const TASK_FORM = {
 // /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
 const filled = (form, vars = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
-// /api/tasks/:id details: server/forms.js describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
+// /api/tasks/:id details: server/workflow/forms.js describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
 const details = (key, vars) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
 // Supplement changes are stored raw; /api/tasks/:id shows before/after with the same formatter as the details.
 const shownChanges = (key, changes) => changes.map((c) => {
@@ -159,8 +159,8 @@ const shownChanges = (key, changes) => changes.map((c) => {
   return p ? { ...c, before: shownValue(p, c.before), after: shownValue(p, c.after) } : c
 })
 
-// description, department, starters, steps and document are what /api/processes derives from the BPMN (server/definition.js,
-// server/progress.js planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
+// description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.js,
+// server/workflow/progress.js planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
 const planned = (...rows) => rows.map(([id, name, state]) => ({ id, name, state }))
 
 export const processes = [
@@ -221,7 +221,7 @@ export function requests() {
   }))
 }
 
-// /api/requests/:pid/timeline of the student's requests. steps are what server/progress.js planSteps gives for each
+// /api/requests/:pid/timeline of the student's requests. steps are what server/workflow/progress.js planSteps gives for each
 // state (the supplement step is the current step while the student holds it), progress is progressOf(steps) and the
 // events are the milestones the BFF lists, oldest first.
 const STEP = {
@@ -230,7 +230,7 @@ const STEP = {
 }
 const CTSV = { by: 'canbo.ctsv', byName: USERS.ctsv.name }
 
-// server/progress.js progressOf, with the one part of the flow graph it reads: which ids are the requester's
+// server/workflow/progress.js progressOf, with the one part of the flow graph it reads: which ids are the requester's
 // supplement step and the issuing step.
 const GRAPH = { nodes: new Map([['supplement', { supplement: true }], ['issue', { issue: true }]]) }
 const progressOf = (steps) => progressOfSteps(steps, GRAPH)
@@ -256,7 +256,7 @@ function plan(r, i) {
 export const NO_REQUEST = 'Không tìm thấy hồ sơ'
 export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
 
-// /api/requests/:pid/timeline graph: server/progress.js requesterGraph of a one-reviewer process.
+// /api/requests/:pid/timeline graph: server/workflow/progress.js requesterGraph of a one-reviewer process.
 const node = (id, kind, name, flags = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
 export const TRACK_GRAPHS = {
   'xac-nhan-sinh-vien': {
@@ -360,7 +360,7 @@ const AI_REVIEW = {
 }
 
 // The lookups each BPMN declares (lookup_<n>_<name> data objects). The lookup step writes <name>_found and
-// <name>_<column>; server/linked.js linkedData turns them into the cards, with the labels of api.nguon_du_lieu.
+// <name>_<column>; server/sources/linked.js linkedData turns them into the cards, with the labels of api.nguon_du_lieu.
 const LOOKUPS = {
   'xac-nhan-sinh-vien': { lookup_1_sv: 'students:student_id=initiator', lookup_2_hm: 'han_muc_giay:student_id=initiator' },
   'duyet-de-cuong': { lookup_1_cb: 'can_bo:ma_cb=initiator', lookup_2_hp: 'hoc_phan:ma_hp=maHocPhan' },
@@ -537,7 +537,7 @@ export function clarification(id) {
   return { comment: 'Bạn ghi rõ phường, xã cư trú hiện tại để Phòng CTSV xác nhận.' }
 }
 
-// managers is the BPMN's quanLyNhom. /api/admin/processes lists only what the user manages (server/ownership.js manages);
+// managers is the BPMN's quanLyNhom. /api/admin/processes lists only what the user manages (server/workflow/ownership.js manages);
 // anyone without quan-tri-quy-trinh gets the route's 403.
 const ADMIN_PROCESSES = [
   { key: 'xac-nhan-sinh-vien', name: NAME['xac-nhan-sinh-vien'], version: 3, deployedAt: ago(48), running: 12, managers: ['ctsv'] },
@@ -552,7 +552,7 @@ export const adminProcess = (key) => ADMIN_PROCESSES.find((p) => p.key === key)
 export const adminProcesses = (who = 'admin') => ADMIN_PROCESSES.filter((p) => manages(who, p.managers))
 
 // Why POST /api/admin/processes refuses the upload, or null: the route's checks in its order (administrator, file names,
-// then ownership read from the one BPMN's <process id> and quanLyNhom, worded by server/ownership.js uploadRefusal).
+// then ownership read from the one BPMN's <process id> and quanLyNhom, worded by server/workflow/ownership.js uploadRefusal).
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 export function uploadRefusal(who, files) {
   if (!isAdmin(who)) return NOT_ADMIN
@@ -578,7 +578,7 @@ export function uploadedKey(files) {
 
 // POST /api/agent/preflight. The missing fields come from server/requests/assistance.js validateDraft (which also throws the
 // route's 400s). The rule is taken as passed; all three screened processes ask the AI (screeningCriteria);
-// de-nghi-khac declares no screening rule. verdictFrom is a copy of server/screening.js's: that module loads
+// de-nghi-khac declares no screening rule. verdictFrom is a copy of server/requests/screening.js's: that module loads
 // platform.js, which reads process.env and cannot load in the browser.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
 function verdictFrom(rule, ai) {

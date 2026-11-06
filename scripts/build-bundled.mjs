@@ -4,9 +4,9 @@
 // the generated files are committed so they can be read and compared, and deployBundled reads them.
 // Registry kinds come from the test copy of api.nguon_du_lieu: bytes must not depend on a running database.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { normalizeSpec } from '../app/server/spec-normalize.js'
-import { build, packageFiles } from '../app/server/builder.js'
-import { SOURCES } from '../app/server/test-sources.js'
+import { normalizeSpec } from '../app/server/builder/spec-normalize.js'
+import { build, packageFiles } from '../app/server/builder/build.js'
+import { SOURCES } from '../app/test/support/test-sources.js'
 
 const dir = new URL('../app/processes/', import.meta.url)
 for (const file of readdirSync(new URL('specs/', dir)).filter((f) => f.endsWith('.json'))) {

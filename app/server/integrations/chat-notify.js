@@ -11,8 +11,8 @@
 // with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
 import { mmUsername } from './chat.js'
 import { loadConfig } from '../org/config.js'
-import { outcomeOf } from '../progress.js'
-import { SYSTEM_ADMIN } from '../users.js'
+import { outcomeOf } from '../workflow/progress.js'
+import { SYSTEM_ADMIN } from '../org/users.js'
 import { t, T } from '../org/terms.js'
 import { OVERDUE_HOURS } from '../insights/operations.js'
 

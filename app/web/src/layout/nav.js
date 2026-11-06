@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pages of the app, how the sidebar groups them for the signed-in user, and which item each route lights up.
 
-import { t, T } from '../terms.js'
+import { t, T } from '../core/terms.js'
 
 // A function, not a constant: the words are known only after main.js has read /api/config.
 // reviewer: canReview of the signed-in user; left out, the inbox keeps its reviewers' name.

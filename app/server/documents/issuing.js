@@ -2,10 +2,10 @@
 // "issue-document" step: the BPMN has just re-run its lookups and DMN rule. Renders the template the BPMN names,
 // stores the PDF and writes the ledger. Always answers with `issued`, so the BPMN can route a failure to people.
 import { randomUUID } from 'node:crypto'
-import { gw, bffToken, putFile, getFile } from '../platform.js'
-import { docTypeNames } from '../screening.js'
-import { reasonsOf } from '../rules.js'
-import { describe, processName } from '../forms.js'
+import { gw, bffToken, putFile, getFile } from '../infra/platform.js'
+import { docTypeNames } from '../requests/screening.js'
+import { reasonsOf } from '../workflow/rules.js'
+import { describe, processName } from '../workflow/forms.js'
 import { renderDocument, sha256Hex } from './documents.js'
 import { EMPTY_ANCHOR } from './anchors.js'
 import { readConfig, loadConfig } from '../org/config.js'

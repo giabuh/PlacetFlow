@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createApp } from 'vue'
 import App from './App.vue'
-import { kc, api } from './api.js'
-import { startupConfig } from './terms.js'
+import { kc, api } from './core/api.js'
+import { startupConfig } from './core/terms.js'
 import '@fontsource-variable/inter'
 import './theme.css'
 

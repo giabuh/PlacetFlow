@@ -6,7 +6,7 @@ import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { verify, DAU_SO, USERS, tasks as tasksOf, requests, startable } from './fixtures.js'
-import { routeOf } from '../src/router.js'
+import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium

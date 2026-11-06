@@ -4,7 +4,7 @@
      The same step may be `done` more than once (a request sent back for more information). -->
 <script setup>
 import UiBadge from './UiBadge.vue'
-import { shortDateTime } from '../format.js'
+import { shortDateTime } from '../core/format.js'
 
 defineProps({ steps: { type: Array, required: true } })
 

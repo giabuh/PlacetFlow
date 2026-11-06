@@ -3,9 +3,9 @@
      the line beside it is AppShell's, so it spans long pages. `unit` is the user's role label. -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { routeOf } from '../router.js'
+import { routeOf } from '../core/router.js'
 import { initials } from './nav.js'
-import { config, t } from '../terms.js'
+import { config, t } from '../core/terms.js'
 
 defineProps({ groups: { type: Array, required: true }, current: String, user: { type: Object, required: true }, unit: String, open: Boolean })
 const emit = defineEmits(['navigate', 'logout', 'close'])

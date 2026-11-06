@@ -2,7 +2,7 @@
 // Flowable external-worker loop shared by the BFF's background steps. A failing handler never leaves
 // the job hanging: it is completed with workerError (or, for retry workers, handed back to Flowable for a retry)
 // and the process moves on.
-import { gw, bffToken } from '../platform.js'
+import { gw, bffToken } from '../infra/platform.js'
 
 export function startWorker(topic, handler, log, { retry = false } = {}) {
   const workerId = `bff-${process.pid}`

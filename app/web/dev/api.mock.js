@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Stand-in for web/src/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
+// Stand-in for web/src/core/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
@@ -7,18 +7,18 @@
 import './node-shim.js'
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
-import { apiError } from '../src/api-error.js'
+import { apiError } from '../src/core/api-error.js'
 import { validateConfig, configFrom } from '../../server/org/terms.js'
 import { DAYS } from '../../server/insights/overview.js'
-import { build, packageFiles } from '../../server/builder.js'
-import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas-codec.js'
-import { checkGraph, checkGraphShape } from '../../server/canvas-check.js'
-import { prepareGraph } from '../../server/canvas-model.js'
-import { remapGraph } from '../../server/canvas-import.js'
-import { normalizeSpec } from '../../server/spec-normalize.js'
-import { portsOf } from '../src/screens/canvas/contract.js'
-import { availableTemplates } from '../../server/templates.js'
-import { SOURCES } from '../../server/test-sources.js'
+import { build, packageFiles } from '../../server/builder/build.js'
+import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.js'
+import { checkGraph, checkGraphShape } from '../../server/canvas/check.js'
+import { prepareGraph } from '../../server/canvas/model.js'
+import { remapGraph } from '../../server/canvas/import.js'
+import { normalizeSpec } from '../../server/builder/spec-normalize.js'
+import { portsOf } from '../src/features/canvas/model/contract.js'
+import { availableTemplates } from '../../server/workflow/templates.js'
+import { SOURCES } from '../../test/support/test-sources.js'
 
 const params = new URLSearchParams(location.search)
 const who = F.USERS[params.get('as')] ? params.get('as') : 'ctsv'
@@ -172,7 +172,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
 
-// As server/canvas-routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.
+// As server/canvas/routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.
 function canvasRoute(route, method, body) {
   const latest = (key) => state.versions[key] ?? (B.specRefusal(key, who) ? null : B.specAnswer(key)?.version ?? null)
   if (method === 'GET' && route.startsWith('/admin/canvas/process/')) {
@@ -223,8 +223,8 @@ function canvasRoute(route, method, body) {
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }
-// shortcut: copies of canvas-routes.js blockOf and canvas-zip.js zipStore. Both modules reach deploy.js, whose documents.js reads
-// node:crypto at load and stops the mock in a browser; import them instead once blockOf and FILE_NAME live in node-free modules.
+// shortcut: copies of server/canvas/routes.js blockOf and server/canvas/zip.js zipStore. Both modules reach server/workflow/deploy.js, which imports
+// node:fs and node:crypto at load, so it cannot load in the browser; import them instead once blockOf and FILE_NAME live in node-free modules.
 function blockOf(graph, { step, code, params }) {
   const first = (pred) => graph.nodes.find(pred)?.id ?? null
   if (step === 2) return first((x) => x.kind === 'start')

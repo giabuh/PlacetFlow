@@ -2,7 +2,7 @@
 // Scoring of a proposal (spec §11.3). Pure: it reads the proposal, never the model's prose. `buildChecked` is passed in, since
 // its module imports what an eval has no use for. Written and tested before any model run; changed only to fix a bug, and
 // never after the holdout has run.
-import { validateSpec } from '../server/spec.js'
+import { validateSpec } from '../server/builder/spec.js'
 
 const plain = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 

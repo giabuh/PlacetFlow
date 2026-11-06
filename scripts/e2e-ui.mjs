@@ -320,7 +320,7 @@ async function designAndRun() {
   const admin = await asUser('qt.quytrinh')
   // The canvas opens a process from a package: the same minimal process the builder writes, under a key of its own.
   const [{ build, packageFiles }, { normalizeSpec }, { SOURCES }] = await Promise.all([
-    import('../app/server/builder.js'), import('../app/server/spec-normalize.js'), import('../app/server/test-sources.js')])
+    import('../app/server/builder/build.js'), import('../app/server/builder/spec-normalize.js'), import('../app/test/support/test-sources.js')])
   const key = `de-nghi-kiem-thu-${String(stamp % 1000).padStart(3, '0')}`
   const spec = normalizeSpec({ ...JSON.parse(readFileSync(new URL('../app/examples/specs/minimal.json', import.meta.url), 'utf8')),
     key, name: `Đề nghị kiểm thử ${stamp}`, fields: [{ id: 'title', name: 'Nội dung cần xử lý', type: 'string', required: true }], managers: ['ctsv'], starterGroups: [], openToAll: true,

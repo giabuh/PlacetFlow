@@ -6,20 +6,20 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { buildChecked } from '../server/builder-routes.js'
-import { effortOf, modelOf, providerOf } from '../server/llm.js'
-import { proposePart } from '../server/proposal.js'
-import { promptSha256, TOOL_NAME } from '../server/proposal-prompts.js'
-import { findSchoolWords, jsonStrings, loadWords } from '../server/school-words.js'
+import { buildChecked } from '../server/builder/routes.js'
+import { effortOf, modelOf, providerOf } from '../server/ai/llm.js'
+import { proposePart } from '../server/builder/proposal.js'
+import { promptSha256, TOOL_NAME } from '../server/builder/proposal-prompts.js'
+import { findSchoolWords, jsonStrings, loadWords } from './school-words.js'
 import { expandCases, scoreCase, summarizeProposals } from './proposal-score.js'
 const here = (name) => new URL(`./${name}`, import.meta.url)
 // Everything that can move a figure: the prompts, the repair, the call, the scorer, the cases and catalogs, the model call, and the
-// code the scorer's build path and the school-word scan run through (buildChecked -> build, validatePackage -> definition, templates).
+// code the scorer's build path and the school-word scan run through (buildChecked -> build, validatePackage -> bpmn, templates).
 // Every file is under server/ or eval/, which the image copies whole (app/Dockerfile).
-const FROZEN_FILES = ['../server/proposal-prompts.js', '../server/proposal-repair.js', '../server/proposal.js', './proposal-score.js', './proposal.js',
-  './proposal-catalogs.json', './proposal-holdout.json', './proposal-cases.json', '../server/llm.js', '../server/agent.js',
-  '../server/spec.js', '../server/spec-normalize.js', '../server/builder.js', '../server/builder-routes.js', '../server/validate.js',
-  '../server/definition.js', '../server/templates.js', '../server/forms.js', '../server/screening.js', '../server/school-words.js', '../package-lock.json']
+const FROZEN_FILES = ['../server/builder/proposal-prompts.js', '../server/builder/proposal-repair.js', '../server/builder/proposal.js', './proposal-score.js', './proposal.js',
+  './proposal-catalogs.json', './proposal-holdout.json', './proposal-cases.json', '../server/ai/llm.js', '../server/ai/agent.js',
+  '../server/builder/spec.js', '../server/builder/spec-normalize.js', '../server/builder/build.js', '../server/builder/routes.js', '../server/workflow/validate.js',
+  '../server/workflow/bpmn.js', '../server/workflow/templates.js', '../server/workflow/forms.js', '../server/errors.js', '../server/requests/screening.js', './school-words.js', '../package-lock.json']
 export const HOLDOUT_MODEL = 'claude-haiku-5-5'
 export const HOLDOUT_PROVIDER = 'anthropic'
 export const HOLDOUT_EFFORT = 'low'
@@ -119,7 +119,7 @@ async function main() {
   if (checkOnly) return say(`Check passed: ${file}, ${cases.length} cases, ${llm.provider} ${llm.model} effort ${llm.effort}`)
   const words = loadWords(0)
   if (!words.length) throw new Error('the school words on stdin are empty: a scan that reads nothing would look clean')
-  const { chat } = await import('../server/agent.js')
+  const { chat } = await import('../server/ai/agent.js')
   const results = []
   for (const c of cases) {
     const r = await runCase(c, catalogs[c.catalog], chat, words)

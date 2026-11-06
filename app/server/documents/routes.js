@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Issued documents: the list, the PDF, revocation, and the public verification page the QR code opens.
-import { HttpError } from '../forms.js'
-import { templateLabel } from '../templates.js'
-import { loadConfig } from '../org/config.js'
+import { HttpError } from '../errors.js'
+import { templateLabel } from '../workflow/templates.js'
+import { loadConfig, ORG_NAME } from '../org/config.js'
 import { T } from '../org/terms.js'
 import { parseAnchor } from './anchors.js'
-import { ORG_NAME } from './documents.js'
 import { UUID, labelOf } from './labels.js'
 
 export function documentRoutes(app, ctx) {

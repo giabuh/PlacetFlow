@@ -7,8 +7,8 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { parseXml, byTag, NS, dataObjects, startForm, all } from '../app/server/definition.js'
-import { flowGraph, planSteps, progressOf } from '../app/server/progress.js'
+import { parseXml, byTag, NS, dataObjects, startForm, all } from '../app/server/workflow/bpmn.js'
+import { flowGraph, planSteps, progressOf } from '../app/server/workflow/progress.js'
 
 const REV = process.argv[2] ?? 'HEAD'
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
