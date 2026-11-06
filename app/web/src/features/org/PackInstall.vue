@@ -4,7 +4,7 @@
      The canvas opens in a new tab so the first-time passwords and the other suggestions stay on this page. -->
 <script setup>
 import { ref, computed, inject, nextTick } from 'vue'
-import { api } from '../../core/api.js'
+import { api, kc } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
 import { routeOf, DESCRIBE_KEY } from '../../core/router.js'
 import { t, capitalize } from '../../core/terms.js'
@@ -16,13 +16,14 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiTable from '../../ui/UiTable.vue'
-import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing } from './pack.js'
+import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing, keepInBrowser } from './pack.js'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
 const run = inject(RUN)
 const { files, preview, result, suggestion, failure, asking, table, drawing } = kept // failure: { step, message }
 const confirming = ref(false)
+keepInBrowser((() => { try { return localStorage } catch { return null } })(), kc.tokenParsed?.preferred_username)
 
 const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', 'Cài vào hệ thống', `AI đề xuất ${t('quyTrinh')}`])
 const steps = computed(() => {

@@ -44,16 +44,25 @@ test('a suggestion is never a dead end: before the install its button offers the
   assert.match(screen, /<UiButton v-else[^>]*@click="confirming = true">Cài gói để vẽ</)
 })
 
-test('leaving Settings and coming back keeps the work, in memory only: the result holds first-time passwords', async () => {
+test('the work is kept in the browser per user and shared by its tabs, never with the first-time passwords', async () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
   const settings = readFileSync(new URL('../Settings.vue', import.meta.url), 'utf8')
   assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, drawing \} = kept/)
   assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
   assert.match(settings, /const \{ tab \} = kept/)
-  assert.doesNotMatch(screen + settings, /sessionStorage/)
-  assert.deepEqual([...screen.matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => m[1]), ['`${DESCRIBE_KEY}${id}`'])
-  const { kept } = await import('../pack.js')
-  assert.equal(kept.tab.value, 'org')
+  const { kept, keepInBrowser, restore } = await import('../pack.js')
+  const store = new Map([['dxos-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], tab: 'pack', table: 'people' })]])
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  keepInBrowser(storage, 'an')
+  assert.deepEqual([kept.files.value.length, kept.tab.value, kept.table.value], [1, 'pack', 'people'], 'a reload or another tab finds the work')
+  kept.result.value = { ok: true, done: ['Đơn vị: 6'], accounts: [{ ma: 'lx.son', hoTen: 'Sơn', matKhau: 'bi-mat-1' }] }
+  const saved = store.get('dxos-goi:an')
+  assert.match(saved, /Đơn vị: 6/)
+  assert.doesNotMatch(saved, /bi-mat-1|lx\.son/, 'the passwords are never written')
+  assert.equal(kept.result.value.accounts.length, 1, 'this tab still shows them')
+  restore(JSON.stringify({ result: { ok: true, done: ['Đơn vị: 6'], accounts: [] }, table: 'units' }))
+  assert.deepEqual([kept.result.value.accounts.length, kept.table.value], [1, 'units'], 'another tab writing keeps this tab\'s passwords')
+  assert.equal(restore('không phải JSON'), false)
 })
 
 test('a suggestion card follows its canvas tab forward only: opened, drawn, deployed', async () => {
