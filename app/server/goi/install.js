@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// Installs a checked pack through the routes an administrator already uses, in the order scripts/cai-goi.sh keeps: a
+// head must exist as a person before a unit can name them. Every step creates or updates, so a failed install is fixed
+// by installing again; nothing is deleted and nobody loses a role.
+import { randomBytes } from 'node:crypto'
+
+class Stop extends Error {}
+
+const newPassword = () => randomBytes(12).toString('base64url')
+
+// `call(method, url, body)` answers { status, body }. Only people created here get a password: it is returned once and
+// the person must change it at first sign-in. A failed run still returns the accounts it made, or they would be lost.
+export async function installPack(pack, { call, writeBudgets, password = newPassword, log }) {
+  const done = [], accounts = []
+  const must = async (what, method, url, body, also = []) => {
+    const r = await call(method, url, body)
+    if (r.status < 300 || also.includes(r.status)) return r
+    throw new Stop(`${what}: ${r.body?.message ?? `lỗi ${r.status}`}`)
+  }
+  try {
+    if (pack.org) {
+      await must('Lưu cài đặt', 'PUT', '/api/admin/config', pack.org)
+      done.push(`Tên tổ chức: ${pack.org.orgName}`)
+    }
+    for (const u of pack.units) {
+      const made = await must(`Lưu đơn vị ${u.ma}`, 'POST', '/api/units', { ma: u.ma, ten: u.ten, approvers: [] }, [409])
+      if (made.status === 409) await must(`Lưu đơn vị ${u.ma}`, 'PUT', `/api/units/${u.ma}`, { ten: u.ten })
+    }
+    done.push(`Đơn vị: ${pack.units.length}`)
+
+    const ids = new Map()
+    for (const p of pack.people) {
+      const body = { firstName: p.firstName, lastName: p.lastName, email: p.email, roles: p.roles, unit: p.donVi, title: p.chucVu }
+      const made = await must(`Lưu người dùng ${p.ma}`, 'POST', '/api/users', { username: p.ma, ...body }, [409])
+      if (made.status !== 409) {
+        ids.set(p.ma, made.body.id)
+        const secret = password()
+        await must(`Đặt mật khẩu cho ${p.ma}`, 'POST', `/api/users/${made.body.id}/password`, { password: secret })
+        accounts.push({ ma: p.ma, hoTen: p.hoTen, matKhau: secret })
+        continue
+      }
+      const found = (await must(`Tìm người dùng ${p.ma}`, 'GET', `/api/users?q=${encodeURIComponent(p.ma)}`)).body.rows.find((u) => u.username === p.ma)
+      if (!found) throw new Stop(`Lưu người dùng ${p.ma}: email ${p.email} đã được người khác dùng`)
+      ids.set(p.ma, found.id)
+      await must(`Lưu người dùng ${p.ma}`, 'PUT', `/api/users/${found.id}`, { ...body, roles: [...new Set([...found.roles, ...p.roles])] })
+    }
+    done.push(`Người dùng: ${pack.people.length}, trong đó ${accounts.length} tài khoản mới`)
+
+    for (const u of pack.units.filter((x) => x.truong)) {
+      await must(`Gán trưởng đơn vị ${u.ma}`, 'PUT', `/api/units/${u.ma}`, { ten: u.ten, approvers: [ids.get(u.truong)] })
+    }
+    if (pack.budgets.length) {
+      await writeBudgets(pack.budgets)
+      done.push(`Định mức năm nay: ${pack.budgets.length} đơn vị`)
+    }
+    for (const p of pack.packages) {
+      const r = await must(`Triển khai quy trình ${p.key}`, 'POST', '/api/admin/processes', { files: p.files })
+      done.push(r.body.unchanged ? `Quy trình ${p.key}: không đổi` : `Quy trình ${p.key}: đã triển khai`)
+    }
+    return { ok: true, done, accounts }
+  } catch (e) {
+    if (!(e instanceof Stop)) log?.error({ err: e, detail: e.detail }, 'pack install failed')
+    return { ok: false, message: e instanceof Stop ? e.message : 'Nền tảng từ chối yêu cầu', done, accounts }
+  }
+}

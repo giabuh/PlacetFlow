@@ -11,6 +11,7 @@ import { HttpError } from '../../../server/errors.js'
 import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.js'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
+import { templateSummary } from '../../../server/ekg/narrate.js'
 import * as F from '../fixtures.js'
 import * as B from '../builder-fixtures.js'
 import { normalizeSpec } from '../../../server/builder/spec-normalize.js'
@@ -61,7 +62,7 @@ const INSTANCES = {
   p8: { hist: H('p8', XN, 20, [19, 'end-rejected']), vars: { initiator: 'sv8', docType: 'nvqs', title: 'Hoãn', decision: 'bo-sung', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý', note: 'Gửi người khác' } },
   p4: { hist: H('p4', XN, 10, [8, 'end-approved']), vars: { ...base, documentId: DOC, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 8.1, 'duyet')]) } },
   p5: { hist: H('p5', XN, 12, [11, 'end-rejected']), vars: { ...base, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 11.1, 'tu-choi', 'Đã đủ')]) } },
-  p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
+  p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
     supplementChanges: JSON.stringify(TT_CHANGES), revisionHistory: JSON.stringify([{ at: ago(0.5), actor: 'nv1', question: 'Hạng mục', comment: 'Hạng mục', changes: TT_CHANGES }]),
     approvers: ',canbo,', lyDoChuyenCap: 'Vượt ngưỡng', cb_found: true, cb_ma_cb: 'nv1', dm_found: true, dm_han_muc: 50000000, ruleOk: true, ruleReasons: '' } },
   // A đề nghị khác at Phòng Hành chính - Tổng hợp: no screening rule ran, so the review has rule null.
@@ -154,13 +155,15 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
+    if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
+    if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   // screening.js docTypeNames calls platform.gw itself: route its fetch to the same fake.
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
   // The AI is stubbed as in server/__tests__/workflow.test.js; summarizeObstacles groups the cases it is given.
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
+  const app = await buildApp({ logger: false, gw, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
     reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
     summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
     draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])),
@@ -625,4 +628,15 @@ test('mock operations list and board have the BFF shape and refuse unwatched pro
     assert.equal(res.statusCode, 403)
     assert.equal(res.json().message, F.NOT_WATCHING)
   } finally { await app.close() }
+})
+
+test('mock impact answers have the BFF shape; a process without amount and unit has none', async () => {
+  // t6 and the mock's task-tp1 are the same tờ trình (12.500.000 đ at Phòng Hành chính - Tổng hợp) over the same graph slice.
+  const [impact] = await realAll('tp', ['/api/tasks/t6/impact'])
+  sameShape([impact], [F.impact('task-tp1')])
+  assert.equal(impact.level, F.impact('task-tp1').level)
+  assert.throws(() => F.impact('task-1'), { status: 404 })
+  for (const id of ['task-tp2', 'task-bgd1']) assert.equal(F.impact(id).summary.text, templateSummary(F.impact(id)), id)
+  const inbox = F.tasks('tp')
+  for (const t of inbox) assert.equal(t.impactLevel, ['task-tp1', 'task-tp2', 'task-tp3'].includes(t.id) ? F.impact(t.id).level : null, t.id)
 })

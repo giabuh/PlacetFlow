@@ -10,7 +10,8 @@ import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
-for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`]) {
+// Third place: a project of this machine whose playwright matches the installed Chromium build (same as canvas-freeze.mjs).
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, () => '/home/giabao/dev/hutech-admit/e2e/']) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
     break
@@ -383,19 +384,19 @@ async function behaviour(browser) {
   page = await open(browser, '?as=ctsv', 1440)
   const appsText = await page.locator('main').innerText()
   report((await page.locator('h1').innerText()).trim() === `Chào ${USERS.ctsv.name}` &&
-    ['Duyệt và cấp văn bản', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
+    ['Đề nghị và phê duyệt', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
     'cổng ứng dụng: trang đầu hiện lời chào, đủ 3 ô và số việc cần xử lý')
   const extAttrs = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
   report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'cổng ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
-  await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+  await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
   await settle(page)
   report((await page.evaluate(() => location.hash)) === '#/tong-quan' && (await page.locator('h1').innerText()).trim() === 'Tổng quan',
-    'cổng ứng dụng: bấm "Duyệt và cấp văn bản" mở #/tong-quan')
+    'cổng ứng dụng: bấm "Đề nghị và phê duyệt" mở #/tong-quan')
   await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
   await settle(page)
   report((await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '),
-    'cổng ứng dụng: khối DX-OS trên thanh bên về lại #/')
-  await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+    'cổng ứng dụng: khối tổ chức đầu thanh bên về lại #/')
+  await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
   await settle(page)
   await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
   await settle(page)
@@ -561,7 +562,7 @@ async function behaviour(browser) {
     const nav = document.querySelector('nav[aria-label="Chức năng"]')
     const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
     const btn = [...nav.querySelectorAll('button')].find((el) => el.getAttribute('title') === 'Danh mục quy trình')
-    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span')].map((s) => s.textContent.trim()) : null }
+    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent.trim()) : null }
   })
   for (const as of ['sv', 'ctsv']) {
     page = await open(browser, `?as=${as}${routeOf('overview')}`, 1440)

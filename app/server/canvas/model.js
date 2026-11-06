@@ -26,7 +26,7 @@ export const NODE_SIZE = { w: 240, h: 96 }
 export const NOTE_SIZE = { w: 200, h: 90 }
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'goiYMuc']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc']
 const GENERATED_KEY = /^[a-zA-Z0-9]+_(dieuKien|capDuyet|t\d+|nhanh\d+)$/
 const MAX_BASE = 55
 const HIDDEN_OUT = /^nhanh[1-9]\d*$/

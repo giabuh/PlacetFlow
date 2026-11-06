@@ -2,10 +2,11 @@
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
+import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
-import { readAttachment } from '../infra/pdftext.js'
+import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
 import { linkedData, ruleOf, staffData } from '../sources/linked.js'
 import { runLookups, loadSources } from '../sources/lookup.js'
@@ -16,7 +17,8 @@ import { loadConfig } from '../org/config.js'
 import { t, T } from '../org/terms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
-import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf } from './instances.js'
+import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
+import { LEVEL_LABEL } from '../ekg/format.js'
 
 // The hint the process gives under a field (goiYMuc), for whoever fills it in.
 const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
@@ -25,7 +27,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -33,7 +35,7 @@ app.get('/api/processes', async (req) => {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.map(async (d) => {
+  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
@@ -113,6 +115,7 @@ app.post('/api/requests', async (req) => {
   await requireLatest(svc, await startableDefinition(svc, req.user, processId))
   const props = await startForm(svc, String(processId))
   const draft = validateDraft(props, values, false)
+  checkAttachment(draft.values)
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
@@ -122,6 +125,7 @@ app.post('/api/requests', async (req) => {
       method: 'POST',
       body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
+    ekgSync?.touch()
     return row
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
@@ -203,17 +207,20 @@ app.get('/api/requests/:pid/timeline', async (req) => {
 
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
+  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
   const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
   // A task of an older version is named after the latest version of its process.
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
-  const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
-  return [...tasks.values()].map((t) => {
+  // Newest first, like the requests list: the two queries overlap and come back in no shared order.
+  const tasks = [...new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
+  // Advisory only: a level that cannot be computed is null here and stops the task from batch approval.
+  const levels = await ekg.levelsFor(req.user, tasks)
+  return tasks.map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
     const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
-      escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null }
+      escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null, impactLevel: levels.get(t.id)?.level ?? null }
   })
 })
 
@@ -254,6 +261,7 @@ app.get('/api/tasks/:id', async (req) => {
     taskDefinitionKey: task.taskDefinitionKey,
     name: task.name,
     process: instanceProcess(pi),
+    processKey: String(pi.processDefinitionId ?? '').split(':')[0] || null,
     initiator: v.initiator,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
@@ -292,7 +300,10 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
 
 app.post('/api/tasks/:id', async (req) => {
   const svc = await bffToken()
-  await completeTask(svc, req.user, await allowedTask(svc, req.user, req.params.id), req.body?.values)
+  const task = await allowedTask(svc, req.user, req.params.id)
+  // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
+  if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, req.body?.values ?? {})
+  await completeTask(svc, req.user, task, req.body?.values)
   return { ok: true }
 })
 
@@ -312,6 +323,10 @@ app.post('/api/tasks/batch', async (req) => {
   // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
   for (const task of tasks) {
     try {
+      if (isSystemProcess(task.processDefinitionId)) {
+        skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận liên thông, hãy mở để xử lý` })
+        continue
+      }
       const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
       if (!isReview(form)) {
@@ -320,6 +335,16 @@ app.post('/api/tasks/batch', async (req) => {
       }
       if (verdict !== 'hop-le') {
         skipped.push({ id: task.id, message: `${await W('hoSo')} chưa được AI xác nhận là hợp lệ, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      // A request that would cost the organization much is read one by one, never approved in bulk (spec B7).
+      const impact = await ekg.levelOf(req.user, task, varsOf(vars))
+      if (impact?.failed) {
+        skipped.push({ id: task.id, message: `Chưa tính được mức tác động, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      if (impact?.level === 'cao' || impact?.level === 'nghiem-trong') {
+        skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL[impact.level]}, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' })
@@ -352,6 +377,8 @@ app.post('/api/files', async (req) => {
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
   name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
+  if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
   await putFile(key, req.body, req.headers['content-type'])
   return { key }
@@ -359,8 +386,8 @@ app.post('/api/files', async (req) => {
 
 // shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
 app.get('/api/files/:id/:name', async (req, reply) => {
-  // Certificates live in the same bucket but are only served through /api/documents/:id/pdf.
-  if (req.params.id === 'documents') throw new HttpError(404, 'Không tìm thấy tệp')
+  // Only keys POST /api/files writes: certificates (documents/) and bucket listings ("." or "..") never pass.
+  if (!KEY.test(`${req.params.id}/${req.params.name}`)) throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
   return reply.send(Buffer.from(await res.arrayBuffer()))

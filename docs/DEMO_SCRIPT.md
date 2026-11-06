@@ -49,6 +49,55 @@ Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài 
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
 
+## Kịch bản phụ: công ty mới tải tệp lên
+
+Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
+
+1. **Cài đặt**, thẻ **Cài gói ngành**, bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
+2. Bước 2: màn hình báo xưởng chưa có trưởng và chưa có định mức; xem từng bảng phòng ban, nhân sự, định mức. Chưa ghi gì.
+3. Bước 3, **Cài vào hệ thống**: tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
+4. Bước 4, **✦ AI đề xuất quy trình**: AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí. Nút này bấm được ngay khi tệp không có lỗi, kể cả trước khi cài; riêng việc vẽ phải chờ cài xong.
+5. **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn. Vẽ xong, danh sách lỗi tự mở với việc còn lại: AI không tự quyết ai được gửi, nên bấm **Để mọi người cùng gửi** hoặc bấm vào dòng lỗi để chọn nhóm, rồi **Triển khai bản mới**. Triển khai xong, màn hình về lại Cài đặt: thẻ đề xuất đã đổi thành **Đã triển khai** và bước 4 đếm số quy trình đã triển khai.
+6. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
+
+## Kịch bản phụ: đồ thị tri thức trên doanh nghiệp mẫu
+
+Khi được hỏi "các phòng giữ dữ liệu riêng thì người duyệt biết gì". Cần bản cài mới: `./scripts/init-env.sh --doanh-nghiep` trên volume trống, rồi `./scripts/up.sh`. Mỗi lần chạy e2e để lại một đề nghị bị từ chối, về sau được tính là tiền lệ, nên đừng dùng bản đã chạy e2e.
+
+Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sách dời theo ngày hiện tại.
+
+1. **Dữ liệu rời rạc.** Cho xem ba dòng của nhà cung cấp được cài sẵn, bằng các lệnh `psql` của `scripts/e2e-doanh-nghiep.sh`: Mua hàng có mã số thuế (`api.mh_ncc`), Kế toán không có (`api.kt_doi_tuong`), Kho gõ tay tên nhà cung cấp (`api.kho_tai_san`).
+2. **Gửi đề nghị dựng sẵn.** `nv.mkt` gửi "Mua bản quyền phần mềm thiết kế": loại chi "Phần mềm, bản quyền", 45.000.000 đ, mã số thuế 9900100001.
+3. **Mở với tư cách người duyệt.** `tp.mkt` mở đề nghị từ **Hộp việc**. Đọc bảng **Tác động nếu duyệt**:
+   - mức **Cao**;
+   - đã dùng 92% ngân sách năm, hết trước cuối năm;
+   - số điện thoại của nhà cung cấp (…456) trùng nhân viên Trần Thị Thu (Phòng Kinh doanh), hiện là "cần kiểm tra, chưa phải kết luận";
+   - khoản gia hạn hằng năm tăng khoảng 20%.
+4. **Cho xem căn cứ.** Bấm yếu tố trùng số điện thoại: đường căn cứ sáng lên trong đồ thị. Bấm nút nhà cung cấp: một nhà cung cấp, "hợp nhất từ 2 hồ sơ" của Mua hàng và Kế toán.
+5. **Hộp việc.** Cột "Tác động" và bộ lọc "Mức tác động". Duyệt hàng loạt bỏ qua đề nghị này.
+6. **Người gửi.** `nv.mkt` không thấy mức nào.
+
+## Kịch bản phụ: liên thông dữ liệu
+
+Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 còn hạn đến 25/11/2026; sau ngày đó yếu tố "đang giữ tài sản" không còn hiện.
+
+1. **Đăng ký nguồn.** `qt.hethong` mở **Bản đồ liên thông** và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
+   - Đề xuất: loại Tài sản, khóa `ma_ts`, `ten` → Tên, `ncc_ghi_tay` → Tên nhà cung cấp (ghi tay), `ngay_mua` → Ngày mua, `het_bao_hanh` → Ngày hết hạn. Đơn vị Kho vận chỉ do AI đề xuất; nếu đề xuất để trống đơn vị thì quản trị viên chọn "Kho vận".
+   - Cột "Dạng dữ liệu" cho thấy AI chỉ thấy dạng, không thấy giá trị.
+   - Bấm **Gửi xác nhận**.
+2. **Trưởng Kho xác nhận nguồn.** `tp.kho` mở "Xác nhận nguồn dữ liệu: Tài sản (Kho vận)" trong **Hộp việc**, đọc nghĩa của từng cột rồi chọn Duyệt.
+3. **Nối tên gõ tay.** Đồng bộ sau đó chạy tự động; muốn nhanh thì `qt.hethong` gọi `POST /api/admin/ekg/sync`. `tp.kho` có ba việc "Xác nhận nhà cung cấp": "An Phat" và "Thiet bi An Phat" là Thiết bị An Phát, "Phan mem Van Khe" là Phần mềm Vân Khê.
+   - Mở việc của Vân Khê. Cho xem lý do "Trùng 4/4 từ …" và các hồ sơ Mua hàng, Kế toán đứng sau ứng viên.
+   - Chọn ứng viên rồi Đồng ý.
+4. **Yếu tố mới khi duyệt.** Đồng bộ lại, rồi làm bước 2 và 3 của kịch bản trên. Bảng **Tác động nếu duyệt** có thêm dòng: "Kho vận đang giữ tài sản “Bản quyền phần mềm thiết kế (12 tháng)” của nhà cung cấp này, còn hạn đến 25/11/2026 (TS-003): sắp hết hạn, nhiều khả năng đây là gia hạn."
+5. **Dữ liệu lệch.** `ketoan` (Kế toán trưởng) có việc "Dữ liệu lệch: Số tài khoản của Quảng cáo Ánh Dương (mẫu)".
+   - Mua hàng là nguồn gốc; số tài khoản Kế toán ghi khác.
+   - Một đề nghị mua sắm với mã số thuế của Ánh Dương hiện "Số tài khoản của Quảng cáo Ánh Dương (mẫu) khác nhau giữa Phòng Mua hàng và Phòng Kế toán; Phòng Kế toán đang được giao xử lý." cho tới khi việc này được xử lý.
+6. **Bản đồ.** Quay lại **Bản đồ liên thông**:
+   - khối Kho vận có số bản ghi và phần trăm đã liên kết;
+   - đường nối hai nguồn ghi số nhà cung cấp chung;
+   - bảng việc đang chờ xếp theo đơn vị.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

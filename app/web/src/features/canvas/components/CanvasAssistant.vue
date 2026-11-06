@@ -74,7 +74,7 @@ function stop() {
 }
 if (props.start) {
   description.value = props.start
-  start()
+  ask()
 }
 </script>
 

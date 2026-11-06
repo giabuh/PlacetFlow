@@ -1,0 +1,77 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Tác động nếu duyệt" beside a review: the level, the summary (worded by the AI or the fixed sentence, and labelled so),
+     the budget bar, the factors by dimension and the small graph; choosing a factor lights its evidence in the graph. -->
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
+import { dateTime, money } from '../../core/format.js'
+import { t } from '../../core/terms.js'
+import { budgetBar, groupFactors, lit, pathText, stale } from './impact.js'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiBadge from '../../ui/UiBadge.vue'
+import UiButton from '../../ui/UiButton.vue'
+import MiniGraph from './MiniGraph.vue'
+
+const props = defineProps({ impact: Object, error: String, loading: Boolean })
+const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
+const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
+const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+const chosen = ref(null)
+const showGraph = ref(false)
+watch(() => props.impact, () => { chosen.value = null })
+const bar = computed(() => budgetBar(props.impact?.budget))
+const groups = computed(() => groupFactors(props.impact?.factors ?? []))
+const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
+</script>
+
+<template>
+  <UiPanel title="Tác động nếu duyệt" :class="`border-l-3 ${STRIPE[levelTone(impact?.level)]}`">
+    <template v-if="impact && !loading" #actions><UiBadge :tone="levelTone(impact.level)">{{ levelText(impact.level) }}</UiBadge></template>
+    <p v-if="loading" class="text-steel">Đang tính tác động…</p>
+    <p v-else-if="error" class="text-steel">{{ error }}</p>
+    <div v-else-if="impact" class="flex flex-col gap-4">
+      <div>
+        <p class="wrap-anywhere">{{ impact.summary.text }}</p>
+        <small class="mt-1 block text-micro text-fog">
+          {{ impact.summary.by === 'ai' ? 'AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu.' : 'Câu mẫu từ yếu tố cao nhất.' }}
+          Mức tác động chỉ để tham khảo, quyết định thuộc về bạn.
+        </small>
+      </div>
+      <section v-if="bar" aria-labelledby="h-impact-budget">
+        <h4 id="h-impact-budget" class="text-small font-medium">Ngân sách nếu duyệt</h4>
+        <div class="relative mt-1.5 flex h-3 overflow-hidden rounded-full bg-paper" role="img"
+          :aria-label="`Đã duyệt ${money(impact.budget.approved)}, đang chờ ${money(impact.budget.pending)}, ${t('hoSo')} này ${money(impact.budget.amount)}, hạn mức ${money(impact.budget.limit)}`">
+          <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
+          <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
+          <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
+          <span v-if="bar.over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
+        </div>
+        <p class="mt-1 text-micro text-fog">
+          Đã duyệt {{ money(impact.budget.approved) }} · đang chờ {{ money(impact.budget.pending) }} · {{ t('hoSo') }} này {{ money(impact.budget.amount) }} / hạn mức {{ money(impact.budget.limit) }}
+        </p>
+      </section>
+      <section v-for="g in groups" :key="g.dimension" :aria-labelledby="`h-impact-${g.dimension}`">
+        <h4 :id="`h-impact-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
+        <ul class="mt-1.5 flex flex-col gap-2">
+          <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`">
+            <button type="button" class="flex w-full items-start gap-2 rounded-button border px-3 py-2 text-left"
+              :class="chosen === f ? 'border-blue bg-blue-tint' : 'border-ash'" :aria-pressed="chosen === f" @click="chosen = chosen === f ? null : f">
+              <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+              <span class="wrap-anywhere">{{ f.text }}</span>
+            </button>
+            <p v-if="chosen === f" class="mt-1 pl-3 text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(f.path) }}</p>
+          </li>
+        </ul>
+      </section>
+      <div class="flex flex-col gap-2">
+        <div class="lg:hidden"><UiButton size="sm" :aria-expanded="showGraph" @click="showGraph = !showGraph">{{ showGraph ? 'Ẩn đồ thị' : 'Xem đồ thị' }}</UiButton></div>
+        <div :class="showGraph ? '' : 'max-lg:hidden'"><MiniGraph :graph="impact.graph" :lit="[...lit(chosen)]" /></div>
+      </div>
+      <p class="text-micro" :class="old || impact.syncError ? 'text-amber' : 'text-fog'">
+        <template v-if="!impact.syncedAt">Đồ thị tri thức chưa đồng bộ lần nào.</template>
+        <template v-else>Đồ thị tri thức cập nhật lúc {{ dateTime(impact.syncedAt) }}<template v-if="old">; dữ liệu có thể chưa mới</template>.</template>
+        <template v-if="impact.syncError"> Lần đồng bộ gần nhất bị lỗi.</template>
+      </p>
+    </div>
+  </UiPanel>
+</template>

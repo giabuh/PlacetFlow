@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+// Keeps the graph in step with its sources (spec B3): read everything, project it, send it to api.ekg_sync, which writes only
+// what changed under an advisory lock. One run at a time in this process. A full sync takes seconds at demo size, so a
+// change runs one a few seconds later instead of patching the neighbourhood it touched.
+import { readSources } from './sources.js'
+import { project } from './project.js'
+import { ORG_NAME } from '../org/config.js'
+
+// shortcut: the whole graph in one request; above 5 MB, send the diff by source instead.
+const WARN_BYTES = 5 * 1024 * 1024
+
+export function createSync({ gw, bffToken, idp, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null }) {
+  let running = null
+  let started = false
+  let timer = null
+
+  async function once() {
+    const svc = await bffToken()
+    try {
+      const rows = await read({ gw, svc, idp, log })
+      const p = { at: new Date().toISOString(), ...project({ ...rows, orgName }) }
+      const bytes = Buffer.byteLength(JSON.stringify(p))
+      if (bytes > WARN_BYTES) log.warn({ bytes }, 'ekg sync payload above 5 MB')
+      const written = await gw(svc, '/data/rpc/ekg_sync', { method: 'POST', body: { p } })
+      // Proposals and conflicts follow the graph just written (spec 2, C6); the next sync retries what fails here.
+      if (reconcile) await reconcile(svc, rows).catch((err) => log.warn({ err, detail: err.detail }, 'ekg reconcile failed'))
+      return written
+    } catch (e) {
+      // The panel shows the last error next to the last sync time, so a stale graph is never silent.
+      await gw(svc, '/data/rpc/ekg_sync_error', { method: 'POST', body: { p: { error: String(e.detail ?? e.message) } } })
+        .catch((err) => log.warn({ err }, 'ekg sync error not recorded'))
+      throw e
+    }
+  }
+
+  async function run() {
+    while (running) await running.catch(() => {})
+    const mine = once()
+    running = mine
+    try { return await mine } finally { if (running === mine) running = null }
+  }
+
+  const quietly = () => run().catch((e) => log.warn({ err: e, detail: e.detail }, 'ekg sync failed'))
+
+  // After a request or a decision. Before start (tests, a buildApp without the main block) it does nothing.
+  function touch() {
+    if (!started) return
+    clearTimeout(timer)
+    timer = setTimeout(quietly, debounceMs)
+    timer.unref?.()
+  }
+
+  function start() {
+    started = true
+    quietly()
+    setInterval(quietly, everyMs).unref()
+  }
+
+  return { run, touch, start }
+}

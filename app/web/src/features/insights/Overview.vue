@@ -7,8 +7,8 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { control } from '../../ui/classes.js'
-import { ago, dateTime, hours, number, vietnamHour } from '../../core/format.js'
+import { input } from '../../ui/classes.js'
+import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -72,7 +72,7 @@ onMounted(load)
 watch(inject(RELOAD), load)
 
 const hour = vietnamHour()
-const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${me.name ?? me.preferred_username ?? 'bạn'}`
+const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me) || 'bạn'}`
 const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ` · tính trên 1000 ${t('hoSo')} gần nhất` : ''}`)
 const compareLabel = computed(() => `so với ${data.value.days} ngày trước`)
 
@@ -122,11 +122,11 @@ const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0 wrap-anywhere">
-        <h2 class="text-heading font-semibold">{{ greeting }}</h2>
+        <h2 class="font-display text-heading font-bold">{{ greeting }}</h2>
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <UiField id="overview-days" label="Khoảng thời gian">
-        <select id="overview-days" v-model.number="days" :disabled="!!busy" :class="control" class="sm:w-40">
+        <select id="overview-days" v-model.number="days" :disabled="!!busy" :class="input" class="sm:w-40">
           <option v-for="n in PERIODS" :key="n" :value="n">{{ n }} ngày</option>
         </select>
       </UiField>

@@ -58,9 +58,14 @@ test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs 
   assert.equal(calls, 3)
 })
 
-test('a start text sends the first request with it at once, with no confirm', async () => {
+test('a start text sends the first request with it at once on an empty board, and asks first over content', async () => {
+  const kept = []
+  const asking = await mountAssistant(async (b) => { kept.push(b); return ok(b.part) }, { hasContent: true, start: LONG })
+  await asking.settle()
+  assert.ok(asking.text.includes('Thay nội dung đang có?'))
+  assert.equal(kept.length, 0)
   const sent = []
-  const page = await mountAssistant(async (b) => { sent.push(b); return ok(b.part) }, { hasContent: true, start: LONG })
+  const page = await mountAssistant(async (b) => { sent.push(b); return ok(b.part) }, { hasContent: false, start: LONG })
   await page.settle()
   assert.equal(sent[0].part, 1)
   assert.ok(JSON.stringify(sent[0]).includes(LONG), 'the start text is what is sent')

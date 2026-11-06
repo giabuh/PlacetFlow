@@ -73,6 +73,26 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 - **`duyet-to-trinh` không đọc tệp "Báo giá" (không bắt buộc).** Nhãn `hop-le` của quy trình này không nói gì về tệp đó.
 - **AI đọc tối đa 50 trang và 6000 ký tự.** Bản scan không có chữ nên luôn đến người duyệt kèm cảnh báo. Đề cương dài có nhiều dòng bắt đầu bằng một con số trần (bảng lịch học) có thể khiến bước rút gọn lùi về lấy đầu và cuối tệp, và có thể mất một đề mục. Bước chặn cố định chỉ đọc 1.000.000 ký tự đầu của tệp.
 
+## Tóm tắt tác động (đồ thị tri thức)
+
+Bảng **Tác động nếu duyệt** nhờ model diễn đạt 2-3 câu từ các yếu tố đã tính (`app/server/ekg/narrate.js`).
+
+- **Model nhận gì:** chỉ mức và chữ của các yếu tố. Giá trị liên hệ (số điện thoại, email, tài khoản) không bao giờ được gửi; chữ của yếu tố chỉ có 3 ký tự cuối.
+- **Bước chặn số:** mọi số, phần trăm và ngày trong câu trả lời phải có trong chữ của các yếu tố, nếu không thì hiện câu mẫu cố định. Cũng hiện câu mẫu khi model quá thời gian chờ hoặc không trả lời.
+- **Bảng cho biết đang hiện câu nào:** "AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu." hoặc "Câu mẫu từ yếu tố cao nhất."
+- **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì chữ của các yếu tố tới Anthropic.
+- **Chưa có đo đạc nào** cho phần tóm tắt này. Bước chặn số bảo đảm con số, không bảo đảm câu văn đúng ý.
+
+## Đề xuất nghĩa cột (liên thông dữ liệu)
+
+Khi quản trị hệ thống đăng ký một nguồn, model đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`app/server/ekg/mapping.js`, một lời gọi công cụ `propose_mapping`).
+
+- **Model nhận gì:** tên và nhãn của nguồn, tên và nhãn các cột, danh sách đơn vị, và dạng dữ liệu của tối đa 50 dòng: tỷ lệ trống, số chữ số, có phải email hay ngày, có dấu tiếng Việt, tỷ lệ giá trị khác nhau. Không có giá trị nào.
+- **Kiểm tra câu trả lời:** loại thực thể và cột khóa phải có thật. Nghĩa thuộc loại khác, cột không có, hoặc một nghĩa gán cho hai cột bị bỏ; đơn vị lạ thành trống. Khi model không trả lời hay trả lời sai dạng, quy tắc theo tên cột đề xuất thay, và màn hình ghi "Đề xuất theo tên cột (không dùng AI)".
+- **Không có gì được lưu từ đề xuất:** quản trị viên sửa rồi gửi, và trưởng đơn vị sở hữu duyệt trước khi nguồn vào đồ thị.
+- **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì tên cột và dạng dữ liệu tới Anthropic.
+- **Chưa có đo đạc nào** cho phần này. So khớp tên nhà cung cấp và phát hiện dữ liệu lệch không dùng AI.
+
 ## Trợ lý gợi ý quy trình
 
 Trên khung vẽ trống (**Tạo quy trình**), ô **✦ Mô tả bằng lời, AI vẽ giúp** và nút **✦ AI vẽ quy trình** ở góc trên bên phải mở một khung nhập: người quản trị mô tả quy trình bằng tiếng Việt, trợ lý gọi mô hình ba lượt (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt) rồi vẽ các khối lên khung vẽ, từng khối một, có nút **Dừng**. Người quản trị đọc lại, sửa, **Chạy thử** và **Triển khai bản mới** bằng chính các đường của khung vẽ; trợ lý không có quyền nào mà khung vẽ chưa có, và khung vẽ vẫn chạy y như cũ khi không dùng nó. Chỗ trợ lý muốn nhắc hiện thành huy hiệu tím trên khối; ghi chú không gắn được vào khối nằm trong thẻ **Trợ lý ghi chú**, đọc xong bấm **Đã đọc**.
@@ -97,7 +117,15 @@ Các số trên đo trên sourceSha256 `4087c2ed…`. Thay đổi từ đó: m�
 
 Từ `d49abe8b…`, các tệp của máy chủ chỉ được chuyển vào thư mục theo miền (`server/builder/`, `server/workflow/`, `server/ai/`, `server/requests/screening.js`, `eval/school-words.js`) và `HttpError` được tách từ `forms.js` sang `server/errors.js`, không đổi logic nào; dòng nhập và chú thích ghi đường dẫn cũ đổi theo. `promptSha256` giữ nguyên `071693cf…` (những gì mô hình đọc giống nhau từng byte) và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `244a8477…`.
 
-Từ `244a8477…`, quy trình có thể khai báo gợi ý cho từng mục của biểu mẫu (dataObject `goiYMuc`): `workflow/validate.js` nhận và kiểm tra dataObject này, `workflow/bpmn.js` đọc nó, `builder/spec.js` giữ tên `goiYMuc` làm tên dành riêng. Đề xuất của AI không bao giờ có gợi ý, nên đường dựng và kiểm tra mà bộ chấm đi qua cho cùng kết quả. Lời nhắc không đổi (`promptSha256` vẫn `071693cf…`). Kiểm chứng không gọi mô hình: chấm lại 52 đề xuất đã lưu trong `app/eval/results/proposal-*.json` (4 lần chạy bộ dev, 1 lần chạy bộ đối chứng) bằng `scoreCase` trên mã mới, cả 52 ra đúng điểm đã ghi. Bộ đối chứng không chạy lại nên vẫn là dữ liệu chưa thấy. Bản đóng băng nay ghi `6828730d…`.
+Từ `244a8477…`, `workflow/validate.js` nhận thêm đối tượng dữ liệu `fieldMeanings` (mục nào là số tiền, đơn vị chịu chi, loại chi, nhà cung cấp, dùng cho đồ thị tri thức; chỉ gắn bằng tay trên khung vẽ) và giữ riêng tên `fieldMeanings`, không cho mục biểu mẫu nào dùng. Trợ lý dựng quy trình không sinh đối tượng này. `promptSha256` giữ nguyên `071693cf…` và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `8c68c5e7…`.
+
+Sổ nguồn dữ liệu đang chạy nay có thêm `ekg_ngan_sach` (chỉ số ngân sách tính từ đồ thị tri thức, không phải dữ liệu cá nhân); đợt đo đóng băng không đo nguồn này. Không hàm băm nào đổi.
+
+Từ `a01a4834…`, `workflow/validate.js` từ chối khóa của quy trình hệ thống (`xac-nhan-lien-thong`) trong gói tải lên và quy trình vẽ, không đổi gì khác. `promptSha256` giữ nguyên `071693cf…` và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `a4ca65fc…`. Danh mục dữ liệu của doanh nghiệp mẫu có thêm các nguồn cho phần liên thông; đợt đo đóng băng không đo các nguồn này.
+
+Từ `8c68c5e7…`, `app/package-lock.json` có thêm hai gói phông chữ của giao diện mới (`@fontsource-variable/plus-jakarta-sans`, `@fontsource/be-vietnam-pro`, chỉ dùng ở web); không mã nào bộ đo chạy thay đổi. `promptSha256` giữ nguyên `071693cf…`; bản đóng băng nay ghi `a01a4834…`.
+
+Từ `a4ca65fc…`, quy trình có thể khai báo gợi ý cho từng mục của biểu mẫu (dataObject `goiYMuc`): `workflow/validate.js` nhận và kiểm tra dataObject này, `workflow/bpmn.js` đọc nó, `builder/spec.js` giữ tên `goiYMuc` làm tên dành riêng. Đề xuất của AI không bao giờ có gợi ý, nên đường dựng và kiểm tra mà bộ chấm đi qua cho cùng kết quả. Lời nhắc không đổi (`promptSha256` vẫn `071693cf…`). Kiểm chứng không gọi mô hình: chấm lại 52 đề xuất đã lưu trong `app/eval/results/proposal-*.json` (4 lần chạy bộ dev, 1 lần chạy bộ đối chứng) bằng `scoreCase` trên mã mới, cả 52 ra đúng điểm đã ghi. Bộ đối chứng không chạy lại nên vẫn là dữ liệu chưa thấy. Bản đóng băng nay ghi `250513c0…`.
 
 **Ngưỡng và kết quả.** Ngưỡng đặt trước khi chạy: bộ đối chứng đạt hợp lệ từ 70%, tức 9/12 ca, trên `claude-haiku-5-5`. Kết quả: 12/12, **đạt**. Cả 12 ca của bộ đối chứng hợp lệ; 10/12 vừa hợp lệ vừa đúng ý, 9/12 đúng cả bốn (mục bắt buộc 10, nguồn dữ liệu 10, nhóm duyệt 11). Không có lần chạy nào bị hủy hay thất bại, không có bản nào chứa từ ngữ của trường. Lời nhắc và quy tắc sửa đã đóng băng trước khi chạy bộ đối chứng và không đổi sau đó; bộ dev chỉ chỉnh trong các vòng ghi ở trên.
 

@@ -24,3 +24,17 @@ test('reviewer task keeps "Ý kiến trước:" and the AI / rule side column', 
   assert.match(html, /Kiểm tra theo luật/)
   assert.match(html, /Quyết định/)
 })
+
+test('a confirmation of the knowledge graph shows its panel in place of the impact, without a sender, and its choice is not a free field', async () => {
+  const task = { ...taskDetail('task-1'), processKey: 'xac-nhan-lien-thong', name: 'Xác nhận nhà cung cấp', process: 'Xác nhận liên thông dữ liệu',
+    initiator: undefined, details: [], ai: null, rule: null, linked: [], ruleReasons: null, lastComment: null, changes: [], revisions: [], mode: 'review',
+    form: [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, value: '',
+      enumValues: [{ id: 'dong-y', name: 'Đúng là nhà cung cấp này' }, { id: 'khong-phai', name: 'Không phải' }] },
+    { id: 'ungVien', name: 'Nhà cung cấp được chọn', type: 'string', writable: true, value: '' }] }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, busy: '' })
+  assert.match(html, /Đang tải nội dung cần xác nhận…/)
+  assert.doesNotMatch(html, /Tác động nếu duyệt|Đang tính tác động/)
+  assert.doesNotMatch(html, /undefined/)
+  assert.doesNotMatch(html, /Nhà cung cấp được chọn/, 'the panel offers the candidates, not a text box')
+  assert.match(html, /Đúng là nhà cung cấp này/)
+})

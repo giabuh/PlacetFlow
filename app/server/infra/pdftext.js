@@ -7,7 +7,7 @@ import { getFile as storedFile } from './platform.js'
 
 // /api/files writes <uuid>/<sanitized name>. Issued certificates share the bucket under documents/, and the key is a
 // string the submitter sends, so anything else must not reach storage.
-const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?!\.+$)[\p{L}\p{N}._-]+$/iu
+export const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?!\.+$)[\p{L}\p{N}._-]+$/iu
 const WORKER = new URL('./pdftext-worker.js', import.meta.url)
 const TIME_LIMIT_MS = 20_000
 const HEAP_MB = 256

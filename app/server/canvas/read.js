@@ -2,6 +2,7 @@
 // packageToGraph (spec §5.6): reads a BPMN and its DMN files as a canvas graph. Only exact builder patterns fold into
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.js'
+import { parseMeanings } from '../workflow/meanings.js'
 import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, fieldHints } from '../workflow/bpmn.js'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.js'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.js'
@@ -380,6 +381,9 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
     imports,
     dropped: [...dropped],
   })
+  // Each start field gets back what it means to the knowledge graph; a meaning naming no field is dropped.
+  const meanings = parseMeanings(objects.fieldMeanings)
+  for (const f of g.nodes.find((n) => n.kind === 'start')?.props.fields ?? []) if (meanings[f.id]) f.meaning = meanings[f.id]
   // A folded hidden table is derived from its branch, never trusted as stored (contract, Keys and tables).
   const plan = hiddenPlan(g)
   g.tables = g.tables.map((t) => {

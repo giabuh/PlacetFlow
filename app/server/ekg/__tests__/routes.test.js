@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// The panel's route (reviewers and staff of an expense request only), the admin's "sync now", the inbox level and the batch
+// approval that leaves Cao and above to be read one by one, through the real app with a fake gateway.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../../index.js'
+import { HttpError } from '../../errors.js'
+
+const VARS = { initiator: 'nv.mkt', title: 'Mua bản quyền', soTien: 45_000_000, donVi: 'mkt', fieldMeanings: 'soTien=amount, donVi=unit', aiVerdict: 'hop-le' }
+const list = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const BUDGET = { key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', props: { unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000 } }
+const SLICE = { budget: BUDGET, nextBudget: null, unit: null, submitter: null, vendor: null, category: null, peers: [], vendorRecords: [], contacts: [], state: { version: 1 } }
+// 500.000.000 đ approved in March: approving 45.000.000 đ more uses 90% of the budget.
+const HIGH = { ...SLICE, peers: [{ key: 'Request:import:T-1', label: 'Khoản cũ', props: { unit: 'mkt', year: 2026, process: 'mua-sam', category: null, vendor: null,
+  submitter: 'nv.mkt', status: 'approved', sentBack: false, reasons: [], amount: 500_000_000, submittedAt: '2026-03-01', decidedAt: '2026-03-01' } }] }
+
+async function harness(t, over = {}) {
+  const state = { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, review: true, vars: VARS, slice: SLICE, version: 1, touches: 0,
+    task: { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null }, ...over }
+  const gw = async (_token, path, opts = {}) => {
+    if (path === '/workflow/runtime/tasks/t1') return opts.method ? null : state.task
+    if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
+    if (path.startsWith('/workflow/form/form-data?taskId=')) {
+      return { formProperties: state.review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }]
+        : [{ id: 'title', name: 'Tiêu đề', type: 'string', writable: true }] }
+    }
+    if (path === '/workflow/runtime/process-instances/p1/variables') return list(state.vars)
+    if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (path === '/data/rpc/ekg_state') return { version: state.version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
+    if (path === '/data/rpc/ekg_slice') {
+      if (state.sliceDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+      return state.slice
+    }
+    if (path === '/workflow/query/tasks') return { data: opts.body.assignee ? [] : [{ ...state.task, variables: list(state.vars) }] }
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 1, data: [{ id: 'mua-sam:1:5', key: 'mua-sam', name: 'Mua sắm' }] }
+    if (path.startsWith('/data/cau_hinh?')) return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const ekgSync = state.ekgSync ?? { run: async () => ({}), touch: () => { state.touches++ }, start() {} }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync,
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
+    narrateImpact: async () => ({ text: 'Tóm tắt', by: 'template' }) })
+  t.after(() => app.close())
+  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+  return { state, call }
+}
+
+test('a reviewer or staff member of an expense request gets its impact; the submitter\'s step and other processes get none', async (t) => {
+  const { state, call } = await harness(t)
+  const res = await call('GET', '/api/tasks/t1/impact')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().level, 'trung-binh')
+  assert.deepEqual(res.json().summary, { text: 'Tóm tắt', by: 'template' })
+  assert.equal(res.json().syncedAt, '2026-11-01T01:00:00Z')
+  state.review = false
+  assert.equal((await call('GET', '/api/tasks/t1/impact')).statusCode, 200, 'a staff step: candidate groups, no decision, no assignee')
+  state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'nv.mkt' }
+  assert.equal((await call('GET', '/api/tasks/t1/impact')).statusCode, 404)
+  state.review = true
+  state.task = { ...state.task, taskDefinitionKey: 'tpReview', assignee: null }
+  state.vars = { initiator: 'sv1', title: 'Đi xe buýt' }
+  const other = await call('GET', '/api/tasks/t1/impact')
+  assert.equal(other.statusCode, 404)
+  assert.match(other.json().message, /không có số tiền và đơn vị chịu chi/)
+  state.user = { ...state.user, roles: ['khac'] }
+  assert.equal((await call('GET', '/api/tasks/t1/impact')).statusCode, 403)
+})
+
+test('a graph that cannot be read answers 503 with a plain message', async (t) => {
+  const { call } = await harness(t, { sliceDown: true })
+  const res = await call('GET', '/api/tasks/t1/impact')
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.json().message, 'Chưa tính được tác động, hãy thử lại sau')
+})
+
+test('the inbox shows each expense task\'s level; batch approval leaves Cao and above, or a failed level, to be read', async (t) => {
+  const { state, call } = await harness(t)
+  assert.equal((await call('GET', '/api/tasks')).json()[0].impactLevel, 'trung-binh')
+  state.version = 2
+  state.slice = HIGH
+  const high = await call('POST', '/api/tasks/batch', { ids: ['t1'] })
+  assert.equal(high.statusCode, 200, high.body)
+  assert.deepEqual(high.json(), { done: [], skipped: [{ id: 't1', message: 'Mức tác động Cao, hãy xem từng hồ sơ' }] })
+  state.version = 3
+  state.sliceDown = true
+  assert.equal((await call('GET', '/api/tasks')).json()[0].impactLevel, null, 'the inbox still opens')
+  assert.equal((await call('POST', '/api/tasks/batch', { ids: ['t1'] })).json().skipped[0].message, 'Chưa tính được mức tác động, hãy xem từng hồ sơ')
+  state.version = 4
+  state.sliceDown = false
+  state.slice = SLICE
+  assert.deepEqual((await call('POST', '/api/tasks/batch', { ids: ['t1'] })).json().done, ['t1'])
+  assert.equal(state.touches, 1, 'a decision updates the graph')
+  state.vars = { ...VARS, soTien: '' }
+  const nofacts = await call('POST', '/api/tasks/batch', { ids: ['t1'] })
+  assert.deepEqual(nofacts.json().done, [], 'no amount: not approved in bulk')
+  assert.equal(nofacts.json().skipped[0].message, 'Chưa tính được mức tác động, hãy xem từng hồ sơ')
+})
+
+test('only a system administrator runs a sync now; a failure says so without internals', async (t) => {
+  let runs = 0
+  const ekgSync = { run: async () => { if (++runs > 1) throw new Error('database down'); return { nodes: 3, edges: 2, inserted: 5, closed: 0, version: 2, at: '2026-11-01T01:00:00Z' } }, touch() {}, start() {} }
+  const { state, call } = await harness(t, { ekgSync })
+  assert.equal((await call('POST', '/api/admin/ekg/sync')).statusCode, 403)
+  state.user = { ...state.user, roles: ['quan-tri-he-thong'] }
+  const ok = await call('POST', '/api/admin/ekg/sync')
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.equal(ok.json().nodes, 3)
+  const down = await call('POST', '/api/admin/ekg/sync')
+  assert.equal(down.statusCode, 502)
+  assert.doesNotMatch(down.body, /database down/)
+})

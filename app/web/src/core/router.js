@@ -13,6 +13,7 @@ export const ROUTES = {
   docs: 'van-ban',
   operations: 'van-hanh',
   insights: 'vuong-mac',
+  lienThong: 'lien-thong',
   admin: 'quan-ly',
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',
@@ -22,6 +23,11 @@ export const ROUTES = {
   roles: 'vai-tro',
   system: 'he-thong',
 }
+
+// A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).
+export const DESCRIBE_KEY = 'dxos-mo-ta:'
+// The canvas tab tells the pack screen in another tab how far that description has come: { id, state: 'drawn' | 'deployed', name, key }.
+export const DRAW_CHANNEL = 'dxos-goi-ve'
 
 const FALLBACK = 'home'
 // The old address of the 6-step form still opens the canvas; links are only ever built from ROUTES.

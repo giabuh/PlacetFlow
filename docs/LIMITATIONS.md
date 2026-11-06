@@ -3,6 +3,19 @@
 
 Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [AI_EVALUATION.md](AI_EVALUATION.md).
 
+- Dữ liệu doanh nghiệp mẫu mang ngày 2025-11-01 … 2026-10-31, ngân sách cho 2026 và 2027. Sau 2027 phải dời ngày trong bộ sinh dữ liệu. Chuyển một bản cài giữa hai chế độ (trường và doanh nghiệp) cần volume trống.
+- Đồ thị tri thức:
+  - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
+  - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.
+  - Mức tác động chỉ để tham khảo và không đổi định tuyến.
+  - Mỗi lần đồng bộ đọc tối đa 1000 dòng mỗi trang và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
+  - Một bản cài là một tổ chức.
+  - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
+  - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
+  - Trưởng đơn vị không sửa bảng nghĩa ngay trong việc xác nhận, chỉ duyệt hoặc trả lại kèm ý kiến. Quản trị hệ thống sửa rồi gửi lại.
+  - Bản đồ liên thông xếp các nguồn trên một vòng: khoảng 8 nguồn thì các khối còn không chồng lên nhau.
+  - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
+  - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP).
@@ -17,6 +30,10 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Có bốn mẫu văn bản (giấy xác nhận sinh viên, phiếu ban hành đề cương, phiếu phê duyệt, phiếu xác nhận chung); mẫu mới cần thêm vào `app/server/documents/documents.js` và danh sách cho phép trong `app/server/workflow/validate.js`.
 - Khung vẽ chưa có: tra cứu gắn riêng cho từng khối (nguồn dữ liệu chọn chung cho cả quy trình), duyệt song song, thông báo, nhắc việc và quy trình con. Bảng luật của nhánh ẩn chỉ đọc được các biến mà DMN đọc được.
 - Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
+- Cài gói ở màn Cài đặt: chỉ đọc CSV (chưa đọc Excel), tối đa 200 người một lần, chưa tạo được vai trò hay bảng dữ liệu mới, và một gói cài nhầm không tự gỡ được.
+- Chưa có nút gỡ quy trình đã triển khai; có thể tải bản mới đè lên nhưng tên cũ vẫn còn trong danh mục.
+- AI đề xuất quy trình từ tệp của tổ chức chưa có bài đo chất lượng riêng; đề xuất chỉ là chữ, người xem lại trên khung vẽ rồi mới triển khai.
+- Trưởng đơn vị và Ban Giám đốc duyệt được đề nghị do chính mình gửi; hệ thống chưa chặn việc tự duyệt.
 - "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
 - Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
 - Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.

@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { NS, parseXml, serializeXml, byTag, all } from './bpmn.js'
 import { validatePackage } from './validate.js'
+import { SYSTEM_PROCESSES } from './system.js'
 
 export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 
@@ -122,6 +123,17 @@ export async function deployPackage(gw, svc, files, sources) {
   return { key, deploymentId: dep.id, decisions: [...out.pinned.values()] }
 }
 
+// The same package uploaded again (a pack installed twice) must not add a version. Only the latest counts, so going
+// back to an older package still deploys.
+export async function latestIsSame(gw, svc, files) {
+  const { bpmn } = checkPackageFiles(files)
+  const key = byTag(parseXml(bpmn.xml), NS.bpmn, 'process')[0]?.getAttribute('id')
+  const latest = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0]
+  if (!latest?.deploymentId) return null
+  const dep = await gw(svc, `/workflow/repository/deployments/${enc(latest.deploymentId)}`)
+  return dep.name === bundleName(key, files) ? { key, deploymentId: dep.id, unchanged: true } : null
+}
+
 // Bundled processes (app/processes/<key>.bpmn20.xml + <key>.*.dmn) are deployed when their content is new to the
 // platform; a version an administrator uploaded later is left alone until the bundle itself changes.
 // A package that is wrong (4xx, including Flowable refusing it) is logged and skipped so the others still deploy;
@@ -156,4 +168,20 @@ export function uploadedFiles(body) {
     throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
   }
   return files
+}
+
+// The platform's own processes (processes/he-thong/, SYSTEM_PROCESSES) are deployed in every mode and never through
+// validatePackage, which keeps their worker topic and their data-named group out of uploaded processes. A content already
+// on the platform is skipped, as for the bundled ones.
+export async function deploySystem(gw, svc, dir, log) {
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.bpmn20.xml')).sort()) {
+    const key = file.slice(0, -'.bpmn20.xml'.length)
+    if (!SYSTEM_PROCESSES.has(key)) throw new Error(`${file} is not a system process`)
+    const files = [{ name: file, xml: readFileSync(join(dir, file), 'utf8') }]
+    const name = bundleName(key, files)
+    const existing = await gw(svc, `/workflow/repository/deployments?name=${enc(name)}`)
+    if (existing.total > 0) continue
+    await gw(svc, `/workflow/repository/deployments?deploymentName=${enc(name)}`, { method: 'POST', form: upload(file, files[0].xml) })
+    log.info({ key, bundle: name }, 'system process deployed')
+  }
 }

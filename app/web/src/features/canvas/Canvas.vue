@@ -3,7 +3,7 @@
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, provide, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { api } from '../../core/api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
@@ -40,13 +40,15 @@ import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
 import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
 import { cleanText } from './model/text.js'
+import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
 import { pathView } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
-const props = defineProps({ processKey: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
+const props = defineProps({ processKey: String, describe: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const refresh = inject(REFRESH)
+provide('legacyTheme', true)
 
 // Read once: a window widened later must not turn a phone's read-only page into a board that skipped the draft offer.
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
@@ -109,6 +111,12 @@ const draftStoreKey = draftKey(props.username, props.processKey, 'canvas')
 const storage = (() => { try { return localStorage } catch { return null } })()
 const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false; saved.value = true } })
 let autosave = makeAutosave()
+// The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
+const describedKey = `${DESCRIBE_KEY}${props.describe}`
+const described = (() => {
+  if (!wide || props.processKey || !props.describe) return ''
+  try { return cleanText(storage?.getItem(describedKey) ?? '').trim() } catch { return '' }
+})()
 const forgetGoiY = () => { clearGoiY(storage, draftStoreKey); goiY.value = null }
 const dropDraft = () => {
   try { storage.removeItem(draftStoreKey) } catch { /* the next opening offers it again */ }
@@ -234,12 +242,14 @@ const open = () => {
       offerDraft()
     }
     held.value = true
-    if (!offer.value) preview()
+    if (!offer.value) { preview(); startDescribed() }
   }).finally(() => { loading = null })
   return loading
 }
 
 // The race is in model/preview-state.js: an answer applies only to the graph it was asked about, else the current one is asked.
+let listAfterDraw = false
+let drawnFromPack = false
 const preview = createPreview({
   wireOf: () => (editable.value ? { graph: graph.value, baseVersion: baseVersion.value } : null),
   ask: (wire) => api('/admin/canvas/check', { method: 'POST', body: wire }),
@@ -253,6 +263,9 @@ const preview = createPreview({
     answered = store.get().graph
     fixStale.value = false
     store.setAnswer(answer)
+    // After an AI drawing the errors are what is left to do: shown at once, and told to the pack card it came from.
+    if (listAfterDraw) { listAfterDraw = false; if (errors.value.length) listOpen.value = true }
+    if (drawnFromPack) tellPack('drawn', graph.value.process, [...new Set(errors.value.map((f) => f.message))])
   },
   onFail() { checkFailed.value = true },
   alive: () => mounted,
@@ -305,11 +318,33 @@ function restore() {
   offer.value = null
   loadError.value = ''
   startOver()
+  startDescribed()
 }
 function discard() {
   dropDraft()
   offer.value = null
   preview()
+  startDescribed()
+}
+// A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
+let describedDone = false
+// Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
+const back = described ? { to: 'settings', label: 'Về Cài đặt' } : { to: 'admin', label: `Về danh sách ${t('quyTrinh')}` }
+// Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
+function tellPack(state, process, todo) {
+  if (!describedDone) return
+  try {
+    const c = new BroadcastChannel(DRAW_CHANNEL)
+    c.postMessage({ id: props.describe, state, name: process.name, key: process.key, ...(todo && { todo }) })
+    c.close()
+  } catch { /* an old browser: the card just keeps its state */ }
+}
+function startDescribed() {
+  if (!described || describedDone) return
+  describedDone = true
+  try { storage?.removeItem(describedKey) } catch { /* it is only read once per page anyway */ }
+  history.replaceState(null, '', routeOf('canvas'))
+  openAssistant(described)
 }
 
 // The modes that colour the board: opening one closes the others.
@@ -411,6 +446,9 @@ async function handoff({ spec, notes, aiCriteria }) {
   saveGoiY(storage, draftStoreKey, goiY.value)
   side.value = null
   runReveal(next)
+  listAfterDraw = true
+  drawnFromPack = describedDone
+  tellPack('drawn', next.process)
 }
 function readNotes() {
   goiY.value = { ...goiY.value, notes: goiY.value.notes.filter((n) => n.node != null) }
@@ -533,9 +571,11 @@ const deploy = () => run('Đang triển khai…', async () => {
   autosave.clear()
   forgetGoiY()
   confirming.value = false
+  drawnFromPack = false
+  tellPack('deployed', graph.value.process)
   toast({ title: `Đã triển khai ${graph.value.process.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
   await refresh()
-  navigate('admin')
+  navigate(back.to)
 })
 // §9.3: "Giữ bản của tôi" takes the newer version as the base and asks again, naming what it overwrites. With no version the process
 // is gone: the base becomes null, so this is a new process again. A failed read of the newer figures only leaves the older ones.
@@ -588,9 +628,9 @@ const openNewer = () => run('Đang mở…', async () => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-4" :data-canvas-screen="editable && catalog ? '' : undefined">
+  <div class="flex min-h-0 flex-1 flex-col gap-4" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
-      <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
+      <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
@@ -610,13 +650,21 @@ const openNewer = () => run('Đang mở…', async () => {
 
     <UiPanel v-else-if="offer" title="Có bản nháp chưa triển khai">
       <div class="flex flex-col gap-4">
+        <p v-if="described" class="text-sm text-charcoal">Bạn mở khung vẽ để AI vẽ một đề xuất. Trên máy này còn bản vẽ dở của lần trước, chưa triển khai. Bỏ bản nháp thì AI vẽ ngay; giữ lại thì AI hỏi trước khi thay.</p>
+        <p v-else class="text-sm text-charcoal">Lần trước bạn vẽ dở mà chưa triển khai. Khôi phục để vẽ tiếp, hoặc {{ processKey ? 'bỏ để mở phiên bản trên máy chủ' : 'bỏ để bắt đầu lại từ đầu' }}.</p>
         <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
         <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
         <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
         <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
         <div class="flex flex-wrap gap-2">
-          <UiButton @click="restore">Khôi phục bản nháp</UiButton>
-          <UiButton @click="discard">Bỏ bản nháp</UiButton>
+          <template v-if="described">
+            <UiButton id="c-offer-ai" variant="primary" @click="discard">Bỏ bản nháp, để AI vẽ</UiButton>
+            <UiButton @click="restore">Giữ bản nháp</UiButton>
+          </template>
+          <template v-else>
+            <UiButton @click="restore">Khôi phục bản nháp</UiButton>
+            <UiButton @click="discard">Bỏ bản nháp</UiButton>
+          </template>
         </div>
       </div>
     </UiPanel>
@@ -638,7 +686,7 @@ const openNewer = () => run('Đang mở…', async () => {
           </div>
         </div>
         <div class="absolute top-3 left-3 z-10 flex max-w-dialog items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
-          <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
+          <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
           <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate text-body font-semibold hover:underline" @click="infoOpen = true">{{ processName }}</button>
           <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>

@@ -15,9 +15,9 @@ const SPOKEN = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Sắ
 // Each state differs in shape, not only colour: a check, a ring around a filled dot, a solid empty ring, a dashed empty ring.
 const DOT = {
   done: 'bg-green-tint text-green',
-  current: 'border-2 border-blue bg-blue-tint',
-  next: 'border-2 border-smoke bg-canvas',
-  maybe: 'border-2 border-dashed border-smoke bg-canvas',
+  current: 'border-2 border-blue bg-blue text-canvas',
+  next: 'border-2 border-smoke bg-paper text-fog',
+  maybe: 'border-2 border-dashed border-smoke bg-paper text-fog',
 }
 
 // The time is dd/mm HH:MM in Vietnam time, left out when the step has no usable timestamp.
@@ -31,7 +31,7 @@ const doneLine = (step) => [step.byName || step.by, shortDateTime(step.at)].filt
       <div class="flex flex-col items-center md:flex-row" aria-hidden="true">
         <span class="flex size-7 shrink-0 items-center justify-center rounded-pill text-small font-medium" :class="DOT[step.state]">
           <template v-if="step.state === 'done'">✓</template>
-          <span v-else-if="step.state === 'current'" class="size-3 rounded-pill bg-blue"></span>
+          <span v-else-if="step.state === 'current'" class="size-3 rounded-pill bg-canvas"></span>
         </span>
         <span v-if="i < steps.length - 1" class="my-1 min-h-4 w-px flex-1 md:mx-2 md:my-0 md:h-px md:min-h-0 md:w-auto"
           :class="step.state === 'done' ? 'bg-green' : 'bg-ash'"></span>

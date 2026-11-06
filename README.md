@@ -35,7 +35,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 - **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
 - **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng.
-- **Một lõi cho mọi tổ chức:** chế độ sạch dựng hệ thống trống; tên tổ chức và từ ngữ (đề nghị, hồ sơ, phòng ban…) đổi ở màn hình Cài đặt.
+- **Một lõi cho mọi tổ chức:** một ngành chỉ là dữ liệu: phòng ban, nhân sự, định mức, từ ngữ và quy trình gói trong một thư mục, cài bằng một lệnh hoặc tải lên ở màn Cài đặt, không thêm SQL hay mã nguồn. AI đọc mô tả của tổ chức và đề xuất nên vẽ quy trình nào trước. Repo kèm gói công ty thương mại và bộ mẫu trường đại học.
 
 <details>
 <summary><b>Mục lục</b></summary>
@@ -58,7 +58,17 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 Trong doanh nghiệp, mỗi thủ tục nội bộ (tạm ứng, mua sắm, nghỉ phép, xác nhận công tác) đi qua nhiều phòng ban; dữ liệu để duyệt nằm rải rác, người gửi không biết hồ sơ đang ở đâu, và giấy tờ phát ra thì bên ngoài không tự kiểm tra được. DX-OS đưa các thủ tục đó lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban và cấp văn bản PDF có mã QR.
 
-Bản demo cài sẵn bộ quy trình của một trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) làm ví dụ. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn.
+Gói [`app/goi/doanh-nghiep/`](app/goi/doanh-nghiep/) dựng một công ty thương mại với ba quy trình: đề nghị mua sắm, đề nghị tạm ứng và đơn xin nghỉ phép. Bộ mẫu trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) là ví dụ thứ hai. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn; quy trình của ngành khác vẽ trên khung vẽ hoặc tải lên như bình thường.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/design/anh-danh-muc.png" alt="Danh mục quy trình của công ty thương mại, nhóm theo phòng ban"/><br/><sub>Danh mục quy trình, có chuỗi bước và chứng từ sẽ nhận</sub></td>
+    <td width="50%"><img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm, bên cạnh là kết quả luật và dữ liệu tra từ các phòng ban"/><br/><sub>Người duyệt thấy kết quả luật, dữ liệu liên thông và nhận xét của AI</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan của giám đốc: số hồ sơ, hồ sơ theo quy trình và định mức theo phòng"/><br/><sub>Tổng quan của lãnh đạo: hồ sơ theo quy trình, định mức đã dùng của từng phòng</sub></td>
+  </tr>
+</table>
 
 - **Tầng 1, nền tảng dịch vụ lõi (không có giao diện):** định danh/SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
 - **Tầng 2, ứng dụng quy trình:** giao diện web, BFF, khung vẽ quy trình, worker AI và trang kiểm chứng công khai.
@@ -67,12 +77,15 @@ Bài toán, điểm mới và nguồn trích dẫn: [docs/PROBLEM.md](docs/PROBL
 
 ## Chạy nhanh
 
-Cần Docker 24+, Docker Compose v2.20+, khoảng 10 GB RAM trống, `curl` và `jq`.
+Cần Docker 24+, Docker Compose v2.20+, ít nhất 4 GB RAM trống (8 GB nếu chạy mô hình AI trên máy bằng Ollama), `curl` và `jq`.
 
 ```bash
 git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 ./scripts/up.sh                  # sinh .env, kiểm tra máy, dựng và chờ healthy, in địa chỉ và tài khoản
+./scripts/reset-demo.sh --goi doanh-nghiep   # chuyển sang gói công ty thương mại (xóa dữ liệu demo hiện có)
 ```
+
+`up.sh` trên máy mới dựng bộ mẫu trường đại học; bảng dưới là tài khoản của bộ mẫu đó.
 
 Để bật AI, điền `ANTHROPIC_API_KEY` vào `.env` rồi chạy `docker compose up -d` (hoặc dùng model tại chỗ, xem [Mô hình AI](#mô-hình-ai)). Mở **http://localhost:9080**, mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`:
 
@@ -86,6 +99,22 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 | `admin` | Mọi chức năng trên một tài khoản |
 
 Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/CONFIGURATION.md#chat-nội-bộ-mattermost).
+
+### Doanh nghiệp mẫu
+
+`./scripts/init-env.sh --doanh-nghiep` rồi `./scripts/up.sh` chạy doanh nghiệp mẫu thay cho trường: bảy phòng ban, dữ liệu rời rạc theo cách đặt tên riêng của từng phòng, một năm chi tiêu và ba quy trình chi (tạm ứng, mua sắm, thanh toán). Trường vẫn là mặc định. Mật khẩu: `DEMO_USER_PASSWORD` trong `.env`.
+
+| Tài khoản | Vai trò | Thử gì |
+|---|---|---|
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem bản đồ vận hành và đồ thị tri thức |
+| `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình |
+| `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi tạm ứng, mua sắm, thanh toán |
+| `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
+| `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
+| `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`) | Khung vẽ, triển khai, chạy thử ba quy trình chi |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
+| `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
 
 Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md). Mẫu cấu hình (chỉ để đọc, `up.sh` tự sinh `.env`): [.env.example](.env.example).
 
@@ -121,14 +150,16 @@ Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng d�
 ```
 CORE-DX/
 ├── app/
-│   ├── server/        # BFF Fastify: index.js lắp ráp; requests/, documents/, workflow/, org/, insights/,
-│   │                  # system/, integrations/ theo miền; khung vẽ, trợ lý AI và lõi BPMN ở gốc
+│   ├── server/        # BFF Fastify: index.js lắp ráp; requests/, documents/, workflow/, org/, insights/, sources/,
+│   │                  # canvas/, builder/, ai/, system/, integrations/, infra/ theo miền
 │   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
-│   ├── processes/     # Quy trình mẫu BPMN + DMN, triển khai lúc khởi động
+│   ├── goi/           # Gói ngành: cài bằng scripts/cai-goi.sh hoặc ở màn Cài đặt, không có SQL (doanh-nghiep/)
+│   ├── examples/      # Mẫu để thử: quy trình rời, bộ tệp của một công ty mới (cong-ty-moi/)
+│   ├── processes/     # Quy trình BPMN + DMN của bộ mẫu trường, triển khai lúc khởi động
 │   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)
 │   └── eval/          # Bộ đo sàng lọc AI và trợ lý gợi ý quy trình
 ├── platform/          # Cấu hình Keycloak, APISIX, PostgreSQL
-├── scripts/           # up.sh, reset-demo.sh, smoke.sh, e2e.sh, import-csv.sh…
+├── scripts/           # up.sh, reset-demo.sh, cai-goi.sh, smoke.sh, e2e.sh, import-csv.sh…
 ├── docs/              # Tài liệu, mục lục ở docs/README.md
 └── docker-compose.yml # Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
@@ -138,9 +169,10 @@ CORE-DX/
 ```bash
 ./scripts/up.sh                 # dựng cả hệ thống
 ./scripts/smoke.sh              # kiểm tra dịch vụ lõi và quy tắc chặn của cổng
-./scripts/e2e.sh                # chạy trọn luồng qua API
+./scripts/e2e.sh                # chạy trọn luồng qua API (bộ mẫu trường)
+./scripts/e2e-goi.sh            # chạy trọn luồng của gói công ty thương mại
 node scripts/e2e-ui.mjs         # mở mọi màn ở 1440 và 390 px, kèm kiểm tra trợ năng axe (cần Playwright)
-./scripts/reset-demo.sh         # đưa dữ liệu demo về như mới cài (xóa mọi hồ sơ; giữ .env và model AI)
+./scripts/reset-demo.sh         # đưa dữ liệu demo về như mới cài (xóa mọi hồ sơ; giữ model AI); --goi truong|doanh-nghiep để đổi bộ mẫu
 ./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv   # nạp danh sách sinh viên
 cd app && npm test              # unit test
 docker compose down             # dừng

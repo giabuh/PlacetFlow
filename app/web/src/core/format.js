@@ -71,4 +71,9 @@ export function number(n, digits = 1) {
 export const money = (n) => (Number.isFinite(n) ? `${number(n, 0)} đ` : '—')
 
 // A duration in hours: "20,5 giờ"; '—' when there is none.
-export const hours = (n) => (Number.isFinite(n) ? `${number(n)} giờ` : '—')
+// Under an hour reads in minutes. The overview rounds its average to 0.1 h, so 0 means under 3 minutes, not "0 giờ".
+export const hours = (n) => (!Number.isFinite(n) ? '—' : n >= 1 ? `${number(n)} giờ` : n > 0 ? `${Math.round(n * 60)} phút` : 'dưới 3 phút')
+
+// A person's name from the token, family name first as Vietnamese is written. Keycloak's own `name` claim is
+// "given family", which reads "Văn An Nguyễn"; it is only the fallback for an account without the two parts.
+export const personName = (claims) => [claims?.family_name, claims?.given_name].filter(Boolean).join(' ') || claims?.name || claims?.preferred_username || ''

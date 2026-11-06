@@ -8,6 +8,7 @@ const skip = existsSync(dir) ? false : 'platform/ is outside the Docker build co
 const load = name => JSON.parse(readFileSync(new URL(name, dir), 'utf8'))
 const demo = skip ? null : load('realm-dxos.json')
 const sach = skip ? null : load('realm-sach.json')
+const doanh = skip ? null : load('realm-doanh-nghiep.json')
 
 test('clean realm has the same clients as the demo realm', { skip }, () => {
   assert.deepEqual(sach.clients, demo.clients)
@@ -15,7 +16,7 @@ test('clean realm has the same clients as the demo realm', { skip }, () => {
 })
 
 test('both realms set frontendUrl to PUBLIC_URL/auth and dxos-web redirects to 9080 and PUBLIC_URL', { skip }, () => {
-  for (const realm of [demo, sach]) {
+  for (const realm of [demo, sach, doanh]) {
     assert.equal(realm.attributes?.frontendUrl, '${PUBLIC_URL}/auth')
     const web = realm.clients.find(c => c.clientId === 'dxos-web')
     for (const u of ['${PUBLIC_URL}/*', 'http://localhost:9080/*', 'http://127.0.0.1:9080/*', 'http://localhost:5173/*']) {
@@ -32,15 +33,33 @@ test('both realms set frontendUrl to PUBLIC_URL/auth and dxos-web redirects to 9
   }
 })
 
+test('enterprise realm has the same clients and realm name as the demo realm', { skip }, () => {
+  assert.deepEqual(doanh.clients, demo.clients)
+  assert.equal(doanh.realm, demo.realm)
+})
+
 test('clean realm has a single administrator user', { skip }, () => {
   assert.deepEqual(sach.users.filter(u => !u.serviceAccountClientId).map(u => u.username), ['quan.tri'])
 })
 
 test('every role a user holds is defined in the realm', { skip }, () => {
-  const defined = new Set(sach.roles.realm.map(r => r.name))
-  for (const u of sach.users) {
-    for (const r of u.realmRoles.filter(r => r !== 'default-roles-dxos')) assert.ok(defined.has(r), `${u.username} holds undefined role ${r}`)
+  for (const realm of [sach, doanh]) {
+    const defined = new Set(realm.roles.realm.map(r => r.name))
+    for (const u of realm.users) {
+      for (const r of u.realmRoles.filter(r => r !== 'default-roles-dxos')) assert.ok(defined.has(r), `${u.username} holds undefined role ${r}`)
+    }
+    for (const r of realm.roles.realm.flatMap(r => r.composites?.realm ?? [])) assert.ok(defined.has(r), `composite holds undefined role ${r}`)
   }
+})
+
+test('enterprise realm has exactly the demo accounts of the plan', { skip }, () => {
+  // default-roles-dxos is Keycloak's own baseline role, not a plan role
+  const users = doanh.users.filter(u => !u.serviceAccountClientId).map(u => [u.username, u.realmRoles.filter(r => r !== 'default-roles-dxos').sort()])
+  assert.deepEqual(Object.fromEntries(users), {
+    admin: ['admin'], 'qt.hethong': ['quan-tri-he-thong'], 'qt.quytrinh': ['nhan-vien', 'quan-tri-quy-trinh'],
+    giamdoc: ['ban-giam-doc', 'nhan-vien'], 'tp.mkt': ['nhan-vien', 'tp-mkt'], 'nv.mkt': ['nhan-vien'],
+    'nv.kho': ['nhan-vien'], 'tp.kho': ['nhan-vien', 'tp-kho'], ketoan: ['ke-toan', 'nhan-vien', 'tp-ktoan'],
+  })
 })
 
 test('clean realm carries no school roles', { skip }, () => {
@@ -124,4 +143,15 @@ test('only the system administrators hold quan-tri-he-thong', { skip }, () => {
 test('no realm description exceeds the Keycloak varchar(255) column', { skip }, () => {
   const walk = (o, f) => { if (o && typeof o === 'object') for (const k in o) typeof o[k] === 'string' && k === 'description' ? assert.ok(Buffer.byteLength(o[k]) <= 255, `${f}: description of ${o.clientId || o.name} is too long`) : walk(o[k], f) }
   for (const f of ['realm-dxos.json', 'realm-sach.json']) walk(load(f), f)
+})
+
+test('both realms slow down password guessing and refuse short passwords', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    assert.equal(realm.bruteForceProtected, true)
+    // Temporary lockout only: a permanent one would let anyone lock the administrator out by guessing.
+    assert.equal(realm.permanentLockout, false)
+    assert.ok(realm.failureFactor > 0 && realm.failureFactor <= 10)
+    assert.match(realm.passwordPolicy, /\blength\(8\)/)
+    assert.match(realm.passwordPolicy, /\bnotUsername\b/)
+  }
 })

@@ -23,12 +23,19 @@ const ledgerGraph = (fn = () => {}) => copy((g) => {
 const codes = (g, c = ctx) => ruleFindings(g, c).map((f) => f.code)
 const only = (g, code, c = ctx) => assert.deepEqual(codes(g, c), [code])
 
+const meant = (g, pairs) => { for (const [id, m] of pairs) node(g, 'start').props.fields.find((f) => f.id === id).meaning = m }
+
 test('minimal graph and the ledger copy are clean', () => {
   assert.deepEqual(ruleFindings(minimal, ctx), [])
   assert.deepEqual(ruleFindings(ledgerGraph(), ctx), [])
+  assert.deepEqual(ruleFindings(copy((g) => meant(g, [['soTien', 'amount'], ['title', 'unit']])), ctx), [])
 })
 
 const cases = {
+  'field-meaning-duplicate': copy((g) => meant(g, [['soTien', 'amount'], ['title', 'unit'], ['note', 'unit']])),
+  'field-meaning-amount': copy((g) => meant(g, [['title', 'amount'], ['note', 'unit']])),
+  'field-meaning-type': ledgerGraph((g) => meant(g, [['soTien', 'category']])),
+  'field-meaning-pair': copy((g) => meant(g, [['title', 'category']])),
   'managers-empty': copy((g) => { g.process.managers = [] }),
   'managers-admin': copy((g) => { g.process.managers = ['phong-a', 'quan-tri-quy-trinh'] }),
   'starters-empty': copy((g) => { g.process.starters = [] }),

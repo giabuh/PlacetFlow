@@ -12,7 +12,7 @@ test('student sees only the work group, with "Cần bổ sung" instead of the re
   assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, undefined)
-  assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', count: 2 })
+  assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', icon: 'library-big', count: 2 })
 })
 
 test('canReview: a role with a department reviews, read from the role list, so any organization\'s own roles work', () => {
@@ -39,10 +39,10 @@ test('requesters see "Cần bổ sung" in the sidebar, page title and breadcrumb
   }
 })
 
-test('no item carries a decorative icon, and processes are not listed one by one', () => {
+test('every item carries a Lucide icon name, pages do not, and processes are not listed one by one', () => {
   const groups = navGroups({ roles: ['sinh-vien', 'quan-tri-quy-trinh', 'ban-giam-doc', 'quan-tri-he-thong'], taskCount: 3, hasInsights: true, processes: PROCESSES })
   const items = groups.flatMap((g) => g.items)
-  assert.ok(items.every((i) => !('icon' in i)))
+  assert.ok(items.every((i) => typeof i.icon === 'string' && i.icon))
   assert.ok(items.every((i) => !i.id.startsWith('start:')))
   assert.ok(Object.values(pages()).every((p) => !('icon' in p)))
 })
@@ -64,7 +64,7 @@ test('design group follows roles and insights; system group only for system admi
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
   assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
-    { id: 'admin', title: 'Quản lý quy trình' }, { id: 'operations', title: 'Bản đồ vận hành' }, { id: 'insights', title: 'Vướng mắc' }] })
+    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'insights', title: 'Vướng mắc', icon: 'chart-column' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations', 'insights'])
   assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'settings'])
@@ -219,4 +219,15 @@ test('operations board item is under Thiết kế & vận hành for leadership, 
   assert.ok(ids(['quan-tri-quy-trinh']).includes('operations'))
   assert.ok(ids(['ctsv'], true).includes('operations'))
   assert.ok(!ids(['sinh-vien'], false).includes('operations'))
+})
+
+test('the integration map: an item under Thiết kế & vận hành for whoever /api/lien-thong/quyen lets see it, a unit head included', () => {
+  const design = (over) => navGroups({ roles: ['tp-kho'], taskCount: 0, hasInsights: false, ...over }).find((g) => g.label === 'Thiết kế & vận hành')
+  assert.equal(design({}), undefined)
+  assert.deepEqual(design({ lienThong: true }).items.map((i) => [i.id, i.title, i.icon]), [['lienThong', 'Bản đồ liên thông', 'network']])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false, lienThong: true })[1].items.map((i) => i.id), ['operations', 'lienThong', 'settings'])
+  assert.equal(crumbOf({ name: 'lienThong', params: {} }), 'Thiết kế & vận hành / Bản đồ liên thông')
+  assert.deepEqual(routeOfItem('lienThong'), { name: 'lienThong', params: {} })
+  assert.equal(itemOf({ name: 'lienThong', params: {} }), 'lienThong')
+  assert.equal(pages().lienThong.desc, 'Dữ liệu của các phòng ban nối với nhau ở đâu, và việc xác nhận nào đang chờ.')
 })

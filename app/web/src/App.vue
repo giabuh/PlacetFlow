@@ -2,6 +2,7 @@
 <script setup>
 import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { kc, api } from './core/api.js'
+import { personName } from './core/format.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.js'
 import { knownRoute, parseRoute, routeOf } from './core/router.js'
 import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
@@ -27,6 +28,7 @@ import Units from './features/org/Units.vue'
 import Roles from './features/org/Roles.vue'
 import SystemStatus from './features/system/SystemStatus.vue'
 import Settings from './features/org/Settings.vue'
+import BanDo from './features/ekg/BanDo.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
@@ -42,6 +44,7 @@ const requests = ref([])
 const tasks = ref([])
 const handled = ref([])
 const insightProcesses = ref([])
+const lienThong = ref({ xem: false, quanTri: false })
 const roleCatalog = ref(null)
 const searchOpen = ref(false)
 const searchDocs = ref(null)
@@ -54,8 +57,10 @@ provide(RUN, run)
 provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', async () => {
-  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value] = await Promise.all([
-    api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes')])
+  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value] = await Promise.all([
+    api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes'),
+    // The map's sidebar item: a BFF without the route (the dev mock server) shows no item instead of an error.
+    api('/lien-thong/quyen').catch(() => ({ xem: false, quanTri: false }))])
   loaded.value = true
 })
 provide(REFRESH, refresh)
@@ -123,6 +128,7 @@ const allowed = computed(() => {
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
+  if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
   return true
 })
 watch(allowed, (ok) => { if (!ok) location.replace(routeOf('home')) }, { immediate: true })
@@ -163,14 +169,14 @@ const extra = computed(() => (route.value.name === 'task' ? task.value?.name : s
 const title = computed(() => extra.value ?? page.value.title)
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'DX-OS'}` })
 
-const groups = computed(() => navGroups({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value }))
+const groups = computed(() => navGroups({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem }))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
 const searchPages = computed(() => groups.value.flatMap((g) => g.items))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
 const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
-const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
+const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
 // A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
@@ -216,13 +222,14 @@ onBeforeUnmount(() => {
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
+    <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
-    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
+    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"

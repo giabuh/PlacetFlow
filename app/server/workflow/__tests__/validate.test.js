@@ -615,3 +615,7 @@ test('a sender chain through an unresolved link stays rooted three deep', () => 
   assert.deepEqual(checkLanguage(q, SOURCES), [])
   assert.ok(checkReferences(q, SOURCES).some((r) => r.kind === 'column'))
 })
+
+test('an uploaded process may not take the key of a system process', () => {
+  rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', 'id="xac-nhan-lien-thong"'), SOURCES), /dành cho quy trình hệ thống/)
+})

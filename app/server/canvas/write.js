@@ -3,6 +3,7 @@
 // writes the same bytes, and each element is written with the strings builder/build.js writes for it.
 import { prepareGraph, portsOf, entryOf, exitOf, DECISION_ORDER } from './model.js'
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.js'
+import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.js'
 
 const codec = (reason) => { throw new Error(`codec: ${reason}`) }
 const TOPIC = { lookup: 'lookup', screening: 'ai-screen', issue: 'issue-document', issueTask: 'issue-document' }
@@ -152,6 +153,9 @@ export function graphToPackage(graph, { sources }) {
     const id = esc(`lookup_${l.order}_${l.name}`)
     return `    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(`${l.view}:${l.column}=${l.from}`)}</flowable:value></extensionElements>\n    </dataObject>`
   }))
+  // Set by hand on the canvas (spec B9); after the lookups, where scripts/build-bundled.mjs puts it too.
+  const meanings = formatMeanings(g.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
+  if (meanings) objects.splice(meaningIndex(objects), 0, meaningObjectXml(meanings))
   // A revise block holds copies of start fields, so its hints are not its own. shortcut: two staff fields that share an
   // id keep the first hint; add a structure check if a process ever needs both.
   const hints = new Map()

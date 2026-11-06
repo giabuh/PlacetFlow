@@ -3,6 +3,7 @@
 import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, portsOf } from './model.js'
 import { NAME, DECISION_KEY } from '../workflow/validate.js'
 import { HINT_MAX } from '../workflow/bpmn.js'
+import { MEANINGS } from '../workflow/meanings.js'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
 import { LIMITS } from '../builder/spec-normalize.js'
 
@@ -10,7 +11,7 @@ const MAX_FINDINGS = 20
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'goiYMuc']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
 const FIELD_TYPES = ['string', 'long', 'enum', 'file']
@@ -201,16 +202,18 @@ function walk(g, findings) {
   const nodesOk = Array.isArray(g.nodes) && g.nodes.length <= 200
   const nodeIds = new Map()
   const goodNodes = new Map()
-  const field = (f, fp, types, seen) => {
+  // `meaning` is optional and a start field's only (spec B9): what the knowledge graph reads the field as.
+  const field = (f, fp, types, seen, start) => {
     const isEnum = isObj(f) && f.type === 'enum'
     const keys = ['id', 'name', 'type', 'required', ...(isEnum || (isObj(f) && has(f, 'values')) ? ['values'] : []), ...(isObj(f) && has(f, 'hint') ? ['hint'] : [])]
-    if (!object(f, fp, keys)) return
+    if (!object(f, fp, start && has(f, 'meaning') ? [...keys, 'meaning'] : keys)) return
     // The BPMN keeps a hint trimmed, one line: any other value would not read back the same.
     if (has(f, 'hint') && name(f.hint, `${fp}.hint`, HINT_MAX) && (!f.hint.trim() || f.hint !== f.hint.trim())) bad(`${fp}.hint`, 'không được để trống hay có khoảng trắng ở đầu, cuối')
     if (code(f.id, `${fp}.id`, ID)) dupCheck(seen, f.id, `${fp}.id`)
     name(f.name, `${fp}.name`)
     oneOf(f.type, `${fp}.type`, types)
     bool(f.required, `${fp}.required`)
+    if (start && has(f, 'meaning')) oneOf(f.meaning, `${fp}.meaning`, MEANINGS)
     if (has(f, 'values') && !isEnum) bad(`${fp}.values`, 'thuộc tính không được hỗ trợ')
     else if (isEnum) {
       const ids = new Set()
@@ -221,7 +224,7 @@ function walk(g, findings) {
       }, 1)
     }
   }
-  const fields = (v, fp, types) => { const seen = new Set(); each(v, fp, 100, (f, p) => field(f, p, types, seen)) }
+  const fields = (v, fp, types, start = false) => { const seen = new Set(); each(v, fp, 100, (f, p) => field(f, p, types, seen, start)) }
   const cond = (c, cp) => {
     if (!isObj(c)) { bad(cp, 'sai kiểu dữ liệu'); return }
     const keys = ['var', 'op', has(c, 'ref') && !has(c, 'value') ? 'ref' : 'value']
@@ -240,7 +243,7 @@ function walk(g, findings) {
       nullable(v.groups, () => groupCodes(v.groups, `${pp}.groups`, 1))
       nullable(v.groupFrom, () => code(v.groupFrom, `${pp}.groupFrom`, NAME))
     }
-    if (n.kind === 'start') fields(v.fields, `${pp}.fields`, FIELD_TYPES)
+    if (n.kind === 'start') fields(v.fields, `${pp}.fields`, FIELD_TYPES, true)
     else if (n.kind === 'revise') fields(v.fields, `${pp}.fields`, FIELD_TYPES)
     else if (n.kind === 'staff') { groups(); fields(v.fields, `${pp}.fields`, NO_FILE) }
     else if (n.kind === 'rule') code(v.table, `${pp}.table`, DECISION_KEY, 64)

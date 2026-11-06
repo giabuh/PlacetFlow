@@ -18,11 +18,11 @@ const emit = defineEmits(['supplement'])
 const DECISION = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 const SPOKEN = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Chưa tới', maybe: 'Nếu cần' }
 const CARD = {
-  good: 'border-green-tint bg-green-tint/40',
-  current: 'border-blue bg-blue-tint shadow-ring',
-  system: 'border-dashed border-smoke bg-paper-soft',
+  good: 'border-card-border border-b-card-edge bg-green-tint/40',
+  current: 'border-blue bg-blue-tint',
+  system: 'border-dashed border-smoke bg-paper',
   wait: 'border-dashed border-smoke bg-canvas',
-  bad: 'border-red-tint bg-red-tint/50',
+  bad: 'border-red-tint border-b-red bg-red-tint/50',
   neutral: 'border-dashed border-smoke bg-canvas',
 }
 const MARK = {
@@ -63,7 +63,7 @@ const cards = computed(() => {
   <ol class="flex flex-col gap-2 md:flex-row md:items-stretch">
     <li v-for="(c, idx) in cards" :key="c.key" class="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-stretch"
       :aria-current="c.step.state === 'current' ? 'step' : undefined">
-      <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 rounded-card border p-3" :class="CARD[c.tone]">
+      <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 rounded-card border-2 border-b-4 p-3" :class="CARD[c.tone]">
         <div class="flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2" aria-hidden="true">
             <span class="grid size-5.5 shrink-0 place-items-center rounded-pill text-micro font-semibold" :class="MARK[c.tone]">

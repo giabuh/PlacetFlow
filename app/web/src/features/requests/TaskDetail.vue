@@ -1,16 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One open task: a review step (decision field), a staff step (a group member fills in data, no decision) or the
      initiator's supplement step. A review step shows the case, then
-     the department data (rule result, linked cards, AI opinion), then the decision: in that order in the DOM and on a
+     the department data (impact of approving, rule result, linked cards, AI opinion), then the decision: in that order in the DOM and on a
      phone; from lg the data floats into a right column. -->
 <script setup>
-import { ref, computed, watch, inject, h } from 'vue'
+import { ref, computed, watch, inject, h, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
 import Fields from './Fields.vue'
+import ImpactPanel from '../ekg/ImpactPanel.vue'
+import { fetchImpact } from '../ekg/impact.js'
+import LienThongPanel from '../ekg/LienThongPanel.vue'
+import { isLienThong, fetchProposal } from '../ekg/lien-thong.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -35,7 +39,46 @@ const verdict = computed(() => ruleVerdict(props.task.rule))
 const mode = computed(() => props.task.mode ?? (isReview.value ? 'review' : 'supplement'))
 const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
-const hasAside = computed(() => (isReview.value || isStaff.value) && !!(verdict.value || linked.value.length || props.task.ai))
+// A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
+const lienThong = computed(() => isLienThong(props.task))
+const proposal = ref(null)
+const proposalError = ref('')
+const proposalLoading = ref(lienThong.value)
+async function loadProposal() {
+  const id = props.task.id
+  proposal.value = null
+  proposalError.value = ''
+  proposalLoading.value = lienThong.value
+  if (!proposalLoading.value) return
+  const found = await fetchProposal(api, { id })
+  if (props.task.id !== id) return
+  proposal.value = found.proposal
+  proposalError.value = found.error
+  proposalLoading.value = false
+}
+onMounted(loadProposal)
+watch(() => props.task.id, loadProposal)
+// The impact of approving, first beside the case of a review or staff step. Loaded after the task itself; an answer for a
+// task the reviewer has left meanwhile is dropped.
+const impact = ref(null)
+const impactError = ref('')
+const impactLoading = ref(false)
+async function loadImpact() {
+  const id = props.task.id
+  impact.value = null
+  impactError.value = ''
+  impactLoading.value = !lienThong.value && (mode.value === 'review' || mode.value === 'staff')
+  if (!impactLoading.value) return
+  const found = await fetchImpact(api, { id, mode: mode.value })
+  if (props.task.id !== id) return
+  impact.value = found.impact
+  impactError.value = found.error
+  impactLoading.value = false
+}
+onMounted(loadImpact)
+watch(() => props.task.id, loadImpact)
+const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
+const hasAside = computed(() => (isReview.value || isStaff.value) && !!(lienThong.value || verdict.value || linked.value.length || props.task.ai || showImpact.value))
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const isLong = (field) => String(field.value).length > 60
 
@@ -67,7 +110,7 @@ const clarify = () => run('Đang soạn câu hỏi…', async () => {
 })
 
 const decide = () => run('Đang lưu…', async () => {
-  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: taskValues.value } })
+  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: lienThong.value && taskValues.value.decision !== 'dong-y' ? { ...taskValues.value, ungVien: undefined } : taskValues.value } })
   await refresh()
   emit('done')
 })
@@ -86,7 +129,7 @@ const download = (key) => run('Đang tải…', async () => {
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
     </UiAlert>
-    <UiPanel :title="task.name" :description="`${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
+    <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
       <div class="flex flex-col gap-4">
         <dl v-if="isReview || isStaff" class="grid gap-2.5 sm:grid-cols-2">
           <div v-for="d in task.details" :key="d.id" class="min-w-0 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5"
@@ -133,6 +176,8 @@ const download = (key) => run('Đang tải…', async () => {
     </UiPanel>
 
     <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
+      <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
+      <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" />
       <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
         <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
         <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
@@ -162,7 +207,7 @@ const download = (key) => run('Đang tải…', async () => {
             <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
             <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
           </div>
-          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="task.form" /></div>
+          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien') : task.form" /></div>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
         </div>
 

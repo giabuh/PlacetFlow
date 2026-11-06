@@ -108,6 +108,7 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list(B.adminRows(who))
   }
+  if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
@@ -376,7 +377,7 @@ function usersRoute(route, method, body, query) {
     return { ok: true }
   }
   if (action === 'password') {
-    if (body.password.length < 8) throw apiError(400, { message: 'Mật khẩu chưa đạt yêu cầu của hệ thống' })
+    if (body.password.length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
     return { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)

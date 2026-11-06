@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# The sample enterprise (DEMO_ORG=doanh-nghiep) through the app API: the department silos answer in their own naming, an
+# expense request is routed by the unit's budget, approved with a slip that lowers the budget, and the slip is revoked so the
+# next run starts from the same budget. Needs: scripts/init-env.sh --doanh-nghiep on a fresh install, ./scripts/up.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+set -a; . ./.env; set +a
+[ "${DEMO_ORG:-truong}" = doanh-nghiep ] || { echo "error: .env does not set DEMO_ORG=doanh-nghiep" >&2; exit 1; }
+PUB=${DXOS_URL:-http://localhost:9080}
+APP=$PUB/api
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
+token() {
+  curl -sf "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password \
+    -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
+}
+call() { # user method path [json]
+  local t=${tokens[$1]}
+  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
+}
+# Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
+status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" \
+  ${4:+-H "Content-Type: application/json" -d "$4"} "$APP$3"; }
+
+declare -A tokens
+for u in nv.kho tp.kho nv.mkt tp.mkt giamdoc qt.hethong; do tokens[$u]=$(token "$u"); done
+# The silo gates are service-only, so the checks read them as the database owner, like e2e.sh's sql().
+sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
+run=$(date +%s)
+wait_task() { # user title -> task id
+  local id=
+  for _ in $(seq 40); do
+    id=$(call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty')
+    [ -n "$id" ] && break; sleep 3
+  done
+  echo "$id"
+}
+doc_ids() { call "$1" GET /documents | jq -r --arg k "$2" '.[]? | select(.process_key==$k) | .id' 2>/dev/null || true; } # user key
+wait_new_doc() { # user key earlier-ids -> the id of a document not in earlier-ids
+  local id=
+  for _ in $(seq 40); do
+    id=$(doc_ids "$1" "$2" | grep -vxF -f <(printf '%s\n' "$3" x) | head -1 || true)
+    [ -n "$id" ] && break; sleep 3
+  done
+  echo "$id"
+}
+kho_left() { sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'kho'"; }
+
+# --- Data islands: each department answers in its own naming and keys.
+check "Mua hàng: the vendor by tax code" 1 "$(sql "SELECT count(*) FROM api.mh_ncc WHERE mst = '9900100001'")"
+check "Kế toán: the same vendor without a tax code" '' "$(sql "SELECT mst FROM api.kt_doi_tuong WHERE ma_dt = 'DT-001'")"
+check "Kho: the vendor typed by hand" 1 "$(sql "SELECT count(*) FROM api.kho_tai_san WHERE ncc_ghi_tay ILIKE '%van khe%'")"
+check "old ledger: Marketing approved 510M in 2026" 510000000 "$(sql "SELECT sum(so_tien) FROM api.tc_so_chi_cu WHERE don_vi = 'mkt' AND ket_qua = 'duyet' AND ngay >= '2026-01-01'")"
+check "the old ledger counts against Marketing's budget" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
+# PostgREST answers 403 for an authenticated role without the privilege.
+check "an employee cannot read the silos" 403 "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[nv.mkt]}" "$PUB/data/mh_ncc")"
+
+# --- Mua sắm: Kho sends 1 000 000 đ, the head of Kho approves, the slip lowers Kho's budget, revoking gives it back.
+# The app answers before it has deployed the processes, so wait for the catalog itself.
+ms_def=
+for _ in $(seq 60); do
+  ms_def=$(call nv.kho GET /processes | jq -r '[.[]? | select(.key=="mua-sam") | .id] | last // empty' 2>/dev/null || true)
+  [ -n "$ms_def" ] && break; sleep 3
+done
+check "Kho sees mua-sam" true "$([ -n "$ms_def" ] && echo true)"
+submit() { # title amount -> process instance id
+  call nv.kho POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$1" --argjson m "$2" \
+    '{processId:$p, values:{title:$t, loaiChi:"van-phong-pham", soTien:$m, mstNcc:"9900100002", note:"Kiểm thử e2e"}}')" | jq -r .process_instance_id
+}
+left_before=$(kho_left)
+ms_ok="Văn phòng phẩm Kho ($run)"
+ms_seen=$(doc_ids nv.kho mua-sam)
+pi_ok=$(submit "$ms_ok" 1000000)
+check "the request is accepted" true "$([ -n "$pi_ok" ] && [ "$pi_ok" != null ] && echo true)"
+t_ok=$(wait_task tp.kho "$ms_ok")
+check "1 000 000 đ goes to the head of Kho" true "$([ -n "$t_ok" ] && echo true)"
+check "the director does not see it" 0 "$(call giamdoc GET /tasks | jq --arg t "$ms_ok" '[.[] | select(.title==$t)] | length')"
+check "the head of Kho approves" 200 "$(status tp.kho POST "/tasks/$t_ok" '{"values":{"decision":"duyet","comment":"e2e"}}')"
+ms_doc=$(wait_new_doc nv.kho mua-sam "$ms_seen")
+check "the approval slip is issued to the requester" true "$([ -n "$ms_doc" ] && echo true)"
+check "the slip lowered Kho's budget by 1 000 000 đ" "$((left_before - 1000000))" "$(kho_left)"
+check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"reason":"Kiểm thử e2e"}')"
+check "revoking gives the budget back" "$left_before" "$(kho_left)"
+
+# Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
+for u in nv.kho tp.kho giamdoc; do tokens[$u]=$(token "$u"); done
+# --- Routing by budget: 60 000 000 đ from Kho is over its 30 000 000 đ head threshold and goes to the director.
+ms_big="Máy chủ Kho ($run)"
+submit "$ms_big" 60000000 >/dev/null
+t_big=$(wait_task giamdoc "$ms_big")
+check "60 000 000 đ goes to the director" true "$([ -n "$t_big" ] && echo true)"
+check "the head of Kho does not get it" 0 "$(call tp.kho GET /tasks | jq --arg t "$ms_big" '[.[] | select(.title==$t)] | length')"
+check "the director rejects it with a comment" 200 "$(status giamdoc POST "/tasks/$t_big" '{"values":{"decision":"tu-choi","comment":"e2e: không dùng ngân sách"}}')"
+check "a rejected request uses no budget" "$left_before" "$(kho_left)"
+
+# Fresh tokens for the integration section (the waits above can outlast a 300 s token).
+for u in nv.kho tp.kho qt.hethong ketoan; do tokens[$u]=$(token "$u"); done
+# --- Integration (spec 2): the system administrator registers Kho's assets, the head of Kho approves the mapping and confirms
+# that "Phan mem Van Khe" is Công ty TNHH Phần mềm Vân Khê; the Kế toán trưởng has the planted bank-account conflict.
+# A re-run starts clean: the registration of an earlier run is removed first (404 when there is none).
+status qt.hethong DELETE /admin/lien-thong/nguon/kho_tai_san >/dev/null
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+proposal=$(call qt.hethong POST /admin/lien-thong/goi-y '{"view":"kho_tai_san"}')
+check "registration: the AI or the column rules propose a mapping" true \
+  "$(echo "$proposal" | jq '(.thuc_the | type) == "string" and (.nguon == "ai" or .nguon == "quy-tac") and (.shapes.het_bao_hanh | type) == "object"')"
+kho_entry='{"view":"kho_tai_san","thuc_the":"Asset","khoa":"ma_ts","khai_niem":{"ten":"Asset.name","ncc_ghi_tay":"Asset.vendorName","ngay_mua":"Asset.purchasedAt","het_bao_hanh":"Asset.expiresAt"},"goc":[],"don_vi":"kho"}'
+check "registration: only the system administrator registers" 403 "$(status tp.kho POST /admin/lien-thong/nguon "$kho_entry")"
+check "registration: saved as pending" cho-xac-nhan "$(call qt.hethong POST /admin/lien-thong/nguon "$kho_entry" | jq -r .state)"
+t_src=$(wait_task tp.kho "Xác nhận nguồn dữ liệu: Tài sản (Kho vận)")
+check "registration: the head of Kho gets the confirmation" true "$([ -n "$t_src" ] && echo true)"
+src_panel=$(call tp.kho GET "/tasks/$t_src/lien-thong")
+check "registration: the head reads the meaning of each column" "Ngày hết hạn" \
+  "$(echo "$src_panel" | jq -r '.mapping[] | select(.column=="het_bao_hanh") | .conceptLabel')"
+check "registration: shapes, never a value" false "$(echo "$src_panel" | jq 'tostring | test("2026-11-25|Phan mem Van Khe")')"
+check "registration: the head approves" 200 "$(status tp.kho POST "/tasks/$t_src" '{"values":{"decision":"duyet"}}')"
+src_state=
+for _ in $(seq 40); do
+  src_state=$(sql "SELECT trang_thai FROM api.ekg_nguon WHERE view = 'kho_tai_san'")
+  [ "$src_state" = hoat-dong ] && break; sleep 3
+done
+check "registration: the approval activates the source" hoat-dong "$src_state"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+t_vk=$(wait_task tp.kho 'Xác nhận nhà cung cấp: “Phan mem Van Khe” (Kho vận)')
+check "match: the head of Kho is asked who Phan mem Van Khe is" true "$([ -n "$t_vk" ] && echo true)"
+check "match: Vân Khê is among the candidates" true \
+  "$(call tp.kho GET "/tasks/$t_vk/lien-thong" | jq '[.candidates[].key] | index("Vendor:mst:9900100001") != null')"
+check "match: a vendor outside the candidates is refused" 400 \
+  "$(status tp.kho POST "/tasks/$t_vk" '{"values":{"decision":"dong-y","ungVien":"Vendor:mst:9900100002"}}')"
+check "match: the head of Kho confirms Vân Khê" 200 \
+  "$(status tp.kho POST "/tasks/$t_vk" '{"values":{"decision":"dong-y","ungVien":"Vendor:mst:9900100001"}}')"
+linked=
+for _ in $(seq 40); do
+  linked=$(sql "SELECT count(*) FROM ekg.lien_ket WHERE view = 'kho_tai_san' AND record_id = 'TS-003' AND trang_thai = 'dong-y'")
+  [ "$linked" = 1 ] && break; sleep 3
+done
+check "match: the confirmed link is stored" 1 "$linked"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+t_kt=$(wait_task ketoan 'Dữ liệu lệch: Số tài khoản của Quảng cáo Ánh Dương (mẫu)')
+check "conflict: the Kế toán trưởng has the bank-account conflict" true "$([ -n "$t_kt" ] && echo true)"
+check "conflict: Mua hàng is the master, Kế toán deviates" "mh_ncc kt_doi_tuong" \
+  "$(call ketoan GET "/tasks/$t_kt/lien-thong" | jq -r '"\(.master.view) \(.deviating.view)"')"
+check "map: the head of Kho sees Kho's linked assets" true \
+  "$(call tp.kho GET /lien-thong/ban-do | jq '[.sources[] | select(.view=="kho_tai_san") | .linked][0] >= 1')"
+check "map: an employee does not see the map" 403 "$(status nv.kho GET /lien-thong/ban-do)"
+
+# Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
+for u in nv.mkt tp.mkt qt.hethong; do tokens[$u]=$(token "$u"); done
+# --- Impact before approval: the knowledge graph links the silos; Marketing sends the staged request; the head of Marketing
+# sees Cao with the shared phone masked; the sender sees nothing; bulk approval leaves it; rejecting it spends no budget.
+# Each run leaves one rejected request in the graph, which later demos count as a precedent (DEMO_SCRIPT runs on a fresh install).
+synced=$(call qt.hethong POST /admin/ekg/sync '{}')
+check "graph: syncs on demand" true "$(echo "$synced" | jq '.nodes > 0')"
+check "graph: only the system administrator syncs it" 403 "$(status tp.mkt POST /admin/ekg/sync '{}')"
+ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id')
+ekg_title="Mua bản quyền phần mềm thiết kế (e2e $(date +%s))"
+call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$ekg_title" \
+  '{processId:$p, values:{title:$t, loaiChi:"phan-mem", soTien:45000000, mstNcc:"9900100001", note:"Gia hạn 12 tháng cho nhóm thiết kế"}}')" >/dev/null
+ekg_task=$(wait_task tp.mkt "$ekg_title")
+check "impact: the staged request reaches the head of Marketing" true "$([ -n "$ekg_task" ] && echo true)"
+impact=$(call tp.mkt GET "/tasks/$ekg_task/impact")
+check "impact: Cao" cao "$(echo "$impact" | jq -r .level)"
+# TS-003 is valid until 25/11/2026: after that day the factor is rightly gone (docs/LIMITATIONS.md).
+if [[ "$(TZ=Asia/Ho_Chi_Minh date +%F)" < 2026-11-26 ]]; then
+  check "impact: Kho holds the licence bought from Vân Khê" TS-003 \
+    "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.assetHeld") | .facts.asset')"
+fi
+check "impact: the vendor shares a phone with an employee, masked" "cao 456" \
+  "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.sharedContact") | "\(.level) \(.facts.tail)"')"
+check "impact: no contact value leaves the server" false "$(echo "$impact" | jq 'tostring | test("0908 ?123 ?456|thu\\.tran@|0711 ?0000 ?1003")')"
+check "impact: the summary says who wrote it" true "$(echo "$impact" | jq '.summary.by == "ai" or .summary.by == "template"')"
+check "inbox: the task carries its level" cao "$(call tp.mkt GET /tasks | jq -r --arg id "$ekg_task" '.[] | select(.id==$id) | .impactLevel')"
+check "impact: the sender cannot see it" 403 "$(status nv.mkt GET "/tasks/$ekg_task/impact")"
+check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/batch "$(jq -nc --arg id "$ekg_task" '{ids:[$id], values:{decision:"duyet"}}')" | jq '.done | length')"
+call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
+check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
+
+# Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
+# registers it again from the start.
+tokens[qt.hethong]=$(token qt.hethong)
+check "registration: unregistering Kho's source" 200 "$(status qt.hethong DELETE /admin/lien-thong/nguon/kho_tai_san)"
+call qt.hethong POST /admin/ekg/sync '{}' >/dev/null
+
+exit $fail

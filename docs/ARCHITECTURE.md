@@ -65,6 +65,7 @@ flowchart TB
 | `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
 | `integrations/` | Chat nội bộ, bot thông báo, cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
+| `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), route (`routes.js`) |
 
 Gốc `app/server/` nay chỉ còn `index.js` (lắp ráp) và `errors.js` (lỗi trả cho người dùng, `HttpError`). Bộ so khớp từ ngữ của trường nằm ở `app/eval/school-words.js`, sổ nguồn dùng cho kiểm thử ở `app/test/support/test-sources.js` (không vào ảnh chạy). `FROZEN_FILES` trong `app/eval/proposal.js` khóa bằng mã băm các tệp của bộ đo AI (kể cả `builder/`, `ai/`, `workflow/bpmn.js`, `workflow/forms.js`, `workflow/validate.js`, `workflow/templates.js`, `requests/screening.js`, `errors.js`, `eval/school-words.js`), nên mỗi lần dời các tệp này phải ghi lại `app/eval/proposal-freeze.json`.
 
@@ -147,6 +148,60 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
 **Kiểm tra và ghim.** Mọi gói BPMN/DMN (đóng sẵn trong `app/processes/` hay tải lên ở trang Quản lý quy trình) đi qua bộ kiểm tra theo danh sách cho phép (`app/server/workflow/validate.js`): không script, lớp Java, listener hay biểu thức tùy ý. Bộ triển khai (`app/server/workflow/deploy.js`) đổi mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo đó, deploy DMN qua DMN API rồi mới tới BPMN: hồ sơ đang chạy giữ bảng luật nó bắt đầu với.
 
 **Khung vẽ → BPMN.** Trình thiết kế là khung vẽ (`app/web/src/features/canvas/`: `Canvas.vue`, `components/`, `forms/`, `model/`). Trạng thái của nó là một thứ duy nhất: sơ đồ khối (graph, JSON `dxos-canvas/1`), kèm lịch sử hoàn tác trong `model/graph-state.js`. Lỗi, bảng dữ liệu và sơ đồ đều suy ra từ sơ đồ này; giao diện không tự kiểm tra hay chuẩn hóa lại mà hỏi máy chủ. Gói BPMN/DMN là nguồn sự thật duy nhất: bộ mã hóa hai chiều (`app/server/canvas/codec.js`) có `packageToGraph` (`canvas/read.js`, đọc cả gói đóng sẵn lẫn gói tải lên, và ghi chú điều không biểu diễn được như `dxos:spec` nhúng) và `graphToPackage` (`canvas/write.js`, không sinh `dxos:spec`; vị trí khối lưu ở BPMN DI). `canvas/routes.js` đăng ký các route dưới `/api/admin/canvas/`: `GET process/:key` (nạp gói thành sơ đồ), `check` (cổng hình dạng `canvas/shape.js` rồi bộ kiểm tra `canvas/check.js` gồm cấu trúc, luật và luồng dữ liệu, không ghi gì lên nền tảng), `try` (chạy thử, `canvas/try.js`), `deploy`, `export` (zip, `canvas/zip.js`), `import` và `remap` (`canvas/import.js`), `from-spec`, và `GET canvas-readiness`. Mã web không import gì từ `app/server`. `deploy` đi qua `deployChecked` (`builder/routes.js`, dùng chung với đường tải lên: bộ kiểm tra `workflow/validate.js`, quyền sở hữu, `baseVersion`/409) rồi `deployPackage`, nên mọi đường triển khai vẫn qua `deployPackage`. BPMN luôn quyết định lúc chạy; sơ đồ chỉ là thứ khung vẽ đọc ra từ gói. `normalizeSpec` (`app/server/builder/spec-normalize.js`, không import gì) điền mã cho bản đặc tả; nay nó do `from-spec`, trợ lý, `canvas/model.js` và `builder/build.js` dùng, không còn biểu mẫu nào dùng chung. `validateSpec` (`app/server/builder/spec.js`) kiểm tra đầu ra của trợ lý, `build` (`app/server/builder/build.js`) sinh BPMN và DMN thuần cho các tệp đóng sẵn và `packageFiles`, không đọc nhãn trong sổ nguồn. Sơ đồ chỉ đọc (xem trước tải lên, theo dõi hồ sơ) do `flow-layout.js` (hàm thuần, xếp lớp và định tuyến nét) tính vị trí, `FlowDiagram` chỉ vẽ SVG từ kết quả đó; khung vẽ cũng dùng `FlowDiagram` ở chế độ xem sơ đồ.
+
+## Đồ thị tri thức doanh nghiệp
+
+Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng khóa chính xác để người duyệt một khoản chi thấy một bức tranh của cả tổ chức.
+
+**Dữ liệu nằm ở đâu.** Schema `ekg` (`app/sql/009_ekg.sql`). Mỗi dòng có thời gian hiệu lực (`valid_from`/`valid_to`) và nguồn; dòng cũ được đóng chứ không xóa. RLS theo phạm vi (scope): khóa được đọc theo dòng mới nhất của nó (`ekg.key_readable`), nên khi phạm vi của một khóa siết lại thì các phiên bản cũ của khóa đó cũng bị ẩn. PostgREST không phơi `ekg`; chỉ các hàm và view `api.ekg_*` của dịch vụ chạm tới nó (đồng bộ, lát đồ thị, sổ nguồn, đề xuất và quyết định liên thông, bản đồ) và `api.ekg_ngan_sach`. `ekg.de_xuat` và `ekg.lien_ket` chỉ dịch vụ đọc được, người dùng không đọc trực tiếp hay qua view.
+
+**Đồng bộ.**
+
+- BFF đọc Keycloak, Flowable, sổ chi cũ và các view đăng ký ở `api.ekg_nguon` (`sources.js`).
+- `project.js` dựng cả đồ thị và gửi trong một lời gọi tới `api.ekg_sync`.
+- Phép so sánh chạy trong SQL dưới khóa tư vấn (advisory lock); dòng không còn thì được đóng, không xóa.
+- Đồng bộ chạy lúc khởi động, mỗi 5 phút, sau mỗi đề nghị hoặc quyết định (`touch()`, không bao giờ làm hỏng đề nghị đó), và khi gọi `POST /api/admin/ekg/sync`.
+- Bộ hẹn giờ chỉ bắt đầu ở khối chính của `index.js`, không ở `buildApp`.
+
+**Hợp nhất hồ sơ.** Tự động chỉ theo khóa chính xác: mã số thuế và tài khoản ngân hàng cho nhà cung cấp; mã nhân viên, tên đăng nhập và email cho người (`resolve.js`). Cùng số điện thoại hay email liên hệ chỉ là dấu hiệu (`sharesContact`), không bao giờ làm hai hồ sơ nhập một. Nhà cung cấp dựng từ bất kỳ nguồn cá nhân nào là nút hạn chế (`restricted`), và bảng tác động không liệt kê hồ sơ của nguồn cá nhân. Tên gõ tay chỉ được nối khi trưởng đơn vị xác nhận (mục "Liên thông dữ liệu").
+
+**Bảng tác động được tính thế nào.**
+
+- `api.ekg_slice` đọc một lát đồ thị có giới hạn quanh đề nghị; `impact.js` tính bốn chiều: ngân sách, tiền lệ, dấu hiệu cần kiểm tra, ảnh hưởng về sau. Ngưỡng nằm ở `thresholds.js`.
+- Mức chung là mức của yếu tố cao nhất, không cộng có trọng số.
+- `narrate.js` nhờ model diễn đạt tóm tắt từ chữ của các yếu tố; bước chặn số kiểm tra mọi số, phần trăm và ngày trong câu trả lời, và câu mẫu cố định hiện thay khi có số lạ hoặc model không trả lời.
+- Route `GET /api/tasks/:id/impact` chỉ trả cho người xử lý bước duyệt; người gửi không thấy mức. `syncError` trong câu trả lời chỉ là đúng/sai; chi tiết lỗi nằm ở nhật ký máy chủ.
+- Mức chỉ để tham khảo, không đổi định tuyến.
+
+**LLM không bao giờ truy vấn đồ thị.** Mọi con số và mức do mã tất định tính; model chỉ nhận mức và chữ của các yếu tố.
+
+**Chỉ số duy nhất luật được đọc** là view `api.ekg_ngan_sach` (chỉ khoản chi đã duyệt), đăng ký trong sổ nguồn.
+
+## Liên thông dữ liệu
+
+Đồ thị chỉ đọc nguồn đã được đơn vị sở hữu xác nhận, và chỉ nối hai hồ sơ không chung khóa khi người có trách nhiệm đồng ý.
+
+**Đăng ký nguồn.** Quản trị hệ thống chọn một view trong danh mục `api.nguon_du_lieu` trên trang **Bản đồ liên thông**. AI đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`mapping.js`); khi AI không trả lời, quy tắc theo tên cột đề xuất thay. Model chỉ nhận tên cột và dạng dữ liệu của tối đa 50 dòng, không nhận giá trị nào. Quản trị viên sửa rồi gửi: nguồn nằm ở `api.ekg_nguon` với trạng thái `cho-xac-nhan` và chưa vào đồ thị. Nguồn gốc của một khóa (`goc`, ví dụ mã số thuế và số tài khoản của Mua hàng) đổi được về sau mà không cần xác nhận lại.
+
+**Xác nhận qua quy trình hệ thống.** `xac-nhan-lien-thong` (`app/processes/he-thong/`) được triển khai lúc khởi động ở mọi chế độ. Nó không hiện trong danh mục, trang quản lý, theo dõi vận hành hay khung vẽ, và không gói tải lên hay quy trình vẽ nào dùng được khóa của nó. Mỗi đề xuất mở một việc cho nhóm trưởng của đơn vị sở hữu:
+
+- xác nhận nguồn: duyệt, hoặc trả lại kèm ý kiến;
+- xác nhận nhà cung cấp cho một tên gõ tay: đồng ý một ứng viên, hoặc "không phải";
+- xử lý dữ liệu lệch: đã sửa, hoặc chấp nhận khác biệt kèm lý do.
+
+Trước khi hoàn tất việc, BFF kiểm tra điều biểu mẫu không kiểm được (đề xuất còn mở, ứng viên nằm trong danh sách gợi ý, có ý kiến hoặc lý do). Bước `apply` (worker `ekg-lien-thong`) ghi quyết định bằng `api.ekg_quyet_dinh`, hàm này chỉ nhận quyết định từ đúng phiên chạy đã mở việc đó.
+
+**So khớp tên và dữ liệu lệch** (`quality.js`, sau mỗi lần đồng bộ).
+
+- Tên được bỏ dấu và bỏ các từ chỉ loại hình doanh nghiệp, rồi so theo tỷ lệ từ trùng: ít nhất 75% và 2 từ, tối đa 3 ứng viên (`thresholds.js`). Nguồn cá nhân không được so khớp.
+- Không có gì được nối tự động. Liên kết chỉ có khi trưởng đơn vị đồng ý; nó nằm ở `ekg.lien_ket` kèm người xác nhận, và `project.js` vẽ thành cạnh `suppliedBy` (tài sản) hoặc `sameAs` (nhà cung cấp không có khóa) mang `confirmedBy`.
+- Hai nguồn ghi khác nhau mã số thuế hoặc số tài khoản của cùng một nhà cung cấp là dữ liệu lệch (nguồn cá nhân bị loại khỏi phép so này). Việc sửa giao cho đơn vị có giá trị khác nguồn gốc; không có nguồn gốc thì dữ liệu lệch chỉ hiện trên bản đồ với "Chưa có nguồn gốc".
+
+**Đối chiếu sau đồng bộ.** `lien-thong.js` gửi danh sách đề xuất đang đúng tới `api.ekg_de_xuat_dong_bo`. Đề xuất mới mở việc; đề xuất không còn đúng thì tự đóng và hủy việc của nó; "đã sửa" được kiểm lại ở lần đồng bộ sau và mở lại nếu dữ liệu vẫn lệch.
+
+**Tác động.** Hai yếu tố mới đọc từ lát đồ thị: tài sản một đơn vị khác đang giữ từ cùng nhà cung cấp và còn hạn (`anomaly.assetHeld`, gợi ý gia hạn khi còn dưới 30 ngày, nếu không thì nhắc kiểm tra mua trùng), và khóa lệch giữa các phòng (`anomaly.dataConflict`, mức Cao, không kèm giá trị).
+
+**Ai thấy gì.** Bản đồ (`GET /api/lien-thong/ban-do`) dành cho quản trị hệ thống, quản trị quy trình, ban giám đốc và trưởng các đơn vị; nó chỉ có số đếm và tiêu đề. Giá trị đầy đủ của một khóa lệch chỉ hiện trong việc của trưởng đơn vị phải sửa.
 
 ## Trợ lý gợi ý quy trình
 
