@@ -73,6 +73,40 @@ export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.bloc
 // The flow coordinates of the middle of the visible board, rounded.
 export const viewCentre = (v, size) => ({ x: Math.round((size.width / 2 - v.x) / v.zoom), y: Math.round((size.height / 2 - v.y) / v.zoom) })
 
+export const READABLE_ZOOM = 0.8
+
+// Initial viewport when a process opens: fits the whole graph when it stays readable (>= minZoom), else clamps to minZoom
+// and frames from the Start block on the left so block labels stay >= 11px on screen.
+export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 1, pad = 64 } = {}) {
+  const items = [...(graph?.nodes ?? []), ...(graph?.notes ?? [])]
+  if (!items.length || !size?.width || !size?.height) return null
+  const minX = Math.min(...items.map((n) => n.position.x))
+  const minY = Math.min(...items.map((n) => n.position.y))
+  const maxX = Math.max(...items.map((n) => n.position.x + n.size.w))
+  const maxY = Math.max(...items.map((n) => n.position.y + n.size.h))
+  const boxW = Math.max(1, maxX - minX)
+  const boxH = Math.max(1, maxY - minY)
+  const availW = Math.max(1, size.width - 2 * pad)
+  const availH = Math.max(1, size.height - 2 * pad)
+  const fitZoom = Math.min(availW / boxW, availH / boxH, maxZoom)
+  if (fitZoom >= minZoom) {
+    const zoom = Math.max(minZoom, Math.floor(fitZoom * 100) / 100)
+    return {
+      x: Math.round((size.width - boxW * zoom) / 2 - minX * zoom),
+      y: Math.round((size.height - boxH * zoom) / 2 - minY * zoom),
+      zoom,
+    }
+  }
+  const zoom = minZoom
+  const start = graph.nodes.find((n) => n.kind === 'start') ?? items[0]
+  const startCy = start.position.y + start.size.h / 2
+  return {
+    x: Math.round(pad - start.position.x * zoom),
+    y: Math.round(size.height / 2 - startCy * zoom),
+    zoom,
+  }
+}
+
 // How far to pan so a block is fully in view with room for the inspector on the right; null when it already is.
 // node is { x, y, w, h } in flow coordinates, viewport { x, y, zoom }, size the board's pixel size.
 export function revealShift({ node, viewport: v, size, inspector = 320, pad = 16 }) {

@@ -853,6 +853,53 @@ try {
   }
   // Between the two shot widths, as the spec asks for the anchor cases.
   if (want('verify')) await anchorCases(browser, 820, 900)
+
+  // Table width on #/nguoi-dung (no internal horizontal scroll at >=1280px, keyboard-accessible "⋯" menu) and
+  // readable initial zoom on #/khung-ve/de-nghi-chi-phi anchored at the Start block.
+  if (want('users')) {
+    for (const width of [1440, 1280]) {
+      const page = await open(browser, `?as=ht${routeOf('users')}`, width)
+      const tableFit = await page.evaluate(() => {
+        const scroller = document.querySelector('table')?.parentElement
+        return scroller ? scroller.scrollWidth <= scroller.clientWidth : false
+      })
+      report(tableFit, `ht/users/${width}: bảng người dùng vừa khung, không cuộn ngang`)
+      if (width === 1440) {
+        const moreBtn = page.getByRole('button', { name: 'Thao tác khác cho nv.002' })
+        await moreBtn.focus()
+        await page.keyboard.press('Enter')
+        await settle(page)
+        const focusedItem = await page.evaluate(() => document.activeElement?.getAttribute('role') === 'menuitem')
+        const hasActions = (await page.getByRole('menuitem', { name: 'Đặt mật khẩu tạm cho nv.002' }).isVisible()) &&
+          (await page.getByRole('menuitem', { name: 'Khóa nv.002' }).isVisible())
+        report(focusedItem && hasActions, 'ht/users/1440: menu "⋯" mở bằng bàn phím, hiện Đặt mật khẩu tạm và Khóa')
+        await page.keyboard.press('Escape')
+        await settle(page)
+        report((await focused(page)).label === 'Thao tác khác cho nv.002', 'ht/users/1440: Esc đóng menu "⋯" và trả focus về nút')
+      }
+      await page.close()
+    }
+  }
+  if (want('canvas') || want('canvasOpen')) {
+    const page = await open(browser, `?as=admin${routeOf('canvasOpen', { key: 'de-nghi-chi-phi' })}`, 1440)
+    await settle(page)
+    const zoomInfo = await page.evaluate(() => {
+      const vp = document.querySelector('.vue-flow__transformationpane')
+      const m = vp && getComputedStyle(vp).transform.match(/matrix\(([^,]+)/)
+      const zoom = m ? Number(m[1]) : 1
+      const startEl = [...document.querySelectorAll('.vue-flow__node')].find((el) => el.textContent.includes('Bắt đầu'))
+      const boardRect = document.querySelector('[aria-label="Khung vẽ"]')?.getBoundingClientRect()
+      const startRect = startEl?.getBoundingClientRect()
+      return {
+        zoom,
+        titlePx: 14 * zoom,
+        startVisibleLeft: !!(boardRect && startRect && startRect.left >= boardRect.left && startRect.left < boardRect.left + boardRect.width / 2),
+      }
+    })
+    report(zoomInfo.zoom >= 0.75 && zoomInfo.titlePx >= 11 && zoomInfo.startVisibleLeft,
+      `canvas-open-1440: mức phóng đọc được (zoom=${zoomInfo.zoom.toFixed(2)}, chữ=${zoomInfo.titlePx.toFixed(1)}px) căn từ khối Bắt đầu`)
+    await page.close()
+  }
   if (want('operations') || want('van-hanh') || want('behaviour')) {
     for (const [w, h] of WIDTHS) {
       for (const as of ['lead', 'ctsv']) {

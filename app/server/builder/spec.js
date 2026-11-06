@@ -30,7 +30,7 @@ export const CONTROL = /[\p{Cc}\uFFFE\uFFFF]/u
 // No real key is near this. Each string under a key carries its path, so a long one would be copied thousands of times.
 const MAX_KEY_LENGTH = 100
 const MAX_ERRORS = 100
-export const NOT_FIELD_IDS = new Set(['moTa', 'phongBan', 'quanLyNhom', 'reason', 'decision', 'comment', 'exceptionNote', '__proto__', 'constructor', 'prototype'])
+export const NOT_FIELD_IDS = new Set(['moTa', 'phongBan', 'quanLyNhom', 'goiYMuc', 'reason', 'decision', 'comment', 'exceptionNote', '__proto__', 'constructor', 'prototype'])
 export const DECISIONS = new Set(['duyet', 'tu-choi', 'bo-sung'])
 const BAD_STEMS = new Set(['issue', 'issued', 'recheck'])
 export const FIELD_TYPES = new Set(['string', 'long', 'enum', 'file'])

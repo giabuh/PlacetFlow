@@ -2,6 +2,7 @@
 // The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
 import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, portsOf } from './model.js'
 import { NAME, DECISION_KEY } from '../workflow/validate.js'
+import { HINT_MAX } from '../workflow/bpmn.js'
 import { MEANINGS } from '../workflow/meanings.js'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
 import { LIMITS } from '../builder/spec-normalize.js'
@@ -10,7 +11,7 @@ const MAX_FINDINGS = 20
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
 const FIELD_TYPES = ['string', 'long', 'enum', 'file']
@@ -204,8 +205,10 @@ function walk(g, findings) {
   // `meaning` is optional and a start field's only (spec B9): what the knowledge graph reads the field as.
   const field = (f, fp, types, seen, start) => {
     const isEnum = isObj(f) && f.type === 'enum'
-    const keys = isEnum || (isObj(f) && has(f, 'values')) ? ['id', 'name', 'type', 'required', 'values'] : ['id', 'name', 'type', 'required']
+    const keys = ['id', 'name', 'type', 'required', ...(isEnum || (isObj(f) && has(f, 'values')) ? ['values'] : []), ...(isObj(f) && has(f, 'hint') ? ['hint'] : [])]
     if (!object(f, fp, start && has(f, 'meaning') ? [...keys, 'meaning'] : keys)) return
+    // The BPMN keeps a hint trimmed, one line: any other value would not read back the same.
+    if (has(f, 'hint') && name(f.hint, `${fp}.hint`, HINT_MAX) && (!f.hint.trim() || f.hint !== f.hint.trim())) bad(`${fp}.hint`, 'không được để trống hay có khoảng trắng ở đầu, cuối')
     if (code(f.id, `${fp}.id`, ID)) dupCheck(seen, f.id, `${fp}.id`)
     name(f.name, `${fp}.name`)
     oneOf(f.type, `${fp}.type`, types)

@@ -13,7 +13,7 @@ import BlockNode from './BlockNode.vue'
 import NoteNode from './NoteNode.vue'
 import TryEdge from './TryEdge.vue'
 import Palette from './Palette.vue'
-import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, viewCentre } from '../model/board-events.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { newBlockOps } from '../model/blocks.js'
 import { NODE_SIZE } from '../model/contract.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
@@ -32,7 +32,7 @@ const props = defineProps({
   assistantNotes: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link'])
-const { fitView, setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
+const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
 const root = ref(null)
 const attach = ref(null)
 const linking = ref(null) // read by the provide below, so declared before it
@@ -124,6 +124,15 @@ function onDrop(e) {
 
 const layout = () => send(opsFromLayout(props.graph, autoLayout(props.graph)))
 
+function fit() {
+  const v = startViewport(props.graph, dimensions.value)
+  if (v) setViewport(v)
+}
+let fitted = false
+watch(() => dimensions.value.width, (w) => {
+  if (w > 0 && !fitted) { fitted = true; fit() }
+}, { immediate: true })
+
 defineExpose({
   focusNode(id) {
     const n = props.graph.nodes.find((x) => x.id === id)
@@ -143,13 +152,13 @@ defineExpose({
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
   },
-  fit: () => fitView({ padding: 0.2 }),
+  fit,
 })
 </script>
 
 <template>
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
-    <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true" fit-view-on-init
+    <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
       @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); attach = null; linking = null">

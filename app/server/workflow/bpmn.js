@@ -82,6 +82,16 @@ export function screeningConfig(objects) {
     context: listOf(objects.screeningContext), attachment: objects.screeningAttachment === 'true' }
 }
 
+// goiYMuc: one "<field id> = <hint>" per line, the hint people read under that field. hintLines keeps every line so
+// validate.js can refuse a bad one; a line without "=" has id null.
+export const HINT_MAX = 200
+export const hintLines = (objects) => linesOf(objects?.goiYMuc).map((line) => {
+  const at = line.indexOf('=')
+  return at < 0 ? { line, id: null, text: '' } : { line, id: line.slice(0, at).trim(), text: line.slice(at + 1).trim() }
+})
+// A Map, so a field named constructor or __proto__ never reads an inherited value.
+export const fieldHints = (objects) => new Map(hintLines(objects).filter((h) => h.id && h.text).map((h) => [h.id, h.text]))
+
 const childElements = (node) => all(node?.childNodes).filter((n) => n.nodeType === 1)
 
 // Flowable takes the start form from the process's none start event (no *EventDefinition child).

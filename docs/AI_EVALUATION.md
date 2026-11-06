@@ -125,6 +125,8 @@ Từ `a01a4834…`, `workflow/validate.js` từ chối khóa của quy trình h�
 
 Từ `8c68c5e7…`, `app/package-lock.json` có thêm hai gói phông chữ của giao diện mới (`@fontsource-variable/plus-jakarta-sans`, `@fontsource/be-vietnam-pro`, chỉ dùng ở web); không mã nào bộ đo chạy thay đổi. `promptSha256` giữ nguyên `071693cf…`; bản đóng băng nay ghi `a01a4834…`.
 
+Từ `a4ca65fc…`, quy trình có thể khai báo gợi ý cho từng mục của biểu mẫu (dataObject `goiYMuc`): `workflow/validate.js` nhận và kiểm tra dataObject này, `workflow/bpmn.js` đọc nó, `builder/spec.js` giữ tên `goiYMuc` làm tên dành riêng. Đề xuất của AI không bao giờ có gợi ý, nên đường dựng và kiểm tra mà bộ chấm đi qua cho cùng kết quả. Lời nhắc không đổi (`promptSha256` vẫn `071693cf…`). Kiểm chứng không gọi mô hình: chấm lại 52 đề xuất đã lưu trong `app/eval/results/proposal-*.json` (4 lần chạy bộ dev, 1 lần chạy bộ đối chứng) bằng `scoreCase` trên mã mới, cả 52 ra đúng điểm đã ghi. Bộ đối chứng không chạy lại nên vẫn là dữ liệu chưa thấy. Bản đóng băng nay ghi `250513c0…`.
+
 **Ngưỡng và kết quả.** Ngưỡng đặt trước khi chạy: bộ đối chứng đạt hợp lệ từ 70%, tức 9/12 ca, trên `claude-haiku-5-5`. Kết quả: 12/12, **đạt**. Cả 12 ca của bộ đối chứng hợp lệ; 10/12 vừa hợp lệ vừa đúng ý, 9/12 đúng cả bốn (mục bắt buộc 10, nguồn dữ liệu 10, nhóm duyệt 11). Không có lần chạy nào bị hủy hay thất bại, không có bản nào chứa từ ngữ của trường. Lời nhắc và quy tắc sửa đã đóng băng trước khi chạy bộ đối chứng và không đổi sau đó; bộ dev chỉ chỉnh trong các vòng ghi ở trên.
 
 | Nhóm ca của bộ đối chứng | Số ca | Hợp lệ | Đúng ý | Đúng cả bốn |
