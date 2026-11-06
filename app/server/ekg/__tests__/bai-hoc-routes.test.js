@@ -10,6 +10,7 @@ const bpmn = (objects) => `<?xml version="1.0"?><definitions xmlns="http://www.o
 const MUA = bpmn({ quanLyNhom: 'ban-giam-doc', screeningRule: 'muaSamDk', fieldMeanings: 'soTien=amount, donVi=unit, loaiChi=category' })
 const DEFS = [
   { id: 'mua-sam:3:9', key: 'mua-sam', name: 'Mua sắm', version: 3, xml: MUA },
+  { id: 'mua-sam:2:5', key: 'mua-sam', name: 'Mua sắm', version: 2, xml: MUA, old: true },
   { id: 'tam-ung:1:2', key: 'tam-ung', name: 'Tạm ứng', version: 1, xml: bpmn({ quanLyNhom: 'nhom-khac' }) },
   { id: 'xac-nhan-lien-thong:1:3', key: 'xac-nhan-lien-thong', name: 'Xác nhận', version: 1, xml: bpmn({}) },
 ]
@@ -26,15 +27,18 @@ async function harness(t) {
   const state = { rows: ROWS, states: [], dmn: dmn(''), saved: [], links: [], dmnFound: true, down: false }
   const gw = async (_token, path, opts = {}) => {
     if (state.down && path.startsWith('/data/rpc/ekg_bai_hoc_nguon')) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
-    if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { data: DEFS }
-    let m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/resourcedata$/.exec(path)
+    let m
+    if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { data: DEFS.filter((d) => !d.old) }
+    m = /^\/workflow\/repository\/process-definitions\?key=([^&]*)&latest=true$/.exec(path)
+    if (m) return { data: DEFS.filter((d) => !d.old && d.key === decodeURIComponent(m[1])) }
+    m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/resourcedata$/.exec(path)
     if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1])).xml
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/identitylinks$/.exec(path)
     if (m) return state.links
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)$/.exec(path)
     if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1]))
     if (path.startsWith('/workflow/form/form-data?processDefinitionId=')) {
-      return { formProperties: [{ id: 'loaiChi', name: 'Loại chi', type: 'enum', enumValues: [{ id: 'thiet-bi', name: 'Thiết bị' }, { id: 'khac', name: 'Khác' }] }] }
+      return { formProperties: [{ id: 'soTien', name: 'Số tiền', type: 'long', required: state.optional !== 'soTien' }, { id: 'loaiChi', name: 'Loại chi', type: 'enum', required: state.optional !== 'loaiChi', enumValues: [{ id: 'thiet-bi', name: 'Thiết bị' }, { id: 'khac', name: 'Khác' }] }] }
     }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=muaSamDk&latest=true')) return { data: state.dmnFound ? [{ deploymentId: 'd1', resourceName: 'mua-sam.dmn' }] : [] }
     if (path === '/workflow-dmn/dmn-repository/deployments/d1/resourcedata/mua-sam.dmn') return state.dmn
@@ -169,4 +173,63 @@ test('canh-bao: for anyone who may start the process; no key, unit, amount or pe
   assert.equal((await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')).statusCode, 403)
   assert.equal((await call('GET', '/api/bai-hoc/canh-bao?processId=xac-nhan-lien-thong:1:3', null, 'staff')).statusCode, 403)
   for (const q of ['', '?processId=', `?processId=${'a'.repeat(201)}`]) assert.equal((await call('GET', `/api/bai-hoc/canh-bao${q}`, null, 'staff')).statusCode, 400, q)
+})
+
+const OLD = { quy_trinh: 'mua-sam', khoa: 'thiet bi can bao gia', an: false, luat: { text: REASON, category: 'thiet-bi', min: 21_000_000 }, phien_ban: 4, nguoi: 'u.a', at: '2026-06-01T00:00:00Z' }
+const NCC = [req('Request:1', { reasons: [{ decision: 'tu-choi', reason: REASON }] }), req('Request:2', { reasons: [{ decision: 'tu-choi', reason: `${REASON} NCC` }] }),
+  req('Request:3', { reasons: [{ decision: 'tu-choi', reason: `${REASON} NCC` }] })]
+
+test('one state row per lesson: hiding after a label change keeps the rule, and the rule after hiding keeps the hiding', async (t) => {
+  const { state, call } = await harness(t)
+  state.rows = NCC
+  state.states = [OLD]
+  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia ncc', an: true })
+  assert.equal(hide.statusCode, 200, hide.body)
+  assert.equal(hide.json().item.khoa, 'thiet bi can bao gia ncc')
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia')
+  assert.equal(hide.json().item.hidden, true)
+  assert.equal(hide.json().item.rule.version, 4)
+  state.links = []
+  const warn = await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')
+  assert.deepEqual(warn.json().items, [])
+  // reverse: hidden under the old key, the rule recorded later
+  state.states = [{ ...OLD, luat: null, phien_ban: null, an: true }]
+  state.saved = []
+  state.dmn = dmn(ROW.replace('21000000', '25000000'))
+  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'thiet bi can bao gia ncc', min: 25_000_000 })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia')
+  assert.equal(ok.json().item.hidden, true)
+  assert.equal(ok.json().item.rule.min, 25_000_000)
+})
+
+test('a lesson with a very long reason can still be hidden', async (t) => {
+  const { state, call } = await harness(t)
+  const long = `Thiết bị cần báo giá ${'rất kỹ '.repeat(60)}`
+  state.rows = [1, 2, 3].map((i) => req(`Request:${i}`, { reasons: [{ decision: 'tu-choi', reason: long }] }))
+  const list = (await call('GET', '/api/bai-hoc')).json().items
+  assert.equal(list[0].khoa.length, 300)
+  const res = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: list[0].khoa, an: true })
+  assert.equal(res.statusCode, 200, res.body)
+  state.links = []
+  assert.deepEqual((await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:3:9', null, 'staff')).json().items, [])
+})
+
+test('a proposal needs both fields to be required fields of the start form', async (t) => {
+  const { state, call } = await harness(t)
+  assert.ok((await call('GET', '/api/bai-hoc')).json().items[0].proposal)
+  for (const optional of ['loaiChi', 'soTien']) {
+    state.optional = optional
+    const body = (await call('GET', '/api/bai-hoc')).json()
+    assert.equal(body.fields, null)
+    assert.equal(body.items[0].proposal, null)
+  }
+})
+
+test('canh-bao refuses an old definition id', async (t) => {
+  const { state, call } = await harness(t)
+  state.links = []
+  const res = await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:2:5', null, 'staff')
+  assert.equal(res.statusCode, 409)
+  assert.match(res.json().message, /vừa được cập nhật/)
 })

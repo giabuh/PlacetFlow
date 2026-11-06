@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clusterReasons, lessonsOf, warningsOf, dmnText, ruleInDmn } from '../bai-hoc.js'
+import { clusterReasons, lessonsOf, warningsOf, dmnText, ruleInDmn, writeKhoa } from '../bai-hoc.js'
 import { foldText } from '../embed.js'
 
 const row = (key, reasons, extra = {}) => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01',
@@ -120,9 +120,13 @@ test('lessons come most requests first', () => {
 test('dmnText drops the characters a DMN literal cannot hold', () => {
   assert.equal(dmnText('Cần "báo giá" {2} nhà; cung cấp'), 'Cần báo giá 2 nhà, cung cấp')
   assert.equal(dmnText('a \\ b $ c # d'), 'a b c d')
-  assert.equal(dmnText('  x; y;  '), 'x, y,')
+  assert.equal(dmnText('  x; y;  '), 'x, y;')
   assert.equal(dmnText('x'.repeat(200)).length, 160)
   assert.equal(dmnText('"{}"'), '')
+  for (const x of ['Thiếu báo giá;\nbổ sung', 'a;" b', 'a;;  b', ';;  ', `${'x'.repeat(158)}; y`, 'a ;\n; b', '  \t"; ;" ']) {
+    assert.equal(dmnText(dmnText(x)), dmnText(x), JSON.stringify(x))
+    assert.ok(!dmnText(x).includes('; '), JSON.stringify(x))
+  }
 })
 
 test('warnings drop hidden lessons, list categories with two requests, and stop at ten', () => {
@@ -155,4 +159,35 @@ test('ruleInDmn finds the added row on the right inputs', () => {
   assert.equal(ruleInDmn(withRow(rule('== &quot;thiet-bi&quot;', '&gt;= 20000000', '&quot;Cần báo giá&quot;')), q), false)
   assert.equal(ruleInDmn(withRow(rule('== &quot;thiet-bi&quot;', '&gt;= 21000000', '&quot;Khác&quot;')), q), false)
   assert.equal(ruleInDmn(ok, { ...q, categoryField: 'soTien' }), false)
+})
+
+test('several state rows of one lesson merge: hidden from the newest, the rule from the newest with one', () => {
+  const rows = ['1', '2', '3'].map((k) => row(k, 'Thiếu báo giá'))
+  const khoa = foldText('Thiếu báo giá')
+  const luat = { text: 'T', category: 'a', min: 1_000_000 }
+  const old = { khoa, an: true, luat, phien_ban: 4, nguoi: 'a', at: '2026-01-01T00:00:00Z' }
+  const newer = { khoa: `${khoa} x`, an: false, luat: null, phien_ban: null, nguoi: 'b', at: '2026-02-01T00:00:00Z' }
+  const [l] = lessonsOf(rows, { states: [newer, old].map((s, i) => (i ? s : { ...s, khoa })) })
+  assert.equal(l.hidden, false)
+  assert.equal(l.rule.version, 4)
+  assert.equal(writeKhoa(l), khoa)
+  assert.equal(writeKhoa(lessonsOf(rows, {})[0]), khoa)
+})
+
+test('a khoa is cut at 300 characters and still matches its state', () => {
+  const long = `Thiếu ${'báo giá '.repeat(60)}`
+  const rows = ['1', '2', '3'].map((k) => row(k, long))
+  const [l] = lessonsOf(rows, { states: [{ khoa: foldText(long).slice(0, 300), an: true, luat: null, nguoi: 'a', at: '2026-01-01T00:00:00Z' }] })
+  assert.equal(l.khoa.length, 300)
+  assert.equal(l.hidden, true)
+})
+
+test('ruleInDmn reads only the named decision', () => {
+  const t = (id, text) => `<decision id="${id}"><decisionTable><input><inputExpression><text>loaiChi</text></inputExpression></input><input><inputExpression><text>soTien</text></inputExpression></input>` +
+    `<output name="reason"/><rule><inputEntry><text>== &quot;a&quot;</text></inputEntry><inputEntry><text>&gt;= 1000000</text></inputEntry><outputEntry><text>&quot;${text}&quot;</text></outputEntry></rule></decisionTable></decision>`
+  const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/">${t('lookup', 'Y')}${t('reasons__0123456789abcdef0123456789abcdef', 'X')}</definitions>`
+  const q = { categoryField: 'loaiChi', category: 'a', amountField: 'soTien', min: 1_000_000 }
+  assert.equal(ruleInDmn(xml, { ...q, text: 'Y', decision: 'reasons__0123456789abcdef0123456789abcdef' }), false)
+  assert.equal(ruleInDmn(xml, { ...q, text: 'X', decision: 'reasons' }), true)
+  assert.equal(ruleInDmn(xml, { ...q, text: 'Y' }), true)
 })

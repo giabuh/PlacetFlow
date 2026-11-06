@@ -10,14 +10,13 @@ import { definitionConfig } from '../workflow/bpmn.js'
 import { managersOf } from '../workflow/definitions.js'
 import { expenseConfig } from './expense.js'
 import { addDays, vnToday } from './dates.js'
-import { lessonsOf, warningsOf, dmnText, ruleInDmn, hasVariant } from './bai-hoc.js'
+import { lessonsOf, warningsOf, dmnText, ruleInDmn, hasVariant, writeKhoa, KHOA_MAX } from './bai-hoc.js'
 
 const enc = encodeURIComponent
 const BAD = 'Thiếu hoặc sai thông tin'
 const NO_LESSON = 'Không tìm thấy bài học này'
 const NO_RULE = 'Phiên bản đang chạy chưa có luật này'
 const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
-const KHOA_MAX = 300 // api.bai_hoc_luu refuses a longer key; shortcut: such a lesson cannot be hidden or get a rule.
 const isText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
 
 // Our own 4xx pass; a gateway error (gw always sets `detail`) or anything unexpected is a platform failure.
@@ -31,7 +30,7 @@ async function platform(fn) {
 }
 
 export function baiHocRoutes(app, ctx) {
-const { gw, bffToken, definitionXml, startForm, startableDefinition, w } = ctx
+const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, w } = ctx
 
 const managed = async (svc, user) => {
   const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
@@ -39,32 +38,36 @@ const managed = async (svc, user) => {
   return defs.filter((_, i) => ok[i])
 }
 
-// The category and amount form fields of a definition, and the labels of the category's values.
-async function fieldsOf(svc, def, { labels = false } = {}) {
+// The category and amount form fields (both must be required fields of the start form: a rule may not read an optional
+// one), and the labels of the category's values.
+async function fieldsOf(svc, def) {
   const config = await definitionConfig(gw, svc, def.id)
   const cfg = expenseConfig(config)
-  const fields = cfg?.category ? { category: cfg.category, amount: cfg.amount } : null
-  let categoryLabels = {}
-  if (fields && labels) {
-    const prop = (await startForm(svc, def.id)).find((p) => p.id === fields.category)
-    categoryLabels = Object.fromEntries((prop?.enumValues ?? []).map((v) => [v.id, v.name ?? v.id]))
-  }
+  const props = await startForm(svc, def.id)
+  const required = (id) => props.some((p) => p.id === id && p.required)
+  const fields = cfg?.category && required(cfg.category) && required(cfg.amount) ? { category: cfg.category, amount: cfg.amount } : null
+  const prop = fields && props.find((p) => p.id === fields.category)
+  const categoryLabels = Object.fromEntries((prop?.enumValues ?? []).map((v) => [v.id, v.name ?? v.id]))
   return { config, fields, categoryLabels }
 }
 
-async function lessonsFor(svc, def, opts) {
-  const { config, fields, categoryLabels } = await fieldsOf(svc, def, opts)
+// Everything one call needs, read once; `build` groups it (again, after a write) into lessons.
+async function read(svc, def) {
+  const { config, fields, categoryLabels } = await fieldsOf(svc, def)
   const [rows, states] = await Promise.all([
     gw(svc, '/data/rpc/ekg_bai_hoc_nguon', { method: 'POST', body: { p: { quy_trinh: def.key, tu: addDays(vnToday(), -365) } } }),
     gw(svc, `/data/bai_hoc?quy_trinh=eq.${enc(def.key)}`),
   ])
-  return { config, fields, items: lessonsOf(rows ?? [], { states, categoryLabels, fields }) }
+  const build = (list = states) => lessonsOf(rows ?? [], { states: list, categoryLabels, fields })
+  return { config, fields, items: build(), build, states }
 }
+
+const save = (svc, p) => gw(svc, '/data/rpc/bai_hoc_luu', { method: 'POST', body: { p } })
 
 async function managedDefinition(svc, req, key) {
   if (!isText(key, 200)) throw new HttpError(400, BAD)
-  const def = (await managed(svc, req.user)).find((d) => d.key === key)
-  if (!def) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
+  const def = isSystemProcess(key) ? null : (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0]
+  if (!def || !manages(req.user.roles, managersOf(await definitionXml(svc, def.id)))) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
   return def
 }
 
@@ -79,7 +82,7 @@ app.get('/api/bai-hoc', async (req) => {
     const def = asked === undefined ? defs[0] : defs.find((d) => d.key === asked)
     if (!def && asked !== undefined) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
     if (!def) return { processes, quyTrinh: null, fields: null, reasonsTable: false, items: [] }
-    const { config, fields, items } = await lessonsFor(svc, def, { labels: true })
+    const { config, fields, items } = await read(svc, def)
     return { processes, quyTrinh: def.key, fields, reasonsTable: Boolean(config.screeningRule), items }
   })
 })
@@ -91,11 +94,11 @@ app.post('/api/bai-hoc/an', async (req) => {
   return platform(async () => {
     const svc = await bffToken()
     const def = await managedDefinition(svc, req, quyTrinh)
-    const lesson = (await lessonsFor(svc, def)).items.find((l) => hasVariant(l, khoa))
+    const now = await read(svc, def)
+    const lesson = now.items.find((l) => hasVariant(l, khoa))
     if (!lesson) throw new HttpError(404, NO_LESSON)
-    if (lesson.khoa.length > KHOA_MAX) throw new HttpError(400, BAD)
-    await gw(svc, '/data/rpc/bai_hoc_luu', { method: 'POST', body: { p: { quy_trinh: def.key, khoa: lesson.khoa, nguoi: req.user.username, an } } })
-    return { item: (await lessonsFor(svc, def, { labels: true })).items.find((l) => hasVariant(l, khoa)) }
+    const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username, an })
+    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, khoa)) }
   })
 })
 
@@ -108,30 +111,33 @@ app.post('/api/bai-hoc/luat', async (req) => {
   return platform(async () => {
     const svc = await bffToken()
     const def = await managedDefinition(svc, req, quyTrinh)
-    const lesson = (await lessonsFor(svc, def)).items.find((l) => hasVariant(l, khoa))
+    const now = await read(svc, def)
+    const lesson = now.items.find((l) => hasVariant(l, khoa))
     if (!lesson) throw new HttpError(404, NO_LESSON)
-    if (lesson.khoa.length > KHOA_MAX) throw new HttpError(400, BAD)
     if (def.version !== version) throw new HttpError(409, NO_RULE)
-    const { config, fields } = await fieldsOf(svc, def)
+    const { config, fields } = now
     if (!fields || !config.screeningRule) throw new HttpError(409, NO_RULE)
     // The decision is read from the DMN repository (latest deployment of the key), as the canvas does.
     const found = (await gw(svc, `/workflow-dmn/dmn-repository/decisions?key=${enc(config.screeningRule)}&latest=true`)).data?.[0]
     const xml = found && await gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(found.deploymentId)}/resourcedata/${enc(found.resourceName)}`, { raw: true })
-    if (!xml || !ruleInDmn(xml, { categoryField: fields.category, category, amountField: fields.amount, min, text })) throw new HttpError(409, NO_RULE)
-    await gw(svc, '/data/rpc/bai_hoc_luu', { method: 'POST', body: { p: { quy_trinh: def.key, khoa: lesson.khoa, nguoi: req.user.username,
-      luat: { text, category, min, field_category: fields.category, field_amount: fields.amount }, phien_ban: version } } })
-    return { item: (await lessonsFor(svc, def, { labels: true })).items.find((l) => hasVariant(l, khoa)) }
+    if (!xml || !ruleInDmn(xml, { categoryField: fields.category, category, amountField: fields.amount, min, text, decision: config.screeningRule })) throw new HttpError(409, NO_RULE)
+    const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username,
+      luat: { text, category, min, field_category: fields.category, field_amount: fields.amount }, phien_ban: version })
+    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, khoa)) }
   })
 })
 
 // For a requester: lesson text, count and category ids only.
+// shortcut: clusters every reason of the process on each call (about 1 s for 5000 mostly distinct requests, on the event
+// loop); cache the lessons per process and graph version when forms get busy.
 app.get('/api/bai-hoc/canh-bao', async (req) => {
   const { processId } = req.query ?? {}
   if (!isText(processId, 200)) throw new HttpError(400, BAD)
   return platform(async () => {
     const svc = await bffToken()
     const def = await startableDefinition(svc, req.user, processId)
-    const { fields, items } = await lessonsFor(svc, def)
+    await requireLatest(svc, def)
+    const { fields, items } = await read(svc, def)
     return { fields, items: warningsOf(items) }
   })
 })
