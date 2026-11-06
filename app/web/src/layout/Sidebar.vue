@@ -25,7 +25,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
 </script>
 
 <template>
-  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 sidebar-focus flex w-60 flex-col bg-sidebar-bg text-sidebar-text md:border-r-0 px-3 py-4 transition-transform md:translate-x-0"
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 sidebar-focus flex w-60 flex-col bg-sidebar-bg text-sidebar-text px-3 py-4 transition-transform md:translate-x-0"
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="flex h-10.5 items-center justify-between px-2">
       <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">

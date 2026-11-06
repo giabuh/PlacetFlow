@@ -7,16 +7,16 @@ import { inject, useId } from 'vue'
 defineProps({ title: String, description: String, flush: Boolean, stickyFooter: Boolean })
 const id = useId()
 const legacy = inject('legacyTheme', false)
-const CARD = legacy ? 'rounded-card border border-ash' : 'rounded-card border-2 border-card-border border-b-4 border-b-card-edge shadow-lift'
-const TITLE = legacy ? 'font-semibold' : 'font-display font-bold'
+const CARD = legacy ? 'min-w-0 rounded-card border border-ash bg-canvas' : 'min-w-0 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift'
+const TITLE = legacy ? 'min-w-0 text-title font-semibold wrap-anywhere' : 'min-w-0 font-display text-title font-bold wrap-anywhere'
 </script>
 
 <template>
-  <section class="min-w-0 bg-canvas" :class="CARD" :aria-labelledby="title ? id : undefined">
+  <section :class="CARD" :aria-labelledby="title ? id : undefined">
     <header v-if="title || $slots.actions" class="flex flex-wrap items-start justify-between gap-3 px-4.5 pt-4.5"
       :class="flush ? 'border-b border-ash pb-4.5' : ''">
       <div v-if="title" class="min-w-0">
-        <h3 :id="id" class="min-w-0 text-title wrap-anywhere" :class="TITLE">{{ title }}</h3>
+        <h3 :id="id" :class="TITLE">{{ title }}</h3>
         <p v-if="description" class="mt-1 text-small text-fog wrap-anywhere">{{ description }}</p>
       </div>
       <div v-if="$slots.actions" class="flex min-w-0 max-w-full flex-wrap items-center gap-2"><slot name="actions" /></div>

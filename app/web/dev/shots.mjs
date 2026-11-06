@@ -10,7 +10,8 @@ import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
-for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`]) {
+// Third place: a project of this machine whose playwright matches the installed Chromium build (same as canvas-freeze.mjs).
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, () => '/home/giabao/dev/hutech-admit/e2e/']) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
     break

@@ -5,6 +5,9 @@
 // it is the shell's page background, which the restyle changes on purpose.
 // The baseline is shot at 4122239 plus the root-background rule of theme.css (and the data-theme-legacy attribute): the
 // root is opaque in the new tree, and that changes the anti-aliased edge pixels by one level against a transparent root.
+// Tolerance: a pair passes when size and geometry match and every differing pixel is off by at most 1 level per channel,
+// with at most 8 such pixels (the board's top-left anti-aliased corner in canvas-new varies by 1 level with render state:
+// seen on the untouched old tree at cold start, the same 5 pixels). Each is printed as "tolerated". Anything more fails.
 // Usage: node web/dev/canvas-freeze.mjs shoot <dir> | compare <baseDir> <newDir>
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -92,9 +95,16 @@ async function diffPixels(page, fileA, fileB) {
     const [ia, ib] = [await load(ua), await load(ub)]
     if (ia.width !== ib.width || ia.height !== ib.height) return { size: [ia.width, ia.height, ib.width, ib.height] }
     const [da, db] = [data(ia).data, data(ib).data]
-    let n = 0
-    for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 1] !== db[i + 1] || da[i + 2] !== db[i + 2] || da[i + 3] !== db[i + 3]) n++
-    return { n }
+    let n = 0, max = 0
+    const px = []
+    for (let i = 0; i < da.length; i += 4) {
+      const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(da[i + k] - db[i + k])))
+      if (!d) continue
+      n++
+      max = Math.max(max, d)
+      if (px.length < 9) px.push({ x: (i / 4) % ia.width, y: Math.floor(i / 4 / ia.width), a: [...da.slice(i, i + 4)], b: [...db.slice(i, i + 4)] })
+    }
+    return { n, max, px }
   }, [url(fileA), url(fileB)])
 }
 
@@ -121,7 +131,8 @@ async function compare(base, next) {
     const d = await diffPixels(page, `${base}/${f}`, `${next}/${f}`)
     // Same pixels in different PNG bytes (encoder) pass.
     if (d.size) bad.push(`${f}: image size ${d.size[0]}x${d.size[1]} vs ${d.size[2]}x${d.size[3]}`)
-    else if (d.n) bad.push(`${f}: ${d.n} pixels differ`)
+    else if (d.n && d.max <= 1 && d.n <= 8) for (const p of d.px) console.log(`${f}: tolerated pixel (${p.x},${p.y}) ${p.a} -> ${p.b}`)
+    else if (d.n) bad.push(`${f}: ${d.n} pixels differ (max level delta ${d.max})`)
   }
   await browser?.close()
   if (bad.length) { console.log(bad.join('\n')); process.exit(1) }

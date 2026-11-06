@@ -13,8 +13,8 @@ const TONE = {
 </script>
 
 <template>
-  <div :role="tone === 'error' ? 'alert' : 'status'" class="px-3.5 py-2.5 text-body"
-    :class="[legacy ? 'rounded-button border-l-3' : 'rounded-md border', TONE[tone] ?? TONE.info]">
+  <div :role="tone === 'error' ? 'alert' : 'status'"
+    :class="[legacy ? 'rounded-button border-l-3 px-3.5 py-2.5 text-body' : 'rounded-md border px-3.5 py-2.5 text-body', TONE[tone] ?? TONE.info]">
     <slot />
   </div>
 </template>

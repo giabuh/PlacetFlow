@@ -25,12 +25,31 @@ test('UiPanel: 3D card, legacy keeps the flat border', async () => {
   assert.match(fresh, /border-b-4/)
   const old = await renderSfc('ui/UiPanel.vue', { title: 'T' }, slots, legacy)
   assert.doesNotMatch(old, /border-2|border-b-4/)
+  assert.match(old, /border border-ash/)
+})
+
+test('UiField: label weight follows the theme', async () => {
+  const props = { id: 'f', label: 'Tên' }
+  const slots = { default: () => 'x' }
+  assert.match(await renderSfc('ui/UiField.vue', props, slots), /font-semibold text-charcoal/)
+  const old = await renderSfc('ui/UiField.vue', props, slots, legacy)
+  assert.match(old, /font-medium/)
+  assert.doesNotMatch(old, /font-semibold/)
+})
+
+test('UiAlert: soft rounded box, legacy keeps the left bar', async () => {
+  const slots = { default: () => 'x' }
+  const fresh = await renderSfc('ui/UiAlert.vue', { tone: 'error' }, slots)
+  assert.match(fresh, /rounded-md border /)
+  assert.doesNotMatch(fresh, /border-l-3/)
+  const old = await renderSfc('ui/UiAlert.vue', { tone: 'error' }, slots, legacy)
+  assert.match(old, /class="rounded-button border-l-3 px-3\.5 py-2\.5 text-body border-red bg-red-tint text-red-deep"/)
 })
 
 test('UiDialog: the teleported root carries data-theme-legacy only under legacy (source text; Teleport is not in the HTML)', () => {
   const src = readFileSync(new URL('../UiDialog.vue', import.meta.url), 'utf8')
   assert.match(src, /inject\('legacyTheme', false\)/)
   assert.match(src, /:data-theme-legacy="legacy \? '' : undefined"/)
-  assert.match(src, /border border-ash shadow-pop/)
-  assert.match(src, /border-2 border-card-border shadow-overlay/)
+  assert.match(src, /border border-ash bg-canvas shadow-pop/)
+  assert.match(src, /border-2 border-card-border bg-canvas shadow-overlay/)
 })
