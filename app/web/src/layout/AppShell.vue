@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
     <!-- From 760px the line between the sidebar and the page is this column's left border, so it runs the whole page
          height; the fixed sidebar is only as tall as the window. -->
-    <div class="min-w-0 md:ml-60 md:min-h-screen md:border-l md:border-ash">
+    <div class="min-w-0 md:ml-60 md:min-h-screen md:border-l md:border-sidebar-bg">
       <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
       <!-- V2: the page name is the top bar's h1; the row here keeps the one-line description and the page's own actions. -->
       <main class="mx-auto max-w-page p-3.5 md:px-6 md:py-5">
