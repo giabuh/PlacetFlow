@@ -13,7 +13,9 @@ check() { # name expected actual
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d username=2280600001 \
+# A clean install has one account.
+if [ "${DEMO_DATA:-true}" = false ]; then DEMO_LOGIN=quan.tri; else DEMO_LOGIN=2280600001; fi
+user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d username=$DEMO_LOGIN \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=dxos-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
@@ -39,7 +41,7 @@ check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
-check "identity: CTSV officer gets a token" true "$(t=$(token_of canbo.ctsv); [ -n "$t" ] && [ "$t" != null ] && echo true)"
+[ "${DEMO_DATA:-true}" = false ] || check "identity: CTSV officer gets a token" true "$(t=$(token_of canbo.ctsv); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 bucket="smoke-$RANDOM"
