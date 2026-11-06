@@ -163,7 +163,7 @@
   "users": [
     {
       "username": "admin",
-      "email": "admin@dxos.local",
+      "email": "admin@dxos-demo.example",
       "firstName": "Toàn quyền",
       "lastName": "Quản trị",
       "enabled": true,
