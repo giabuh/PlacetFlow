@@ -33,7 +33,9 @@ const result = ref(props.start?.result ?? null)
 const paths = ref(props.start?.paths ?? null)
 const pathVersion = ref('')
 const draft = ref(null)
-let last = null // the last query, so Làm mới asks it again
+let last = null // the last comparison and the last paths query, so Làm mới asks them again
+let lastPaths = null
+const gone = ref(false) // the draft vanished (deployed from the canvas elsewhere) before it was read
 let seen = 0
 let seenPaths = 0
 
@@ -56,6 +58,8 @@ function reset() {
   result.value = null
   paths.value = null
   last = null
+  lastPaths = null
+  gone.value = false
   seen++
   seenPaths++
 }
@@ -79,13 +83,14 @@ function submit() {
   if (!pickable.value) return
   if (mode.value === 'nhap') {
     draft.value = readDraft() // the canvas may have saved a newer draft since this page opened
-    if (!draft.value) return
+    if (!draft.value) { gone.value = true; mode.value = 'phien-ban'; return }
+    gone.value = false
     ask({ key: key.value, mode: 'nhap', body: draft.value })
   } else ask({ key: key.value, mode: 'phien-ban', tu: tu.value, den: den.value })
 }
-function loadPaths() {
+function loadPaths(asked = { key: key.value, v: pathVersion.value }) {
+  lastPaths = asked
   const mine = ++seenPaths
-  const asked = { key: key.value, v: pathVersion.value }
   run('Đang tải…', async () => {
     try {
       const found = await api(`/thay-doi/${encodeURIComponent(asked.key)}/duong-di?phienBan=${asked.v}`)
@@ -110,7 +115,10 @@ function loadList() {
 }
 onMounted(() => { if (!processes.value) loadList() })
 watch(inject(RELOAD), () => {
-  if (last) { ask(last); if (paths.value) loadPaths() } else loadList()
+  if (!last && !lastPaths) return loadList()
+  // A draft query reads the draft again, so Làm mới sees a newer canvas save.
+  if (last) ask(last.mode === 'nhap' ? { ...last, body: readDraft() ?? last.body } : last)
+  if (lastPaths) loadPaths(lastPaths)
 })
 
 const sentence = computed(() => summary(result.value))
@@ -148,7 +156,7 @@ const pathCols = [
   { key: 'so', label: 'Số lần' },
   { key: 'thietKe', label: 'So với thiết kế' },
 ]
-const hours = computed(() => (paths.value?.thoiGian ?? []).map((s) => ({ key: s.buoc, label: s.ten, segments: [{ label: `${s.so} lượt`, value: s.gioTrungBinh, tone: 'info' }] })))
+const hours = computed(() => (paths.value?.thoiGian ?? []).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt)`, segments: [{ label: 'Giờ trung bình', value: s.gioTrungBinh, tone: 'info' }] })))
 const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
 </script>
 
@@ -182,6 +190,7 @@ const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
             </select>
           </label>
         </div>
+        <UiAlert v-if="gone" tone="wait">Bản nháp trên khung vẽ không còn nữa, hãy chọn hai phiên bản để so.</UiAlert>
         <UiAlert v-if="mode === 'phien-ban' && current && !canCompare">Chỉ có một phiên bản, chưa có gì để so.</UiAlert>
         <UiAlert v-else-if="mode === 'phien-ban' && canCompare && !pickable" tone="wait">Chọn phiên bản đầu nhỏ hơn phiên bản sau.</UiAlert>
         <p v-if="isAdmin && !draft && key" class="text-small text-fog">Chưa có bản nháp nào của bạn cho {{ t('quyTrinh') }} này trên khung vẽ.</p>
@@ -189,8 +198,9 @@ const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
       </form>
     </UiPanel>
 
-    <!-- A region present from the start, so the sentence is announced when it appears. -->
-    <p class="text-body font-medium empty:hidden" aria-live="polite">{{ sentence }}</p>
+    <!-- The announcing region is always there (a region that appears with its text is often not read); the visible copy is hidden from readers. -->
+    <p class="sr-only" aria-live="polite">{{ sentence }}</p>
+    <p v-if="sentence" class="text-body font-medium" aria-hidden="true">{{ sentence }}</p>
 
     <template v-if="result">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fog">
@@ -251,10 +261,10 @@ const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
             <option v-for="v in versions" :key="v" :value="String(v)">{{ v }}</option>
           </select>
         </label>
-        <UiButton variant="secondary" :disabled="!!busy" @click="loadPaths">Xem đường đi</UiButton>
+        <UiButton variant="secondary" :disabled="!!busy" @click="loadPaths()">Xem đường đi</UiButton>
       </div>
       <div v-if="paths" class="mt-4 flex flex-col gap-4">
-        <p class="text-body font-medium">{{ pathSummary(paths) }}</p>
+        <p class="text-body font-medium">Phiên bản {{ paths.phienBan }}: {{ pathSummary(paths) }}</p>
         <UiAlert v-if="paths.limited" tone="wait">Lịch sử quá dài nên chỉ tính một phần.</UiAlert>
         <UiTable v-if="paths.canh.length" :columns="pathCols" :rows="paths.canh" :row-key="edgeName" :page-size="10">
           <template #cell-thietKe="{ row }"><UiBadge :tone="row.thietKe ? 'good' : 'wait'">{{ row.thietKe ? 'Theo thiết kế' : 'Ngoài thiết kế' }}</UiBadge></template>

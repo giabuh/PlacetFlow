@@ -131,7 +131,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (route === '/thay-doi' || route.startsWith('/thay-doi/')) {
     const q = new URLSearchParams(query)
     const limited = params.has('limited')
-    if (get && route === '/thay-doi') return empty && F.thayDoiList(who) ? { processes: [] } : F.thayDoiList(who)
+    if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
     const [, , key, tail] = route.split('/')
     if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
     if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body, limited })

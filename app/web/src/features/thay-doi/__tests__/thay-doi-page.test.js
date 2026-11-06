@@ -51,6 +51,14 @@ test('actual paths: designed and off-design edges, the loop, the unused edges an
   assert.match(html, /22 giờ/)
 })
 
+test('the announcing region is there before any result and holds only the sentence; paths name their version', async () => {
+  const before = await page('admin')
+  assert.match(before, /<p class="sr-only" aria-live="polite"><\/p>/)
+  const shown = await page('admin', { result: F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' }), paths: F.thayDoiPaths('admin', 'mua-sam', '1') })
+  assert.equal(shown.match(/aria-live/g).length, 1)
+  assert.match(shown, /Phiên bản 1: 5 /)
+})
+
 test('a process with one version says there is nothing to compare', async () => {
   const html = await page('admin', { key: 'tam-ung' })
   assert.match(html, /Chỉ có một phiên bản, chưa có gì để so/)
