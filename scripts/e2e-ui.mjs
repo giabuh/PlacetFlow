@@ -518,8 +518,12 @@ async function orgFlow() {
 async function impactFlow() {
   const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
     body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
-  const api = async (user, path, body) => (await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${await token(user)}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })).json()
+  const api = async (user, path, body) => {
+    const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
+      headers: { Authorization: `Bearer ${await token(user)}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })
+    if (!res.ok) throw new Error(`${res.status} ${path}`)
+    return res.json()
+  }
   const title = `Mua bản quyền phần mềm thiết kế (giao diện ${Date.now()})`
   const def = (await api('nv.mkt', '/processes')).find((p) => p.key === 'mua-sam')
   await api('nv.mkt', '/requests', { processId: def.id, values: { title, loaiChi: 'phan-mem', soTien: 45_000_000, mstNcc: '9900100001', note: 'Gia hạn 12 tháng' } })
@@ -562,7 +566,8 @@ async function impactFlow() {
     check(`impact ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
   }
-  await api('tp.mkt', `/tasks/${encodeURIComponent(task.id)}`, { values: { decision: 'tu-choi', comment: 'e2e-ui: kiểm tra tác động' } })
+  const rejected = await api('tp.mkt', `/tasks/${encodeURIComponent(task.id)}`, { values: { decision: 'tu-choi', comment: 'e2e-ui: kiểm tra tác động' } }).then(() => true, () => false)
+  check('impact: the request is rejected so no budget is used', rejected)
 }
 
 if (!ONLY) await designAndRun()
