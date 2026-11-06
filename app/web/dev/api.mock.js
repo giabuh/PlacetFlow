@@ -2,7 +2,7 @@
 // Stand-in for web/src/core/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
-// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
+// ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.js'
 import * as F from './fixtures.js'
@@ -127,6 +127,16 @@ async function respond(path, { method = 'GET', body } = {}) {
     const ngay = new URLSearchParams(query).get('ngay') ?? ''
     if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
     return F.theoNgay(who, ngay)
+  }
+  if (route === '/thay-doi' || route.startsWith('/thay-doi/')) {
+    const q = new URLSearchParams(query)
+    const limited = params.has('limited')
+    if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
+    const [, , key, tail] = route.split('/')
+    if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
+    if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body, limited })
+    if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
+    throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body, query)
   if (get && route === '/requests') return state.requests
