@@ -55,6 +55,7 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 | `grid-line`, `row-hover` | `#edf1f6`, `#f5f9fe` | Đường kẻ biểu đồ; nền hàng bảng khi rê chuột |
 | `sidebar-bg`, `sidebar-text`, `sidebar-muted`, `sidebar-chip`, `sidebar-active`, `sidebar-focus` | `#0a5ea6`, trắng 90%, trắng 80%, trắng 12%, trắng 14%, `#ffffff` | Thanh bên |
 | `sidebar-hover`, `sidebar-chip-hover`, `sidebar-border` | trắng 10%, trắng 20%, trắng 14% | Thanh bên: mục khi rê chuột, ô icon khi rê chuột, viền (`bg-…`, `border-…`) |
+| `sidebar-card` | đen 14% | Khối tổ chức ở đầu thanh bên: tối hơn nền thanh bên một chút, viền mảnh `ring-sidebar-border` (chữ `sidebar-muted` trên nền này 5.83:1) |
 
 ### Chữ
 
@@ -131,8 +132,10 @@ Màn hình khung vẽ (`features/canvas/`) chưa được làm mới và giữ n
 - Component dùng chung (`UiButton`, `UiPanel`, `UiField`, `UiAlert`, `UiDialog`...) đọc `inject('legacyTheme', false)`; `Canvas.vue` gọi `provide('legacyTheme', true)` nên chúng vẽ đúng class cũ trong khung vẽ.
 - `UiDialog` dùng `Teleport` ra `body`, tức là ra ngoài vùng cũ. Vì vậy hộp thoại tự đặt `data-theme-legacy` lên phần tử gốc của nó khi `legacyTheme` bật.
 - Bóng không theo vùng cũ (Tailwind chép giá trị vào class): không bao giờ đổi giá trị `shadow-subtle`, `shadow-ring`, `shadow-pop`; kiểu mới dùng tên bóng mới.
-- Đổi gì trong khung vẽ cũng giữ giao diện cũ cho tới khi có quyết định làm mới khung vẽ.
-- `app/web/dev/canvas-freeze.mjs` ghim gốc khung vẽ (`main > [data-theme-legacy]`) ở 1100×720 tại vị trí cố định (300,120) và `.max-h-side` ở 640px, nên khung vẽ không đổi khi bố cục vỏ (thanh bên, tiêu đề, bề rộng) đổi. Nó chụp 4 ảnh khung vẽ (bảng, ngăn khối, bản mở, hộp thoại) và so từng điểm ảnh với bản gốc `web/dev/freeze/base`: `node web/dev/canvas-freeze.mjs shoot <thư mục>` rồi `compare web/dev/freeze/base <thư mục>`. Sai lệch tối đa 8 điểm, mỗi điểm lệch không quá 1 mức (góc bo của bảng); hơn thế là lỗi. Gallery có khối "Giao diện cũ" đặt cạnh giao diện mới.
+- Ngoại lệ duy nhất: ngăn khối (`Palette.vue`) đã theo giao diện mới. Nó đặt `data-theme-current`; `theme.css` giữ giá trị mới của mọi token mà `[data-theme-legacy]` đổi dưới tên `--current-…` ở `:root` (var() được tính ở gốc, trước khi vùng cũ ghi đè) rồi trả lại từ đó trong `[data-theme-current]`, cùng `font-family`, màu chữ, cỡ chữ. Không giá trị nào viết hai lần; `design.test.js` kiểm hai danh sách tên khớp với khối cũ. Thêm token vào khối cũ thì thêm cả vào hai danh sách này.
+- Thanh cuộn mảnh `palette-scroll` (`@utility` trong `theme.css`): con trượt bo tròn màu `smoke` (rê chuột: `smoke-hover`), nền trong suốt, không nút mũi tên. Chỉ ngăn khối dùng; nơi khác giữ thanh cuộn mặc định.
+- Đổi gì khác trong khung vẽ cũng giữ giao diện cũ cho tới khi có quyết định làm mới khung vẽ.
+- `app/web/dev/canvas-freeze.mjs` ghim gốc khung vẽ (`main > [data-theme-legacy]`) ở 1100×720 tại vị trí cố định (300,120) và `.max-h-side` ở 640px, nên khung vẽ không đổi khi bố cục vỏ (thanh bên, tiêu đề, bề rộng) đổi. Nó chụp 4 ảnh khung vẽ (bảng, ngăn khối, bản mở, hộp thoại) và so từng điểm ảnh với bản gốc `web/dev/freeze/base` (chụp lại khi ngăn khối đổi sang giao diện mới; bản trước đó ở `base-pre-palette`): `node web/dev/canvas-freeze.mjs shoot <thư mục>` rồi `compare web/dev/freeze/base <thư mục>`. Sai lệch tối đa 8 điểm, mỗi điểm lệch không quá 1 mức (góc bo của bảng); hơn thế là lỗi. Gallery có khối "Giao diện cũ" đặt cạnh giao diện mới.
 
 ## Cổng ứng dụng (Tầng 3)
 

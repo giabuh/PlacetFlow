@@ -124,3 +124,19 @@ test('the canvas keeps the old look through a legacy token scope', () => {
   assert.match(canvas, /data-theme-legacy/)
   assert.match(canvas, /provide\('legacyTheme', true\)/)
 })
+
+test('the block palette restores every token the legacy scope changes, from the root values', () => {
+  const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
+  const block = (start) => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
+  const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+  const legacy = Object.keys(decl(block('[data-theme-legacy] {')))
+  const keep = decl(block(':root {'))
+  const current = decl(block('[data-theme-current] {'))
+  assert.deepEqual(Object.keys(current).sort(), [...legacy].sort())
+  for (const name of legacy) {
+    const saved = name.replace(/^--/, '--current-')
+    assert.equal(current[name], `var(${saved})`, `${name} in the current block`)
+    assert.equal(keep[saved], `var(${name})`, `${saved} at the root`)
+  }
+  assert.match(readFileSync(new URL('../features/canvas/components/Palette.vue', import.meta.url), 'utf8'), /data-theme-current/)
+})

@@ -58,6 +58,7 @@
   --color-sidebar-hover: rgba(255, 255, 255, 0.1);
   --color-sidebar-chip-hover: rgba(255, 255, 255, 0.2);
   --color-sidebar-border: rgba(255, 255, 255, 0.14);
+  --color-sidebar-card: rgba(0, 0, 0, 0.14);   /* org card: a shade darker than the sidebar, not a white glare */
   --color-sidebar-focus: #ffffff;
   --color-transparent: transparent;
   --color-current: currentColor;
@@ -164,6 +165,98 @@
   line-height: var(--text-body--line-height);
 }
 
+/* The one canvas part in the new look: the block palette sets data-theme-current, which brings back every token the legacy
+   block changed. Custom properties inherit, so the new values are kept under --current-* at the root (var() is resolved
+   there, before the legacy block overrides the originals) and restored from them: no value is written twice. */
+:root {
+  --current-color-canvas: var(--color-canvas); --current-color-paper: var(--color-paper);
+  --current-color-paper-soft: var(--color-paper-soft); --current-color-ash: var(--color-ash);
+  --current-color-smoke: var(--color-smoke); --current-color-ink: var(--color-ink);
+  --current-color-charcoal: var(--color-charcoal); --current-color-slate: var(--color-slate);
+  --current-color-steel: var(--color-steel); --current-color-fog: var(--color-fog);
+  --current-color-silver: var(--color-silver); --current-color-blue: var(--color-blue);
+  --current-color-blue-deep: var(--color-blue-deep); --current-color-blue-tint: var(--color-blue-tint);
+  --current-color-green: var(--color-green); --current-color-green-tint: var(--color-green-tint);
+  --current-color-green-border: var(--color-green-border); --current-color-amber: var(--color-amber);
+  --current-color-amber-tint: var(--color-amber-tint); --current-color-amber-border: var(--color-amber-border);
+  --current-color-red: var(--color-red); --current-color-red-deep: var(--color-red-deep);
+  --current-color-red-tint: var(--color-red-tint); --current-color-red-border: var(--color-red-border);
+  --current-color-red-fill: var(--color-red-fill); --current-color-smoke-hover: var(--color-smoke-hover);
+  --current-color-neutral-tint: var(--color-neutral-tint); --current-color-sidebar-hover: var(--color-sidebar-hover);
+  --current-color-sidebar-chip-hover: var(--color-sidebar-chip-hover);
+  --current-color-sidebar-border: var(--color-sidebar-border); --current-color-violet: var(--color-violet);
+  --current-color-brand-50: var(--color-brand-50); --current-color-brand-100: var(--color-brand-100);
+  --current-color-brand-500: var(--color-brand-500); --current-color-brand-700: var(--color-brand-700);
+  --current-color-brand-800: var(--color-brand-800); --current-color-accent-50: var(--color-accent-50);
+  --current-color-accent-400: var(--color-accent-400); --current-color-accent-500: var(--color-accent-500);
+  --current-color-accent-600: var(--color-accent-600); --current-color-accent-text: var(--color-accent-text);
+  --current-color-green-fill: var(--color-green-fill); --current-color-amber-fill: var(--color-amber-fill);
+  --current-color-danger-edge: var(--color-danger-edge); --current-color-info: var(--color-info);
+  --current-color-card-border: var(--color-card-border); --current-color-card-edge: var(--color-card-edge);
+  --current-color-grid-line: var(--color-grid-line); --current-color-row-hover: var(--color-row-hover);
+  --current-font-sans: var(--font-sans); --current-font-display: var(--font-display);
+  --current-text-micro: var(--text-micro); --current-text-micro--line-height: var(--text-micro--line-height);
+  --current-text-small: var(--text-small); --current-text-small--line-height: var(--text-small--line-height);
+  --current-text-body: var(--text-body); --current-text-body--line-height: var(--text-body--line-height);
+  --current-text-title: var(--text-title); --current-text-title--line-height: var(--text-title--line-height);
+  --current-text-heading: var(--text-heading); --current-text-heading--line-height: var(--text-heading--line-height);
+  --current-text-page: var(--text-page); --current-text-page--line-height: var(--text-page--line-height);
+  --current-text-stat: var(--text-stat); --current-text-stat--line-height: var(--text-stat--line-height);
+  --current-tracking-stat: var(--tracking-stat); --current-tracking-page: var(--tracking-page);
+  --current-text-label: var(--text-label); --current-text-label--line-height: var(--text-label--line-height);
+  --current-default-transition-duration: var(--default-transition-duration);
+  --current-default-transition-timing-function: var(--default-transition-timing-function);
+  --current-radius-input: var(--radius-input); --current-radius-md: var(--radius-md);
+  --current-radius-card: var(--radius-card); --current-radius-lg: var(--radius-lg);
+  --current-radius-button: var(--radius-button);
+}
+[data-theme-current] {
+  --color-canvas: var(--current-color-canvas); --color-paper: var(--current-color-paper);
+  --color-paper-soft: var(--current-color-paper-soft); --color-ash: var(--current-color-ash);
+  --color-smoke: var(--current-color-smoke); --color-ink: var(--current-color-ink);
+  --color-charcoal: var(--current-color-charcoal); --color-slate: var(--current-color-slate);
+  --color-steel: var(--current-color-steel); --color-fog: var(--current-color-fog);
+  --color-silver: var(--current-color-silver); --color-blue: var(--current-color-blue);
+  --color-blue-deep: var(--current-color-blue-deep); --color-blue-tint: var(--current-color-blue-tint);
+  --color-green: var(--current-color-green); --color-green-tint: var(--current-color-green-tint);
+  --color-green-border: var(--current-color-green-border); --color-amber: var(--current-color-amber);
+  --color-amber-tint: var(--current-color-amber-tint); --color-amber-border: var(--current-color-amber-border);
+  --color-red: var(--current-color-red); --color-red-deep: var(--current-color-red-deep);
+  --color-red-tint: var(--current-color-red-tint); --color-red-border: var(--current-color-red-border);
+  --color-red-fill: var(--current-color-red-fill); --color-smoke-hover: var(--current-color-smoke-hover);
+  --color-neutral-tint: var(--current-color-neutral-tint); --color-sidebar-hover: var(--current-color-sidebar-hover);
+  --color-sidebar-chip-hover: var(--current-color-sidebar-chip-hover);
+  --color-sidebar-border: var(--current-color-sidebar-border); --color-violet: var(--current-color-violet);
+  --color-brand-50: var(--current-color-brand-50); --color-brand-100: var(--current-color-brand-100);
+  --color-brand-500: var(--current-color-brand-500); --color-brand-700: var(--current-color-brand-700);
+  --color-brand-800: var(--current-color-brand-800); --color-accent-50: var(--current-color-accent-50);
+  --color-accent-400: var(--current-color-accent-400); --color-accent-500: var(--current-color-accent-500);
+  --color-accent-600: var(--current-color-accent-600); --color-accent-text: var(--current-color-accent-text);
+  --color-green-fill: var(--current-color-green-fill); --color-amber-fill: var(--current-color-amber-fill);
+  --color-danger-edge: var(--current-color-danger-edge); --color-info: var(--current-color-info);
+  --color-card-border: var(--current-color-card-border); --color-card-edge: var(--current-color-card-edge);
+  --color-grid-line: var(--current-color-grid-line); --color-row-hover: var(--current-color-row-hover);
+  --font-sans: var(--current-font-sans); --font-display: var(--current-font-display);
+  --text-micro: var(--current-text-micro); --text-micro--line-height: var(--current-text-micro--line-height);
+  --text-small: var(--current-text-small); --text-small--line-height: var(--current-text-small--line-height);
+  --text-body: var(--current-text-body); --text-body--line-height: var(--current-text-body--line-height);
+  --text-title: var(--current-text-title); --text-title--line-height: var(--current-text-title--line-height);
+  --text-heading: var(--current-text-heading); --text-heading--line-height: var(--current-text-heading--line-height);
+  --text-page: var(--current-text-page); --text-page--line-height: var(--current-text-page--line-height);
+  --text-stat: var(--current-text-stat); --text-stat--line-height: var(--current-text-stat--line-height);
+  --tracking-stat: var(--current-tracking-stat); --tracking-page: var(--current-tracking-page);
+  --text-label: var(--current-text-label); --text-label--line-height: var(--current-text-label--line-height);
+  --default-transition-duration: var(--current-default-transition-duration);
+  --default-transition-timing-function: var(--current-default-transition-timing-function);
+  --radius-input: var(--current-radius-input); --radius-md: var(--current-radius-md);
+  --radius-card: var(--current-radius-card); --radius-lg: var(--current-radius-lg);
+  --radius-button: var(--current-radius-button);
+  font-family: var(--font-sans);
+  color: var(--color-charcoal);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
 /* The canvas root has no background of its own: the board's rounded corners would show the shell's page colour, which is outside the scope. Needs the canvas root to be a direct child of <main>. */
 main > [data-theme-legacy] {
   background: var(--color-paper-soft);
@@ -178,6 +271,19 @@ main > [data-theme-legacy] {
 @utility sidebar-scroll {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
+}
+/* The block palette's list: a thin rounded grey thumb, no track, no arrows. Chromium ignores the ::-webkit-scrollbar rules
+   once scrollbar-width/-color are set, so those two are for browsers without the pseudo-elements (Firefox). */
+@utility palette-scroll {
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-smoke) transparent;
+  }
+  &::-webkit-scrollbar { width: 8px; height: 8px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-button { display: none; }
+  &::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--radius-pill); background: var(--color-smoke) padding-box; }
+  &::-webkit-scrollbar-thumb:hover { background-color: var(--color-smoke-hover); }
 }
 /* Keyboard focus on the blue sidebar is white: the blue ring would vanish there. */
 @utility sidebar-focus {

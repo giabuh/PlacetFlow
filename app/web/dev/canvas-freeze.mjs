@@ -12,6 +12,10 @@
 // canvas root and moves it by fractions of a pixel (which changes text anti-aliasing). Every canvas shot therefore pins the root
 // (`main > [data-theme-legacy]`) to 1100x720 at a fixed integer position (300,120: clear of the sidebar and the top bar) and the palette's
 // viewport-based cap (.max-h-side) to 640px, so both trees render the canvas's own pixels at the same size.
+// The block palette (Palette.vue) left the freeze on purpose: it is in the new look (data-theme-current) since the commit
+// that added that scope, and the baseline was re-shot then (the one before is freeze/base-pre-palette). Its pixels in
+// these shots are not frozen; everything around it still is. canvas-palette is clipped to the root, where the start screen
+// covers the palette, so it never showed the palette itself.
 // Usage: node web/dev/canvas-freeze.mjs shoot <dir> | compare <baseDir> <newDir>
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'

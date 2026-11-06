@@ -38,7 +38,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
       <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-button border border-sidebar-chip text-canvas md:hidden" aria-label="Đóng menu" @click="emit('close')">×</button>
     </div>
 
-    <div class="mx-3 mt-3 flex items-center gap-2.25 rounded-md bg-sidebar-chip p-2.25">
+    <div class="mx-3 mt-3 flex items-center gap-2.25 rounded-md bg-sidebar-card p-2.25 ring-1 ring-sidebar-border">
       <span class="grid size-7.5 shrink-0 place-items-center rounded-button bg-canvas text-small font-semibold text-blue-deep" aria-hidden="true">{{ orgInitial }}</span>
       <span class="min-w-0">
         <span class="block truncate font-medium text-canvas" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
