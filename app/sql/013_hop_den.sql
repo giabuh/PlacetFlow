@@ -62,13 +62,16 @@ BEGIN
   IF jsonb_typeof(body) IS DISTINCT FROM 'object' THEN
     RAISE EXCEPTION 'Nội dung phải là một đối tượng' USING ERRCODE = '22023';
   END IF;
+  IF position('|' IN (p ->> 'process_instance_id') || (p ->> 'task_id') || (p ->> 'quy_trinh')) > 0 THEN
+    RAISE EXCEPTION 'Mã không được chứa dấu |' USING ERRCODE = '22023';  -- the separator of the sealed reason
+  END IF;
   b := body::text;
   IF octet_length(convert_to(b, 'UTF8')) > 65536 THEN
     RAISE EXCEPTION 'Nội dung quá lớn' USING ERRCODE = '22023';
   END IF;
   b := encode(sha256(convert_to(b, 'UTF8')), 'hex');
   PERFORM api.append_document_event(NULL, 'quyet-dinh',
-    'quyet-dinh|' || (p ->> 'process_instance_id') || '|' || (p ->> 'task_id') || '|' || (p ->> 'quyet_dinh') || '|' || b,
+    'quyet-dinh|' || (p ->> 'process_instance_id') || '|' || (p ->> 'task_id') || '|' || (p ->> 'quy_trinh') || '|' || (p ->> 'quyet_dinh') || '|' || b,
     p ->> 'nguoi', clock_timestamp());
   -- The append holds the ledger lock until commit, so the newest line is ours.
   SELECT * INTO line FROM api.document_events e ORDER BY e.seq DESC LIMIT 1;
@@ -96,7 +99,7 @@ BEGIN
   IF NOT FOUND THEN RETURN NULL; END IF;
   SELECT * INTO e FROM api.document_events x WHERE x.seq = h.seq;
   so := e.kind = 'quyet-dinh' AND e.document_id IS NULL AND e.actor = h.nguoi AND e.at = h.at
-    AND e.reason = 'quyet-dinh|' || h.process_instance_id || '|' || h.task_id || '|' || h.quyet_dinh || '|' || h.bam
+    AND e.reason = 'quyet-dinh|' || h.process_instance_id || '|' || h.task_id || '|' || h.quy_trinh || '|' || h.quyet_dinh || '|' || h.bam
     AND e.hash = api.document_event_hash(e.prev_hash, e.document_id, e.kind, e.reason, e.actor, e.at);
   v := api.verify_ledger();
   chuoi := (v ->> 'ok')::boolean OR (v ->> 'first_broken_seq')::bigint > h.seq;
@@ -152,13 +155,18 @@ BEGIN
       SELECT EXISTS (SELECT 1 FROM ekg.node b WHERE b.key = 'Budget:' || substr(u.key, 6) || ':' || nam AND b.valid_to IS NULL
                      AND ekg.readable(b.scope, b.kind, b.props) AND ekg.key_readable(b.key)) AS ok,
              coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'approved'
-               AND left(r.props ->> 'decidedAt', 10)::date <= d), 0) AS da_duyet,
+               AND r.dd <= d), 0) AS da_duyet,
              coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' IN ('pending', 'approved', 'rejected')
-               AND left(r.props ->> 'submittedAt', 10)::date <= d
-               AND (r.props ->> 'decidedAt' IS NULL OR left(r.props ->> 'decidedAt', 10)::date > d)), 0) AS dang_cho,
-             count(r.key) FILTER (WHERE left(r.props ->> 'submittedAt', 10)::date <= d) AS so
-      FROM ekg.node r WHERE r.kind = 'Request' AND r.valid_to IS NULL AND r.props ->> 'unit' = substr(u.key, 6)
-        AND (r.props ->> 'year')::int = nam) m
+               AND r.sd <= d
+               AND (r.dd IS NULL OR r.dd > d)), 0) AS dang_cho,
+             count(r.key) FILTER (WHERE r.sd <= d) AS so
+      FROM (SELECT q.key, q.props,  -- a date that is not a date is NULL, never an error for everyone
+                   CASE WHEN left(q.props ->> 'submittedAt', 10) ~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$'
+                        THEN left(q.props ->> 'submittedAt', 10)::date END AS sd,
+                   CASE WHEN left(q.props ->> 'decidedAt', 10) ~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$'
+                        THEN left(q.props ->> 'decidedAt', 10)::date END AS dd
+            FROM ekg.node q WHERE q.kind = 'Request' AND q.valid_to IS NULL AND q.props ->> 'unit' = substr(u.key, 6)
+              AND (q.props ->> 'year')::int = nam) r) m
     WHERE u.kind = 'Unit' AND u.valid_to IS NULL AND ekg.readable(u.scope, u.kind, u.props) AND ekg.key_readable(u.key)
   ) x;
 

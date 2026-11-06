@@ -18,7 +18,7 @@ BEGIN
   ASSERT r ? 'seq' AND r ? 'hash' AND r ? 'bam' AND r ? 'at', 'the answer';
   SELECT * INTO l FROM api.document_events WHERE seq = (r ->> 'seq')::bigint;
   ASSERT l.kind = 'quyet-dinh' AND l.document_id IS NULL AND l.actor = 'tp.t1' AND l.hash = r ->> 'hash', 'the ledger line';
-  ASSERT l.reason = 'quyet-dinh|pi-t1|task-t1|duyet|' || (r ->> 'bam'), l.reason;
+  ASSERT l.reason = 'quyet-dinh|pi-t1|task-t1|chi-t1|duyet|' || (r ->> 'bam'), l.reason;
   ASSERT (SELECT bam = r ->> 'bam' AND at = l.at FROM api.hop_den WHERE seq = l.seq), 'the row';
   ASSERT (api.verify_ledger() ->> 'ok')::boolean, 'the ledger still verifies';
   k := api.kiem_hop_den(jsonb_build_object('seq', l.seq));
@@ -41,6 +41,12 @@ BEGIN
   BEGIN PERFORM api.ghi_hop_den(jsonb_build_object('process_instance_id', 'p', 'task_id', 't', 'quy_trinh', 'q', 'quyet_dinh', 'duyet',
       'nguoi', 'u', 'noi_dung', jsonb_build_object('x', repeat('a', 70000))));
     ASSERT false, 'body size'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM api.ghi_hop_den('{"process_instance_id": "p|x", "task_id": "t", "quy_trinh": "q", "quyet_dinh": "duyet", "nguoi": "u", "noi_dung": {}}');
+    ASSERT false, 'pipe in pid'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM api.ghi_hop_den('{"process_instance_id": "p", "task_id": "t|", "quy_trinh": "q", "quyet_dinh": "duyet", "nguoi": "u", "noi_dung": {}}');
+    ASSERT false, 'pipe in task'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM api.ghi_hop_den('{"process_instance_id": "p", "task_id": "t", "quy_trinh": "|q", "quyet_dinh": "duyet", "nguoi": "u", "noi_dung": {}}');
+    ASSERT false, 'pipe in process'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   ASSERT (api.verify_ledger() ->> 'ok')::boolean, 'refusals leave the ledger intact';
   -- 6. The service reads the table, not the user.
   ASSERT (SELECT count(*) FROM api.hop_den) = 2, 'service reads';
@@ -68,6 +74,11 @@ BEGIN
   ALTER TABLE api.hop_den ENABLE TRIGGER USER;
   k := api.kiem_hop_den(jsonb_build_object('seq', s));
   ASSERT NOT (k ->> 'bam_khop')::boolean AND (k ->> 'so_khop')::boolean AND (k ->> 'chuoi_khop')::boolean, k::text;
+  ALTER TABLE api.hop_den DISABLE TRIGGER USER;
+  UPDATE api.hop_den SET quy_trinh = 'khac' WHERE seq = s + 1;
+  ALTER TABLE api.hop_den ENABLE TRIGGER USER;
+  k := api.kiem_hop_den(jsonb_build_object('seq', s + 1));
+  ASSERT (k ->> 'bam_khop')::boolean AND NOT (k ->> 'so_khop')::boolean, 'a changed process breaks the ledger match: ' || k::text;
   BEGIN UPDATE api.hop_den SET nguoi = 'x'; ASSERT false, 'triggers are back'; EXCEPTION WHEN raise_exception THEN NULL; END;
 END $$;
 
@@ -89,6 +100,14 @@ DECLARE
   y text := extract(year FROM d)::text;
   ts timestamptz := d::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh';
 BEGIN
+  -- Units born at 23:30 on d (the state on d) and at 03:00 the next day (not yet); a request whose date is not a date.
+  INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
+    ('Unit:t1y', 'Unit', 'Đơn vị thử t1y', 'org', '{"code": "t1y", "head": "h"}', ts + interval '23 hours 30 minutes'),
+    ('Unit:t1x', 'Unit', 'Đơn vị thử t1x', 'org', '{"code": "t1x", "head": "h"}', ts + interval '27 hours'),
+    ('Request:pi:t1bad', 'Request', 'Bad', 'process:t1p', jsonb_build_object('unit', 't1', 'year', y::int, 'amount', 5000, 'status', 'pending',
+      'submittedAt', ''), ts),
+    ('Request:pi:t1bad2', 'Request', 'Bad2', 'process:t1p', jsonb_build_object('unit', 't1', 'year', y::int, 'amount', 5000, 'status', 'pending',
+      'submittedAt', 'hôm qua'), ts);
   INSERT INTO ekg.node (key, kind, label, scope, props, valid_from, valid_to) VALUES
     ('Unit:t1', 'Unit', 'Đơn vị thử t1', 'org', '{"code": "t1", "head": "tp-cu"}', ts - interval '10 days', ts + interval '5 days'),
     ('Unit:t1', 'Unit', 'Đơn vị thử t1', 'org', '{"code": "t1", "head": "tp-t1"}', ts + interval '5 days', NULL),
@@ -125,6 +144,9 @@ BEGIN
   ASSERT (u ->> 'da_duyet')::numeric = 100, 'approved by d: A';
   ASSERT (u ->> 'dang_cho')::numeric = 200, 'waiting on d: B';
   ASSERT (u ->> 'so_de_nghi')::int = 2, 'submitted up to d: A and B';
+  ASSERT (SELECT x -> 'tu_ngay' FROM jsonb_array_elements(r -> 'don_vi') x WHERE x ->> 'unit' = 't1y') = 'null'::jsonb, 'a version from 23:30 on d is the state on d';
+  ASSERT (SELECT x ->> 'tu_ngay' FROM jsonb_array_elements(r -> 'don_vi') x WHERE x ->> 'unit' = 't1x') = to_char(d + 1, 'YYYY-MM-DD'),
+    'a version from 03:00 the next day is not the state on d';
   c := (SELECT x FROM jsonb_array_elements(r -> 'thay_doi') x WHERE x ->> 'key' = 'Unit:t1');
   ASSERT c ->> 'kind' = 'Unit' AND c -> 'truoc' ->> 'head' = 'tp-cu' AND c -> 'sau' ->> 'head' = 'tp-t1', 'the head change: ' || coalesce(c::text, 'none');
   c := (SELECT x FROM jsonb_array_elements(r -> 'thay_doi') x WHERE x ->> 'kind' = 'Budget' AND x ->> 'key' LIKE 'Budget:t1:%');
@@ -136,7 +158,7 @@ BEGIN
   ASSERT jsonb_array_length(r -> 'thay_doi') = 0 OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r -> 'thay_doi') x WHERE x ->> 'key' = 'Unit:t1'),
     'nothing after today';
   -- A bad date.
-  BEGIN PERFORM api.ekg_tai_ngay(jsonb_build_object('ngay', to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 2, 'YYYY-MM-DD')));
+  BEGIN PERFORM api.ekg_tai_ngay(jsonb_build_object('ngay', to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 1, 'YYYY-MM-DD')));
     ASSERT false, 'future'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   BEGIN PERFORM api.ekg_tai_ngay('{"ngay": "2026-13-01"}'); ASSERT false, 'month 13'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   BEGIN PERFORM api.ekg_tai_ngay('{"ngay": "1999-12-31"}'); ASSERT false, 'before 2000'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
