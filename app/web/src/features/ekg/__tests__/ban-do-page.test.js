@@ -2,7 +2,7 @@
 // The map and the registration list as their viewers see them (server-rendered strings, never fake DOM nodes).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderSfc } from '../../../../dev/render-sfc.mjs'
+import { renderSfc, tagWith } from '../../../../dev/render-sfc.mjs'
 
 const MAP = {
   sources: [
@@ -92,4 +92,11 @@ test('the open form: the key column is one select with the chosen column selecte
   assert.match(html, />Khóa</, 'the key column is also named in the table')
   assert.doesNotMatch(html, /name="lt-key"/)
   assert.doesNotMatch(html, /type="radio"/)
+})
+
+test('the source select is locked while a proposal is running, so the answer cannot fill another source', async () => {
+  const open = await renderSfc('features/ekg/DangKyNguon.vue', { registry: REGISTRY, busy: '', start: true })
+  assert.doesNotMatch(tagWith(open, 'id="lt-view"'), / disabled[ >]/)
+  const busy = await renderSfc('features/ekg/DangKyNguon.vue', { registry: REGISTRY, busy: 'Đang đề xuất…', start: true })
+  assert.match(tagWith(busy, 'id="lt-view"'), / disabled[ >]/)
 })

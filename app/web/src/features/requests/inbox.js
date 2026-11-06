@@ -11,8 +11,11 @@ export const AI_FILTERS = [
 
 export const IMPACT_FILTERS = [['', 'Tất cả'], ...['thap', 'trung-binh', 'cao', 'nghiem-trong'].map((v) => [v, IMPACT_LABEL[v]])]
 
-// Bulk approval takes what the AI found valid and the graph does not rate Cao or above; the BFF skips the rest as well.
-export const batchable = (t) => t.aiVerdict === 'hop-le' && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+// Bulk approval takes what the AI found valid and the graph rates below Cao (or could not rate for lack of an amount); the BFF skips the rest as well.
+export const batchable = (t) => t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+
+// System tasks (a source confirmation) have no initiator.
+export const senderName = (t) => t.initiator || 'Hệ thống'
 
 // The most ids POST /api/tasks/batch takes in one call (MAX_BATCH of the BFF).
 export const BATCH_LIMIT = 100

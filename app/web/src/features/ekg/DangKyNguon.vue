@@ -20,7 +20,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 
-const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: Object })
+const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: [Object, Boolean] })
 const emit = defineEmits(['changed'])
 const run = inject(RUN)
 
@@ -56,8 +56,8 @@ function openForm(source = null) {
   shapes.value = {}
   formError.value = ''
 }
-// A source given as `start` opens the form on it at once (the page's tests; a screen opens it with a click).
-if (props.start) openForm(props.start)
+// A source given as `start` opens the form on it at once, `true` an empty one (the page's tests; a screen opens it with a click).
+if (props.start) openForm(props.start === true ? null : props.start)
 const pick = (view) => { form.value = formOf(view, null); shapes.value = {}; formError.value = '' }
 const patch = (fields) => { form.value = { ...form.value, ...fields } }
 const toggleMaster = (value, on) => patch({ goc: on ? [...form.value.goc, value] : form.value.goc.filter((g) => g !== value) })
@@ -155,7 +155,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       <div class="flex flex-wrap items-end gap-3">
         <div class="min-w-0 flex-1">
           <UiField id="lt-view" label="Nguồn" required>
-            <select id="lt-view" :class="input" :value="form.view" :disabled="resend" required @change="pick($event.target.value)">
+            <select id="lt-view" :class="input" :value="form.view" :disabled="resend || !!busy" required @change="pick($event.target.value)">
               <option value="" disabled>Chọn nguồn trong danh mục dữ liệu</option>
               <option v-for="c in registry.candidates" :key="c.view" :value="c.view">{{ c.nhan }} · {{ c.phong_ban }}{{ c.ca_nhan ? ' · dữ liệu cá nhân' : '' }}</option>
             </select>

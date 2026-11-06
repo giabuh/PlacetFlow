@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isLienThong, fetchProposal, shapeText } from '../lien-thong.js'
+import { isLienThong, fetchProposal, shapeText, decisionValues } from '../lien-thong.js'
 
 test('a confirmation task is known by its process key; its proposal loads, a failure says so', async () => {
   assert.equal(isLienThong({ processKey: 'xac-nhan-lien-thong' }), true)
@@ -21,4 +21,12 @@ test('a value shape reads as words, from counts and booleans only', () => {
   assert.equal(shapeText({ empty: 0, digits: null, email: true, date: false, accents: true, distinct: 0.8 }), 'dạng email · chữ có dấu · 80% giá trị khác nhau')
   assert.equal(shapeText({ empty: 1, digits: null, email: false, date: false, accents: false, distinct: 0 }), 'Toàn bộ trống')
   assert.equal(shapeText(null), '')
+})
+
+test('a confirmation decision sends the chosen vendor only with dong-y; other tasks send their values unchanged', () => {
+  const values = { decision: 'dong-y', ungVien: 'ncc-1', comment: 'ok' }
+  assert.deepEqual(decisionValues(values, true), values)
+  assert.deepEqual(decisionValues({ ...values, decision: 'khong-phai' }, true), { decision: 'khong-phai', ungVien: undefined, comment: 'ok' })
+  const review = { decision: 'duyet', ungVien: 'x' }
+  assert.equal(decisionValues(review, false), review)
 })

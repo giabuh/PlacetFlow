@@ -59,8 +59,9 @@ provide(RELOAD, reloads)
 const refresh = () => run('Đang tải…', async () => {
   ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value] = await Promise.all([
     api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes'),
-    // The map's sidebar item: a BFF without the route (the dev mock server) shows no item instead of an error.
-    api('/lien-thong/quyen').catch(() => ({ xem: false, quanTri: false }))])
+    // The map's sidebar item: a failed call keeps the last answer, so a brief error does not throw the user off the map; the
+    // first load starts from { xem: false, quanTri: false }, so a BFF without the route (the dev mock server) shows no item.
+    api('/lien-thong/quyen').catch(() => lienThong.value)])
   loaded.value = true
 })
 provide(REFRESH, refresh)
