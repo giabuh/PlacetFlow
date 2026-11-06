@@ -7,6 +7,8 @@ import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatCard from '../src/ui/UiStatCard.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
 import UiTable from '../src/ui/UiTable.vue'
+import LegacyDemo from './LegacyDemo.vue'
+import Sidebar from '../src/layout/Sidebar.vue'
 import UiField from '../src/ui/UiField.vue'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
@@ -90,6 +92,11 @@ const colors = [
   ['bg-amber', 'amber'], ['bg-amber-tint', 'amber-tint'], ['bg-red', 'red'], ['bg-red-deep', 'red-deep'], ['bg-red-tint', 'red-tint'], ['bg-violet', 'violet'],
 ]
 const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '24px'], ['text-stat', '30px']]
+const navGroups = [
+  { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ' }, { id: 'tasks', title: 'Việc cần xử lý', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi' }] },
+  { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng' }] },
+]
+const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 </script>
 
 <template>
@@ -228,6 +235,25 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
           <template #cell-act><UiButton size="sm">Mở</UiButton></template>
         </UiTable>
       </UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Thanh bên (Sidebar): mục đang chọn, mục thường, số đếm, tên dài</h2>
+      <div class="flex flex-wrap gap-6">
+        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-60 transform overflow-hidden rounded-card">
+          <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" open />
+        </div>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Giao diện cũ của khung vẽ (data-theme-legacy), cạnh giao diện mới</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        <UiPanel title="Mới" description="Thẻ nổi, nút tròn."><UiAlert tone="error">Không tải được.</UiAlert><div class="mt-3 flex gap-2"><UiButton>Phụ</UiButton><UiButton variant="primary">Chính</UiButton></div></UiPanel>
+        <LegacyDemo>
+          <UiPanel title="Cũ" description="Viền phẳng, nút vuông."><UiAlert tone="error">Không tải được.</UiAlert><div class="mt-3 flex gap-2"><UiButton>Phụ</UiButton><UiButton variant="primary">Chính</UiButton></div></UiPanel>
+        </LegacyDemo>
+      </div>
     </section>
 
     <section class="flex flex-wrap gap-3">
