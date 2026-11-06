@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { bamOf, splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState } from '../quy-che.js'
+import { MAX_HEADINGS, bamOf, splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState } from '../quy-che.js'
 
 const DMN = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.cap-duyet.dmn', import.meta.url), 'utf8')
 const PINNED = DMN.replace('id="muaSam_capDuyet"', 'id="muaSam_capDuyet__0123456789abcdef0123456789abcdef"')
@@ -225,4 +225,11 @@ test('linkState: ok, xem-lai when either hash moved, mat when the target is gone
   assert.equal(linkState(link, { bam: 'A' }, null), 'mat')
   assert.equal(linkState(link, null, { bam: 'B' }), 'xem-lai')
   assert.equal(linkState(link, { bam: 'A2' }, undefined), 'mat')
+})
+
+test('splitClauses: more than MAX_HEADINGS candidate headings is refused, the limit itself is fine', () => {
+  const lines = (n) => Array.from({ length: n }, (_, i) => `Điều ${i + 1}. Tiêu đề\nNội dung.`).join('\n')
+  assert.equal(MAX_HEADINGS, 2000)
+  assert.equal(splitClauses(lines(MAX_HEADINGS)).length, MAX_HEADINGS)
+  assert.throws(() => splitClauses(lines(MAX_HEADINGS + 1)), { code: 'TOO_MANY_HEADINGS' })
 })

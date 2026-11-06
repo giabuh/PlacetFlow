@@ -45,7 +45,7 @@ export const STAFF = [
 export const ACCOUNTS = [
   { username: 'admin', roles: ['admin'] },
   { username: 'qt.hethong', roles: ['quan-tri-he-thong'] },
-  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien'] },
+  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien', 'qt-tai-chinh'] },
   { username: 'giamdoc', roles: ['ban-giam-doc', 'nhan-vien'] },
   { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'] },
   { username: 'nv.mkt', roles: ['nhan-vien'] },
@@ -56,6 +56,8 @@ export const ACCOUNTS = [
 ]
 
 export const ROLES = [
+  // Manages the enterprise processes (their `managers`), and holds no data grant.
+  { ma: 'qt-tai-chinh', ten: 'Quản trị quy trình tài chính', phong_ban: 'Phòng Kế toán' },
   { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Phòng Kế toán' },
   { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', phong_ban: 'Phòng Marketing' },
   { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh', phong_ban: 'Phòng Kinh doanh' },
@@ -175,6 +177,17 @@ const PLANTED = [
   row('2026-06-09', 'kho', 'nv.kho', 'thiet-bi', '9900100003', 18_000_000),
 ]
 
+// The lessons demo (EKG spec 5): ten mua-sam thiet-bi requests sent back above 21M, in three paraphrases of one reason, so a
+// rule "thiet-bi from 21M" can be proposed. Mua hàng only: the other units with a thiet-bi vendor are Kho (staged demo) and none else.
+// Appended after the coded history with no random draws, so no existing row or code changes.
+const QUOTE = ['Thiết bị từ 20 triệu cần báo giá của hai nhà cung cấp', 'Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp', 'Thiết bị từ 20 triệu cần hai nhà cung cấp báo giá']
+const LESSON = [
+  ['2025-12-09', 'NV-MH-01', 24_000_000, 'tu-choi', 0], ['2026-01-20', 'tp.kho', 33_500_000, 'bo-sung', 1], ['2026-02-17', 'NV-MH-01', 21_000_000, 'tu-choi', 2],
+  ['2026-03-24', 'NV-MH-01', 42_000_000, 'tu-choi', 0], ['2026-04-14', 'tp.kho', 27_000_000, 'bo-sung', 2], ['2026-05-26', 'NV-MH-01', 38_500_000, 'tu-choi', 1],
+  ['2026-07-07', 'tp.kho', 45_000_000, 'tu-choi', 0], ['2026-08-11', 'NV-MH-01', 29_000_000, 'bo-sung', 1], ['2026-09-22', 'tp.kho', 36_000_000, 'tu-choi', 2],
+  ['2026-10-20', 'NV-MH-01', 22_500_000, 'tu-choi', 1],
+].map(([ngay, who, amount, result, reason]) => row(ngay, 'mh', who, 'thiet-bi', '9900100003', amount, result, QUOTE[reason]))
+
 // Marketing's approved spending per month of 2026 (millions), faster each month: 510 of its 600 by the end of October.
 const MKT_2026 = { '01': 25, '02': 28, '03': 31, '04': 35, '05': 40, '06': 45, '07': 52, '08': 60, '09': 86, '10': 108 }
 const POOL = {
@@ -234,7 +247,7 @@ export function history(seed = 2026) {
   // Keep the split purchase the only Kho order to that vendor in early June, whatever the random part drew.
   for (let i = out.length - 1; i >= 0; i--) if (!PLANTED.includes(out[i]) && out[i].don_vi === 'kho' && out[i].nha_cung_cap === '9900100003' && out[i].ngay >= '2026-06-01' && out[i].ngay <= '2026-06-14') out.splice(i, 1)
   out.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.don_vi.localeCompare(b.don_vi) || a.so_tien - b.so_tien)
-  return out.map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
+  return [...out, ...LESSON].map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
 }
 
 const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)

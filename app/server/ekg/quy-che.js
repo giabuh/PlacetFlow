@@ -9,6 +9,8 @@ import { foldText } from './embed.js'
 
 const MAX_PROPOSALS = 3
 const MAX_REASON = 200
+// The longest-run search is quadratic in the candidates; a text with more "Điều" lines than this is refused (code TOO_MANY_HEADINGS).
+export const MAX_HEADINGS = 2000
 const MIN_SHARED = 2
 // Same pattern as canvas/meaning.js (not exported there, and that file is frozen for this work).
 const PIN = /__[0-9a-f]{32}$/
@@ -32,11 +34,18 @@ const CHAPTER = /^(Chương|CHƯƠNG|Mục|MỤC)\s+[IVXLCDM\d]+(?:\s*$|\s*[.:\-
 
 // Indexes (into `nums`, null = not a candidate) of the chosen headings.
 function chosenHeadings(nums) {
-  const idx = nums.flatMap((n, i) => (n === null ? [] : [i]))
+  const idx = []
+  nums.forEach((n, i) => { if (n !== null) idx.push(i) })
+  if (idx.length > MAX_HEADINGS) throw Object.assign(new Error('Too many heading candidates'), { code: 'TOO_MANY_HEADINGS' })
   const g = [] // g[a]: the longest increasing run ending at candidate a
-  idx.forEach((i, a) => { g[a] = 1 + Math.max(0, ...idx.slice(0, a).flatMap((j, b) => (nums[j] < nums[i] ? [g[b]] : []))) })
+  for (let a = 0; a < idx.length; a++) {
+    let best = 0
+    for (let b = 0; b < a; b++) if (nums[idx[b]] < nums[idx[a]] && g[b] > best) best = g[b]
+    g[a] = 1 + best
+  }
   const chosen = new Set()
-  let want = Math.max(0, ...g)
+  let want = 0
+  for (const x of g) if (x > want) want = x
   let limit = Infinity // the number of the heading chosen after this one
   for (let a = idx.length - 1; a >= 0 && want > 0; a--) {
     if (g[a] === want && nums[idx[a]] < limit) { chosen.add(idx[a]); limit = nums[idx[a]]; want-- }

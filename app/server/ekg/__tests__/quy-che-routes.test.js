@@ -10,7 +10,7 @@ import { QueueFullError } from '../../infra/pdftext.js'
 
 const read = (p) => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
 const MUA = read('doanh-nghiep/mua-sam.bpmn20.xml') // managed by ban-giam-doc
-const OTHER = MUA.replace('<flowable:value>ban-giam-doc</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
+const OTHER = MUA.replace('<flowable:value>ban-giam-doc,qt-tai-chinh</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
 const DMN = read('doanh-nghiep/mua-sam.cap-duyet.dmn')
 const DEFS = [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'khac:1:1', key: 'khac', name: 'Quy trình khác' }]
 const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt ngưỡng Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'
@@ -24,11 +24,19 @@ async function harness(t, user = ADMIN, deps = {}) {
   const gw = async (_tok, path, opts = {}) => {
     db.paths.push(path)
     const url = new URL(`http://x${path}`)
-    if (opts.raw && path.includes('/process-definitions/')) return path.includes('khac') ? OTHER : MUA
+    if (opts.raw && path.includes('/process-definitions/')) {
+      if (db.badBpmn && path.includes(db.badBpmn)) throw Object.assign(new Error('Flowable 503'), { status: 503 })
+      return path.includes('khac') ? OTHER : MUA
+    }
     if (opts.raw && db.dmnDown) throw Object.assign(new Error('Flowable 503'), { status: 503 })
     if (opts.raw) return DMN
     if (path.startsWith('/data/cau_hinh?')) return []
-    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: DEFS }
+    if (path.startsWith('/workflow/repository/process-definitions?')) {
+      const key = url.searchParams.get('key')
+      // db.hide: deployed no more; db.unlisted: deployed but past the listing's page.
+      if (key) return { total: 1, data: DEFS.filter((d) => d.key === key && d.key !== db.hide) }
+      return { total: 2, data: DEFS.filter((d) => d.key !== db.hide && d.key !== db.unlisted) }
+    }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
     if (url.pathname === '/data/quy_che') return db.quy_che.filter((r) => !val(url, 'ma') || r.ma === val(url, 'ma'))
@@ -183,6 +191,81 @@ test('ung-vien lists the candidates without the hash; so-sanh lists affected pro
   const by = Object.fromEntries(s.dieu.map((d) => [d.ref, d]))
   assert.deepEqual(by['Điều 1'].anhHuong, [{ key: 'mua-sam', name: 'Mua sắm', dangChay: 3 }])
   assert.deepEqual([by['Điều 2'].status, by['Điều 2'].anhHuong, by['Điều 3'].status], ['giu', [], 'them'])
+})
+
+const confirmed = (o) => ({ ma: 'quy-che-chi-tieu', ref: 'Điều 1', loai: 'buoc', quy_trinh: 'khac', dich: 'tpReview', trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: 'a', bam_dich: 'b', ...o })
+test('one unreadable process BPMN fails neither the detail nor the comparison; its name falls back to the key', async (t) => {
+  const { db, call } = await harness(t, ADMIN)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed())
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
+  db.badBpmn = 'khac'
+  const d = await call('GET', '/api/quy-che/quy-che-chi-tieu')
+  assert.equal(d.statusCode, 200, d.body)
+  assert.deepEqual(d.json().dieu[0].lienKet.map((l) => [l.quyTrinh, l.quyTrinhTen, l.tinhTrang]), [['khac', 'khac', null]])
+  const s = await call('GET', '/api/quy-che/quy-che-chi-tieu/so-sanh?tu=1')
+  assert.equal(s.statusCode, 200, s.body)
+  assert.deepEqual(s.json().dieu.find((x) => x.ref === 'Điều 1').anhHuong, [{ key: 'khac', name: 'khac', dangChay: 0 }])
+})
+
+test('so-sanh counts running instances once per process, however many Điều changed', async (t) => {
+  const { db, call } = await harness(t, ADMIN)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ quy_trinh: 'mua-sam', loai: 'luat', dich: 'muaSam_capDuyet#r4' }), confirmed({ ref: 'Điều 2', quy_trinh: 'mua-sam', loai: 'luat', dich: 'muaSam_capDuyet#r4' }))
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: 'Điều 1. Khác hẳn\nNội dung mới.\nĐiều 2. Hồ sơ khác\nLưu khác.' })
+  db.paths.length = 0
+  assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu/so-sanh?tu=1')).statusCode, 200)
+  assert.equal(db.paths.filter((x) => x.startsWith('/workflow/runtime/process-instances?')).length, 1)
+})
+
+test('a link to a process that is no longer deployed can be rejected by an administrator, not confirmed or created', async (t) => {
+  const { db, call } = await harness(t, ADMIN)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ nguoi: ADMIN.username }))
+  db.hide = 'khac'
+  const body = { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'khac', dich: 'tpReview' }
+  assert.equal((await call('POST', U, { ...body, trangThai: 'dong-y' })).statusCode, 404)
+  assert.equal((await call('POST', U, { ...body, dich: 'khongCo', trangThai: 'tu-choi' })).statusCode, 404)
+  const r = await call('POST', U, { ...body, trangThai: 'tu-choi' })
+  assert.equal(r.statusCode, 200, r.body)
+  assert.equal(db.lk[0].trang_thai, 'tu-choi')
+  const staff = await harness(t, { username: 'nv', roles: ['nhan-vien'], token: 'u' })
+  assert.equal((await staff.call('POST', U, { ...body, trangThai: 'tu-choi' })).statusCode, 403)
+})
+
+test('on a gone process only the admin who confirmed the link may reject it', async (t) => {
+  const { db, call } = await harness(t, ADMIN)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ nguoi: 'someone-else' }))
+  db.hide = 'khac'
+  const body = { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'khac', dich: 'tpReview', trangThai: 'tu-choi' }
+  const r = await call('POST', U, body)
+  assert.equal(r.statusCode, 403); assert.equal(r.json().message, 'Quy trình này do nhóm khác quản lý')
+  assert.equal(db.lk[0].trang_thai, 'dong-y')
+  db.lk[0].nguoi = ADMIN.username
+  assert.equal((await call('POST', U, body)).statusCode, 200)
+  assert.equal(db.lk[0].trang_thai, 'tu-choi')
+})
+
+test('a process missing from the listing but found by key is present: its owner is checked, not skipped', async (t) => {
+  const other = { username: 'qt2', roles: ['quan-tri-quy-trinh'], token: 'u' } // khac names tp-kd
+  const { db, call } = await harness(t, other)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ nguoi: 'qt2' }))
+  db.unlisted = 'khac'
+  const r = await call('POST', U, { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'khac', dich: 'tpReview', trangThai: 'tu-choi' })
+  assert.equal(r.statusCode, 403); assert.equal(db.lk[0].trang_thai, 'dong-y')
+  const adm = await harness(t, ADMIN)
+  adm.db.unlisted = 'mua-sam'
+  const c = await adm.call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')
+  assert.equal(c.statusCode, 200, c.body)
+})
+
+test('a text with too many "Điều" lines is a 400 with its own message', async (t) => {
+  const { call } = await harness(t)
+  const text = Array.from({ length: 2001 }, (_, i) => `Điều ${i + 1}. Tiêu đề`).join('\n')
+  const r = await call('POST', '/api/quy-che', { ten: 'Quy chế dài', text })
+  assert.equal(r.statusCode, 400); assert.equal(r.json().message, 'Văn bản có quá nhiều dòng bắt đầu bằng "Điều", hãy kiểm tra lại tệp')
 })
 
 test('a 22023 from SQL is a 400 with a fixed message, or a 404 for an unknown regulation; a long ten is refused first', async (t) => {

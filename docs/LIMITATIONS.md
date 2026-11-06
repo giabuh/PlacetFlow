@@ -12,6 +12,8 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Một bản cài là một tổ chức.
   - Hộp đen quyết định: niêm phong ghi sau khi Flowable nhận quyết định, không đúng một lần (chưa có outbox); ghi lỗi chỉ vào nhật ký nên có thể thiếu một bản ghi. `api.kiem_hop_den` duyệt cả sổ mỗi lần gọi. Chỉ đề nghị chi mới được niêm phong. Người có quyền quản trị CSDL vẫn viết lại được cả chuỗi và nội dung ([ADR 0009](adr/0009-hop-den-quyet-dinh.md)).
   - Tổ chức theo ngày: chỉ nút và dữ liệu có ngày; cạnh và cấu trúc (đơn vị, người đứng đầu, quy trình) chỉ có từ lần đồng bộ đầu, trước đó màn hình ghi "chưa ghi nhận trước …"; ngân sách tính từ 1/1 của năm. Đề nghị đọc theo phiên bản mới nhất của nó (trạng thái và ngày quyết định hiện nay), và các phiên bản cũ được xem theo quy tắc phạm vi của hôm nay.
+  - Bài học: gom lý do theo từ (không dùng AI hay embedding), nên hai câu cùng nghĩa khác từ là hai bài học. Đọc tối đa 5000 đề nghị mỗi quy trình trong 365 ngày gần nhất. Luật chỉ đặt được trên trường Loại chi và Số tiền bắt buộc của quy trình; quy trình không có đủ hai trường này chỉ có bài học và lưu ý. Cập nhật bản gói sẵn của quy trình có thể thay một luật đã triển khai bằng bảng lý do gốc. Bài học không tự gỡ khi mẫu lỗi mất đi.
+  - Bài học ở dữ liệu mẫu: cửa sổ 365 ngày tính lùi từ ngày hôm nay, còn dữ liệu mẫu cố định đến 2026-11-01 nên bài học mẫu mờ dần. Mức tiền tối thiểu của luật đề xuất tăng từ 21 lên 22 triệu từ khoảng giữa 02/2027; số đề nghị làm bằng chứng giảm từ 10 xuống 5 vào khoảng giữa 04/2027 (tỷ lệ vẫn trên 50%); bài học còn dưới 3 đề nghị và biến mất khoảng giữa 08/2027.
   - Hỏi đáp: tối đa 3 bước tra cứu mỗi câu hỏi, chỉ trên đề nghị chi, ngân sách và các danh mục; không trả lời về một người cụ thể. Tìm theo nghĩa cần model nhúng chạy trên máy chủ (`EMBED_MODEL`); không có thì tìm theo từ khóa. Tìm tuần tự trên vector, chưa có chỉ mục (chậm dần khi trên khoảng 20.000 đề nghị).
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
   - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
@@ -24,6 +26,14 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
   - Ở doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`), một nguồn mẫu mà quản trị viên đã gỡ sẽ có lại ở lần khởi động sau, ở trạng thái hoạt động và không cần xác nhận, vì mỗi lần khởi động đều chạy lại dữ liệu mẫu (`app/sql/demo/doanh-nghiep/003_ekg.sql`, `ON CONFLICT (view) DO NOTHING`) và dữ liệu mẫu chỉ bỏ qua các dòng đang có.
   - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
+- Quy chế nội bộ:
+  - Chỉ tách theo "Điều N." và khoản "N."; đánh số Điều bắt đầu lại ở mỗi chương không được hỗ trợ.
+  - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.
+  - Văn bản dài hơn 200 000 ký tự bị từ chối; tối đa 500 Điều/khoản, mỗi Điều tối đa 20 000 ký tự.
+  - Đề xuất theo từ khóa thô (cần chung ít nhất hai từ có nghĩa); AI chỉ chọn trong danh sách ứng viên và có thể chọn sai, nên mọi liên kết cần người xác nhận.
+  - Liên kết theo mã dòng luật, mà mã này theo thứ tự (`r1`, `r2`, …): chèn một dòng lên trên làm các mã sau dịch chuyển. Liên kết khi đó hiện **Cần xem lại** (`xem-lai`) hoặc **Dòng luật không còn** (`mat`); người xác nhận lại.
+  - Liên kết tới quy trình đã gỡ chỉ người đã xác nhận nó mới từ chối được; nếu tài khoản đó bị xóa, liên kết vẫn ở trạng thái "mất" cho đến khi được xóa trong cơ sở dữ liệu.
+  - Chỉ nối được tới dòng luật và bước duyệt của quy trình đã triển khai; chưa nối tới điều kiện ngoài bảng luật.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP).

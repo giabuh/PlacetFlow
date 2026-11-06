@@ -21,7 +21,7 @@ const V1 = pin(BPMN, PIN1)
 const BPMN2 = pin(edit(BPMN, 'name="Ban Giám đốc duyệt"', 'name="Ban Giám đốc xét duyệt"'), PIN2)
 const CAP2 = edit(CAP, '<rule id="r4"><inputEntry id="r4i1"><text>-</text></inputEntry><inputEntry id="r4i2"><text>== true</text>', '<rule id="r4"><inputEntry id="r4i1"><text>-</text></inputEntry><inputEntry id="r4i2"><text>== false</text>')
 const NO_UNIT = V1.replace(/<dataObject id="ledgerUnit"[\s\S]*?<\/dataObject>/, '')
-const OTHER = edit(BPMN, '<flowable:value>ban-giam-doc</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
+const OTHER = edit(BPMN, '<flowable:value>ban-giam-doc,qt-tai-chinh</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
 
 const ADMIN = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
 const DIRECTOR = { username: 'gd', roles: ['ban-giam-doc'], token: 'u' }

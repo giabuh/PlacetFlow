@@ -83,7 +83,8 @@
     }
   ],
   "managers": [
-    "ban-giam-doc"
+    "ban-giam-doc",
+    "qt-tai-chinh"
   ],
   "name": "Đề nghị tạm ứng",
   "nextFieldNo": 1,

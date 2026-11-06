@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+// Spec 5 (C3): lessons from sent-back requests. The graph is read as the service (a process administrator's own scopes do
+// not cover requests), so every route checks who may see what before it answers; nothing here writes the process.
+import { HttpError } from '../errors.js'
+import { requireAdmin } from '../builder/routes.js'
+import { isSystemProcess } from '../workflow/system.js'
+import { manages } from '../workflow/ownership.js'
+import { processName } from '../workflow/forms.js'
+import { definitionConfig } from '../workflow/bpmn.js'
+import { managersOf } from '../workflow/definitions.js'
+import { expenseConfig } from './expense.js'
+import { addDays, vnToday } from './dates.js'
+import { lessonsOf, warningsOf, dmnText, ruleInDmn, hasVariant, writeKhoa, KHOA_MAX } from './bai-hoc.js'
+
+const enc = encodeURIComponent
+const BAD = 'Thiếu hoặc sai thông tin'
+const NO_LESSON = 'Không tìm thấy bài học này'
+const NO_RULE = 'Phiên bản đang chạy chưa có luật này'
+const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
+const isText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
+
+// Our own 4xx pass; a gateway error (gw always sets `detail`) or anything unexpected is a platform failure.
+async function platform(fn) {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof HttpError && e.status < 500 && !e.detail) throw e
+    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
+  }
+}
+
+export function baiHocRoutes(app, ctx) {
+const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, w } = ctx
+
+const managed = async (svc, user) => {
+  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const ok = await Promise.all(defs.map(async (d) => manages(user.roles, managersOf(await definitionXml(svc, d.id)))))
+  return defs.filter((_, i) => ok[i])
+}
+
+// The category and amount form fields (both must be required fields of the start form: a rule may not read an optional
+// one), and the labels of the category's values.
+async function fieldsOf(svc, def) {
+  const config = await definitionConfig(gw, svc, def.id)
+  const cfg = expenseConfig(config)
+  const props = await startForm(svc, def.id)
+  const required = (id) => props.some((p) => p.id === id && p.required)
+  const fields = cfg?.category && required(cfg.category) && required(cfg.amount) ? { category: cfg.category, amount: cfg.amount } : null
+  const prop = fields && props.find((p) => p.id === fields.category)
+  const categoryLabels = Object.fromEntries((prop?.enumValues ?? []).map((v) => [v.id, v.name ?? v.id]))
+  return { config, fields, categoryLabels }
+}
+
+// Everything one call needs, read once; `build` groups it (again, after a write) into lessons.
+async function read(svc, def) {
+  const { config, fields, categoryLabels } = await fieldsOf(svc, def)
+  const [rows, states] = await Promise.all([
+    gw(svc, '/data/rpc/ekg_bai_hoc_nguon', { method: 'POST', body: { p: { quy_trinh: def.key, tu: addDays(vnToday(), -365) } } }),
+    gw(svc, `/data/bai_hoc?quy_trinh=eq.${enc(def.key)}`),
+  ])
+  const build = (list = states) => lessonsOf(rows ?? [], { states: list, categoryLabels, fields })
+  return { config, fields, items: build(), build, states }
+}
+
+const save = (svc, p) => gw(svc, '/data/rpc/bai_hoc_luu', { method: 'POST', body: { p } })
+
+async function managedDefinition(svc, req, key) {
+  if (!isText(key, 200)) throw new HttpError(400, BAD)
+  const def = isSystemProcess(key) ? null : (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0]
+  if (!def || !manages(req.user.roles, managersOf(await definitionXml(svc, def.id)))) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
+  return def
+}
+
+app.get('/api/bai-hoc', async (req) => {
+  requireAdmin(req.user)
+  const asked = req.query?.quyTrinh
+  if (asked !== undefined && !isText(asked, 200)) throw new HttpError(400, BAD)
+  return platform(async () => {
+    const svc = await bffToken()
+    const defs = await managed(svc, req.user)
+    const processes = defs.map((d) => ({ key: d.key, name: processName(d) }))
+    const def = asked === undefined ? defs[0] : defs.find((d) => d.key === asked)
+    if (!def && asked !== undefined) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
+    if (!def) return { processes, quyTrinh: null, fields: null, reasonsTable: false, items: [] }
+    const { config, fields, items } = await read(svc, def)
+    return { processes, quyTrinh: def.key, fields, reasonsTable: Boolean(config.screeningRule), items }
+  })
+})
+
+app.post('/api/bai-hoc/an', async (req) => {
+  requireAdmin(req.user)
+  const { quyTrinh, ma, an } = req.body ?? {}
+  if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX) || typeof an !== 'boolean') throw new HttpError(400, BAD)
+  return platform(async () => {
+    const svc = await bffToken()
+    const def = await managedDefinition(svc, req, quyTrinh)
+    const now = await read(svc, def)
+    const lesson = now.items.find((l) => hasVariant(l, ma))
+    if (!lesson) throw new HttpError(404, NO_LESSON)
+    const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username, an })
+    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, ma)) }
+  })
+})
+
+app.post('/api/bai-hoc/luat', async (req) => {
+  requireAdmin(req.user)
+  const { quyTrinh, ma, version, category, min } = req.body ?? {}
+  const text = typeof req.body?.text === 'string' ? dmnText(req.body.text) : ''
+  if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX) || !Number.isInteger(version) || !text || !isText(category, 200)
+    || !Number.isSafeInteger(min) || min <= 0) throw new HttpError(400, BAD)
+  return platform(async () => {
+    const svc = await bffToken()
+    const def = await managedDefinition(svc, req, quyTrinh)
+    const now = await read(svc, def)
+    const lesson = now.items.find((l) => hasVariant(l, ma))
+    if (!lesson) throw new HttpError(404, NO_LESSON)
+    if (def.version !== version) throw new HttpError(409, NO_RULE)
+    const { config, fields } = now
+    if (!fields || !config.screeningRule) throw new HttpError(409, NO_RULE)
+    // The decision is read from the DMN repository (latest deployment of the key), as the canvas does.
+    const found = (await gw(svc, `/workflow-dmn/dmn-repository/decisions?key=${enc(config.screeningRule)}&latest=true`)).data?.[0]
+    const xml = found && await gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(found.deploymentId)}/resourcedata/${enc(found.resourceName)}`, { raw: true })
+    if (!xml || !ruleInDmn(xml, { categoryField: fields.category, category, amountField: fields.amount, min, text, decision: config.screeningRule })) throw new HttpError(409, NO_RULE)
+    const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username,
+      luat: { text, category, min, field_category: fields.category, field_amount: fields.amount }, phien_ban: version })
+    return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, ma)) }
+  })
+})
+
+// For a requester: lesson text, count and category ids only.
+// shortcut: clusters every reason of the process on each call (about 1 s for 5000 mostly distinct requests, on the event
+// loop); cache the lessons per process and graph version when forms get busy.
+app.get('/api/bai-hoc/canh-bao', async (req) => {
+  const { processId } = req.query ?? {}
+  if (!isText(processId, 200)) throw new HttpError(400, BAD)
+  // Outside platform(), like the requests routes: an unknown definition id is the platform's 404, not "try later".
+  const svc = await bffToken()
+  const def = await startableDefinition(svc, req.user, processId)
+  await requireLatest(svc, def)
+  return platform(async () => {
+    const { fields, items } = await read(svc, def)
+    return { fields, items: warningsOf(items) }
+  })
+})
+}
