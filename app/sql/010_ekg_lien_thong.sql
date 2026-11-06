@@ -208,7 +208,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('ekg_sync'));
   SELECT * INTO d FROM ekg.de_xuat WHERE id = (p ->> 'id')::bigint FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('applied', false, 'reason', 'missing'); END IF;
-  IF d.process_instance_id IS DISTINCT FROM p ->> 'pid' THEN
+  IF coalesce(p ->> 'pid', '') = '' OR d.process_instance_id IS DISTINCT FROM p ->> 'pid' THEN
     RAISE EXCEPTION 'ekg_quyet_dinh: proposal % belongs to another process instance', d.id USING ERRCODE = '42501';
   END IF;
   IF d.trang_thai <> 'mo' OR d.ket_qua IS NOT NULL THEN RETURN jsonb_build_object('applied', false, 'reason', 'decided'); END IF;

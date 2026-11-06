@@ -136,6 +136,8 @@ BEGIN
   idu := (SELECT id FROM api.ekg_de_xuat WHERE khoa_van_tay = u ->> 'khoa_van_tay');
   idc := (SELECT id FROM api.ekg_de_xuat WHERE khoa_van_tay = c ->> 'khoa_van_tay');
   ASSERT NOT jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $u)', jsonb_build_object('u', idu)), 'an unassigned conflict starts no task';
+  BEGIN PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', idu, 'decision', 'chap-nhan', 'by', 'ketoan')); ASSERT false, 'no pid cannot decide an instance-less proposal';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM api.ekg_de_xuat_gan(jsonb_build_object('id', ida, 'pid', 'pi-tu-dong'));
   r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', jsonb_build_array(u, c)));
   ASSERT r -> 'close' ? 'pi-tu-dong', 'its task is closed';
