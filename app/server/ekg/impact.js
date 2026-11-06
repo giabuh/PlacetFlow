@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+// What happens if this request is approved (spec B6): factors in four dimensions, each with its numbers and the graph path
+// that proves it. The level is the highest factor (no weighted sum, so "why Cao?" always points at one factor). Pure: the
+// request's facts, the graph slice around it, who is looking and today's date in, the same answer out.
+import { T } from './thresholds.js'
+import { highest, vnd, pct, day, month } from './format.js'
+import { daysBetween, addDays } from './dates.js'
+
+const DIMENSIONS = ['budget', 'precedent', 'anomaly', 'knockon']
+const RANK = { thap: 0, 'trung-binh': 1, cao: 2, 'nghiem-trong': 3 }
+const VIA = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
+const STATUS = { pending: 'đang chờ', approved: 'đã duyệt', rejected: 'bị từ chối', returned: 'phải bổ sung', other: 'không thành' }
+const sum = (list) => list.reduce((s, p) => s + p.props.amount, 0)
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b)
+  const m = Math.floor(s.length / 2)
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+}
+// Nearest rank: the smallest value with at least q of the values at or below it.
+const percentile = (xs, q) => [...xs].sort((a, b) => a - b)[Math.ceil(q * xs.length) - 1]
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+// date falls in the `days` days that end on (and include) `end`
+const within = (date, end, days) => Boolean(date) && daysBetween(date, end) >= 0 && daysBetween(date, end) < days
+const close = (a, b) => a / b >= T.ratioLow && a / b <= T.ratioHigh
+const kindOf = (key) => key.split(':')[0]
+
+function topReasons(requests) {
+  const count = new Map()
+  for (const p of requests) for (const r of p.props.reasons ?? []) count.set(r, (count.get(r) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 2).map(([r]) => r)
+}
+
+export function impactOf({ request: r, slice, viewer, today }) {
+  const peers = slice.peers ?? []
+  const factors = []
+  const add = (code, dimension, level, text, facts, path, related = []) => factors.push({ code, dimension, level, text, facts, path, related })
+  const here = { node: r.key, label: 'Hồ sơ này' }
+  const b = slice.budget
+  const head = b?.props.headThreshold > 0 ? b.props.headThreshold : null
+  const vendorKey = slice.vendor?.key ?? (r.vendorTaxCode ? `Vendor:mst:${r.vendorTaxCode}` : null)
+  const vendorName = slice.vendor?.label ?? (r.vendorTaxCode ? `nhà cung cấp mã số thuế ${r.vendorTaxCode}` : null)
+  const atVendor = vendorKey ? [{ edge: 'pays' }, { node: vendorKey, label: vendorName }] : []
+  const unitName = slice.unit?.label ?? r.unit
+  // Same kind of spending: the same category, or the same process when the process has no category field.
+  const sameKind = (p) => (r.category ? p.props.category === r.category : p.props.process === r.process)
+
+  // Budget, and what approving leaves for the requests already waiting on it.
+  let budget = null
+  if (!b) {
+    add('budget.none', 'budget', null, `${unitName} chưa có định mức năm ${r.year}: chưa đủ dữ liệu về ngân sách.`, { unit: r.unit, year: r.year },
+      [here, { fact: 'không có định mức' }])
+  } else {
+    const ofYear = peers.filter((p) => p.props.unit === r.unit && p.props.year === r.year)
+    const pendingList = ofYear.filter((p) => p.props.status === 'pending')
+    const approved = sum(ofYear.filter((p) => p.props.status === 'approved'))
+    const pending = sum(pendingList)
+    const limit = b.props.limit
+    const after = approved + pending + r.amount
+    const used = limit > 0 ? after / limit : Infinity
+    const remaining = limit - after
+    const burn = sum(peers.filter((p) => p.props.unit === r.unit && p.props.status === 'approved' && within(p.props.decidedAt, today, T.burnDays)))
+    const yearEnd = `${r.year}-12-31`
+    const runOut = remaining <= 0 ? today : burn > 0 ? addDays(today, Math.floor(remaining / (burn / T.burnDays))) : null
+    budget = { limit, approved, pending, amount: r.amount, remaining, runOut, yearEnd }
+    const atBudget = [here, { edge: 'chargedTo' }, { node: b.key, label: b.label }]
+    const usage = used < T.usage.medium ? 'thap' : used < T.usage.high ? 'trung-binh' : used <= T.usage.over ? 'cao' : 'nghiem-trong'
+    add('budget.usage', 'budget', usage, `Nếu duyệt, ${b.label} đã dùng ${pct(used)} (${vnd(after)} trên ${vnd(limit)}, gồm ${vnd(pending)} đang chờ duyệt).`,
+      { approved, pending, amount: r.amount, limit, used: Math.floor(used * 100 + 1e-9) }, [...atBudget, { fact: `đã dùng ${pct(used)}` }])
+    if (remaining > 0 && runOut && runOut < yearEnd && daysBetween(runOut, yearEnd) > T.runOutMarginDays) {
+      add('budget.runOut', 'budget', 'cao', `Với tốc độ chi ${vnd(burn / 3)} mỗi tháng trong 90 ngày qua, phần còn lại hết vào khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
+        { burnPerMonth: Math.round(burn / 3), runOut, yearEnd }, [...atBudget, { fact: `hết vào khoảng ${day(runOut)}` }])
+    }
+    if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
+      add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
+        { amount: r.amount, headThreshold: head }, [...atBudget, { fact: `ngưỡng ${vnd(head)}` }])
+    }
+    const left = limit - approved - r.amount
+    if (pendingList.length && left < pending) {
+      add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(left)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
+        { left, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], pendingList.map((p) => p.key))
+    }
+  }
+
+  // Precedent: the same kind, the same unit or vendor, a close amount, decided in the 12 months before.
+  const decided = peers.filter((p) => p.props.status !== 'pending' && sameKind(p) && within(p.props.submittedAt, r.submittedAt, T.precedentDays))
+  const similar = decided.filter((p) => (p.props.unit === r.unit || (vendorKey && p.props.vendor === vendorKey)) && close(p.props.amount, r.amount))
+    .map((p) => ({ p, shared: (p.props.unit === r.unit) + (Boolean(vendorKey) && p.props.vendor === vendorKey) + (p.props.process === r.process),
+      gap: Math.abs(Math.log(p.props.amount / r.amount)) }))
+    .sort((a, c) => c.shared - a.shared || a.gap - c.gap || cmp(c.p.props.submittedAt, a.p.props.submittedAt) || cmp(a.p.key, c.p.key))
+    .map((x) => x.p)
+  const top = similar.slice(0, T.topSimilar).map((p) => p.key)
+  const kindNode = r.category ? { node: `Category:${r.category}`, label: slice.category?.label ?? r.category } : { node: `Process:${r.process}`, label: r.process }
+  const atKind = (fact) => [here, { edge: r.category ? 'inCategory' : 'ofProcess' }, kindNode, { fact }]
+  if (similar.length < T.minSimilar) {
+    add('precedent.insufficient', 'precedent', null, `Chỉ có ${similar.length} đề nghị tương tự trong 12 tháng: chưa đủ tiền lệ.`, { similar: similar.length },
+      atKind(`${similar.length} đề nghị tương tự`), top)
+  } else {
+    const bad = similar.filter((p) => p.props.status === 'rejected' || p.props.status === 'returned' || p.props.sentBack)
+    if (bad.length / similar.length >= T.badShare) {
+      const reasons = topReasons(bad)
+      add('precedent.similar', 'precedent', 'cao', `${bad.length}/${similar.length} đề nghị tương tự trong 12 tháng bị từ chối hoặc phải bổ sung${reasons.length ? `, lý do hay gặp: ${reasons.map((x) => `"${x}"`).join(', ')}` : ''}.`,
+        { similar: similar.length, bad: bad.length, reasons }, atKind(`${bad.length}/${similar.length} không được duyệt ngay`), top)
+    } else {
+      add('precedent.similar', 'precedent', 'thap', `${similar.length} đề nghị tương tự trong 12 tháng, ${similar.length - bad.length} được duyệt ngay.`,
+        { similar: similar.length, bad: bad.length }, atKind(`${similar.length} đề nghị tương tự`), top)
+    }
+  }
+  const approvedSame = decided.filter((p) => p.props.unit === r.unit && p.props.status === 'approved')
+  if (approvedSame.length >= T.p90Min) {
+    const p90 = percentile(approvedSame.map((p) => p.props.amount), 0.9)
+    if (r.amount > p90) {
+      add('precedent.highAmount', 'precedent', 'trung-binh', `Số tiền cao hơn 90% khoản cùng loại đã duyệt của ${unitName} trong 12 tháng (mức 90%: ${vnd(p90)}).`,
+        { p90, count: approvedSame.length }, atKind(`cao hơn ${vnd(p90)}`))
+    }
+  }
+
+  // Anomaly: a split purchase, a shared contact, self-review, a first vendor.
+  if (head && r.amount < head) {
+    const group = peers.filter((p) => {
+      const d = daysBetween(p.props.submittedAt, r.submittedAt)
+      // A rejected request spent nothing and passed no approval, so it is no part of a split.
+      return d >= 0 && d <= T.splitDays && p.props.amount < head && p.props.status !== 'rejected'
+        && ((vendorKey && p.props.vendor === vendorKey) || (sameKind(p) && p.props.submitter === r.submitter))
+    })
+    const total = sum(group) + r.amount
+    if (group.length && total >= head) {
+      add('anomaly.split', 'anomaly', 'cao', `Trong 14 ngày có ${group.length} đề nghị khác cùng nhà cung cấp hoặc cùng loại của cùng người gửi, mỗi khoản dưới ngưỡng ${vnd(head)} nhưng cộng lại ${vnd(total)}: cần xem có phải chia nhỏ để tránh cấp duyệt cao hơn.`,
+        { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cộng lại ${vnd(total)}` }], group.map((p) => p.key))
+    }
+  }
+  for (const c of slice.contacts ?? []) {
+    const who = c.person?.props?.username ?? null
+    const personal = who !== null && (who === viewer.username || who === r.submitter)
+    const whom = who !== null && who === viewer.username ? 'chính bạn'
+      : who !== null && who === r.submitter ? `người gửi ${c.person.label}`
+      : c.person ? `nhân viên ${c.person.label}${c.person.unitLabel ? ` (${c.person.unitLabel})` : ''}` : `một hồ sơ liên hệ của Phòng Nhân sự (${c.record.label})`
+    add('anomaly.sharedContact', 'anomaly', personal ? 'nghiem-trong' : 'cao', `${vendorName} có cùng ${VIA[c.via] ?? c.via} (…${c.tail}) với ${whom}. Cần kiểm tra, chưa phải kết luận sai phạm.`,
+      { via: c.via, tail: c.tail }, [here, ...atVendor, { edge: 'sharesContact' }, { node: c.record.key, label: c.record.label },
+        ...(c.person ? [{ edge: 'sameAs' }, { node: c.person.key, label: c.person.label }] : [])])
+  }
+  if (viewer.username && viewer.username === r.submitter) {
+    add('anomaly.selfReview', 'anomaly', 'nghiem-trong', 'Bạn đang duyệt đề nghị do chính mình gửi.', {}, [here, { edge: 'submittedBy' }, { fact: 'người gửi là bạn' }])
+  }
+  if (vendorKey && head && r.amount >= T.newVendorShare * head && !peers.some((p) => p.props.vendor === vendorKey && p.props.status === 'approved')) {
+    add('anomaly.newVendor', 'anomaly', 'trung-binh', `Lần đầu chi cho ${vendorName}, số tiền ${vnd(r.amount)} bằng ${pct(r.amount / head)} ngưỡng thẩm quyền.`,
+      { amount: r.amount, headThreshold: head }, [here, ...atVendor, { fact: 'chưa từng được duyệt chi' }])
+  }
+
+  // Knock-on: a recurring cost. Each approved past payment of this kind to this vendor, old enough to have had its follow-up,
+  // is paired with the first approved one 9-15 months later of a close amount; enough pairs make a pattern.
+  if (vendorKey) {
+    const R = T.recurring
+    const same = peers.filter((p) => p.props.vendor === vendorKey && sameKind(p) && p.props.status === 'approved')
+    const past = same.filter((p) => daysBetween(p.props.submittedAt, r.submittedAt) >= R.minAgeDays)
+    const pairs = past.map((p) => {
+      const next = same.filter((q) => q !== p && close(q.props.amount, p.props.amount)
+        && daysBetween(p.props.submittedAt, q.props.submittedAt) >= R.gapMin && daysBetween(p.props.submittedAt, q.props.submittedAt) <= R.gapMax)
+        .sort((a, c) => cmp(a.props.submittedAt, c.props.submittedAt) || cmp(a.key, c.key))[0]
+      return next ? { p, q: next, ratio: next.props.amount / p.props.amount, gap: daysBetween(p.props.submittedAt, next.props.submittedAt) } : null
+    }).filter(Boolean)
+    if (past.length >= R.minPast && pairs.length / past.length >= R.minShare) {
+      const ratio = median(pairs.map((x) => x.ratio))
+      const gap = Math.round(median(pairs.map((x) => x.gap)))
+      const expected = Math.round(ratio * r.amount)
+      const when = addDays(r.submittedAt, gap)
+      const against = slice.nextBudget ?? b
+      const share = against ? expected / against.props.limit : null
+      const level = share === null ? null : share < R.low ? 'thap' : share < R.high ? 'trung-binh' : 'cao'
+      add('knockon.recurring', 'knockon', level, `${pairs.length}/${past.length} khoản chi cùng loại cho ${vendorName} trước đây có khoản tiếp theo sau khoảng ${Math.round(gap / 30)} tháng, bằng ${pct(ratio)} khoản trước: dự kiến khoảng ${vnd(expected)} vào khoảng ${month(when)}${against ? `, bằng ${pct(share)} ${against.label}` : ''}.`,
+        { past: past.length, followed: pairs.length, ratio, expected, when, share }, [here, ...atVendor, { fact: `dự kiến ${vnd(expected)} vào ${month(when)}` }],
+        pairs.flatMap((x) => [x.p.key, x.q.key]))
+    }
+  }
+
+  factors.sort((a, c) => (RANK[c.level] ?? -1) - (RANK[a.level] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
+  return { level: highest(factors.map((f) => f.level)), factors, budget, graph: graphOf(r, slice, factors, vendorKey, vendorName) }
+}
+
+// The panel's small graph: the request in the middle, what it touches around it, then the records and precedents behind
+// those; at most T.graphNodes nodes. Every node says where it comes from; node props never leave the server.
+function graphOf(r, slice, factors, vendorKey, vendorName) {
+  const nodes = new Map()
+  const edges = []
+  const put = (key, label, ring, from, facts = '') => {
+    if (key && !nodes.has(key) && nodes.size < T.graphNodes) nodes.set(key, { id: key, label, kind: kindOf(key), ring, from, facts })
+  }
+  const link = (source, target, kind) => {
+    if (nodes.has(source) && nodes.has(target) && !edges.some((e) => e.source === source && e.target === target && e.kind === kind)) edges.push({ source, target, kind })
+  }
+  put(r.key, r.label || 'Hồ sơ này', 0, 'Hồ sơ đang duyệt', `${vnd(r.amount)} · ${day(r.submittedAt)}`)
+  if (slice.budget) { put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', `Hạn mức ${vnd(slice.budget.props.limit)}`); link(r.key, slice.budget.key, 'chargedTo') }
+  if (slice.unit) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); if (slice.budget) link(slice.budget.key, slice.unit.key, 'ofUnit') }
+  if (slice.submitter) { put(slice.submitter.key, slice.submitter.label, 1, 'Nhân sự · ns_can_bo'); link(r.key, slice.submitter.key, 'submittedBy') }
+  if (slice.category) { put(slice.category.key, slice.category.label, 1, 'Kế toán · danh mục loại chi'); link(r.key, slice.category.key, 'inCategory') }
+  if (vendorKey) {
+    put(vendorKey, vendorName, 1, slice.vendor ? `Hợp nhất từ ${(slice.vendorRecords ?? []).length} hồ sơ của các phòng ban` : 'Chưa có trong hồ sơ nhà cung cấp')
+    link(r.key, vendorKey, 'pays')
+  }
+  for (const c of slice.contacts ?? []) {
+    put(c.record.key, c.record.label, 2, `Nhân sự · liên hệ cá nhân (…${c.tail})`)
+    link(vendorKey, c.record.key, 'sharesContact')
+    if (c.person) { put(c.person.key, c.person.label, 2, 'Nhân sự · ns_can_bo', c.person.unitLabel ?? ''); link(c.record.key, c.person.key, 'sameAs') }
+  }
+  const peerOf = new Map((slice.peers ?? []).map((p) => [p.key, p]))
+  for (const key of factors.flatMap((f) => f.related)) {
+    const p = peerOf.get(key)
+    if (!p) continue
+    put(p.key, p.label, 2, p.key.startsWith('Request:import:') ? `Tài chính · sổ chi cũ · ${p.key.slice('Request:import:'.length)}` : 'Quy trình',
+      `${vnd(p.props.amount)} · ${day(p.props.submittedAt)} · ${STATUS[p.props.status] ?? ''}`)
+    if (vendorKey && p.props.vendor === vendorKey) link(p.key, vendorKey, 'pays')
+    else if (slice.budget && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget.key, 'chargedTo')
+    else if (slice.category && p.props.category === r.category) link(p.key, slice.category.key, 'inCategory')
+  }
+  for (const rec of slice.vendorRecords ?? []) {
+    put(rec.key, rec.label, 2, `${rec.source.department} · ${rec.source.view} · ${rec.props.id}`)
+    link(rec.key, vendorKey, 'sameAs')
+  }
+  return { nodes: [...nodes.values()], edges }
+}
