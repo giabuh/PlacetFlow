@@ -27,9 +27,10 @@ export function pathsOf({ activities, steps, designed }) {
       if (a.activityType !== 'userTask') continue
       path.push(a.activityId)
       seen.set(a.activityId, (seen.get(a.activityId) || 0) + 1)
-      if (a.startTime && a.endTime) {
+      const d = a.startTime && a.endTime ? (Date.parse(a.endTime) - Date.parse(a.startTime)) / 36e5 : NaN
+      if (Number.isFinite(d) && d >= 0) {
         const h = hours.get(a.activityId) || { n: 0, sum: 0 }
-        h.n++; h.sum += (Date.parse(a.endTime) - Date.parse(a.startTime)) / 36e5
+        h.n++; h.sum += d
         hours.set(a.activityId, h)
       }
     }
@@ -44,7 +45,7 @@ export function pathsOf({ activities, steps, designed }) {
   const pair = ([tu, den]) => ({ tu, den, tuTen: nameOf(tu), denTen: nameOf(den) })
   const canh = [...counts].map(([k, so]) => ({ ...pair(JSON.parse(k)), so, thietKe: isDesigned.has(k) }))
     .sort((a, b) => b.so - a.so || (a.tu < b.tu ? -1 : a.tu > b.tu ? 1 : 0) || (a.den < b.den ? -1 : a.den > b.den ? 1 : 0))
-  const chuaDi = (designed || []).filter((e) => !counts.has(JSON.stringify(e))).map(pair)
+  const chuaDi = [...new Set((designed || []).map((e) => JSON.stringify(e)))].filter((k) => !counts.has(k)).map((k) => JSON.parse(k)).map(pair)
   const lapLai = [...loops].map(([buoc, soHoSo]) => ({ buoc, ten: nameOf(buoc), soHoSo }))
     .sort((a, b) => b.soHoSo - a.soHoSo || (a.buoc < b.buoc ? -1 : 1))
   const order = (id) => { const i = steps.findIndex((s) => s.id === id); return i < 0 ? Infinity : i }

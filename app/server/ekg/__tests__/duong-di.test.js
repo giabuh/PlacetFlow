@@ -84,3 +84,27 @@ test('empty activities', () => {
   const r = pathsOf({ activities: [], steps, designed: [['bat-dau', 'a']] })
   assert.equal(r.soHoSo, 0); assert.deepEqual(r.canh, []); assert.equal(r.chuaDi.length, 1)
 })
+
+test('start time orders before end time (shuffled input)', () => {
+  const r = pathsOf({ activities: [row('1', 'b', 'userTask', T(10), T(11)), row('1', 'a', 'userTask', T(9), T(12))], steps, designed: [] })
+  assert.deepEqual(r.canh.map((c) => [c.tu, c.den]).sort(), [['a', 'b'], ['bat-dau', 'a']])
+})
+
+test('open row sorts after a finished one at the same start time', () => {
+  const r = pathsOf({ activities: [row('1', 'a', 'userTask', T(9), null), row('1', 'b', 'userTask', T(9), T(9, 30))], steps, designed: [] })
+  assert.deepEqual(r.canh.map((c) => [c.tu, c.den]).sort(), [['b', 'a'], ['bat-dau', 'b']])
+})
+
+test('ties on count order by tu then den; lapLai by soHoSo; unknown ids last in thoiGian', () => {
+  const r = pathsOf({
+    activities: [
+      row('1', 'b', 'userTask', T(9), T(10)), row('2', 'a', 'userTask', T(9), T(10)), row('2', 'a', 'userTask', T(10), T(11)),
+      row('3', 'z', 'userTask', T(9), T(10)), row('4', 'a', 'userTask', T(9), 'junk'),
+    ],
+    steps, designed: [['a', 'b'], ['a', 'b']],
+  })
+  assert.deepEqual(r.canh.map((c) => c.tu + '>' + c.den), ['bat-dau>a', 'a>a', 'bat-dau>b', 'bat-dau>z'])
+  assert.deepEqual(r.thoiGian.map((t) => t.buoc), ['a', 'b', 'z'])
+  assert.equal(r.thoiGian[0].gioTrungBinh, 1)
+  assert.equal(r.chuaDi.length, 1)
+})
