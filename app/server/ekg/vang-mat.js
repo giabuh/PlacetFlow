@@ -29,13 +29,15 @@ export function reviewRoles(steps, unitHeads) {
 
 export function rolesOfTask(task, step, vars) {
   const v = step.variable ? vars?.[step.variable] : null
-  if (typeof v === 'string' && v) return uniq([...step.roles, v])
+  // Flowable splits a group value on commas, trims each part and drops empty ones
+  const parts = typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : []
+  if (parts.length) return uniq([...step.roles, ...parts])
   return step.variable && !step.roles.length ? null : step.roles
 }
 
 export function keyPeople({ steps, roles, holders, tasks, decisions, unitHeads = [] }) {
   const heads = new Set(unitHeads)
-  const open = tasks.filter((t) => !t.task.assignee).map((t) => rolesOfTask(t.task, t.step, t.vars) ?? [])
+  const open = tasks.filter((t) => t.step && !t.task.assignee).map((t) => rolesOfTask(t.task, t.step, t.vars) ?? [])
   const rank = { 'khong-ai': 0, 'mot-nguoi': 1, du: 2 }
   return roles.map((ma) => {
     const nguoi = holders[ma] ?? []
@@ -51,14 +53,17 @@ export function keyPeople({ steps, roles, holders, tasks, decisions, unitHeads =
     || (a.ma < b.ma ? -1 : a.ma > b.ma ? 1 : 0))
 }
 
-export function simulate({ absent, soNgay, steps, roles, holders, tasks, decisions, names }) {
+export function simulate({ absent: absentIn, roleNames = {}, soNgay, steps, roles, holders, tasks, decisions, names }) {
+  const absent = uniq(absentIn)
   const gone = new Set(absent)
   const nm = (u) => nameOf(names, u)
+  const present = (r) => (holders[r] ?? []).filter((h) => !gone.has(h.username)).map((h) => h.name || h.username)
   const tac = []
   const thayCount = new Map()
   let tacSan = 0
   let chuaRo = 0
   for (const { task, step, vars } of tasks) {
+    if (!step) continue
     const row = (lyDo) => tac.push({
       processInstanceId: task.processInstanceId, quyTrinh: step.quyTrinh, quyTrinhTen: step.quyTrinhTen, buoc: step.ten,
       title: vars?.title ?? '', initiator: vars?.initiator ?? '', since: task.createTime, lyDo,
@@ -72,22 +77,20 @@ export function simulate({ absent, soNgay, steps, roles, holders, tasks, decisio
     const all = uniq(rs.flatMap((r) => (holders[r] ?? []).map((h) => h.username)))
     if (!all.length) { tacSan++; continue }
     const away = all.filter((u) => gone.has(u))
-    if (away.length === all.length) row(`Chỉ ${away.map(nm).join(', ')} giữ vai trò ${rs.join(', ')}`)
+    if (away.length === all.length) row(`Chỉ ${away.map(nm).join(', ')} giữ vai trò ${rs.map((r) => roleNames[r] ?? r).join(', ')}`)
     else if (away.length) {
       for (const r of rs) {
-        const hs = holders[r] ?? []
-        if (hs.some((h) => gone.has(h.username)) && hs.some((h) => !gone.has(h.username))) thayCount.set(r, (thayCount.get(r) ?? 0) + 1)
+        if (present(r).length) thayCount.set(r, (thayCount.get(r) ?? 0) + 1)
       }
     }
   }
   tac.sort((a, b) => (a.since < b.since ? 1 : a.since > b.since ? -1 : 0))
-  const present = (r) => (holders[r] ?? []).filter((h) => !gone.has(h.username)).map((h) => h.name || h.username)
   const duBao = absent.map((u) => {
     const mine = roles.filter((r) => (holders[r] ?? []).some((h) => h.username === u))
     const motMinh = mine.filter((r) => present(r).length === 0)
     const q = decisions[u] || 0
     return {
-      username: u, name: nm(u), quyetDinh90: q, duKien: motMinh.length ? Math.round((q / 90) * soNgay) : 0, motMinh,
+      username: u, name: nm(u), quyetDinh90: q, duKien: motMinh.length ? Math.round((q * soNgay) / 90) : 0, motMinh,
       thay: uniq(mine.flatMap(present)).slice(0, 3),
     }
   })
