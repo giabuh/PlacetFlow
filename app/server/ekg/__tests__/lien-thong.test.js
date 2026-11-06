@@ -100,13 +100,15 @@ test('completing checks what the form cannot: a reason to return or accept, a ve
   await done(proposal({ loai: 'nguon' }), { decision: 'duyet' })
   await bad(proposal({ loai: 'xung-dot' }), { decision: 'chap-nhan' }, 400, /lý do/)
   await done(proposal({ loai: 'xung-dot' }), { decision: 'da-sua' })
+  await bad(proposal(), { decision: 'duyet' }, 400, /không hợp lệ/)
+  await bad(proposal({ loai: 'xung-dot' }), { decision: 'dong-y' }, 400, /không hợp lệ/)
   await bad(proposal({ trang_thai: 'da-xu-ly' }), { decision: 'khong-phai' }, 409, /đã được xử lý/)
 })
 
 test('the worker applies the decision with who made it, bound to its instance; a retried job wakes nothing', async () => {
   let applied = true
   const { lt, calls, touched } = fake({ 'POST /data/rpc/ekg_quyet_dinh': () => ({ applied }) })
-  const job = { id: 'j1', processInstanceId: 'pi-9' }
+  const job = { id: 'j1', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:1:1' }
   assert.deepEqual(await lt.decide(job, { deXuatId: '7', loai: 'gop', decision: 'dong-y', ungVien: 'Vendor:mst:9900100001', lastApprover: 'tp.kho' }), [])
   assert.deepEqual(calls.at(-1).body.p, { id: 7, pid: 'pi-9', decision: 'dong-y', by: 'tp.kho', note: '', vendor: 'Vendor:mst:9900100001' })
   applied = false
@@ -132,4 +134,10 @@ test('a registration replaces a pending one and its task; undoing it removes its
   assert.deepEqual(calls.at(-2).body.p, { view: 'kho_tai_san' })
   assert.equal(calls.at(-1).path, '/workflow/runtime/process-instances/pi-1')
   assert.equal(touched.length, 1)
+})
+
+test('the worker refuses a job that is not from a system process, before any call', async () => {
+  const { lt, calls } = fake()
+  await assert.rejects(lt.decide({ id: 'j2', processInstanceId: 'pi-9', processDefinitionId: 'chi-tieu:1:5' }, { deXuatId: '7', decision: 'dong-y' }), /not from a system process/)
+  assert.equal(calls.length, 0)
 })

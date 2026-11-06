@@ -3,10 +3,12 @@
 // head's inbox, and the ekg-lien-thong worker applies the head's decision in the database. ekg.de_xuat holds the content;
 // Flowable carries only its id, kind, title and the head group.
 import { HttpError } from '../errors.js'
-import { LIEN_THONG } from '../workflow/system.js'
+import { LIEN_THONG, isSystemProcess } from '../workflow/system.js'
 import { qualityOf } from './quality.js'
 
 const enc = encodeURIComponent
+// The decisions of each kind, as the process's form enum lists them; REST completion does not enforce the enum.
+const DECISIONS = { nguon: ['duyet', 'tra-lai'], gop: ['dong-y', 'khong-phai'], 'xung-dot': ['da-sua', 'chap-nhan'] }
 const filled = (v) => String(v ?? '').trim() !== ''
 
 export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
@@ -55,6 +57,7 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
   async function check(svc, task, values = {}) {
     const d = await proposalOf(svc, task)
     if (d.trang_thai !== 'mo') throw new HttpError(409, 'Nội dung này đã được xử lý')
+    if (!DECISIONS[d.loai]?.includes(values.decision)) throw new HttpError(400, 'Quyết định không hợp lệ cho việc này')
     if (d.loai === 'nguon' && values.decision === 'tra-lai' && !filled(values.yKien)) throw new HttpError(400, 'Hãy ghi ý kiến khi trả lại')
     if (d.loai === 'xung-dot' && values.decision === 'chap-nhan' && !filled(values.lyDo)) throw new HttpError(400, 'Hãy ghi lý do khác biệt là đúng')
     if (d.loai === 'gop' && values.decision === 'dong-y' && !(d.noi_dung?.candidates ?? []).some((c) => c.key === values.ungVien)) {
@@ -66,6 +69,7 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
   // The worker of topic ekg-lien-thong, which uploads cannot use (validate.js TOPICS); the database binds the decision to
   // the instance that carries the proposal (42501 otherwise) and applies it once.
   async function decide(job, vars) {
+    if (!isSystemProcess(job.processDefinitionId)) throw new Error(`ekg-lien-thong: job ${job.id} is not from a system process`)
     const svc = await bffToken()
     const out = await rpc(svc, 'ekg_quyet_dinh', {
       id: Number(vars.deXuatId), pid: job.processInstanceId, decision: vars.decision, by: vars.lastApprover ?? '',
