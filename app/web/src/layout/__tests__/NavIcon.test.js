@@ -12,11 +12,18 @@ test('NavIcon draws the named icon at 17px, stroke 2, hidden from assistive tech
 test('every icon name nav.js uses is drawn by NavIcon, not the square fallback (the only 18-wide rect)', async () => {
   const { navGroups } = await import('../nav.js')
   const names = new Set(navGroups({ roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'], taskCount: 1, hasInsights: true, lienThong: true, hoiDap: true, reviewer: true, processes: [{ key: 'a', name: 'A' }] }).flatMap((g) => g.items.map((i) => i.icon)))
-  assert.equal(names.size, 20)
+  assert.equal(names.size, 22)
+  assert.ok(names.has('user-x'))
   for (const name of names) assert.ok(!(await renderSfc('layout/NavIcon.vue', { name })).includes('width="18"'), name)
 })
 
 test('NavIcon: an unknown name is a plain square', async () => {
   const html = await renderSfc('layout/NavIcon.vue', { name: 'nope' })
   assert.ok(html.includes('<rect') && !html.includes('<path'))
+})
+
+test('git-compare is the Lucide drawing: two circles and two paths', async () => {
+  const html = await renderSfc('layout/NavIcon.vue', { name: 'git-compare' })
+  assert.equal(html.match(/<circle/g).length, 2)
+  assert.ok(html.includes('M13 6h3a2 2 0 0 1 2 2v7') && html.includes('M11 18H8a2 2 0 0 1-2-2V9'))
 })

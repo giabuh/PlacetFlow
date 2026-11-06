@@ -20,7 +20,9 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Quản lý quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
 | Bài học | `#/bai-hoc` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt; mỗi người chỉ thấy quyết định của mình (lãnh đạo thấy hết, quản trị thấy của quy trình mình quản lý) |
+| Tác động thay đổi | `#/thay-doi` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị chỉ thấy quy trình nhóm mình quản lý, chỉ quản trị so được bản nháp |
 | Tổ chức theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
+| Thử vắng mặt | `#/vang-mat` | `ban-giam-doc`, `quan-tri-quy-trinh`; chỉ dữ liệu của các quy trình mình theo dõi |
 | Bản sao số, màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
 | Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
 | Vướng mắc | `#/vuong-mac` | Người duyệt ở một bước của ít nhất một quy trình |
@@ -96,15 +98,25 @@ Mục **Quy chế** cho `quan-tri-quy-trinh` và `ban-giam-doc`; chỉ `quan-tri
 3. **Đề xuất liên kết** cho AI chọn tối đa 3 ứng viên (không có AI thì dùng từ khóa); **Thêm liên kết** để chọn tay. Đề xuất chưa có hiệu lực: bấm **Xác nhận** hoặc **Từ chối**. Chỉ nối được tới quy trình nhóm bạn quản lý.
 4. **Đăng phiên bản mới** rồi **So sánh với bản trước**: Điều thêm, bỏ, đổi, và quy trình bị ảnh hưởng kèm số đề nghị đang chạy. Liên kết của Điều đã đổi hiện **Cần xem lại**: đọc lại rồi **Xác nhận lại**.
 
+## Tác động thay đổi
+
+Mục **Tác động thay đổi** cho `quan-tri-quy-trinh` (quy trình nhóm mình quản lý) và `ban-giam-doc` (mọi quy trình, chỉ so hai phiên bản). Dùng trước khi triển khai để biết thay đổi chạm vào đâu.
+
+1. Chọn quy trình, rồi chọn **Bản nháp trên khung vẽ** (chỉ hiện khi trình duyệt này đang giữ bản nháp của bạn cho quy trình đó) hoặc **So hai phiên bản**. Bấm **Xem tác động**.
+2. Đọc câu tóm tắt, rồi các bảng **Bước** (Mới, Bỏ, Đổi, Giữ; kèm số đề nghị đang chờ ở bước đó), **Luật** (dòng luật đổi, thêm, bỏ; dòng chỉ dời chỗ ghi **Dời chỗ**), **Quy chế** (Điều nối với bước hoặc dòng luật: **Khớp**, **Cần xem lại**, **Mất chỗ thực thi**; kèm dòng luật mới chưa có Điều) và **Đang chạy** (số đề nghị mở theo phiên bản, theo đơn vị, và số đang chờ ở bước đổi). Đề nghị đang chạy giữ phiên bản lúc gửi, không tự chuyển sang bản mới.
+3. Bản nháp dựa trên phiên bản cũ hơn bản mới nhất thì có cảnh báo; kết quả vẫn so với bản mới nhất. Nếu thay đổi nằm ngoài bước và dòng luật (ví dụ điều kiện của đường đi), trang chỉ báo là có thay đổi khác.
+4. **Đường đi thực tế:** chọn phiên bản, bấm **Xem đường đi**. Bảng cho biết mỗi bước chuyển đã được đi bao nhiêu lần, nằm trong hay ngoài thiết kế; kèm các bước chưa ai đi qua, các bước bị lặp (ví dụ vòng bổ sung) và giờ trung bình ở từng bước.
+
 ## Lãnh đạo
 
 Vai trò `ban-giam-doc`.
 
 1. **Tổng quan:** số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
 2. **Hộp đen quyết định** và **Tổ chức theo ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày ở **Tổ chức theo ngày** để xem từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
-3. **Bản sao số:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
-4. **Bản đồ vận hành:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
-5. **Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
+3. **Thử vắng mặt:** bảng "Người then chốt" cho biết mỗi vai trò duyệt có mấy người đang giữ (tài khoản đang bật): "Không ai giữ", "Một người" hoặc "Đủ người", cùng số việc đang chờ và số quyết định 90 ngày gần nhất; vai trò thiếu người có dòng gợi ý giao thêm người giữ. Bên dưới, chọn 1 đến 5 người, nhập số ngày (1 đến 30) và bấm **Thử**: trang nêu những đề nghị đang chờ sẽ tắc vì không còn ai được quyết định, những việc sẽ chuyển sang người khác, và số quyết định mới phải chờ thêm (ước theo 90 ngày gần nhất). Đây chỉ là giả định, không lưu gì.
+4. **Bản sao số:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
+5. **Bản đồ vận hành:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
+6. **Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
 
 ## Quản trị hệ thống
 

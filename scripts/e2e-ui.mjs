@@ -8,11 +8,13 @@
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
+// ONLY=vang-mat (same stack): the director's key people table and a trial of the head of Marketing away for 5 days.
 // ONLY=quy-che (same stack, after scripts/e2e-doanh-nghiep.sh): the seeded regulation's list and page for qt.quytrinh at 1440/390, the
 // comparison with version 1 and the Điều 1 proposals (one confirmed, one refused, all reset); a leader gets no register button.
 // ONLY=ban-sao (same stack): the director's digital twin at 1440/390: search, select, the panel and the list view, with axe.
 // ONLY=trinh-dien (same stack): the full-screen live page shows "Trực tiếp", with axe; no assertion on a pulse.
 // ONLY=bai-hoc (same stack): the lessons page and the rule dialog of the process administrator, and the warning on the requester's form.
+// ONLY=thay-doi (same stack, after scripts/e2e-doanh-nghiep.sh): qt.quytrinh compares two versions of Mua sắm and reads its actual paths at 1440/390; a leader gets the page too.
 // ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -51,6 +53,8 @@ const check = (name, ok, detail = '') => {
 }
 const axeCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
 async function checkAxe(page, name) {
+  // A button fading back from disabled (opacity transition) reads as low contrast mid-fade: measure the settled page.
+  await page.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== 'running'), null, { timeout: 5_000 }).catch(() => {})
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
   for (const v of violations) axeCounts[v.impact ?? 'minor'] = (axeCounts[v.impact ?? 'minor'] ?? 0) + 1
   const severe = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
@@ -1005,6 +1009,85 @@ async function quyCheFlow() {
   }
 }
 
+// Spec 8: the director reads the key people table and tries the head of Marketing away for 5 days, at 1440 and 390 px with axe.
+// The page needs no request to open; the stall line needs an open Marketing request, which scripts/e2e-doanh-nghiep.sh makes and rejects, so only the table and the summary are checked.
+async function vangMatFlow() {
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    try {
+      await signIn(page, 'giamdoc')
+      await page.evaluate(() => { location.hash = '#/vang-mat' })
+      await settle(page)
+      await page.locator('main').getByText('Không ai giữ').filter({ visible: true }).first().waitFor({ timeout: 30_000 })
+      const table = await page.locator('main').innerText()
+      check(`vang-mat ${width}: the table shows "Không ai giữ" and "Một người"`, table.includes('Không ai giữ') && table.includes('Một người'))
+      check(`vang-mat ${width}: Trưởng phòng Marketing is listed`, table.includes('Trưởng phòng Marketing'))
+      check(`vang-mat ${width}: the table shows no undefined or NaN`, !/undefined|NaN/.test(table))
+      check(`vang-mat ${width}: no sideways scroll`, await noSideways())
+      await checkAxe(page, `vang-mat ${width} table`)
+      await page.getByRole('checkbox', { name: /Hoàng Thu Hà/ }).check()
+      await page.getByRole('button', { name: 'Thử', exact: true }).click()
+      await page.getByText('Nếu Hoàng Thu Hà vắng 5 ngày', { exact: false }).first().waitFor({ timeout: 30_000 })
+      const result = await page.locator('main').innerText()
+      check(`vang-mat ${width}: the summary names the person and the days`, result.includes('Nếu Hoàng Thu Hà vắng 5 ngày'))
+      check(`vang-mat ${width}: the result shows no undefined or NaN`, !/undefined|NaN/.test(result))
+      check(`vang-mat ${width}: result no sideways scroll`, await noSideways())
+      await checkAxe(page, `vang-mat ${width} result`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/vang-mat-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`vang-mat ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`vang-mat ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
+
+// Spec 6: the change-impact page on the enterprise stack (ONLY=thay-doi, after scripts/e2e-doanh-nghiep.sh has deployed a second
+// version of Mua sắm): the administrator compares two versions and reads the actual paths of version 1 at 1440 and 390 px with axe.
+// At 390 px UiTable draws a hidden desktop table before the phone list, so every wait is on the visible copy. Read-only.
+async function thayDoiFlow() {
+  for (const [user, width] of [['qt.quytrinh', 1440], ['qt.quytrinh', 390], ['giamdoc', 1440]]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const name = `thay-doi ${user} ${width}`
+    try {
+      await signIn(page, user)
+      await page.evaluate(() => { location.hash = '#/thay-doi?quyTrinh=mua-sam' })
+      await settle(page)
+      const go = page.getByRole('button', { name: 'Xem tác động' })
+      await go.waitFor({ timeout: 30_000 })
+      check(`${name}: the page opens with the form`, true)
+      await checkAxe(page, `${name} form`)
+      await go.click()
+      await page.getByText(/phiên bản \d+ so với/).filter({ visible: true }).first().waitFor({ timeout: 30_000 }) // only the result shows it
+      await settle(page)
+      let text = await page.locator('main').innerText()
+      check(`${name}: the four panels are shown`, ['Bước', 'Luật', 'Quy chế', 'Đang chạy'].every((h) => text.includes(h)))
+      check(`${name}: no undefined/NaN on screen`, !/\b(undefined|NaN|\[object Object\])\b/.test(text))
+      await checkAxe(page, `${name} impact`)
+      await page.getByRole('button', { name: 'Xem đường đi' }).filter({ visible: true }).first().click()
+      await page.getByText('Theo thiết kế').or(page.getByText('Ngoài thiết kế')).filter({ visible: true }).first().waitFor({ timeout: 30_000 })
+      await settle(page)
+      text = await page.locator('main').innerText()
+      check(`${name}: the actual paths are shown`, text.includes('Đường đi thực tế') && !/\b(undefined|NaN|\[object Object\])\b/.test(text))
+      check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `${name} paths`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/thay-doi-${user}-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 // Spec 10: the digital twin explorer (ONLY=ban-sao). The skeleton loads, a search finds Marketing, selecting it opens the panel, and
 // the list view shows the same rows; at 390 px the list is the only view. Waits on visible elements (the graph is hidden on a phone).
 async function banSaoFlow() {
@@ -1080,6 +1163,8 @@ if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 if (ONLY?.includes('hop-den')) await hopDenFlow()
 if (ONLY?.includes('quy-che')) await quyCheFlow()
 if (ONLY?.includes('bai-hoc')) await baiHocFlow()
+if (ONLY?.includes('vang-mat')) await vangMatFlow()
+if (ONLY?.includes('thay-doi')) await thayDoiFlow()
 if (ONLY?.includes('ban-sao')) await banSaoFlow()
 if (ONLY?.includes('trinh-dien')) await trinhDienFlow()
 await browser.close()

@@ -1252,6 +1252,97 @@ export const banSaoXuat = (who, dang, ngay) => {
   }
 }
 export const TWIN = twin
+// Spec 8 (thử vắng mặt), in the shapes of the BFF: GET /api/vang-mat and /api/vang-mat/thu. The data is the enterprise demo
+// (app/data/doanh-nghiep/seed.mjs, app/processes/doanh-nghiep/*.bpmn20.xml): three processes, each with the unit head step
+// "Trưởng phòng duyệt" (group = the requester's unit head role) and "Ban Giám đốc duyệt" (ban-giam-doc); tp-kd, tp-ns and tp-mh
+// have no account. The open tasks and the 90-day decision counts are made up to tell the demo moment; the rules are the BFF's.
+export const NO_VANG_MAT = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+export const BAD_VANG_MAT = 'Thiếu hoặc sai thông tin'
+export const vangMatReads = (who) => ['lead', 'admin', 'qtdt'].includes(who)
+const VM_PROCESSES = [{ key: 'mua-sam', name: 'Đề nghị mua sắm' }, { key: 'tam-ung', name: 'Đề nghị tạm ứng' }, { key: 'thanh-toan', name: 'Đề nghị thanh toán' }]
+// A process admin sees only the processes they manage (the mock's qtdt manages one); the leadership sees all three.
+const vmWatch = (who) => (who === 'qtdt' ? VM_PROCESSES.filter((p) => p.key === 'tam-ung') : VM_PROCESSES)
+const VM_ROLES = [
+  { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', step: 'Ban Giám đốc duyệt' },
+  { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' },
+  { ma: 'tp-ktoan', ten: 'Kế toán trưởng' }, { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự' }, { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng' },
+].map((r) => ({ step: 'Trưởng phòng duyệt', ...r }))
+const VM_PEOPLE = {
+  giamdoc: { name: 'Đỗ Minh Quân', vaiTro: ['ban-giam-doc'], decisions: { 'mua-sam': 60, 'tam-ung': 30, 'thanh-toan': 18 } },
+  'tp.mkt': { name: 'Hoàng Thu Hà', vaiTro: ['tp-mkt'], decisions: { 'mua-sam': 12 } },
+  'tp.kho': { name: 'Ngô Thị Lan', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 20 } },
+  ketoan: { name: 'Đặng Thị Mai', vaiTro: ['tp-ktoan'], decisions: { 'thanh-toan': 30 } },
+  // Preview-only addition: nv.kho is a real demo account (a warehouse clerk) who holds no review role in the demo; here he is made a
+  // second holder of tp-kho so the "Đủ người" row and the "moved" list can be seen.
+  'nv.kho': { name: 'Bùi Văn Tài', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 4 } },
+}
+const VM_TASKS = [
+  { id: 'pi-mkt-1', process: 'mua-sam', step: 'Trưởng phòng duyệt', roles: ['tp-mkt'], assignee: null, title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt', since: ago(30) },
+  { id: 'pi-tu-1', process: 'tam-ung', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'NV-MH-01', since: ago(20) },
+  { id: 'pi-tu-2', process: 'tam-ung', step: 'Trưởng phòng duyệt', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'NV-MH-01', since: ago(10) },
+  { id: 'pi-tt-1', process: 'thanh-toan', step: 'Trưởng phòng duyệt', roles: ['tp-ktoan'], assignee: null, title: 'Thanh toán hợp đồng quảng cáo Ánh Dương', initiator: 'tp.mkt', since: ago(50) },
+  { id: 'pi-tt-2', process: 'thanh-toan', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: 'giamdoc', title: 'Thanh toán phí bản quyền phần mềm', initiator: 'tp.mkt', since: ago(5) },
+]
+const vmHolders = (ma) => Object.entries(VM_PEOPLE).filter(([, p]) => p.vaiTro.includes(ma)).map(([username, p]) => ({ username, name: p.name }))
+const vmDecisions = (p, keys) => keys.reduce((n, k) => n + (p.decisions[k] ?? 0), 0)
+const MUC_RANK = { 'khong-ai': 0, 'mot-nguoi': 1, du: 2 }
+
+export const vangMat = (who = 'lead', { empty = false, limited = false } = {}) => {
+  const keys = vmWatch(who).map((p) => p.key)
+  const vaiTro = VM_ROLES.map((r) => {
+    const nguoi = vmHolders(r.ma)
+    return {
+      ma: r.ma, ten: r.ten, nguoi,
+      dangCho: VM_TASKS.filter((t) => keys.includes(t.process) && !t.assignee && t.roles.includes(r.ma)).length,
+      quyetDinh90: nguoi.reduce((n, h) => n + vmDecisions(VM_PEOPLE[h.username], keys), 0),
+      buoc: keys.map((quyTrinh) => ({ quyTrinh, ten: r.step })),
+      muc: nguoi.length === 0 ? 'khong-ai' : nguoi.length === 1 ? 'mot-nguoi' : 'du',
+    }
+  }).sort((a, b) => MUC_RANK[a.muc] - MUC_RANK[b.muc] || (a.muc === 'mot-nguoi' ? b.dangCho + b.quyetDinh90 - (a.dangCho + a.quyetDinh90) : 0) || a.ma.localeCompare(b.ma))
+  const nguoi = Object.entries(VM_PEOPLE).map(([username, p]) => ({ username, name: p.name, vaiTro: p.vaiTro })).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+  return empty ? { processes: [], nguoi: [], vaiTro: [], limited: false } : { processes: vmWatch(who), nguoi, vaiTro, limited }
+}
+
+// null when the input is bad: 1-5 distinct known usernames, 1-30 whole days.
+export const vangMatThu = (nguoi, soNgay, who = 'lead', { empty = false, limited = false } = {}) => {
+  const list = String(nguoi ?? '').split(',')
+  if (!/^\d+$/.test(String(soNgay)) || soNgay < 1 || soNgay > 30 || list.length > 5 || new Set(list).size !== list.length || !list.every((u) => VM_PEOPLE[u])) return null
+  const days = Number(soNgay)
+  const keys = vmWatch(who).map((p) => p.key)
+  const absent = new Set(list)
+  const label = Object.fromEntries(VM_ROLES.map((r) => [r.ma, r.ten]))
+  const nameOf = (u) => VM_PEOPLE[u].name
+  const tac = []
+  const moved = new Map()
+  let tacSan = 0
+  for (const t of empty ? [] : VM_TASKS.filter((x) => keys.includes(x.process))) {
+    const row = (lyDo) => ({ processInstanceId: t.id, quyTrinh: t.process, quyTrinhTen: VM_PROCESSES.find((p) => p.key === t.process).name, buoc: t.step, title: t.title, initiator: t.initiator, since: t.since, lyDo })
+    if (t.assignee) { if (absent.has(t.assignee)) tac.push(row(`Đã giao cho ${nameOf(t.assignee)}`)); continue }
+    const all = t.roles.flatMap(vmHolders)
+    if (!all.length) { tacSan++; continue }
+    if (all.every((h) => absent.has(h.username))) { tac.push(row(`Chỉ ${all.map((h) => h.name).join(', ')} giữ vai trò ${t.roles.map((m) => label[m]).join(', ')}`)); continue }
+    for (const ma of t.roles) {
+      const holders = vmHolders(ma)
+      if (holders.some((h) => absent.has(h.username))) {
+        const m = moved.get(ma) ?? { ma, ten: label[ma], count: 0, thay: holders.filter((h) => !absent.has(h.username)).map((h) => h.name).slice(0, 3) }
+        m.count++
+        moved.set(ma, m)
+      }
+    }
+  }
+  const duBao = list.map((u) => {
+    const p = VM_PEOPLE[u]
+    const quyetDinh90 = vmDecisions(p, keys)
+    const alone = p.vaiTro.filter((ma) => vmHolders(ma).every((h) => absent.has(h.username)))
+    const thay = [...new Set(p.vaiTro.flatMap(vmHolders).filter((h) => !absent.has(h.username)).map((h) => h.name))].slice(0, 3)
+    return { username: u, name: p.name, quyetDinh90, duKien: alone.length ? Math.round((quyetDinh90 / 90) * days) : 0, motMinh: alone.map((ma) => ({ ma, ten: label[ma] })), thay }
+  })
+  tac.sort((a, b) => b.since.localeCompare(a.since))
+  return {
+    soNgay: days, nguoi: list.map((u) => ({ username: u, name: nameOf(u) })), tac, tacSan, chuaRo: 0, coNguoiThay: [...moved.values()], duBao,
+    tong: { tac: tac.length, duKien: duBao.reduce((n, d) => n + d.duKien, 0) }, limited,
+  }
+}
 
 // Spec 4 (quy chế), in the shapes of the BFF (spec C3): GET/POST /api/quy-che, /api/quy-che/:ma, /:ma/so-sanh,
 // POST /:ma/de-xuat, POST /:ma/lien-ket, GET /api/quy-che/ung-vien. The store is plain data owned by the mock (api.mock.js).
@@ -1395,4 +1486,98 @@ export const quyCheUngVien = (who, quyTrinh) => {
   if (!quyTrinh) throw apiError(400, { message: BAD_POLICY })
   mustManage(who, quyTrinh)
   return { items: quyCheCandidates(quyTrinh).map(({ bam, ...c }) => c) }
+}
+
+// Spec 6 (tác động thay đổi), in the shapes of the BFF (spec C3): GET /api/thay-doi, GET /api/thay-doi/:key?tu=&den=,
+// POST /api/thay-doi/:key/nhap, GET /api/thay-doi/:key/duong-di?phienBan=. Steps, groups and rows are the enterprise
+// mua-sam process (app/processes/doanh-nghiep); group labels as the enterprise seed writes them to vai_tro.
+export const NO_USE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+export const NO_PROCESS_TD = 'Không tìm thấy quy trình này'
+export const NO_VERSION = 'Không tìm thấy phiên bản này'
+export const ONE_VERSION = 'Chỉ có một phiên bản, chưa có gì để so'
+const TD_VERSIONS = { 'mua-sam': 2, 'tam-ung': 1, 'thanh-toan': 1 }
+const tdAllowed = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+// The real routes' order: not allowed 403, unknown 404, another team's 403.
+const tdMust = (who, key) => {
+  if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
+  if (!(key in TD_VERSIONS)) throw apiError(404, { message: NO_PROCESS_TD })
+  if (!canSee(who, key)) throw apiError(403, { message: OTHER_TEAM })
+}
+export const thayDoiList = (who) => {
+  if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
+  return { processes: Object.keys(TD_VERSIONS).filter((key) => canSee(who, key)).map((key) => ({
+    key, name: PROCESS_NAME[key], phienBan: TD_VERSIONS[key], phienBanCu: Array.from({ length: TD_VERSIONS[key] - 1 }, (_, i) => TD_VERSIONS[key] - 1 - i), dangChay: RUNNING[key] ?? 0,
+  })) }
+}
+const tdNames = { 'bat-dau': 'Bắt đầu', 'ket-thuc': 'Kết thúc', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', supplement: 'Bổ sung đề nghị' }
+const tdGroups = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Theo dữ liệu: cb_nhom_truong_don_vi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
+const tdNext = { tpReview: ['supplement', 'bgdReview', 'ket-thuc'], bgdReview: ['supplement', 'bgdReview', 'ket-thuc'], supplement: ['tpReview', 'bgdReview'] }
+const tdSide = (id, over = {}) => ({ ten: tdNames[id], nhom: tdGroups[id], tiepTheo: tdNext[id].map((n) => ({ id: n, ten: tdNames[n] })), ...over })
+const TD_STEPS = ['tpReview', 'bgdReview', 'supplement']
+const TD_WAITING = { tpReview: 2, bgdReview: 1, supplement: 0 }
+// mua-sam's cấp duyệt table: the head row r4 moves its threshold, the Điều 4 link needs another look.
+const TD_ROW = { id: 'r4', text: 'nguong_truong_phong < soTien → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' }
+const tdImpact = (draft, limited) => {
+  const stepRows = TD_STEPS.map((id) => {
+    const changed = !draft && id === 'tpReview'
+    return { id, trangThai: changed ? 'doi' : 'giu', doi: changed ? ['ten', 'nhom'] : [], ten: tdNames[id], dangCho: TD_WAITING[id],
+      truoc: tdSide(id, changed ? { ten: 'Trưởng phòng xem xét', nhom: [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }] } : {}), sau: tdSide(id) }
+  })
+  return {
+    buoc: stepRows,
+    luat: [{ key: 'muaSam_capDuyet', ten: 'Đề nghị mua sắm: cấp duyệt', trangThai: 'doi', dong: [
+      { trangThai: 'doi', truoc: TD_ROW, sau: { id: 'r4', text: 'nguong_truong_phong < soTien · ngưỡng mới → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' } },
+      ...(draft ? [] : [{ trangThai: 'them', truoc: null, sau: { id: 'r6', text: 'soTien > 500000000 → ban-giam-doc · Khoản lớn' } }]),
+    ] }],
+    thayDoiKhac: !draft,
+    dangChay: { tong: 3, theoPhienBan: [{ phienBan: 1, so: 2 }, { phienBan: 2, so: 1 }], taiBuocDoi: draft ? 0 : 2 },
+    donVi: [{ ma: 'mkt', ten: 'Phòng Marketing', so: 2, taiBuocDoi: draft ? 0 : 1 }, { ma: 'kd', ten: 'Phòng Kinh doanh', so: 1, taiBuocDoi: draft ? 0 : 1 }],
+    quyChe: {
+      lienKet: [
+        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
+        ...(draft ? [] : [{ ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 3', tieuDe: 'Chia nhỏ đề nghị', loai: 'buoc', dich: 'tpReview', nhan: 'Bước Trưởng phòng duyệt', truoc: 'ok', sau: 'mat', dichMoi: 'tpReview' }]),
+      ],
+      chuaCoDieu: draft ? [] : [{ loai: 'luat', dich: 'cap-duyet#r6', nhan: 'Đề nghị mua sắm: cấp duyệt · r6 · Khoản lớn' }],
+    },
+    limited: !!limited,
+  }
+}
+const tdInt = (v) => (/^\d{1,6}$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null)
+// Two deployed versions (tu < den; defaults den = latest, tu = den − 1) or, with `draft`, the canvas draft against the latest.
+export const thayDoiCompare = (who, key, { tu, den, draft, limited } = {}) => {
+  tdMust(who, key)
+  const latest = TD_VERSIONS[key]
+  if (draft) {
+    if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
+    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion < 1 || draft.graph?.format !== 'dxos-canvas/1') throw apiError(400, { message: BAD_POLICY })
+    return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: latest }, sau: { loai: 'nhap', baseVersion: draft.baseVersion, cu: draft.baseVersion < latest }, ...tdImpact(true, limited) }
+  }
+  const a = tu == null ? null : tdInt(tu)
+  const b = den == null ? latest : tdInt(den)
+  if ((tu != null && !a) || !b) throw apiError(400, { message: BAD_POLICY })
+  if (latest === 1 && tu == null) throw apiError(400, { message: ONE_VERSION })
+  const from = a ?? b - 1
+  if (from >= b) throw apiError(400, { message: BAD_POLICY })
+  if (b > latest || from < 1) throw apiError(404, { message: NO_VERSION })
+  return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: from }, sau: { loai: 'phien-ban', phienBan: b }, ...tdImpact(false, limited) }
+}
+const TD_DESIGNED = [['bat-dau', 'tpReview'], ['bat-dau', 'bgdReview'], ['tpReview', 'supplement'], ['tpReview', 'bgdReview'], ['tpReview', 'ket-thuc'], ['bgdReview', 'supplement'], ['bgdReview', 'bgdReview'], ['bgdReview', 'ket-thuc'], ['supplement', 'tpReview'], ['supplement', 'bgdReview']]
+const TD_TAKEN = { 'bat-dau>tpReview': 4, 'bat-dau>bgdReview': 1, 'tpReview>bgdReview': 2, 'tpReview>supplement': 1, 'tpReview>ket-thuc': 1, 'supplement>tpReview': 1, 'bgdReview>ket-thuc': 3, 'bgdReview>tpReview': 1 }
+export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
+  tdMust(who, key)
+  const latest = TD_VERSIONS[key]
+  const v = phienBan == null ? latest : tdInt(phienBan)
+  if (!v) throw apiError(400, { message: BAD_POLICY })
+  if (v > latest) throw apiError(404, { message: NO_VERSION })
+  const used = v === 1 && key === 'mua-sam'
+  const edge = ([tu, den], so) => ({ tu, den, tuTen: tdNames[tu], denTen: tdNames[den], so })
+  const taken = used ? Object.entries(TD_TAKEN).map(([k, so]) => { const [tu, den] = k.split('>'); return { ...edge([tu, den], so), thietKe: TD_DESIGNED.some(([x, y]) => x === tu && y === den) } }).sort((p, q) => q.so - p.so || p.tu.localeCompare(q.tu) || p.den.localeCompare(q.den)) : []
+  return {
+    key, name: PROCESS_NAME[key], phienBan: v,
+    soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
+    chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
+    lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22 }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5 }] : [],
+    limited: !!limited,
+  }
 }

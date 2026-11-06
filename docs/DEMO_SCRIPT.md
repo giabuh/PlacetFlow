@@ -94,16 +94,15 @@ Khi được hỏi "sau này ai chứng minh người duyệt đã biết gì l�
 3. **Người không được xem.** `nv.kho` không có mục này; `nv.mkt` (người gửi) chỉ thấy "Đã niêm phong" trên trang theo dõi, không thấy nội dung.
 4. **Theo ngày.** `giamdoc` mở **Tổ chức theo ngày**, chọn ngày cách đây khoảng 5 tháng. Cho xem Marketing tại ngày đó và hôm nay: đã dùng, đang chờ, số đề nghị; phần "Thay đổi từ ngày đó" nêu hạn mức hay người đứng đầu đã đổi. Số "đã duyệt" bằng tổng các dòng sổ chi cũ đã duyệt đến ngày đó cộng các quyết định thật. Ngày trước lần đồng bộ đầu hiện "chưa ghi nhận trước …". Mở ở điện thoại (390 px) vẫn dùng được.
 
-## Kịch bản phụ: bản sao số
+## Kịch bản phụ: thử vắng mặt
 
-Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ thống khác đọc được không". Dùng bản cài doanh nghiệp mới; cần hai màn hình.
+Khi được hỏi "nếu trưởng phòng nghỉ phép thì việc có bị kẹt không". Dùng bản cài doanh nghiệp mới; chạy sau e2e cũng được (đề nghị e2e đã bị từ chối nên không còn việc chờ).
 
-1. **Toàn cảnh.** `giamdoc` mở **Bản sao số**: tổ chức, 7 đơn vị, 3 quy trình chi với các bước, ngân sách, loại chi, nhà cung cấp.
-2. **Tìm và mở.** Gõ "marketing", chọn Phòng Marketing: thông tin, nguồn, người đứng đầu, ngân sách và "+N" đề nghị. Bấm **Thêm các mục liên quan vào hình** thì các đề nghị của phòng được vẽ ra.
-3. **Theo ngày.** Chọn ngày 2026-01-15 ở ô **Xem tại ngày**. Trên bản cài mới, lịch sử của bản sao bắt đầu từ lần đồng bộ đầu: nút và cạnh chưa có trước đó, chỉ ngân sách có ngày từ 1/1, nên hình chỉ còn các ngân sách (tệp xuất ở ngày đó còn mang cả đề nghị và quyết định theo ngày riêng). Nói rõ điều này; bấm **Hôm nay** để về toàn cảnh. Cấu trúc đổi theo thời gian (đổi tên phòng, người đứng đầu) chỉ thấy được sau khi bản cài đã chạy qua các lần đồng bộ đó.
-4. **Xuất chuẩn mở.** Bấm **Tải JSON-LD**: `@context` có `org` và `prov`; Phòng Marketing là `org:OrganizationalUnit`, `org:subOrganizationOf` tổ chức. Tệp không có tên đăng nhập.
-5. **Trực tiếp.** Màn hình thứ hai mở `#/trinh-dien`. `nv.mkt` gửi đề nghị "Mua bản quyền phần mềm thiết kế": dòng chữ chạy báo đề nghị mới của Mua sắm và nút `mua-sam` nhấp nháy. `tp.mkt` duyệt: bước nhấp nháy và số "Duyệt" lên 1.
-6. **Quyền xem.** `qt.quytrinh` mở **Bản sao số**: không có ngân sách nào, vì cơ sở dữ liệu không trả chứ không phải màn hình ẩn đi.
+1. **Gửi.** `nv.mkt` gửi đề nghị mua sắm "Mua bản quyền phần mềm thiết kế" (45.000.000 đ); việc chờ `tp.mkt`.
+2. **Người then chốt.** `giamdoc` mở **Thử vắng mặt**. "Trưởng phòng Kinh doanh", "Trưởng phòng Nhân sự", "Trưởng phòng Mua hàng" ghi "Không ai giữ" (ba trưởng phòng này chưa có tài khoản); Ban Giám đốc, Trưởng phòng Marketing, Trưởng Kho vận và Kế toán trưởng ghi "Một người".
+3. **Thử `tp.mkt` 5 ngày.** Chọn "Hoàng Thu Hà", 5 ngày, bấm **Thử**: đề nghị vừa gửi nằm trong danh sách tắc với lý do "Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing", kèm dự báo nhỏ (16 quyết định trong 90 ngày, con số này tăng khoảng 2 sau mỗi lần chạy e2e, khoảng 1 quyết định mới phải chờ).
+4. **Thử `giamdoc` 5 ngày.** Dự báo khoảng 5 quyết định phải chờ (95 quyết định trong 90 ngày chia 90 nhân 5, làm tròn; số đúng đổi theo ngày chạy vì cửa sổ 90 ngày tính từ hôm nay, và thêm các quyết định đã duyệt trong lần chạy).
+5. **Lời kết.** Trang chỉ tính giả định, không ghi gì; muốn hết "Một người" thì nhờ quản trị hệ thống gán thêm vai trò đó cho một tài khoản ở **Người dùng**.
 
 ## Kịch bản phụ: hỏi đáp trên đồ thị
 
@@ -154,6 +153,31 @@ Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài h
 2. **Đưa vào luật.** Bấm **Đưa vào luật**, đọc luật bằng lời và bằng chứng, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Dòng đó có trạng thái đã áp dụng ở phiên bản mới.
 3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**, chọn loại chi Thiết bị: khung "Lưu ý từ các lần trước" nêu bài học. Nhập số tiền từ 21 triệu rồi **Kiểm tra trước khi gửi**: danh sách có lý do mới. Hệ thống không chặn gửi; người duyệt quyết định.
 4. **Ẩn.** `qt.quytrinh` bấm **Ẩn với người gửi** ở một bài học; tải lại biểu mẫu của `nv.mkt` thì lưu ý đó mất.
+
+## Kịch bản phụ: tác động của một thay đổi
+
+Dùng bản cài doanh nghiệp mới. `scripts/e2e-doanh-nghiep.sh` tự làm một vòng Bổ sung rồi từ chối đề nghị đó, nên không để lại đề nghị nào đang mở; hãy chuẩn bị tay trước khi demo.
+
+**Chuẩn bị.** `nv.mkt` gửi một **Đề nghị mua sắm** (ví dụ văn phòng phẩm 2 triệu); `tp.mkt` mở việc, chọn **Yêu cầu bổ sung** và ghi lý do; `nv.mkt` mở việc bổ sung rồi gửi lại. Đề nghị lại chờ ở `tp.mkt` và cứ để mở.
+
+1. **Sửa trên khung vẽ.** `qt.quytrinh` mở **Khung vẽ**, mở Đề nghị mua sắm, sửa dòng ngưỡng của Trưởng phòng trong bảng cấp duyệt (dòng "Vượt ngưỡng Trưởng phòng được duyệt", r4), bằng cách đổi điều kiện của dòng đó. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
+2. **Tác động.** Mở **Tác động thay đổi**, chọn Mua sắm, **Bản nháp trên khung vẽ**, **Xem tác động**. Người trình bày thấy:
+   - bảng **Luật**: đúng một dòng **Đổi** của bảng cấp duyệt;
+   - bảng **Quy chế**: Điều 3 (nối với dòng đó) chuyển từ Khớp sang **Cần xem lại**. Nếu trước đó đã đăng quy chế bản 2 thì các liên kết của Điều 4 vốn đã ở **Cần xem lại**, hãy chỉ vào Điều 3;
+   - bảng **Đang chạy**: đề nghị đang mở ở phiên bản đang dùng, kèm đơn vị Phòng Marketing.
+3. **Đường đi thực tế.** Chọn phiên bản đang dùng, **Xem đường đi**: các bước chuyển mà đề nghị đã đi, vòng **Bổ sung** (Trưởng phòng sang Bổ sung rồi quay lại) ở mục lặp lại, và giờ trung bình ở từng bước.
+4. **Quyền.** `giamdoc` mở được trang nhưng chỉ so hai phiên bản; nhân viên thường không thấy mục này.
+
+## Kịch bản phụ: bản sao số
+
+Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ thống khác đọc được không". Dùng bản cài doanh nghiệp mới; cần hai màn hình.
+
+1. **Toàn cảnh.** `giamdoc` mở **Bản sao số**: tổ chức, 7 đơn vị, 3 quy trình chi với các bước, ngân sách, loại chi, nhà cung cấp.
+2. **Tìm và mở.** Gõ "marketing", chọn Phòng Marketing: thông tin, nguồn, người đứng đầu, ngân sách và "+N" đề nghị. Bấm **Thêm các mục liên quan vào hình** thì các đề nghị của phòng được vẽ ra.
+3. **Theo ngày.** Chọn ngày 2026-01-15 ở ô **Xem tại ngày**. Trên bản cài mới, lịch sử của bản sao bắt đầu từ lần đồng bộ đầu: nút và cạnh chưa có trước đó, chỉ ngân sách có ngày từ 1/1, nên hình chỉ còn các ngân sách (tệp xuất ở ngày đó còn mang cả đề nghị và quyết định theo ngày riêng). Nói rõ điều này; bấm **Hôm nay** để về toàn cảnh. Cấu trúc đổi theo thời gian (đổi tên phòng, người đứng đầu) chỉ thấy được sau khi bản cài đã chạy qua các lần đồng bộ đó.
+4. **Xuất chuẩn mở.** Bấm **Tải JSON-LD**: `@context` có `org` và `prov`; Phòng Marketing là `org:OrganizationalUnit`, `org:subOrganizationOf` tổ chức. Tệp không có tên đăng nhập.
+5. **Trực tiếp.** Màn hình thứ hai mở `#/trinh-dien`. `nv.mkt` gửi đề nghị "Mua bản quyền phần mềm thiết kế": dòng chữ chạy báo đề nghị mới của Mua sắm và nút `mua-sam` nhấp nháy. `tp.mkt` duyệt: bước nhấp nháy và số "Duyệt" lên 1.
+6. **Quyền xem.** `qt.quytrinh` mở **Bản sao số**: không có ngân sách nào, vì cơ sở dữ liệu không trả chứ không phải màn hình ẩn đi.
 
 ## Đường lui
 
