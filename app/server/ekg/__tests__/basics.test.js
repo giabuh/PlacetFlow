@@ -109,3 +109,10 @@ test('conflicts are checked on keys only; every concept and kind has a screen la
   for (const k of Object.keys(CONCEPTS)) assert.ok(KIND_LABEL[k], k)
   assert.equal(EDGE_KINDS.at(-1), 'suppliedBy')
 })
+
+test('010 widens the CHECKs of an existing database to the same lists', () => {
+  const sql = readFileSync(new URL('../../../sql/010_ekg_lien_thong.sql', import.meta.url), 'utf8')
+  const list = (name) => [...new RegExp(`ADD CONSTRAINT ${name} CHECK \\((?:kind|thuc_the) IN \\(([^)]*)\\)\\)`).exec(sql)[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])
+  assert.deepEqual(list('edge_kind_check'), EDGE_KINDS)
+  assert.deepEqual(list('ekg_nguon_thuc_the_check'), Object.keys(CONCEPTS))
+})

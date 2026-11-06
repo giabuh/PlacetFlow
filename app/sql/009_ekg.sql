@@ -171,51 +171,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT jsonb_build_object('version', version, 'syncedAt', synced_at, 'error', error, 'errorAt', error_at) FROM ekg.sync_state WHERE id = 1
 $$;
 
--- The part of the graph one request's impact needs, in one bounded read: its budget (this year and next), unit, submitter,
--- vendor and category, the requests that can be its precedents or share its budget (three years at most), the department
--- records merged into its vendor, and the vendor's contact matches (masked; the contact record itself stays restricted).
-CREATE OR REPLACE FUNCTION api.ekg_slice(p jsonb) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  WITH arg AS (
-    SELECT p ->> 'exclude' AS exclude, p ->> 'unit' AS unit, (p ->> 'year')::int AS year, nullif(p ->> 'vendorTaxCode', '') AS tax,
-           nullif(p ->> 'category', '') AS category, p ->> 'process' AS process, p ->> 'submitter' AS submitter
-  ),
-  -- Inlined into every use, so each lookup by key takes the open-key index.
-  live AS NOT MATERIALIZED (SELECT key, kind, label, scope, props FROM ekg.node WHERE valid_to IS NULL),
-  vendor AS (SELECT l.* FROM live l, arg WHERE l.kind = 'Vendor' AND arg.tax IS NOT NULL AND l.props -> 'taxCodes' ? arg.tax ORDER BY l.key LIMIT 1)
-  SELECT jsonb_build_object(
-    'budget', (SELECT jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) FROM live l, arg WHERE l.key = 'Budget:' || arg.unit || ':' || arg.year),
-    'nextBudget', (SELECT jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) FROM live l, arg WHERE l.key = 'Budget:' || arg.unit || ':' || (arg.year + 1)),
-    'unit', (SELECT jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) FROM live l, arg WHERE l.key = 'Unit:' || arg.unit),
-    'submitter', (SELECT jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) FROM live l, arg
-                  WHERE l.kind = 'Person' AND l.props ->> 'username' = arg.submitter ORDER BY l.key LIMIT 1),
-    'vendor', (SELECT jsonb_build_object('key', v.key, 'label', v.label, 'props', v.props) FROM vendor v),
-    'category', (SELECT jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) FROM live l, arg WHERE l.key = 'Category:' || arg.category),
-    'peers', coalesce((SELECT jsonb_agg(jsonb_build_object('key', l.key, 'label', l.label, 'props', l.props) ORDER BY l.key)
-      FROM live l, arg WHERE l.kind = 'Request' AND l.key IS DISTINCT FROM arg.exclude
-        AND (l.props ->> 'year')::int >= arg.year - 2
-        AND (l.props ->> 'unit' = arg.unit
-          OR l.props ->> 'vendor' = (SELECT key FROM vendor)
-          OR (arg.category IS NOT NULL AND l.props ->> 'category' = arg.category)
-          OR (arg.category IS NULL AND l.props ->> 'process' = arg.process))), '[]'::jsonb),
-    'vendorRecords', coalesce((SELECT jsonb_agg(jsonb_build_object('key', r.key, 'label', r.label, 'props', r.props,
-        'source', jsonb_build_object('view', ds.props ->> 'view', 'label', ds.label, 'department', ds.props ->> 'department')) ORDER BY r.key)
-      FROM ekg.edge s JOIN live r ON r.key = s.src
-      JOIN ekg.edge f ON f.src = r.key AND f.kind = 'fromSource' AND f.valid_to IS NULL JOIN live ds ON ds.key = f.dst
-      WHERE r.scope <> 'restricted' AND s.kind = 'sameAs' AND s.valid_to IS NULL AND s.dst = (SELECT key FROM vendor)), '[]'::jsonb),
-    'contacts', coalesce((SELECT jsonb_agg(jsonb_build_object('via', e.props ->> 'via', 'tail', e.props ->> 'tail',
-        'record', jsonb_build_object('key', rec.key, 'label', rec.label),
-        'person', CASE WHEN per.key IS NULL THEN NULL ELSE jsonb_build_object('key', per.key, 'label', per.label, 'props', per.props,
-          'unitLabel', (SELECT u.label FROM live u WHERE u.key = 'Unit:' || (per.props ->> 'unit'))) END) ORDER BY rec.key)
-      FROM ekg.edge e JOIN live rec ON rec.key = e.dst
-      LEFT JOIN ekg.edge sa ON sa.src = rec.key AND sa.kind = 'sameAs' AND sa.valid_to IS NULL
-      LEFT JOIN live per ON per.key = sa.dst AND per.kind = 'Person'
-      WHERE e.kind = 'sharesContact' AND e.valid_to IS NULL AND e.src = (SELECT key FROM vendor)), '[]'::jsonb),
-    'state', api.ekg_state())
-$$;
-
-REVOKE ALL ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ekg_state(), api.ekg_slice(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ekg_state(), api.ekg_slice(jsonb) TO app_service;
+REVOKE ALL ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ekg_state() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ekg_state() TO app_service;
 
 -- Department views the graph links, with what their columns mean (concepts of server/ekg/concepts.js). Separate from
 -- api.nguon_du_lieu, whose rows are lookup sources a process reads and whose `cot` is pinned by the AI evaluation.
