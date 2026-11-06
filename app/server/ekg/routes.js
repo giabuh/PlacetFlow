@@ -8,16 +8,23 @@ import { expenseConfig } from './expense.js'
 
 const enc = encodeURIComponent
 
-export function ekgRoutes(app, ctx) {
-const { gw, bffToken, allowedTask, taskForm, ekg, ekgSync } = ctx
-
-app.get('/api/tasks/:id/impact', async (req) => {
+// The task of an expense request at a review or staff step, for whoever may handle it (the impact panel, similar requests).
+export async function expenseTask(ctx, req) {
+  const { gw, bffToken, allowedTask, taskForm } = ctx
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, req.params.id)
   const form = await taskForm(svc, task.id)
   if (!isReview(form) && task.assignee) throw new HttpError(404, 'Bước này không có đánh giá tác động')
   const vars = varsOf(await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`))
   if (!expenseConfig(vars)) throw new HttpError(404, 'Quy trình này không có số tiền và đơn vị chịu chi')
+  return { svc, task, vars }
+}
+
+export function ekgRoutes(app, ctx) {
+const { ekg, ekgSync } = ctx
+
+app.get('/api/tasks/:id/impact', async (req) => {
+  const { task, vars } = await expenseTask(ctx, req)
   let impact
   try {
     impact = await ekg.impactFor(req.user, task, vars)
