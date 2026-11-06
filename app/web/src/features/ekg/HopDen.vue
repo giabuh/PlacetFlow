@@ -1,0 +1,133 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Hộp đen quyết định (spec 3, C5): the list of sealed decisions (`seq` empty) and one record (`seq` = its ledger line).
+     The record shows what the decider saw (level, budget, factors, graph version) and the check against the ledger. -->
+<script setup>
+import { ref, inject, watch, onBeforeUnmount } from 'vue'
+import { api } from '../../core/api.js'
+import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
+import { routeOf } from '../../core/router.js'
+import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
+import { dateTime, money } from '../../core/format.js'
+import { T, t } from '../../core/terms.js'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiTable from '../../ui/UiTable.vue'
+import UiBadge from '../../ui/UiBadge.vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import { groupFactors, budgetBar } from './impact.js'
+import { decisionLabel, checkLines, checkOk, anchor } from './hop-den.js'
+
+const props = defineProps({ seq: String, busy: String })
+const run = inject(RUN)
+const navigate = inject(NAVIGATE)
+
+const items = ref([])
+const next = ref(null)
+const listed = ref(false)
+const record = ref(null)
+const listError = ref('')
+let alive = true
+onBeforeUnmount(() => { alive = false })
+
+const columns = [
+  { key: 'title', label: 'Nội dung', primary: true },
+  { key: 'process', label: T('quyTrinh') },
+  { key: 'decision', label: 'Quyết định' },
+  { key: 'by', label: 'Người quyết định' },
+  { key: 'at', label: 'Lúc' },
+  { key: 'level', label: 'Tác động' },
+]
+const search = (r) => [r.title, r.process, decisionLabel(r.decision), r.by?.name, r.by?.username].filter(Boolean).join(' ')
+const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
+const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+
+// A failure for a page the route has already left is dropped, so its error never shows on another page.
+function load(more = false) {
+  const seq = props.seq
+  if (!more) { if (seq) record.value = null; else listed.value = false }
+  listError.value = ''
+  run('Đang tải…', async () => {
+    try {
+      if (seq) {
+        const found = await api(`/hop-den/${encodeURIComponent(seq)}`)
+        if (props.seq === seq) record.value = found
+      } else {
+        const page = await api(`/hop-den${more && next.value ? `?cursor=${encodeURIComponent(next.value)}` : ''}`)
+        if (props.seq) return
+        items.value = more ? [...items.value, ...page.items] : page.items
+        next.value = page.next
+        listed.value = true
+      }
+    } catch (e) {
+      if (!alive || props.seq !== seq) return
+      if (!seq) listError.value = e.message || 'Chưa tải được danh sách.'
+      throw e
+    }
+  })
+}
+watch(() => props.seq, () => load(), { immediate: true })
+watch(inject(RELOAD), () => load())
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <UiPanel v-if="!seq" flush title="Hộp đen quyết định">
+      <UiAlert v-if="listError" tone="error" class="m-4.5">{{ listError }}</UiAlert>
+      <UiTable :columns="columns" :rows="items" row-key="seq" :search="search" search-label="Tìm theo nội dung, người quyết định…" :empty="listError ? 'Không tải được danh sách.' : listed ? 'Chưa có quyết định nào được niêm phong.' : 'Đang tải…'">
+        <template #cell-title="{ row }"><a class="font-medium text-blue-deep underline wrap-anywhere" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a></template>
+        <template #cell-decision="{ row }">{{ decisionLabel(row.decision) }}</template>
+        <template #cell-by="{ row }">{{ row.by?.name || row.by?.username }}</template>
+        <template #cell-at="{ row }">{{ dateTime(row.at) }}</template>
+        <template #cell-level="{ row }"><UiBadge :tone="levelTone(row.level)">{{ levelText(row.level) }}</UiBadge></template>
+      </UiTable>
+      <div v-if="next" class="flex justify-center border-t border-ash px-4.5 py-3"><UiButton :disabled="!!busy" @click="load(true)">Xem thêm</UiButton></div>
+    </UiPanel>
+
+    <template v-else-if="record">
+      <UiPanel :title="record.title || record.process" :description="`${record.process} · ${decisionLabel(record.decision)} bởi ${record.by?.name || record.by?.username} lúc ${dateTime(record.at)}`">
+        <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
+        <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
+        <div v-if="record.body?.impact" class="flex flex-col gap-4">
+          <div v-if="record.body.impact.budget" class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img" aria-label="Ngân sách lúc quyết định">
+            <span class="bg-steel" :style="{ width: `${budgetBar(record.body.impact.budget).approved}%` }"></span>
+            <span class="bg-silver" :style="{ width: `${budgetBar(record.body.impact.budget).pending}%` }"></span>
+            <span :class="budgetBar(record.body.impact.budget).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${budgetBar(record.body.impact.budget).amount}%` }"></span>
+            <span v-if="budgetBar(record.body.impact.budget).over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${budgetBar(record.body.impact.budget).limitAt}%` }"></span>
+          </div>
+          <p v-if="record.body.impact.budget" class="text-body">
+            Ngân sách lúc đó: đã duyệt {{ money(record.body.impact.budget.approved) }} · đang chờ {{ money(record.body.impact.budget.pending) }}
+            · khoản này {{ money(record.body.impact.budget.amount) }} / hạn mức {{ money(record.body.impact.budget.limit) }}
+          </p>
+          <section v-for="g in groupFactors(record.body.impact.factors ?? [])" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
+            <h4 :id="`h-hd-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
+            <ul class="mt-1.5 flex flex-col gap-2">
+              <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 rounded-button border border-ash px-3 py-2">
+                <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+                <span class="wrap-anywhere">{{ f.text }}</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <p v-if="record.body?.graph" class="mt-4 text-small text-fog">
+          Đồ thị phiên bản {{ record.body.graph.version }}<template v-if="record.body.graph.syncedAt">, đồng bộ lúc {{ dateTime(record.body.graph.syncedAt) }}</template>.
+          <span v-if="record.body.graph.syncError" class="text-amber"> Lần đồng bộ gần nhất bị lỗi.</span>
+        </p>
+      </UiPanel>
+
+      <UiPanel title="Kiểm tra với sổ ghi">
+        <UiAlert v-if="!checkOk(record.check)" tone="error">{{ T('hoSo') }} này không khớp sổ ghi</UiAlert>
+        <ul class="mt-3 flex flex-col gap-2">
+          <li v-for="l in checkLines(record.check)" :key="l.text" class="flex items-center gap-2">
+            <UiBadge :tone="l.ok ? 'good' : 'bad'">{{ l.ok ? 'Đạt' : 'Không đạt' }}</UiBadge><span>{{ l.text }}</span>
+          </li>
+        </ul>
+        <p class="mt-3 text-small text-fog">Mã ghi nhớ: <span class="font-mono">{{ anchor(record.check) }}</span></p>
+        <template #footer><UiButton :disabled="!!busy" @click="navigate('hopDen')">Quay lại</UiButton></template>
+      </UiPanel>
+    </template>
+
+    <UiPanel v-else><p class="text-fog">{{ busy ? 'Đang tải…' : `Không mở được ${t('hoSo')} quyết định này.` }}</p>
+      <template #footer><UiButton :disabled="!!busy" @click="navigate('hopDen')">Quay lại</UiButton></template>
+    </UiPanel>
+  </div>
+</template>

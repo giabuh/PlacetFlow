@@ -295,9 +295,11 @@ export function timeline(pid) {
     ...p.trail.map((t) => ({ at: t.at, text: trailLine({ ...t, step: t.name }) })),
     ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  // Spec 3: each decision of the trail was sealed a few seconds after it.
+  const seals = p.trail.map((s, k) => ({ seq: 100 + i * 10 + k, at: new Date(Date.parse(s.at) + 3000).toISOString(), decision: s.decision, ok: true }))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events,
+    documentId, steps, progress: progressOf(steps), events, seals,
   }
 }
 
@@ -977,4 +979,71 @@ export function operationsBoard(key, empty = false) {
     key, name: NAME[key], limited: false,
     open: cases.length, overdue: cases.filter((c) => c.overdue).length, overdueHours: 72, columns,
   }
+}
+
+// Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
+const BLACK_BOX = [
+  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true },
+  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true },
+  { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false },
+  ...Array.from({ length: 33 }, (_, k) => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
+]
+const boxWho = (w) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
+const boxRow = (b) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: b.level })
+
+// Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
+const boxReads = (who) => ['tp', 'lead', 'admin'].includes(who)
+export const hopDenList = (who, cursor) => {
+  const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
+  const from = cursor ? rows.findIndex((b) => b.seq === Number(cursor)) : 0
+  const page = rows.slice(Math.max(from, 0), Math.max(from, 0) + 30)
+  const after = rows[Math.max(from, 0) + 30]
+  return { items: page.map(boxRow), next: after?.seq ?? null }
+}
+export const NO_RECORD = 'Không tìm thấy hồ sơ quyết định này'
+export const hopDenRecord = (who, seq) => {
+  const b = BLACK_BOX.find((x) => x.seq === Number(seq))
+  if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
+  const limit = 50_000_000
+  return {
+    ...boxRow(b), step: 'tpReview',
+    body: {
+      v: 1, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
+      decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: null },
+      impact: {
+        level: b.level, budget: { approved: 18_500_000, pending: 9_000_000, amount: b.amount, limit },
+        factors: [
+          { code: 'budget.share', dimension: 'budget', level: b.level ?? 'thap', text: `Khoản này chiếm ${Math.round((b.amount / limit) * 100)}% hạn mức năm`, facts: {} },
+          { code: 'precedent.price', dimension: 'precedent', level: 'thap', text: 'Giá nằm trong khoảng các khoản tương tự', facts: {} },
+        ],
+      },
+    },
+    check: { bamKhop: true, soKhop: b.ok, chuoiKhop: b.ok, dauSo: { seq: b.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } },
+  }
+}
+
+// Money only for the leadership and the admin of every process (`admin`); other readers (qtdt) get nulls, as the real
+// ekg_tai_ngay gives a viewer who may not read a unit's budget.
+const unitAt = (unit, label, head, k, since, money) => ({
+  unit, label, head: `u-${unit}`, head_label: head, tu_ngay: since,
+  han_muc: money ? 50_000_000 * k : null, da_duyet: money ? 11_000_000 * k : null, dang_cho: money ? 4_000_000 * k : null, so_de_nghi: money ? 3 * k : null,
+})
+export const NO_DATE = 'Ngày không hợp lệ'
+export const NO_CURSOR = 'Con trỏ không hợp lệ'
+const todayVn = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+export const validNgay = (ngay) => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && !Number.isNaN(Date.parse(ngay)) && ngay >= '2000-01-01' && ngay <= todayVn()
+export const theoNgay = (who, ngay) => {
+  const today = todayVn()
+  const money = ['lead', 'admin'].includes(who)
+  const answer = (d, k) => ({
+    ngay: d, nam: Number(d.slice(0, 4)),
+    don_vi: [unitAt('hcth', 'Phòng Hành chính - Tổng hợp', 'Trưởng phòng Hành chính', k, '2026-01-01', money), unitAt('kho', 'Phòng Kế hoạch - Tài chính', 'Trưởng phòng Tài chính', k + 1, '2026-01-01', money),
+      unitAt('qtvt', 'Phòng Quản trị - Vật tư', k === 1 ? null : 'Trưởng phòng Quản trị', k, '2026-09-05', money && k !== 1)],
+    thay_doi: d < today ? [
+      { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', at: '2026-09-20T03:00:00Z', truoc: { limit: 50_000_000, headThreshold: 5_000_000 }, sau: { limit: 60_000_000, headThreshold: 5_000_000 } },
+      { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: '2026-10-02T03:00:00Z', truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'tp-kho-cu' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'u-kho' } },
+      { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: '2026-10-15T03:00:00Z', truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } },
+    ] : [],
+  })
+  return { ngay: answer(ngay, 1), homNay: answer(today, 2) }
 }
