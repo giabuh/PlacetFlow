@@ -20,7 +20,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 
-const props = defineProps({ registry: { type: Object, required: true }, busy: String })
+const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: Object })
 const emit = defineEmits(['changed'])
 const run = inject(RUN)
 
@@ -46,7 +46,6 @@ const gap = computed(() => (form.value ? formGap(form.value) : ''))
 const mappingColumns = [
   { key: 'label', label: 'Cột', primary: true },
   { key: 'meaning', label: 'Nghĩa' },
-  { key: 'key', label: 'Khóa' },
   { key: 'master', label: 'Nguồn gốc' },
   { key: 'shape', label: 'Dạng dữ liệu' },
 ]
@@ -57,6 +56,8 @@ function openForm(source = null) {
   shapes.value = {}
   formError.value = ''
 }
+// A source given as `start` opens the form on it at once (the page's tests; a screen opens it with a click).
+if (props.start) openForm(props.start)
 const pick = (view) => { form.value = formOf(view, null); shapes.value = {}; formError.value = '' }
 const patch = (fields) => { form.value = { ...form.value, ...fields } }
 const toggleMaster = (value, on) => patch({ goc: on ? [...form.value.goc, value] : form.value.goc.filter((g) => g !== value) })
@@ -178,17 +179,23 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
             </select>
           </UiField>
         </div>
+        <UiField id="lt-key" label="Cột khóa" required hint="Cột nhận diện mỗi bản ghi của nguồn.">
+          <select id="lt-key" :class="input" :value="form[KEY]" required @change="patch({ [KEY]: $event.target.value })">
+            <option value="" disabled>Chọn cột khóa</option>
+            <option v-for="c in candidate.columns" :key="c.name" :value="c.name">{{ c.label }} ({{ c.name }})</option>
+          </select>
+        </UiField>
         <UiTable :columns="mappingColumns" :rows="candidate.columns" row-key="name" :page-size="50" empty="Nguồn này chưa khai báo cột.">
-          <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span> <span class="font-mono text-micro text-fog">{{ row.name }}</span></template>
+          <template #cell-label="{ row }">
+            <span class="font-medium">{{ row.label }}</span> <span class="font-mono text-micro text-fog">{{ row.name }}</span>
+            <UiBadge v-if="form[KEY] === row.name" tone="current" class="ml-1">Khóa</UiBadge>
+          </template>
           <template #cell-meaning="{ row }">
             <select :class="input" :value="form.khai_niem[row.name] ?? ''" :disabled="!form.thuc_the" :aria-label="`Nghĩa của cột ${row.label}`"
               @change="form = setMeaning(form, row.name, $event.target.value)">
               <option value="">Không dùng</option>
               <option v-for="c in meanings" :key="c.value" :value="c.value">{{ c.label }}</option>
             </select>
-          </template>
-          <template #cell-key="{ row }">
-            <input type="radio" name="lt-key" :value="row.name" :checked="form[KEY] === row.name" :aria-label="`Cột khóa: ${row.label}`" @change="patch({ [KEY]: row.name })" />
           </template>
           <template #cell-master="{ row }">
             <input type="checkbox" :disabled="!form.khai_niem[row.name]" :checked="form.goc.includes(form.khai_niem[row.name])"

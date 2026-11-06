@@ -70,3 +70,15 @@ test('the registration list: state badges with words, the returned note, the mas
   assert.match(html, />\s*Đăng ký nguồn\s*</)
   assert.doesNotMatch(html, /Gửi xác nhận/, 'the form opens on demand')
 })
+
+test('the open form: the key column is one select with the chosen column selected, no radios', async () => {
+  const html = await renderSfc('features/ekg/DangKyNguon.vue', { registry: REGISTRY, busy: '', start: REGISTRY.sources[1] })
+  assert.match(html, /Gửi xác nhận/)
+  assert.match(html, /<label[^>]*for="lt-key"[^>]*>\s*Cột khóa/)
+  assert.match(html, /<select[^>]*id="lt-key"/)
+  assert.match(html, /<select[^>]*id="lt-key"[^>]*value="ma_ts"/, 'the select holds the chosen column (the server renderer writes it as value)')
+  assert.match(html, /<option value="ma_ts">Mã tài sản \(ma_ts\)</)
+  assert.match(html, />Khóa</, 'the key column is also named in the table')
+  assert.doesNotMatch(html, /name="lt-key"/)
+  assert.doesNotMatch(html, /type="radio"/)
+})
