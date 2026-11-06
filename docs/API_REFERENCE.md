@@ -130,7 +130,7 @@ Quy chế nội bộ tách thành các Điều, nối với dòng luật và bư
 | `GET /api/quy-che/:ma` | Như `GET /api/quy-che`; người quản trị chỉ thấy liên kết của quy trình mình quản lý | `?phienBan=<n>` | `{ ma, ten, phienBan, phienBans, dieu: [{ ref, tieuDe, noiDung, lienKet: [{ loai, quyTrinh, quyTrinhTen, dich, nhan, trangThai, nguon, lyDo, tinhTrang }] }], chuaThucThi: [ref] }`. `404 Không tìm thấy quy chế này` |
 | `GET /api/quy-che/:ma/so-sanh` | Như trên | `?tu=<n>` (mặc định: bản liền trước) | `{ tu, den, dieu: [{ ref, status, tieuDe, anhHuong: [{ key, name, dangChay }] }] }`: quy trình bị ảnh hưởng và số đề nghị đang chạy. `400` |
 | `POST /api/quy-che/:ma/de-xuat` | `quan-tri-quy-trinh`; giới hạn 10 lượt một phút | `{ ref }` | `{ lienKet: [...] }`: đề xuất lưu với `nguon` `ai` hoặc `tu-khoa`, không ghi đè liên kết đã chốt |
-| `POST /api/quy-che/:ma/lien-ket` | `quan-tri-quy-trinh` quản lý quy trình | `{ ref, loai: luat\|buoc, quyTrinh, dich, trangThai: dong-y\|tu-choi\|de-xuat }` | `{ lienKet: [...] }`: các liên kết của Điều đó. `400`, `403` |
+| `POST /api/quy-che/:ma/lien-ket` | `quan-tri-quy-trinh` quản lý quy trình | `{ ref, loai: luat\|buoc, quyTrinh, dich, trangThai: dong-y\|tu-choi }` | `{ lienKet: [...] }`: các liên kết của Điều đó. `400`, `403` |
 
 ## Hỏi đáp
 

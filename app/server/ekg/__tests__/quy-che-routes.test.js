@@ -56,6 +56,9 @@ async function harness(t, user = ADMIN, deps = {}) {
     }
     if (path === '/data/rpc/quy_che_lien_ket_luu') {
       const p = opts.body.p
+      // As the SQL: a proposal only refreshes a proposal.
+      const cur = db.lk.find((r) => r.ma === p.ma && r.ref === p.ref && r.loai === p.loai && r.quy_trinh === p.quy_trinh && r.dich === p.dich)
+      if (cur && p.trang_thai === 'de-xuat' && cur.trang_thai !== 'de-xuat') return cur
       db.lk = db.lk.filter((r) => !(r.ma === p.ma && r.ref === p.ref && r.loai === p.loai && r.quy_trinh === p.quy_trinh && r.dich === p.dich)).concat(p)
       return p
     }
@@ -100,6 +103,17 @@ test('register by text: slug, version 2 with soSanh, identical upload is not new
   assert.deepEqual(list.map((i) => [i.ma, i.phienBan, i.soDieu, i.chuaThucThi]), [['quy-che-chi-tieu', 2, 3, 3]])
 })
 
+test('a version is compared with the one the RPC left behind, read after the RPC', async (t) => {
+  const { db, call } = await harness(t)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.paths.length = 0
+  const r = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
+  assert.equal(r.json().soSanh.length, 3)
+  const at = db.paths.indexOf('/data/rpc/quy_che_luu')
+  assert.ok(at >= 0 && !db.paths.some((p) => p.startsWith('/data/quy_che?')), 'no read of the version before the lock')
+  assert.ok(db.paths.slice(at).some((p) => p.startsWith('/data/quy_che_dieu?') && p.includes('phien_ban=eq.1')))
+})
+
 test('input checks: exactly one of text and fileKey, no Điều, bad ma', async (t) => {
   const { call } = await harness(t)
   for (const b of [{ ten: 'a quy' }, { ten: 'a quy', text: V1, fileKey: 'x' }, { text: V1 }, { ten: 'a quy', text: 'x'.repeat(200_001) }, { ten: 'a quy', text: V1, ma: 'Bad Ma' }]) {
@@ -140,6 +154,9 @@ test('proposals: stored as de-xuat from the model, from keywords when it fails, 
   await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/de-xuat', { ref: 'Điều 1' })
   assert.equal(kw.db.lk.find((l) => l.dich === 'muaSam_capDuyet#r4').trang_thai, 'dong-y')
   assert.equal((await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/de-xuat', { ref: 'Điều 9' })).statusCode, 400)
+  // a person can confirm or reject; "de-xuat" is not something to send
+  const bad = await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/lien-ket', { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'de-xuat' })
+  assert.equal(bad.statusCode, 400)
 })
 
 test('manual link: stores hashes, detail shows state and unenforced; unmanaged process is 403; vanished row is 400', async (t) => {

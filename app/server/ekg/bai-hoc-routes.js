@@ -7,6 +7,7 @@ import { isSystemProcess } from '../workflow/system.js'
 import { manages } from '../workflow/ownership.js'
 import { processName } from '../workflow/forms.js'
 import { definitionConfig } from '../workflow/bpmn.js'
+import { latestDefinitions, managedKeys } from './hop-den-routes.js'
 import { managersOf } from '../workflow/definitions.js'
 import { expenseConfig } from './expense.js'
 import { addDays, vnToday } from './dates.js'
@@ -33,9 +34,9 @@ export function baiHocRoutes(app, ctx) {
 const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, w } = ctx
 
 const managed = async (svc, user) => {
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
-  const ok = await Promise.all(defs.map(async (d) => manages(user.roles, managersOf(await definitionXml(svc, d.id)))))
-  return defs.filter((_, i) => ok[i])
+  const defs = await latestDefinitions(gw, svc)
+  const keys = new Set(await managedKeys(defs, definitionXml, svc, user))
+  return defs.filter((d) => keys.has(d.key))
 }
 
 // The category and amount form fields (both must be required fields of the start form: a rule may not read an optional

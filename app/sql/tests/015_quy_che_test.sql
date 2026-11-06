@@ -57,6 +57,14 @@ DO $$ DECLARE r jsonb; d jsonb; bad jsonb; BEGIN
   r := api.quy_che_lien_ket_luu('{"ma":"qc-test","ref":"Điều 1","loai":"luat","quy_trinh":"mua-sam","dich":"cap-duyet#r4","trang_thai":"dong-y","nguon":"nguoi","bam_dieu":"h1","bam_dich":"z","nguoi":"qt"}');
   ASSERT r ->> 'trang_thai' = 'dong-y' AND r ->> 'bam_dieu' = 'h1', r::text;
   ASSERT (SELECT count(*) FROM api.quy_che_lien_ket WHERE ma = 'qc-test') = 1;
+  -- a proposal never resets a settled link, and answers with the row that stays
+  r := api.quy_che_lien_ket_luu('{"ma":"qc-test","ref":"Điều 1","loai":"luat","quy_trinh":"mua-sam","dich":"cap-duyet#r4","trang_thai":"de-xuat","nguon":"ai","ly_do":"mới","nguoi":"qt2"}');
+  ASSERT r ->> 'trang_thai' = 'dong-y' AND r ->> 'nguon' = 'nguoi' AND r ->> 'ly_do' IS NULL, r::text;
+  ASSERT (SELECT trang_thai || nguoi FROM api.quy_che_lien_ket WHERE ma = 'qc-test') = 'dong-yqt';
+  -- a proposal still refreshes an older proposal
+  r := api.quy_che_lien_ket_luu('{"ma":"qc-test","ref":"Điều 1","loai":"luat","quy_trinh":"mua-sam","dich":"cap-duyet#r9","trang_thai":"de-xuat","nguon":"ai","ly_do":"cũ","nguoi":"qt"}');
+  r := api.quy_che_lien_ket_luu('{"ma":"qc-test","ref":"Điều 1","loai":"luat","quy_trinh":"mua-sam","dich":"cap-duyet#r9","trang_thai":"de-xuat","nguon":"tu-khoa","ly_do":"mới","nguoi":"qt2"}');
+  ASSERT r ->> 'ly_do' = 'mới' AND r ->> 'nguon' = 'tu-khoa', r::text;
   FOREACH bad IN ARRAY ARRAY[
     '{"ma":"qc-test","ref":"a","loai":"x","quy_trinh":"p","dich":"d","trang_thai":"dong-y","nguon":"nguoi","nguoi":"n"}'::jsonb,
     '{"ma":"qc-test","ref":"a","loai":"luat","quy_trinh":"p","dich":"d","trang_thai":"x","nguon":"nguoi","nguoi":"n"}',
@@ -69,7 +77,7 @@ DO $$ DECLARE r jsonb; d jsonb; bad jsonb; BEGIN
     BEGIN PERFORM api.quy_che_lien_ket_luu(bad); ASSERT false, bad::text;
     EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
   END LOOP;
-  ASSERT (SELECT count(*) FROM api.quy_che) = 1 AND (SELECT count(*) FROM api.quy_che_dieu) = 4 AND (SELECT count(*) FROM api.quy_che_lien_ket) = 1, 'readable by the service';
+  ASSERT (SELECT count(*) FROM api.quy_che) = 1 AND (SELECT count(*) FROM api.quy_che_dieu) = 4 AND (SELECT count(*) FROM api.quy_che_lien_ket) = 2, 'readable by the service';
 END $$;
 
 RESET ROLE;

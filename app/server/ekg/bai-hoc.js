@@ -2,10 +2,11 @@
 // Spec 5 (C2): the reject and supplement reasons of a process, grouped into lessons. Pure: the routes read the graph and
 // the administrator's choices, this file only groups, proposes a rule row and trims what a requester may see.
 import { foldText } from './embed.js'
+import { squash, unpin } from './quy-che.js'
 import { parseXml, byTag, NS } from '../workflow/bpmn.js'
 
-export const SIMILAR = 0.6
-export const MIN_REQUESTS = 3
+const SIMILAR = 0.6
+const MIN_REQUESTS = 3
 const TEXT_MAX = 160
 const WARNINGS_MAX = 10
 export const KHOA_MAX = 300 // api.bai_hoc.khoa limit; the key and every variant are cut here so any lesson can be stored
@@ -125,9 +126,7 @@ export function lessonsOf(rows, { states = [], categoryLabels = {}, fields = nul
 export const warningsOf = (lessons) => lessons.filter((l) => !l.hidden).slice(0, WARNINGS_MAX)
   .map((l) => ({ text: l.text, count: l.count, categories: l[ALL_CATEGORIES] ?? l.categories.filter((c) => c.count >= 2).map((c) => c.id) }))
 
-const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 // True when a rule of the DMN's decision table adds the reason `"<text>"` for category == "<category>" and amount >= min.
-const unpin = (id) => String(id ?? '').trim().replace(/__[0-9a-f]{32}$/, '')
 export function ruleInDmn(xml, { categoryField, category, amountField, min, text, decision }) {
   const doc = parseXml(xml)
   // Only the reasons decision counts: a file can hold several tables (branches, lookups) with the same inputs.
