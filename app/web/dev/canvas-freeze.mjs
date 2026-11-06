@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pixel check that the process canvas screen does not change while the rest of the app is restyled.
+// Start the mock app first (`npx vite --mode mock --port 5173`).
+// Usage: node web/dev/canvas-freeze.mjs shoot <dir> | compare <baseDir> <newDir>
+import { createRequire } from 'node:module'
+import { execSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { routeOf } from '../src/core/router.js'
+
+// Playwright is not a project dependency: use a local or the global install.
+let chromium
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`]) {
+  try {
+    ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
+    break
+  } catch { /* try the next location */ }
+}
+if (!chromium) {
+  console.error('Cần Playwright (npm i -g playwright) để chụp ảnh.')
+  process.exit(2)
+}
+
+const BASE = process.env.BASE ?? 'http://localhost:5173'
+const FREEZE_CSS = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}'
+const [mode, a, b] = process.argv.slice(2)
+
+async function shoot(dir) {
+  mkdirSync(dir, { recursive: true })
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    const go = async (route) => {
+      await page.goto(`${BASE}/?as=admin${routeOf(...route)}`)
+      await page.addStyleTag({ content: FREEZE_CSS })
+      await page.waitForTimeout(800)
+      await page.evaluate(() => document.fonts.ready)
+    }
+    const take = async (name, el) => {
+      await el.waitFor({ state: 'visible' })
+      await page.evaluate(() => document.fonts.ready)
+      const r = await el.evaluate((n) => { const { x, y, width, height } = n.getBoundingClientRect(); return { x, y, width, height } })
+      writeFileSync(`${dir}/${name}.json`, JSON.stringify(r, null, 1))
+      await el.screenshot({ path: `${dir}/${name}.png` })
+      console.log(`${name}.png`, JSON.stringify(r))
+    }
+    const root = () => page.locator('main > :last-child[data-canvas-screen], main [data-canvas-screen]').first()
+
+    await go(['canvas'])
+    await take('canvas-new', root())
+    const search = page.getByPlaceholder('Tìm khối')
+    if (await search.isVisible().catch(() => false)) await take('canvas-palette', search.locator('xpath=ancestor::section[1]'))
+    else console.log('SKIP canvas-palette (no visible block palette)')
+
+    await go(['canvasOpen', { key: 'de-nghi-chi-phi' }])
+    await take('canvas-open', root())
+    await page.getByRole('button', { name: /Nạp \/ Xuất/ }).click()
+    await page.waitForTimeout(400)
+    await take('canvas-dialog', page.getByRole('dialog'))
+  } finally {
+    await browser.close()
+  }
+}
+
+// Differing RGBA pixels of two PNGs, decoded by the browser (-1: sizes differ).
+async function diffPixels(page, fileA, fileB) {
+  const url = (f) => `data:image/png;base64,${readFileSync(f).toString('base64')}`
+  return page.evaluate(async ([ua, ub]) => {
+    const load = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u })
+    const data = (i) => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height) }
+    const [ia, ib] = [await load(ua), await load(ub)]
+    if (ia.width !== ib.width || ia.height !== ib.height) return { size: [ia.width, ia.height, ib.width, ib.height] }
+    const [da, db] = [data(ia).data, data(ib).data]
+    let n = 0
+    for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 1] !== db[i + 1] || da[i + 2] !== db[i + 2] || da[i + 3] !== db[i + 3]) n++
+    return { n }
+  }, [url(fileA), url(fileB)])
+}
+
+async function compare(base, next) {
+  const names = [...new Set([...readdirSync(base), ...readdirSync(next)])].filter((f) => f.endsWith('.png')).sort()
+  const same = (f) => { try { return readFileSync(f) } catch { return null } }
+  const bad = []
+  let browser, page
+  for (const f of names) {
+    const [pa, pb] = [same(`${base}/${f}`), same(`${next}/${f}`)]
+    if (!pa || !pb) { bad.push(`${f}: missing in ${pa ? next : base}`); continue }
+    const j = f.replace('.png', '.json')
+    const [ga, gb] = [JSON.parse(readFileSync(`${base}/${j}`)), JSON.parse(readFileSync(`${next}/${j}`))]
+    const moved = ['x', 'y', 'width', 'height'].filter((k) => ga[k] !== gb[k]).map((k) => `${k} ${ga[k]} -> ${gb[k]} (Δ${(gb[k] - ga[k]).toFixed(2)})`)
+    if (moved.length) bad.push(`${f}: canvas root moved/resized by ${moved.join(', ')}`)
+    if (pa.equals(pb)) continue
+    browser ??= await chromium.launch()
+    page ??= await browser.newPage()
+    const d = await diffPixels(page, `${base}/${f}`, `${next}/${f}`)
+    bad.push(d.size ? `${f}: image size ${d.size[0]}x${d.size[1]} vs ${d.size[2]}x${d.size[3]}` : `${f}: ${d.n} pixels differ`)
+  }
+  await browser?.close()
+  if (bad.length) { console.log(bad.join('\n')); process.exit(1) }
+  console.log(`identical: ${names.length} images`)
+}
+
+if (mode === 'shoot' && a) await shoot(a)
+else if (mode === 'compare' && a && b) await compare(a, b)
+else { console.error('usage: shoot <dir> | compare <baseDir> <newDir>'); process.exit(2) }
