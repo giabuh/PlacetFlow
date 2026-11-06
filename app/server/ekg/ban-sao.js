@@ -45,7 +45,7 @@ export const exportKey = (key) => {
   return k.startsWith('Person:') || k.startsWith('Vendor:') ? `${k.slice(0, k.indexOf(':'))}:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
 }
 // A label that is the node key, or a Person's username (resolve.js falls back to both), would leak what the key hides.
-const labelOf = (n) => (n.label === n.key || (n.kind === 'Person' && n.props?.username && n.label === n.props.username) ? exportKey(n.key) : n.label)
+const labelOf = (n) => (n.label === n.key || (n.kind === 'Person' && (n.label === n.props?.username || n.label === n.key.replace(/^Person:(kc|cb):/, ''))) ? exportKey(n.key) : n.label)
 const tail = (key) => exportKey(key).split(':').map(encodeURIComponent).join(':')
 export const iri = (key) => `urn:dxos:${tail(key)}`
 const expand = (term) => {

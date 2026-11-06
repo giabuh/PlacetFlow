@@ -117,3 +117,9 @@ test('expanded NGSI types are pairwise distinct', () => {
   assert.equal(new Set(types).size, types.length)
   assert.equal(ents.find((e) => e.type === 'Process')['@context'][1].Process, 'urn:dxos:ns:Process')
 })
+
+test('a Person labelled with the key tail does not leak it', () => {
+  const n = [{ key: 'Person:kc:nv.abc', kind: 'Person', label: 'nv.abc', props: {}, source: { kind: 'keycloak' }, tu: 't' }]
+  const text = JSON.stringify(toJsonLd({ nodes: n, edges: [] })) + JSON.stringify(toNgsiLd({ nodes: n, edges: [] }))
+  assert.ok(!text.includes('nv.abc'))
+})
