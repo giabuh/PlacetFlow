@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# The sample enterprise (DEMO_ORG=doanh-nghiep) through the app API: the department silos answer in their own naming, an
+# expense request is routed by the unit's budget, approved with a slip that lowers the budget, and the slip is revoked so the
+# next run starts from the same budget. Needs: scripts/init-env.sh --doanh-nghiep on a fresh install, ./scripts/up.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+set -a; . ./.env; set +a
+[ "${DEMO_ORG:-truong}" = doanh-nghiep ] || { echo "error: .env does not set DEMO_ORG=doanh-nghiep" >&2; exit 1; }
+PUB=${DXOS_URL:-http://localhost:9080}
+APP=$PUB/api
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
+token() {
+  curl -sf "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password \
+    -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
+}
+call() { # user method path [json]
+  local t=${tokens[$1]}
+  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
+}
+status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" \
+  -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"; }
+
+declare -A tokens
+for u in nv.kho tp.kho nv.mkt tp.mkt giamdoc qt.hethong; do tokens[$u]=$(token "$u"); done
+# The silo gates are service-only, so the checks read them as the database owner, like e2e.sh's sql().
+sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
+run=$(date +%s)
+wait_task() { # user title -> task id
+  local id=
+  for _ in $(seq 40); do
+    id=$(call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty')
+    [ -n "$id" ] && break; sleep 3
+  done
+  echo "$id"
+}
+doc_ids() { call "$1" GET /documents | jq -r --arg k "$2" '.[]? | select(.process_key==$k) | .id' 2>/dev/null || true; } # user key
+wait_new_doc() { # user key earlier-ids -> the id of a document not in earlier-ids
+  local id=
+  for _ in $(seq 40); do
+    id=$(doc_ids "$1" "$2" | grep -vxF -f <(printf '%s\n' "$3" x) | head -1 || true)
+    [ -n "$id" ] && break; sleep 3
+  done
+  echo "$id"
+}
+kho_left() { sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'kho'"; }
+
+# --- Data islands: each department answers in its own naming and keys.
+check "Mua hàng: the vendor by tax code" 1 "$(sql "SELECT count(*) FROM api.mh_ncc WHERE mst = '9900100001'")"
+check "Kế toán: the same vendor without a tax code" '' "$(sql "SELECT mst FROM api.kt_doi_tuong WHERE ma_dt = 'DT-001'")"
+check "Kho: the vendor typed by hand" 1 "$(sql "SELECT count(*) FROM api.kho_tai_san WHERE ncc_ghi_tay ILIKE '%van khe%'")"
+check "old ledger: Marketing approved 510M in 2026" 510000000 "$(sql "SELECT sum(so_tien) FROM api.tc_so_chi_cu WHERE don_vi = 'mkt' AND ket_qua = 'duyet' AND ngay >= '2026-01-01'")"
+check "the old ledger counts against Marketing's budget" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
+# PostgREST answers 403 for an authenticated role without the privilege.
+check "an employee cannot read the silos" 403 "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${tokens[nv.mkt]}" "$PUB/data/mh_ncc")"
+
+# --- Mua sắm: Kho sends 1 000 000 đ, the head of Kho approves, the slip lowers Kho's budget, revoking gives it back.
+# The app answers before it has deployed the processes, so wait for the catalog itself.
+ms_def=
+for _ in $(seq 60); do
+  ms_def=$(call nv.kho GET /processes | jq -r '[.[]? | select(.key=="mua-sam") | .id] | last // empty' 2>/dev/null || true)
+  [ -n "$ms_def" ] && break; sleep 3
+done
+check "Kho sees mua-sam" true "$([ -n "$ms_def" ] && echo true)"
+submit() { # title amount -> process instance id
+  call nv.kho POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$1" --argjson m "$2" \
+    '{processId:$p, values:{title:$t, loaiChi:"van-phong-pham", soTien:$m, mstNcc:"9900100002", note:"Kiểm thử e2e"}}')" | jq -r .process_instance_id
+}
+left_before=$(kho_left)
+ms_ok="Văn phòng phẩm Kho ($run)"
+ms_seen=$(doc_ids nv.kho mua-sam)
+pi_ok=$(submit "$ms_ok" 1000000)
+check "the request is accepted" true "$([ -n "$pi_ok" ] && [ "$pi_ok" != null ] && echo true)"
+t_ok=$(wait_task tp.kho "$ms_ok")
+check "1 000 000 đ goes to the head of Kho" true "$([ -n "$t_ok" ] && echo true)"
+check "the director does not see it" 0 "$(call giamdoc GET /tasks | jq --arg t "$ms_ok" '[.[] | select(.title==$t)] | length')"
+check "the head of Kho approves" 200 "$(status tp.kho POST "/tasks/$t_ok" '{"values":{"decision":"duyet","comment":"e2e"}}')"
+ms_doc=$(wait_new_doc nv.kho mua-sam "$ms_seen")
+check "the approval slip is issued to the requester" true "$([ -n "$ms_doc" ] && echo true)"
+check "the slip lowered Kho's budget by 1 000 000 đ" "$((left_before - 1000000))" "$(kho_left)"
+check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"reason":"Kiểm thử e2e"}')"
+check "revoking gives the budget back" "$left_before" "$(kho_left)"
+
+# --- Routing by budget: 60 000 000 đ from Kho is over its 30 000 000 đ head threshold and goes to the director.
+ms_big="Máy chủ Kho ($run)"
+submit "$ms_big" 60000000 >/dev/null
+t_big=$(wait_task giamdoc "$ms_big")
+check "60 000 000 đ goes to the director" true "$([ -n "$t_big" ] && echo true)"
+check "the head of Kho does not get it" 0 "$(call tp.kho GET /tasks | jq --arg t "$ms_big" '[.[] | select(.title==$t)] | length')"
+check "the director rejects it with a comment" 200 "$(status giamdoc POST "/tasks/$t_big" '{"values":{"decision":"tu-choi","comment":"e2e: không dùng ngân sách"}}')"
+check "a rejected request uses no budget" "$left_before" "$(kho_left)"
+
+exit $fail
