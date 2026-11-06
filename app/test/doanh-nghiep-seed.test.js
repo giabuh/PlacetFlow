@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, historyCsv } from '../data/doanh-nghiep/seed.mjs'
+import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv } from '../data/doanh-nghiep/seed.mjs'
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const digits = (v) => String(v).replace(/\D/g, '')
@@ -14,6 +14,10 @@ const rows = history()
 test('the committed SQL seed and CSV are what the generator writes (run node app/data/doanh-nghiep/seed.mjs)', () => {
   assert.equal(file('../sql/demo/doanh-nghiep/002_du_lieu.sql'), seedSql())
   assert.equal(file('../data/doanh-nghiep/so-chi-cu.csv'), historyCsv())
+})
+
+test('the committed 003_ekg.sql is what the generator writes (run node app/data/doanh-nghiep/seed.mjs)', () => {
+  assert.equal(file('../sql/demo/doanh-nghiep/003_ekg.sql'), ekgSql())
 })
 
 test('the generator is deterministic', () => {

@@ -91,4 +91,28 @@ check "the head of Kho does not get it" 0 "$(call tp.kho GET /tasks | jq --arg t
 check "the director rejects it with a comment" 200 "$(status giamdoc POST "/tasks/$t_big" '{"values":{"decision":"tu-choi","comment":"e2e: không dùng ngân sách"}}')"
 check "a rejected request uses no budget" "$left_before" "$(kho_left)"
 
+# --- Impact before approval: the knowledge graph links the silos; Marketing sends the staged request; the head of Marketing
+# sees Cao with the shared phone masked; the sender sees nothing; bulk approval leaves it; rejecting it spends no budget.
+# Each run leaves one rejected request in the graph, which later demos count as a precedent (DEMO_SCRIPT runs on a fresh install).
+synced=$(call qt.hethong POST /admin/ekg/sync '{}')
+check "graph: syncs on demand" true "$(echo "$synced" | jq '.nodes > 0')"
+check "graph: only the system administrator syncs it" 403 "$(status tp.mkt POST /admin/ekg/sync '{}')"
+ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id')
+ekg_title="Mua bản quyền phần mềm thiết kế (e2e $(date +%s))"
+call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$ekg_title" \
+  '{processId:$p, values:{title:$t, loaiChi:"phan-mem", soTien:45000000, mstNcc:"9900100001", note:"Gia hạn 12 tháng cho nhóm thiết kế"}}')" >/dev/null
+ekg_task=$(wait_task tp.mkt "$ekg_title")
+check "impact: the staged request reaches the head of Marketing" true "$([ -n "$ekg_task" ] && echo true)"
+impact=$(call tp.mkt GET "/tasks/$ekg_task/impact")
+check "impact: Cao" cao "$(echo "$impact" | jq -r .level)"
+check "impact: the vendor shares a phone with an employee, masked" "cao 456" \
+  "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.sharedContact") | "\(.level) \(.facts.tail)"')"
+check "impact: no contact value leaves the server" false "$(echo "$impact" | jq 'tostring | test("0908 ?123 ?456|thu\\.tran@|0711 ?0000 ?1003")')"
+check "impact: the summary says who wrote it" true "$(echo "$impact" | jq '.summary.by == "ai" or .summary.by == "template"')"
+check "inbox: the task carries its level" cao "$(call tp.mkt GET /tasks | jq -r --arg id "$ekg_task" '.[] | select(.id==$id) | .impactLevel')"
+check "impact: the sender cannot see it" 403 "$(status nv.mkt GET "/tasks/$ekg_task/impact")"
+check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/batch "$(jq -nc --arg id "$ekg_task" '{ids:[$id], values:{decision:"duyet"}}')" | jq '.done | length')"
+call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
+check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
+
 exit $fail

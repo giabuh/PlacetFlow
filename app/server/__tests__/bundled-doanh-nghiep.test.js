@@ -3,18 +3,30 @@
 // the deploy validation and read back on the canvas, and their expense categories are Kế toán's codes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { normalizeSpec } from '../builder/spec-normalize.js'
 import { build, packageFiles } from '../builder/build.js'
 import { validatePackage } from '../workflow/validate.js'
 import { packageToGraph } from '../canvas/read.js'
 import { availableTemplates } from '../workflow/templates.js'
 import { SOURCES } from '../../test/support/test-sources.js'
+import { formatMeanings, parseMeanings, withMeanings } from '../workflow/meanings.js'
+import { expenseConfig } from '../ekg/expense.js'
+import { processOf } from '../ekg/sources.js'
 import { CATEGORIES } from '../../data/doanh-nghiep/seed.mjs'
 
 const dir = new URL('../../processes/doanh-nghiep/', import.meta.url)
 const read = (name) => readFileSync(new URL(name, dir), 'utf8')
 const specFiles = readdirSync(new URL('specs/', dir)).filter((f) => /^[a-z-]+\.json$/.test(f)).sort()
+
+// The knowledge graph's meanings live beside each spec (the frozen spec format has no place for them), as scripts/build-bundled.mjs reads them.
+const meantOf = (key) => (existsSync(new URL(`specs/${key}.meanings.json`, dir)) ? JSON.parse(read(`specs/${key}.meanings.json`)) : {})
+const meaningsOf = (spec) => formatMeanings(spec.fields.map((f) => ({ id: f.id, meaning: meantOf(spec.key)[f.id] })))
+const EXPENSE = {
+  'mua-sam': { amount: 'soTien', unit: 'cb_don_vi', category: 'loaiChi', vendor: 'mstNcc' },
+  'thanh-toan': { amount: 'soTien', unit: 'cb_don_vi', category: 'loaiChi', vendor: 'mstNcc' },
+  'tam-ung': { amount: 'soTien', unit: 'cb_don_vi', category: null, vendor: null },
+}
 
 test('the enterprise bundles three expense processes', () => {
   assert.deepEqual(specFiles, ['mua-sam.json', 'tam-ung.json', 'thanh-toan.json'])
@@ -23,8 +35,17 @@ test('the enterprise bundles three expense processes', () => {
 for (const file of specFiles) {
   const spec = normalizeSpec(JSON.parse(read(`specs/${file}`)))
   const files = packageFiles(spec.key, build(spec, SOURCES))
+    .map((f) => (f.name.endsWith('.bpmn20.xml') ? { ...f, xml: withMeanings(f.xml, meaningsOf(spec)) } : f))
   test(`${spec.key}: committed files are what the spec builds (run node scripts/build-bundled.mjs app/processes/doanh-nghiep/)`, () => {
     for (const { name, xml } of files) assert.equal(read(name), xml, name)
+  })
+  test(`${spec.key}: its field meanings reach the graph and the canvas`, () => {
+    assert.deepEqual(parseMeanings(meaningsOf(spec)), meantOf(spec.key), 'every meaning names a start field')
+    const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml')).xml
+    assert.deepEqual(expenseConfig(processOf({ id: `${spec.key}:1:1`, key: spec.key, name: spec.name, version: 1 }, bpmn).objects), EXPENSE[spec.key])
+    const dmns = files.filter((f) => f.name.endsWith('.dmn')).map((f) => ({ name: f.name, xml: f.xml }))
+    const start = packageToGraph({ bpmn, dmns }, { sources: SOURCES, templates: availableTemplates() }).graph.nodes.find((n) => n.kind === 'start')
+    assert.deepEqual(Object.fromEntries(start.props.fields.filter((f) => f.meaning).map((f) => [f.id, f.meaning])), meantOf(spec.key))
   })
   test(`${spec.key}: passes the deploy validation and reads back on the canvas`, () => {
     const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml')).xml

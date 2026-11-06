@@ -5,6 +5,8 @@ SET LOCAL ROLE app_service;
 DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu WHERE view = 'students'), 'no school sources in the enterprise mode';
   ASSERT (SELECT count(*) FROM api.mh_ncc WHERE mst = '9900100001') = 1, 'Mua hàng knows the vendor by tax code';
+  ASSERT (SELECT count(*) FROM api.ekg_nguon) = 4, 'the graph links four department views';
+  ASSERT (SELECT ca_nhan FROM api.ekg_nguon WHERE view = 'ns_lien_he'), 'personal contacts are restricted records';
   ASSERT (SELECT mst FROM api.kt_doi_tuong WHERE ma_dt = 'DT-001') = '', 'Kế toán knows it only by bank account';
   ASSERT (SELECT count(*) FROM api.kho_tai_san WHERE ncc_ghi_tay ILIKE '%van khe%') = 1, 'Kho typed its name by hand';
   ASSERT (SELECT sum(so_tien) FROM api.tc_so_chi_cu WHERE don_vi = 'mkt' AND ket_qua = 'duyet' AND ngay >= '2026-01-01') = 510000000;

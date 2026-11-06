@@ -24,6 +24,9 @@
     <dataObject id="lookup_2_dm" name="lookup_2_dm" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>dinh_muc_con_lai:don_vi=cb_don_vi</flowable:value></extensionElements>
     </dataObject>
+    <dataObject id="fieldMeanings" name="fieldMeanings" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>loaiChi=category, soTien=amount, mstNcc=vendor</flowable:value></extensionElements>
+    </dataObject>
     <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>muaSam_dieuKien</flowable:value></extensionElements>
     </dataObject>
