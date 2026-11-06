@@ -70,6 +70,15 @@ Hệ thống sẽ sẵn sàng phục vụ tại:
    - Hệ thống đối chiếu mã băm SHA-256 trên sổ cái liên hoàn (append-only ledger).
    - Hiển thị kết quả: **Hợp lệ**, thời điểm cấp và trạng thái giấy tờ.
 
+### Bước 4: Đồ thị tri thức doanh nghiệp (tùy chọn)
+Cần bản cài doanh nghiệp mẫu trên volume trống: `./scripts/init-env.sh --doanh-nghiep`, rồi `./scripts/up.sh`.
+1. Đăng nhập `nv.mkt`, gửi "Mua bản quyền phần mềm thiết kế": loại chi "Phần mềm, bản quyền", 45.000.000 đ, mã số thuế 9900100001.
+2. Đăng xuất, đăng nhập `tp.mkt`, mở hồ sơ đó từ **Hộp việc**. Cần thấy ở bảng **Tác động nếu duyệt**: mức **Cao**; ngân sách đã dùng 92% và hết trước cuối năm; số điện thoại của nhà cung cấp trùng một nhân viên (ghi là cần kiểm tra, chưa phải kết luận); khoản gia hạn hằng năm tăng khoảng 20%.
+3. Bấm một yếu tố để xem căn cứ sáng lên trong đồ thị. Trong **Hộp việc**, cột "Tác động" và bộ lọc "Mức tác động" hiện mức; duyệt hàng loạt bỏ qua hồ sơ này.
+4. Đăng nhập lại `nv.mkt`: người gửi không thấy mức tác động.
+
+Số liệu tính tại ngày 01/11/2026; ngày hết ngân sách dời theo ngày hiện tại. Từng bước và lệnh `psql` cho dữ liệu rời rạc: [DEMO_SCRIPT.md](../DEMO_SCRIPT.md#kịch-bản-phụ-đồ-thị-tri-thức-trên-doanh-nghiệp-mẫu).
+
 Kịch bản đầy đủ 15 phút (thêm khung vẽ quy trình doanh nghiệp, thu hồi, phát hiện sửa sổ ghi): [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
 
 ---
@@ -86,4 +95,8 @@ npm --prefix app test
 
 # Chạy kiểm thử toàn trình End-to-End
 ./scripts/e2e.sh
+
+# Đồ thị tri thức: chốt số liệu demo (chạy từ app/), và e2e trên bản cài doanh nghiệp mẫu
+node --test test/ekg-demo.test.js
+./scripts/e2e-doanh-nghiep.sh
 ```

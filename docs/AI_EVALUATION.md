@@ -73,6 +73,16 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 - **`duyet-to-trinh` không đọc tệp "Báo giá" (không bắt buộc).** Nhãn `hop-le` của quy trình này không nói gì về tệp đó.
 - **AI đọc tối đa 50 trang và 6000 ký tự.** Bản scan không có chữ nên luôn đến người duyệt kèm cảnh báo. Đề cương dài có nhiều dòng bắt đầu bằng một con số trần (bảng lịch học) có thể khiến bước rút gọn lùi về lấy đầu và cuối tệp, và có thể mất một đề mục. Bước chặn cố định chỉ đọc 1.000.000 ký tự đầu của tệp.
 
+## Tóm tắt tác động (đồ thị tri thức)
+
+Bảng **Tác động nếu duyệt** nhờ model diễn đạt 2-3 câu từ các yếu tố đã tính (`app/server/ekg/narrate.js`).
+
+- **Model nhận gì:** chỉ mức và chữ của các yếu tố. Giá trị liên hệ (số điện thoại, email, tài khoản) không bao giờ được gửi; chữ của yếu tố chỉ có 3 ký tự cuối.
+- **Bước chặn số:** mọi số, phần trăm và ngày trong câu trả lời phải có trong chữ của các yếu tố, nếu không thì hiện câu mẫu cố định. Cũng hiện câu mẫu khi model quá thời gian chờ hoặc không trả lời.
+- **Bảng cho biết đang hiện câu nào:** "AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu." hoặc "Câu mẫu từ yếu tố cao nhất."
+- **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì chữ của các yếu tố tới Anthropic.
+- **Chưa có đo đạc nào** cho phần tóm tắt này. Bước chặn số bảo đảm con số, không bảo đảm câu văn đúng ý.
+
 ## Trợ lý gợi ý quy trình
 
 Trên khung vẽ trống (**Tạo quy trình**), ô **✦ Mô tả bằng lời, AI vẽ giúp** và nút **✦ AI vẽ quy trình** ở góc trên bên phải mở một khung nhập: người quản trị mô tả quy trình bằng tiếng Việt, trợ lý gọi mô hình ba lượt (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt) rồi vẽ các khối lên khung vẽ, từng khối một, có nút **Dừng**. Người quản trị đọc lại, sửa, **Chạy thử** và **Triển khai bản mới** bằng chính các đường của khung vẽ; trợ lý không có quyền nào mà khung vẽ chưa có, và khung vẽ vẫn chạy y như cũ khi không dùng nó. Chỗ trợ lý muốn nhắc hiện thành huy hiệu tím trên khối; ghi chú không gắn được vào khối nằm trong thẻ **Trợ lý ghi chú**, đọc xong bấm **Đã đọc**.
