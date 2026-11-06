@@ -32,7 +32,11 @@ test('rejects bad answers and timeouts', async () => {
   await assert.rejects(mk(async () => ok([[1]])).embed(['a', 'b']), /wrong number/)
   await assert.rejects(mk(async () => ok([[Infinity]])).embed(['a']), /invalid vector/)
   await assert.rejects(mk(async () => ok([[null]])).embed(['a']), /invalid vector/)
-  const hang = (_u, { signal }) => new Promise((_r, rej) => signal.addEventListener('abort', () => rej(signal.reason)))
+  // AbortSignal.timeout does not hold the event loop open (Node 22 then cancels the test); a real fetch holds its socket
+  const hang = (_u, { signal }) => new Promise((_r, rej) => {
+    const keep = setTimeout(() => {}, 5000)
+    signal.addEventListener('abort', () => { clearTimeout(keep); rej(signal.reason) })
+  })
   await assert.rejects(mk(hang, { timeoutMs: 20 }).embed(['a']))
 })
 
