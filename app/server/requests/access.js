@@ -82,7 +82,11 @@ async function completeTask(svc, user, task, values) {
     ]
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
-  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
+  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
+    // A double click, or two approvers at once: the other request won, which is not a platform failure.
+    if (/ -> (404|409)\b/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+    throw e
+  })
 }
 
 return { allowedTask, startableDefinition, requireLatest, completeTask }
