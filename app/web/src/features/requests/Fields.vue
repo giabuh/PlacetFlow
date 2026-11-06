@@ -2,7 +2,7 @@
 <!-- Renders any Flowable form definition: the app has no hard-coded forms. -->
 <script setup>
 import UiField from '../../ui/UiField.vue'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 
 defineProps({ fields: { type: Array, required: true } })
 const values = defineModel({ type: Object, required: true })
@@ -13,7 +13,7 @@ const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : un
 <template>
   <UiField v-for="f in fields.filter((x) => x.writable)" :key="f.id" :id="`f-${f.id}`" :label="f.name" :required="f.required"
     :wide="f.type === 'string'" :hint="f.id === 'attachment' ? uploaded(values[f.id]) : undefined">
-    <select v-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required" :class="control">
+    <select v-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required" :class="input">
       <option value="" disabled>Chọn…</option>
       <option v-for="o in f.enumValues" :key="o.id" :value="o.id">{{ o.name }}</option>
     </select>
@@ -27,7 +27,7 @@ const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : un
       :type="f.type === 'long' ? 'number' : 'text'"
       :inputmode="f.type === 'long' ? 'numeric' : undefined"
       :required="f.required"
-      :class="control"
+      :class="input"
     />
   </UiField>
 </template>

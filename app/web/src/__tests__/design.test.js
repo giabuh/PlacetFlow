@@ -34,6 +34,13 @@ test('templates use theme tokens only', () => {
   }
 })
 
+test('only the canvas imports the frozen control and area class lists', () => {
+  for (const [file, text] of sources()) {
+    if (file.startsWith('features/canvas/') || file === 'ui/classes.js') continue
+    assert.doesNotMatch(text, /import\s*\{[^}]*\b(control|area)\b[^}]*\}\s*from\s*['"][^'"]*classes\.js/, `${file}: imports control/area`)
+  }
+})
+
 test('the old stylesheet is gone', () => {
   assert.equal(existsSync(new URL('../style.css', import.meta.url)), false)
 })

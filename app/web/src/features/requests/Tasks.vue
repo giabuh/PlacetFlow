@@ -7,7 +7,7 @@ import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter } from './inbox.js'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.js'
 import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
@@ -76,17 +76,17 @@ const handledColumns = [
         :empty="busy ? 'Đang tải…' : hasFilter && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <UiField id="tasks-process" :label="T('quyTrinh')" class="w-full sm:w-72">
-            <select id="tasks-process" :value="filter.process" :class="control" @change="setFilter({ process: $event.target.value })">
+            <select id="tasks-process" :value="filter.process" :class="input" @change="setFilter({ process: $event.target.value })">
               <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
           </UiField>
           <UiField id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
-            <select id="tasks-ai" :value="filter.ai" :class="control" @change="setFilter({ ai: $event.target.value })">
+            <select id="tasks-ai" :value="filter.ai" :class="input" @change="setFilter({ ai: $event.target.value })">
               <option v-for="[value, label] in AI_FILTERS" :key="value" :value="value">{{ label }}</option>
             </select>
           </UiField>
           <UiField id="tasks-muc" label="Mức tác động" class="w-full sm:w-52">
-            <select id="tasks-muc" :value="filter.muc" :class="control" @change="setFilter({ muc: $event.target.value })">
+            <select id="tasks-muc" :value="filter.muc" :class="input" @change="setFilter({ muc: $event.target.value })">
               <option v-for="[value, label] in IMPACT_FILTERS" :key="value" :value="value">{{ label }}</option>
             </select>
           </UiField>

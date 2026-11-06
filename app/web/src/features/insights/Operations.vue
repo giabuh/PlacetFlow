@@ -5,7 +5,7 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.js'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -77,7 +77,7 @@ watch(inject(RELOAD), loadAll)
       <span v-else class="min-w-0"></span>
       <div class="flex w-full flex-col gap-1.5 sm:w-72">
         <label for="operations-process" class="text-small font-medium wrap-anywhere">{{ T('quyTrinh') }}</label>
-        <select id="operations-process" :value="selectedKey" :disabled="!!busy" :class="control" @change="onSelect($event.target.value)">
+        <select id="operations-process" :value="selectedKey" :disabled="!!busy" :class="input" @change="onSelect($event.target.value)">
           <option v-for="p in processes" :key="p.key" :value="p.key">{{ p.name }}</option>
         </select>
       </div>

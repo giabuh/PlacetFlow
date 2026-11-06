@@ -5,7 +5,7 @@ import { ref, reactive, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 import { t } from '../../core/terms.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -105,10 +105,10 @@ watch(inject(RELOAD), load)
     <div class="flex flex-col gap-3">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
       <UiField id="role-name" label="Tên hiển thị" required>
-        <input id="role-name" v-model="form.ten" :class="control" required maxlength="100" autocomplete="off" />
+        <input id="role-name" v-model="form.ten" :class="input" required maxlength="100" autocomplete="off" />
       </UiField>
       <UiField id="role-group" label="Nhóm" hint="Không bắt buộc; dùng để gom các vai trò cùng nhóm.">
-        <input id="role-group" v-model="form.phong_ban" :class="control" maxlength="80" autocomplete="off" />
+        <input id="role-group" v-model="form.phong_ban" :class="input" maxlength="80" autocomplete="off" />
       </UiField>
       <div v-if="editing !== 'add'" class="flex flex-col gap-1.5">
         <span class="text-small font-medium">Mã</span>
