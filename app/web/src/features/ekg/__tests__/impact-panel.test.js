@@ -23,7 +23,8 @@ test('a Cao impact: level, fixed-sentence label, budget, factors and a sourced g
 test('an over-budget impact marks the limit; loading and an error replace the content', async () => {
   const over = await renderSfc('features/ekg/ImpactPanel.vue', { impact: impact('task-bgd1'), error: '', loading: false })
   assert.match(over, />Nghiêm trọng</)
-  assert.match(over, /bg-red/)
+  assert.match(over, /class="bg-red" style="width:70\.9%;"/)
+  assert.match(over, /class="absolute inset-y-0 w-0\.5 bg-charcoal" style="left:78\.7%;"/)
   assert.match(await renderSfc('features/ekg/ImpactPanel.vue', { impact: null, error: '', loading: true }), /Đang tính tác động…/)
   const failed = await renderSfc('features/ekg/ImpactPanel.vue', { impact: null, error: 'Chưa tính được tác động, hãy thử lại sau', loading: false })
   assert.match(failed, /Chưa tính được tác động, hãy thử lại sau/)
