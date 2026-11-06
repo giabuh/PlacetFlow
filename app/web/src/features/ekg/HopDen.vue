@@ -99,7 +99,7 @@ watch(inject(RELOAD), () => load())
             Ngân sách lúc đó: đã duyệt {{ money(record.body.impact.budget.approved) }} · đang chờ {{ money(record.body.impact.budget.pending) }}
             · khoản này {{ money(record.body.impact.budget.amount) }} / hạn mức {{ money(record.body.impact.budget.limit) }}
           </p>
-          <p v-if="deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
+          <p v-if="record.body.impact.factors?.length && deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
           <section v-for="g in groupFactors(record.body.impact.factors ?? [])" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
             <h4 :id="`h-hd-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
             <ul class="mt-1.5 flex flex-col gap-2">
