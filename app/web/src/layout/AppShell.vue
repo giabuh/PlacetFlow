@@ -63,20 +63,21 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="min-h-screen bg-paper-soft">
-    <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/32 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
+    <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/45 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
-    <!-- From 760px the line between the sidebar and the page is this column's left border, so it runs the whole page
-         height; the fixed sidebar is only as tall as the window. -->
-    <div class="min-w-0 md:ml-60 md:min-h-screen md:border-l md:border-sidebar-bg">
-      <Topbar :title="title" :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
-      <!-- V2: the page name is the top bar's h1; the row here keeps the one-line description and the page's own actions. -->
-      <main class="mx-auto max-w-page p-3.5 md:px-6 md:py-5">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p class="min-w-0 text-fog wrap-anywhere">{{ desc }}</p>
-          <slot name="page-actions" />
-        </div>
-        <UiAlert v-if="error" tone="error" class="mb-4">{{ error }}</UiAlert>
+    <div class="min-w-0 md:ml-58 md:min-h-screen">
+      <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
+      <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
+      <main class="mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        <header class="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div class="min-w-0 flex-1">
+            <h1 class="font-display text-page font-extrabold tracking-page text-charcoal wrap-anywhere">{{ heading || title }}</h1>
+            <p v-if="desc" class="mt-1 text-body text-fog wrap-anywhere">{{ desc }}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2"><slot name="page-actions" /></div>
+        </header>
+        <UiAlert v-if="error" tone="error" class="mb-5">{{ error }}</UiAlert>
         <slot />
       </main>
     </div>
