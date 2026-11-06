@@ -101,7 +101,7 @@ export function project(rows) {
   for (const b of rows.budgets) {
     const scope = unitScope(b.don_vi)
     const key = node(KEY.budget(b.don_vi, b.nam), 'Budget', `Ngân sách ${units.get(b.don_vi)?.ten ?? b.don_vi} ${b.nam}`, scope,
-      { unit: b.don_vi, year: Number(b.nam), limit: Number(b.han_muc), headThreshold: Number(b.nguong_truong_phong) }, view('tc_dinh_muc'))
+      { unit: b.don_vi, year: Number(b.nam), limit: Number(b.han_muc), headThreshold: Number(b.nguong_truong_phong) }, view('tc_dinh_muc'), `${b.nam}-01-01T00:00:00+07:00`)
     edge(key, KEY.unit(b.don_vi), 'ofUnit')
     grant(scope, units.get(b.don_vi)?.nhom_truong)
     for (const role of BUDGET_READERS) grant(scope, role)

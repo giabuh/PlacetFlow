@@ -46,9 +46,13 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return slice?.state?.version === version ? remember(slices, key, slice) : slice
   }
 
-  async function compute(svc, user, task, vars, state) {
-    const request = requestFacts({ pid: task.processInstanceId, processKey: String(task.processDefinitionId ?? '').split(':')[0], vars,
+  async function factsOf(svc, task, vars) {
+    return requestFacts({ pid: task.processInstanceId, processKey: String(task.processDefinitionId ?? '').split(':')[0], vars,
       startedAt: await startOf(svc, task.processInstanceId) })
+  }
+
+  async function compute(svc, user, task, vars, state, facts) {
+    const request = facts ?? await factsOf(svc, task, vars)
     if (!request) return null
     return impactOf({ request, slice: await sliceOf(svc, request), viewer: { username: user.username }, today: today() })
   }
@@ -61,6 +65,27 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     if (!impact) return null
     return { level: impact.level, summary: await narrate(impact), budget: impact.budget, factors: impact.factors, graph: impact.graph,
       syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+  }
+
+  // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the
+  // narration. Never throws: a graph that cannot be read is recorded as such.
+  async function sealFor(user, task, vars) {
+    if (!expenseConfig(vars)) return null
+    const decider = { username: user.username, name: user.name ?? user.username }
+    try {
+      const svc = await bffToken()
+      const state = await stateOf(svc)
+      const request = await factsOf(svc, task, vars)
+      const impact = request && await compute(svc, user, task, vars, state, request)
+      if (!impact) throw new Error('request facts unreadable')
+      return { v: 1, request: { pid: task.processInstanceId, key: request.key, title: request.label, amount: request.amount, unit: request.unit, category: request.category },
+        decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) },
+        impact: { level: impact.level, budget: impact.budget,
+          factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })) } }
+    } catch (e) {
+      log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' }
+    }
   }
 
   async function levelOf(user, task, vars) {
@@ -105,5 +130,5 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return new Map(wanted.filter(({ t }) => levels.has(t.id)).map(({ t }) => [t.id, levels.get(t.id)]))
   }
 
-  return { impactFor, levelOf, levelsFor }
+  return { impactFor, sealFor, levelOf, levelsFor }
 }

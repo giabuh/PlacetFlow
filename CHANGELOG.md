@@ -7,6 +7,8 @@
 
 ### Added
 
+- Hộp đen quyết định: mỗi lần duyệt, từ chối hoặc yêu cầu bổ sung một đề nghị chi, bảng tác động người duyệt vừa thấy được niêm phong vào sổ ghi băm (dòng `quyet-dinh`, dòng cũ không đổi); trang **Hộp đen quyết định** cho người quyết định, lãnh đạo và quản trị quy trình xem lại nội dung và kết quả kiểm, trang theo dõi của người gửi báo "Đã niêm phong". Trang **Tổ chức theo ngày** cho lãnh đạo xem đơn vị, người đứng đầu, hạn mức, đã duyệt, đang chờ tại một ngày trong quá khứ và những gì đã đổi từ đó.
+  - `GET /api/hop-den`, `GET /api/hop-den/:seq`, `GET /api/theo-ngay`, trường `seals` của `GET /api/requests/:pid/timeline`; `api.hop_den`, `api.ghi_hop_den`, `api.kiem_hop_den`, `api.ekg_tai_ngay` (SQL 013); [ADR 0009](docs/adr/0009-hop-den-quyet-dinh.md).
 - Nguồn gốc số liệu: nút **Nguồn** trên mỗi thẻ, mỗi số của bảng theo quy trình và mỗi dòng định mức ở trang **Tổng quan** mở cách tính, kỳ, nơi lấy dữ liệu và tối đa 50 bản ghi làm nên số đó; định mức còn có phép kiểm tra tổng.
   - `GET /api/overview/nguon-goc`, `api.dinh_muc_nguon` (chỉ dịch vụ gọi).
 - Hỏi đáp trên đồ thị tri thức: trang **Hỏi đáp** trả lời câu hỏi bằng lời thường kèm trích dẫn mở được, chỉ từ dữ liệu người hỏi được xem; tìm đề nghị tương tự theo nghĩa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`, `COMPOSE_PROFILES=embed`) và mục đề nghị tương tự trong bảng **Tác động nếu duyệt**.

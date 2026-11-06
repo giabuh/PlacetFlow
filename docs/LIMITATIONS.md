@@ -10,6 +10,8 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Mức tác động chỉ để tham khảo và không đổi định tuyến.
   - Mỗi lần đồng bộ đọc đủ mọi hồ sơ và bước đang chờ của quy trình chi; danh sách tài khoản, người giữ vai trò và quy trình đã triển khai đọc tối đa 1000 dòng và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
   - Một bản cài là một tổ chức.
+  - Hộp đen quyết định: niêm phong ghi sau khi Flowable nhận quyết định, không đúng một lần (chưa có outbox); ghi lỗi chỉ vào nhật ký nên có thể thiếu một bản ghi. `api.kiem_hop_den` duyệt cả sổ mỗi lần gọi. Chỉ đề nghị chi mới được niêm phong. Người có quyền quản trị CSDL vẫn viết lại được cả chuỗi và nội dung ([ADR 0009](adr/0009-hop-den-quyet-dinh.md)).
+  - Tổ chức theo ngày: chỉ nút và dữ liệu có ngày; cạnh và cấu trúc (đơn vị, người đứng đầu, quy trình) chỉ có từ lần đồng bộ đầu, trước đó màn hình ghi "chưa ghi nhận trước …"; ngân sách tính từ 1/1 của năm. Đề nghị đọc theo phiên bản mới nhất của nó (trạng thái và ngày quyết định hiện nay), và các phiên bản cũ được xem theo quy tắc phạm vi của hôm nay.
   - Hỏi đáp: tối đa 3 bước tra cứu mỗi câu hỏi, chỉ trên đề nghị chi, ngân sách và các danh mục; không trả lời về một người cụ thể. Tìm theo nghĩa cần model nhúng chạy trên máy chủ (`EMBED_MODEL`); không có thì tìm theo từ khóa. Tìm tuần tự trên vector, chưa có chỉ mục (chậm dần khi trên khoảng 20.000 đề nghị).
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
   - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.

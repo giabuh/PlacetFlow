@@ -85,6 +85,15 @@ Khi được hỏi "con số này lấy ở đâu ra". Dùng cùng bản cài do
 2. **Định mức.** Ở "Định mức theo đơn vị", bấm **Nguồn** ở dòng Marketing: các phiếu phê duyệt và dòng sổ chi cũ cộng lại đúng số đã dùng, hộp ghi tổng khớp với số trên thẻ.
 3. **Người khác.** `nv.mkt` mở **Tổng quan** và bấm **Nguồn** ở thẻ của mình: chỉ thấy đề nghị của chính họ; không có nút định mức.
 
+## Kịch bản phụ: hộp đen quyết định và tổ chức theo ngày
+
+Khi được hỏi "sau này ai chứng minh người duyệt đã biết gì lúc bấm duyệt" hoặc "tháng 6 Marketing đã dùng bao nhiêu". Dùng bản cài doanh nghiệp mới.
+
+1. **Quyết định.** `tp.mkt` duyệt "Mua bản quyền phần mềm thiết kế" ở **Hộp việc** (hoặc duyệt một đề nghị khác của Marketing).
+2. **Hộp đen.** `giamdoc` mở **Hộp đen quyết định**, chọn dòng vừa có. Đọc: mức tác động, ngân sách Marketing đã dùng bao nhiêu phần trăm, nhà cung cấp mới, "Đồ thị phiên bản n, đồng bộ lúc …", rồi ba dòng kiểm "Nội dung khớp mã băm", "Khớp sổ ghi", "Chuỗi sổ ghi nguyên vẹn" kèm "dòng n".
+3. **Người không được xem.** `nv.kho` không có mục này; `nv.mkt` (người gửi) chỉ thấy "Đã niêm phong" trên trang theo dõi, không thấy nội dung.
+4. **Theo ngày.** `giamdoc` mở **Tổ chức theo ngày**, chọn ngày cách đây khoảng 5 tháng. Cho xem Marketing tại ngày đó và hôm nay: đã dùng, đang chờ, số đề nghị; phần "Thay đổi từ ngày đó" nêu hạn mức hay người đứng đầu đã đổi. Số "đã duyệt" bằng tổng các dòng sổ chi cũ đã duyệt đến ngày đó cộng các quyết định thật. Ngày trước lần đồng bộ đầu hiện "chưa ghi nhận trước …". Mở ở điện thoại (390 px) vẫn dùng được.
+
 ## Kịch bản phụ: hỏi đáp trên đồ thị
 
 Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật `EMBED_MODEL` và `COMPOSE_PROFILES=embed`, đợi một lần đồng bộ.
