@@ -30,14 +30,15 @@ export const lit = (factor) => new Set([...(factor?.path ?? []).filter((s) => s.
 export function ringLayout(graph, { width = 320, height = 240 } = {}) {
   const cx = width / 2
   const cy = height / 2
-  const reach = Math.min(cx, cy) - 24
-  const radius = [0, reach / 2, reach]
+  // Ellipses, not circles: labels are wide and short, so a wide box spreads them sideways where they would collide.
+  const rx = [0, (cx - 24) / 2, cx - 24]
+  const ry = [0, (cy - 24) / 2, cy - 24]
   const at = new Map()
   for (const ring of [0, 1, 2]) {
     const ns = graph.nodes.filter((n) => n.ring === ring)
     ns.forEach((n, i) => {
       const a = -Math.PI / 2 + (2 * Math.PI * (i + (ring === 2 ? 0.5 : 0))) / ns.length
-      at.set(n.id, { x: tenth(cx + radius[ring] * Math.cos(a)), y: tenth(cy + radius[ring] * Math.sin(a)) })
+      at.set(n.id, { x: tenth(cx + rx[ring] * Math.cos(a)), y: tenth(cy + ry[ring] * Math.sin(a)) })
     })
   }
   return {
