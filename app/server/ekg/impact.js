@@ -45,9 +45,9 @@ export function impactOf({ request: r, slice, viewer, today }) {
   const factors = []
   const add = (code, dimension, level, text, facts, path, related = []) => factors.push({ code, dimension, level, text, facts, path, related })
   const here = { node: r.key, label: 'Hồ sơ này' }
-  // A limit of 0 is no budget: a share of it would read "Infinity%".
+  // A limit of 0 is no budget: a share of it would read "Infinity%". The head's threshold on it still holds.
   const b = slice.budget?.props.limit > 0 ? slice.budget : null
-  const head = b?.props.headThreshold > 0 ? b.props.headThreshold : null
+  const head = slice.budget?.props.headThreshold > 0 ? slice.budget.props.headThreshold : null
   const vendorKey = slice.vendor?.key ?? (r.vendorTaxCode ? `Vendor:mst:${r.vendorTaxCode}` : null)
   const vendorName = slice.vendor?.label ?? (r.vendorTaxCode ? `nhà cung cấp mã số thuế ${r.vendorTaxCode}` : null)
   const atVendor = vendorKey ? [{ edge: 'pays' }, { node: vendorKey, label: vendorName }] : []
@@ -81,15 +81,16 @@ export function impactOf({ request: r, slice, viewer, today }) {
       add('budget.runOut', 'budget', 'cao', `Với tốc độ chi ${vnd(burn / 3)} mỗi tháng trong 90 ngày qua, phần còn lại hết vào khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
         { burnPerMonth: Math.round(burn / 3), runOut, yearEnd }, [...atBudget, { fact: `hết vào khoảng ${day(runOut)}` }])
     }
-    if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
-      add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
-        { amount: r.amount, headThreshold: head }, [...atBudget, { fact: `ngưỡng ${vnd(head)}` }])
-    }
     const left = limit - approved - r.amount
     if (pendingList.length && left < pending) {
       add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(left)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
         { left, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], pendingList.map((p) => p.key))
     }
+  }
+
+  if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
+    add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
+      { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget.key, label: slice.budget.label }, { fact: `ngưỡng ${vnd(head)}` }])
   }
 
   // Precedent: the same kind, the same unit or vendor, a close amount, decided in the 12 months before.
@@ -222,7 +223,12 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     if (nodes.has(source) && nodes.has(target) && !edges.some((e) => e.source === source && e.target === target && e.kind === kind)) edges.push({ source, target, kind })
   }
   put(r.key, r.label || 'Hồ sơ này', 0, 'Hồ sơ đang duyệt', `${vnd(r.amount)} · ${day(r.submittedAt)}`)
-  if (slice.budget) { put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', `Hạn mức ${vnd(slice.budget.props.limit)}`); link(r.key, slice.budget.key, 'chargedTo') }
+  // A budget with a limit of 0 is drawn only when a factor points at it (the head's threshold), and then without a limit.
+  const limit = slice.budget?.props.limit
+  if (slice.budget && (limit > 0 || factors.some((f) => f.path.some((s) => s.node === slice.budget.key)))) {
+    put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit > 0 ? `Hạn mức ${vnd(limit)}` : `Ngưỡng của trưởng đơn vị ${vnd(slice.budget.props.headThreshold)}`)
+    link(r.key, slice.budget.key, 'chargedTo')
+  }
   if (slice.unit) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); if (slice.budget) link(slice.budget.key, slice.unit.key, 'ofUnit') }
   if (slice.submitter) { put(slice.submitter.key, slice.submitter.label, 1, 'Nhân sự · ns_can_bo'); link(r.key, slice.submitter.key, 'submittedBy') }
   if (slice.category) { put(slice.category.key, slice.category.label, 1, 'Kế toán · danh mục loại chi'); link(r.key, slice.category.key, 'inCategory') }

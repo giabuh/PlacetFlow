@@ -194,3 +194,18 @@ test('a contact record keyed by its phone number is named by its source: the num
   assert.deepEqual([node.label, i.graph.edges.some((e) => e.target === node.id && e.kind === 'sharesContact')], ['Liên hệ cá nhân', true])
   assert.equal(f.path.some((s) => s.node === node.id), true, 'the factor path and the graph name the same node')
 })
+
+test('a limit of 0 keeps the head\'s threshold: split, first vendor and near-threshold still fire; the budget node agrees with the factors', () => {
+  const zero = { ...B, props: { ...B.props, limit: 0 } }
+  const split = run({ budget: zero, peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'pending' })] }, { amount: 20e6 })
+  assert.equal(factor(split, 'anomaly.split').level, 'cao')
+  assert.equal(factor(run({ budget: zero }, { amount: 25e6 }), 'anomaly.newVendor').level, 'trung-binh')
+  assert.equal(factor(split, 'budget.usage'), undefined)
+  assert.equal(factor(split, 'knockon.pendingShortfall'), undefined, 'no shortfall against a limit that is not set')
+  assert.equal(split.graph.nodes.some((n) => n.id === B.key), false, 'no budget node when no factor points at it')
+  const near = run({ budget: zero }, { amount: 45e6 })
+  assert.equal(factor(near, 'budget.nearThreshold').level, 'trung-binh')
+  const node = near.graph.nodes.find((n) => n.id === B.key)
+  assert.equal(node.facts, 'Ngưỡng của trưởng đơn vị 50.000.000 đ', 'the node the threshold factor points at says no limit')
+  for (const i of [split, near]) assert.equal(JSON.stringify(i).includes('Infinity') || JSON.stringify(i).includes('Hạn mức 0'), false)
+})
