@@ -7,6 +7,8 @@
 
 ### Added
 
+- Thử vắng mặt: trang cho lãnh đạo và quản trị quy trình xem mỗi vai trò duyệt có mấy người giữ ("Không ai giữ", "Một người", "Đủ người") và thử giả định 1 đến 5 người vắng 1 đến 30 ngày: đề nghị đang chờ nào tắc, việc nào chuyển sang người khác, ước bao nhiêu quyết định mới phải chờ theo 90 ngày gần nhất. Chỉ là giả định, không lưu gì.
+  - `GET /api/vang-mat`, `GET /api/vang-mat/thu`; `api.ekg_quyet_dinh_theo_nguoi` (SQL 016, chỉ dịch vụ gọi).
 - Quy chế nội bộ thành đồ thị: trang **Quy chế** tách quy chế thành các Điều (dán chữ hoặc PDF có chữ), nối từng Điều với dòng luật hoặc bước duyệt thực thi nó (AI hoặc từ khóa đề xuất, người xác nhận), cho biết Điều nào chưa có luật thực thi, so sánh phiên bản mới với bản trước và liệt kê quy trình, số đề nghị đang chạy bị ảnh hưởng. Liên kết nhớ mã băm nên Điều hoặc dòng luật đổi thì hiện "Cần xem lại". Đồ thị có thêm nút `Policy`, `Clause` và cạnh `hasClause`, `enforcedBy`. Doanh nghiệp mẫu có sẵn quy chế chi tiêu bản 1 với 8 liên kết; bản 2 ở `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`.
   - `GET/POST /api/quy-che`, `GET /api/quy-che/:ma`, `/so-sanh`, `/ung-vien`, `POST /api/quy-che/:ma/de-xuat`, `/lien-ket`; `api.quy_che`, `api.quy_che_dieu`, `api.quy_che_lien_ket` (SQL 015).
 - Bài học từ đề nghị bị trả về: trang **Bài học** gom lý do từ chối và yêu cầu bổ sung của một quy trình trong 12 tháng thành bài học (từ 3 đề nghị trở lên), quản trị ẩn được với người gửi; biểu mẫu hiện tối đa 3 lưu ý theo loại chi đã chọn (không chặn việc gửi); bài học gắn với loại chi và mức tiền thì đề xuất một dòng cho bảng lý do, quản trị kiểm tra và triển khai bằng các route của khung vẽ.

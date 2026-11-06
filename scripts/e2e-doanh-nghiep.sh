@@ -323,6 +323,27 @@ ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id
 pre=$(call nv.mkt POST /agent/preflight "$(jq -nc --arg p "$ms_def" '{processId:$p, values:{title:"Mua máy in màu (e2e bài học)", loaiChi:"thiet-bi", soTien:25000000, mstNcc:"9900100001"}}')")
 check "bai-hoc: preflight of equipment above the minimum lists the new reason" true "$(echo "$pre" | jq --arg t "$pl_text" '[.rule.reasons[]? | select(. == $t)] | length > 0')"
 
+# --- Thử vắng mặt (spec 8): the leader sees who holds each review role; trying the head of Marketing away for 5 days stalls a
+# request of its own (made here and rejected at the end, so re-running finds the same state); the roles that may not use it get 403.
+for u in nv.mkt tp.mkt giamdoc nv.kho qt.hethong; do tokens[$u]=$(token "$u"); done
+vm_title="Chạy quảng cáo quý IV (e2e vang-mat $(date +%s))"
+call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$vm_title" \
+  '{processId:$p, values:{title:$t, loaiChi:"phan-mem", soTien:45000000, mstNcc:"9900100001", note:"Kiểm tra thử vắng mặt"}}')" >/dev/null
+vm_task=$(wait_task tp.mkt "$vm_title")
+check "vang-mat: the request reaches the head of Marketing" true "$([ -n "$vm_task" ] && echo true)"
+vm=$(call giamdoc GET /vang-mat)
+check "vang-mat: tp-kd, tp-ns and tp-mh have no holder" 3 "$(echo "$vm" | jq '[.vaiTro[] | select(.muc=="khong-ai" and (.ma=="tp-kd" or .ma=="tp-ns" or .ma=="tp-mh"))] | length')"
+check "vang-mat: the director and the head of Marketing hold a role alone" 2 "$(echo "$vm" | jq '[.vaiTro[] | select(.muc=="mot-nguoi" and (.ma=="ban-giam-doc" or .ma=="tp-mkt"))] | length')"
+vt=$(call giamdoc GET "/vang-mat/thu?nguoi=tp.mkt&soNgay=5")
+check "vang-mat: tp.mkt away stalls the request" "Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing" "$(echo "$vt" | jq -r --arg t "$vm_title" '[.tac[] | select(.title==$t)][0].lyDo // empty')"
+check "vang-mat: the director away has a forecast" true "$(call giamdoc GET "/vang-mat/thu?nguoi=giamdoc&soNgay=5" | jq '.duBao[0].duKien >= 0 and (.duBao[0].motMinh | length) > 0')"
+check "vang-mat: a bad day count is 400" 400 "$(status giamdoc GET '/vang-mat/thu?nguoi=tp.mkt&soNgay=0')"
+check "vang-mat: an unknown person is 400" 400 "$(status giamdoc GET '/vang-mat/thu?nguoi=khong.co&soNgay=5')"
+check "vang-mat: an employee gets 403" 403 "$(status nv.kho GET /vang-mat)"
+check "vang-mat: an employee gets 403 on the trial too" 403 "$(status nv.kho GET '/vang-mat/thu?nguoi=tp.mkt&soNgay=5')"
+check "vang-mat: the system administrator gets 403" 403 "$(status qt.hethong GET /vang-mat)"
+call tp.mkt POST "/tasks/$vm_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra thử vắng mặt"}}' >/dev/null
+
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
 tokens[qt.hethong]=$(token qt.hethong)
