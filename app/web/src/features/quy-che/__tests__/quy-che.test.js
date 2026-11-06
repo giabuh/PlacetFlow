@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from '../quy-che.js'
+
+test('chip per link state', () => {
+  assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'ok' }), { text: 'Đã xác nhận', tone: 'good' })
+  assert.deepEqual(linkChip({ trangThai: 'de-xuat', tinhTrang: 'ok' }), { text: 'Đề xuất', tone: 'info' })
+  assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'xem-lai' }), { text: 'Cần xem lại', tone: 'wait' })
+  assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'mat' }), { text: 'Dòng luật không còn', tone: 'bad' })
+  assert.equal(linkChip({ trangThai: 'de-xuat', tinhTrang: 'mat' }).text, 'Đề xuất')
+})
+
+test('status labels and tones', () => {
+  assert.deepEqual(['them', 'bo', 'doi', 'giu'].map(statusLabel), ['Thêm mới', 'Đã bỏ', 'Đã đổi', 'Giữ nguyên'])
+  assert.equal(statusTone('doi'), 'wait')
+  assert.equal(statusTone('?'), 'neutral')
+})
+
+test('comparison lines', () => {
+  assert.equal(compareLine({ ref: 'Điều 4', status: 'doi', anhHuong: [{ name: 'Đề nghị mua sắm', dangChay: 3 }] }), 'Điều 4 đã đổi → Đề nghị mua sắm (3 đang chạy)')
+  assert.equal(compareLine({ ref: 'Điều 4', status: 'doi', anhHuong: [{ name: 'A', dangChay: 3 }, { name: 'B', dangChay: 0 }] }), 'Điều 4 đã đổi → A (3 đang chạy), B (0 đang chạy)')
+  assert.equal(compareLine({ ref: 'Điều 7', status: 'them', anhHuong: [] }), 'Điều 7 thêm mới')
+  assert.equal(compareLine({ ref: 'Điều 2', status: 'bo' }), 'Điều 2 đã bỏ')
+})
+
+test('changed and kept clauses', () => {
+  const d = [{ status: 'giu' }, { status: 'doi' }, { status: 'them' }, { status: 'giu' }]
+  assert.equal(changedOf(d).length, 2)
+  assert.equal(keptCount(d), 2)
+})
+
+test('unenforced count text', () => {
+  assert.equal(unenforcedText(6, 2), '6 điều, 2 điều chưa có luật thực thi')
+  assert.equal(unenforcedText(6, 0), '6 điều, đều đã có luật thực thi')
+})
+
+test('links shown and links needing a person', () => {
+  const l = [{ trangThai: 'tu-choi' }, { trangThai: 'de-xuat' }, { trangThai: 'dong-y', tinhTrang: 'xem-lai' }, { trangThai: 'dong-y', tinhTrang: 'ok' }]
+  assert.equal(shownLinks(l).length, 3)
+  assert.deepEqual(l.map(needsConfirm), [false, true, true, false])
+})
+
+test('register body: file wins, ma only when given', () => {
+  assert.deepEqual(registerBody({ ten: ' A ', ma: '', text: 'x' }), { ten: 'A', text: 'x' })
+  assert.deepEqual(registerBody({ ten: 'A', ma: ' a-b ', text: 'x', fileKey: 'k' }), { ten: 'A', ma: 'a-b', fileKey: 'k' })
+  assert.equal(registerGap({ ten: '', text: 'x' }), 'Hãy nhập tên quy chế')
+  assert.equal(registerGap({ ten: 'A', text: ' ' }), 'Hãy dán nội dung hoặc chọn tệp PDF')
+  assert.equal(registerGap({ ten: 'A', text: '', hasFile: true }), '')
+})
+
+test('mock: the seeded regulation has 2 unenforced clauses; a changed Điều 4 flags its links and names the affected process', async () => {
+  const F = await import('../../../../dev/fixtures.js')
+  const s = F.quyCheSeed()
+  assert.deepEqual(F.quyCheDetail('admin', s, s.ma).chuaThucThi, ['Điều 1', 'Điều 5'])
+  const text = F.quyCheDetail('admin', s, s.ma).dieu.map((d) => `${d.ref}. ${d.tieuDe}\n${d.noiDung}`).join('\n').replace('5.000.000', '3.000.000')
+  const done = F.quyCheRegister('admin', s, { ten: 'x', text })
+  assert.deepEqual([done.moi, done.phienBan, done.soSanh.filter((d) => d.status !== 'giu').map((d) => d.ref)], [true, 2, ['Điều 4']])
+  assert.equal(F.quyCheRegister('admin', s, { ten: 'x', text }).moi, false)
+  assert.deepEqual(F.quyCheCompare('lead', s, s.ma, 1).dieu.find((d) => d.ref === 'Điều 4').anhHuong, [{ key: 'mua-sam', name: 'Đề nghị mua sắm', dangChay: 3 }])
+  assert.deepEqual(F.quyCheDetail('lead', s, s.ma).dieu[3].lienKet.map((l) => l.tinhTrang), ['xem-lai', 'xem-lai'])
+  assert.throws(() => F.quyCheRegister('lead', s, { ten: 'x', text }), /Chỉ quản trị/)
+})
