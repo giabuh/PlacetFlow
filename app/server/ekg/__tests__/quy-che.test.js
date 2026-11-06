@@ -70,6 +70,28 @@ test('splitClauses: cross-references and repeated numbers do not open clauses', 
   assert.equal(new Set(splitClauses(TEXT).map((x) => x.ref)).size, 6)
 })
 
+test('splitClauses: a wrapped forward reference does not swallow the real clauses', () => {
+  const lines = ['Điều 1. A', 'a', 'Điều 2. B', 'b', 'Điều 3. C', 'Người duyệt theo', 'Điều 7 của quy chế này.']
+  for (const n of [4, 5, 6, 7, 8]) lines.push(`Điều ${n}. T${n}`, `nội dung ${n}`)
+  const a = splitClauses(lines.join('\n'))
+  assert.deepEqual(a.map((x) => x.ref), [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Điều ${n}`))
+  assert.equal(a[2].noi_dung, 'Người duyệt theo Điều 7 của quy chế này.')
+  const b = splitClauses('Điều 1. A\nxem\nĐiều 2 dưới đây.\nĐiều 2. B\nĐiều 3. C')
+  assert.deepEqual(b.map((x) => x.ref), ['Điều 1', 'Điều 2', 'Điều 3'])
+  assert.equal(b[0].noi_dung, 'xem Điều 2 dưới đây.')
+  // equal-length tie: a fake "Điều 2." before the real one, the later occurrence wins
+  const c = splitClauses('Điều 1. A\nxem\nĐiều 2. giả\nĐiều 2. Thật\nnội dung')
+  assert.deepEqual(c.map((x) => x.tieu_de), ['A', 'Thật'])
+  assert.equal(c[0].noi_dung, 'xem Điều 2. giả')
+})
+
+test('splitClauses: chapter heading needs a real heading shape, years are kept, em dash stripped', () => {
+  const a = splitClauses('Điều 1. A\nnội dung\nChương II của quy chế này và\ntiếp\nChương III. Quy định chung\nCHƯƠNG IV QUY ĐỊNH')
+  assert.equal(a[0].noi_dung, 'nội dung Chương II của quy chế này và tiếp')
+  assert.equal(splitClauses('Điều 1. A\nnăm\n2024\nhết')[0].noi_dung, 'năm 2024 hết')
+  assert.equal(splitClauses('Điều 1 — Phạm vi\nx')[0].tieu_de, 'Phạm vi')
+})
+
 test('splitClauses: page numbers dropped, chapter headings end a clause, dash stripped from title', () => {
   const v1 = splitClauses('Điều 1 - Phạm vi\nNội dung một\nhai.\nChương II\nQUY ĐỊNH CHUNG\nĐiều 2: Hai\nx')
   assert.equal(v1[0].tieu_de, 'Phạm vi')
