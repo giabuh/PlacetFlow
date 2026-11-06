@@ -43,7 +43,7 @@ export const STAFF = [
 export const ACCOUNTS = [
   { username: 'admin', roles: ['admin'] },
   { username: 'qt.hethong', roles: ['quan-tri-he-thong'] },
-  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien'] },
+  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien', 'qt-tai-chinh'] },
   { username: 'giamdoc', roles: ['ban-giam-doc', 'nhan-vien'] },
   { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'] },
   { username: 'nv.mkt', roles: ['nhan-vien'] },
@@ -54,6 +54,8 @@ export const ACCOUNTS = [
 ]
 
 export const ROLES = [
+  // Manages the enterprise processes (their `managers`), and holds no data grant.
+  { ma: 'qt-tai-chinh', ten: 'Quản trị quy trình tài chính', phong_ban: 'Phòng Kế toán' },
   { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Phòng Kế toán' },
   { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', phong_ban: 'Phòng Marketing' },
   { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh', phong_ban: 'Phòng Kinh doanh' },

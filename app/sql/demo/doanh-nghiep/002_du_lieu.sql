@@ -673,6 +673,7 @@ INSERT INTO tai_chinh.so_chi_cu (ma, ngay, don_vi, nguoi_gui, quy_trinh, loai_ch
 ON CONFLICT DO NOTHING;
 
 INSERT INTO api.vai_tro (ma, ten, phong_ban, ten_mau, phong_ban_mau) VALUES
+  ('qt-tai-chinh', 'Quản trị quy trình tài chính', 'Phòng Kế toán', 'Quản trị quy trình tài chính', 'Phòng Kế toán'),
   ('ke-toan', 'Kế toán', 'Phòng Kế toán', 'Kế toán', 'Phòng Kế toán'),
   ('tp-mkt', 'Trưởng phòng Marketing', 'Phòng Marketing', 'Trưởng phòng Marketing', 'Phòng Marketing'),
   ('tp-kd', 'Trưởng phòng Kinh doanh', 'Phòng Kinh doanh', 'Trưởng phòng Kinh doanh', 'Phòng Kinh doanh'),
