@@ -112,7 +112,7 @@ Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng 
 | `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
 | `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
 | `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`) | Khung vẽ, triển khai, chạy thử ba quy trình chi |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Khung vẽ, triển khai, chạy thử ba quy trình chi; trang **Bài học** |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
 

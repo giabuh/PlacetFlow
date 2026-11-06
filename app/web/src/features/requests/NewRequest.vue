@@ -2,7 +2,7 @@
 <!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
      so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
 <script setup>
-import { ref, watch, inject, nextTick } from 'vue'
+import { ref, computed, watch, inject, nextTick } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { mergeDraft, keepValues } from './assistance.js'
@@ -10,6 +10,7 @@ import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
 import { textarea } from '../../ui/classes.js'
 import { processTitle } from '../../layout/nav.js'
+import { matchingWarnings } from '../bai-hoc/lessons.js'
 import Fields from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -30,8 +31,20 @@ const notice = ref('')
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
+// "Lưu ý từ các lần trước": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
+const lessons = ref(null)
+const warnings = computed(() => (lessons.value ? matchingWarnings(lessons.value.items, values.value, lessons.value.fields) : []))
+async function loadLessons(processId, key) {
+  lessons.value = null
+  try {
+    const answer = await api(`/bai-hoc/canh-bao?processId=${encodeURIComponent(processId)}`)
+    if (selected.value?.key === key && Array.isArray(answer?.items)) lessons.value = answer
+  } catch { /* advisory only */ }
+}
+
 function pick(p) {
   selected.value = p
+  loadLessons(p.id, p.key)
   values.value = {}
   prompt.value = ''
   preflight.value = null
@@ -132,6 +145,14 @@ const submit = () => run('Đang gửi…', async () => {
         </div>
 
         <div class="mt-5 grid gap-4 md:grid-cols-2"><Fields v-model="values" :fields="selected.fields" @upload="upload" /></div>
+
+        <UiAlert v-if="warnings.length" tone="wait" class="mt-5" aria-label="Lưu ý từ các lần trước">
+          <h4 class="text-title font-semibold">Lưu ý từ các lần trước</h4>
+          <ul class="mt-1.5 list-disc pl-5">
+            <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-fog">({{ w.count }} lần bị trả về)</span></li>
+          </ul>
+          <small class="mt-1.5 block text-micro text-steel">Chỉ để bạn tham khảo, {{ t('nguoiDuyet') }} sẽ quyết định.</small>
+        </UiAlert>
 
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <UiButton :disabled="!!busy" @click="check">Kiểm tra trước khi gửi</UiButton>

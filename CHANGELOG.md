@@ -7,6 +7,9 @@
 
 ### Added
 
+- Bài học từ đề nghị bị trả về: trang **Bài học** gom lý do từ chối và yêu cầu bổ sung của một quy trình trong 12 tháng thành bài học (từ 3 đề nghị trở lên), quản trị ẩn được với người gửi; biểu mẫu hiện tối đa 3 lưu ý theo loại chi đã chọn (không chặn việc gửi); bài học gắn với loại chi và mức tiền thì đề xuất một dòng cho bảng lý do, quản trị kiểm tra và triển khai bằng các route của khung vẽ.
+  - `GET /api/bai-hoc`, `POST /api/bai-hoc/an`, `POST /api/bai-hoc/luat`, `GET /api/bai-hoc/canh-bao`; `api.ekg_bai_hoc_nguon`, `api.bai_hoc`, `api.bai_hoc_luu` (SQL 014).
+  - Doanh nghiệp mẫu: vai trò `qt-tai-chinh` của `qt.quytrinh` (bản cài cũ: [UPGRADING.md](docs/guides/UPGRADING.md)) và một bài học có chủ ý trong sổ chi cũ (SC-0571…SC-0580).
 - Hộp đen quyết định: mỗi lần duyệt, từ chối hoặc yêu cầu bổ sung một đề nghị chi, bảng tác động người duyệt vừa thấy được niêm phong vào sổ ghi băm (dòng `quyet-dinh`, dòng cũ không đổi); trang **Hộp đen quyết định** cho người quyết định, lãnh đạo và quản trị quy trình xem lại nội dung và kết quả kiểm, trang theo dõi của người gửi báo "Đã niêm phong". Trang **Tổ chức theo ngày** cho lãnh đạo xem đơn vị, người đứng đầu, hạn mức, đã duyệt, đang chờ tại một ngày trong quá khứ và những gì đã đổi từ đó.
   - `GET /api/hop-den`, `GET /api/hop-den/:seq`, `GET /api/theo-ngay`, trường `seals` của `GET /api/requests/:pid/timeline`; `api.hop_den`, `api.ghi_hop_den`, `api.kiem_hop_den`, `api.ekg_tai_ngay` (SQL 013); [ADR 0009](docs/adr/0009-hop-den-quyet-dinh.md).
 - Nguồn gốc số liệu: nút **Nguồn** trên mỗi thẻ, mỗi số của bảng theo quy trình và mỗi dòng định mức ở trang **Tổng quan** mở cách tính, kỳ, nơi lấy dữ liệu và tối đa 50 bản ghi làm nên số đó; định mức còn có phép kiểm tra tổng.
@@ -59,6 +62,7 @@
 
 ### Changed
 
+- Doanh nghiệp mẫu: `qt.quytrinh` (vai trò mới `qt-tai-chinh`) quản lý ba quy trình chi, nên dùng được khung vẽ trên chúng và thấy bảng vận hành của chúng.
 - Duyệt hàng loạt bỏ qua hồ sơ mức Cao trở lên.
 - `validate.js` nhận đối tượng dữ liệu `fieldMeanings`; mã băm đóng băng của bộ đo AI được ghi lại.
 - Một quy trình có thể có nhiều điểm kết thúc `end-approved…` / `end-rejected…`; đề nghị kết thúc duyệt ở quy trình không cấp văn bản báo "đã được duyệt".

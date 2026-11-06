@@ -30,6 +30,7 @@ import SystemStatus from './features/system/SystemStatus.vue'
 import Settings from './features/org/Settings.vue'
 import BanDo from './features/ekg/BanDo.vue'
 import HoiDap from './features/ekg/HoiDap.vue'
+import BaiHoc from './features/bai-hoc/BaiHoc.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import TheoNgay from './features/ekg/TheoNgay.vue'
 // Vue Flow and dagre load only when the canvas opens.
@@ -136,6 +137,7 @@ const allowed = computed(() => {
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
+  if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'theoNgay') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return !loaded.value || roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || canReview(roles, roleCatalog.value)
   if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
@@ -236,6 +238,7 @@ onBeforeUnmount(() => {
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :busy="busy" />
     <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
     <HoiDap v-if="route.name === 'hoiDap' && loaded && allowed" :busy="busy" />
+    <BaiHoc v-if="route.name === 'baiHoc' && allowed" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />

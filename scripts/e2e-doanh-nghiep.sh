@@ -247,6 +247,56 @@ check "nguon-goc: a staff member's finished lineage lists requests" true "$(echo
 check "nguon-goc: every item links to #/de-nghi/" true "$(echo "$nv_fin" | jq '[.items[] | select((.href // "") | startswith("#/de-nghi/") | not)] | length == 0')"
 check "nguon-goc: a staff member has no quota lineage" 404 "$(status nv.mkt GET "/overview/nguon-goc?days=30&so=quota.used&donVi=mkt")"
 
+# --- Bài học (spec 5): the process administrator (qt.quytrinh, who manages the three expense processes through the role
+# qt-tai-chinh) sees the lessons of Mua sắm: "Thiếu báo giá" without a proposal and the planted equipment lesson with one.
+# Hiding a lesson removes its warning for a requester; applying the proposal goes through the canvas routes and then
+# POST /bai-hoc/luat. Re-runnable: a second run finds the rule applied (no proposal any more) and deploys nothing.
+tokens[qt.quytrinh]=$(token qt.quytrinh); tokens[nv.mkt]=$(token nv.mkt)
+check "bai-hoc: a staff member cannot open the lessons" 403 "$(status nv.mkt GET /bai-hoc)"
+bh=$(call qt.quytrinh GET "/bai-hoc?quyTrinh=mua-sam")
+check "bai-hoc: the administrator manages Mua sắm" mua-sam "$(echo "$bh" | jq -r '.quyTrinh // empty')"
+check "bai-hoc: Mua sắm has a reasons table and the category and amount fields" true "$(echo "$bh" | jq '.reasonsTable and .fields != null')"
+check "bai-hoc: \"Thiếu báo giá\" is a lesson without a proposal" true "$(echo "$bh" | jq '[.items[] | select(.text=="Thiếu báo giá")] | (length == 1) and (.[0].proposal == null)')"
+planted=$(echo "$bh" | jq -c '[.items[] | select(.text | startswith("Thiết bị"))][0] // empty')
+check "bai-hoc: the planted equipment lesson is listed" true "$([ -n "$planted" ] && echo true)"
+pl_text=$(echo "$planted" | jq -r .text); pl_khoa=$(echo "$planted" | jq -r .ma)
+warned() { call nv.mkt GET "/bai-hoc/canh-bao?processId=$ms_def" | jq --arg t "$pl_text" '[.items[] | select(.text==$t)] | length'; }
+check "bai-hoc: a requester is warned of it" 1 "$(warned)"
+check "bai-hoc: a warning carries no request, unit or amount" false "$(call nv.mkt GET "/bai-hoc/canh-bao?processId=$ms_def" | jq '.items | tostring | test("\"(key|unit|amount|units|requests)\"")')"
+call qt.quytrinh POST /bai-hoc/an "$(jq -nc --arg k "$pl_khoa" '{quyTrinh:"mua-sam", ma:$k, an:true}')" >/dev/null
+check "bai-hoc: hidden, the warning is gone" 0 "$(warned)"
+call qt.quytrinh POST /bai-hoc/an "$(jq -nc --arg k "$pl_khoa" '{quyTrinh:"mua-sam", ma:$k, an:false}')" >/dev/null
+check "bai-hoc: shown again, the warning is back" 1 "$(warned)"
+check "bai-hoc: an unknown lesson is 404" 404 "$(status qt.quytrinh POST /bai-hoc/an '{"quyTrinh":"mua-sam","ma":"khong co bai hoc nay","an":true}')"
+v0=$(call qt.quytrinh GET /admin/canvas/process/mua-sam | jq '.version')
+proposal=$(echo "$planted" | jq -c '.proposal // empty')
+if [ -n "$proposal" ]; then
+  check "bai-hoc: the proposal is for equipment from 21 000 000 đ" "thiet-bi 21000000" "$(echo "$proposal" | jq -r '"\(.category.id) \(.amount.min)"')"
+  canvas=$(call qt.quytrinh GET /admin/canvas/process/mua-sam)
+  # rule.js is the lessons page's own pure function: the same row the dialog adds.
+  patched=$(jq -nc --argjson c "$canvas" --argjson p "$proposal" '{graph:$c.graph, p:$p}' | node --input-type=module -e '
+    import { readFileSync } from "node:fs"
+    import { addReasonRow, fieldNames } from "./app/web/src/features/bai-hoc/rule.js"
+    const { graph, p } = JSON.parse(readFileSync(0, "utf8"))
+    const r = addReasonRow(graph, { categoryField: p.category.field, category: p.category.id, amountField: p.amount.field, min: p.amount.min, text: p.text, labels: fieldNames(graph) })
+    process.stdout.write(JSON.stringify(r))')
+  check "bai-hoc: the row is added to the reasons table" true "$(echo "$patched" | jq 'has("graph")')"
+  body=$(echo "$patched" | jq -c --argjson b "$v0" '{graph: .graph, baseVersion: $b}')
+  check "bai-hoc: the canvas check has no error" 0 "$(call qt.quytrinh POST /admin/canvas/check "$body" | jq '[.findings[]? | select(.severity=="error")] | length')"
+  v1=$(call qt.quytrinh POST /admin/canvas/deploy "$body" | jq '.version // empty')
+  check "bai-hoc: the deploy makes a new version" "$((v0 + 1))" "${v1:-none}"
+  luat=$(jq -nc --arg k "$pl_khoa" --argjson v "${v1:-0}" --argjson p "$proposal" '{quyTrinh:"mua-sam", ma:$k, version:$v, text:$p.text, category:$p.category.id, min:$p.amount.min}')
+  check "bai-hoc: a wrong version is 409" 409 "$(status qt.quytrinh POST /bai-hoc/luat "$(echo "$luat" | jq -c '.version = 0')")"
+  check "bai-hoc: the rule is recorded" "$v1" "$(call qt.quytrinh POST /bai-hoc/luat "$luat" | jq '.item.rule.version')"
+else
+  echo "skip bai-hoc: the rule was applied by an earlier run, nothing to deploy"
+fi
+check "bai-hoc: the lesson shows the rule as applied" true "$(call qt.quytrinh GET "/bai-hoc?quyTrinh=mua-sam" | jq --arg k "$pl_khoa" '[.items[] | select(.ma==$k)][0] | (.rule != null) and (.proposal == null)')"
+check "bai-hoc: the version moved once on a first run and not on a re-run" "${v1:-$v0}" "$(call qt.quytrinh GET /admin/canvas/process/mua-sam | jq '.version')"
+ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id')
+pre=$(call nv.mkt POST /agent/preflight "$(jq -nc --arg p "$ms_def" '{processId:$p, values:{title:"Mua máy in màu (e2e bài học)", loaiChi:"thiet-bi", soTien:25000000, mstNcc:"9900100001"}}')")
+check "bai-hoc: preflight of equipment above the minimum lists the new reason" true "$(echo "$pre" | jq --arg t "$pl_text" '[.rule.reasons[]? | select(. == $t)] | length > 0')"
+
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
 tokens[qt.hethong]=$(token qt.hethong)

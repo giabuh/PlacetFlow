@@ -146,7 +146,8 @@
     }
   ],
   "managers": [
-    "ban-giam-doc"
+    "ban-giam-doc",
+    "qt-tai-chinh"
   ],
   "name": "Đề nghị mua sắm",
   "nextFieldNo": 1,
