@@ -160,6 +160,13 @@ test('export ends when the SQL has no more rows, and is rate limited to 6 a minu
   assert.equal((await call('/api/ban-sao/xuat?dang=jsonld')).statusCode, 429)
 })
 
+test('the export limit is per user: refused calls of an employee do not use up a leader\'s exports', async (t) => {
+  const { call, state } = await harness(t, { user: { username: 'nv', roles: ['nhan-vien'], token: 'user' }, rpc: () => ({ rows: [], sau: null }) })
+  for (let i = 0; i < 6; i++) assert.equal((await call('/api/ban-sao/xuat?dang=jsonld')).statusCode, 403)
+  state.user = BOSS
+  assert.equal((await call('/api/ban-sao/xuat?dang=jsonld')).statusCode, 200)
+})
+
 // --- the live stream, on a real listening server ---
 async function listen(t, opts) {
   const h = await harness(t, opts)

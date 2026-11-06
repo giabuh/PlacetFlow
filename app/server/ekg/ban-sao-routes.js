@@ -88,7 +88,9 @@ async function pages(req, phan, ngay, cap) {
   return { rows, limited: Boolean(more?.rows?.length) }
 }
 
-app.get('/api/ban-sao/xuat', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req, reply) => {
+// Per user, after authentication (as builder/suggest.js): behind APISIX every caller shares one address, so a refused call of
+// someone else must not use up a leader's exports.
+app.get('/api/ban-sao/xuat', { config: { rateLimit: { max: 6, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username } } }, async (req, reply) => {
   guard(req)
   const { dang } = req.query
   if (dang !== 'jsonld' && dang !== 'ngsi') throw new HttpError(400, BAD)
