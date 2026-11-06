@@ -8,6 +8,7 @@
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
+// ONLY=bai-hoc (same stack): the lessons page and the rule dialog of the process administrator, and the warning on the requester's form.
 // ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -735,6 +736,72 @@ async function hopDenFlow() {
   }
 }
 
+// Spec 5: the process administrator's lessons page (and, while the proposal is still open, its rule dialog, closed without
+// deploying) and the requester's warning on the form once a category is chosen, at 1440 and 390 px with axe.
+async function baiHocFlow() {
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    try {
+      await signIn(page, 'qt.quytrinh')
+      await page.evaluate(() => { location.hash = '#/bai-hoc' })
+      await settle(page)
+      await page.getByText('Thiếu báo giá').first().waitFor({ timeout: 30_000 })
+      const text = await page.evaluate(() => document.body.innerText)
+      check(`bai-hoc ${width}: the page lists "Thiếu báo giá" and the equipment lesson`, text.includes('Thiếu báo giá') && text.includes('Thiết bị trên 20 triệu'))
+      check(`bai-hoc ${width}: no undefined or NaN`, !/undefined|NaN/.test(text))
+      check(`bai-hoc ${width}: no sideways scroll`, await noSideways())
+      await checkAxe(page, `bai-hoc ${width} list`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-${width}.png`, fullPage: true })
+      const open = page.locator('button:visible', { hasText: 'Đưa vào luật' }).first()
+      if (await open.count()) {
+        await open.click()
+        const dialog = page.getByRole('dialog')
+        await dialog.waitFor({ timeout: 10_000 })
+        const words = await dialog.innerText()
+        check(`bai-hoc ${width}: the dialog reads the rule aloud`, words.includes('Thiết bị') && words.includes('21.000.000'), words.slice(0, 120))
+        check(`bai-hoc ${width}: the dialog deploys only after a check`, await page.getByRole('button', { name: 'Triển khai phiên bản mới' }).isDisabled())
+        const box = await dialog.boundingBox()
+        check(`bai-hoc ${width}: the dialog fits the viewport`, box.y >= 0 && box.y + box.height <= 900, JSON.stringify(box))
+        await checkAxe(page, `bai-hoc ${width} dialog`)
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+      }
+    } catch (e) {
+      check(`bai-hoc ${width}: the admin flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`bai-hoc ${width}: admin no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'nv.mkt')
+      await page.evaluate(() => { location.hash = '#/quy-trinh/mua-sam' })
+      await settle(page)
+      await page.locator('#f-loaiChi').selectOption('thiet-bi')
+      const warning = page.getByText('Lưu ý từ các lần trước').first()
+      await warning.waitFor({ timeout: 15_000 })
+      const text = await page.evaluate(() => document.body.innerText)
+      check(`bai-hoc ${width}: the form warns of the equipment lesson`, text.includes('Thiết bị trên 20 triệu'))
+      check(`bai-hoc ${width}: the warning shows no request code`, !/SC-0\d{3}/.test(text.slice(text.indexOf('Lưu ý từ các lần trước'), text.indexOf('Lưu ý từ các lần trước') + 600)))
+      check(`bai-hoc ${width}: form no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      await checkAxe(page, `bai-hoc ${width} form`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-form-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`bai-hoc ${width}: the form flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`bai-hoc ${width}: form no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 // Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
 // match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
 // unregistered at the end, so the run leaves the graph as it found it.
@@ -818,6 +885,7 @@ if (ONLY?.includes('lien-thong')) await lienThongFlow()
 if (ONLY?.includes('hoi-dap')) await hoiDapFlow()
 if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 if (ONLY?.includes('hop-den')) await hopDenFlow()
+if (ONLY?.includes('bai-hoc')) await baiHocFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

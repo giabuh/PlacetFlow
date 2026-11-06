@@ -52,6 +52,20 @@ docker compose restart jwks postgrest gateway app
 
 Không cần nhập lại realm. Thêm dòng `COMPOSE_PROFILES=chat` vào `.env`, rồi chạy `./scripts/up.sh`. Lệnh tự thêm các giá trị còn thiếu vào `.env`, tạo database `mattermost`, thêm client `dxos-chat` vào Keycloak đang chạy và tạo bot. Xem [Chat nội bộ](CONFIGURATION.md#chat-nội-bộ-mattermost).
 
+## Bài học từ đề nghị bị trả về (doanh nghiệp mẫu)
+
+Realm doanh nghiệp có thêm vai trò `qt-tai-chinh` (nhóm quản lý ba quy trình chi), gán cho `qt.quytrinh`; không nhập lại thì `qt.quytrinh` không quản lý quy trình nào và trang **Bài học** trống. Không xóa gì (cùng shell với `.env` đã nạp như các lệnh trên):
+
+```bash
+KCADM="docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh"
+$KCADM config credentials --server http://127.0.0.1:8080/auth --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
+$KCADM create roles -r dxos -s name=qt-tai-chinh -s 'description=Quản trị quy trình tài chính'
+$KCADM add-roles -r dxos --uusername qt.quytrinh --rolename qt-tai-chinh
+$KCADM add-roles -r dxos --uusername admin --rolename qt-tai-chinh
+```
+
+Rồi `docker compose up -d --build --wait app`: khi khởi động, ba quy trình chi có nhóm quản lý mới nên được triển khai thành phiên bản mới. `qt.quytrinh` đăng nhập lại để nhận vai trò.
+
 ## Chế độ doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`)
 
 Chế độ doanh nghiệp có realm Keycloak và tài khoản riêng, mà Keycloak chỉ nhập realm một lần. Vì vậy muốn chuyển một bản cài sẵn có sang chế độ này phải chạy `./scripts/reset-demo.sh --yes` (xóa volume). Không bao giờ đặt `DEMO_ORG` trên bản cài đang giữ dữ liệu thật.

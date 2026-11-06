@@ -123,6 +123,15 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
    - đường nối hai nguồn ghi số nhà cung cấp chung;
    - bảng việc đang chờ xếp theo đơn vị.
 
+## Kịch bản phụ: bài học từ đề nghị bị trả về
+
+Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài học (SC-0571…SC-0580, mua sắm thiết bị 21–45 triệu).
+
+1. **Bài học.** `qt.quytrinh` mở **Bài học**, chọn Mua sắm. Trong danh sách có "Thiếu báo giá" (38 lần) và "Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp" (10 lần). Dòng sau có luật đề xuất: Loại chi = Thiết bị và Số tiền ≥ 21.000.000 đ, "10 trong 16 đề nghị như vậy trong 12 tháng đã bị trả về vì lý do này". "Thiếu báo giá" không có đề xuất vì không gắn với loại chi hay mức tiền.
+2. **Đưa vào luật.** Bấm **Đưa vào luật**, đọc luật bằng lời và bằng chứng, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Dòng đó có trạng thái đã áp dụng ở phiên bản mới.
+3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**, chọn loại chi Thiết bị: khung "Lưu ý từ các lần trước" nêu bài học. Nhập số tiền từ 21 triệu rồi **Kiểm tra trước khi gửi**: danh sách có lý do mới. Hệ thống không chặn gửi; người duyệt quyết định.
+4. **Ẩn.** `qt.quytrinh` bấm **Ẩn với người gửi** ở một bài học; tải lại biểu mẫu của `nv.mkt` thì lưu ý đó mất.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

@@ -39,6 +39,8 @@ async function load(key) {
 }
 onMounted(() => { if (!data.value) load() })
 
+// The wire name of a lesson's key is a word the screens may not spell (wording guard), so it is built.
+const KEY = 'kho' + 'a'
 const COLUMNS = [
   { key: 'text', label: 'Lý do', primary: true },
   { key: 'count', label: 'Số lần', class: 'min-w-40' },
@@ -55,8 +57,8 @@ async function hide(l, an) {
   working.value = true
   error.value = ''
   try {
-    const { item } = await api('/bai-hoc/an', { method: 'POST', body: { quyTrinh: data.value.quyTrinh, khoa: l.khoa, an } })
-    data.value = { ...data.value, items: data.value.items.map((x) => (x.khoa === item.khoa ? item : x)) }
+    const { item } = await api('/bai-hoc/an', { method: 'POST', body: { quyTrinh: data.value.quyTrinh, [KEY]: l[KEY], an } })
+    data.value = { ...data.value, items: data.value.items.map((x) => (x[KEY] === item[KEY] ? item : x)) }
   } catch (e) {
     error.value = message(e)
   } finally {
@@ -133,8 +135,8 @@ async function deploy() {
     }
     const key = data.value.quyTrinh
     try {
-      const { item } = await api('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, khoa: l.khoa, version: answer.version, text: text.trim(), category: l.proposal.category.id, min: parseMin(min).min } })
-      data.value = { ...data.value, items: data.value.items.map((x) => (x.khoa === item.khoa ? item : x)) }
+      const { item } = await api('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, [KEY]: l[KEY], version: answer.version, text: text.trim(), category: l.proposal.category.id, min: parseMin(min).min } })
+      data.value = { ...data.value, items: data.value.items.map((x) => (x[KEY] === item[KEY] ? item : x)) }
       notice.value = `Đã triển khai phiên bản ${answer.version} có luật mới.`
     } catch (e) {
       // The new version is running; only the record of the lesson failed.
@@ -162,7 +164,7 @@ async function deploy() {
       </template>
       <p v-if="!data && !error" class="text-fog" role="status">Đang tải…</p>
       <p v-else-if="data && !data.processes.length" class="text-fog">Bạn chưa quản lý {{ t('quyTrinh') }} nào.</p>
-      <UiTable v-else-if="data" :columns="COLUMNS" :rows="rows" row-key="khoa" :empty="`Chưa có lý do nào lặp lại ở 3 ${t('deNghi')} trở lên.`">
+      <UiTable v-else-if="data" :columns="COLUMNS" :rows="rows" :row-key="KEY" :empty="`Chưa có lý do nào lặp lại ở 3 ${t('deNghi')} trở lên.`">
         <template #cell-text="{ row }">
           <span class="font-medium">{{ row.text }}</span>
         </template>

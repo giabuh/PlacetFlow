@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { foldText } from '../server/ekg/embed.js'
+import { lessonsOf } from '../server/ekg/bai-hoc.js'
 import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv } from '../data/doanh-nghiep/seed.mjs'
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -133,4 +134,22 @@ test('the planted lesson is field-correlated: at least half of the thiet-bi mua-
   const matching = rows.filter((r) => r.quy_trinh === 'mua-sam' && r.loai_chi === 'thiet-bi' && r.so_tien >= min)
   const carrying = matching.filter((r) => planted.includes(r))
   assert.ok(carrying.length >= 3 && carrying.length / matching.length >= 0.5, `${carrying.length}/${matching.length}`)
+})
+
+// Spec 5: the old ledger as the graph function (C1) gives it, grouped by the real lessonsOf.
+const lessonRows = (from = '0000-00-00') => rows.filter((r) => r.quy_trinh === 'mua-sam' && r.ngay >= from).map((r) => ({
+  key: r.ma, unit: r.don_vi, unit_label: null, category: r.loai_chi, amount: r.so_tien, at: r.ngay,
+  reasons: ['tu-choi', 'bo-sung'].includes(r.ket_qua) && r.ly_do ? [{ decision: r.ket_qua, reason: r.ly_do }] : [] }))
+const LESSON_OPTIONS = { fields: { category: 'loaiChi', amount: 'soTien' }, categoryLabels: Object.fromEntries(CATEGORIES.map((c) => [c.ma, c.ten])) }
+
+test('the planted lesson is found with a thiet-bi proposal; "Thiếu báo giá" is a lesson without one', () => {
+  const lessons = lessonsOf(lessonRows(), LESSON_OPTIONS)
+  const planted = lessons.find((l) => l.text.startsWith('Thiết bị'))
+  assert.ok(planted, 'planted lesson')
+  assert.equal(planted.requests, 10)
+  assert.equal(planted.proposal.category.id, 'thiet-bi')
+  assert.ok(planted.proposal.hits / planted.proposal.matched >= 0.5, `${planted.proposal.hits}/${planted.proposal.matched}`)
+  const missing = lessons.find((l) => l.text === 'Thiếu báo giá')
+  assert.ok(missing && missing.proposal === null)
+  assert.notEqual(missing.khoa, planted.khoa)
 })
