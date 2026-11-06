@@ -144,7 +144,7 @@
   line-height: var(--text-body--line-height);
 }
 
-/* The canvas root has no background of its own: the board's rounded corners would show the shell's page colour, which is outside the scope. */
+/* The canvas root has no background of its own: the board's rounded corners would show the shell's page colour, which is outside the scope. Needs the canvas root to be a direct child of <main>. */
 main > [data-theme-legacy] {
   background: var(--color-paper-soft);
 }

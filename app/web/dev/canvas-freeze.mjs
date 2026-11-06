@@ -3,6 +3,8 @@
 // Start the mock app first (`npx vite --mode mock --port 5173`).
 // The palette shot is clipped to the canvas root's rect: the palette column is taller than the root, and the part below
 // it is the shell's page background, which the restyle changes on purpose.
+// The baseline is shot at 4122239 plus the root-background rule of theme.css (and the data-theme-legacy attribute): the
+// root is opaque in the new tree, and that changes the anti-aliased edge pixels by one level against a transparent root.
 // Usage: node web/dev/canvas-freeze.mjs shoot <dir> | compare <baseDir> <newDir>
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -50,6 +52,7 @@ async function run(dir) {
         const w = await within.evaluate(rect)
         const [x, y] = [Math.max(r.x, w.x), Math.max(r.y, w.y)]
         r = { x, y, width: Math.min(r.x + r.width, w.x + w.width) - x, height: Math.min(r.y + r.height, w.y + w.height) - y }
+        if (r.width <= 0 || r.height <= 0) throw new Error(`${name}: the shot does not overlap the canvas root`)
       }
       writeFileSync(`${dir}/${name}.json`, JSON.stringify(r, null, 1))
       if (within) await page.screenshot({ path: `${dir}/${name}.png`, clip: r, fullPage: true })
