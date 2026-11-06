@@ -83,7 +83,7 @@ Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật 
 
 1. **Hỏi.** `tp.mkt` mở **Hỏi đáp**, gõ "Năm nay phòng mình đã chi bao nhiêu cho quảng cáo, nhà cung cấp nào nhiều nhất?". Câu trả lời ngắn kèm các nút nguồn (ngân sách, nhà cung cấp, đề nghị lớn nhất); bấm một nút để xem nút đó và các liên kết.
 2. **Cùng câu hỏi, người khác.** `nv.kho` hỏi lại: không thấy ngân sách hay đề nghị của Marketing, vì quyền xem do đồ thị quyết định, không do lời dặn trong prompt.
-3. **Đề nghị tương tự.** `tp.mkt` mở một đề nghị chi: mục "Đề nghị có nội dung gần giống" liệt kê tối đa ba đề nghị cũ tìm theo nghĩa ("in banner sự kiện" thấy "in ấn standee hội chợ").
+3. **Đề nghị tương tự** (cần `EMBED_MODEL`). `nv.mkt` gửi đề nghị mua sắm với Nội dung đề nghị "In banner cho sự kiện ra mắt sản phẩm", Loại chi "Sự kiện", Số tiền 8000000, Mã số thuế nhà cung cấp tùy ý; đợi lần đồng bộ (hoặc quản trị bấm "đồng bộ ngay"). `tp.mkt` mở việc duyệt đó: bảng tác động liệt kê, dưới "Đề nghị có nội dung gần giống", các đề nghị Sự kiện / Quảng cáo cũ của Marketing, không cần trùng từ nào. Nhân viên Kho không có việc duyệt này; hỏi câu ở bước 1 thì họ chỉ thấy dữ kiện của Kho, không thấy ngân sách hay đề nghị của Marketing (bước 2).
 
 ## Kịch bản phụ: liên thông dữ liệu
 

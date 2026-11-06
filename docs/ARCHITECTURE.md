@@ -153,7 +153,9 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
 
 Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng khóa chính xác để người duyệt một khoản chi thấy một bức tranh của cả tổ chức.
 
-**Dữ liệu nằm ở đâu.** Schema `ekg` (`app/sql/009_ekg.sql`). Mỗi dòng có thời gian hiệu lực (`valid_from`/`valid_to`) và nguồn; dòng cũ được đóng chứ không xóa. RLS theo phạm vi (scope): khóa được đọc theo dòng mới nhất của nó (`ekg.key_readable`), nên khi phạm vi của một khóa siết lại thì các phiên bản cũ của khóa đó cũng bị ẩn. PostgREST không phơi `ekg`; chỉ các hàm và view `api.ekg_*` của dịch vụ chạm tới nó (đồng bộ, lát đồ thị, sổ nguồn, đề xuất và quyết định liên thông, bản đồ) và `api.ekg_ngan_sach`. `ekg.de_xuat` và `ekg.lien_ket` chỉ dịch vụ đọc được, người dùng không đọc trực tiếp hay qua view.
+**Dữ liệu nằm ở đâu.** Schema `ekg` (`app/sql/009_ekg.sql`). Mỗi dòng có thời gian hiệu lực (`valid_from`/`valid_to`) và nguồn; dòng cũ được đóng chứ không xóa. RLS theo phạm vi (scope): khóa được đọc theo dòng mới nhất của nó (`ekg.key_readable`), nên khi phạm vi của một khóa siết lại thì các phiên bản cũ của khóa đó cũng bị ẩn. PostgREST không phơi `ekg`; chỉ các hàm và view `api.ekg_*` của dịch vụ chạm tới nó (đồng bộ, lát đồ thị, sổ nguồn, đề xuất và quyết định liên thông, bản đồ) và `api.ekg_ngan_sach`. Các hàm `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) cũng đọc `ekg`, nhưng bằng token của người dùng, dưới row-level security.
+
+**Trưởng đơn vị đọc đề nghị của đơn vị mình.** `ekg.readable` (009) còn cho người dùng đọc một nút `Request` của đơn vị mà nút `Unit` đang mở có `props.head` là vai trò họ giữ; việc kiểm tra do `ekg.heads_unit` làm (SECURITY DEFINER, vì chính sách trên `ekg.node` không đọc được `ekg.node` dưới RLS của nó). Lý do: nhóm ứng viên của bước trưởng đơn vị là động nên không phạm vi nào cấp sẵn được; trưởng đơn vị vốn đã xử lý các đề nghị đó trong quy trình. `ekg.de_xuat` và `ekg.lien_ket` chỉ dịch vụ đọc được, người dùng không đọc trực tiếp hay qua view.
 
 **Đồng bộ.**
 
@@ -179,10 +181,10 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 
 **Hỏi đáp và tìm đề nghị tương tự.**
 
-- `POST /api/hoi-dap`: model chỉ chọn tối đa 3 bước trong 4 công cụ cố định (`tim_ho_so`, `tong_hop`, `ngan_sach`, `xem`); mã kiểm tra lại kế hoạch theo danh mục, rồi gọi các hàm SQL `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) bằng token của người hỏi, nên quyền xem do row-level security của đồ thị quyết định, không do prompt. Model không viết truy vấn.
+- `POST /api/hoi-dap`: model chỉ chọn tối đa 3 bước trong 4 công cụ cố định (`tim_ho_so`, `tong_hop`, `ngan_sach`, `xem`); mã kiểm tra lại kế hoạch theo danh mục, rồi gọi các hàm SQL `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) bằng token của người hỏi, nên quyền xem do row-level security của đồ thị quyết định, không do prompt. Model không viết truy vấn. Ngoại lệ duy nhất là `api.ekg_hoi_ngan_sach`, hàm SECURITY DEFINER đọc cho người dùng: nó kiểm tra quyền đọc ngân sách bằng claims của người gọi và chỉ trả tổng.
 - Model nhận một danh sách dữ kiện cho phép (không có người gửi, không có khóa nhà cung cấp) và trả lời kèm trích dẫn; câu trả lời chỉ được giữ khi mỗi trích dẫn là một dữ kiện đã đưa và mọi con số có trong dữ kiện. Nếu không, hiện câu trả lời mẫu dựng từ kết quả tìm.
 - Thẻ một nút (`GET /api/hoi-dap/nut/:key`) đọc cũng bằng token người dùng; nút Người (Person) không được mở.
-- Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; chỉ vector hóa lại khi nội dung đổi (mã băm). Khi `EMBED_MODEL` trống hoặc model lỗi, tìm theo từ khóa và bảng tác động không hiện mục đề nghị tương tự.
+- Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; vector được dựng lại khi nội dung (mã băm) hoặc model đổi. Khi `EMBED_MODEL` trống, bảng tác động không hiện mục đề nghị tương tự và việc tìm theo từ khóa; khi model lỗi, dòng giữ vector cũ hoặc chưa có vector và được thử lại ở lần đồng bộ sau.
 
 ## Liên thông dữ liệu
 
