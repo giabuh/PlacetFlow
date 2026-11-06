@@ -69,16 +69,16 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
           <table class="w-full border-collapse">
             <thead>
               <tr>
-                <th v-for="c in columns" :key="c.key" scope="col"
-                  class="whitespace-nowrap border-b border-ash bg-paper-soft px-4 py-3 text-left text-micro font-medium uppercase text-fog" :class="c.class">
+                <th v-for="(c, ci) in columns" :key="c.key" scope="col"
+                  class="sticky top-0 whitespace-nowrap border-b-2 border-card-border bg-paper px-4 py-3 text-left text-small font-semibold text-steel" :class="[ci < columns.length - 1 && 'border-r border-grid-line', c.class]">
                   <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in view.rows" :key="keyOf(row)">
-                <td v-for="c in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
-                  :class="[c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap', c.class]">
+              <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover">
+                <td v-for="(c, ci) in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
+                  :class="[ci < columns.length - 1 && 'border-r border-grid-line', c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap', c.class]">
                   <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
                   <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
                 </td>
