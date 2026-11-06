@@ -59,7 +59,7 @@ const NORMALIZE = {
 export const normalize = (concept, value) => (NORMALIZE[concept] ?? text)(value)
 export function parseConcept(value) {
   const [kind, concept, extra] = String(value ?? '').split('.')
-  return extra === undefined && CONCEPTS[kind]?.includes(concept) ? { kind, concept } : null
+  return extra === undefined && Object.hasOwn(CONCEPTS, kind) && CONCEPTS[kind].includes(concept) ? { kind, concept } : null
 }
 
 // Whole phrases, so "co phan" never removes the "phan" of "phan mem".

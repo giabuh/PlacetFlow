@@ -50,7 +50,7 @@ export function ruleProposal(source, shapes) {
 
 export function checkProposal(answer, { columns, units }) {
   const kind = answer?.thuc_the
-  if (!CONCEPTS[kind] || !columns.includes(answer?.khoa)) return null
+  if (!Object.hasOwn(CONCEPTS, kind) || !columns.includes(answer?.khoa)) return null
   const used = new Set()
   const khai_niem = {}
   for (const [column, value] of Object.entries(answer.khai_niem ?? {})) {

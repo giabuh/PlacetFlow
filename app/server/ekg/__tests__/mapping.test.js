@@ -68,3 +68,8 @@ test('the mapper asks the AI with names, labels, types and shapes only, and fall
   const wrong = createMapper({ chat: async () => reply({ thuc_the: 'Ship', khoa: 'x', khai_niem: {} }), log: { warn() {} } })
   assert.equal((await wrong({ source: KHO, shapes, units: UNITS })).nguon, 'quy-tac')
 })
+
+test('a kind named like an Object.prototype member is no kind', () => {
+  const ctx = { columns: COLUMNS, units: [] }
+  for (const k of ['constructor', '__proto__', 'toString']) assert.equal(checkProposal({ thuc_the: k, khoa: 'ma_ts', khai_niem: { ten: `${k}.x` } }, ctx), null, k)
+})

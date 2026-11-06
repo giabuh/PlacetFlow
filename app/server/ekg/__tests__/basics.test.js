@@ -24,6 +24,7 @@ test('keys are normalized the same way in every department', () => {
   assert.equal(normalize('name', '  Vân Khê  '), 'Vân Khê')
   assert.deepEqual(parseConcept('Vendor.taxCode'), { kind: 'Vendor', concept: 'taxCode' })
   assert.equal(parseConcept('Vendor.shoeSize'), null)
+  assert.equal(parseConcept('constructor.x'), null)
 })
 
 test('node keys and scopes; a malformed code can never widen who reads', () => {
