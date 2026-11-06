@@ -43,6 +43,7 @@ async function fixture(t, options = {}) {
       }
       if (opts.raw) return state.bpmnXml ?? BPMN_XML
       if (opts.method && opts.method !== 'GET') state.writes.push({ path, ...opts })
+      if (path.startsWith('/data/hop_den?')) return []
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : 'ctsv' }]
       if (path.startsWith('/workflow/repository/process-definitions?key=')) return { total: 0, data: [] }
       if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }] }
@@ -627,6 +628,19 @@ test('the timeline shows the initiator where the request stands and what happene
   assert.deepEqual(body.steps.map((s) => [s.id, s.state]), [['ctsvReview', 'current'], ['issue', 'next']])
   assert.deepEqual(body.progress, { at: 1, of: 2 })
   assert.deepEqual(body.events, [{ at: '2026-10-30T01:00:00.000Z', text: 'Gửi đề nghị' }, { at: '2026-10-30T03:00:00.000Z', text: 'Bổ sung hồ sơ' }])
+  assert.deepEqual(body.seals, [])
+  state.route = (path) => {
+    if (path.startsWith('/data/hop_den?')) return [{ seq: 7, at: 'a', quyet_dinh: 'duyet', noi_dung: { secret: 1 } }]
+    if (path === '/data/rpc/kiem_hop_den') return { bam_khop: true, so_khop: true, chuoi_khop: false }
+  }
+  const sealed = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.deepEqual(sealed.json().seals, [{ seq: 7, at: 'a', decision: 'duyet', ok: false }])
+  assert.ok(state.paths.some((p) => p.path === '/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.p1&order=seq'))
+  state.route = (path) => { if (path.startsWith('/data/hop_den?')) throw new Error('down') }
+  const down = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(down.statusCode, 200, down.body)
+  assert.deepEqual(down.json().seals, [])
+  state.route = undefined
   state.user = { username: 'sv2', roles: ['sinh-vien'] }
   const other = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(other.statusCode, 403)
