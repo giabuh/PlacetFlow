@@ -169,9 +169,19 @@ test('simulate: forecast rounds q * soNgay / 90', () => {
   assert.equal(r.duBao[0].duKien, 56)
 })
 
-test('tasks without a step are skipped; comma variable values split', () => {
-  const bad = [{ task: { id: '9', assignee: 'gd' }, step: undefined, vars: {} }]
+test('tasks without a step: unassigned ones are unknown, assigned ones of an absent person still stall', () => {
+  const bad = [{ task: { id: '9', assignee: 'gd', processInstanceId: 'x', createTime: '2026-11-01' }, step: null, vars: { title: 'Cũ' } },
+    { task: { id: '8', assignee: null, processInstanceId: 'y' }, step: null, vars: {} }]
   assert.doesNotThrow(() => keyPeople({ steps, roles, holders, tasks: bad, decisions: {} }))
-  assert.equal(sim(['gd'], bad).tac.length, 0)
+  const r = sim(['gd'], bad)
+  assert.equal(r.chuaRo, 1)
+  assert.deepEqual(r.tac.map((t) => [t.buoc, t.title, t.lyDo]), [['', 'Cũ', `Đã giao cho ${names.gd}`]])
   assert.deepEqual(rolesOfTask({}, step('tpReview'), { cb_nhom_truong_don_vi: ' a, ,b ' }), ['a', 'b'])
+})
+
+test('prototype keys are never read as data', () => {
+  const r = simulate({ absent: ['constructor'], soNgay: 5, steps, roles: ['toString'], holders: { toString: [{ username: 'constructor', name: 'X' }] }, tasks: [], decisions: {}, names: {} })
+  assert.equal(r.duBao[0].quyetDinh90, 0)
+  assert.equal(r.nguoi[0].name, 'constructor')
+  assert.deepEqual(keyPeople({ steps, roles: ['constructor'], holders: {}, tasks: [], decisions: {} }).map((k) => k.muc), ['khong-ai'])
 })

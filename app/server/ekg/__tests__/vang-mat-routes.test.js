@@ -23,7 +23,7 @@ async function harness(t, roles = ['ban-giam-doc']) {
   const gw = async (_t, path, opts = {}) => {
     if (state.down) throw Object.assign(new Error('x'), { detail: 'down' })
     if (path.startsWith('/data/cau_hinh')) return []
-    if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: [{ id: 'a:1', key: 'a', name: 'Quy trình A' }, { id: 'b:1', key: 'b', name: 'Quy trình B' }] }
+    if (path.startsWith('/workflow/repository/process-definitions?latest')) return state.empty ? { data: [] } : { data: [{ id: 'a:1', key: 'a', name: 'Quy trình A' }, { id: 'b:1', key: 'b', name: 'Quy trình B' }] }
     if (path.includes('/resourcedata')) return XML[decodeURIComponent(path.split('/')[4])]
     if (path === '/workflow/query/historic-process-instances') {
       state.seen.push(['hist', opts.body.processDefinitionKey, opts.body.size])
@@ -32,7 +32,8 @@ async function harness(t, roles = ['ban-giam-doc']) {
     }
     if (path === '/workflow/query/tasks') {
       return { total: 1, data: opts.body.processDefinitionKey === 'a'
-        ? [{ id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'tp', assignee: null, createTime: '2026-11-05T00:00:00Z' }]
+        ? [{ id: 't1', processInstanceId: 'p1', taskDefinitionKey: 'tp', assignee: null, createTime: '2026-11-05T00:00:00Z' },
+          ...(state.assigned ? [{ id: 't3', processInstanceId: 'p1', taskDefinitionKey: 'bgd', assignee: 'giamdoc', createTime: '2026-11-04T00:00:00Z' }] : [])]
         : [{ id: 't2', processInstanceId: 'p2', taskDefinitionKey: 'kt', assignee: null, createTime: '2026-11-05T00:00:00Z' }] }
     }
     if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'ban-giam-doc', ten: 'Ban giám đốc' }]
@@ -44,6 +45,7 @@ async function harness(t, roles = ['ban-giam-doc']) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const idp = async (path) => {
+    if (state.kc500) return { status: 500, body: {} }
     const m = /^\/roles\/([^/]+)\/users/.exec(path)
     return m && USERS[m[1]] ? { status: 200, body: USERS[m[1]] } : { status: 404, body: {} }
   }
@@ -120,7 +122,7 @@ test('limited when a Flowable query holds more than 1000', async (t) => {
 test('bad input is 400', async (t) => {
   const { call } = await harness(t)
   const bad = ['', '?soNgay=5', '?nguoi=&soNgay=5', '?nguoi=a,b,c,d,e,f&soNgay=5', '?nguoi=nobody&soNgay=5', '?nguoi=Tp.Mkt&soNgay=5', '?nguoi=tp.mkt,tp.mkt&soNgay=5',
-    '?nguoi=tp.mkt&soNgay=0', '?nguoi=tp.mkt&soNgay=31', '?nguoi=tp.mkt&soNgay=1.5', '?nguoi=tp.mkt&soNgay=x', '?nguoi=old&soNgay=5']
+    '?nguoi=tp.mkt&soNgay=0', '?nguoi=tp.mkt&soNgay=31', '?nguoi=tp.mkt&soNgay=1.5', '?nguoi=tp.mkt&soNgay=x', '?nguoi=old&soNgay=5', '?nguoi=constructor&soNgay=5', '?nguoi=__proto__&soNgay=5']
   for (const q of bad) {
     const res = await call(`/api/vang-mat/thu${q}`)
     assert.equal(res.statusCode, 400, q)
@@ -136,4 +138,33 @@ test('a gateway failure is 502', async (t) => {
     assert.equal(res.statusCode, 502)
     assert.equal(res.json().message, 'Chưa đọc được dữ liệu vắng mặt, hãy thử lại sau')
   }
+})
+
+test('Keycloak failing is 502', async (t) => {
+  const { state, call } = await harness(t)
+  state.kc500 = true
+  const res = await call('/api/vang-mat')
+  assert.equal(res.statusCode, 502)
+  assert.equal(res.json().message, 'Chưa đọc được dữ liệu vắng mặt, hãy thử lại sau')
+})
+
+test('no watchable process answers 200 with empty lists', async (t) => {
+  const { state, call } = await harness(t)
+  state.empty = true
+  const b = (await call('/api/vang-mat')).json()
+  assert.deepEqual([b.processes, b.nguoi, b.vaiTro], [[], [], []])
+  assert.equal((await call('/api/vang-mat/thu?nguoi=giamdoc&soNgay=5')).statusCode, 400)
+})
+
+test('a person who holds a role only in a process the viewer cannot watch is 400', async (t) => {
+  const { state, call } = await harness(t)
+  state.roles = ['quan-tri-quy-trinh', 'qt-b']
+  assert.equal((await call('/api/vang-mat/thu?nguoi=tp.mkt&soNgay=5')).statusCode, 400)
+})
+
+test('an assigned task of an absent person is a stalled row', async (t) => {
+  const { state, call } = await harness(t)
+  state.assigned = true
+  const r = (await call('/api/vang-mat/thu?nguoi=giamdoc&soNgay=5')).json()
+  assert.ok(r.tac.some((x) => x.processInstanceId === 'p1' && x.lyDo === 'Đã giao cho Lê Văn'), JSON.stringify(r.tac))
 })

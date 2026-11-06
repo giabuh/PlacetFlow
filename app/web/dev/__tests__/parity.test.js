@@ -752,7 +752,7 @@ test('mock thử vắng mặt routes have the BFF shape', async () => {
     if (path.includes('/resourcedata')) return xml
     if (path === '/workflow/query/historic-process-instances') return { total: hist.length, data: hist }
     if (path === '/workflow/query/tasks') return { total: tasks.length, data: tasks }
-    if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' }, { ma: 'ban-giam-doc', ten: 'Ban giám đốc' }]
+    if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
     if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', nhom_truong: 'tp-mkt' }, { ma_dv: 'kho', nhom_truong: 'tp-kho' }, { ma_dv: 'kd', nhom_truong: 'tp-kd' }]
     if (path === '/data/rpc/ekg_quyet_dinh_theo_nguoi') return [{ username: 'giamdoc', quy_trinh: 'mua-sam', so: 9 }, { username: 'tp.mkt', quy_trinh: 'mua-sam', so: 3 }]
     throw new Error(`Unexpected gateway request: ${path}`)

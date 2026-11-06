@@ -5,7 +5,8 @@ import { parseXml, byTag, NS } from '../workflow/bpmn.js'
 
 const ROLE = /^[a-z0-9-]+$/
 const BGD = 'ban-giam-doc'
-const nameOf = (names, u) => names?.[u] || u
+const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined)
+const nameOf = (names, u) => own(names, u) || u
 const uniq = (a) => [...new Set(a)]
 
 export function stepsOf(processes) {
@@ -40,11 +41,11 @@ export function keyPeople({ steps, roles, holders, tasks, decisions, unitHeads =
   const open = tasks.filter((t) => t.step && !t.task.assignee).map((t) => rolesOfTask(t.task, t.step, t.vars) ?? [])
   const rank = { 'khong-ai': 0, 'mot-nguoi': 1, du: 2 }
   return roles.map((ma) => {
-    const nguoi = holders[ma] ?? []
+    const nguoi = own(holders, ma) ?? []
     const buoc = steps.filter((s) => s.roles.includes(ma) || (s.variable && heads.has(ma)))
     return {
       ma, nguoi, dangCho: open.filter((r) => r.includes(ma)).length,
-      quyetDinh90: nguoi.reduce((n, h) => n + (decisions[h.username] || 0), 0),
+      quyetDinh90: nguoi.reduce((n, h) => n + (own(decisions, h.username) || 0), 0),
       buoc: uniq(buoc.map((s) => JSON.stringify([s.quyTrinh, s.ten]))).map((j) => JSON.parse(j)).map(([quyTrinh, ten]) => ({ quyTrinh, ten })),
       muc: nguoi.length === 0 ? 'khong-ai' : nguoi.length === 1 ? 'mot-nguoi' : 'du',
     }
@@ -57,27 +58,28 @@ export function simulate({ absent: absentIn, roleNames = {}, soNgay, steps, role
   const absent = uniq(absentIn)
   const gone = new Set(absent)
   const nm = (u) => nameOf(names, u)
-  const present = (r) => (holders[r] ?? []).filter((h) => !gone.has(h.username)).map((h) => h.name || h.username)
+  const present = (r) => (own(holders, r) ?? []).filter((h) => !gone.has(h.username)).map((h) => h.name || h.username)
   const tac = []
   const thayCount = new Map()
   let tacSan = 0
   let chuaRo = 0
   for (const { task, step, vars } of tasks) {
-    if (!step) continue
     const row = (lyDo) => tac.push({
-      processInstanceId: task.processInstanceId, quyTrinh: step.quyTrinh, quyTrinhTen: step.quyTrinhTen, buoc: step.ten,
+      processInstanceId: task.processInstanceId, quyTrinh: step?.quyTrinh ?? '', quyTrinhTen: step?.quyTrinhTen ?? '', buoc: step?.ten ?? '',
       title: vars?.title ?? '', initiator: vars?.initiator ?? '', since: task.createTime, lyDo,
     })
     if (task.assignee) {
-      if (gone.has(task.assignee)) row(step.initiator ? `${nm(task.assignee)} phải tự bổ sung` : `Đã giao cho ${nm(task.assignee)}`)
+      if (gone.has(task.assignee)) row(step?.initiator ? `${nm(task.assignee)} phải tự bổ sung` : `Đã giao cho ${nm(task.assignee)}`)
       continue
     }
+    // a step the latest version lacks: the roles are unknown
+    if (!step) { chuaRo++; continue }
     const rs = rolesOfTask(task, step, vars)
     if (!rs) { chuaRo++; continue }
-    const all = uniq(rs.flatMap((r) => (holders[r] ?? []).map((h) => h.username)))
+    const all = uniq(rs.flatMap((r) => (own(holders, r) ?? []).map((h) => h.username)))
     if (!all.length) { tacSan++; continue }
     const away = all.filter((u) => gone.has(u))
-    if (away.length === all.length) row(`Chỉ ${away.map(nm).join(', ')} giữ vai trò ${rs.map((r) => roleNames[r] ?? r).join(', ')}`)
+    if (away.length === all.length) row(`Chỉ ${away.map(nm).join(', ')} giữ vai trò ${rs.map((r) => own(roleNames, r) ?? r).join(', ')}`)
     else if (away.length) {
       for (const r of rs) {
         if (present(r).length) thayCount.set(r, (thayCount.get(r) ?? 0) + 1)
@@ -86,9 +88,9 @@ export function simulate({ absent: absentIn, roleNames = {}, soNgay, steps, role
   }
   tac.sort((a, b) => (a.since < b.since ? 1 : a.since > b.since ? -1 : 0))
   const duBao = absent.map((u) => {
-    const mine = roles.filter((r) => (holders[r] ?? []).some((h) => h.username === u))
+    const mine = roles.filter((r) => (own(holders, r) ?? []).some((h) => h.username === u))
     const motMinh = mine.filter((r) => present(r).length === 0)
-    const q = decisions[u] || 0
+    const q = own(decisions, u) || 0
     return {
       username: u, name: nm(u), quyetDinh90: q, duKien: motMinh.length ? Math.round((q * soNgay) / 90) : 0, motMinh,
       thay: uniq(mine.flatMap(present)).slice(0, 3),

@@ -144,12 +144,13 @@ const stalled = computed(() => result.value?.tac ?? [])
             </li>
           </ul>
           <p v-if="overview && !people.length" class="text-fog">Chưa có ai giữ vai trò duyệt.</p>
+          <p v-if="formError && peopleBad" id="vm-form-error" role="alert" class="mt-2 text-small text-red-deep">{{ formError }}</p>
         </fieldset>
         <UiField id="vm-days" label="Số ngày vắng" class="max-w-xs">
           <input id="vm-days" ref="daysEl" v-model.number="soNgay" type="number" inputmode="numeric" min="1" :max="MAX_DAYS" step="1" :class="input"
             :aria-invalid="formError && !peopleBad ? 'true' : undefined" :aria-describedby="formError && !peopleBad ? 'vm-form-error' : undefined" />
         </UiField>
-        <p v-if="formError" id="vm-form-error" role="alert" class="text-small text-red-deep">{{ formError }}</p>
+        <p v-if="formError && !peopleBad" id="vm-form-error" role="alert" class="text-small text-red-deep">{{ formError }}</p>
         <div><UiButton type="submit" variant="primary" :disabled="!!busy || !people.length">Thử</UiButton></div>
       </form>
     </UiPanel>

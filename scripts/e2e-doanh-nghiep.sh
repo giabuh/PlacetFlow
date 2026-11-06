@@ -249,6 +249,7 @@ check "nguon-goc: a staff member has no quota lineage" 404 "$(status nv.mkt GET 
 
 # --- Thử vắng mặt (spec 8): the leader sees who holds each review role; trying the head of Marketing away for 5 days stalls a
 # request of its own (made here and rejected at the end, so re-running finds the same state); the roles that may not use it get 403.
+for u in nv.mkt tp.mkt giamdoc nv.kho qt.hethong; do tokens[$u]=$(token "$u"); done
 vm_title="Chạy quảng cáo quý IV (e2e vang-mat $(date +%s))"
 call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$vm_title" \
   '{processId:$p, values:{title:$t, loaiChi:"phan-mem", soTien:45000000, mstNcc:"9900100001", note:"Kiểm tra thử vắng mặt"}}')" >/dev/null

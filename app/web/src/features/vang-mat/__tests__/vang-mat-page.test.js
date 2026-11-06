@@ -46,7 +46,7 @@ test('mock: the demo moment, tp.mkt stalls the Marketing request with the role l
   assert.match(summary(mkt), /^Nếu Hoàng Thu Hà vắng 5 ngày: 1 hồ sơ đang chờ sẽ tắc, khoảng 1 hồ sơ/)
   const gd = F.vangMatThu('giamdoc', '5')
   assert.equal(gd.tong.duKien, 6)
-  assert.deepEqual(gd.tac.map((t) => t.lyDo), ['Đã giao cho Đỗ Minh Quân', 'Chỉ Đỗ Minh Quân giữ vai trò Ban giám đốc'])
+  assert.deepEqual(gd.tac.map((t) => t.lyDo), ['Đã giao cho Đỗ Minh Quân', 'Chỉ Đỗ Minh Quân giữ vai trò Ban Giám đốc'])
   assert.equal(mkt.tac[0].buoc, 'Trưởng phòng duyệt')
   assert.deepEqual(Object.keys(gd).sort(), ['chuaRo', 'coNguoiThay', 'duBao', 'limited', 'nguoi', 'soNgay', 'tac', 'tacSan', 'tong'])
 })
@@ -70,7 +70,8 @@ test('mock: bad input is null, only the leader roles read', () => {
 // it is announced (role=alert), both controls point at it, and a bad submit moves focus to the first invalid control.
 test('page: the submit error is a role=alert paragraph the invalid control points at, and focus moves to it', async () => {
   const src = readFileSync(new URL('../VangMat.vue', import.meta.url), 'utf8')
-  assert.match(src, /<p v-if="formError" id="vm-form-error" role="alert"/)
+  assert.equal([...src.matchAll(/<p v-if="formError && !?peopleBad" id="vm-form-error" role="alert"/g)].length, 2)
+  assert.ok(src.indexOf('<p v-if="formError && peopleBad"') < src.indexOf('</fieldset>'), 'the people error sits under the people fieldset')
   assert.equal([...src.matchAll(/aria-describedby="[^"]*'vm-form-error'/g)].length, 2)
   assert.match(src, /fieldsetEl\.value : daysEl\.value\)\?\.focus\(\)/)
   const html = await renderSfc('features/vang-mat/VangMat.vue', { busy: '' }, {}, { [RUN]: () => {} })

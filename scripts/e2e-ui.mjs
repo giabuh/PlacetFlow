@@ -824,7 +824,7 @@ async function vangMatFlow() {
       await signIn(page, 'giamdoc')
       await page.evaluate(() => { location.hash = '#/vang-mat' })
       await settle(page)
-      await page.getByText('Không ai giữ').first().waitFor({ timeout: 30_000 })
+      await page.locator('main').getByText('Không ai giữ').filter({ visible: true }).first().waitFor({ timeout: 30_000 })
       const table = await page.locator('main').innerText()
       check(`vang-mat ${width}: the table shows "Không ai giữ" and "Một người"`, table.includes('Không ai giữ') && table.includes('Một người'))
       check(`vang-mat ${width}: Trưởng phòng Marketing is listed`, table.includes('Trưởng phòng Marketing'))

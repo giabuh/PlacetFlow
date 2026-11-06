@@ -99,8 +99,8 @@ Khi được hỏi "sau này ai chứng minh người duyệt đã biết gì l�
 Khi được hỏi "nếu trưởng phòng nghỉ phép thì việc có bị kẹt không". Dùng bản cài doanh nghiệp mới; chạy sau e2e cũng được (đề nghị e2e đã bị từ chối nên không còn việc chờ).
 
 1. **Gửi.** `nv.mkt` gửi đề nghị mua sắm "Mua bản quyền phần mềm thiết kế" (45.000.000 đ); việc chờ `tp.mkt`.
-2. **Người then chốt.** `giamdoc` mở **Thử vắng mặt**. "Trưởng phòng Kinh doanh", "Trưởng phòng Nhân sự", "Trưởng phòng Mua hàng" ghi "Không ai giữ" (ba trưởng phòng này chưa có tài khoản); Ban giám đốc, Trưởng phòng Marketing, Trưởng Kho vận và Kế toán trưởng ghi "Một người".
-3. **Thử `tp.mkt` 5 ngày.** Chọn "Hoàng Thu Hà", 5 ngày, bấm **Thử**: đề nghị vừa gửi nằm trong danh sách tắc với lý do "Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing", kèm dự báo nhỏ (16 quyết định trong 90 ngày, khoảng 1 quyết định mới phải chờ).
+2. **Người then chốt.** `giamdoc` mở **Thử vắng mặt**. "Trưởng phòng Kinh doanh", "Trưởng phòng Nhân sự", "Trưởng phòng Mua hàng" ghi "Không ai giữ" (ba trưởng phòng này chưa có tài khoản); Ban Giám đốc, Trưởng phòng Marketing, Trưởng Kho vận và Kế toán trưởng ghi "Một người".
+3. **Thử `tp.mkt` 5 ngày.** Chọn "Hoàng Thu Hà", 5 ngày, bấm **Thử**: đề nghị vừa gửi nằm trong danh sách tắc với lý do "Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing", kèm dự báo nhỏ (16 quyết định trong 90 ngày, con số này tăng khoảng 2 sau mỗi lần chạy e2e, khoảng 1 quyết định mới phải chờ).
 4. **Thử `giamdoc` 5 ngày.** Dự báo khoảng 5 quyết định phải chờ (95 quyết định trong 90 ngày chia 90 nhân 5, làm tròn; số đúng đổi theo ngày chạy vì cửa sổ 90 ngày tính từ hôm nay, và thêm các quyết định đã duyệt trong lần chạy).
 5. **Lời kết.** Trang chỉ tính giả định, không ghi gì; muốn hết "Một người" thì nhờ quản trị hệ thống gán thêm vai trò đó cho một tài khoản ở **Người dùng**.
 

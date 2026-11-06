@@ -1120,7 +1120,7 @@ const VM_PROCESSES = [{ key: 'mua-sam', name: 'Đề nghị mua sắm' }, { key:
 // A process admin sees only the processes they manage (the mock's qtdt manages one); the leadership sees all three.
 const vmWatch = (who) => (who === 'qtdt' ? VM_PROCESSES.filter((p) => p.key === 'tam-ung') : VM_PROCESSES)
 const VM_ROLES = [
-  { ma: 'ban-giam-doc', ten: 'Ban giám đốc', step: 'Ban Giám đốc duyệt' },
+  { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', step: 'Ban Giám đốc duyệt' },
   { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' },
   { ma: 'tp-ktoan', ten: 'Kế toán trưởng' }, { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự' }, { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng' },
 ].map((r) => ({ step: 'Trưởng phòng duyệt', ...r }))
