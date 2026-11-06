@@ -49,6 +49,8 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
         </div>
         <p class="mt-1 text-micro text-fog">
           Đã duyệt {{ money(impact.budget.approved) }} · đang chờ {{ money(impact.budget.pending) }} · {{ t('hoSo') }} này {{ money(impact.budget.amount) }} / hạn mức {{ money(impact.budget.limit) }}
+          <template v-if="Number.isFinite(impact.budget.remaining)"> · {{ impact.budget.remaining < 0 ? `vượt ${money(-impact.budget.remaining)}` : `còn lại ${money(impact.budget.remaining)}` }}</template>
+          <template v-if="impact.budget.runOut"> · hết vào khoảng {{ date(impact.budget.runOut) }} (cuối năm {{ date(impact.budget.yearEnd) }})</template>
         </p>
       </section>
       <section v-for="g in groups" :key="g.dimension" :aria-labelledby="`h-impact-${g.dimension}`">

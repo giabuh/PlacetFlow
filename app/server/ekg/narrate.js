@@ -38,7 +38,7 @@ export function createNarrator({ chat = llmChat, timeoutMs = 20_000, log } = {})
     try {
       const answer = await timeout(Promise.resolve(chat([{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }], [])), timeoutMs)
       const text = String(answer?.content ?? '').trim()
-      const allowed = new Set(lines.flatMap((l) => numbersOf(l)).flatMap((n) => [n, ...n.split('/')]))
+      const allowed = new Set(lines.flatMap((l) => numbersOf(l)).flatMap((n) => [n, n.replace(/^-/, ''), ...n.split('/')]))
       if (!text || text.length > MAX || !numbersOf(text).every((n) => allowed.has(n))) return fixed
       if (cache.size >= CACHE) cache.delete(cache.keys().next().value)
       const result = { text, by: 'ai' }
