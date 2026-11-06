@@ -34,5 +34,6 @@ const pill = computed(() => {
     </p>
     <p v-else-if="trend" class="mt-2 rounded-pill border border-ash bg-paper-soft px-2.5 py-0.5 text-micro text-steel">Kỳ trước: {{ trend.prev }}</p>
     <p v-if="note" class="text-micro text-fog wrap-anywhere" :class="trend ? 'mt-1.5' : 'mt-2'">{{ note }}</p>
+    <div v-if="$slots.default" class="mt-2"><slot /></div>
   </article>
 </template>

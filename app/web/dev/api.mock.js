@@ -83,6 +83,14 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
     return F.overview(who, days, empty)
   }
+  if (get && route === '/overview/nguon-goc') {
+    const q = new URLSearchParams(query)
+    const days = DAYS.find((d) => String(d) === (q.get('days') ?? '30'))
+    if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
+    const answer = F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') })
+    if (!answer) throw new Error('Không có số liệu này trên trang tổng quan của bạn')
+    return answer
+  }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
     const timeline = F.timeline(route.split('/')[2])
     // As the BFF: an unknown id is a 404, someone else's request a 403.
