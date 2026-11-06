@@ -47,6 +47,9 @@ test('numbers, money and hours the vi-VN way', () => {
   assert.equal(money(null), '—')
   assert.equal(hours(20.5), '20,5 giờ')
   assert.equal(hours(NaN), '—')
+  assert.equal(hours(1), '1 giờ')
+  assert.equal(hours(0.3), '18 phút')
+  assert.equal(hours(0), 'dưới 3 phút')
 })
 
 test('personName writes the family name first and falls back for accounts without the two parts', () => {
