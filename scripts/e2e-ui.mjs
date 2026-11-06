@@ -911,18 +911,9 @@ async function lienThongFlow() {
 }
 
 // The administrator's part of spec 4: the comparison with version 1, then the proposals for Điều 1 (unenforced in the seed): one is
-// confirmed and one refused through the page. Every touched link goes back to "de-xuat" through the API at the end, so a re-run finds
-// the same proposals and leaves Điều 1 unenforced for the API script.
+// confirmed and one refused through the page. Every touched link goes back to its row as read before the clicks, by SQL on the stack's
+// database (the route refuses "de-xuat" and a proposal never overwrites a decided link), so a re-run finds the same proposals.
 async function quyCheAdmin(page, name, width) {
-  const QC = '/quy-che/quy-che-chi-tieu'
-  const token = async () => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: 'qt.quytrinh', password: PASSWORD }) })).json()).access_token
-  const post = async (path, body) => {
-    const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
-      headers: { Authorization: `Bearer ${await token()}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
-    if (!res.ok) throw new Error(`${res.status} ${path}`)
-    return res.json()
-  }
   await page.getByRole('button', { name: 'So sánh với bản trước' }).click()
   await page.getByText('phiên bản 1 sang 2').first().waitFor({ timeout: 30_000 })
   await settle(page)
@@ -945,7 +936,10 @@ async function quyCheAdmin(page, name, width) {
   check(`${name}: Điều 1 lists proposals to confirm`, (await confirmBtn.count()) > 0 && (await links.innerText()).includes('Đề xuất'))
   await checkAxe(page, `${name} proposals`)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/quy-che-de-xuat-${width}.png`, fullPage: true })
-  const all = (await post(QC)).dieu.find((d) => d.ref === 'Điều 1').lienKet
+  const psql = (q) => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
+  const lit = (v) => v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`
+  const rowsQ = `SELECT coalesce(json_agg(json_build_object('ma', ma, 'ref', ref, 'loai', loai, 'quy_trinh', quy_trinh, 'dich', dich, 'trang_thai', trang_thai, 'nguon', nguon, 'ly_do', ly_do, 'nguoi', nguoi) ORDER BY loai, quy_trinh, dich), '[]') FROM api.quy_che_lien_ket WHERE ma = 'quy-che-chi-tieu' AND ref = 'Điều 1'`
+  const all = JSON.parse(psql(rowsQ))
   try {
     const nhanOf = async (btn) => (await btn.getAttribute('aria-label')).replace(/^Xác nhận liên kết Điều 1 với /, '')
     const first = await nhanOf(confirmBtn.first())
@@ -965,8 +959,12 @@ async function quyCheAdmin(page, name, width) {
     await checkAxe(page, `${name} after confirm and refuse`)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/quy-che-xac-nhan-${width}.png`, fullPage: true })
   } finally {
-    const reset = await Promise.all(all.map((l) => post(`${QC}/lien-ket`, { ref: 'Điều 1', loai: l.loai, quyTrinh: l.quyTrinh, dich: l.dich, trangThai: 'de-xuat' }).then(() => true, () => false)))
-    check(`${name}: the Điều 1 links are proposals again`, reset.every(Boolean))
+    for (const l of all) {
+      psql(`UPDATE api.quy_che_lien_ket SET trang_thai = ${lit(l.trang_thai)}, nguon = ${lit(l.nguon)}, ly_do = ${lit(l.ly_do)}, nguoi = ${lit(l.nguoi)} `
+        + `WHERE ma = ${lit(l.ma)} AND ref = ${lit(l.ref)} AND loai = ${lit(l.loai)} AND quy_trinh = ${lit(l.quy_trinh)} AND dich = ${lit(l.dich)}`)
+    }
+    const after = psql(rowsQ)
+    check(`${name}: the Điều 1 links are back as they were`, JSON.stringify(JSON.parse(after)) === JSON.stringify(all), after.slice(0, 200))
   }
 }
 
