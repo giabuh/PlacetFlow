@@ -111,6 +111,8 @@ Từ `244a8477…`, `workflow/validate.js` nhận thêm đối tượng dữ li�
 
 Sổ nguồn dữ liệu đang chạy nay có thêm `ekg_ngan_sach` (chỉ số ngân sách tính từ đồ thị tri thức, không phải dữ liệu cá nhân); đợt đo đóng băng không đo nguồn này. Không hàm băm nào đổi.
 
+Từ `8c68c5e7…`, `app/package-lock.json` có thêm hai gói phông chữ của giao diện mới (`@fontsource-variable/plus-jakarta-sans`, `@fontsource/be-vietnam-pro`, chỉ dùng ở web); không mã nào bộ đo chạy thay đổi. `promptSha256` giữ nguyên `071693cf…`; bản đóng băng nay ghi `a01a4834…`.
+
 **Ngưỡng và kết quả.** Ngưỡng đặt trước khi chạy: bộ đối chứng đạt hợp lệ từ 70%, tức 9/12 ca, trên `claude-haiku-5-5`. Kết quả: 12/12, **đạt**. Cả 12 ca của bộ đối chứng hợp lệ; 10/12 vừa hợp lệ vừa đúng ý, 9/12 đúng cả bốn (mục bắt buộc 10, nguồn dữ liệu 10, nhóm duyệt 11). Không có lần chạy nào bị hủy hay thất bại, không có bản nào chứa từ ngữ của trường. Lời nhắc và quy tắc sửa đã đóng băng trước khi chạy bộ đối chứng và không đổi sau đó; bộ dev chỉ chỉnh trong các vòng ghi ở trên.
 
 | Nhóm ca của bộ đối chứng | Số ca | Hợp lệ | Đúng ý | Đúng cả bốn |
