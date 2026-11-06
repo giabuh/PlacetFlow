@@ -3,9 +3,9 @@
      person confirming every link; the Điều nobody enforces; and "Đăng phiên bản mới", which ends on the comparison with
      the processes the change affects. The leadership sees the same page read-only. -->
 <script setup>
-import { ref, computed, inject, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
+import { RUN, RELOAD } from '../../core/run.js'
 import { date } from '../../core/format.js'
 import { t, T } from '../../core/terms.js'
 import { toast } from '../../ui/toast.js'
@@ -19,16 +19,25 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.js'
 
-const props = defineProps({ userRoles: { type: Array, default: () => [] }, busy: String })
+// `start` opens the page on a regulation at once (the page's tests; a screen opens one with a click).
+const props = defineProps({ userRoles: { type: Array, default: () => [] }, busy: String, start: Object })
 const run = inject(RUN)
 const canEdit = computed(() => props.userRoles.includes('quan-tri-quy-trinh'))
 let alive = true
 onBeforeUnmount(() => { alive = false })
 
 const items = ref(null)
-const policy = ref(null) // the answer of GET /api/quy-che/:ma
+const policy = ref(props.start ?? null) // the answer of GET /api/quy-che/:ma
 const compare = ref(null) // { tu, den, dieu } of GET .../so-sanh
 const error = ref('')
+
+// One persistent polite region says what an action did; the heading of the new view takes the focus (as HoiDap.vue does).
+const say = ref('')
+const head = ref(null)
+const headText = computed(() => (compare.value ? `${policy.value.ten}: phiên bản ${compare.value.tu} sang ${compare.value.den}` : policy.value ? `${policy.value.ten}, phiên bản ${policy.value.phienBan}` : form.value ? 'Đăng quy chế' : 'Quy chế nội bộ'))
+const focusHead = async () => { await nextTick(); head.value?.focus() }
+const idOf = (ref_) => `qc-links-${String(ref_).replace(/\W/g, '_')}`
+const focusLinks = async (ref_) => { await nextTick(); document.getElementById(idOf(ref_))?.focus() }
 
 const listColumns = [
   { key: 'ten', label: 'Quy chế', primary: true },
@@ -42,7 +51,7 @@ const listColumns = [
 async function loadList() {
   try { items.value = (await api('/quy-che')).items } catch (e) { error.value = e.message; items.value = [] }
 }
-const open = (ma, phienBan) => run('Đang tải…', async () => {
+const open = (ma, phienBan, focus = true) => run('Đang tải…', async () => {
   error.value = ''
   try {
     const q = phienBan ? `?phienBan=${phienBan}` : ''
@@ -50,15 +59,20 @@ const open = (ma, phienBan) => run('Đang tải…', async () => {
     if (!alive) return
     policy.value = found
     compare.value = null
-  } catch (e) { error.value = e.message }
+  } catch (e) { error.value = e.message; return }
+  if (focus) { say.value = `Đã mở ${policy.value.ten}, phiên bản ${policy.value.phienBan}`; await focusHead() }
 })
-const back = () => { policy.value = null; compare.value = null; form.value = null; loadList() }
-onMounted(loadList)
+const back = async () => { policy.value = null; compare.value = null; form.value = null; loadList(); say.value = 'Đã về danh sách quy chế'; await focusHead() }
+onMounted(() => { if (!policy.value) loadList() })
+// The top bar's "Làm mới": the open regulation, else the list.
+watch(inject(RELOAD), () => (policy.value ? open(policy.value.ma, policy.value.phienBan, false) : loadList()))
 
 // --- the comparison view ---
 const showCompare = (tu) => run('Đang so sánh…', async () => {
   error.value = ''
-  try { compare.value = await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/so-sanh${tu ? `?tu=${tu}` : ''}`) } catch (e) { error.value = e.message }
+  try { compare.value = await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/so-sanh${tu ? `?tu=${tu}` : ''}`) } catch (e) { error.value = e.message; return }
+  say.value = `So sánh phiên bản ${compare.value.tu} với ${compare.value.den}: ${changedOf(compare.value.dieu).length} điều thay đổi`
+  await focusHead()
 })
 const changed = computed(() => (compare.value ? changedOf(compare.value.dieu) : []))
 const latest = computed(() => policy.value && policy.value.phienBan === Math.max(...policy.value.phienBans))
@@ -66,7 +80,7 @@ const latest = computed(() => policy.value && policy.value.phienBan === Math.max
 // --- register a regulation or a new version ---
 const form = ref(null) // { ten, ma, text, file }
 const formError = ref('')
-const openForm = () => { form.value = { ten: policy.value?.ten ?? '', ma: policy.value?.ma ?? '', text: '', file: null }; formError.value = '' }
+const openForm = async () => { form.value = { ten: policy.value?.ten ?? '', ma: policy.value?.ma ?? '', text: '', file: null }; formError.value = ''; await focusHead() }
 const gap = computed(() => (form.value ? registerGap({ ten: form.value.ten, text: form.value.text, hasFile: !!form.value.file }) : ''))
 const pick = (event) => { form.value.file = event.target.files[0] ?? null }
 
@@ -84,25 +98,34 @@ const send = () => run('Đang đăng…', async () => {
     if (!done.moi) toast({ title: 'Nội dung không đổi so với phiên bản mới nhất' })
     await open(done.ma)
     if (done.moi && done.soSanh) await showCompare(done.phienBan - 1)
-    else if (done.moi) toast({ title: `Đã đăng phiên bản ${done.phienBan}` })
+    else if (done.moi) { toast({ title: `Đã đăng phiên bản ${done.phienBan}` }); say.value = `Đã đăng phiên bản ${done.phienBan}` }
   } catch (e) {
     formError.value = e.message
   }
 })
 
 // --- links ---
-const reload = () => open(policy.value.ma, policy.value.phienBan)
+const reload = () => open(policy.value.ma, policy.value.phienBan, false)
+const fail = (e) => { say.value = e.message; toast({ title: e.message, tone: 'bad' }) }
 const sendLink = (ref_, l, trangThai) => run('Đang lưu…', async () => {
   try {
     await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/lien-ket`, { method: 'POST', body: { ref: ref_, loai: l.loai, quyTrinh: l.quyTrinh, dich: l.dich, trangThai } })
-  } catch (e) { toast({ title: e.message, tone: 'bad' }); return }
+  } catch (e) { fail(e); return }
   await reload()
+  say.value = trangThai === 'dong-y' ? `Đã xác nhận liên kết của ${ref_}` : `Đã từ chối liên kết của ${ref_}`
+  await focusLinks(ref_)
 })
+const NO_PROPOSAL = 'Chưa tìm được dòng luật hay bước nào khớp với Điều này'
 const propose = (ref_) => run('Đang đề xuất…', async () => {
+  let found
   try {
-    await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/de-xuat`, { method: 'POST', body: { ref: ref_ } })
-  } catch (e) { toast({ title: e.message, tone: 'bad' }); return }
+    found = await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/de-xuat`, { method: 'POST', body: { ref: ref_ } })
+  } catch (e) { fail(e); return }
   await reload()
+  const n = found.lienKet.filter((l) => l.trangThai === 'de-xuat').length
+  say.value = n ? `Đã đề xuất ${n} liên kết cho ${ref_}, hãy xác nhận hoặc từ chối` : NO_PROPOSAL
+  if (!n) toast({ title: NO_PROPOSAL })
+  await focusLinks(ref_)
 })
 
 // "Thêm liên kết": a managed process, then one of its rows or steps.
@@ -112,26 +135,43 @@ const startAdd = (ref_) => run('Đang tải…', async () => {
   addError.value = ''
   try {
     const processes = await api('/admin/processes')
+    picked++
     adding.value = { ref: ref_, processes, quyTrinh: '', candidates: [], id: '' }
   } catch (e) { toast({ title: e.message, tone: 'bad' }) }
 })
+// The latest pick wins: a slower answer for an earlier process is dropped, so the options always belong to the selected one.
+let picked = 0
 const pickProcess = (key) => run('Đang tải…', async () => {
+  const mine = ++picked
+  addError.value = ''
   adding.value = { ...adding.value, quyTrinh: key, candidates: [], id: '' }
-  try { adding.value = { ...adding.value, candidates: (await api(`/quy-che/ung-vien?quyTrinh=${encodeURIComponent(key)}`)).items } } catch (e) { addError.value = e.message }
+  try {
+    const { items } = await api(`/quy-che/ung-vien?quyTrinh=${encodeURIComponent(key)}`)
+    if (mine === picked && adding.value) adding.value = { ...adding.value, candidates: items }
+  } catch (e) {
+    if (mine === picked) addError.value = e.message
+  }
 })
-const chosen = computed(() => adding.value?.candidates.find((c) => c.id === adding.value.id))
+const chosen = computed(() => adding.value?.candidates.find((c) => c.id === adding.value.id && c.quyTrinh === adding.value.quyTrinh))
 const confirmAdd = () => run('Đang lưu…', async () => {
   const c = chosen.value
   try {
     await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/lien-ket`, { method: 'POST', body: { ref: adding.value.ref, loai: c.loai, quyTrinh: c.quyTrinh, dich: c.dich, trangThai: 'dong-y' } })
   } catch (e) { addError.value = e.message; return }
+  const ref_ = adding.value.ref
   adding.value = null
+  picked++
   await reload()
+  say.value = `Đã thêm liên kết cho ${ref_}`
+  await focusLinks(ref_)
 })
+const titleOf = (d) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
+    <h2 ref="head" tabindex="-1" class="sr-only">{{ headText }}</h2>
+    <p class="sr-only" role="status" aria-live="polite">{{ say }}</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
 
     <!-- the registration form, for a first regulation or a new version -->
@@ -189,7 +229,7 @@ const confirmAdd = () => run('Đang lưu…', async () => {
         <ul v-if="changed.length" class="flex flex-col gap-3">
           <li v-for="d in changed" :key="d.ref" class="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
             <UiBadge :tone="statusTone(d.status)" class="shrink-0">{{ statusLabel(d.status) }}</UiBadge>
-            <span class="min-w-0 wrap-anywhere"><b class="font-medium">{{ d.tieuDe }}</b> · {{ compareLine(d) }}</span>
+            <span class="min-w-0 wrap-anywhere"><template v-if="d.tieuDe"><b class="font-medium">{{ d.tieuDe }}</b> · </template>{{ compareLine(d) }}</span>
           </li>
         </ul>
         <p v-else class="text-fog">Không có Điều nào thay đổi.</p>
@@ -201,7 +241,7 @@ const confirmAdd = () => run('Đang lưu…', async () => {
       <UiPanel :title="policy.ten" :description="`Phiên bản ${policy.phienBan} · ${unenforcedText(policy.dieu.length, policy.chuaThucThi.length)}`">
         <template #actions>
           <UiButton :disabled="!!busy" @click="back">Về danh sách</UiButton>
-          <UiButton v-if="policy.phienBan > 1" :disabled="!!busy" @click="showCompare(policy.phienBan - 1)">So sánh với bản trước</UiButton>
+          <UiButton v-if="latest && policy.phienBan > 1" :disabled="!!busy" @click="showCompare(policy.phienBan - 1)">So sánh với bản trước</UiButton>
           <UiButton v-if="canEdit && latest" variant="primary" :disabled="!!busy" @click="openForm">Đăng phiên bản mới</UiButton>
         </template>
         <label v-if="policy.phienBans.length > 1" class="flex max-w-xs flex-col gap-1.5 text-small font-medium">
@@ -219,9 +259,10 @@ const confirmAdd = () => run('Đang lưu…', async () => {
         </ul>
       </UiPanel>
 
-      <UiPanel v-for="d in policy.dieu" :key="d.ref" :title="`${d.ref}. ${d.tieuDe}`">
+      <UiPanel v-for="d in policy.dieu" :key="d.ref" :title="titleOf(d)">
         <p v-if="d.noiDung" class="whitespace-pre-line text-body text-steel wrap-anywhere">{{ d.noiDung }}</p>
-        <ul v-if="shownLinks(d.lienKet).length" class="mt-3 flex flex-col gap-3">
+        <div :id="idOf(d.ref)" tabindex="-1" class="mt-3 outline-none" :aria-label="`Liên kết của ${d.ref}`">
+        <ul v-if="shownLinks(d.lienKet).length" class="flex flex-col gap-3">
           <li v-for="l in shownLinks(d.lienKet)" :key="`${l.loai}|${l.quyTrinh}|${l.dich}`" class="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
             <UiBadge :tone="linkChip(l).tone" class="shrink-0">{{ linkChip(l).text }}</UiBadge>
             <span class="min-w-0 flex-1 wrap-anywhere">
@@ -234,7 +275,8 @@ const confirmAdd = () => run('Đang lưu…', async () => {
             </span>
           </li>
         </ul>
-        <p v-else class="mt-3 text-small text-fog">Chưa có liên kết nào.</p>
+        <p v-else class="text-small text-fog">Chưa có liên kết nào.</p>
+        </div>
         <div v-if="canEdit && latest" class="mt-3 flex flex-wrap gap-2">
           <UiButton :disabled="!!busy" :aria-label="`Đề xuất liên kết cho ${d.ref}`" @click="propose(d.ref)">Đề xuất liên kết</UiButton>
           <UiButton variant="link" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
