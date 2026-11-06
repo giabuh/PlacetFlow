@@ -541,8 +541,12 @@ test('lineageOf: the quota figure and the quota row code', () => {
 
 test('lineageOf: a limited read has no previous value; every rule is a sentence in the organization\'s words', () => {
   const lim = { ...rich('leader'), limited: true }
-  assert.equal(lineageOf(lim, 'finished').previous, null)
   assert.equal(lineageOf(lim, 'finished').limited, true)
+  for (const view of VIEWS) {
+    const inp = { ...rich(view), limited: true }
+    for (const id of TRENDED[view]) assert.equal(lineageOf(inp, id).previous, null, `${view} ${id}`)
+    assert.ok(TRENDED[view].every((id) => lineageOf(rich(view), id).previous !== null))
+  }
   const words = { ...DEFAULT_TERMS, hoSo: 'hồ sơ vụ việc' }
   assert.match(lineageOf({ ...rich('leader'), terms: words }, 'running').rule, /hồ sơ vụ việc/)
   for (const view of VIEWS) {

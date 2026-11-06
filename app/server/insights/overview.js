@@ -234,11 +234,11 @@ const RULES = {
 }
 
 const PROCESS_FIGURES = {
-  running: { label: 'Đang chạy', list: (p) => p.lists.running, at: (i) => i.startTime, period: false },
-  approved: { label: 'Được duyệt', list: (p) => p.lists.approved, at: (i) => i.endTime, period: true },
-  rejected: { label: 'Bị từ chối', list: (p) => p.lists.rejected, at: (i) => i.endTime, period: true },
-  avgHours: { label: 'Số giờ trung bình', list: (p) => p.timed, at: (i) => i.endTime, period: true, unit: 'hours' },
-  aiWarnRate: { label: 'Tỷ lệ AI cảnh báo', list: (p) => p.warned, at: (i) => i.startTime, period: true, unit: 'percent' },
+  running: { label: 'Đang chạy (hiện tại)', list: (p) => p.lists.running, at: (i) => i.startTime, period: false },
+  approved: { label: 'Đã duyệt trong kỳ', list: (p) => p.lists.approved, at: (i) => i.endTime, period: true },
+  rejected: { label: 'Từ chối trong kỳ', list: (p) => p.lists.rejected, at: (i) => i.endTime, period: true },
+  avgHours: { label: 'Xử lý trung bình trong kỳ', list: (p) => p.timed, at: (i) => i.endTime, period: true, unit: 'hours' },
+  aiWarnRate: { label: 'AI cảnh báo trong kỳ', list: (p) => p.warned, at: (i) => i.startTime, period: true, unit: 'percent' },
 }
 
 // One figure with its records (spec 7), or null when this viewer has no such figure. Members are the full list.
@@ -261,7 +261,7 @@ export function lineageOf(input, metric, { process = null, unit = null } = {}) {
   if (metric === 'quota.used') {
     const row = view === 'leader' && Array.isArray(input.quotas) ? input.quotas.find((x) => x.don_vi === unit) : undefined
     if (!row) return null
-    return answer({ label: `Đã duyệt · ${codeLabel(row.don_vi, input.unitLabels)}`, value: row.da_duyet, unit: 'vnd', members: [],
+    return answer({ label: `Đã dùng · ${codeLabel(row.don_vi, input.unitLabels)}`, value: row.da_duyet, unit: 'vnd', members: [],
       sources: [{ name: 'Định mức năm (tài chính)', detail: 'Hạn mức của năm nay' },
         { name: `Phiếu phê duyệt trong sổ ${q('vanBan')}`, detail: 'Chỉ các phiếu chưa bị thu hồi' },
         { name: 'Sổ chi cũ', detail: 'Các dòng đã duyệt của năm nay' }] })
