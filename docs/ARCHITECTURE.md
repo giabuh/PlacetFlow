@@ -163,14 +163,14 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 - Đồng bộ chạy lúc khởi động, mỗi 5 phút, sau mỗi đề nghị hoặc quyết định (`touch()`, không bao giờ làm hỏng đề nghị đó), và khi gọi `POST /api/admin/ekg/sync`.
 - Bộ hẹn giờ chỉ bắt đầu ở khối chính của `index.js`, không ở `buildApp`.
 
-**Hợp nhất hồ sơ.** Tự động chỉ theo khóa chính xác: mã số thuế và tài khoản ngân hàng cho nhà cung cấp; mã nhân viên, tên đăng nhập và email cho người (`resolve.js`). Cùng số điện thoại hay email liên hệ chỉ là dấu hiệu (`sharesContact`), không bao giờ làm hai hồ sơ nhập một. Nhà cung cấp dựng từ bất kỳ nguồn cá nhân nào là nút hạn chế (`restricted`), và bảng tác động không liệt kê hồ sơ của nguồn cá nhân. Tên gõ tay chỉ được nối khi trưởng đơn vị xác nhận (mục "Liên thông dữ liệu").
+**Hợp nhất hồ sơ.** Tự động chỉ theo khóa chính xác: mã số thuế và tài khoản ngân hàng cho nhà cung cấp; mã nhân viên, tên đăng nhập và email cho người (`resolve.js`). Cùng số điện thoại hay email liên hệ chỉ là dấu hiệu (`sharesContact`), không bao giờ làm hai hồ sơ nhập một; bảng tác động gọi hồ sơ liên hệ theo tên nguồn, không bao giờ theo giá trị khóa của nó. Nhà cung cấp dựng từ bất kỳ nguồn cá nhân nào là nút hạn chế (`restricted`), và bảng tác động không liệt kê hồ sơ của nguồn cá nhân. Tên gõ tay chỉ được nối khi trưởng đơn vị xác nhận (mục "Liên thông dữ liệu").
 
 **Bảng tác động được tính thế nào.**
 
-- `api.ekg_slice` đọc một lát đồ thị có giới hạn quanh đề nghị; `impact.js` tính bốn chiều: ngân sách, tiền lệ, dấu hiệu cần kiểm tra, ảnh hưởng về sau. Ngưỡng nằm ở `thresholds.js`.
+- `api.ekg_slice` đọc một lát đồ thị có giới hạn quanh đề nghị; `impact.js` tính bốn chiều: ngân sách, tiền lệ, dấu hiệu cần kiểm tra, ảnh hưởng về sau. Ngưỡng nằm ở `thresholds.js`. Định mức có hạn mức 0 được coi như chưa có định mức.
 - Mức chung là mức của yếu tố cao nhất, không cộng có trọng số.
 - `narrate.js` nhờ model diễn đạt tóm tắt từ chữ của các yếu tố; bước chặn số kiểm tra mọi số, phần trăm và ngày trong câu trả lời, và câu mẫu cố định hiện thay khi có số lạ hoặc model không trả lời.
-- Route `GET /api/tasks/:id/impact` chỉ trả cho người xử lý bước duyệt; người gửi không thấy mức. `syncError` trong câu trả lời chỉ là đúng/sai; chi tiết lỗi nằm ở nhật ký máy chủ.
+- Route `GET /api/tasks/:id/impact` chỉ trả cho người xử lý bước duyệt; người gửi không thấy mức. `syncError` trong câu trả lời chỉ là đúng/sai; chi tiết lỗi nằm ở nhật ký máy chủ. Hồ sơ chưa có số tiền hoặc đơn vị chịu chi hợp lệ trả `422`; trong Hộp việc, mức không tính được hiện "Chưa tính được" và không được duyệt hàng loạt.
 - Mức chỉ để tham khảo, không đổi định tuyến.
 
 **LLM không bao giờ truy vấn đồ thị.** Mọi con số và mức do mã tất định tính; model chỉ nhận mức và chữ của các yếu tố.
@@ -181,7 +181,7 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 
 Đồ thị chỉ đọc nguồn đã được đơn vị sở hữu xác nhận, và chỉ nối hai hồ sơ không chung khóa khi người có trách nhiệm đồng ý.
 
-**Đăng ký nguồn.** Quản trị hệ thống chọn một view trong danh mục `api.nguon_du_lieu` trên trang **Bản đồ liên thông**. AI đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`mapping.js`); khi AI không trả lời, quy tắc theo tên cột đề xuất thay. Model chỉ nhận tên cột và dạng dữ liệu của tối đa 50 dòng, không nhận giá trị nào. Quản trị viên sửa rồi gửi: nguồn nằm ở `api.ekg_nguon` với trạng thái `cho-xac-nhan` và chưa vào đồ thị. Nguồn gốc của một khóa (`goc`, ví dụ mã số thuế và số tài khoản của Mua hàng) đổi được về sau mà không cần xác nhận lại.
+**Đăng ký nguồn.** Quản trị hệ thống chọn một view trong danh mục `api.nguon_du_lieu` trên trang **Bản đồ liên thông**. AI đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`mapping.js`); khi AI không trả lời, quy tắc theo tên cột đề xuất thay. Model chỉ nhận tên cột và dạng dữ liệu của tối đa 50 dòng, không nhận giá trị nào. Cột khóa không được là số điện thoại, email hay số tài khoản. Quản trị viên sửa rồi gửi: nguồn nằm ở `api.ekg_nguon` với trạng thái `cho-xac-nhan` và chưa vào đồ thị. Nguồn gốc của một khóa (`goc`, ví dụ mã số thuế và số tài khoản của Mua hàng) đổi được về sau mà không cần xác nhận lại.
 
 **Xác nhận qua quy trình hệ thống.** `xac-nhan-lien-thong` (`app/processes/he-thong/`) được triển khai lúc khởi động ở mọi chế độ. Nó không hiện trong danh mục, trang quản lý, theo dõi vận hành hay khung vẽ, và không gói tải lên hay quy trình vẽ nào dùng được khóa của nó. Mỗi đề xuất mở một việc cho nhóm trưởng của đơn vị sở hữu:
 
@@ -189,19 +189,19 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 - xác nhận nhà cung cấp cho một tên gõ tay: đồng ý một ứng viên, hoặc "không phải";
 - xử lý dữ liệu lệch: đã sửa, hoặc chấp nhận khác biệt kèm lý do.
 
-Trước khi hoàn tất việc, BFF kiểm tra điều biểu mẫu không kiểm được (đề xuất còn mở, ứng viên nằm trong danh sách gợi ý, có ý kiến hoặc lý do). Bước `apply` (worker `ekg-lien-thong`) ghi quyết định bằng `api.ekg_quyet_dinh`, hàm này chỉ nhận quyết định từ đúng phiên chạy đã mở việc đó.
+Trước khi hoàn tất việc, BFF kiểm tra điều biểu mẫu không kiểm được (đề xuất còn mở, ứng viên nằm trong danh sách gợi ý, có ý kiến hoặc lý do). Bước `apply` (worker `ekg-lien-thong`) ghi quyết định bằng `api.ekg_quyet_dinh`, hàm này chỉ nhận quyết định từ đúng phiên chạy đã mở việc đó. Worker thử lại quyết định lỗi mỗi phút cho tới khi CSDL nhận (quyết định chỉ áp dụng một lần); quyết định mà CSDL cố ý từ chối (phiên chạy khác, quyết định không hợp lệ) được ghi nhật ký và kết thúc việc. Hoàn tất một việc xác nhận mà đề xuất đã đóng hoặc đã bị bỏ thì phiên chạy của việc đó bị xóa, nên việc còn sót lại do một lần đóng lỗi rời khỏi hộp việc.
 
 **So khớp tên và dữ liệu lệch** (`quality.js`, sau mỗi lần đồng bộ).
 
 - Tên được bỏ dấu và bỏ các từ chỉ loại hình doanh nghiệp, rồi so theo tỷ lệ từ trùng: ít nhất 75% và 2 từ, tối đa 3 ứng viên (`thresholds.js`). Nguồn cá nhân không được so khớp.
 - Không có gì được nối tự động. Liên kết chỉ có khi trưởng đơn vị đồng ý; nó nằm ở `ekg.lien_ket` kèm người xác nhận, và `project.js` vẽ thành cạnh `suppliedBy` (tài sản) hoặc `sameAs` (nhà cung cấp không có khóa) mang `confirmedBy`.
-- Hai nguồn ghi khác nhau mã số thuế hoặc số tài khoản của cùng một nhà cung cấp là dữ liệu lệch (nguồn cá nhân bị loại khỏi phép so này). Việc sửa giao cho đơn vị có giá trị khác nguồn gốc; không có nguồn gốc thì dữ liệu lệch chỉ hiện trên bản đồ với "Chưa có nguồn gốc".
+- Hai nguồn ghi khác nhau mã số thuế hoặc số tài khoản của cùng một nhà cung cấp là dữ liệu lệch (nguồn cá nhân bị loại khỏi phép so này). Việc sửa giao cho đơn vị có giá trị khác nguồn gốc; không có nguồn gốc, hoặc các bản ghi của nguồn gốc ghi khác nhau, thì dữ liệu lệch không giao cho ai và chỉ hiện trên bản đồ với "Chưa có nguồn gốc".
 
-**Đối chiếu sau đồng bộ.** `lien-thong.js` gửi danh sách đề xuất đang đúng tới `api.ekg_de_xuat_dong_bo`. Đề xuất mới mở việc; đề xuất không còn đúng thì tự đóng và hủy việc của nó; "đã sửa" được kiểm lại ở lần đồng bộ sau và mở lại nếu dữ liệu vẫn lệch.
+**Đối chiếu sau đồng bộ.** `lien-thong.js` gửi danh sách đề xuất đang đúng tới `api.ekg_de_xuat_dong_bo`. Đề xuất mới mở việc; đề xuất không còn đúng thì tự đóng và hủy việc của nó; "đã sửa" được kiểm lại ở lần đồng bộ sau và mở lại nếu dữ liệu vẫn lệch. Đề xuất được quyết định sau khi lần đồng bộ bắt đầu đọc nguồn thì lần đó không mở lại (`readAt`); lần đồng bộ do quyết định ấy kích hoạt xét nó trên dữ liệu mới.
 
 **Tác động.** Hai yếu tố mới đọc từ lát đồ thị: tài sản một đơn vị khác đang giữ từ cùng nhà cung cấp và còn hạn (`anomaly.assetHeld`, gợi ý gia hạn khi còn dưới 30 ngày, nếu không thì nhắc kiểm tra mua trùng), và khóa lệch giữa các phòng (`anomaly.dataConflict`, mức Cao, không kèm giá trị).
 
-**Ai thấy gì.** Bản đồ (`GET /api/lien-thong/ban-do`) dành cho quản trị hệ thống, quản trị quy trình, ban giám đốc và trưởng các đơn vị; nó chỉ có số đếm và tiêu đề. Giá trị đầy đủ của một khóa lệch chỉ hiện trong việc của trưởng đơn vị phải sửa.
+**Ai thấy gì.** Bản đồ (`GET /api/lien-thong/ban-do`) dành cho quản trị hệ thống, quản trị quy trình, ban giám đốc và trưởng các đơn vị; nó chỉ có số đếm và tiêu đề; việc nhà cung cấp và dữ liệu lệch mang tiêu đề cố định theo loại, không có tên hồ sơ hay giá trị. Giá trị đầy đủ của một khóa lệch chỉ hiện trong việc của trưởng đơn vị phải sửa.
 
 ## Trợ lý gợi ý quy trình
 
