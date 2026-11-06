@@ -123,6 +123,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, key)
     const { findings, dataMap } = checkGraph(graph, { sources, templates, roles, callerGroups: req.user.roles, isNewKey: status === 'new' })
     if (org) findings.push(...orgFindings(graph, org))
+    if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Khóa quy trình "${key}" dành cho quy trình hệ thống` })
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
     if (baseVersion === null && !keyEntry && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) {
       findings.push({ severity: 'error', code: 'key-taken', message: KEY_TAKEN })
