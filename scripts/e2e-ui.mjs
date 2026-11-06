@@ -825,7 +825,8 @@ async function quyCheFlow() {
       await signIn(page, user)
       await page.evaluate(() => { location.hash = '#/quy-che' })
       await settle(page)
-      const open = page.getByRole('button', { name: `Mở ${TEN}` })
+      // The list is ordered by code, so the seeded regulation comes first even if an earlier broken run left a namesake.
+      const open = page.getByRole('button', { name: `Mở ${TEN}` }).first()
       await open.waitFor({ timeout: 30_000 })
       check(`${name}: the seeded regulation is listed`, true)
       check(`${name}: the register button shows for the administrator only`, (await page.getByRole('button', { name: 'Đăng quy chế' }).count()) === (user === 'admin' ? 1 : 0))

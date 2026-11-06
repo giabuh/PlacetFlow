@@ -257,7 +257,7 @@ qc1=$(call admin GET "$QC?phienBan=1")
 check "quy-che: version 1 has six Điều" 6 "$(echo "$qc1" | jq '.dieu | length')"
 check "quy-che: Điều 1 and Điều 5 are unenforced" "Điều 1,Điều 5" "$(echo "$qc1" | jq -r '.chuaThucThi | sort | join(",")')"
 check "quy-che: the seeded links are all in order" 8 "$(echo "$qc1" | jq '[.dieu[].lienKet[] | select(.trangThai=="dong-y" and .tinhTrang=="ok")] | length')"
-qc_body=$(jq -nc --rawfile t app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt '{ten:"Quy chế chi tiêu nội bộ", text:$t}')
+qc_body=$(jq -nc --rawfile t app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt '{ten:"Quy chế chi tiêu nội bộ", ma:"quy-che-chi-tieu", text:$t}')
 qc_v2=$(call admin POST /quy-che "$qc_body")
 check "quy-che: registering v2 gives version 2" 2 "$(echo "$qc_v2" | jq .phienBan)"
 check "quy-che: registering the same text again is not new" false "$(call admin POST /quy-che "$qc_body" | jq .moi)"

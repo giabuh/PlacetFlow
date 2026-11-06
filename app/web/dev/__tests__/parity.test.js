@@ -802,6 +802,13 @@ test('mock quy chế answers have the BFF shape: all seven routes, a new version
     sameShape([compare], [F.quyCheCompare('admin', s, s.ma)])
     sameShape([proposed, manual], [F.quyCheDeXuat('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 1' }), F.quyCheLink('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'dinh-muc#r1', trangThai: 'dong-y' })])
     sameShape([cands], [F.quyCheUngVien('admin', 'mua-sam')])
+    // Both sides refuse the same requests with the same status: version 0 is 404, a target that is no candidate is 400.
+    const status = async (method, url, payload) => (await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })).statusCode
+    const mockStatus = (fn) => { try { fn(); return 200 } catch (e) { return e.status } }
+    assert.equal(await status('GET', `${base}?phienBan=0`), 404)
+    assert.equal(mockStatus(() => F.quyCheDetail('admin', s, s.ma, 0)), 404)
+    assert.equal(await status('POST', `${base}/lien-ket`, { ...link, dich: 'muaSam_capDuyet#r99', trangThai: 'dong-y' }), 400)
+    assert.equal(mockStatus(() => F.quyCheLink('admin', s, s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'khong-co#r9', trangThai: 'dong-y' })), 400)
     // The mock's errors carry the BFF's words.
     assert.throws(() => F.quyCheDetail('admin', s, 'khong-co'), { status: 404, body: { message: 'Không tìm thấy quy chế này' } })
   } finally { await app.close() }

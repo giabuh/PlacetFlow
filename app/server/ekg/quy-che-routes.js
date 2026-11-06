@@ -17,6 +17,7 @@ const BAD = 'Thiếu hoặc sai thông tin'
 const NO_POLICY = 'Không tìm thấy quy chế này'
 const NO_VIEW = 'Bạn không được xem quy chế'
 const BUSY = 'Đang bận đọc tệp, hãy thử lại sau ít phút'
+const TOO_MANY = 'Văn bản có quá nhiều dòng bắt đầu bằng "Điều", hãy kiểm tra lại tệp'
 const MA = /^[a-z0-9-]{2,60}$/
 // Path words under /api/quy-che/ that a regulation code must not take.
 const RESERVED = new Set(['ung-vien', 'so-sanh', 'de-xuat', 'lien-ket'])
@@ -41,7 +42,7 @@ const parseNat = (v) => (/^\d{1,6}$/.test(String(v)) ? Number(v) : null)
 
 // The deployed processes as one request sees them; each process's facts and decision tables are read once.
 async function world(svc) {
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=1000&sort=name')).data.filter((d) => !isSystemProcess(d.key))
   const byKey = new Map(defs.map((d) => [d.key, d]))
   const infos = new Map()
   const info = (key) => {
@@ -83,6 +84,8 @@ async function world(svc) {
   const mine = async (user, key) => { try { const p = await info(key); return Boolean(p) && manages(user.roles, p.managers) } catch { return false } }
   return {
     keys: defs.map((d) => d.key), info, cands,
+    // The process for display only: null when it is gone or its BPMN cannot be read, so one bad process never fails a page.
+    peek: (key) => info(key).catch((err) => { ctx.log?.warn?.({ err, detail: err.detail, key }, 'quy che: process unreadable'); return null }),
     manages: mine,
     managedBy: async (user) => (await Promise.all(defs.map((d) => mine(user, d.key).then((ok) => ok && d.key)))).filter(Boolean),
     // 'ok' | 'xem-lai' | 'mat' | null (not known: the process could not be read)
@@ -119,7 +122,7 @@ async function linkViews(w, user, links, clause) {
   for (const l of links) {
     if (!isLeader(user) && !(await w.manages(user, l.quy_trinh))) continue
     const cand = (await w.cands(l.quy_trinh)).get(candId(l))
-    out.push({ loai: l.loai, quyTrinh: l.quy_trinh, quyTrinhTen: (await w.info(l.quy_trinh))?.name ?? l.quy_trinh, dich: l.dich, nhan: cand?.label ?? l.dich,
+    out.push({ loai: l.loai, quyTrinh: l.quy_trinh, quyTrinhTen: (await w.peek(l.quy_trinh))?.name ?? l.quy_trinh, dich: l.dich, nhan: cand?.label ?? l.dich,
       trangThai: l.trang_thai, nguon: l.nguon, lyDo: l.ly_do ?? null, tinhTrang: l.trang_thai === 'dong-y' ? await w.state(l, clause) : null })
   }
   return out
@@ -171,7 +174,13 @@ app.post('/api/quy-che', async (req) => {
     text = read.text
     if (text.length > MAX_TEXT) throw new HttpError(400, BAD)
   }
-  const now = splitClauses(text)
+  let now
+  try {
+    now = splitClauses(text)
+  } catch (e) {
+    if (e.code === 'TOO_MANY_HEADINGS') throw new HttpError(400, TOO_MANY)
+    throw e
+  }
   if (!now.length) throw new HttpError(400, 'Không tìm thấy Điều nào trong văn bản')
   if (now.length > MAX_CLAUSES || now.some((c) => c.noi_dung.length > MAX_CLAUSE)) throw new HttpError(400, BAD)
   const svc = await bffToken()
@@ -217,14 +226,19 @@ app.get('/api/quy-che/:ma/so-sanh', async (req) => {
   if (tu === null || tu < 1 || tu >= den) throw new HttpError(400, BAD)
   const [before, now, links, w] = await Promise.all([dieuOf(svc, p.ma, tu), dieuOf(svc, p.ma, den), linksOf(svc, p.ma), world(svc)])
   const dieu = []
+  const counts = new Map() // key -> running instances, one call per process in this request
+  const runningOf = (key) => {
+    if (!counts.has(key)) counts.set(key, gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`).then((r) => r.total ?? 0))
+    return counts.get(key)
+  }
   for (const d of diffVersions(before, now)) {
     const keys = d.status === 'doi' || d.status === 'bo'
       ? [...new Set(links.filter((l) => l.ref === d.ref && l.trang_thai === 'dong-y').map((l) => l.quy_trinh))] : []
     const anhHuong = []
     for (const key of keys) {
       if (!isLeader(req.user) && !(await w.manages(req.user, key))) continue
-      const proc = await w.info(key)
-      const running = proc ? (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total ?? 0 : 0
+      const proc = await w.peek(key)
+      const running = proc ? await runningOf(key) : 0
       anhHuong.push({ key, name: proc?.name ?? key, dangChay: running })
     }
     dieu.push({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc).tieu_de, anhHuong })
@@ -272,11 +286,13 @@ app.post('/api/quy-che/:ma/lien-ket', async (req) => {
   const svc = await bffToken()
   const p = await policyOf(svc, req.params.ma)
   const w = await world(svc)
-  if (!(await w.info(b.quyTrinh))) throw await noProcess()
-  if (!(await w.manages(req.user, b.quyTrinh))) throw await otherTeam()
+  const old = (await linksOf(svc, p.ma, b.ref)).find((l) => l.loai === b.loai && l.quy_trinh === b.quyTrinh && l.dich === b.dich)
+  // A link whose process is no longer deployed can still be rejected (by an administrator, as every write here); nothing new may point at it.
+  const gone = !(await w.info(b.quyTrinh))
+  if (gone && !(old && b.trangThai === 'tu-choi')) throw await noProcess()
+  if (!gone && !(await w.manages(req.user, b.quyTrinh))) throw await otherTeam()
   const { clause, view } = await clauseLinks(svc, w, req.user, p, b.ref)
   const cand = (await w.cands(b.quyTrinh)).get(`${b.loai}:${b.quyTrinh}:${b.dich}`)
-  const old = (await linksOf(svc, p.ma, b.ref)).find((l) => l.loai === b.loai && l.quy_trinh === b.quyTrinh && l.dich === b.dich)
   // A target that is gone can still be dismissed, but no new link may point at it.
   if (!cand && !(old && b.trangThai === 'tu-choi')) throw new HttpError(400, BAD)
   await save(svc, { ma: p.ma, ref: b.ref, loai: b.loai, quy_trinh: b.quyTrinh, dich: b.dich, trang_thai: b.trangThai, nguon: old?.nguon ?? 'nguoi',

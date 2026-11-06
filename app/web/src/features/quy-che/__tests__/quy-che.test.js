@@ -117,7 +117,7 @@ test('QuyChe.vue detail view as a leader is read-only; as a process admin it has
   const provide = { [RUN]: async () => {}, [RELOAD]: ref(0) }
   const lead = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['ban-giam-doc'], start: F.quyCheDetail('lead', s, s.ma) }, {}, provide)
   assert.ok(lead.includes('Chưa có luật thực thi') && lead.includes('Đã xác nhận'))
-  for (const w of ['Đăng phiên bản mới', 'Đề xuất liên kết', 'Thêm liên kết', 'Xác nhận lại']) assert.ok(!lead.includes(w), w)
+  for (const w of ['Đăng phiên bản mới', 'Đề xuất liên kết', 'Thêm liên kết', 'Xác nhận lại', 'Từ chối']) assert.ok(!lead.includes(w), w)
   assert.ok(lead.includes('aria-live="polite"'))
   const admin = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['quan-tri-quy-trinh'], start: F.quyCheDetail('admin', s, s.ma) }, {}, provide)
   for (const w of ['Đăng phiên bản mới', 'Đề xuất liên kết', 'Thêm liên kết']) assert.ok(admin.includes(w), w)

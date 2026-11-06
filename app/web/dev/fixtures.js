@@ -1176,7 +1176,7 @@ export const quyCheList = (who, store) => {
 export const quyCheDetail = (who, store, ma, phienBan) => {
   need(who, store, ma, false)
   const n = phienBan == null ? latest(store) : Number(phienBan)
-  if (!Number.isInteger(n) || n < 1) throw apiError(400, { message: BAD_POLICY })
+  if (!Number.isInteger(n) || n < 0) throw apiError(400, { message: BAD_POLICY })
   if (!store.versions[n]) throw apiError(404, { message: NO_POLICY })
   const phienBans = Object.keys(store.versions).map(Number).sort((a, b) => a - b)
   return {
@@ -1240,6 +1240,8 @@ export const quyCheLink = (who, store, ma, body) => {
   mustManage(who, body.quyTrinh)
   const mine = store.links.find((l) => l.ref === body.ref && l.loai === body.loai && l.quyTrinh === body.quyTrinh && l.dich === body.dich)
   const c = quyCheCandidates(body.quyTrinh).find((x) => x.dich === body.dich)
+  // As the route: a target that is not a candidate can only be dismissed, never added or confirmed.
+  if (!c && !(mine && body.trangThai === 'tu-choi')) throw apiError(400, { message: BAD_POLICY })
   if (mine) Object.assign(mine, { trangThai: body.trangThai, nguon: 'nguoi', tinhTrang: 'ok' })
   else store.links.push({ ref: body.ref, loai: body.loai, quyTrinh: body.quyTrinh, quyTrinhTen: PROCESS_NAME[body.quyTrinh] ?? body.quyTrinh, dich: body.dich, nhan: c?.label ?? body.dich, trangThai: body.trangThai, nguon: 'nguoi', lyDo: null, tinhTrang: 'ok' })
   return { lienKet: seen(who, store, body.ref) }
