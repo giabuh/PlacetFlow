@@ -14,13 +14,15 @@ import { PULSE_MS, newCounters, pulseKeys, count, tickerText, pushLine, throttle
 const root = ref(null)
 const nodes = ref([])
 const edges = ref([])
-const state = ref('connecting') // connecting | live | retrying
+const state = ref('connecting') // connecting | live | retrying | busy | denied
+const notice = ref('') // the server's words for busy and denied
 const counters = ref(newCounters())
 const lines = ref([])
 const pulsing = shallowRef(new Set())
 const now = ref(new Date())
 
 const STATUS = { connecting: ['wait', 'Đang kết nối…'], live: ['good', 'Trực tiếp'], retrying: ['bad', 'Mất kết nối, đang thử lại'] }
+const chip = computed(() => (notice.value ? ['bad', notice.value] : STATUS[state.value]))
 const labels = computed(() => new Map(nodes.value.map((n) => [n.key, n.label])))
 const known = computed(() => new Set(nodes.value.map((n) => n.key)))
 // Vietnam's wall clock, as the rest of the app reads dates.
@@ -61,10 +63,11 @@ const abort = new AbortController()
 let tick
 onMounted(() => {
   tick = setInterval(() => { now.value = new Date() }, 1000)
-  connect({ open: (signal) => stream('/ban-sao/truc-tiep', { signal }), onEvent, onState: (s) => { if (alive) state.value = s }, signal: abort.signal })
+  connect({ open: (signal) => stream('/ban-sao/truc-tiep', { signal }), onEvent, onState: (s, message = '') => { if (alive) { state.value = s; notice.value = s === 'busy' || s === 'denied' ? message : '' } }, signal: abort.signal })
 })
 onBeforeUnmount(() => {
   alive = false
+  reload.cancel()
   abort.abort()
   clearInterval(tick)
   for (const timer of timers.values()) clearTimeout(timer)
@@ -82,7 +85,7 @@ const COUNTS = computed(() => [['Gửi mới', counters.value.gui], ['Duyệt', 
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>
           <h1 class="truncate font-display text-heading font-bold">Bản sao số · trực tiếp</h1>
         </div>
-        <UiBadge :tone="STATUS[state][0]" role="status">{{ STATUS[state][1] }}</UiBadge>
+        <UiBadge :tone="chip[0]" role="status">{{ chip[1] }}</UiBadge>
       </div>
       <div class="flex items-center gap-3">
         <time class="text-body tabular-nums text-steel">{{ clock }}</time>
@@ -105,8 +108,8 @@ const COUNTS = computed(() => [['Gửi mới', counters.value.gui], ['Duyệt', 
           <h2 class="border-b border-ash px-4 py-3 text-title font-semibold">Vừa xảy ra</h2>
           <ul role="log" aria-live="polite" aria-label="Các sự kiện gần nhất" class="min-h-0 flex-1 divide-y divide-ash overflow-y-auto">
             <li v-for="l in lines" :key="l.id" class="px-4 py-2.5 text-body wrap-anywhere">{{ l.text }}</li>
-            <li v-if="!lines.length" class="px-4 py-2.5 text-body text-fog">Chưa có sự kiện nào kể từ khi mở màn hình này.</li>
           </ul>
+          <p v-if="!lines.length" class="px-4 py-2.5 text-body text-fog">Chưa có sự kiện nào kể từ khi mở màn hình này.</p>
         </div>
       </aside>
     </main>

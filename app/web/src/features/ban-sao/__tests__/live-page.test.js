@@ -19,7 +19,9 @@ test('counters and ticker lines', () => {
   assert.deepEqual(c, { gui: 1, duyet: 1, tuChoi: 1, boSung: 1 })
   assert.match(tickerText({ loai: 'gui', quyTrinh: 'mua-sam' }, labels), /mới của Đề nghị mua sắm$/)
   assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'mua-sam', buoc: 'tpReview', ketQua: 'duyet' }, labels), 'Đề nghị mua sắm · Trưởng phòng duyệt: Duyệt')
-  assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'x', buoc: 'y' }, labels), 'Process:x · Step:x:y: Đã xử lý')
+  assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'x', buoc: 'y' }, labels), 'Một quyết định: Đã xử lý')
+  assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'mua-sam', buoc: 'lạ', ketQua: 'tu-choi' }, labels), 'Đề nghị mua sắm: Từ chối')
+  assert.match(tickerText({ loai: 'gui', quyTrinh: 'x' }, labels), /^Một .+ mới$/)
   assert.equal(tickerText({ loai: 'dong-bo' }, labels), 'Đồ thị vừa cập nhật')
   assert.equal(tickerText({ loai: 'chao' }, labels), null)
 })
@@ -44,4 +46,6 @@ test('throttle: first at once, a burst inside the gap becomes one trailing run',
   assert.equal(runs, 2)
   time += 5000; go()
   assert.equal(runs, 3)
+  time += 100; go(); go.cancel(); time += 5000; timers.at(-1)[0]()
+  assert.equal(runs, 3) // cancelled: the trailing run never fires
 })

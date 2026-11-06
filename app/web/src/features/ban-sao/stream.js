@@ -37,13 +37,19 @@ const nap = (ms, signal) => new Promise((resolve) => {
 })
 
 // Opens the stream again and again until `signal` aborts. open(signal) resolves a ReadableStream of bytes (or throws).
-// onState: 'connecting' | 'live' (after `chao`) | 'retrying'. The wait grows along `delays` and restarts at the first
-// step after a connection that delivered `chao`. `sleep` is injectable for tests.
+// onState(state, message): 'connecting' | 'live' (after `chao`) | 'retrying' | 'busy' (503, the server's message) |
+// 'denied' (403, the server's message; ends for good). A stream the server ends cleanly after `chao` reconnects at once and
+// says nothing. Otherwise the wait grows along `delays` and restarts at the first step after a connection that delivered
+// `chao`. `sleep` is injectable for tests.
 export async function connect({ open, onEvent, onState = () => {}, signal, delays = DELAYS, sleep = nap }) {
   let step = 0
+  let quiet = false // the last stream ended cleanly: reconnect without a state flash
   while (!signal?.aborted) {
-    onState('connecting')
+    if (!quiet) onState('connecting')
+    quiet = false
     let greeted = false
+    let state = 'retrying'
+    let message
     try {
       const body = await open(signal)
       const reader = body.getReader()
@@ -60,10 +66,15 @@ export async function connect({ open, onEvent, onState = () => {}, signal, delay
           onEvent(e)
         }
       }
-    } catch { /* a failed open or a broken read is retried below */ }
+      state = greeted ? 'clean' : 'retrying'
+    } catch (e) {
+      if (e?.status === 403) { if (!signal?.aborted) onState('denied', e.message); return }
+      if (e?.status === 503) { state = 'busy'; message = e.message }
+    }
     if (signal?.aborted) return
     if (greeted) step = 0
-    onState('retrying')
+    if (state === 'clean') { quiet = true; continue }
+    onState(state, message)
     await sleep(delays[Math.min(step, delays.length - 1)], signal)
     step++
   }

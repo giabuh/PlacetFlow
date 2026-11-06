@@ -22,11 +22,16 @@ export function count(counters, e) {
   return field ? { ...counters, [field]: counters[field] + 1 } : counters
 }
 
-// `labels` maps node key to label; an unknown key is shown as itself. null = the event has no line (chao, unknown).
+// `labels` maps node key to label. A raw key is never shown: an unknown step drops its part, an unknown process gives the
+// generic line. null = the event has no line (chao, unknown).
 export function tickerText(e, labels) {
-  const name = (k) => labels.get(k) ?? k
-  if (e?.loai === 'gui') return `Một ${t('deNghi')} mới của ${name(`Process:${e.quyTrinh}`)}`
-  if (e?.loai === 'quyet-dinh') return `${name(`Process:${e.quyTrinh}`)} · ${name(`Step:${e.quyTrinh}:${e.buoc}`)}: ${RESULT[e.ketQua] ?? 'Đã xử lý'}`
+  const process = labels.get(`Process:${e?.quyTrinh}`)
+  if (e?.loai === 'gui') return process ? `Một ${t('deNghi')} mới của ${process}` : `Một ${t('deNghi')} mới`
+  if (e?.loai === 'quyet-dinh') {
+    const result = RESULT[e.ketQua] ?? 'Đã xử lý'
+    const step = labels.get(`Step:${e.quyTrinh}:${e.buoc}`)
+    return process ? `${process}${step ? ` · ${step}` : ''}: ${result}` : `Một quyết định: ${result}`
+  }
   return e?.loai === 'dong-bo' ? 'Đồ thị vừa cập nhật' : null
 }
 
@@ -37,12 +42,16 @@ export const pushLine = (lines, line, max = TICKER_LINES) => [line, ...lines].sl
 export function throttle(fn, gap = RELOAD_GAP_MS, now = Date.now, later = setTimeout) {
   let last = -Infinity
   let waiting = false
-  const run = () => { last = now(); waiting = false; fn() }
-  return () => {
+  let timer = null
+  let off = false
+  const run = () => { timer = null; if (off) return; last = now(); waiting = false; fn() }
+  const call = () => {
     if (waiting) return
     const left = last + gap - now()
     if (left <= 0) return run()
     waiting = true
-    later(run, left)
+    timer = later(run, left)
   }
+  call.cancel = () => { off = true; clearTimeout(timer) }
+  return call
 }

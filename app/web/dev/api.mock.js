@@ -553,6 +553,7 @@ export async function stream(path, { signal } = {}) {
   if (!script.length) script.push({ loai: 'dong-bo', version: 1 })
   const enc = new TextEncoder()
   let timer
+  let first
   let i = 0
   const send = (c, text) => { try { c.enqueue(enc.encode(text)) } catch { /* closed */ } }
   return new ReadableStream({
@@ -562,10 +563,10 @@ export async function stream(path, { signal } = {}) {
         const e = script[i++ % script.length]
         send(c, `: ping\n\nevent: ${e.loai}\ndata: ${JSON.stringify({ ...e, at: new Date().toISOString() })}\n\n`)
       }
-      setTimeout(beat, 800)
+      first = setTimeout(beat, 800)
       timer = setInterval(beat, 3000)
-      signal?.addEventListener('abort', () => { clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+      signal?.addEventListener('abort', () => { clearTimeout(first); clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
     },
-    cancel() { clearInterval(timer) },
+    cancel() { clearTimeout(first); clearInterval(timer) },
   })
 }

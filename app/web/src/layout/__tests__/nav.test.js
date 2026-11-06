@@ -75,6 +75,8 @@ test('design group follows roles and insights; system group only for system admi
 
 test('the sidebar item of each route, and the route of each item', () => {
   assert.equal(itemOf(route('overview')), 'overview')
+  assert.equal(itemOf(route('trinhDien')), 'banSao')
+  assert.equal(pageOf(route('trinhDien')), 'banSao')
   assert.equal(itemOf(route('task', { id: 't1' })), 'tasks')
   assert.equal(itemOf(route('tasks', {}, { ai: 'hop-le' })), 'tasks')
   assert.equal(itemOf(route('track', { id: 'pi-1' })), 'mine')

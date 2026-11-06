@@ -33,3 +33,44 @@ test('connect: events and states, backoff grows, resets after chao, stops on abo
   assert.equal(states.filter((s) => s === 'live').length, 1)
   assert.equal(states.at(-1), 'retrying')
 })
+
+const err = (status, message) => Object.assign(new Error(message), { status })
+
+test('connect: 403 stops for good with the server message', async () => {
+  let calls = 0
+  const states = []
+  await connect({ open: async () => { calls++; throw err(403, 'Không được') }, onEvent() {}, onState: (...a) => states.push(a), delays: [1], sleep: async () => assert.fail('no wait') })
+  assert.equal(calls, 1)
+  assert.deepEqual(states.at(-1), ['denied', 'Không được'])
+})
+
+test('connect: 503 reports the message and retries with the backoff', async () => {
+  const states = []
+  const waits = []
+  const ctl = new AbortController()
+  await connect({
+    open: async () => { throw err(503, 'Quá đông') }, onEvent() {}, onState: (...a) => states.push(a), signal: ctl.signal, delays: [1, 2],
+    sleep: async (ms) => { waits.push(ms); if (waits.length === 3) ctl.abort() },
+  })
+  assert.deepEqual(waits, [1, 2, 2])
+  assert.ok(states.some(([s, m]) => s === 'busy' && m === 'Quá đông'))
+})
+
+test('connect: a clean end after chao reconnects at once and shows no flash', async () => {
+  const states = []
+  const ctl = new AbortController()
+  let n = 0
+  await connect({
+    open: async () => { if (++n === 3) ctl.abort(); return body(CHAO) }, onEvent() {}, onState: (s) => states.push(s), signal: ctl.signal,
+    sleep: async () => assert.fail('no wait after a clean end'),
+  })
+  assert.equal(n, 3)
+  assert.deepEqual(states.filter((s) => s !== 'live'), ['connecting']) // only the first connect says so
+})
+
+test('connect: abort during the backoff stops', async () => {
+  const ctl = new AbortController()
+  let calls = 0
+  await connect({ open: async () => { calls++; throw new Error('x') }, onEvent() {}, signal: ctl.signal, delays: [60000], sleep: (ms, signal) => new Promise((r) => { signal.addEventListener('abort', r); setTimeout(() => ctl.abort(), 5) }) })
+  assert.equal(calls, 1)
+})
