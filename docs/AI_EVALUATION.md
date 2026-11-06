@@ -97,6 +97,8 @@ Các số trên đo trên sourceSha256 `4087c2ed…`. Thay đổi từ đó: m�
 
 Từ `d49abe8b…`, các tệp của máy chủ chỉ được chuyển vào thư mục theo miền (`server/builder/`, `server/workflow/`, `server/ai/`, `server/requests/screening.js`, `eval/school-words.js`) và `HttpError` được tách từ `forms.js` sang `server/errors.js`, không đổi logic nào; dòng nhập và chú thích ghi đường dẫn cũ đổi theo. `promptSha256` giữ nguyên `071693cf…` (những gì mô hình đọc giống nhau từng byte) và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `244a8477…`.
 
+Từ `244a8477…`, `workflow/validate.js` nhận thêm đối tượng dữ liệu `fieldMeanings` (mục nào là số tiền, đơn vị chịu chi, loại chi, nhà cung cấp, dùng cho đồ thị tri thức; chỉ gắn bằng tay trên khung vẽ) và giữ riêng tên `fieldMeanings`, không cho mục biểu mẫu nào dùng. Trợ lý dựng quy trình không sinh đối tượng này. `promptSha256` giữ nguyên `071693cf…` và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `8c68c5e7…`.
+
 **Ngưỡng và kết quả.** Ngưỡng đặt trước khi chạy: bộ đối chứng đạt hợp lệ từ 70%, tức 9/12 ca, trên `claude-haiku-5-5`. Kết quả: 12/12, **đạt**. Cả 12 ca của bộ đối chứng hợp lệ; 10/12 vừa hợp lệ vừa đúng ý, 9/12 đúng cả bốn (mục bắt buộc 10, nguồn dữ liệu 10, nhóm duyệt 11). Không có lần chạy nào bị hủy hay thất bại, không có bản nào chứa từ ngữ của trường. Lời nhắc và quy tắc sửa đã đóng băng trước khi chạy bộ đối chứng và không đổi sau đó; bộ dev chỉ chỉnh trong các vòng ghi ở trên.
 
 | Nhóm ca của bộ đối chứng | Số ca | Hợp lệ | Đúng ý | Đúng cả bốn |

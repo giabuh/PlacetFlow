@@ -2,6 +2,7 @@
 // The data and organization rules of the graph checks (spec §6.1): groups, lookups, text, document and ledger, tables, screening.
 // Each message is the one spec.js gives the same mistake.
 import { ENTRY, OUTPUT } from '../workflow/validate.js'
+import { MEANING_LABEL } from '../workflow/meanings.js'
 import { UNSAFE_LITERAL, KEY, isLedgerUnit } from '../builder/spec.js'
 import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { ISSUE, deriveKey } from './model.js'
@@ -120,6 +121,28 @@ export function ruleFindings(graph, ctx) {
     }
     const ok = grouped.some((n) => n.kind !== 'staff' && (n.props.groups ?? []).includes('ban-giam-doc') && reaches(n.id))
     if (!ok) add('ledger-bgd', 'Cần một bước duyệt của Ban Giám đốc trước bước Cấp văn bản: phiếu vượt định mức do nhóm này duyệt')
+  })
+  // What start fields mean to the knowledge graph (spec B9): one field per meaning, a type that holds it, amount with unit.
+  const meant = fields.filter((f) => f.meaning)
+  const atStart = { node: nodes.find((n) => n.kind === 'start')?.id ?? null }
+  rule(() => {
+    const seen = new Set()
+    for (const f of meant) {
+      if (seen.has(f.meaning)) add('field-meaning-duplicate', `Ý nghĩa "${MEANING_LABEL[f.meaning]}" đã gắn cho một mục khác`, atStart)
+      seen.add(f.meaning)
+    }
+  })
+  rule(() => { if (meant.some((f) => f.meaning === 'amount' && !(f.type === 'long' && f.required))) add('field-meaning-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', atStart) })
+  rule(() => {
+    for (const f of meant) {
+      if (f.meaning !== 'amount' && !['string', 'enum'].includes(f.type)) add('field-meaning-type', `Mục "${f.name || f.id}" phải là chữ hoặc chọn một để mang ý nghĩa "${MEANING_LABEL[f.meaning]}"`, atStart)
+    }
+  })
+  rule(() => {
+    if (!meant.length) return
+    const amount = meant.some((f) => f.meaning === 'amount') || Boolean(ledger?.amount)
+    const unit = meant.some((f) => f.meaning === 'unit') || Boolean(ledger?.unit)
+    if (!amount || !unit) add('field-meaning-pair', 'Cần cả mục Số tiền và mục Đơn vị chịu chi để tính tác động khi duyệt', atStart)
   })
   rule(() => { if (tables.filter((t) => t.role === 'reasons').length > 1) add('reasons-count', 'Chỉ có một bảng lý do cho mỗi quy trình') })
   rule(() => {

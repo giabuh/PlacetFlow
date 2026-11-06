@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The list of fields of a start, staff or revise block: name, kind, required and the values of a choice. One setProps op per change. -->
+<!-- The list of fields of a start, staff or revise block: name, kind, required, the values of a choice and, on the start block, what the field means to the knowledge graph. One setProps op per change. -->
 <script setup>
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import { control } from '../../../ui/classes.js'
 import { newFieldId, newEnumId } from '../model/blocks.js'
+import { MEANINGS, MEANING_LABEL } from '../model/contract.js'
 
 const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true }, noFile: Boolean })
 const emit = defineEmits(['ops'])
@@ -13,12 +14,24 @@ const KINDS = [{ value: 'string', label: 'Chữ' }, { value: 'long', label: 'S�
 const kinds = () => KINDS.filter((k) => !(props.noFile && k.value === 'file'))
 const put = (fields) => emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value: fields }])
 const patch = (i, change) => put(props.node.props.fields.map((f, k) => (k === i ? { ...f, ...change } : f)))
-// `values` exists exactly on a choice (shape check), so leaving the kind drops it and a choice starts with one value.
+// The amount is a number; the unit, category and vendor's tax code are text or a choice.
+const fits = (meaning, type) => (meaning === 'amount' ? type === 'long' : type === 'string' || type === 'enum')
+const meanings = (f) => MEANINGS.filter((m) => fits(m, f.type))
+// `values` exists exactly on a choice (shape check), so leaving the kind drops it and a choice starts with one value; a
+// meaning the new kind cannot hold is dropped too.
 function retype(i, type) {
   put(props.node.props.fields.map((f, k) => {
     if (k !== i) return f
-    const { values, ...rest } = f
-    return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: '' }] } : { ...rest, type }
+    const { values, meaning, ...rest } = f
+    const kept = meaning && fits(meaning, type) ? { meaning } : {}
+    return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: '' }], ...kept } : { ...rest, type, ...kept }
+  }))
+}
+function mean(i, meaning) {
+  put(props.node.props.fields.map((f, k) => {
+    if (k !== i) return f
+    const { meaning: _old, ...rest } = f
+    return meaning ? { ...rest, meaning } : rest
   }))
 }
 const add = () => put([...props.node.props.fields, { id: newFieldId(props.graph), name: '', type: 'string', required: false }])
@@ -48,6 +61,12 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
         <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: $event.target.checked })" />
         Bắt buộc
       </label>
+      <UiField v-if="node.kind === 'start' && f.type !== 'file'" :id="`i-f${i}-meaning`" label="Ý nghĩa với đồ thị tri thức">
+        <select :id="`i-f${i}-meaning`" :class="control" @change="mean(i, $event.target.value)">
+          <option value="" :selected="!f.meaning">Không</option>
+          <option v-for="m in meanings(f)" :key="m" :value="m" :selected="f.meaning === m">{{ MEANING_LABEL[m] }}</option>
+        </select>
+      </UiField>
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">
         <div v-for="(v, c) in f.values" :key="v.id" class="flex items-center gap-2">
           <label :for="`i-f${i}-v${c}`" class="sr-only">Tên lựa chọn</label>
