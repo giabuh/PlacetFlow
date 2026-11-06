@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What-if absence and key people (spec 8, C3): gathers open tasks, holders and decision counts, then hands them to vang-mat.js.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { serializeXml } from '../workflow/bpmn.js'
 import { keycloak } from '../org/users.js'
 import { holdersWith } from '../org/units.js'
@@ -23,7 +24,7 @@ const { gw, bffToken, idp, watchable } = ctx
 const holdersOf = holdersWith(keycloak(idp))
 
 async function gather(req) {
-  try {
+  return orDown(DOWN, async () => {
     const svc = await bffToken()
     const procs = await watchable(svc, req.user.roles)
     const keys = new Set(procs.map((p) => p.key))
@@ -56,10 +57,7 @@ async function gather(req) {
     return { procs, steps, unitHeads, roles, holders, tasks, decisions,
       ten: new Map(labels.map((r) => [r.ma, r.ten])),
       limited: reads.some(({ hist, tasks: t }) => isLimited(hist, QUERY_LIMIT) || isLimited(t, QUERY_LIMIT)) }
-  } catch (e) {
-    if (e instanceof HttpError && e.status < 500 && !e.detail) throw e
-    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-  }
+  })
 }
 
 const guard = async (req) => {

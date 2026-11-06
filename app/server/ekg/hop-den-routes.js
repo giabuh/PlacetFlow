@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Decision black box (spec 3, C4): list and check the sealed decisions the viewer may read, and the organization as of a date.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { processName } from '../workflow/forms.js'
 import { manages } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
@@ -11,6 +12,7 @@ const enc = encodeURIComponent
 const PAGE = 30
 const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
 const BAD_DATE = 'Ngày không hợp lệ'
+const DOWN_DATE = 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau'
 const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
 const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 
@@ -112,12 +114,7 @@ app.get('/api/theo-ngay', async (req) => {
   const today = vnToday()
   if (!valid || ngay < '2000-01-01' || ngay > today) throw new HttpError(400, BAD_DATE)
   const at = (d) => gw(req.user.token, '/data/rpc/ekg_tai_ngay', { method: 'POST', body: { p: { ngay: d } } })
-  try {
-    const [atDate, homNay] = await Promise.all([at(ngay), at(today)])
-    return { ngay: atDate, homNay }
-  } catch (e) {
-    if (/"code":\s*"22023"/.test(String(e.detail ?? ''))) throw new HttpError(400, BAD_DATE)
-    throw e
-  }
+  const [atDate, homNay] = await orDown(DOWN_DATE, () => Promise.all([at(ngay), at(today)]), BAD_DATE)
+  return { ngay: atDate, homNay }
 })
 }

@@ -3,6 +3,7 @@
 // with the diff (thay-doi.js) and the path counter (duong-di.js). Nothing is stored. Every read runs as the service after
 // the caller's role has been checked.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { requireAdmin, BODY_LIMIT } from '../builder/routes.js'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
@@ -31,16 +32,6 @@ const PAGE = 1000
 const MAX_PAGES = 10
 const VERSION = /^[1-9]\d{0,5}$/
 const toVersion = (v) => (VERSION.test(String(v)) ? Number(v) : null)
-
-// Our own 4xx pass; a gateway error (gw always sets `detail`) or anything unexpected is the house 502.
-async function platform(fn) {
-  try {
-    return await fn()
-  } catch (e) {
-    if (e instanceof HttpError && e.status < 500 && !e.detail) throw e
-    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-  }
-}
 
 export function thayDoiRoutes(app, ctx) {
 const { gw, bffToken, rawXml, w: word, W: Word } = ctx
@@ -148,7 +139,7 @@ async function impact(svc, key, latest, before, after, truoc, sau) {
     quyChe: clauseEffects({ links, clauses, before: shapeB.candidates, after: shapeA.candidates, diff }), limited: work.limited }
 }
 
-app.get('/api/thay-doi', async (req) => platform(async () => {
+app.get('/api/thay-doi', async (req) => orDown(DOWN, async () => {
   gate(req.user)
   const svc = await bffToken()
   const defs = await latestDefinitions(gw, svc)
@@ -159,7 +150,7 @@ app.get('/api/thay-doi', async (req) => platform(async () => {
   })) }
 }))
 
-app.get('/api/thay-doi/:key', async (req) => platform(async () => {
+app.get('/api/thay-doi/:key', async (req) => orDown(DOWN, async () => {
   gate(req.user)
   const { tu, den } = req.query
   const [from, to] = [tu === undefined ? null : toVersion(tu), den === undefined ? null : toVersion(den)]
@@ -174,7 +165,7 @@ app.get('/api/thay-doi/:key', async (req) => platform(async () => {
   return impact(svc, req.params.key, latest, b, a, { loai: 'phien-ban', phienBan: before }, { loai: 'phien-ban', phienBan: after })
 }))
 
-app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => platform(async () => {
+app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => orDown(DOWN, async () => {
   gate(req.user)
   requireAdmin(req.user)
   const { graph, baseVersion } = req.body ?? {}
@@ -196,7 +187,7 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => pl
   return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: versions[0].version }, { loai: 'nhap', baseVersion, cu: baseVersion < versions[0].version })
 }))
 
-app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
+app.get('/api/thay-doi/:key/duong-di', async (req) => orDown(DOWN, async () => {
   gate(req.user)
   const v = req.query.phienBan === undefined ? null : toVersion(req.query.phienBan)
   if (req.query.phienBan !== undefined && v === null) throw new HttpError(400, BAD)

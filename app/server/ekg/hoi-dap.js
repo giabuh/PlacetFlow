@@ -4,6 +4,7 @@
 // whitelisted facts; citations and numbers are checked against those facts, else a deterministic answer is shown.
 import { chat as llmChat, toolArgs } from '../ai/agent.js'
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { foldName } from './concepts.js'
 import { vnToday } from './dates.js'
 import { day, vnd } from './format.js'
@@ -110,9 +111,7 @@ const labelOf = (n) => (n.kind === 'Vendor' ? vendorLabel(n.label, n.key) : n.la
 export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date() }) {
   const semantic = Boolean(embedder?.enabled)
   // Every read runs as the asking user; a platform failure is a graph failure, not a model failure.
-  const rpc = (user, name, p) => gw(user.token, `/data/rpc/${name}`, { method: 'POST', body: { p } }).catch((e) => {
-    throw Object.assign(new HttpError(502, GRAPH_DOWN), { detail: e.detail ?? e.message })
-  })
+  const rpc = (user, name, p) => orDown(GRAPH_DOWN, () => gw(user.token, `/data/rpc/${name}`, { method: 'POST', body: { p } }))
 
   // The catalog the user can read. Vendor keys (`Vendor:stk:<bank account>`) carry contact values, so the model sees
   // `ncc-<n>` instead, mapped back here.

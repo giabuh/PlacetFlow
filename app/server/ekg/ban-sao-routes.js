@@ -2,6 +2,7 @@
 // Spec 10 (C3): the digital twin. Every graph read runs with the user's own token, so row-level security decides what each leader
 // sees; only the first live event reads the sync state with the service token.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { vnToday } from './dates.js'
 import { realDate, latestDefinitions, managedKeys, guard } from './hop-den-routes.js'
 import { NODE_TYPES, publicProps, toJsonLd, toNgsiLd } from './ban-sao.js'
@@ -23,14 +24,7 @@ function dayOf(v) {
 }
 
 // 22023 is the SQL's own "bad input"; any other failure of the platform is a 502 that says so.
-async function read(gw, token, fn, p) {
-  try {
-    return await gw(token, `/data/rpc/${fn}`, { method: 'POST', body: { p } })
-  } catch (e) {
-    if (/"code":\s*"22023"/.test(String(e.detail ?? ''))) throw new HttpError(400, BAD)
-    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-  }
-}
+const read = (gw, token, fn, p) => orDown(DOWN, () => gw(token, `/data/rpc/${fn}`, { method: 'POST', body: { p } }), BAD)
 
 export function banSaoRoutes(app, ctx) {
 const { gw, bffToken, live, definitionXml } = ctx
@@ -128,11 +122,7 @@ app.get('/api/ban-sao/truc-tiep', async (req, reply) => {
   let scope = null
   if (!req.user.roles.includes('ban-giam-doc')) {
     const svc = await bffToken()
-    try {
-      scope = new Set(await managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user))
-    } catch (e) {
-      throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-    }
+    scope = new Set(await orDown(DOWN, async () => managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user)))
   }
   // The sync state is the only graph read with the service token; a failure still opens the stream (the client reloads on every connect).
   const state = await (async () => { try { return await gw(await bffToken(), '/data/rpc/ekg_state', { method: 'POST', body: {} }) } catch { return null } })()

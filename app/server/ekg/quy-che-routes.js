@@ -2,6 +2,7 @@
 // Internal regulations (spec 4, C3): register a version, read it with its links, compare versions, propose and confirm links.
 // The tables are service-only; every read and write here runs as the service after the caller's role has been checked.
 import { HttpError } from '../errors.js'
+import { badInput } from './gateway-errors.js'
 import { requireAdmin } from '../builder/routes.js'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.js'
 import { latestDefinitions } from './hop-den-routes.js'
@@ -112,8 +113,8 @@ async function rpc(svc, name, p) {
   try {
     return await gw(svc, `/data/rpc/${name}`, { method: 'POST', body: { p } })
   } catch (e) {
-    const d = String(e.detail ?? '')
-    if (!/"code":\s*"22023"/.test(d)) throw e
+    if (!badInput(e)) throw e
+    const d = String(e.detail)
     throw new HttpError(d.includes(NO_POLICY) ? 404 : 400, d.includes(NO_POLICY) ? NO_POLICY : BAD)
   }
 }
