@@ -125,7 +125,8 @@
     }
   ],
   "managers": [
-    "ban-giam-doc"
+    "ban-giam-doc",
+    "qt-tai-chinh"
   ],
   "name": "Đề nghị thanh toán",
   "nextFieldNo": 1,

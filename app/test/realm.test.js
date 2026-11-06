@@ -56,7 +56,7 @@ test('enterprise realm has exactly the demo accounts of the plan', { skip }, () 
   // default-roles-dxos is Keycloak's own baseline role, not a plan role
   const users = doanh.users.filter(u => !u.serviceAccountClientId).map(u => [u.username, u.realmRoles.filter(r => r !== 'default-roles-dxos').sort()])
   assert.deepEqual(Object.fromEntries(users), {
-    admin: ['admin'], 'qt.hethong': ['quan-tri-he-thong'], 'qt.quytrinh': ['nhan-vien', 'quan-tri-quy-trinh'],
+    admin: ['admin'], 'qt.hethong': ['quan-tri-he-thong'], 'qt.quytrinh': ['nhan-vien', 'qt-tai-chinh', 'quan-tri-quy-trinh'],
     giamdoc: ['ban-giam-doc', 'nhan-vien'], 'tp.mkt': ['nhan-vien', 'tp-mkt'], 'nv.mkt': ['nhan-vien'],
     'nv.kho': ['nhan-vien'], 'tp.kho': ['nhan-vien', 'tp-kho'], ketoan: ['ke-toan', 'nhan-vien', 'tp-ktoan'],
   })

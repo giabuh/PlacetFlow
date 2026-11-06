@@ -4,6 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { foldText } from '../server/ekg/embed.js'
 import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv } from '../data/doanh-nghiep/seed.mjs'
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -101,4 +103,34 @@ test('the enterprise realm holds exactly the ACCOUNTS', { skip: existsSync(new U
 
 test('fictional names only', () => {
   assert.ok(VENDORS.every((v) => v.ten.endsWith(' (mẫu)') && v.mst.startsWith('99001')))
+})
+
+// The lessons demo (EKG spec 5, C6): ten sent-back mua-sam thiet-bi requests appended after the 570 coded rows.
+const OLD_CSV_SHA256 = '5ab62c517d5afa90303d7438794929e7e049987bb8314fee4f0d1377a73bae55'
+const tokens = (t) => new Set(foldText(t).split(' '))
+const jaccard = (a, b) => { const x = tokens(a); const y = tokens(b); return [...x].filter((w) => y.has(w)).length / new Set([...x, ...y]).size }
+const planted = rows.slice(570)
+
+test('the 570 coded rows are byte-identical to the old CSV; the planted lesson rows are appended after them', () => {
+  assert.equal(createHash('sha256').update(historyCsv().split('\n').slice(0, 571).join('\n') + '\n').digest('hex'), OLD_CSV_SHA256)
+  assert.equal(planted.length, 10)
+  assert.equal(planted[0].ma, 'SC-0571')
+  assert.deepEqual(planted.map((r) => r.ma), planted.map((_, i) => `SC-0${571 + i}`))
+  assert.ok(planted.every((r, i) => i === 0 || planted[i - 1].ngay <= r.ngay))
+  assert.ok(planted.every((r) => r.quy_trinh === 'mua-sam' && r.loai_chi === 'thiet-bi' && r.so_tien >= 21_000_000 && r.so_tien <= 45_000_000 && !['mkt', 'kho'].includes(r.don_vi)))
+  assert.ok(planted.every((r) => ['tu-choi', 'bo-sung'].includes(r.ket_qua) && r.ngay >= '2025-12-01' && r.ngay < NOW))
+})
+
+test('the planted paraphrases are one lesson (Jaccard >= 0.6) apart from "Thiếu báo giá"', () => {
+  const reasons = [...new Set(planted.map((r) => r.ly_do))]
+  assert.equal(reasons.length, 3)
+  for (const a of reasons) for (const b of reasons) if (a !== b) assert.ok(jaccard(a, b) >= 0.6, `${a} / ${b}`)
+  for (const a of reasons) assert.ok(jaccard(a, 'Thiếu báo giá') < 0.6)
+})
+
+test('the planted lesson is field-correlated: at least half of the thiet-bi mua-sam requests above its minimum carry it', () => {
+  const min = Math.floor(Math.min(...planted.map((r) => r.so_tien)) / 1e6) * 1e6
+  const matching = rows.filter((r) => r.quy_trinh === 'mua-sam' && r.loai_chi === 'thiet-bi' && r.so_tien >= min)
+  const carrying = matching.filter((r) => planted.includes(r))
+  assert.ok(carrying.length >= 3 && carrying.length / matching.length >= 0.5, `${carrying.length}/${matching.length}`)
 })
