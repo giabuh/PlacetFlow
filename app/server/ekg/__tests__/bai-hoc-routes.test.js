@@ -36,7 +36,7 @@ async function harness(t) {
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/identitylinks$/.exec(path)
     if (m) return state.links
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)$/.exec(path)
-    if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1]))
+    if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1])) ?? Promise.reject(Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET -> 404' }))
     if (path.startsWith('/workflow/form/form-data?processDefinitionId=')) {
       return { formProperties: [{ id: 'soTien', name: 'Số tiền', type: 'long', required: state.optional !== 'soTien' }, { id: 'loaiChi', name: 'Loại chi', type: 'enum', required: state.optional !== 'loaiChi', enumValues: [{ id: 'thiet-bi', name: 'Thiết bị' }, { id: 'khac', name: 'Khác' }] }] }
     }
@@ -232,6 +232,12 @@ test('canh-bao refuses an old definition id', async (t) => {
   const res = await call('GET', '/api/bai-hoc/canh-bao?processId=mua-sam:2:5', null, 'staff')
   assert.equal(res.statusCode, 409)
   assert.match(res.json().message, /vừa được cập nhật/)
+})
+
+test('canh-bao: an unknown definition id is 404, not a platform failure', async (t) => {
+  const { state, call } = await harness(t)
+  state.links = [{ type: 'candidate', group: 'nv-mkt' }]
+  assert.equal((await call('GET', '/api/bai-hoc/canh-bao?processId=khong-co:1:x', null, 'staff')).statusCode, 404)
 })
 
 test('with two state rows a write goes to the newest, so hiding and the rule both survive', async (t) => {

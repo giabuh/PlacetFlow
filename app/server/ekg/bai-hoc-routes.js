@@ -133,10 +133,11 @@ app.post('/api/bai-hoc/luat', async (req) => {
 app.get('/api/bai-hoc/canh-bao', async (req) => {
   const { processId } = req.query ?? {}
   if (!isText(processId, 200)) throw new HttpError(400, BAD)
+  // Outside platform(), like the requests routes: an unknown definition id is the platform's 404, not "try later".
+  const svc = await bffToken()
+  const def = await startableDefinition(svc, req.user, processId)
+  await requireLatest(svc, def)
   return platform(async () => {
-    const svc = await bffToken()
-    const def = await startableDefinition(svc, req.user, processId)
-    await requireLatest(svc, def)
     const { fields, items } = await read(svc, def)
     return { fields, items: warningsOf(items) }
   })
