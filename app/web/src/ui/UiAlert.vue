@@ -1,7 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Inline message: errors are announced at once (role=alert), information politely (role=status). -->
 <script setup>
+import { inject } from 'vue'
+
 defineProps({ tone: { type: String, default: 'info' } })
+const legacy = inject('legacyTheme', false)
 const TONE = {
   error: 'border-red bg-red-tint text-red-deep',
   wait: 'border-amber bg-amber-tint text-charcoal',
@@ -10,8 +13,8 @@ const TONE = {
 </script>
 
 <template>
-  <div :role="tone === 'error' ? 'alert' : 'status'" class="rounded-button border-l-3 px-3.5 py-2.5 text-body"
-    :class="TONE[tone] ?? TONE.info">
+  <div :role="tone === 'error' ? 'alert' : 'status'" class="px-3.5 py-2.5 text-body"
+    :class="[legacy ? 'rounded-button border-l-3' : 'rounded-md border', TONE[tone] ?? TONE.info]">
     <slot />
   </div>
 </template>

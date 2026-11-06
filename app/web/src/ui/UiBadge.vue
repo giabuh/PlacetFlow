@@ -15,7 +15,7 @@ TONE.info = TONE.current // older name of the blue tone
 </script>
 
 <template>
-  <span class="inline-flex w-fit max-w-full items-center gap-1.5 rounded-pill border px-2 py-0.75 text-micro font-medium" :class="TONE[tone]">
+  <span class="inline-flex w-fit max-w-full items-center gap-1.5 rounded-pill border px-2 py-0.75 text-micro font-semibold" :class="TONE[tone]">
     <span class="size-1.25 shrink-0 rounded-pill bg-current" aria-hidden="true"></span>
     <span class="min-w-0 wrap-anywhere"><slot /></span>
   </span>
