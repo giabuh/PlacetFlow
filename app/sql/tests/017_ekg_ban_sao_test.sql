@@ -241,7 +241,7 @@ BEGIN
   BEGIN PERFORM api.ekg_ban_sao_tim('{}'); ASSERT false, 'tim without q'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   ASSERT jsonb_array_length(api.ekg_ban_sao_tim(jsonb_build_object('q', repeat('a', 100)))) = 0, '100 characters are allowed';
   BEGIN PERFORM api.ekg_ban_sao_nut('{}'); ASSERT false, 'nut without key'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  FOREACH bad IN ARRAY ARRAY['{}', '{"phan": "x"}', '{"phan": "nut", "gioiHan": 0}', '{"phan": "nut", "gioiHan": 501}',
+  FOREACH bad IN ARRAY ARRAY['{}', '{"phan": "x"}', '{"phan": "nut", "gioiHan": 0}', '{"phan": "nut", "gioiHan": 5001}',
       '{"phan": "nut", "gioiHan": "a"}', '{"phan": "nut", "sau": "a"}', '{"phan": "nut", "sau": -1}'] LOOP
     BEGIN PERFORM api.ekg_ban_sao_xuat(bad::jsonb); ASSERT false, 'xuat ' || bad;
     EXCEPTION WHEN invalid_parameter_value THEN NULL; END;

@@ -114,8 +114,8 @@ function addRelated() {
 
 function download(dang) {
   run('Đang chuẩn bị tệp…', async () => {
-    const doc = await api(`/ban-sao/xuat?dang=${dang}${asOf() && `&${asOf()}`}`)
-    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/ld+json' }))
+    const file = await api(`/ban-sao/xuat?dang=${dang}${asOf() && `&${asOf()}`}`, { raw: true })
+    const url = URL.createObjectURL(file)
     const a = Object.assign(document.createElement('a'), { href: url, download: exportName(dang, ngay.value, today) })
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)

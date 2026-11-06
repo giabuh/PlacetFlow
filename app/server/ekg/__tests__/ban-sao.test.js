@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { NODE_KINDS, EDGE_KINDS } from '../concepts.js'
 import { NODE_TYPES, EDGE_TERMS, PROPS, CONTEXT, publicProps, publicEdgeProps, exportKey, iri, toJsonLd, toNgsiLd } from '../ban-sao.js'
+process.env.BFF_CLIENT_SECRET ??= 'test-secret'
 
 test('every node and edge kind has a mapping row, including the spec 4 kinds', () => {
   for (const k of [...NODE_KINDS, 'Policy', 'Clause']) {
@@ -143,4 +145,19 @@ test('Record keys and the id in their label are pseudonymous', () => {
   assert.ok(r['prov:wasAttributedTo'].some((x) => x['@id'] === iri('Unit:mkt')))
   assert.ok(!('validFrom' in ng.find((e) => e.type === 'Unit')))
   assert.ok(!('prov:generatedAtTime' in ld['@graph'].find((o) => o['@id'] === iri('Unit:mkt'))), 'no time, no key')
+})
+
+test('exportKey is keyed: not the plain sha256 prefix, stable, and needs the secret', () => {
+  const plain = `Vendor:${createHash('sha256').update('Vendor:stk:1').digest('hex').slice(0, 16)}`
+  assert.notEqual(exportKey('Vendor:stk:1'), plain)
+  assert.equal(exportKey('Vendor:stk:1'), exportKey('Vendor:stk:1'))
+  const keep = process.env.BFF_CLIENT_SECRET
+  process.env.BFF_CLIENT_SECRET = 'other'
+  const other = exportKey('Vendor:stk:1')
+  process.env.BFF_CLIENT_SECRET = keep
+  assert.notEqual(other, exportKey('Vendor:stk:1'))
+  delete process.env.BFF_CLIENT_SECRET
+  assert.throws(() => exportKey('Vendor:stk:1'))
+  assert.equal(exportKey('Unit:mkt'), 'Unit:mkt')
+  process.env.BFF_CLIENT_SECRET = keep
 })

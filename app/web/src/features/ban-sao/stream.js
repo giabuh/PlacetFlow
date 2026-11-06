@@ -3,6 +3,7 @@
 // It reads a fetch body because EventSource cannot send the Bearer token that /api needs.
 
 export const DELAYS = [1000, 2000, 4000, 8000, 16000, 30000]
+const WATCHDOG = 45000 // three missed 15 s pings: the connection is dead without saying so
 const MIN_LIFE = 5000 // a stream that ends sooner than this is not a healthy connection
 
 // Complete events of `text` (blank-line separated, LF or CRLF) and the unfinished tail to prepend to the next chunk.
@@ -42,7 +43,7 @@ const nap = (ms, signal) => new Promise((resolve) => {
 // 'denied' (403, the server's message; ends for good). A stream the server ends cleanly after `chao`, having lived at least 5 s, reconnects at once and
 // says nothing; a shorter one backs off like a failure. Otherwise the wait grows along `delays` and restarts at the first step after a connection that delivered
 // `chao`. `sleep` is injectable for tests.
-export async function connect({ open, onEvent, onState = () => {}, signal, delays = DELAYS, sleep = nap, now = Date.now }) {
+export async function connect({ open, onEvent, onState = () => {}, signal, delays = DELAYS, sleep = nap, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let step = 0
   let quiet = false // the last stream ended cleanly, or the server said busy: reconnect without a state flash
   while (!signal?.aborted) {
@@ -57,7 +58,12 @@ export async function connect({ open, onEvent, onState = () => {}, signal, delay
       const reader = body.getReader()
       const decoder = new TextDecoder()
       let tail = ''
+      let dog
+      let stalled = false
+      const arm = () => { clearTimer(dog); dog = setTimer(() => { stalled = true; reader.cancel().catch(() => {}) }, WATCHDOG) }
+      try {
       for (;;) {
+        arm()
         const { done, value } = await reader.read()
         if (done) break
         const { events, rest } = parseSse(tail + decoder.decode(value, { stream: true }))
@@ -68,7 +74,8 @@ export async function connect({ open, onEvent, onState = () => {}, signal, delay
           onEvent(e)
         }
       }
-      state = greeted && now() - born >= MIN_LIFE ? 'clean' : 'retrying'
+      } finally { clearTimer(dog) }
+      state = !stalled && greeted && now() - born >= MIN_LIFE ? 'clean' : 'retrying'
     } catch (e) {
       if (e?.status === 403) { if (!signal?.aborted) onState('denied', e.message); return }
       if (e?.status === 503) { state = 'busy'; message = e.message }
