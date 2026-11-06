@@ -134,10 +134,8 @@ app.post('/api/requests', async (req) => {
   }
   // After the request is safely created: nothing here may undo it.
   const quyTrinh = row?.process_key ?? String(processId).split(':')[0]
-  try {
-    ekgSync?.touch()
-    if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh })
-  } catch (err) { req.log.error(err) }
+  try { ekgSync?.touch() } catch (err) { req.log.error(err) }
+  try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { req.log.error(err) }
   return row
 })
 

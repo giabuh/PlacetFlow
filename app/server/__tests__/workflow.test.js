@@ -64,7 +64,7 @@ async function fixture(t, options = {}) {
         return null
       }
       if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên' }
-      if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'p1', processDefinitionKey: 'xac-nhan-sinh-vien' }
+      if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return state.noKey ? { id: 'p1' } : { id: 'p1', processDefinitionKey: 'xac-nhan-sinh-vien' }
       if (path === '/data/requests') {
         if (state.failInsert) throw new Error('database down')
         return [{ id: 1, ...opts.body }]
@@ -1617,4 +1617,14 @@ test('a failing graph sync or live screen never turns a created request or a dec
   state.user = { username: 'officer', roles: ['ctsv'] }
   state.task.processDefinitionId = 'xac-nhan-sinh-vien:2:1'
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
+})
+
+test('a failing graph sync does not drop the live event; the process key comes from the definition id when Flowable sends no key', async (t) => {
+  const { state, call } = await fixture(t)
+  state.touchFails = true
+  state.noKey = true
+  const created = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
+  assert.equal(created.statusCode, 200, created.body)
+  assert.deepEqual(state.events, [{ loai: 'gui', quyTrinh: 'xac-nhan-sinh-vien' }])
+  assert.equal(state.paths.find((p) => p.path === '/data/requests').body.process_key, 'xac-nhan-sinh-vien')
 })

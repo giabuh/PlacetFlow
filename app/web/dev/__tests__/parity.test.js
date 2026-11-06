@@ -87,18 +87,25 @@ const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, ow
 // What the graph functions of spec 9 give (app/sql/011_ekg_hoi_dap.sql), small; the fake model plans three steps, then cites every fact.
 const HD_REQ = { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', score: 0, props: { amount: 21000000, unit: 'hcth', category: 'in-an', vendor: 'Vendor:mst:0109876543', vendorName: 'Công ty In Mẫu',
   status: 'approved', submittedAt: '2026-10-12', decidedAt: '2026-10-14', title: 'In ấn tài liệu sự kiện', reasons: [], process: 'duyet-to-trinh', year: 2026 } }
-// The four SQL reads (app/sql/017_ekg_ban_sao.sql) answered from the mock's own twin, so the BFF's mapping is what gets compared.
+// What the four SQL reads of app/sql/017_ekg_ban_sao.sql answer, written by hand from their jsonb_build_object keys (spec C1), not from
+// the mock: the test fails when the mock and the SQL drift apart.
+const BS_NODES = [
+  { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', an: 0 },
+  { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', an: 3 },
+  { key: 'Process:mua-sam', kind: 'Process', label: 'Mua sắm', an: 0 },
+]
+const BS_FULL = {
+  'Unit:mkt': { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: { code: 'mkt' }, source: { kind: 'view', ref: 'ns_don_vi' }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS' }], total: 1 },
+  'Organization:dxos': { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'vao', key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }], total: 1 },
+}
 function banSaoRpc(fn, p) {
-  const T = F.TWIN
-  if (fn === 'khung') return F.banSaoKhung('lead')
-  if (fn === 'tim') return F.banSaoTim('lead', p.q, p.loai).items
-  if (fn === 'nut') {
-    const { node, links, total } = F.banSaoNut('lead', p.key)
-    const { nguon, ...rest } = node
-    return { ...rest, source: nguon, links, total }
-  }
-  const rows = p.phan === 'nut' ? T.nodes : T.edges.map((e) => ({ ...e, props: {}, tu: '2026-01-01T00:00:00+00:00' }))
-  return { rows, sau: null }
+  if (fn === 'khung') return { nodes: BS_NODES, edges: [{ src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf' }], limited: false }
+  if (fn === 'tim') return [{ key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }]
+  if (fn === 'nut') return BS_FULL[p.key] ?? null
+  if (p.phan === 'nut') return { rows: BS_NODES.map(({ an, ...n }) => ({ id: 1, ...n, props: BS_FULL[n.key]?.props ?? {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00' })), sau: null }
+  return { rows: [{ id: 1, src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf', props: {}, tu: '2026-01-01T00:00:00+00:00' }], sau: null }
 }
 const HOI_DAP_RPC = {
   ekg_hoi_danh_muc: { units: [{ code: 'hcth', name: 'Phòng Hành chính' }], processes: [{ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' }], categories: [{ code: 'in-an', name: 'In ấn' }],
