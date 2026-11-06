@@ -13,6 +13,7 @@ export const ROUTES = {
   docs: 'van-ban',
   operations: 'van-hanh',
   insights: 'vuong-mac',
+  lienThong: 'lien-thong',
   admin: 'quan-ly',
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',

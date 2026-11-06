@@ -141,3 +141,34 @@ test('the level is the highest factor, which comes first; the graph is small, so
   assert.ok(i.graph.edges.every((e) => ids.has(e.source) && ids.has(e.target)))
   assert.equal(i.graph.nodes.find((x) => x.id === 'Record:mh_ncc:N0').from, 'Mua hàng · mh_ncc · N0')
 })
+
+test('spec 2: an asset another department holds from this vendor — renewal soon, duplicate later, nothing once expired or unrelated', () => {
+  const asset = (expiresAt, name = 'Bản quyền phần mềm thiết kế (12 tháng)') => ({ key: 'Record:kho_tai_san:TS-003', label: 'Tài sản: TS-003',
+    props: { view: 'kho_tai_san', id: 'TS-003', name, purchasedAt: '2025-11-25', expiresAt }, source: { view: 'kho_tai_san', label: 'Tài sản', department: 'Kho vận' } })
+  const r = { label: 'Mua bản quyền phần mềm thiết kế' }
+  const soon = factor(run({ assets: [asset('2026-11-25')] }, r), 'anomaly.assetHeld')
+  assert.equal(soon.level, 'thap')
+  assert.equal(soon.text, 'Kho vận đang giữ tài sản “Bản quyền phần mềm thiết kế (12 tháng)” của nhà cung cấp này, còn hạn đến 25/11/2026 (TS-003): sắp hết hạn, nhiều khả năng đây là gia hạn.')
+  assert.deepEqual(soon.related, ['Record:kho_tai_san:TS-003'])
+  assert.deepEqual(soon.path.map((s) => s.node ?? s.edge ?? s.fact), ['Request:pi:p1', 'pays', V, 'suppliedBy', 'Record:kho_tai_san:TS-003', 'Kho vận'])
+  const later = factor(run({ assets: [asset('2027-06-01')] }, r), 'anomaly.assetHeld')
+  assert.equal(later.level, 'trung-binh')
+  assert.match(later.text, /còn hạn đến 01\/06\/2027 \(TS-003\): kiểm tra có mua trùng không\.$/)
+  assert.equal(factor(run({ assets: [asset('2026-10-31')] }, r), 'anomaly.assetHeld'), undefined, 'expired the day before')
+  assert.equal(factor(run({ assets: [asset('2026-11-25', 'Máy in màu A3')] }, r), 'anomaly.assetHeld'), undefined, 'another thing')
+  const g = run({ assets: [asset('2026-11-25')] }, r).graph
+  assert.ok(g.nodes.some((n) => n.id === 'Record:kho_tai_san:TS-003' && n.from === 'Kho vận · kho_tai_san · TS-003'))
+  assert.ok(g.edges.some((e) => e.source === 'Record:kho_tai_san:TS-003' && e.target === V && e.kind === 'suppliedBy'))
+})
+
+test('spec 2: a key value the departments record differently — assigned, reported fixed, and with no master to ask', () => {
+  const c = (over) => ({ concept: 'bankAccount', master: 'Phòng Mua hàng', deviating: 'Phòng Kế toán', state: 'mo', ...over })
+  const open = factor(run({ conflicts: [c()] }), 'anomaly.dataConflict')
+  assert.equal(open.level, 'cao')
+  assert.equal(open.text, 'Số tài khoản của Vân Khê (mẫu) khác nhau giữa Phòng Mua hàng và Phòng Kế toán; Phòng Kế toán đang được giao xử lý.')
+  assert.match(factor(run({ conflicts: [c({ state: 'cho-kiem-tra' })] }), 'anomaly.dataConflict').text, /; Phòng Kế toán đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại\.$/)
+  assert.equal(factor(run({ conflicts: [c({ concept: 'taxCode', master: null, deviating: null })] }), 'anomaly.dataConflict').text,
+    'Mã số thuế của Vân Khê (mẫu) khác nhau giữa các phòng ban và chưa có nguồn gốc để đối chiếu.')
+  assert.equal(run({ conflicts: [c()] }).level, 'cao', 'it alone raises the level')
+  assert.equal(run().factors.some((f) => f.code === 'anomaly.dataConflict' || f.code === 'anomaly.assetHeld'), false, 'a spec 1 slice has neither')
+})

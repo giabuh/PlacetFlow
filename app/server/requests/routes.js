@@ -2,6 +2,7 @@
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
+import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
@@ -23,7 +24,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -31,7 +32,7 @@ app.get('/api/processes', async (req) => {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.map(async (d) => {
+  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
@@ -252,6 +253,7 @@ app.get('/api/tasks/:id', async (req) => {
     taskDefinitionKey: task.taskDefinitionKey,
     name: task.name,
     process: instanceProcess(pi),
+    processKey: String(pi.processDefinitionId ?? '').split(':')[0] || null,
     initiator: v.initiator,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
@@ -290,7 +292,10 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
 
 app.post('/api/tasks/:id', async (req) => {
   const svc = await bffToken()
-  await completeTask(svc, req.user, await allowedTask(svc, req.user, req.params.id), req.body?.values)
+  const task = await allowedTask(svc, req.user, req.params.id)
+  // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
+  if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, req.body?.values ?? {})
+  await completeTask(svc, req.user, task, req.body?.values)
   return { ok: true }
 })
 
@@ -310,6 +315,10 @@ app.post('/api/tasks/batch', async (req) => {
   // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
   for (const task of tasks) {
     try {
+      if (isSystemProcess(task.processDefinitionId)) {
+        skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận liên thông, hãy mở để xử lý` })
+        continue
+      }
       const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
       if (!isReview(form)) {

@@ -5,12 +5,17 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 
 - Dữ liệu doanh nghiệp mẫu mang ngày 2025-11-01 … 2026-10-31, ngân sách cho 2026 và 2027. Sau 2027 phải dời ngày trong bộ sinh dữ liệu. Chuyển một bản cài giữa hai chế độ (trường và doanh nghiệp) cần volume trống.
 - Đồ thị tri thức:
-  - Hồ sơ chỉ hợp nhất theo khóa chính xác. Tên gõ tay vẫn đứng riêng, như nhà cung cấp của Kho; so khớp tên mới ở dạng kế hoạch.
+  - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
   - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.
   - Mức tác động chỉ để tham khảo và không đổi định tuyến.
   - Mỗi lần đồng bộ đọc tối đa 1000 dòng mỗi trang và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
   - Một bản cài là một tổ chức.
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
+  - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
+  - Trưởng đơn vị không sửa bảng nghĩa ngay trong việc xác nhận, chỉ duyệt hoặc trả lại kèm ý kiến. Quản trị hệ thống sửa rồi gửi lại.
+  - Bản đồ liên thông xếp các nguồn trên một vòng: khoảng 8 nguồn thì các khối còn không chồng lên nhau.
+  - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
+  - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP).

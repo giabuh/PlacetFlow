@@ -58,7 +58,7 @@ test('enterprise realm has exactly the demo accounts of the plan', { skip }, () 
   assert.deepEqual(Object.fromEntries(users), {
     admin: ['admin'], 'qt.hethong': ['quan-tri-he-thong'], 'qt.quytrinh': ['nhan-vien', 'quan-tri-quy-trinh'],
     giamdoc: ['ban-giam-doc', 'nhan-vien'], 'tp.mkt': ['nhan-vien', 'tp-mkt'], 'nv.mkt': ['nhan-vien'],
-    'nv.kho': ['nhan-vien'], 'tp.kho': ['nhan-vien', 'tp-kho'], ketoan: ['ke-toan', 'nhan-vien'],
+    'nv.kho': ['nhan-vien'], 'tp.kho': ['nhan-vien', 'tp-kho'], ketoan: ['ke-toan', 'nhan-vien', 'tp-ktoan'],
   })
 })
 

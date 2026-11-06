@@ -83,6 +83,16 @@ Bảng **Tác động nếu duyệt** nhờ model diễn đạt 2-3 câu từ c�
 - **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì chữ của các yếu tố tới Anthropic.
 - **Chưa có đo đạc nào** cho phần tóm tắt này. Bước chặn số bảo đảm con số, không bảo đảm câu văn đúng ý.
 
+## Đề xuất nghĩa cột (liên thông dữ liệu)
+
+Khi quản trị hệ thống đăng ký một nguồn, model đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`app/server/ekg/mapping.js`, một lời gọi công cụ `propose_mapping`).
+
+- **Model nhận gì:** tên và nhãn của nguồn, tên và nhãn các cột, danh sách đơn vị, và dạng dữ liệu của tối đa 50 dòng: tỷ lệ trống, số chữ số, có phải email hay ngày, có dấu tiếng Việt, tỷ lệ giá trị khác nhau. Không có giá trị nào.
+- **Kiểm tra câu trả lời:** loại thực thể và cột khóa phải có thật. Nghĩa thuộc loại khác, cột không có, hoặc một nghĩa gán cho hai cột bị bỏ; đơn vị lạ thành trống. Khi model không trả lời hay trả lời sai dạng, quy tắc theo tên cột đề xuất thay, và màn hình ghi "Đề xuất theo tên cột (không dùng AI)".
+- **Không có gì được lưu từ đề xuất:** quản trị viên sửa rồi gửi, và trưởng đơn vị sở hữu duyệt trước khi nguồn vào đồ thị.
+- **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì tên cột và dạng dữ liệu tới Anthropic.
+- **Chưa có đo đạc nào** cho phần này. So khớp tên nhà cung cấp và phát hiện dữ liệu lệch không dùng AI.
+
 ## Trợ lý gợi ý quy trình
 
 Trên khung vẽ trống (**Tạo quy trình**), ô **✦ Mô tả bằng lời, AI vẽ giúp** và nút **✦ AI vẽ quy trình** ở góc trên bên phải mở một khung nhập: người quản trị mô tả quy trình bằng tiếng Việt, trợ lý gọi mô hình ba lượt (thông tin chung và mục cần điền; nguồn dữ liệu và luật; cấp duyệt) rồi vẽ các khối lên khung vẽ, từng khối một, có nút **Dừng**. Người quản trị đọc lại, sửa, **Chạy thử** và **Triển khai bản mới** bằng chính các đường của khung vẽ; trợ lý không có quyền nào mà khung vẽ chưa có, và khung vẽ vẫn chạy y như cũ khi không dùng nó. Chỗ trợ lý muốn nhắc hiện thành huy hiệu tím trên khối; ghi chú không gắn được vào khối nằm trong thẻ **Trợ lý ghi chú**, đọc xong bấm **Đã đọc**.
@@ -110,6 +120,8 @@ Từ `d49abe8b…`, các tệp của máy chủ chỉ được chuyển vào th�
 Từ `244a8477…`, `workflow/validate.js` nhận thêm đối tượng dữ liệu `fieldMeanings` (mục nào là số tiền, đơn vị chịu chi, loại chi, nhà cung cấp, dùng cho đồ thị tri thức; chỉ gắn bằng tay trên khung vẽ) và giữ riêng tên `fieldMeanings`, không cho mục biểu mẫu nào dùng. Trợ lý dựng quy trình không sinh đối tượng này. `promptSha256` giữ nguyên `071693cf…` và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `8c68c5e7…`.
 
 Sổ nguồn dữ liệu đang chạy nay có thêm `ekg_ngan_sach` (chỉ số ngân sách tính từ đồ thị tri thức, không phải dữ liệu cá nhân); đợt đo đóng băng không đo nguồn này. Không hàm băm nào đổi.
+
+Từ `a01a4834…`, `workflow/validate.js` từ chối khóa của quy trình hệ thống (`xac-nhan-lien-thong`) trong gói tải lên và quy trình vẽ, không đổi gì khác. `promptSha256` giữ nguyên `071693cf…` và không ca nào của bộ dev hay bộ đối chứng đổi kết quả; bản đóng băng nay ghi `a4ca65fc…`. Danh mục dữ liệu của doanh nghiệp mẫu có thêm các nguồn cho phần liên thông; đợt đo đóng băng không đo các nguồn này.
 
 Từ `8c68c5e7…`, `app/package-lock.json` có thêm hai gói phông chữ của giao diện mới (`@fontsource-variable/plus-jakarta-sans`, `@fontsource/be-vietnam-pro`, chỉ dùng ở web); không mã nào bộ đo chạy thay đổi. `promptSha256` giữ nguyên `071693cf…`; bản đóng băng nay ghi `a01a4834…`.
 

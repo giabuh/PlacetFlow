@@ -1433,3 +1433,50 @@ test('batch approval skips a staff task', async (t) => {
   assert.equal(res.skipped[0].message, 'Việc "Phòng TC nhập số liệu" không phải bước duyệt, hãy mở để xử lý')
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
 })
+
+test('the system process is in no catalog and cannot be started, although it names no starter group', async (t) => {
+  // Without the filters every assertion below fails: the system definition is listed (no starter group reads as open to
+  // everyone), started, read for the administrator's list, and answers 403 rather than 404 in the designer.
+  const SYSTEM = { id: 'xac-nhan-lien-thong:1:9', key: 'xac-nhan-lien-thong', name: 'Xác nhận liên thông dữ liệu', version: 1, deploymentId: 'dep-system' }
+  const OTHER = { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', version: 2, deploymentId: 'dep-x' }
+  const { state, call } = await fixture(t, { route: (path) => {
+    if (path === '/workflow/repository/process-definitions?key=xac-nhan-lien-thong&latest=true') return { total: 1, data: [SYSTEM] }
+    if (path.startsWith('/workflow/repository/process-definitions?key=')) return undefined
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [OTHER, SYSTEM] }
+    if (path === `/workflow/repository/process-definitions/${encodeURIComponent(SYSTEM.id)}`) return SYSTEM
+    if (path === `/workflow/repository/process-definitions/${encodeURIComponent(SYSTEM.id)}/identitylinks`) return []
+    return undefined
+  } })
+  const touchedSystem = () => state.paths.some((p) => p.path.includes(encodeURIComponent(SYSTEM.id)) || p.path.includes('dep-system'))
+  const catalog = await call('/api/processes', undefined, 'GET')
+  assert.equal(catalog.statusCode, 200, catalog.body)
+  assert.deepEqual(catalog.json().map((p) => p.key), ['xac-nhan-sinh-vien'])
+  assert.equal(touchedSystem(), false, 'the catalog never reads it')
+  assert.equal((await call('/api/requests', { processId: SYSTEM.id, values: { title: 'x' } })).statusCode, 403)
+  assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/process-instances'), false, 'nothing started')
+  state.user = { username: 'qt', name: 'Quản trị', roles: ['quan-tri-quy-trinh'], token: 'user' }
+  state.paths.length = 0
+  const admin = await call('/api/admin/processes', undefined, 'GET')
+  assert.equal(admin.statusCode, 200, admin.body)
+  assert.equal(touchedSystem(), false, 'nor does the administrator\'s list')
+  assert.equal((await call('/api/admin/canvas/process/xac-nhan-lien-thong', undefined, 'GET')).statusCode, 404)
+})
+
+test('a task names the key of its process, which the web reads to show a confirmation panel', async (t) => {
+  const { state, call } = await fixture(t)
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  const detail = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(detail.statusCode, 200, detail.body)
+  assert.equal(detail.json().processKey, 'xac-nhan-sinh-vien')
+})
+
+test('bulk approval never completes a confirmation of the knowledge graph', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'confirmSource', processInstanceId: 'p1',
+    processDefinitionId: 'xac-nhan-lien-thong:1:5', assignee: null, name: 'Xác nhận nguồn dữ liệu' } })
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  const res = await call('/api/tasks/batch', { ids: ['t1'], values: {} })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().done, [])
+  assert.match(res.json().skipped[0].message, /là xác nhận liên thông, hãy mở để xử lý/)
+  assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
+})

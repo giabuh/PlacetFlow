@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { NS, parseXml, serializeXml, byTag, all } from './bpmn.js'
 import { validatePackage } from './validate.js'
+import { SYSTEM_PROCESSES } from './system.js'
 
 export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 
@@ -167,4 +168,20 @@ export function uploadedFiles(body) {
     throw new HttpError(400, 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn')
   }
   return files
+}
+
+// The platform's own processes (processes/he-thong/, SYSTEM_PROCESSES) are deployed in every mode and never through
+// validatePackage, which keeps their worker topic and their data-named group out of uploaded processes. A content already
+// on the platform is skipped, as for the bundled ones.
+export async function deploySystem(gw, svc, dir, log) {
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.bpmn20.xml')).sort()) {
+    const key = file.slice(0, -'.bpmn20.xml'.length)
+    if (!SYSTEM_PROCESSES.has(key)) throw new Error(`${file} is not a system process`)
+    const files = [{ name: file, xml: readFileSync(join(dir, file), 'utf8') }]
+    const name = bundleName(key, files)
+    const existing = await gw(svc, `/workflow/repository/deployments?name=${enc(name)}`)
+    if (existing.total > 0) continue
+    await gw(svc, `/workflow/repository/deployments?deploymentName=${enc(name)}`, { method: 'POST', form: upload(file, files[0].xml) })
+    log.info({ key, bundle: name }, 'system process deployed')
+  }
 }

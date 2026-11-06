@@ -9,7 +9,8 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 
 [[annotations]]
-path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore", "NOTICE"]
+# A pack's mo-ta.txt is read whole by the AI, so it carries no header.
+path = ["**/*.json", "**/*.csv", "app/examples/**/*.txt", ".gitignore", "**/.dockerignore", "NOTICE"]
 SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
 SPDX-License-Identifier = "Apache-2.0"
 

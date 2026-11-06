@@ -8,7 +8,8 @@ import { readSources, processOf } from '../sources.js'
 
 const XML = (stem) => readFileSync(new URL(`../../../processes/${stem}.bpmn20.xml`, import.meta.url), 'utf8')
 const DEFS = [{ id: 'duyet-to-trinh:3:9', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', version: 3 },
-  { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', version: 2 }]
+  { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', version: 2 },
+  { id: 'xac-nhan-lien-thong:1:5', key: 'xac-nhan-lien-thong', name: 'Xác nhận liên thông dữ liệu', version: 1 }]
 
 function fakes(over = {}) {
   const calls = []
@@ -20,11 +21,12 @@ function fakes(over = {}) {
     if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') return [{ ma_cb: 'NV1', ho_ten: 'Đỗ Minh Hải', don_vi: 'hcth', chuc_vu: 'Chuyên viên' }]
     if (path === '/data/tc_dinh_muc?select=don_vi,nam,han_muc,nguong_truong_phong') return [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, nguong_truong_phong: 20000000 }]
     if (path === '/data/tc_so_chi_cu?select=*&order=ma') return []
-    if (path === '/data/ekg_nguon?select=*&order=view') return [{ view: 'mh_ncc', khoa: 'mst', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode' }, nhan: 'Nhà cung cấp', phong_ban: 'Mua hàng', don_vi: 'mh', ca_nhan: false }]
+    if (path === '/data/ekg_nguon?select=*&trang_thai=eq.hoat-dong&order=view') return [{ view: 'mh_ncc', khoa: 'mst', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode' }, nhan: 'Nhà cung cấp', phong_ban: 'Mua hàng', don_vi: 'mh', ca_nhan: false }]
+    if (path === '/data/ekg_lien_ket?select=view,record_id,vendor_key,trang_thai,nguoi&order=view,record_id,vendor_key') return [{ view: 'mh_ncc', record_id: 'NCC-9', vendor_key: 'Vendor:mst:1', trang_thai: 'dong-y', nguoi: 'tp.kho' }]
     if (path === '/data/mh_ncc?select=*') return [{ mst: '9900100001', ten: 'Vân Khê' }]
     if (path === '/data/nguon_du_lieu?select=view,nhan,phong_ban') return [{ view: 'can_bo', nhan: 'Cán bộ', phong_ban: 'Phòng Tổ chức' }]
     if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }]
-    if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return { total: 2, data: DEFS }
+    if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return { total: 3, data: DEFS }
     if (path === '/workflow/query/historic-process-instances') return over.hist ?? { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
     if (path === '/workflow/query/tasks') return { total: 1, data: [{ id: 't1', name: 'Trưởng phòng duyệt', processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }] }
     if (path === '/data/documents?select=id,process_instance_id,issued_at,template&process_key=in.(duyet-to-trinh)') return [{ id: 'd1', process_instance_id: 'p0', issued_at: '2026-09-01T00:00:00Z', template: 'phieu-phe-duyet' }]
@@ -60,6 +62,8 @@ test('the rows: department views, accounts without service accounts and built-in
   assert.deepEqual(rows.users, [{ username: 'nv1', firstName: 'Hải', lastName: 'Đỗ', email: 'hai@x.vn', roles: ['tp-hcth'] }])
   assert.deepEqual(rows.records, { mh_ncc: [{ mst: '9900100001', ten: 'Vân Khê' }] })
   assert.deepEqual(rows.processes.map((p) => p.key), ['duyet-to-trinh', 'xac-nhan-sinh-vien'])
+  assert.deepEqual(rows.links, [{ view: 'mh_ncc', record_id: 'NCC-9', vendor_key: 'Vendor:mst:1', trang_thai: 'dong-y', nguoi: 'tp.kho' }])
+  assert.equal(f.calls.some((c) => c.path.includes('xac-nhan-lien-thong')), false, 'a system process is never read into the graph')
   assert.deepEqual(f.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').map((c) => c.body),
     [{ processDefinitionKey: 'duyet-to-trinh', includeProcessVariables: true, size: 1000, sort: 'startTime', order: 'desc' }])
   assert.deepEqual(rows.instances.map((h) => h.id), ['p1'])

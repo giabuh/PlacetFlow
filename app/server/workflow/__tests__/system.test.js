@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { parseXml, byTag, NS } from '../bpmn.js'
+import { SYSTEM_PROCESSES, LIEN_THONG, isSystemProcess } from '../system.js'
+
+test('the platform\'s own processes are known by key, and a definition id counts by its key', () => {
+  assert.deepEqual([...SYSTEM_PROCESSES], ['xac-nhan-lien-thong'])
+  assert.equal(LIEN_THONG, 'xac-nhan-lien-thong')
+  assert.equal(isSystemProcess('xac-nhan-lien-thong'), true)
+  assert.equal(isSystemProcess('xac-nhan-lien-thong:3:4711'), true)
+  for (const other of ['mua-sam', 'mua-sam:1:2', 'xac-nhan-lien-thong-2', '', null, undefined]) assert.equal(isSystemProcess(other), false, String(other))
+})
+
+test('the bundled system BPMN: one task per kind with the forms of spec 2 C6, each for the head group, then the worker', () => {
+  const doc = parseXml(readFileSync(new URL('../../../processes/he-thong/xac-nhan-lien-thong.bpmn20.xml', import.meta.url), 'utf8'))
+  const [p] = byTag(doc, NS.bpmn, 'process')
+  assert.equal(p.getAttribute('id'), LIEN_THONG)
+  const tasks = Object.fromEntries(byTag(doc, NS.bpmn, 'userTask').map((t) => [t.getAttribute('id'), {
+    group: t.getAttributeNS(NS.flowable, 'candidateGroups'),
+    form: byTag(t, NS.flowable, 'formProperty').map((f) => [f.getAttribute('id'), byTag(f, NS.flowable, 'value').map((v) => v.getAttribute('id'))]),
+  }]))
+  assert.deepEqual(tasks, {
+    confirmSource: { group: '${nhomXuLy}', form: [['decision', ['duyet', 'tra-lai']], ['yKien', []]] },
+    confirmMatch: { group: '${nhomXuLy}', form: [['decision', ['dong-y', 'khong-phai']], ['ungVien', []]] },
+    resolveConflict: { group: '${nhomXuLy}', form: [['decision', ['da-sua', 'chap-nhan']], ['lyDo', []]] },
+  })
+  const [apply] = byTag(doc, NS.bpmn, 'serviceTask')
+  assert.deepEqual([apply.getAttributeNS(NS.flowable, 'type'), apply.getAttributeNS(NS.flowable, 'topic')], ['external-worker', 'ekg-lien-thong'])
+})
