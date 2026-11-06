@@ -112,7 +112,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
     </UiPanel>
     <UiPanel v-else><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
 
-    <UiDialog :open="mounted && (stack.length > 0 || !!nodeError)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" confirm-label="Đóng" @close="close" @confirm="close">
+    <UiDialog :open="mounted && (stack.length > 0 || !!nodeError)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" info @close="close">
       <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>
       <template v-if="node">
         <div ref="top" tabindex="-1" class="sr-only">{{ node.kindLabel }}: {{ node.label }}</div>
