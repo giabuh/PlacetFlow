@@ -17,7 +17,7 @@ services:
       postgres: { condition: service_healthy }
 
   ollama:
-    profiles: ["ollama"]
+    profiles: ["ollama", "embed"]
     image: ollama/ollama:0.12.6
     volumes:
       - ollama:/root/.ollama
@@ -29,6 +29,16 @@ services:
     environment:
       OLLAMA_HOST: ollama:11434
     command: ["pull", "${LLM_MODEL:-qwen3:4b-instruct}"]
+    restart: on-failure
+    depends_on: [ollama]
+
+  # The embedding model for semantic search (~620 MB), with --profile ollama or embed (COMPOSE_PROFILES=embed keeps chat on Claude).
+  ollama-pull-embed:
+    profiles: ["ollama", "embed"]
+    image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_HOST: ollama:11434
+    command: ["pull", "${EMBED_MODEL:-embeddinggemma}"]
     restart: on-failure
     depends_on: [ollama]
 
@@ -48,6 +58,9 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      # Semantic search of requests on the local Ollama; empty = keyword search only.
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      EMBED_URL: ${EMBED_URL:-http://ollama:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}

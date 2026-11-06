@@ -27,6 +27,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | `POST /api/tasks/:id` | Như trên; bước bổ sung chỉ người gửi | `{ values: { decision, comment, ... } }` | `{ ok: true }`. `400` yêu cầu bổ sung mà không nêu nội dung, `403`, `409` đã bổ sung 50 lần. Việc xác nhận liên thông: `400` trả lại không có ý kiến, chấp nhận khác biệt không có lý do, hoặc nhà cung cấp ngoài danh sách gợi ý, `400 Quyết định không hợp lệ cho việc này` khi quyết định không thuộc các lựa chọn của việc; `409` nội dung đã được xử lý, `404` không còn nội dung cần xác nhận (cả hai xóa việc khỏi hộp việc) |
 | `POST /api/tasks/:id/clarification` | Người duyệt của bước có lựa chọn "bổ sung" | | Câu hỏi bổ sung AI gợi ý từ nội dung hồ sơ. `403` bước không có yêu cầu bổ sung |
 | `GET /api/tasks/:id/impact` | Người được giao hoặc thuộc nhóm của việc, ở bước duyệt hoặc bước của phòng ban | | `{ level, summary: { text, by }, budget, factors, graph, syncedAt, syncError }` (`syncError` là true/false, chi tiết lỗi chỉ ở nhật ký máy chủ): tác động nếu duyệt. `404` bước bổ sung, hoặc quy trình không có số tiền và đơn vị chịu chi; `422` hồ sơ chưa có số tiền hoặc đơn vị chịu chi hợp lệ; `503` chưa đọc được đồ thị |
+| `GET /api/tasks/:id/tuong-tu` | Như `GET /api/tasks/:id/impact` | | `{ items: [{ key, label, amount, status, statusLabel, submittedAt, similarity }], search }`: tối đa 3 đề nghị có nội dung gần giống (độ giống từ 0,5), đọc bằng quyền của người gọi; `search: 'off'` khi chưa bật embedding. `404` như route impact, `502` chưa tra cứu được đồ thị |
 | `POST /api/tasks/batch` | Người duyệt | `{ ids: [...] (1–100), values }` | `{ done, skipped }`; chỉ duyệt hồ sơ AI gắn "Hợp lệ" ở bước duyệt và có mức tác động dưới Cao, còn lại vào `skipped` kèm lý do; việc xác nhận liên thông luôn vào `skipped` |
 | `GET /api/handled` | Người đăng nhập | | Hồ sơ mình đã duyệt mà còn đang chạy: đang chờ bước nào |
 | `POST /api/files` | Người đăng nhập | Thân là nội dung tệp (PDF, PNG, JPEG, TXT, tối đa 10 MB), tên ở header `x-file-name` | `{ key }` để gắn vào biểu mẫu. `400` sai loại hoặc quá lớn |
@@ -116,6 +117,16 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | `PATCH /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | `{ goc }` | `{ view, goc }`, không cần xác nhận lại. `400`, `403`, `409` nguồn chưa hoạt động hoặc `goc` ngoài các nghĩa đã gán |
 | `DELETE /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | | `{ view, removed: true }`: bỏ nguồn, các liên kết, đề xuất và việc đang mở của nó. `403`, `404` chưa đăng ký |
 | `GET /api/tasks/:id/lien-thong` | Người được giao hoặc thuộc nhóm của việc | | Nội dung cần xác nhận theo loại: bảng nghĩa cột và dạng dữ liệu (`nguon`), hồ sơ và các ứng viên kèm lý do (`gop`), giá trị của từng phòng và nguồn gốc (`xung-dot`). `403`, `404` việc của quy trình khác |
+
+## Hỏi đáp
+
+Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏi, nên chỉ thấy những gì người đó được xem. Lỗi nền tảng: `502 Chưa tra cứu được đồ thị, hãy thử lại sau`.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/hoi-dap/quyen` | Người đăng nhập | | `{ xem }`: đồ thị có quy trình chi tiền để hỏi đáp không; lỗi đọc thì `{ xem: false }` |
+| `POST /api/hoi-dap` | Người đăng nhập; giới hạn 10 lượt mỗi phút như các lời gọi AI khác | `{ cauHoi }` từ 3 đến 500 ký tự | `{ answer: { text, by: 'ai' \| 'mau' }, citations: [{ key, kind, kindLabel, label, line, open }], steps: [{ tool, label, count }], search: 'semantic' \| 'keyword' \| null }`: AI lập tối đa 3 bước tra cứu cố định rồi trả lời kèm trích dẫn đã đối chiếu số liệu; AI lỗi hay trả lời sai thì có câu trả lời mẫu. `400`, `429`, `502` |
+| `GET /api/hoi-dap/nut/:key` | Người đăng nhập | khóa tối đa 300 ký tự | `{ key, kind, kindLabel, label, facts: [{ name, value }], links: [{ edge, edgeLabel, key, kind, kindLabel, label }] }`: thẻ của một nút được trích dẫn. `404 Không có dữ liệu này hoặc bạn không được xem`, `502` |
 
 ## Hệ thống và tích hợp
 

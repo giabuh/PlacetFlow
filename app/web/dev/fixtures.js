@@ -348,6 +348,49 @@ export function impactSlice(id) {
   }
 }
 
+// Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/hoi-dap, GET /api/hoi-dap/nut/:key and
+// GET /api/tasks/:id/tuong-tu.
+export const hoiDapQuyen = () => ({ xem: true })
+
+export const hoiDapAnswer = () => ({
+  answer: { text: 'Năm nay Phòng Hành chính đã chi 38.500.000 đ cho 6 đề nghị đã duyệt; nhà cung cấp nhận nhiều nhất là Công ty In Mẫu (21.000.000 đ). Ngân sách văn phòng phẩm còn 11.500.000 đ trên hạn mức 50.000.000 đ.', by: 'ai' },
+  citations: [
+    { key: 'Request:pi:hd-001', kind: 'Request', kindLabel: 'Đề nghị', label: 'In ấn tài liệu sự kiện cuối năm', line: 'Đã duyệt, 21.000.000 đ', open: true },
+    { key: 'Budget:hcth:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Hành chính 2026', line: 'Hạn mức 50.000.000 đ', open: true },
+    { key: 'tong-hop:tong_hop:vendor', kind: 'TongHop', kindLabel: 'Tổng hợp', label: 'Chi theo nhà cung cấp, năm nay', line: '6 đề nghị, 38.500.000 đ', open: false },
+  ],
+  steps: [
+    { tool: 'tong_hop', label: 'Tổng hợp chi theo nhà cung cấp', count: 4 },
+    { tool: 'ngan_sach', label: 'Xem ngân sách năm nay', count: 1 },
+  ],
+  search: 'semantic',
+})
+
+export const hoiDapNode = (key) => ({
+  key, kind: 'Request', kindLabel: 'Đề nghị', label: 'In ấn tài liệu sự kiện cuối năm',
+  facts: [
+    { name: 'Số tiền', value: '21.000.000 đ' },
+    { name: 'Trạng thái', value: 'Đã duyệt' },
+    { name: 'Đơn vị', value: 'Phòng Hành chính' },
+    { name: 'Năm', value: '2026' },
+    { name: 'Ngày gửi', value: '12/10/2026' },
+  ],
+  links: [
+    { edge: 'SUBMITTED_BY', edgeLabel: 'Người gửi', key: 'Person:cb:NV-001', kind: 'Person', kindLabel: 'Nhân sự', label: 'Vũ Thu Trang' },
+    { edge: 'FOR_VENDOR', edgeLabel: 'Nhà cung cấp', key: 'Vendor:in-mau', kind: 'Vendor', kindLabel: 'Nhà cung cấp', label: 'Công ty In Mẫu' },
+    { edge: 'CHARGED_TO', edgeLabel: 'Tính vào', key: 'Budget:hcth:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Hành chính 2026' },
+  ],
+})
+
+export const similarRequests = () => ({
+  items: [
+    { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện cuối năm', amount: 21000000, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-12T02:00:00.000Z', similarity: 0.87 },
+    { key: 'Request:pi:hd-002', label: 'In băng rôn cho hội nghị khách hàng', amount: 8500000, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-08-03T02:00:00.000Z', similarity: 0.74 },
+    { key: 'Request:pi:hd-003', label: 'Đặt in sổ tay giới thiệu công ty', amount: 15200000, status: 'pending', statusLabel: 'Đang chờ', submittedAt: '2026-11-01T02:00:00.000Z', similarity: 0.61 },
+  ],
+  search: 'semantic',
+})
+
 export function impact(id, viewer = 'tp.hcth') {
   const r = IMPACT_REQUESTS[id]
   if (!r) throw apiError(404, { message: 'Quy trình này không có số tiền và đơn vị chịu chi' })

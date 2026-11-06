@@ -50,14 +50,26 @@ REVOKE ALL ON ekg.node, ekg.edge, ekg.scope_grant, ekg.sync_state FROM PUBLIC, a
 GRANT SELECT ON ekg.node, ekg.edge, ekg.scope_grant TO app_user, app_service;
 GRANT SELECT ON ekg.sync_state TO app_service;
 
+-- The head of a request's unit reads it (spec 9, Decision 7): the head step's candidate group is dynamic, so no scope grant
+-- covers it. SECURITY DEFINER: a policy on ekg.node cannot read ekg.node under its own row-level security.
+CREATE OR REPLACE FUNCTION ekg.heads_unit(p_unit text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT p_unit IS NOT NULL AND EXISTS (SELECT 1 FROM ekg.node u WHERE u.key = 'Unit:' || p_unit AND u.valid_to IS NULL
+    AND u.props ->> 'head' IS NOT NULL
+    AND (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? (u.props ->> 'head'))
+$$;
+REVOKE ALL ON FUNCTION ekg.heads_unit(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ekg.heads_unit(text) TO app_user;
+
 -- A node is readable by a user when its scope is org, when one of the user's realm roles holds a grant on its scope, or when it
--- is a request the user sent. restricted is never granted (api.ekg_sync refuses it).
+-- is a request the user sent or a request of a unit the user heads. restricted is never granted (api.ekg_sync refuses it).
 CREATE OR REPLACE FUNCTION ekg.readable(p_scope text, p_kind text, p_props jsonb) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT p_scope = 'org'
     OR EXISTS (SELECT 1 FROM ekg.scope_grant g WHERE g.scope = p_scope
                AND (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? g.role)
     OR (p_kind = 'Request' AND p_props ->> 'submitter' = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username')
+    OR (p_kind = 'Request' AND ekg.heads_unit(p_props ->> 'unit'))
 $$;
 REVOKE ALL ON FUNCTION ekg.readable(text, text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ekg.readable(text, text, jsonb) TO app_user;

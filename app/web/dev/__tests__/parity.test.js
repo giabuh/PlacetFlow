@@ -12,6 +12,7 @@ import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.js'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
 import { templateSummary } from '../../../server/ekg/narrate.js'
+import { createHoiDap } from '../../../server/ekg/hoi-dap.js'
 import * as F from '../fixtures.js'
 import * as B from '../builder-fixtures.js'
 import { normalizeSpec } from '../../../server/builder/spec-normalize.js'
@@ -82,6 +83,26 @@ const DOCS = [
 ]
 // api.requests rows (app/sql/001_app.sql).
 const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, owner: 'sv1', process_instance_id: pid, process_key: XN, title: 'Vay vốn', created_at: ago(i + 1) }))
+
+// What the graph functions of spec 9 give (app/sql/011_ekg_hoi_dap.sql), small; the fake model plans three steps, then cites every fact.
+const HD_REQ = { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', score: 0, props: { amount: 21000000, unit: 'hcth', category: 'in-an', vendor: 'Vendor:mst:0109876543', vendorName: 'Công ty In Mẫu',
+  status: 'approved', submittedAt: '2026-10-12', decidedAt: '2026-10-14', title: 'In ấn tài liệu sự kiện', reasons: [], process: 'duyet-to-trinh', year: 2026 } }
+const HOI_DAP_RPC = {
+  ekg_hoi_danh_muc: { units: [{ code: 'hcth', name: 'Phòng Hành chính' }], processes: [{ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' }], categories: [{ code: 'in-an', name: 'In ấn' }],
+    vendors: [{ key: 'Vendor:mst:0109876543', name: 'Công ty In Mẫu' }], years: [2026], expense: true },
+  ekg_hoi_ho_so: { total: 1, rows: [HD_REQ] },
+  ekg_hoi_tong_hop: { count: 1, amount: 21000000, groups: [{ group: 'Vendor:mst:0109876543', label: 'Công ty In Mẫu', count: 1, amount: 21000000 }] },
+  ekg_hoi_ngan_sach: [{ key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', unit: 'hcth', year: 2026, limit: 50000000, headThreshold: 10000000, approved: 21000000, pending: 0 }],
+  ekg_hoi_nut: { key: 'Request:pi:hd-001', kind: 'Request', label: 'In ấn tài liệu sự kiện', props: HD_REQ.props, links: [
+    { edge: 'pays', dir: 'out', key: 'Vendor:mst:0109876543', kind: 'Vendor', label: 'Công ty In Mẫu' }, { edge: 'chargedTo', dir: 'out', key: 'Budget:hcth:2026', kind: 'Budget', label: 'Ngân sách Phòng Hành chính 2026' }] },
+  ekg_hoi_tuong_tu: [{ key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', props: HD_REQ.props, similarity: 0.87 }],
+}
+const hoiDapChat = async (messages, tools) => {
+  const name = tools[0].function.name
+  const args = name === 'lap_ke_hoach' ? { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'in ấn' }, { cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap' }, { cong_cu: 'ngan_sach' }] }
+    : { cau_tra_loi: 'Có đề nghị in ấn đã duyệt.', trich_dan: JSON.parse(messages[1].content).facts.map((f) => f.id), du_du_lieu: true }
+  return { tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] }
+}
 
 // starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
@@ -157,13 +178,15 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
     if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
+    if (path.startsWith('/data/rpc/ekg_hoi_')) return HOI_DAP_RPC[path.slice('/data/rpc/'.length)]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   // screening.js docTypeNames calls platform.gw itself: route its fetch to the same fake.
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
   // The AI is stubbed as in server/__tests__/workflow.test.js; summarizeObstacles groups the cases it is given.
-  const app = await buildApp({ logger: false, gw, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
+  const hoiDap = createHoiDap({ gw, chat: hoiDapChat, embedder: { enabled: true, model: 'm', embed: async (t) => t.map(() => [0.1]) }, now: () => new Date('2026-11-06T03:00:00Z') })
+  const app = await buildApp({ logger: false, gw, hoiDap, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
     reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
     summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
     draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])),
@@ -639,4 +662,15 @@ test('mock impact answers have the BFF shape; a process without amount and unit 
   for (const id of ['task-tp2', 'task-bgd1']) assert.equal(F.impact(id).summary.text, templateSummary(F.impact(id)), id)
   const inbox = F.tasks('tp')
   for (const t of inbox) assert.equal(t.impactLevel, ['task-tp1', 'task-tp2', 'task-tp3'].includes(t.id) ? F.impact(t.id).level : null, t.id)
+})
+
+test('mock Hỏi đáp answers have the BFF shape: permission, question with its three kinds of citation, node card, similar requests', async () => {
+  const [quyen] = await realAll('tp', ['/api/hoi-dap/quyen'])
+  sameShape([quyen], [F.hoiDapQuyen()])
+  const [answer, node, similar] = await realAll('tp', [['/api/hoi-dap', { cauHoi: 'Năm nay chi bao nhiêu cho in ấn?' }], '/api/hoi-dap/nut/Request%3Api%3Ahd-001', '/api/tasks/t6/tuong-tu'])
+  assert.equal(answer.answer.by, 'ai')
+  assert.ok(answer.citations.some((c) => !c.open), 'an aggregate citation')
+  sameShape([answer], [F.hoiDapAnswer()])
+  sameShape([node], [F.hoiDapNode('Request:pi:hd-001')])
+  sameShape([similar], [F.similarRequests()])
 })

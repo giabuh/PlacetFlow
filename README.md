@@ -210,6 +210,8 @@ Chi tiết từng vai trò và ai thấy màn hình nào: [docs/USER_GUIDE.md](d
 
 Mặc định là **Claude Haiku 5.5** qua API của Anthropic. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được và chữ trong tệp PDF được gửi tới Anthropic. Muốn mọi thứ ở lại máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (nên có GPU NVIDIA từ 4 GB VRAM).
 
+Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đặt `EMBED_MODEL` (ví dụ `embeddinggemma`) và `COMPOSE_PROFILES=embed` (nối bằng dấu phẩy với profile khác, ví dụ `chat,embed`) để model nhúng chạy trên máy chủ cùng Ollama; để trống thì chỉ tìm theo từ khóa. Việc vector hóa không đưa dữ liệu ra ngoài; chỉ model chat nhận câu hỏi và các dữ kiện được trích. Xem [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
+
 Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
 ## Tài liệu

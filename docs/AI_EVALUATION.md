@@ -83,6 +83,16 @@ Bảng **Tác động nếu duyệt** nhờ model diễn đạt 2-3 câu từ c�
 - **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì chữ của các yếu tố tới Anthropic.
 - **Chưa có đo đạc nào** cho phần tóm tắt này. Bước chặn số bảo đảm con số, không bảo đảm câu văn đúng ý.
 
+## Hỏi đáp trên đồ thị
+
+Trang **Hỏi đáp** dùng model hai lần (`app/server/ekg/hoi-dap.js`): lập kế hoạch tra cứu (công cụ `lap_ke_hoach`) rồi viết câu trả lời (công cụ `tra_loi`).
+
+- **Model nhận gì:** câu hỏi, danh mục đơn vị, quy trình, loại chi, nhà cung cấp mà người hỏi được xem (khóa nhà cung cấp được thay bằng bí danh `ncc-<n>`; tên nhà cung cấp thì được gửi, nhà cung cấp chưa có tên hiện là "Nhà cung cấp chưa rõ tên", không bao giờ là khóa của nó), rồi danh sách dữ kiện đã tra. Không có người gửi, khóa nhà cung cấp hay giá trị liên hệ. Câu hỏi được gửi nguyên như đã gõ (tối đa 500 ký tự); tiêu đề, lý do và nhãn lấy từ đồ thị bị cắt ở 200 ký tự; tất cả được dặn là dữ liệu, không phải chỉ dẫn. Model không viết truy vấn: mọi lần đọc là hàm cố định chạy bằng quyền người hỏi.
+- **Bước chặn:** kế hoạch bị kiểm tra lại (mã lạ bị bỏ, tối đa 3 bước); câu trả lời bị bỏ khi quá 1200 ký tự, trích dẫn không phải dữ kiện đã đưa, khẳng định đủ dữ liệu mà không trích dẫn, hoặc có số không nằm trong câu hỏi hay dữ kiện.
+- **Khi bị bỏ hoặc model lỗi:** hiện câu trả lời mẫu dựng từ một lần tìm với chính câu hỏi (theo nghĩa khi đã bật vector hóa, nếu không thì theo từ khóa), ghi "Câu trả lời mẫu".
+- **Vector hóa:** nội dung đề nghị được vector hóa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`), nên chữ của đề nghị không rời máy chủ vì việc này. Chỉ model chat nhận câu hỏi và dữ kiện (tới Anthropic nếu `LLM_PROVIDER=anthropic`).
+- **Chưa có đo đạc nào** cho phần này. Bước chặn bảo đảm con số và nguồn, không bảo đảm câu văn đúng ý.
+
 ## Đề xuất nghĩa cột (liên thông dữ liệu)
 
 Khi quản trị hệ thống đăng ký một nguồn, model đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`app/server/ekg/mapping.js`, một lời gọi công cụ `propose_mapping`).

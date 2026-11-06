@@ -9,7 +9,7 @@ import { ORG_NAME } from '../org/config.js'
 // shortcut: the whole graph in one request; above 5 MB, send the diff by source instead.
 const WARN_BYTES = 5 * 1024 * 1024
 
-export function createSync({ gw, bffToken, idp, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null }) {
+export function createSync({ gw, bffToken, idp, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null, index = null }) {
   let running = null
   let started = false
   let timer = null
@@ -26,6 +26,8 @@ export function createSync({ gw, bffToken, idp, log, read = readSources, orgName
       const written = await gw(svc, '/data/rpc/ekg_sync', { method: 'POST', body: { p } })
       // Proposals and conflicts follow the graph just written (spec 2, C6); the next sync retries what fails here.
       if (reconcile) await reconcile(svc, rows, readAt).catch((err) => log.warn({ err, detail: err.detail }, 'ekg reconcile failed'))
+      // The texts of open requests for question answering (spec 9); a failure here never fails the sync.
+      if (index) await index(svc).catch((err) => log.warn({ err, detail: err.detail }, 'ekg index failed'))
       return written
     } catch (e) {
       // The panel shows the last error next to the last sync time, so a stale graph is never silent.
