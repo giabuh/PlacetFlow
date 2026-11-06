@@ -156,6 +156,14 @@ export function graphToPackage(graph, { sources }) {
   // Set by hand on the canvas (spec B9); after the lookups, where scripts/build-bundled.mjs puts it too.
   const meanings = formatMeanings(g.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
   if (meanings) objects.splice(meaningIndex(objects), 0, meaningObjectXml(meanings))
+  // A revise block holds copies of start fields, so its hints are not its own. shortcut: two staff fields that share an
+  // id keep the first hint; add a structure check if a process ever needs both.
+  const hints = new Map()
+  for (const n of g.nodes) if (n.kind === 'start' || n.kind === 'staff') for (const f of n.props.fields) if (f.hint && !hints.has(f.id)) hints.set(f.id, f.hint)
+  if (hints.size) {
+    const text = [...hints].map(([id, hint]) => esc(`${id} = ${hint}`)).join('\n')
+    objects.push(`    <dataObject id="goiYMuc" name="goiYMuc" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>\n${text}\n      </flowable:value></extensionElements>\n    </dataObject>`)
+  }
   const elements = g.nodes.flatMap((n) => nodeXml(n, tables, edgeOn))
   const flows = flowsOf(g, byId, tables, edgeOn)
   const notes = [

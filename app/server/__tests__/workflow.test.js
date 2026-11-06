@@ -442,6 +442,22 @@ test('catalog entries describe the process, who may send it, its steps and its d
   assert.equal(p.fields.length, 3)
 })
 
+test('catalog fields and the supplement step carry the hint goiYMuc gives a field; a reviewer form gets none', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1' } })
+  state.bpmnXml = BPMN_XML.replace('<startEvent', '<dataObject id="goiYMuc" name="goiYMuc"><extensionElements><flowable:value>title = Ghi ngắn gọn</flowable:value></extensionElements></dataObject>\n    <startEvent')
+  const [p] = (await call('/api/processes', undefined, 'GET')).json()
+  assert.deepEqual(p.fields.filter((f) => 'hint' in f).map((f) => [f.id, f.hint]), [['title', 'Ghi ngắn gọn']])
+  state.user = { username: 'sv1', roles: ['sinh-vien'] }
+  const mine = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(mine.statusCode, 200, mine.body)
+  assert.equal(mine.json().form.find((f) => f.id === 'title').hint, 'Ghi ngắn gọn')
+  state.task = { ...state.task, taskDefinitionKey: 'ctsvReview', assignee: null }
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  const review = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(review.statusCode, 200, review.body)
+  assert.equal(review.json().form.some((f) => 'hint' in f), false)
+})
+
 test('inbox rows carry the process key and the latest name of that process', async (t) => {
   const { call } = await fixture(t, {
     user: { username: 'officer', roles: ['ctsv'] },

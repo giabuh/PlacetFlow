@@ -95,6 +95,7 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | `moTa` | Mô tả ngắn hiện ở **Danh mục quy trình**, tối đa 300 ký tự | "Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng…" |
 | `phongBan` | Phòng ban phụ trách, dùng để nhóm quy trình trong danh mục, tối đa 80 ký tự. Bỏ trống thì quy trình vào nhóm "Khác" | `Phòng Kế hoạch - Tài chính` |
 | `quanLyNhom` | Các nhóm (vai trò Keycloak) quản lý quy trình, cách nhau bằng dấu phẩy, chữ thường, số và `-` (`ctsv`, `phong-dao-tao,ban-giam-doc`). Xem [Ai được tải lên](#ai-được-tải-lên) | `ban-giam-doc` |
+| `goiYMuc` | Gợi ý hiện dưới ô nhập của một trường, mỗi dòng `mã_trường = gợi ý`, mỗi gợi ý tối đa 200 ký tự (tùy chọn). Bước bổ sung của người gửi và bước nhân viên dùng cùng gợi ý theo mã trường | `soTien = Số tiền trước VAT, đơn vị đồng` |
 
 Độ dài của `moTa` và `phongBan` tính theo ký tự (chữ có dấu tính là một ký tự), không theo byte. `<ten>` chỉ gồm chữ thường `a-z`. Tra cứu sau dùng được cột của tra cứu trước (`lookup_2_dm` dùng `cb_don_vi`). Không có dòng nào khớp thì `<ten>_found = false` và mọi cột nhận giá trị mặc định (`''`, `0`, `false`).
 
@@ -183,6 +184,7 @@ Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi
 - `dataObject` lạ, tra cứu vào view chưa đăng ký hay cột không có, trường form trùng tên biến của nền tảng.
 - Mã `dataObject` trùng mã một trường form hay tên một kết quả DMN (mỗi `dataObject` thành biến cùng tên, trường hay kết quả đó sẽ ghi đè nó).
 - `moTa` dài quá 300 ký tự, `phongBan` quá 80 ký tự, `quanLyNhom` không phải danh sách nhóm cách nhau bằng dấu phẩy.
+- Dòng `goiYMuc` không có dạng `mã_trường = gợi ý`, trỏ tới trường không có, hai dòng cho một trường, gợi ý dài quá 200 ký tự.
 - DOCTYPE, processing instruction, tệp lớn hơn 256 KB, lồng quá 32 cấp.
 - Trường có tên là từ khóa JUEL (`le`, `ne`, `eq`, `lt`, `gt`, `ge`, `div`, `mod`, `and`, `or`, `not`, `empty`, `null`, `true`, `false`, `instanceof`); `decision`, `comment`, `exceptionNote` trên biểu mẫu bắt đầu hoặc bước bổ sung của người gửi.
 - `flowable:assignee` khác `${initiator}`. Tên tệp hoặc khóa DMN bắt đầu bằng `nhap_`: tên này dành cho bản chạy thử.

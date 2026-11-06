@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
-import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta } from '../workflow/bpmn.js'
+import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
@@ -19,6 +19,9 @@ import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
+
+// The hint the process gives under a field (goiYMuc), for whoever fills it in.
+const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
 
 const enc = encodeURIComponent
 
@@ -44,7 +47,7 @@ app.get('/api/processes', async (req) => {
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
       const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
-      return { id: d.id, key: d.key, name: processName(d), fields, description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
+      return { id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       req.log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -245,6 +248,11 @@ app.get('/api/tasks/:id', async (req) => {
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
     }
   }
+  // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
+  let hints = new Map()
+  if (!review) {
+    try { hints = fieldHints(await definitionConfig(gw, svc, pi.processDefinitionId)) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
+  }
   if (review) {
     try { staffValues = staffData(await definitionXml(svc, pi.processDefinitionId), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
   }
@@ -258,7 +266,7 @@ app.get('/api/tasks/:id', async (req) => {
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
-    form: form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })),
+    form: withHints(form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start, vars),
     // The AI label helps whoever decides; the requester's supplement step never shows it.
     ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,

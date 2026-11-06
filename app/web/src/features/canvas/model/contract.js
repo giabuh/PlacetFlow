@@ -22,7 +22,7 @@ export const MEANINGS = ['amount', 'unit', 'category', 'vendor']
 export const MEANING_LABEL = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)' }
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc']
 const MAX_BASE = 55
 const blank = (v) => v === undefined || v === null || v === ''
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
