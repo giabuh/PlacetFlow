@@ -450,6 +450,18 @@ test('inbox rows carry the process key and the latest name of that process', asy
   assert.equal(res.json()[0].process, 'Giấy xác nhận sinh viên')
 })
 
+test('the inbox lists the newest task first, so a new one is never pushed to a later page', async (t) => {
+  const task = (id, createTime) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', createTime, variables: [] })
+  const { state, call } = await fixture(t, {
+    user: { username: 'officer', roles: ['ctsv'] },
+    queryTasks: [task('old', '2026-11-01T08:00:00.000+07:00'), task('new', '2026-11-06T09:00:00.000+07:00'), task('mid', '2026-11-03T10:00:00.000+07:00')],
+  })
+  const res = await call('/api/tasks', undefined, 'GET')
+  assert.deepEqual(res.json().map((r) => r.id), ['new', 'mid', 'old'])
+  // Flowable is asked for the newest 100 too: past 100 open tasks, the oldest are the ones left out.
+  for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body.sort, p.body.order], ['createTime', 'desc'])
+})
+
 const LOOKED_UP = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
   hm_found: false, ruleOk: false, ruleReasons: 'Đã đủ số giấy vay vốn; Đang bị kỷ luật' }
 

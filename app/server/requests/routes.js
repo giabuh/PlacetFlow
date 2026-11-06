@@ -200,13 +200,14 @@ app.get('/api/requests/:pid/timeline', async (req) => {
 
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
+  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
   const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
   // A task of an older version is named after the latest version of its process.
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   const tasks = new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t]))
-  return [...tasks.values()].map((t) => {
+  // Newest first, like the requests list: the two queries overlap and come back in no shared order.
+  return [...tasks.values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime)).map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
     const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
