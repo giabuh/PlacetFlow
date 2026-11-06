@@ -241,7 +241,7 @@ echo "     paper (staff): $doc_id    paper (not in the staff list): $doc3 moc=$a
 # --- 6. The paper.
 pdf=$(mktemp)
 check "the holder downloads the PDF" 200 "$(curl -s -o "$pdf" -w '%{http_code}' -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc_id/pdf")"
-text=$(pdftotext -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
+text=$(pdftotext -enc UTF-8 -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
 rm -f "$pdf"
 check "the paper names the organization" true "$(grep -qF "$ORG" <<<"$text" && echo true || echo false)"
 check "the paper carries the ledger anchor (Mốc sổ ghi)" true "$(grep -qF 'Mốc sổ ghi' <<<"$text" && echo true || echo false)"
@@ -381,7 +381,7 @@ doc5=$(newest_doc nv.minh "$docs_now")
 present "the paper after the rename" "$doc5"
 pdf=$(mktemp)
 curl -s -o "$pdf" -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc5/pdf"
-text5=$(pdftotext -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
+text5=$(pdftotext -enc UTF-8 -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
 rm -f "$pdf"
 check "the new paper shows the new name" true "$(grep -qF "$NEW_ORG" <<<"$text5" && echo true || echo false)"
 check "the new paper shows the new word" true "$(grep -qF 'Nội dung phiếu yêu cầu' <<<"$text5" && echo true || echo false)"
