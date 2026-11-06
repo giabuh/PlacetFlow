@@ -4,12 +4,13 @@ BEGIN;
 DO $$ BEGIN
   -- Exactly what a company sees on a clean deployment (spec §4.1).
   ASSERT (SELECT array_agg(ma ORDER BY ma) FROM api.vai_tro) = ARRAY['ban-giam-doc', 'nhan-vien', 'quan-tri-he-thong', 'quan-tri-quy-trinh'], '4 roles';
-  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu) = ARRAY['can_bo', 'dinh_muc_con_lai'], '2 sources';
+  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu) = ARRAY['can_bo', 'dinh_muc_con_lai', 'ekg_ngan_sach'], '3 sources';
   ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Hồ sơ nhân viên|Nhân sự';
   ASSERT (SELECT nhan || '|' || phong_ban FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai') = 'Định mức ngân sách còn lại|Tài chính';
   ASSERT (SELECT string_agg(n.view || '.' || c.key, ',') FROM api.nguon_du_lieu n, jsonb_each(n.cot) c WHERE c.value ? 'gia_tri') = 'can_bo.nhom_truong_don_vi', 'only the fallback code has a label';
   ASSERT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'can_bo'), 'can_bo is personal on a clean deployment';
   ASSERT NOT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'), 'dinh_muc_con_lai is not personal';
+  ASSERT NOT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'ekg_ngan_sach'), 'ekg_ngan_sach is not personal';
   ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'can_bo') = ARRAY['nhom_truong_don_vi'], 'can_bo approver column on a clean deployment';
   ASSERT (SELECT cot -> 'nhom_truong_don_vi' -> 'gia_tri' ->> 'ban-giam-doc' FROM api.nguon_du_lieu WHERE view = 'can_bo') = 'Ban Giám đốc';
   ASSERT NOT (SELECT cot ? 'so_to_trinh_7_ngay' OR cot ? 'to_trinh_7_ngay' FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'), 'the 7-day columns count one school process only';

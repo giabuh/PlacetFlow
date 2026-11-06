@@ -97,7 +97,7 @@ GRANT SELECT ON api.kho_rieng TO app_service;
 NOTIFY pgrst, 'reload schema';
 SQL
 migrate >/dev/null
-same "the to-chuc folder is loaded" 3 "$(q sach "SELECT count(*) FROM api.nguon_du_lieu")"
+same "the to-chuc folder is loaded" 4 "$(q sach "SELECT count(*) FROM api.nguon_du_lieu")"
 same "app_user cannot read a to-chuc view" f "$(q sach "SELECT has_table_privilege('app_user', 'api.kho_rieng', 'SELECT')")"
 same "anon cannot read a to-chuc view" f "$(q sach "SELECT has_table_privilege('anon', 'api.kho_rieng', 'SELECT')")"
 same "app_service reads a to-chuc view" t "$(q sach "SELECT has_table_privilege('app_service', 'api.kho_rieng', 'SELECT')")"
