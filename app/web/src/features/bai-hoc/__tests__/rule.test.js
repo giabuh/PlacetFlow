@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+// addReasonRow patches a canvas graph's reasons table; ruleWords reads a proposal aloud. Pure, no DOM.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { addReasonRow, ruleWords, fieldNames } from '../rule.js'
+
+const table = (extra = {}) => ({ key: 'lyDo', name: 'Lý do', hit: 'COLLECT', role: 'reasons', inputs: [], outputs: [{ name: 'reason', type: 'string', label: 'Lý do' }],
+  rows: [{ id: 'r1', cells: [], out: ['"Thiếu báo giá"'], note: '' }], ...extra })
+const graph = (t = table()) => ({ process: { key: 'p' }, tables: [t], nodes: [{ id: 's', kind: 'start', props: { fields: [{ id: 'hangMuc', name: 'Loại chi', type: 'enum' }, { id: 'soTien', name: 'Số tiền', type: 'long' }] } }] })
+const args = { categoryField: 'hangMuc', category: 'thiet-bi', amountField: 'soTien', min: 21000000, text: 'Chưa có biên bản nghiệm thu', labels: { hangMuc: 'Loại chi', soTien: 'Số tiền' } }
+
+test('adds the two inputs, pads old rows with "-" and appends the row', () => {
+  const g = graph()
+  const { graph: out, error } = addReasonRow(g, args)
+  assert.equal(error, undefined)
+  const t = out.tables[0]
+  assert.deepEqual(t.inputs, [{ var: 'hangMuc', type: 'string', label: 'Loại chi' }, { var: 'soTien', type: 'number', label: 'Số tiền' }])
+  assert.deepEqual(t.rows[0].cells, ['-', '-'])
+  assert.deepEqual(t.rows[1], { id: 'r2', cells: ['== "thiet-bi"', '>= 21000000'], out: ['"Chưa có biên bản nghiệm thu"'], note: 'Từ bài học trả về' })
+  assert.deepEqual(g.tables[0].inputs, [], 'the input graph is not touched')
+})
+
+test('existing inputs are reused in place, the new cells follow the input order', () => {
+  const t = table({ inputs: [{ var: 'soTien', type: 'number', label: 'Tiền' }, { var: 'x', type: 'boolean', label: 'X' }], rows: [{ id: 'r1', cells: ['> 5', 'true'], out: ['"A"'], note: '' }, { id: 'r3', cells: ['-', '-'], out: ['"B"'], note: '' }] })
+  const { graph: out } = addReasonRow(graph(t), args)
+  const o = out.tables[0]
+  assert.deepEqual(o.inputs.map((i) => i.var), ['soTien', 'x', 'hangMuc'])
+  assert.deepEqual(o.rows[0].cells, ['> 5', 'true', '-'])
+  assert.deepEqual(o.rows.at(-1).cells, ['>= 21000000', '-', '== "thiet-bi"'])
+  assert.equal(o.rows.at(-1).id, 'r2', 'the first free r<n>')
+})
+
+test('the same output text again leaves the content unchanged', () => {
+  const once = addReasonRow(graph(), args).graph
+  const twice = addReasonRow(once, args).graph
+  assert.deepEqual(twice, once)
+  assert.notEqual(twice, once)
+})
+
+test('refusals: no reasons table, too many inputs, too many rows, unsafe values', () => {
+  assert.match(addReasonRow({ tables: [table({ role: 'value' })] }, args).error, /bảng lý do/)
+  assert.match(addReasonRow({ tables: [] }, args).error, /bảng lý do/)
+  const wide = table({ inputs: Array.from({ length: 10 }, (_, i) => ({ var: `v${i}`, type: 'string', label: 'v' })), rows: [] })
+  assert.match(addReasonRow(graph(wide), args).error, /10/)
+  const rows = Array.from({ length: 200 }, (_, i) => ({ id: `r${i + 1}`, cells: [], out: [`"t${i}"`], note: '' }))
+  assert.match(addReasonRow(graph(table({ rows })), args).error, /200/)
+  for (const bad of [{ text: '' }, { text: 'a"b' }, { text: 'a${b}' }, { text: 'x'.repeat(161) }, { min: 0 }, { min: 1.5 }, { category: 'a"b' }]) assert.ok(addReasonRow(graph(), { ...args, ...bad }).error, JSON.stringify(bad))
+})
+
+test('every generated row id fits the canvas pattern', () => {
+  let g = graph()
+  for (let i = 0; i < 12; i++) g = addReasonRow(g, { ...args, text: `Lý do ${i}` }).graph
+  for (const r of g.tables[0].rows) assert.match(r.id, /^[a-z0-9][a-z0-9-]{0,39}$/)
+  assert.equal(new Set(g.tables[0].rows.map((r) => r.id)).size, 13)
+})
+
+test('ruleWords reads the rule with the money format; fieldNames reads the start fields', () => {
+  const p = { category: { field: 'hangMuc', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'soTien', min: 21000000 } }
+  assert.equal(ruleWords(p, { hangMuc: 'Loại chi', soTien: 'Số tiền' }), 'Loại chi = Thiết bị và Số tiền ≥ 21.000.000 đ')
+  assert.equal(ruleWords(p), 'Loại = Thiết bị và Số tiền ≥ 21.000.000 đ')
+  assert.deepEqual(fieldNames(graph()), { hangMuc: 'Loại chi', soTien: 'Số tiền' })
+  assert.deepEqual(fieldNames({}), {})
+})

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+// Adds one row to a canvas graph's reasons table (the lessons page deploys it through the canvas routes) and reads a
+// proposed rule aloud. Pure; limits and the row-id pattern are those of server/canvas/shape.js and model.js.
+import { money } from '../../core/format.js'
+
+const MAX_INPUTS = 10
+const MAX_ROWS = 200
+const ROW_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
+const UNSAFE = /["\\$#{}]/
+export const NOTE = 'Từ bài học trả về'
+
+// { fieldId: name } of the start block's form fields, for the words of a rule.
+export const fieldNames = (graph) => Object.fromEntries((graph?.nodes ?? []).find((n) => n.kind === 'start')?.props?.fields?.map((f) => [f.id, f.name]) ?? [])
+
+export const ruleWords = (proposal, names = {}) =>
+  `${names[proposal.category.field] || 'Loại'} = ${proposal.category.label} và ${names[proposal.amount.field] || 'Số tiền'} ≥ ${money(proposal.amount.min)}`
+
+// → { graph } (a new object) or { error } (Vietnamese, shown in the dialog).
+export function addReasonRow(graph, { categoryField, category, amountField, min, text, labels = {} }) {
+  const at = (graph?.tables ?? []).findIndex((t) => t.role === 'reasons')
+  if (at < 0) return { error: 'Phiên bản này chưa có bảng lý do để thêm luật' }
+  if (typeof text !== 'string' || !text.trim() || text.length > 160 || UNSAFE.test(text) || text !== text.trim()) return { error: 'Nội dung luật để trống, quá 160 ký tự hoặc có ký tự không dùng được' }
+  if (typeof category !== 'string' || !category || UNSAFE.test(category) || !Number.isInteger(min) || min <= 0) return { error: 'Thiếu hoặc sai thông tin của luật' }
+  const old = graph.tables[at]
+  const out = `"${text}"`
+  if (old.rows.some((r) => r.out?.[0] === out)) return { graph: structuredClone(graph) }
+  const inputs = [...old.inputs]
+  const index = (v, type) => {
+    let i = inputs.findIndex((c) => c.var === v)
+    if (i < 0) { inputs.push({ var: v, type, label: labels[v] || v }); i = inputs.length - 1 }
+    return i
+  }
+  const a = index(categoryField, 'string')
+  const b = index(amountField, 'number')
+  if (inputs.length > MAX_INPUTS) return { error: `Bảng lý do đã đủ ${MAX_INPUTS} cột điều kiện, không thêm được` }
+  if (old.rows.length >= MAX_ROWS) return { error: `Bảng lý do đã đủ ${MAX_ROWS} dòng, không thêm được` }
+  const used = new Set(old.rows.map((r) => r.id))
+  let n = 1
+  while (used.has(`r${n}`)) n++
+  const cells = inputs.map(() => '-')
+  cells[a] = `== "${category}"`
+  cells[b] = `>= ${min}`
+  const rows = [...old.rows.map((r) => ({ ...r, cells: [...r.cells, ...inputs.slice(old.inputs.length).map(() => '-')] })), { id: `r${n}`, cells, out: [out], note: NOTE }]
+  if (!ROW_ID.test(rows.at(-1).id)) return { error: 'Không đặt được mã dòng mới' }
+  const next = structuredClone(graph)
+  next.tables[at] = { ...structuredClone(old), inputs, rows }
+  return { graph: next }
+}

@@ -42,6 +42,7 @@ const state = {
   documents: list(F.documents(user.preferred_username)),
   staleForm: false,
   versions: {},
+  baiHoc: {},
   users: list(F.managedUsers()),
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
@@ -121,6 +122,7 @@ async function respond(path, { method = 'GET', body } = {}) {
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
   if (route === '/hoi-dap' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
+  if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body)
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
@@ -183,6 +185,31 @@ async function respond(path, { method = 'GET', body } = {}) {
     return F.systemStatus()
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
+}
+
+// As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`.
+function baiHocRoute(route, method, query, body) {
+  if (route === '/bai-hoc/canh-bao') return F.canhBao()
+  if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  const view = (key) => {
+    const answer = F.baiHoc(key)
+    const mine = state.baiHoc[answer.quyTrinh] ?? {}
+    return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.khoa] })) }
+  }
+  if (method === 'GET') {
+    const key = new URLSearchParams(query).get('quyTrinh')
+    if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
+    return empty ? { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] } : view(key)
+  }
+  const item = view(body?.quyTrinh).items.find((l) => l.khoa === body?.khoa)
+  if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  const mine = (state.baiHoc[body.quyTrinh] ??= {})
+  if (route === '/bai-hoc/an') mine[body.khoa] = { ...mine[body.khoa], hidden: body.an === true }
+  else if (route === '/bai-hoc/luat') {
+    if (state.versions[body.quyTrinh] !== undefined && state.versions[body.quyTrinh] !== body.version) throw apiError(409, { message: 'Phiên bản đang chạy chưa có luật này' })
+    mine[body.khoa] = { ...mine[body.khoa], rule: { text: body.text, category: body.category, min: body.min, version: body.version, by: user.preferred_username, at: new Date().toISOString() } }
+  } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  return { item: view(body.quyTrinh).items.find((l) => l.khoa === body.khoa) }
 }
 
 // As server/canvas/routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.

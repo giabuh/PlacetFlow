@@ -15,6 +15,7 @@ export const ROUTES = {
   insights: 'vuong-mac',
   lienThong: 'lien-thong',
   hoiDap: 'hoi-dap',
+  baiHoc: 'bai-hoc',
   admin: 'quan-ly',
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',
