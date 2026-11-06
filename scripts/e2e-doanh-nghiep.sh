@@ -171,6 +171,37 @@ check "impact: no contact value leaves the server" false "$(echo "$impact" | jq 
 check "impact: the summary says who wrote it" true "$(echo "$impact" | jq '.summary.by == "ai" or .summary.by == "template"')"
 check "inbox: the task carries its level" cao "$(call tp.mkt GET /tasks | jq -r --arg id "$ekg_task" '.[] | select(.id==$id) | .impactLevel')"
 check "impact: the sender cannot see it" 403 "$(status nv.mkt GET "/tasks/$ekg_task/impact")"
+# --- Hỏi đáp (spec 9): the head of Marketing asks about spending; every citation opens as that user; Kho's employee is shown
+# no other unit's budget and nothing it cannot open; similar requests answer on an expense review task.
+hd_q='Năm nay phòng mình đã chi bao nhiêu cho quảng cáo, nhà cung cấp nào nhiều nhất?'
+hd_body=$(jq -nc --arg q "$hd_q" '{cauHoi:$q}')
+check "hoi-dap: the head of Marketing may ask" true "$(call tp.mkt GET /hoi-dap/quyen | jq .xem)"
+hd=$(call tp.mkt POST /hoi-dap "$hd_body")
+check "hoi-dap: an answer comes back" true "$(echo "$hd" | jq '(.answer.text | length) > 0')"
+check "hoi-dap: no vendor key or long number in the answer" false "$(echo "$hd" | jq '.answer.text | test("Vendor:(stk|mst):|[0-9]{9,}")')"
+for k in $(echo "$hd" | jq -r '.citations[] | select(.open) | .key'); do
+  check "hoi-dap: tp.mkt opens $k" 200 "$(status tp.mkt GET "/hoi-dap/nut/$(jq -rn --arg k "$k" '$k|@uri')")"
+done
+hd=$(call nv.kho POST /hoi-dap "$hd_body")
+check "hoi-dap: Kho's employee gets an answer" true "$(echo "$hd" | jq '(.answer.text | length) > 0')"
+check "hoi-dap: no vendor key or long number in Kho's answer" false "$(echo "$hd" | jq '.answer.text | test("Vendor:(stk|mst):|[0-9]{9,}")')"
+check "hoi-dap: Kho's employee is cited no Budget of another unit" 0 "$(echo "$hd" | jq '[.citations[] | select(.key | startswith("Budget:") and (startswith("Budget:kho:") | not))] | length')"
+for k in $(echo "$hd" | jq -r '.citations[] | select(.open) | .key'); do
+  check "hoi-dap: nv.kho opens $k" 200 "$(status nv.kho GET "/hoi-dap/nut/$(jq -rn --arg k "$k" '$k|@uri')")"
+done
+hd_sim=$(call tp.mkt GET "/tasks/$ekg_task/tuong-tu")
+check "hoi-dap: similar requests answer, semantic or off" true "$(echo "$hd_sim" | jq '.search == "semantic" or .search == "off"')"
+if [ -n "${EMBED_MODEL:-}" ]; then
+  # The index fills after a sync; wait for it (up to 180 s) and look at the first 5 expense tasks.
+  hd_found=false
+  for _ in $(seq 36); do
+    for id in $(call tp.mkt GET /tasks | jq -r '[.[] | select(.impactLevel != null)][:5][].id'); do
+      [ "$(call tp.mkt GET "/tasks/$id/tuong-tu" | jq '.search == "semantic" and (.items | length) > 0')" = true ] && hd_found=true
+    done
+    [ "$hd_found" = true ] && break; sleep 5
+  done
+  check "hoi-dap: similar requests are found by meaning" true "$hd_found"
+fi
 check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/batch "$(jq -nc --arg id "$ekg_task" '{ids:[$id], values:{decision:"duyet"}}')" | jq '.done | length')"
 call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
 check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
