@@ -18,6 +18,7 @@ import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
 defineProps({ busy: String })
@@ -205,7 +206,7 @@ const closeSource = () => { sourceToken++; source.value = null }
       <UiPanel v-if="Array.isArray(data.table)" :title="`Theo ${t('quyTrinh')}`" flush>
         <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
           <template v-for="key in SOURCE_COLUMNS" :key="key" #[`cell-${key}`]="{ row }">
-            <UiButton v-if="Number.isFinite(row[key])" variant="link" :aria-label="`Nguồn của ${columnLabel(key)}, ${row.name}`"
+            <UiButton v-if="Number.isFinite(row[key])" variant="link" :aria-label="`Nguồn của ${columnLabel(key)}, ${row.name}: ${cellText[key](row[key])}`"
               @click="openSource({ so: `process.${key}`, quyTrinh: row.key }, `${columnLabel(key)}, ${row.name}`)">{{ cellText[key](row[key]) }}</UiButton>
             <template v-else>—</template>
           </template>
@@ -216,7 +217,7 @@ const closeSource = () => { sourceToken++; source.value = null }
     <UiDialog :open="!!source" info title="Nguồn của số liệu" @close="closeSource">
       <div v-if="source" class="flex min-w-0 flex-col gap-3 text-body wrap-anywhere">
         <p v-if="source.loading" role="status" class="text-fog">Đang tải…</p>
-        <p v-else-if="source.error" role="alert" class="text-red-deep">{{ source.error }}</p>
+        <UiAlert v-else-if="source.error" tone="error">{{ source.error }}</UiAlert>
         <template v-else>
           <div>
             <p class="text-small text-fog">{{ source.answer.label }}</p>
@@ -233,7 +234,7 @@ const closeSource = () => { sourceToken++; source.value = null }
             </ul>
           </div>
           <p class="text-small text-fog">{{ source.text.computed }}</p>
-          <p v-if="source.text.limited" role="note" class="rounded-md bg-amber-tint px-3 py-2 text-small text-amber">{{ source.text.limited }}</p>
+          <UiAlert v-if="source.text.limited" tone="wait">{{ source.text.limited }}</UiAlert>
           <ul v-if="source.answer.items?.length" class="flex flex-col gap-2 border-t border-ash pt-3">
             <li v-for="(it, i) in source.answer.items" :key="i" class="flex flex-col gap-0.5 text-small">
               <a v-if="it.href" :href="it.href" class="font-medium text-blue underline" @click="closeSource">{{ it.title }}</a>
@@ -242,8 +243,8 @@ const closeSource = () => { sourceToken++; source.value = null }
             </li>
           </ul>
           <p v-if="source.text.more" class="text-small text-fog">{{ source.text.more }}</p>
-          <p v-if="source.text.check" :role="source.answer.check.matches ? undefined : 'alert'" class="text-small"
-            :class="source.answer.check.matches ? 'text-fog' : 'rounded-md bg-amber-tint px-3 py-2 text-amber'">{{ source.text.check }}</p>
+          <UiAlert v-if="source.text.check && source.answer.check.matches === false" tone="wait">{{ source.text.check }}</UiAlert>
+          <p v-else-if="source.text.check" class="text-small text-fog">{{ source.text.check }}</p>
         </template>
       </div>
     </UiDialog>

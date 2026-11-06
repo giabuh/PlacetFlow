@@ -42,7 +42,7 @@ useModal(() => props.open, { box, close })
           <slot />
         </div>
         <div class="flex shrink-0 justify-end gap-2 border-t border-ash px-5.5 py-3.5">
-          <UiButton v-if="info" variant="primary" @click="close">Đóng</UiButton>
+          <UiButton v-if="info" variant="primary" data-confirm @click="close">Đóng</UiButton>
           <template v-else>
             <UiButton :disabled="busy" @click="close">Hủy</UiButton>
             <UiButton type="submit" data-confirm :variant="danger ? 'danger' : 'primary'" :disabled="confirmDisabled || busy">{{ confirmLabel }}</UiButton>
