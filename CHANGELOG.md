@@ -7,7 +7,7 @@
 
 ### Added
 
-- Cài gói ngành ngay trong **Cài đặt**: chọn tệp, xem trước lỗi theo từng dòng và phần sẽ thay đổi, cài qua các route quản trị có sẵn, người mới nhận mật khẩu tạm hiện một lần. AI đọc `mo-ta.txt` cùng phòng ban, chức vụ, định mức (không gửi họ tên) để đề xuất quy trình nên vẽ trước và nhận xét cách bố trí; bấm **Vẽ quy trình này** mở khung vẽ, người xem lại rồi mới triển khai. Bộ tệp thử: `app/examples/cong-ty-moi/`.
+- Cài gói ngành ngay trong **Cài đặt**: chọn tệp, xem trước lỗi theo từng dòng và phần sẽ thay đổi, cài qua các route quản trị có sẵn, người mới nhận mật khẩu tạm hiện một lần. AI đọc `mo-ta.txt` cùng phòng ban, chức vụ, định mức (không gửi họ tên) để đề xuất quy trình nên vẽ trước và nhận xét cách bố trí; bấm **Vẽ trên khung vẽ** mở khung vẽ ở thẻ mới và AI vẽ luôn, người xem lại rồi mới triển khai; thẻ đề xuất theo dõi bản vẽ đến khi triển khai. Tiến độ cài gói được giữ qua các trang, thẻ và lần tải lại (trừ mật khẩu lần đầu). Bản AI vẽ còn lỗi thì danh sách lỗi tự mở; thiếu người được gửi thì sửa bằng một nút. Bộ tệp thử: `app/examples/cong-ty-moi/`.
 - Gói ngành: `app/goi/doanh-nghiep/` dựng một công ty thương mại (phòng ban, nhân sự, định mức, từ ngữ, ba quy trình); `scripts/cai-goi.sh` cài gói qua các route quản trị có sẵn, `scripts/reset-demo.sh --goi` chọn bộ mẫu, `scripts/e2e-goi.sh` kiểm tra trọn luồng.
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
