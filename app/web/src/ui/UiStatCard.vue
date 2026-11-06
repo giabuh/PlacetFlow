@@ -25,9 +25,9 @@ const pill = computed(() => {
 </script>
 
 <template>
-  <article class="flex flex-col items-start rounded-card border border-ash bg-canvas p-4.5">
+  <article class="flex flex-col items-start rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas p-4.5 shadow-lift">
     <p class="text-small text-fog wrap-anywhere">{{ label }}</p>
-    <p class="mt-2 text-stat font-semibold tracking-stat">{{ value }}</p>
+    <p class="mt-2 font-display text-stat font-extrabold tabular-nums tracking-stat">{{ value }}</p>
     <p v-if="pill" class="mt-2 inline-flex flex-wrap items-center gap-1 rounded-pill border px-2.5 py-0.5 text-micro font-medium" :class="pill.cls">
       <template v-if="pill.arrow"><span aria-hidden="true">{{ pill.arrow }}</span><span class="sr-only">{{ pill.word }} </span></template>{{ pill.text }} {{ compareLabel }}
     </p>
