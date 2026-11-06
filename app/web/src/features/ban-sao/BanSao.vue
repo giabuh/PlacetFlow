@@ -170,7 +170,7 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
         </li>
       </ul>
       <UiAlert v-if="!valid" tone="error" class="mt-3">Ngày không hợp lệ</UiAlert>
-      <UiAlert v-if="notice" tone="error" class="mt-3">{{ notice }}</UiAlert>
+      <UiAlert v-if="notice" :tone="notice === NOTHING_NEW ? 'info' : 'error'" class="mt-3">{{ notice }}</UiAlert>
       <p class="mt-3 text-small text-fog">{{ PERMISSION_LINE }}</p>
     </UiPanel>
 
