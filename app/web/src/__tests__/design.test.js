@@ -52,3 +52,19 @@ test('no dictionary word is written literally on a screen', () => {
     })
   }
 })
+
+test('the canvas keeps the old look through a legacy token scope', () => {
+  const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
+  const block = (start) => { const i = theme.indexOf(start); return theme.slice(i, theme.indexOf('\n}', i)) }
+  const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+  const now = decl(block('@theme {'))
+  const legacy = decl(block('[data-theme-legacy] {'))
+  // The values at 17f896b that the canvas was drawn with.
+  const OLD = { '--color-canvas': '#ffffff', '--color-paper-soft': '#fafafa', '--color-blue': '#2563eb', '--color-ash': '#e5e5e5',
+    '--radius-button': '8px', '--radius-card': '12px', '--radius-input': '6px', '--font-sans': '"Inter Variable", ui-sans-serif, system-ui, sans-serif' }
+  for (const [name, value] of Object.entries(OLD)) assert.equal(legacy[name], value, `${name} in the legacy block`)
+  for (const name of Object.keys(OLD)) assert.notEqual(now[name], undefined, `${name} still exists in @theme`)
+  const canvas = readFileSync(new URL('../features/canvas/Canvas.vue', import.meta.url), 'utf8')
+  assert.match(canvas, /data-theme-legacy/)
+  assert.match(canvas, /provide\('legacyTheme', true\)/)
+})

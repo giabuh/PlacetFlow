@@ -4,69 +4,106 @@
 
 @theme {
   --color-*: initial;
-  --color-canvas: #ffffff;
-  --color-paper: #f5f5f5;
-  --color-paper-soft: #fafafa;
-  --color-ash: #e5e5e5;
-  --color-smoke: #d4d4d4;
-  --color-ink: #0a0a0a;
-  --color-charcoal: #171717;
-  --color-slate: #404040;
-  --color-steel: #525252;
-  --color-fog: #666666;
-  --color-silver: #a3a3a3;
-  --color-blue: #2563eb;
-  --color-blue-deep: #1e40af;
-  --color-blue-tint: #eaf2ff;
-  --color-green: #15803d;
-  --color-green-tint: #dcfce7;
-  --color-amber: #b45309;
-  --color-amber-tint: #fef3c7;
-  --color-red: #dc2626;
-  --color-red-deep: #b91c1c;
-  --color-red-tint: #fee2e2;
-  --color-violet: #7c3aed;
+  --color-canvas: #ffffff;        /* surface */
+  --color-paper: #f3f7fc;         /* subtle: table header, secondary area */
+  --color-paper-soft: #f4f7fb;    /* app background */
+  --color-ash: #e5e9f0;           /* border-subtle */
+  --color-smoke: #cfd8e3;         /* strong border, inputs, secondary button edge */
+  --color-ink: #0b1424;
+  --color-charcoal: #152033;      /* text-primary */
+  --color-slate: #344054;
+  --color-steel: #475467;
+  --color-fog: #667085;           /* text-secondary */
+  --color-silver: #98a2b3;        /* text-muted, decoration only */
+  --color-blue: #0b6fc0;          /* brand-600 */
+  --color-blue-deep: #0a5ea6;     /* brand-700 */
+  --color-blue-tint: #e8f3fc;     /* brand-50 */
+  --color-brand-50: #e8f3fc;
+  --color-brand-100: #cfe6f8;
+  --color-brand-500: #1c86d1;
+  --color-brand-700: #0a5ea6;
+  --color-brand-800: #0a4f8c;
+  --color-accent-50: #fff6d6;
+  --color-accent-400: #fbbf24;
+  --color-accent-500: #f5a700;
+  --color-accent-600: #c98a00;
+  --color-accent-text: #7a4d00;
+  --color-green: #127d58;         /* text-safe success; #1FA971 is the fill */
+  --color-green-fill: #1fa971;
+  --color-green-tint: #e3f6ee;
+  --color-amber: #9a5b00;         /* text-safe warning; #F4A62A is the fill */
+  --color-amber-fill: #f4a62a;
+  --color-amber-tint: #fef1dc;
+  --color-red: #cd2d33;           /* danger; text-safe on white */
+  --color-red-deep: #9f2428;
+  --color-red-tint: #fdeaeb;
+  --color-danger-edge: #9f2428;
+  --color-info: #3787f0;
+  --color-violet: #6d4bd8;
+  --color-card-border: #dce6f2;
+  --color-card-edge: #c8d7e9;
+  --color-grid-line: #edf1f6;
+  --color-row-hover: #f5f9fe;
+  --color-sidebar-bg: #0a5ea6;
+  --color-sidebar-text: rgba(255, 255, 255, 0.9);
+  --color-sidebar-muted: rgba(255, 255, 255, 0.8);
+  --color-sidebar-chip: rgba(255, 255, 255, 0.12);
+  --color-sidebar-active: rgba(255, 255, 255, 0.14);
+  --color-sidebar-focus: #ffffff;
   --color-transparent: transparent;
   --color-current: currentColor;
 
   --font-*: initial;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Be Vietnam Pro", ui-sans-serif, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-*: initial;
-  --text-micro: 11px;
-  --text-micro--line-height: 1.5;
-  --text-small: 12px;
-  --text-small--line-height: 1.5;
+  --text-micro: 12px;
+  --text-micro--line-height: 16px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
   --text-body: 14px;
-  --text-body--line-height: 1.43;
+  --text-body--line-height: 1.43;  /* unchanged: it sets the canvas's vertical position */
   --text-title: 15px;
-  --text-title--line-height: 1.4;
+  --text-title--line-height: 22px;
   --text-heading: 18px;
-  --text-heading--line-height: 1.4;
-  --text-page: 24px;
-  --text-page--line-height: 1.33;
+  --text-heading--line-height: 26px;
+  --text-page: 26px;
+  --text-page--line-height: 34px;
   --text-stat: 30px;
-  --text-stat--line-height: 1.2;
+  --text-stat--line-height: 1.1;
 
-  --tracking-stat: -0.03em;
+  --tracking-stat: -0.02em;
 
   --font-weight-*: initial;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
 
   --radius-*: initial;
   --radius-pill: 9999px;
-  --radius-lg: 16px;
-  --radius-card: 12px;
-  --radius-button: 8px;
-  --radius-input: 6px;
+  --radius-input: 10px;
+  --radius-md: 14px;
+  --radius-card: 20px;
+  --radius-lg: 20px;
+  --radius-button: 10px;
 
   --shadow-*: initial;
   --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-ring: 0 0 0 3px rgba(0, 0, 0, 0.06);
   --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.08);
+  /* shadow-subtle, shadow-ring, shadow-pop keep their old values (Tailwind inlines shadows, so they are not scoped). */
+  --shadow-overlay: 0 12px 32px rgba(10, 79, 140, 0.16);
+  --shadow-focus: 0 0 0 3px rgba(28, 134, 209, 0.18);
+  --shadow-lift: 0 6px 8px -6px rgba(10, 79, 140, 0.25);
+  --shadow-press: 0 3px 0 0 #0a4f8c;
+  --shadow-press-neutral: 0 3px 0 0 #cfd8e3;
+  --shadow-press-danger: 0 3px 0 0 #9f2428;
+  --shadow-press-accent: 0 3px 0 0 #c98a00;
+  --shadow-row-selected: inset 3px 0 0 0 #0b6fc0;
 
   --breakpoint-*: initial;
   --breakpoint-sm: 520px;
@@ -80,9 +117,46 @@
   --container-toast: 320px;
 }
 
+/* The canvas screen keeps the look it was designed with (spec 2026-11-06-hutech-restyle). Canvas.vue and UiDialog
+   (for dialogs the canvas opens) set this attribute. Every token the restyle changed returns to its old value here. */
+[data-theme-legacy] {
+  --color-canvas: #ffffff; --color-paper: #f5f5f5; --color-paper-soft: #fafafa; --color-ash: #e5e5e5; --color-smoke: #d4d4d4;
+  --color-ink: #0a0a0a; --color-charcoal: #171717; --color-slate: #404040; --color-steel: #525252; --color-fog: #666666;
+  --color-silver: #a3a3a3; --color-blue: #2563eb; --color-blue-deep: #1e40af; --color-blue-tint: #eaf2ff;
+  --color-green: #15803d; --color-green-tint: #dcfce7; --color-amber: #b45309; --color-amber-tint: #fef3c7;
+  --color-red: #dc2626; --color-red-deep: #b91c1c; --color-red-tint: #fee2e2; --color-violet: #7c3aed;
+  --color-brand-50: #eaf2ff; --color-brand-100: #eaf2ff; --color-brand-500: #2563eb; --color-brand-700: #1e40af; --color-brand-800: #1e40af;
+  --color-accent-50: #fef3c7; --color-accent-400: #b45309; --color-accent-500: #b45309; --color-accent-600: #b45309; --color-accent-text: #b45309;
+  --color-green-fill: #15803d; --color-amber-fill: #b45309; --color-danger-edge: #b91c1c; --color-info: #2563eb;
+  --color-card-border: #e5e5e5; --color-card-edge: #e5e5e5; --color-grid-line: #e5e5e5; --color-row-hover: #f5f5f5;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --text-micro: 11px; --text-micro--line-height: 1.5; --text-small: 12px; --text-small--line-height: 1.5;
+  --text-body: 14px; --text-body--line-height: 1.43; --text-title: 15px; --text-title--line-height: 1.4;
+  --text-heading: 18px; --text-heading--line-height: 1.4; --text-page: 24px; --text-page--line-height: 1.33;
+  --text-stat: 30px; --text-stat--line-height: 1.2; --tracking-stat: -0.03em;
+  --radius-input: 6px; --radius-md: 12px; --radius-card: 12px; --radius-lg: 16px; --radius-button: 8px;
+  /* No shadow lines: Tailwind inlines shadow values, so they cannot be scoped; old shadow tokens keep their values and
+     the new shadow names are never used inside the canvas (legacy branches use the old classes). */
+  font-family: var(--font-sans);
+  color: var(--color-charcoal);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
 /* The canvas palette fills the screen under the top bar and scrolls inside itself. */
 @utility max-h-side {
   max-height: calc(100vh - 6.5rem);
+}
+
+/* The sidebar scrolls without a visible bar (DESIGN.md section 9.1). */
+@utility sidebar-scroll {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+/* Keyboard focus on the blue sidebar is white: the blue ring would vanish there. */
+@utility sidebar-focus {
+  & :focus-visible { outline-color: var(--color-sidebar-focus); }
 }
 
 /* A dialog never outgrows the screen; its body scrolls inside it. */
