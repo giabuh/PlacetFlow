@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dateTime, shortDateTime, date, ago, number, money, hours, vietnamHour } from '../format.js'
+import { dateTime, shortDateTime, date, ago, number, money, hours, personName, vietnamHour } from '../format.js'
 
 test('date and time in Vietnam time', () => {
   // 17:05 UTC is 00:05 the next day in Vietnam (UTC+7).
@@ -47,4 +47,14 @@ test('numbers, money and hours the vi-VN way', () => {
   assert.equal(money(null), '—')
   assert.equal(hours(20.5), '20,5 giờ')
   assert.equal(hours(NaN), '—')
+  assert.equal(hours(1), '1 giờ')
+  assert.equal(hours(0.3), '18 phút')
+  assert.equal(hours(0), 'dưới 3 phút')
+})
+
+test('personName writes the family name first and falls back for accounts without the two parts', () => {
+  assert.equal(personName({ given_name: 'Văn An', family_name: 'Nguyễn', name: 'Văn An Nguyễn' }), 'Nguyễn Văn An')
+  assert.equal(personName({ name: 'Hoa', preferred_username: 'canbo.ctsv' }), 'Hoa')
+  assert.equal(personName({ preferred_username: 'canbo.ctsv' }), 'canbo.ctsv')
+  assert.equal(personName(undefined), '')
 })

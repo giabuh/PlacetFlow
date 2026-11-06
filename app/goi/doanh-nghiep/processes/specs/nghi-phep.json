@@ -1,0 +1,121 @@
+{
+  "specVersion": 1,
+  "key": "nghi-phep",
+  "name": "Đơn xin nghỉ phép",
+  "department": "Nhân sự",
+  "description": "Nhân viên gửi đơn nghỉ phép, trưởng phòng duyệt; người chưa có trong danh sách nhân viên do Ban Giám đốc duyệt. Duyệt xong có phiếu xác nhận.",
+  "nextFieldNo": 1,
+  "nextStepNo": 1,
+  "managers": [
+    "ban-giam-doc"
+  ],
+  "starterGroups": [
+    "nhan-vien"
+  ],
+  "fields": [
+    {
+      "id": "title",
+      "name": "Lý do nghỉ",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "loaiNghi",
+      "name": "Loại nghỉ",
+      "type": "enum",
+      "required": true,
+      "values": [
+        {
+          "id": "phep-nam",
+          "name": "Nghỉ phép năm"
+        },
+        {
+          "id": "om",
+          "name": "Nghỉ ốm"
+        },
+        {
+          "id": "viec-rieng",
+          "name": "Việc riêng"
+        }
+      ]
+    },
+    {
+      "id": "soNgay",
+      "name": "Số ngày nghỉ",
+      "type": "long",
+      "required": true
+    },
+    {
+      "id": "note",
+      "name": "Từ ngày, người nhận bàn giao việc",
+      "type": "string",
+      "required": false
+    }
+  ],
+  "lookups": [
+    {
+      "name": "cb",
+      "view": "can_bo",
+      "column": "ma_cb",
+      "from": "initiator"
+    }
+  ],
+  "rules": [
+    {
+      "when": [
+        {
+          "var": "cb_found",
+          "op": "==",
+          "value": false
+        }
+      ],
+      "reason": "Người gửi chưa có trong danh sách nhân viên"
+    },
+    {
+      "when": [
+        {
+          "var": "soNgay",
+          "op": "<=",
+          "value": 0
+        }
+      ],
+      "reason": "Số ngày nghỉ phải lớn hơn 0"
+    }
+  ],
+  "approvals": [
+    {
+      "id": "tpReview",
+      "name": "Trưởng phòng duyệt",
+      "groupFrom": "cb_nhom_truong_don_vi",
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "onlyIf": {
+        "var": "cb_found",
+        "value": true
+      },
+      "escalateIf": {
+        "var": "cb_found",
+        "value": false
+      }
+    },
+    {
+      "id": "bgdReview",
+      "name": "Ban Giám đốc duyệt",
+      "group": [
+        "ban-giam-doc"
+      ],
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ]
+    }
+  ],
+  "document": {
+    "template": "phieu-xac-nhan-chung",
+    "stepName": "Cấp phiếu xác nhận"
+  }
+}

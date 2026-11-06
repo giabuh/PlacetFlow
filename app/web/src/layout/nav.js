@@ -16,7 +16,7 @@ export const pages = (reviewer = true) => ({
   operations: { title: 'Bản đồ vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
   lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
-  settings: { title: 'Cài đặt', desc: 'Tên tổ chức và các từ ngữ dùng trên giao diện.' },
+  settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },

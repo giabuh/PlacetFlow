@@ -73,7 +73,7 @@ async function crawl(path) {
 
 await crawl('/')
 await crawl(`/v/${DOC_ID}`)
-const paperText = execFileSync('pdftotext', ['-layout', PDF_FILE, '-'], { encoding: 'utf8' })
+const paperText = execFileSync('pdftotext', ['-enc', 'UTF-8', '-layout', PDF_FILE, '-'], { encoding: 'utf8' })
 scan('the paper', paperText)
 const login = new URL(`${PUB}/auth/realms/dxos/protocol/openid-connect/auth`)
 for (const [k, v] of Object.entries({ client_id: 'dxos-web', response_type: 'code', scope: 'openid', redirect_uri: `${PUB}/` })) login.searchParams.set(k, v)

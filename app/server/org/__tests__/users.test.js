@@ -176,7 +176,7 @@ test('weak password is 400 and never logged', async (t) => {
   const secret = 'S3cret-Pa55-xyz'
   const res = await h.call('POST', '/api/users/aaaaaaaa-0000-4000-8000-000000000001/password', { password: secret })
   assert.equal(res.statusCode, 400)
-  assert.equal(res.json().message, 'Mật khẩu chưa đạt yêu cầu của hệ thống')
+  assert.equal(res.json().message, 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email')
   assert.deepEqual(h.calls.find((c) => c.path.endsWith('/reset-password')).body, { type: 'password', value: secret, temporary: true })
   assert.ok(!h.lines.join('').includes(secret))
   const ok = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a' }] })

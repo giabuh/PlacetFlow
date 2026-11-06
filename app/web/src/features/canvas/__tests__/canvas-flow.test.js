@@ -112,7 +112,7 @@ const thrown = (status, body) => () => { throw Object.assign(new Error(body.mess
 const conflict = (version, message = 'Có bản mới') => thrown(409, { message, version })
 
 // `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
-async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, wide = true, reduced = false } = {}) {
+async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, wide = true, reduced = false, describe } = {}) {
   const calls = []
   const answers = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, ...routes }
   globalThis.canvasBoard = null
@@ -125,6 +125,8 @@ async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, 
   const pageListeners = new Map()
   globalThis.addEventListener = (name, fn) => { pageListeners.set(name, fn) }
   globalThis.removeEventListener = (name) => { pageListeners.delete(name) }
+  const addresses = []
+  globalThis.history = { replaceState: (_s, _t, url) => addresses.push(url) }
   globalThis.document = { activeElement: null, getElementById: () => null, addEventListener() {}, removeEventListener() {} }
   const navigated = []
   const root = element('root')
@@ -132,12 +134,12 @@ async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, 
   const reload = ref(0)
   const app = {
     provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload },
-    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value }),
+    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe }),
   }
   render(h(app), root)
   await settle()
   const screen = {
-    root, calls, navigated, storage, pageListeners, reload,
+    root, calls, navigated, storage, pageListeners, reload, addresses,
     get board() { return globalThis.canvasBoard },
     text: () => textOf(root) + textOf(body),
     button: (name) => buttons(root).find((b) => textOf(b).trim() === name),
@@ -1037,4 +1039,82 @@ test('a draft saved before the process existed says it was not on the server the
   const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), null) })
   const screen = await open({ storage })
   assert.match(screen.text(), /chưa có trên máy chủ; giờ đã có phiên bản 3/)
+})
+
+// The pack's AI suggestions open a new canvas with the description waiting in the browser under this key.
+const WAITING = 'dxos-mo-ta:k1'
+test('opened from a pack suggestion, the AI draws at once and the description is used once', async () => {
+  const storage = memoryStorage({ [WAITING]: LONG })
+  const screen = await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage, describe: 'k1' })
+  assert.deepEqual(screen.posted('/admin/builder/suggest').map((c) => c.body.part), [1, 2, 3])
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+  assert.equal(storage.getItem(WAITING), null)
+  assert.ok(!screen.addresses.at(-1).includes('mo-ta'), 'a reload does not draw it again')
+  screen.named('c-back').props.onClick()
+  assert.deepEqual(screen.navigated.at(-1), ['settings'], 'back leads to the pack screen, to draw the next one')
+  assert.equal(screen.named('c-back').props['aria-label'], 'Về Cài đặt')
+})
+
+test('a leftover draft does not hide a pack suggestion: the card says so, and dropping the draft lets the AI draw', async () => {
+  const storage = memoryStorage({ [WAITING]: LONG, [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
+  const screen = await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage, describe: 'k1' })
+  assert.match(screen.text(), /Bạn mở khung vẽ để AI vẽ một đề xuất/)
+  assert.equal(screen.posted('/admin/builder/suggest').length, 0, 'nothing is drawn before the person decides')
+  await screen.click('Bỏ bản nháp, để AI vẽ')
+  assert.equal(screen.posted('/admin/builder/suggest').length, 3)
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+})
+
+test('keeping the leftover draft restores it, and the AI asks before replacing it', async () => {
+  const storage = memoryStorage({ [WAITING]: LONG, [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
+  const screen = await open({ processKey: null, routes: AI_ROUTES, storage, describe: 'k1' })
+  await screen.click('Giữ bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Bản dở')
+  assert.match(screen.text(), /Thay nội dung đang có\?/)
+  assert.equal(screen.posted('/admin/builder/suggest').length, 0)
+})
+
+test('without a suggestion waiting the draft card reads as before', async () => {
+  const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
+  const screen = await open({ processKey: null, storage })
+  assert.match(screen.text(), /bỏ để bắt đầu lại từ đầu/)
+  assert.ok(screen.button('Khôi phục bản nháp') && screen.button('Bỏ bản nháp'))
+})
+
+test('a canvas opened from a pack suggestion tells the pack screen when the AI has drawn it', async () => {
+  const heard = []
+  const ear = new BroadcastChannel('dxos-goi-ve')
+  ear.onmessage = (e) => heard.push(e.data)
+  try {
+    await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
+    for (let i = 0; i < 50 && !heard.length; i++) await new Promise((r) => setTimeout(r, 10))
+    assert.deepEqual(heard.map(({ id, state, name }) => ({ id, state, name })), [{ id: 'k1', state: 'drawn', name: 'Từ trợ lý' }])
+    heard.length = 0
+    const plain = await open({ processKey: null, routes: AI_ROUTES, reduced: true })
+    await describe(plain)
+    await new Promise((r) => setTimeout(r, 50))
+    assert.deepEqual(heard, [], 'a drawing not from a suggestion says nothing')
+  } finally {
+    ear.close()
+  }
+})
+
+test('after an AI drawing its errors open at once, the pack card hears them, and who may send is one click', async () => {
+  const heard = []
+  const ear = new BroadcastChannel('dxos-goi-ve')
+  ear.onmessage = (e) => heard.push(e.data)
+  const STARTERS = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
+  const check = (b) => ({ ...echo(b), findings: b.graph.process.starters?.length === 0 ? [STARTERS] : [] })
+  const empty = () => { const g = fromSpec()(); g.graph.process.starters = []; return g }
+  try {
+    const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': empty, [CHECK]: check }, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
+    for (let i = 0; i < 150 && !heard.some((m) => m.todo?.length); i++) { await new Promise((r) => setTimeout(r, 20)); await settle() }
+    assert.match(screen.text(), /Hãy chọn nhóm được gửi/)
+    assert.ok(screen.button('Để mọi người cùng gửi'), 'the list is open with the fix')
+    assert.deepEqual(heard.find((m) => m.todo?.length).todo, [STARTERS.message])
+    await screen.click('Để mọi người cùng gửi')
+    assert.equal(screen.board.props.graph.process.starters, null)
+  } finally {
+    ear.close()
+  }
 })

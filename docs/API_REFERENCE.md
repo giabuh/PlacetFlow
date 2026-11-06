@@ -51,6 +51,9 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | `POST /api/admin/processes/preview` | `quan-tri-quy-trinh` | Gói tệp như trên | Xem trước khi triển khai: các bước, sơ đồ, bản sẽ thay và số hồ sơ đang chạy, cảnh báo, có mở được trên khung vẽ không |
 | `GET /api/admin/builder/catalog` | `quan-tri-quy-trinh` | | Nguồn dữ liệu, vai trò và mẫu văn bản dùng được khi vẽ quy trình |
 | `POST /api/admin/builder/suggest` | `quan-tri-quy-trinh` | `{ description, part: 1–3, partial }` | Một phần gợi ý quy trình từ mô tả bằng lời. `429` khi model đang bận (Ollama) hoặc vượt 12 lần/phút |
+| `POST /api/admin/goi/xem-truoc` | Đủ `quan-tri-he-thong`, `ban-giam-doc`, `quan-tri-quy-trinh` | `{ files: [{ name, content }] }` (tối đa 3 MB): `don-vi.csv`, `nhan-vien.csv`, có thể thêm `dinh-muc.csv`, `goi.json`, `mo-ta.txt`, tệp BPMN và DMN | Đọc gói, không ghi gì: lỗi theo từng dòng, cảnh báo, phần nào mới, phần nào cập nhật |
+| `POST /api/admin/goi/cai` | Như trên | Như trên | Cài qua các route quản trị có sẵn: `{ ok, done, accounts, message }`. `accounts` có mật khẩu lần đầu của người mới, chỉ trả một lần. `400` khi gói còn lỗi |
+| `POST /api/admin/goi/de-xuat` | Như trên | Như trên | AI đọc mô tả, phòng ban, chức vụ và định mức (không gửi họ tên, email), trả `{ processes, notes }`; không ghi gì. Cùng tệp thì trả từ bộ nhớ. `429` khi model đang bận (Ollama) hoặc vượt 6 lần/phút |
 
 ## Khung vẽ
 

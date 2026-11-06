@@ -8,7 +8,7 @@ import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
 import { input } from '../../ui/classes.js'
-import { ago, dateTime, hours, number, vietnamHour } from '../../core/format.js'
+import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -72,7 +72,7 @@ onMounted(load)
 watch(inject(RELOAD), load)
 
 const hour = vietnamHour()
-const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${me.name ?? me.preferred_username ?? 'bạn'}`
+const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me) || 'bạn'}`
 const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ` · tính trên 1000 ${t('hoSo')} gần nhất` : ''}`)
 const compareLabel = computed(() => `so với ${data.value.days} ngày trước`)
 

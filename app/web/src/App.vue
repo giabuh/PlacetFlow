@@ -2,6 +2,7 @@
 <script setup>
 import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { kc, api } from './core/api.js'
+import { personName } from './core/format.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.js'
 import { knownRoute, parseRoute, routeOf } from './core/router.js'
 import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
@@ -175,7 +176,7 @@ const searchPages = computed(() => groups.value.flatMap((g) => g.items))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
 const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
-const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
+const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
 // A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
@@ -223,12 +224,12 @@ onBeforeUnmount(() => {
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
-    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" />
+    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"

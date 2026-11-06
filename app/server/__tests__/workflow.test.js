@@ -77,6 +77,7 @@ async function fixture(t, options = {}) {
         return Object.values(SOURCES)
       }
       if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
+      if (path === '/data/vai_tro?select=ma') return (state.roles ?? ['ctsv']).map((ma) => ({ ma }))
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
       if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
       if (path === '/workflow/query/historic-process-instances') { state.handledQuery = opts.body; return { data: state.handled ?? [] } }
@@ -452,6 +453,18 @@ test('inbox rows carry the process key and the latest name of that process', asy
   assert.equal(res.json()[0].process, 'Giấy xác nhận sinh viên')
 })
 
+test('the inbox lists the newest task first, so a new one is never pushed to a later page', async (t) => {
+  const task = (id, createTime) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', createTime, variables: [] })
+  const { state, call } = await fixture(t, {
+    user: { username: 'officer', roles: ['ctsv'] },
+    queryTasks: [task('old', '2026-11-01T08:00:00.000+07:00'), task('new', '2026-11-06T09:00:00.000+07:00'), task('mid', '2026-11-03T10:00:00.000+07:00')],
+  })
+  const res = await call('/api/tasks', undefined, 'GET')
+  assert.deepEqual(res.json().map((r) => r.id), ['new', 'mid', 'old'])
+  // Flowable is asked for the newest 100 too: past 100 open tasks, the oldest are the ones left out.
+  for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body.sort, p.body.order], ['createTime', 'desc'])
+})
+
 const LOOKED_UP = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
   hm_found: false, ruleOk: false, ruleReasons: 'Đã đủ số giấy vay vốn; Đang bị kỷ luật' }
 
@@ -477,6 +490,66 @@ test('a task that no longer exists says it was handled', async (t) => {
     assert.equal(res.statusCode, 404, res.body)
     assert.equal(res.json().message ?? res.json().error, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
   }
+})
+
+test('an attachment key the store never gave is refused when sending, not after every approval', async (t) => {
+  const { state, call } = await fixture(t)
+  state.route = (path) => {
+    if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: [...fields, { id: 'attachment', name: 'Tệp', writable: true, type: 'string' }] }
+  }
+  const body = (attachment) => ({ processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', attachment } })
+  const bad = await call('/api/requests', body('documents/abc.pdf'))
+  assert.equal(bad.statusCode, 400, bad.body)
+  assert.equal(bad.json().message, 'Tệp đính kèm không hợp lệ, hãy tải lại tệp')
+  assert.equal(state.writes.length, 0)
+  const good = await call('/api/requests', body('6f9619ff-8b86-4d01-b42d-00cf4fc964ff/bao-gia.pdf'))
+  assert.equal(good.statusCode, 200, good.body)
+})
+
+test('a second click on an approval that already went through says it was handled, not a platform failure', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.route = (path, opts) => {
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 409 {}' })
+  }
+  const res = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.equal(res.statusCode, 409, res.body)
+  assert.equal(res.json().message, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+  state.route = (path, opts) => {
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"X was updated by another transaction concurrently"}' })
+  }
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
+  state.route = (path, opts) => {
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"out of memory"}' })
+  }
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 502)
+})
+
+test('an upload naming an approver group nobody has is refused; the same package again adds no version', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'qt', roles: ['quan-tri-quy-trinh', 'ctsv'], token: 'user' } })
+  const files = { files: [{ name: 'xac-nhan-sinh-vien.bpmn20.xml', content: PROCESS_XML['xac-nhan-sinh-vien'] },
+    { name: 'xac-nhan-sinh-vien.dieu-kien.dmn', content: readFileSync(new URL('../../processes/xac-nhan-sinh-vien.dieu-kien.dmn', import.meta.url), 'utf8') }] }
+  let bundle = null
+  state.route = (path) => {
+    if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'd:1', key: 'xac-nhan-sinh-vien', deploymentId: 'dep1' }] }
+    if (path === '/workflow/repository/deployments/dep1') return { id: 'dep1', name: bundle }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { total: 1, data: [] }
+    if (path.startsWith('/workflow/repository/deployments?deploymentName=')) { bundle = decodeURIComponent(path.split('=')[1]); state.deployed = (state.deployed ?? 0) + 1; return { id: 'dep2' } }
+  }
+  state.roles = []
+  const unknown = await call('/api/admin/processes', files)
+  assert.equal(unknown.statusCode, 400, unknown.body)
+  assert.match(unknown.json().message, /Nhóm duyệt chưa có trong hệ thống: ctsv/)
+  assert.equal(state.deployed, undefined)
+  const preview = await call('/api/admin/processes/preview', files)
+  assert.equal(preview.json().ok, false)
+  assert.match(preview.json().problems.join(' '), /Nhóm duyệt chưa có/)
+  state.roles = ['ctsv']
+  assert.equal((await call('/api/admin/processes', files)).statusCode, 200)
+  assert.equal(state.deployed, 1)
+  const again = await call('/api/admin/processes', files)
+  assert.equal(again.statusCode, 200, again.body)
+  assert.equal(again.json().unchanged, true)
+  assert.equal(state.deployed, 1)
 })
 
 test('a review task shows unit names and group labels from the org tables', async (t) => {

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:dxos="https://dxos.local/spec"
+             targetNamespace="https://dxos.local/processes">
+  <process id="mua-sam" name="Đề nghị mua sắm" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
+    <extensionElements><dxos:spec>{&quot;ai&quot;:{&quot;context&quot;:[&quot;dm&quot;],&quot;criteria&quot;:[&quot;Nội dung không khớp hạng mục đã chọn (chọn \&quot;Văn phòng phẩm\&quot; nhưng nội dung là mua máy tính).&quot;,&quot;Số tiền nêu trong phần lý do khác số tiền khai báo.&quot;,&quot;Mua sắm phục vụ cá nhân, không phải công việc của công ty.&quot;],&quot;fields&quot;:[&quot;title&quot;,&quot;hangMuc&quot;,&quot;soTien&quot;,&quot;note&quot;],&quot;normal&quot;:[&quot;Phần lý do trống hoặc ngắn.&quot;,&quot;Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết định, không phải việc của bạn.&quot;]},&quot;approvals&quot;:[{&quot;decisions&quot;:[&quot;duyet&quot;,&quot;tu-choi&quot;,&quot;bo-sung&quot;],&quot;escalateIf&quot;:{&quot;value&quot;:&quot;ban-giam-doc&quot;,&quot;var&quot;:&quot;capDuyet&quot;},&quot;groupFrom&quot;:&quot;cb_nhom_truong_don_vi&quot;,&quot;id&quot;:&quot;tpReview&quot;,&quot;name&quot;:&quot;Trưởng phòng duyệt&quot;,&quot;onlyIf&quot;:{&quot;value&quot;:&quot;truong-phong&quot;,&quot;var&quot;:&quot;capDuyet&quot;}},{&quot;decisions&quot;:[&quot;duyet&quot;,&quot;tu-choi&quot;,&quot;bo-sung&quot;],&quot;group&quot;:[&quot;ban-giam-doc&quot;],&quot;id&quot;:&quot;bgdReview&quot;,&quot;name&quot;:&quot;Ban Giám đốc duyệt&quot;}],&quot;department&quot;:&quot;Kế toán&quot;,&quot;description&quot;:&quot;Nhân viên đề nghị mua hàng hoá, dịch vụ cho phòng. Trưởng phòng duyệt trong ngưỡng và định mức còn lại; vượt thì Ban Giám đốc duyệt. Duyệt xong có phiếu phê duyệt kèm mã QR.&quot;,&quot;document&quot;:{&quot;ledger&quot;:{&quot;amount&quot;:&quot;soTien&quot;,&quot;unit&quot;:&quot;cb_don_vi&quot;},&quot;stepName&quot;:&quot;Cấp phiếu phê duyệt&quot;,&quot;template&quot;:&quot;phieu-phe-duyet&quot;},&quot;fields&quot;:[{&quot;id&quot;:&quot;title&quot;,&quot;name&quot;:&quot;Nội dung mua sắm&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;hangMuc&quot;,&quot;name&quot;:&quot;Hạng mục&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;enum&quot;,&quot;values&quot;:[{&quot;id&quot;:&quot;thiet-bi&quot;,&quot;name&quot;:&quot;Thiết bị, máy móc&quot;},{&quot;id&quot;:&quot;van-phong-pham&quot;,&quot;name&quot;:&quot;Văn phòng phẩm&quot;},{&quot;id&quot;:&quot;hang-hoa&quot;,&quot;name&quot;:&quot;Hàng hoá để bán&quot;},{&quot;id&quot;:&quot;dich-vu&quot;,&quot;name&quot;:&quot;Thuê dịch vụ&quot;}]},{&quot;id&quot;:&quot;soTien&quot;,&quot;name&quot;:&quot;Số tiền (đồng)&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;long&quot;},{&quot;id&quot;:&quot;note&quot;,&quot;name&quot;:&quot;Lý do, nhà cung cấp dự kiến&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;attachment&quot;,&quot;name&quot;:&quot;Báo giá (nếu có)&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;file&quot;}],&quot;key&quot;:&quot;mua-sam&quot;,&quot;lookups&quot;:[{&quot;column&quot;:&quot;ma_cb&quot;,&quot;from&quot;:&quot;initiator&quot;,&quot;name&quot;:&quot;cb&quot;,&quot;view&quot;:&quot;can_bo&quot;},{&quot;column&quot;:&quot;don_vi&quot;,&quot;from&quot;:&quot;cb_don_vi&quot;,&quot;name&quot;:&quot;dm&quot;,&quot;view&quot;:&quot;dinh_muc_con_lai&quot;}],&quot;managers&quot;:[&quot;ban-giam-doc&quot;],&quot;name&quot;:&quot;Đề nghị mua sắm&quot;,&quot;nextFieldNo&quot;:1,&quot;nextStepNo&quot;:1,&quot;routing&quot;:{&quot;cases&quot;:[{&quot;reason&quot;:&quot;Không xác định được đơn vị của người gửi&quot;,&quot;value&quot;:&quot;ban-giam-doc&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:false,&quot;var&quot;:&quot;cb_found&quot;}]},{&quot;reason&quot;:&quot;Đơn vị chưa có định mức năm nay&quot;,&quot;value&quot;:&quot;ban-giam-doc&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:false,&quot;var&quot;:&quot;dm_found&quot;}]},{&quot;reason&quot;:&quot;Vượt định mức còn lại của đơn vị&quot;,&quot;value&quot;:&quot;ban-giam-doc&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;&lt;&quot;,&quot;ref&quot;:&quot;soTien&quot;,&quot;var&quot;:&quot;dm_con_lai&quot;}]},{&quot;reason&quot;:&quot;Vượt ngưỡng Trưởng phòng được duyệt&quot;,&quot;value&quot;:&quot;ban-giam-doc&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;&lt;&quot;,&quot;ref&quot;:&quot;soTien&quot;,&quot;var&quot;:&quot;dm_nguong_truong_phong&quot;}]}],&quot;default&quot;:&quot;truong-phong&quot;},&quot;rules&quot;:[{&quot;reason&quot;:&quot;Số tiền phải lớn hơn 0&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;&lt;=&quot;,&quot;value&quot;:0,&quot;var&quot;:&quot;soTien&quot;}]},{&quot;reason&quot;:&quot;Không tìm thấy người gửi trong danh sách nhân viên&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:false,&quot;var&quot;:&quot;cb_found&quot;}]},{&quot;reason&quot;:&quot;Phòng chưa có định mức chi năm nay&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:true,&quot;var&quot;:&quot;cb_found&quot;},{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:false,&quot;var&quot;:&quot;dm_found&quot;}]}],&quot;specVersion&quot;:1,&quot;starterGroups&quot;:[&quot;nhan-vien&quot;],&quot;supplementName&quot;:&quot;Bổ sung đề nghị&quot;}</dxos:spec></extensionElements>
+
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Nhân viên đề nghị mua hàng hoá, dịch vụ cho phòng. Trưởng phòng duyệt trong ngưỡng và định mức còn lại; vượt thì Ban Giám đốc duyệt. Duyệt xong có phiếu phê duyệt kèm mã QR.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Kế toán</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="lookup_2_dm" name="lookup_2_dm" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>dinh_muc_con_lai:don_vi=cb_don_vi</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>muaSam_dieuKien</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>phieu-phe-duyet</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="ledgerAmount" name="ledgerAmount" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>soTien</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="ledgerUnit" name="ledgerUnit" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>cb_don_vi</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningCriteria" name="screeningCriteria" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+Nội dung không khớp hạng mục đã chọn (chọn &quot;Văn phòng phẩm&quot; nhưng nội dung là mua máy tính).
+Số tiền nêu trong phần lý do khác số tiền khai báo.
+Mua sắm phục vụ cá nhân, không phải công việc của công ty.
+      </flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningNormal" name="screeningNormal" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+Phần lý do trống hoặc ngắn.
+Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết định, không phải việc của bạn.
+      </flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningFields" name="screeningFields" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>title,hangMuc,soTien,note</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningContext" name="screeningContext" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>dm</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Nội dung mua sắm" type="string" required="true"/>
+        <flowable:formProperty id="hangMuc" name="Hạng mục" type="enum" required="true">
+          <flowable:value id="thiet-bi" name="Thiết bị, máy móc"/>
+          <flowable:value id="van-phong-pham" name="Văn phòng phẩm"/>
+          <flowable:value id="hang-hoa" name="Hàng hoá để bán"/>
+          <flowable:value id="dich-vu" name="Thuê dịch vụ"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="soTien" name="Số tiền (đồng)" type="long" required="true"/>
+        <flowable:formProperty id="note" name="Lý do, nhà cung cấp dự kiến" type="string"/>
+        <flowable:formProperty id="attachment" name="Báo giá (nếu có)" type="string"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
+    <serviceTask id="lookup" name="Tra dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" name="Luật điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>muaSam_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toRoute" sourceRef="rule" targetRef="route"/>
+    <serviceTask id="route" name="Xác định cấp duyệt" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>muaSam_capDuyet</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toScreen" sourceRef="route" targetRef="screen"/>
+    <serviceTask id="screen" name="Sàng lọc" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="screenDone" sourceRef="screen" targetRef="gwEntryTp"/>
+    <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="gwEntryTp"/>
+    <exclusiveGateway id="gwEntryTp" name="Cần Trưởng phòng duyệt?" default="skipTp"/>
+    <sequenceFlow id="enterTp" name="Có" sourceRef="gwEntryTp" targetRef="tpReview"><conditionExpression xsi:type="tFormalExpression">${capDuyet == 'truong-phong'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="skipTp" name="Không" sourceRef="gwEntryTp" targetRef="bgdReview"/>
+    <userTask id="tpReview" name="Trưởng phòng duyệt" flowable:candidateGroups="${cb_nhom_truong_don_vi}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+          <flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="doneTp" sourceRef="tpReview" targetRef="gwDecisionTp"/>
+    <exclusiveGateway id="gwDecisionTp"/>
+    <sequenceFlow id="approvedTp" name="Duyệt" sourceRef="gwDecisionTp" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedTp" name="Từ chối" sourceRef="gwDecisionTp" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreTp" name="Bổ sung" sourceRef="gwDecisionTp" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <serviceTask id="recheckLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="recheckRuleTp" sourceRef="recheckLookup" targetRef="recheckRule"/>
+    <serviceTask id="recheckRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>muaSam_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="recheckRouteTp" sourceRef="recheckRule" targetRef="recheckRoute"/>
+    <serviceTask id="recheckRoute" name="Kiểm tra lại cấp duyệt" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>muaSam_capDuyet</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toAfterTp" sourceRef="recheckRoute" targetRef="gwAfterTp"/>
+    <exclusiveGateway id="gwAfterTp" name="Cần chuyển cấp?" default="issueAfterTp"/>
+    <sequenceFlow id="escalateTp" name="Có" sourceRef="gwAfterTp" targetRef="bgdReview"><conditionExpression xsi:type="tFormalExpression">${capDuyet == 'ban-giam-doc'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="issueAfterTp" name="Không" sourceRef="gwAfterTp" targetRef="issue"/>
+    <userTask id="bgdReview" name="Ban Giám đốc duyệt" flowable:candidateGroups="ban-giam-doc">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+          <flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="doneBgd" sourceRef="bgdReview" targetRef="gwDecisionBgd"/>
+    <exclusiveGateway id="gwDecisionBgd"/>
+    <sequenceFlow id="approvedBgd" name="Duyệt" sourceRef="gwDecisionBgd" targetRef="bgdLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedBgd" name="Từ chối" sourceRef="gwDecisionBgd" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreBgd" name="Bổ sung" sourceRef="gwDecisionBgd" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <serviceTask id="bgdLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="recheckRuleBgd" sourceRef="bgdLookup" targetRef="bgdRule"/>
+    <serviceTask id="bgdRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>muaSam_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="issueAfterBgd" sourceRef="bgdRule" targetRef="issue"/>
+    <userTask id="supplement" name="Bổ sung đề nghị" flowable:assignee="${initiator}">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Nội dung mua sắm" type="string" required="true"/>
+        <flowable:formProperty id="hangMuc" name="Hạng mục" type="enum" required="true">
+          <flowable:value id="thiet-bi" name="Thiết bị, máy móc"/>
+          <flowable:value id="van-phong-pham" name="Văn phòng phẩm"/>
+          <flowable:value id="hang-hoa" name="Hàng hoá để bán"/>
+          <flowable:value id="dich-vu" name="Thuê dịch vụ"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="soTien" name="Số tiền (đồng)" type="long" required="true"/>
+        <flowable:formProperty id="note" name="Lý do, nhà cung cấp dự kiến" type="string"/>
+        <flowable:formProperty id="attachment" name="Báo giá (nếu có)" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
+    <serviceTask id="issue" name="Cấp phiếu phê duyệt" flowable:type="external-worker" flowable:topic="issue-document"/>
+    <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
+    <exclusiveGateway id="gwIssued" default="notIssued"/>
+    <sequenceFlow id="issuedOk" name="Đã cấp" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="notIssued" name="Cấp lỗi" sourceRef="gwIssued" targetRef="bgdReview"/>
+    <endEvent id="end-approved" name="Đã cấp văn bản"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>

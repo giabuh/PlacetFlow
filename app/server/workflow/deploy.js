@@ -123,6 +123,17 @@ export async function deployPackage(gw, svc, files, sources) {
   return { key, deploymentId: dep.id, decisions: [...out.pinned.values()] }
 }
 
+// The same package uploaded again (a pack installed twice) must not add a version. Only the latest counts, so going
+// back to an older package still deploys.
+export async function latestIsSame(gw, svc, files) {
+  const { bpmn } = checkPackageFiles(files)
+  const key = byTag(parseXml(bpmn.xml), NS.bpmn, 'process')[0]?.getAttribute('id')
+  const latest = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0]
+  if (!latest?.deploymentId) return null
+  const dep = await gw(svc, `/workflow/repository/deployments/${enc(latest.deploymentId)}`)
+  return dep.name === bundleName(key, files) ? { key, deploymentId: dep.id, unchanged: true } : null
+}
+
 // Bundled processes (app/processes/<key>.bpmn20.xml + <key>.*.dmn) are deployed when their content is new to the
 // platform; a version an administrator uploaded later is left alone until the bundle itself changes.
 // A package that is wrong (4xx, including Flowable refusing it) is logged and skipped so the others still deploy;

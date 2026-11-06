@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node scripts/build-bundled.mjs [dir]   dir defaults to app/processes/ (the school); the enterprise is app/processes/doanh-nghiep/.
+// Usage: node scripts/build-bundled.mjs [dir...]   dir defaults to app/processes/ (the school); the enterprise sample is
+// app/processes/doanh-nghiep/, a pack's is its processes/ (e.g. app/goi/doanh-nghiep/processes).
 // Writes <dir>/<key>.bpmn20.xml and <key>.*.dmn from <dir>/specs/<key>.json. The specs are the source;
 // the generated files are committed so they can be read and compared, and deployBundled reads them.
 // A spec may have `<key>.meanings.json` beside it (`{fieldId: meaning}`). These are the knowledge graph's field meanings, which the
@@ -9,16 +10,24 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { normalizeSpec } from '../app/server/builder/spec-normalize.js'
 import { build, packageFiles } from '../app/server/builder/build.js'
+import { validateSpec } from '../app/server/builder/spec.js'
+import { availableTemplates } from '../app/server/workflow/templates.js'
 import { formatMeanings, withMeanings } from '../app/server/workflow/meanings.js'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { SOURCES } from '../app/test/support/test-sources.js'
 
-const dir = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + '/') : new URL('../app/processes/', import.meta.url)
-for (const file of readdirSync(new URL('specs/', dir)).filter((f) => /^[a-z0-9-]+\.json$/.test(f))) {
-  const spec = normalizeSpec(JSON.parse(readFileSync(new URL(`specs/${file}`, dir), 'utf8')))
-  const sidecar = new URL(`specs/${spec.key}.meanings.json`, dir)
-  const meant = existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, 'utf8')) : {}
-  const meanings = formatMeanings(spec.fields.map((f) => ({ id: f.id, meaning: meant[f.id] })))
-  for (const { name, xml } of packageFiles(spec.key, build(spec, SOURCES))) writeFileSync(new URL(name, dir), name.endsWith('.bpmn20.xml') ? withMeanings(xml, meanings) : xml)
+const dirs = process.argv.length > 2 ? process.argv.slice(2).map((d) => pathToFileURL(resolve(d) + '/')) : [new URL('../app/processes/', import.meta.url)]
+for (const dir of dirs) {
+  // <key>.meanings.json beside a spec is its sidecar, not a spec.
+  for (const file of readdirSync(new URL('specs/', dir)).filter((f) => /^[a-z0-9-]+\.json$/.test(f))) {
+    const spec = normalizeSpec(JSON.parse(readFileSync(new URL(`specs/${file}`, dir), 'utf8')))
+    // A spec the designer would refuse must not reach a committed BPMN either.
+    const errors = validateSpec(spec, { sources: SOURCES, templates: availableTemplates(true) })
+    if (errors.length) throw new Error(`${file}: ${errors.map((e) => `${e.field}: ${e.message}`).join('; ')}`)
+    const sidecar = new URL(`specs/${spec.key}.meanings.json`, dir)
+    const meant = existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, 'utf8')) : {}
+    const meanings = formatMeanings(spec.fields.map((f) => ({ id: f.id, meaning: meant[f.id] })))
+    for (const { name, xml } of packageFiles(spec.key, build(spec, SOURCES))) writeFileSync(new URL(name, dir), name.endsWith('.bpmn20.xml') ? withMeanings(xml, meanings) : xml)
+  }
 }

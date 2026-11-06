@@ -377,7 +377,7 @@ function usersRoute(route, method, body, query) {
     return { ok: true }
   }
   if (action === 'password') {
-    if (body.password.length < 8) throw apiError(400, { message: 'Mật khẩu chưa đạt yêu cầu của hệ thống' })
+    if (body.password.length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
     return { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)

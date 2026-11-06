@@ -6,7 +6,7 @@ import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
-import { readAttachment } from '../infra/pdftext.js'
+import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
 import { linkedData, ruleOf, staffData } from '../sources/linked.js'
 import { runLookups, loadSources } from '../sources/lookup.js'
@@ -24,7 +24,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ekg, ekgSync, lienThong } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -112,6 +112,7 @@ app.post('/api/requests', async (req) => {
   await requireLatest(svc, await startableDefinition(svc, req.user, processId))
   const props = await startForm(svc, String(processId))
   const draft = validateDraft(props, values, false)
+  checkAttachment(draft.values)
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
@@ -203,12 +204,13 @@ app.get('/api/requests/:pid/timeline', async (req) => {
 
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100 } })
+  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
   const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
   // A task of an older version is named after the latest version of its process.
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
-  const tasks = [...new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t])).values()]
+  // Newest first, like the requests list: the two queries overlap and come back in no shared order.
+  const tasks = [...new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
   // Advisory only: a level that cannot be computed is null here and stops the task from batch approval.
   const levels = await ekg.levelsFor(req.user, tasks)
   return tasks.map((t) => {
@@ -367,6 +369,8 @@ app.post('/api/files', async (req) => {
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
   name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
+  if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
   await putFile(key, req.body, req.headers['content-type'])
   return { key }
@@ -374,8 +378,8 @@ app.post('/api/files', async (req) => {
 
 // shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
 app.get('/api/files/:id/:name', async (req, reply) => {
-  // Certificates live in the same bucket but are only served through /api/documents/:id/pdf.
-  if (req.params.id === 'documents') throw new HttpError(404, 'Không tìm thấy tệp')
+  // Only keys POST /api/files writes: certificates (documents/) and bucket listings ("." or "..") never pass.
+  if (!KEY.test(`${req.params.id}/${req.params.name}`)) throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
   return reply.send(Buffer.from(await res.arrayBuffer()))

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { pinDecisions, deployPackage, deployBundled, deploySystem, bundleName } from '../deploy.js'
 import { parseXml, byTag, NS, dataObjects } from '../bpmn.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
@@ -280,7 +281,7 @@ test('uploadedFiles refuses bad bodies and returns good ones', async () => {
 })
 
 test('the system process deploys from its folder without package checks, once per content; nothing else deploys that way', async () => {
-  const dir = new URL('../../../processes/he-thong/', import.meta.url).pathname
+  const dir = fileURLToPath(new URL('../../../processes/he-thong/', import.meta.url)) // .pathname is /C:/... on Windows
   let deployed = 0
   const posts = []
   const gw = async (_svc, path, opts = {}) => {

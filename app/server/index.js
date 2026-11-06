@@ -42,6 +42,7 @@ import { suggestRoutes } from './builder/suggest.js'
 import { t, T } from './org/terms.js'
 import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
+import { goiRoutes } from './goi/routes.js'
 import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
 import { createNarrator } from './ekg/narrate.js'
@@ -125,6 +126,7 @@ appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
+goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)

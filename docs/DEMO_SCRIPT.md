@@ -49,6 +49,17 @@ Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài 
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
 
+## Kịch bản phụ: công ty mới tải tệp lên
+
+Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
+
+1. **Cài đặt**, thẻ **Cài gói ngành**, bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
+2. Bước 2: màn hình báo xưởng chưa có trưởng và chưa có định mức; xem từng bảng phòng ban, nhân sự, định mức. Chưa ghi gì.
+3. Bước 3, **Cài vào hệ thống**: tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
+4. Bước 4, **✦ AI đề xuất quy trình**: AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí. Nút này bấm được ngay khi tệp không có lỗi, kể cả trước khi cài; riêng việc vẽ phải chờ cài xong.
+5. **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn. Vẽ xong, danh sách lỗi tự mở với việc còn lại: AI không tự quyết ai được gửi, nên bấm **Để mọi người cùng gửi** hoặc bấm vào dòng lỗi để chọn nhóm, rồi **Triển khai bản mới**. Triển khai xong, màn hình về lại Cài đặt: thẻ đề xuất đã đổi thành **Đã triển khai** và bước 4 đếm số quy trình đã triển khai.
+6. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
+
 ## Kịch bản phụ: đồ thị tri thức trên doanh nghiệp mẫu
 
 Khi được hỏi "các phòng giữ dữ liệu riêng thì người duyệt biết gì". Cần bản cài mới: `./scripts/init-env.sh --doanh-nghiep` trên volume trống, rồi `./scripts/up.sh`. Mỗi lần chạy e2e để lại một đề nghị bị từ chối, về sau được tính là tiền lệ, nên đừng dùng bản đã chạy e2e.

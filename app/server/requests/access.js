@@ -6,8 +6,15 @@ import { toVariables } from '../workflow/forms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
 import { isReview, parseTrail } from './instances.js'
+import { KEY } from '../infra/pdftext.js'
 
 const enc = encodeURIComponent
+
+// A key the store never gave fails only when the paper is issued, after every approval, and the request then comes back
+// to the approver forever. Stop it at the door.
+function checkAttachment(values) {
+  if (values.attachment && !KEY.test(values.attachment)) throw new HttpError(400, 'Tệp đính kèm không hợp lệ, hãy tải lại tệp')
+}
 
 export function requestAccess(ctx) {
 const { gw, taskForm, startForm, words, w, W, ekgSync } = ctx
@@ -46,6 +53,7 @@ async function requireLatest(svc, def) {
 async function completeTask(svc, user, task, values) {
   const props = await taskForm(svc, task.id)
   const draft = validateDraft(props, values, false)
+  checkAttachment(draft.values)
   let variables = toVariables(props, draft.values)
   const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
@@ -83,10 +91,15 @@ async function completeTask(svc, user, task, values) {
     ]
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
-  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
+  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
+    // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
+    // with a 500 when the two overlap exactly.
+    if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+    throw e
+  })
   // The graph learns of the decision a few seconds later; never fails the decision.
   ekgSync?.touch()
 }
 
-return { allowedTask, startableDefinition, requireLatest, completeTask }
+return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment }
 }

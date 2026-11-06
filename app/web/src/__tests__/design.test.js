@@ -13,7 +13,7 @@ function* sources(dir = ROOT) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) yield* sources(path)
-    else if (/\.(vue|js)$/.test(entry.name) && !entry.name.endsWith('.test.js')) yield [relative(ROOT, path), readFileSync(path, 'utf8')]
+    else if (/\.(vue|js)$/.test(entry.name) && !entry.name.endsWith('.test.js')) yield [relative(ROOT, path).replaceAll('\\', '/'), readFileSync(path, 'utf8')] // "/" on Windows too, for the path checks below
   }
   // The two HTML entry pages carry classes too.
   if (dir === ROOT) {
