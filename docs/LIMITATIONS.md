@@ -31,7 +31,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Việc Flowable tự chuyển (hẹn giờ, nhân viên AI) chỉ hiện sau lần đồng bộ 5 phút, dưới dạng `dong-bo`.
   - Luồng trực tiếp không phát lại sự kiện đã lỡ; sau khi nối lại, màn hình tải lại khung. Quản trị quy trình chỉ nghe các quy trình mình quản lý, chốt lúc mở màn hình.
   - Khung có 150 nút theo thứ tự lấp; tải khung ở đồ thị lớn tốn khoảng 0,9 giây với 20 000 cạnh dày vì row-level security kiểm từng cạnh chạm nút đã vẽ. Hình chứa tối đa 300 nút. Tệp xuất tối đa 5000 nút và 20 000 cạnh.
-  - Đọc theo ngày xét quyền xem theo quy tắc hôm nay.
+  - Đọc theo ngày xét quyền xem theo quy tắc hôm nay. Nút và cạnh chỉ có từ lần đồng bộ đầu (riêng ngân sách tính từ 1/1), nên trên bản cài mới, chọn ngày trước đó chỉ còn ngân sách.
   - Ánh xạ ORG và PROV-O là cách diễn giải, thuật ngữ `dxos:` là của riêng dự án. Tệp NGSI-LD là tài liệu để nạp vào broker, không phải broker. JSON-LD bỏ thuộc tính của cạnh trừ `position` của `memberOf`.
   - Tệp xuất băm một chiều mã Person, Vendor và Record, cùng nhãn trùng khóa, tên đăng nhập hoặc mã dòng; nhãn khác (ví dụ tên một đơn vị) vẫn nguyên.
 - Quy chế nội bộ:

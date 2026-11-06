@@ -100,7 +100,7 @@ Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ th
 
 1. **Toàn cảnh.** `giamdoc` mở **Bản sao số**: tổ chức, 7 đơn vị, 3 quy trình chi với các bước, ngân sách, loại chi, nhà cung cấp.
 2. **Tìm và mở.** Gõ "marketing", chọn Phòng Marketing: thông tin, nguồn, người đứng đầu, ngân sách và "+N" đề nghị. Bấm **Thêm các mục liên quan vào hình** thì các đề nghị của phòng được vẽ ra.
-3. **Theo ngày.** Chọn ngày 2026-01-15: hình là cấu trúc lúc đó, nút lập sau ngày ấy biến mất.
+3. **Theo ngày.** Chọn ngày 2026-01-15 ở ô **Xem tại ngày**. Trên bản cài mới, lịch sử của bản sao bắt đầu từ lần đồng bộ đầu: nút và cạnh chưa có trước đó, chỉ ngân sách có ngày từ 1/1, nên hình chỉ còn các ngân sách. Nói rõ điều này; bấm **Hôm nay** để về toàn cảnh. Cấu trúc đổi theo thời gian (đổi tên phòng, người đứng đầu) chỉ thấy được sau khi bản cài đã chạy qua các lần đồng bộ đó.
 4. **Xuất chuẩn mở.** Bấm **Tải JSON-LD**: `@context` có `org` và `prov`; Phòng Marketing là `org:OrganizationalUnit`, `org:subOrganizationOf` tổ chức. Tệp không có tên đăng nhập.
 5. **Trực tiếp.** Màn hình thứ hai mở `#/trinh-dien`. `nv.mkt` gửi đề nghị "Mua bản quyền phần mềm thiết kế": dòng chữ chạy báo đề nghị mới của Mua sắm và nút `mua-sam` nhấp nháy. `tp.mkt` duyệt: bước nhấp nháy và số "Duyệt" lên 1.
 6. **Quyền xem.** `qt.quytrinh` mở **Bản sao số**: không có ngân sách nào, vì cơ sở dữ liệu không trả chứ không phải màn hình ẩn đi.
