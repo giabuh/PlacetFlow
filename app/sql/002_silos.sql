@@ -32,6 +32,22 @@ CREATE TABLE IF NOT EXISTS tai_chinh.dinh_muc (
   don_vi text NOT NULL, nam int NOT NULL, han_muc bigint NOT NULL, nguong_truong_phong bigint NOT NULL, PRIMARY KEY (don_vi, nam)
 );
 
+-- The spending ledger a department kept before this system (an export of an older app or a spreadsheet). Imported as is,
+-- never edited by the app; approved rows of the current year count against the live budget (api.dinh_muc_con_lai).
+CREATE TABLE IF NOT EXISTS tai_chinh.so_chi_cu (
+  ma text PRIMARY KEY,
+  ngay date NOT NULL,
+  don_vi text NOT NULL,
+  nguoi_gui text NOT NULL,
+  quy_trinh text NOT NULL DEFAULT '',
+  loai_chi text NOT NULL DEFAULT '',
+  nha_cung_cap text NOT NULL DEFAULT '',  -- a tax code, or a name typed by hand
+  so_tien bigint NOT NULL CHECK (so_tien > 0),
+  ket_qua text NOT NULL CHECK (ket_qua IN ('duyet', 'tu-choi', 'bo-sung')),
+  ly_do text NOT NULL DEFAULT '',
+  nguoi_duyet text NOT NULL DEFAULT ''
+);
+
 -- Databases created before the silos had api.students as a table: move its rows, then replace it with a view.
 -- CASCADE also drops api.document_list, which 003_ledger.sql recreates in the same run.
 DO $$ BEGIN
@@ -76,9 +92,12 @@ COMMENT ON VIEW api.ns_can_bo IS 'Cổng nhập danh sách cán bộ của Phòn
 CREATE OR REPLACE VIEW api.tc_dinh_muc AS
 SELECT don_vi, nam, han_muc, nguong_truong_phong FROM tai_chinh.dinh_muc;
 COMMENT ON VIEW api.tc_dinh_muc IS 'Cổng nhập định mức ngân sách năm của Phòng Kế hoạch - Tài chính (chỉ dịch vụ)';
+CREATE OR REPLACE VIEW api.tc_so_chi_cu AS
+SELECT ma, ngay, don_vi, nguoi_gui, quy_trinh, loai_chi, nha_cung_cap, so_tien, ket_qua, ly_do, nguoi_duyet FROM tai_chinh.so_chi_cu;
+COMMENT ON VIEW api.tc_so_chi_cu IS 'Cổng nhập sổ chi cũ của Phòng Tài chính (chỉ dịch vụ)';
 
-REVOKE ALL ON api.ns_don_vi, api.ns_can_bo, api.tc_dinh_muc FROM app_user, app_service;
-GRANT SELECT, INSERT, UPDATE ON api.ns_don_vi, api.ns_can_bo, api.tc_dinh_muc TO app_service;
+REVOKE ALL ON api.ns_don_vi, api.ns_can_bo, api.tc_dinh_muc, api.tc_so_chi_cu FROM app_user, app_service;
+GRANT SELECT, INSERT, UPDATE ON api.ns_don_vi, api.ns_can_bo, api.tc_dinh_muc, api.tc_so_chi_cu TO app_service;
 
 -- HK1 = 01/08-31/12, HK2 = 01/01-31/07.
 CREATE OR REPLACE FUNCTION api.semester_bounds(at date) RETURNS TABLE(starts date, ends date)
