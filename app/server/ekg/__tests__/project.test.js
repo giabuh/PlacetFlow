@@ -81,6 +81,7 @@ test('people: staff and Keycloak accounts are one person by id = username; no em
 test('budgets, their readers, and a budget for a unit HR does not have', () => {
   const g = project(rows())
   assert.equal(nodeOf(g, 'Budget:mkt:2026').scope, 'unit:mkt')
+  assert.equal(nodeOf(g, 'Budget:mkt:2026').valid_from, '2026-01-01T00:00:00+07:00', 'a budget is dated from 1 January')
   assert.ok(nodeOf(g, 'Budget:cskh:2026'), 'the budget is kept')
   assert.ok(!g.edges.some((e) => e.src === 'Budget:cskh:2026'), 'its edge to a unit that does not exist is dropped')
   assert.deepEqual(g.grants.filter((x) => x.scope === 'unit:mkt').map((x) => x.role), ['ban-giam-doc', 'ke-toan', 'tai-chinh', 'tp-mkt'])
