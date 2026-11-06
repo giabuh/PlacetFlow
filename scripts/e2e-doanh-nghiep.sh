@@ -387,7 +387,7 @@ td=$(call qt.quytrinh POST "$TD/mua-sam/nhap" "$td_body")
 check "thay-doi: the draft is compared with the latest version" "$td_base" "$(echo "$td" | jq '.truoc.phienBan')"
 check "thay-doi: the draft is the canvas draft and is not stale" "nhap false" "$(echo "$td" | jq -r '"\(.sau.loai) \(.sau.cu)"')"
 check "thay-doi: one table changed, in place" "muaSam_capDuyet doi" "$(echo "$td" | jq -r '.luat | map(select(.key=="muaSam_capDuyet")) | "\(.[0].key) \(.[0].trangThai)"')"
-check "thay-doi: only the head row changed" "r4" "$(echo "$td" | jq -r '[.luat[].dong[] | select(.trangThai != "giu") | (.sau // .truoc).id] | unique | join(",")')"
+check "thay-doi: only the head row changed" "luat:mua-sam:muaSam_capDuyet#r4" "$(echo "$td" | jq -r '[.luat[].dong[] | select(.trangThai != "giu") | (.sau // .truoc).id] | unique | join(",")')"
 check "thay-doi: no step changed" 0 "$(echo "$td" | jq '[.buoc[] | select(.trangThai != "giu")] | length')"
 check "thay-doi: the Điều 3 link on r4 was ok and now needs a second look" "ok xem-lai" "$(echo "$td" | jq -r '[.quyChe.lienKet[] | select(.ref=="Điều 3" and .loai=="luat" and (.dich | endswith("#r4")))][0] | "\(.truoc) \(.sau)"')"
 check "thay-doi: the open request is counted, the counts add up" true "$(echo "$td" | jq '(.dangChay.tong >= 1) and (([.dangChay.theoPhienBan[].so] | add // 0) == .dangChay.tong)')"
