@@ -195,7 +195,7 @@ docker compose down             # dừng
 - Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/ADD_A_PROCESS.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
 
 **Lãnh đạo**
-- Tổng quan theo kỳ, bản đồ vận hành (hồ sơ đang ở bước nào, chờ bao lâu).
+- Tổng quan theo kỳ, mỗi con số mở được thành các bản ghi làm nên nó, bản đồ vận hành (hồ sơ đang ở bước nào, chờ bao lâu).
 - Đổi tên tổ chức và từ ngữ trên giao diện.
 
 **Quản trị hệ thống**

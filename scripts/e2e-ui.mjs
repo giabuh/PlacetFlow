@@ -7,6 +7,7 @@
 // Needs Playwright (npm i -g playwright) and the stack on localhost. Usage: node scripts/e2e-ui.mjs [screenshot dir]
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
+// ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -612,6 +613,46 @@ async function hoiDapFlow() {
   }
 }
 
+// Spec 7: the director opens the "Nguồn" dialog of the first overview card; it shows the card's own number. 1440 and 390 px with axe.
+async function nguonGocFlow() {
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'giamdoc')
+      await page.evaluate(() => { location.hash = '#/tong-quan' })
+      await settle(page)
+      const button = page.getByRole('button', { name: /^Nguồn của / }).first()
+      await button.waitFor({ timeout: 30_000 })
+      const card = button.locator('xpath=ancestor::article[1]')
+      const label = (await card.locator('p').first().innerText()).trim()
+      const value = (await card.locator('p').nth(1).innerText()).trim()
+      check(`nguon-goc ${width}: the button is named after the card`, (await button.getAttribute('aria-label')) === `Nguồn của ${label}`)
+      await button.click()
+      const dialog = page.getByRole('dialog')
+      await dialog.waitFor({ timeout: 30_000 })
+      await page.waitForFunction(() => !/Đang tải…/.test(document.querySelector('dialog, [role=dialog]')?.innerText ?? ''), null, { timeout: 30_000 }).catch(() => {})
+      check(`nguon-goc ${width}: the dialog shows the card's number`, (await dialog.innerText()).split('\n').map((l) => l.trim()).includes(value), value)
+      check(`nguon-goc ${width}: the dialog names its sources`, (await dialog.innerText()).includes('Lấy từ'))
+      check(`nguon-goc ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `nguon-goc ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/nguon-goc-${width}.png`, fullPage: true })
+      check(`nguon-goc ${width}: focus lands on Đóng`, (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Đóng')
+      const box = await dialog.boundingBox()
+      check(`nguon-goc ${width}: the dialog fits the viewport`, box.y >= 0 && box.y + box.height <= 900, JSON.stringify(box))
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+      check(`nguon-goc ${width}: Esc closes and focus returns to the opener`, await button.evaluate((b) => b === document.activeElement))
+    } catch (e) {
+      check(`nguon-goc ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`nguon-goc ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 // Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
 // match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
 // unregistered at the end, so the run leaves the graph as it found it.
@@ -693,6 +734,7 @@ if (ONLY?.includes('org')) await orgFlow()
 if (ONLY?.includes('impact')) await impactFlow()
 if (ONLY?.includes('lien-thong')) await lienThongFlow()
 if (ONLY?.includes('hoi-dap')) await hoiDapFlow()
+if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

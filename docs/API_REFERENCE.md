@@ -99,6 +99,7 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
 | `GET /api/overview` | Người đăng nhập; số liệu theo vai trò | `?days=7\|30\|90` | Số liệu kỳ này và kỳ trước, việc nổi bật. `400` kỳ không hợp lệ |
+| `GET /api/overview/nguon-goc` | Người đăng nhập; chỉ số liệu có trên trang tổng quan của vai trò mình (định mức: ban giám đốc) | `?days=7\|30\|90&so=<mã số liệu>&quyTrinh=<khóa>&donVi=<mã>` | Một số liệu với nguồn gốc: `{ metric, label, value, unit, rule, period, previous, ratio, limited, computedAt, sources, items, more, check }`; `items` tối đa 50 bản ghi mới nhất, `more` là số còn lại; `check` chỉ có ở `quota.used` (`{ sum, matches }`). `400` kỳ không hợp lệ; `404` không có số liệu này |
 | `GET /api/insights/processes` | Người đăng nhập | | Quy trình mình duyệt ở một bước nào đó (được xem Vướng mắc) |
 | `GET /api/insights` | Nhóm duyệt của quy trình | `?processKey=` | Số hồ sơ phải bổ sung, bị từ chối; nhóm vướng mắc AI tóm tắt từ tối đa 12 hồ sơ (đã che email và dãy số dài). `403` |
 | `GET /api/operations` | `ban-giam-doc`, nhóm quản lý hoặc nhóm duyệt của quy trình | | Quy trình mình theo dõi được |

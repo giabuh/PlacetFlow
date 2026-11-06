@@ -13,6 +13,8 @@ const props = defineProps({
   confirmLabel: { type: String, default: 'Xác nhận' },
   confirmDisabled: Boolean,
   busy: Boolean,
+  // Read-only dialog: one "Đóng" button instead of cancel and confirm.
+  info: Boolean,
 })
 const emit = defineEmits(['close', 'confirm'])
 // While the action runs, nothing closes the dialog: its answer, a refusal included, shows here, and closing would not stop it anyway.
@@ -32,7 +34,7 @@ useModal(() => props.open, { box, close })
         :class="legacy
           ? 'fixed inset-x-3.5 top-1/2 z-50 mx-auto flex max-h-dialog max-w-dialog -translate-y-1/2 flex-col rounded-lg border border-ash bg-canvas shadow-pop'
           : 'fixed inset-x-3.5 top-1/2 z-50 mx-auto flex max-h-dialog max-w-dialog -translate-y-1/2 flex-col rounded-lg border-2 border-card-border bg-canvas shadow-overlay'"
-        @submit.prevent="emit('confirm')">
+        @submit.prevent="info ? close() : emit('confirm')">
         <div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-5.5">
           <div v-if="danger" class="grid size-10.5 place-items-center rounded-pill bg-red-tint font-semibold text-red" aria-hidden="true">!</div>
           <h3 :id="id" :class="legacy ? 'min-w-0 text-title font-semibold wrap-anywhere' : 'min-w-0 font-display text-title font-bold wrap-anywhere'">{{ title }}</h3>
@@ -40,8 +42,11 @@ useModal(() => props.open, { box, close })
           <slot />
         </div>
         <div class="flex shrink-0 justify-end gap-2 border-t border-ash px-5.5 py-3.5">
-          <UiButton :disabled="busy" @click="close">Hủy</UiButton>
-          <UiButton type="submit" data-confirm :variant="danger ? 'danger' : 'primary'" :disabled="confirmDisabled || busy">{{ confirmLabel }}</UiButton>
+          <UiButton v-if="info" variant="primary" data-confirm @click="close">Đóng</UiButton>
+          <template v-else>
+            <UiButton :disabled="busy" @click="close">Hủy</UiButton>
+            <UiButton type="submit" data-confirm :variant="danger ? 'danger' : 'primary'" :disabled="confirmDisabled || busy">{{ confirmLabel }}</UiButton>
+          </template>
         </div>
       </form>
     </div>

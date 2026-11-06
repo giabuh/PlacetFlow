@@ -77,6 +77,14 @@ Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sác
 5. **Hộp việc.** Cột "Tác động" và bộ lọc "Mức tác động". Duyệt hàng loạt bỏ qua đề nghị này.
 6. **Người gửi.** `nv.mkt` không thấy mức nào.
 
+## Kịch bản phụ: nguồn gốc số liệu
+
+Khi được hỏi "con số này lấy ở đâu ra". Dùng cùng bản cài doanh nghiệp mới; chạy sau e2e cũng được.
+
+1. **Thẻ.** `giamdoc` mở **Tổng quan**, bấm **Nguồn** ở thẻ "Hồ sơ kết thúc trong kỳ". Hộp nêu cách tính (các hồ sơ của quy trình bạn theo dõi có thời điểm kết thúc trong kỳ), kỳ, "Lấy từ: lịch sử quy trình (Flowable)", giờ tính, rồi các hồ sơ với ngày kết thúc. Số trong hộp bằng số trên thẻ.
+2. **Định mức.** Ở "Định mức theo đơn vị", bấm **Nguồn** ở dòng Marketing: các phiếu phê duyệt và dòng sổ chi cũ cộng lại đúng số đã dùng, hộp ghi tổng khớp với số trên thẻ.
+3. **Người khác.** `nv.mkt` mở **Tổng quan** và bấm **Nguồn** ở thẻ của mình: chỉ thấy đề nghị của chính họ; không có nút định mức.
+
 ## Kịch bản phụ: hỏi đáp trên đồ thị
 
 Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật `EMBED_MODEL` và `COMPOSE_PROFILES=embed`, đợi một lần đồng bộ.
