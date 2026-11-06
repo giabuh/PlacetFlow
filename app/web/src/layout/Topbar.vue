@@ -15,11 +15,11 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').slice(0, -1)
 <template>
   <header class="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-ash bg-canvas/94 px-3.5 backdrop-blur-md md:px-6">
     <div class="flex min-w-0 items-center gap-3">
-      <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-button border border-ash bg-canvas md:hidden"
+      <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-input border border-ash bg-canvas md:hidden"
         aria-label="Mở menu" aria-controls="sidebar" :aria-expanded="menuOpen" @click="emit('menu', $event)">☰</button>
       <div class="flex min-w-0 items-baseline gap-2">
         <p v-if="trail" class="shrink-0 text-fog max-md:hidden">{{ trail }} <span class="px-1 text-silver" aria-hidden="true">/</span></p>
-        <h1 class="truncate text-title font-semibold">{{ title }}</h1>
+        <h1 class="truncate font-display text-title font-bold">{{ title }}</h1>
       </div>
     </div>
     <div class="flex shrink-0 items-center gap-2">

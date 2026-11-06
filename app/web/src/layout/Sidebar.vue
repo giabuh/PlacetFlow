@@ -25,55 +25,58 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
 </script>
 
 <template>
-  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-ash bg-canvas md:border-r-0 px-3 py-4 transition-transform md:translate-x-0"
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 sidebar-focus flex w-60 flex-col bg-sidebar-bg text-sidebar-text md:border-r-0 px-3 py-4 transition-transform md:translate-x-0"
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="flex h-10.5 items-center justify-between px-2">
       <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">
-        <span class="grid size-8 place-items-center rounded-button bg-blue text-micro font-semibold text-canvas" aria-hidden="true">DX</span>
+        <span class="grid size-8 place-items-center rounded-input bg-canvas font-display text-micro font-extrabold text-blue-deep" aria-hidden="true">DX</span>
         <span class="flex flex-col">
-          <span class="text-title font-semibold">DX-OS</span>
-          <span class="text-micro text-fog">Điều hành {{ t('quyTrinh') }}</span>
+          <span class="font-display text-title font-bold text-canvas">DX-OS</span>
+          <span class="text-micro text-sidebar-muted">Điều hành {{ t('quyTrinh') }}</span>
         </span>
       </a>
-      <button type="button" class="grid size-9 cursor-pointer place-items-center rounded-button border border-ash md:hidden" aria-label="Đóng menu" @click="emit('close')">×</button>
+      <button type="button" class="grid size-9 cursor-pointer place-items-center rounded-button border border-sidebar-chip text-canvas md:hidden" aria-label="Đóng menu" @click="emit('close')">×</button>
     </div>
 
-    <div class="mt-3 mb-2 flex items-center gap-2.25 rounded-card border border-ash bg-paper-soft p-2.25">
-      <span class="grid size-7.5 shrink-0 place-items-center rounded-button bg-blue-tint text-small font-semibold text-blue-deep" aria-hidden="true">{{ orgInitial }}</span>
+    <div class="mt-3 mb-2 flex items-center gap-2.25 rounded-md bg-sidebar-chip p-2.25">
+      <span class="grid size-7.5 shrink-0 place-items-center rounded-button bg-canvas text-small font-semibold text-blue-deep" aria-hidden="true">{{ orgInitial }}</span>
       <span class="min-w-0">
-        <span class="block truncate font-medium" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
+        <span class="block truncate font-medium text-canvas" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
         <!-- A blank line until the role list arrives, so the block does not change height. -->
-        <span class="block truncate text-micro text-fog">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
+        <span class="block truncate text-micro text-sidebar-muted">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
       </span>
     </div>
 
-    <nav aria-label="Chức năng" class="flex flex-col gap-0.75 overflow-y-auto">
+    <nav aria-label="Chức năng" class="sidebar-scroll -mx-3 flex flex-col gap-0.75 overflow-y-auto px-3">
       <template v-for="g in groups" :key="g.label">
-        <p class="px-2.5 pt-3.5 pb-1.5 text-micro font-semibold tracking-wide uppercase text-fog">{{ g.label }}</p>
+        <p class="px-2.5 pt-3.5 pb-1.5 text-micro font-semibold tracking-wide uppercase text-sidebar-muted">{{ g.label }}</p>
         <!-- A long name is cut to one line: `title` shows it in full on hover, and on keyboard focus the line wraps.
              The accessible name is the full text either way. -->
         <button v-for="i in g.items" :key="i.id" type="button" :aria-current="i.id === current ? 'page' : undefined" :title="i.title"
-          class="group flex min-h-9 cursor-pointer items-center gap-2.5 rounded-button px-2.5 text-left"
-          :class="i.id === current ? 'bg-blue-tint font-medium text-blue-deep' : 'text-slate hover:bg-paper'" @click="emit('navigate', i.id)">
+          class="group relative flex min-h-9 cursor-pointer items-center gap-2.5 rounded-button px-2.5 text-left"
+          :class="i.id === current ? 'bg-sidebar-active font-semibold text-canvas' : 'text-sidebar-text hover:bg-sidebar-chip'" @click="emit('navigate', i.id)">
+          <span v-if="i.id === current" class="absolute inset-y-1 -left-3 w-1 rounded-pill bg-accent-500" aria-hidden="true"></span>
+          <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-input text-small font-semibold"
+            :class="i.id === current ? 'bg-accent-400 text-accent-text shadow-press-accent' : 'bg-sidebar-chip text-canvas'">{{ [...i.title][0]?.toLocaleUpperCase('vi') }}</span>
           <span class="min-w-0 flex-1 truncate group-focus-visible:py-2 group-focus-visible:whitespace-normal">{{ i.title }}</span>
           <span v-if="i.count" class="rounded-pill px-1.75 text-micro tabular-nums"
-            :class="i.id === current ? 'bg-canvas text-blue-deep' : 'bg-paper text-steel'">{{ i.count }}</span>
+            :class="i.id === current ? 'bg-canvas text-blue-deep' : 'bg-sidebar-chip text-canvas'">{{ i.count }}</span>
         </button>
       </template>
     </nav>
 
-    <div ref="footer" class="relative mt-auto border-t border-ash pt-3">
-      <button type="button" class="flex w-full cursor-pointer items-center gap-2.25 rounded-button p-2.25 text-left hover:bg-paper"
+    <div ref="footer" class="relative mt-auto border-t border-sidebar-chip pt-3">
+      <button type="button" class="flex w-full cursor-pointer items-center gap-2.25 rounded-button p-2.25 text-left hover:bg-sidebar-chip"
         :aria-expanded="menu" aria-label="Tài khoản" @click="menu = !menu">
-        <span class="grid size-7.5 shrink-0 place-items-center rounded-pill border border-ash bg-paper text-micro font-semibold text-steel" aria-hidden="true">{{ initials(user.name) }}</span>
+        <span class="grid size-7.5 shrink-0 place-items-center rounded-pill bg-sidebar-chip text-micro font-semibold text-canvas" aria-hidden="true">{{ initials(user.name) }}</span>
         <span class="min-w-0 flex-1">
-          <span class="block truncate font-medium">{{ user.name }}</span>
-          <span class="block truncate text-micro text-fog">{{ user.username }}</span>
+          <span class="block truncate font-medium text-canvas">{{ user.name }}</span>
+          <span class="block truncate text-micro text-sidebar-muted">{{ user.username }}</span>
         </span>
-        <span class="text-fog" aria-hidden="true">•••</span>
+        <span class="text-sidebar-muted" aria-hidden="true">•••</span>
       </button>
       <!-- After its button in the DOM so Tab goes from the button into the menu; placed above it visually. -->
-      <div v-if="menu" class="absolute bottom-full left-0 mb-1 w-full rounded-button border border-ash bg-canvas p-1.5 shadow-pop">
+      <div v-if="menu" class="absolute bottom-full left-0 mb-1 w-full rounded-md bg-canvas p-1.5 shadow-overlay">
         <button type="button" class="w-full cursor-pointer rounded-input px-2.5 py-2 text-left text-red hover:bg-paper" @click="emit('logout')">Đăng xuất</button>
       </div>
     </div>
