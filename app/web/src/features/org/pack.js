@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the pack screen decides without a screen: which files are in, and how far the person has come.
+import { ref } from 'vue'
+
+// The screen's work outlives the screen for the whole visit, so leaving Settings and coming back loses nothing.
+// Memory only, never storage: the result holds the first-time passwords. A sign-out reloads the page and clears it.
+export const kept = { files: ref([]), preview: ref(null), result: ref(null), suggestion: ref(null), failure: ref(null), asking: ref(false), table: ref('units'), tab: ref('org'), picks: 0 }
+
 export const REQUIRED_FILES = ['don-vi.csv', 'nhan-vien.csv']
 
 // Picking again adds to the choice, and a file of the same name replaces the old one: fixing one CSV needs one pick.

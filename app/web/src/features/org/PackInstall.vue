@@ -16,18 +16,13 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiTable from '../../ui/UiTable.vue'
-import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FILES } from './pack.js'
+import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FILES, kept } from './pack.js'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
 const run = inject(RUN)
-const files = ref([])
-const preview = ref(null)
-const result = ref(null)
-const suggestion = ref(null)
+const { files, preview, result, suggestion, failure, asking, table } = kept // failure: { step, message }
 const confirming = ref(false)
-const asking = ref(false)
-const failure = ref(null) // { step, message }
 
 const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', 'Cài vào hệ thống', `AI đề xuất ${t('quyTrinh')}`])
 const steps = computed(() => {
@@ -74,7 +69,6 @@ const accountColumns = [
 ]
 const STATUS = { new: { tone: 'good', text: 'Thêm mới' }, update: { tone: 'neutral', text: 'Cập nhật' } }
 // One table at a time, so the install button stays near instead of below three long tables.
-const table = ref('units')
 const tables = computed(() => {
   const p = preview.value
   return p ? [
@@ -115,13 +109,12 @@ const check = () => act(2, 'Đang đọc tệp…', async () => {
   await reveal('pack-step-2')
 })
 
-let chosen = 0
 // Only the latest choice may fill the page, so what is previewed is what is installed.
 async function take(list) {
-  const mine = ++chosen
+  const mine = ++kept.picks
   preview.value = result.value = suggestion.value = failure.value = null
   const read = await Promise.all([...list].map(async (f) => ({ name: f.name, content: await f.text() })))
-  if (mine !== chosen) return
+  if (mine !== kept.picks) return
   files.value = mergeFiles(files.value, read)
   if (!missing.value.length) await check()
 }
@@ -132,7 +125,7 @@ const pick = (e) => {
 }
 const drop = (e) => { if (e.dataTransfer?.files?.length) take(e.dataTransfer.files) }
 const clear = () => {
-  chosen++
+  kept.picks++
   files.value = []
   preview.value = result.value = suggestion.value = failure.value = null
 }

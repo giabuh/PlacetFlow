@@ -12,12 +12,13 @@ import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import PackInstall from './PackInstall.vue'
+import { kept } from './pack.js'
 const props = defineProps({ busy: String, roles: { type: Array, default: () => [] } })
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
 const TABS = [{ id: 'org', name: 'Tổ chức và từ ngữ' }, { id: 'pack', name: 'Cài gói ngành' }]
-const tab = ref('org')
+const { tab } = kept
 const run = inject(RUN)
 const keys = Object.keys(DEFAULT_TERMS)
 const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])), header: true })

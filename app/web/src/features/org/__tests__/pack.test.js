@@ -43,3 +43,15 @@ test('a suggestion is never a dead end: before the install its button offers the
   assert.match(screen, /<UiButton v-if="installed"[^>]*@click="draw\(p\)"/)
   assert.match(screen, /<UiButton v-else[^>]*@click="confirming = true">Cài gói để vẽ</)
 })
+
+test('leaving Settings and coming back keeps the work, in memory only: the result holds first-time passwords', async () => {
+  const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
+  const settings = readFileSync(new URL('../Settings.vue', import.meta.url), 'utf8')
+  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table \} = kept/)
+  assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
+  assert.match(settings, /const \{ tab \} = kept/)
+  assert.doesNotMatch(screen + settings, /sessionStorage/)
+  assert.deepEqual([...screen.matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => m[1]), ['`${DESCRIBE_KEY}${id}`'])
+  const { kept } = await import('../pack.js')
+  assert.equal(kept.tab.value, 'org')
+})
