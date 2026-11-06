@@ -963,6 +963,11 @@ async function quyCheAdmin(page, name, width) {
       psql(`UPDATE api.quy_che_lien_ket SET trang_thai = ${lit(l.trang_thai)}, nguon = ${lit(l.nguon)}, ly_do = ${lit(l.ly_do)}, nguoi = ${lit(l.nguoi)} `
         + `WHERE ma = ${lit(l.ma)} AND ref = ${lit(l.ref)} AND loai = ${lit(l.loai)} AND quy_trinh = ${lit(l.quy_trinh)} AND dich = ${lit(l.dich)}`)
     }
+    // The confirm's sync drew Điều 1's enforcedBy edge; a fresh sync reads the restored rows and takes it back out of the graph.
+    const tk = (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
+      body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: 'qt.hethong', password: PASSWORD }) })).json()).access_token
+    check(`${name}: the graph is synced after the restore`, (await fetch(`${APP}/api/admin/ekg/sync`, { method: 'POST',
+      headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: '{}' })).ok)
     const after = psql(rowsQ)
     check(`${name}: the Điều 1 links are back as they were`, JSON.stringify(JSON.parse(after)) === JSON.stringify(all), after.slice(0, 200))
   }
