@@ -83,6 +83,13 @@ test('without a master source the conflict is listed but assigned to nobody; a p
   assert.deepEqual(findConflicts(setup(reg, rows)), [])
 })
 
+test('an entity a personal record belongs to is restricted: its other records never make a conflict', () => {
+  const reg = [REG[2], REG[1], { ...REG[1], view: 'ca_nhan', ca_nhan: true }]
+  const rows = { mh_ncc: [ROWS.mh_ncc[0]], kt_dt: [{ ma: 'DT-1', ten: 'Vân Khê', mst: '9900100001', stk: '190355550099' }],
+    ca_nhan: [{ ma: 'P-1', ten: 'Vân Khê', mst: '9900100001', stk: '' }] }
+  assert.deepEqual(findConflicts(setup(reg, rows)), [])
+})
+
 test('the items sent to the database: kind, fingerprint, owning unit and title', () => {
   const items = qualityOf({ registry: REG, records: ROWS, links: [] })
   assert.deepEqual(items.map((i) => [i.loai, i.khoa_van_tay, i.doi_tuong, i.don_vi]), [

@@ -58,7 +58,7 @@ export function findConflicts({ records, vendors, registry }) {
   const info = (r) => ({ view: r.view, department: source.get(r.view)?.phong_ban ?? '', unit: source.get(r.view)?.don_vi ?? '' })
   const members = membersOf(records, vendors)
   const out = []
-  for (const e of vendors.entities) {
+  for (const e of vendors.entities.filter((x) => !x.personal)) {
     for (const concept of CONFLICT.Vendor) {
       const holders = (members.get(e.key) ?? []).filter((r) => r.values[concept])
       const values = [...new Set(holders.map((r) => r.values[concept]))].sort()
