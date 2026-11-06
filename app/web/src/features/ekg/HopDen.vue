@@ -14,7 +14,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { groupFactors } from './impact.js'
+import { groupFactors, budgetBar } from './impact.js'
 import { decisionLabel, checkLines, checkOk, anchor } from './hop-den.js'
 
 const props = defineProps({ seq: String, busy: String })
@@ -25,6 +25,7 @@ const items = ref([])
 const next = ref(null)
 const listed = ref(false)
 const record = ref(null)
+const listError = ref('')
 let alive = true
 onBeforeUnmount(() => { alive = false })
 
@@ -44,6 +45,7 @@ const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ li
 function load(more = false) {
   const seq = props.seq
   if (!more) { if (seq) record.value = null; else listed.value = false }
+  listError.value = ''
   run('Đang tải…', async () => {
     try {
       if (seq) {
@@ -57,7 +59,9 @@ function load(more = false) {
         listed.value = true
       }
     } catch (e) {
-      if (alive && props.seq === seq) throw e
+      if (!alive || props.seq !== seq) return
+      if (!seq) listError.value = e.message || 'Chưa tải được danh sách.'
+      throw e
     }
   })
 }
@@ -68,7 +72,8 @@ watch(inject(RELOAD), () => load())
 <template>
   <div class="flex flex-col gap-4">
     <UiPanel v-if="!seq" flush title="Hộp đen quyết định">
-      <UiTable :columns="columns" :rows="items" row-key="seq" :search="search" search-label="Tìm theo nội dung, người quyết định…" :empty="listed ? 'Chưa có quyết định nào được niêm phong.' : 'Đang tải…'">
+      <UiAlert v-if="listError" tone="error" class="m-4.5">{{ listError }}</UiAlert>
+      <UiTable :columns="columns" :rows="items" row-key="seq" :search="search" search-label="Tìm theo nội dung, người quyết định…" :empty="listError ? 'Không tải được danh sách.' : listed ? 'Chưa có quyết định nào được niêm phong.' : 'Đang tải…'">
         <template #cell-title="{ row }"><a class="font-medium text-blue-deep underline wrap-anywhere" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a></template>
         <template #cell-decision="{ row }">{{ decisionLabel(row.decision) }}</template>
         <template #cell-by="{ row }">{{ row.by?.name || row.by?.username }}</template>
@@ -83,6 +88,12 @@ watch(inject(RELOAD), () => load())
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
         <div v-if="record.body?.impact" class="flex flex-col gap-4">
+          <div v-if="record.body.impact.budget" class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img" aria-label="Ngân sách lúc quyết định">
+            <span class="bg-steel" :style="{ width: `${budgetBar(record.body.impact.budget).approved}%` }"></span>
+            <span class="bg-silver" :style="{ width: `${budgetBar(record.body.impact.budget).pending}%` }"></span>
+            <span :class="budgetBar(record.body.impact.budget).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${budgetBar(record.body.impact.budget).amount}%` }"></span>
+            <span v-if="budgetBar(record.body.impact.budget).over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${budgetBar(record.body.impact.budget).limitAt}%` }"></span>
+          </div>
           <p v-if="record.body.impact.budget" class="text-body">
             Ngân sách lúc đó: đã duyệt {{ money(record.body.impact.budget.approved) }} · đang chờ {{ money(record.body.impact.budget.pending) }}
             · khoản này {{ money(record.body.impact.budget.amount) }} / hạn mức {{ money(record.body.impact.budget.limit) }}
@@ -99,6 +110,7 @@ watch(inject(RELOAD), () => load())
         </div>
         <p v-if="record.body?.graph" class="mt-4 text-small text-fog">
           Đồ thị phiên bản {{ record.body.graph.version }}<template v-if="record.body.graph.syncedAt">, đồng bộ lúc {{ dateTime(record.body.graph.syncedAt) }}</template>.
+          <span v-if="record.body.graph.syncError" class="text-amber"> Lần đồng bộ gần nhất bị lỗi.</span>
         </p>
       </UiPanel>
 

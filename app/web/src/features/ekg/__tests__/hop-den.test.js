@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionLabel, checkLines, checkOk, anchor, sealBadge, sealsByStep, unitRows, changeText } from '../hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine } from '../hop-den.js'
 
 test('decisions are worded', () => {
   assert.deepEqual(['duyet', 'tu-choi', 'bo-sung'].map(decisionLabel), ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
@@ -21,7 +21,7 @@ test('the seal badge', () => {
   assert.deepEqual(sealBadge({ ok: false }), { text: 'Niêm phong không khớp', tone: 'bad' })
 })
 
-test('a done step takes the first unused seal of the same decision within a minute', () => {
+test('a done step takes a seal of the same decision within a minute', () => {
   const steps = [
     { state: 'done', decision: 'bo-sung', at: '2026-11-01T09:00:00Z' }, { state: 'done', decision: 'duyet', at: '2026-11-02T09:00:00Z' },
     { state: 'next' }, { state: 'done', decision: 'duyet', at: '2026-11-03T09:00:00Z' },
@@ -39,11 +39,33 @@ test('units of both days are joined, with the note for a unit not yet recorded',
   assert.deepEqual(rows.map((r) => [r.unit, r.note, r.then?.hanMuc ?? null, r.now?.hanMuc ?? null]),
     [['a', '', 5, null], ['b', 'chưa ghi nhận trước 05/09/2026', null, 9], ['c', '', null, 1]])
   assert.equal(rows[0].head, 'Trưởng A')
+  assert.equal(rows[1].head, 'y')
+  assert.equal(rows[1].headNow, null)
 })
 
-test('a change in one line', () => {
-  assert.equal(changeText({ kind: 'Budget', truoc: 500_000_000, sau: 600_000_000 }), 'Hạn mức: 500.000.000 đ → 600.000.000 đ')
-  assert.equal(changeText({ kind: 'Budget', truoc: { limit: 5 }, sau: { limit: 6 } }), 'Hạn mức: 5 đ → 6 đ')
-  assert.equal(changeText({ kind: 'Unit', truoc: 'An', sau: 'Bình' }), 'Trưởng: An → Bình')
-  assert.equal(changeText({ kind: 'Process', truoc: 3, sau: 4 }), 'Phiên bản 3 → 4')
+test('seals are matched nearest in time whatever their order, and a seal without a step stays visible', () => {
+  const steps = [{ state: 'done', decision: 'duyet', at: '2026-11-01T09:00:00Z' }, { state: 'done', decision: 'duyet', at: '2026-11-01T09:00:20Z' }]
+  const seals = [{ seq: 2, at: '2026-11-01T09:00:23Z', decision: 'duyet', ok: true }, { seq: 1, at: '2026-11-01T09:00:03Z', decision: 'duyet', ok: false }]
+  assert.deepEqual(sealsByStep(steps, seals).map((s) => s.seq), [1, 2])
+  const lost = { seq: 9, at: '2026-10-01T09:00:00Z', decision: 'tu-choi', ok: false }
+  assert.deepEqual(unmatchedSeals(steps, [...seals, lost]), [lost])
+  assert.deepEqual(unmatchedSeals(steps, [...seals, { ...lost, ok: true }]), [])
+})
+
+test('a unit line shows a dash for every figure the viewer may not read', () => {
+  assert.equal(figureLine({ hanMuc: 5, daDuyet: 1, dangCho: 2, soDeNghi: 3 }), 'Hạn mức 5 đ · đã duyệt 1 đ · đang chờ 2 đ · 3 đề nghị')
+  assert.equal(figureLine({ hanMuc: null, daDuyet: null, dangCho: null, soDeNghi: null }), 'Hạn mức — · đã duyệt — · đang chờ — · — đề nghị')
+  assert.equal(figureLine(null), '—')
+})
+
+test('a change prints only the fields that changed', () => {
+  assert.equal(changeText({ kind: 'Budget', truoc: { limit: 500_000_000, headThreshold: 10 }, sau: { limit: 600_000_000, headThreshold: 10 } }), 'Hạn mức: 500.000.000 đ → 600.000.000 đ')
+  assert.equal(changeText({ kind: 'Budget', truoc: { limit: 5, headThreshold: 10 }, sau: { limit: 5, headThreshold: 20 } }), 'Ngưỡng trưởng đơn vị: 10 đ → 20 đ')
+  assert.equal(changeText({ kind: 'Budget', truoc: { limit: null, headThreshold: 10 }, sau: { limit: 7, headThreshold: 10 } }), 'Hạn mức: — → 7 đ')
+  assert.equal(changeText({ kind: 'Unit', truoc: { label: 'A', head: 'h' }, sau: { label: 'B', head: 'h' } }), 'Tên: A → B')
+  assert.equal(changeText({ kind: 'Unit', truoc: { label: 'A', head: 'tp-a' }, sau: { label: 'A', head: 'tp-b', head_label: 'Trưởng B' } }), 'Trưởng: tp-a → tp-b')
+  assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: { label: 'X', version: 4 } }), 'Phiên bản: 3 → 4')
+  assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: { label: 'Y', version: 4 } }), 'Tên: X → Y; Phiên bản: 3 → 4')
+  assert.equal(changeText({ kind: 'Unit', truoc: null, sau: { label: 'B', head: 'h' } }), 'Mới ghi nhận: Tên B; Trưởng h')
+  assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: null }), 'Đã gỡ')
 })

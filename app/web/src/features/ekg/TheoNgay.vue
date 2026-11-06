@@ -5,13 +5,13 @@
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
-import { money, date } from '../../core/format.js'
+import { date } from '../../core/format.js'
 import { T, t } from '../../core/terms.js'
 import { input } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
-import { unitRows, changeText } from './hop-den.js'
+import { unitRows, changeText, figureLine } from './hop-den.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -29,7 +29,7 @@ onBeforeUnmount(() => { alive = false })
 const valid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(ngay.value) && ngay.value <= today && ngay.value >= '2000-01-01')
 // The latest request wins: a slower answer for an earlier date is dropped.
 function load() {
-  if (!valid.value) return
+  if (!valid.value) { seen++; answer.value = null; loaded.value = false; return }
   const mine = ++seen
   const asked = ngay.value
   run('Đang tải…', async () => {
@@ -45,15 +45,16 @@ onMounted(load)
 watch(ngay, load)
 watch(inject(RELOAD), load)
 
+// The date the table shows is the one it was answered for, so title and data never disagree.
+const shown = computed(() => answer.value?.ngay.ngay ?? '')
 const rows = computed(() => (answer.value ? unitRows(answer.value.ngay, answer.value.homNay) : []))
 const changes = computed(() => answer.value?.ngay.thay_doi ?? [])
 const columns = computed(() => [
   { key: 'label', label: T('donVi'), primary: true },
-  { key: 'head', label: 'Người đứng đầu' },
+  { key: 'head', label: 'Người đứng đầu', class: 'min-w-40' },
   { key: 'then', label: 'Tại ngày', class: 'min-w-60' },
   { key: 'now', label: 'Hôm nay', class: 'min-w-60' },
 ])
-const line = (f) => (f ? `Hạn mức ${money(f.hanMuc)} · đã duyệt ${money(f.daDuyet)} · đang chờ ${money(f.dangCho)} · ${f.soDeNghi} ${t('deNghi')}` : '—')
 </script>
 
 <template>
@@ -66,15 +67,18 @@ const line = (f) => (f ? `Hạn mức ${money(f.hanMuc)} · đã duyệt ${money
       <UiAlert v-if="!valid" tone="error" class="mt-3">Ngày không hợp lệ</UiAlert>
     </UiPanel>
 
-    <UiPanel flush :title="`${T('donVi')} tại ngày ${date(ngay + 'T12:00:00+07:00')} và hôm nay`">
-      <UiTable :columns="columns" :rows="rows" row-key="unit" :page-size="20" :empty="loaded ? `Chưa ghi nhận ${t('donVi')} nào.` : 'Đang tải…'">
+    <UiPanel flush :title="shown ? `${T('donVi')} tại ngày ${date(shown + 'T12:00:00+07:00')} và hôm nay` : T('donVi')">
+      <UiTable :columns="columns" :rows="rows" row-key="unit" :page-size="20" :empty="loaded ? `Chưa ghi nhận ${t('donVi')} nào.` : (valid ? 'Đang tải…' : 'Chọn một ngày hợp lệ.')">
         <template #cell-label="{ row }">
           <span class="block font-medium">{{ row.label }}</span>
           <span v-if="row.note" class="block text-micro text-amber">{{ row.note }}</span>
         </template>
-        <template #cell-head="{ row }">{{ row.head || '—' }}</template>
-        <template #cell-then="{ row }"><span class="whitespace-normal">{{ line(row.then) }}</span></template>
-        <template #cell-now="{ row }"><span class="whitespace-normal">{{ line(row.now) }}</span></template>
+        <template #cell-head="{ row }">
+          <span class="block">Tại ngày: {{ row.head || '—' }}</span>
+          <span class="block text-fog">Hôm nay: {{ row.headNow || '—' }}</span>
+        </template>
+        <template #cell-then="{ row }"><span class="whitespace-normal">{{ figureLine(row.then) }}</span></template>
+        <template #cell-now="{ row }"><span class="whitespace-normal">{{ figureLine(row.now) }}</span></template>
       </UiTable>
     </UiPanel>
 
@@ -85,7 +89,7 @@ const line = (f) => (f ? `Hạn mức ${money(f.hanMuc)} · đã duyệt ${money
           <span class="min-w-0 wrap-anywhere"><b class="font-medium">{{ c.label }}</b> · {{ changeText(c) }}</span>
         </li>
       </ul>
-      <p v-else class="text-fog">{{ loaded ? 'Không có thay đổi nào được ghi nhận từ ngày đó.' : 'Đang tải…' }}</p>
+      <p v-else class="text-fog">{{ loaded ? 'Không có thay đổi nào được ghi nhận từ ngày đó.' : valid ? 'Đang tải…' : 'Chọn một ngày hợp lệ.' }}</p>
     </UiPanel>
   </div>
 </template>

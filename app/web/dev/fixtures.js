@@ -1022,18 +1022,27 @@ export const hopDenRecord = (who, seq) => {
   }
 }
 
-const unitAt = (unit, label, head, k, since) => ({ unit, label, head: `u-${unit}`, head_label: head, han_muc: 50_000_000 * k, da_duyet: 11_000_000 * k, dang_cho: 4_000_000 * k, so_de_nghi: 3 * k, tu_ngay: since })
+// Money only for the leadership and the admin of every process (`admin`); other readers (qtdt) get nulls, as the real
+// ekg_tai_ngay gives a viewer who may not read a unit's budget.
+const unitAt = (unit, label, head, k, since, money) => ({
+  unit, label, head: `u-${unit}`, head_label: head, tu_ngay: since,
+  han_muc: money ? 50_000_000 * k : null, da_duyet: money ? 11_000_000 * k : null, dang_cho: money ? 4_000_000 * k : null, so_de_nghi: money ? 3 * k : null,
+})
+export const NO_DATE = 'Ngày không hợp lệ'
+export const NO_CURSOR = 'Con trỏ không hợp lệ'
+const todayVn = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+export const validNgay = (ngay) => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && !Number.isNaN(Date.parse(ngay)) && ngay >= '2000-01-01' && ngay <= todayVn()
 export const theoNgay = (who, ngay) => {
-  if (!['lead', 'admin'].includes(who)) return null
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayVn()
+  const money = ['lead', 'admin'].includes(who)
   const answer = (d, k) => ({
     ngay: d, nam: Number(d.slice(0, 4)),
-    don_vi: [unitAt('hcth', 'Phòng Hành chính - Tổng hợp', 'Trưởng phòng Hành chính', k, '2026-01-01'), unitAt('kho', 'Phòng Kế hoạch - Tài chính', 'Trưởng phòng Tài chính', k + 1, '2026-01-01'),
-      { ...unitAt('qtvt', 'Phòng Quản trị - Vật tư', 'Trưởng phòng Quản trị', k, '2026-09-05'), ...(k === 1 && { han_muc: null, da_duyet: null, dang_cho: null }) }],
+    don_vi: [unitAt('hcth', 'Phòng Hành chính - Tổng hợp', 'Trưởng phòng Hành chính', k, '2026-01-01', money), unitAt('kho', 'Phòng Kế hoạch - Tài chính', 'Trưởng phòng Tài chính', k + 1, '2026-01-01', money),
+      unitAt('qtvt', 'Phòng Quản trị - Vật tư', k === 1 ? null : 'Trưởng phòng Quản trị', k, '2026-09-05', money && k !== 1)],
     thay_doi: d < today ? [
-      { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', at: '2026-09-20T03:00:00Z', truoc: 50_000_000, sau: 60_000_000 },
-      { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: '2026-10-02T03:00:00Z', truoc: 'Trưởng phòng Tài chính cũ', sau: 'Trưởng phòng Tài chính' },
-      { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: '2026-10-15T03:00:00Z', truoc: 3, sau: 4 },
+      { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', at: '2026-09-20T03:00:00Z', truoc: { limit: 50_000_000, headThreshold: 5_000_000 }, sau: { limit: 60_000_000, headThreshold: 5_000_000 } },
+      { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: '2026-10-02T03:00:00Z', truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'tp-kho-cu' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'u-kho' } },
+      { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: '2026-10-15T03:00:00Z', truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } },
     ] : [],
   })
   return { ngay: answer(ngay, 1), homNay: answer(today, 2) }
