@@ -64,10 +64,10 @@ const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
 const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
 
 const columns = [
-  { key: 'username', label: 'Tên đăng nhập', primary: true },
-  { key: 'fullName', label: 'Họ tên' },
+  { key: 'username', label: 'Tên đăng nhập', primary: true, class: 'min-w-0!' },
+  { key: 'fullName', label: 'Họ tên', class: 'min-w-24 whitespace-normal!' },
   { key: 'email', label: 'Email' },
-  { key: 'unit', label: T('donVi') },
+  { key: 'unit', label: T('donVi'), class: 'min-w-28 whitespace-normal!' },
   { key: 'roles', label: 'Vai trò' },
   { key: 'enabled', label: 'Trạng thái' },
   { key: 'actions', label: 'Thao tác', actions: true },
@@ -160,7 +160,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
         <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span></template>
         <template #cell-email="{ row }">{{ row.email || '—' }}</template>
         <template #cell-unit="{ row }">{{ row.unit ? unitName(row.unit) : '—' }}</template>
-        <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
+        <template #cell-roles="{ row }"><span class="inline-block min-w-28 whitespace-normal">{{ rolesOf(row) }}</span></template>
         <template #cell-enabled="{ row }"><UiBadge :tone="toneOf('account', row.enabled)">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
           <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
