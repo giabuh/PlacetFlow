@@ -1050,6 +1050,9 @@ test('opened from a pack suggestion, the AI draws at once and the description is
   assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
   assert.equal(storage.getItem(WAITING), null)
   assert.ok(!screen.addresses.at(-1).includes('mo-ta'), 'a reload does not draw it again')
+  screen.named('c-back').props.onClick()
+  assert.deepEqual(screen.navigated.at(-1), ['settings'], 'back leads to the pack screen, to draw the next one')
+  assert.equal(screen.named('c-back').props['aria-label'], 'Về Cài đặt')
 })
 
 test('a leftover draft does not hide a pack suggestion: the card says so, and dropping the draft lets the AI draw', async () => {

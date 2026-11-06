@@ -9,7 +9,7 @@ export const kept = { files: ref([]), preview: ref(null), result: ref(null), sug
 // How far each suggestion has come, by its name, and what its canvas says is left to do before the deploy.
 // Never back, so a late message cannot undo a deploy; the same state again updates what is left.
 export const DRAW_STATE = {
-  opened: { rank: 1, tone: 'current', text: 'Đang vẽ ở thẻ khác' },
+  opened: { rank: 1, tone: 'current', text: 'Đã mở khung vẽ, AI chưa vẽ xong' },
   drawn: { rank: 2, tone: 'wait', text: 'AI đã vẽ, chưa triển khai' },
   deployed: { rank: 3, tone: 'good', text: 'Đã triển khai' },
 }

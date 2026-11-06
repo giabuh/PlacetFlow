@@ -78,3 +78,8 @@ test('a suggestion card follows its canvas tab forward only: opened, drawn, depl
   assert.deepEqual(drawing['Tạm ứng'], { id: 'a', state: 'deployed', name: 'Tạm ứng chuyến xe', key: 'tam-ung-chuyen-xe' })
   assert.equal(drawing['Mua sắm'].state, 'opened')
 })
+
+test('opening a drawing that is not deployed opens the new-process draft, a deployed one opens by its key', () => {
+  const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
+  assert.ok(screen.includes("const openDrawn = (d) => (d.state === 'deployed' && d.key ? navigate('canvasOpen', { key: d.key }) : navigate('canvas'))"))
+})

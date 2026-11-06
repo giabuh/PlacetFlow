@@ -327,6 +327,8 @@ function discard() {
 }
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 let describedDone = false
+// Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
+const back = described ? { to: 'settings', label: 'Về Cài đặt' } : { to: 'admin', label: `Về danh sách ${t('quyTrinh')}` }
 // Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
 function tellPack(state, process, todo) {
   if (!describedDone) return
@@ -572,7 +574,7 @@ const deploy = () => run('Đang triển khai…', async () => {
   tellPack('deployed', graph.value.process)
   toast({ title: `Đã triển khai ${graph.value.process.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
   await refresh()
-  navigate('admin')
+  navigate(back.to)
 })
 // §9.3: "Giữ bản của tôi" takes the newer version as the base and asks again, naming what it overwrites. With no version the process
 // is gone: the base becomes null, so this is a new process again. A failed read of the newer figures only leaves the older ones.
@@ -627,7 +629,7 @@ const openNewer = () => run('Đang mở…', async () => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4" :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
-      <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
+      <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
@@ -683,7 +685,7 @@ const openNewer = () => run('Đang mở…', async () => {
           </div>
         </div>
         <div class="absolute top-3 left-3 z-10 flex max-w-dialog items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
-          <UiButton id="c-back" size="sm" variant="link" :aria-label="`Về danh sách ${t('quyTrinh')}`" @click="navigate('admin')">←</UiButton>
+          <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
           <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate text-body font-semibold hover:underline" @click="infoOpen = true">{{ processName }}</button>
           <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>

@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Installs a domain pack from files, in four numbered steps: choose, check, install, ask the AI what to draw first.
      A failure shows in the step it belongs to, because the shared message sits at the top of a long page.
-     The canvas opens in a new tab so the first-time passwords and the other suggestions stay on this page. -->
+     The canvas opens in this tab and leads back here; the work waits in pack.js, the first-time passwords in this tab's memory. -->
 <script setup>
 import { ref, computed, inject, nextTick } from 'vue'
 import { api, kc } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { routeOf, DESCRIBE_KEY } from '../../core/router.js'
+import { RUN, NAVIGATE } from '../../core/run.js'
+import { DESCRIBE_KEY } from '../../core/router.js'
 import { t, capitalize } from '../../core/terms.js'
 import { toast } from '../../ui/toast.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -21,6 +21,7 @@ import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, REQUIRED_FI
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
 const run = inject(RUN)
+const navigate = inject(NAVIGATE)
 const { files, preview, result, suggestion, failure, asking, table, drawing } = kept // failure: { step, message }
 const confirming = ref(false)
 keepInBrowser((() => { try { return localStorage } catch { return null } })(), kc.tokenParsed?.preferred_username)
@@ -161,9 +162,10 @@ function draw(p) {
   }
   hearDrawing()
   drawing.value[p.ten] = { id, state: 'opened' }
-  window.open(routeOf('canvas', {}, { 'mo-ta': id }), '_blank', 'noopener')
+  navigate('canvas', {}, { 'mo-ta': id })
 }
-const openDrawn = (d) => window.open(d.key ? routeOf('canvasOpen', { key: d.key }) : routeOf('canvas'), '_blank', 'noopener')
+// Only a deployed process is on the server; a drawing that is not yet deployed is the new-process draft.
+const openDrawn = (d) => (d.state === 'deployed' && d.key ? navigate('canvasOpen', { key: d.key }) : navigate('canvas'))
 function saveAccounts() {
   const quote = (v) => `"${String(v).replaceAll('"', '""')}"`
   const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...result.value.accounts.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
@@ -337,10 +339,10 @@ function saveAccounts() {
             <details class="text-small"><summary class="cursor-pointer text-steel">Xem mô tả AI sẽ dùng để vẽ</summary><p class="mt-1 wrap-anywhere">{{ p.moTaVe }}</p></details>
             <div class="mt-auto flex flex-wrap items-center gap-3 pt-1">
               <template v-if="installed && ['drawn', 'deployed'].includes(drawing[p.ten]?.state)">
-                <UiButton :variant="drawing[p.ten].state === 'deployed' ? 'secondary' : 'primary'" :aria-label="`Mở ${p.ten} trên khung vẽ, mở thẻ mới`" @click="openDrawn(drawing[p.ten])">{{ drawing[p.ten].state === 'deployed' ? 'Mở trên khung vẽ ↗' : 'Mở bản vẽ ↗' }}</UiButton>
+                <UiButton :variant="drawing[p.ten].state === 'deployed' ? 'secondary' : 'primary'" :aria-label="`Mở ${p.ten} trên khung vẽ`" @click="openDrawn(drawing[p.ten])">{{ drawing[p.ten].state === 'deployed' ? 'Mở trên khung vẽ' : 'Mở bản vẽ' }}</UiButton>
                 <UiButton v-if="drawing[p.ten].state === 'drawn'" variant="link" :disabled="!!busy" :aria-label="`Vẽ lại ${p.ten}`" @click="draw(p)">Vẽ lại</UiButton>
               </template>
-              <UiButton v-else-if="installed" variant="primary" :disabled="!!busy" :aria-label="`Vẽ ${p.ten} trên khung vẽ, mở thẻ mới`" @click="draw(p)">Vẽ trên khung vẽ ↗</UiButton>
+              <UiButton v-else-if="installed" variant="primary" :disabled="!!busy" :aria-label="`Vẽ ${p.ten} trên khung vẽ`" @click="draw(p)">Vẽ trên khung vẽ</UiButton>
               <!-- Never a dead end: without the install the canvas has no approver groups to draw with, so this offers the install. -->
               <UiButton v-else variant="primary" :disabled="!!busy" :aria-label="`Cài gói trước khi vẽ ${p.ten}`" @click="confirming = true">Cài gói để vẽ</UiButton>
             </div>
