@@ -10,6 +10,8 @@
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
 // ONLY=quy-che (same stack, after scripts/e2e-doanh-nghiep.sh): the seeded regulation's list and page for qt.quytrinh at 1440/390, the
 // comparison with version 1 and the Điều 1 proposals (one confirmed, one refused, all reset); a leader gets no register button.
+// ONLY=ban-sao (same stack): the director's digital twin at 1440/390: search, select, the panel and the list view, with axe.
+// ONLY=trinh-dien (same stack): the full-screen live page shows "Trực tiếp", with axe; no assertion on a pulse.
 // ONLY=bai-hoc (same stack): the lessons page and the rule dialog of the process administrator, and the warning on the requester's form.
 // ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
 import { createRequire } from 'node:module'
@@ -1003,6 +1005,71 @@ async function quyCheFlow() {
   }
 }
 
+// Spec 10: the digital twin explorer (ONLY=ban-sao). The skeleton loads, a search finds Marketing, selecting it opens the panel, and
+// the list view shows the same rows; at 390 px the list is the only view. Waits on visible elements (the graph is hidden on a phone).
+async function banSaoFlow() {
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    try {
+      await signIn(page, 'giamdoc')
+      await page.evaluate(() => { location.hash = '#/ban-sao' })
+      await settle(page)
+      await page.getByRole('button', { name: 'Tải JSON-LD' }).waitFor({ timeout: 30_000 })
+      await page.getByRole('searchbox', { name: 'Tìm một mục' }).fill('marketing')
+      const hit = page.getByRole('list', { name: 'Kết quả tìm' }).getByRole('button').filter({ visible: true }).first()
+      await hit.waitFor({ timeout: 30_000 })
+      check(`ban-sao ${width}: search finds Marketing`, /Marketing/.test(await hit.innerText()))
+      await hit.click()
+      const more = page.getByRole('button', { name: 'Thêm các mục liên quan vào hình' })
+      await more.waitFor({ timeout: 30_000 })
+      check(`ban-sao ${width}: the panel opens with its links`, await more.isVisible())
+      if (width >= 768) {
+        await page.getByRole('button', { name: 'Xem dạng danh sách' }).click()
+      }
+      const row = page.getByRole('button', { name: /Phòng Marketing/ }).filter({ visible: true })
+      await row.first().waitFor({ timeout: 30_000 })
+      check(`ban-sao ${width}: the list view shows the unit`, (await row.count()) > 0)
+      const text = await page.locator('main').innerText()
+      check(`ban-sao ${width}: no undefined or NaN`, !/undefined|NaN/.test(text))
+      check(`ban-sao ${width}: no sideways scroll`, await noSideways())
+      await checkAxe(page, `ban-sao ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/ban-sao-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`ban-sao ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`ban-sao ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
+// Spec 10: the live showcase (ONLY=trinh-dien). The status chip reaches "Trực tiếp" once the stream said hello.
+async function trinhDienFlow() {
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'giamdoc')
+      await page.evaluate(() => { location.hash = '#/trinh-dien' })
+      await settle(page)
+      await page.getByRole('status').filter({ hasText: 'Trực tiếp', visible: true }).first().waitFor({ timeout: 30_000 })
+      check(`trinh-dien ${width}: the status says Trực tiếp`, true)
+      check(`trinh-dien ${width}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      await checkAxe(page, `trinh-dien ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/trinh-dien-${width}.png` })
+    } catch (e) {
+      check(`trinh-dien ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`trinh-dien ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
@@ -1013,6 +1080,8 @@ if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 if (ONLY?.includes('hop-den')) await hopDenFlow()
 if (ONLY?.includes('quy-che')) await quyCheFlow()
 if (ONLY?.includes('bai-hoc')) await baiHocFlow()
+if (ONLY?.includes('ban-sao')) await banSaoFlow()
+if (ONLY?.includes('trinh-dien')) await trinhDienFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

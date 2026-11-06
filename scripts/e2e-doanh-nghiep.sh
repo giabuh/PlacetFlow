@@ -323,6 +323,47 @@ ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id
 pre=$(call nv.mkt POST /agent/preflight "$(jq -nc --arg p "$ms_def" '{processId:$p, values:{title:"Mua máy in màu (e2e bài học)", loaiChi:"thiet-bi", soTien:25000000, mstNcc:"9900100001"}}')")
 check "bai-hoc: preflight of equipment above the minimum lists the new reason" true "$(echo "$pre" | jq --arg t "$pl_text" '[.rule.reasons[]? | select(. == $t)] | length > 0')"
 
+# --- Bản sao số (spec 10): the leaders read the twin, the process administrator sees no budget, staff are refused, the export holds
+# no username, and the live stream stays open through APISIX for 75 s while a request is sent and decided. Re-runnable: tokens are
+# fresh, the request it starts is rejected at the end (no budget spent), the stream file is a temp file.
+for u in giamdoc qt.quytrinh nv.mkt tp.mkt; do tokens[$u]=$(token "$u"); done
+BS=/ban-sao
+bs_khung=$(call giamdoc GET "$BS/khung")
+check "ban-sao: the director's skeleton has at most 150 nodes" true "$(echo "$bs_khung" | jq '(.nodes | length) <= 150')"
+check "ban-sao: it holds the Marketing unit and the Mua sắm process" 2 "$(echo "$bs_khung" | jq '[.nodes[] | select(.key=="Unit:mkt" or .key=="Process:mua-sam")] | length')"
+check "ban-sao: the director sees a Budget" true "$(echo "$bs_khung" | jq '[.nodes[] | select(.kind=="Budget")] | length > 0')"
+check "ban-sao: the process administrator sees no Budget" 0 "$(call qt.quytrinh GET "$BS/khung" | jq '[.nodes[] | select(.kind=="Budget")] | length')"
+check "ban-sao: search finds the Marketing unit" true "$(call giamdoc GET "$BS/tim?q=marketing" | jq '[.items[].key] | index("Unit:mkt") != null')"
+check "ban-sao: the Marketing unit has links" true "$(call giamdoc GET "$BS/nut?key=Unit:mkt" | jq '(.links | length) > 0')"
+check "ban-sao: an unknown key is 404" 404 "$(status giamdoc GET "$BS/nut?key=Unit:khong-co")"
+bs_ld=$(call giamdoc GET "$BS/xuat?dang=jsonld")
+check "ban-sao: JSON-LD names ORG and PROV-O" true "$(echo "$bs_ld" | jq '(.["@context"].org != null) and (.["@context"].prov != null)')"
+check "ban-sao: JSON-LD leaves out usernames" false "$(echo "$bs_ld" | jq 'tostring | test("\"username\"|nv\\.mkt")')"
+check "ban-sao: every NGSI-LD entity id starts with urn:ngsi-ld:" true "$(call giamdoc GET "$BS/xuat?dang=ngsi" | jq 'all(.[]; .id | startswith("urn:ngsi-ld:"))')"
+for r in khung tim nut xuat truc-tiep; do
+  check "ban-sao: an employee is refused $r" 403 "$(status nv.mkt GET "$BS/$r?q=marketing&key=Unit:mkt&dang=jsonld")"
+done
+# Live stream through the gateway. curl -N reads for 75 s (rc 28 = it was still open at the time limit); in the meantime Marketing's
+# employee sends a small Mua sắm request and the head of Marketing rejects it.
+bs_out=$(mktemp)
+bs_title="Mua văn phòng phẩm (e2e bản sao $(date +%s))"
+start=$(date +%s)
+bs_rc=0
+curl -sN --max-time 75 -H "Authorization: Bearer ${tokens[giamdoc]}" "$PUB/api/ban-sao/truc-tiep" >"$bs_out" &
+bs_pid=$!
+sleep 3
+call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$bs_title" '{processId:$p, values:{title:$t, loaiChi:"van-phong-pham", soTien:500000, mstNcc:"9900100002", note:"e2e bản sao số"}}')" >/dev/null
+bs_task=$(wait_task tp.mkt "$bs_title")
+check "ban-sao: the head of Marketing gets the request" true "$([ -n "$bs_task" ] && echo true)"
+[ -n "$bs_task" ] && call tp.mkt POST "/tasks/$bs_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra màn hình trực tiếp"}}' >/dev/null
+wait "$bs_pid" || bs_rc=$?
+check "ban-sao: the stream stayed open for 75 s" "28 75" "$bs_rc $([ $(( $(date +%s) - start )) -ge 74 ] && echo 75 || echo short)"
+check "ban-sao: stream starts with chao" 1 "$(grep -c '^event: chao' "$bs_out")"
+check "ban-sao: stream has at least 4 pings" true "$([ "$(grep -c '^: ping' "$bs_out")" -ge 4 ] && echo true || echo false)"
+check "ban-sao: stream carries the sent request" true "$(grep -q '^event: gui' "$bs_out" && echo true || echo false)"
+check "ban-sao: stream carries the decision" true "$(grep -q '^event: quyet-dinh' "$bs_out" && echo true || echo false)"
+rm -f "$bs_out"
+
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
 tokens[qt.hethong]=$(token qt.hethong)
