@@ -28,9 +28,9 @@ for u in nv.kho tp.kho nv.mkt tp.mkt giamdoc qt.hethong; do tokens[$u]=$(token "
 # The silo gates are service-only, so the checks read them as the database owner, like e2e.sh's sql().
 sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
 run=$(date +%s)
-wait_task() { # user title -> task id
+wait_task() { # user title [tries] -> task id
   local id=
-  for _ in $(seq 40); do
+  for _ in $(seq ${3:-40}); do
     id=$(call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty')
     [ -n "$id" ] && break; sleep 3
   done
@@ -353,9 +353,9 @@ curl -sN --max-time 75 -H "Authorization: Bearer ${tokens[giamdoc]}" "$PUB/api/b
 bs_pid=$!
 sleep 3
 call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$bs_title" '{processId:$p, values:{title:$t, loaiChi:"van-phong-pham", soTien:500000, mstNcc:"9900100002", note:"e2e bản sao số"}}')" >/dev/null
-bs_task=$(wait_task tp.mkt "$bs_title")
+bs_task=$(wait_task tp.mkt "$bs_title" 20)
 check "ban-sao: the head of Marketing gets the request" true "$([ -n "$bs_task" ] && echo true)"
-# The decision has to land inside the 75 s of the stream (wait_task allows up to 120 s: on a slow stack the stream checks below fail first).
+# The decision has to land inside the 75 s of the stream (wait_task here tries 20 times, under 60 s; on a slow stack the stream checks below fail first).
 check "ban-sao: the head of Marketing rejects it" 200 "$(status tp.mkt POST "/tasks/${bs_task:-none}" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra màn hình trực tiếp"}}')"
 wait "$bs_pid" || bs_rc=$?
 check "ban-sao: the stream stayed open for 75 s" "28 75" "$bs_rc $([ $(( $(date +%s) - start )) -ge 74 ] && echo 75 || echo short)"
