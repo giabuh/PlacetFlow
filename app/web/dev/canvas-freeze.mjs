@@ -9,7 +9,8 @@ import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
-for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`]) {
+// Third place: a project of this machine whose playwright matches the installed Chromium build.
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, () => '/home/giabao/dev/hutech-admit/e2e/']) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
     break
@@ -24,10 +25,12 @@ const BASE = process.env.BASE ?? 'http://localhost:5173'
 const FREEZE_CSS = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}'
 const [mode, a, b] = process.argv.slice(2)
 
-async function shoot(dir) {
-  mkdirSync(dir, { recursive: true })
+// One full run of the four shots; with dir null nothing is written (the discarded warm-up run).
+async function run(dir) {
+  if (dir) mkdirSync(dir, { recursive: true })
   const browser = await chromium.launch()
   try {
+    if (dir) writeFileSync(`${dir}/browser.txt`, browser.version())
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const go = async (route) => {
       await page.goto(`${BASE}/?as=admin${routeOf(...route)}`)
@@ -38,6 +41,7 @@ async function shoot(dir) {
     const take = async (name, el) => {
       await el.waitFor({ state: 'visible' })
       await page.evaluate(() => document.fonts.ready)
+      if (!dir) return
       const r = await el.evaluate((n) => { const { x, y, width, height } = n.getBoundingClientRect(); return { x, y, width, height } })
       writeFileSync(`${dir}/${name}.json`, JSON.stringify(r, null, 1))
       await el.screenshot({ path: `${dir}/${name}.png` })
@@ -61,6 +65,12 @@ async function shoot(dir) {
   }
 }
 
+// A fresh vite renders the first run differently (a few edge pixels): run everything once, discarded, then shoot.
+async function shoot(dir) {
+  await run(null)
+  await run(dir)
+}
+
 // Differing RGBA pixels of two PNGs, decoded by the browser (-1: sizes differ).
 async function diffPixels(page, fileA, fileB) {
   const url = (f) => `data:image/png;base64,${readFileSync(f).toString('base64')}`
@@ -80,19 +90,26 @@ async function compare(base, next) {
   const names = [...new Set([...readdirSync(base), ...readdirSync(next)])].filter((f) => f.endsWith('.png')).sort()
   const same = (f) => { try { return readFileSync(f) } catch { return null } }
   const bad = []
+  const version = (d) => { try { return readFileSync(`${d}/browser.txt`, 'utf8').trim() } catch { return null } }
+  const [va, vb] = [version(base), version(next)]
+  if (!va || !vb) { console.error(`browser.txt missing in ${va ? next : base}: re-shoot it`); process.exit(2) }
+  if (va !== vb) { console.error(`baseline shot with Chromium ${va}, new with ${vb}`); process.exit(2) }
   let browser, page
   for (const f of names) {
     const [pa, pb] = [same(`${base}/${f}`), same(`${next}/${f}`)]
     if (!pa || !pb) { bad.push(`${f}: missing in ${pa ? next : base}`); continue }
     const j = f.replace('.png', '.json')
-    const [ga, gb] = [JSON.parse(readFileSync(`${base}/${j}`)), JSON.parse(readFileSync(`${next}/${j}`))]
+    let ga, gb
+    try { [ga, gb] = [JSON.parse(readFileSync(`${base}/${j}`)), JSON.parse(readFileSync(`${next}/${j}`))] } catch { bad.push(`${f}: ${j} missing or unreadable`); continue }
     const moved = ['x', 'y', 'width', 'height'].filter((k) => ga[k] !== gb[k]).map((k) => `${k} ${ga[k]} -> ${gb[k]} (Δ${(gb[k] - ga[k]).toFixed(2)})`)
     if (moved.length) bad.push(`${f}: canvas root moved/resized by ${moved.join(', ')}`)
     if (pa.equals(pb)) continue
     browser ??= await chromium.launch()
     page ??= await browser.newPage()
     const d = await diffPixels(page, `${base}/${f}`, `${next}/${f}`)
-    bad.push(d.size ? `${f}: image size ${d.size[0]}x${d.size[1]} vs ${d.size[2]}x${d.size[3]}` : `${f}: ${d.n} pixels differ`)
+    // Same pixels in different PNG bytes (encoder) pass.
+    if (d.size) bad.push(`${f}: image size ${d.size[0]}x${d.size[1]} vs ${d.size[2]}x${d.size[3]}`)
+    else if (d.n) bad.push(`${f}: ${d.n} pixels differ`)
   }
   await browser?.close()
   if (bad.length) { console.log(bad.join('\n')); process.exit(1) }
