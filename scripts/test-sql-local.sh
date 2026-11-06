@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SQL tests without the compose stack: a throwaway PostgreSQL with the Tier 1 roles, the app migrations run twice, then
-# app/sql/tests/*.sql, then a clean database (no demo data) with app/sql/tests-sach/*.sql. Two backends, chosen by what this machine has:
+# app/sql/tests/*.sql, then a clean database (no demo data) with app/sql/tests-sach/*.sql, then an enterprise
+# demo database (demo/doanh-nghiep/) with app/sql/tests-doanh-nghiep/*.sql. Two backends, chosen by what this machine has:
 #   - server binaries under /usr/lib/postgresql/<n>/bin: a local cluster on port 55432 (needs root and a postgres user);
 #   - otherwise: a container from the production image, published on a free loopback port (needs Docker).
 # --then <command…>: run after the tests against the migrated database. PGHOST, PGPORT and PGUSER are exported, and so
@@ -58,6 +59,11 @@ $P -c 'CREATE DATABASE sach'
 api_schema "$P -d sach"
 for pass in 1 2; do for f in app/sql/*.sql; do $P -d sach < "$f" >/dev/null; done; done
 for f in app/sql/tests-sach/*.sql; do echo "== $f"; $P -d sach < "$f" >/dev/null; done
+# The enterprise demo database: the migrations, then demo/doanh-nghiep/ (DEMO_ORG=doanh-nghiep), twice.
+$P -c 'CREATE DATABASE doanh'
+api_schema "$P -d doanh"
+for pass in 1 2; do for f in app/sql/*.sql app/sql/demo/doanh-nghiep/*.sql; do $P -d doanh < "$f" >/dev/null; done; done
+for f in app/sql/tests-doanh-nghiep/*.sql; do echo "== $f"; $P -d doanh < "$f" >/dev/null; done
 same() { [ "$2" = "$3" ] || { echo "$1: expected '$2', got '$3'" >&2; exit 1; }; }
 q() { $P -d "$1" -Atc "$2"; }
 # Labels survive a rerun when someone changed them, and follow the release when nobody did (spec §4.2). The cases: a role the

@@ -1,0 +1,19 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A database migrated with DEMO_ORG=doanh-nghiep: the silos answer through their gates, the school's sample data is absent.
+BEGIN;
+SET LOCAL ROLE app_service;
+DO $$ BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu WHERE view = 'students'), 'no school sources in the enterprise mode';
+  ASSERT (SELECT count(*) FROM api.mh_ncc WHERE mst = '9900100001') = 1, 'Mua hàng knows the vendor by tax code';
+  ASSERT (SELECT mst FROM api.kt_doi_tuong WHERE ma_dt = 'DT-001') = '', 'Kế toán knows it only by bank account';
+  ASSERT (SELECT count(*) FROM api.kho_tai_san WHERE ncc_ghi_tay ILIKE '%van khe%') = 1, 'Kho typed its name by hand';
+  ASSERT (SELECT sum(so_tien) FROM api.tc_so_chi_cu WHERE don_vi = 'mkt' AND ket_qua = 'duyet' AND ngay >= '2026-01-01') = 510000000;
+  ASSERT (SELECT count(*) FROM api.tc_so_chi_cu) BETWEEN 500 AND 700, 'about twelve months of history';
+  ASSERT (SELECT don_vi FROM api.can_bo WHERE ma_cb = 'tp.kho') = 'mh', 'planted: tp.kho is under Mua hàng in HR';
+END $$;
+SET LOCAL ROLE app_user;
+DO $$ BEGIN
+  BEGIN PERFORM 1 FROM api.ns_lien_he; ASSERT false, 'personal contacts are service-only';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+ROLLBACK;
