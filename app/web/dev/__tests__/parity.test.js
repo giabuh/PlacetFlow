@@ -94,7 +94,7 @@ const HOI_DAP_RPC = {
   ekg_hoi_tong_hop: { count: 1, amount: 21000000, groups: [{ group: 'Vendor:mst:0109876543', label: 'Công ty In Mẫu', count: 1, amount: 21000000 }] },
   ekg_hoi_ngan_sach: [{ key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', unit: 'hcth', year: 2026, limit: 50000000, headThreshold: 10000000, approved: 21000000, pending: 0 }],
   ekg_hoi_nut: { key: 'Request:pi:hd-001', kind: 'Request', label: 'In ấn tài liệu sự kiện', props: HD_REQ.props, links: [
-    { edge: 'FOR_VENDOR', dir: 'out', key: 'Vendor:mst:0109876543', kind: 'Vendor', label: 'Công ty In Mẫu' }, { edge: 'CHARGED_TO', dir: 'out', key: 'Budget:hcth:2026', kind: 'Budget', label: 'Ngân sách Phòng Hành chính 2026' }] },
+    { edge: 'pays', dir: 'out', key: 'Vendor:mst:0109876543', kind: 'Vendor', label: 'Công ty In Mẫu' }, { edge: 'chargedTo', dir: 'out', key: 'Budget:hcth:2026', kind: 'Budget', label: 'Ngân sách Phòng Hành chính 2026' }] },
   ekg_hoi_tuong_tu: [{ key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', props: HD_REQ.props, similarity: 0.87 }],
 }
 const hoiDapChat = async (messages, tools) => {

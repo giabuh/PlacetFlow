@@ -179,6 +179,7 @@ check "hoi-dap: the head of Marketing may ask" true "$(call tp.mkt GET /hoi-dap/
 hd=$(call tp.mkt POST /hoi-dap "$hd_body")
 check "hoi-dap: an answer comes back" true "$(echo "$hd" | jq '(.answer.text | length) > 0')"
 check "hoi-dap: no vendor key or long number in the answer" false "$(echo "$hd" | jq '.answer.text | test("Vendor:(stk|mst):|[0-9]{9,}")')"
+check "hoi-dap: the answer cites at least one open node" true "$(echo "$hd" | jq '[.citations[] | select(.open)] | length > 0')"
 for k in $(echo "$hd" | jq -r '.citations[] | select(.open) | .key'); do
   check "hoi-dap: tp.mkt opens $k" 200 "$(status tp.mkt GET "/hoi-dap/nut/$(jq -rn --arg k "$k" '$k|@uri')")"
 done
