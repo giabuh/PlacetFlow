@@ -20,7 +20,7 @@ const ADMIN = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], t
 
 async function harness(t, user = ADMIN, deps = {}) {
   const db = { quy_che: [], dieu: [], lk: [], touched: 0, paths: [], rpc: [] }
-  const val = (url, k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '').replace(/^"|"$/g, '') }
+  const val = (url, k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '') } // literal, as PostgREST reads eq.
   const gw = async (_tok, path, opts = {}) => {
     db.paths.push(path)
     const url = new URL(`http://x${path}`)
