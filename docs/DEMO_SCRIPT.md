@@ -77,6 +77,14 @@ Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sác
 5. **Hộp việc.** Cột "Tác động" và bộ lọc "Mức tác động". Duyệt hàng loạt bỏ qua đề nghị này.
 6. **Người gửi.** `nv.mkt` không thấy mức nào.
 
+## Kịch bản phụ: hỏi đáp trên đồ thị
+
+Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật `EMBED_MODEL` và `COMPOSE_PROFILES=embed`, đợi một lần đồng bộ.
+
+1. **Hỏi.** `tp.mkt` mở **Hỏi đáp**, gõ "Năm nay phòng mình đã chi bao nhiêu cho quảng cáo, nhà cung cấp nào nhiều nhất?". Câu trả lời ngắn kèm các nút nguồn (ngân sách, nhà cung cấp, đề nghị lớn nhất); bấm một nút để xem nút đó và các liên kết.
+2. **Cùng câu hỏi, người khác.** `nv.kho` hỏi lại: không thấy ngân sách hay đề nghị của Marketing, vì quyền xem do đồ thị quyết định, không do lời dặn trong prompt.
+3. **Đề nghị tương tự.** `tp.mkt` mở một đề nghị chi: mục "Đề nghị có nội dung gần giống" liệt kê tối đa ba đề nghị cũ tìm theo nghĩa ("in banner sự kiện" thấy "in ấn standee hội chợ").
+
 ## Kịch bản phụ: liên thông dữ liệu
 
 Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 còn hạn đến 25/11/2026; sau ngày đó yếu tố "đang giữ tài sản" không còn hiện.

@@ -65,7 +65,7 @@ flowchart TB
 | `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
 | `integrations/` | Chat nội bộ, bot thông báo, cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
-| `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), route (`routes.js`) |
+| `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), hỏi đáp (`hoi-dap.js`, `hoi-dap-routes.js`), vector hóa đề nghị (`embed.js`), route (`routes.js`) |
 
 Gốc `app/server/` nay chỉ còn `index.js` (lắp ráp) và `errors.js` (lỗi trả cho người dùng, `HttpError`). Bộ so khớp từ ngữ của trường nằm ở `app/eval/school-words.js`, sổ nguồn dùng cho kiểm thử ở `app/test/support/test-sources.js` (không vào ảnh chạy). `FROZEN_FILES` trong `app/eval/proposal.js` khóa bằng mã băm các tệp của bộ đo AI (kể cả `builder/`, `ai/`, `workflow/bpmn.js`, `workflow/forms.js`, `workflow/validate.js`, `workflow/templates.js`, `requests/screening.js`, `errors.js`, `eval/school-words.js`), nên mỗi lần dời các tệp này phải ghi lại `app/eval/proposal-freeze.json`.
 
@@ -176,6 +176,13 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 **LLM không bao giờ truy vấn đồ thị.** Mọi con số và mức do mã tất định tính; model chỉ nhận mức và chữ của các yếu tố.
 
 **Chỉ số duy nhất luật được đọc** là view `api.ekg_ngan_sach` (chỉ khoản chi đã duyệt), đăng ký trong sổ nguồn.
+
+**Hỏi đáp và tìm đề nghị tương tự.**
+
+- `POST /api/hoi-dap`: model chỉ chọn tối đa 3 bước trong 4 công cụ cố định (`tim_ho_so`, `tong_hop`, `ngan_sach`, `xem`); mã kiểm tra lại kế hoạch theo danh mục, rồi gọi các hàm SQL `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) bằng token của người hỏi, nên quyền xem do row-level security của đồ thị quyết định, không do prompt. Model không viết truy vấn.
+- Model nhận một danh sách dữ kiện cho phép (không có người gửi, không có khóa nhà cung cấp) và trả lời kèm trích dẫn; câu trả lời chỉ được giữ khi mỗi trích dẫn là một dữ kiện đã đưa và mọi con số có trong dữ kiện. Nếu không, hiện câu trả lời mẫu dựng từ kết quả tìm.
+- Thẻ một nút (`GET /api/hoi-dap/nut/:key`) đọc cũng bằng token người dùng; nút Người (Person) không được mở.
+- Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; chỉ vector hóa lại khi nội dung đổi (mã băm). Khi `EMBED_MODEL` trống hoặc model lỗi, tìm theo từ khóa và bảng tác động không hiện mục đề nghị tương tự.
 
 ## Liên thông dữ liệu
 
