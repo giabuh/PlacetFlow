@@ -122,10 +122,12 @@ Mở trình duyệt tại địa chỉ Vite in ra (thường là `http://localho
 # Tầng 1: Chạy >1.300 bài test (Unit, Parity, Prompt Freeze, Design Tokens, Governance) + Build
 cd app && npm test && npm run build
 
-# Tầng 2: Kiểm tra SQL Migration chạy lặp 2 lần & 6 bộ test SQL RLS (doanh nghiệp mẫu: thêm app/sql/tests-doanh-nghiep/)
+# Tầng 2: Kiểm tra SQL Migration chạy lặp 2 lần & 6 bộ test SQL RLS
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/test-sql.sh
+# Không cần compose: CSDL tạm, migration chạy 2 lần, rồi app/sql/tests/, app/sql/tests-sach/ (CSDL sạch) và app/sql/tests-doanh-nghiep/ (CSDL doanh nghiệp mẫu)
+./scripts/test-sql-local.sh
 
 # Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (40 checks)
 ./scripts/smoke.sh
