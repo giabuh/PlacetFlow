@@ -38,7 +38,7 @@ export function ruleProposal(source, shapes) {
   const columns = columnsOf(source.cot).map((c) => c.name)
   const meaning = {}
   for (const c of columns) {
-    const hit = RULES.find(([re]) => re.test(c))?.[1] ?? (shapes[c]?.date && /het|han/.test(c) ? 'expiresAt' : null)
+    const hit = RULES.find(([re]) => re.test(c))?.[1] ?? (shapes[c]?.date && /(^|_)(het|han)(_|$)/.test(c) ? 'expiresAt' : null)
     if (hit && !Object.values(meaning).includes(hit)) meaning[c] = hit
   }
   const has = (x) => Object.values(meaning).includes(x)

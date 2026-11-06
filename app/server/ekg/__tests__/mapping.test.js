@@ -38,6 +38,8 @@ test('column-name rules: Kho vận assets and a vendor list', () => {
     sdt: { thu_tu: 4 }, email: { thu_tu: 5 }, stk: { thu_tu: 6 } } }
   assert.deepEqual(ruleProposal(mh, {}).khai_niem, { mst: 'Vendor.taxCode', ten: 'Vendor.name', sdt: 'Vendor.phone', email: 'Vendor.email', stk: 'Vendor.bankAccount' })
   assert.equal(ruleProposal(mh, {}).khoa, 'ma_ncc')
+  const pay = { view: 'tt', nhan: 'Thanh toán', phong_ban: 'Kế toán', cot: { ma: { thu_tu: 1 }, ngay_thanh_toan: { thu_tu: 2 } } }
+  assert.equal(Object.values(ruleProposal(pay, { ngay_thanh_toan: { date: true } }).khai_niem).includes('Asset.expiresAt'), false)
 })
 
 test('an AI answer keeps only what the vocabulary, the columns and the units allow', () => {

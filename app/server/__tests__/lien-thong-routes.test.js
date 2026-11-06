@@ -136,6 +136,7 @@ test('a registration names a key column, one concept per column of its kind, mas
   assert.deepEqual(checkEntry(ok, ctx).khai_niem, { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt' }, 'an empty choice is no concept')
   const bad = (over, re) => assert.throws(() => checkEntry({ ...ok, ...over }, ctx), (e) => e.status === 400 && re.test(e.message), re)
   bad({ thuc_the: 'Thing' }, /loại thực thể/)
+  bad({ thuc_the: 'constructor' }, /Hãy chọn loại thực thể của nguồn/)
   bad({ khoa: 'khong_co' }, /Cột khóa/)
   bad({ khai_niem: { khong_co: 'Asset.name' } }, /không có cột/)
   bad({ khai_niem: { ten: 'Vendor.name' } }, /không thuộc loại/)

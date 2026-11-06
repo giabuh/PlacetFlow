@@ -20,7 +20,7 @@ export const canViewMap = (roles, units) => isSystemAdmin(roles) || roles.includ
 // A registration as the administrator sent it, against the view's catalog row and the units (spec 2, C3).
 export function checkEntry(body, { source, units }) {
   const kind = body?.thuc_the
-  if (!CONCEPTS[kind]) throw new HttpError(400, 'Hãy chọn loại thực thể của nguồn')
+  if (!Object.hasOwn(CONCEPTS, kind)) throw new HttpError(400, 'Hãy chọn loại thực thể của nguồn')
   const columns = columnsOf(source.cot).map((c) => c.name)
   if (!columns.includes(body.khoa)) throw new HttpError(400, 'Cột khóa phải là một cột của nguồn')
   const khai_niem = {}
@@ -153,6 +153,6 @@ app.get('/api/tasks/:id/lien-thong', async (req) => {
   const task = await allowedTask(svc, req.user, req.params.id)
   if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận liên thông')
   const d = await lienThong.proposalOf(svc, task)
-  return { id: d.id, loai: d.loai, state: d.trang_thai, ...d.noi_dung }
+  return { ...d.noi_dung, id: d.id, loai: d.loai, state: d.trang_thai }
 })
 }
