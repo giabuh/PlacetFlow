@@ -22,7 +22,7 @@ const head = 'py-2 pr-3 text-left text-micro font-semibold text-fog'
     <p v-if="loading" class="text-steel">Đang tải nội dung cần xác nhận…</p>
     <p v-else-if="error" class="text-steel">{{ error }}</p>
     <div v-else-if="proposal" class="flex flex-col gap-4">
-      <UiAlert v-if="proposal.lanTruoc">{{ proposal.lanTruoc }}</UiAlert>
+      <UiAlert v-if="proposal.lanTruoc" tone="wait">{{ proposal.lanTruoc }}</UiAlert>
 
       <template v-if="proposal.loai === 'nguon'">
         <p class="wrap-anywhere">{{ proposal.nhan }} ({{ proposal.view }}) của {{ proposal.phong_ban }}: mỗi dòng là một {{ proposal.kindLabel }}; {{ t('donVi') }} sở hữu: {{ proposal.unitName }}.</p>
@@ -30,7 +30,7 @@ const head = 'py-2 pr-3 text-left text-micro font-semibold text-fog'
           <thead><tr class="border-b border-ash"><th scope="col" :class="head">Cột</th><th scope="col" :class="head">Nghĩa</th><th scope="col" :class="head">Dạng giá trị</th></tr></thead>
           <tbody>
             <tr v-for="m in proposal.mapping" :key="m.column" class="border-b border-ash">
-              <td :class="cell"><span class="block font-medium">{{ m.label }}</span><span class="block text-micro text-fog">{{ m.column }}</span></td>
+              <td :class="cell"><span class="block font-medium">{{ m.label }}</span><span class="block text-micro text-fog wrap-anywhere">{{ m.column }}</span></td>
               <td :class="cell">
                 <span>{{ m.conceptLabel ?? 'Không dùng' }}</span>
                 <span class="mt-1 flex flex-wrap gap-1.5">
@@ -62,7 +62,7 @@ const head = 'py-2 pr-3 text-left text-micro font-semibold text-fog'
       </template>
 
       <template v-else-if="proposal.loai === 'xung-dot'">
-        <p class="wrap-anywhere">{{ proposal.conceptLabel }} của {{ proposal.entityLabel }} không giống nhau giữa các {{ t('phongBan') }}. Sửa trong hệ thống của {{ t('phongBan') }} rồi quyết định “Đã sửa”, hoặc ghi lý do nếu khác biệt là đúng.</p>
+        <p class="wrap-anywhere">{{ proposal.conceptLabel }} của {{ proposal.entityLabel }} không giống nhau giữa các {{ t('phongBan') }}. Sửa trong hệ thống của {{ t('phongBan') }} rồi quyết định “Đã sửa trong hệ thống của {{ t('phongBan') }}”, hoặc ghi lý do nếu khác biệt là đúng.</p>
         <table class="w-full text-small">
           <thead><tr class="border-b border-ash"><th scope="col" :class="head">{{ T('phongBan') }}</th><th scope="col" :class="head">Mã</th><th scope="col" :class="head">{{ proposal.conceptLabel }}</th></tr></thead>
           <tbody>

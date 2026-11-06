@@ -110,7 +110,7 @@ const clarify = () => run('Đang soạn câu hỏi…', async () => {
 })
 
 const decide = () => run('Đang lưu…', async () => {
-  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: taskValues.value } })
+  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: lienThong.value && taskValues.value.decision !== 'dong-y' ? { ...taskValues.value, ungVien: undefined } : taskValues.value } })
   await refresh()
   emit('done')
 })

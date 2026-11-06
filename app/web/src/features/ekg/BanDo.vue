@@ -15,7 +15,12 @@ const map = ref(null)
 const registry = ref(null)
 
 const load = () => run('Đang tải…', async () => {
-  ;[map.value, registry.value] = await Promise.all([api('/lien-thong/ban-do'), props.quanTri ? api('/admin/lien-thong/nguon') : null])
+  // allSettled: a failing registry must not hide the map that loaded; its own error shows in the registry's place.
+  const [m, r] = await Promise.allSettled([api('/lien-thong/ban-do'), props.quanTri ? api('/admin/lien-thong/nguon') : null])
+  if (m.status === 'rejected') throw m.reason
+  map.value = m.value
+  if (r.status === 'rejected') throw r.reason
+  registry.value = r.value
 })
 onMounted(load)
 watch(inject(RELOAD), load)

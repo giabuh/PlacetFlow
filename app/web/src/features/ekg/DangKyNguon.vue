@@ -143,7 +143,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       <template #cell-actions="{ row }">
         <UiButton v-if="row.trang_thai !== 'hoat-dong'" variant="link" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
         <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Đổi nguồn gốc của ${row.nhan}`" @click="openMaster(row)">Đổi nguồn gốc</UiButton>
-        <UiButton variant="link" :disabled="!!busy" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
+        <UiButton variant="link" :disabled="!!busy || !!form" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
       </template>
     </UiTable>
   </UiPanel>
