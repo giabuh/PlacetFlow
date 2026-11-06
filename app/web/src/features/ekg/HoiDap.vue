@@ -58,7 +58,7 @@ async function open(key) {
     stack.value = [...stack.value, card]
     if (!first) { await nextTick(); top.value?.focus() }
   } catch (e) {
-    // The answer card stays; the message shows in the dialog, or above the chips when no card is open yet.
+    // The answer card stays; the message shows in the dialog.
     nodeError.value = errorText(e)
   } finally {
     nodeLoading.value = false

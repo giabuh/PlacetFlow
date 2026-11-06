@@ -40,7 +40,7 @@ test('a template answer and a keyword search are labelled as such', async () => 
 })
 
 test('error wording: the server sentence, the 429 sentence, else a generic one', () => {
-  assert.equal(errorText({ status: 400, body: { error: 'Hãy nhập câu hỏi từ 3 đến 500 ký tự' } }), 'Hãy nhập câu hỏi từ 3 đến 500 ký tự')
+  assert.equal(errorText({ status: 400, body: { message: 'Hãy nhập câu hỏi từ 3 đến 500 ký tự' } }), 'Hãy nhập câu hỏi từ 3 đến 500 ký tự')
   assert.equal(errorText({ status: 429 }), 'Bạn hỏi hơi nhanh, hãy đợi một phút rồi hỏi tiếp.')
   assert.match(errorText(new Error('x')), /thử lại sau/)
 })

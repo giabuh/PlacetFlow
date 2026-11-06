@@ -15,7 +15,7 @@ export const TOO_FAST = 'Bạn hỏi hơi nhanh, hãy đợi một phút rồi h
 export const canAsk = (question, busy) => !busy && question.trim().length >= MIN
 
 // What the alert says for a failed call: the server's own sentence, else a generic one; a 429 has its fixed wording.
-export const errorText = (e) => (e?.status === 429 ? TOO_FAST : e?.body?.error || 'Chưa trả lời được, hãy thử lại sau.')
+export const errorText = (e) => (e?.status === 429 ? TOO_FAST : e?.body?.message || 'Chưa trả lời được, hãy thử lại sau.')
 
 // "(n kết quả)" after the label of a step.
 export const stepText = (s) => `${s.label} (${s.count} kết quả)`
