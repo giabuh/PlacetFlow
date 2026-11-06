@@ -199,4 +199,5 @@ test('isLimited: one rule for both screens', () => {
   assert.equal(isLimited({ ...rows(1000), total: 1001 }, 1000), true)
   assert.equal(isLimited(rows(1000), 1000), true)
   assert.equal(isLimited(rows(999), 1000), false)
+  assert.equal(isLimited({ ...rows(1000), total: null }, 1000), true)
 })

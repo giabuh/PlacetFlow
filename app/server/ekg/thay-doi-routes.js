@@ -208,8 +208,8 @@ app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
   const seen = new Set()
   let limited = false
   for (let page = 0; page < MAX_PAGES; page++) {
-    const rows = (await gw(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(side.def.id)}&sort=startTime&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
-    // Flowable sorts activity instances only by startTime (no unique key), so ties can repeat a row across a page edge.
+    const rows = (await gw(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(side.def.id)}&sort=activityInstanceId&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
+    // Sorted on the primary key so page edges are stable; a row inserted mid-read can still repeat, so dedupe by id.
     for (const r of rows) if (r.id === undefined || !seen.has(r.id)) { seen.add(r.id); activities.push(r) }
     if (rows.length < PAGE) break
     limited = page === MAX_PAGES - 1

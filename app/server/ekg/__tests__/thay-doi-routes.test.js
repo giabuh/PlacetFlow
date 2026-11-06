@@ -271,7 +271,7 @@ test('duong-di: pages of 1000, limited after 10 full pages, designed vs taken', 
   assert.deepEqual([r.key, r.name, r.phienBan, r.soHoSo, r.soXong, r.limited], ['mua-sam', 'mua-sam', 1, 2, 1, false])
   assert.ok(r.canh.some((c) => c.tu === 'tpReview' && c.den === 'bgdReview' && c.so === 1 && c.thietKe === true))
   assert.equal(r.thoiGian.find((x) => x.buoc === 'tpReview').gioTrungBinh, 2)
-  assert.ok(h.s.calls.some((c) => c.includes('processDefinitionId=mua-sam%3A1%3A10') && c.includes('start=0&size=1000')))
+  assert.ok(h.s.calls.some((c) => c.includes('processDefinitionId=mua-sam%3A1%3A10') && c.includes('sort=activityInstanceId&order=asc&start=0&size=1000')))
   const latest = (await h.call('GET', '/api/thay-doi/mua-sam/duong-di')).json()
   assert.equal(latest.phienBan, 2)
   const big = pad(10_000, (i) => act(`p${i}`, 'tpReview', 'userTask', 1))
