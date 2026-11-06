@@ -163,7 +163,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     if (tool === 'tim_ho_so') return { tool, filters, tuKhoa, label: describe('Tìm hồ sơ', [...parts, ...notes]) }
     if (tool === 'tong_hop') {
       const by = Object.hasOwn(BY, s.nhom_theo) ? s.nhom_theo : 'don_vi'
-      return { tool, filters, tuKhoa, by: BY[by], label: describe(`Tổng hợp theo ${BY_WORD[by]}`, [...parts, ...notes]) }
+      return { tool, filters, tuKhoa, by: BY[by], scope: parts.slice(tuKhoa ? 1 : 0).join(', '), label: describe(`Tổng hợp theo ${BY_WORD[by]}`, [...parts, ...notes]) }
     }
     // ngan_sach: only the unit and the year apply.
     const year = filters.year ?? yearNow()
@@ -197,8 +197,12 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     }
     if (step.tool === 'tong_hop') {
       const res = (await rpc(user, 'ekg_hoi_tong_hop', { ...step.filters, by: step.by, ...(step.tuKhoa && { tokens: tokensOf(step.tuKhoa) }) })) ?? {}
-      const agg = (group, ten, count, amount) => ({ key: `tong-hop:${i}:${group}`, id: `tong-hop:${i}:${cat.hide(group)}`, kind: 'TongHop', loai: kindLabel('TongHop'),
-        ten: String(ten ?? ''), chiTiet: [`Số đề nghị: ${Number(count) || 0}`, `Tổng tiền: ${vnd(Number(amount) || 0)}`] })
+      // A group that is a node of the user's catalog (read under their row-level security) cites that node, so its chip opens.
+      const field = Object.keys(LISTS).find((f) => LISTS[f][0] === step.by)
+      const nodeOf = (group) => field && [...cat.lists[field].values()].find((e) => e.filter === group)?.key
+      const agg = (group, ten, count, amount) => ({ key: nodeOf(group) ?? `tong-hop:${i}:${group}`, id: `tong-hop:${i}:${cat.hide(group)}`, kind: 'TongHop', loai: kindLabel('TongHop'),
+        // The scope is the checked filters only (never the planner's keyword), so the model knows the period it sums.
+        ten: String(ten ?? ''), chiTiet: [`Số đề nghị: ${Number(count) || 0}`, `Tổng tiền: ${vnd(Number(amount) || 0)}`, ...line('Phạm vi', step.scope)] })
       const groups = Array.isArray(res.groups) ? res.groups : []
       return { count: Number(res.count) || 0, facts: [agg('tat-ca', 'Tất cả', res.count, res.amount),
         ...groups.map((g) => agg(g.group || 'khong-ro', step.by === 'status' ? STATUS_LABEL[g.group] ?? (g.label || 'Không rõ')
@@ -213,7 +217,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     return { count: 1, facts: [fact(cat, n.key, n.kind, labelOf(n), linesOf(n.kind, labelOf(n), n.props, visibleLinks(n.links), cat, capped(n)))] }
   }
 
-  const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: f.kind !== 'TongHop' })
+  const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !f.key.startsWith('tong-hop:') })
 
   async function fallback(user, question, cat, steps) {
     const { rows, search } = await findRequests(user, {}, question)
@@ -287,7 +291,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
         return fallback(user, cauHoi, cat, steps)
       }
-      return { answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations: [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))), steps, search }
+      // Two facts can cite one node (its aggregate and its card): one chip each.
+      const seen = new Set()
+      const citations = [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))).filter((c) => !seen.has(c.key) && seen.add(c.key))
+      return { answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations, steps, search }
     },
 
     async node(user, key) {

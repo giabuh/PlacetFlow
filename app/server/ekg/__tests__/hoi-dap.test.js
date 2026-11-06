@@ -167,13 +167,13 @@ test('guards: unknown citation, enough-data claim without a citation, a number n
   assert.equal(ok.answer.by, 'ai', 'a number of the question is allowed')
 })
 
-test('a valid answer keeps the citations in its order; aggregates do not open', async () => {
+test('a valid answer keeps the citations in its order; an aggregate opens the catalog node it groups by', async () => {
   const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }, { cong_cu: 'tong_hop' }] },
     answer: { cau_tra_loi: 'Phòng Marketing có 3 đề nghị, tổng 30.000.000 đ; một khoản 12.000.000 đ.', trich_dan: ['tong-hop:2:mkt', 'Request:pi:p1', 'tong-hop:2:mkt'], du_du_lieu: true } })
   const out = await h.hoiDap.ask(USER, 'Phòng mình chi bao nhiêu?')
   assert.equal(out.answer.by, 'ai')
   assert.deepEqual(out.citations, [
-    { key: 'tong-hop:2:mkt', kind: 'TongHop', kindLabel: 'Tổng hợp', label: 'Phòng Marketing', line: 'Số đề nghị: 3 · Tổng tiền: 30.000.000 đ', open: false },
+    { key: 'Unit:mkt', kind: 'TongHop', kindLabel: 'Tổng hợp', label: 'Phòng Marketing', line: 'Số đề nghị: 3 · Tổng tiền: 30.000.000 đ', open: true },
     { key: 'Request:pi:p1', kind: 'Request', kindLabel: 'Đề nghị', label: 'Quảng cáo mạng xã hội', line: 'Số tiền: 12.000.000 đ · Đơn vị: Phòng Marketing', open: true },
   ])
   assert.deepEqual(out.steps, [{ tool: 'tim_ho_so', label: 'Tìm hồ sơ', count: 1 }, { tool: 'tong_hop', label: 'Tổng hợp theo đơn vị', count: 3 }])
@@ -254,6 +254,22 @@ test('fix round 1: numbers, vendor names, aggregate names, labels, empty groups'
   assert.equal(facts.find((f) => f.id === 'tong-hop:2:tat-ca').ten, 'Tất cả')
   assert.ok(facts.some((f) => f.id === 'tong-hop:2:khong-ro'))
   assert.equal(out.answer.by, 'mau', 'the planner\'s 999 is not an allowed number')
+})
+
+test('an aggregate cites the catalog node of its group (a vendor behind its alias), with its scope; other groups stay closed', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap', loai_chi: 'qc', nam: 2026, tu_khoa: '777' },
+    { cong_cu: 'xem', doi_tuong_loai: 'nha_cung_cap', doi_tuong: 'ncc-1' }] },
+    nut: { key: 'Vendor:stk:0123456789', kind: 'Vendor', label: 'Công ty Quảng Cáo Sao', props: {}, links: [] },
+    tongHop: { count: 3, amount: 30_000_000, groups: [{ group: 'Vendor:stk:0123456789', label: 'Công ty Quảng Cáo Sao', count: 2, amount: 20_000_000 },
+      { group: 'Vendor:stk:999', label: 'Ngoài danh mục', count: 1, amount: 10_000_000 }] },
+    answer: { cau_tra_loi: 'Năm 2026 chi 30.000.000 đ, nhiều nhất Công ty Quảng Cáo Sao 20.000.000 đ.', trich_dan: ['tong-hop:1:tat-ca', 'tong-hop:1:ncc-1', 'tong-hop:1:ncc-2', 'ncc-1'], du_du_lieu: true } })
+  const out = await h.hoiDap.ask(USER, 'Chi quảng cáo cho ai nhiều nhất?')
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(out.citations.map((c) => [c.key, c.open]), [['tong-hop:1:tat-ca', false], ['Vendor:stk:0123456789', true], ['tong-hop:1:Vendor:stk:999', false]],
+    'the vendor once: its aggregate and its card are one chip')
+  const { facts } = JSON.parse(h.prompts[1][1].content)
+  assert.ok(facts.find((f) => f.id === 'tong-hop:1:ncc-1').chiTiet.includes('Phạm vi: Quảng cáo, năm 2026'))
+  for (const m of h.prompts) assert.doesNotMatch(m[1].content, /0123456789|777"\]/)
 })
 
 test('fix round 1: a negative remainder allows its absolute value', async () => {
