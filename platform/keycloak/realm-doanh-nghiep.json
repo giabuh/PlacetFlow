@@ -327,7 +327,8 @@
       "realmRoles": [
         "default-roles-dxos",
         "nhan-vien",
-        "ke-toan"
+        "ke-toan",
+        "tp-ktoan"
       ],
       "credentials": [
         {

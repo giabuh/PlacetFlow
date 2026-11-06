@@ -25,7 +25,7 @@ INSERT INTO nhan_su.can_bo (ma_cb, ho_ten, don_vi, chuc_vu) VALUES
   ('NV-KD-03', 'Trần Thị Thu', 'kd', 'Nhân viên kinh doanh'),
   ('nv.kho', 'Bùi Văn Tài', 'kho', 'Nhân viên kho'),
   ('tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng'),
-  ('ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán viên'),
+  ('ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'),
   ('NV-NS-01', 'Cao Thị Hằng', 'ns', 'Chuyên viên nhân sự'),
   ('NV-MH-01', 'Đinh Văn Phúc', 'mh', 'Nhân viên mua hàng')
 ON CONFLICT DO NOTHING;
@@ -53,7 +53,7 @@ INSERT INTO ke_toan.doi_tuong (ma_dt, ten, mst, stk) VALUES
   ('DT-001', 'CTY PM VAN KHE', '', '190355550001'),
   ('DT-002', 'VPP Bình Minh (mẫu)', '9900100002', '190355550002'),
   ('DT-003', 'An Phát (mẫu)', '9900100003', '190355550003'),
-  ('DT-004', 'Quảng cáo Ánh Dương (mẫu)', '9900100004', '190355550004'),
+  ('DT-004', 'Quảng cáo Ánh Dương (mẫu)', '9900100004', '190355550040'),
   ('DT-005', 'Vận tải Hòa Bình (mẫu)', '9900100005', '190355550005')
 ON CONFLICT DO NOTHING;
 
