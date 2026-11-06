@@ -35,7 +35,7 @@ function fake(answers = {}) {
   }
   const touched = []
   const warned = []
-  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn: (_o, m) => warned.push(m), info() {} }, touch: () => touched.push(1) })
+  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn: (_o, m) => warned.push(m), error: (_o, m) => warned.push(m), info() {} }, touch: () => touched.push(1) })
   return { lt, calls, touched, warned }
 }
 const status = (s) => Object.assign(new Error('gateway'), { status: s })
@@ -46,8 +46,9 @@ test('a sync hands the database the current items, removes what is gone, and sta
       { id: 8, loai: 'xung-dot', don_vi: 'mh', title: 'Dữ liệu lệch' }], close: ['pi-old'] },
     'POST /data/rpc/ekg_de_xuat_gan': true,
   })
-  await lt.reconcile('svc', ROWS)
-  const sent = calls.find((c) => c.path === '/data/rpc/ekg_de_xuat_dong_bo').body.p.items
+  await lt.reconcile('svc', ROWS, '2026-11-06T08:00:00.000Z')
+  const { items: sent, readAt } = calls.find((c) => c.path === '/data/rpc/ekg_de_xuat_dong_bo').body.p
+  assert.equal(readAt, '2026-11-06T08:00:00.000Z', 'when the sync read its data')
   assert.deepEqual(sent, qualityOf(ROWS))
   assert.equal(sent.length, 1, 'the fixture has one match')
   assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === '/workflow/runtime/process-instances/pi-old'))
@@ -140,4 +141,31 @@ test('the worker refuses a job that is not from a system process, before any cal
   const { lt, calls } = fake()
   await assert.rejects(lt.decide({ id: 'j2', processInstanceId: 'pi-9', processDefinitionId: 'chi-tieu:1:5' }, { deXuatId: '7', decision: 'dong-y' }), /not from a system process/)
   assert.equal(calls.length, 0)
+})
+
+test('completing a task whose proposal is closed or gone removes that dead task; an open one keeps it', async () => {
+  const deletes = (calls) => calls.filter((c) => c.method === 'DELETE').map((c) => c.path)
+  const closed = withProposal(proposal({ trang_thai: 'tu-dong-dong' }))
+  await assert.rejects(closed.lt.check('svc', TASK, { decision: 'khong-phai' }), (e) => e.status === 409)
+  assert.deepEqual(deletes(closed.calls), ['/workflow/runtime/process-instances/pi-9'])
+  const gone = withProposal(null)
+  await assert.rejects(gone.lt.check('svc', TASK, { decision: 'khong-phai' }), (e) => e.status === 404)
+  assert.deepEqual(deletes(gone.calls), ['/workflow/runtime/process-instances/pi-9'])
+  const open = withProposal(proposal())
+  await open.lt.check('svc', TASK, { decision: 'khong-phai' })
+  await assert.rejects(open.lt.check('svc', TASK, { decision: 'duyet' }), (e) => e.status === 400)
+  assert.deepEqual(deletes(open.calls), [])
+})
+
+test('the worker ends a job the database refuses for good (4xx); an outage is thrown for a retry', async () => {
+  const job = { id: 'j3', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:1:1' }
+  const refused = (detail) => fake({ 'POST /data/rpc/ekg_quyet_dinh': () => { throw Object.assign(new Error('Nền tảng từ chối yêu cầu'), { status: 502, detail }) } })
+  for (const code of ['400 {"code":"22023"}', '403 {"code":"42501"}']) {
+    const { lt, warned } = refused(`POST /data/rpc/ekg_quyet_dinh -> ${code}`)
+    assert.deepEqual(await lt.decide(job, { deXuatId: '7', decision: 'x' }), [])
+    assert.deepEqual(warned, ['ekg: decision refused'])
+  }
+  await assert.rejects(refused('POST /data/rpc/ekg_quyet_dinh -> 503 unavailable').lt.decide(job, { deXuatId: '7', decision: 'dong-y' }), (e) => e.status === 502)
+  const down = fake({ 'POST /data/rpc/ekg_quyet_dinh': () => { throw new TypeError('fetch failed') } })
+  await assert.rejects(down.lt.decide(job, { deXuatId: '7', decision: 'dong-y' }), /fetch failed/)
 })

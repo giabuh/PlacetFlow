@@ -108,7 +108,8 @@ BEGIN
   -- Reported fixed but the values still differ on the next sync: open again, with a note and a new task.
   PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', x, 'pid', 'pi-lech', 'decision', 'da-sua', 'by', 'ketoan'));
   ASSERT (SELECT trang_thai FROM api.ekg_de_xuat WHERE id = x) = 'cho-kiem-tra';
-  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', jsonb_build_array(lech)));
+  -- now() is the transaction's start, the decision's own time: this sync read after it.
+  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', jsonb_build_array(lech), 'readAt', clock_timestamp()));
   ASSERT (SELECT trang_thai = 'mo' AND process_instance_id IS NULL AND ket_qua IS NULL AND noi_dung ->> 'lanTruoc' = 'Lần trước báo đã sửa nhưng dữ liệu vẫn lệch'
           FROM api.ekg_de_xuat WHERE id = x), 'reopened with a note';
   ASSERT jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $x)', jsonb_build_object('x', x)), 'and a new task';
@@ -118,6 +119,50 @@ BEGIN
   PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', x, 'pid', 'pi-lech-2', 'decision', 'da-sua', 'by', 'ketoan'));
   PERFORM api.ekg_de_xuat_dong_bo('{"items": []}');
   ASSERT (SELECT trang_thai FROM api.ekg_de_xuat WHERE id = x) = 'da-xu-ly', 'checked and gone: fixed';
+END $$;
+
+-- A decision taken while a sync was reading stays: that sync's items are older than it. A sync that read after it reopens.
+DO $$
+DECLARE
+  g jsonb := '{"loai": "gop", "khoa_van_tay": "gop:test_kho:TS-5:Vendor:mst:9999000001", "doi_tuong": "Record:test_kho:TS-5", "don_vi": "test-kho",
+    "noi_dung": {"title": "t5", "subject": {"view": "test_kho", "id": "TS-5"}, "candidates": [{"key": "Vendor:mst:9999000001"}]}}';
+  x jsonb := '{"loai": "xung-dot", "khoa_van_tay": "xung-dot:Vendor:mst:9999000005:bankAccount:test_kt:5,6", "doi_tuong": "Vendor:mst:9999000005",
+    "don_vi": "test-kt", "noi_dung": {"title": "x5"}}';
+  items jsonb := jsonb_build_array(g, x);
+  r jsonb;
+  ig bigint;
+  ix bigint;
+BEGIN
+  PERFORM api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items));
+  ig := (SELECT id FROM api.ekg_de_xuat WHERE khoa_van_tay = g ->> 'khoa_van_tay');
+  ix := (SELECT id FROM api.ekg_de_xuat WHERE khoa_van_tay = x ->> 'khoa_van_tay');
+  PERFORM api.ekg_de_xuat_gan(jsonb_build_object('id', ig, 'pid', 'pi-doc-g'));
+  PERFORM api.ekg_de_xuat_gan(jsonb_build_object('id', ix, 'pid', 'pi-doc-x'));
+  PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', ig, 'pid', 'pi-doc-g', 'decision', 'khong-phai', 'by', 'tp.kho'));
+  PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', ix, 'pid', 'pi-doc-x', 'decision', 'da-sua', 'by', 'ketoan'));
+  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items, 'readAt', now() - interval '1 second'));
+  ASSERT (SELECT trang_thai = 'da-xu-ly' AND ket_qua ->> 'decision' = 'khong-phai' AND process_instance_id = 'pi-doc-g' FROM api.ekg_de_xuat WHERE id = ig),
+    'a match decided after the read stays decided';
+  ASSERT (SELECT trang_thai = 'cho-kiem-tra' AND ket_qua ->> 'decision' = 'da-sua' AND process_instance_id = 'pi-doc-x' FROM api.ekg_de_xuat WHERE id = ix),
+    'a fix reported after the read waits for a sync that read after it';
+  ASSERT NOT jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $g || @.id == $x)', jsonb_build_object('g', ig, 'x', ix)), 'no new task';
+  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items, 'readAt', now() + interval '1 second'));
+  ASSERT (SELECT trang_thai = 'mo' AND ket_qua IS NULL AND process_instance_id IS NULL FROM api.ekg_de_xuat WHERE id = ig), 'read after: back, fresh';
+  ASSERT (SELECT trang_thai = 'mo' AND ket_qua IS NULL AND noi_dung ? 'lanTruoc' FROM api.ekg_de_xuat WHERE id = ix), 'read after: reopened with a note';
+  ASSERT jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $g)', jsonb_build_object('g', ig))
+    AND jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $x)', jsonb_build_object('x', ix)), 'each with a new task';
+END $$;
+
+-- Registered view and key names may carry digits after the first letter, as the BFF accepts; never an uppercase letter.
+DO $$ BEGIN
+  PERFORM api.ekg_nguon_luu('{"view": "kho_2026", "khoa": "ma_ts1", "thuc_the": "Asset", "khai_niem": {}, "nhan": "Kho 2026", "phong_ban": "P", "noi_dung": {}}');
+  ASSERT (SELECT khoa FROM api.ekg_nguon WHERE view = 'kho_2026') = 'ma_ts1';
+  BEGIN PERFORM api.ekg_nguon_luu('{"view": "Kho", "khoa": "ma", "thuc_the": "Asset", "khai_niem": {}, "nhan": "x", "phong_ban": "P", "noi_dung": {}}');
+    ASSERT false, 'an uppercase view is refused';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN PERFORM api.ekg_nguon_luu('{"view": "kho_x", "khoa": "1ma", "thuc_the": "Asset", "khai_niem": {}, "nhan": "x", "phong_ban": "P", "noi_dung": {}}');
+    ASSERT false, 'a key starting with a digit is refused';
+  EXCEPTION WHEN check_violation THEN NULL; END;
 END $$;
 
 -- Open and gone: closed by itself with its task; back again: a fresh proposal. Unassigned: no task. Accepted: never again.
