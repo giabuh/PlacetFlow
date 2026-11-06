@@ -125,3 +125,14 @@ test('no realm description exceeds the Keycloak varchar(255) column', { skip }, 
   const walk = (o, f) => { if (o && typeof o === 'object') for (const k in o) typeof o[k] === 'string' && k === 'description' ? assert.ok(Buffer.byteLength(o[k]) <= 255, `${f}: description of ${o.clientId || o.name} is too long`) : walk(o[k], f) }
   for (const f of ['realm-dxos.json', 'realm-sach.json']) walk(load(f), f)
 })
+
+test('both realms slow down password guessing and refuse short passwords', { skip }, () => {
+  for (const realm of [demo, sach]) {
+    assert.equal(realm.bruteForceProtected, true)
+    // Temporary lockout only: a permanent one would let anyone lock the administrator out by guessing.
+    assert.equal(realm.permanentLockout, false)
+    assert.ok(realm.failureFactor > 0 && realm.failureFactor <= 10)
+    assert.match(realm.passwordPolicy, /\blength\(8\)/)
+    assert.match(realm.passwordPolicy, /\bnotUsername\b/)
+  }
+})

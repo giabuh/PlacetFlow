@@ -34,7 +34,7 @@ export const keycloak = (idp) => async function kc(req, path, opts, { password =
   if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
   if (res.status === 400 && password) {
     req.log.warn({ detail }, 'password refused')
-    throw new HttpError(400, 'Mật khẩu chưa đạt yêu cầu của hệ thống')
+    throw new HttpError(400, 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email')
   }
   const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
   err.detail = detail
