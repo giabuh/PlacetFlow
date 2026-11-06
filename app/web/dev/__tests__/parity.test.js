@@ -734,3 +734,75 @@ test('mock black box routes have the BFF shape: list, a record (sound and not), 
   sameShape([theo], [F.theoNgay('lead', '2026-06-01')])
   assert.deepEqual([F.validNgay('2026-02-30'), F.validNgay('2026-13-01'), F.validNgay('1999-12-31'), F.validNgay('2099-01-01'), F.validNgay('2026-06-01')], [false, false, false, false, true])
 })
+
+// Spec 4 (quy chế): the seven routes over a fake gateway holding the enterprise's bundled processes and one decision table.
+const DN = (p) => readFileSync(new URL(`../../../processes/doanh-nghiep/${p}`, import.meta.url), 'utf8')
+async function realQuyChe() {
+  const db = { quy_che: [], dieu: [], lk: [] }
+  const val = (url, k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '').replace(/^"|"$/g, '') }
+  const gw = async (_tok, path, opts = {}) => {
+    const url = new URL(`http://x${path}`)
+    if (opts.raw && path.includes('/process-definitions/')) return DN(`${path.includes('tam-ung') ? 'tam-ung' : 'mua-sam'}.bpmn20.xml`)
+    if (opts.raw) return DN('mua-sam.cap-duyet.dmn')
+    if (path.startsWith('/data/cau_hinh?')) return []
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Đề nghị mua sắm' }, { id: 'tam-ung:1:1', key: 'tam-ung', name: 'Tạm ứng' }] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
+    if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
+    const by = (r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'ref') || r.ref === val(url, 'ref'))
+    if (url.pathname === '/data/quy_che') return db.quy_che.filter(by)
+    if (url.pathname === '/data/quy_che_dieu') return db.dieu.filter((r) => by(r) && (!val(url, 'phien_ban') || r.phien_ban === +val(url, 'phien_ban'))).map(({ ma, phien_ban, ...c }) => c)
+    if (url.pathname === '/data/quy_che_lien_ket') return db.lk.filter((r) => by(r) && (!val(url, 'trang_thai') || r.trang_thai === val(url, 'trang_thai')))
+    if (path === '/data/rpc/quy_che_luu') {
+      const p = opts.body.p
+      const cur = db.quy_che.find((r) => r.ma === p.ma)
+      const v = (cur?.phien_ban ?? 0) + 1
+      db.quy_che = db.quy_che.filter((r) => r.ma !== p.ma).concat({ ma: p.ma, ten: p.ten, phien_ban: v, at: ago(0) })
+      db.dieu.push(...p.dieu.map((d) => ({ ma: p.ma, phien_ban: v, ...d })))
+      return { ma: p.ma, phien_ban: v, moi: true }
+    }
+    if (path === '/data/rpc/quy_che_lien_ket_luu') {
+      const p = opts.body.p
+      db.lk = db.lk.filter((r) => !(r.ma === p.ma && r.ref === p.ref && r.loai === p.loai && r.quy_trinh === p.quy_trinh && r.dich === p.dich)).concat({ ...p, at: ago(0) })
+      return p
+    }
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const user = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
+  const quyCheAi = { propose: async () => [{ id: 'luat:mua-sam:muaSam_capDuyet#r4', lyDo: 'Cùng ngưỡng' }] }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} }, verifyUser: async () => user, quyCheAi })
+  const call = async (method, url, payload) => {
+    const res = await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+    assert.equal(res.statusCode, 200, `${method} ${url}: ${res.body}`)
+    return res.json()
+  }
+  return { app, call }
+}
+
+test('mock quy chế answers have the BFF shape: all seven routes, a new version with its comparison, links of every state', async () => {
+  const { app, call } = await realQuyChe()
+  const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt ngưỡng Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'
+  const V2 = 'Điều 1. Thẩm quyền phê duyệt\nVượt mức mới thì Ban Giám đốc duyệt.\nĐiều 3. Khác\nNội dung khác.' // Điều 1 changed, Điều 2 gone, Điều 3 new
+  try {
+    const reg1 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+    const base = '/api/quy-che/quy-che-chi-tieu'
+    const link = { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4' }
+    const proposed = await call('POST', `${base}/de-xuat`, { ref: 'Điều 1' })
+    // R4 stays proposed (state null in the detail), the step is confirmed (state ok).
+    const manual = await call('POST', `${base}/lien-ket`, { ...link, loai: 'buoc', dich: 'tpReview', trangThai: 'dong-y' })
+    const reg2 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
+    const [list, detail, detail1, compare, cands] = await Promise.all([call('GET', '/api/quy-che'), call('GET', base), call('GET', `${base}?phienBan=1`),
+      call('GET', `${base}/so-sanh`), call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')])
+    assert.ok(detail.chuaThucThi.length > 0 && cands.items.length > 0 && compare.dieu.some((d) => d.anhHuong.length > 0))
+
+    const s = F.quyCheSeed()
+    const mReg2 = F.quyCheRegister('admin', s, { ten: 'Quy chế chi tiêu', text: 'Điều 1. Phạm vi áp dụng\nMới.\nĐiều 2. Định mức chi\nMỗi phòng chi trong định mức năm được giao.\nĐiều 3. Chia nhỏ khoản chi\nKhông chia nhỏ khoản chi để né ngưỡng phê duyệt.\nĐiều 4. Thẩm quyền phê duyệt\nĐã đổi.' })
+    sameShape([reg1, reg2], [mReg2])
+    sameShape([list], [F.quyCheList('admin', s), F.quyCheList('lead', s)])
+    sameShape([detail, detail1], [F.quyCheDetail('admin', s, s.ma), F.quyCheDetail('lead', s, s.ma, 1)])
+    sameShape([compare], [F.quyCheCompare('admin', s, s.ma)])
+    sameShape([proposed, manual], [F.quyCheDeXuat('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 1' }), F.quyCheLink('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'dinh-muc#r1', trangThai: 'dong-y' })])
+    sameShape([cands], [F.quyCheUngVien('admin', 'mua-sam')])
+    // The mock's errors carry the BFF's words.
+    assert.throws(() => F.quyCheDetail('admin', s, 'khong-co'), { status: 404, body: { message: 'Không tìm thấy quy chế này' } })
+  } finally { await app.close() }
+})
