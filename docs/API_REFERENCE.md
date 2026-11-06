@@ -16,18 +16,18 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
-| `GET /api/processes` | Người đăng nhập; chỉ thấy quy trình mình được gửi (`candidateStarterGroups`) | | Danh mục: `id`, `key`, `name`, `fields`, `description`, `department`, `starters`, `steps`, `document` |
+| `GET /api/processes` | Người đăng nhập; chỉ thấy quy trình mình được gửi (`candidateStarterGroups`) | | Danh mục: `id`, `key`, `name`, `fields`, `description`, `department`, `starters`, `steps`, `document`. Không bao giờ có quy trình hệ thống |
 | `POST /api/agent/draft` | Người được gửi quy trình đó | `{ processId, text }` (tối đa 2000 ký tự) | Bản nháp các trường do AI điền; người gửi kiểm tra rồi mới gửi. `400` thiếu mô tả, `403` không được gửi |
 | `POST /api/agent/preflight` | Người được gửi quy trình đó | `{ processId, values }` | Kiểm tra trước khi gửi: `missing`, `rule` (kết quả luật DMN), `ai`, `verdict`, `nextSteps`. `409` biểu mẫu đã cũ |
-| `POST /api/requests` | Người được gửi quy trình đó | `{ processId, values }` | Tạo hồ sơ, trả dòng `requests` mới. `400` thiếu trường bắt buộc, `403`, `409` quy trình vừa được cập nhật |
+| `POST /api/requests` | Người được gửi quy trình đó | `{ processId, values }` | Tạo hồ sơ, trả dòng `requests` mới. `400` thiếu trường bắt buộc, `403`, `409` quy trình vừa được cập nhật; `403` với quy trình hệ thống |
 | `GET /api/requests` | Người đăng nhập; chỉ hồ sơ do mình gửi | | 50 hồ sơ gần nhất: `status`, `guidance` (việc cần làm tiếp), `comment`, `taskId` khi đang chờ chính mình bổ sung. Không có nhãn AI hay kết quả luật |
 | `GET /api/requests/:pid/timeline` | Chỉ người gửi hồ sơ | | `steps` (các bước: `done`, `current`, `next`, `maybe`; cờ `issue`, `supplement`), `progress`, `events`. Không trả sơ đồ luồng nội bộ. `403`, `404` |
 | `GET /api/tasks` | Người đăng nhập | | Việc của các nhóm mình thuộc và việc giao riêng cho mình (bổ sung), kèm `aiVerdict` để lọc và `impactLevel` (mức tác động nếu duyệt, `null` khi không tính) |
-| `GET /api/tasks/:id` | Người được giao hoặc thuộc nhóm của việc | | `form`, `details`, `mode` (`review`, `staff`, `supplement`). Bước duyệt có thêm `linked` (dữ liệu tra từ phòng ban), `rule`, `ruleReasons`, `ai`; bước bổ sung của người gửi có `ai: null`, không có dữ liệu phòng ban. `403`, `404` việc đã xử lý |
-| `POST /api/tasks/:id` | Như trên; bước bổ sung chỉ người gửi | `{ values: { decision, comment, ... } }` | `{ ok: true }`. `400` yêu cầu bổ sung mà không nêu nội dung, `403`, `409` đã bổ sung 50 lần |
+| `GET /api/tasks/:id` | Người được giao hoặc thuộc nhóm của việc | | `form`, `details`, `mode` (`review`, `staff`, `supplement`), `processKey` (khóa quy trình của việc). Bước duyệt có thêm `linked` (dữ liệu tra từ phòng ban), `rule`, `ruleReasons`, `ai`; bước bổ sung của người gửi có `ai: null`, không có dữ liệu phòng ban. `403`, `404` việc đã xử lý |
+| `POST /api/tasks/:id` | Như trên; bước bổ sung chỉ người gửi | `{ values: { decision, comment, ... } }` | `{ ok: true }`. `400` yêu cầu bổ sung mà không nêu nội dung, `403`, `409` đã bổ sung 50 lần. Việc xác nhận liên thông: `400` trả lại không có ý kiến, chấp nhận khác biệt không có lý do, hoặc nhà cung cấp ngoài danh sách gợi ý; `409` nội dung đã được xử lý |
 | `POST /api/tasks/:id/clarification` | Người duyệt của bước có lựa chọn "bổ sung" | | Câu hỏi bổ sung AI gợi ý từ nội dung hồ sơ. `403` bước không có yêu cầu bổ sung |
 | `GET /api/tasks/:id/impact` | Người được giao hoặc thuộc nhóm của việc, ở bước duyệt hoặc bước của phòng ban | | `{ level, summary: { text, by }, budget, factors, graph, syncedAt, syncError }` (`syncError` là true/false, chi tiết lỗi chỉ ở nhật ký máy chủ): tác động nếu duyệt. `404` bước bổ sung, hoặc quy trình không có số tiền và đơn vị chịu chi; `503` chưa đọc được đồ thị |
-| `POST /api/tasks/batch` | Người duyệt | `{ ids: [...] (1–100), values }` | `{ done, skipped }`; chỉ duyệt hồ sơ AI gắn "Hợp lệ" ở bước duyệt và có mức tác động dưới Cao, còn lại vào `skipped` kèm lý do |
+| `POST /api/tasks/batch` | Người duyệt | `{ ids: [...] (1–100), values }` | `{ done, skipped }`; chỉ duyệt hồ sơ AI gắn "Hợp lệ" ở bước duyệt và có mức tác động dưới Cao, còn lại vào `skipped` kèm lý do; việc xác nhận liên thông luôn vào `skipped` |
 | `GET /api/handled` | Người đăng nhập | | Hồ sơ mình đã duyệt mà còn đang chạy: đang chờ bước nào |
 | `POST /api/files` | Người đăng nhập | Thân là nội dung tệp (PDF, PNG, JPEG, TXT, tối đa 10 MB), tên ở header `x-file-name` | `{ key }` để gắn vào biểu mẫu. `400` sai loại hoặc quá lớn |
 | `GET /api/files/:id/:name` | Người đăng nhập có khóa tệp (`id` là UUID ngẫu nhiên do `POST /api/files` trả) | | Nội dung tệp. Văn bản đã cấp không đọc được qua route này |
@@ -47,7 +47,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
 | `GET /api/admin/processes` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý | | Phiên bản, ngày triển khai, số hồ sơ đang chạy, nhóm quản lý, tình trạng |
-| `POST /api/admin/processes` | `quan-tri-quy-trinh`, với quy trình mới hoặc do nhóm mình quản lý | Gói tệp BPMN và DMN (tối đa 3 MB) | Triển khai bản mới. `400` gói không hợp lệ, `403` quy trình của nhóm khác |
+| `POST /api/admin/processes` | `quan-tri-quy-trinh`, với quy trình mới hoặc do nhóm mình quản lý | Gói tệp BPMN và DMN (tối đa 3 MB) | Triển khai bản mới. `400` gói không hợp lệ, `403` quy trình của nhóm khác; `400` khi khóa dành cho quy trình hệ thống |
 | `POST /api/admin/processes/preview` | `quan-tri-quy-trinh` | Gói tệp như trên | Xem trước khi triển khai: các bước, sơ đồ, bản sẽ thay và số hồ sơ đang chạy, cảnh báo, có mở được trên khung vẽ không |
 | `GET /api/admin/builder/catalog` | `quan-tri-quy-trinh` | | Nguồn dữ liệu, vai trò và mẫu văn bản dùng được khi vẽ quy trình |
 | `POST /api/admin/builder/suggest` | `quan-tri-quy-trinh` | `{ description, part: 1–3, partial }` | Một phần gợi ý quy trình từ mô tả bằng lời. `429` khi model đang bận (Ollama) hoặc vượt 12 lần/phút |
@@ -100,6 +100,19 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | `GET /api/operations` | `ban-giam-doc`, nhóm quản lý hoặc nhóm duyệt của quy trình | | Quy trình mình theo dõi được |
 | `GET /api/operations/:key` | Như trên | | Bản đồ vận hành: hồ sơ đang ở bước nào, chờ bao lâu. `403` |
 
+## Liên thông dữ liệu
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/lien-thong/quyen` | Người đăng nhập | | `{ xem, quanTri }`: có xem được bản đồ không, có đăng ký nguồn được không |
+| `GET /api/lien-thong/ban-do` | `quan-tri-he-thong`, `quan-tri-quy-trinh`, `ban-giam-doc`, trưởng một đơn vị | | `{ sources, links, open, state }`: số bản ghi và số đã liên kết mỗi nguồn, số thực thể hai nguồn cùng nói tới, việc đang chờ (kèm `unitName`; dữ liệu lệch chưa có nguồn gốc có `unit` rỗng). Không có giá trị nào. `403` |
+| `GET /api/admin/lien-thong/nguon` | `quan-tri-he-thong` | | `{ sources, candidates, units, concepts }`: nguồn đã đăng ký với trạng thái và ý kiến trả lại gần nhất, các view của danh mục chưa hoạt động (đăng ký đang chờ hoặc bị trả lại vẫn là ứng viên, để quản trị viên sửa và gửi lại), đơn vị (có trưởng hay chưa), nghĩa cột theo loại thực thể. `403` |
+| `POST /api/admin/lien-thong/goi-y` | `quan-tri-he-thong`; giới hạn 10 lượt mỗi phút như các lời gọi AI khác | `{ view }` | Đề xuất `{ thuc_the, khoa, khai_niem, don_vi, ly_do, nguon, shapes }`, không lưu gì. `400` tên nguồn sai, `403`, `404` không có trong danh mục, `429` quá giới hạn lượt |
+| `POST /api/admin/lien-thong/nguon` | `quan-tri-he-thong` | `{ view, thuc_the, khoa, khai_niem, goc, don_vi, nguon?, ly_do? }` | `{ id, view, state: 'cho-xac-nhan' }` và mở việc xác nhận cho trưởng đơn vị sở hữu. `400` cột hay nghĩa không hợp lệ, đơn vị không có trưởng; `403`; `404` không có trong danh mục; `409` nguồn đang hoạt động |
+| `PATCH /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | `{ goc }` | `{ view, goc }`, không cần xác nhận lại. `400`, `403`, `409` nguồn chưa hoạt động hoặc `goc` ngoài các nghĩa đã gán |
+| `DELETE /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | | `{ view, removed: true }`: bỏ nguồn, các liên kết, đề xuất và việc đang mở của nó. `403`, `404` chưa đăng ký |
+| `GET /api/tasks/:id/lien-thong` | Người được giao hoặc thuộc nhóm của việc | | Nội dung cần xác nhận theo loại: bảng nghĩa cột và dạng dữ liệu (`nguon`), hồ sơ và các ứng viên kèm lý do (`gop`), giá trị của từng phòng và nguồn gốc (`xung-dot`). `403`, `404` việc của quy trình khác |
+
 ## Hệ thống và tích hợp
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
@@ -107,13 +120,5 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | `GET /healthz` | Bất kỳ ai (Docker healthcheck) | | `{ ok: true }` |
 | `GET /api/admin/status` | `quan-tri-he-thong` | | Tình trạng và thời gian phản hồi của các dịch vụ lõi |
 | `POST /api/admin/ekg/sync` | `quan-tri-he-thong` | | `{ nodes, edges, inserted, closed, version, at }`: đồng bộ đồ thị tri thức ngay (sau khi nhập CSV). `403`, `502` chưa đồng bộ được |
-| `GET /api/lien-thong/quyen` | Người đăng nhập | | `{ xem, quanTri }`: có hiện trang bản đồ liên thông không |
-| `GET /api/lien-thong/ban-do` | `quan-tri-he-thong`, `quan-tri-quy-trinh`, `ban-giam-doc`, trưởng đơn vị | | `{ sources, links, open, state }`: bản đồ liên thông các nguồn và các xác nhận đang mở. `403` |
-| `GET /api/admin/lien-thong/nguon` | `quan-tri-he-thong` | | `{ sources, candidates, units, concepts }`: nguồn đã đăng ký (kèm ghi chú trả lại), view chưa đăng ký, đơn vị và danh sách khái niệm. `403` |
-| `POST /api/admin/lien-thong/goi-y` | `quan-tri-he-thong` | `{ view }` | Đề xuất ánh xạ cột (AI hoặc quy tắc) kèm hình dạng giá trị; không lưu gì. `400`, `403`, `404` |
-| `POST /api/admin/lien-thong/nguon` | `quan-tri-he-thong` | `{ view, thuc_the, khoa, khai_niem, goc, don_vi, nguon?, ly_do? }` | `{ id, view, state }`: lưu đăng ký chờ xác nhận và gửi cho trưởng đơn vị. `400`, `403`, `404`, `409` nguồn đang hoạt động |
-| `PATCH /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | `{ goc }` | `{ view, goc }`: đổi giá trị gốc của nguồn đang hoạt động, không cần xác nhận. `400`, `403`, `409` |
-| `DELETE /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | | `{ view, removed }`: bỏ đăng ký. `403`, `404` |
-| `GET /api/tasks/:id/lien-thong` | Như `GET /api/tasks/:id` | | `{ id, loai, state, ...noi_dung }`: đề xuất đứng sau việc xác nhận liên thông. `403`, `404` |
 | `GET /api/apps` | Người đăng nhập | | Các ứng dụng trên trang **Ứng dụng** theo vai trò; Chat chỉ hiện khi đang chạy |
 | `GET /api/chat/user` | Mattermost gọi (máy chủ tới máy chủ) bằng token Keycloak của client `dxos-chat` | | Thông tin người dùng theo định dạng Mattermost đọc được khi đăng nhập |
