@@ -64,10 +64,10 @@ test('design group follows roles and insights; system group only for system admi
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
   assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
-    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }, { id: 'theoNgay', title: 'Tổ chức theo ngày', icon: 'history' }, { id: 'quyChe', title: 'Quy chế', icon: 'scroll-text' }, { id: 'vangMat', title: 'Thử vắng mặt', icon: 'user-x' }, { id: 'baiHoc', title: 'Bài học', icon: 'lightbulb' }, { id: 'insights', title: 'Vướng mắc', icon: 'chart-column' }] })
+    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }, { id: 'theoNgay', title: 'Tổ chức theo ngày', icon: 'history' }, { id: 'quyChe', title: 'Quy chế', icon: 'scroll-text' }, { id: 'vangMat', title: 'Thử vắng mặt', icon: 'user-x' }, { id: 'baiHoc', title: 'Bài học', icon: 'lightbulb' }, { id: 'thayDoi', title: 'Tác động thay đổi', icon: 'git-compare' }, { id: 'insights', title: 'Vướng mắc', icon: 'chart-column' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations', 'insights'])
-  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'quyChe', 'vangMat', 'settings'])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'quyChe', 'vangMat', 'thayDoi', 'settings'])
   const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị hệ thống'])
   assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
@@ -225,7 +225,7 @@ test('the integration map: an item under Thiết kế & vận hành for whoever 
   const design = (over) => navGroups({ roles: ['tp-kho'], taskCount: 0, hasInsights: false, ...over }).find((g) => g.label === 'Thiết kế & vận hành')
   assert.equal(design({}), undefined)
   assert.deepEqual(design({ lienThong: true }).items.map((i) => [i.id, i.title, i.icon]), [['lienThong', 'Bản đồ liên thông', 'network']])
-  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false, lienThong: true })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'quyChe', 'vangMat', 'lienThong', 'settings'])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false, lienThong: true })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'quyChe', 'vangMat', 'thayDoi', 'lienThong', 'settings'])
   assert.equal(crumbOf({ name: 'lienThong', params: {} }), 'Thiết kế & vận hành / Bản đồ liên thông')
   assert.deepEqual(routeOfItem('lienThong'), { name: 'lienThong', params: {} })
   assert.equal(itemOf({ name: 'lienThong', params: {} }), 'lienThong')
@@ -270,6 +270,16 @@ test('Quy chế: an item for process admins and the leadership, with its icon, c
   assert.equal(crumbOf({ name: 'quyChe', params: {} }), 'Thiết kế & vận hành / Quy chế')
   assert.deepEqual(routeOfItem('quyChe'), { name: 'quyChe', params: {} })
 })
+
+test('Tác động thay đổi: an item for process admins and the leadership, with its crumb and route', () => {
+  const has = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).some((i) => i.id === 'thayDoi')
+  assert.ok(has(['ban-giam-doc']) && has(['quan-tri-quy-trinh']))
+  assert.ok(!has(['nhan-vien']))
+  assert.equal(crumbOf({ name: 'thayDoi', params: {} }), 'Thiết kế & vận hành / Tác động thay đổi')
+  assert.deepEqual(routeOfItem('thayDoi'), { name: 'thayDoi', params: {} })
+  assert.equal(itemOf({ name: 'thayDoi', params: {} }), 'thayDoi')
+})
+
 test('Thử vắng mặt: an item under Thiết kế & vận hành for the two leader roles only', () => {
   const ids = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false, reviewer: true }).flatMap((g) => g.items).map((i) => i.id)
   assert.ok(ids(['ban-giam-doc']).includes('vangMat') && ids(['quan-tri-quy-trinh']).includes('vangMat'))

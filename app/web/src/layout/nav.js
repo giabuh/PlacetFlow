@@ -21,6 +21,7 @@ export const pages = (reviewer = true) => ({
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
   vangMat: { title: 'Thử vắng mặt', desc: `Ai đang giữ một mình vai trò duyệt, và nếu người đó vắng thì bao nhiêu ${t('hoSo')} phải chờ.` },
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
+  thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
@@ -52,7 +53,7 @@ export function canReview(roles, catalog) {
 export const tasksTitle = (reviewer = true) => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
-const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', quyChe: 'scroll-text', vangMat: 'user-x', hoiDap: 'message-circle-question', baiHoc: 'lightbulb' }
+const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', quyChe: 'scroll-text', vangMat: 'user-x', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
 const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
@@ -63,7 +64,7 @@ const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, revie
 export function navGroups({ roles, reviewer, taskCount, hasInsights, processes = [], lienThong = false, hoiDap = false }) {
   const work = [item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), item('docs'), hoiDap && item('hoiDap')]
   const leaders = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
-  const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), (leaders || hasInsights) && item('operations'), (leaders || reviewer === true) && item('hopDen'), leaders && item('theoNgay'), leaders && item('quyChe'), leaders && item('vangMat'), roles.includes('quan-tri-quy-trinh') && item('baiHoc'), hasInsights && item('insights'), lienThong && item('lienThong'), roles.includes('ban-giam-doc') && item('settings')]
+  const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), (leaders || hasInsights) && item('operations'), (leaders || reviewer === true) && item('hopDen'), leaders && item('theoNgay'), leaders && item('quyChe'), leaders && item('vangMat'), roles.includes('quan-tri-quy-trinh') && item('baiHoc'), leaders && item('thayDoi'), hasInsights && item('insights'), lienThong && item('lienThong'), roles.includes('ban-giam-doc') && item('settings')]
   const system = roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles', 'system'].map((id) => item(id)) : []
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]
     .map(([label, items]) => ({ label, items: items.filter(Boolean) }))
@@ -85,7 +86,7 @@ export function routeOfItem(id) {
 }
 
 // "Group / page"; on a task, a started process or a tracked request, `extra` (its name) replaces the group.
-const GROUP_OF = { operations: DESIGN, hopDen: DESIGN, hopDenChiTiet: DESIGN, theoNgay: DESIGN, quyChe: DESIGN, vangMat: DESIGN, baiHoc: DESIGN, insights: DESIGN, lienThong: DESIGN, admin: DESIGN, settings: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
+const GROUP_OF = { operations: DESIGN, hopDen: DESIGN, hopDenChiTiet: DESIGN, theoNgay: DESIGN, quyChe: DESIGN, vangMat: DESIGN, baiHoc: DESIGN, thayDoi: DESIGN, insights: DESIGN, lienThong: DESIGN, admin: DESIGN, settings: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
 export function crumbOf(route, extra, reviewer) {
   const map = pages(reviewer)
   const page = map[pageOf(route)].title

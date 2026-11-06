@@ -7,6 +7,8 @@
 
 ### Added
 
+- Tác động thay đổi: trang **Tác động thay đổi** cho biết một thay đổi của quy trình (bản nháp trên khung vẽ hoặc hai phiên bản đã triển khai) chạm bước, dòng luật, Điều quy chế, đề nghị đang chạy và đơn vị nào; mục **Đường đi thực tế** so lối thiết kế của một phiên bản với lối các đề nghị đã đi, kèm các bước lặp và giờ trung bình mỗi bước. Không có SQL mới.
+  - `GET /api/thay-doi`, `GET /api/thay-doi/:key`, `POST /api/thay-doi/:key/nhap`, `GET /api/thay-doi/:key/duong-di`.
 - Thử vắng mặt: trang cho lãnh đạo và quản trị quy trình xem mỗi vai trò duyệt có mấy người giữ ("Không ai giữ", "Một người", "Đủ người") và thử giả định 1 đến 5 người vắng 1 đến 30 ngày: đề nghị đang chờ nào tắc, việc nào chuyển sang người khác, ước bao nhiêu quyết định mới phải chờ theo 90 ngày gần nhất. Chỉ là giả định, không lưu gì.
   - `GET /api/vang-mat`, `GET /api/vang-mat/thu`; `api.ekg_quyet_dinh_theo_nguoi` (SQL 016, chỉ dịch vụ gọi).
 - Quy chế nội bộ thành đồ thị: trang **Quy chế** tách quy chế thành các Điều (dán chữ hoặc PDF có chữ), nối từng Điều với dòng luật hoặc bước duyệt thực thi nó (AI hoặc từ khóa đề xuất, người xác nhận), cho biết Điều nào chưa có luật thực thi, so sánh phiên bản mới với bản trước và liệt kê quy trình, số đề nghị đang chạy bị ảnh hưởng. Liên kết nhớ mã băm nên Điều hoặc dòng luật đổi thì hiện "Cần xem lại". Đồ thị có thêm nút `Policy`, `Clause` và cạnh `hasClause`, `enforcedBy`. Doanh nghiệp mẫu có sẵn quy chế chi tiêu bản 1 với 8 liên kết; bản 2 ở `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`.

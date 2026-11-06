@@ -20,6 +20,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Quản lý quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
 | Bài học | `#/bai-hoc` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt; mỗi người chỉ thấy quyết định của mình (lãnh đạo thấy hết, quản trị thấy của quy trình mình quản lý) |
+| Tác động thay đổi | `#/thay-doi` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị chỉ thấy quy trình nhóm mình quản lý, chỉ quản trị so được bản nháp |
 | Tổ chức theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
 | Thử vắng mặt | `#/vang-mat` | `ban-giam-doc`, `quan-tri-quy-trinh`; chỉ dữ liệu của các quy trình mình theo dõi |
 | Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
@@ -95,6 +96,15 @@ Mục **Quy chế** cho `quan-tri-quy-trinh` và `ban-giam-doc`; chỉ `quan-tri
 2. Mở quy chế: mỗi Điều hiện các liên kết tới dòng luật hoặc bước duyệt. Khung **Chưa có luật thực thi** liệt kê Điều chưa có liên kết đã xác nhận.
 3. **Đề xuất liên kết** cho AI chọn tối đa 3 ứng viên (không có AI thì dùng từ khóa); **Thêm liên kết** để chọn tay. Đề xuất chưa có hiệu lực: bấm **Xác nhận** hoặc **Từ chối**. Chỉ nối được tới quy trình nhóm bạn quản lý.
 4. **Đăng phiên bản mới** rồi **So sánh với bản trước**: Điều thêm, bỏ, đổi, và quy trình bị ảnh hưởng kèm số đề nghị đang chạy. Liên kết của Điều đã đổi hiện **Cần xem lại**: đọc lại rồi **Xác nhận lại**.
+
+## Tác động thay đổi
+
+Mục **Tác động thay đổi** cho `quan-tri-quy-trinh` (quy trình nhóm mình quản lý) và `ban-giam-doc` (mọi quy trình, chỉ so hai phiên bản). Dùng trước khi triển khai để biết thay đổi chạm vào đâu.
+
+1. Chọn quy trình, rồi chọn **Bản nháp trên khung vẽ** (chỉ hiện khi trình duyệt này đang giữ bản nháp của bạn cho quy trình đó) hoặc **So hai phiên bản**. Bấm **Xem tác động**.
+2. Đọc câu tóm tắt, rồi các bảng **Bước** (Mới, Bỏ, Đổi, Giữ; kèm số đề nghị đang chờ ở bước đó), **Luật** (dòng luật đổi, thêm, bỏ; dòng chỉ dời chỗ ghi **Dời chỗ**), **Quy chế** (Điều nối với bước hoặc dòng luật: **Khớp**, **Cần xem lại**, **Mất chỗ thực thi**; kèm dòng luật mới chưa có Điều) và **Đang chạy** (số đề nghị mở theo phiên bản, theo đơn vị, và số đang chờ ở bước đổi). Đề nghị đang chạy giữ phiên bản lúc gửi, không tự chuyển sang bản mới.
+3. Bản nháp dựa trên phiên bản cũ hơn bản mới nhất thì có cảnh báo; kết quả vẫn so với bản mới nhất. Nếu thay đổi nằm ngoài bước và dòng luật (ví dụ điều kiện của đường đi), trang chỉ báo là có thay đổi khác.
+4. **Đường đi thực tế:** chọn phiên bản, bấm **Xem đường đi**. Bảng cho biết mỗi bước chuyển đã được đi bao nhiêu lần, nằm trong hay ngoài thiết kế; kèm các bước chưa ai đi qua, các bước bị lặp (ví dụ vòng bổ sung) và giờ trung bình ở từng bước.
 
 ## Lãnh đạo
 
