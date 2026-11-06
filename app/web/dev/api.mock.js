@@ -90,6 +90,17 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
   }
+  if (get && route === '/hop-den') return F.hopDenList(who, new URLSearchParams(query).get('cursor'))
+  if (get && /^\/hop-den\/\d+$/.test(route)) {
+    const record = F.hopDenRecord(who, route.split('/')[2])
+    if (!record) throw apiError(404, { message: F.NO_RECORD })
+    return record
+  }
+  if (get && route === '/theo-ngay') {
+    const ngay = new URLSearchParams(query).get('ngay') ?? ''
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay) || Number.isNaN(Date.parse(ngay))) throw apiError(400, { message: 'Ngày không hợp lệ' })
+    return F.theoNgay(who, ngay) ?? list([])
+  }
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
