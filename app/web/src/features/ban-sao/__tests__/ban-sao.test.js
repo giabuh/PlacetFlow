@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { GROUPS, groupOf, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, MAX_DRAWN } from '../ban-sao.js'
+import * as F from '../../../../dev/fixtures.js'
+import { UNITS, CATEGORIES, VENDORS, BUDGETS } from '../../../../../data/doanh-nghiep/seed.mjs'
+
+const KINDS = ['Organization', 'Unit', 'Person', 'Role', 'Process', 'Step', 'Rule', 'DataSource', 'Request', 'Decision', 'Document', 'Budget', 'Vendor', 'Category', 'Record', 'Policy', 'Clause']
+
+test('every kind has a group with token classes only, and a Vietnamese label', () => {
+  for (const k of KINDS) {
+    assert.ok(groupOf(k).classes.split(' ').length === 2, k)
+    assert.notEqual(kindLabel(k), k)
+  }
+  assert.equal(groupOf('Budget').classes, 'fill-amber-tint stroke-amber')
+  assert.equal(groupOf('Unit').name, 'tổ chức')
+  assert.equal(groupOf('Nope').name, 'dữ liệu')
+  assert.equal(GROUPS.length, 5)
+  assert.ok(GROUPS.every((g) => !/#|rgb|\[/.test(g.classes)))
+})
+
+test('labels follow the organization terms and unknown kinds fall back to the raw name', () => {
+  assert.equal(kindLabel('Unit'), 'Đơn vị')
+  assert.equal(kindLabel('Request'), 'Đề nghị')
+  assert.equal(edgeLabel('ofUnit'), 'của đơn vị')
+  assert.equal(edgeLabel('memberOf'), 'thuộc')
+  assert.equal(edgeLabel('x'), 'x')
+  assert.equal(propLabel('limit'), 'Hạn mức')
+  assert.equal(propLabel('mystery'), 'mystery')
+  assert.equal(propValue('limit', 600_000_000), '600.000.000 đ')
+  assert.equal(propValue('revoked', false), 'Không')
+  assert.equal(propValue('code', null), '—')
+})
+
+test('addLinks adds the new ends and edges, never twice, and refuses all-or-nothing past the cap', () => {
+  const shown = { nodes: [{ key: 'A', kind: 'Unit', label: 'A', an: 2 }], edges: [] }
+  const links = [{ canh: 'ofUnit', huong: 'vao', key: 'B', kind: 'Request', label: 'B' }, { canh: 'hasRole', huong: 'ra', key: 'C', kind: 'Role', label: 'C' }]
+  const r = addLinks(shown, 'A', links)
+  assert.deepEqual(r.nodes.map((n) => n.key), ['A', 'B', 'C'])
+  assert.deepEqual(r.edges, [{ src: 'B', dst: 'A', kind: 'ofUnit' }, { src: 'A', dst: 'C', kind: 'hasRole' }])
+  assert.deepEqual(addLinks(r, 'A', links).nodes.length, 3)
+  assert.equal(addLinks(r, 'A', links).edges.length, 2)
+  const full = addLinks(shown, 'A', links, 2)
+  assert.equal(full.refused, true)
+  assert.equal(full.nodes, shown.nodes)
+  assert.equal(MAX_DRAWN, 300)
+})
+
+test('summary line and file names', () => {
+  assert.equal(summaryLine(5, 4, false), '5 mục, 4 liên kết.')
+  assert.match(summaryLine(150, 9, true), /Chỉ hiện 150 mục đầu của khung\.$/)
+  assert.equal(exportName('jsonld', '', '2026-11-07'), 'ban-sao-2026-11-07.jsonld')
+  assert.equal(exportName('ngsi', '2026-01-15', '2026-11-07'), 'ban-sao-2026-01-15.ngsi.jsonld')
+})
+
+test('the mock twin follows seed.mjs and the BPMN step ids', () => {
+  const keys = new Set(F.TWIN.nodes.map((n) => n.key))
+  for (const u of UNITS) assert.ok(keys.has(`Unit:${u.ma_dv}`) && F.TWIN.nodes.find((n) => n.key === `Unit:${u.ma_dv}`).label === u.ten, u.ma_dv)
+  for (const c of CATEGORIES) assert.equal(F.TWIN.nodes.find((n) => n.key === `Category:${c.ma}`)?.label, c.ten)
+  for (const v of VENDORS) assert.equal(F.TWIN.nodes.find((n) => n.key === `Vendor:${v.ma_ncc}`)?.label, v.ten.replace(' (mẫu)', '') + ' (mẫu)')
+  for (const b of BUDGETS.filter((x) => x.nam === 2026 && x.don_vi !== 'cskh')) assert.equal(F.TWIN.nodes.find((n) => n.key === `Budget:${b.don_vi}:2026`)?.props.limit, b.han_muc)
+  for (const p of ['mua-sam', 'thanh-toan', 'tam-ung']) {
+    const xml = readFileSync(new URL(`../../../../../processes/doanh-nghiep/${p}.bpmn20.xml`, import.meta.url), 'utf8')
+    for (const id of [...xml.matchAll(/<userTask id="([^"]+)"/g)].map((m) => m[1])) assert.ok(keys.has(`Step:${p}:${id}`), `${p}:${id}`)
+  }
+})
+
+test('mock answers: skeleton, role-based sight, search, node, date and export shapes', () => {
+  const k = F.banSaoKhung('lead')
+  assert.ok(k.nodes.length <= 150 && k.nodes.some((n) => n.key === 'Unit:mkt') && k.nodes.some((n) => n.key === 'Process:mua-sam'))
+  assert.ok(k.nodes.every((n) => !['Request', 'Decision', 'Document', 'Record'].includes(n.kind)))
+  assert.ok(k.nodes.find((n) => n.key === 'Unit:mkt').an > 0)
+  assert.ok(k.edges.every((e) => k.nodes.some((n) => n.key === e.src) && k.nodes.some((n) => n.key === e.dst)))
+  assert.ok(!F.banSaoKhung('admin').nodes.some((n) => n.kind === 'Budget'))
+  assert.ok(!F.banSaoKhung('lead', '2026-01-15').nodes.some((n) => n.key === 'Unit:mh'))
+  assert.throws(() => F.banSaoKhung('ctsv'), /Chỉ ban giám đốc/)
+  assert.throws(() => F.banSaoKhung('lead', '2999-01-01'), /Thiếu hoặc sai thông tin/)
+  assert.ok(F.banSaoTim('lead', 'MARKETING').items.some((i) => i.key === 'Unit:mkt'))
+  assert.throws(() => F.banSaoTim('lead', 'm'), /Thiếu/)
+  const n = F.banSaoNut('lead', 'Unit:mkt')
+  assert.deepEqual(Object.keys(n), ['node', 'links', 'total', 'limited'])
+  assert.deepEqual(Object.keys(n.node), ['key', 'kind', 'label', 'props', 'nguon', 'tu'])
+  assert.ok(n.links.some((l) => l.kind === 'Request' && l.huong === 'vao'))
+  assert.throws(() => F.banSaoNut('admin', 'Budget:mkt:2026'), /Không tìm thấy/)
+  assert.ok(F.banSaoXuat('lead', 'jsonld')['@context'].org && Array.isArray(F.banSaoXuat('lead', 'jsonld')['@graph']))
+  assert.ok(Array.isArray(F.banSaoXuat('lead', 'ngsi')))
+})
