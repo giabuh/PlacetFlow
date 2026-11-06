@@ -71,10 +71,10 @@ test('touch does nothing before start, then one run follows a burst of changes',
 test('after a written graph the proposals follow it; their failure never fails the sync; a refused graph reconciles nothing', async () => {
   const seen = []
   let readAt = null
-  const read = async () => { readAt = new Date().toISOString(); return ROWS }
+  const read = async () => { await wait(5); readAt = new Date().toISOString(); return ROWS }
   await harness({ read, reconcile: async (svc, rows, at) => { seen.push([svc, rows, at]) } }).sync.run()
   assert.deepEqual(seen.map(([svc, rows]) => [svc, rows]), [['service', ROWS]])
-  assert.ok(seen[0][2] <= readAt, 'with the time taken before the read, so a decision during the read is not reopened')
+  assert.ok(seen[0][2] < readAt, 'with the time taken before the read, so a decision during the read is not reopened')
   const warned = []
   const failing = harness({ reconcile: async () => { throw new Error('flowable down') }, warn: (_o, m) => warned.push(m) })
   assert.equal((await failing.sync.run()).inserted, 1)

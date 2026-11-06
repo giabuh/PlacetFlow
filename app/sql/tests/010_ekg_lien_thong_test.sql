@@ -132,31 +132,36 @@ DECLARE
   r jsonb;
   ig bigint;
   ix bigint;
+  read_at timestamptz;
 BEGIN
   PERFORM api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items));
   ig := (SELECT id FROM api.ekg_de_xuat WHERE khoa_van_tay = g ->> 'khoa_van_tay');
   ix := (SELECT id FROM api.ekg_de_xuat WHERE khoa_van_tay = x ->> 'khoa_van_tay');
   PERFORM api.ekg_de_xuat_gan(jsonb_build_object('id', ig, 'pid', 'pi-doc-g'));
   PERFORM api.ekg_de_xuat_gan(jsonb_build_object('id', ix, 'pid', 'pi-doc-x'));
+  -- Read in this same transaction, before the decisions: a decision's time is when it ran, not when its transaction began.
+  read_at := clock_timestamp();
   PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', ig, 'pid', 'pi-doc-g', 'decision', 'khong-phai', 'by', 'tp.kho'));
   PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', ix, 'pid', 'pi-doc-x', 'decision', 'da-sua', 'by', 'ketoan'));
-  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items, 'readAt', now() - interval '1 second'));
+  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items, 'readAt', read_at));
   ASSERT (SELECT trang_thai = 'da-xu-ly' AND ket_qua ->> 'decision' = 'khong-phai' AND process_instance_id = 'pi-doc-g' FROM api.ekg_de_xuat WHERE id = ig),
     'a match decided after the read stays decided';
   ASSERT (SELECT trang_thai = 'cho-kiem-tra' AND ket_qua ->> 'decision' = 'da-sua' AND process_instance_id = 'pi-doc-x' FROM api.ekg_de_xuat WHERE id = ix),
     'a fix reported after the read waits for a sync that read after it';
   ASSERT NOT jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $g || @.id == $x)', jsonb_build_object('g', ig, 'x', ix)), 'no new task';
-  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items, 'readAt', now() + interval '1 second'));
+  r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', items, 'readAt', clock_timestamp()));
   ASSERT (SELECT trang_thai = 'mo' AND ket_qua IS NULL AND process_instance_id IS NULL FROM api.ekg_de_xuat WHERE id = ig), 'read after: back, fresh';
   ASSERT (SELECT trang_thai = 'mo' AND ket_qua IS NULL AND noi_dung ? 'lanTruoc' FROM api.ekg_de_xuat WHERE id = ix), 'read after: reopened with a note';
   ASSERT jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $g)', jsonb_build_object('g', ig))
     AND jsonb_path_exists(r -> 'start', '$[*] ? (@.id == $x)', jsonb_build_object('x', ix)), 'each with a new task';
 END $$;
 
--- Registered view and key names may carry digits after the first letter, as the BFF accepts; never an uppercase letter.
+-- Registered view and key names may carry digits after the first character, as the BFF accepts, and still start with _ as 009 allowed; never uppercase.
 DO $$ BEGIN
   PERFORM api.ekg_nguon_luu('{"view": "kho_2026", "khoa": "ma_ts1", "thuc_the": "Asset", "khai_niem": {}, "nhan": "Kho 2026", "phong_ban": "P", "noi_dung": {}}');
   ASSERT (SELECT khoa FROM api.ekg_nguon WHERE view = 'kho_2026') = 'ma_ts1';
+  PERFORM api.ekg_nguon_luu('{"view": "_kho_cu", "khoa": "_id", "thuc_the": "Asset", "khai_niem": {}, "nhan": "Kho cũ", "phong_ban": "P", "noi_dung": {}}');
+  ASSERT (SELECT khoa FROM api.ekg_nguon WHERE view = '_kho_cu') = '_id', 'a leading _ as 009 allowed';
   BEGIN PERFORM api.ekg_nguon_luu('{"view": "Kho", "khoa": "ma", "thuc_the": "Asset", "khai_niem": {}, "nhan": "x", "phong_ban": "P", "noi_dung": {}}');
     ASSERT false, 'an uppercase view is refused';
   EXCEPTION WHEN check_violation THEN NULL; END;

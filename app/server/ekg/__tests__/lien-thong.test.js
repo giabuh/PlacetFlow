@@ -151,6 +151,12 @@ test('completing a task whose proposal is closed or gone removes that dead task;
   const gone = withProposal(null)
   await assert.rejects(gone.lt.check('svc', TASK, { decision: 'khong-phai' }), (e) => e.status === 404)
   assert.deepEqual(deletes(gone.calls), ['/workflow/runtime/process-instances/pi-9'])
+  const unreachable = fake({
+    'GET /workflow/runtime/process-instances/pi-9/variables': [{ name: 'deXuatId', value: '7' }],
+    'GET /data/ekg_de_xuat': () => { throw Object.assign(new Error('gateway'), { status: 404, detail: 'GET /data/ekg_de_xuat -> 404 {"code":"PGRST205"}' }) },
+  })
+  await assert.rejects(unreachable.lt.check('svc', TASK, { decision: 'khong-phai' }), (e) => e.status === 404 && Boolean(e.detail))
+  assert.deepEqual(deletes(unreachable.calls), [], 'a gateway 404 is no proof the task is dead')
   const open = withProposal(proposal())
   await open.lt.check('svc', TASK, { decision: 'khong-phai' })
   await assert.rejects(open.lt.check('svc', TASK, { decision: 'duyet' }), (e) => e.status === 400)

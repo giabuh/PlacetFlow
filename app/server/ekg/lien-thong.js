@@ -57,7 +57,8 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
   async function check(svc, task, values = {}) {
     // A task whose proposal is closed or gone is one a failed close() left behind: remove it, or it never leaves the inbox.
     const dead = () => close(svc, [task.processInstanceId])
-    const d = await proposalOf(svc, task).catch(async (e) => { if (e.status === 404) await dead(); throw e })
+    // Only proposalOf's own not-found (no gateway detail): a gateway 404 says nothing about the proposal.
+    const d = await proposalOf(svc, task).catch(async (e) => { if (e.status === 404 && !e.detail) await dead(); throw e })
     if (d.trang_thai !== 'mo') { await dead(); throw new HttpError(409, 'Nội dung này đã được xử lý') }
     if (!DECISIONS[d.loai]?.includes(values.decision)) throw new HttpError(400, 'Quyết định không hợp lệ cho việc này')
     if (d.loai === 'nguon' && values.decision === 'tra-lai' && !filled(values.yKien)) throw new HttpError(400, 'Hãy ghi ý kiến khi trả lại')

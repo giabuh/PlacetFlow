@@ -12,11 +12,11 @@ ALTER TABLE api.ekg_nguon
 -- 009 created these CHECKs inline on databases that already exist; replace them with the spec 2 lists.
 ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_thuc_the_check;
 ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_thuc_the_check CHECK (thuc_the IN ('Person', 'Vendor', 'Category', 'Asset'));
--- The names the BFF accepts: a catalog view or key column may carry digits after its first letter.
+-- The names the BFF accepts (digits after the first character), and a leading _ as 009 allowed, so no existing row fails.
 ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_view_check;
-ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_view_check CHECK (view ~ '^[a-z][a-z0-9_]*$');
+ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_view_check CHECK (view ~ '^[a-z_][a-z0-9_]*$');
 ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_khoa_check;
-ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_khoa_check CHECK (khoa ~ '^[a-z][a-z0-9_]*$');
+ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_khoa_check CHECK (khoa ~ '^[a-z_][a-z0-9_]*$');
 ALTER TABLE ekg.edge DROP CONSTRAINT IF EXISTS edge_kind_check;
 ALTER TABLE ekg.edge ADD CONSTRAINT edge_kind_check CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule',
   'readsSource', 'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
@@ -221,7 +221,8 @@ BEGIN
     RAISE EXCEPTION 'ekg_quyet_dinh: proposal % belongs to another process instance', d.id USING ERRCODE = '42501';
   END IF;
   IF d.trang_thai <> 'mo' OR d.ket_qua IS NOT NULL THEN RETURN jsonb_build_object('applied', false, 'reason', 'decided'); END IF;
-  result := jsonb_build_object('decision', dec, 'by', who, 'note', coalesce(p ->> 'note', ''), 'vendor', p ->> 'vendor', 'at', now());
+  -- When it was applied, after the lock: a sync's readAt is compared with it, and now() would be the transaction's start.
+  result := jsonb_build_object('decision', dec, 'by', who, 'note', coalesce(p ->> 'note', ''), 'vendor', p ->> 'vendor', 'at', clock_timestamp());
   subject_view := d.noi_dung -> 'subject' ->> 'view';
   subject_id := d.noi_dung -> 'subject' ->> 'id';
   IF d.loai = 'nguon' AND dec = 'duyet' THEN
