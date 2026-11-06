@@ -23,9 +23,11 @@ thì chuyển Ban giám đốc.
 Điều 10: Hồ sơ chứng từ
 Phải có   hóa đơn.`
 
-test('bamOf is an md5 of the folded text, blind to case, accents and spacing', () => {
+test('bamOf is an md5 of NFC lower-cased text with collapsed spaces: blind to case and spacing, not to accents', () => {
   assert.match(bamOf('Hóa đơn'), /^[0-9a-f]{32}$/)
-  assert.equal(bamOf('Hóa  đơn'), bamOf('hoa don'))
+  assert.equal(bamOf(' Hóa  \n đơn '), bamOf('hóa đơn'))
+  assert.equal(bamOf('Hóa đơn'), bamOf('Hóa đơn'.normalize('NFD')))
+  assert.notEqual(bamOf('tăng'), bamOf('tầng'))
   assert.notEqual(bamOf('hoa don'), bamOf('hoa don 2'))
 })
 
@@ -51,6 +53,67 @@ test('splitClauses: a Điều without khoản, CRLF, decimal numbers are not kho
   assert.equal(c[0].noi_dung, 'Định mức là 3.5 triệu.')
   assert.deepEqual(splitClauses('Chỉ có lời nói đầu.\nKhông có điều nào.'), [])
   assert.deepEqual(splitClauses(''), [])
+})
+
+test('splitClauses: cross-references and repeated numbers do not open clauses', () => {
+  const a = splitClauses('Điều 5. Thẩm quyền\nNgười duyệt theo\nĐiều 4 của quy chế này.\nĐiều 6. Khác')
+  assert.deepEqual(a.map((x) => x.ref), ['Điều 5', 'Điều 6'])
+  assert.equal(a[0].noi_dung, 'Người duyệt theo Điều 4 của quy chế này.')
+  const b = splitClauses('Điều 3. A\nNhư\nĐiều 4.2 đã nêu\nĐiều 4. B')
+  assert.deepEqual(b.map((x) => x.ref), ['Điều 3', 'Điều 4'])
+  assert.equal(b[0].noi_dung, 'Như Điều 4.2 đã nêu')
+  const c = splitClauses('Điều 2. A\n1. một\n2. hai\n1. lại một\n3. ba')
+  assert.deepEqual(c.map((x) => x.ref), ['Điều 2', 'Điều 2.1', 'Điều 2.2', 'Điều 2.3'])
+  assert.equal(c[2].noi_dung, 'hai 1. lại một')
+  const d = splitClauses('Điều 4. Một\nnội dung\nĐiều 4. Hai\nnội dung nữa')
+  assert.deepEqual(d.map((x) => x.ref), ['Điều 4'])
+  assert.equal(new Set(splitClauses(TEXT).map((x) => x.ref)).size, 6)
+})
+
+test('splitClauses: a wrapped forward reference does not swallow the real clauses', () => {
+  const lines = ['Điều 1. A', 'a', 'Điều 2. B', 'b', 'Điều 3. C', 'Người duyệt theo', 'Điều 7 của quy chế này.']
+  for (const n of [4, 5, 6, 7, 8]) lines.push(`Điều ${n}. T${n}`, `nội dung ${n}`)
+  const a = splitClauses(lines.join('\n'))
+  assert.deepEqual(a.map((x) => x.ref), [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Điều ${n}`))
+  assert.equal(a[2].noi_dung, 'Người duyệt theo Điều 7 của quy chế này.')
+  const b = splitClauses('Điều 1. A\nxem\nĐiều 2 dưới đây.\nĐiều 2. B\nĐiều 3. C')
+  assert.deepEqual(b.map((x) => x.ref), ['Điều 1', 'Điều 2', 'Điều 3'])
+  assert.equal(b[0].noi_dung, 'xem Điều 2 dưới đây.')
+  // equal-length tie: a fake "Điều 2." before the real one, the later occurrence wins
+  const c = splitClauses('Điều 1. A\nxem\nĐiều 2. giả\nĐiều 2. Thật\nnội dung')
+  assert.deepEqual(c.map((x) => x.tieu_de), ['A', 'Thật'])
+  assert.equal(c[0].noi_dung, 'xem Điều 2. giả')
+})
+
+test('splitClauses: headings without punctuation, and an uppercase-word forward reference', () => {
+  const a = splitClauses('Điều 1 Phạm vi\nmột\nĐiều 2 Định mức\nhai\nĐiều 3 của quy chế\nba')
+  assert.deepEqual(a.map((x) => [x.ref, x.tieu_de]), [['Điều 1', 'Phạm vi'], ['Điều 2', 'Định mức']])
+  assert.equal(a[1].noi_dung, 'hai Điều 3 của quy chế ba')
+  const lines = ['Điều 1 A', 'a', 'Điều 2 B', 'b', 'Điều 3 C', 'Người duyệt theo', 'Điều 8 Quy chế này.']
+  for (const n of [4, 5, 6, 7, 8]) lines.push(`Điều ${n} T${n}`, `nội dung ${n}`)
+  const b = splitClauses(lines.join('\n'))
+  assert.deepEqual(b.map((x) => x.ref), [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Điều ${n}`))
+  assert.equal(b[2].noi_dung, 'Người duyệt theo Điều 8 Quy chế này.')
+  assert.equal(b[7].noi_dung, 'nội dung 8')
+})
+
+test('splitClauses: chapter heading needs a real heading shape, years are kept, em dash stripped', () => {
+  const a = splitClauses('Điều 1. A\nnội dung\nChương II của quy chế này và\ntiếp\nChương III. Quy định chung\nCHƯƠNG IV QUY ĐỊNH')
+  assert.equal(a[0].noi_dung, 'nội dung Chương II của quy chế này và tiếp')
+  assert.equal(splitClauses('Điều 1. A\nnăm\n2024\nhết')[0].noi_dung, 'năm 2024 hết')
+  assert.equal(splitClauses('Điều 1 — Phạm vi\nx')[0].tieu_de, 'Phạm vi')
+})
+
+test('splitClauses: page numbers dropped, chapter headings end a clause, dash stripped from title', () => {
+  const v1 = splitClauses('Điều 1 - Phạm vi\nNội dung một\nhai.\nChương II\nQUY ĐỊNH CHUNG\nĐiều 2: Hai\nx')
+  assert.equal(v1[0].tieu_de, 'Phạm vi')
+  assert.equal(v1[0].noi_dung, 'Nội dung một hai.')
+  const w1 = splitClauses('Điều 1. A\nNội dung một\n12\nhai.')
+  const w2 = splitClauses('Điều 1. A\nNội dung một\nhai.\nTrang 13')
+  assert.equal(w1[0].bam, w2[0].bam)
+  assert.equal(w1[0].noi_dung, 'Nội dung một hai.')
+  const m = splitClauses('Điều 1. A\nMục 3. Nhóm\nvăn bản thừa\nĐiều 2. B')
+  assert.equal(m[0].noi_dung, '')
 })
 
 test('diffVersions: them, bo, doi, giu', () => {
@@ -87,6 +150,14 @@ test('candidatesOf: rows of the real DMN with the unpinned key, and steps', () =
   assert.deepEqual(candidatesOf([]), [])
 })
 
+test('candidatesOf: a malformed DMN skips only itself; unnamed step uses its id; rule without id skipped', () => {
+  const noId = DMN.replace('<rule id="r5">', '<rule>')
+  const c = candidatesOf([{ key: 'p', name: 'P', steps: [{ id: 't1' }], dmns: [{ xml: '<definitions><oops>' }, { xml: noId }] }])
+  assert.equal(c.length, 5)
+  assert.ok(!c.some((x) => x.id.endsWith('#r5')))
+  assert.equal(c.find((x) => x.loai === 'buoc').label, 'Bước t1')
+})
+
 const clause = (t, title = '') => ({ ref: 'Điều 4', tieu_de: title, noi_dung: t })
 
 test('keywordProposals: stop words ignored, floor of 2 shared tokens, top 3', () => {
@@ -106,6 +177,13 @@ test('keywordProposals: stop words ignored, floor of 2 shared tokens, top 3', ()
   // one shared token is below the floor; stop words alone never count
   assert.deepEqual(keywordProposals(clause('duyệt'), cands), [])
   assert.deepEqual(keywordProposals(clause('của và cho các những là'), cands), [])
+  assert.deepEqual(keywordProposals(clause('Quy chế này áp dụng cho mọi đơn vị.'), [{ id: 'q', text: 'Mua sắm đơn vị quy chế áp dụng mọi' }]), [])
+})
+
+test('keywordProposals: lyDo shows the original accented words', () => {
+  const p = keywordProposals(clause('Trưởng đơn vị duyệt'), [{ id: 's', text: 'Mua sắm Trưởng đơn vị duyệt' }])
+  assert.match(p[0].lyDo, /Trưởng/)
+  assert.match(p[0].lyDo, /duyệt/)
 })
 
 const CANDS = [{ id: 'x1', label: 'Hàng 1', text: 'một' }, { id: 'x2', label: 'Hàng 2', text: 'hai' }]
@@ -124,6 +202,13 @@ test('AI proposer: good answer, ids outside the list dropped, reason capped, at 
   assert.equal(seen.tools.length, 1)
   assert.deepEqual(seen.tools[0].function.parameters.properties.lien_ket.items.properties.id.enum, ['x1', 'x2'])
   assert.match(seen.messages[0].content, /dữ liệu/) // the input is data, not instructions
+})
+
+test('AI proposer: only unknown ids gives null, an empty list stays empty, null clause gives null', async () => {
+  const ai = (lien_ket) => createQuyCheAi({ chat: async () => call({ lien_ket }), log: quiet })
+  assert.equal(await ai([{ id: 'zz', ly_do: 'bịa' }]).propose(clause('x'), CANDS), null)
+  assert.deepEqual(await ai([]).propose(clause('x'), CANDS), [])
+  assert.equal(await ai([]).propose(null, CANDS), null)
 })
 
 test('AI proposer: a thrown error or a bad tool call gives null', async () => {

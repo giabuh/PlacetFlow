@@ -17,10 +17,16 @@ ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_view_check;
 ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_view_check CHECK (view ~ '^[a-z_][a-z0-9_]*$');
 ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_khoa_check;
 ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_khoa_check CHECK (khoa ~ '^[a-z_][a-z0-9_]*$');
-ALTER TABLE ekg.edge DROP CONSTRAINT IF EXISTS edge_kind_check;
-ALTER TABLE ekg.edge ADD CONSTRAINT edge_kind_check CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule',
-  'readsSource', 'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
-  'sameAs', 'sharesContact', 'suppliedBy'));
+-- Only while the list is older than this file's: a later file widens it again and every start reruns this one.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'ekg.edge'::regclass AND conname = 'edge_kind_check'
+                 AND pg_get_constraintdef(oid) LIKE '%''suppliedBy''%') THEN
+    ALTER TABLE ekg.edge DROP CONSTRAINT IF EXISTS edge_kind_check;
+    ALTER TABLE ekg.edge ADD CONSTRAINT edge_kind_check CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule',
+      'readsSource', 'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
+      'sameAs', 'sharesContact', 'suppliedBy'));
+  END IF;
+END $$;
 
 -- A head's answer to "is this record that vendor?": one confirmed vendor per record; rejected ones are never proposed again.
 CREATE TABLE IF NOT EXISTS ekg.lien_ket (
