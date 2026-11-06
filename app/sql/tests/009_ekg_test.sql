@@ -131,4 +131,22 @@ BEGIN
   ASSERT NOT (SELECT can_truoc_cuoi_nam FROM api.ekg_ngan_sach WHERE don_vi = 'test-u'), '510 days is past the year end';
   ASSERT NOT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'ekg_ngan_sach'), 'the indicators are not personal data';
 END $$;
+
+-- A key whose scope tightens: no version of it, nor its edges, stays readable.
+SET LOCAL ROLE app_service;
+DO $$
+BEGIN
+  PERFORM api.ekg_sync(jsonb_build_object('at', now() + interval '1 minute',
+    'nodes', (SELECT jsonb_agg(jsonb_build_object('key', key, 'kind', kind, 'label', label, 'source', source, 'props', props,
+                'scope', CASE WHEN key = 'Person:cb:test-x' THEN 'restricted' ELSE scope END)) FROM ekg.node WHERE valid_to IS NULL),
+    'edges', (SELECT jsonb_agg(jsonb_build_object('src', src, 'dst', dst, 'kind', kind, 'props', props, 'source', source)) FROM ekg.edge WHERE valid_to IS NULL),
+    'grants', (SELECT coalesce(jsonb_agg(jsonb_build_object('scope', scope, 'role', role)), '[]') FROM ekg.scope_grant)));
+END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username": "someone", "realm_access": {"roles": ["nhan-vien"]}}', true);
+SET LOCAL ROLE app_user;
+DO $$ BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Person:cb:test-x'), 'neither version of a tightened node is readable';
+  ASSERT NOT EXISTS (SELECT 1 FROM ekg.edge WHERE src = 'Person:cb:test-x' OR dst = 'Person:cb:test-x'), 'nor its edges';
+  ASSERT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Unit:test-u'), 'other org nodes stay readable';
+END $$;
 ROLLBACK;

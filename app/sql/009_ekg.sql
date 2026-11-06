@@ -62,18 +62,27 @@ $$;
 REVOKE ALL ON FUNCTION ekg.readable(text, text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ekg.readable(text, text, jsonb) TO app_user;
 
+-- A key is judged by its newest row, so an old version written under a looser scope never leaks once the scope tightens.
+-- SECURITY DEFINER: it must see every version, which the caller's own row-level security hides.
+CREATE OR REPLACE FUNCTION ekg.key_readable(p_key text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce((SELECT ekg.readable(n.scope, n.kind, n.props) FROM ekg.node n WHERE n.key = p_key
+                   ORDER BY (n.valid_to IS NULL) DESC, n.valid_from DESC, n.id DESC LIMIT 1), false)
+$$;
+REVOKE ALL ON FUNCTION ekg.key_readable(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ekg.key_readable(text) TO app_user;
+
 ALTER TABLE ekg.node ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ekg.edge ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS service_read ON ekg.node;
 CREATE POLICY service_read ON ekg.node FOR SELECT TO app_service USING (true);
 DROP POLICY IF EXISTS user_read ON ekg.node;
-CREATE POLICY user_read ON ekg.node FOR SELECT TO app_user USING (ekg.readable(scope, kind, props));
+CREATE POLICY user_read ON ekg.node FOR SELECT TO app_user USING (ekg.readable(scope, kind, props) AND ekg.key_readable(key));
 DROP POLICY IF EXISTS service_read ON ekg.edge;
 CREATE POLICY service_read ON ekg.edge FOR SELECT TO app_service USING (true);
--- An edge says something about both ends, so it is readable only when both are (the node policy applies inside).
+-- An edge says something about both ends, so it is readable only when both are.
 DROP POLICY IF EXISTS user_read ON ekg.edge;
-CREATE POLICY user_read ON ekg.edge FOR SELECT TO app_user USING (
-  EXISTS (SELECT 1 FROM ekg.node a WHERE a.key = src) AND EXISTS (SELECT 1 FROM ekg.node b WHERE b.key = dst));
+CREATE POLICY user_read ON ekg.edge FOR SELECT TO app_user USING (ekg.key_readable(src) AND ekg.key_readable(dst));
 
 -- The whole desired graph in, the difference written: a row that is gone or changed is closed at `at`, a key with no open row
 -- is inserted (from its own valid time when it is new, from `at` when it is a new version). Refuses an empty graph, so a sync
