@@ -81,12 +81,17 @@ function diffTable(was, now) {
   const dong = []
   const free = [...now]
   const left = []
+  // Equal rows with the same id are kept first, over the whole table, so a twin of a changed row is not taken for its move.
+  const rest = []
   for (const b of was) {
     const i = free.findIndex((a) => a.bam === b.bam && a.ruleId === b.ruleId)
-    const j = i >= 0 ? i : free.findIndex((a) => a.bam === b.bam)
+    if (i < 0) { rest.push(b); continue }
+    dong.push({ trangThai: 'giu', truoc: view(b), sau: view(free.splice(i, 1)[0]) })
+  }
+  for (const b of rest) {
+    const j = free.findIndex((a) => a.bam === b.bam)
     if (j < 0) { left.push(b); continue }
-    const [a] = free.splice(j, 1)
-    dong.push({ trangThai: a.ruleId === b.ruleId ? 'giu' : 'doi-cho', truoc: view(b), sau: view(a) })
+    dong.push({ trangThai: 'doi-cho', truoc: view(b), sau: view(free.splice(j, 1)[0]) })
   }
   for (const b of left) {
     const j = free.findIndex((a) => a.ruleId === b.ruleId)
@@ -123,7 +128,7 @@ export function clauseEffects({ links, clauses, before, after, diff }) {
     const [b, a] = [was.get(idOf(l)), now.get(idOf(l))]
     const [truoc, sau] = [linkState(l, clause, b), linkState(l, clause, a)]
     if (truoc === sau && sau === 'ok') continue
-    const moved = sau === 'ok' ? null : after.find((c) => c.loai === l.loai && c.quyTrinh === l.quy_trinh && c.bam === l.bam_dich && c.id !== idOf(l))
+    const moved = sau === 'ok' || a?.bam === l.bam_dich ? null : after.find((c) => c.loai === l.loai && c.quyTrinh === l.quy_trinh && c.bam === l.bam_dich && c.id !== idOf(l))
     lienKet.push({ ma: l.ma, ten: clause?.ten ?? null, ref: l.ref, tieuDe: clause?.tieuDe ?? null, loai: l.loai, dich: l.dich,
       nhan: (a ?? b)?.label ?? '', truoc, sau, dichMoi: moved?.dich ?? null })
   }

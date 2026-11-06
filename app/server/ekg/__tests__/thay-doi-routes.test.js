@@ -288,4 +288,7 @@ test('draft: a user with both roles still cannot post for another team; a plain 
   const ok = await plain.call('GET', '/api/thay-doi/khac/duong-di')
   assert.equal(ok.statusCode, 200)
   assert.equal(plain.s.calls.some((c) => c.includes('/workflow-dmn/')), false)
+  const posted = await plain.call('POST', '/api/thay-doi/khac/nhap', { graph: draftGraph((g) => { g.process.key = 'khac'; return g }), baseVersion: 1 })
+  assert.equal(posted.statusCode, 200, posted.body)
+  assert.equal(posted.json().key, 'khac')
 })

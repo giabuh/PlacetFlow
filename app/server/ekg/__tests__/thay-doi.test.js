@@ -224,3 +224,44 @@ test('clauseEffects sorts by ma, ref, loai, dich', () => {
   assert.deepEqual(out.lienKet.map((x) => [x.ma, x.ref, x.dich]), [
     ['a', 'Điều 2', cs[0].dich], ['a', 'Điều 2', cs[1].dich], ['a', 'Điều 3', cs[1].dich], ['b', 'Điều 2', cs[1].dich]])
 })
+
+// A copy of rule r2 as r9 at the end of the table (the same text, so the same hash).
+const withTwin = () => {
+  const r2 = /<rule id="r2">[\s\S]*?<\/rule>/.exec(CAP)[0]
+  return CAP.replace('</decisionTable>', `${r2.replaceAll('r2', 'r9')}</decisionTable>`)
+}
+const R2_TRUE = (xml) => edit(xml, '<rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>== false</text>', '<rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>== true</text>')
+
+test('twin rows: the unchanged twin stays giu and the edited row is doi, not a doi-cho / them / bo triple', () => {
+  const twin = withTwin()
+  const d = diffShapes(shape(BPMN, [twin, DK]), shape(BPMN, [R2_TRUE(twin), DK]))
+  assert.deepEqual(tableOf(d, 'muaSam_capDuyet').dong.map((x) => [x.trangThai, x.truoc.id, x.sau.id]),
+    [['doi', 'luat:mua-sam:muaSam_capDuyet#r2', 'luat:mua-sam:muaSam_capDuyet#r2']])
+})
+
+test('clauseEffects: dichMoi stays null when the link own row still holds the linked text (an identical twin exists)', () => {
+  const twin = withTwin()
+  const before = shape(BPMN, [twin, DK])
+  const r2 = before.candidates.find((c) => c.dich === 'muaSam_capDuyet#r2')
+  const out = clauseEffects({ links: [linkOf(r2, { ref: 'Điều 9' })], clauses: { 'qc#Điều 9': { ten: 'Q', tieuDe: 'T', bam: 'changed' } }, before: before.candidates, after: before.candidates, diff: diffShapes(before, before) })
+  assert.deepEqual([out.lienKet[0].truoc, out.lienKet[0].sau, out.lienKet[0].dichMoi], ['xem-lai', 'xem-lai', null])
+})
+
+test('clauseEffects: a link that was xem-lai and is ok now is still listed (the draft restored the linked text)', () => {
+  const before = shape()
+  const after = shape(BPMN, [R2_TRUE(CAP), DK])
+  const now = after.candidates.find((c) => c.dich === 'muaSam_capDuyet#r2')
+  const out = clauseEffects({ links: [linkOf(now)], clauses, before: before.candidates, after: after.candidates, diff: diffShapes(before, after) })
+  assert.deepEqual(out.lienKet.map((x) => [x.truoc, x.sau, x.dichMoi]), [['xem-lai', 'ok', null]])
+})
+
+test('clauseEffects: an added step without a link is chuaCoDieu (loai buoc), with a link it is not', () => {
+  const before = shape()
+  const task = '<userTask id="kiemTra" name="Kiểm tra thêm" flowable:candidateGroups="ke-toan"/>'
+  const added = shape(edit(BPMN, '<serviceTask id="issue" ', `${task}<serviceTask id="issue" `))
+  const diff = diffShapes(before, added)
+  const out = clauseEffects({ links: [], clauses, before: before.candidates, after: added.candidates, diff })
+  assert.deepEqual(out.chuaCoDieu.map((x) => [x.loai, x.dich, x.nhan]), [['buoc', 'kiemTra', 'Bước Kiểm tra thêm']])
+  const step = added.candidates.find((c) => c.dich === 'kiemTra')
+  assert.deepEqual(clauseEffects({ links: [linkOf(step)], clauses, before: before.candidates, after: added.candidates, diff }).chuaCoDieu, [])
+})
