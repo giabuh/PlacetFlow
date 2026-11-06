@@ -228,6 +228,7 @@ test('a phone shows the diagram of a process, and creating there asks for a comp
   assert.deepEqual(phone.posted(CHECK), [])
   phone.close()
   const creating = await open({ processKey: null, wide: false })
+  assert.match(creating.text(), /← Quản lý quy trình/)
   assert.match(creating.text(), /Hãy mở trên máy tính để vẽ quy trình\./)
   assert.deepEqual(creating.calls, [])
 })

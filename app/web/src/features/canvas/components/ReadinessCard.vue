@@ -32,7 +32,7 @@ const manager = computed(() => {
 </script>
 
 <template>
-  <section class="flex flex-col gap-2 rounded-card border border-smoke bg-canvas p-4">
+  <section class="flex h-full flex-col gap-2 rounded-card border border-smoke bg-canvas p-4">
     <h3 class="text-title font-semibold">Tổ chức đã sẵn sàng chưa?</h3>
     <p v-if="!data" class="text-body text-slate">Chưa đọc được tình trạng tổ chức.</p>
     <template v-else>
@@ -47,7 +47,7 @@ const manager = computed(() => {
           </template>
         </span>
       </p>
-      <p class="text-body">
+      <p class="mt-auto border-t border-ash pt-3 text-body text-slate">
         <template v-if="manager">Bạn thuộc nhóm {{ manager }}: {{ t('quyTrinh') }} mới sẽ do nhóm này quản lý.</template>
         <template v-else>Bạn chưa thuộc nhóm nào quản lý được {{ t('quyTrinh') }}. Hãy nhờ quản trị hệ thống thêm bạn vào một nhóm.</template>
       </p>

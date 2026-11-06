@@ -329,7 +329,7 @@ function discard() {
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 let describedDone = false
 // Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
-const back = described ? { to: 'settings', label: 'Về Cài đặt' } : { to: 'admin', label: `Về danh sách ${t('quyTrinh')}` }
+const back = described ? { to: 'settings', name: 'Cài đặt', label: 'Về Cài đặt' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
 // Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
 function tellPack(state, process, todo) {
   if (!describedDone) return
@@ -630,7 +630,7 @@ const openNewer = () => run('Đang mở…', async () => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
-      <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
+      <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">{{ `← ${back.name}` }}</UiButton>
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
@@ -679,7 +679,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper px-4 pt-16 pb-4">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
-            <div class="flex flex-col items-start gap-4 lg:flex-row">
+            <div class="flex flex-col items-stretch gap-4 lg:flex-row">
               <StartCard class="min-w-0 flex-1" @describe="openAssistant" @blank="started = true" @files="startFiles" />
               <ReadinessCard v-if="readiness !== undefined" class="w-full lg:w-80" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>

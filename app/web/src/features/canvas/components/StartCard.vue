@@ -9,13 +9,21 @@ import { cleanText } from '../model/text.js'
 
 const emit = defineEmits(['describe', 'blank', 'files'])
 const text = ref('')
+const fileInput = ref(null)
 const length = computed(() => text.value.trim().length)
 const ready = computed(() => length.value >= 20 && length.value <= 4000)
 const describe = () => ready.value && emit('describe', cleanText(text.value).trim())
 const files = (list) => list?.length && emit('files', [...list])
 // Clear the pick so choosing the same file again fires change.
 const pick = (e) => { files(e.target.files); e.target.value = '' }
-const tile = 'flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4'
+const openPicker = () => fileInput.value?.click?.()
+const onDropKey = (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    openPicker()
+  }
+}
+const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-canvas p-4'
 </script>
 
 <template>
@@ -23,21 +31,25 @@ const tile = 'flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4
     <section :class="tile">
       <h3 class="text-title font-semibold">✦ Mô tả bằng lời, AI vẽ giúp</h3>
       <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>
-      <textarea id="start-describe" :value="text" @input="text = $event.target.value" :class="area" rows="5" maxlength="4000"></textarea>
-      <UiButton id="start-describe-go" variant="primary" :disabled="!ready" @click="describe">Vẽ giúp tôi</UiButton>
+      <textarea id="start-describe" :value="text" @input="text = $event.target.value" :class="[area, 'flex-1']" rows="5" maxlength="4000"></textarea>
+      <UiButton id="start-describe-go" class="mt-auto w-full" variant="primary" :disabled="!ready" @click="describe">Vẽ giúp tôi</UiButton>
     </section>
     <section :class="tile">
       <h3 class="text-title font-semibold">▷ Tự vẽ từ đầu</h3>
       <p class="text-body text-slate">Bắt đầu với một khung trống và kéo các khối vào.</p>
-      <UiButton id="start-blank" @click="emit('blank')">Bắt đầu vẽ</UiButton>
+      <UiButton id="start-blank" class="mt-auto w-full" @click="emit('blank')">Bắt đầu vẽ</UiButton>
     </section>
     <section :class="tile">
       <h3 class="text-title font-semibold">⇧ Nạp gói có sẵn</h3>
-      <div id="start-drop" class="rounded-card border border-dashed border-silver p-4 text-center text-body text-slate"
-        @dragover.prevent @drop.prevent="files($event.dataTransfer?.files)">
-        Kéo tệp vào đây
+      <p class="text-small text-slate">Mở tệp {{ t('quyTrinh') }} có sẵn từ máy tính của bạn.</p>
+      <div id="start-drop" role="button" tabindex="0"
+        class="flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-card border border-dashed border-smoke bg-paper-soft p-4 text-center hover:bg-paper"
+        @click="openPicker" @keydown="onDropKey" @dragover.prevent @drop.prevent="files($event.dataTransfer?.files)">
+        <span class="text-body font-medium text-slate">Kéo tệp vào đây</span>
+        <span class="text-micro text-fog">.zip, .bpmn20.xml, .dmn</span>
       </div>
-      <input id="start-files" class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" @change="pick" />
+      <input id="start-files" ref="fileInput" class="sr-only" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" tabindex="-1" @change="pick" />
+      <UiButton id="start-pick" class="mt-auto w-full" @click="openPicker">Chọn tệp từ máy</UiButton>
     </section>
   </div>
 </template>
