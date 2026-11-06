@@ -61,6 +61,8 @@ test('a suggestion card follows its canvas tab forward only: opened, drawn, depl
   const drawing = { 'Tạm ứng': { id: 'a', state: 'opened' }, 'Mua sắm': { id: 'b', state: 'opened' } }
   assert.equal(noteDrawing(drawing, { id: 'zz', state: 'drawn' }), false, 'a tab of another page')
   assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn', name: 'Tạm ứng chuyến xe' }), true)
+  assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn', todo: ['Hãy chọn nhóm được gửi'] }), true, 'the same state updates what is left')
+  assert.deepEqual(drawing['Tạm ứng'].todo, ['Hãy chọn nhóm được gửi'])
   assert.equal(noteDrawing(drawing, { id: 'a', state: 'deployed', name: 'Tạm ứng chuyến xe', key: 'tam-ung-chuyen-xe' }), true)
   assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn' }), false, 'a late message cannot undo a deploy')
   assert.equal(noteDrawing(drawing, { id: 'a', state: 'nonsense' }), false)

@@ -247,6 +247,8 @@ const open = () => {
 }
 
 // The race is in model/preview-state.js: an answer applies only to the graph it was asked about, else the current one is asked.
+let listAfterDraw = false
+let drawnFromPack = false
 const preview = createPreview({
   wireOf: () => (editable.value ? { graph: graph.value, baseVersion: baseVersion.value } : null),
   ask: (wire) => api('/admin/canvas/check', { method: 'POST', body: wire }),
@@ -260,6 +262,9 @@ const preview = createPreview({
     answered = store.get().graph
     fixStale.value = false
     store.setAnswer(answer)
+    // After an AI drawing the errors are what is left to do: shown at once, and told to the pack card it came from.
+    if (listAfterDraw) { listAfterDraw = false; if (errors.value.length) listOpen.value = true }
+    if (drawnFromPack) tellPack('drawn', graph.value.process, [...new Set(errors.value.map((f) => f.message))])
   },
   onFail() { checkFailed.value = true },
   alive: () => mounted,
@@ -323,11 +328,11 @@ function discard() {
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 let describedDone = false
 // Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
-function tellPack(state, process) {
+function tellPack(state, process, todo) {
   if (!describedDone) return
   try {
     const c = new BroadcastChannel(DRAW_CHANNEL)
-    c.postMessage({ id: props.describe, state, name: process.name, key: process.key })
+    c.postMessage({ id: props.describe, state, name: process.name, key: process.key, ...(todo && { todo }) })
     c.close()
   } catch { /* an old browser: the card just keeps its state */ }
 }
@@ -438,6 +443,8 @@ async function handoff({ spec, notes, aiCriteria }) {
   saveGoiY(storage, draftStoreKey, goiY.value)
   side.value = null
   runReveal(next)
+  listAfterDraw = true
+  drawnFromPack = describedDone
   tellPack('drawn', next.process)
 }
 function readNotes() {
@@ -561,6 +568,7 @@ const deploy = () => run('Đang triển khai…', async () => {
   autosave.clear()
   forgetGoiY()
   confirming.value = false
+  drawnFromPack = false
   tellPack('deployed', graph.value.process)
   toast({ title: `Đã triển khai ${graph.value.process.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
   await refresh()

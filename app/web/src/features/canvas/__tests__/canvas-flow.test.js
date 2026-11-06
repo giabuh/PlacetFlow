@@ -1095,3 +1095,23 @@ test('a canvas opened from a pack suggestion tells the pack screen when the AI h
     ear.close()
   }
 })
+
+test('after an AI drawing its errors open at once, the pack card hears them, and who may send is one click', async () => {
+  const heard = []
+  const ear = new BroadcastChannel('dxos-goi-ve')
+  ear.onmessage = (e) => heard.push(e.data)
+  const STARTERS = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
+  const check = (b) => ({ ...echo(b), findings: b.graph.process.starters?.length === 0 ? [STARTERS] : [] })
+  const empty = () => { const g = fromSpec()(); g.graph.process.starters = []; return g }
+  try {
+    const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': empty, [CHECK]: check }, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
+    for (let i = 0; i < 150 && !heard.some((m) => m.todo?.length); i++) { await new Promise((r) => setTimeout(r, 20)); await settle() }
+    assert.match(screen.text(), /Hãy chọn nhóm được gửi/)
+    assert.ok(screen.button('Để mọi người cùng gửi'), 'the list is open with the fix')
+    assert.deepEqual(heard.find((m) => m.todo?.length).todo, [STARTERS.message])
+    await screen.click('Để mọi người cùng gửi')
+    assert.equal(screen.board.props.graph.process.starters, null)
+  } finally {
+    ear.close()
+  }
+})

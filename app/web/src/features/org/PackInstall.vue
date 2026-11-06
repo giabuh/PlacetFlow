@@ -27,7 +27,9 @@ const confirming = ref(false)
 const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', 'Cài vào hệ thống', `AI đề xuất ${t('quyTrinh')}`])
 const steps = computed(() => {
   const states = stepStates({ files: files.value, preview: preview.value, result: result.value, suggestion: suggestion.value })
-  return stepNames.value.map((name, i) => ({ name, state: states[i] }))
+  const all = suggestion.value?.processes.length
+  const deployed = Object.values(drawing.value).filter((d) => d.state === 'deployed').length
+  return stepNames.value.map((name, i) => ({ name, state: states[i], said: i === 3 && deployed ? `Đã triển khai ${deployed}/${all}` : null }))
 })
 const STEP_CARD = { done: 'border-green-tint bg-green-tint/40', current: 'border-blue bg-blue-tint', bad: 'border-red bg-red-tint', next: 'border-dashed border-smoke bg-canvas' }
 const STEP_MARK = { done: 'bg-green text-canvas', current: 'bg-blue text-canvas', bad: 'bg-red text-canvas', next: 'border border-dashed border-smoke text-fog' }
@@ -177,7 +179,7 @@ function saveAccounts() {
         :aria-current="s.state === 'current' ? 'step' : undefined">
         <span class="grid size-7 shrink-0 place-items-center rounded-pill text-small font-semibold" :class="STEP_MARK[s.state]" aria-hidden="true">{{ s.state === 'done' ? '✓' : s.state === 'bad' ? '!' : i + 1 }}</span>
         <span class="min-w-0">
-          <span class="block text-micro text-fog">{{ STEP_SAID[s.state] }}</span>
+          <span class="block text-micro text-fog">{{ s.said ?? STEP_SAID[s.state] }}</span>
           <span class="block font-semibold wrap-anywhere">{{ s.name }}</span>
         </span>
       </li>
@@ -322,6 +324,13 @@ function saveAccounts() {
               <UiBadge :tone="DRAW_STATE[drawing[p.ten].state].tone">{{ DRAW_STATE[drawing[p.ten].state].text }}</UiBadge>
               <span v-if="drawing[p.ten].name" class="min-w-0 text-small text-steel wrap-anywhere">{{ drawing[p.ten].name }}</span>
             </p>
+            <div v-if="drawing[p.ten]?.state === 'drawn' && drawing[p.ten].todo" class="text-small" role="status">
+              <p v-if="!drawing[p.ten].todo.length" class="text-green">Không còn lỗi: mở bản vẽ, xem lại rồi bấm Triển khai bản mới.</p>
+              <template v-else>
+                <p class="font-medium text-amber">Còn {{ drawing[p.ten].todo.length }} việc trước khi triển khai, làm trên khung vẽ:</p>
+                <ul class="list-disc pl-5"><li v-for="x in drawing[p.ten].todo" :key="x" class="wrap-anywhere">{{ x }}</li></ul>
+              </template>
+            </div>
             <p class="wrap-anywhere">{{ p.lyDo }}</p>
             <p class="rounded-input bg-paper-soft px-2.5 py-2 text-small wrap-anywhere"><span class="font-medium">{{ capitalize(t('nguoiDuyet')) }}:</span> {{ p.nguoiDuyet }}</p>
             <details class="text-small"><summary class="cursor-pointer text-steel">Xem mô tả AI sẽ dùng để vẽ</summary><p class="mt-1 wrap-anywhere">{{ p.moTaVe }}</p></details>

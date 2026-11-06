@@ -7,16 +7,18 @@ import { DRAW_CHANNEL } from '../../core/router.js'
 // Memory only, never storage: the result holds the first-time passwords. A sign-out reloads the page and clears it.
 export const kept = { files: ref([]), preview: ref(null), result: ref(null), suggestion: ref(null), failure: ref(null), asking: ref(false), table: ref('units'), tab: ref('org'), picks: 0, drawing: ref({}) }
 
-// How far each suggestion has come, by its name; only forward, so a late message cannot undo a deploy.
+// How far each suggestion has come, by its name, and what its canvas says is left to do before the deploy.
+// Never back, so a late message cannot undo a deploy; the same state again updates what is left.
 export const DRAW_STATE = {
   opened: { rank: 1, tone: 'current', text: 'Đang vẽ ở thẻ khác' },
   drawn: { rank: 2, tone: 'wait', text: 'AI đã vẽ, chưa triển khai' },
   deployed: { rank: 3, tone: 'good', text: 'Đã triển khai' },
 }
-export function noteDrawing(drawing, { id, state, name, key } = {}) {
+export function noteDrawing(drawing, { id, state, name, key, todo } = {}) {
   const entry = Object.values(drawing).find((d) => d.id === id)
-  if (!entry || !DRAW_STATE[state] || DRAW_STATE[state].rank <= DRAW_STATE[entry.state].rank) return false
-  Object.assign(entry, { state }, name ? { name } : {}, key ? { key } : {})
+  if (!entry || !DRAW_STATE[state] || DRAW_STATE[state].rank < DRAW_STATE[entry.state].rank) return false
+  Object.assign(entry, { state }, name ? { name } : {}, key ? { key } : {}, Array.isArray(todo) ? { todo: todo.map(String).slice(0, 5) } : {})
+  if (state === 'deployed') delete entry.todo
   return true
 }
 let channel = null
