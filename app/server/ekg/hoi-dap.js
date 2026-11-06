@@ -63,15 +63,18 @@ const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d)
 const money = (n) => (typeof n === 'number' && Number.isFinite(n) ? vnd(n) : null)
 const line = (name, value) => (value || value === 0 ? [`${name}: ${value}`] : [])
 const short = (s) => (typeof s === 'string' ? s.slice(0, 200) : null)
+// An unnamed vendor's label is its key (resolve.js), which can hold a bank account: never shown or sent.
+const vendorLabel = (label, key) => (typeof label === 'string' && label.trim() && label !== key && !label.startsWith('Vendor:') ? short(label) : 'Nhà cung cấp chưa rõ tên')
+const LINK_CAP = 30 // ekg_hoi_nut returns at most 30 links
 
 // The whitelist of what the model and the node card read per kind: never a submitter, a contact value or a vendor key.
-function linesOf(kind, label, p, links, cat) {
+function linesOf(kind, label, p, links, cat, capped = false) {
   p = p ?? {}
   if (kind === 'Request') return [
     ...line('Số tiền', money(p.amount)),
     ...line('Đơn vị', p.unit && (cat.names.unit.get(p.unit) ?? p.unit)),
     ...line('Loại chi', p.category && (cat.names.category.get(p.category) ?? p.category)),
-    ...line('Nhà cung cấp', (p.vendor && cat.names.vendor.get(p.vendor)) || short(p.vendorName)),
+    ...line('Nhà cung cấp', p.vendor ? cat.names.vendor.get(p.vendor) ?? vendorLabel(p.vendorName, p.vendor) : p.vendorName && vendorLabel(p.vendorName)),
     ...line('Ngày gửi', isDate(p.submittedAt) && day(p.submittedAt)),
     ...line('Trạng thái', STATUS_LABEL[p.status]),
     ...line('Ngày quyết định', isDate(p.decidedAt) && day(p.decidedAt)),
@@ -89,10 +92,13 @@ function linesOf(kind, label, p, links, cat) {
   }
   const counts = new Map()
   for (const l of links ?? []) counts.set(l.kind, (counts.get(l.kind) ?? 0) + 1)
-  return [...line('Tên', short(label)), ...[...counts].map(([k, n]) => `Liên kết: ${n} ${kindLabel(k)}`)]
+  return [...line('Tên', short(label)), ...[...counts].map(([k, n]) => (capped ? `Liên kết: từ ${n} ${kindLabel(k)} trở lên` : `Liên kết: ${n} ${kindLabel(k)}`))]
 }
 // No tool lists persons (spec 9, Decision 8), and a person's key holds their username.
 const visibleLinks = (links) => (Array.isArray(links) ? links : []).filter((l) => l?.kind !== 'Person')
+  .map((l) => (l.kind === 'Vendor' ? { ...l, label: vendorLabel(l.label, l.key) } : l))
+const capped = (n) => Array.isArray(n.links) && n.links.length >= LINK_CAP
+const labelOf = (n) => (n.kind === 'Vendor' ? vendorLabel(n.label, n.key) : n.label)
 
 export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date() }) {
   const semantic = Boolean(embedder?.enabled)
@@ -103,8 +109,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
 
   // The catalog the user can read. Vendor keys (`Vendor:stk:<bank account>`) carry contact values, so the model sees
   // `ncc-<n>` instead, mapped back here.
-  async function catalogOf(user) {
-    const c = (await rpc(user, 'ekg_hoi_danh_muc', {})) ?? {}
+  const catalogOf = async (user) => catalogFrom(await rpc(user, 'ekg_hoi_danh_muc', {}))
+  function catalogFrom(c) {
+    c = c ?? {}
     const arr = (x) => (Array.isArray(x) ? x.filter((e) => e && typeof e === 'object') : [])
     const alias = new Map()
     const hide = (key) => {
@@ -116,7 +123,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       don_vi: new Map(arr(c.units).map((u) => [u.code, { filter: u.code, key: `Unit:${u.code}`, name: u.name }])),
       quy_trinh: new Map(arr(c.processes).map((p) => [p.key, { filter: p.key, key: `Process:${p.key}`, name: p.name }])),
       loai_chi: new Map(arr(c.categories).map((x) => [x.code, { filter: x.code, key: `Category:${x.code}`, name: x.name }])),
-      nha_cung_cap: new Map(arr(c.vendors).map((v) => [hide(v.key), { filter: v.key, key: v.key, name: v.name }])),
+      nha_cung_cap: new Map(arr(c.vendors).map((v) => [hide(v.key), { filter: v.key, key: v.key, name: vendorLabel(v.name, v.key) }])),
     }
     const names = Object.fromEntries(Object.entries(LISTS).map(([field, [param]]) => [param, new Map([...lists[field].values()].map((e) => [e.filter, e.name]))]))
     return { lists, names, hide, years: Array.isArray(c.years) ? c.years.filter(Number.isInteger) : [] }
@@ -179,7 +186,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   }
 
   const fact = (cat, key, kind, ten, chiTiet) => ({ key, id: cat.hide(key), kind, loai: kindLabel(kind), ten: String(ten ?? ''), chiTiet })
-  const requestFact = (cat, r) => fact(cat, r.key, 'Request', r.label, linesOf('Request', r.label, r.props, [], cat))
+  const requestFact = (cat, r) => fact(cat, r.key, 'Request', short(r.label), linesOf('Request', r.label, r.props, [], cat))
 
   async function run(user, step, i, cat, question) {
     if (step.tool === 'tim_ho_so') {
@@ -191,8 +198,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const agg = (group, ten, count, amount) => ({ key: `tong-hop:${i}:${group}`, id: `tong-hop:${i}:${cat.hide(group)}`, kind: 'TongHop', loai: kindLabel('TongHop'),
         ten: String(ten ?? ''), chiTiet: [`Số đề nghị: ${Number(count) || 0}`, `Tổng tiền: ${vnd(Number(amount) || 0)}`] })
       const groups = Array.isArray(res.groups) ? res.groups : []
-      return { count: Number(res.count) || 0, facts: [agg('tat-ca', `Tất cả (${step.label})`, res.count, res.amount),
-        ...groups.map((g) => agg(g.group ?? 'khong-ro', step.by === 'status' ? STATUS_LABEL[g.group] ?? g.label : g.label ?? 'Không rõ', g.count, g.amount))] }
+      return { count: Number(res.count) || 0, facts: [agg('tat-ca', 'Tất cả', res.count, res.amount),
+        ...groups.map((g) => agg(g.group || 'khong-ro', step.by === 'status' ? STATUS_LABEL[g.group] ?? (g.label || 'Không rõ')
+          : step.by === 'vendor' ? vendorLabel(g.label, g.group) : short(g.label) || 'Không rõ', g.count, g.amount))] }
     }
     if (step.tool === 'ngan_sach') {
       const rows = (await rpc(user, 'ekg_hoi_ngan_sach', step.params)) ?? []
@@ -200,7 +208,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     }
     const n = await rpc(user, 'ekg_hoi_nut', { key: step.key })
     if (!n) return { count: 0, facts: [] }
-    return { count: 1, facts: [fact(cat, n.key, n.kind, n.label, linesOf(n.kind, n.label, n.props, visibleLinks(n.links), cat))] }
+    return { count: 1, facts: [fact(cat, n.key, n.kind, labelOf(n), linesOf(n.kind, labelOf(n), n.props, visibleLinks(n.links), cat, capped(n)))] }
   }
 
   const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: f.kind !== 'TongHop' })
@@ -258,30 +266,36 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const byId = new Map()
       for (const f of ran.flatMap((r) => r.facts)) if (!byId.has(f.id) && byId.size < MAX_FACTS) byId.set(f.id, f)
       const facts = [...byId.values()]
+      let a
       try {
         const content = JSON.stringify({ cauHoi, facts: facts.map(({ id, loai, ten, chiTiet }) => ({ id, loai, ten, chiTiet })) })
-        const a = toolArgs(await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL]), 'tra_loi')
-        const allowed = new Set([cauHoi, ...facts.flatMap((f) => [f.ten, ...f.chiTiet])].flatMap((t) => numbersOf(t))
-          .flatMap((n) => [n, ...n.split('/'), ...n.split('.')]))
-        const reason = refusal(a, byId, allowed)
-        if (reason) {
-          log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
-          return fallback(user, cauHoi, cat, steps)
-        }
-        return { answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations: [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))), steps, search }
+        a = toolArgs(await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL]), 'tra_loi')
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no answer from the AI, fixed answer shown')
         return fallback(user, cauHoi, cat, steps)
       }
+      // narrate.js's rule (dates split on '/'), plus the absolute value of a negative figure ("vượt 5.000.000 đ").
+      const allowed = new Set([cauHoi, ...facts.flatMap((f) => [f.ten, ...f.chiTiet])].flatMap((t) => numbersOf(t))
+        .flatMap((n) => [n, ...n.split('/'), ...(n.startsWith('-') ? [n.slice(1)] : [])]))
+      const reason = refusal(a, byId, allowed)
+      if (reason) {
+        log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
+        return fallback(user, cauHoi, cat, steps)
+      }
+      return { answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations: [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))), steps, search }
     },
 
     async node(user, key) {
-      const [n, cat] = await Promise.all([rpc(user, 'ekg_hoi_nut', { key }), catalogOf(user)])
+      // Without the catalog the card still shows, with codes instead of names.
+      const [n, cat] = await Promise.all([rpc(user, 'ekg_hoi_nut', { key }), catalogOf(user).catch((err) => {
+        log?.warn({ err, detail: err.detail }, 'hoi dap: catalog unavailable for the node card')
+        return catalogFrom({})
+      })])
       if (!n || n.kind === 'Person') throw new HttpError(404, NOT_FOUND)
       const links = visibleLinks(n.links)
       return {
-        key: n.key, kind: n.kind, kindLabel: kindLabel(n.kind), label: n.label,
-        facts: linesOf(n.kind, n.label, n.props, links, cat).map((l) => { const i = l.indexOf(': '); return { name: l.slice(0, i), value: l.slice(i + 2) } }),
+        key: n.key, kind: n.kind, kindLabel: kindLabel(n.kind), label: labelOf(n),
+        facts: linesOf(n.kind, labelOf(n), n.props, links, cat, capped(n)).map((l) => { const i = l.indexOf(': '); return { name: l.slice(0, i), value: l.slice(i + 2) } }),
         links: links.map((l) => ({ edge: l.edge, edgeLabel: l.dir === 'in' ? `${kindLabel(l.kind)} liên quan` : EDGE_LABEL[l.edge] ?? l.edge,
           key: l.key, kind: l.kind, kindLabel: kindLabel(l.kind), label: l.label })),
       }
