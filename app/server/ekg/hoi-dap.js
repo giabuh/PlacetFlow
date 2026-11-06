@@ -258,7 +258,6 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const byId = new Map()
       for (const f of ran.flatMap((r) => r.facts)) if (!byId.has(f.id) && byId.size < MAX_FACTS) byId.set(f.id, f)
       const facts = [...byId.values()]
-      if (!facts.length) return fallback(user, cauHoi, cat, steps)
       try {
         const content = JSON.stringify({ cauHoi, facts: facts.map(({ id, loai, ten, chiTiet }) => ({ id, loai, ten, chiTiet })) })
         const a = toolArgs(await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL]), 'tra_loi')

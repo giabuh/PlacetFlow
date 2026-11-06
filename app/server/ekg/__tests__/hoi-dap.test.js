@@ -16,7 +16,7 @@ const REQ = { key: 'Request:pi:p1', label: 'Quảng cáo mạng xã hội', scor
   amount: 12_000_000, unit: 'mkt', category: 'qc', vendor: null, vendorName: 'Báo Tuổi Trẻ', submitter: 'nv.mkt', status: 'approved',
   submittedAt: '2026-03-05', decidedAt: '2026-03-07', title: 'Quảng cáo mạng xã hội', reasons: ['Thiếu báo giá', 'Bổ sung hợp đồng'], process: 'mua-sam', year: 2026 } }
 
-function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [] } = {}) {
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop } = {}) {
   const calls = []
   const prompts = []
   const warns = []
@@ -26,7 +26,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     const name = path.slice('/data/rpc/'.length)
     if (name === 'ekg_hoi_danh_muc') return CATALOG
     if (name === 'ekg_hoi_ho_so') return typeof rows === 'function' ? rows(opts.body.p) : { total: rows.length, rows }
-    if (name === 'ekg_hoi_tong_hop') return { count: 3, amount: 30_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 30_000_000 }] }
+    if (name === 'ekg_hoi_tong_hop') return tongHop ?? { count: 3, amount: 30_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 30_000_000 }] }
     if (name === 'ekg_hoi_ngan_sach') return [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000 }]
     if (name === 'ekg_hoi_nut') return nut
     if (name === 'ekg_hoi_tuong_tu') return similar
@@ -94,6 +94,18 @@ test('each tool maps to its function and parameters', async () => {
   await t.hoiDap.ask(USER, 'Nhà cung cấp quảng cáo')
   assert.equal(t.rpcs('ekg_hoi_tong_hop')[0].p.by, 'unit', 'default group')
   assert.deepEqual(t.rpcs('ekg_hoi_nut').map((c) => c.p), [{ key: 'Vendor:stk:0123456789' }, { key: 'Category:qc' }])
+
+  const v = harness({ plan: { buoc: [{ cong_cu: 'xem', doi_tuong_loai: 'nha_cung_cap', doi_tuong: 'ncc-1' }, { cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap' }] },
+    answer: { cau_tra_loi: 'Có một nhà cung cấp.', trich_dan: ['ncc-1'], du_du_lieu: true },
+    nut: { key: 'Vendor:stk:0123456789', kind: 'Vendor', label: 'Công ty Quảng Cáo Sao', props: {}, links: [] },
+    tongHop: { count: 1, amount: 5, groups: [{ group: 'Vendor:stk:0123456789', label: 'Công ty Quảng Cáo Sao', count: 1, amount: 5 }] } })
+  const out = await v.hoiDap.ask(USER, 'Nhà cung cấp nào?')
+  assert.doesNotMatch(v.prompts[1][1].content, /0123456789/, 'nor through a fact id of the answer call')
+  assert.deepEqual(out.citations.map((c) => c.key), ['Vendor:stk:0123456789'])
+
+  const empty = harness({ plan: FIND, rows: [], answer: { cau_tra_loi: 'Không có đề nghị nào khớp.', trich_dan: [], du_du_lieu: false } })
+  const none = await empty.hoiDap.ask(USER, 'Có đề nghị bị từ chối nào không?')
+  assert.deepEqual(none.answer, { text: 'Không có đề nghị nào khớp.', by: 'ai' }, 'an empty result is still answered by the model')
 })
 
 test('semantic search with one embed call, keyword search when it is off, fails or finds nothing', async () => {
