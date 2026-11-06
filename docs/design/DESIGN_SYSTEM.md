@@ -3,8 +3,10 @@
 
 Chuẩn giao diện của ứng dụng "Trình duyệt số" (`app/web`). Mọi lần chỉnh giao diện bám theo tài liệu này.
 
-Phong cách (Giao diện V2): bảng điều khiển sáng, tối giản. Nền trắng, viền mảnh thay cho đổ bóng, chữ Inter, một màu
-nhấn xanh dương, không icon trang trí. Khung trang gồm thanh bên 240px và thanh trên cùng.
+Phong cách (làm mới theo HUTECH, 2026-11): thẻ nổi có viền dày và cạnh dưới đậm, nút tròn bấm lún 3px, thanh bên xanh đậm
+`#0a5ea6` với mục đang chọn nhấn vàng, chữ thân Be Vietnam Pro, tiêu đề Plus Jakarta Sans, một màu nhấn xanh `#0b6fc0`,
+không icon trang trí. Khung trang gồm thanh bên 240px (`w-60`) và thanh trên cùng 60px (`h-15`). Khung vẽ quy trình
+giữ giao diện cũ, xem "Vùng giữ giao diện cũ (khung vẽ)".
 
 Tham chiếu hình ảnh: bản phác thảo V2 (`docs/design/giao-dien-v2-ban-phac-thao.png`). Số liệu trên bản phác thảo chỉ là
 minh họa; màn hình thật chỉ hiện số mà API trả về.
@@ -31,52 +33,59 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 
 | Token (class `bg-…`, `text-…`, `border-…`) | Giá trị | Dùng cho |
 |---|---|---|
-| `canvas` | `#ffffff` | Nền trang, thẻ, popover; chữ trên nền đậm |
-| `paper` | `#f5f5f5` | Nền phụ, nền hover |
-| `paper-soft` | `#fafafa` | Hàng tiêu đề bảng, khối phụ không viền |
-| `ash` | `#e5e5e5` | Viền mặc định của thẻ, bảng, đường chia |
-| `smoke` | `#d4d4d4` | Viền ô nhập, viền nhấn mạnh |
-| `ink` | `#0a0a0a` | Chữ đậm nhất; nền lớp phủ mờ sau hộp thoại (`bg-ink/32`). Không làm nền nút |
-| `charcoal` | `#171717` | Chữ thân, tiêu đề |
-| `slate`, `steel` | `#404040`, `#525252` | Chữ phụ |
-| `fog` | `#666666` | Chữ mờ, mô tả, nhãn nhỏ (đạt tương phản AA ≥ 4,5:1 trên cả các nền nhạt như `amber-tint`) |
-| `silver` | `#a3a3a3` | Chỉ cho chi tiết trang trí, không cho chữ cần đọc |
-| `blue` | `#2563eb` | Màu nhấn duy nhất: nút chính, liên kết, mục đang chọn, bước đang chờ người, ô logo |
-| `blue-deep`, `blue-tint` | `#1e40af`, `#eaf2ff` | Chữ và nền của mục đang chọn |
-| `green`, `green-tint` | `#15803d`, `#dcfce7` | Trạng thái tốt |
-| `amber`, `amber-tint` | `#b45309`, `#fef3c7` | Trạng thái chờ, cần lưu ý, chuyển cấp |
-| `red`, `red-deep`, `red-tint` | `#dc2626`, `#b91c1c`, `#fee2e2` | Nút nguy hiểm, lỗi, trạng thái xấu |
-| `violet` | `#7c3aed` | Dự phòng cho nhãn phân loại |
+| `canvas` | `#ffffff` | Nền thẻ, popover; chữ trên nền đậm |
+| `paper` | `#f3f7fc` | Nền phụ, hàng tiêu đề bảng |
+| `paper-soft` | `#f4f7fb` | Nền ứng dụng, khối phụ không viền |
+| `ash` | `#e5e9f0` | Viền mảnh, đường chia |
+| `smoke`, `smoke-hover` | `#cfd8e3`, `#b9c3d1` | Viền ô nhập, viền nút phụ; `smoke-hover` là viền ô nhập khi rê chuột |
+| `ink` | `#0b1424` | Chữ đậm nhất; nền lớp phủ mờ sau hộp thoại (`bg-ink/45`; bản cũ trong khung vẽ `bg-ink/32`) |
+| `charcoal` | `#152033` | Chữ thân, tiêu đề |
+| `slate`, `steel` | `#344054`, `#475467` | Chữ phụ |
+| `fog` | `#667085` | Chữ mờ, mô tả, nhãn nhỏ |
+| `silver` | `#98a2b3` | Chỉ cho chi tiết trang trí, không cho chữ cần đọc |
+| `blue`, `blue-deep`, `blue-tint` | `#0b6fc0`, `#0a5ea6`, `#e8f3fc` | Màu nhấn: nút chính, liên kết, bước đang chờ người; chữ và nền của mục đang chọn |
+| `brand-500` | `#1c86d1` | Viền ô nhập khi focus, viền khi rê chuột, vòng focus bàn phím |
+| `accent-400/500/text` | `#fbbf24`, `#f5a700`, `#704700` | Vàng nhấn: mục đang chọn của thanh bên, chữ trên nền vàng là `accent-text` |
+| `green`, `green-tint` | `#0f7a50`, `#e8f7f0` | Trạng thái tốt (`green` cho chữ) |
+| `amber`, `amber-tint` | `#8a5300`, `#fef4e2` | Trạng thái chờ, cần lưu ý |
+| `red`, `red-deep`, `red-tint` | `#c22f34`, `#9f2428`, `#fdecec` | Nút nguy hiểm, lỗi, trạng thái xấu |
+| `violet` | `#6d4bd8` | Dự phòng cho nhãn phân loại |
+| `card-border`, `card-edge` | `#dce6f2`, `#c8d7e9` | Viền và cạnh dưới dày của thẻ |
+| `grid-line`, `row-hover` | `#edf1f6`, `#f5f9fe` | Đường kẻ biểu đồ; nền hàng bảng khi rê chuột |
+| `sidebar-bg`, `sidebar-text`, `sidebar-muted`, `sidebar-chip`, `sidebar-active`, `sidebar-focus` | `#0a5ea6`, trắng 90%, trắng 80%, trắng 12%, trắng 14%, `#ffffff` | Thanh bên |
+| `sidebar-hover`, `sidebar-chip-hover`, `sidebar-border` | trắng 10%, trắng 20%, trắng 14% | Thanh bên: mục khi rê chuột, ô icon khi rê chuột, viền (`bg-…`, `border-…`) |
 
 ### Chữ
 
-Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng vào bản build. Không tải từ máy chủ ngoài.
+Chữ thân `font-sans` là Be Vietnam Pro; tiêu đề, số lớn và tên thương hiệu dùng `font-display` (Plus Jakarta Sans). Cài qua npm (`@fontsource`) và đóng vào bản build, không tải từ máy chủ ngoài. Trang đăng nhập Keycloak vẫn dùng Inter.
 
 | Class | Cỡ | Dùng cho |
 |---|---|---|
-| `text-micro` | 11px | Nhãn nhỏ, chú thích, tiêu đề cột bảng |
-| `text-small` | 12px | Mô tả phụ, nhãn ô nhập |
+| `text-micro` | 12px | Nhãn nhỏ, chú thích, tiêu đề cột bảng |
+| `text-small` | 13px | Mô tả phụ, nhãn ô nhập |
 | `text-body` | 14px | Chữ thân (mặc định) |
 | `text-title` | 15px | Tiêu đề thẻ |
 | `text-heading` | 18px | Tiêu đề thanh trên; tiêu đề nhóm trong một trang (nhóm phòng ban của danh mục quy trình, lời chào ở Tổng quan) |
-| `text-page` | 24px | Tiêu đề trang |
+| `text-label` | 10.5px | Tên nhóm của thanh bên (chữ hoa) |
+| `text-page` | 26px | Tiêu đề trang (cao dòng 34px, `font-display font-extrabold tracking-page`; `tracking-page` = −0,02em) |
 | `text-stat` | 30px | Số lớn trên thẻ số liệu, kết luận kiểm chứng (kèm `tracking-stat`) |
 
-Độ đậm: `font-normal` 400 cho chữ thân, `font-medium` 500 cho nút và nhãn nhấn mạnh, `font-semibold` 600 cho tiêu đề.
+Độ đậm: `font-normal` 400 cho chữ thân, `font-medium` 500 cho nút và nhãn nhấn mạnh, `font-semibold` 600 cho nhãn, `font-bold` 700 (kèm `font-display`) cho tiêu đề trang, thẻ và nhóm, `font-extrabold` 800 cho số lớn.
 
 ### Bo góc, đổ bóng, điểm gãy, bề rộng
 
-- Bo góc: `rounded-pill` (nhãn, ảnh đại diện), `rounded-card` 12px (thẻ), `rounded-lg` 16px (khối lớn, hộp thoại),
-  `rounded-button` 8px (nút, mục điều hướng), `rounded-input` 6px (ô nhập).
-- Đổ bóng: `shadow-subtle` (nút chính), `shadow-ring` (ô nhập khi focus), `shadow-pop` (popover, hộp thoại, ngăn kéo).
-  Thẻ không có bóng.
+- Bo góc: `rounded-pill` (nhãn, ảnh đại diện), `rounded-card` 20px (thẻ), `rounded-lg` 20px (hộp thoại), `rounded-md` 14px
+  (khối vừa, thông báo), `rounded-button` 10px (mục điều hướng, ô chip; nút chính dùng `rounded-full`), `rounded-input` 10px (ô nhập).
+- Đổ bóng: `shadow-lift` (thẻ), `shadow-overlay` (hộp thoại), `shadow-focus` (ô nhập khi focus), `shadow-press*` (cạnh dưới 3px
+  của nút: chính, phụ, nguy hiểm, vàng). `shadow-subtle`, `shadow-ring`,
+  `shadow-pop` giữ giá trị cũ vì khung vẽ còn dùng (Tailwind chép giá trị bóng vào class nên không đổi theo vùng cũ).
 - Điểm gãy: `sm` 520px, `md` 760px (dưới mức này thanh bên thành ngăn kéo, bảng thành khối xếp dọc), `lg` 1100px.
-- Bề rộng: `max-w-page` 1200px, `max-w-dialog` 420px, `max-w-verify` 560px, `w-toast` 320px.
+- Bề rộng: `max-w-wide` 1600px (vùng nội dung của `AppShell`, đệm `px-4 sm:px-6 lg:px-8 py-5 lg:py-6`), `max-w-page` 1200px, `max-w-dialog` 420px, `max-w-verify` 560px, `w-toast` 320px.
 - Khoảng cách theo bước 4px của Tailwind (`p-4` = 16px, `p-4.5` = 18px).
 
 ## Nên và không nên
 
-- Viền `ash` 1px định hình khối; không dùng bóng đậm để nâng thẻ.
+- Thẻ: `rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift` (đã có sẵn trong `UiPanel`); viền `ash` 1px chỉ cho đường chia trong thẻ.
 - Mỗi màn hình có nhiều nhất một nút `primary`. Màu `blue` chỉ để nhấn, không làm nền lớn.
 - Không dùng `silver` cho chữ cần đọc (tương phản thấp).
 - Chỉ dùng các bo góc đã khai báo.
@@ -84,10 +93,12 @@ Font Inter (biến thể variable, có tiếng Việt), cài qua npm và đóng 
   báo, ô chọn ngày không lọc gì.
 - Không dùng logo, tên hay hình ảnh của sản phẩm khác.
 - Giữ `label for`, `aria-*`, `role="alert"` cho lỗi và viền focus bàn phím.
-- Viền `border-2` chỉ dùng cho vòng trạng thái của `UiStepCards` / `UiStepper`; khối và ô nhập vẫn viền 1px.
+- Tiêu đề trang, thẻ, nhóm: `font-display font-bold`. Ô nhập vẫn viền 1px.
+- Ô nhập: màn hình thường dùng `input` và `textarea` từ `classes.js` (cao 36px, `px-3`, viền `smoke` đổi `smoke-hover` khi rê chuột, focus `border-brand-500` + `shadow-focus`). `control` và `area` là bản cũ của khung vẽ, chuỗi class của chúng không được đổi.
+- Nút phụ: viền 2px `ash` và cạnh dưới 3px (`shadow-press-neutral`) như nút chính; `border-2` thắng `border` trong CSS build.
 - Màu không bao giờ là cách duy nhất để báo trạng thái: kèm hình dạng (dấu ✓, vòng liền, vòng đứt, chấm), chữ, hoặc chữ ẩn
   cho trình đọc màn hình (`sr-only`).
-- Không icon trang trí: không ký tự hay hình vẽ cạnh mục thanh bên, tiêu đề hay nút. Chỉ giữ ký hiệu mang thông tin:
+- Icon chỉ có ở thanh bên (xem mục Thanh bên); không thêm ký tự hay hình vẽ trang trí cạnh tiêu đề hay nút. Giữ ký hiệu mang thông tin:
   dấu ✓ của bước đã xong, chấm của bước đang chờ, số thứ tự của bước chưa tới.
 
 ## Màu trạng thái
@@ -109,7 +120,20 @@ Ba nhóm, nhóm không có mục nào người dùng được mở thì ẩn: **
 nghị của tôi, Văn bản), **Thiết kế & vận hành** (Quản lý quy trình, Vướng mắc, Cài đặt), **Quản trị hệ thống** (Người
 dùng, Đơn vị, Vai trò, Trạng thái hệ thống). Số cạnh một mục chỉ hiện khi API có số đó: Hộp việc đếm việc đang chờ,
 Danh mục đếm quy trình người dùng được gửi. Các quy trình được gửi nằm trong trang Danh mục, không liệt kê trên thanh
-bên. Khối thương hiệu **DX-OS** ở đầu thanh bên và nút **Ứng dụng** trên thanh trên (từ 640px trở lên) mở lại Cổng ứng dụng (`#/`).
+bên. Mỗi mục có icon Lucide 17px (`NavIcon.vue`, dữ liệu chép từ Lucide theo tên, giấy phép ISC, không thêm thư viện; tên lạ hiện hình vuông), chọn ở `ICON` trong `layout/nav.js`; mục đang chọn có ô icon vàng `accent`. Thanh bên rộng 232px (`w-58`), tên nhóm `text-label` chữ hoa. Tên trang (`h1`) nằm trong vùng nội dung ở `AppShell`, kèm mô tả một dòng; thanh trên chỉ giữ đường dẫn nhỏ (breadcrumb) và các nút. Khối tổ chức (chữ cái đầu, tên tổ chức, vai trò) ở đầu thanh bên, nằm thẳng trên nền xanh, không có nền thẻ riêng, và nút **Ứng dụng** trên thanh trên (từ 640px trở lên) mở lại Cổng ứng dụng (`#/`).
+
+## Vùng giữ giao diện cũ (khung vẽ)
+
+Màn hình khung vẽ (`features/canvas/`) chưa được làm mới và giữ nguyên từng điểm ảnh. Cơ chế:
+
+- `[data-theme-legacy]` trong `theme.css` đặt lại các token màu, cỡ chữ, bo góc về giá trị cũ cho mọi phần tử con. Gốc của `Canvas.vue` mang thuộc tính này.
+- Component dùng chung (`UiButton`, `UiPanel`, `UiField`, `UiAlert`, `UiDialog`...) đọc `inject('legacyTheme', false)`; `Canvas.vue` gọi `provide('legacyTheme', true)` nên chúng vẽ đúng class cũ trong khung vẽ.
+- `UiDialog` dùng `Teleport` ra `body`, tức là ra ngoài vùng cũ. Vì vậy hộp thoại tự đặt `data-theme-legacy` lên phần tử gốc của nó khi `legacyTheme` bật.
+- Bóng không theo vùng cũ (Tailwind chép giá trị vào class): không bao giờ đổi giá trị `shadow-subtle`, `shadow-ring`, `shadow-pop`; kiểu mới dùng tên bóng mới.
+- Ngoại lệ duy nhất: ngăn khối (`Palette.vue`) đã theo giao diện mới. Nó đặt `data-theme-current`; `theme.css` giữ giá trị mới của mọi token mà `[data-theme-legacy]` đổi dưới tên `--current-…` ở `:root` (var() được tính ở gốc, trước khi vùng cũ ghi đè) rồi trả lại từ đó trong `[data-theme-current]`, cùng `font-family`, màu chữ, cỡ chữ. Không giá trị nào viết hai lần; `design.test.js` kiểm hai danh sách tên khớp với khối cũ. Thêm token vào khối cũ thì thêm cả vào hai danh sách này.
+- Thanh cuộn mảnh `palette-scroll` (`@utility` trong `theme.css`): con trượt bo tròn màu `smoke` (rê chuột: `smoke-hover`), nền trong suốt, không nút mũi tên. Chỉ ngăn khối dùng; nơi khác giữ thanh cuộn mặc định.
+- Đổi gì khác trong khung vẽ cũng giữ giao diện cũ cho tới khi có quyết định làm mới khung vẽ.
+- `app/web/dev/canvas-freeze.mjs` ghim gốc khung vẽ (`main > [data-theme-legacy]`) ở 1100×720 tại vị trí cố định (300,120) và `.max-h-side` ở 640px, nên khung vẽ không đổi khi bố cục vỏ (thanh bên, tiêu đề, bề rộng) đổi. Nó chụp 4 ảnh khung vẽ (bảng, ngăn khối, bản mở, hộp thoại) và so từng điểm ảnh với bản gốc `web/dev/freeze/base` (chụp lại khi ngăn khối đổi sang giao diện mới; bản trước đó ở `base-pre-palette`): `node web/dev/canvas-freeze.mjs shoot <thư mục>` rồi `compare web/dev/freeze/base <thư mục>`. Sai lệch tối đa 8 điểm, mỗi điểm lệch không quá 1 mức (góc bo của bảng); hơn thế là lỗi. Gallery có khối "Giao diện cũ" đặt cạnh giao diện mới.
 
 ## Cổng ứng dụng (Tầng 3)
 

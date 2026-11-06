@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&ai=<verdict> query.
-import { VERDICT_LABEL } from '../../ui/status.js'
+// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&ai=<verdict>&muc=<level> query.
+import { VERDICT_LABEL, IMPACT_LABEL } from '../../ui/status.js'
 import { t, T } from '../../core/terms.js'
 
 // The verdict names are those of the badges (ui/status.js), so the filter and the table say the same thing.
@@ -9,12 +9,17 @@ export const AI_FILTERS = [
   ...['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung'].map((v) => [v, VERDICT_LABEL[v]]),
 ]
 
+export const IMPACT_FILTERS = [['', 'Tất cả'], ...['thap', 'trung-binh', 'cao', 'nghiem-trong'].map((v) => [v, IMPACT_LABEL[v]])]
+
+// Bulk approval takes what the AI found valid and the graph does not rate Cao or above; the BFF skips the rest as well.
+export const batchable = (t) => t.aiVerdict === 'hop-le' && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+
 // The most ids POST /api/tasks/batch takes in one call (MAX_BATCH of the BFF).
 export const BATCH_LIMIT = 100
 
-// An empty filter matches every task; both filters must match, and the order of the list is kept.
-export function filterTasks(tasks, { process = '', ai = '' } = {}) {
-  return tasks.filter((t) => (!process || t.processKey === process) && (!ai || t.aiVerdict === ai))
+// An empty filter matches every task; every filter must match, and the order of the list is kept.
+export function filterTasks(tasks, { process = '', ai = '', muc = '' } = {}) {
+  return tasks.filter((t) => (!process || t.processKey === process) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
 }
 
 // One entry per process that has tasks (a task without processKey cannot be filtered by process, so it is not counted), by name.
@@ -32,16 +37,17 @@ export function processCounts(tasks) {
 // The process shown for a task, with the same fallback as processCounts.
 export const processName = (t) => t.process || t.processKey || '—'
 
-// Route query → filter. A missing or empty value means "all"; an AI value outside AI_FILTERS is ignored. A process key is
+// Route query → filter. A missing or empty value means "all"; an AI or impact value outside its list is ignored. A process key is
 // kept even when no task has it (a typo, or its last task was just approved), so the filter never silently widens.
 export function readFilter(query = {}) {
   const process = typeof query['quy-trinh'] === 'string' ? query['quy-trinh'] : ''
   const ai = AI_FILTERS.some(([value]) => value === query.ai) ? query.ai : ''
-  return { process, ai }
+  const muc = IMPACT_FILTERS.some(([value]) => value === query.muc) ? query.muc : ''
+  return { process, ai, muc }
 }
 
 // Filter → route query for navigate('tasks', {}, query); routeOf leaves the empty values out.
-export const filterQuery = ({ process = '', ai = '' } = {}) => ({ 'quy-trinh': process, ai })
+export const filterQuery = ({ process = '', ai = '', muc = '' } = {}) => ({ 'quy-trinh': process, ai, muc })
 
 // Options of the process select: all tasks first (every task, also those without processKey), then one per process.
 // A selected key that no task has gets a readable placeholder, never the raw key.

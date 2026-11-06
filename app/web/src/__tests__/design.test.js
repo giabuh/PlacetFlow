@@ -34,6 +34,13 @@ test('templates use theme tokens only', () => {
   }
 })
 
+test('only the canvas imports the frozen control and area class lists', () => {
+  for (const [file, text] of sources()) {
+    if (file.startsWith('features/canvas/') || file === 'ui/classes.js') continue
+    assert.doesNotMatch(text, /import\s*\{[^}]*\b(control|area)\b[^}]*\}\s*from\s*['"][^'"]*classes\.js/, `${file}: imports control/area`)
+  }
+})
+
 test('the old stylesheet is gone', () => {
   assert.equal(existsSync(new URL('../style.css', import.meta.url)), false)
 })
@@ -51,4 +58,81 @@ test('no dictionary word is written literally on a screen', () => {
       if (DICTIONARY.test(line) && !LITERAL_ALLOWED.some((a) => line.includes(a))) assert.fail(`${file}:${i + 1}: ${line.trim()}`)
     })
   }
+})
+
+// The text of a theme.css rule from its selector to the closing brace, and the custom properties declared in it.
+const block = (theme, start) => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
+const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+
+test('the canvas keeps the old look through a legacy token scope', () => {
+  const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
+  const now = decl(block(theme, '@theme {'))
+  const legacy = decl(block(theme, '[data-theme-legacy] {'))
+  // The values at 17f896b that the canvas was drawn with.
+  const OLD_ALL = {
+    '--color-canvas': '#ffffff',
+    '--color-paper': '#f5f5f5',
+    '--color-paper-soft': '#fafafa',
+    '--color-ash': '#e5e5e5',
+    '--color-smoke': '#d4d4d4',
+    '--color-ink': '#0a0a0a',
+    '--color-charcoal': '#171717',
+    '--color-slate': '#404040',
+    '--color-steel': '#525252',
+    '--color-fog': '#666666',
+    '--color-silver': '#a3a3a3',
+    '--color-blue': '#2563eb',
+    '--color-blue-deep': '#1e40af',
+    '--color-blue-tint': '#eaf2ff',
+    '--color-green': '#15803d',
+    '--color-green-tint': '#dcfce7',
+    '--color-amber': '#b45309',
+    '--color-amber-tint': '#fef3c7',
+    '--color-red': '#dc2626',
+    '--color-red-deep': '#b91c1c',
+    '--color-red-tint': '#fee2e2',
+    '--color-violet': '#7c3aed',
+    '--font-sans': '"Inter Variable", ui-sans-serif, system-ui, sans-serif',
+    '--font-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    '--text-micro': '11px',
+    '--text-micro--line-height': '1.5',
+    '--text-small': '12px',
+    '--text-small--line-height': '1.5',
+    '--text-body': '14px',
+    '--text-body--line-height': '1.43',
+    '--text-title': '15px',
+    '--text-title--line-height': '1.4',
+    '--text-heading': '18px',
+    '--text-heading--line-height': '1.4',
+    '--text-page': '24px',
+    '--text-page--line-height': '1.33',
+    '--text-stat': '30px',
+    '--text-stat--line-height': '1.2',
+    '--tracking-stat': '-0.03em',
+    '--radius-pill': '9999px',
+    '--radius-lg': '16px',
+    '--radius-card': '12px',
+    '--radius-button': '8px',
+    '--radius-input': '6px',
+  }
+  for (const [name, value] of Object.entries(OLD_ALL)) {
+    if (now[name] !== value) assert.equal(legacy[name], value, `${name} changed in @theme, so the legacy block must restore it`)
+  }
+  const canvas = readFileSync(new URL('../features/canvas/Canvas.vue', import.meta.url), 'utf8')
+  assert.match(canvas, /data-theme-legacy/)
+  assert.match(canvas, /provide\('legacyTheme', true\)/)
+})
+
+test('the block palette restores every token the legacy scope changes, from the root values', () => {
+  const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
+  const legacy = Object.keys(decl(block(theme, '[data-theme-legacy] {')))
+  const keep = decl(block(theme, ':root {'))
+  const current = decl(block(theme, '[data-theme-current] {'))
+  assert.deepEqual(Object.keys(current).sort(), [...legacy].sort())
+  for (const name of legacy) {
+    const saved = name.replace(/^--/, '--current-')
+    assert.equal(current[name], `var(${saved})`, `${name} in the current block`)
+    assert.equal(keep[saved], `var(${name})`, `${saved} at the root`)
+  }
+  assert.match(readFileSync(new URL('../features/canvas/components/Palette.vue', import.meta.url), 'utf8'), /data-theme-current/)
 })

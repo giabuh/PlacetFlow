@@ -87,6 +87,22 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 
 Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/CONFIGURATION.md#chat-nội-bộ-mattermost).
 
+### Doanh nghiệp mẫu
+
+`./scripts/init-env.sh --doanh-nghiep` rồi `./scripts/up.sh` chạy doanh nghiệp mẫu thay cho trường: bảy phòng ban, dữ liệu rời rạc theo cách đặt tên riêng của từng phòng, một năm chi tiêu và ba quy trình chi (tạm ứng, mua sắm, thanh toán). Trường vẫn là mặc định. Mật khẩu: `DEMO_USER_PASSWORD` trong `.env`.
+
+| Tài khoản | Vai trò | Thử gì |
+|---|---|---|
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem bản đồ vận hành và đồ thị tri thức |
+| `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình |
+| `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi tạm ứng, mua sắm, thanh toán |
+| `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
+| `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
+| `ketoan` | Kế toán (`nhan-vien`, `ke-toan`) | Đối chiếu sổ chi cũ và hạn mức |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`) | Khung vẽ, triển khai, chạy thử ba quy trình chi |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
+| `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
+
 Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md). Mẫu cấu hình (chỉ để đọc, `up.sh` tự sinh `.env`): [.env.example](.env.example).
 
 ## Công nghệ

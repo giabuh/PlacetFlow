@@ -7,6 +7,14 @@
 
 ### Added
 
+- Đồ thị tri thức doanh nghiệp:
+  - Schema `ekg` với đồng bộ, `api.ekg_slice` và `api.ekg_ngan_sach`.
+  - `GET /api/tasks/:id/impact` và `POST /api/admin/ekg/sync`.
+  - Bảng **Tác động nếu duyệt**, cột "Tác động" và bộ lọc "Mức tác động" trong Hộp việc.
+  - Ý nghĩa của trường trên khung vẽ.
+  - Đăng ký đồ thị cho doanh nghiệp mẫu và bài kiểm tra chốt số liệu demo.
+- Doanh nghiệp mẫu: `DEMO_ORG=doanh-nghiep` (`scripts/init-env.sh --doanh-nghiep`) nạp realm Keycloak riêng, dữ liệu rời rạc của các phòng theo cách đặt tên riêng và sổ chi cũ một năm, ba quy trình chi (tạm ứng, mua sắm, thanh toán) và `scripts/e2e-doanh-nghiep.sh`; chế độ trường vẫn là mặc định, không đổi.
+- Bảng nền `tc_so_chi_cu` (sổ chi cũ của Tài chính, nhập bằng `scripts/import-csv.sh`): các dòng đã duyệt của năm hiện tại được trừ vào `dinh_muc_con_lai`, nên định tuyến, kiểm tra khi cấp văn bản và đồ thị cùng thấy một số dư.
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
 - Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
@@ -26,6 +34,8 @@
 
 ### Changed
 
+- Duyệt hàng loạt bỏ qua hồ sơ mức Cao trở lên.
+- `validate.js` nhận đối tượng dữ liệu `fieldMeanings`; mã băm đóng băng của bộ đo AI được ghi lại.
 - Một quy trình có thể có nhiều điểm kết thúc `end-approved…` / `end-rejected…`; đề nghị kết thúc duyệt ở quy trình không cấp văn bản báo "đã được duyệt".
 - Đọc tối đa 1000 biến lịch sử của một đề nghị (trước là 100: đề nghị nhiều biến có thể bị ẩn khỏi danh sách).
 - Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.

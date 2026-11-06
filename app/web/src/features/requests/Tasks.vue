@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Tasks waiting for the user, filtered by process and AI label (kept in the route query), bulk approval of the AI-valid
+<!-- Tasks waiting for the user, filtered by process, AI label and impact level (kept in the route query), bulk approval of the AI-valid
      ones shown, and requests they already passed on. -->
 <script setup>
 import { computed, inject, ref } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
-import { AI_FILTERS, approveInBatches, filterQuery, filterTasks, processName, processOptions, readFilter } from './inbox.js'
-import { control } from '../../ui/classes.js'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter } from './inbox.js'
+import { input } from '../../ui/classes.js'
+import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.js'
 import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -28,7 +28,7 @@ const filter = computed(() => readFilter(route.value.query))
 const options = computed(() => processOptions(props.tasks, filter.value.process))
 const setFilter = (change) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
 const filtered = computed(() => filterTasks(props.tasks, filter.value))
-const hasFilter = computed(() => !!(filter.value.process || filter.value.ai))
+const hasFilter = computed(() => !!(filter.value.process || filter.value.ai || filter.value.muc))
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
 const searchFields = (t) => [t.title, t.initiator]
@@ -38,7 +38,7 @@ const shown = computed(() => filterRows(filtered.value, query.value, searchField
 // Only the tasks shown are approved, in calls of at most 100 ids; the BFF skips anything that is not a review step.
 // The lists are refreshed even when a later call fails, so the tasks already approved leave the table, and the error
 // says how many earlier calls had already approved or skipped.
-const validTasks = computed(() => shown.value.filter((t) => t.aiVerdict === 'hop-le'))
+const validTasks = computed(() => shown.value.filter(batchable))
 const approveValid = () => run('Đang duyệt…', async () => {
   let counts
   try {
@@ -57,6 +57,7 @@ const taskColumns = [
   { key: 'sender', label: T('nguoiGui') },
   { key: 'process', label: T('quyTrinh') },
   { key: 'ai', label: 'Gợi ý AI' },
+  { key: 'impact', label: 'Tác động' },
   { key: 'action', label: 'Hành động', actions: true },
 ]
 const handledColumns = [
@@ -75,13 +76,18 @@ const handledColumns = [
         :empty="busy ? 'Đang tải…' : hasFilter && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <UiField id="tasks-process" :label="T('quyTrinh')" class="w-full sm:w-72">
-            <select id="tasks-process" :value="filter.process" :class="control" @change="setFilter({ process: $event.target.value })">
+            <select id="tasks-process" :value="filter.process" :class="input" @change="setFilter({ process: $event.target.value })">
               <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
           </UiField>
           <UiField id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
-            <select id="tasks-ai" :value="filter.ai" :class="control" @change="setFilter({ ai: $event.target.value })">
+            <select id="tasks-ai" :value="filter.ai" :class="input" @change="setFilter({ ai: $event.target.value })">
               <option v-for="[value, label] in AI_FILTERS" :key="value" :value="value">{{ label }}</option>
+            </select>
+          </UiField>
+          <UiField id="tasks-muc" label="Mức tác động" class="w-full sm:w-52">
+            <select id="tasks-muc" :value="filter.muc" :class="input" @change="setFilter({ muc: $event.target.value })">
+              <option v-for="[value, label] in IMPACT_FILTERS" :key="value" :value="value">{{ label }}</option>
             </select>
           </UiField>
         </template>
@@ -103,6 +109,10 @@ const handledColumns = [
           <UiBadge v-if="t.aiVerdict" :tone="toneOf('verdict', t.aiVerdict)">{{ VERDICT_LABEL[t.aiVerdict] }}</UiBadge>
           <UiBadge v-else tone="neutral">Không dùng AI</UiBadge>
         </template>
+        <template #cell-impact="{ row: t }">
+          <UiBadge v-if="t.impactLevel" :tone="toneOf('impact', t.impactLevel)">{{ IMPACT_LABEL[t.impactLevel] }}</UiBadge>
+          <span v-else class="text-fog">—</span>
+        </template>
         <template #cell-action="{ row: t }">
           <UiButton size="sm" :disabled="!!busy" @click="emit('open-task', t.id)">Mở</UiButton>
         </template>
@@ -111,6 +121,7 @@ const handledColumns = [
 
     <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">
       Cột "Gợi ý AI" lấy từ kết quả bước tự động của từng {{ t('hoSo') }}. AI chỉ nâng mức cảnh báo, không tự duyệt.
+      Cột "Tác động" tính từ đồ thị tri thức khi {{ t('quyTrinh') }} có số tiền và {{ t('donVi') }} chịu chi; {{ t('hoSo') }} mức Cao trở lên không được duyệt hàng loạt.
     </p>
 
     <UiPanel v-if="handled.length" title="Đã xử lý, đang chờ bước sau" flush>

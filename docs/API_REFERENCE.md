@@ -22,11 +22,12 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | `POST /api/requests` | Người được gửi quy trình đó | `{ processId, values }` | Tạo hồ sơ, trả dòng `requests` mới. `400` thiếu trường bắt buộc, `403`, `409` quy trình vừa được cập nhật |
 | `GET /api/requests` | Người đăng nhập; chỉ hồ sơ do mình gửi | | 50 hồ sơ gần nhất: `status`, `guidance` (việc cần làm tiếp), `comment`, `taskId` khi đang chờ chính mình bổ sung. Không có nhãn AI hay kết quả luật |
 | `GET /api/requests/:pid/timeline` | Chỉ người gửi hồ sơ | | `steps` (các bước: `done`, `current`, `next`, `maybe`; cờ `issue`, `supplement`), `progress`, `events`. Không trả sơ đồ luồng nội bộ. `403`, `404` |
-| `GET /api/tasks` | Người đăng nhập | | Việc của các nhóm mình thuộc và việc giao riêng cho mình (bổ sung), kèm `aiVerdict` để lọc |
+| `GET /api/tasks` | Người đăng nhập | | Việc của các nhóm mình thuộc và việc giao riêng cho mình (bổ sung), kèm `aiVerdict` để lọc và `impactLevel` (mức tác động nếu duyệt, `null` khi không tính) |
 | `GET /api/tasks/:id` | Người được giao hoặc thuộc nhóm của việc | | `form`, `details`, `mode` (`review`, `staff`, `supplement`). Bước duyệt có thêm `linked` (dữ liệu tra từ phòng ban), `rule`, `ruleReasons`, `ai`; bước bổ sung của người gửi có `ai: null`, không có dữ liệu phòng ban. `403`, `404` việc đã xử lý |
 | `POST /api/tasks/:id` | Như trên; bước bổ sung chỉ người gửi | `{ values: { decision, comment, ... } }` | `{ ok: true }`. `400` yêu cầu bổ sung mà không nêu nội dung, `403`, `409` đã bổ sung 50 lần |
 | `POST /api/tasks/:id/clarification` | Người duyệt của bước có lựa chọn "bổ sung" | | Câu hỏi bổ sung AI gợi ý từ nội dung hồ sơ. `403` bước không có yêu cầu bổ sung |
-| `POST /api/tasks/batch` | Người duyệt | `{ ids: [...] (1–100), values }` | `{ done, skipped }`; chỉ duyệt hồ sơ AI gắn "Hợp lệ" ở bước duyệt, còn lại vào `skipped` kèm lý do |
+| `GET /api/tasks/:id/impact` | Người được giao hoặc thuộc nhóm của việc, ở bước duyệt hoặc bước của phòng ban | | `{ level, summary: { text, by }, budget, factors, graph, syncedAt, syncError }` (`syncError` là true/false, chi tiết lỗi chỉ ở nhật ký máy chủ): tác động nếu duyệt. `404` bước bổ sung, hoặc quy trình không có số tiền và đơn vị chịu chi; `503` chưa đọc được đồ thị |
+| `POST /api/tasks/batch` | Người duyệt | `{ ids: [...] (1–100), values }` | `{ done, skipped }`; chỉ duyệt hồ sơ AI gắn "Hợp lệ" ở bước duyệt và có mức tác động dưới Cao, còn lại vào `skipped` kèm lý do |
 | `GET /api/handled` | Người đăng nhập | | Hồ sơ mình đã duyệt mà còn đang chạy: đang chờ bước nào |
 | `POST /api/files` | Người đăng nhập | Thân là nội dung tệp (PDF, PNG, JPEG, TXT, tối đa 10 MB), tên ở header `x-file-name` | `{ key }` để gắn vào biểu mẫu. `400` sai loại hoặc quá lớn |
 | `GET /api/files/:id/:name` | Người đăng nhập có khóa tệp (`id` là UUID ngẫu nhiên do `POST /api/files` trả) | | Nội dung tệp. Văn bản đã cấp không đọc được qua route này |
@@ -105,5 +106,6 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 |---|---|---|---|
 | `GET /healthz` | Bất kỳ ai (Docker healthcheck) | | `{ ok: true }` |
 | `GET /api/admin/status` | `quan-tri-he-thong` | | Tình trạng và thời gian phản hồi của các dịch vụ lõi |
+| `POST /api/admin/ekg/sync` | `quan-tri-he-thong` | | `{ nodes, edges, inserted, closed, version, at }`: đồng bộ đồ thị tri thức ngay (sau khi nhập CSV). `403`, `502` chưa đồng bộ được |
 | `GET /api/apps` | Người đăng nhập | | Các ứng dụng trên trang **Ứng dụng** theo vai trò; Chat chỉ hiện khi đang chạy |
 | `GET /api/chat/user` | Mattermost gọi (máy chủ tới máy chủ) bằng token Keycloak của client `dxos-chat` | | Thông tin người dùng theo định dạng Mattermost đọc được khi đăng nhập |

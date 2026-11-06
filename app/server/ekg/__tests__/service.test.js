@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+// The impact of one task for one viewer: the slice is read once per graph version, the start date once per instance; the level
+// checks that depend on who looks run on every call, so one reviewer never gets another's level; an inbox of tasks that are
+// not expenses costs no call, and a failure is a flag, never an error.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createImpactService } from '../service.js'
+
+const VARS = { initiator: 'nv.mkt', title: 'Mua bản quyền', soTien: 45_000_000, donVi: 'mkt', fieldMeanings: 'soTien=amount, donVi=unit' }
+const list = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const TASK = { id: 't1', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null, variables: list(VARS) }
+const SLICE = { budget: { key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', props: { unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000 } },
+  nextBudget: null, unit: null, submitter: null, vendor: null, category: null, peers: [], vendorRecords: [], contacts: [], state: { version: 1 } }
+const REVIEWER = { username: 'tp.mkt' }
+
+function harness(over = {}) {
+  const calls = []
+  let version = 1
+  const gw = async (_token, path, opts) => {
+    calls.push(path)
+    if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (path === '/data/rpc/ekg_state') return { version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
+    if (path === '/data/rpc/ekg_slice') {
+      if (over.sliceDown) throw new Error('database down')
+      assert.deepEqual(opts.body.p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
+      return SLICE
+    }
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const service = createImpactService({ gw, bffToken: async () => 'service', narrate: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }),
+    log: { warn() {} }, today: () => '2026-11-01' })
+  return { service, calls, bump: () => { version++ } }
+}
+const count = (calls, prefix) => calls.filter((p) => p.startsWith(prefix)).length
+
+test('the impact of a task: level, summary, budget, factors, graph and the sync time', async () => {
+  const { service } = harness()
+  const res = await service.impactFor(REVIEWER, TASK, VARS)
+  assert.deepEqual(Object.keys(res), ['level', 'summary', 'budget', 'factors', 'graph', 'syncedAt', 'syncError'])
+  assert.equal(res.level, 'trung-binh', '45.000.000 đ is within 90% of the head\'s threshold')
+  assert.deepEqual(res.summary, { text: 'Mức trung-binh', by: 'template' })
+  assert.equal(res.budget.remaining, 555_000_000)
+  assert.deepEqual([res.syncedAt, res.syncError], ['2026-11-01T01:00:00Z', false])
+  assert.equal(res.graph.nodes[0].facts, '45.000.000 đ · 01/11/2026', 'started 20:00 UTC is the next day in Vietnam')
+})
+
+test('the slice is read once per graph version and the start date once per instance', async () => {
+  const { service, calls, bump } = harness()
+  await service.impactFor(REVIEWER, TASK, VARS)
+  await service.impactFor(REVIEWER, TASK, VARS)
+  assert.equal(count(calls, '/data/rpc/ekg_slice'), 1)
+  assert.equal(count(calls, '/workflow/history/'), 1)
+  bump()
+  await service.impactFor(REVIEWER, TASK, VARS)
+  assert.equal(count(calls, '/data/rpc/ekg_slice'), 2)
+})
+
+test('who looks is checked on every call, also from the shared slice', async () => {
+  const { service } = harness()
+  assert.equal((await service.levelOf({ username: 'nv.mkt' }, TASK, VARS)).level, 'nghiem-trong')
+  assert.equal((await service.levelOf(REVIEWER, TASK, VARS)).level, 'trung-binh')
+})
+
+test('inbox levels: nothing to do costs no call, the submitter\'s own step gets none, a failure is a flag', async () => {
+  const { service, calls } = harness()
+  const plain = { ...TASK, id: 't2', variables: list({ initiator: 'sv1', title: 'Đi xe buýt' }) }
+  assert.equal((await service.levelsFor(REVIEWER, [plain])).size, 0)
+  assert.equal(calls.length, 0)
+  assert.equal(await service.levelOf(REVIEWER, plain, { initiator: 'sv1' }), null)
+  const supplement = { ...TASK, id: 't3', assignee: 'nv.mkt' }
+  assert.deepEqual([...await service.levelsFor(REVIEWER, [TASK, supplement, plain])], [['t1', { level: 'trung-binh', failed: false }]])
+  const noAmount = { ...TASK, id: 't4', variables: list({ ...VARS, soTien: '' }) }
+  assert.deepEqual(await service.levelOf(REVIEWER, noAmount, { ...VARS, soTien: '' }), { level: null, failed: true }, 'unreadable facts are a failure, not "no data"')
+  assert.deepEqual([...await service.levelsFor(REVIEWER, [noAmount])], [['t4', { level: null, failed: true }]])
+  const down = harness({ sliceDown: true })
+  assert.deepEqual([...await down.service.levelsFor(REVIEWER, [TASK])], [['t1', { level: null, failed: true }]])
+  assert.deepEqual(await down.service.levelOf(REVIEWER, TASK, VARS), { level: null, failed: true })
+  await assert.rejects(down.service.impactFor(REVIEWER, TASK, VARS), /database down/)
+})

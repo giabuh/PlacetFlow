@@ -53,6 +53,37 @@ test('StartForm: add, rename, retype to a choice, require, move and remove a fie
   assert.equal(f[0].value.at(-1).id, 'muc3')
 })
 
+test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind drops one that no longer fits; revise copies none', async () => {
+  const g = applyOps(base(), [setProps('start', 'props.fields', [
+    { id: 'soTien', name: 'Số tiền', type: 'long', required: true }, { id: 'donVi', name: 'Đơn vị', type: 'string', required: true },
+    { id: 'tep', name: 'Tệp', type: 'file', required: false }])])
+  const options = (p, id) => p.need(id).children.filter((o) => o.tag === 'option').map((o) => o.props.value)
+  const lists = await emitted(`${F}StartForm.vue`, { g, node: g.nodes[0] }, async (p) => {
+    assert.deepEqual(options(p, 'i-f0-meaning'), ['', 'amount'])
+    assert.deepEqual(options(p, 'i-f1-meaning'), ['', 'unit', 'category', 'vendor'])
+    assert.equal(p.el('i-f2-meaning') === null, true, 'a file means nothing to the graph')
+    await p.change('i-f0-meaning', 'amount')
+    await p.change('i-f1-meaning', 'unit')
+  })
+  assert.equal(lists[0][0].value[0].meaning, 'amount')
+  assert.equal(lists[1][0].value[1].meaning, 'unit')
+  const m = applyOps(g, [...lists[0], ...lists[1]])
+  const [retyped, cleared] = await emitted(`${F}StartForm.vue`, { g: m, node: m.nodes[0] }, async (p) => {
+    await p.change('i-f0-type', 'string')
+    await p.change('i-f1-meaning', '')
+  })
+  assert.equal('meaning' in retyped[0].value[0], false, 'a text field cannot be the amount')
+  assert.equal(retyped[0].value[1].meaning, 'unit')
+  assert.equal('meaning' in cleared[0].value[1], false)
+  const { g: withRevise, node: revise } = withBlock('revise', () => m)
+  const [copied] = await emitted(`${F}ReviseForm.vue`, { g: withRevise, node: revise }, (p) => p.check('i-rf-soTien'))
+  assert.deepEqual(copied[0].value, [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }])
+  const { g: withStaff, node: staff } = withBlock('staff')
+  const s = applyOps(withStaff, [setProps(staff.id, 'props.fields', [{ id: 'ghiChu', name: 'Ghi chú', type: 'string', required: false }])])
+  const page = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: s, node: s.nodes.find((n) => n.id === staff.id), catalog: CATALOG })
+  assert.equal(page.el('i-f0-meaning') === null, true, 'only the start form has meanings')
+})
+
 test('FieldsEditor: enum values are added, renamed and removed, and a staff block offers no file kind', async () => {
   const fields = [{ id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: 'x' }, { id: 'gt2', name: 'y' }] }]
   const { g, node } = withBlock('staff')

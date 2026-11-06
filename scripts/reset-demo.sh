@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Cảnh báo: đặt lại toàn bộ dữ liệu demo về trạng thái mới cài. Mọi hồ sơ, văn bản đã cấp và tài khoản
+# Cảnh báo: đặt lại toàn bộ dữ liệu demo (chế độ trong .env) về trạng thái mới cài. Mọi hồ sơ, văn bản đã cấp và tài khoản
 # thêm sau khi cài sẽ mất; realm Keycloak được nạp lại từ tệp cấu hình. Volume model AI (ollama) và tệp .env được giữ nguyên.
 set -euo pipefail
 cd "$(dirname "$0")/.."

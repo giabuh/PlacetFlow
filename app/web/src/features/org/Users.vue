@@ -5,7 +5,7 @@ import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } fr
 import { api, kc } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 import { toneOf } from '../../ui/status.js'
 import { roleName } from '../../layout/nav.js'
 import { t, T } from '../../core/terms.js'
@@ -64,10 +64,10 @@ const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
 const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
 
 const columns = [
-  { key: 'username', label: 'Tên đăng nhập', primary: true },
-  { key: 'fullName', label: 'Họ tên' },
+  { key: 'username', label: 'Tên đăng nhập', primary: true, class: 'w-full min-w-0 wrap-anywhere' },
+  { key: 'fullName', label: 'Họ tên', class: 'min-w-24 whitespace-normal' },
   { key: 'email', label: 'Email' },
-  { key: 'unit', label: T('donVi') },
+  { key: 'unit', label: T('donVi'), class: 'min-w-28 whitespace-normal' },
   { key: 'roles', label: 'Vai trò' },
   { key: 'enabled', label: 'Trạng thái' },
   { key: 'actions', label: 'Thao tác', actions: true },
@@ -151,7 +151,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
   <div class="flex flex-col gap-4">
     <UiPanel flush>
       <template #actions>
-        <input v-model="q" type="search" :class="[control, 'sm:w-64']" placeholder="Tìm theo tên hoặc email…" aria-label="Tìm người dùng" @input="search.schedule()" />
+        <input v-model="q" type="search" :class="[input, 'sm:w-64']" placeholder="Tìm theo tên hoặc email…" aria-label="Tìm người dùng" @input="search.schedule()" />
         <UiButton variant="primary" :disabled="!!busy" @click="openForm()">Thêm người dùng</UiButton>
         <a :href="consoleUrl" target="_blank" rel="noopener" class="text-small text-blue hover:underline">Mở console Keycloak</a>
       </template>
@@ -160,7 +160,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
         <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span></template>
         <template #cell-email="{ row }">{{ row.email || '—' }}</template>
         <template #cell-unit="{ row }">{{ row.unit ? unitName(row.unit) : '—' }}</template>
-        <template #cell-roles="{ row }"><span class="inline-block min-w-32 whitespace-normal">{{ rolesOf(row) }}</span></template>
+        <template #cell-roles="{ row }"><span class="inline-block min-w-28 whitespace-normal">{{ rolesOf(row) }}</span></template>
         <template #cell-enabled="{ row }"><UiBadge :tone="toneOf('account', row.enabled)">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
           <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
@@ -185,27 +185,27 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
     <div class="flex flex-col gap-3">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
       <UiField id="user-username" label="Tên đăng nhập" required hint="3–60 ký tự: chữ thường, số, dấu chấm, gạch dưới, gạch nối.">
-        <input id="user-username" v-model="form.username" :class="control" required minlength="3" maxlength="60" pattern="[a-z0-9._\-]+"
+        <input id="user-username" v-model="form.username" :class="input" required minlength="3" maxlength="60" pattern="[a-z0-9._\-]+"
           autocomplete="off" :disabled="editing === 'edit'" />
       </UiField>
       <UiField id="user-last" label="Họ và tên đệm" required>
-        <input id="user-last" v-model="form.lastName" :class="control" required maxlength="100" />
+        <input id="user-last" v-model="form.lastName" :class="input" required maxlength="100" />
       </UiField>
       <UiField id="user-first" label="Tên" required>
-        <input id="user-first" v-model="form.firstName" :class="control" required maxlength="100" />
+        <input id="user-first" v-model="form.firstName" :class="input" required maxlength="100" />
       </UiField>
       <UiField id="user-email" label="Email" required>
-        <input id="user-email" v-model="form.email" type="email" :class="control" required maxlength="200" />
+        <input id="user-email" v-model="form.email" type="email" :class="input" required maxlength="200" />
       </UiField>
       <UiField id="user-unit" :label="T('donVi')">
-        <select id="user-unit" v-model="form.unit" :class="control">
+        <select id="user-unit" v-model="form.unit" :class="input">
           <option v-if="!form.hadUnit" value="">Chưa thuộc {{ t('donVi') }} nào</option>
           <option v-if="form.unit && !units.some((u) => u.ma === form.unit)" :value="form.unit">{{ form.unit }}</option>
           <option v-for="u in units" :key="u.ma" :value="u.ma">{{ u.ten }}</option>
         </select>
       </UiField>
       <UiField v-if="form.unit" id="user-title" label="Chức vụ" required>
-        <input id="user-title" v-model="form.title" :class="control" required maxlength="100" />
+        <input id="user-title" v-model="form.title" :class="input" required maxlength="100" />
       </UiField>
       <fieldset class="flex max-h-48 min-w-0 flex-col gap-2 overflow-y-auto">
         <legend class="mb-1 text-small font-medium">Vai trò</legend>
@@ -225,7 +225,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
     confirm-label="Đặt mật khẩu" :busy="!!busy" @close="passwordFor = null; password = ''" @confirm="setPassword">
     <UiAlert v-if="passwordError" tone="error">{{ passwordError }}</UiAlert>
     <UiField id="user-password" label="Mật khẩu tạm" required>
-      <input id="user-password" v-model="password" type="password" :class="control" required autocomplete="new-password" />
+      <input id="user-password" v-model="password" type="password" :class="input" required autocomplete="new-password" />
     </UiField>
   </UiDialog>
 

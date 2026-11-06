@@ -21,7 +21,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |
 | `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | Apache-2.0 |
 
-## Thư viện npm theo giấy phép (273 gói)
+## Thư viện npm theo giấy phép (275 gói)
 
 | Giấy phép | Số gói |
 |---|---|
@@ -31,10 +31,10 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | BSD-3-Clause | 6 |
 | Apache-2.0 | 5 |
 | BlueOak-1.0.0 | 5 |
+| OFL-1.1 | 3 |
 | (MIT AND Zlib) | 1 |
 | 0BSD | 1 |
 | BSD-2-Clause | 1 |
-| OFL-1.1 | 1 |
 | Unlicense | 1 |
 
 ## Thư viện dùng khi chạy máy chủ
@@ -212,6 +212,8 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @esbuild/win32-ia32 | 0.28.2 | MIT |
 | @esbuild/win32-x64 | 0.28.2 | MIT |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
+| @fontsource-variable/plus-jakarta-sans | 5.3.0 | OFL-1.1 |
+| @fontsource/be-vietnam-pro | 5.3.0 | OFL-1.1 |
 | @jridgewell/gen-mapping | 0.3.13 | MIT |
 | @jridgewell/remapping | 2.3.5 | MIT |
 | @jridgewell/resolve-uri | 3.1.2 | MIT |

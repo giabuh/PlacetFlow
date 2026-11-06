@@ -9,7 +9,7 @@ import { isReview, parseTrail } from './instances.js'
 const enc = encodeURIComponent
 
 export function requestAccess(ctx) {
-const { gw, taskForm, startForm, words, w, W } = ctx
+const { gw, taskForm, startForm, words, w, W, ekgSync } = ctx
 
 // A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
@@ -83,6 +83,8 @@ async function completeTask(svc, user, task, values) {
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
+  // The graph learns of the decision a few seconds later; never fails the decision.
+  ekgSync?.touch()
 }
 
 return { allowedTask, startableDefinition, requireLatest, completeTask }

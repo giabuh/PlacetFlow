@@ -6,7 +6,7 @@ import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.js'
-import { control } from '../../ui/classes.js'
+import { input, card } from '../../ui/classes.js'
 import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
 import { date, shortDateTime } from '../../core/format.js'
@@ -147,12 +147,12 @@ watch(inject(RELOAD), load)
       </div>
       <div class="w-full sm:w-72">
         <input v-model="query" type="search" :placeholder="`Tìm theo loại ${t('vanBan')}, họ tên, mã…`"
-          :aria-label="`Tìm theo loại ${t('vanBan')}, họ tên, mã…`" :class="control" />
+          :aria-label="`Tìm theo loại ${t('vanBan')}, họ tên, mã…`" :class="input" />
       </div>
     </div>
 
     <ul v-if="shown.length" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 rounded-card border border-ash bg-canvas p-4">
+      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 p-4" :class="card">
         <div class="flex flex-col gap-3">
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 flex-col gap-1">
@@ -225,7 +225,7 @@ watch(inject(RELOAD), load)
       confirm-label="Xác nhận thu hồi" :confirm-disabled="!reason.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
       <UiAlert v-if="revokeError" tone="error">{{ revokeError }}</UiAlert>
       <UiField id="revoke-reason" label="Lý do thu hồi" required>
-        <input id="revoke-reason" v-model="reason" required maxlength="500" :class="control" />
+        <input id="revoke-reason" v-model="reason" required maxlength="500" :class="input" />
       </UiField>
     </UiDialog>
   </div>

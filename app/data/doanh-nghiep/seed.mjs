@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// The sample enterprise of the EKG demo (DEMO_ORG=doanh-nghiep): every row of its silos and twelve months of the old
+// spending ledger. Everything is fictional; vendor names end in "(mẫu)", tax codes start with 99001 (no province uses 99).
+// Deterministic, so the committed SQL and CSV are checked against it (app/test/doanh-nghiep-seed.test.js) and the demo guard
+// can compute the staged request's impact with no database.
+// Usage: node app/data/doanh-nghiep/seed.mjs   rewrites app/sql/demo/doanh-nghiep/002_du_lieu.sql, 003_ekg.sql and so-chi-cu.csv here.
+import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+export const NOW = '2026-11-01'
+export const ORG_NAME = 'CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)'
+
+export const UNITS = [
+  { ma_dv: 'bgd', ten: 'Ban Giám đốc', nhom_truong: null },
+  { ma_dv: 'mkt', ten: 'Phòng Marketing', nhom_truong: 'tp-mkt' },
+  { ma_dv: 'kd', ten: 'Phòng Kinh doanh', nhom_truong: 'tp-kd' },
+  { ma_dv: 'kho', ten: 'Kho vận', nhom_truong: 'tp-kho' },
+  { ma_dv: 'ktoan', ten: 'Phòng Kế toán', nhom_truong: 'tp-ktoan' },
+  { ma_dv: 'ns', ten: 'Phòng Nhân sự', nhom_truong: 'tp-ns' },
+  { ma_dv: 'mh', ten: 'Phòng Mua hàng', nhom_truong: 'tp-mh' },
+]
+
+// Usernames of the realm are staff ids. tp.kho is under Mua hàng here but holds the Kho head role in Keycloak (planted).
+export const STAFF = [
+  { ma_cb: 'admin', ho_ten: 'Quản trị viên', don_vi: 'bgd', chuc_vu: 'Quản trị nền tảng' },
+  { ma_cb: 'qt.hethong', ho_ten: 'Lý Minh Tuấn', don_vi: 'bgd', chuc_vu: 'Quản trị hệ thống' },
+  { ma_cb: 'qt.quytrinh', ho_ten: 'Phan Văn Khoa', don_vi: 'ktoan', chuc_vu: 'Chuyên viên quy trình' },
+  { ma_cb: 'giamdoc', ho_ten: 'Đỗ Minh Quân', don_vi: 'bgd', chuc_vu: 'Giám đốc' },
+  { ma_cb: 'tp.mkt', ho_ten: 'Hoàng Thu Hà', don_vi: 'mkt', chuc_vu: 'Trưởng phòng' },
+  { ma_cb: 'nv.mkt', ho_ten: 'Vũ Đức Long', don_vi: 'mkt', chuc_vu: 'Nhân viên' },
+  { ma_cb: 'NV-MKT-02', ho_ten: 'Lê Văn Minh', don_vi: 'mkt', chuc_vu: 'Nhân viên' },
+  { ma_cb: 'NV-KD-01', ho_ten: 'Trịnh Quốc Việt', don_vi: 'kd', chuc_vu: 'Nhân viên kinh doanh' },
+  { ma_cb: 'NV-KD-02', ho_ten: 'Mai Anh Thư', don_vi: 'kd', chuc_vu: 'Nhân viên kinh doanh' },
+  { ma_cb: 'NV-KD-03', ho_ten: 'Trần Thị Thu', don_vi: 'kd', chuc_vu: 'Nhân viên kinh doanh' },
+  { ma_cb: 'nv.kho', ho_ten: 'Bùi Văn Tài', don_vi: 'kho', chuc_vu: 'Nhân viên kho' },
+  { ma_cb: 'tp.kho', ho_ten: 'Ngô Thị Lan', don_vi: 'mh', chuc_vu: 'Trưởng phòng' },
+  { ma_cb: 'ketoan', ho_ten: 'Đặng Thị Mai', don_vi: 'ktoan', chuc_vu: 'Kế toán viên' },
+  { ma_cb: 'NV-NS-01', ho_ten: 'Cao Thị Hằng', don_vi: 'ns', chuc_vu: 'Chuyên viên nhân sự' },
+  { ma_cb: 'NV-MH-01', ho_ten: 'Đinh Văn Phúc', don_vi: 'mh', chuc_vu: 'Nhân viên mua hàng' },
+]
+
+export const ACCOUNTS = [
+  { username: 'admin', roles: ['admin'] },
+  { username: 'qt.hethong', roles: ['quan-tri-he-thong'] },
+  { username: 'qt.quytrinh', roles: ['quan-tri-quy-trinh', 'nhan-vien'] },
+  { username: 'giamdoc', roles: ['ban-giam-doc', 'nhan-vien'] },
+  { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'] },
+  { username: 'nv.mkt', roles: ['nhan-vien'] },
+  { username: 'nv.kho', roles: ['nhan-vien'] },
+  { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] },
+  { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'] },
+]
+
+export const ROLES = [
+  { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Phòng Kế toán' },
+  { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', phong_ban: 'Phòng Marketing' },
+  { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh', phong_ban: 'Phòng Kinh doanh' },
+  { ma: 'tp-kho', ten: 'Trưởng Kho vận', phong_ban: 'Kho vận' },
+  { ma: 'tp-ktoan', ten: 'Kế toán trưởng', phong_ban: 'Phòng Kế toán' },
+  { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự', phong_ban: 'Phòng Nhân sự' },
+  { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng', phong_ban: 'Phòng Mua hàng' },
+]
+
+// Nhân sự's personal contact records. NV-KD-03's phone is the staged vendor's contact phone, written another way (planted).
+export const CONTACTS = [
+  { ma_cb: 'nv.mkt', sdt: '0912 000 101', email: 'long.vu@dxos-demo.example', stk: '0711 0000 1001' },
+  { ma_cb: 'tp.mkt', sdt: '0912 000 102', email: 'ha.hoang@dxos-demo.example', stk: '0711 0000 1002' },
+  { ma_cb: 'NV-KD-03', sdt: '0908 123 456', email: 'thu.tran@dxos-demo.example', stk: '0711 0000 1003' },
+  { ma_cb: 'nv.kho', sdt: '0912 000 104', email: 'tai.bui@dxos-demo.example', stk: '0711 0000 1004' },
+  { ma_cb: 'tp.kho', sdt: '0912 000 105', email: 'lan.ngo@dxos-demo.example', stk: '0711 0000 1005' },
+  { ma_cb: 'ketoan', sdt: '0912 000 106', email: 'mai.dang@dxos-demo.example', stk: '0711 0000 1006' },
+]
+
+export const VENDORS = [
+  { ma_ncc: 'NCC-01', mst: '9900100001', ten: 'Công ty TNHH Phần mềm Vân Khê (mẫu)', sdt: '+84 908 123 456', email: 'lienhe@vankhe.example', stk: '1903 5555 0001' },
+  { ma_ncc: 'NCC-02', mst: '9900100002', ten: 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)', sdt: '028 3900 0002', email: 'banhang@binhminh.example', stk: '1903 5555 0002' },
+  { ma_ncc: 'NCC-03', mst: '9900100003', ten: 'Công ty CP Thiết bị An Phát (mẫu)', sdt: '028 3900 0003', email: 'kinhdoanh@anphat.example', stk: '1903 5555 0003' },
+  { ma_ncc: 'NCC-04', mst: '9900100004', ten: 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', sdt: '028 3900 0004', email: 'hello@anhduong.example', stk: '1903 5555 0004' },
+  { ma_ncc: 'NCC-05', mst: '9900100005', ten: 'Công ty TNHH Vận tải Hòa Bình (mẫu)', sdt: '028 3900 0005', email: 'dieuvan@hoabinh.example', stk: '1903 5555 0005' },
+  { ma_ncc: 'NCC-06', mst: '9900100006', ten: 'Công ty CP Sự kiện Mặt Trời (mẫu)', sdt: '028 3900 0006', email: 'sukien@mattroi.example', stk: '1903 5555 0006' },
+  { ma_ncc: 'NCC-07', mst: '9900100007', ten: 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', sdt: '028 3900 0007', email: 'hotro@lamson.example', stk: '1903 5555 0007' },
+]
+
+// Kế toán's payees: DT-001 is NCC-01 without a tax code, linked only by the bank account (planted).
+export const PAYEES = [
+  { ma_dt: 'DT-001', ten: 'CTY PM VAN KHE', mst: '', stk: '190355550001' },
+  { ma_dt: 'DT-002', ten: 'VPP Bình Minh (mẫu)', mst: '9900100002', stk: '190355550002' },
+  { ma_dt: 'DT-003', ten: 'An Phát (mẫu)', mst: '9900100003', stk: '190355550003' },
+  { ma_dt: 'DT-004', ten: 'Quảng cáo Ánh Dương (mẫu)', mst: '9900100004', stk: '190355550004' },
+  { ma_dt: 'DT-005', ten: 'Vận tải Hòa Bình (mẫu)', mst: '9900100005', stk: '190355550005' },
+]
+
+export const CATEGORIES = [
+  { ma: 'phan-mem', ten: 'Phần mềm, bản quyền' },
+  { ma: 'thiet-bi', ten: 'Thiết bị' },
+  { ma: 'quang-cao', ten: 'Quảng cáo' },
+  { ma: 'su-kien', ten: 'Sự kiện' },
+  { ma: 'van-phong-pham', ten: 'Văn phòng phẩm' },
+  { ma: 'van-chuyen', ten: 'Vận chuyển' },
+  { ma: 'cong-tac-phi', ten: 'Công tác phí' },
+]
+
+// Kho records the vendor only as typed on the delivery note (TS-003: the staged vendor, no key at all).
+export const ASSETS = [
+  { ma_ts: 'TS-001', ten: 'Máy in màu A3', ncc_ghi_tay: 'An Phat', ngay_mua: '2026-06-02', het_bao_hanh: '2028-06-02' },
+  { ma_ts: 'TS-002', ten: 'Kệ kho 5 tầng', ncc_ghi_tay: 'Thiet bi An Phat', ngay_mua: '2026-06-09', het_bao_hanh: '2027-06-09' },
+  { ma_ts: 'TS-003', ten: 'Bản quyền phần mềm thiết kế (12 tháng)', ncc_ghi_tay: 'Phan mem Van Khe', ngay_mua: '2025-11-25', het_bao_hanh: '2026-11-25' },
+]
+
+// cskh has a budget but no unit in Nhân sự (planted).
+export const BUDGETS = [
+  ...[['mkt', 600, 50], ['kd', 800, 60], ['kho', 400, 30], ['ktoan', 150, 20], ['ns', 200, 20], ['mh', 300, 40], ['cskh', 100, 20]]
+    .map(([don_vi, limit, head]) => ({ don_vi, nam: 2026, han_muc: limit * 1e6, nguong_truong_phong: head * 1e6 })),
+  ...[['mkt', 650, 50], ['kd', 840, 60], ['kho', 420, 30], ['ktoan', 160, 20], ['ns', 210, 20], ['mh', 315, 40]]
+    .map(([don_vi, limit, head]) => ({ don_vi, nam: 2027, han_muc: limit * 1e6, nguong_truong_phong: head * 1e6 })),
+]
+
+// The request a Marketing employee sends during the demo; the head of Marketing reviews it.
+export const STAGED = { title: 'Mua bản quyền phần mềm thiết kế', amount: 45_000_000, unit: 'mkt', submitter: 'nv.mkt', reviewer: 'tp.mkt',
+  process: 'mua-sam', category: 'phan-mem', vendorTaxCode: '9900100001' }
+
+// The department views the knowledge graph links (api.ekg_nguon, 003_ekg.sql): which entity a row is and what its columns
+// mean. Kho's assets are left out: a vendor name typed by hand is no key (name matching is spec 2).
+export const EKG_SOURCES = [
+  { view: 'kt_doi_tuong', khoa: 'ma_dt', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name', stk: 'Vendor.bankAccount' },
+    nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false },
+  { view: 'kt_loai_chi', khoa: 'ma', thuc_the: 'Category', khai_niem: { ma: 'Category.code', ten: 'Category.name' },
+    nhan: 'Loại chi', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false },
+  { view: 'mh_ncc', khoa: 'ma_ncc', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name', sdt: 'Vendor.phone', email: 'Vendor.email', stk: 'Vendor.bankAccount' },
+    nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', ca_nhan: false },
+  { view: 'ns_lien_he', khoa: 'ma_cb', thuc_the: 'Person', khai_niem: { ma_cb: 'Person.id', sdt: 'Person.phone', email: 'Person.email', stk: 'Person.bankAccount' },
+    nhan: 'Liên hệ cá nhân', phong_ban: 'Phòng Nhân sự', don_vi: 'ns', ca_nhan: true },
+]
+
+const row = (ngay, don_vi, nguoi_gui, loai_chi, nha_cung_cap, so_tien, ket_qua = 'duyet', ly_do = '', nguoi_duyet = REVIEWER[don_vi], quy_trinh = 'mua-sam') =>
+  ({ ngay, don_vi, nguoi_gui, quy_trinh, loai_chi, nha_cung_cap, so_tien, ket_qua, ly_do, nguoi_duyet })
+const REVIEWER = { mkt: 'tp.mkt', kd: 'giamdoc', kho: 'tp.kho', ktoan: 'giamdoc', ns: 'giamdoc', mh: 'giamdoc' }
+
+const PLANTED = [
+  // Yearly design-software renewals with one vendor, each about 20% higher 9-10 months later (knock-on: recurring cost).
+  row('2025-11-25', 'mkt', 'nv.mkt', 'phan-mem', '9900100001', 40_000_000),
+  row('2025-12-15', 'mkt', 'nv.mkt', 'phan-mem', '9900100001', 12_000_000),
+  row('2026-01-12', 'mkt', 'nv.mkt', 'phan-mem', '9900100001', 8_000_000),
+  row('2026-09-14', 'mkt', 'nv.mkt', 'phan-mem', '9900100001', 48_000_000),
+  row('2026-10-03', 'mkt', 'nv.mkt', 'phan-mem', '9900100001', 14_400_000),
+  // More than 14 days before NOW: closer, it would read as a split purchase together with the staged request.
+  row('2026-10-12', 'mkt', 'nv.mkt', 'phan-mem', '9900100001', 9_600_000),
+  // One purchase split under Kho's 30M head threshold: three 18M orders to one vendor within a week.
+  row('2026-06-02', 'kho', 'nv.kho', 'thiet-bi', '9900100003', 18_000_000),
+  row('2026-06-05', 'kho', 'nv.kho', 'thiet-bi', '9900100003', 18_000_000),
+  row('2026-06-09', 'kho', 'nv.kho', 'thiet-bi', '9900100003', 18_000_000),
+]
+
+// Marketing's approved spending per month of 2026 (millions), faster each month: 510 of its 600 by the end of October.
+const MKT_2026 = { '01': 25, '02': 28, '03': 31, '04': 35, '05': 40, '06': 45, '07': 52, '08': 60, '09': 86, '10': 108 }
+const POOL = {
+  mkt: { people: ['nv.mkt', 'NV-MKT-02'], cats: [['quang-cao', '9900100004'], ['su-kien', '9900100006'], ['van-phong-pham', '9900100002']] },
+  kd: { people: ['NV-KD-01', 'NV-KD-02', 'NV-KD-03'], cats: [['cong-tac-phi', ''], ['su-kien', '9900100006'], ['van-phong-pham', '9900100002']] },
+  kho: { people: ['nv.kho'], cats: [['thiet-bi', '9900100003'], ['van-chuyen', '9900100005']] },
+  ktoan: { people: ['ketoan'], cats: [['van-phong-pham', '9900100002'], ['phan-mem', '9900100007']] },
+  ns: { people: ['NV-NS-01'], cats: [['su-kien', '9900100006'], ['van-phong-pham', '9900100002'], ['cong-tac-phi', '']] },
+  mh: { people: ['NV-MH-01', 'tp.kho'], cats: [['thiet-bi', '9900100003'], ['van-phong-pham', '9900100002'], ['van-chuyen', '9900100005']] },
+}
+const REJECT = ['Thiếu báo giá', 'Thiếu báo giá', 'Thiếu báo giá', 'Vượt định mức của hạng mục', 'Nội dung chưa rõ']
+const RETURN = ['Bổ sung hợp đồng', 'Bổ sung hóa đơn']
+const MONTHS = ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']
+
+// mulberry32: a small seeded generator, so the history is the same on every machine.
+function random(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function history(seed = 2026) {
+  const r = random(seed)
+  const pick = (list) => list[Math.floor(r() * list.length)]
+  const day = (month) => `${month}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}`
+  const million = (lo, hi) => Math.round((lo + r() * (hi - lo)) * 10) * 100_000
+  const out = [...PLANTED]
+  for (const month of MONTHS) {
+    for (const [unit, pool] of Object.entries(POOL)) {
+      const budget = BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)
+      const head = budget.nguong_truong_phong / 1e6
+      const limit = budget.han_muc / 1e6
+      // Approved rows: Marketing fills its planned total for 2026; the others spend about 60% of their budget in small amounts.
+      if (unit === 'mkt' && month >= '2026-01') {
+        let left = MKT_2026[month.slice(5)] * 1e6 - PLANTED.filter((p) => p.don_vi === 'mkt' && p.ngay.startsWith(month)).reduce((s, p) => s + p.so_tien, 0)
+        while (left > 0) {
+          let amount = Math.min(left, million(3, head * 0.8))
+          if (left - amount < 2_000_000) amount = left
+          const [cat, vendor] = pick(pool.cats)
+          out.push(row(day(month), unit, pick(pool.people), cat, vendor, amount))
+          left -= amount
+        }
+      } else {
+        for (let i = 6 + Math.floor(r() * 4); i > 0; i--) {
+          const [cat, vendor] = pick(pool.cats)
+          out.push(row(day(month), unit, pick(pool.people), cat, vendor, million(0.5, limit * 0.015)))
+        }
+      }
+      // A rejection most months, a request sent back now and then.
+      if (r() < 0.8) { const [cat, vendor] = pick(pool.cats); out.push(row(day(month), unit, pick(pool.people), cat, vendor, million(2, head * 0.9), 'tu-choi', pick(REJECT))) }
+      if (r() < 0.35) { const [cat, vendor] = pick(pool.cats); out.push(row(day(month), unit, pick(pool.people), cat, vendor, million(2, head * 0.9), 'bo-sung', pick(RETURN))) }
+    }
+  }
+  // Keep the split purchase the only Kho order to that vendor in early June, whatever the random part drew.
+  for (let i = out.length - 1; i >= 0; i--) if (!PLANTED.includes(out[i]) && out[i].don_vi === 'kho' && out[i].nha_cung_cap === '9900100003' && out[i].ngay >= '2026-06-01' && out[i].ngay <= '2026-06-14') out.splice(i, 1)
+  out.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.don_vi.localeCompare(b.don_vi) || a.so_tien - b.so_tien)
+  return out.map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
+}
+
+const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)
+const insert = (table, rows, conflict = 'DO NOTHING') => rows.length
+  ? `INSERT INTO ${table} (${Object.keys(rows[0]).join(', ')}) VALUES\n${rows.map((x) => `  (${Object.values(x).map(sql).join(', ')})`).join(',\n')}\nON CONFLICT ${conflict};\n`
+  : ''
+const HISTORY_COLUMNS = ['ma', 'ngay', 'don_vi', 'nguoi_gui', 'quy_trinh', 'loai_chi', 'nha_cung_cap', 'so_tien', 'ket_qua', 'ly_do', 'nguoi_duyet']
+
+export function seedSql() {
+  return [
+    '-- SPDX-License-Identifier: Apache-2.0',
+    '-- Generated by app/data/doanh-nghiep/seed.mjs: do not edit, run `node app/data/doanh-nghiep/seed.mjs`. Rows of the sample',
+    '-- enterprise (DEMO_ORG=doanh-nghiep). Re-run safe: existing rows are kept, role labels follow the rule of demo/002.',
+    '',
+    insert('nhan_su.don_vi', UNITS),
+    insert('nhan_su.can_bo', STAFF.map((s) => ({ ma_cb: s.ma_cb, ho_ten: s.ho_ten, don_vi: s.don_vi, chuc_vu: s.chuc_vu }))),
+    insert('nhan_su.lien_he', CONTACTS),
+    insert('mua_hang.ncc', VENDORS),
+    insert('ke_toan.doi_tuong', PAYEES),
+    insert('ke_toan.loai_chi', CATEGORIES),
+    insert('kho.tai_san', ASSETS),
+    insert('tai_chinh.dinh_muc', BUDGETS),
+    insert('tai_chinh.so_chi_cu', history().map((h) => Object.fromEntries(HISTORY_COLUMNS.map((c) => [c, h[c]])))),
+    insert('api.vai_tro', ROLES.map((x) => ({ ...x, ten_mau: x.ten, phong_ban_mau: x.phong_ban })),
+      "(ma) DO UPDATE SET\n  ten = CASE WHEN api.vai_tro.ten = api.vai_tro.ten_mau THEN excluded.ten ELSE api.vai_tro.ten END,\n  phong_ban = CASE WHEN api.vai_tro.phong_ban = api.vai_tro.phong_ban_mau THEN excluded.phong_ban ELSE api.vai_tro.phong_ban END,\n  ten_mau = excluded.ten_mau, phong_ban_mau = excluded.phong_ban_mau"),
+    "NOTIFY pgrst, 'reload schema';",
+    '',
+  ].join('\n')
+}
+
+// Base 009_ekg.sql creates api.ekg_nguon; this registers the sample enterprise's views in it.
+export function ekgSql() {
+  return [
+    '-- SPDX-License-Identifier: Apache-2.0',
+    '-- Generated by app/data/doanh-nghiep/seed.mjs: do not edit, run `node app/data/doanh-nghiep/seed.mjs`. The department views',
+    '-- the knowledge graph links (EKG_SOURCES): which entity a row is and what its columns mean. Re-run safe.',
+    '',
+    insert('api.ekg_nguon', EKG_SOURCES.map((s) => ({ ...s, khai_niem: JSON.stringify(s.khai_niem) })),
+      '(view) DO UPDATE SET khoa = excluded.khoa, thuc_the = excluded.thuc_the, khai_niem = excluded.khai_niem,\n  nhan = excluded.nhan, phong_ban = excluded.phong_ban, don_vi = excluded.don_vi, ca_nhan = excluded.ca_nhan'),
+  ].join('\n')
+}
+
+// The same history as Phòng Tài chính's CSV export, for `scripts/import-csv.sh tc_so_chi_cu app/data/doanh-nghiep/so-chi-cu.csv`.
+export function historyCsv() {
+  const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+  return [HISTORY_COLUMNS.join(','), ...history().map((h) => HISTORY_COLUMNS.map((c) => cell(h[c])).join(','))].join('\n') + '\n'
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  writeFileSync(new URL('../../sql/demo/doanh-nghiep/002_du_lieu.sql', import.meta.url), seedSql())
+  writeFileSync(new URL('../../sql/demo/doanh-nghiep/003_ekg.sql', import.meta.url), ekgSql())
+  writeFileSync(new URL('./so-chi-cu.csv', import.meta.url), historyCsv())
+}
