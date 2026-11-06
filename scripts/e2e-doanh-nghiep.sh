@@ -207,6 +207,19 @@ check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/b
 call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
 check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
 
+# Lineage of the overview figures: the director's explanation of each card is the card's own number, the quota's slips and
+# old-ledger rows add up to Marketing's used amount, and a staff member's request lineage links only to their own requests.
+ov=$(call giamdoc GET "/overview?days=30")
+for id in $(echo "$ov" | jq -r '.cards[].id'); do
+  check "nguon-goc: the lineage of card $id equals the card" "$(echo "$ov" | jq --arg id "$id" '.cards[] | select(.id==$id) | .value')" \
+    "$(call giamdoc GET "/overview/nguon-goc?days=30&so=$id" | jq .value)"
+done
+check "nguon-goc: Marketing's quota lineage sums to the used amount" true "$(call giamdoc GET "/overview/nguon-goc?days=30&so=quota.used&donVi=mkt" | jq '.check.matches')"
+nv_fin=$(call nv.mkt GET "/overview/nguon-goc?days=30&so=finished")
+check "nguon-goc: a staff member's finished lineage lists requests" true "$(echo "$nv_fin" | jq '(.items | length) > 0')"
+check "nguon-goc: every item links to #/de-nghi/" true "$(echo "$nv_fin" | jq '[.items[] | select((.href // "") | startswith("#/de-nghi/") | not)] | length == 0')"
+check "nguon-goc: a staff member has no quota lineage" 404 "$(status nv.mkt GET "/overview/nguon-goc?days=30&so=quota.used&donVi=mkt")"
+
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
 tokens[qt.hethong]=$(token qt.hethong)
