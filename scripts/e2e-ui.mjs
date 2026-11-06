@@ -50,6 +50,8 @@ const check = (name, ok, detail = '') => {
 }
 const axeCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
 async function checkAxe(page, name) {
+  // A button fading back from disabled (opacity transition) reads as low contrast mid-fade: measure the settled page.
+  await page.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== 'running'), null, { timeout: 5_000 }).catch(() => {})
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
   for (const v of violations) axeCounts[v.impact ?? 'minor'] = (axeCounts[v.impact ?? 'minor'] ?? 0) + 1
   const severe = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
