@@ -91,8 +91,9 @@ async function completeTask(svc, user, task, values) {
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
-    // A double click, or two approvers at once: the other request won, which is not a platform failure.
-    if (/ -> (404|409)\b/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+    // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
+    // with a 500 when the two overlap exactly.
+    if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
     throw e
   })
 }

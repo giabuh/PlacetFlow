@@ -512,6 +512,14 @@ test('a second click on an approval that already went through says it was handle
   const res = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
   assert.equal(res.statusCode, 409, res.body)
   assert.equal(res.json().message, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+  state.route = (path, opts) => {
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"X was updated by another transaction concurrently"}' })
+  }
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
+  state.route = (path, opts) => {
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"out of memory"}' })
+  }
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 502)
 })
 
 test('an upload naming an approver group nobody has is refused; the same package again adds no version', async (t) => {
