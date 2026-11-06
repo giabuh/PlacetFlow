@@ -44,7 +44,9 @@ async function fixture(t, over = {}) {
         return [{ khoa_van_tay: 'nguon:mh_ncc', ket_qua: { decision: 'tra-lai', by: 'tp.mh', note: 'Thiếu cột mã số thuế', at: '2026-11-06T01:00:00Z' } }]
       }
       if (path === '/data/kho_tai_san?limit=50') return [{ ma_ts: 'TS-1', ten: 'Máy in', ncc_ghi_tay: 'An Phat', het_bao_hanh: '2027-01-01' }]
-      if (path === '/data/rpc/ekg_ban_do') return { sources: [], links: [], open: [{ id: 1, loai: 'gop', state: 'mo', unit: 'kho', title: 'x', view: 'kho_tai_san' }], state: {} }
+      if (path === '/data/rpc/ekg_ban_do') return { sources: [], links: [], open: [{ id: 1, loai: 'gop', state: 'mo', unit: 'kho', title: 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)', view: 'kho_tai_san' },
+        { id: 2, loai: 'xung-dot', state: 'mo', unit: 'ktoan', title: 'Dữ liệu lệch: Số tài khoản của Ánh Dương', view: 'kt_dt' },
+        { id: 3, loai: 'nguon', state: 'mo', unit: 'kho', title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', view: 'kho_tai_san' }], state: {} }
       if (path === '/data/rpc/ekg_nguon_goc') return opts.body.p.view === 'mh_ncc'
       if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') { state.completed = opts.body; return null }
       if (path === '/workflow/runtime/tasks/t1') return { id: 't1', name: 'Xác nhận nhà cung cấp', taskDefinitionKey: 'confirmMatch', processInstanceId: 'pi-1', processDefinitionId: state.taskDef, assignee: null }
@@ -67,6 +69,8 @@ test('the map is for administrators, the board and unit heads; registration is f
   const map = await call('/api/lien-thong/ban-do', undefined, 'GET')
   assert.equal(map.statusCode, 200, map.body)
   assert.equal(map.json().open[0].unitName, 'Kho vận')
+  // The map shows counts and department names, never a record value: open items keep only a fixed label per kind.
+  assert.deepEqual(map.json().open.map((o) => o.title), ['Xác nhận nhà cung cấp', 'Dữ liệu lệch', 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)'])
   for (const roles of [['quan-tri-quy-trinh'], ['ban-giam-doc']]) {
     state.user = { username: 'x', roles }
     assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 200, roles[0])
@@ -144,6 +148,14 @@ test('a registration names a key column, one concept per column of its kind, mas
   bad({ goc: ['Asset.purchasedAt'] }, /Giá trị gốc/)
   bad({ don_vi: 'mh' }, /trưởng/)
   bad({ don_vi: 'khong-co' }, /trưởng/)
+  // A key's value becomes the record's label, shown whole: never a contact value (only its last 3 characters may show).
+  const ns = { source: { ...KHO, cot: { ma_cb: col('Mã cán bộ', 1), sdt: col('Số điện thoại', 2) } }, units: UNITS }
+  const person = { thuc_the: 'Person', khoa: 'sdt', khai_niem: { ma_cb: 'Person.id', sdt: 'Person.phone' }, goc: [], don_vi: 'kho' }
+  assert.throws(() => checkEntry(person, ns), (e) => e.status === 400 && e.message === 'Cột khóa không được là số điện thoại, email hay số tài khoản')
+  assert.equal(checkEntry({ ...person, khoa: 'ma_cb' }, ns).khoa, 'ma_cb')
+  const ktDt = { source: { ...KHO, cot: { mst: col('Mã số thuế', 1), ma_so: col('Mã số', 2) } }, units: UNITS }
+  assert.throws(() => checkEntry({ thuc_the: 'Vendor', khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', ma_so: ['Vendor.taxCode'] }, goc: [], don_vi: 'kho' }, ktDt),
+    (e) => e.status === 400 && e.message === 'Nghĩa của cột "ma_so" không hợp lệ')
 })
 
 test('master values of an active source change without a confirmation; undoing an unknown registration is 404', async (t) => {

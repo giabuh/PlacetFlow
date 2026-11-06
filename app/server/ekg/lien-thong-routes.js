@@ -6,13 +6,15 @@ import { HttpError } from '../errors.js'
 import { isSystemAdmin } from '../system/status.js'
 import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
-import { CONCEPTS, CONCEPT_LABEL, KIND_LABEL, parseConcept } from './concepts.js'
+import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './concepts.js'
 import { columnsOf, shapesOf } from './mapping.js'
 
 const enc = encodeURIComponent
 // A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
 const VIEW = /^[a-z][a-z0-9_]*$/
 const NOT_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
+// Every head opens the map, so an open item there shows no record value (a vendor name another department typed).
+const MAP_TITLE = { gop: 'Xác nhận nhà cung cấp', 'xung-dot': 'Dữ liệu lệch' }
 
 export const canViewMap = (roles, units) => isSystemAdmin(roles) || roles.includes(ADMIN_ROLE) || roles.includes('ban-giam-doc')
   || units.some((u) => u.nhom_truong && roles.includes(u.nhom_truong))
@@ -26,12 +28,15 @@ export function checkEntry(body, { source, units }) {
   const khai_niem = {}
   for (const [column, value] of Object.entries(body.khai_niem ?? {})) {
     if (!value) continue
+    if (typeof value !== 'string') throw new HttpError(400, `Nghĩa của cột "${column}" không hợp lệ`)
     if (!columns.includes(column)) throw new HttpError(400, `Nguồn không có cột "${column}"`)
     const c = parseConcept(value)
     if (c?.kind !== kind) throw new HttpError(400, `Nghĩa của cột "${column}" không thuộc loại ${KIND_LABEL[kind]}`)
     if (Object.values(khai_niem).includes(value)) throw new HttpError(400, `"${CONCEPT_LABEL[c.concept]}" được gán cho hai cột`)
     khai_niem[column] = value
   }
+  // The key's value is the record's label, shown whole on the graph and to the LLM; a contact value may only show its last 3 characters.
+  if (CONTACT.includes(parseConcept(khai_niem[body.khoa])?.concept)) throw new HttpError(400, 'Cột khóa không được là số điện thoại, email hay số tài khoản')
   const goc = [...new Set(Array.isArray(body.goc) ? body.goc : [])]
   if (!goc.every((g) => Object.values(khai_niem).includes(g))) throw new HttpError(400, 'Giá trị gốc phải là nghĩa đã gán cho một cột')
   const unit = units.find((u) => u.ma_dv === body.don_vi)
@@ -63,7 +68,7 @@ app.get('/api/lien-thong/ban-do', async (req) => {
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
   const map = await gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} })
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
-  return { ...map, open: (map.open ?? []).map((o) => ({ ...o, unitName: name.get(o.unit) ?? null })) }
+  return { ...map, open: (map.open ?? []).map((o) => ({ ...o, title: MAP_TITLE[o.loai] ?? o.title, unitName: name.get(o.unit) ?? null })) }
 })
 
 app.get('/api/admin/lien-thong/nguon', async (req) => {
