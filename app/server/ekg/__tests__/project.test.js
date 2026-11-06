@@ -126,3 +126,12 @@ test('a vendor entity merged from a personal source is restricted', () => {
   assert.equal(nodeOf(project(r), 'Vendor:mst:9900100001').scope, 'restricted')
   assert.equal(nodeOf(project(rows()), 'Vendor:mst:9900100001').scope, 'org')
 })
+
+test('a personal record never names a vendor that other sources name', () => {
+  const r = rows()
+  r.registry.unshift({ view: 'ca_nhan_ncc', khoa: 'id', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' }, nhan: 'Riêng', phong_ban: 'X', don_vi: 'ns', ca_nhan: true })
+  r.records.ca_nhan_ncc = [{ id: 'P1', mst: '9900100001', ten: 'Tên riêng tư' }]
+  const v = nodeOf(project(r), 'Vendor:mst:9900100001')
+  assert.equal(v.scope, 'restricted')
+  assert.ok(v.label && v.label !== 'Tên riêng tư')
+})

@@ -42,7 +42,8 @@ export function resolveVendors(records) {
     const taxCodes = [...new Set(members.map((r) => r.values.taxCode).filter(Boolean))].sort()
     const bankAccounts = [...new Set(members.map((r) => r.values.bankAccount).filter(Boolean))].sort()
     const key = taxCodes.length ? KEY.vendorTax(taxCodes[0]) : KEY.vendorBank(bankAccounts[0])
-    const named = members.find((r) => r.values.taxCode && r.values.name) ?? members.find((r) => r.values.name)
+    // A personal record names the vendor only when no other member can (the entity is restricted then anyway).
+    const named = [members.filter((r) => !r.personal), members].flatMap((m) => [m.find((r) => r.values.taxCode && r.values.name), m.find((r) => r.values.name)]).find(Boolean)
     entities.push({ key, kind: 'Vendor', label: named?.values.name ?? key, props: { taxCodes, bankAccounts }, personal: members.some((r) => r.personal) })
     for (const r of members) entityOf.set(r.key, { entity: key, via: r.values.taxCode ? 'taxCode' : 'bankAccount' })
   }
