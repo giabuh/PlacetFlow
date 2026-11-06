@@ -41,3 +41,17 @@ test('caps: 50 in total, 3 per user; unsubscribe frees the slot', () => {
   assert.equal(full.subscribe('another', () => {}), null)
   assert.equal(full.size(), 50)
 })
+
+test('unsubscribe twice is harmless; one unsubscribed during a publish is not called', () => {
+  const live = createLive()
+  const calls = []
+  let offB
+  live.subscribe('a', () => { calls.push('a'); offB() })
+  offB = live.subscribe('b', () => calls.push('b'))
+  live.publish({ loai: 'gui' })
+  assert.deepEqual(calls, ['a'])
+  offB()
+  assert.equal(live.size(), 1)
+  live.publish({ loai: 'dong-bo', version: NaN, quyTrinh: '' })
+  assert.deepEqual(Object.keys(calls), ['0', '1'])
+})

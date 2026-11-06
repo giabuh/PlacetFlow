@@ -36,14 +36,16 @@ export const CONTEXT = {
 }
 const NGSI_CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
 
-const pick = (allowed, props) => Object.fromEntries((allowed ?? []).filter((k) => props && Object.hasOwn(props, k)).map((k) => [k, props[k]]))
+const pick = (allowed, props) => Object.fromEntries((allowed ?? []).filter((k) => props && props[k] != null).map((k) => [k, props[k]]))
 export const publicProps = (kind, props) => pick(PROPS[kind], props)
 export const publicEdgeProps = (kind, props) => pick(EDGE_PROPS[kind], props)
 
 export const exportKey = (key) => {
   const k = String(key)
-  return k.startsWith('Person:') ? `Person:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
+  return k.startsWith('Person:') || k.startsWith('Vendor:') ? `${k.slice(0, k.indexOf(':'))}:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
 }
+// A label that is the node key, or a Person's username (resolve.js falls back to both), would leak what the key hides.
+const labelOf = (n) => (n.label === n.key || (n.kind === 'Person' && n.props?.username && n.label === n.props.username) ? exportKey(n.key) : n.label)
 const tail = (key) => exportKey(key).split(':').map(encodeURIComponent).join(':')
 export const iri = (key) => `urn:dxos:${tail(key)}`
 const expand = (term) => {
@@ -62,7 +64,7 @@ const byKey = (nodes) => [...nodes].sort((a, b) => (a.key < b.key ? -1 : a.key >
 export function toJsonLd({ nodes, edges, ngay, at, limited }) {
   const sorted = byKey(nodes)
   const out = sorted.map((n) => ({
-    '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': n.label, 'prov:generatedAtTime': n.tu,
+    '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': labelOf(n), 'prov:generatedAtTime': n.tu,
     'dxos:sourceKind': n.source?.kind ?? null,
     ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).map(([k, v]) => [`dxos:${k}`, v])),
   }))
@@ -91,7 +93,7 @@ const RESERVED = new Set(['id', 'type', 'name', 'validFrom', 'location', '@conte
 const termFor = (term) => (term.startsWith('dxos:') ? `${CONTEXT.dxos}${term.slice(5)}` : expand(term))
 const NGSI_TERMS = (() => {
   const m = { name: expand('rdfs:label') }
-  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = termFor(types[0])
+  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = termFor(types.find((t) => t.startsWith('dxos:')) ?? types[0])
   for (const [k, list] of Object.entries(PROPS)) for (const p of list) if (!RESERVED.has(p)) m[p] = `${CONTEXT.dxos}${p}`
   for (const [k, p] of Object.entries(EDGE_PROPS)) for (const x of p) m[x] ??= `${CONTEXT.dxos}${x}`
   for (const [k, t] of Object.entries(EDGE_TERMS)) if (t) m[k] = termFor(t)
@@ -101,7 +103,7 @@ const NGSI_TERMS = (() => {
 export function toNgsiLd({ nodes, edges }) {
   const ents = new Map(byKey(nodes).map((n) => [n.key, {
     id: `urn:ngsi-ld:${tail(n.key)}`, type: n.kind, '@context': [NGSI_CORE, NGSI_TERMS],
-    name: { type: 'Property', value: n.label },
+    name: { type: 'Property', value: labelOf(n) },
     validFrom: { type: 'Property', value: { '@type': 'DateTime', '@value': n.tu } },
     ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).filter(([k]) => !RESERVED.has(k)).map(([k, v]) => [k, { type: 'Property', value: v }])),
   }]))

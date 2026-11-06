@@ -15,7 +15,7 @@ test('every node and edge kind has a mapping row, including the spec 4 kinds', (
 
 test('publicProps keeps only the allow-list', () => {
   const dirty = { username: 'nv.mkt', id: '7', taxCodes: ['1'], bankAccount: '9', submitter: 's', vendor: 'v', vendorName: 'vn', reasons: ['r'], reason: 'r' }
-  for (const k of NODE_KINDS.filter((x) => x !== 'Step')) assert.deepEqual(publicProps(k, dirty), {}, k) // Step.id is the step id, allowed
+  for (const k of NODE_KINDS) assert.deepEqual(publicProps(k, dirty), k === 'Step' ? { id: '7' } : {}, k) // Step.id is the step id, allowed
   assert.deepEqual(publicProps('Person', { ...dirty, unit: 'mkt', position: 'Trưởng phòng' }), { unit: 'mkt', position: 'Trưởng phòng' })
   assert.deepEqual(publicEdgeProps('sameAs', { via: 'mst', confidence: 1, note: 'x' }), { via: 'mst', confidence: 1 })
   assert.deepEqual(publicEdgeProps('hasRole', { a: 1 }), {})
@@ -80,4 +80,40 @@ test('NGSI-LD: single relationship without datasetId, several with distinct ones
   assert.deepEqual(p.sameAs.via, { type: 'Property', value: 'email' })
   assert.ok(!('sharesContact' in p))
   assert.equal(p['@context'][1].memberOf, `${CONTEXT.org}memberOf`)
+})
+
+test('null props are left out of both formats', () => {
+  const req = { key: 'Request:pi:1', kind: 'Request', label: 'R', props: { amount: 5, decidedAt: null, category: undefined }, source: { kind: 'flowable' }, tu: 't' }
+  const doc = JSON.stringify(toJsonLd({ nodes: [req], edges: [] }))
+  assert.ok(doc.includes('dxos:amount') && !doc.includes('decidedAt') && !doc.includes('category'))
+  const [e] = toNgsiLd({ nodes: [req], edges: [] })
+  assert.deepEqual(e.amount, { type: 'Property', value: 5 })
+  assert.ok(!('decidedAt' in e) && !JSON.stringify(e).includes('null'))
+})
+
+test('usernames, vendor accounts and key-valued labels never leave', () => {
+  const ns = [
+    { key: 'Person:kc:qt.quytrinh', kind: 'Person', label: 'qt.quytrinh', props: { username: 'qt.quytrinh' }, source: { kind: 'keycloak' }, tu: 't' },
+    { key: 'Vendor:stk:0123456789', kind: 'Vendor', label: 'Vendor:stk:0123456789', props: {}, source: { kind: 'view' }, tu: 't' },
+    { key: 'Unit:mkt', kind: 'Unit', label: 'Unit:mkt', props: {}, source: { kind: 'view' }, tu: 't' },
+  ]
+  const es = [
+    { src: 'Vendor:stk:0123456789', dst: 'Unit:mkt', kind: 'pays', props: {}, tu: '' },
+    { src: 'Unit:mkt', dst: 'Vendor:stk:0123456789', kind: 'pays', props: {}, tu: '' },
+    { src: 'Person:kc:qt.quytrinh', dst: 'Unit:mkt', kind: 'memberOf', props: { position: 'x' }, tu: '' },
+    { src: 'Person:kc:qt.quytrinh', dst: 'Vendor:stk:0123456789', kind: 'pays', props: {}, tu: '' },
+    { src: 'Person:kc:qt.quytrinh', dst: 'Vendor:stk:0123456789', kind: 'pays', props: {}, tu: '' },
+  ]
+  const text = JSON.stringify(toJsonLd({ nodes: ns, edges: es })) + JSON.stringify(toNgsiLd({ nodes: ns, edges: es }))
+  for (const s of ['qt.quytrinh', '0123456789', 'Person:kc']) assert.ok(!text.includes(s), s)
+  assert.match(exportKey('Vendor:stk:0123456789'), /^Vendor:[0-9a-f]{16}$/)
+  const v = toJsonLd({ nodes: ns, edges: [] })['@graph'].find((o) => o['@id'] === iri('Vendor:stk:0123456789'))
+  assert.equal(v['rdfs:label'], exportKey('Vendor:stk:0123456789'))
+})
+
+test('expanded NGSI types are pairwise distinct', () => {
+  const ents = toNgsiLd({ nodes: Object.keys(NODE_TYPES).map((kind) => ({ key: `${kind}:x`, kind, label: 'l', props: {}, source: {}, tu: 't' })), edges: [] })
+  const types = ents.map((e) => e['@context'][1][e.type])
+  assert.equal(new Set(types).size, types.length)
+  assert.equal(ents.find((e) => e.type === 'Process')['@context'][1].Process, 'urn:dxos:ns:Process')
 })

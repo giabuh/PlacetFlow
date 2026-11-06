@@ -20,9 +20,10 @@ export function createLive({ max = 50, perUser = 3 } = {}) {
       const out = { loai: event.loai, at: new Date().toISOString() }
       for (const f of FIELDS) {
         const v = event[f]
-        if (typeof v === 'string' || (f === 'version' && typeof v === 'number')) out[f] = v
+        if ((typeof v === 'string' && v !== '') || (f === 'version' && Number.isFinite(v))) out[f] = v
       }
       for (const s of [...subs]) {
+        if (!subs.has(s)) continue // unsubscribed by an earlier subscriber in this publish
         try { s.fn(out) } catch { /* one bad subscriber must not stop the others */ }
       }
     },
