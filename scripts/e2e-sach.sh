@@ -7,6 +7,10 @@
 # Safe to run again on the same stack: imports are upserts and the Keycloak users and roles may already exist.
 # Run it with the same environment as `docker compose` (COMPOSE_PROJECT_NAME, DEMO_DATA=false, KEYCLOAK_REALM_FILE, ORG_NAME).
 set -euo pipefail
+# Also on Git Bash for Windows: jq.exe ends lines with CRLF, which breaks exact matches of what it prints.
+jq() { command jq "$@" | tr -d '\r'; }
+# /proc/sys/kernel/random/uuid exists on Linux only.
+uuid() { local h; h=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "${h:0:8}-${h:8:4}-4${h:13:3}-a${h:17:3}-${h:20:12}"; }
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
@@ -31,7 +35,7 @@ token() {
     -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
 }
 api() { # user method path [body] [curl options...]
-  curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
+  curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
 }
 call() { api "$1" "$2" "$3" "${4-}"; }
 status() { api "$1" "$2" "$3" "${4-}" -o /dev/null -w '%{http_code}'; }
@@ -163,7 +167,7 @@ def=$(call nv.minh GET /processes | jq -r '.[] | select(.key=="de-nghi-chung") |
 present "staff member sees de-nghi-chung" "$def"
 check "the head of another unit does not decide for this unit" 0 "$(call nv.lan GET /tasks | jq length)"
 # A request's screening variable as Flowable keeps it: the requester's own list does not carry the AI label.
-screening() { docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT text_ FROM act_hi_varinst WHERE proc_inst_id_='$1' AND name_='$2'" | tr -d ''; } # instance variable
+screening() { docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT text_ FROM act_hi_varinst WHERE proc_inst_id_='$1' AND name_='$2'" | tr -d '\r'; } # instance variable
 verdict_of() { screening "$2" aiVerdict; } # user process-instance (the user is kept for the callers)
 task_titled() { call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty'; }
 wait_verdict() { poll verdict_of "$@"; } # user process-instance

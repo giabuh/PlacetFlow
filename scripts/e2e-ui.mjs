@@ -23,7 +23,15 @@ const APP = process.env.DXOS_URL ?? process.env.APP_URL ?? 'http://localhost:908
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
-const ORG = process.env.ORG_NAME || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
+// The name the screens show is the one saved on the settings screen, which wins over .env once someone saved it.
+async function savedOrgName() {
+  try {
+    const grant = new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: '2280600001', password: PASSWORD })
+    const { access_token: token } = await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
+    return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json()).orgName
+  } catch { return '' }
+}
+const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
 const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
