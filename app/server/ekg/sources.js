@@ -88,6 +88,7 @@ export async function readSources({ gw, svc, idp, log }) {
   }))).filter(Boolean)
 
   // Every page of a Flowable query; a row that a new one pushed across a page boundary is kept once.
+  // shortcut: an open task completed between two page reads pulls the next page up by one and can skip a task (only above 1000 open tasks of one process), page by a stable key (e.g. createTime asc) if that size is reached.
   const all = async (path, body) => {
     const rows = []
     for (let total = 1; rows.length < total;) {

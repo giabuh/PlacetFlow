@@ -48,7 +48,7 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
    - kết quả luật điều kiện (bảng DMN): đạt, hoặc lý do chưa đạt;
    - nhãn AI ("Hợp lệ", "Cần lưu ý", "AI không khả dụng") và lý do. AI chỉ nâng mức cảnh báo, không tự duyệt hay từ chối; người duyệt quyết định.
 3. Chọn duyệt, từ chối hoặc yêu cầu bổ sung, ghi ý kiến, bấm **Xác nhận**. Yêu cầu bổ sung phải nêu rõ cần bổ sung gì; **Soạn câu hỏi bổ sung** nhờ AI soạn sẵn câu hỏi từ nội dung hồ sơ để bạn sửa.
-4. **Duyệt hàng loạt:** nút "Duyệt n hồ sơ hợp lệ" trong Hộp việc chỉ duyệt các hồ sơ AI gắn "Hợp lệ"; hồ sơ khác ở lại để đọc từng cái. Hồ sơ mức Cao hoặc Nghiêm trọng cũng ở lại, và hồ sơ mà việc tính mức tác động bị lỗi (báo "Chưa tính được mức tác động") cũng ở lại. Hồ sơ "Chưa đủ dữ liệu" thì không bị chặn vì lý do này.
+4. **Duyệt hàng loạt:** nút "Duyệt n hồ sơ hợp lệ" trong Hộp việc chỉ duyệt các hồ sơ AI gắn "Hợp lệ"; hồ sơ khác ở lại để đọc từng cái. Hồ sơ mức Cao hoặc Nghiêm trọng cũng ở lại, và hồ sơ mà việc tính mức tác động bị lỗi (cột "Tác động" báo "Chưa tính được") cũng ở lại. Hồ sơ "Chưa đủ dữ liệu" thì không bị chặn vì lý do này.
 5. **Mức tác động:** với quy trình có số tiền và đơn vị chịu chi, **Hộp việc** có cột "Tác động" và bộ lọc "Mức tác động". Mở hồ sơ để thấy bảng **Tác động nếu duyệt**:
    - mức chung (Thấp, Trung bình, Cao, Nghiêm trọng) là mức của yếu tố cao nhất; "Chưa đủ dữ liệu" nghĩa là chưa đủ dữ liệu để xếp mức;
    - câu tóm tắt, ghi rõ do AI viết (mọi con số đã đối chiếu) hay là câu mẫu;

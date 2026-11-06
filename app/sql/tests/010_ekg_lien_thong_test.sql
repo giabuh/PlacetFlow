@@ -108,7 +108,7 @@ BEGIN
   -- Reported fixed but the values still differ on the next sync: open again, with a note and a new task.
   PERFORM api.ekg_quyet_dinh(jsonb_build_object('id', x, 'pid', 'pi-lech', 'decision', 'da-sua', 'by', 'ketoan'));
   ASSERT (SELECT trang_thai FROM api.ekg_de_xuat WHERE id = x) = 'cho-kiem-tra';
-  -- now() is the transaction's start, the decision's own time: this sync read after it.
+  -- The decision is timed by clock_timestamp() after its lock (not now()), so a sync read with clock_timestamp() here reads after it.
   r := api.ekg_de_xuat_dong_bo(jsonb_build_object('items', jsonb_build_array(lech), 'readAt', clock_timestamp()));
   ASSERT (SELECT trang_thai = 'mo' AND process_instance_id IS NULL AND ket_qua IS NULL AND noi_dung ->> 'lanTruoc' = 'Lần trước báo đã sửa nhưng dữ liệu vẫn lệch'
           FROM api.ekg_de_xuat WHERE id = x), 'reopened with a note';

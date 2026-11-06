@@ -208,4 +208,11 @@ test('a limit of 0 keeps the head\'s threshold: split, first vendor and near-thr
   const node = near.graph.nodes.find((n) => n.id === B.key)
   assert.equal(node.facts, 'Ngưỡng của trưởng đơn vị 50.000.000 đ', 'the node the threshold factor points at says no limit')
   for (const i of [split, near]) assert.equal(JSON.stringify(i).includes('Infinity') || JSON.stringify(i).includes('Hạn mức 0'), false)
+  // Precedents of the same unit and year, with no vendor: drawn against the category, not the budget node left out.
+  const precedents = run({ budget: zero, peers: [1, 2, 3].map((m) => peer({ amount: 30e6, category: 'phan-mem', submittedAt: `2026-0${m}-01` })) }, { amount: 30e6 })
+  assert.equal(factor(precedents, 'precedent.similar').level, 'thap')
+  for (const i of [split, near, precedents]) {
+    const linked = new Set(i.graph.edges.flatMap((e) => [e.source, e.target]))
+    assert.deepEqual(i.graph.nodes.filter((n) => n.id !== REQUEST.key && !linked.has(n.id)).map((n) => n.id), [], 'every node has an edge')
+  }
 })

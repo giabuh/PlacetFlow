@@ -229,7 +229,8 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit > 0 ? `Hạn mức ${vnd(limit)}` : `Ngưỡng của trưởng đơn vị ${vnd(slice.budget.props.headThreshold)}`)
     link(r.key, slice.budget.key, 'chargedTo')
   }
-  if (slice.unit) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); if (slice.budget) link(slice.budget.key, slice.unit.key, 'ofUnit') }
+  // The unit hangs off the budget node: without that node it would float unlinked.
+  if (slice.unit && nodes.has(slice.budget?.key)) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); link(slice.budget.key, slice.unit.key, 'ofUnit') }
   if (slice.submitter) { put(slice.submitter.key, slice.submitter.label, 1, 'Nhân sự · ns_can_bo'); link(r.key, slice.submitter.key, 'submittedBy') }
   if (slice.category) { put(slice.category.key, slice.category.label, 1, 'Kế toán · danh mục loại chi'); link(r.key, slice.category.key, 'inCategory') }
   if (vendorKey) {
@@ -254,7 +255,7 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     put(p.key, p.label, 2, p.key.startsWith('Request:import:') ? `Tài chính · sổ chi cũ · ${p.key.slice('Request:import:'.length)}` : 'Quy trình',
       `${vnd(p.props.amount)} · ${day(p.props.submittedAt)} · ${STATUS[p.props.status] ?? ''}`)
     if (vendorKey && p.props.vendor === vendorKey) link(p.key, vendorKey, 'pays')
-    else if (slice.budget && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget.key, 'chargedTo')
+    else if (nodes.has(slice.budget?.key) && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget.key, 'chargedTo')
     else if (slice.category && p.props.category === r.category) link(p.key, slice.category.key, 'inCategory')
   }
   for (const rec of slice.vendorRecords ?? []) {
