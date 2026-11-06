@@ -7,6 +7,8 @@
 
 ### Added
 
+- Doanh nghiệp mẫu: `DEMO_ORG=doanh-nghiep` (`scripts/init-env.sh --doanh-nghiep`) nạp realm Keycloak riêng, dữ liệu rời rạc của các phòng theo cách đặt tên riêng và sổ chi cũ một năm, ba quy trình chi (tạm ứng, mua sắm, thanh toán) và `scripts/e2e-doanh-nghiep.sh`; chế độ trường vẫn là mặc định, không đổi.
+- Bảng nền `tc_so_chi_cu` (sổ chi cũ của Tài chính, nhập bằng `scripts/import-csv.sh`): các dòng đã duyệt của năm hiện tại được trừ vào `dinh_muc_con_lai`, nên định tuyến, kiểm tra khi cấp văn bản và đồ thị cùng thấy một số dư.
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
 - Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
