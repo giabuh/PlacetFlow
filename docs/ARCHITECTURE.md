@@ -195,7 +195,7 @@ Trước khi hoàn tất việc, BFF kiểm tra điều biểu mẫu không ki�
 
 - Tên được bỏ dấu và bỏ các từ chỉ loại hình doanh nghiệp, rồi so theo tỷ lệ từ trùng: ít nhất 75% và 2 từ, tối đa 3 ứng viên (`thresholds.js`). Nguồn cá nhân không được so khớp.
 - Không có gì được nối tự động. Liên kết chỉ có khi trưởng đơn vị đồng ý; nó nằm ở `ekg.lien_ket` kèm người xác nhận, và `project.js` vẽ thành cạnh `suppliedBy` (tài sản) hoặc `sameAs` (nhà cung cấp không có khóa) mang `confirmedBy`.
-- Hai nguồn ghi khác nhau mã số thuế hoặc số tài khoản của cùng một nhà cung cấp là dữ liệu lệch. Việc sửa giao cho đơn vị có giá trị khác nguồn gốc; không có nguồn gốc thì dữ liệu lệch chỉ hiện trên bản đồ với "Chưa có nguồn gốc".
+- Hai nguồn ghi khác nhau mã số thuế hoặc số tài khoản của cùng một nhà cung cấp là dữ liệu lệch (nguồn cá nhân bị loại khỏi phép so này). Việc sửa giao cho đơn vị có giá trị khác nguồn gốc; không có nguồn gốc thì dữ liệu lệch chỉ hiện trên bản đồ với "Chưa có nguồn gốc".
 
 **Đối chiếu sau đồng bộ.** `lien-thong.js` gửi danh sách đề xuất đang đúng tới `api.ekg_de_xuat_dong_bo`. Đề xuất mới mở việc; đề xuất không còn đúng thì tự đóng và hủy việc của nó; "đã sửa" được kiểm lại ở lần đồng bộ sau và mở lại nếu dữ liệu vẫn lệch.
 

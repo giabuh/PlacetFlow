@@ -160,7 +160,7 @@ check "impact: the staged request reaches the head of Marketing" true "$([ -n "$
 impact=$(call tp.mkt GET "/tasks/$ekg_task/impact")
 check "impact: Cao" cao "$(echo "$impact" | jq -r .level)"
 # TS-003 is valid until 25/11/2026: after that day the factor is rightly gone (docs/LIMITATIONS.md).
-if [[ "$(date +%F)" < 2026-11-26 ]]; then
+if [[ "$(TZ=Asia/Ho_Chi_Minh date +%F)" < 2026-11-26 ]]; then
   check "impact: Kho holds the licence bought from Vân Khê" TS-003 \
     "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.assetHeld") | .facts.asset')"
 fi
