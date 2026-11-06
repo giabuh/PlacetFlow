@@ -4,7 +4,7 @@
 # thêm sau khi cài sẽ mất; realm Keycloak được nạp lại từ tệp cấu hình. Volume model AI (ollama) được giữ nguyên.
 #   --goi truong   demo trường học (dữ liệu mẫu SQL, realm-dxos.json)
 #   --goi <tên>    bản cài sạch, rồi cài gói app/goi/<tên>/ bằng scripts/cai-goi.sh (ví dụ --goi doanh-nghiep)
-# Có --goi thì lựa chọn được ghi vào .env (DEMO_PACK, DEMO_DATA, KEYCLOAK_REALM_FILE) để scripts/up.sh lần sau chạy đúng
+# Có --goi thì lựa chọn được ghi vào .env (DEMO_PACK, DEMO_DATA, KEYCLOAK_REALM_FILE, ORG_NAME) để scripts/up.sh lần sau chạy đúng
 # chế độ; các dòng khác của .env giữ nguyên. Không có --goi: dùng DEMO_PACK đã ghi; chưa ghi thì .env không bị đổi gì.
 set -euo pipefail
 cd "$(dirname "$0")/.."

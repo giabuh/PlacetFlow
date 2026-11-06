@@ -27,7 +27,7 @@ test('each pack has its settings and tables with the headers cai-goi.sh reads', 
   for (const p of packs) {
     const goi = JSON.parse(text(p, 'goi.json'))
     assert.ok(typeof goi.orgName === 'string' && goi.orgName.trim(), `${p}: orgName`)
-    assert.ok(!/["$`\\]/.test(goi.orgName), `${p}: orgName must not hold " $ \` or \\`)
+    assert.ok(!/["$`\\|]/.test(goi.orgName), `${p}: orgName goes into .env through sed: no " $ \` \\ or |`)
     assert.equal(csv(p, 'don-vi.csv').header, 'ma_dv,ten,truong', p)
     assert.equal(csv(p, 'nhan-vien.csv').header, 'ma,ho_ten,don_vi,chuc_vu,vai_tro', p)
     if (existsSync(new URL(`${p}/dinh-muc.csv`, root))) assert.equal(csv(p, 'dinh-muc.csv').header, 'don_vi,han_muc,nguong_truong_phong', p)

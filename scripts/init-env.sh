@@ -6,8 +6,8 @@
 #                                           organization name printed on papers. Adds DEMO_DATA=false,
 #                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
 #   scripts/init-env.sh --goi <pack>        which demo scripts/reset-demo.sh installs: "truong" (school sample data) or a
-#                                           pack in app/goi/ on a clean deployment. Sets DEMO_PACK, DEMO_DATA and
-#                                           KEYCLOAK_REALM_FILE, replacing their values (none of them is a secret).
+#                                           pack in app/goi/ on a clean deployment. Sets DEMO_PACK, DEMO_DATA,
+#                                           KEYCLOAK_REALM_FILE and ORG_NAME, replacing their values (none is a secret).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -70,9 +70,15 @@ if [ -n "$pack" ]; then
   if [ "$pack" = truong ]; then
     set_mode DEMO_DATA true
     set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-dxos.json
+    # The school demo prints its own default name, not the last pack's.
+    sed -i '/^ORG_NAME=/d' .env
   else
     set_mode DEMO_DATA false
     set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
+    # A clean deployment refuses to start without a name; goi.test.js keeps it free of " $ ` \ and |.
+    org=$(jq -r '.orgName // empty' "app/goi/$pack/goi.json" | tr -d '\r')
+    [ -n "$org" ] || { echo "error: app/goi/$pack/goi.json has no orgName" >&2; exit 1; }
+    set_mode ORG_NAME "\"$org\""
   fi
 fi
 
