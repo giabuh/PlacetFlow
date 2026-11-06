@@ -9,7 +9,7 @@ Hệ thống cần đăng nhập tập trung cho sinh viên và cán bộ, phân
 
 ## Quyết định
 
-Dùng Keycloak 26 với một realm `dxos` nạp từ `platform/keycloak/realm-dxos.json`. Ba client: `dxos-web` (công khai, PKCE), `dxos-gateway` (APISIX kiểm tra token) và `dxos-bff` (client credentials cho dịch vụ nền tảng). Mỗi client có mapper `postgrest-role` đặt claim `role` (`app_user` hoặc `app_service`) để PostgREST chọn vai trò CSDL. Username của sinh viên là MSSV. Đăng nhập Google: xem [hướng dẫn](../guides/sso-google.md).
+Dùng Keycloak 26 với một realm `dxos` nạp từ `platform/keycloak/realm-dxos.json`. Ba client: `dxos-web` (công khai, PKCE), `dxos-gateway` (APISIX kiểm tra token) và `dxos-bff` (client credentials cho dịch vụ nền tảng). Mỗi client có mapper `postgrest-role` đặt claim `role` (`app_user` hoặc `app_service`) để PostgREST chọn vai trò CSDL. Username của sinh viên là MSSV. Đăng nhập Google: xem [hướng dẫn](../guides/SSO_GOOGLE.md).
 
 ## Phương án đã cân nhắc
 

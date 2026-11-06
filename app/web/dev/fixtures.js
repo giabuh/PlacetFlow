@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sample data for `vite --mode mock`, shaped like the BFF responses (app/server/index.js). Never part of a build.
-// The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/parity.test.js checks the
+// The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/__tests__/parity.test.js checks the
 // shapes here against the real BFF.
-import { requestGuidance, validateDraft } from '../../server/assistance.js'
-import { describe, shownValue } from '../../server/forms.js'
-import { progressOf as progressOfSteps } from '../../server/progress.js'
-import { linkedData, ruleOf, codeLabel } from '../../server/linked.js'
-import { SOURCES } from '../../server/test-sources.js'
-import { chooseView, trailLine } from '../../server/overview.js'
-import { DEFAULT_TERMS } from '../../server/terms.js'
-import { canStart } from '../../server/catalog.js'
-import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/ownership.js'
-import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/definition.js'
+import { requestGuidance, validateDraft } from '../../server/requests/assistance.js'
+import { describe, shownValue } from '../../server/workflow/forms.js'
+import { progressOf as progressOfSteps } from '../../server/workflow/progress.js'
+import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.js'
+import { SOURCES } from '../../test/support/test-sources.js'
+import { chooseView, trailLine } from '../../server/insights/overview.js'
+import { DEFAULT_TERMS } from '../../server/org/terms.js'
+import { canStart } from '../../server/requests/catalog.js'
+import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
+import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
+import { impactOf } from '../../server/ekg/impact.js'
+import { LEVEL_LABEL } from '../../server/ekg/format.js'
+import { vnToday } from '../../server/ekg/dates.js'
+import { apiError } from '../src/core/api-error.js'
 
 export const USERS = {
   sv: { name: 'Nguyễn Văn An', preferred_username: '2280600001', realm_access: { roles: ['sinh-vien'] } },
@@ -73,9 +77,9 @@ export const systemStatus = () => ({
   ],
 })
 
-// The BFF's /api/apps (server/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
+// The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
 const PORTAL_APPS = [
-  { id: 'dx-os', name: 'Duyệt và cấp văn bản', description: 'Gửi đề nghị, duyệt hồ sơ và tải văn bản có mã QR', url: '#/tong-quan', icon: 'workspace', external: false, roles: ['*'] },
+  { id: 'dx-os', name: 'Đề nghị và phê duyệt', description: 'Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR', url: '#/tong-quan', icon: 'workspace', external: false, roles: ['*'] },
   { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS', url: '/chat/oauth/gitlab/login', icon: 'chat', external: true, roles: ['*'] },
   { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/dxos/account/', icon: 'account', external: true, roles: ['*'] },
 ]
@@ -151,7 +155,7 @@ const TASK_FORM = {
 // /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
 const filled = (form, vars = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
-// /api/tasks/:id details: server/forms.js describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
+// /api/tasks/:id details: server/workflow/forms.js describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
 const details = (key, vars) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
 // Supplement changes are stored raw; /api/tasks/:id shows before/after with the same formatter as the details.
 const shownChanges = (key, changes) => changes.map((c) => {
@@ -159,8 +163,8 @@ const shownChanges = (key, changes) => changes.map((c) => {
   return p ? { ...c, before: shownValue(p, c.before), after: shownValue(p, c.after) } : c
 })
 
-// description, department, starters, steps and document are what /api/processes derives from the BPMN (server/definition.js,
-// server/progress.js planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
+// description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.js,
+// server/workflow/progress.js planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
 const planned = (...rows) => rows.map(([id, name, state]) => ({ id, name, state }))
 
 export const processes = [
@@ -184,7 +188,7 @@ export const processes = [
   steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null },
 ]
 const NAME = Object.fromEntries(processes.map((p) => [p.key, p.name]))
-// /api/processes for one mock user: the BFF lists only what server/catalog.js canStart allows over the starter groups.
+// /api/processes for one mock user: the BFF lists only what server/requests/catalog.js canStart allows over the starter groups.
 export const startable = (who) => processes.filter((p) => canStart(p.starters.map((group) => ({ type: 'candidate', group })), USERS[who].realm_access.roles))
 
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được Phòng Công tác sinh viên xem xét sớm giúp em'
@@ -192,7 +196,7 @@ const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString()
 const ISSUED_DOC = '00000000-0000-4000-8000-000000000000'
 const verdicts = ['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung']
 
-// /api/requests rows. guidance comes from server/assistance.js requestGuidance, given what the BFF gives it: the history
+// /api/requests rows. guidance comes from server/requests/assistance.js requestGuidance, given what the BFF gives it: the history
 // (endTime, endActivityId), the variables and the open task. pi-13 was just sent: an automated step runs, no task is open.
 const SUPPLEMENT_XN = 'Bổ sung thông tin'
 const revision = (h, question, changes, actor = USERS.sv.preferred_username) => ({ at: ago(h), actor, question, comment: question, changes })
@@ -204,7 +208,7 @@ export function requests() {
     { title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', status: SUPPLEMENT_XN, done: false, taskId: 'task-supp', comment: 'Bạn ghi rõ phường cư trú hiện tại.', aiVerdict: 'can-luu-y', aiReview: 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.', task: open(SUPPLEMENT_XN, sv) },
     { title: 'Giấy xác nhận đi xe buýt', status: 'Đã duyệt', done: true, comment: 'Hướng dẫn nhận giấy: https://ctsv.truongmau.example.vn/huongdan/nhangiayxacnhansinhvientructuyenkhongcandentruong?ma=2280600001', aiVerdict: 'hop-le', end: 'end-approved', documentId: ISSUED_DOC },
     { title: 'Giấy xác nhận vay vốn học kỳ 1', status: 'Từ chối', done: true, aiVerdict: 'khong-du-dieu-kien', aiReview: 'Không đủ điều kiện: đã dùng hết hạn mức giấy vay vốn trong học kỳ.', comment: 'Đã cấp 1 giấy trong học kỳ này.', end: 'end-rejected' },
-    { title: 'Tờ trình mua máy chiếu phòng B2.04', status: 'Trưởng phòng duyệt', done: false, task: open('Trưởng phòng duyệt') },
+    { title: 'Đề nghị xét trợ cấp khó khăn đột xuất học kỳ 1', status: 'Phòng Hành chính - Tổng hợp duyệt', done: false, task: open('Phòng Hành chính - Tổng hợp duyệt') },
   ]
   for (let i = 0; i < 7; i++) {
     const approved = i % 2 === 1
@@ -212,30 +216,31 @@ export function requests() {
   }
   rows.push({ title: 'Giấy xác nhận vay vốn học kỳ 2', status: 'Hồ sơ đang được xử lý', done: false, created_at: ago(0.05), task: null })
   // The api.requests row (id, owner, process_instance_id, process_key, title, created_at), then what the route adds.
-  // comment, aiVerdict and aiReview are the instance variables: absent, not null, while unset.
-  return rows.map(({ task = null, end, documentId, ...r }, i) => ({
-    id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'duyet-to-trinh' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['duyet-to-trinh'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
+  // comment is an instance variable: absent, not null, while unset.
+  // The AI label is the reviewers': /api/requests never sends it to the requester.
+  return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
+    id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
   }))
 }
 
-// /api/requests/:pid/timeline of the student's requests. steps are what server/progress.js planSteps gives for each
+// /api/requests/:pid/timeline of the student's requests. steps are what server/workflow/progress.js planSteps gives for each
 // state (the supplement step is the current step while the student holds it), progress is progressOf(steps) and the
 // events are the milestones the BFF lists, oldest first.
 const STEP = {
   ctsvReview: 'Phòng CTSV duyệt', supplement: 'Bổ sung thông tin', issueXn: 'Cấp giấy',
-  tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', issueTt: 'Cấp phiếu phê duyệt',
+  hcthReview: 'Phòng Hành chính - Tổng hợp duyệt', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', issueTt: 'Cấp phiếu phê duyệt',
 }
 const CTSV = { by: 'canbo.ctsv', byName: USERS.ctsv.name }
 
-// server/progress.js progressOf, with the one part of the flow graph it reads: which ids are the requester's
+// server/workflow/progress.js progressOf, with the one part of the flow graph it reads: which ids are the requester's
 // supplement step and the issuing step.
 const GRAPH = { nodes: new Map([['supplement', { supplement: true }], ['issue', { issue: true }]]) }
 const progressOf = (steps) => progressOfSteps(steps, GRAPH)
 
 // pi-1 waits at CTSV after one supplement round, pi-2 is back with the student, pi-3 was issued, pi-4 rejected,
-// pi-5 is a tờ trình at Trưởng phòng whose Ban Giám đốc step depends on the amount. pi-6… ended like pi-3 or pi-4.
+// pi-5 is a student request at Phòng Hành chính - Tổng hợp with an optional Ban Giám đốc step. pi-6… ended like pi-3 or pi-4.
 // pi-13 was just sent and an automated step (lookup, rule, AI screening) runs: no step is current yet.
 function plan(r, i) {
   const ask = (h, comment) => ({ id: 'ctsvReview', name: STEP.ctsvReview, state: 'done', ...CTSV, at: ago(h), decision: 'bo-sung', comment })
@@ -243,7 +248,7 @@ function plan(r, i) {
   const issued = { id: 'issue', name: STEP.issueXn, state: 'done' }
   if (i === 0) return { trail: [ask(40, 'Bạn đính kèm bảng điểm học kỳ gần nhất.')], ahead: [['ctsvReview', STEP.ctsvReview, 'current'], ['issue', STEP.issueXn, 'next']] }
   if (i === 1) return { trail: [ask(10, r.comment)], ahead: [['supplement', STEP.supplement, 'current'], ['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
-  if (i === 4) return { trail: [], ahead: [['tpReview', STEP.tpReview, 'current'], ['bgdReview', STEP.bgdReview, 'maybe'], ['issue', STEP.issueTt, 'next']] }
+  if (i === 4) return { trail: [], ahead: [['hcthReview', STEP.hcthReview, 'current'], ['bgdReview', STEP.bgdReview, 'maybe'], ['issue', STEP.issueTt, 'next']] }
   if (!r.done) return { trail: [], ahead: [['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
   const hours = Date.now() - Date.parse(r.created_at)
   const at = hours / 3600e3 - 4
@@ -255,7 +260,7 @@ function plan(r, i) {
 export const NO_REQUEST = 'Không tìm thấy hồ sơ'
 export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
 
-// /api/requests/:pid/timeline graph: server/progress.js requesterGraph of a one-reviewer process.
+// /api/requests/:pid/timeline graph: server/workflow/progress.js requesterGraph of a one-reviewer process.
 const node = (id, kind, name, flags = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
 export const TRACK_GRAPHS = {
   'xac-nhan-sinh-vien': {
@@ -282,7 +287,7 @@ export function timeline(pid) {
   if (i < 0) return null
   const r = all[i]
   const p = plan(r, i)
-  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))]
+  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
   const documentId = p.approved ? ISSUED_DOC : null
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
@@ -292,7 +297,7 @@ export function timeline(pid) {
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events, graph: TRACK_GRAPHS[r.process_key],
+    documentId, steps, progress: progressOf(steps), events,
   }
 }
 
@@ -306,12 +311,63 @@ const PEOPLE = {
   ...Object.fromEntries(CTSV_QUEUE.map((person, i) => [`22806000${10 + i}`, person])),
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }
-const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ...rest })
+const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, impactLevel: null, ...rest })
+
+// GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
+// chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
+// know, whose phone number is also a staff member's. task-tp1 is the parity test's t6: the same request over the same slice.
+const IMPACT_REQUESTS = {
+  'task-tp1': { title: 'Tờ trình mua máy chiếu phòng B2.04', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
+  'task-tp2': { title: 'Tờ trình sửa điều hòa phòng họp tầng 3', submitter: 'nv.hcth', amount: 36_000_000, vendor: '0109876543' },
+  'task-tp3': { title: 'Tờ trình mua văn phòng phẩm quý 4', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
+  'task-bgd1': { title: 'Tờ trình xây dựng phòng thực hành mạng', submitter: 'nv.hcth', amount: 84_000_000, vendor: '0101234567' },
+  'task-bgd2': { title: 'Tờ trình thuê đơn vị bảo trì thang máy', submitter: 'nv.qtvt', amount: 84_000_000, vendor: '0109876543' },
+}
+const SUPPLIER = { key: 'Vendor:mst:0109876543', label: 'Công ty Điện lạnh Mẫu', props: { taxCodes: ['0109876543'], bankAccounts: [] } }
+
+export function impactSlice(id) {
+  const known = IMPACT_REQUESTS[id]?.vendor === SUPPLIER.props.taxCodes[0]
+  const year = Number(vnToday().slice(0, 4))
+  const peer = (n, amount, monthDay, vendor = null) => ({ key: `Request:import:HC-${n}`, label: `Khoản chi HC-${n}`, props: {
+    unit: 'hcth', year, process: 'duyet-to-trinh', category: null, vendor, vendorName: null, submitter: 'nv.hcth', status: 'approved', sentBack: false,
+    reasons: [], amount, submittedAt: `${year}-${monthDay}`, decidedAt: `${year}-${monthDay}`, title: '' } })
+  const record = (view, id, label, department) => ({ key: `Record:${view}:${id}`, label: `${label}: ${id}`, props: { view, id }, source: { view, label, department } })
+  return {
+    budget: { key: `Budget:hcth:${year}`, label: `Ngân sách Phòng Hành chính - Tổng hợp ${year}`, props: { unit: 'hcth', year, limit: 50_000_000, headThreshold: 20_000_000 } },
+    nextBudget: null,
+    unit: { key: 'Unit:hcth', label: 'Phòng Hành chính - Tổng hợp', props: { code: 'hcth', head: 'tp-hcth' } },
+    submitter: null,
+    vendor: known ? SUPPLIER : null,
+    category: null,
+    peers: [peer(1, 8_000_000, '01-15', known ? SUPPLIER.key : null), peer(2, 6_000_000, '03-10'), peer(3, 4_500_000, '04-02')],
+    vendorRecords: known ? [record('mh_ncc', '0109876543', 'Nhà cung cấp', 'Phòng Quản trị - Vật tư'), record('kt_doi_tuong', 'DT-0042', 'Đối tượng thanh toán', 'Phòng Kế hoạch - Tài chính')] : [],
+    contacts: known ? [{ via: 'phone', tail: '217', record: { key: 'Record:ns_lien_he:NV-QT-07', label: 'Liên hệ cá nhân: NV-QT-07' },
+      person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang', props: { id: 'NV-QT-07', username: 'nv.qtvt', unit: 'qtvt', position: 'Chuyên viên' }, unitLabel: 'Phòng Quản trị - Vật tư' } }] : [],
+    state: { version: 1, syncedAt: new Date(Date.now() - 4 * 60_000).toISOString(), error: null, errorAt: null },
+  }
+}
+
+export function impact(id, viewer = 'tp.hcth') {
+  const r = IMPACT_REQUESTS[id]
+  if (!r) throw apiError(404, { message: 'Quy trình này không có số tiền và đơn vị chịu chi' })
+  const today = vnToday()
+  const request = { key: `Request:pi:${id}`, label: r.title, amount: r.amount, unit: 'hcth', year: Number(today.slice(0, 4)), submitter: r.submitter,
+    process: 'duyet-to-trinh', category: null, vendorTaxCode: r.vendor, submittedAt: today }
+  const slice = impactSlice(id)
+  const i = impactOf({ request, slice, viewer: { username: viewer }, today })
+  const top = i.factors.find((f) => f.level === i.level)
+  const rest = i.factors.filter((f) => f.level && f !== top).length
+  // The BFF's fixed sentence (server/ekg/narrate.js templateSummary, which the parity test holds this to); importing
+  // narrate.js here would pull the Anthropic SDK into the browser bundle.
+  const text = top ? `Mức ${LEVEL_LABEL[i.level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
+  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, syncedAt: slice.state.syncedAt, syncError: false }
+}
+const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 
 export function tasks(who = 'ctsv') {
   if (who === 'sv') {
     return [{ id: 'task-supp', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, impactLevel: null,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {
@@ -323,7 +379,7 @@ export function tasks(who = 'ctsv') {
       ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'],
         ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y']].map(([id, hours, title, initiator, aiVerdict]) =>
         reviewTask(id, 'Phòng Hành chính - Tổng hợp duyệt', 'hcthReview', hours, { processKey: 'de-nghi-khac', process: NAME['de-nghi-khac'], title, initiator, aiVerdict })),
-    ]
+    ].map(leveled)
   }
   if (who === 'qtdt') {
     const base = { processKey: 'duyet-de-cuong', process: NAME['duyet-de-cuong'] }
@@ -337,7 +393,7 @@ export function tasks(who = 'ctsv') {
     return [
       reviewTask('task-bgd1', 'Ban Giám đốc duyệt', 'bgdReview', 5, { ...base, title: 'Tờ trình xây dựng phòng thực hành mạng', initiator: 'nv.hcth', aiVerdict: 'hop-le', escalation: 'Số tiền vượt ngưỡng Trưởng phòng duyệt.' }),
       reviewTask('task-bgd2', 'Ban Giám đốc duyệt', 'bgdReview', 29, { ...base, title: 'Tờ trình thuê đơn vị bảo trì thang máy', initiator: 'nv.qtvt', aiVerdict: 'can-luu-y', escalation: 'Số tiền vượt định mức còn lại của đơn vị.' }),
-    ]
+    ].map(leveled)
   }
   return CTSV_QUEUE.map((_, i) => reviewTask(`task-${i + 1}`, 'Phòng CTSV duyệt', 'ctsvReview', TASK_AGES[i], {
     title: i === 0 ? LONG : `Giấy xác nhận ${DOC_TYPES[i % 3].name.toLowerCase()}`, initiator: `22806000${10 + i}`,
@@ -359,7 +415,7 @@ const AI_REVIEW = {
 }
 
 // The lookups each BPMN declares (lookup_<n>_<name> data objects). The lookup step writes <name>_found and
-// <name>_<column>; server/linked.js linkedData turns them into the cards, with the labels of api.nguon_du_lieu.
+// <name>_<column>; server/sources/linked.js linkedData turns them into the cards, with the labels of api.nguon_du_lieu.
 const LOOKUPS = {
   'xac-nhan-sinh-vien': { lookup_1_sv: 'students:student_id=initiator', lookup_2_hm: 'han_muc_giay:student_id=initiator' },
   'duyet-de-cuong': { lookup_1_cb: 'can_bo:ma_cb=initiator', lookup_2_hp: 'hoc_phan:ma_hp=maHocPhan' },
@@ -423,10 +479,10 @@ export function taskDetail(id) {
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, initiator: v.initiator,
+    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
-    ai: v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    ai: review && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
     ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null,
     lastComment: v.comment ?? null,
@@ -440,7 +496,7 @@ export function taskDetail(id) {
 }
 
 // api.document_list rows plus doc_type_label and can_revoke (set in api.mock.js). doc_type is the docType variable, or the
-// process key for a process without one (server/issuing.js); the label is that docType's enum name, else the process name.
+// process key for a process without one (server/documents/issuing.js); the label is that docType's enum name, else the process name.
 const docLabel = (key, type) => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
 const TEMPLATE = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
 export function documents(username) {
@@ -523,8 +579,9 @@ export function batch(open, ids) {
   const skipped = []
   for (const id of new Set(ids)) {
     const t = open.find((x) => x.id === id)
-    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le') done.push(id)
-    else skipped.push({ id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+    const high = t?.impactLevel === 'cao' || t?.impactLevel === 'nghiem-trong'
+    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le' && !high) done.push(id)
+    else skipped.push({ id, message: t?.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
   }
   return { done, skipped }
 }
@@ -536,7 +593,7 @@ export function clarification(id) {
   return { comment: 'Bạn ghi rõ phường, xã cư trú hiện tại để Phòng CTSV xác nhận.' }
 }
 
-// managers is the BPMN's quanLyNhom. /api/admin/processes lists only what the user manages (server/ownership.js manages);
+// managers is the BPMN's quanLyNhom. /api/admin/processes lists only what the user manages (server/workflow/ownership.js manages);
 // anyone without quan-tri-quy-trinh gets the route's 403.
 const ADMIN_PROCESSES = [
   { key: 'xac-nhan-sinh-vien', name: NAME['xac-nhan-sinh-vien'], version: 3, deployedAt: ago(48), running: 12, managers: ['ctsv'] },
@@ -551,7 +608,7 @@ export const adminProcess = (key) => ADMIN_PROCESSES.find((p) => p.key === key)
 export const adminProcesses = (who = 'admin') => ADMIN_PROCESSES.filter((p) => manages(who, p.managers))
 
 // Why POST /api/admin/processes refuses the upload, or null: the route's checks in its order (administrator, file names,
-// then ownership read from the one BPMN's <process id> and quanLyNhom, worded by server/ownership.js uploadRefusal).
+// then ownership read from the one BPMN's <process id> and quanLyNhom, worded by server/workflow/ownership.js uploadRefusal).
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 export function uploadRefusal(who, files) {
   if (!isAdmin(who)) return NOT_ADMIN
@@ -575,9 +632,9 @@ export function uploadedKey(files) {
   return key
 }
 
-// POST /api/agent/preflight. The missing fields come from server/assistance.js validateDraft (which also throws the
+// POST /api/agent/preflight. The missing fields come from server/requests/assistance.js validateDraft (which also throws the
 // route's 400s). The rule is taken as passed; all three screened processes ask the AI (screeningCriteria);
-// de-nghi-khac declares no screening rule. verdictFrom is a copy of server/screening.js's: that module loads
+// de-nghi-khac declares no screening rule. verdictFrom is a copy of server/requests/screening.js's: that module loads
 // platform.js, which reads process.env and cannot load in the browser.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
 function verdictFrom(rule, ai) {
@@ -620,7 +677,7 @@ export function created(processId, values) {
   return { id: 99, owner: USERS.sv.preferred_username, process_instance_id: 'pi-new', process_key: p.key, title: v.title ?? p.name, created_at: new Date().toISOString() }
 }
 
-// GET /public/verify/:id (server/index.js): moc / nho say which anchors the page sent and matched; khongKhop which failed.
+// GET /public/verify/:id (server/documents/routes.js): moc / nho say which anchors the page sent and matched; khongKhop which failed.
 export const DAU_SO = { seq: 128, hash: '3f9a1c2e' + '0'.repeat(24) }
 export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], student = true } = {}) => {
   if (status === 'khong-xac-minh') return { status, khong_khop: khongKhop }
@@ -632,7 +689,7 @@ export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], 
   }
 }
 
-// /api/overview for the four views (server/overview.js summarize). Figures for the period scale with days / 30, so the
+// /api/overview for the four views (server/insights/overview.js summarize). Figures for the period scale with days / 30, so the
 // 7 / 30 / 90 day choice visibly changes them; ?empty=1 gives what an account with no history sees.
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 const dayLabels = (days) => {
@@ -777,7 +834,7 @@ export const config = (long = false) => (long
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
 export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')
 
-// POST /api/admin/processes/preview answer (server/preview.js previewPackage), plain data.
+// POST /api/admin/processes/preview answer (server/workflow/preview.js previewPackage), plain data.
 const PREVIEW_GRAPH = {
   start: 'start',
   nodes: [node('start', 'startEvent', ''), node('rule', 'businessRuleTask', 'Xác định cấp duyệt'), node('truongPhong', 'userTask', 'Trưởng phòng duyệt', { review: true }),
@@ -816,3 +873,65 @@ export const uploadPreviewInvalid = () => ({
   // The same labelled graph, plus the element the server refuses.
   graph: { ...PREVIEW_GRAPH, nodes: [...PREVIEW_GRAPH.nodes, node('s1', 'scriptTask', '')] },
 })
+
+// GET /api/operations and GET /api/operations/:key (server/insights/operations.js).
+export const NOT_WATCHING = 'Bạn không theo dõi quy trình này'
+export const operations = (who = 'ctsv') => {
+  const r = rolesOf(who)
+  return processes
+    .filter((p) => r.includes('ban-giam-doc') || manages(who, adminProcess(p.key)?.managers ?? []) || (FIXED_REVIEW_GROUPS[p.key] ?? []).some((g) => r.includes(g)))
+    .map(({ key, name }) => ({ key, name }))
+}
+
+const opCase = (id, title, initiator, aiVerdict, startH, waitH) => ({
+  id, title, initiator, aiVerdict, startTime: ago(startH),
+  since: waitH === null ? null : ago(waitH), hours: waitH, overdue: waitH !== null && waitH >= 72,
+})
+
+const BOARDS = () => ({
+  'xac-nhan-sinh-vien': [
+    { id: 'ctsvReview', name: 'Phòng CTSV duyệt', kind: 'review', cases: [
+      opCase('pi-op-1', 'Giấy xác nhận vay vốn ngân hàng chính sách xã hội', '2280600015', 'hop-le', 82, 80),
+      opCase('pi-op-2', 'Giấy xác nhận tạm hoãn nghĩa vụ quân sự', '2280600013', 'can-luu-y', 22, 20),
+      opCase('pi-op-3', LONG, '2280600010', 'hop-le', 7, 6),
+    ] },
+    { id: 'supplement', name: 'Bổ sung thông tin', kind: 'supplement', cases: [
+      opCase('pi-2', 'Giấy xác nhận để hoãn nghĩa vụ quân sự', '2280600001', 'can-luu-y', 22, 10),
+    ] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [
+      opCase('pi-13', 'Giấy xác nhận vay vốn học kỳ 2', '2280600001', null, 0.1, null),
+    ] },
+  ],
+  'duyet-to-trinh': [
+    { id: 'tpReview', name: 'Trưởng phòng duyệt', kind: 'review', cases: [
+      opCase('pi-tt-1', 'Tờ trình mua văn phòng phẩm quý 4', 'nv.hcth', 'hop-le', 52, 50),
+      opCase('pi-tt-2', 'Tờ trình sửa điều hòa phòng họp tầng 3', 'nv.hcth', 'can-luu-y', 28, 26),
+    ] },
+    { id: 'supplement', name: 'Bổ sung tờ trình', kind: 'supplement', cases: [] },
+    { id: 'bgdReview', name: 'Ban Giám đốc duyệt', kind: 'review', cases: [
+      opCase('pi-tt-3', 'Tờ trình thuê đơn vị bảo trì thang máy', 'nv.qtvt', 'can-luu-y', 85, 80),
+    ] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
+  ],
+  'duyet-de-cuong': [
+    { id: 'tbmReview', name: 'Trưởng bộ môn duyệt', kind: 'review', cases: [] },
+    { id: 'supplement', name: 'Bổ sung đề cương', kind: 'supplement', cases: [] },
+    { id: 'pdtReview', name: 'Phòng Đào tạo duyệt', kind: 'review', cases: [] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
+  ],
+  'de-nghi-khac': [
+    { id: 'hcthReview', name: 'Phòng Hành chính - Tổng hợp duyệt', kind: 'review', cases: [] },
+    { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
+  ],
+})
+
+export function operationsBoard(key, empty = false) {
+  const boards = BOARDS()
+  if (!Object.hasOwn(boards, key)) throw new Error(NOT_WATCHING)
+  const columns = boards[key].map((c) => ({ ...c, cases: empty ? [] : c.cases }))
+  const cases = columns.flatMap((c) => c.cases)
+  return {
+    key, name: NAME[key], limited: false,
+    open: cases.length, overdue: cases.filter((c) => c.overdue).length, overdueHours: 72, columns,
+  }
+}

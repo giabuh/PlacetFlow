@@ -1,0 +1,31 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Sidebar nav icons: element data copied from Lucide (ISC license), keyed by Lucide name. An unknown name shows a plain square. -->
+<script>
+const SQUARE = [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]]
+const ICONS = {
+  'layout-dashboard': [["rect", {"width":"7","height":"9","x":"3","y":"3","rx":"1"}], ["rect", {"width":"7","height":"5","x":"14","y":"3","rx":"1"}], ["rect", {"width":"7","height":"9","x":"14","y":"12","rx":"1"}], ["rect", {"width":"7","height":"5","x":"3","y":"16","rx":"1"}]],
+  'inbox': [["polyline", {"points":"22 12 16 12 14 15 10 15 8 12 2 12"}], ["path", {"d":"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"}]],
+  'library-big': [["rect", {"width":"8","height":"18","x":"3","y":"3","rx":"1"}], ["path", {"d":"M7 3v18"}], ["path", {"d":"M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"}]],
+  'file-text': [["path", {"d":"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"}], ["path", {"d":"M14 2v4a2 2 0 0 0 2 2h4"}], ["path", {"d":"M10 9H8"}], ["path", {"d":"M16 13H8"}], ["path", {"d":"M16 17H8"}]],
+  'file-check-2': [["path", {"d":"M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"}], ["path", {"d":"M14 2v4a2 2 0 0 0 2 2h4"}], ["path", {"d":"m3 15 2 2 4-4"}]],
+  'workflow': [["rect", {"width":"8","height":"8","x":"3","y":"3","rx":"2"}], ["path", {"d":"M7 11v4a2 2 0 0 0 2 2h4"}], ["rect", {"width":"8","height":"8","x":"13","y":"13","rx":"2"}]],
+  'activity': [["path", {"d":"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"}]],
+  'chart-column': [["path", {"d":"M3 3v16a2 2 0 0 0 2 2h16"}], ["path", {"d":"M18 17V9"}], ["path", {"d":"M13 17V5"}], ["path", {"d":"M8 17v-3"}]],
+  'settings-2': [["path", {"d":"M20 7h-9"}], ["path", {"d":"M14 17H5"}], ["circle", {"cx":"17","cy":"17","r":"3"}], ["circle", {"cx":"7","cy":"7","r":"3"}]],
+  'user-cog': [["circle", {"cx":"18","cy":"15","r":"3"}], ["circle", {"cx":"9","cy":"7","r":"4"}], ["path", {"d":"M10 15H6a4 4 0 0 0-4 4v2"}], ["path", {"d":"m21.7 16.4-.9-.3"}], ["path", {"d":"m15.2 13.9-.9-.3"}], ["path", {"d":"m16.6 18.7.3-.9"}], ["path", {"d":"m19.1 12.2.3-.9"}], ["path", {"d":"m19.6 18.7-.4-1"}], ["path", {"d":"m16.8 12.3-.4-1"}], ["path", {"d":"m14.3 16.6 1-.4"}], ["path", {"d":"m20.7 13.8 1-.4"}]],
+  'building-2': [["path", {"d":"M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"}], ["path", {"d":"M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"}], ["path", {"d":"M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"}], ["path", {"d":"M10 6h4"}], ["path", {"d":"M10 10h4"}], ["path", {"d":"M10 14h4"}], ["path", {"d":"M10 18h4"}]],
+  'key-round': [["path", {"d":"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"}], ["circle", {"cx":"16.5","cy":"7.5","r":".5","fill":"currentColor"}]],
+  'network': [["rect", {"x":"16","y":"16","width":"6","height":"6","rx":"1"}], ["rect", {"x":"2","y":"16","width":"6","height":"6","rx":"1"}], ["rect", {"x":"9","y":"2","width":"6","height":"6","rx":"1"}], ["path", {"d":"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"}], ["path", {"d":"M12 12V8"}]],
+  'heart-pulse': [["path", {"d":"M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"}], ["path", {"d":"M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"}]],
+}
+</script>
+
+<script setup>
+defineProps({ name: String })
+</script>
+
+<template>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4.25">
+    <component :is="tag" v-for="([tag, attrs], k) in ICONS[name] ?? SQUARE" :key="k" v-bind="attrs" />
+  </svg>
+</template>

@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+// A sync sends the whole projected graph in one call; a failure is recorded where the panel can say so; runs never overlap; a
+// burst of changes after start makes one run, and before start none.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createSync } from '../sync.js'
+
+const ROWS = { units: [], staff: [], budgets: [], history: [], registry: [], records: {}, sources: [], roles: [], users: [], processes: [],
+  instances: [], openTasks: [], documents: [], revoked: [] }
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function harness(over = {}) {
+  const posts = []
+  const gw = async (_token, path, opts) => {
+    posts.push({ path, body: opts?.body })
+    if (path === '/data/rpc/ekg_sync') {
+      if (over.refuse) throw Object.assign(new Error('Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_sync -> 400 bad edge' })
+      return { nodes: 1, edges: 0, inserted: 1, closed: 0, version: 1, at: opts.body.p.at }
+    }
+    if (path === '/data/rpc/ekg_sync_error') return null
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const sync = createSync({ gw, bffToken: async () => 'service', idp: async () => ({ status: 200, body: [] }), log: { warn: over.warn ?? (() => {}) },
+    orgName: 'CÔNG TY MẪU', read: over.read ?? (async () => ROWS), debounceMs: 5, everyMs: 60_000, reconcile: over.reconcile })
+  return { sync, posts }
+}
+
+test('a run sends the whole projected graph with its time in one call', async () => {
+  const { sync, posts } = harness()
+  assert.equal((await sync.run()).inserted, 1)
+  assert.equal(posts.length, 1)
+  const { p } = posts[0].body
+  assert.ok(!Number.isNaN(Date.parse(p.at)))
+  assert.deepEqual(p.nodes, [{ key: 'Organization:org', kind: 'Organization', label: 'CÔNG TY MẪU', scope: 'org', props: {}, source: { kind: 'derived' } }])
+  assert.deepEqual([p.edges, p.grants], [[], []])
+})
+
+test('a refused sync records its error and still fails; touch never throws', async () => {
+  const { sync, posts } = harness({ refuse: true })
+  await assert.rejects(sync.run(), /từ chối/)
+  assert.deepEqual(posts.at(-1), { path: '/data/rpc/ekg_sync_error', body: { p: { error: 'POST /data/rpc/ekg_sync -> 400 bad edge' } } })
+  assert.doesNotThrow(() => sync.touch())
+})
+
+test('runs never overlap: a second run waits for the first', async () => {
+  let active = 0
+  let most = 0
+  const read = async () => { active++; most = Math.max(most, active); await wait(10); active--; return ROWS }
+  const { sync, posts } = harness({ read })
+  await Promise.all([sync.run(), sync.run(), sync.run()])
+  assert.equal(most, 1)
+  assert.equal(posts.length, 3)
+})
+
+test('touch does nothing before start, then one run follows a burst of changes', async () => {
+  let reads = 0
+  const { sync } = harness({ read: async () => { reads++; return ROWS } })
+  sync.touch()
+  await wait(20)
+  assert.equal(reads, 0)
+  sync.start()
+  await wait(20)
+  assert.equal(reads, 1, 'start runs once')
+  sync.touch()
+  sync.touch()
+  sync.touch()
+  await wait(30)
+  assert.equal(reads, 2)
+})
+
+test('after a written graph the proposals follow it; their failure never fails the sync; a refused graph reconciles nothing', async () => {
+  const seen = []
+  await harness({ reconcile: async (svc, rows) => { seen.push([svc, rows]) } }).sync.run()
+  assert.deepEqual(seen, [['service', ROWS]])
+  const warned = []
+  const failing = harness({ reconcile: async () => { throw new Error('flowable down') }, warn: (_o, m) => warned.push(m) })
+  assert.equal((await failing.sync.run()).inserted, 1)
+  assert.deepEqual(warned, ['ekg reconcile failed'])
+  const none = []
+  await assert.rejects(harness({ refuse: true, reconcile: async () => { none.push(1) } }).sync.run())
+  assert.deepEqual(none, [])
+})

@@ -6,11 +6,12 @@ import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { verify, DAU_SO, USERS, tasks as tasksOf, requests, startable } from './fixtures.js'
-import { routeOf } from '../src/router.js'
+import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
-for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`]) {
+// Third place: a project of this machine whose playwright matches the installed Chromium build (same as canvas-freeze.mjs).
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, () => '/home/giabao/dev/hutech-admit/e2e/']) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
     break
@@ -179,10 +180,19 @@ const CHECKS = {
     report((await page.getByText('Trưởng phòng Hành chính - Tổng hợp').count()) > 0 && (await page.getByRole('button', { name: 'Sửa tên Trưởng phòng Hành chính - Tổng hợp' }).count()) === 0, `${label}: vai trò của đơn vị không có Sửa tên`)
   }],
   tasks: [async (page, label) => {
+    if (label === 'sv/tasks/1440') {
+      const h1 = (await page.locator('h1').innerText()).trim()
+      const navHas = await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: /Cần bổ sung/ }).count()
+      report(h1 === 'Cần bổ sung' && navHas === 1, `${label}: người gửi thấy "Cần bổ sung" trên thanh bên và tiêu đề trang`)
+    }
     const open = page.getByRole('button', { name: 'Mở', exact: true })
     if (!(await open.count())) return
     await open.first().click()
     await settle(page)
+    if (label === 'sv/tasks/1440') {
+      const alertText = await page.locator('main [role="status"]').first().innerText().catch(() => '')
+      report(alertText.includes('Yêu cầu bổ sung'), `${label}: trang bổ sung đưa yêu cầu của cán bộ lên đầu`)
+    }
     await shoot(page, label.replaceAll('/', '-') + '-detail', `${label}/hồ sơ`)
     await page.getByRole('button', { name: 'Quay lại' }).click()
     await settle(page)
@@ -374,19 +384,19 @@ async function behaviour(browser) {
   page = await open(browser, '?as=ctsv', 1440)
   const appsText = await page.locator('main').innerText()
   report((await page.locator('h1').innerText()).trim() === `Chào ${USERS.ctsv.name}` &&
-    ['Duyệt và cấp văn bản', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
+    ['Đề nghị và phê duyệt', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
     'cổng ứng dụng: trang đầu hiện lời chào, đủ 3 ô và số việc cần xử lý')
   const extAttrs = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
   report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'cổng ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
-  await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+  await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
   await settle(page)
   report((await page.evaluate(() => location.hash)) === '#/tong-quan' && (await page.locator('h1').innerText()).trim() === 'Tổng quan',
-    'cổng ứng dụng: bấm "Duyệt và cấp văn bản" mở #/tong-quan')
+    'cổng ứng dụng: bấm "Đề nghị và phê duyệt" mở #/tong-quan')
   await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
   await settle(page)
   report((await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '),
-    'cổng ứng dụng: khối DX-OS trên thanh bên về lại #/')
-  await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
+    'cổng ứng dụng: khối tổ chức đầu thanh bên về lại #/')
+  await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
   await settle(page)
   await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
   await settle(page)
@@ -552,7 +562,7 @@ async function behaviour(browser) {
     const nav = document.querySelector('nav[aria-label="Chức năng"]')
     const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
     const btn = [...nav.querySelectorAll('button')].find((el) => el.getAttribute('title') === 'Danh mục quy trình')
-    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span')].map((s) => s.textContent.trim()) : null }
+    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent.trim()) : null }
   })
   for (const as of ['sv', 'ctsv']) {
     page = await open(browser, `?as=${as}${routeOf('overview')}`, 1440)
@@ -767,16 +777,19 @@ async function canvasChecks(browser) {
   await shoot(page, 'canvas-open-1440', 'Khung vẽ/mở quy trình')
   await page.close()
 
-  // The same drawing on the request page marks the current step: a blue ring painted from tokens, different from the others.
+  // The request tracking page shows a stepper with arrows (no FlowDiagram) and highlights the current step in blue.
   page = await open(browser, `?as=sv${routeOf('track', { id: TRACKED })}`, 1440)
-  const ring = await page.locator('[role="group"][tabindex="0"] svg').evaluate((el) => {
+  const stepRing = await page.evaluate(() => {
+    const hasDiagram = !!document.querySelector('[role="group"][tabindex="0"] svg')
+    const current = document.querySelector('[aria-current="step"] > div')
+    const plain = document.querySelector('li:not([aria-current="step"]) > div')
+    const arrows = [...document.querySelectorAll('li span[aria-hidden="true"]')].filter((s) => s.textContent.trim() === '→').length
+    if (!current || !plain) return null
     const paint = (n, prop) => getComputedStyle(n)[prop]
-    const nodes = [...el.querySelectorAll('rect')]
-    const current = nodes.find((n) => n.getAttribute('class')?.includes('stroke-blue'))
-    const plain = nodes.find((n) => n !== current)
-    return current && plain ? { fill: paint(current, 'fill'), stroke: paint(current, 'stroke'), plainFill: paint(plain, 'fill'), plainStroke: paint(plain, 'stroke') } : null
+    return { hasDiagram, arrows, fill: paint(current, 'backgroundColor'), border: paint(current, 'borderColor'), plainFill: paint(plain, 'backgroundColor'), plainBorder: paint(plain, 'borderColor') }
   }).catch(() => null)
-  report(!!ring && ring.stroke !== ring.plainStroke && ring.fill !== 'none' && ring.stroke !== 'rgb(0, 0, 0)', `Đề nghị: sơ đồ tô bước hiện tại khác bước thường (${ring?.fill} / ${ring?.stroke})`)
+  report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
+    `Đề nghị: thanh bước có mũi tên, không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
   await page.close()
 
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -886,6 +899,31 @@ try {
     report(zoomInfo.zoom >= 0.75 && zoomInfo.titlePx >= 11 && zoomInfo.startVisibleLeft,
       `canvas-open-1440: mức phóng đọc được (zoom=${zoomInfo.zoom.toFixed(2)}, chữ=${zoomInfo.titlePx.toFixed(1)}px) căn từ khối Bắt đầu`)
     await page.close()
+  }
+  if (want('operations') || want('van-hanh') || want('behaviour')) {
+    for (const [w, h] of WIDTHS) {
+      for (const as of ['lead', 'ctsv']) {
+        const page = await browser.newPage({ viewport: { width: w, height: h } })
+        report(await go(page, `?as=${as}`, ['operations']), `${as}/operations/${w}: mở #/van-hanh`)
+        await page.locator('main [role="status"]').first().waitFor({ timeout: 5000 })
+        await shoot(page, `${as}-operations-${w}`, `${as}/operations/${w}`)
+        await page.close()
+      }
+    }
+    const page = await open(browser, `?as=lead${routeOf('operations')}`, 1440)
+    await page.locator('main [role="status"]').first().waitFor({ timeout: 5000 })
+    const statusText = await page.locator('main [role="status"]').first().innerText()
+    report(statusText.includes('5 hồ sơ đang mở') && statusText.includes('1 hồ sơ chờ quá 3 ngày'), 'bản đồ vận hành lead: dòng tóm tắt 5 hồ sơ đang mở · 1 hồ sơ chờ quá 3 ngày')
+    report((await page.getByText('Quá 3 ngày', { exact: true }).count()) === 1, 'bản đồ vận hành lead: thẻ quá hạn hiện nhãn "Quá 3 ngày"')
+    await page.locator('#operations-process').selectOption('duyet-de-cuong')
+    await settle(page)
+    report((await page.evaluate(() => location.hash)) === '#/van-hanh?quy-trinh=duyet-de-cuong' &&
+      (await page.locator('main [role="status"]').first().innerText()).includes('0 hồ sơ đang mở'),
+      'bản đồ vận hành lead: chọn quy trình cập nhật ?quy-trinh= và tải lại cột')
+    await page.close()
+    const svPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    report(!(await go(svPage, '?as=sv', ['operations'])), 'bản đồ vận hành: sv mở #/van-hanh bị chuyển về cổng ứng dụng')
+    await svPage.close()
   }
 } finally {
   await browser.close()

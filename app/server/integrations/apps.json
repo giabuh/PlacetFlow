@@ -1,0 +1,29 @@
+[
+  {
+    "id": "dx-os",
+    "name": "Đề nghị và phê duyệt",
+    "description": "Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR",
+    "url": "#/tong-quan",
+    "icon": "workspace",
+    "roles": ["*"]
+  },
+  {
+    "id": "chat",
+    "name": "Chat",
+    "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS",
+    "url": "/chat/oauth/gitlab/login",
+    "icon": "chat",
+    "external": true,
+    "needs": "chat",
+    "roles": ["*"]
+  },
+  {
+    "id": "tai-khoan",
+    "name": "Tài khoản của tôi",
+    "description": "Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở",
+    "url": "/auth/realms/dxos/account/",
+    "icon": "account",
+    "external": true,
+    "roles": ["*"]
+  }
+]

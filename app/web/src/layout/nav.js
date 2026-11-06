@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pages of the app, how the sidebar groups them for the signed-in user, and which item each route lights up.
 
-import { t, T } from '../terms.js'
+import { t, T } from '../core/terms.js'
 
 // A function, not a constant: the words are known only after main.js has read /api/config.
-export const pages = () => ({
+// reviewer: canReview of the signed-in user; left out, the inbox keeps its reviewers' name.
+export const pages = (reviewer = true) => ({
   overview: { title: 'Tổng quan', desc: 'Số liệu và việc nổi bật theo vai trò của bạn.' },
   catalog: { title: `Danh mục ${t('quyTrinh')}`, desc: `Các ${t('quyTrinh')} bạn được gửi, nhóm theo ${t('phongBan')}.` },
   new: { title: `Tạo ${t('deNghi')}`, desc: `Chọn ${t('quyTrinh')}, điền biểu mẫu và kiểm tra trước khi gửi.` },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.` },
   track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
-  tasks: { title: T('hopViec'), desc: `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.` },
+  tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
+  operations: { title: 'Bản đồ vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
+  lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },
   insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
-  settings: { title: 'Cài đặt', desc: 'Tên tổ chức và các từ ngữ dùng trên giao diện.' },
+  settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
@@ -27,18 +30,32 @@ export const pages = () => ({
 export const WORK = 'Công việc'
 export const DESIGN = 'Thiết kế & vận hành'
 export const SYSTEM = 'Quản trị hệ thống'
+export const SUPPLEMENT_TITLE = 'Cần bổ sung'
 const START = 'start:'
 // The title of a process ({ key, name }): a BPMN without a name is shown by its key, never as a blank title.
 export const processTitle = (p) => p?.name || p?.key || ''
 
-const item = (id, extra = {}) => ({ id, title: pages()[id].title, ...extra })
-const withCount = (id, n) => item(id, n > 0 ? { count: n } : {})
+// Whether the user reviews anything: a role with a department (api.vai_tro.phong_ban, as /api/roles lists them) is a
+// reviewing group, the rule the chat channels follow, so an organization's own roles need no list in the code. Someone
+// with none only gets their own supplement steps. Until the role list loads, everyone keeps the inbox name.
+export function canReview(roles, catalog) {
+  if (!catalog?.length) return true
+  const reviewing = new Set(catalog.filter((r) => r.phong_ban).map((r) => r.ma))
+  return roles.some((r) => reviewing.has(r))
+}
+export const tasksTitle = (reviewer = true) => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
+
+// Lucide icon name of each sidebar item (drawn by NavIcon.vue).
+const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network' }
+const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
+const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
 // The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
-export function navGroups({ roles, taskCount, hasInsights, processes = [] }) {
-  const work = [item('overview'), withCount('tasks', taskCount), processes.length && withCount('catalog', processes.length), item('mine'), item('docs')]
-  const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), hasInsights && item('insights'), roles.includes('ban-giam-doc') && item('settings')]
+// The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
+export function navGroups({ roles, reviewer, taskCount, hasInsights, processes = [], lienThong = false }) {
+  const work = [item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), item('docs')]
+  const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), (roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || hasInsights) && item('operations'), hasInsights && item('insights'), lienThong && item('lienThong'), roles.includes('ban-giam-doc') && item('settings')]
   const system = roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles', 'system'].map((id) => item(id)) : []
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]
     .map(([label, items]) => ({ label, items: items.filter(Boolean) }))
@@ -60,11 +77,12 @@ export function routeOfItem(id) {
 }
 
 // "Group / page"; on a task, a started process or a tracked request, `extra` (its name) replaces the group.
-const GROUP_OF = { insights: DESIGN, admin: DESIGN, settings: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
-export function crumbOf(route, extra) {
-  const page = pages()[pageOf(route)].title
-  if (route.name === 'start') return `${pages().catalog.title} / ${extra || page}`
-  if (route.name === 'track') return `${pages().mine.title} / ${extra || page}`
+const GROUP_OF = { operations: DESIGN, insights: DESIGN, lienThong: DESIGN, admin: DESIGN, settings: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
+export function crumbOf(route, extra, reviewer) {
+  const map = pages(reviewer)
+  const page = map[pageOf(route)].title
+  if (route.name === 'start') return `${map.catalog.title} / ${extra || page}`
+  if (route.name === 'track') return `${map.mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`
   return `${GROUP_OF[route.name] ?? WORK} / ${page}`
 }

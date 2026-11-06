@@ -28,7 +28,7 @@ Nên gửi kèm:
   - Tuyến `/data/*` nhận JWT người dùng và chuyển tới PostgREST để cưỡng chế **Row-Level Security (RLS)** tại PostgreSQL.
   - Tuyến `/workflow/*` và `/workflow-jobs/*` chỉ nhận token của dịch vụ nền tảng `dxos-bff`, từ chối mọi token người dùng.
   - Tuyến `/identity/*` chỉ nhận token của `dxos-users` và giới hạn theo danh sách trắng (method + path) tại biên cổng.
-- **Kiểm duyệt tĩnh quy trình BPMN/DMN (`app/server/validate.js`):** Chặn XXE (`<!DOCTYPE`, `<!ENTITY`), `<scriptTask>`, `flowable:class`, `flowable:delegateExpression`, listener và biểu thức JUEL tùy ý trước khi gửi tới Flowable.
+- **Kiểm duyệt tĩnh quy trình BPMN/DMN (`app/server/workflow/validate.js`):** Chặn XXE (`<!DOCTYPE`, `<!ENTITY`), `<scriptTask>`, `flowable:class`, `flowable:delegateExpression`, listener và biểu thức JUEL tùy ý trước khi gửi tới Flowable.
 - **AI chịu quản trị:** Trích xuất PDF chạy trong Worker Thread giới hạn bộ nhớ (`pdftext.js`), lọc ký tự độ rộng bằng 0 và ẩn câu lệnh Prompt Injection; AI chỉ gắn nhãn cảnh báo, không bao giờ tự duyệt hay từ chối.
 - **Sổ ghi chuỗi băm SHA-256 & Mốc sổ ghi (ADR 0008):** Bảng `api.document_events` chặn `UPDATE`/`DELETE` bằng trigger và in mốc `<seq>.<hash32>` vào mã QR trên giấy để phát hiện ngay cả khi quản trị viên CSDL sửa lịch sử.
 

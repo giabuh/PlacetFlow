@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+// Tests for the data and organization rules: the minimal graph is clean, and one mutation trips exactly one code.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { ruleFindings } from '../rules.js'
+
+const minimal = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+const sources = {
+  can_bo: { ca_nhan: true, cot_nhom_duyet: ['nhom'], cot: { ma_cb: { kieu: 'text', thu_tu: 1 }, don_vi: { kieu: 'text', thu_tu: 2 }, nhom: { kieu: 'text', thu_tu: 3 } } },
+  students: { ca_nhan: true, cot: { student_id: { kieu: 'text', thu_tu: 1 } } },
+  dinh_muc_con_lai: { ca_nhan: false, cot: { don_vi: { kieu: 'text', thu_tu: 1 }, con_lai: { kieu: 'number', thu_tu: 2 } } },
+}
+const ctx = { sources, templates: ['phieu-xac-nhan-chung', 'phieu-phe-duyet'], roles: ['phong-a', 'ban-giam-doc'], callerGroups: ['phong-a'], isNewKey: false }
+const copy = (fn) => { const g = structuredClone(minimal); fn(g); return g }
+const node = (g, id) => g.nodes.find((n) => n.id === id)
+const ledgerGraph = (fn = () => {}) => copy((g) => {
+  g.lookups.push({ order: 2, name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' })
+  g.document = { template: 'phieu-phe-duyet', ledger: { amount: 'soTien', unit: 'cb_don_vi' } }
+  node(g, 'approval1').props.groups = ['ban-giam-doc']
+  fn(g)
+})
+const codes = (g, c = ctx) => ruleFindings(g, c).map((f) => f.code)
+const only = (g, code, c = ctx) => assert.deepEqual(codes(g, c), [code])
+
+const meant = (g, pairs) => { for (const [id, m] of pairs) node(g, 'start').props.fields.find((f) => f.id === id).meaning = m }
+
+test('minimal graph and the ledger copy are clean', () => {
+  assert.deepEqual(ruleFindings(minimal, ctx), [])
+  assert.deepEqual(ruleFindings(ledgerGraph(), ctx), [])
+  assert.deepEqual(ruleFindings(copy((g) => meant(g, [['soTien', 'amount'], ['title', 'unit']])), ctx), [])
+})
+
+const cases = {
+  'field-meaning-duplicate': copy((g) => meant(g, [['soTien', 'amount'], ['title', 'unit'], ['note', 'unit']])),
+  'field-meaning-amount': copy((g) => meant(g, [['title', 'amount'], ['note', 'unit']])),
+  'field-meaning-type': ledgerGraph((g) => meant(g, [['soTien', 'category']])),
+  'field-meaning-pair': copy((g) => meant(g, [['title', 'category']])),
+  'managers-empty': copy((g) => { g.process.managers = [] }),
+  'managers-admin': copy((g) => { g.process.managers = ['phong-a', 'quan-tri-quy-trinh'] }),
+  'starters-empty': copy((g) => { g.process.starters = [] }),
+  'process-name': copy((g) => { g.process.keySource = 'name'; g.process.name = '' }),
+  'process-name (punctuation only)': copy((g) => { g.process.keySource = 'name'; g.process.name = '!!!' }),
+  'group-unknown': copy((g) => { node(g, 'approval1').props.groups = ['la'] }),
+  'lookup-source': copy((g) => { g.lookups[0].view = 'khong_co' }),
+  'lookup-key-column': copy((g) => { g.lookups[0].column = 'don_vi' }),
+  'lookup-from': copy((g) => { g.lookups[0].from = 'nope' }),
+  'group-column': copy((g) => { const a = node(g, 'approval1'); a.props.groups = null; a.props.groupFrom = 'cb_don_vi' }),
+  'text-unsafe': copy((g) => { g.tables[0].rows[0].out = ['"a; b"'] }),
+  'template-missing': copy((g) => { g.document.template = null }),
+  'template-unknown': copy((g) => { g.document.template = 'la' }),
+  'ledger-template': ledgerGraph((g) => { g.document.template = 'phieu-xac-nhan-chung' }),
+  'ledger-lookup': ledgerGraph((g) => { g.lookups.pop() }),
+  'ledger-amount': ledgerGraph((g) => { g.document.ledger.amount = 'note' }),
+  'ledger-unit': ledgerGraph((g) => { g.document.ledger.unit = 'cb_ma_cb' }),
+  'ledger-bgd': ledgerGraph((g) => { node(g, 'approval1').props.groups = ['phong-a'] }),
+  'reasons-shape': copy((g) => { g.tables[0].hit = 'FIRST' }),
+  'value-hit': copy((g) => { g.tables[0].role = 'value' }),
+  'table-row-size': copy((g) => { g.tables[0].rows[0].cells.push('-') }),
+  'table-cell': copy((g) => { g.tables[0].rows[0].cells = ['abc'] }),
+  'screening-config': copy((g) => { g.screening = { criteria: ['x'], normal: [], fields: ['zz'], context: [], attachment: false } }),
+}
+// An admin manager and a ledger without its lookup break a second rule by their nature.
+const also = { 'ledger-lookup': ['ledger-lookup', 'ledger-unit'] }
+for (const [code, g] of Object.entries(cases)) {
+  test(code, () => assert.deepEqual(codes(g, code === 'managers-admin' ? { ...ctx, roles: null } : ctx), also[code] ?? [code.split(' ')[0]]))
+}
+
+test('managers-unknown', () => {
+  only(copy((g) => { g.process.managers = ['la'] }), 'managers-unknown', { ...ctx, roles: ['phong-a'] })
+})
+
+test('managers-not-mine', () => {
+  only(minimal, 'managers-not-mine', { ...ctx, isNewKey: true, callerGroups: ['khac'] })
+})
+
+test('group-unknown on starters has no node', () => {
+  const f = ruleFindings(copy((g) => { g.process.starters = ['la'] }), ctx)
+  assert.deepEqual(f.map((x) => x.code), ['group-unknown'])
+  assert.equal('node' in f[0], false)
+})
+
+test('group-unknown and group-column carry the node', () => {
+  assert.equal(ruleFindings(cases['group-unknown'], ctx)[0].node, 'approval1')
+  assert.equal(ruleFindings(cases['group-column'], ctx)[0].node, 'approval1')
+})
+
+test('template-missing fires for a document without a template and no issue', () => {
+  const g = copy((x) => { x.nodes = x.nodes.filter((n) => n.kind !== 'issue'); x.edges = []; x.document.template = null })
+  const f = ruleFindings(g, ctx)
+  assert.deepEqual(f.map((x) => x.code), ['template-missing'])
+  assert.equal('node' in f[0], false)
+})
+
+test('a lookup chained from an unresolved source is excused', () => {
+  const g = copy((x) => {
+    x.lookups[0].view = 'x'
+    x.lookups.push({ order: 2, name: 'sv', view: 'students', column: 'student_id', from: 'cb_ma_cb' })
+    x.imports = { unresolved: [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }] }
+  })
+  assert.deepEqual(codes(g), [])
+})
+
+test('roles null skips the group existence rules', () => {
+  assert.deepEqual(codes(copy((g) => { g.process.managers = ['la'] }), { ...ctx, roles: null }), [])
+})
+
+test('unresolved entries excuse a group, a source and a template', () => {
+  const unres = (kind, value) => ({ id: 'u1', kind, value, lookup: null, uses: [], mappedTo: null })
+  assert.deepEqual(codes(copy((g) => { node(g, 'approval1').props.groups = ['la']; g.imports = { unresolved: [unres('group', 'la')] } })), [])
+  assert.deepEqual(codes(copy((g) => { g.lookups[0].view = 'x'; g.imports = { unresolved: [unres('source', 'x')] } })), [])
+  assert.deepEqual(codes(copy((g) => { g.document.template = 'la'; g.imports = { unresolved: [unres('template', 'la')] } })), [])
+})
+
+test('reasons-count', () => {
+  only(copy((g) => { g.tables.push({ ...structuredClone(g.tables[0]), key: 'mauThu_t2' }) }), 'reasons-count')
+})
+
+test('text-unsafe on a branch literal and reason', () => {
+  const branch = (when, reason) => copy((g) => {
+    g.nodes.push({ id: 'gw1', kind: 'branch', name: 'B', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, doc: '', props: { rows: [{ id: 'r1', when: [when], reason }], otherwise: false }, parts: {}, timer: null })
+  })
+  only(branch({ var: 'title', op: '==', value: 'a$b' }, ''), 'text-unsafe')
+  only(branch({ var: 'title', op: '==', value: 'ok' }, 'x; y'), 'text-unsafe')
+  only(branch({ var: 'title', op: '==', value: ' ' }, ''), 'text-unsafe')
+  assert.deepEqual(codes(branch({ var: 'title', op: '==', value: 'ok' }, 'vì sao')), [])
+})
+
+test('lookup-privacy', () => {
+  const sv = { order: 2, name: 'sv', view: 'students', column: 'student_id', from: 'title' }
+  const f = ruleFindings(copy((g) => g.lookups.push(sv)), ctx)
+  assert.deepEqual(f.map((x) => x.code), ['lookup-privacy'])
+  assert.equal(f[0].var, 'sv')
+  assert.deepEqual(codes(copy((g) => g.lookups.push({ ...sv, from: 'cb_ma_cb' }))), [])
+  // a chain keyed from a typed field is not the sender's
+  const chain = copy((g) => { g.lookups[0].from = 'title'; g.lookups[0].view = 'dinh_muc_con_lai'; g.lookups[0].column = 'don_vi'; g.lookups.push({ ...sv, from: 'cb_don_vi' }) })
+  assert.deepEqual(codes(chain), ['lookup-privacy'])
+})
+
+test('an unresolved source excuses the whole chain, and only the lookup it names', () => {
+  const unresolved = [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }]
+  const chain = (fn) => copy((g) => {
+    g.lookups[0].view = 'x'
+    g.lookups.push({ order: 2, name: 'sv', view: 'students', column: 'student_id', from: 'cb_ma_cb' })
+    g.lookups.push({ order: 3, name: 'sv2', view: 'students', column: 'student_id', from: 'sv_student_id' })
+    g.imports = { unresolved }
+    fn?.(g)
+  })
+  assert.deepEqual(codes(chain()), [])
+  // `cb_x_bogus` points at the resolved lookup `cb_x`, so the unresolved `cb` does not excuse it
+  const g = chain((x) => {
+    x.lookups.splice(1, 2, { order: 2, name: 'cb_x', view: 'can_bo', column: 'ma_cb', from: 'initiator' },
+      { order: 3, name: 'sv', view: 'students', column: 'student_id', from: 'cb_x_bogus' })
+  })
+  assert.deepEqual(codes(g), ['lookup-from'])
+})

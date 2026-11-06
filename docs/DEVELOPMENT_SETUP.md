@@ -83,6 +83,27 @@ Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASS
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
 | `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
 
+Doanh nghiệp mẫu (`./scripts/init-env.sh --doanh-nghiep`, `DEMO_ORG=doanh-nghiep`) có bộ tài khoản riêng, cùng mật khẩu `DEMO_USER_PASSWORD`:
+
+| Tài khoản | Vai trò | Dùng để thử nghiệm |
+|---|---|---|
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem bản đồ vận hành và đồ thị tri thức |
+| `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình |
+| `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi tạm ứng, mua sắm, thanh toán |
+| `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
+| `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
+| `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`) | Khung vẽ, triển khai, chạy thử ba quy trình chi |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
+| `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
+
+Sinh lại dữ liệu mẫu và quy trình của doanh nghiệp:
+
+```bash
+node app/data/doanh-nghiep/seed.mjs
+node scripts/build-bundled.mjs app/processes/doanh-nghiep/
+```
+
 ## 5. Phát triển Nhanh Giao diện với Chế độ Mock (`dev:mock`)
 
 Khi chỉnh sửa giao diện Vue 3 trong `app/web/src/`, bạn không cần bật Docker mà có thể chạy chế độ giả lập có sẵn dữ liệu của mọi vai trò:
@@ -105,6 +126,8 @@ cd app && npm test && npm run build
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/test-sql.sh
+# Không cần compose: CSDL tạm, migration chạy 2 lần, rồi app/sql/tests/, app/sql/tests-sach/ (CSDL sạch) và app/sql/tests-doanh-nghiep/ (CSDL doanh nghiệp mẫu)
+./scripts/test-sql-local.sh
 
 # Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (40 checks)
 ./scripts/smoke.sh
@@ -113,6 +136,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/e2e.sh
 node ./scripts/e2e-ui.mjs
 ./scripts/e2e-sach.sh
+./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (DEMO_ORG=doanh-nghiep)
 ```
 
 ## Font của giấy PDF khi chạy test ngoài Docker

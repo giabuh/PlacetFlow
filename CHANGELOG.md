@@ -7,6 +7,16 @@
 
 ### Added
 
+- Cài gói ngành ngay trong **Cài đặt**: chọn tệp, xem trước lỗi theo từng dòng và phần sẽ thay đổi, cài qua các route quản trị có sẵn, người mới nhận mật khẩu tạm hiện một lần. AI đọc `mo-ta.txt` cùng phòng ban, chức vụ, định mức (không gửi họ tên) để đề xuất quy trình nên vẽ trước và nhận xét cách bố trí; bấm **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn, nút quay lại và triển khai đưa về Cài đặt, người xem lại rồi mới triển khai; thẻ đề xuất theo dõi bản vẽ đến khi triển khai. Tiến độ cài gói được giữ qua các trang, thẻ và lần tải lại (trừ mật khẩu lần đầu). Bản AI vẽ còn lỗi thì danh sách lỗi tự mở; thiếu người được gửi thì sửa bằng một nút. Bộ tệp thử: `app/examples/cong-ty-moi/`.
+- Gói ngành: `app/goi/doanh-nghiep/` dựng một công ty thương mại (phòng ban, nhân sự, định mức, từ ngữ, ba quy trình); `scripts/cai-goi.sh` cài gói qua các route quản trị có sẵn, `scripts/reset-demo.sh --goi` chọn bộ mẫu, `scripts/e2e-goi.sh` kiểm tra trọn luồng.
+- Đồ thị tri thức doanh nghiệp:
+  - Schema `ekg` với đồng bộ, `api.ekg_slice` và `api.ekg_ngan_sach`.
+  - `GET /api/tasks/:id/impact` và `POST /api/admin/ekg/sync`.
+  - Bảng **Tác động nếu duyệt**, cột "Tác động" và bộ lọc "Mức tác động" trong Hộp việc.
+  - Ý nghĩa của trường trên khung vẽ.
+  - Đăng ký đồ thị cho doanh nghiệp mẫu và bài kiểm tra chốt số liệu demo.
+- Doanh nghiệp mẫu: `DEMO_ORG=doanh-nghiep` (`scripts/init-env.sh --doanh-nghiep`) nạp realm Keycloak riêng, dữ liệu rời rạc của các phòng theo cách đặt tên riêng và sổ chi cũ một năm, ba quy trình chi (tạm ứng, mua sắm, thanh toán) và `scripts/e2e-doanh-nghiep.sh`; chế độ trường vẫn là mặc định, không đổi.
+- Bảng nền `tc_so_chi_cu` (sổ chi cũ của Tài chính, nhập bằng `scripts/import-csv.sh`): các dòng đã duyệt của năm hiện tại được trừ vào `dinh_muc_con_lai`, nên định tuyến, kiểm tra khi cấp văn bản và đồ thị cùng thấy một số dư.
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
 - Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
@@ -17,17 +27,29 @@
   - Tài liệu: README, hướng dẫn thêm quy trình (có mục nạp và xuất gói), hướng dẫn dùng cho tổ chức khác (thứ tự Đơn vị → Vai trò → Người dùng → Quy trình) và kịch bản demo.
 - Bước nhập liệu của phòng ban (bước người dùng có nhóm, không có `decision`): thành viên nhóm hoàn thành, giá trị hiện cho bước duyệt sau, người gửi thấy bước trên tiến trình; quy trình tải lên tay có bước như vậy (trước đây kẹt) nay hoàn thành được.
 - BPMN tải lên được kèm ghi chú `textAnnotation` / `association`.
+- Mục lục tài liệu theo người đọc (`docs/README.md`), hướng dẫn sử dụng theo vai trò (`docs/USER_GUIDE.md`), tài liệu API (`docs/API_REFERENCE.md`, test giữ khớp với các route của server), danh sách giấy phép bên thứ ba sinh từ lock file (`docs/THIRD_PARTY_LICENSES.md`, CI kiểm bằng `node scripts/third-party.mjs --check`), mẫu cấu hình `.env.example`; test kiểm mọi liên kết trong tài liệu.
 
 ### Fixed
 
+- Bấm duyệt hai lần: lần thừa báo việc đã được xử lý thay vì lỗi nền tảng.
+- Tải lên quy trình có nhóm duyệt chưa tồn tại bị từ chối ngay, thay vì hồ sơ kẹt về sau; tải lại đúng gói đang chạy không sinh phiên bản mới.
+- Gửi hồ sơ với mã tệp không do hệ thống cấp bị từ chối ngay, thay vì hồ sơ quay lại người duyệt mãi ở bước cấp văn bản.
+- Gói công ty thương mại: số tiền phải lớn hơn 0, Ban Giám đốc có định mức; `smoke.sh` chạy được trên bản sạch.
+- `GET /api/files` chỉ nhận mã tệp do `POST /api/files` cấp: trước đó người đã đăng nhập có thể tải giấy của người khác và liệt kê bucket.
+- Keycloak khóa tạm tài khoản sau 10 lần sai mật khẩu và yêu cầu mật khẩu từ 8 ký tự, ở cả hai realm (bản đã cài cần đặt lại hoặc chỉnh trong trang quản trị Keycloak, vì realm chỉ được nạp một lần).
+- Tên người viết họ trước ở mọi nơi; hộp việc hiện việc mới nhất lên đầu; thời gian xử lý dưới 1 giờ hiện theo phút.
 - Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
 - `scripts/init-env.sh` không còn dính giá trị mới vào dòng cuối của `.env` khi tệp không kết thúc bằng dấu xuống dòng.
 
 ### Changed
 
+- Duyệt hàng loạt bỏ qua hồ sơ mức Cao trở lên.
+- `validate.js` nhận đối tượng dữ liệu `fieldMeanings`; mã băm đóng băng của bộ đo AI được ghi lại.
 - Một quy trình có thể có nhiều điểm kết thúc `end-approved…` / `end-rejected…`; đề nghị kết thúc duyệt ở quy trình không cấp văn bản báo "đã được duyệt".
 - Đọc tối đa 1000 biến lịch sử của một đề nghị (trước là 100: đề nghị nhiều biến có thể bị ẩn khỏi danh sách).
 - Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.
+- Tài liệu đặt tên theo chuẩn: `docs/ARCHITECTURE.md`, `PROBLEM.md`, `AI_EVALUATION.md`, `LIMITATIONS.md`, `design/DESIGN_SYSTEM.md`, `guides/JUDGING_GUIDE.md`, `CONFIGURATION.md`, `DEPLOY_FOR_ORGANIZATION.md`, `ADD_A_PROCESS.md`, `SSO_GOOGLE.md`, `UPGRADING.md`. Hai kịch bản demo gộp thành `docs/DEMO_SCRIPT.md` theo đúng màn hình hiện tại. README và bài toán viết theo hướng doanh nghiệp, quy trình của trường là ví dụ cài sẵn. Bỏ 16 ảnh chụp màn hình cũ không tài liệu nào dùng.
+- Server Tầng 2 chia theo miền (`app/server/requests`, `documents`, `workflow`, `org`, `insights`, `system`, `integrations`); `index.js` chỉ còn lắp ráp. Không đổi API.
 
 ### Removed
 

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// The organization's own words and name (spec §4.6). Pure: the BFF, the PDF renderers and the mock's fixtures use it.
+// The defaults are declared again in web/src/core/terms.js, because the production image has no web/ folder and web code does
+// not import from server/; web/src/core/__tests__/terms.test.js asserts the two are equal.
+import { HttpError } from '../errors.js'
+
+export const DEFAULT_TERMS = Object.freeze({
+  hoSo: 'hồ sơ', deNghi: 'đề nghị', vanBan: 'văn bản', quyTrinh: 'quy trình', nguoiGui: 'người gửi',
+  nguoiDuyet: 'người duyệt', nguoiNhan: 'người nhận', donVi: 'đơn vị', phongBan: 'phòng ban', hopViec: 'hộp việc',
+})
+
+const wordOf = (terms, key) => terms?.[key] ?? DEFAULT_TERMS[key]
+const firstRest = ([first = '', ...rest]) => [first, rest.join('')]
+
+// The word for mid-sentence. "Phiếu yêu cầu" typed with a capital reads wrong there; "KPI" must not become "kPI".
+export function t(terms, key) {
+  const word = wordOf(terms, key)
+  if (!/^\p{Lu}\p{Ll}/u.test(word)) return word
+  const [first, rest] = firstRest(word)
+  return first.toLocaleLowerCase('vi') + rest
+}
+
+export function T(terms, key) {
+  const [first, rest] = firstRest(wordOf(terms, key))
+  return first.toLocaleUpperCase('vi') + rest
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+// What a stored row gives. Anything unusable falls back word by word, so a row edited by hand cannot break a route.
+export function mergeTerms(stored) {
+  const terms = { ...DEFAULT_TERMS }
+  if (!isObject(stored)) return terms
+  for (const key of Object.keys(DEFAULT_TERMS)) {
+    if (Object.hasOwn(stored, key) && typeof stored[key] === 'string' && stored[key].trim()) terms[key] = stored[key].trim()
+  }
+  return terms
+}
+
+export const configFrom = (row, envName) => ({
+  orgName: (typeof row?.ten_to_chuc === 'string' && row.ten_to_chuc.trim()) || envName,
+  terms: mergeTerms(row?.thuat_ngu),
+  printNationalHeader: row?.in_quoc_hieu !== false,
+})
+
+// Controls, format characters (bidi overrides, zero-width), line separators, private-use and unassigned characters, what
+// renders as nothing (Hangul filler) and lone surrogates: the name is sealed on a paper, so what a person reads must be
+// what is stored.
+const unprintable = (s) => /[\p{Cc}\p{Cf}\p{Cn}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(s) || !s.isWellFormed()
+// A braille blank or a lone combining mark passes the test above and still looks blank.
+const readable = (s) => /[\p{L}\p{N}]/u.test(s)
+const clean = (s) => s.normalize('NFC').trim()
+const lengthOf = (s) => [...s].length
+// The paper prints a run of white space as one space, and the seal must hold what it prints.
+const oneSpace = (s) => s.replace(/\s+/g, ' ')
+
+function nameFrom(value, envName) {
+  if (value === null) return null
+  if (typeof value !== 'string') throw new HttpError(400, 'Tên tổ chức không hợp lệ')
+  const name = clean(value)
+  // The screen sends the name back unchanged when only a word was edited: that must not pin ORG_NAME as a stored name,
+  // nor be refused because of what ORG_NAME holds.
+  const printed = oneSpace(name)
+  if (printed === oneSpace(clean(envName))) return null
+  if (!name || lengthOf(printed) > 100) throw new HttpError(400, 'Tên tổ chức cần từ 1 đến 100 ký tự')
+  if (unprintable(name) || /["$`\\]/.test(name)) throw new HttpError(400, 'Tên tổ chức không được chứa ký tự điều khiển hoặc các ký tự " $ ` \\')
+  if (!readable(name)) throw new HttpError(400, 'Tên tổ chức cần có ít nhất một chữ hoặc số')
+  return printed
+}
+
+function termsFrom(value) {
+  if (!isObject(value)) throw new HttpError(400, 'Từ ngữ không hợp lệ')
+  const out = {}
+  for (const [key, raw] of Object.entries(value)) {
+    if (!Object.hasOwn(DEFAULT_TERMS, key)) throw new HttpError(400, `Không có từ ngữ "${key}"`)
+    if (typeof raw !== 'string') throw new HttpError(400, `Từ thay cho "${DEFAULT_TERMS[key]}" không hợp lệ`)
+    const word = clean(raw)
+    if (!word) continue
+    if (lengthOf(word) > 40 || unprintable(word) || !readable(word) || /[<>]/.test(word)) {
+      throw new HttpError(400, `Từ thay cho "${DEFAULT_TERMS[key]}" cần có chữ hoặc số, tối đa 40 ký tự, không có ký tự điều khiển hoặc < >`)
+    }
+    out[key] = word
+  }
+  return out
+}
+
+// The columns of api.cau_hinh from the body of PUT /api/admin/config.
+export function validateConfig(body, envName) {
+  if (!isObject(body) || typeof body.printNationalHeader !== 'boolean') throw new HttpError(400, 'Cấu hình không hợp lệ')
+  return { ten_to_chuc: nameFrom(body.orgName, envName), thuat_ngu: termsFrom(body.terms), in_quoc_hieu: body.printNationalHeader }
+}

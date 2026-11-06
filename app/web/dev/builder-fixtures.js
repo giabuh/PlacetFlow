@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The mock's builder routes (catalog, suggest) and the sample processes the canvas opens, one of each shape: the commonest company shape, one with
 // routing, an escalation and a ledger, and one view-only. Listed only for the administration page and the canvas, so the overview's figures do not change.
-import { normalizeSpec } from '../../server/spec-normalize.js'
-import { SOURCES } from '../../server/test-sources.js'
-import { apiError } from '../src/api-error.js'
+import { normalizeSpec } from '../../server/builder/spec-normalize.js'
+import { SOURCES } from '../../test/support/test-sources.js'
+import { apiError } from '../src/core/api-error.js'
 import { adminProcess, adminProcesses, manages, roles } from './fixtures.js'
 import XAC_NHAN from '../../processes/specs/xac-nhan-sinh-vien.json' with { type: 'json' }
 import DE_CUONG from '../../processes/specs/duyet-de-cuong.json' with { type: 'json' }
@@ -56,7 +56,7 @@ export const adminRows = (who) => [
   ...(manages(who, ['ctsv']) ? [row(COMPANY.key, COMPANY.name, true, { deadLetters: 0, oldestReviewDays: 1 }), row(LEDGER.key, LEDGER.name, true, { deadLetters: 2, oldestReviewDays: 5 }), row('de-nghi-chung', 'Đề nghị chung', false, null)] : []),
 ]
 
-// The wire graph (graphJson in server/progress.js) as a chain; the mock has no BPMN to read one from.
+// The wire graph (graphJson in server/workflow/progress.js) as a chain; the mock has no BPMN to read one from.
 function graphOf(spec) {
   const nodes = []
   const edges = []

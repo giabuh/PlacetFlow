@@ -7,6 +7,8 @@ import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatCard from '../src/ui/UiStatCard.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
 import UiTable from '../src/ui/UiTable.vue'
+import LegacyDemo from './LegacyDemo.vue'
+import Sidebar from '../src/layout/Sidebar.vue'
 import UiField from '../src/ui/UiField.vue'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
@@ -18,10 +20,10 @@ import UiStepCards from '../src/ui/UiStepCards.vue'
 import UiStepper from '../src/ui/UiStepper.vue'
 import UiFormSteps from '../src/ui/UiFormSteps.vue'
 import FlowDiagram from '../src/ui/FlowDiagram.vue'
-import CanvasAssistant from '../src/screens/canvas/CanvasAssistant.vue'
-import AssistantNotes from '../src/screens/canvas/AssistantNotes.vue'
-import StartCard from '../src/screens/canvas/StartCard.vue'
-import { control, area } from '../src/ui/classes.js'
+import CanvasAssistant from '../src/features/canvas/components/CanvasAssistant.vue'
+import AssistantNotes from '../src/features/canvas/components/AssistantNotes.vue'
+import StartCard from '../src/features/canvas/components/StartCard.vue'
+import { control, input, textarea } from '../src/ui/classes.js'
 import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
 
@@ -69,13 +71,13 @@ const steps = [
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-28T08:40:00Z', decision: 'bo-sung' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', at: '2026-10-29T03:05:00Z', decision: 'duyet' },
   { id: 'bgh', name: 'Ban giám hiệu ký', state: 'current' },
-  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
   { id: 'luu', name: 'Bổ sung hồ sơ lưu trữ', state: 'maybe' },
 ]
 const rejectedSteps = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-30T01:00:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-30T09:20:00Z', decision: 'tu-choi' },
-  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
 ]
 const open = ref(false)
 // The canvas assistant's views: nothing is sent from here.
@@ -89,7 +91,12 @@ const colors = [
   ['bg-blue', 'blue'], ['bg-blue-deep', 'blue-deep'], ['bg-blue-tint', 'blue-tint'], ['bg-green', 'green'], ['bg-green-tint', 'green-tint'],
   ['bg-amber', 'amber'], ['bg-amber-tint', 'amber-tint'], ['bg-red', 'red'], ['bg-red-deep', 'red-deep'], ['bg-red-tint', 'red-tint'], ['bg-violet', 'violet'],
 ]
-const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '24px'], ['text-stat', '30px']]
+const sizes = [['text-micro', '12px'], ['text-small', '13px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '26px'], ['text-stat', '30px']]
+const navGroups = [
+  { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ', icon: 'layout-dashboard' }, { id: 'tasks', title: 'Việc cần xử lý', icon: 'inbox', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text' }] },
+  { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse' }] },
+]
+const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 </script>
 
 <template>
@@ -165,8 +172,8 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
 
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Thẻ bước (UiStepCards) và thanh tiến trình (UiStepper)</h2>
-      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" :nodes="flowGraph.nodes" /></UiPanel>
-      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" :nodes="flowGraph.nodes" /></UiPanel>
+      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" /></UiPanel>
+      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" /></UiPanel>
       <UiPanel title="Xin giấy xác nhận sinh viên (UiStepper)" description="Đã xong, đang chờ, sắp tới, nếu cần; bước CTSV xem xét xong hai lần"><UiStepper :steps="steps" /></UiPanel>
       <UiPanel title="Đề nghị bị từ chối (UiStepper)"><UiStepper :steps="rejectedSteps" /></UiPanel>
     </section>
@@ -210,11 +217,11 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2">
           <UiField id="g-type" label="Loại giấy" required>
-            <select id="g-type" v-model="choice" :class="control"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
+            <select id="g-type" v-model="choice" :class="input"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
           </UiField>
-          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="control" inputmode="numeric" /></UiField>
-          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="control" /></UiField>
-          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="area"></textarea></UiField>
+          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="input" inputmode="numeric" /></UiField>
+          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="input" /></UiField>
+          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="textarea"></textarea></UiField>
         </div>
       </UiPanel>
     </section>
@@ -228,6 +235,25 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
           <template #cell-act><UiButton size="sm">Mở</UiButton></template>
         </UiTable>
       </UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Thanh bên (Sidebar): mục đang chọn, mục thường, số đếm, tên dài</h2>
+      <div class="flex flex-wrap gap-6">
+        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-58 transform overflow-hidden rounded-card">
+          <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" open />
+        </div>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Giao diện cũ của khung vẽ (data-theme-legacy), cạnh giao diện mới</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        <UiPanel title="Mới" description="Thẻ nổi, nút tròn."><UiAlert tone="error">Không tải được.</UiAlert><div class="mt-3 flex gap-2"><UiButton>Phụ</UiButton><UiButton variant="primary">Chính</UiButton></div></UiPanel>
+        <LegacyDemo>
+          <UiPanel title="Cũ" description="Viền phẳng, nút vuông."><UiAlert tone="error">Không tải được.</UiAlert><div class="mt-3 flex gap-2"><UiButton>Phụ</UiButton><UiButton variant="primary">Chính</UiButton></div></UiPanel>
+        </LegacyDemo>
+      </div>
     </section>
 
     <section class="flex flex-wrap gap-3">

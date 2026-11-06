@@ -4,6 +4,10 @@
 # AI draft, submit, AI screening, CTSV decision, issuing, the syllabus and spending-request approvals,
 # and the access rules that must hold.
 set -euo pipefail
+# Also on Git Bash for Windows: jq.exe ends lines with CRLF, which breaks exact matches of what it prints.
+jq() { command jq "$@" | tr -d '\r'; }
+# /proc/sys/kernel/random/uuid exists on Linux only.
+uuid() { local h; h=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "${h:0:8}-${h:8:4}-4${h:13:3}-a${h:17:3}-${h:20:12}"; }
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
@@ -17,10 +21,10 @@ token() {
 }
 call() { # user method path [json]
   local t=${tokens[$1]}
-  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
+  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
 }
 status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" \
-  -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"; }
+  -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"; }
 
 declare -A tokens
 tokens[sv1]=$(token 2280600001)
@@ -48,13 +52,15 @@ draft=$(call sv1 POST /agent/draft "$(jq -nc --arg p "$sv_def" '{processId:$p, t
 echo "     AI draft: $draft"
 check "AI draft: document type" xe-buyt "$(jq -r .docType <<<"$draft")"
 run=$(date +%s)
+# A request's screening variable as Flowable keeps it: the requester's own list does not carry the AI label.
+screening() { docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT text_ FROM act_hi_varinst WHERE proc_inst_id_='$1' AND name_='$2'" | tr -d '\r'; } # instance variable
 wait_verdict() { # user process-instance
-  local v=null
+  local v=
   for _ in $(seq 40); do
-    v=$(call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiVerdict')
-    [ "$v" != null ] && break; sleep 3
+    v=$(screening "$2" aiVerdict)
+    [ -n "$v" ] && break; sleep 3
   done
-  echo "     screening: $(call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiReview')" >&2
+  echo "     screening: $(screening "$2" aiReview)" >&2
   echo "$v"
 }
 # Checks that reach the model: its judgement may go either way, but it must have answered.
@@ -98,7 +104,7 @@ check "verify: issued certificate is valid" hop-le "$(curl -s "$PUB/public/verif
 check "verify: no full name or full student id leaks" false \
   "$(curl -s "$PUB/public/verify/$doc_id" | grep -qE 'Nguyễn Văn An|2280600001' && echo true || echo false)"
 check "verify: malformed id" khong-ton-tai "$(curl -s "$PUB/public/verify/not-a-uuid" | jq -r .status)"
-check "verify: unknown id" khong-ton-tai "$(curl -s "$PUB/public/verify/$(cat /proc/sys/kernel/random/uuid)" | jq -r .status)"
+check "verify: unknown id" khong-ton-tai "$(curl -s "$PUB/public/verify/$(uuid)" | jq -r .status)"
 check "verify page is served without login" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$PUB/v/$doc_id")"
 check "student cannot revoke" 403 "$(status sv1 POST "/documents/$doc_id/revoke" '{"reason":"x"}')"
 check "revoking needs a reason" 400 "$(status ctsv POST "/documents/$doc_id/revoke" '{}')"
@@ -109,7 +115,7 @@ check "verify: revoked certificate" da-thu-hoi "$(curl -s "$PUB/public/verify/$d
 # Only the BFF writes api.requests: the split check of the spending process reads these rows, so a token of the person
 # who sent them can change nothing. PostgREST answers 403 for an authenticated role without the privilege (42501).
 data() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' \
-  ${4:+-d "$4"} "$PUB/data/requests$3"; }
+  ${4:+--data-binary @-} "$PUB/data/requests$3" <<<"${4:-}"; }
 own_row() { curl -s -H "Authorization: Bearer ${tokens[sv1]}" "$PUB/data/requests?process_instance_id=eq.$pi_sv1"; }
 row_before=$(own_row)
 check "the student's own row is there through /data" 1 "$(jq length <<<"$row_before")"
@@ -197,7 +203,7 @@ check "valid syllabus: the model answered" answered "$(screened "$(wait_verdict 
 dc_bad="Đề cương sai tín chỉ ($run)"
 pi_bad=$(call gv.binh POST /requests "$(jq -nc --arg p "$dc_def" --arg k "$dc_key" --arg t "$dc_bad" '{processId:$p, values:{maHocPhan:"INT3306", namHoc:"2026-2027", soTinChi:4, title:$t, attachment:$k}}')" | jq -r .process_instance_id)
 check "wrong department and credits: khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict gv.binh "$pi_bad")"
-check "rule reasons name both problems" 2 "$(call gv.binh GET /requests | jq -r --arg pi "$pi_bad" '.[] | select(.process_instance_id==$pi) | .aiReview' | grep -oE 'không thuộc bộ môn|khác danh mục' | wc -l)"
+check "rule reasons name both problems" 2 "$(screening "$pi_bad" aiReview | grep -oE 'không thuộc bộ môn|khác danh mục' | wc -l)"
 # A file that only claims to be a PDF goes to people with a warning, whatever a model would say; the same before sending.
 fake=$(mktemp --suffix=.pdf); printf '%%PDF-1.4\n%% khong co noi dung %s\n' "$run" >"$fake"
 fake_key=$(upload gv.an "$fake")
@@ -205,7 +211,7 @@ fake_values=$(jq -nc --arg p "$dc_def" --arg k "$fake_key" --arg t "Đề cươn
 check "unreadable syllabus, before sending: can-luu-y" can-luu-y "$(call gv.an POST /agent/preflight "$fake_values" | jq -r .verdict)"
 pi_fake=$(call gv.an POST /requests "$fake_values" | jq -r .process_instance_id)
 check "unreadable syllabus: can-luu-y" can-luu-y "$(wait_verdict gv.an "$pi_fake")"
-check "unreadable syllabus says so" true "$(call gv.an GET /requests | jq --arg pi "$pi_fake" 'any(.[]; .process_instance_id==$pi and (.aiReview | contains("Không đọc được tệp")))')"
+check "unreadable syllabus says so" true "$(screening "$pi_fake" aiReview | grep -qF 'Không đọc được tệp' && echo true || echo false)"
 t_tbm=$(wait_task tbm.cntt "$dc_ok")
 check "head of CNTT gets the syllabus" true "$([ -n "$t_tbm" ] && echo true)"
 check "Phòng Đào tạo cannot open it yet" 403 "$(status pdt.lan GET "/tasks/$t_tbm")"
@@ -222,7 +228,7 @@ dc_timeline=$(call gv.an GET "/requests/$pi_dc/timeline")
 check "timeline: tbmReview is done" done "$(jq -r '.steps[] | select(.id=="tbmReview") | .state' <<<"$dc_timeline")"
 check "timeline: pdtReview is done" done "$(jq -r '.steps[] | select(.id=="pdtReview") | .state' <<<"$dc_timeline")"
 check "timeline: someone else's request is refused" 403 "$(status gv.binh GET "/requests/$pi_dc/timeline")"
-unknown_pi=$(cat /proc/sys/kernel/random/uuid)
+unknown_pi=$(uuid)
 check "timeline: an unknown request is a 404" 404 "$(status gv.an GET "/requests/$unknown_pi/timeline")"
 check "timeline: an unknown request says so" "Không tìm thấy hồ sơ" "$(call gv.an GET "/requests/$unknown_pi/timeline" | jq -r .message)"
 check "verify: the original file's hash is on the ledger" "$(sha256sum "$syllabus" | cut -d' ' -f1)" "$(curl -s "$PUB/public/verify/$dc_doc" | jq -r .source_sha256)"

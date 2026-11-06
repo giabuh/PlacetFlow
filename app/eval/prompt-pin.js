@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The prompt pin (spec §6.8): what reviewContent would send the model for fixed inputs, without calling a model.
 import { createHash } from 'node:crypto'
-import { reviewContent } from '../server/screening.js'
+import { reviewContent } from '../server/requests/screening.js'
 
 // Same well-formed key as eval/screening.js: the case's fixture stands behind it.
 export const FIXTURE_KEY = '00000000-0000-4000-8000-000000000000/tep.pdf'

@@ -1,0 +1,33 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Renders any Flowable form definition: the app has no hard-coded forms. -->
+<script setup>
+import UiField from '../../ui/UiField.vue'
+import { input } from '../../ui/classes.js'
+
+defineProps({ fields: { type: Array, required: true } })
+const values = defineModel({ type: Object, required: true })
+const emit = defineEmits(['upload'])
+const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : undefined)
+</script>
+
+<template>
+  <UiField v-for="f in fields.filter((x) => x.writable)" :key="f.id" :id="`f-${f.id}`" :label="f.name" :required="f.required"
+    :wide="f.type === 'string'" :hint="f.id === 'attachment' ? uploaded(values[f.id]) : undefined">
+    <select v-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required" :class="input">
+      <option value="" disabled>Chọn…</option>
+      <option v-for="o in f.enumValues" :key="o.id" :value="o.id">{{ o.name }}</option>
+    </select>
+    <input v-else-if="f.id === 'attachment'" :id="`f-${f.id}`" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt"
+      class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper"
+      @change="emit('upload', $event, f.id)" />
+    <input
+      v-else
+      :id="`f-${f.id}`"
+      v-model="values[f.id]"
+      :type="f.type === 'long' ? 'number' : 'text'"
+      :inputmode="f.type === 'long' ? 'numeric' : undefined"
+      :required="f.required"
+      :class="input"
+    />
+  </UiField>
+</template>

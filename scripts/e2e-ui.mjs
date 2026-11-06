@@ -5,6 +5,7 @@
 // "undefined"/"NaN" on screen, the page title, redirects of foreign and unknown addresses, and the role-specific
 // content the BFF builds from live data. Run it after scripts/e2e.sh so there are requests, tasks and documents.
 // Needs Playwright (npm i -g playwright) and the stack on localhost. Usage: node scripts/e2e-ui.mjs [screenshot dir]
+// ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -23,7 +24,15 @@ const APP = process.env.DXOS_URL ?? process.env.APP_URL ?? 'http://localhost:908
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
-const ORG = process.env.ORG_NAME || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
+// The name the screens show is the one saved on the settings screen, which wins over .env once someone saved it.
+async function savedOrgName() {
+  try {
+    const grant = new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: '2280600001', password: PASSWORD })
+    const { access_token: token } = await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
+    return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json()).orgName
+  } catch { return '' }
+}
+const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
 const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
@@ -149,7 +158,8 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     for (const [hash, heading] of PAGES) {
       const seen = await look(page, hash, hash.slice(2), account, width, errors)
       const allowed = hash === '#/quan-ly' ? account.admin : hash === '#/vuong-mac' ? account.insights : hash === '#/he-thong' ? !!account.system : true
-      if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === heading, `h1 "${seen.h1}"`)
+      const expected = hash === '#/viec' && account.overview === 'Đề nghị đang xử lý' ? 'Cần bổ sung' : heading
+      if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === expected, `h1 "${seen.h1}"`)
       else check(`${account.user} ${hash} ${width}: foreign page goes to the app portal`, seen.hash === '#/', seen.hash)
       if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
     }
@@ -244,6 +254,16 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
         (await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) === 0 &&
         await page.evaluate(() => document.activeElement?.textContent?.includes('Tìm nhanh') ?? false))
     }
+    if (account.user === '2280600001') {
+      check(`2280600001 ${width}: student sidebar does not list "Bản đồ vận hành"`, !/Bản đồ vận hành/.test(navText))
+    }
+    if (account.user === 'bgd.hieutruong') {
+      const seen = await look(page, '#/van-hanh', 'van-hanh', account, width, errors)
+      const optCount = await page.locator('#operations-process option').count()
+      const colCount = await page.locator('main section[aria-labelledby]').count()
+      check(`bgd.hieutruong ${width}: #/van-hanh opens with process select (${optCount}) and step columns (${colCount})`,
+        seen.h1 === 'Bản đồ vận hành' && optCount >= 1 && colCount >= 1, `h1="${seen.h1}" options=${optCount} cols=${colCount}`)
+    }
     await context.close()
   }
 }
@@ -309,7 +329,7 @@ async function designAndRun() {
   const admin = await asUser('qt.quytrinh')
   // The canvas opens a process from a package: the same minimal process the builder writes, under a key of its own.
   const [{ build, packageFiles }, { normalizeSpec }, { SOURCES }] = await Promise.all([
-    import('../app/server/builder.js'), import('../app/server/spec-normalize.js'), import('../app/server/test-sources.js')])
+    import('../app/server/builder/build.js'), import('../app/server/builder/spec-normalize.js'), import('../app/test/support/test-sources.js')])
   const key = `de-nghi-kiem-thu-${String(stamp % 1000).padStart(3, '0')}`
   const spec = normalizeSpec({ ...JSON.parse(readFileSync(new URL('../app/examples/specs/minimal.json', import.meta.url), 'utf8')),
     key, name: `Đề nghị kiểm thử ${stamp}`, fields: [{ id: 'title', name: 'Nội dung cần xử lý', type: 'string', required: true }], managers: ['ctsv'], starterGroups: [], openToAll: true,
@@ -502,9 +522,141 @@ async function orgFlow() {
   await cleanup()
   check('org: cleaned up', psql("SELECT count(*) FROM nhan_su.don_vi WHERE ma_dv='e2e-phong-thu'") === '0')
 }
+// The reviewer's impact panel on the enterprise stack (ONLY=impact, DEMO_ORG=doanh-nghiep): Marketing sends the staged request
+// through the API, the head of Marketing opens it at 1440 and 390 px, then it is rejected so no budget is used.
+async function impactFlow() {
+  const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
+  const api = async (user, path, body) => {
+    const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
+      // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
+      headers: { Authorization: `Bearer ${await token(user)}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
+    if (!res.ok) throw new Error(`${res.status} ${path}`)
+    return res.json()
+  }
+  const title = `Mua bản quyền phần mềm thiết kế (giao diện ${Date.now()})`
+  const def = (await api('nv.mkt', '/processes')).find((p) => p.key === 'mua-sam')
+  await api('nv.mkt', '/requests', { processId: def.id, values: { title, loaiChi: 'phan-mem', soTien: 45_000_000, mstNcc: '9900100001', note: 'Gia hạn 12 tháng' } })
+  let task = null
+  for (let i = 0; i < 60 && !task; i++) {
+    task = (await api('tp.mkt', '/tasks')).find((t) => t.title === title) ?? null
+    if (!task) await new Promise((r) => setTimeout(r, 3000))
+  }
+  check('impact: the staged request reaches the head of Marketing', Boolean(task))
+  if (!task) return
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    try {
+      await signIn(page, 'tp.mkt')
+      await page.evaluate((h) => { location.hash = h }, `#/viec/${encodeURIComponent(task.id)}`)
+      await settle(page)
+      const panel = page.getByRole('region', { name: 'Tác động nếu duyệt' })
+      await panel.waitFor({ timeout: 30_000 })
+      await page.waitForFunction(() => !document.body.innerText.includes('Đang tính tác động…'), null, { timeout: 30_000 })
+      const text = await panel.innerText()
+      check(`impact ${width}: the panel says Cao`, /\bCao\b/.test(text), text.slice(0, 120))
+      check(`impact ${width}: the shared phone is masked`, text.includes('(…456)') && !/0908 ?123 ?456/.test(text))
+      const graph = panel.locator('svg')
+      check(`impact ${width}: the graph shows on a wide screen and folds on a phone`, (await graph.isVisible()) === (width === 1440))
+      if (width === 390) {
+        await panel.getByRole('button', { name: 'Xem đồ thị' }).click()
+        check('impact 390: "Xem đồ thị" opens the graph', await graph.isVisible())
+      }
+      await panel.getByRole('button', { name: /số điện thoại/ }).click()
+      check(`impact ${width}: a factor shows its evidence`, /Căn cứ: Hồ sơ này ›/.test(await panel.innerText()))
+      check(`impact ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `impact ${width}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/impact-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`impact ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`impact ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+  const rejected = await api('tp.mkt', `/tasks/${encodeURIComponent(task.id)}`, { values: { decision: 'tu-choi', comment: 'e2e-ui: kiểm tra tác động' } }).then(() => true, () => false)
+  check('impact: the request is rejected so no budget is used', rejected)
+}
+
+// Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
+// match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
+// unregistered at the end, so the run leaves the graph as it found it.
+async function lienThongFlow() {
+  const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
+  const api = async (user, path, body, method = body ? 'POST' : 'GET') => {
+    const res = await fetch(`${APP}/api${path}`, { method,
+      // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
+      headers: { Authorization: `Bearer ${await token(user)}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
+    if (!res.ok) throw new Error(`${res.status} ${path}`)
+    return res.json()
+  }
+  // A task appears once a sync has proposed it: sync, then look again.
+  const waitTask = async (user, title) => {
+    for (let i = 0; i < 40; i++) {
+      const found = (await api(user, '/tasks')).find((t) => t.title === title)
+      if (found) return found
+      await api('qt.hethong', '/admin/ekg/sync', {}).catch(() => {})
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+    return null
+  }
+  const KHO = '/admin/lien-thong/nguon/kho_tai_san'
+  await api('qt.hethong', KHO, null, 'DELETE').catch(() => {})
+  await api('qt.hethong', '/admin/ekg/sync', {})
+  try {
+    await api('qt.hethong', '/admin/lien-thong/nguon', { view: 'kho_tai_san', thuc_the: 'Asset', khoa: 'ma_ts', goc: [], don_vi: 'kho',
+      khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.vendorName', ngay_mua: 'Asset.purchasedAt', het_bao_hanh: 'Asset.expiresAt' } })
+    const source = await waitTask('tp.kho', 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)')
+    check('lien-thong: the head of Kho gets the source confirmation', Boolean(source))
+    if (!source) return
+    await api('tp.kho', `/tasks/${encodeURIComponent(source.id)}`, { values: { decision: 'duyet' } })
+    const match = await waitTask('tp.kho', 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)')
+    check('lien-thong: a vendor match reaches the head of Kho', Boolean(match))
+    const visits = [['qt.hethong', '#/lien-thong', 'Liên thông giữa các nguồn', /Kho vận/]]
+    if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp có thể là', /An Phát/])
+    for (const width of [1440, 390]) {
+      for (const [user, hash, region, expected] of visits) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+        const page = await ctx.newPage()
+        const errors = []
+        page.on('pageerror', (e) => errors.push(e.message))
+        const name = `lien-thong ${user} ${width}`
+        try {
+          await signIn(page, user)
+          await page.evaluate((h) => { location.hash = h }, hash)
+          await settle(page)
+          const panel = page.getByRole('region', { name: region })
+          await panel.waitFor({ timeout: 30_000 })
+          await page.waitForFunction(() => !document.body.innerText.includes('Đang tải nội dung cần xác nhận…'), null, { timeout: 30_000 })
+          const text = await panel.innerText()
+          check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
+          if (user === 'qt.hethong') {
+            check(`${name}: Kho's source is active`, /Đang hoạt động/.test(await page.getByRole('region', { name: 'Nguồn đã đăng ký' }).innerText()))
+          }
+          check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+          await checkAxe(page, name)
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/lien-thong-${user}-${width}.png`, fullPage: true })
+        } catch (e) {
+          check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+        }
+        check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+        await ctx.close()
+      }
+    }
+  } finally {
+    check('lien-thong: Kho\'s source is unregistered again', await api('qt.hethong', KHO, null, 'DELETE').then(() => true, () => false))
+    await api('qt.hethong', '/admin/ekg/sync', {}).catch(() => {})
+  }
+}
+
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
+if (ONLY?.includes('impact')) await impactFlow()
+if (ONLY?.includes('lien-thong')) await lienThongFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

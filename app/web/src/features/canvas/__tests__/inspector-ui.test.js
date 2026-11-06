@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc } from '../../../../dev/mount-sfc.mjs'
+import { checkGraphShape } from '../../../../../server/canvas/check.js'
+import { CATALOG } from './test-catalog.js'
+import { newBlockOps, newGraph } from '../model/blocks.js'
+import { applyOps } from '../model/ops.js'
+import { CONTROL as SERVER_CONTROL } from '../../../../../server/builder/spec.js'
+import { GUIDE_URL } from '../model/guide.js'
+import { CONTROL, cleanOps, cleanText } from '../model/text.js'
+
+const base = () => newGraph({ managers: [] })
+function withBlock(kind, tweak = (g) => g) {
+  let g = tweak(base())
+  const { id, ops } = newBlockOps(g, kind, { x: 300, y: 0 })
+  g = applyOps(g, ops)
+  return { g, node: g.nodes.find((n) => n.id === id) }
+}
+// Mounts a form, runs `act`, and returns every op list it emitted. Each list must leave a graph the shape check accepts.
+async function emitted(file, { g, node }, act, extra = {}) {
+  const lists = []
+  const page = await mountSfc(file, { spec: null, graph: g, node, catalog: CATALOG, onOps: (o) => lists.push(o), ...extra })
+  await act(page)
+  for (const ops of lists) assert.deepEqual(checkGraphShape(applyOps(g, ops)).findings, [], JSON.stringify(ops))
+  return lists
+}
+const F = 'features/canvas/forms/'
+const setProps = (id, path, value) => ({ op: 'setProps', id, path, value })
+
+test('StartForm: add, rename, retype to a choice, require, move and remove a field', async () => {
+  const start = { g: base(), node: base().nodes[0] }
+  assert.deepEqual(await emitted(`${F}StartForm.vue`, start, (p) => p.click('i-f-add')), [
+    [setProps('start', 'props.fields', [{ id: 'muc1', name: '', type: 'string', required: false }])],
+  ])
+  const g = applyOps(base(), [setProps('start', 'props.fields', [
+    { id: 'muc1', name: 'A', type: 'string', required: false }, { id: 'muc2', name: 'B', type: 'string', required: false }])])
+  const node = g.nodes[0]
+  const [a, b, c, d, e, f] = await emitted(`${F}StartForm.vue`, { g, node }, async (p) => {
+    await p.change('i-f0-name', 'Họ tên')
+    await p.change('i-f0-type', 'enum')
+    await p.check('i-f1-required')
+    await p.click('i-f1-up')
+    await p.click('i-f1-del')
+    assert.equal(p.need('i-f0-up').props.disabled, true)
+    await p.click('i-f-add')
+  })
+  assert.equal(a[0].value[0].name, 'Họ tên')
+  assert.deepEqual(b[0].value[0], { id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: '' }] })
+  assert.equal(c[0].value[1].required, true)
+  assert.deepEqual(d[0].value.map((x) => x.id), ['muc2', 'muc1'])
+  assert.deepEqual(e[0].value.map((x) => x.id), ['muc1'])
+  assert.equal(f[0].value.at(-1).id, 'muc3')
+})
+
+test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind drops one that no longer fits; revise copies none', async () => {
+  const g = applyOps(base(), [setProps('start', 'props.fields', [
+    { id: 'soTien', name: 'Số tiền', type: 'long', required: true }, { id: 'donVi', name: 'Đơn vị', type: 'string', required: true },
+    { id: 'tep', name: 'Tệp', type: 'file', required: false }])])
+  const options = (p, id) => p.need(id).children.filter((o) => o.tag === 'option').map((o) => o.props.value)
+  const lists = await emitted(`${F}StartForm.vue`, { g, node: g.nodes[0] }, async (p) => {
+    assert.deepEqual(options(p, 'i-f0-meaning'), ['', 'amount'])
+    assert.deepEqual(options(p, 'i-f1-meaning'), ['', 'unit', 'category', 'vendor'])
+    assert.equal(p.el('i-f2-meaning') === null, true, 'a file means nothing to the graph')
+    await p.change('i-f0-meaning', 'amount')
+    await p.change('i-f1-meaning', 'unit')
+  })
+  assert.equal(lists[0][0].value[0].meaning, 'amount')
+  assert.equal(lists[1][0].value[1].meaning, 'unit')
+  const m = applyOps(g, [...lists[0], ...lists[1]])
+  const [retyped, cleared] = await emitted(`${F}StartForm.vue`, { g: m, node: m.nodes[0] }, async (p) => {
+    await p.change('i-f0-type', 'string')
+    await p.change('i-f1-meaning', '')
+  })
+  assert.equal('meaning' in retyped[0].value[0], false, 'a text field cannot be the amount')
+  assert.equal(retyped[0].value[1].meaning, 'unit')
+  assert.equal('meaning' in cleared[0].value[1], false)
+  const { g: withRevise, node: revise } = withBlock('revise', () => m)
+  const [copied] = await emitted(`${F}ReviseForm.vue`, { g: withRevise, node: revise }, (p) => p.check('i-rf-soTien'))
+  assert.deepEqual(copied[0].value, [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }])
+  const { g: withStaff, node: staff } = withBlock('staff')
+  const s = applyOps(withStaff, [setProps(staff.id, 'props.fields', [{ id: 'ghiChu', name: 'Ghi chú', type: 'string', required: false }])])
+  const page = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: s, node: s.nodes.find((n) => n.id === staff.id), catalog: CATALOG })
+  assert.equal(page.el('i-f0-meaning') === null, true, 'only the start form has meanings')
+})
+
+test('FieldsEditor: enum values are added, renamed and removed, and a staff block offers no file kind', async () => {
+  const fields = [{ id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: 'x' }, { id: 'gt2', name: 'y' }] }]
+  const { g, node } = withBlock('staff')
+  const g2 = applyOps(g, [setProps(node.id, 'props.fields', fields)])
+  const lists = await emitted(`${F}ApprovalForm.vue`, { g: g2, node: g2.nodes.find((n) => n.id === node.id) }, async (p) => {
+    await p.click('i-f0-v-add')
+    await p.change('i-f0-v1', 'z')
+    await p.click('i-f0-v0-del')
+    await p.change('i-f0-type', 'string')
+  })
+  assert.deepEqual(lists[0][0].value[0].values.map((v) => v.id), ['gt1', 'gt2', 'gt3'])
+  assert.equal(lists[1][0].value[0].values[1].name, 'z')
+  assert.deepEqual(lists[2][0].value[0].values.map((v) => v.id), ['gt2'])
+  assert.equal('values' in lists[3][0].value[0], false)
+  const html = (await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: g2, node: g2.nodes.find((n) => n.id === node.id), catalog: CATALOG })).need('i-f0-type')
+  assert.deepEqual(html.children.filter((o) => o.tag === 'option').map((o) => o.props.value), ['string', 'long', 'enum'])
+})
+
+test('ApprovalForm: fixed groups, a data column, decisions and the exception note', async () => {
+  const { g, node } = withBlock('approval', (h) => applyOps(h, [{ op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }] }]))
+  const id = node.id
+  const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
+    await p.check('i-grp-hanh-chinh')
+    await p.check('i-who-from')
+    await p.check('i-exc')
+    await p.check('i-dec-bo-sung')
+    assert.equal(p.el('i-dec-tu-choi').checked, true)
+  })
+  assert.deepEqual(lists[0], [setProps(id, 'props.groups', ['hanh-chinh'])])
+  assert.deepEqual(lists[1], [setProps(id, 'props.groupFrom', 'hs_nhom_truong'), setProps(id, 'props.groups', null)])
+  assert.deepEqual(lists[2], [setProps(id, 'props.exceptionNote', true)])
+  assert.deepEqual(lists[3], [setProps(id, 'props.decisions', ['duyet', 'tu-choi', 'bo-sung'])])
+})
+
+test('ApprovalForm: the column choice needs a lookup whose source marks a group column, and switching back clears it', async () => {
+  const none = withBlock('approval')
+  const page = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
+  assert.equal(page.need('i-who-from').props.disabled, true)
+  const g = applyOps(none.g, [{ op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }, { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }] },
+    setProps(none.node.id, 'props.groups', null), setProps(none.node.id, 'props.groupFrom', 'hs_nhom_truong')])
+  const node = g.nodes.find((n) => n.id === none.node.id)
+  const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
+    assert.deepEqual(p.need('i-from').children.filter((o) => o.tag === 'option').map((o) => o.props.value), ['hs_nhom_truong'])
+    await p.check('i-who-fixed')
+  })
+  assert.deepEqual(lists[0], [setProps(node.id, 'props.groupFrom', null)])
+})
+
+test('ApprovalForm: turning a decision off removes the edge on its port in the same list', async () => {
+  let { g, node } = withBlock('approval')
+  g = applyOps(g, [setProps(node.id, 'props.decisions', ['duyet', 'tu-choi', 'bo-sung']), { op: 'addEdge', edge: { id: 'f1', source: node.id, port: 'tu-choi', target: 'end1', label: '' } }])
+  node = g.nodes.find((n) => n.id === node.id)
+  const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, (p) => p.check('i-dec-tu-choi', false))
+  assert.deepEqual(lists, [[{ op: 'removeEdge', id: 'f1' }, setProps(node.id, 'props.decisions', ['duyet', 'bo-sung'])]])
+})
+
+test('TimerEditor: on adds a timer, a number and unit rewrite the ISO duration, off removes it', async () => {
+  const { g, node } = withBlock('approval')
+  const on = await emitted(`${F}TimerEditor.vue`, { g, node }, (p) => p.check('i-timer-on'))
+  assert.deepEqual(on, [[setProps(node.id, 'timer', { id: `${node.id}Timer`, duration: 'P1D', edge: null })]])
+  const g2 = applyOps(g, on[0])
+  const n2 = g2.nodes.find((n) => n.id === node.id)
+  const lists = await emitted(`${F}TimerEditor.vue`, { g: g2, node: n2 }, async (p) => {
+    await p.change('i-timer-n', '30')
+    await p.change('i-timer-unit', 'M')
+    await p.change('i-timer-unit', 'H')
+    await p.change('i-timer-n', '0')
+    await p.check('i-timer-on', false)
+  })
+  assert.deepEqual(lists.map((l) => l[0].value?.duration), ['P30D', 'PT1M', 'PT1H', undefined])
+  assert.equal(lists[3][0].value, null)
+  assert.equal(lists.length, 4)
+})
+
+test('TimerEditor: turning the timer off also removes the edge on the timer port', async () => {
+  let { g, node } = withBlock('approval')
+  g = applyOps(g, [setProps(node.id, 'timer', { id: 'aTimer', duration: 'PT5M', edge: null }), { op: 'addEdge', edge: { id: 'f9', source: node.id, port: 'timer', target: 'end1', label: '' } }])
+  node = g.nodes.find((n) => n.id === node.id)
+  const lists = await emitted(`${F}TimerEditor.vue`, { g, node }, (p) => p.check('i-timer-on', false))
+  assert.equal(applyOps(g, lists[0]).edges.length, 0)
+})
+
+test('ReviseForm copies the chosen start fields', async () => {
+  let { g, node } = withBlock('revise')
+  g = applyOps(g, [setProps('start', 'props.fields', [{ id: 'muc1', name: 'A', type: 'string', required: true }, { id: 'muc2', name: 'B', type: 'long', required: false }])])
+  node = g.nodes.find((n) => n.id === node.id)
+  const lists = await emitted(`${F}ReviseForm.vue`, { g, node }, async (p) => { await p.check('i-rf-muc2'); await p.check('i-rf-muc1') })
+  assert.deepEqual(lists[0], [setProps(node.id, 'props.fields', [{ id: 'muc2', name: 'B', type: 'long', required: false }])])
+  assert.deepEqual(lists[1][0].value.map((f) => f.id), ['muc1'])
+})
+
+test('EndForm sets the outcome', async () => {
+  const lists = await emitted(`${F}EndForm.vue`, { g: base(), node: base().nodes[1] }, (p) => p.check('i-out-rejected'))
+  assert.deepEqual(lists, [[setProps('end1', 'props.outcome', 'rejected')]])
+})
+
+test('Inspector: name and note change, tabs and counts, data marks personal variables, close', async () => {
+  const { g, node } = withBlock('end')
+  const dataMap = { initiator: { producers: [node.id], users: [], personal: false }, hs_ma: { producers: [], users: [node.id], personal: true }, other: { producers: ['x'], users: ['x'], personal: false } }
+  const findings = [{ severity: 'error', code: 'a', message: 'Chưa nối', node: node.id }, { severity: 'warning', code: 'b', message: 'Khác', node: 'start' }]
+  const lists = []
+  let closed = 0
+  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node, catalog: CATALOG, findings, dataMap, onOps: (o) => lists.push(o), onClose: () => closed++ })
+  await page.change('i-name', 'Xong')
+  await page.change('i-doc', 'Ghi')
+  assert.deepEqual(lists, [[setProps(node.id, 'name', 'Xong')], [setProps(node.id, 'doc', 'Ghi')]])
+  assert.match(page.text, /Thiết lập/)
+  assert.match(page.text, /Dữ liệu/)
+  assert.match(page.text, /Lỗi \(1\)/)
+  assert.match(page.text, /Chưa nối/)
+  assert.doesNotMatch(page.text, /Khác/)
+  assert.match(page.text, /hs_ma/)
+  assert.match(page.text, /🔒/)
+  assert.doesNotMatch(page.text, /other/)
+  await page.click('i-tab-err')
+  assert.equal(page.need('i-tab-err').props['aria-selected'], true)
+  assert.equal(page.need('i-panel-set').props.hidden, true)
+  await page.click('i-close')
+  assert.equal(closed, 1)
+  assert.equal(page.need('i-close').props['aria-label'], 'Đóng bảng thiết lập')
+})
+
+test('Inspector: the kind picks the form, and only some kinds have a time limit', async () => {
+  const mount = (kind) => { const x = withBlock(kind); return mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: x.g, node: x.node, catalog: CATALOG }) }
+  assert.ok((await mount('approval')).el('i-timer-on'))
+  assert.ok(!(await mount('end')).el('i-timer-on'))
+  const FORM_ID = { start: 'i-f-add', approval: 'i-who-fixed', approvalTask: 'i-who-fixed', staff: 'i-f-add', revise: 'i-rf-none', end: 'i-out-approved',
+    lookup: 'i-lk-add', screening: 'i-sc-criteria', issue: 'i-doc-template', rule: 'i-r-role', branch: 'i-b-add' }
+  for (const [kind, id] of Object.entries(FORM_ID)) {
+    if (['revise', 'start', 'approvalTask'].includes(kind)) continue // not made by newBlockOps, or no ids of their own
+    const x = withBlock(kind, (g) => g)
+    const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: x.g, node: x.node, catalog: CATALOG })
+    assert.ok(page.el(id), `${kind}: ${id}`)
+  }
+})
+
+test('Inspector: a newline typed in Ghi chú, a null data map and null findings still give a graph the shape check accepts', async () => {
+  const { g, node } = withBlock('end')
+  const lists = []
+  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node, catalog: CATALOG, findings: null, dataMap: null, onOps: (o) => lists.push(o) })
+  await page.change('i-doc', 'a\nb\te')
+  await page.change('i-name', 'e\u0301')
+  assert.deepEqual(lists[0], [setProps(node.id, 'doc', 'a b e')])
+  assert.deepEqual(lists[1], [setProps(node.id, 'name', '\u00e9')])
+  for (const ops of lists) assert.deepEqual(checkGraphShape(applyOps(g, ops)).findings, [])
+  assert.match(page.text, /Lỗi \(0\)/)
+  assert.equal(page.need('i-name').props.maxlength, '200')
+})
+
+test('Inspector: a refused timer number is put back in the input', async () => {
+  const { g, node } = withBlock('approval', (h) => h)
+  const g2 = applyOps(g, [setProps(node.id, 'timer', { id: 'aTimer', duration: 'P3D', edge: null })])
+  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g2, node: g2.nodes.find((n) => n.id === node.id), catalog: CATALOG })
+  await page.change('i-timer-n', '0')
+  assert.equal(page.need('i-timer-n').value, '3')
+})
+
+test('text.js: the web pattern is the server one, and cleanOps cleans nested strings only under value', () => {
+  for (let c = 0; c < 0x10000; c++) {
+    const ch = String.fromCharCode(c)
+    assert.equal(new RegExp(CONTROL.source, 'u').test(ch), SERVER_CONTROL.test(ch), c.toString(16))
+  }
+  assert.equal(cleanText('a\r\nb\u0000c\uFFFFd'), 'a  b c d')
+  assert.equal(cleanText('a\ud800b'), 'a\ufffdb')
+  assert.equal(CONTROL.global, false)
+  assert.equal(cleanText('a ${x} #{y} $${z}'), 'a $ {x} # {y} $$ {z}')
+  const ops = [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a\nb', values: [{ name: 'c\td' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }]
+  assert.deepEqual(cleanOps(ops), [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a b', values: [{ name: 'c d' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }])
+})
+
+test('LookupForm: the data-source hint links to the guide', async () => {
+  const none = withBlock('lookup')
+  const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
+  assert.equal(page.need('i-lk-guide').props.href, GUIDE_URL)
+  assert.match(page.text, /Muốn thêm nguồn của riêng .* thì làm theo /)
+})

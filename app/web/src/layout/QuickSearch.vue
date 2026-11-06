@@ -4,8 +4,8 @@
 import { ref, computed, watch, nextTick, Teleport } from 'vue'
 import { quickItems, quickSearch } from '../ui/quick-search.js'
 import { useModal } from '../ui/modal.js'
-import { control } from '../ui/classes.js'
-import { t, T } from '../terms.js'
+import { input } from '../ui/classes.js'
+import { t, T } from '../core/terms.js'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
@@ -109,14 +109,14 @@ function onKeydown(event) {
 <template>
   <component :is="inline ? 'div' : Teleport" v-bind="inline ? {} : { to: 'body' }">
     <template v-if="open">
-      <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="close"></div>
+      <div class="fixed inset-0 z-50 bg-ink/32 backdrop-blur-md" aria-hidden="true" @click="close"></div>
       <div ref="box" role="dialog" aria-modal="true" aria-label="Tìm nhanh"
-        class="fixed inset-x-3.5 top-16 z-50 mx-auto max-w-verify rounded-lg border border-ash bg-canvas shadow-pop md:top-24">
+        class="fixed inset-x-3.5 top-16 z-50 mx-auto max-w-verify rounded-lg border-2 border-card-border bg-canvas shadow-overlay md:top-24">
         <div class="flex items-center gap-2 border-b border-ash p-3">
           <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
             :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"
             autocomplete="off" :placeholder="`Tìm trang, việc, ${t('deNghi')}, ${t('quyTrinh')}, ${t('vanBan')} (không cần dấu)…`"
-            :value="query" :class="control" @input="onInput" @keydown="onKeydown" />
+            :value="query" :class="input" @input="onInput" @keydown="onKeydown" />
           <button id="quick-search-close" type="button"
             class="h-9 shrink-0 cursor-pointer rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-slate hover:bg-paper"
             aria-label="Đóng tìm nhanh" @click="close">Esc</button>
@@ -132,7 +132,7 @@ function onKeydown(event) {
               <div v-for="entry in g.entries" :id="entry.id" :key="entry.id" role="option"
                 :aria-selected="entry.index === active"
                 class="flex cursor-pointer items-baseline justify-between gap-3 rounded-button px-2.5 py-2 text-body max-md:flex-col max-md:items-stretch max-md:gap-0.5"
-                :class="entry.index === active ? 'bg-blue-tint font-medium text-blue-deep' : 'text-charcoal hover:bg-paper'"
+                :class="entry.index === active ? 'bg-blue-tint font-medium text-blue-deep' : 'text-charcoal hover:bg-row-hover'"
                 @mouseenter="active = entry.index" @click="choose(entry.item)">
                 <span class="min-w-0 max-md:wrap-anywhere md:truncate">{{ entry.item.label }}</span>
                 <span v-if="entry.item.sub" class="min-w-0 shrink truncate text-small max-md:text-micro"

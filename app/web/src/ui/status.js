@@ -4,10 +4,14 @@
 export const VERDICT_LABEL = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-kha-dung': 'AI không khả dụng', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
 export const DOCUMENT_LABEL = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
+// How much approving would cost the organization (the knowledge graph's impact level, advisory).
+export const IMPACT_LABEL = { thap: 'Thấp', 'trung-binh': 'Trung bình', cao: 'Cao', 'nghiem-trong': 'Nghiêm trọng' }
+
 const VERDICT_TONE = { 'hop-le': 'good', 'can-luu-y': 'wait', 'khong-du-dieu-kien': 'bad' }
 const DOCUMENT_TONE = { 'hop-le': 'good', 'het-han': 'wait', 'da-thu-hoi': 'bad', 'khong-xac-minh': 'bad', 'khong-ton-tai': 'bad' }
+const IMPACT_TONE = { thap: 'good', 'trung-binh': 'wait', cao: 'bad', 'nghiem-trong': 'bad' }
 
-// The tones of Giao diện V2 (docs/design/he-thong-giao-dien.md): blue a step waiting on a person, grey dashed a step the
+// The tones of Giao diện V2 (docs/design/DESIGN_SYSTEM.md): blue a step waiting on a person, grey dashed a step the
 // system runs by itself, green done or approved, amber a condition or a supplement, red only a refusal, a revocation or an
 // error, light grey not reached yet.
 export const TONES = ['current', 'system', 'good', 'wait', 'bad', 'neutral']
@@ -26,6 +30,7 @@ export function toneOf(kind, value) {
   if (kind === 'lookup') return value ? 'good' : 'wait'
   if (kind === 'deploy') return value?.replaces ? 'wait' : 'good'
   if (kind === 'service' || kind === 'account') return value ? 'good' : 'bad'
+  if (kind === 'impact') return IMPACT_TONE[value] ?? 'neutral'
   return (kind === 'verdict' ? VERDICT_TONE : DOCUMENT_TONE)[value] ?? 'neutral'
 }
 
@@ -33,7 +38,7 @@ export function toneOf(kind, value) {
 // the issuing step is the system's, a step that may not happen ('maybe') is a condition.
 export function stepTone(step, node = null) {
   if (step.state === 'done') return step.decision === 'tu-choi' ? 'bad' : step.decision === 'bo-sung' ? 'wait' : 'good'
-  if (node?.issue) return 'system'
+  if (step.issue || node?.issue) return 'system'
   return { current: 'current', maybe: 'wait' }[step.state] ?? 'neutral'
 }
 

@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+// The impact of a task for the person looking at it (spec B6, B7). The graph slice around a request is read once per graph
+// version (any sync that changes something bumps it); the factors are computed on every call because some depend on the
+// viewer (self-review, a shared contact with them) and on today's date.
+import { expenseConfig, requestFacts } from './expense.js'
+import { impactOf } from './impact.js'
+import { vnToday } from './dates.js'
+import { varsOf } from '../requests/instances.js'
+
+const enc = encodeURIComponent
+const CACHE = 500
+
+export function createImpactService({ gw, bffToken, narrate, log, today = vnToday }) {
+  const starts = new Map()
+  const slices = new Map()
+  let version = null
+  const remember = (map, key, value) => {
+    if (map.size >= CACHE) map.delete(map.keys().next().value)
+    map.set(key, value)
+    return value
+  }
+
+  // When the request was sent: its instance's start, which never changes.
+  async function startOf(svc, pid) {
+    if (starts.has(pid)) return starts.get(pid)
+    const h = await gw(svc, `/workflow/history/historic-process-instances/${enc(pid)}`)
+    if (!h?.startTime) throw new Error(`process instance ${pid} has no start time`)
+    return remember(starts, pid, h.startTime)
+  }
+
+  async function stateOf(svc) {
+    const state = await gw(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} })
+    if ((state?.version ?? null) !== version) {
+      version = state?.version ?? null
+      slices.clear()
+    }
+    return state
+  }
+
+  async function sliceOf(svc, r) {
+    const p = { exclude: r.key, unit: r.unit, year: r.year, vendorTaxCode: r.vendorTaxCode, category: r.category, process: r.process, submitter: r.submitter }
+    const key = JSON.stringify(p)
+    if (slices.has(key)) return slices.get(key)
+    return remember(slices, key, await gw(svc, '/data/rpc/ekg_slice', { method: 'POST', body: { p } }))
+  }
+
+  async function compute(svc, user, task, vars, state) {
+    const request = requestFacts({ pid: task.processInstanceId, processKey: String(task.processDefinitionId ?? '').split(':')[0], vars,
+      startedAt: await startOf(svc, task.processInstanceId) })
+    if (!request) return null
+    return impactOf({ request, slice: await sliceOf(svc, request), viewer: { username: user.username }, today: today() })
+  }
+
+  async function impactFor(user, task, vars) {
+    if (!expenseConfig(vars)) return null
+    const svc = await bffToken()
+    const state = await stateOf(svc)
+    const impact = await compute(svc, user, task, vars, state)
+    if (!impact) return null
+    return { level: impact.level, summary: await narrate(impact), budget: impact.budget, factors: impact.factors, graph: impact.graph,
+      syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+  }
+
+  async function levelOf(user, task, vars) {
+    if (!expenseConfig(vars)) return null
+    try {
+      const svc = await bffToken()
+      const impact = await compute(svc, user, task, vars, await stateOf(svc))
+      // Facts that cannot be read (no amount, no unit) are not "no data": batch approval must not pass them unchecked.
+      return impact ? { level: impact.level, failed: false } : { level: null, failed: true }
+    } catch (e) {
+      log.warn({ err: e, detail: e.detail, task: task.id }, 'impact level unavailable')
+      return { level: null, failed: true }
+    }
+  }
+
+  // The inbox: Flowable tasks with their process variables. The requester's own supplement step never shows a level.
+  async function levelsFor(user, tasks) {
+    const levels = new Map()
+    const wanted = tasks.map((t) => ({ t, vars: varsOf(t.variables) }))
+      .filter(({ t, vars }) => expenseConfig(vars) && !(t.assignee && t.assignee === vars.initiator))
+    if (!wanted.length) return levels
+    let svc
+    let state
+    try {
+      svc = await bffToken()
+      state = await stateOf(svc)
+    } catch (e) {
+      log.warn({ err: e }, 'impact levels unavailable')
+      for (const { t } of wanted) levels.set(t.id, { level: null, failed: true })
+      return levels
+    }
+    // shortcut: one slice read per task on the first load after a sync (cached after); batch them into one RPC if inboxes grow past ~200.
+    await Promise.all(wanted.map(async ({ t, vars }) => {
+      try {
+        const impact = await compute(svc, user, t, vars, state)
+        levels.set(t.id, impact ? { level: impact.level, failed: false } : { level: null, failed: true })
+      } catch (e) {
+        log.warn({ err: e, detail: e.detail, task: t.id }, 'impact level unavailable')
+        levels.set(t.id, { level: null, failed: true })
+      }
+    }))
+    return new Map(wanted.filter(({ t }) => levels.has(t.id)).map(({ t }) => [t.id, levels.get(t.id)]))
+  }
+
+  return { impactFor, levelOf, levelsFor }
+}

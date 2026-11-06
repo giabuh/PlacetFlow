@@ -1,0 +1,1121 @@
+// SPDX-License-Identifier: Apache-2.0
+// The canvas screen's draft, check, deploy and conflict wiring, driven through the real Canvas.vue. The board is a stub that records its props and emits what Vue Flow would; the api answers by path.
+import { test, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { createRenderer, h, nextTick, ref } from 'vue'
+import { NAVIGATE, REFRESH, RELOAD, RUN, createRun } from '../../../core/run.js'
+import { CATALOG } from './test-catalog.js'
+import { packageToGraph } from '../../../../../server/canvas/codec.js'
+import { SOURCES } from '../../../../../test/support/test-sources.js'
+import { availableTemplates } from '../../../../../server/workflow/templates.js'
+import { autoLayout } from '../model/layout.js'
+import { checkGraphShape } from '../../../../../server/canvas/check.js'
+import { canvasNoteText } from '../model/assistant.js'
+
+await import('../../../../dev/render-sfc.mjs')
+// Registered after the .vue hook, so it runs first: web/src/core/api.js reads import.meta.env, which only Vite gives, and the real
+// board needs a browser.
+register(`data:text/javascript,${encodeURIComponent(`
+  export async function load(url, context, next) {
+    if (url.endsWith('/src/core/api.js')) return { format: 'module', shortCircuit: true, source: 'export const api = (...args) => globalThis.canvasApi(...args)' }
+    if (url.endsWith('/canvas/components/CanvasBoard.vue')) return { format: 'module', shortCircuit: true, source: \`
+      import { h } from 'vue'
+      export default {
+        props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object, paletteOpen: { type: Boolean, default: null } },
+        emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link'],
+        setup(props, { emit, expose }) {
+          const board = { props, emit, focused: [], revealed: [] }
+          globalThis.canvasBoard = board
+          expose({ focusNode(id) { board.focused.push(id); emit('select', id) }, revealNode(id) { board.revealed.push(id) }, viewCentre: () => ({ x: 400, y: 300 }), fit() {} })
+          return () => h('div', { id: 'board' })
+        },
+      }\` }
+    return next(url, context)
+  }`)}`)
+const { default: Canvas } = await import('../Canvas.vue')
+
+const nodeOps = {
+  insert(el, parent, anchor) {
+    el.parent?.children.splice(el.parent.children.indexOf(el), 1)
+    el.parent = parent
+    const at = anchor ? parent.children.indexOf(anchor) : -1
+    if (at < 0) parent.children.push(el)
+    else parent.children.splice(at, 0, el)
+  },
+  remove(el) {
+    el.parent?.children.splice(el.parent.children.indexOf(el), 1)
+    el.parent = null
+  },
+  createElement: (tag) => element(tag),
+  createText: (text) => plain({ text }),
+  createComment: () => plain({ text: '' }),
+  setText(node, text) { node.text = text },
+  setElementText(el, text) {
+    el.children = text === '' ? [] : [Object.assign(plain({ text }), { parent: el })]
+  },
+  parentNode: (node) => node.parent,
+  nextSibling(node) {
+    const list = node.parent?.children ?? []
+    return list[list.indexOf(node) + 1] ?? null
+  },
+  querySelector: () => body,
+  patchProp(el, key, _, next) { el.props[key] = next },
+}
+// assert prints enumerable fields with customInspect off, and the tree is cyclic and holds Vue internals (a failing
+// assert.equal(node, undefined) once ate the machine's RAM): so parent, children and props are not enumerable.
+const hidden = (value) => ({ value, writable: true, configurable: true, enumerable: false })
+const plain = (extra) => Object.defineProperties({ [Symbol.for('nodejs.util.inspect.custom')]() { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` }, ...extra }, { props: hidden({}), children: hidden([]), parent: hidden(null) })
+const element = (tag) => plain({ tag, style: {}, scrolled: 0, focused: 0, addEventListener() {}, removeEventListener() {}, scrollIntoView() { this.scrolled++ }, focus() { this.focused++ }, querySelector: () => null, getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }) })
+const body = element('body')
+const { render } = createRenderer(nodeOps)
+
+const walk = (node, seen = []) => {
+  seen.push(node)
+  for (const child of node.children) walk(child, seen)
+  return seen
+}
+const textOf = (node) => walk(node).map((n) => n.text ?? '').join('')
+const buttons = (root) => [root, body].flatMap((r) => walk(r)).filter((n) => n.tag === 'button')
+const settle = async () => {
+  for (let i = 0; i < 12; i++) {
+    await new Promise((resolve) => { setImmediate(resolve) })
+    await nextTick()
+  }
+}
+function memoryStorage(initial = {}) {
+  const data = new Map(Object.entries(initial))
+  return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, v) }, removeItem: (k) => { data.delete(k) } }
+}
+
+const file = (name) => readFileSync(new URL(`../../../../../processes/${name}`, import.meta.url), 'utf8')
+const BUNDLED = packageToGraph({ bpmn: file('duyet-de-cuong.bpmn20.xml'), dmns: [{ name: 'duyet-de-cuong.dieu-kien.dmn', xml: file('duyet-de-cuong.dieu-kien.dmn') }] },
+  { sources: SOURCES, templates: availableTemplates() })
+const KEY = 'duyet-de-cuong'
+const STORE_KEY = `dxos.canvas.an.${KEY}`
+const PROCESS_PATH = `/admin/canvas/process/${KEY}`
+const CHECK = '/admin/canvas/check'
+const DEPLOY = '/admin/canvas/deploy'
+const READINESS = '/admin/canvas-readiness'
+const READY = { units: 4, unitsWithoutHead: [{ ma: 'k', ten: 'Kho' }], usersWithoutUnit: 0, rolesWithoutHolder: [], myGroups: ['hanh-chinh'], canManageOrg: true }
+const graphOf = (process = {}) => {
+  const g = structuredClone(BUNDLED.graph)
+  Object.assign(g.process, process)
+  return g
+}
+const served = (over = {}) => ({ graph: graphOf(), diagram: BUNDLED.diagram, version: 3, running: 2, ...over })
+const echo = (b) => ({ graph: b.graph, findings: [], dataMap: {}, keyStatus: b.baseVersion === null ? 'new' : 'yours', replaces: b.baseVersion === null ? null : { version: 3, running: 2 }, renamed: null })
+const draftOf = (graph, baseVersion, extra = {}) => JSON.stringify({ graph, baseVersion, ...extra })
+const named = (process) => [{ op: 'setProcess', path: 'process.name', value: process }]
+const thrown = (status, body) => () => { throw Object.assign(new Error(body.message), { status, body }) }
+const conflict = (version, message = 'Có bản mới') => thrown(409, { message, version })
+
+// `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
+async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, wide = true, reduced = false, describe } = {}) {
+  const calls = []
+  const answers = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, ...routes }
+  globalThis.canvasBoard = null
+  globalThis.canvasApi = async (path, options = {}) => {
+    calls.push({ path, body: options.body })
+    return answers[path](options.body)
+  }
+  globalThis.localStorage = storage
+  globalThis.matchMedia = (q) => ({ matches: q.includes('reduced-motion') ? reduced : wide, addEventListener() {}, removeEventListener() {} })
+  const pageListeners = new Map()
+  globalThis.addEventListener = (name, fn) => { pageListeners.set(name, fn) }
+  globalThis.removeEventListener = (name) => { pageListeners.delete(name) }
+  const addresses = []
+  globalThis.history = { replaceState: (_s, _t, url) => addresses.push(url) }
+  globalThis.document = { activeElement: null, getElementById: () => null, addEventListener() {}, removeEventListener() {} }
+  const navigated = []
+  const root = element('root')
+  const busy = ref('')
+  const reload = ref(0)
+  const app = {
+    provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload },
+    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe }),
+  }
+  render(h(app), root)
+  await settle()
+  const screen = {
+    root, calls, navigated, storage, pageListeners, reload, addresses,
+    get board() { return globalThis.canvasBoard },
+    text: () => textOf(root) + textOf(body),
+    button: (name) => buttons(root).find((b) => textOf(b).trim() === name),
+    async click(name) {
+      const button = screen.button(name)
+      assert.ok(button, `no button "${name}" in: ${screen.text()}`)
+      assert.ok(!button.props.disabled, `button "${name}" is disabled`)
+      button.props.onClick()
+      await settle()
+    },
+    async emit(event, ...args) {
+      screen.board.emit(event, ...args)
+      await settle()
+    },
+    // The dialog teleports to a form under `body`; its confirm is that form's submit.
+    async confirm() {
+      const form = walk(body).find((n) => n.tag === 'form')
+      assert.ok(form, 'the confirm screen is open')
+      form.props.onSubmit({ preventDefault() {} })
+      await settle()
+    },
+    dialogOpen: () => walk(body).some((n) => n.tag === 'form'),
+    named: (id) => walk(root).find((n) => n.props?.id === id),
+    // Also under `body`, where a dialog teleports.
+    find: (id) => [root, body].flatMap((r) => walk(r)).find((n) => n.props?.id === id),
+    posted: (path) => calls.filter((c) => c.path === path && c.body),
+    saved: () => JSON.parse(storage.getItem(STORE_KEY)),
+    close() { render(null, root) },
+  }
+  opened.push(screen)
+  return screen
+}
+const opened = []
+afterEach(() => {
+  while (opened.length) opened.pop().close()
+  body.children = []
+})
+
+test('a new process starts from the default graph, managed by the role the author holds', async () => {
+  const screen = await open({ processKey: null })
+  const { graph } = screen.board.props
+  assert.deepEqual(graph.nodes.map((n) => [n.id, n.kind, n.position]), [['start', 'start', { x: 0, y: 0 }], ['end1', 'end', { x: 560, y: 0 }]])
+  assert.deepEqual(graph.edges, [])
+  assert.deepEqual(graph.process.managers, ['hanh-chinh'])
+  assert.equal(screen.posted(CHECK)[0].body.baseVersion, null)
+  assert.match(screen.text(), /Quy trình chưa đặt tên/)
+})
+
+test('a bundled process opens laid out once, with no undo step and no draft', async () => {
+  const screen = await open()
+  const { graph } = screen.board.props
+  assert.equal(graph.process.name, 'Duyệt đề cương học phần')
+  const placed = autoLayout(BUNDLED.graph)
+  for (const n of graph.nodes) assert.deepEqual(n.position, placed[n.id])
+  await screen.emit('undo')
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.position), graph.nodes.map((n) => n.position), 'the layout is not an edit to undo')
+  screen.pageListeners.get('pagehide')()
+  assert.equal(screen.storage.getItem(STORE_KEY), null, 'opening and leaving leaves nothing to offer')
+  assert.match(screen.text(), /Duyệt đề cương học phần/)
+})
+
+test('the bundled notice shows when the server says bundled, and not otherwise', async () => {
+  const NOTICE = /có sẵn của hệ thống\. Nếu bản cài đặt được cập nhật/
+  assert.equal(NOTICE.test((await open({ routes: { [PROCESS_PATH]: () => served({ bundled: true }) } })).text()), true)
+  assert.equal(NOTICE.test((await open({ routes: { [PROCESS_PATH]: () => served({ bundled: false }) } })).text()), false)
+  assert.equal(NOTICE.test((await open()).text()), false)
+})
+
+test('a view-only process shows its reasons and the diagram, never the board, and is not checked', async () => {
+  const graph = { ...graphOf(), viewOnly: { reasons: ['Không đọc được bảng quyết định "x" trên nền tảng'] } }
+  const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })
+  assert.match(screen.text(), /Không đọc được bảng quyết định "x"/)
+  assert.match(screen.text(), /Sơ đồ các bước/)
+  assert.ok(!screen.board)
+  assert.ok(!screen.button('Triển khai bản mới'))
+  assert.deepEqual(screen.posted(CHECK), [])
+})
+
+test('a phone shows the diagram of a process, and creating there asks for a computer', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
+  const phone = await open({ wide: false, storage })
+  assert.ok(!phone.board)
+  assert.match(phone.text(), /Sơ đồ các bước/)
+  assert.doesNotMatch(phone.text(), /Có bản nháp/)
+  assert.ok(storage.getItem(STORE_KEY), 'a phone leaves the draft for the computer')
+  assert.deepEqual(phone.posted(CHECK), [])
+  phone.close()
+  const creating = await open({ processKey: null, wide: false })
+  assert.match(creating.text(), /← Quản lý quy trình/)
+  assert.match(creating.text(), /Hãy mở trên máy tính để vẽ quy trình\./)
+  assert.deepEqual(creating.calls, [])
+})
+
+test('a draft other than the server offers to restore, and restoring keeps its base version', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 2) })
+  const screen = await open({ storage, routes: { [DEPLOY]: conflict(3) } })
+  assert.match(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.match(screen.text(), /đã đổi từ 2 sang 3/)
+  assert.equal(screen.board, null, 'the board waits for the answer')
+  assert.deepEqual(screen.posted(CHECK), [], 'nothing is checked before the answer')
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Của tôi')
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, 2)
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  assert.equal(screen.posted(DEPLOY)[0].body.baseVersion, 2)
+  assert.match(screen.text(), /Đã có phiên bản 3 mới hơn/)
+})
+
+test('"Bỏ bản nháp" removes the draft and shows the server graph; leaving without an answer keeps it', async () => {
+  const draft = draftOf(graphOf({ name: 'Của tôi' }), 3)
+  const storage = memoryStorage({ [STORE_KEY]: draft })
+  const first = await open({ storage })
+  first.close()
+  assert.equal(storage.getItem(STORE_KEY), draft)
+  const second = await open({ storage })
+  await second.click('Bỏ bản nháp')
+  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(second.board.props.graph.process.name, 'Duyệt đề cương học phần')
+})
+
+test('a draft whose only change is a moved block is offered; one equal with its positions is finished with', async () => {
+  const placed = autoLayout(BUNDLED.graph)
+  const laidOut = () => ({ ...graphOf(), nodes: graphOf().nodes.map((n) => ({ ...n, position: placed[n.id] })) })
+  const moved = laidOut()
+  moved.nodes[0].position = { x: 999, y: 999 }
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(moved, 3) })
+  const first = await open({ storage })
+  assert.match(first.text(), /Có bản nháp chưa triển khai/)
+  await first.click('Khôi phục bản nháp')
+  assert.deepEqual(first.board.props.graph.nodes[0].position, { x: 999, y: 999 })
+  first.close()
+  const same = memoryStorage({ [STORE_KEY]: draftOf(laidOut(), 3) })
+  const second = await open({ storage: same })
+  assert.doesNotMatch(second.text(), /Có bản nháp/)
+  assert.equal(same.getItem(STORE_KEY), null)
+})
+
+test('a draft that is not a canvas graph is dropped without an offer, and the screen opens', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf({ ...graphOf({ name: 'Bản cũ' }), format: 'dxos-canvas/0' }, 3) })
+  const screen = await open({ storage })
+  assert.doesNotMatch(screen.text(), /Có bản nháp/)
+  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
+})
+
+test('a stored draft with no graph is dropped, and the screen opens with no offer', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: JSON.stringify({ graph: null, baseVersion: 3 }) })
+  const screen = await open({ storage })
+  assert.doesNotMatch(screen.text(), /Có bản nháp/)
+  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
+})
+
+test('an op writes the draft, leaving writes it at once, and the pill says it is saved', async () => {
+  const screen = await open()
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await settle()
+  assert.deepEqual([screen.saved().graph.process.name, screen.saved().baseVersion], ['Tên mới', 3])
+  assert.equal('overwrites' in screen.saved(), false)
+  assert.match(screen.text(), /Bản nháp · đã lưu/)
+  await screen.emit('ops', named('Tên khác'))
+  assert.doesNotMatch(screen.text(), /Bản nháp · đã lưu/, 'not saved again until the write lands')
+})
+
+test('a blocked storage does not stop the screen and an edit reports it', async () => {
+  const blocked = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') }, removeItem() { throw new Error('blocked') } }
+  const screen = await open({ storage: blocked })
+  assert.ok(screen.board)
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await settle()
+  assert.match(screen.text(), /Trình duyệt không lưu được bản nháp/)
+  assert.match(screen.text(), /Chưa lưu được bản nháp/)
+})
+
+test('the draft of a process deleted since (404) is offered with no base', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
+  const screen = await open({ storage, routes: { [PROCESS_PATH]: thrown(404, { message: 'Không tìm thấy quy trình' }) } })
+  assert.match(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.match(screen.text(), /Không tìm thấy quy trình/)
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Của tôi')
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, 3)
+})
+
+test('a check answer is adopted: the prepared graph and its findings reach the board', async () => {
+  const finding = { severity: 'warning', code: 'w', message: 'Cảnh báo A', node: 'tbmReview' }
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), graph: { ...b.graph, process: { ...b.graph.process, doc: 'đã chuẩn bị' } }, findings: [finding] }) } })
+  assert.equal(screen.board.props.graph.process.doc, 'đã chuẩn bị')
+  assert.deepEqual(screen.board.props.findings, [finding])
+  assert.match(screen.text(), /Sẵn sàng triển khai/)
+  screen.pageListeners.get('pagehide')()
+  assert.equal(screen.storage.getItem(STORE_KEY), null, 'an answer writes no draft')
+})
+
+test('an answer to an older graph is not adopted, and the graph drawn since is asked', async () => {
+  let release
+  let first = true
+  const screen = await open({ routes: { [CHECK]: (b) => {
+    if (!first) return echo(b)
+    first = false
+    return new Promise((resolve) => { release = () => resolve({ ...echo(b), graph: { ...b.graph, process: { ...b.graph.process, doc: 'cũ' } } }) })
+  } } })
+  await screen.emit('ops', named('Tên mới'))
+  release()
+  await settle()
+  const asked = screen.posted(CHECK)
+  assert.equal(asked.length, 2)
+  assert.equal(asked[1].body.graph.process.name, 'Tên mới')
+  assert.equal(screen.board.props.graph.process.name, 'Tên mới')
+  assert.equal(screen.board.props.graph.process.doc, '', 'the stale answer never reached the board')
+})
+
+test('an edit is checked again after a pause', async (t) => {
+  const screen = await open()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  await screen.emit('ops', named('Tên mới'))
+  assert.equal(screen.posted(CHECK).length, 1)
+  t.mock.timers.tick(799)
+  await settle()
+  assert.equal(screen.posted(CHECK).length, 1)
+  t.mock.timers.tick(1)
+  await settle()
+  assert.equal(screen.posted(CHECK).length, 2)
+  assert.equal(screen.posted(CHECK)[1].body.graph.process.name, 'Tên mới')
+})
+
+test('a failed check shows the banner and keeps deploy off', async () => {
+  const screen = await open({ routes: { [CHECK]: () => { throw new Error('mất mạng') } } })
+  assert.match(screen.text(), /Chưa kiểm tra được với máy chủ\. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa\./)
+  assert.ok(screen.button('Triển khai bản mới').props.disabled)
+})
+
+test('an error finding counts on the status bar and keeps deploy off', async () => {
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'error', code: 'e', message: 'Lỗi A', node: 'tbmReview' }] }) } })
+  assert.equal(screen.named('c-errors').props['aria-label'], '1 lỗi, mở danh sách')
+  assert.ok(screen.button('Triển khai bản mới').props.disabled)
+  screen.named('c-errors').props.onClick()
+  await settle()
+  assert.match(screen.text(), /Lỗi A/)
+})
+
+test('warnings with no error open the list from the status bar, beside "Sẵn sàng triển khai"', async () => {
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'warning', code: 'w', message: 'Cảnh báo A' }, { severity: 'warning', code: 'w', message: 'Cảnh báo B' }] }) } })
+  assert.equal(screen.named('c-warnings').props['aria-label'], '2 cảnh báo, mở danh sách')
+  assert.match(screen.text(), /Sẵn sàng triển khai/)
+  assert.equal(screen.button('Triển khai bản mới').props.disabled, false)
+  screen.named('c-warnings').props.onClick()
+  await settle()
+  assert.match(screen.text(), /Cảnh báo B/)
+})
+
+test('a deploy sends the graph and base version, deletes the draft for good and goes to the list', async () => {
+  const screen = await open({ routes: { [DEPLOY]: () => ({ key: KEY, version: 4 }), [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'warning', code: 'w', message: 'Cảnh báo A' }], renamed: { from: 'a', to: 'b' } }) } })
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  assert.ok(screen.storage.getItem(STORE_KEY))
+  await screen.click('Triển khai bản mới')
+  assert.match(screen.text(), /2 .* đang chạy giữ/)
+  assert.match(screen.text(), /Đổi tên/)
+  assert.match(screen.text(), /Còn 1 cảnh báo/)
+  await screen.confirm()
+  const sent = screen.posted(DEPLOY)[0].body
+  assert.deepEqual([sent.graph.process.name, sent.baseVersion], ['Tên mới', 3])
+  assert.equal(screen.storage.getItem(STORE_KEY), null)
+  screen.pageListeners.get('pagehide')()
+  assert.equal(screen.storage.getItem(STORE_KEY), null, 'nothing writes the draft back')
+  assert.deepEqual(screen.navigated.at(-1), ['admin'])
+})
+
+test('a deploy refused with findings closes the dialog and opens the list, whose rows lead to the block or the process', async () => {
+  const findings = [{ severity: 'warning', code: 'w', message: 'Cảnh báo B' }, { severity: 'error', code: 'e', message: 'Lỗi trên khối', node: 'tbmReview' }]
+  const screen = await open({ routes: { [DEPLOY]: thrown(400, { message: 'Bản thiết kế còn lỗi', findings }) } })
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  assert.equal(screen.dialogOpen(), false)
+  assert.equal(screen.named('c-finding-0').children.map(textOf).join('').trim(), '⚠ Lỗi trên khối', 'errors first')
+  screen.named('c-finding-0').props.onClick()
+  await settle()
+  assert.deepEqual(screen.board.focused, ['tbmReview'])
+  assert.equal(screen.board.props.selection, 'tbmReview')
+  screen.named('c-errors').props.onClick()
+  await settle()
+  screen.named('c-finding-1').props.onClick()
+  await settle()
+  assert.match(screen.text(), /Thông tin quy trình/, 'a finding with no block opens the process dialog')
+})
+
+test('any other deploy failure stays in the dialog', async () => {
+  const screen = await open({ routes: { [DEPLOY]: thrown(500, { message: 'Lỗi máy chủ' }) } })
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  assert.ok(screen.dialogOpen())
+  assert.match(screen.text(), /Lỗi máy chủ/)
+})
+
+test('each kind of 409 says what happened and keeps the draft', async () => {
+  for (const [version, said] of [[4, /Đã có phiên bản 4 mới hơn/], [2, /Máy chủ không có phiên bản 3 mà bản này dựa trên; mới nhất là phiên bản 2/], [null, /Quy trình đã bị xóa\./]]) {
+    const screen = await open({ routes: { [DEPLOY]: conflict(version, 'Quy trình đã bị xóa') } })
+    await screen.emit('ops', named('Tên mới'))
+    await screen.click('Triển khai bản mới')
+    await screen.confirm()
+    assert.match(screen.text(), said)
+    assert.match(screen.text(), /Bản của bạn vẫn còn đây/)
+    assert.ok(screen.button('Triển khai bản mới').props.disabled)
+    assert.equal(screen.button('Mở bản mới') !== undefined, version !== null)
+    screen.pageListeners.get('pagehide')()
+    assert.equal(screen.saved().graph.process.name, 'Tên mới')
+    screen.close()
+    body.children = []
+  }
+  const creating = await open({ processKey: null, routes: { [DEPLOY]: conflict(5) } })
+  await creating.click('Triển khai bản mới')
+  await creating.confirm()
+  assert.match(creating.text(), /Quy trình trùng tên này đã có trên máy chủ, phiên bản 5\./)
+})
+
+test('"Giữ bản của tôi" takes the newer version as the base and asks again, naming what it replaces', async () => {
+  let deploys = 0
+  const screen = await open({ routes: {
+    [DEPLOY]: (b) => (deploys++ ? { key: KEY, version: 5 } : conflict(4)(b)),
+    [PROCESS_PATH]: () => served({ version: 4, running: 1 }),
+  } })
+  await screen.emit('ops', named('Tên mới'))
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  await screen.click('Giữ bản của tôi')
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, 4)
+  assert.ok(screen.dialogOpen())
+  assert.match(screen.text(), /thay thế phiên bản 4/)
+  screen.pageListeners.get('pagehide')()
+  assert.deepEqual([screen.saved().baseVersion, screen.saved().overwrites], [4, 4])
+  await screen.confirm()
+  assert.equal(screen.posted(DEPLOY)[1].body.baseVersion, 4)
+  assert.deepEqual(screen.navigated.at(-1), ['admin'])
+})
+
+test('"Giữ bản của tôi" on a process that is gone makes it a new one, with no base and nothing it replaces running', async () => {
+  let deploys = 0
+  const screen = await open({ routes: { [DEPLOY]: (b) => (deploys++ ? { key: KEY, version: 1 } : conflict(null, 'Quy trình đã bị xóa')(b)) } })
+  await screen.emit('ops', named('Tên mới'))
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  assert.ok(!screen.button('Mở bản mới'))
+  await screen.click('Giữ bản của tôi')
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, null)
+  assert.ok(screen.dialogOpen())
+  assert.doesNotMatch(screen.text(), /đang chạy giữ/)
+  assert.doesNotMatch(screen.text(), /Đổi tên/)
+  screen.pageListeners.get('pagehide')()
+  assert.deepEqual([screen.saved().baseVersion, screen.saved().overwrites], [null, undefined])
+  await screen.confirm()
+  assert.equal(screen.posted(DEPLOY)[1].body.baseVersion, null)
+})
+
+test('"Mở bản mới" keeps the draft and says why when the newer version is view-only', async () => {
+  let version = 3
+  const screen = await open({ routes: {
+    [DEPLOY]: conflict(4),
+    [PROCESS_PATH]: () => (version === 3 ? served() : served({ version: 4, graph: { ...graphOf(), viewOnly: { reasons: ['Bản mới viết tay'] } } })),
+  } })
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  version = 4
+  await screen.click('Mở bản mới')
+  assert.match(screen.text(), /Chưa mở được bản mới: Bản mới viết tay/)
+  assert.equal(screen.board.props.graph.process.name, 'Tên mới')
+  assert.equal(screen.saved().graph.process.name, 'Tên mới')
+})
+
+test('"Mở bản mới" while editing shows the newer version and drops the draft only once it is read', async () => {
+  let version = 3
+  const screen = await open({ routes: {
+    [DEPLOY]: conflict(4),
+    [PROCESS_PATH]: () => (version === 3 ? served() : served({ version: 4, graph: graphOf({ name: 'Bản mới' }) })),
+  } })
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  version = 4
+  await screen.click('Mở bản mới')
+  assert.equal(screen.board.props.graph.process.name, 'Bản mới')
+  assert.equal(screen.storage.getItem(STORE_KEY), null)
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, 4)
+  assert.doesNotMatch(screen.text(), /Bản của bạn vẫn còn đây/)
+  assert.doesNotMatch(screen.text(), /Bản nháp · đã lưu/, 'the deleted draft is not shown as saved')
+  await screen.emit('ops', named('Sửa tiếp'))
+  screen.pageListeners.get('pagehide')()
+  assert.equal(screen.saved().graph.process.name, 'Sửa tiếp', 'edits after it are saved again')
+})
+
+test('"Mở bản mới" keeps the draft when the newer version cannot be read', async () => {
+  let reads = 0
+  const screen = await open({ routes: { [DEPLOY]: conflict(4), [PROCESS_PATH]: () => (reads++ ? thrown(500, { message: 'Hỏng' })() : served()) } })
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  await screen.click('Mở bản mới')
+  assert.match(screen.text(), /Chưa mở được bản mới: Hỏng/)
+  assert.equal(screen.saved().graph.process.name, 'Tên mới')
+})
+
+test('"Mở bản mới" while creating goes to the address of the process that now exists', async () => {
+  const storage = memoryStorage()
+  const screen = await open({ processKey: null, storage, routes: {
+    [CHECK]: (b) => ({ ...echo(b), graph: { ...b.graph, process: { ...b.graph.process, key: 'quy-trinh-moi' } } }),
+    [DEPLOY]: conflict(5),
+    '/admin/canvas/process/quy-trinh-moi': () => served({ version: 5 }),
+  } })
+  await screen.emit('ops', named('Quy trình mới'))
+  screen.pageListeners.get('pagehide')()
+  assert.ok(storage.getItem('dxos.canvas.an.+moi'))
+  await screen.click('Triển khai bản mới')
+  await screen.confirm()
+  await screen.click('Mở bản mới')
+  assert.deepEqual(screen.navigated.at(-1), ['canvasOpen', { key: 'quy-trinh-moi' }])
+  assert.equal(storage.getItem('dxos.canvas.an.+moi'), null)
+})
+
+test('undo and redo come from the board', async () => {
+  const screen = await open()
+  await screen.emit('ops', named('A'))
+  assert.equal(screen.board.props.graph.process.name, 'A')
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
+  await screen.emit('redo')
+  assert.equal(screen.board.props.graph.process.name, 'A')
+  await screen.emit('ops', [])
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần', 'an empty op list is no undo step')
+})
+
+test('"Làm mới" with a graph open reads the catalog again and nothing else', async () => {
+  const screen = await open()
+  await screen.emit('ops', named('Tên mới'))
+  const before = screen.calls.length
+  screen.reload.value++
+  await settle()
+  assert.deepEqual(screen.calls.slice(before).map((c) => c.path), ['/admin/builder/catalog'])
+  assert.equal(screen.board.props.graph.process.name, 'Tên mới')
+})
+
+test('selecting a block opens the inspector beside the board', async () => {
+  const screen = await open()
+  assert.equal(screen.board.props.editing, false)
+  await screen.emit('select', 'tbmReview')
+  assert.equal(screen.board.props.editing, true)
+  assert.ok(screen.named('i-name'))
+  screen.named('i-close').props.onClick()
+  await settle()
+  assert.equal(screen.board.props.selection, null)
+})
+
+test('selecting an edge keeps the inspector closed and passes the selection back to the board', async () => {
+  const screen = await open()
+  const edge = screen.board.props.graph.edges[0].id
+  await screen.emit('select', edge)
+  assert.equal(screen.board.props.selection, edge)
+  assert.equal(screen.board.props.editing, false)
+  assert.ok(!screen.named('i-name'))
+})
+
+test('the canvas screen is loaded lazily', () => {
+  const app = readFileSync(new URL('../../../App.vue', import.meta.url), 'utf8')
+  assert.match(app, /defineAsyncComponent\(\(\) => import\('\.\/features\/canvas\/Canvas\.vue'\)\)/)
+})
+
+// ---- P5 Task 11: the features wired into the screen ----
+const NEW_KEY = 'dxos.canvas.an.+moi'
+const LONG = 'Một mô tả đủ dài để vượt qua hai mươi ký tự'
+const suggest = (b) => ({ part: b.part, status: 'ok', spec: { name: 'Mua sắm' }, notes: [], aiCriteria: b.part === 3 ? ['Giá cao'] : undefined })
+const NOTE_ON = { node: 'tbmReview', code: 'no_approvals', params: {} }
+const NOTE_FREE = { node: null, code: 'no_approvals', params: {} }
+const fromSpec = (layout = 'auto') => () => {
+  const graph = graphOf({ name: 'Từ trợ lý', managers: ['ban-giam-doc'] })
+  graph.layout = layout
+  return { graph, notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] }
+}
+const AI_ROUTES = { '/admin/builder/suggest': suggest, '/admin/canvas/from-spec': fromSpec() }
+const describe = async (screen, text = LONG) => {
+  screen.named('start-describe').props.onInput({ target: { value: text } })
+  await settle()
+  await screen.click('Vẽ giúp tôi')
+}
+const xmlFile = (name, text) => new File([text], name)
+const BPMN = () => xmlFile('duyet-de-cuong.bpmn20.xml', file('duyet-de-cuong.bpmn20.xml'))
+const imported = (over = {}) => () => ({ graph: { ...graphOf({ name: 'Đã nạp' }), ...over }, diagram: BUNDLED.diagram })
+const GROUP_ENTRY = { id: 'u1', kind: 'group', value: 'nhom-la', mappedTo: null, uses: [{ node: 'tbmReview', path: 'props.groups' }] }
+
+test('a new process shows the start card beside the readiness card; Bắt đầu vẽ leaves the default graph', async () => {
+  const screen = await open({ processKey: null })
+  assert.match(screen.text(), /Mô tả bằng lời, AI vẽ giúp/)
+  assert.match(screen.text(), /Tổ chức đã sẵn sàng chưa\?/)
+  assert.match(screen.text(), /1 đơn vị chưa có trưởng: Kho/)
+  assert.match(screen.text(), /Bạn thuộc nhóm Hành chính/)
+  assert.equal(screen.calls.filter((c) => c.path === READINESS).length, 1)
+  screen.named('go-1').props.onClick()
+  assert.deepEqual(screen.navigated.at(-1), ['units'])
+  await screen.click('Bắt đầu vẽ')
+  assert.doesNotMatch(screen.text(), /Tổ chức đã sẵn sàng chưa\?/)
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end1'])
+})
+
+test('a failed readiness read shows the card with no data; an existing process has neither card nor read', async () => {
+  const screen = await open({ processKey: null, routes: { [READINESS]: thrown(500, { message: 'x' }) } })
+  assert.match(screen.text(), /Chưa đọc được tình trạng tổ chức\./)
+  screen.close()
+  const editing = await open()
+  assert.doesNotMatch(editing.text(), /Tổ chức đã sẵn sàng chưa\?|Mô tả bằng lời/)
+  assert.equal(editing.calls.filter((c) => c.path === READINESS).length, 0)
+})
+
+test('the AI button shows only while creating', async () => {
+  const creating = await open({ processKey: null })
+  assert.ok(creating.button('✦ AI vẽ quy trình'))
+  assert.ok(creating.button('⇅ Nạp / Xuất'))
+  for (const live of ['▶ Chạy thử', '◎ Bản đồ dữ liệu', '✎ Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
+  await creating.click('Bắt đầu vẽ')
+  for (const live of ['▶ Chạy thử', '◎ Bản đồ dữ liệu', '✎ Ghi chú']) assert.ok(creating.button(live), live)
+  creating.close()
+  const editing = await open()
+  assert.ok(!editing.button('✦ AI vẽ quy trình'))
+  assert.ok(editing.button('▶ Chạy thử'))
+})
+
+test('the assistant asks before replacing a canvas that has content', async () => {
+  const screen = await open({ processKey: null, routes: AI_ROUTES })
+  await screen.click('Bắt đầu vẽ')
+  await screen.emit('ops', named('Có tên'))
+  await screen.click('✦ AI vẽ quy trình')
+  screen.named('c-assistant-text').props.onInput({ target: { value: LONG } })
+  await settle()
+  await screen.click('Vẽ giúp tôi')
+  assert.match(screen.text(), /Thay nội dung đang có\?/)
+  assert.equal(screen.posted('/admin/builder/suggest').length, 0)
+})
+
+test('a hand-off from the start card swaps the graph as one undo entry, keeps managers, lays it out and saves goiY', async () => {
+  const screen = await open({ processKey: null, routes: AI_ROUTES, reduced: true })
+  await describe(screen)
+  assert.deepEqual(screen.posted('/admin/builder/suggest').map((c) => c.body.part), [1, 2, 3])
+  assert.deepEqual(screen.posted('/admin/canvas/from-spec')[0].body.aiCriteria, ['Giá cao'])
+  const { graph } = screen.board.props
+  assert.equal(graph.process.name, 'Từ trợ lý')
+  assert.deepEqual(graph.process.managers, ['hanh-chinh'], 'the managers on the board stay')
+  const placed = autoLayout(graph)
+  for (const n of graph.nodes) assert.deepEqual(n.position, placed[n.id])
+  assert.equal(screen.board.props.overlay, null, 'reduced motion shows everything at once')
+  assert.deepEqual(screen.board.props.assistantNotes, { tbmReview: 1 })
+  assert.match(screen.text(), new RegExp(canvasNoteText(NOTE_FREE).replace(/[.?]/g, '\\$&')))
+  assert.deepEqual(JSON.parse(screen.storage.getItem(`${NEW_KEY}.goiY`)), { notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] })
+  screen.pageListeners.get('pagehide')()
+  assert.equal(JSON.parse(screen.storage.getItem(NEW_KEY)).graph.process.name, 'Từ trợ lý', 'the swap is an edit: the draft is written')
+  await screen.emit('undo')
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end1'])
+  await screen.emit('redo')
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+})
+
+test('a failed from-spec shows its message in the assistant card and keeps the graph', async () => {
+  const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': thrown(400, { message: 'Bản đặc tả không đọc được' }) } })
+  await describe(screen)
+  assert.match(screen.text(), /Bản đặc tả không đọc được/)
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end1'])
+})
+
+test('the reveal shows blocks one by one and Dừng shows them all', async () => {
+  const screen = await open({ processKey: null, routes: AI_ROUTES })
+  await describe(screen)
+  const { overlay } = screen.board.props
+  assert.equal(overlay?.mode, 'reveal')
+  assert.ok(overlay.shown.has('start'))
+  assert.match(screen.text(), /Đang vẽ \d+ \/ \d+ khối/)
+  await screen.click('Dừng')
+  assert.equal(screen.board.props.overlay, null)
+})
+
+test('the reveal adds one block every 150 ms and ends by itself', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const screen = await open({ processKey: null, routes: AI_ROUTES })
+  await describe(screen)
+  const total = screen.board.props.graph.nodes.length
+  assert.equal(screen.board.props.overlay.shown.size, 1)
+  t.mock.timers.tick(150)
+  await settle()
+  assert.equal(screen.board.props.overlay.shown.size, 2)
+  t.mock.timers.tick(150 * total)
+  await settle()
+  assert.equal(screen.board.props.overlay, null, 'every block, edge and note shows')
+  assert.doesNotMatch(screen.text(), /Đang vẽ/)
+})
+
+test('goiY comes back with a restored draft, and Đã đọc keeps only the notes on blocks', async () => {
+  const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Nháp' }), null), [`${NEW_KEY}.goiY`]: JSON.stringify({ notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] }) })
+  const screen = await open({ processKey: null, storage })
+  await screen.click('Khôi phục bản nháp')
+  assert.doesNotMatch(screen.text(), /Mô tả bằng lời/, 'no start card over a restored draft')
+  assert.deepEqual(screen.board.props.assistantNotes, { tbmReview: 1 })
+  await screen.click('Đã đọc')
+  assert.deepEqual(JSON.parse(storage.getItem(`${NEW_KEY}.goiY`)).notes, [NOTE_ON])
+  assert.doesNotMatch(screen.text(), /Trợ lý đã vẽ bản nháp/)
+  screen.close()
+  const again = await open({ processKey: null, storage })
+  await again.click('Bỏ bản nháp')
+  assert.equal(storage.getItem(`${NEW_KEY}.goiY`), null, 'discarding the draft drops its notes')
+})
+
+test('a dry-run answer lights the board, the step-through moves current, an edit clears it', async () => {
+  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }, { node: 'end1', port: null, edge: 'f1', why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
+  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
+  await screen.click('Bắt đầu vẽ')
+  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
+  const { overlay } = screen.board.props
+  assert.equal(overlay.mode, 'try')
+  assert.deepEqual([...overlay.visited], ['start', 'end1'])
+  assert.equal(overlay.current, null)
+  screen.named('try-stepping').props.onChange({ target: { checked: true } })
+  await settle()
+  assert.equal(screen.board.props.overlay.current, 'start')
+  await screen.click('Sau ›')
+  assert.equal(screen.board.props.overlay.current, 'end1')
+  assert.deepEqual(screen.board.revealed, ['start', 'end1'], 'each step pans its block into view')
+  await screen.emit('ops', named('Đổi'))
+  assert.equal(screen.board.props.overlay, null, 'an edit makes the answer stale')
+})
+
+test('closing the dry-run clears its overlay, and the data map replaces it', async () => {
+  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
+  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
+  await screen.click('Bắt đầu vẽ')
+  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
+  assert.equal(screen.board.props.overlay.mode, 'try')
+  await screen.click('◎ Bản đồ dữ liệu')
+  assert.equal(screen.board.props.overlay, null)
+  assert.ok(!screen.button('Đóng chạy thử'), 'one mode at a time')
+})
+
+test('a data map pick sets the data overlay, and the Inspector opens it on a variable', async () => {
+  const dataMap = { soTien: { producers: ['start'], users: ['tbmReview'], personal: false } }
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), dataMap }) } })
+  await screen.click('◎ Bản đồ dữ liệu')
+  assert.equal(screen.named('c-data').props['aria-pressed'], true)
+  screen.named('d-var-0').props.onClick()
+  await settle()
+  assert.deepEqual(screen.board.props.overlay, { mode: 'data', variable: 'soTien' })
+  await screen.click('◎ Bản đồ dữ liệu')
+  assert.equal(screen.board.props.overlay, null)
+  await screen.emit('select', 'tbmReview')
+  assert.deepEqual(screen.board.revealed, ['tbmReview'], 'a selected block is panned into view')
+  screen.named('i-var-in-soTien').props.onClick()
+  await settle()
+  assert.deepEqual(screen.board.props.overlay, { mode: 'data', variable: 'soTien' })
+})
+
+test('a server fix is one undo entry; a fix after an edit shows the stale message', async () => {
+  const finding = { severity: 'error', code: 'x', node: 'tbmReview', message: 'Thiếu gì đó', fix: { id: 'x:tbmReview:', label: 'Sửa nhanh', ops: named('Đã sửa') } }
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [finding] }) } })
+  await screen.click('⚠ 1 lỗi')
+  await screen.click('Sửa nhanh')
+  assert.equal(screen.board.props.graph.process.name, 'Đã sửa')
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
+  await screen.emit('ops', named('Đang sửa'))
+  await screen.click('Sửa nhanh')
+  assert.match(screen.text(), /Bản thiết kế vừa đổi, hãy thử lại sau khi kiểm tra xong\./)
+  assert.equal(screen.board.props.graph.process.name, 'Đang sửa')
+})
+
+test('the managers fix comes from the browser, and Đã hiểu hides a warning from the list and the badges, not the deploy dialog', async () => {
+  const managers = { severity: 'error', code: 'managers-empty', message: 'Chưa có nhóm quản lý' }
+  const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph: graphOf({ managers: [] }) }), [CHECK]: (b) => ({ ...echo(b), findings: b.graph.process.managers.length ? [] : [managers] }) } })
+  await screen.click('⚠ 1 lỗi')
+  await screen.click('Giao cho nhóm của tôi')
+  assert.deepEqual(screen.board.props.graph.process.managers, ['hanh-chinh'])
+  screen.close()
+
+  const warning = { severity: 'warning', code: 'not-found-unhandled', node: 'tbmReview', var: 'L', message: 'Không tìm thấy chưa xử lý' }
+  const warned = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [warning] }) } })
+  await warned.click('⚠ 1 cảnh báo')
+  await warned.click('Đã hiểu')
+  assert.deepEqual(warned.board.props.findings, [])
+  assert.doesNotMatch(warned.text(), /Không tìm thấy chưa xử lý/)
+  await warned.click('Triển khai bản mới')
+  assert.match(warned.text(), /Không tìm thấy chưa xử lý/, 'the deploy dialog still lists it')
+})
+
+test('a finding with a path lights it until the selection moves', async () => {
+  const finding = { severity: 'warning', code: 'y', node: 'tbmReview', message: 'Đường vòng', path: ['start', 'tbmReview'] }
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [finding] }) } })
+  await screen.click('⚠ 1 cảnh báo')
+  screen.named('c-finding-0').props.onClick()
+  await settle()
+  assert.deepEqual(screen.board.props.overlay, { mode: 'path', path: ['start', 'tbmReview'] })
+  assert.deepEqual(screen.board.focused, ['tbmReview'])
+  assert.deepEqual(screen.board.revealed, [], 'focusNode centres the block itself: no reveal pan on top of it')
+  await screen.emit('select', null)
+  assert.equal(screen.board.props.overlay, null)
+})
+
+test('notes: ✎ Ghi chú adds one at the view centre; text and link are setProps ops', async () => {
+  const screen = await open()
+  await screen.click('✎ Ghi chú')
+  const [note] = screen.board.props.graph.notes
+  assert.deepEqual(note, { id: 'note1', text: '', position: { x: 300, y: 255 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  await screen.emit('note-text', { id: 'note1', text: 'Nhớ hỏi ${x}' })
+  assert.equal(screen.board.props.graph.notes[0].text, 'Nhớ hỏi $ {x}')
+  await screen.emit('note-link', { id: 'note1', target: 'tbmReview' })
+  assert.equal(screen.board.props.graph.notes[0].attachedTo, 'tbmReview')
+  assert.equal(screen.board.props.graph.notes[0].linkId, 'note1Link')
+  assert.deepEqual(checkGraphShape(screen.board.props.graph).findings, [])
+  await screen.emit('note-link', { id: 'note1', target: null })
+  assert.equal(screen.board.props.graph.notes[0].attachedTo, null)
+  assert.deepEqual(checkGraphShape(screen.board.props.graph).findings, [])
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.notes[0].attachedTo, 'tbmReview', 'each is one undo entry')
+})
+
+test('files from the start card open at once when nothing is unresolved, as a new process', async () => {
+  const screen = await open({ processKey: null, routes: { '/admin/canvas/import': imported() } })
+  screen.named('start-files').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  assert.equal(screen.posted('/admin/canvas/import')[0].body.files[0].name, 'duyet-de-cuong.bpmn20.xml')
+  assert.equal(screen.board.props.graph.process.name, 'Đã nạp')
+  assert.doesNotMatch(screen.text(), /Mô tả bằng lời/)
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, null)
+  screen.pageListeners.get('pagehide')()
+  assert.equal(screen.storage.getItem(NEW_KEY), null, 'no draft until an edit')
+})
+
+test('files with unresolved entries open the dialog on that answer; Mở lên canvas opens it', async () => {
+  const screen = await open({ processKey: null, routes: { '/admin/canvas/import': imported({ imports: { unresolved: [GROUP_ENTRY] } }) } })
+  screen.named('start-files').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  assert.match(screen.text(), /nhom-la/)
+  assert.equal(screen.board.props.graph.process.name, '')
+  await screen.click('Mở lên canvas')
+  assert.equal(screen.board.props.graph.process.name, 'Đã nạp')
+})
+
+test('an import over an existing process opens with no base version', async () => {
+  const screen = await open({ routes: { '/admin/canvas/import': imported() } })
+  await screen.click('⇅ Nạp / Xuất')
+  screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  await screen.click('Mở lên canvas')
+  assert.equal(screen.board.props.graph.process.name, 'Đã nạp')
+  assert.equal(screen.posted(CHECK).at(-1).body.baseVersion, null)
+  assert.equal(screen.dialogOpen(), false)
+})
+
+test('an import over a bundled process clears the bundled notice', async () => {
+  const NOTICE = /có sẵn của hệ thống/
+  const screen = await open({ routes: { [PROCESS_PATH]: () => served({ bundled: true }), '/admin/canvas/import': imported() } })
+  assert.equal(NOTICE.test(screen.text()), true)
+  await screen.click('⇅ Nạp / Xuất')
+  screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  await screen.click('Mở lên canvas')
+  assert.equal(NOTICE.test(screen.text()), false)
+})
+
+test('a "?" chip remaps that one entry as one undo entry', async () => {
+  const graph = { ...graphOf(), imports: { unresolved: [GROUP_ENTRY] } }
+  const remapped = graphOf({ name: 'Đã thay' })
+  const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph }), '/admin/canvas/remap': () => ({ graph: remapped }) } })
+  await screen.emit('unresolved', 'u1')
+  screen.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
+  await settle()
+  await screen.click('Thay')
+  assert.deepEqual(screen.posted('/admin/canvas/remap')[0].body.mapping, { u1: 'ban-giam-doc' })
+  assert.equal(screen.board.props.graph.process.name, 'Đã thay')
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
+})
+
+test('export saves the Blob through a download link', async () => {
+  const screen = await open({ routes: { '/admin/canvas/export': () => new Blob(['zip']) } })
+  const links = []
+  globalThis.document.createElement = (tag) => { const a = { tag, clicked: 0, click() { this.clicked++ }, remove() {} }; links.push(a); return a }
+  globalThis.document.body = { append() {} }
+  await screen.click('⇅ Nạp / Xuất')
+  await screen.click('Tải gói .zip')
+  assert.equal(links.length, 1)
+  assert.equal(links[0].download, 'duyet-de-cuong.zip')
+  assert.match(links[0].href, /^blob:/)
+  assert.equal(links[0].clicked, 1)
+})
+
+test('the dry-run card hides under the inspector, still mounted, and comes back with its answer', async () => {
+  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
+  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
+  await screen.click('Bắt đầu vẽ')
+  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
+  const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props.class.includes('pointer-events-none') && n.props.class.includes('right-3'))
+  await screen.emit('select', 'start')
+  assert.equal(stack().style.display, 'none')
+  assert.ok(screen.named('try-run'), 'the dry-run stays mounted')
+  screen.named('i-close').props.onClick()
+  await settle()
+  assert.notEqual(stack().style.display, 'none')
+  assert.match(screen.text(), /Kết quả: được duyệt/)
+  assert.equal(screen.board.props.overlay.mode, 'try')
+})
+
+test('full-mode import picks survive a graph change; an entry pick is cleared by one', async () => {
+  const full = await open({ processKey: null, routes: { '/admin/canvas/import': imported({ imports: { unresolved: [GROUP_ENTRY] } }) } })
+  full.named('start-files').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  full.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
+  await settle()
+  await full.emit('ops', named('Đổi trong lúc chọn'))
+  assert.ok(full.find('imp-done-u1'), 'the pick belongs to the file, not the board')
+  full.close()
+
+  const graph = { ...graphOf(), imports: { unresolved: [GROUP_ENTRY] } }
+  const entry = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })
+  await entry.emit('unresolved', 'u1')
+  entry.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
+  await settle()
+  assert.ok(entry.find('imp-done-u1'))
+  await entry.emit('ops', named('Đổi'))
+  assert.ok(!entry.find('imp-done-u1'), 'an entry pick may be stale once the graph changes')
+})
+
+// The retired form's draft: converted before the offer, only when nothing else is in the way.
+const FROM_SPEC = '/admin/canvas/from-spec'
+const OLD_KEY = `dxos.thietKe.an.${KEY}`
+const oldSpecDraft = () => JSON.stringify({ spec: { specVersion: 1, name: 'Từ biểu mẫu', key: KEY, description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } }, baseVersion: 2 })
+const converted = () => ({ graph: graphOf({ name: 'Từ biểu mẫu' }), notes: [], aiCriteria: [] })
+
+test('an old form draft is converted, offered as a canvas draft, and the old keys go', async () => {
+  const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const screen = await open({ storage, routes: { [FROM_SPEC]: converted } })
+  assert.equal(screen.posted(FROM_SPEC).length, 1)
+  assert.match(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.equal(storage.getItem(OLD_KEY), null)
+  assert.equal(screen.saved().baseVersion, 2)
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Từ biểu mẫu')
+})
+
+test('an old form draft is converted and offered when the process is gone (404), with no base', async () => {
+  const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const screen = await open({ storage, routes: { [PROCESS_PATH]: thrown(404, { message: 'Không tìm thấy quy trình' }), [FROM_SPEC]: converted } })
+  assert.equal(screen.posted(FROM_SPEC).length, 1)
+  assert.match(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.equal(storage.getItem(OLD_KEY), null)
+  await screen.click('Khôi phục bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Từ biểu mẫu')
+})
+
+test('a failed conversion keeps the old draft, says so, and the screen still opens', async () => {
+  const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const screen = await open({ storage, routes: { [FROM_SPEC]: thrown(400, { message: 'Không đọc được' }) } })
+  assert.match(screen.text(), /Chưa chuyển được bản nháp cũ sang khung vẽ: Không đọc được/)
+  assert.ok(storage.getItem(OLD_KEY))
+  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.ok(screen.board, 'the server graph opens')
+})
+
+test('an old draft is left alone beside a canvas draft, on a phone and on a view-only process', async () => {
+  const both = memoryStorage({ [OLD_KEY]: oldSpecDraft(), [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
+  const first = await open({ storage: both })
+  assert.deepEqual(first.posted(FROM_SPEC), [])
+  assert.ok(both.getItem(OLD_KEY))
+  const phoneStore = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const phone = await open({ storage: phoneStore, wide: false })
+  assert.deepEqual(phone.posted(FROM_SPEC), [])
+  assert.ok(phoneStore.getItem(OLD_KEY))
+  const viewStore = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
+  const graph = { ...graphOf(), viewOnly: { reasons: ['x'] } }
+  const view = await open({ storage: viewStore, routes: { [PROCESS_PATH]: () => served({ graph }) } })
+  assert.deepEqual(view.posted(FROM_SPEC), [])
+  assert.ok(viewStore.getItem(OLD_KEY))
+})
+
+test('a draft that remembers the version it overwrites says so, and keeps it through the next save', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3, { overwrites: 3 }) })
+  const screen = await open({ storage })
+  assert.match(screen.text(), /sẽ thay thế phiên bản 3/)
+  await screen.click('Khôi phục bản nháp')
+  await screen.emit('ops', named('Tên mới'))
+  screen.pageListeners.get('pagehide')()
+  await settle()
+  assert.equal(screen.saved().overwrites, 3)
+})
+
+test('a draft saved before the process existed says it was not on the server then', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), null) })
+  const screen = await open({ storage })
+  assert.match(screen.text(), /chưa có trên máy chủ; giờ đã có phiên bản 3/)
+})
+
+// The pack's AI suggestions open a new canvas with the description waiting in the browser under this key.
+const WAITING = 'dxos-mo-ta:k1'
+test('opened from a pack suggestion, the AI draws at once and the description is used once', async () => {
+  const storage = memoryStorage({ [WAITING]: LONG })
+  const screen = await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage, describe: 'k1' })
+  assert.deepEqual(screen.posted('/admin/builder/suggest').map((c) => c.body.part), [1, 2, 3])
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+  assert.equal(storage.getItem(WAITING), null)
+  assert.ok(!screen.addresses.at(-1).includes('mo-ta'), 'a reload does not draw it again')
+  screen.named('c-back').props.onClick()
+  assert.deepEqual(screen.navigated.at(-1), ['settings'], 'back leads to the pack screen, to draw the next one')
+  assert.equal(screen.named('c-back').props['aria-label'], 'Về Cài đặt')
+})
+
+test('a leftover draft does not hide a pack suggestion: the card says so, and dropping the draft lets the AI draw', async () => {
+  const storage = memoryStorage({ [WAITING]: LONG, [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
+  const screen = await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage, describe: 'k1' })
+  assert.match(screen.text(), /Bạn mở khung vẽ để AI vẽ một đề xuất/)
+  assert.equal(screen.posted('/admin/builder/suggest').length, 0, 'nothing is drawn before the person decides')
+  await screen.click('Bỏ bản nháp, để AI vẽ')
+  assert.equal(screen.posted('/admin/builder/suggest').length, 3)
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+})
+
+test('keeping the leftover draft restores it, and the AI asks before replacing it', async () => {
+  const storage = memoryStorage({ [WAITING]: LONG, [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
+  const screen = await open({ processKey: null, routes: AI_ROUTES, storage, describe: 'k1' })
+  await screen.click('Giữ bản nháp')
+  assert.equal(screen.board.props.graph.process.name, 'Bản dở')
+  assert.match(screen.text(), /Thay nội dung đang có\?/)
+  assert.equal(screen.posted('/admin/builder/suggest').length, 0)
+})
+
+test('without a suggestion waiting the draft card reads as before', async () => {
+  const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
+  const screen = await open({ processKey: null, storage })
+  assert.match(screen.text(), /bỏ để bắt đầu lại từ đầu/)
+  assert.ok(screen.button('Khôi phục bản nháp') && screen.button('Bỏ bản nháp'))
+})
+
+test('a canvas opened from a pack suggestion tells the pack screen when the AI has drawn it', async () => {
+  const heard = []
+  const ear = new BroadcastChannel('dxos-goi-ve')
+  ear.onmessage = (e) => heard.push(e.data)
+  try {
+    await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
+    for (let i = 0; i < 50 && !heard.length; i++) await new Promise((r) => setTimeout(r, 10))
+    assert.deepEqual(heard.map(({ id, state, name }) => ({ id, state, name })), [{ id: 'k1', state: 'drawn', name: 'Từ trợ lý' }])
+    heard.length = 0
+    const plain = await open({ processKey: null, routes: AI_ROUTES, reduced: true })
+    await describe(plain)
+    await new Promise((r) => setTimeout(r, 50))
+    assert.deepEqual(heard, [], 'a drawing not from a suggestion says nothing')
+  } finally {
+    ear.close()
+  }
+})
+
+test('after an AI drawing its errors open at once, the pack card hears them, and who may send is one click', async () => {
+  const heard = []
+  const ear = new BroadcastChannel('dxos-goi-ve')
+  ear.onmessage = (e) => heard.push(e.data)
+  const STARTERS = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
+  const check = (b) => ({ ...echo(b), findings: b.graph.process.starters?.length === 0 ? [STARTERS] : [] })
+  const empty = () => { const g = fromSpec()(); g.graph.process.starters = []; return g }
+  try {
+    const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': empty, [CHECK]: check }, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
+    for (let i = 0; i < 150 && !heard.some((m) => m.todo?.length); i++) { await new Promise((r) => setTimeout(r, 20)); await settle() }
+    assert.match(screen.text(), /Hãy chọn nhóm được gửi/)
+    assert.ok(screen.button('Để mọi người cùng gửi'), 'the list is open with the fix')
+    assert.deepEqual(heard.find((m) => m.todo?.length).todo, [STARTERS.message])
+    await screen.click('Để mọi người cùng gửi')
+    assert.equal(screen.board.props.graph.process.starters, null)
+  } finally {
+    ear.close()
+  }
+})

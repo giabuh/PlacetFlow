@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { HttpError } from '../../errors.js'
+import { toVariables, describe, shownValue, processName } from '../forms.js'
+
+const props = [
+  { id: 'title', name: 'Nội dung', type: 'string', writable: true, required: true },
+  { id: 'quantity', name: 'Số lượng', type: 'long', writable: true, required: true },
+  { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, enumValues: [{ id: 'duyet' }] },
+  { id: 'aiReview', name: 'AI', type: 'string', writable: false },
+]
+
+test('types values from the form definition and drops read-only fields', () => {
+  const vars = toVariables(props, { title: ' Laptop ', quantity: '2', decision: 'duyet', aiReview: 'hack' })
+  assert.deepEqual(vars, [
+    { name: 'title', type: 'string', value: 'Laptop' },
+    { name: 'quantity', type: 'long', value: 2 },
+    { name: 'decision', type: 'string', value: 'duyet' },
+  ])
+})
+
+test('rejects missing, non-integer and unknown enum values', () => {
+  assert.throws(() => toVariables(props, { quantity: 1 }), HttpError)
+  assert.throws(() => toVariables(props, { title: 'a', quantity: '1.5' }), /số nguyên/)
+  assert.throws(() => toVariables(props, { title: 'a', quantity: 1, decision: 'tu-duyet' }), /không hợp lệ/)
+})
+
+test('describe shows enum labels and vi-VN numbers in form order; text and file keys stay as they are', () => {
+  const start = [
+    { id: 'hangMuc', name: 'Hạng mục', type: 'enum', enumValues: [{ id: 'thiet-bi', name: 'Mua sắm thiết bị' }] },
+    { id: 'soTien', name: 'Số tiền (đồng)', type: 'long' },
+    { id: 'title', name: 'Nội dung', type: 'string' },
+    { id: 'attachment', name: 'Báo giá', type: 'string' },
+    { id: 'note', name: 'Ghi chú', type: 'string' },
+  ]
+  const vars = [{ name: 'attachment', value: 'f1/bao-gia.pdf' }, { name: 'soTien', value: 12500000 }, { name: 'title', value: '1000000' },
+    { name: 'hangMuc', value: 'thiet-bi' }, { name: 'initiator', value: 'nv1' }]
+  assert.deepEqual(describe(start, vars), [
+    { id: 'hangMuc', name: 'Hạng mục', value: 'Mua sắm thiết bị' },
+    { id: 'soTien', name: 'Số tiền (đồng)', value: '12.500.000' },
+    { id: 'title', name: 'Nội dung', value: '1000000' },
+    { id: 'attachment', name: 'Báo giá', value: 'f1/bao-gia.pdf' },
+  ])
+  // A number stored as text (Flowable form-data) is formatted too; a value with no label or not a number is shown as stored.
+  assert.deepEqual(describe(start.slice(0, 2), [{ name: 'hangMuc', value: 'cu' }, { name: 'soTien', value: '3' }]).map((d) => d.value), ['cu', '3'])
+  assert.deepEqual(describe(start.slice(1, 2), [{ name: 'soTien', value: 'abc' }]).map((d) => d.value), ['abc'])
+  assert.deepEqual(describe(start.slice(1, 2), [{ name: 'soTien', value: '1234567' }]).map((d) => d.value), ['1.234.567'])
+})
+
+test('one field formatter for details and supplement changes; a process without a name is called by its key', () => {
+  const hangMuc = { id: 'hangMuc', type: 'enum', enumValues: [{ id: 'thiet-bi', name: 'Mua sắm thiết bị' }] }
+  assert.equal(shownValue(hangMuc, 'thiet-bi'), 'Mua sắm thiết bị')
+  assert.equal(shownValue({ id: 'soTien', type: 'long' }, '9000000'), '9.000.000')
+  assert.equal(shownValue({ id: 'soTien', type: 'long' }, ''), '')
+  assert.equal(processName({ key: 'k', name: null }), 'k')
+  assert.equal(processName({ key: 'k', name: 'Tên' }), 'Tên')
+})

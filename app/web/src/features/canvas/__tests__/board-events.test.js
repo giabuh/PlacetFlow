@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { newGraph, PALETTE } from '../model/blocks.js'
+import { applyOps } from '../model/ops.js'
+import { withoutRemovals, attachAt, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { checkGraphShape } from '../../../../../server/canvas/shape.js'
+
+const graph = () => {
+  const g = newGraph({ managers: [] })
+  g.edges.push({ id: 'f1', source: 'start', port: 'out', target: 'end1', label: '' })
+  return g
+}
+const ok = (g, ops) => assert.equal(checkGraphShape(applyOps(g, ops)).ok, true)
+
+test('a drag in progress emits nothing, a drag end (no position, as Vue Flow sends it) takes the board copy', () => {
+  const g = graph()
+  const local = [{ id: 'end1', position: { x: 600.4, y: 10.6 } }]
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: true, position: { x: 600, y: 10 } }], local), null)
+  const ops = opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false, from: { x: 560, y: 0 } }], local)
+  assert.deepEqual(ops, [{ op: 'setProps', id: 'end1', path: 'position', value: { x: 600, y: 11 } }])
+  ok(g, ops)
+})
+
+test('a drag end that moved nothing, and select changes, emit nothing', () => {
+  const g = graph()
+  const still = [{ id: 'end1', position: { x: 560, y: 0 } }]
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false }], still), null)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'position', dragging: false }]), null)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end1', type: 'select', selected: true }]), null)
+})
+
+test('removing a block removes its edges, removing the start does nothing', () => {
+  const g = graph()
+  const ops = opsFromNodeChanges(g, [{ id: 'end1', type: 'remove' }])
+  assert.deepEqual(ops, [{ op: 'removeNode', id: 'end1' }])
+  ok(g, ops)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'start', type: 'remove' }]), null)
+})
+
+test('removing an edge', () => {
+  const g = graph()
+  const ops = opsFromEdgeChanges(g, [{ id: 'f1', type: 'remove' }, { id: 'f1', type: 'select', selected: true }])
+  assert.deepEqual(ops, [{ op: 'removeEdge', id: 'f1' }])
+  ok(g, ops)
+  assert.equal(opsFromEdgeChanges(g, [{ id: 'f1', type: 'select', selected: true }]), null)
+})
+
+test('connect replaces the edge on the same port, refuses loops', () => {
+  const g = newGraph({ managers: [] })
+  g.edges.push({ id: 'f1', source: 'start', port: 'out', target: 'end1', label: '' })
+  g.nodes.push({ ...g.nodes[1], id: 'end2' })
+  const ops = opsFromConnect(g, { source: 'start', sourceHandle: 'out', target: 'end2', targetHandle: 'in' })
+  assert.equal(ops[0].op, 'removeEdge')
+  assert.equal(ops[1].edge.target, 'end2')
+  ok(g, ops)
+  assert.equal(opsFromConnect(g, { source: 'start', sourceHandle: 'out', target: 'start' }), null)
+})
+
+test('key map', () => {
+  const g = graph()
+  const key = (k, o = {}) => opsFromKey(g, 'end1', { key: k, ...o })
+  assert.deepEqual(key('ArrowRight'), [{ op: 'setProps', id: 'end1', path: 'position', value: { x: 580, y: 0 } }])
+  assert.deepEqual(key('ArrowUp')[0].value, { x: 560, y: -20 })
+  assert.deepEqual(key('Delete'), [{ op: 'removeNode', id: 'end1' }])
+  assert.equal(opsFromKey(g, 'start', { key: 'Delete' }), null)
+  assert.equal(key('z', { ctrlKey: true }), 'undo')
+  assert.equal(key('Z', { ctrlKey: true, shiftKey: true }), 'redo')
+  assert.equal(key('a'), null)
+  assert.equal(opsFromKey(g, null, { key: 'ArrowLeft' }), null)
+  assert.equal(opsFromKey(g, 'gone', { key: 'Delete' }), null)
+  assert.deepEqual(opsFromKey(g, 'f1', { key: 'Delete' }), [{ op: 'removeEdge', id: 'f1' }])
+  assert.deepEqual(opsFromKey(g, 'f1', { key: 'Backspace' }), [{ op: 'removeEdge', id: 'f1' }])
+  assert.equal(opsFromKey(g, 'f1', { key: 'ArrowUp' }), null)
+})
+
+test('removals are held back from the Vue Flow store', () => {
+  const changes = [{ id: 'a', type: 'position', dragging: true }, { id: 'b', type: 'remove' }]
+  assert.deepEqual(withoutRemovals(changes), [changes[0]])
+})
+
+test('Tự xếp emits only blocks that move, and nothing when none does', () => {
+  const g = graph()
+  const same = { start: { x: 0, y: 0 }, end1: { x: 560, y: 0 } }
+  assert.equal(opsFromLayout(g, same), null)
+  assert.deepEqual(opsFromLayout(g, { ...same, end1: { x: 300, y: 0 } }), [{ op: 'setProps', id: 'end1', path: 'position', value: { x: 300, y: 0 } }])
+})
+
+test('attach placement is right of the block, null when the block is gone; drops accept real kinds only', () => {
+  const g = graph()
+  assert.deepEqual(attachAt(g, { node: 'start', port: 'out' }), { x: 320, y: 0 })
+  assert.equal(attachAt(g, { node: 'gone', port: 'out' }), null)
+  assert.equal(isBlockKind('approval'), true)
+  for (const k of ['', null, 'nope', undefined]) assert.equal(isBlockKind(k), false)
+})
+
+const withNote = () => {
+  const g = graph()
+  g.notes.push({ id: 'note1', text: 'x', position: { x: 0, y: 200 }, size: { w: 200, h: 90 }, attachedTo: 'end1', linkId: 'note1Link' })
+  g.notes.push({ id: 'note2', text: '', position: { x: 300, y: 200 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  return g
+}
+
+test('a note moves with setProps position, goes with setProcess notes, and the shape stays valid', () => {
+  const g = withNote()
+  const moved = opsFromNodeChanges(g, [{ id: 'note1', type: 'position', dragging: false }], [{ id: 'note1', position: { x: 40.2, y: 210 } }])
+  assert.deepEqual(moved, [{ op: 'setProps', id: 'note1', path: 'position', value: { x: 40, y: 210 } }])
+  ok(g, moved)
+  const gone = opsFromNodeChanges(g, [{ id: 'note1', type: 'remove' }])
+  assert.deepEqual(gone, [{ op: 'setProcess', path: 'notes', value: [g.notes[1]] }])
+  ok(g, gone)
+  const key = opsFromKey(g, 'note2', { key: 'Delete' })
+  assert.deepEqual(key, [{ op: 'setProcess', path: 'notes', value: [g.notes[0]] }])
+  ok(g, key)
+  assert.deepEqual(opsFromKey(g, 'note2', { key: 'ArrowDown' }), [{ op: 'setProps', id: 'note2', path: 'position', value: { x: 300, y: 220 } }])
+  assert.equal(opsFromNodeChanges(g, [{ id: 'nope', type: 'remove' }]), null)
+})
+
+test('a block removed together with its attached note keeps one valid op list', () => {
+  const g = withNote()
+  const ops = opsFromNodeChanges(g, [{ id: 'end1', type: 'remove' }, { id: 'note1', type: 'remove' }])
+  ok(g, ops)
+  assert.equal(applyOps(g, ops).notes.length, 1)
+})
+
+test('revealShift pans only when the block is not fully in view, leaving room for the inspector', () => {
+  const view = { x: 0, y: 0, zoom: 1 }
+  const size = { width: 1000, height: 600 }
+  const node = (x, y) => ({ x, y, w: 240, h: 96 })
+  assert.equal(revealShift({ node: node(100, 100), viewport: view, size }), null)
+  assert.deepEqual(revealShift({ node: node(600, 100), viewport: view, size }), { dx: -176, dy: 0 })
+  assert.deepEqual(revealShift({ node: node(-100, 100), viewport: view, size }), { dx: 116, dy: 0 })
+  assert.deepEqual(revealShift({ node: node(100, 560), viewport: view, size }), { dx: 0, dy: -72 })
+  // zoom is kept in the maths: at 2x the block spans 250..730, past the 664 limit
+  assert.deepEqual(revealShift({ node: node(100, 100), viewport: { x: 50, y: 0, zoom: 2 }, size }), { dx: -66, dy: 0 })
+})
+
+test('a drop accepts no kind of a disabled palette group', () => {
+  const disabled = PALETTE().filter((g) => g.disabled).flatMap((g) => g.blocks.map((b) => b.kind))
+  assert.ok(disabled.length > 0)
+  for (const k of disabled) assert.equal(isBlockKind(k), false)
+})
+
+test('removing a block and its attached note together leaves no link back, whatever the change order', () => {
+  const g = withNote()
+  for (const changes of [[{ id: 'end1', type: 'remove' }, { id: 'note1', type: 'remove' }], [{ id: 'note1', type: 'remove' }, { id: 'end1', type: 'remove' }]]) {
+    const after = applyOps(g, opsFromNodeChanges(g, changes))
+    assert.deepEqual(after.notes.map((n) => n.id), ['note2'])
+    assert.equal(checkGraphShape(after).ok, true)
+  }
+  const del = applyOps(g, opsFromKey(g, 'note1', { key: 'Delete' }))
+  assert.equal(checkGraphShape(del).ok, true)
+  // the block alone: its note stays, unlinked
+  const alone = applyOps(g, opsFromNodeChanges(g, [{ id: 'end1', type: 'remove' }]))
+  assert.deepEqual(alone.notes.map((n) => [n.id, n.attachedTo, n.linkId]), [['note1', null, null], ['note2', null, null]])
+})
+
+test('viewCentre is the middle of the visible board in flow coordinates', () => {
+  const size = { width: 1000, height: 600 }
+  assert.deepEqual(viewCentre({ x: 0, y: 0, zoom: 1 }, size), { x: 500, y: 300 })
+  assert.deepEqual(viewCentre({ x: -200, y: 50, zoom: 2 }, size), { x: 350, y: 125 })
+  assert.deepEqual(viewCentre({ x: 0, y: 0, zoom: 0.3 }, size), { x: 1667, y: 1000 })
+})
+
+test('opsFromLayout moves notes too, and skips ones already in place', () => {
+  const g = withNote()
+  const at = { start: { x: 0, y: 0 }, end1: { x: 560, y: 0 }, note1: { x: 560, y: -106 }, note2: { x: 300, y: 200 } }
+  const ops = opsFromLayout(g, at)
+  assert.deepEqual(ops, [{ op: 'setProps', id: 'note1', path: 'position', value: { x: 560, y: -106 } }])
+  ok(g, ops)
+})
+
+test('startViewport centres a compact graph and clamps wide ones to a readable zoom anchored on Start', () => {
+  const g = graph()
+  const size = { width: 1152, height: 720 }
+  assert.equal(startViewport(g, { width: 0, height: 0 }), null)
+  assert.equal(startViewport({ nodes: [], notes: [] }, size), null)
+  // 800x96 graph fits comfortably at zoom 1, centred
+  assert.deepEqual(startViewport(g, size), { x: 176, y: 312, zoom: 1 })
+  // Wide process (e.g. 2400px across): stays at READABLE_ZOOM (>= 0.75) and puts Start at the left pad, vertically centred
+  const wide = graph()
+  wide.nodes[0].position = { x: 100, y: 50 }
+  wide.nodes[1].position = { x: 2260, y: 400 }
+  const v = startViewport(wide, size)
+  assert.equal(v.zoom, READABLE_ZOOM)
+  assert.ok(v.zoom >= 0.75)
+  assert.equal(Math.round(wide.nodes[0].position.x * v.zoom + v.x), 64)
+  assert.equal(Math.round((wide.nodes[0].position.y + wide.nodes[0].size.h / 2) * v.zoom + v.y), 360)
+})
