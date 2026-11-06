@@ -19,8 +19,9 @@ call() { # user method path [json]
   local t=${tokens[$1]}
   curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
 }
+# Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
 status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" \
-  -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"; }
+  ${4:+-H "Content-Type: application/json" -d "$4"} "$APP$3"; }
 
 declare -A tokens
 for u in nv.kho tp.kho nv.mkt tp.mkt giamdoc qt.hethong; do tokens[$u]=$(token "$u"); done
