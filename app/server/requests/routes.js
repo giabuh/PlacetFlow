@@ -28,7 +28,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -120,19 +120,23 @@ app.post('/api/requests', async (req) => {
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
+  let row
   try {
     // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
-    const [row] = await gw(svc, '/data/requests', {
+    ;[row] = await gw(svc, '/data/requests', {
       method: 'POST',
       body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
-    ekgSync?.touch()
-    return row
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
     await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
     throw e
   }
+  // After the request is safely created: nothing here may undo it.
+  const quyTrinh = row?.process_key ?? String(processId).split(':')[0]
+  try { ekgSync?.touch() } catch (err) { req.log.error(err) }
+  try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { req.log.error(err) }
+  return row
 })
 
 app.get('/api/requests', async (req) => {

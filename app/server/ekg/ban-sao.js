@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+// Digital twin export (spec 10, C2): one mapping table drives JSON-LD and NGSI-LD, and an allow-list keeps private props out.
+// Pure: no IO.
+import { createHash } from 'node:crypto'
+
+export const NODE_TYPES = {
+  Organization: ['org:FormalOrganization'], Unit: ['org:OrganizationalUnit'], Person: ['foaf:Person', 'prov:Agent'],
+  Role: ['org:Role'], Process: ['prov:Plan', 'dxos:Process'], Step: ['prov:Plan', 'dxos:Step'], Rule: ['prov:Plan', 'dxos:Rule'],
+  DataSource: ['dcat:Dataset', 'prov:Entity'], Request: ['prov:Entity', 'dxos:Request'], Decision: ['prov:Activity', 'dxos:Decision'],
+  Document: ['prov:Entity', 'dxos:Document'], Budget: ['prov:Entity', 'dxos:Budget'], Vendor: ['org:Organization', 'dxos:Vendor'],
+  Category: ['skos:Concept'], Record: ['prov:Entity', 'dxos:Record'], Policy: ['prov:Plan', 'dxos:Policy'], Clause: ['prov:Plan', 'dxos:Clause'],
+}
+// null = never exported.
+export const EDGE_TERMS = {
+  memberOf: 'org:memberOf', subOrganizationOf: 'org:subOrganizationOf', hasRole: 'dxos:hasRole', hasStep: 'dct:hasPart',
+  reviewedBy: 'dxos:reviewedBy', usesRule: 'dct:requires', readsSource: 'prov:used', ofProcess: 'dct:conformsTo',
+  submittedBy: 'prov:wasAttributedTo', chargedTo: 'dxos:chargedTo', pays: 'dxos:pays', inCategory: 'dct:subject', atStep: 'dxos:atStep',
+  on: 'prov:used', by: 'prov:wasAssociatedWith', issuedFor: 'prov:wasDerivedFrom', ofUnit: 'dxos:ofUnit', fromSource: 'prov:wasDerivedFrom',
+  ownedBy: 'prov:wasAttributedTo', sameAs: 'owl:sameAs', sharesContact: null, suppliedBy: 'dxos:suppliedBy',
+  hasClause: 'dct:hasPart', enforcedBy: 'dxos:enforcedBy',
+}
+export const PROPS = {
+  Organization: [], Unit: ['code'], Person: ['unit', 'position'], Role: ['code'], Process: ['key', 'version', 'expense'],
+  Step: ['process', 'id', 'review'], Rule: ['key'], DataSource: ['view', 'department'],
+  Request: ['amount', 'unit', 'year', 'process', 'category', 'submittedAt', 'status', 'sentBack', 'decidedAt', 'title'],
+  Decision: ['decision', 'at', 'step'], Document: ['issuedAt', 'revoked', 'template'], Budget: ['unit', 'year', 'limit', 'headThreshold'],
+  Vendor: [], Category: ['code'], Record: ['view', 'name', 'purchasedAt', 'expiresAt'], Policy: ['ma', 'version'],
+  Clause: ['policy', 'ref', 'title', 'version'],
+}
+export const EDGE_PROPS = { memberOf: ['position'], sameAs: ['via', 'confidence'], enforcedBy: ['rows'] }
+export const CONTEXT = {
+  org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', foaf: 'http://xmlns.com/foaf/0.1/',
+  dct: 'http://purl.org/dc/terms/', dcat: 'http://www.w3.org/ns/dcat#', skos: 'http://www.w3.org/2004/02/skos/core#',
+  owl: 'http://www.w3.org/2002/07/owl#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', xsd: 'http://www.w3.org/2001/XMLSchema#',
+  dxos: 'urn:dxos:ns:', 'prov:generatedAtTime': { '@type': 'xsd:dateTime' },
+}
+const NGSI_CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
+
+const pick = (allowed, props) => Object.fromEntries((allowed ?? []).filter((k) => props && props[k] != null).map((k) => [k, props[k]]))
+export const publicProps = (kind, props) => pick(PROPS[kind], props)
+export const publicEdgeProps = (kind, props) => pick(EDGE_PROPS[kind], props)
+
+export const exportKey = (key) => {
+  const k = String(key)
+  return /^(Person|Vendor|Record):/.test(k) ? `${k.slice(0, k.indexOf(':'))}:${createHash('sha256').update(k).digest('hex').slice(0, 16)}` : k
+}
+// A label that is the node key, or a Person's username (resolve.js falls back to both), would leak what the key hides.
+const labelOf = (n) => {
+  const id = n.kind === 'Record' ? n.key.split(':').slice(2).join(':') : ''
+  if (id && n.label.endsWith(`: ${id}`)) return `${n.label.slice(0, -id.length)}${exportKey(n.key).slice(7)}`
+  return plainLabel(n)
+}
+const plainLabel = (n) => (n.label === n.key || (n.kind === 'Person' && (n.label === n.props?.username || n.label === n.key.replace(/^Person:(kc|cb):/, ''))) ? exportKey(n.key) : n.label)
+const tail = (key) => exportKey(key).split(':').map(encodeURIComponent).join(':')
+export const iri = (key) => `urn:dxos:${tail(key)}`
+const expand = (term) => {
+  const [p, n] = term.split(':')
+  return `${CONTEXT[p]}${n}`
+}
+
+// Edges of a kind with a term, whose two ends are exported; sorted so the output is stable.
+function usable(nodes, edges) {
+  const keys = new Set(nodes.map((n) => n.key))
+  return (edges ?? []).filter((e) => EDGE_TERMS[e.kind] && keys.has(e.src) && keys.has(e.dst))
+    .sort((a, b) => (a.dst < b.dst ? -1 : a.dst > b.dst ? 1 : 0))
+}
+const byKey = (nodes) => [...nodes].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+
+export function toJsonLd({ nodes, edges, ngay, at, limited }) {
+  const sorted = byKey(nodes)
+  const out = sorted.map((n) => ({
+    '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': labelOf(n), ...(n.tu ? { 'prov:generatedAtTime': n.tu } : {}),
+    ...(n.source?.kind == null ? {} : { 'dxos:sourceKind': n.source.kind }),
+    ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).map(([k, v]) => [`dxos:${k}`, v])),
+  }))
+  const at$ = new Map(out.map((o, i) => [sorted[i].key, o]))
+  const members = []
+  for (const e of usable(nodes, edges)) {
+    const o = at$.get(e.src)
+    const t = EDGE_TERMS[e.kind]
+    ;(o[t] ??= []).push({ '@id': iri(e.dst) })
+    const position = publicEdgeProps(e.kind, e.props).position
+    if (e.kind === 'memberOf' && position !== undefined && position !== null && position !== '') {
+      members.push({
+        '@id': iri(`Membership:${exportKey(e.src)}:${exportKey(e.dst)}`), '@type': 'org:Membership',
+        'org:member': { '@id': iri(e.src) }, 'org:organization': { '@id': iri(e.dst) }, 'dxos:position': position,
+      })
+    }
+  }
+  for (const o of out) for (const v of Object.values(o)) if (Array.isArray(v) && v[0]?.['@id']) v.sort((a, b) => (a['@id'] < b['@id'] ? -1 : a['@id'] > b['@id'] ? 1 : 0))
+  return {
+    '@context': CONTEXT, 'dct:created': at, 'dxos:asOf': ngay ?? null, 'dxos:limited': Boolean(limited), '@graph': [...out, ...members],
+  }
+}
+
+// What an NGSI-LD context maps each name to; attribute names that would clash with NGSI's own (name, validFrom) are skipped.
+const RESERVED = new Set(['id', 'type', 'name', 'validFrom', 'location', '@context'])
+const termFor = (term) => (term.startsWith('dxos:') ? `${CONTEXT.dxos}${term.slice(5)}` : expand(term))
+const NGSI_TERMS = (() => {
+  const m = { name: expand('rdfs:label') }
+  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = termFor(types.find((t) => t.startsWith('dxos:')) ?? types[0])
+  for (const [k, list] of Object.entries(PROPS)) for (const p of list) if (!RESERVED.has(p)) m[p] = `${CONTEXT.dxos}${p}`
+  for (const [k, p] of Object.entries(EDGE_PROPS)) for (const x of p) m[x] ??= `${CONTEXT.dxos}${x}`
+  for (const [k, t] of Object.entries(EDGE_TERMS)) if (t) m[k] = termFor(t)
+  return m
+})()
+
+export function toNgsiLd({ nodes, edges }) {
+  const ents = new Map(byKey(nodes).map((n) => [n.key, {
+    id: `urn:ngsi-ld:${tail(n.key)}`, type: n.kind, '@context': [NGSI_CORE, NGSI_TERMS],
+    name: { type: 'Property', value: labelOf(n) },
+    ...(n.tu ? { validFrom: { type: 'Property', value: { '@type': 'DateTime', '@value': n.tu } } } : {}),
+    ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).filter(([k]) => !RESERVED.has(k)).map(([k, v]) => [k, { type: 'Property', value: v }])),
+  }]))
+  const groups = new Map()
+  for (const e of usable(nodes, edges)) {
+    const id = `${e.src}\u0000${e.kind}`
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id).push(e)
+  }
+  for (const list of groups.values()) {
+    const rels = list.map((e) => ({
+      type: 'Relationship', object: `urn:ngsi-ld:${tail(e.dst)}`,
+      ...(list.length > 1 ? { datasetId: `urn:ngsi-ld:Dataset:${e.kind}:${tail(e.dst)}` } : {}),
+      ...Object.fromEntries(Object.entries(publicEdgeProps(e.kind, e.props)).map(([k, v]) => [k, { type: 'Property', value: v }])),
+    }))
+    ents.get(list[0].src)[list[0].kind] = rels.length > 1 ? rels : rels[0]
+  }
+  return [...ents.values()]
+}

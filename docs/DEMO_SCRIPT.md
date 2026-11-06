@@ -168,6 +168,17 @@ Dùng bản cài doanh nghiệp mới. `scripts/e2e-doanh-nghiep.sh` tự làm m
 3. **Đường đi thực tế.** Chọn phiên bản đang dùng, **Xem đường đi**: các bước chuyển mà đề nghị đã đi, vòng **Bổ sung** (Trưởng phòng sang Bổ sung rồi quay lại) ở mục lặp lại, và giờ trung bình ở từng bước.
 4. **Quyền.** `giamdoc` mở được trang nhưng chỉ so hai phiên bản; nhân viên thường không thấy mục này.
 
+## Kịch bản phụ: bản sao số
+
+Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ thống khác đọc được không". Dùng bản cài doanh nghiệp mới; cần hai màn hình.
+
+1. **Toàn cảnh.** `giamdoc` mở **Bản sao số**: tổ chức, 7 đơn vị, 3 quy trình chi với các bước, ngân sách, loại chi, nhà cung cấp.
+2. **Tìm và mở.** Gõ "marketing", chọn Phòng Marketing: thông tin, nguồn, người đứng đầu và ngân sách. Đề nghị gắn với ngân sách chứ không gắn thẳng với phòng, nên mở **Ngân sách Phòng Marketing 2026** (nút có "+N" đề nghị) rồi bấm **Thêm các mục liên quan vào hình** thì các đề nghị của phòng được vẽ ra.
+3. **Theo ngày.** Chọn ngày 2026-01-15 ở ô **Xem tại ngày**. Trên bản cài mới, lịch sử của bản sao bắt đầu từ lần đồng bộ đầu: nút và cạnh chưa có trước đó, chỉ ngân sách có ngày từ 1/1, nên hình chỉ còn các ngân sách (tệp xuất ở ngày đó còn mang cả đề nghị và quyết định theo ngày riêng). Nói rõ điều này; bấm **Hôm nay** để về toàn cảnh. Cấu trúc đổi theo thời gian (đổi tên phòng, người đứng đầu) chỉ thấy được sau khi bản cài đã chạy qua các lần đồng bộ đó.
+4. **Xuất chuẩn mở.** Bấm **Tải JSON-LD**: `@context` có `org` và `prov`; Phòng Marketing là `org:OrganizationalUnit`, `org:subOrganizationOf` tổ chức. Tệp không có tên đăng nhập.
+5. **Trực tiếp.** Màn hình thứ hai mở `#/trinh-dien`. `nv.mkt` gửi đề nghị "Mua bản quyền phần mềm thiết kế": dòng chữ chạy báo đề nghị mới của Mua sắm và nút `mua-sam` nhấp nháy. `tp.mkt` duyệt: bước nhấp nháy và số "Duyệt" lên 1.
+6. **Quyền xem.** `qt.quytrinh` mở **Bản sao số**: không có ngân sách nào, vì cơ sở dữ liệu không trả chứ không phải màn hình ẩn đi.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

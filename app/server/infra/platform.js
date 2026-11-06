@@ -16,7 +16,7 @@ export async function verifyUser(header) {
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
     // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
-    return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
+    return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }

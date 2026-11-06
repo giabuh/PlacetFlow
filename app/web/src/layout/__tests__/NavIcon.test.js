@@ -12,7 +12,7 @@ test('NavIcon draws the named icon at 17px, stroke 2, hidden from assistive tech
 test('every icon name nav.js uses is drawn by NavIcon, not the square fallback (the only 18-wide rect)', async () => {
   const { navGroups } = await import('../nav.js')
   const names = new Set(navGroups({ roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'], taskCount: 1, hasInsights: true, lienThong: true, hoiDap: true, reviewer: true, processes: [{ key: 'a', name: 'A' }] }).flatMap((g) => g.items.map((i) => i.icon)))
-  assert.equal(names.size, 21)
+  assert.equal(names.size, 22)
   assert.ok(names.has('user-x'))
   for (const name of names) assert.ok(!(await renderSfc('layout/NavIcon.vue', { name })).includes('width="18"'), name)
 })

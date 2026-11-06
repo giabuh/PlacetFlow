@@ -36,6 +36,14 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Đang chạy đọc tối đa 1000 đề nghị mở và 1000 việc mở; chạm mức đó thì có cảnh báo `limited`.
   - Đơn vị chỉ có với quy trình có số tiền và đơn vị chịu chi, và chỉ đếm đề nghị đã có cả số tiền lẫn đơn vị.
   - Bản nháp dựa trên phiên bản cũ hơn 100 phiên bản gần nhất được đọc thì trả `404 Không tìm thấy phiên bản này`, không đánh dấu là bản nháp cũ.
+- Bản sao số:
+  - Trung tâm sự kiện nằm trong một tiến trình BFF; chạy nhiều bản BFF thì màn hình trình chiếu chỉ nghe sự kiện của bản mình nối vào.
+  - Việc Flowable tự chuyển (hẹn giờ, nhân viên AI) chỉ hiện sau lần đồng bộ 5 phút, dưới dạng `dong-bo`.
+  - Luồng trực tiếp không phát lại sự kiện đã lỡ; sau khi nối lại, màn hình tải lại khung. Quản trị quy trình chỉ nghe các quy trình mình quản lý, chốt lúc mở màn hình.
+  - Khung có 150 nút theo thứ tự lấp; tải khung ở đồ thị lớn tốn khoảng 0,9 giây với 20 000 cạnh dày vì row-level security kiểm từng cạnh chạm nút đã vẽ. Hình chứa tối đa 300 nút. Tệp xuất tối đa 5000 nút và 20 000 cạnh.
+  - Đọc theo ngày xét quyền xem theo quy tắc hôm nay. Cấu trúc (đơn vị, quy trình, vai trò …) và mọi cạnh chỉ có từ lần đồng bộ đầu; ngân sách tính từ 1/1, đề nghị, quyết định và phiếu theo ngày của chúng. Nên trên bản cài mới, hình ở ngày trước đó chỉ còn ngân sách, còn tệp xuất còn mang cả đề nghị và quyết định theo ngày riêng.
+  - Ánh xạ ORG và PROV-O là cách diễn giải, thuật ngữ `dxos:` là của riêng dự án. Tệp NGSI-LD là tài liệu để nạp vào broker, không phải broker. JSON-LD bỏ thuộc tính của cạnh trừ `position` của `memberOf`.
+  - Tệp xuất băm một chiều mã Person, Vendor và Record, cùng nhãn trùng khóa, tên đăng nhập hoặc mã dòng; nhãn khác (ví dụ tên một đơn vị) vẫn nguyên.
 - Quy chế nội bộ:
   - Chỉ tách theo "Điều N." và khoản "N."; đánh số Điều bắt đầu lại ở mỗi chương không được hỗ trợ.
   - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.

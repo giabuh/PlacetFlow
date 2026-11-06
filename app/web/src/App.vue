@@ -33,12 +33,14 @@ import HoiDap from './features/ekg/HoiDap.vue'
 import BaiHoc from './features/bai-hoc/BaiHoc.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import TheoNgay from './features/ekg/TheoNgay.vue'
+import BanSao from './features/ban-sao/BanSao.vue'
 import VangMat from './features/vang-mat/VangMat.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
 import ThayDoi from './features/thay-doi/ThayDoi.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
+import TrinhDien from './features/ban-sao/TrinhDien.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -141,7 +143,7 @@ const allowed = computed(() => {
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
   if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
-  if (['theoNgay', 'vangMat', 'quyChe', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['theoNgay', 'banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return !loaded.value || roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || canReview(roles, roleCatalog.value)
   if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
   return true
@@ -216,7 +218,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Apps v-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
+  <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
@@ -240,6 +243,7 @@ onBeforeUnmount(() => {
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :busy="busy" />
     <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
+    <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <VangMat v-if="route.name === 'vangMat' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <ThayDoi v-if="route.name === 'thayDoi' && allowed" :key="route.query.quyTrinh ?? ''" :user-roles="roles" :username="user.username" :start-key="route.query.quyTrinh" :busy="busy" />

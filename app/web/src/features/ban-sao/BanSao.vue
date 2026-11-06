@@ -1,0 +1,220 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Bản sao số (spec 10, C4): the knowledge graph as the organization's digital twin. A dagre-laid skeleton, search, a panel
+     for the selected node, an as-of date, downloads in open formats, and a list (the only view on a phone). -->
+<script setup>
+import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { api } from '../../core/api.js'
+import { RUN, RELOAD } from '../../core/run.js'
+import { debounce } from '../../core/debounce.js'
+import { date } from '../../core/format.js'
+import { input } from '../../ui/classes.js'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiTable from '../../ui/UiTable.vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiBadge from '../../ui/UiBadge.vue'
+import UiButton from '../../ui/UiButton.vue'
+import GraphView from './GraphView.vue'
+import { GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName } from './ban-sao.js'
+
+defineProps({ busy: String })
+const run = inject(RUN)
+
+// Vietnam's calendar day, as yyyy-mm-dd.
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const ngay = ref('') // '' = today
+const skeleton = ref({ ngay: null, nodes: [], edges: [], limited: false })
+const added = ref({ nodes: [], edges: [] })
+const loaded = ref(false)
+const selected = ref(null)
+const panel = ref(null)
+const notice = ref('')
+const showList = ref(false)
+const q = ref('')
+const found = ref([])
+const searched = ref('') // the text of the last search of 2+ characters that answered
+let alive = true
+let seen = 0
+let seenNode = 0
+let seenFind = 0
+onBeforeUnmount(() => { alive = false; finder.cancel() })
+
+const valid = computed(() => ngay.value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(ngay.value) && ngay.value <= today && ngay.value >= '2000-01-01'))
+const asOf = () => (ngay.value ? `ngay=${encodeURIComponent(ngay.value)}` : '')
+const shown = computed(() => ({ nodes: [...skeleton.value.nodes, ...added.value.nodes], edges: [...skeleton.value.edges, ...added.value.edges] }))
+
+// The latest request wins: a slower answer for an earlier date is dropped.
+function load() {
+  if (!valid.value) { seen++; return }
+  const mine = ++seen
+  run('Đang tải…', async () => {
+    try {
+      const a = await api(`/ban-sao/khung${asOf() && `?${asOf()}`}`)
+      if (mine !== seen) return
+      skeleton.value = { ngay: a.ngay, nodes: a.nodes, edges: a.edges, limited: a.limited }
+      loaded.value = true
+    } catch (e) {
+      if (alive && mine === seen) throw e
+    }
+  })
+}
+function reset() { seenNode++; added.value = { nodes: [], edges: [] }; selected.value = null; panel.value = null; notice.value = '' }
+onMounted(load)
+watch(ngay, () => { reset(); load() })
+watch(inject(RELOAD), load)
+
+function open(key) {
+  selected.value = key
+  notice.value = ''
+  const mine = ++seenNode
+  run('Đang tải…', async () => {
+    try {
+      const a = await api(`/ban-sao/nut?key=${encodeURIComponent(key)}${asOf() && `&${asOf()}`}`)
+      if (mine === seenNode) panel.value = a
+    } catch (e) {
+      if (alive && mine === seenNode) { panel.value = null; throw e }
+    }
+  })
+}
+
+const finder = debounce(() => {
+  const text = q.value.trim()
+  const mine = ++seenFind
+  if (text.length < 2) { found.value = []; searched.value = ''; return }
+  run('Đang tìm…', async () => {
+    try {
+      const a = await api(`/ban-sao/tim?q=${encodeURIComponent(text)}`)
+      if (mine === seenFind) { found.value = a.items; searched.value = text }
+    } catch (e) {
+      if (alive && mine === seenFind) throw e
+    }
+  })
+}, 300)
+
+// A search result outside the drawing is drawn first, so the user sees what the panel is about.
+function pickFound(item) {
+  if (!shown.value.nodes.some((n) => n.key === item.key)) {
+    if (shown.value.nodes.length >= MAX_DRAWN) { notice.value = FULL_MESSAGE; return }
+    added.value = { nodes: [...added.value.nodes, { ...item, an: 0 }], edges: added.value.edges }
+  }
+  found.value = []
+  searched.value = ''
+  q.value = ''
+  open(item.key)
+}
+
+function addRelated() {
+  const p = panel.value
+  const r = addLinks(shown.value, p.node.key, p.links)
+  if (r.refused) { notice.value = FULL_MESSAGE; return }
+  if (r.nodes.length === shown.value.nodes.length && r.edges.length === shown.value.edges.length) { notice.value = NOTHING_NEW; return }
+  notice.value = ''
+  const have = new Set(skeleton.value.nodes.map((n) => n.key))
+  added.value = { nodes: r.nodes.filter((n) => !have.has(n.key)), edges: r.edges.slice(skeleton.value.edges.length) }
+}
+
+function download(dang) {
+  run('Đang chuẩn bị tệp…', async () => {
+    const doc = await api(`/ban-sao/xuat?dang=${dang}${asOf() && `&${asOf()}`}`)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/ld+json' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: exportName(dang, ngay.value, today) })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  })
+}
+
+const columns = [
+  { key: 'label', label: 'Tên', primary: true },
+  { key: 'kind', label: 'Loại', class: 'min-w-40' },
+  { key: 'an', label: 'Còn ẩn', class: 'w-24' },
+]
+const rows = computed(() => shown.value.nodes.map((n) => ({ ...n, kindText: kindLabel(n.kind) })))
+const grouped = computed(() => {
+  const by = new Map()
+  for (const l of panel.value?.links ?? []) {
+    const name = edgeLabel(l.canh)
+    const label = l.huong === 'vao' ? `${name} (từ)` : name
+    by.set(label, [...(by.get(label) ?? []), l])
+  }
+  return [...by]
+})
+const summary = computed(() => summaryLine(shown.value.nodes.length, shown.value.edges.length, skeleton.value.limited))
+const hasAdded = computed(() => added.value.nodes.length > 0)
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <UiPanel>
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="flex w-full flex-col gap-1.5 text-small font-medium sm:w-72">
+          Tìm một mục
+          <input v-model="q" type="search" :class="input" placeholder="Ví dụ: marketing" @input="finder.schedule()" />
+        </label>
+        <label class="flex flex-col gap-1.5 text-small font-medium">
+          Xem tại ngày
+          <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = $event.target.value === today ? '' : $event.target.value" />
+        </label>
+        <UiButton class="hidden md:inline-flex" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
+        <UiButton :disabled="!ngay" @click="ngay = ''">Hôm nay</UiButton>
+        <UiButton :disabled="!hasAdded && !selected" @click="reset">Thu gọn</UiButton>
+        <UiButton :disabled="!valid || !!busy" @click="download('jsonld')">Tải JSON-LD</UiButton>
+        <UiButton :disabled="!valid || !!busy" @click="download('ngsi')">Tải NGSI-LD</UiButton>
+        <a href="#/trinh-dien" class="text-small text-blue hover:underline">Mở màn hình trình chiếu</a>
+      </div>
+      <div role="status" aria-live="polite" class="mt-3">
+        <p v-if="searched" class="text-small text-fog">{{ found.length ? `${found.length} kết quả cho “${searched}”` : `Không tìm thấy mục nào cho “${searched}”` }}</p>
+        <p v-if="loaded" class="text-small text-fog">{{ summary }}<template v-if="skeleton.ngay"> Tại ngày {{ date(skeleton.ngay + 'T12:00:00+07:00') }}.</template></p>
+      </div>
+      <ul v-if="found.length" class="mt-3 flex flex-col gap-1" aria-label="Kết quả tìm">
+        <li v-for="f in found" :key="f.key">
+          <UiButton variant="link" @click="pickFound(f)"><b class="font-medium">{{ f.label }}</b> · {{ kindLabel(f.kind) }}</UiButton>
+        </li>
+      </ul>
+      <UiAlert v-if="!valid" tone="error" class="mt-3">Ngày không hợp lệ</UiAlert>
+      <UiAlert v-if="notice" :tone="notice === NOTHING_NEW ? 'info' : 'error'" class="mt-3">{{ notice }}</UiAlert>
+      <p class="mt-3 text-small text-fog">{{ PERMISSION_LINE }}</p>
+    </UiPanel>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <UiPanel flush class="lg:col-span-2">
+        <div :class="showList ? 'hidden' : 'hidden md:block'" class="h-80 lg:h-screen">
+          <GraphView :nodes="shown.nodes" :edges="shown.edges" :selected="selected" @select="open" />
+        </div>
+        <div :class="showList ? '' : 'md:hidden'">
+          <UiTable :columns="columns" :rows="rows" row-key="key" :page-size="20" :empty="loaded ? 'Chưa có mục nào.' : 'Đang tải…'">
+            <template #cell-label="{ row }"><UiButton variant="link" @click="open(row.key)">{{ row.label }}</UiButton></template>
+            <template #cell-kind="{ row }">{{ row.kindText }}</template>
+            <template #cell-an="{ row }">{{ row.an > 0 ? `+${row.an}` : '0' }}</template>
+          </UiTable>
+        </div>
+        <ul class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ash px-4.5 py-3 text-micro text-steel" aria-label="Chú giải">
+          <li v-for="g in GROUPS" :key="g.name" class="flex items-center gap-1.5">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.5" :class="g.classes" /></svg>
+            {{ g.name }}
+          </li>
+        </ul>
+      </UiPanel>
+
+      <UiPanel v-if="panel" :title="panel.node.label">
+        <UiBadge>{{ kindLabel(panel.node.kind) }}</UiBadge>
+        <dl v-if="Object.keys(panel.node.props).length" class="mt-3 flex flex-col gap-1 text-small">
+          <div v-for="(v, name) in panel.node.props" :key="name" class="flex gap-3">
+            <dt class="shrink-0 text-fog">{{ propLabel(name) }}</dt>
+            <dd class="min-w-0 wrap-anywhere">{{ propValue(name, v) }}</dd>
+          </div>
+        </dl>
+        <p class="mt-3 text-small text-fog">Nguồn: {{ panel.node.nguon.kind }}<template v-if="panel.node.nguon.ref"> · {{ panel.node.nguon.ref }}</template></p>
+        <p v-if="panel.node.tu" class="text-small text-fog">Có từ: {{ date(panel.node.tu) }}</p>
+        <section v-for="[name, links] in grouped" :key="name" class="mt-3">
+          <h4 class="text-small font-medium">{{ name }}</h4>
+          <ul class="flex flex-col gap-1">
+            <li v-for="l in links" :key="`${l.key}|${l.canh}|${l.huong}`" class="text-small">
+              <UiButton variant="link" @click="open(l.key)">{{ l.label }}</UiButton> <span class="text-fog">· {{ kindLabel(l.kind) }}</span>
+            </li>
+          </ul>
+        </section>
+        <p v-if="panel.limited" class="mt-2 text-small text-fog">+ {{ panel.total - panel.links.length }} mục khác</p>
+        <UiButton v-if="panel.links.length" class="mt-3" @click="addRelated">Thêm các mục liên quan vào hình</UiButton>
+      </UiPanel>
+    </div>
+  </div>
+</template>

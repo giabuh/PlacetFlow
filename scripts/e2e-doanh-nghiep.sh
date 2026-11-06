@@ -28,9 +28,9 @@ for u in nv.kho tp.kho nv.mkt tp.mkt giamdoc qt.hethong; do tokens[$u]=$(token "
 # The silo gates are service-only, so the checks read them as the database owner, like e2e.sh's sql().
 sql() { docker compose exec -T postgres psql -U postgres -Atc "$1"; }
 run=$(date +%s)
-wait_task() { # user title -> task id
+wait_task() { # user title [tries] -> task id
   local id=
-  for _ in $(seq 40); do
+  for _ in $(seq ${3:-40}); do
     id=$(call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty')
     [ -n "$id" ] && break; sleep 3
   done
@@ -408,6 +408,48 @@ check "thay-doi: a taken transition says whether it was designed" true "$(echo "
 check "thay-doi: a step has an average time" true "$(echo "$tdp" | jq '[.thoiGian[] | select(.so >= 1 and (.gioTrungBinh | type == "number"))] | length >= 1')"
 check "thay-doi: a leader reads the paths" 200 "$(status giamdoc GET "$TD/mua-sam/duong-di")"
 check "thay-doi: the head rejects the request, nothing is left open" 200 "$(status tp.mkt POST "/tasks/$td_t2" '{"values":{"decision":"tu-choi","comment":"e2e: dọn dẹp"}}')"
+
+# --- Bản sao số (spec 10): the leaders read the twin, the process administrator sees no budget, staff are refused, the export holds
+# no username, and the live stream stays open through APISIX for 75 s while a request is sent and decided. Re-runnable: tokens are
+# fresh, the request it starts is rejected at the end (no budget spent), the stream file is a temp file.
+for u in giamdoc qt.quytrinh nv.mkt tp.mkt; do tokens[$u]=$(token "$u"); done
+BS=/ban-sao
+bs_khung=$(call giamdoc GET "$BS/khung")
+check "ban-sao: the director's skeleton has at most 150 nodes" true "$(echo "$bs_khung" | jq '(.nodes | length) <= 150')"
+check "ban-sao: it holds the Marketing unit and the Mua sắm process" 2 "$(echo "$bs_khung" | jq '[.nodes[] | select(.key=="Unit:mkt" or .key=="Process:mua-sam")] | length')"
+check "ban-sao: the director sees a Budget" true "$(echo "$bs_khung" | jq '[.nodes[] | select(.kind=="Budget")] | length > 0')"
+check "ban-sao: the process administrator sees no Budget" 0 "$(call qt.quytrinh GET "$BS/khung" | jq '[.nodes[] | select(.kind=="Budget")] | length')"
+check "ban-sao: search finds the Marketing unit" true "$(call giamdoc GET "$BS/tim?q=marketing" | jq '[.items[].key] | index("Unit:mkt") != null')"
+check "ban-sao: the Marketing unit has links" true "$(call giamdoc GET "$BS/nut?key=Unit:mkt" | jq '(.links | length) > 0')"
+check "ban-sao: an unknown key is 404" 404 "$(status giamdoc GET "$BS/nut?key=Unit:khong-co")"
+bs_ld=$(call giamdoc GET "$BS/xuat?dang=jsonld")
+check "ban-sao: JSON-LD names ORG and PROV-O" true "$(echo "$bs_ld" | jq '(.["@context"].org != null) and (.["@context"].prov != null)')"
+check "ban-sao: JSON-LD leaves out usernames" false "$(echo "$bs_ld" | jq 'tostring | test("username|nv\\.mkt")')"
+check "ban-sao: NGSI-LD has entities, each with a urn:ngsi-ld: id and a type" true "$(call giamdoc GET "$BS/xuat?dang=ngsi" | jq 'length > 0 and all(.[]; (.id | startswith("urn:ngsi-ld:")) and (.type | type == "string"))')"
+for r in khung tim nut xuat truc-tiep; do
+  check "ban-sao: an employee is refused $r" 403 "$(status nv.mkt GET "$BS/$r?q=marketing&key=Unit:mkt&dang=jsonld")"
+done
+# Live stream through the gateway. curl -N reads for 75 s (rc 28 = it was still open at the time limit); in the meantime Marketing's
+# employee sends a small Mua sắm request and the head of Marketing rejects it.
+bs_out=$(mktemp)
+bs_title="Mua văn phòng phẩm (e2e bản sao $(date +%s))"
+start=$(date +%s)
+bs_rc=0
+curl -sN --max-time 75 -H "Authorization: Bearer ${tokens[giamdoc]}" "$PUB/api/ban-sao/truc-tiep" >"$bs_out" &
+bs_pid=$!
+sleep 3
+call nv.mkt POST /requests "$(jq -nc --arg p "$ms_def" --arg t "$bs_title" '{processId:$p, values:{title:$t, loaiChi:"van-phong-pham", soTien:500000, mstNcc:"9900100002", note:"e2e bản sao số"}}')" >/dev/null
+bs_task=$(wait_task tp.mkt "$bs_title" 20)
+check "ban-sao: the head of Marketing gets the request" true "$([ -n "$bs_task" ] && echo true)"
+# The decision has to land inside the 75 s of the stream (wait_task here tries 20 times, under 60 s; on a slow stack the stream checks below fail first).
+check "ban-sao: the head of Marketing rejects it" 200 "$(status tp.mkt POST "/tasks/${bs_task:-none}" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra màn hình trực tiếp"}}')"
+wait "$bs_pid" || bs_rc=$?
+check "ban-sao: the stream stayed open for 75 s" "28 75" "$bs_rc $([ $(( $(date +%s) - start )) -ge 74 ] && echo 75 || echo short)"
+check "ban-sao: stream starts with chao" 1 "$(grep -c '^event: chao' "$bs_out")"
+check "ban-sao: stream has at least 4 pings" true "$([ "$(grep -c '^: ping' "$bs_out")" -ge 4 ] && echo true || echo false)"
+check "ban-sao: stream carries the sent request" true "$(grep -A1 '^event: gui' "$bs_out" | grep -q '"quyTrinh":"mua-sam"' && echo true || echo false)"
+check "ban-sao: stream carries the decision" true "$(grep -q '^event: quyet-dinh' "$bs_out" && echo true || echo false)"
+rm -f "$bs_out"
 
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.

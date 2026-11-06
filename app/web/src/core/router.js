@@ -20,6 +20,8 @@ export const ROUTES = {
   hopDenChiTiet: 'hop-den/:seq',
   theoNgay: 'theo-ngay',
   vangMat: 'vang-mat',
+  banSao: 'ban-sao',
+  trinhDien: 'trinh-dien',
   quyChe: 'quy-che',
   thayDoi: 'thay-doi',
   admin: 'quan-ly',

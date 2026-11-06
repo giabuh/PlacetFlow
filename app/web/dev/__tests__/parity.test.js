@@ -87,6 +87,26 @@ const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, ow
 // What the graph functions of spec 9 give (app/sql/011_ekg_hoi_dap.sql), small; the fake model plans three steps, then cites every fact.
 const HD_REQ = { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', score: 0, props: { amount: 21000000, unit: 'hcth', category: 'in-an', vendor: 'Vendor:mst:0109876543', vendorName: 'Công ty In Mẫu',
   status: 'approved', submittedAt: '2026-10-12', decidedAt: '2026-10-14', title: 'In ấn tài liệu sự kiện', reasons: [], process: 'duyet-to-trinh', year: 2026 } }
+// What the four SQL reads of app/sql/017_ekg_ban_sao.sql answer, written by hand from their jsonb_build_object keys (spec C1), not from
+// the mock: the test fails when the mock and the SQL drift apart.
+const BS_NODES = [
+  { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', an: 0 },
+  { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', an: 3 },
+  { key: 'Process:mua-sam', kind: 'Process', label: 'Mua sắm', an: 0 },
+]
+const BS_FULL = {
+  'Unit:mkt': { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: { code: 'mkt' }, source: { kind: 'view', ref: 'ns_don_vi' }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS' }], total: 1 },
+  'Organization:dxos': { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'vao', key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }], total: 1 },
+}
+function banSaoRpc(fn, p) {
+  if (fn === 'khung') return { nodes: BS_NODES, edges: [{ src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf' }], limited: false }
+  if (fn === 'tim') return [{ key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }]
+  if (fn === 'nut') return BS_FULL[p.key] ?? null
+  if (p.phan === 'nut') return { rows: BS_NODES.map(({ an, ...n }) => ({ id: 1, ...n, props: BS_FULL[n.key]?.props ?? {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00' })), sau: null }
+  return { rows: [{ id: 1, src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf', props: {}, tu: '2026-01-01T00:00:00+00:00' }], sau: null }
+}
 const HOI_DAP_RPC = {
   ekg_hoi_danh_muc: { units: [{ code: 'hcth', name: 'Phòng Hành chính' }], processes: [{ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' }], categories: [{ code: 'in-an', name: 'In ấn' }],
     vendors: [{ key: 'Vendor:mst:0109876543', name: 'Công ty In Mẫu' }], years: [2026], expense: true },
@@ -216,6 +236,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path === '/data/rpc/ekg_tai_ngay') return taiNgay(opts.body.p.ngay)
     if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
+    if (path.startsWith('/data/rpc/ekg_ban_sao_')) return banSaoRpc(path.slice('/data/rpc/ekg_ban_sao_'.length), opts.body.p)
     if (path.startsWith('/data/rpc/ekg_hoi_')) return HOI_DAP_RPC[path.slice('/data/rpc/'.length)]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -896,6 +917,22 @@ test('mock quy chế answers have the BFF shape: all seven routes, a new version
     // The mock's errors carry the BFF's words.
     assert.throws(() => F.quyCheDetail('admin', s, 'khong-co'), { status: 404, body: { message: 'Không tìm thấy quy chế này' } })
   } finally { await app.close() }
+})
+
+test('mock digital twin answers have the BFF shape: skeleton, search, node card, and the two export documents', async () => {
+  const [khung, khungNgay, tim, nut, nutOrg, ld, ngsi] = await realAll('lead', ['/api/ban-sao/khung', '/api/ban-sao/khung?ngay=2026-06-01', '/api/ban-sao/tim?q=marketing', '/api/ban-sao/nut?key=Unit%3Amkt', '/api/ban-sao/nut?key=Organization%3Adxos', '/api/ban-sao/xuat?dang=jsonld', '/api/ban-sao/xuat?dang=ngsi'])
+  sameShape([khung, khungNgay], [F.banSaoKhung('lead'), F.banSaoKhung('lead', '2026-06-01')])
+  sameShape([tim], [F.banSaoTim('lead', 'marketing')])
+  sameShape([nut, nutOrg], [F.banSaoNut('lead', 'Unit:mkt'), F.banSaoNut('lead', 'Organization:dxos')])
+  assert.ok(khung.nodes.length > 0 && tim.items.length > 0 && nut.links.length > 0, 'the real side has content to compare')
+  // The mock export is a static stand-in (the server's mapping imports node:crypto, which the browser build cannot): same top-level
+  // keys, and every key of its sample object is one the real mapping writes.
+  const mockLd = F.banSaoXuat('lead', 'jsonld')
+  assert.deepEqual(Object.keys(mockLd).sort(), Object.keys(ld).sort())
+  assert.ok(Object.keys(mockLd['@graph'][0]).every((k) => ld['@graph'].some((o) => k in o)))
+  const mockNgsi = F.banSaoXuat('lead', 'ngsi')
+  assert.ok(Object.keys(mockNgsi[0]).every((k) => ngsi.some((o) => k in o)))
+  assert.throws(() => F.banSaoXuat('lead', 'xml'), { status: 400 })
 })
 
 // Spec 6 (thay đổi): the four routes over a fake gateway holding two versions of the bundled mua-sam, a changed step name,

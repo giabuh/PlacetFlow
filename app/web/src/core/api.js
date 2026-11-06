@@ -19,3 +19,12 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   if (!res.ok) throw apiError(res.status, await res.json().catch(() => null))
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.blob()
 }
+
+// The live screen's server push: the body of a text/event-stream response, to be read by features/ban-sao/stream.js. The token
+// is refreshed on every call, so each reconnect carries a fresh one.
+export async function stream(path, { signal } = {}) {
+  await kc.updateToken(30)
+  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${kc.token}`, Accept: 'text/event-stream' }, signal })
+  if (!res.ok) throw apiError(res.status, await res.json().catch(() => null))
+  return res.body
+}
