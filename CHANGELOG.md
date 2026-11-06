@@ -7,6 +7,8 @@
 
 ### Added
 
+- Thử vắng mặt: trang cho lãnh đạo và quản trị quy trình xem mỗi vai trò duyệt có mấy người giữ ("Không ai giữ", "Một người", "Đủ người") và thử giả định 1 đến 5 người vắng 1 đến 30 ngày: đề nghị đang chờ nào tắc, việc nào chuyển sang người khác, ước bao nhiêu quyết định mới phải chờ theo 90 ngày gần nhất. Chỉ là giả định, không lưu gì.
+  - `GET /api/vang-mat`, `GET /api/vang-mat/thu`; `api.ekg_quyet_dinh_theo_nguoi` (SQL 016, chỉ dịch vụ gọi).
 - Hộp đen quyết định: mỗi lần duyệt, từ chối hoặc yêu cầu bổ sung một đề nghị chi, bảng tác động người duyệt vừa thấy được niêm phong vào sổ ghi băm (dòng `quyet-dinh`, dòng cũ không đổi); trang **Hộp đen quyết định** cho người quyết định, lãnh đạo và quản trị quy trình xem lại nội dung và kết quả kiểm, trang theo dõi của người gửi báo "Đã niêm phong". Trang **Tổ chức theo ngày** cho lãnh đạo xem đơn vị, người đứng đầu, hạn mức, đã duyệt, đang chờ tại một ngày trong quá khứ và những gì đã đổi từ đó.
   - `GET /api/hop-den`, `GET /api/hop-den/:seq`, `GET /api/theo-ngay`, trường `seals` của `GET /api/requests/:pid/timeline`; `api.hop_den`, `api.ghi_hop_den`, `api.kiem_hop_den`, `api.ekg_tai_ngay` (SQL 013); [ADR 0009](docs/adr/0009-hop-den-quyet-dinh.md).
 - Nguồn gốc số liệu: nút **Nguồn** trên mỗi thẻ, mỗi số của bảng theo quy trình và mỗi dòng định mức ở trang **Tổng quan** mở cách tính, kỳ, nơi lấy dữ liệu và tối đa 50 bản ghi làm nên số đó; định mức còn có phép kiểm tra tổng.
