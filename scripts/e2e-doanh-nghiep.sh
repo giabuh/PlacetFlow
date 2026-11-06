@@ -82,6 +82,8 @@ check "the slip lowered Kho's budget by 1 000 000 đ" "$((left_before - 1000000)
 check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"reason":"Kiểm thử e2e"}')"
 check "revoking gives the budget back" "$left_before" "$(kho_left)"
 
+# Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
+for u in nv.kho tp.kho giamdoc; do tokens[$u]=$(token "$u"); done
 # --- Routing by budget: 60 000 000 đ from Kho is over its 30 000 000 đ head threshold and goes to the director.
 ms_big="Máy chủ Kho ($run)"
 submit "$ms_big" 60000000 >/dev/null
@@ -91,6 +93,8 @@ check "the head of Kho does not get it" 0 "$(call tp.kho GET /tasks | jq --arg t
 check "the director rejects it with a comment" 200 "$(status giamdoc POST "/tasks/$t_big" '{"values":{"decision":"tu-choi","comment":"e2e: không dùng ngân sách"}}')"
 check "a rejected request uses no budget" "$left_before" "$(kho_left)"
 
+# Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
+for u in nv.mkt tp.mkt qt.hethong; do tokens[$u]=$(token "$u"); done
 # --- Impact before approval: the knowledge graph links the silos; Marketing sends the staged request; the head of Marketing
 # sees Cao with the shared phone masked; the sender sees nothing; bulk approval leaves it; rejecting it spends no budget.
 # Each run leaves one rejected request in the graph, which later demos count as a precedent (DEMO_SCRIPT runs on a fresh install).
