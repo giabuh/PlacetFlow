@@ -639,6 +639,12 @@ async function nguonGocFlow() {
       check(`nguon-goc ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
       await checkAxe(page, `nguon-goc ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/nguon-goc-${width}.png`, fullPage: true })
+      check(`nguon-goc ${width}: focus lands on Đóng`, (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Đóng')
+      const box = await dialog.boundingBox()
+      check(`nguon-goc ${width}: the dialog fits the viewport`, box.y >= 0 && box.y + box.height <= 900, JSON.stringify(box))
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+      check(`nguon-goc ${width}: Esc closes and focus returns to the opener`, await button.evaluate((b) => b === document.activeElement))
     } catch (e) {
       check(`nguon-goc ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
