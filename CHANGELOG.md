@@ -39,6 +39,15 @@
 - `GET /api/files` chỉ nhận mã tệp do `POST /api/files` cấp: trước đó người đã đăng nhập có thể tải giấy của người khác và liệt kê bucket.
 - Keycloak khóa tạm tài khoản sau 10 lần sai mật khẩu và yêu cầu mật khẩu từ 8 ký tự, ở cả hai realm (bản đã cài cần đặt lại hoặc chỉnh trong trang quản trị Keycloak, vì realm chỉ được nạp một lần).
 - Tên người viết họ trước ở mọi nơi; hộp việc hiện việc mới nhất lên đầu; thời gian xử lý dưới 1 giờ hiện theo phút.
+- Đồ thị tri thức và liên thông dữ liệu:
+  - Quyết định của trưởng đơn vị trong lúc đồng bộ đang đọc không bị mở lại; quyết định gặp sự cố tạm thời được thử lại tới khi ghi xong, không mất sau vài phút.
+  - Việc xác nhận mà nội dung đã đóng hoặc đã bị bỏ rời khỏi hộp việc khi hoàn tất.
+  - Tên view và cột khóa được có chữ số; cột khóa không được là số điện thoại, email hay số tài khoản; nghĩa cột phải là chữ.
+  - Doanh nghiệp mẫu không ghi đè sổ nguồn liên thông mỗi lần khởi động: đăng ký và nguồn gốc đổi trong ứng dụng được giữ.
+  - Đồng bộ đọc đủ mọi hồ sơ và bước đang chờ của quy trình chi, và một lần đồng bộ không tải được một quy trình thì thất bại, thay vì bỏ quy trình đó khỏi đồ thị.
+  - Bảng tác động: định mức có hạn mức 0 coi như chưa có định mức; hồ sơ thiếu số tiền hoặc đơn vị hợp lệ trả `422`; dấu trừ trước số được bước chặn số nhận đúng; hồ sơ liên hệ dùng chung gọi theo nguồn, không hiện giá trị khóa.
+  - Hộp việc: mức không tính được hiện "Chưa tính được" và không được duyệt hàng loạt; việc hệ thống hiện người gửi "Hệ thống".
+  - Bản đồ liên thông: việc nhà cung cấp và dữ liệu lệch có tiêu đề cố định, không còn tên hay giá trị hồ sơ; hai nguồn gốc ghi khác nhau thì dữ liệu lệch không giao cho ai; mục bản đồ không biến mất khi kiểm tra quyền lỗi thoáng qua; chọn nguồn bị khóa khi AI đang đề xuất.
 - Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
 - `scripts/init-env.sh` không còn dính giá trị mới vào dòng cuối của `.env` khi tệp không kết thúc bằng dấu xuống dòng.
 

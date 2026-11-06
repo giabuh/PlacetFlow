@@ -41,7 +41,9 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const p = { exclude: r.key, unit: r.unit, year: r.year, vendorTaxCode: r.vendorTaxCode, category: r.category, process: r.process, submitter: r.submitter }
     const key = JSON.stringify(p)
     if (slices.has(key)) return slices.get(key)
-    return remember(slices, key, await gw(svc, '/data/rpc/ekg_slice', { method: 'POST', body: { p } }))
+    const slice = await gw(svc, '/data/rpc/ekg_slice', { method: 'POST', body: { p } })
+    // A sync may have committed between the state read and this one: a slice of another version is used once, never kept.
+    return slice?.state?.version === version ? remember(slices, key, slice) : slice
   }
 
   async function compute(svc, user, task, vars, state) {

@@ -24,6 +24,14 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const within = (date, end, days) => Boolean(date) && daysBetween(date, end) >= 0 && daysBetween(date, end) < days
 const close = (a, b) => a / b >= T.ratioLow && a / b <= T.ratioHigh
 const kindOf = (key) => key.split(':')[0]
+// A record's key and label carry its key column's value (a phone number when that column is left unmapped): a contact record
+// leaves the server named by its source (the "nhan" before ": <id>" in its label) and keyed by its view and place only.
+const maskedContacts = (contacts) => contacts.map((c, i) => {
+  const [, view] = c.record.key.split(':')
+  const id = c.record.key.slice(`Record:${view}:`.length)
+  const source = c.record.label?.endsWith(`: ${id}`) ? c.record.label.slice(0, -id.length - 2) : view
+  return { ...c, record: { key: `Record:${view}:lien-he-${i + 1}`, label: source } }
+})
 
 function topReasons(requests) {
   const count = new Map()
@@ -33,11 +41,13 @@ function topReasons(requests) {
 
 export function impactOf({ request: r, slice, viewer, today }) {
   const peers = slice.peers ?? []
+  const contacts = maskedContacts(slice.contacts ?? [])
   const factors = []
   const add = (code, dimension, level, text, facts, path, related = []) => factors.push({ code, dimension, level, text, facts, path, related })
   const here = { node: r.key, label: 'Hồ sơ này' }
-  const b = slice.budget
-  const head = b?.props.headThreshold > 0 ? b.props.headThreshold : null
+  // A limit of 0 is no budget: a share of it would read "Infinity%". The head's threshold on it still holds.
+  const b = slice.budget?.props.limit > 0 ? slice.budget : null
+  const head = slice.budget?.props.headThreshold > 0 ? slice.budget.props.headThreshold : null
   const vendorKey = slice.vendor?.key ?? (r.vendorTaxCode ? `Vendor:mst:${r.vendorTaxCode}` : null)
   const vendorName = slice.vendor?.label ?? (r.vendorTaxCode ? `nhà cung cấp mã số thuế ${r.vendorTaxCode}` : null)
   const atVendor = vendorKey ? [{ edge: 'pays' }, { node: vendorKey, label: vendorName }] : []
@@ -57,7 +67,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
     const pending = sum(pendingList)
     const limit = b.props.limit
     const after = approved + pending + r.amount
-    const used = limit > 0 ? after / limit : Infinity
+    const used = after / limit
     const remaining = limit - after
     const burn = sum(peers.filter((p) => p.props.unit === r.unit && p.props.status === 'approved' && within(p.props.decidedAt, today, T.burnDays)))
     const yearEnd = `${r.year}-12-31`
@@ -71,15 +81,16 @@ export function impactOf({ request: r, slice, viewer, today }) {
       add('budget.runOut', 'budget', 'cao', `Với tốc độ chi ${vnd(burn / 3)} mỗi tháng trong 90 ngày qua, phần còn lại hết vào khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
         { burnPerMonth: Math.round(burn / 3), runOut, yearEnd }, [...atBudget, { fact: `hết vào khoảng ${day(runOut)}` }])
     }
-    if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
-      add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
-        { amount: r.amount, headThreshold: head }, [...atBudget, { fact: `ngưỡng ${vnd(head)}` }])
-    }
     const left = limit - approved - r.amount
     if (pendingList.length && left < pending) {
       add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(left)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
         { left, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], pendingList.map((p) => p.key))
     }
+  }
+
+  if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
+    add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
+      { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget.key, label: slice.budget.label }, { fact: `ngưỡng ${vnd(head)}` }])
   }
 
   // Precedent: the same kind, the same unit or vendor, a close amount, decided in the 12 months before.
@@ -129,7 +140,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
         { count: group.length, total, headThreshold: head }, [here, ...atVendor, { fact: `cộng lại ${vnd(total)}` }], group.map((p) => p.key))
     }
   }
-  for (const c of slice.contacts ?? []) {
+  for (const c of contacts) {
     const who = c.person?.props?.username ?? null
     const personal = who !== null && (who === viewer.username || who === r.submitter)
     const whom = who !== null && who === viewer.username ? 'chính bạn'
@@ -187,7 +198,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
       const gap = Math.round(median(pairs.map((x) => x.gap)))
       const expected = Math.round(ratio * r.amount)
       const when = addDays(r.submittedAt, gap)
-      const against = slice.nextBudget ?? b
+      const against = (slice.nextBudget?.props.limit > 0 ? slice.nextBudget : null) ?? b
       const share = against ? expected / against.props.limit : null
       const level = share === null ? null : share < R.low ? 'thap' : share < R.high ? 'trung-binh' : 'cao'
       add('knockon.recurring', 'knockon', level, `${pairs.length}/${past.length} khoản chi cùng loại cho ${vendorName} trước đây có khoản tiếp theo sau khoảng ${Math.round(gap / 30)} tháng, bằng ${pct(ratio)} khoản trước: dự kiến khoảng ${vnd(expected)} vào khoảng ${month(when)}${against ? `, bằng ${pct(share)} ${against.label}` : ''}.`,
@@ -197,7 +208,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
   }
 
   factors.sort((a, c) => (RANK[c.level] ?? -1) - (RANK[a.level] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
-  return { level: highest(factors.map((f) => f.level)), factors, budget, graph: graphOf(r, slice, factors, vendorKey, vendorName) }
+  return { level: highest(factors.map((f) => f.level)), factors, budget, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
 }
 
 // The panel's small graph: the request in the middle, what it touches around it, then the records and precedents behind
@@ -212,8 +223,14 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     if (nodes.has(source) && nodes.has(target) && !edges.some((e) => e.source === source && e.target === target && e.kind === kind)) edges.push({ source, target, kind })
   }
   put(r.key, r.label || 'Hồ sơ này', 0, 'Hồ sơ đang duyệt', `${vnd(r.amount)} · ${day(r.submittedAt)}`)
-  if (slice.budget) { put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', `Hạn mức ${vnd(slice.budget.props.limit)}`); link(r.key, slice.budget.key, 'chargedTo') }
-  if (slice.unit) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); if (slice.budget) link(slice.budget.key, slice.unit.key, 'ofUnit') }
+  // A budget with a limit of 0 is drawn only when a factor points at it (the head's threshold), and then without a limit.
+  const limit = slice.budget?.props.limit
+  if (slice.budget && (limit > 0 || factors.some((f) => f.path.some((s) => s.node === slice.budget.key)))) {
+    put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit > 0 ? `Hạn mức ${vnd(limit)}` : `Ngưỡng của trưởng đơn vị ${vnd(slice.budget.props.headThreshold)}`)
+    link(r.key, slice.budget.key, 'chargedTo')
+  }
+  // The unit hangs off the budget node: without that node it would float unlinked.
+  if (slice.unit && nodes.has(slice.budget?.key)) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); link(slice.budget.key, slice.unit.key, 'ofUnit') }
   if (slice.submitter) { put(slice.submitter.key, slice.submitter.label, 1, 'Nhân sự · ns_can_bo'); link(r.key, slice.submitter.key, 'submittedBy') }
   if (slice.category) { put(slice.category.key, slice.category.label, 1, 'Kế toán · danh mục loại chi'); link(r.key, slice.category.key, 'inCategory') }
   if (vendorKey) {
@@ -238,7 +255,7 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     put(p.key, p.label, 2, p.key.startsWith('Request:import:') ? `Tài chính · sổ chi cũ · ${p.key.slice('Request:import:'.length)}` : 'Quy trình',
       `${vnd(p.props.amount)} · ${day(p.props.submittedAt)} · ${STATUS[p.props.status] ?? ''}`)
     if (vendorKey && p.props.vendor === vendorKey) link(p.key, vendorKey, 'pays')
-    else if (slice.budget && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget.key, 'chargedTo')
+    else if (nodes.has(slice.budget?.key) && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget.key, 'chargedTo')
     else if (slice.category && p.props.category === r.category) link(p.key, slice.category.key, 'inCategory')
   }
   for (const rec of slice.vendorRecords ?? []) {

@@ -66,6 +66,16 @@ test('a reviewer or staff member of an expense request gets its impact; the subm
   assert.equal((await call('GET', '/api/tasks/t1/impact')).statusCode, 403)
 })
 
+test('an expense request whose amount or unit is invalid answers 422, not the 404 of a process without an amount', async (t) => {
+  const { state, call } = await harness(t)
+  for (const vars of [{ ...VARS, soTien: 0 }, { ...VARS, soTien: 'abc' }, { ...VARS, donVi: '' }]) {
+    state.vars = vars
+    const res = await call('GET', '/api/tasks/t1/impact')
+    assert.equal(res.statusCode, 422, JSON.stringify(vars))
+    assert.equal(res.json().message, 'Hồ sơ này chưa có số tiền hoặc đơn vị chịu chi hợp lệ')
+  }
+})
+
 test('a graph that cannot be read answers 503 with a plain message', async (t) => {
   const { call } = await harness(t, { sliceDown: true })
   const res = await call('GET', '/api/tasks/t1/impact')
@@ -76,6 +86,7 @@ test('a graph that cannot be read answers 503 with a plain message', async (t) =
 test('the inbox shows each expense task\'s level; batch approval leaves Cao and above, or a failed level, to be read', async (t) => {
   const { state, call } = await harness(t)
   assert.equal((await call('GET', '/api/tasks')).json()[0].impactLevel, 'trung-binh')
+  assert.equal((await call('GET', '/api/tasks')).json()[0].impactFailed, false)
   state.version = 2
   state.slice = HIGH
   const high = await call('POST', '/api/tasks/batch', { ids: ['t1'] })
@@ -83,7 +94,9 @@ test('the inbox shows each expense task\'s level; batch approval leaves Cao and 
   assert.deepEqual(high.json(), { done: [], skipped: [{ id: 't1', message: 'Mức tác động Cao, hãy xem từng hồ sơ' }] })
   state.version = 3
   state.sliceDown = true
-  assert.equal((await call('GET', '/api/tasks')).json()[0].impactLevel, null, 'the inbox still opens')
+  const failed = (await call('GET', '/api/tasks')).json()[0]
+  assert.equal(failed.impactLevel, null, 'the inbox still opens')
+  assert.equal(failed.impactFailed, true, 'the inbox tells a failed level from no amount')
   assert.equal((await call('POST', '/api/tasks/batch', { ids: ['t1'] })).json().skipped[0].message, 'Chưa tính được mức tác động, hãy xem từng hồ sơ')
   state.version = 4
   state.sliceDown = false

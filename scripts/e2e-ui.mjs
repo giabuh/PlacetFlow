@@ -615,7 +615,8 @@ async function lienThongFlow() {
     await api('tp.kho', `/tasks/${encodeURIComponent(source.id)}`, { values: { decision: 'duyet' } })
     const match = await waitTask('tp.kho', 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)')
     check('lien-thong: a vendor match reaches the head of Kho', Boolean(match))
-    const visits = [['qt.hethong', '#/lien-thong', 'Liên thông giữa các nguồn', /Kho vận/]]
+    // The drawing hides below md (BanDoMap.vue); the sources table holds the same blocks at every width.
+    const visits = [['qt.hethong', '#/lien-thong', 'Nguồn trong đồ thị', /Kho vận/]]
     if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp có thể là', /An Phát/])
     for (const width of [1440, 390]) {
       for (const [user, hash, region, expected] of visits) {
@@ -634,6 +635,8 @@ async function lienThongFlow() {
           const text = await panel.innerText()
           check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
           if (user === 'qt.hethong') {
+            check(`${name}: the drawing shows on a wide screen and hides on a phone`,
+              (await page.getByRole('img', { name: /^Bản đồ liên thông/ }).isVisible()) === (width === 1440))
             check(`${name}: Kho's source is active`, /Đang hoạt động/.test(await page.getByRole('region', { name: 'Nguồn đã đăng ký' }).innerText()))
           }
           check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))

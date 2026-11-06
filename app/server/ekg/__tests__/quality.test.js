@@ -83,6 +83,12 @@ test('without a master source the conflict is listed but assigned to nobody; a p
   assert.deepEqual(findConflicts(setup(reg, rows)), [])
 })
 
+test('two master sources that disagree leave the conflict unassigned: neither is told to fix a value it owns', () => {
+  const reg = REG.map((e) => (e.view === 'kt_dt' ? { ...e, goc: ['Vendor.bankAccount'] } : e))
+  assert.deepEqual(findConflicts(setup(reg)).map((x) => [x.concept, x.master, x.deviating, x.members.map((m) => m.master)]),
+    [['bankAccount', null, null, [false, false]]])
+})
+
 test('an entity a personal record belongs to is restricted: its other records never make a conflict', () => {
   const reg = [REG[2], REG[1], { ...REG[1], view: 'ca_nhan', ca_nhan: true }]
   const rows = { mh_ncc: [ROWS.mh_ncc[0]], kt_dt: [{ ma: 'DT-1', ten: 'Vân Khê', mst: '9900100001', stk: '190355550099' }],

@@ -12,7 +12,8 @@ register('./vue-hooks.mjs', import.meta.url)
 export async function renderSfc(file, props = {}, slots = {}, provide = {}) {
   const { default: component } = await import(new URL(`../src/${file}`, import.meta.url))
   const app = createSSRApp({ render: () => h(component, props, slots) })
-  for (const [key, value] of Object.entries(provide)) app.provide(key, value)
+  // Reflect.ownKeys keeps Symbol keys (the RUN, ROUTE… of core/run.js), which Object.entries drops.
+  for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key])
   const html = await renderToString(app)
   // Vue's fragment markers would split a sentence a test reads.
   return html.replace(/<!--[\s\S]*?-->/g, '')

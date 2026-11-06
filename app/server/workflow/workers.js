@@ -4,7 +4,7 @@
 // and the process moves on.
 import { gw, bffToken } from '../infra/platform.js'
 
-export function startWorker(topic, handler, log, { retry = false } = {}) {
+export function startWorker(topic, handler, log, { retry = false, untilDone = false } = {}) {
   const workerId = `bff-${process.pid}`
   const tick = async () => {
     try {
@@ -22,11 +22,13 @@ export function startWorker(topic, handler, log, { retry = false } = {}) {
           log.error({ err: e, detail: e.detail, job: job.id, topic }, 'worker failed')
           if (retry) {
             // Completing without the handler's variables would break the next step (a DMN on missing lookups):
-            // hand the job back; Flowable retries it a minute later, then parks it as a dead-letter job.
+            // hand the job back; Flowable retries it a minute later, then parks it as a dead-letter job. An untilDone handler is
+            // idempotent and its work must not be lost: its job never runs out of retries.
+            const retries = untilDone ? Math.max(job.retries ?? 3, 1) : Math.max((job.retries ?? 3) - 1, 0)
             try {
               await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${job.id}/fail`, {
                 method: 'POST',
-                body: { workerId, errorMessage: String(e.message).slice(0, 500), retries: Math.max((job.retries ?? 3) - 1, 0), retryTimeout: 'PT1M' },
+                body: { workerId, errorMessage: String(e.message).slice(0, 500), retries, retryTimeout: 'PT1M' },
               })
             } catch (failErr) {
               // The lock expires on its own (lockDuration): the job comes back then, without a retry being spent.

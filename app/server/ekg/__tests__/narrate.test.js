@@ -16,6 +16,16 @@ test('numbers, percents and dates are read whole', () => {
   assert.deepEqual(numbersOf('Đã dùng 92%, còn 45.000.000 đ, hết vào 17/11/2026. Năm 2027.'), ['92', '45.000.000', '17/11/2026', '2027'])
 })
 
+test('a minus sign is part of the number, a hyphen between two numbers is not', () => {
+  assert.deepEqual(numbersOf('Sau khi duyệt còn -5.000.000 đ, từ 06/12/2026 đến 2026-2027, đã dùng 105%.'), ['-5.000.000', '06/12/2026', '2026', '2027', '105'])
+})
+
+test('a shortfall worded as money left is not the AI\'s', async () => {
+  const short = { level: 'cao', factors: [{ level: 'cao', text: 'Sau khi duyệt còn -5.000.000 đ, không đủ cho 2 đề nghị đang chờ (30.000.000 đ).' }] }
+  const narrate = createNarrator({ chat: answering('Sau khi duyệt còn 5.000.000 đ, không đủ cho 2 đề nghị đang chờ (30.000.000 đ).') })
+  assert.deepEqual(await narrate(short), { text: templateSummary(short), by: 'template' })
+})
+
 test('the fixed sentence names the level and the top factor', () => {
   assert.equal(templateSummary(impact), 'Mức Cao: Nếu duyệt, Ngân sách Phòng Marketing 2026 đã dùng 92% (555.000.000 đ trên 600.000.000 đ, gồm 0 đ đang chờ duyệt). Còn 1 yếu tố khác.')
   assert.equal(templateSummary({ level: null, factors: [] }), 'Chưa đủ dữ liệu để đánh giá mức tác động.')

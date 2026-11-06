@@ -31,9 +31,9 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
     if (!(await rpc(svc, 'ekg_de_xuat_gan', { id: item.id, pid: pi.id }))) await close(svc, [pi.id])
   }
 
-  async function reconcile(svc, rows) {
+  async function reconcile(svc, rows, readAt) {
     const heads = new Map((rows.units ?? []).filter((u) => u.nhom_truong).map((u) => [u.ma_dv, u.nhom_truong]))
-    const { start = [], close: gone = [] } = await rpc(svc, 'ekg_de_xuat_dong_bo', { items: qualityOf(rows) })
+    const { start = [], close: gone = [] } = await rpc(svc, 'ekg_de_xuat_dong_bo', { items: qualityOf(rows), readAt })
     await close(svc, gone)
     for (const item of start) {
       const group = heads.get(item.don_vi)
@@ -55,8 +55,11 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
 
   // Form properties cannot say "required when": the completion route asks here first (spec 2, C6).
   async function check(svc, task, values = {}) {
-    const d = await proposalOf(svc, task)
-    if (d.trang_thai !== 'mo') throw new HttpError(409, 'Nội dung này đã được xử lý')
+    // A task whose proposal is closed or gone is one a failed close() left behind: remove it, or it never leaves the inbox.
+    const dead = () => close(svc, [task.processInstanceId])
+    // Only proposalOf's own not-found (no gateway detail): a gateway 404 says nothing about the proposal.
+    const d = await proposalOf(svc, task).catch(async (e) => { if (e.status === 404 && !e.detail) await dead(); throw e })
+    if (d.trang_thai !== 'mo') { await dead(); throw new HttpError(409, 'Nội dung này đã được xử lý') }
     if (!DECISIONS[d.loai]?.includes(values.decision)) throw new HttpError(400, 'Quyết định không hợp lệ cho việc này')
     if (d.loai === 'nguon' && values.decision === 'tra-lai' && !filled(values.yKien)) throw new HttpError(400, 'Hãy ghi ý kiến khi trả lại')
     if (d.loai === 'xung-dot' && values.decision === 'chap-nhan' && !filled(values.lyDo)) throw new HttpError(400, 'Hãy ghi lý do khác biệt là đúng')
@@ -71,10 +74,18 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
   async function decide(job, vars) {
     if (!isSystemProcess(job.processDefinitionId)) throw new Error(`ekg-lien-thong: job ${job.id} is not from a system process`)
     const svc = await bffToken()
-    const out = await rpc(svc, 'ekg_quyet_dinh', {
-      id: Number(vars.deXuatId), pid: job.processInstanceId, decision: vars.decision, by: vars.lastApprover ?? '',
-      note: String(vars.yKien || vars.lyDo || ''), vendor: vars.ungVien || null,
-    })
+    let out
+    try {
+      out = await rpc(svc, 'ekg_quyet_dinh', {
+        id: Number(vars.deXuatId), pid: job.processInstanceId, decision: vars.decision, by: vars.lastApprover ?? '',
+        note: String(vars.yKien || vars.lyDo || ''), vendor: vars.ungVien || null,
+      })
+    } catch (e) {
+      // Only the two refusals ekg_quyet_dinh raises on purpose (another instance, an invalid decision) are final; anything else is retried.
+      if (!/"code":\s*"(42501|22023)"/.test(e.detail ?? '')) throw e
+      log.error({ err: e, detail: e.detail, job: job.id, id: vars.deXuatId }, 'ekg: decision refused')
+      return []
+    }
     if (out?.applied) touch()
     return []
   }

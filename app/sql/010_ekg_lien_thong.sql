@@ -12,6 +12,11 @@ ALTER TABLE api.ekg_nguon
 -- 009 created these CHECKs inline on databases that already exist; replace them with the spec 2 lists.
 ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_thuc_the_check;
 ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_thuc_the_check CHECK (thuc_the IN ('Person', 'Vendor', 'Category', 'Asset'));
+-- The names the BFF accepts (digits after the first character), and a leading _ as 009 allowed, so no existing row fails.
+ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_view_check;
+ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_view_check CHECK (view ~ '^[a-z_][a-z0-9_]*$');
+ALTER TABLE api.ekg_nguon DROP CONSTRAINT IF EXISTS ekg_nguon_khoa_check;
+ALTER TABLE api.ekg_nguon ADD CONSTRAINT ekg_nguon_khoa_check CHECK (khoa ~ '^[a-z_][a-z0-9_]*$');
 ALTER TABLE ekg.edge DROP CONSTRAINT IF EXISTS edge_kind_check;
 ALTER TABLE ekg.edge ADD CONSTRAINT edge_kind_check CHECK (kind IN ('memberOf', 'subOrganizationOf', 'hasRole', 'hasStep', 'reviewedBy', 'usesRule',
   'readsSource', 'ofProcess', 'submittedBy', 'chargedTo', 'pays', 'inCategory', 'atStep', 'on', 'by', 'issuedFor', 'ofUnit', 'fromSource', 'ownedBy',
@@ -130,6 +135,7 @@ END $$;
 --   open, present              -> content refreshed (the note of an earlier round kept)
 --   new                        -> mo
 --   accepted (chap-nhan)       -> never reopened
+-- A row decided after `readAt` (when the sync began reading) is not reopened: the items are older than the decision.
 -- `start` lists every open proposal of a unit without an instance (new ones, and starts that failed before), sources included.
 CREATE OR REPLACE FUNCTION api.ekg_de_xuat_dong_bo(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -137,6 +143,7 @@ DECLARE
   closing jsonb;
   c int;
   changed int := 0;
+  read_at timestamptz := coalesce((p ->> 'readAt')::timestamptz, now());
 BEGIN
   IF jsonb_typeof(p -> 'items') IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'ekg_de_xuat_dong_bo: items must be an array' USING ERRCODE = '22023';
@@ -165,11 +172,13 @@ BEGIN
   GET DIAGNOSTICS c = ROW_COUNT; changed := changed + c;
   UPDATE ekg.de_xuat d SET trang_thai = 'mo', noi_dung = w.noi_dung || jsonb_build_object('lanTruoc', 'Lần trước báo đã sửa nhưng dữ liệu vẫn lệch'),
     don_vi = w.don_vi, doi_tuong = w.doi_tuong, process_instance_id = NULL, ket_qua = NULL, dong_luc = NULL
-  FROM ekg_want_item w WHERE w.khoa_van_tay = d.khoa_van_tay AND d.trang_thai = 'cho-kiem-tra';
+  FROM ekg_want_item w WHERE w.khoa_van_tay = d.khoa_van_tay AND d.trang_thai = 'cho-kiem-tra'
+    AND (d.ket_qua IS NULL OR (d.ket_qua ->> 'at')::timestamptz < read_at);
   GET DIAGNOSTICS c = ROW_COUNT; changed := changed + c;
   UPDATE ekg.de_xuat d SET trang_thai = 'mo', noi_dung = w.noi_dung, don_vi = w.don_vi, doi_tuong = w.doi_tuong, process_instance_id = NULL,
     ket_qua = NULL, dong_luc = NULL, tao_luc = now()
-  FROM ekg_want_item w WHERE w.khoa_van_tay = d.khoa_van_tay AND d.trang_thai IN ('tu-dong-dong', 'da-xu-ly');
+  FROM ekg_want_item w WHERE w.khoa_van_tay = d.khoa_van_tay AND d.trang_thai IN ('tu-dong-dong', 'da-xu-ly')
+    AND (d.ket_qua IS NULL OR (d.ket_qua ->> 'at')::timestamptz < read_at);
   GET DIAGNOSTICS c = ROW_COUNT; changed := changed + c;
   INSERT INTO ekg.de_xuat (loai, khoa_van_tay, doi_tuong, noi_dung, don_vi)
   SELECT w.loai, w.khoa_van_tay, w.doi_tuong, w.noi_dung, w.don_vi FROM ekg_want_item w
@@ -212,7 +221,8 @@ BEGIN
     RAISE EXCEPTION 'ekg_quyet_dinh: proposal % belongs to another process instance', d.id USING ERRCODE = '42501';
   END IF;
   IF d.trang_thai <> 'mo' OR d.ket_qua IS NOT NULL THEN RETURN jsonb_build_object('applied', false, 'reason', 'decided'); END IF;
-  result := jsonb_build_object('decision', dec, 'by', who, 'note', coalesce(p ->> 'note', ''), 'vendor', p ->> 'vendor', 'at', now());
+  -- When it was applied, after the lock: a sync's readAt is compared with it, and now() would be the transaction's start.
+  result := jsonb_build_object('decision', dec, 'by', who, 'note', coalesce(p ->> 'note', ''), 'vendor', p ->> 'vendor', 'at', clock_timestamp());
   subject_view := d.noi_dung -> 'subject' ->> 'view';
   subject_id := d.noi_dung -> 'subject' ->> 'id';
   IF d.loai = 'nguon' AND dec = 'duyet' THEN

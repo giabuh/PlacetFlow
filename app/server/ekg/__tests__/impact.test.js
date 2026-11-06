@@ -172,3 +172,47 @@ test('spec 2: a key value the departments record differently — assigned, repor
   assert.equal(run({ conflicts: [c()] }).level, 'cao', 'it alone raises the level')
   assert.equal(run().factors.some((f) => f.code === 'anomaly.dataConflict' || f.code === 'anomaly.assetHeld'), false, 'a spec 1 slice has neither')
 })
+
+test('a budget with a limit of 0 is no budget: no usage share, no recurring share, never "Infinity"', () => {
+  const zero = (x) => ({ ...x, props: { ...x.props, limit: 0 } })
+  const i = run({ budget: zero(B), nextBudget: zero(NEXT), peers: RENEWALS })
+  assert.equal(factor(i, 'budget.usage'), undefined)
+  assert.equal(factor(i, 'budget.none').level, null)
+  assert.equal(i.budget, null)
+  assert.equal(factor(i, 'knockon.recurring').level, null)
+  assert.equal(i.factors.some((f) => /Infinity/.test(f.text)), false)
+  assert.match(factor(run({ nextBudget: zero(NEXT), peers: RENEWALS }), 'knockon.recurring').text, /bằng \d+% Ngân sách Phòng Marketing 2026\./, 'a 0 limit next year falls back to this year')
+})
+
+test('a contact record keyed by its phone number is named by its source: the number is in no text, label or node id', () => {
+  const contacts = [{ via: 'email', tail: 'n', record: { key: 'Record:ns_lien_he:0908123456', label: 'Liên hệ cá nhân: 0908123456' }, person: null }]
+  const i = run({ contacts })
+  const f = factor(i, 'anomaly.sharedContact')
+  assert.match(f.text, /với một hồ sơ liên hệ của Phòng Nhân sự \(Liên hệ cá nhân\)\./)
+  assert.equal(JSON.stringify(i).includes('0908123456'), false, 'nor in the path or the graph')
+  const node = i.graph.nodes.find((n) => n.kind === 'Record')
+  assert.deepEqual([node.label, i.graph.edges.some((e) => e.target === node.id && e.kind === 'sharesContact')], ['Liên hệ cá nhân', true])
+  assert.equal(f.path.some((s) => s.node === node.id), true, 'the factor path and the graph name the same node')
+})
+
+test('a limit of 0 keeps the head\'s threshold: split, first vendor and near-threshold still fire; the budget node agrees with the factors', () => {
+  const zero = { ...B, props: { ...B.props, limit: 0 } }
+  const split = run({ budget: zero, peers: [peer({ vendor: V, amount: 20e6, submittedAt: '2026-10-25' }), peer({ vendor: V, amount: 15e6, submittedAt: '2026-10-18', status: 'pending' })] }, { amount: 20e6 })
+  assert.equal(factor(split, 'anomaly.split').level, 'cao')
+  assert.equal(factor(run({ budget: zero }, { amount: 25e6 }), 'anomaly.newVendor').level, 'trung-binh')
+  assert.equal(factor(split, 'budget.usage'), undefined)
+  assert.equal(factor(split, 'knockon.pendingShortfall'), undefined, 'no shortfall against a limit that is not set')
+  assert.equal(split.graph.nodes.some((n) => n.id === B.key), false, 'no budget node when no factor points at it')
+  const near = run({ budget: zero }, { amount: 45e6 })
+  assert.equal(factor(near, 'budget.nearThreshold').level, 'trung-binh')
+  const node = near.graph.nodes.find((n) => n.id === B.key)
+  assert.equal(node.facts, 'Ngưỡng của trưởng đơn vị 50.000.000 đ', 'the node the threshold factor points at says no limit')
+  for (const i of [split, near]) assert.equal(JSON.stringify(i).includes('Infinity') || JSON.stringify(i).includes('Hạn mức 0'), false)
+  // Precedents of the same unit and year, with no vendor: drawn against the category, not the budget node left out.
+  const precedents = run({ budget: zero, peers: [1, 2, 3].map((m) => peer({ amount: 30e6, category: 'phan-mem', submittedAt: `2026-0${m}-01` })) }, { amount: 30e6 })
+  assert.equal(factor(precedents, 'precedent.similar').level, 'thap')
+  for (const i of [split, near, precedents]) {
+    const linked = new Set(i.graph.edges.flatMap((e) => [e.source, e.target]))
+    assert.deepEqual(i.graph.nodes.filter((n) => n.id !== REQUEST.key && !linked.has(n.id)).map((n) => n.id), [], 'every node has an edge')
+  }
+})

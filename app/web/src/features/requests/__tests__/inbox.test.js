@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter } from '../inbox.js'
+import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter, senderName } from '../inbox.js'
 import { routeOf } from '../../../core/router.js'
 
 const tasks = [
@@ -123,4 +123,23 @@ test('bulk approval takes AI-valid tasks below Cao', () => {
   const t = (aiVerdict, impactLevel) => ({ aiVerdict, impactLevel })
   assert.deepEqual([t('hop-le', null), t('hop-le', 'trung-binh'), t('hop-le', 'cao'), t('hop-le', 'nghiem-trong'), t('can-luu-y', 'thap')].map(batchable),
     [true, true, false, false, false])
+  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: null, impactFailed: true }), false, 'a level that could not be computed is read one by one')
+})
+
+test('a system task (no initiator) is sent by "Hệ thống"', () => {
+  assert.equal(senderName({ initiator: 'sv1' }), 'sv1')
+  assert.equal(senderName({}), 'Hệ thống')
+})
+
+test('the inbox row of a system task names no sender after "từ" and shows "Hệ thống"; a failed level reads "Chưa tính được"', async () => {
+  const { renderSfc } = await import('../../../../dev/render-sfc.mjs')
+  const { ref } = await import('vue')
+  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.js')
+  const row = { id: 't1', name: 'Xác nhận nguồn', title: 'Nguồn tp.kho', processKey: 'xac-nhan-lien-thong', aiVerdict: 'hop-le', impactLevel: null, impactFailed: true }
+  const html = await renderSfc('features/requests/Tasks.vue', { tasks: [row], handled: [], busy: '' }, {},
+    { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) })
+  assert.match(html, /Nguồn tp\.kho/)
+  assert.doesNotMatch(html, /· từ/)
+  assert.match(html, />Hệ thống</)
+  assert.match(html, />Chưa tính được</)
 })

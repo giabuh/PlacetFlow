@@ -14,7 +14,7 @@ import Fields from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
 import { fetchImpact } from '../ekg/impact.js'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
-import { isLienThong, fetchProposal } from '../ekg/lien-thong.js'
+import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -110,7 +110,7 @@ const clarify = () => run('Đang soạn câu hỏi…', async () => {
 })
 
 const decide = () => run('Đang lưu…', async () => {
-  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: lienThong.value && taskValues.value.decision !== 'dong-y' ? { ...taskValues.value, ungVien: undefined } : taskValues.value } })
+  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(taskValues.value, lienThong.value) } })
   await refresh()
   emit('done')
 })

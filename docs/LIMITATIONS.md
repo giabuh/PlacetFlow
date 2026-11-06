@@ -8,13 +8,18 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
   - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.
   - Mức tác động chỉ để tham khảo và không đổi định tuyến.
-  - Mỗi lần đồng bộ đọc tối đa 1000 dòng mỗi trang và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
+  - Mỗi lần đồng bộ đọc đủ mọi hồ sơ và bước đang chờ của quy trình chi; danh sách tài khoản, người giữ vai trò và quy trình đã triển khai đọc tối đa 1000 dòng và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
   - Một bản cài là một tổ chức.
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
   - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
+  - Một mục dữ liệu lệch được nhận ra qua các lần đồng bộ bằng dấu vân tay gồm cả các giá trị lệch. Khi giá trị của một mục đang mở đổi mà vẫn lệch (ví dụ một phòng sửa sang giá trị thứ ba), mục cũ tự đóng và việc của nó bị hủy, rồi một mục mới mở với việc mới, không mang ghi chú của mục cũ; mục cũ giữ lịch sử của nó. Mục đã "chấp nhận khác biệt" cũng thành mục mới cần xử lý khi giá trị đổi.
+  - Khi hai nguồn gốc của cùng một khóa ghi khác nhau, hoặc một nguồn gốc tự ghi khác nhau, dữ liệu lệch chỉ hiện trên bản đồ và không giao cho ai. Quản trị hệ thống đặt một nguồn gốc duy nhất (`PATCH /api/admin/lien-thong/nguon/:view`, `goc`). Bản đồ hiện các mục này, và mọi việc xác nhận nhà cung cấp hay dữ liệu lệch, bằng tiêu đề cố định, không nêu loại khóa, tên hồ sơ hay giá trị nào.
+  - Đề xuất đăng ký (`POST /api/admin/lien-thong/goi-y`) có thể chọn cột khóa mà bước đăng ký sẽ từ chối (cột số điện thoại, email hay số tài khoản); quản trị viên chọn cột khóa khác.
+  - Bảng tác động gọi nguồn của một hồ sơ liên hệ dùng chung là "Phòng Nhân sự", vì lát đồ thị không mang đơn vị của hồ sơ đó.
   - Trưởng đơn vị không sửa bảng nghĩa ngay trong việc xác nhận, chỉ duyệt hoặc trả lại kèm ý kiến. Quản trị hệ thống sửa rồi gửi lại.
   - Bản đồ liên thông xếp các nguồn trên một vòng: khoảng 8 nguồn thì các khối còn không chồng lên nhau.
   - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
+  - Ở doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`), một nguồn mẫu mà quản trị viên đã gỡ sẽ có lại ở lần khởi động sau, ở trạng thái hoạt động và không cần xác nhận, vì mỗi lần khởi động đều chạy lại dữ liệu mẫu (`app/sql/demo/doanh-nghiep/003_ekg.sql`, `ON CONFLICT (view) DO NOTHING`) và dữ liệu mẫu chỉ bỏ qua các dòng đang có.
   - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.

@@ -17,13 +17,15 @@ export function createSync({ gw, bffToken, idp, log, read = readSources, orgName
   async function once() {
     const svc = await bffToken()
     try {
+      // Before the read: a decision taken while it runs is newer than this data, and reconcile leaves it alone.
+      const readAt = new Date().toISOString()
       const rows = await read({ gw, svc, idp, log })
       const p = { at: new Date().toISOString(), ...project({ ...rows, orgName }) }
       const bytes = Buffer.byteLength(JSON.stringify(p))
       if (bytes > WARN_BYTES) log.warn({ bytes }, 'ekg sync payload above 5 MB')
       const written = await gw(svc, '/data/rpc/ekg_sync', { method: 'POST', body: { p } })
       // Proposals and conflicts follow the graph just written (spec 2, C6); the next sync retries what fails here.
-      if (reconcile) await reconcile(svc, rows).catch((err) => log.warn({ err, detail: err.detail }, 'ekg reconcile failed'))
+      if (reconcile) await reconcile(svc, rows, readAt).catch((err) => log.warn({ err, detail: err.detail }, 'ekg reconcile failed'))
       return written
     } catch (e) {
       // The panel shows the last error next to the last sync time, so a stale graph is never silent.

@@ -11,7 +11,7 @@ const SYSTEM = 'Bạn tóm tắt cho người duyệt một đề nghị chi, b�
 const MAX = 600
 const CACHE = 200
 
-export const numbersOf = (text) => (String(text).match(/\d[\d./,]*\d|\d/g) ?? []).map((n) => n.replace(/[.,]+$/, ''))
+export const numbersOf = (text) => (String(text).match(/(?<!\d)-?\d[\d./,]*\d|(?<!\d)-?\d/g) ?? []).map((n) => n.replace(/[.,]+$/, ''))
 
 export function templateSummary({ level, factors }) {
   if (!level) return 'Chưa đủ dữ liệu để đánh giá mức tác động.'

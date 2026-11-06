@@ -6,7 +6,7 @@ import { computed, inject, ref } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter } from './inbox.js'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter, senderName } from './inbox.js'
 import { input } from '../../ui/classes.js'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.js'
 import { filterRows } from '../../ui/table.js'
@@ -31,7 +31,7 @@ const filtered = computed(() => filterTasks(props.tasks, filter.value))
 const hasFilter = computed(() => !!(filter.value.process || filter.value.ai || filter.value.muc))
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
-const searchFields = (t) => [t.title, t.initiator]
+const searchFields = (t) => [t.title, senderName(t)]
 const query = ref('')
 const shown = computed(() => filterRows(filtered.value, query.value, searchFields))
 
@@ -94,7 +94,7 @@ const handledColumns = [
         <template #cell-task="{ row: t }">
           <div class="flex min-w-0 flex-col gap-1">
             <span class="wrap-anywhere font-medium">{{ t.title }}</span>
-            <span class="text-micro text-fog">{{ t.name }} · từ {{ t.initiator }}</span>
+            <span class="text-micro text-fog">{{ t.name }}<template v-if="t.initiator"> · từ {{ t.initiator }}</template></span>
             <p v-if="t.escalation" class="text-amber">Tự động chuyển cấp: {{ t.escalation }}</p>
           </div>
         </template>
@@ -102,7 +102,7 @@ const handledColumns = [
           <UiBadge :tone="t.taskDefinitionKey === 'supplement' ? 'wait' : 'current'">{{ t.name }}</UiBadge>
         </template>
         <template #cell-sender="{ row: t }">
-          <span class="font-medium text-charcoal">{{ t.initiator }}</span>
+          <span class="font-medium text-charcoal">{{ senderName(t) }}</span>
         </template>
         <template #cell-process="{ row: t }"><span class="block min-w-40 max-w-56 whitespace-normal">{{ processName(t) }}</span></template>
         <template #cell-ai="{ row: t }">
@@ -111,6 +111,7 @@ const handledColumns = [
         </template>
         <template #cell-impact="{ row: t }">
           <UiBadge v-if="t.impactLevel" :tone="toneOf('impact', t.impactLevel)">{{ IMPACT_LABEL[t.impactLevel] }}</UiBadge>
+          <UiBadge v-else-if="t.impactFailed" tone="neutral">Chưa tính được</UiBadge>
           <span v-else class="text-fog">—</span>
         </template>
         <template #cell-action="{ row: t }">

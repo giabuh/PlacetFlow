@@ -63,8 +63,9 @@ export function findConflicts({ records, vendors, registry }) {
       const holders = (members.get(e.key) ?? []).filter((r) => r.values[concept])
       const values = [...new Set(holders.map((r) => r.values[concept]))].sort()
       if (values.length < 2) continue
-      // The master is a record whose source owns this value (goc); with none, nobody can be told which value is right.
-      const master = holders.find((r) => (source.get(r.view)?.goc ?? []).includes(`Vendor.${concept}`)) ?? null
+      // The master is a record whose source owns this value (goc); with none, or two that disagree, nobody can be told which is right.
+      const masters = holders.filter((r) => (source.get(r.view)?.goc ?? []).includes(`Vendor.${concept}`))
+      const master = new Set(masters.map((r) => r.values[concept])).size === 1 ? masters[0] : null
       const base = { entity: e.key, entityLabel: e.label, concept, conceptLabel: CONCEPT_LABEL[concept], values,
         members: holders.map((r) => ({ ...info(r), id: r.id, value: r.values[concept], master: r === master })) }
       if (!master) { out.push({ ...base, master: null, deviating: null }); continue }

@@ -19,7 +19,6 @@ INSERT INTO api.ekg_nguon (view, khoa, thuc_the, khai_niem, nhan, phong_ban, don
   ('kt_loai_chi', 'ma', 'Category', '{"ma":"Category.code","ten":"Category.name"}', 'Loại chi', 'Phòng Kế toán', 'ktoan', 'false', '{}'),
   ('mh_ncc', 'ma_ncc', 'Vendor', '{"mst":"Vendor.taxCode","ten":"Vendor.name","sdt":"Vendor.phone","email":"Vendor.email","stk":"Vendor.bankAccount"}', 'Nhà cung cấp', 'Phòng Mua hàng', 'mh', 'false', '{Vendor.taxCode,Vendor.bankAccount}'),
   ('ns_lien_he', 'ma_cb', 'Person', '{"ma_cb":"Person.id","sdt":"Person.phone","email":"Person.email","stk":"Person.bankAccount"}', 'Liên hệ cá nhân', 'Phòng Nhân sự', 'ns', 'true', '{}')
-ON CONFLICT (view) DO UPDATE SET khoa = excluded.khoa, thuc_the = excluded.thuc_the, khai_niem = excluded.khai_niem,
-  nhan = excluded.nhan, phong_ban = excluded.phong_ban, don_vi = excluded.don_vi, ca_nhan = excluded.ca_nhan, goc = excluded.goc;
+ON CONFLICT (view) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
