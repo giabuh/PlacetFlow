@@ -67,7 +67,7 @@ Bài toán, điểm mới và nguồn trích dẫn: [docs/PROBLEM.md](docs/PROBL
 
 ## Chạy nhanh
 
-Cần Docker 24+, Docker Compose v2.20+, khoảng 10 GB RAM trống, `curl` và `jq`.
+Cần Docker 24+, Docker Compose v2.20+, ít nhất 4 GB RAM trống (8 GB nếu chạy mô hình AI trên máy bằng Ollama), `curl` và `jq`.
 
 ```bash
 git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
