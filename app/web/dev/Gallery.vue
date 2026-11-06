@@ -23,7 +23,7 @@ import FlowDiagram from '../src/ui/FlowDiagram.vue'
 import CanvasAssistant from '../src/features/canvas/components/CanvasAssistant.vue'
 import AssistantNotes from '../src/features/canvas/components/AssistantNotes.vue'
 import StartCard from '../src/features/canvas/components/StartCard.vue'
-import { control, area } from '../src/ui/classes.js'
+import { control, input, textarea } from '../src/ui/classes.js'
 import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
 
@@ -217,11 +217,11 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2">
           <UiField id="g-type" label="Loại giấy" required>
-            <select id="g-type" v-model="choice" :class="control"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
+            <select id="g-type" v-model="choice" :class="input"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
           </UiField>
-          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="control" inputmode="numeric" /></UiField>
-          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="control" /></UiField>
-          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="area"></textarea></UiField>
+          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="input" inputmode="numeric" /></UiField>
+          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="input" /></UiField>
+          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="textarea"></textarea></UiField>
         </div>
       </UiPanel>
     </section>

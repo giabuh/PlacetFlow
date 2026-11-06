@@ -95,8 +95,8 @@ watch(inject(RELOAD), loadAll)
     <div v-else-if="!board && busy" class="flex flex-col gap-4 lg:flex-row lg:items-start" aria-label="Đang tải">
       <div v-for="n in 3" :key="n" class="flex flex-col gap-3 rounded-card border border-ash bg-paper-soft p-4 lg:w-72 lg:shrink-0">
         <div class="h-4 w-36 rounded-input bg-paper"></div>
-        <div class="h-20 rounded-card border border-ash bg-canvas p-3.5"></div>
-        <div class="h-20 rounded-card border border-ash bg-canvas p-3.5"></div>
+        <div class="h-20 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas p-3.5 shadow-lift"></div>
+        <div class="h-20 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas p-3.5 shadow-lift"></div>
       </div>
     </div>
 

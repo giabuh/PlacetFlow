@@ -55,7 +55,7 @@ const pager = 'size-8 cursor-pointer rounded-full border border-ash bg-canvas te
     <div v-if="search || $slots.toolbar" class="flex flex-wrap gap-3 border-b border-ash px-4.5 py-3" :class="$slots.toolbar ? 'items-end' : 'items-center'">
       <slot name="toolbar" />
       <!-- The input has no outline of its own; on keyboard focus the whole box gets the blue ring every control has. -->
-      <label v-if="search" class="flex h-9 w-full items-center gap-2 rounded-button border border-ash bg-canvas px-2.5 focus-within:border-charcoal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue sm:w-75">
+      <label v-if="search" class="flex h-9 w-full items-center gap-2 rounded-input border border-smoke bg-canvas px-3 hover:border-smoke-hover focus-within:border-brand-500 focus-within:shadow-focus has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue sm:w-75">
         <span class="text-fog" aria-hidden="true">⌕</span>
         <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
           class="min-w-0 flex-1 border-0 bg-transparent text-body outline-none" />

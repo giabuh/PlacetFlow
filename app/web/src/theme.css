@@ -42,7 +42,7 @@
   --color-red-deep: #9f2428;
   --color-red-tint: #fdecec;
   --color-red-border: #f6c9cb;
-  --color-red-fill: #e5484d;
+  --color-red-fill: #e5484d; /* white text on it only at large/bold sizes (3.91:1) */
   --color-danger-edge: #9f2428;
   --color-info: #3787f0;
   --color-violet: #6d4bd8;

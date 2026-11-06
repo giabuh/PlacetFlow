@@ -27,7 +27,7 @@ useModal(() => props.open, { box, close })
 <template>
   <Teleport to="body">
     <div v-if="open" :data-theme-legacy="legacy ? '' : undefined">
-      <div class="fixed inset-0 z-50 bg-ink/32" aria-hidden="true" @click="close"></div>
+      <div class="fixed inset-0 z-50" :class="legacy ? 'bg-ink/32' : 'bg-ink/45'" aria-hidden="true" @click="close"></div>
       <form ref="box" :role="danger ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-labelledby="id" :aria-describedby="description ? `${id}-desc` : undefined"
         :class="legacy
           ? 'fixed inset-x-3.5 top-1/2 z-50 mx-auto flex max-h-dialog max-w-dialog -translate-y-1/2 flex-col rounded-lg border border-ash bg-canvas shadow-pop'
