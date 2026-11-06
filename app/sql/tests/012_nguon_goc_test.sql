@@ -21,8 +21,13 @@ SELECT v.ma, v.ngay, 'ng-test', 'x', v.loai, v.amt, v.kq FROM yr, LATERAL (VALUE
   ('ng-3', make_date(y, 3, 3), 'in', 400, 'tu-choi'),
   ('ng-4', make_date(y - 1, 3, 1), 'in', 500, 'duyet')) v(ma, ngay, loai, amt, kq);
 
+INSERT INTO tai_chinh.so_chi_cu (ma, ngay, don_vi, nguoi_gui, loai_chi, so_tien, ket_qua)
+SELECT 'big-' || g, make_date(y, 2, 1), 'ng-big', 'x', 'in', 1, 'duyet' FROM yr, generate_series(1, 205) g;
+
 SET LOCAL ROLE app_service;
 DO $$ DECLARE r jsonb; BEGIN
+  r := api.dinh_muc_nguon('{"don_vi":"ng-big"}');
+  ASSERT jsonb_array_length(r -> 'so_chi_cu') = 200 AND (r ->> 'so_chi_cu_so')::int = 205 AND (r ->> 'total')::bigint = 205, 'capped rows, real count';
   r := api.dinh_muc_nguon('{"don_vi":"ng-test"}');
   ASSERT (r ->> 'total')::bigint = 650, r::text;
   ASSERT (r ->> 'total')::bigint = (SELECT da_duyet FROM api.dinh_muc_con_lai WHERE don_vi = 'ng-test'), 'agrees with the view';
@@ -30,6 +35,7 @@ DO $$ DECLARE r jsonb; BEGIN
   ASSERT (r ->> 'year')::int = (SELECT y FROM yr), 'the Vietnam year';
   ASSERT NOT (r -> 'phieu' -> 0) ? 'id', 'no document id';
   ASSERT jsonb_array_length(r -> 'so_chi_cu') = 2 AND r -> 'so_chi_cu' -> 0 ->> 'ma' = 'ng-2', 'newest first';
+  ASSERT (r ->> 'phieu_so')::int = 2 AND (r ->> 'so_chi_cu_so')::int = 2, 'the real row counts';
   r := api.dinh_muc_nguon('{"don_vi":"khong-co"}');
   ASSERT (r ->> 'total')::bigint = 0 AND r -> 'phieu' = '[]' AND r -> 'so_chi_cu' = '[]', r::text;
 END $$;

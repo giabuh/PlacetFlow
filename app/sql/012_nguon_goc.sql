@@ -21,6 +21,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     'so_chi_cu', coalesce((SELECT jsonb_agg(jsonb_build_object('ma', x.ma, 'ngay', x.ngay, 'loai_chi', x.loai_chi, 'so_tien', x.so_tien)
                                             ORDER BY x.ngay DESC, x.ma DESC)
                            FROM (SELECT * FROM cu ORDER BY ngay DESC, ma DESC LIMIT 200) x), '[]'),
+    'phieu_so', (SELECT count(*) FROM phieu), 'so_chi_cu_so', (SELECT count(*) FROM cu),
     'total', (SELECT coalesce(sum(so_tien), 0) FROM phieu) + (SELECT coalesce(sum(so_tien), 0) FROM cu));
 $$;
 REVOKE ALL ON FUNCTION api.dinh_muc_nguon(jsonb) FROM PUBLIC, app_user;

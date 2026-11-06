@@ -226,15 +226,17 @@ app.get('/api/overview/nguon-goc', async (req) => {
   const input = await loadOverview(req, { progress: false })
   const found = lineageOf(input, String(req.query.so ?? ''), { process: req.query.quyTrinh ?? null, unit: req.query.donVi ?? null })
   if (!found) throw new HttpError(404, 'Không có số liệu này trên trang tổng quan của bạn')
-  let members = found.members, check = null
+  let members = found.members, check = null, total = members.length
   if (found.metric === 'quota.used') {
     const r = await gw(await bffToken(), '/data/rpc/dinh_muc_nguon', { method: 'POST', body: { p: { don_vi: req.query.donVi } } })
     members = [...r.phieu.map((x) => ({ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: x.issued_at, note: vnd(x.so_tien), href: null })),
       ...r.so_chi_cu.map((x) => ({ kind: 'soChiCu', id: x.ma, title: x.loai_chi ? `${x.ma} · ${x.loai_chi}` : x.ma, at: x.ngay, note: vnd(x.so_tien), href: null }))]
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    total = r.phieu_so + r.so_chi_cu_so // the lists are capped at 200 rows each; the counts are the real ones
     check = { sum: r.total, matches: r.total === found.value }
   }
   const { members: _, ...figure } = found
-  return { ...figure, computedAt: input.now.toISOString(), items: members.slice(0, LINEAGE_ITEMS), more: Math.max(0, members.length - LINEAGE_ITEMS), check }
+  const more = Math.max(0, total - LINEAGE_ITEMS)
+  return { ...figure, computedAt: input.now.toISOString(), items: members.slice(0, LINEAGE_ITEMS), more, check }
 })
 }

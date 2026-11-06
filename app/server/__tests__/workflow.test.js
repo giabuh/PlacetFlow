@@ -811,12 +811,12 @@ test('the quota lineage lists the slips and the old ledger rows and checks their
   const quotas = [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 300, con_lai: -290 }]
   const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' }, quotas })
   const rpc = []
-  let total = 300
+  let total = 300, counts = 1
   state.route = (path, opts) => {
     if (path !== '/data/rpc/dinh_muc_nguon') return undefined
     rpc.push({ body: opts.body, token: state.paths.at(-1).token })
     return { year: 2026, phieu: [{ issued_at: '2026-10-02T03:00:00Z', so_tien: 100 }],
-      so_chi_cu: [{ ma: 'SC-1', ngay: '2026-03-01', loai_chi: 'In ấn', so_tien: 200 }], total }
+      so_chi_cu: [{ ma: 'SC-1', ngay: '2026-03-01', loai_chi: 'In ấn', so_tien: 200 }], phieu_so: 1, so_chi_cu_so: counts, total }
   }
   const res = await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=hcth', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
@@ -827,10 +827,14 @@ test('the quota lineage lists the slips and the old ledger rows and checks their
     { kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: '2026-10-02T03:00:00Z', note: '100 đ', href: null },
     { kind: 'soChiCu', id: 'SC-1', title: 'SC-1 · In ấn', at: '2026-03-01', note: '200 đ', href: null }])
   assert.deepEqual(body.check, { sum: 300, matches: true })
+  assert.equal(body.more, 0)
+  counts = 400 // the RPC caps its lists at 200 rows; "more" follows the real counts
+  assert.equal((await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=hcth', undefined, 'GET')).json().more, 401 - 50)
+  counts = 1
   total = 299
   assert.deepEqual((await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=hcth', undefined, 'GET')).json().check, { sum: 299, matches: false })
   assert.equal((await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=khac', undefined, 'GET')).statusCode, 404)
-  assert.equal(rpc.length, 2)
+  assert.equal(rpc.length, 3)
 })
 
 test('the quota lineage is for leaders only and makes no call for anyone else', async (t) => {
