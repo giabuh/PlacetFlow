@@ -120,20 +120,23 @@ app.post('/api/requests', async (req) => {
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
+  let row
   try {
     // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
-    const [row] = await gw(svc, '/data/requests', {
+    ;[row] = await gw(svc, '/data/requests', {
       method: 'POST',
       body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
-    ekgSync?.touch()
-    if (!isSystemProcess(row?.process_key)) live?.publish({ loai: 'gui', quyTrinh: row?.process_key })
-    return row
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
     await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
     throw e
   }
+  // After the request is safely created: nothing here may undo it.
+  ekgSync?.touch()
+  const quyTrinh = row?.process_key ?? pi.processDefinitionKey
+  if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh })
+  return row
 })
 
 app.get('/api/requests', async (req) => {

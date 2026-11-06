@@ -8,6 +8,9 @@ import { HttpError } from '../../errors.js'
 import { vnToday } from '../dates.js'
 
 const BOSS = { username: 'giam.doc', roles: ['ban-giam-doc'], token: 'user' }
+const bpmn = (managers) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true"><dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject><startEvent id="s"/></process></definitions>`
+const XML = { 'mua-sam:1:1': bpmn('qt-mua'), 'cong-tac:1:1': bpmn('qt-ct') }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const down = (code) => Object.assign(new HttpError(502, 'x'), { detail: `POST /data/rpc/f -> 400 {"code":"${code}"}` })
 
 async function harness(t, { user = BOSS, live = createLive(), liveTiming, rpc } = {}) {
@@ -15,7 +18,9 @@ async function harness(t, { user = BOSS, live = createLive(), liveTiming, rpc } 
   const gw = async (token, path, opts = {}) => {
     state.seen.push({ token, path, p: opts.body?.p })
     const fn = path.replace('/data/rpc/', '')
-    if (fn === 'ekg_state') return { version: 7, syncedAt: '2026-11-07T01:00:00Z' }
+    if (opts.raw) return XML[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
+    if (fn === 'ekg_state') { await wait(state.stateDelay ?? 0); return { version: 7, syncedAt: '2026-11-07T01:00:00Z' } }
     if (state.rpc) return state.rpc(fn, opts.body?.p)
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -124,13 +129,28 @@ test('export: dang is required, pages stop at the caps and say limited, with typ
   assert.equal(res.headers['content-type'], 'application/ld+json; charset=utf-8')
   assert.equal(res.headers['content-disposition'], `attachment; filename="ban-sao-${vnToday()}.jsonld"`)
   const calls = state.seen.filter((s) => s.path.endsWith('ekg_ban_sao_xuat'))
-  assert.equal(calls.filter((c) => c.p.phan === 'nut').reduce((a, c) => a + c.p.gioiHan, 0), 5000)
-  assert.equal(calls.filter((c) => c.p.phan === 'canh').reduce((a, c) => a + c.p.gioiHan, 0), 20000)
+  const main = calls.filter((c) => c.p.gioiHan > 1)
+  assert.equal(main.filter((c) => c.p.phan === 'nut').reduce((a, c) => a + c.p.gioiHan, 0), 5000)
+  assert.equal(main.filter((c) => c.p.phan === 'canh').reduce((a, c) => a + c.p.gioiHan, 0), 20000)
   assert.ok(calls.every((c) => c.p.gioiHan <= 500))
   assert.match(res.body, /limited/)
   const ngsi = await call('/api/ban-sao/xuat?dang=ngsi&ngay=2026-01-05')
   assert.equal(ngsi.statusCode, 200)
   assert.equal(ngsi.headers['content-disposition'], 'attachment; filename="ban-sao-2026-01-05.ngsi.jsonld"')
+})
+
+test('export at exactly the cap is not limited', async (t) => {
+  const { call } = await harness(t, { rpc: (fn, p) => {
+    const total = p.phan === 'nut' ? 5000 : 20000
+    const start = p.sau ?? 0
+    const rows = Array.from({ length: Math.min(p.gioiHan, total - start) }, (_, i) => p.phan === 'nut'
+      ? { id: start + i + 1, key: `Unit:u${start + i + 1}`, kind: 'Unit', label: `U${start + i + 1}`, props: {}, source: { kind: 'view' }, tu: 't' }
+      : { id: start + i + 1, src: 'Unit:u1', dst: 'Unit:u2', kind: 'subOrganizationOf', props: {}, tu: 't' })
+    return { rows, sau: rows.length ? start + rows.length : null }
+  } })
+  const res = await call('/api/ban-sao/xuat?dang=jsonld')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.doesNotMatch(res.body, /"dxos:limited":\s*true/)
 })
 
 test('export ends when the SQL has no more rows, and is rate limited to 6 a minute', async (t) => {
@@ -199,4 +219,49 @@ test('stream: a full hub answers 503 before the stream opens', async (t) => {
   assert.equal(res.status, 503)
   assert.equal((await res.json()).message, 'Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau')
   off()
+})
+
+test('stream: aborted connects during the state read leave no slot behind', async (t) => {
+  const live = createLive()
+  const h = await listen(t, { live, liveTiming: { heartbeatMs: 50, maxMs: 5000 } })
+  h.state.stateDelay = 150
+  for (let i = 0; i < 3; i++) {
+    const ac = new AbortController()
+    const p = fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' }, signal: ac.signal }).catch(() => null)
+    await wait(40)
+    ac.abort()
+    await p
+  }
+  await wait(400)
+  assert.equal(live.size(), 0)
+  h.state.stateDelay = 0
+  const ac = new AbortController()
+  const res = await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' }, signal: ac.signal })
+  assert.equal(res.status, 200)
+  ac.abort()
+  await res.body.cancel().catch(() => {})
+})
+
+test('stream: a leader hears every process, an administrator only their own; dong-bo reaches both', async (t) => {
+  const live = createLive()
+  const h = await listen(t, { live })
+  const open = async (user) => {
+    h.state.user = user
+    const res = await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' } })
+    const s = reader(res)
+    assert.ok(await s.until(/event: chao/))
+    return s
+  }
+  const boss = await open(BOSS)
+  const admin = await open({ username: 'qt.mua', roles: ['quan-tri-quy-trinh', 'qt-mua'], token: 'user' })
+  live.publish({ loai: 'gui', quyTrinh: 'cong-tac' })
+  live.publish({ loai: 'gui', quyTrinh: 'mua-sam' })
+  live.publish({ loai: 'dong-bo', version: 9 })
+  for (const s of [boss, admin]) assert.ok(await s.until(/event: dong-bo/))
+  assert.match(boss.text(), /"quyTrinh":"cong-tac"/)
+  assert.match(boss.text(), /"quyTrinh":"mua-sam"/)
+  assert.match(admin.text(), /"quyTrinh":"mua-sam"/)
+  assert.doesNotMatch(admin.text(), /cong-tac/)
+  await boss.r.cancel().catch(() => {})
+  await admin.r.cancel().catch(() => {})
 })
