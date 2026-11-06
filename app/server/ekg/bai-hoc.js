@@ -15,7 +15,7 @@ const MILLION = 1_000_000
 const ALL_CATEGORIES = Symbol('categories')
 const VARIANTS = Symbol('variants')
 const STATE_KHOA = Symbol('stateKhoa')
-// The key to store a choice under: the oldest state row of this lesson, else the label's own key (one row per lesson).
+// The key to store a choice under: the newest state row of this lesson (a write refreshes its `at`, so it must be the row read as current), else the label's own key (one row per lesson).
 export const writeKhoa = (lesson) => lesson[STATE_KHOA] ?? lesson.khoa
 export const hasVariant = (lesson, khoa) => lesson[VARIANTS].has(khoa)
 
@@ -114,7 +114,7 @@ export function lessonsOf(rows, { states = [], categoryLabels = {}, fields = nul
       proposal: canPropose && !rule ? proposalOf(c, rows, { fields, categoryLabels }) : null,
     }
     Object.defineProperty(lesson, ALL_CATEGORIES, { value: [...c.categories].filter(([, n]) => n >= 2).map(([id]) => id) })
-    if (mine.length) Object.defineProperty(lesson, STATE_KHOA, { value: mine.at(-1).khoa })
+    if (mine.length) Object.defineProperty(lesson, STATE_KHOA, { value: mine[0].khoa })
     Object.defineProperty(lesson, VARIANTS, { value: c.variants })
     return lesson
   }).sort((a, b) => b.requests - a.requests || b.count - a.count)

@@ -233,3 +233,23 @@ test('canh-bao refuses an old definition id', async (t) => {
   assert.equal(res.statusCode, 409)
   assert.match(res.json().message, /vừa được cập nhật/)
 })
+
+test('with two state rows a write goes to the newest, so hiding and the rule both survive', async (t) => {
+  const { state, call } = await harness(t)
+  state.rows = NCC
+  const NEW = { ...OLD, khoa: 'thiet bi can bao gia ncc', luat: null, phien_ban: null, an: true, at: '2026-07-01T00:00:00Z' }
+  state.states = [{ ...OLD, luat: null, phien_ban: null, an: false }, NEW]
+  state.dmn = dmn(ROW)
+  const ok = await call('POST', '/api/bai-hoc/luat', { ...GOOD, khoa: 'thiet bi can bao gia ncc' })
+  assert.equal(ok.statusCode, 200, ok.body)
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
+  assert.equal(ok.json().item.hidden, true)
+  assert.equal(ok.json().item.rule.version, 3)
+  // reverse: the newer row has the rule; hiding keeps it
+  state.saved = []
+  state.states = [{ ...OLD, luat: null, phien_ban: null, an: false }, { ...NEW, an: false, luat: OLD.luat, phien_ban: 4 }]
+  const hide = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', khoa: 'thiet bi can bao gia ncc', an: true })
+  assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
+  assert.equal(hide.json().item.hidden, true)
+  assert.equal(hide.json().item.rule.version, 4)
+})
