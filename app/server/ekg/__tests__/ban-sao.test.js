@@ -142,4 +142,5 @@ test('Record keys and the id in their label are pseudonymous', () => {
   assert.equal(r['prov:ownedBy'], undefined)
   assert.ok(r['prov:wasAttributedTo'].some((x) => x['@id'] === iri('Unit:mkt')))
   assert.ok(!('validFrom' in ng.find((e) => e.type === 'Unit')))
+  assert.ok(!('prov:generatedAtTime' in ld['@graph'].find((o) => o['@id'] === iri('Unit:mkt'))), 'no time, no key')
 })

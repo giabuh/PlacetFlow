@@ -9,13 +9,13 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path = pg_catalog, pg_tem
   SELECT lower(translate(t, 'aAàÀáÁảẢãÃạẠăĂằẰắẮẳẲẵẴặẶâÂầẦấẤẩẨẫẪậẬeEèÈéÉẻẺẽẼẹẸêÊềỀếẾểỂễỄệỆiIìÌíÍỉỈĩĨịỊoOòÒóÓỏỎõÕọỌôÔồỒốỐổỔỗỖộỘơƠờỜớỚởỞỡỠợỢuUùÙúÚủỦũŨụỤưƯừỪứỨửỬữỮựỰyYỳỲýÝỷỶỹỸỵỴđĐ', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeeeeeeeeeiiiiiiiiiiiioooooooooooooooooooooooooooooooooooouuuuuuuuuuuuuuuuuuuuuuuuyyyyyyyyyyyydd'))
 $$;
 
--- The end of the Vietnam day p.ngay (timestamptz), or 'infinity' with no ngay: then "valid_from < e AND (valid_to IS NULL OR
--- valid_to >= e)" is exactly "open row". Same rule as api.ekg_tai_ngay. shortcut: neither form can use the partial open-row
--- indexes of 009 (dated or not), so node reads by kind scan the table; edge reads use the full indexes below. Fine for a graph
--- of some tens of thousands of rows; add dated/undated branches with partial-index predicates if it grows past that.
 -- Edge lookups by end, for every row (the 009 indexes cover open rows only, which an as-of filter cannot use).
 CREATE INDEX IF NOT EXISTS ekg_edge_src_all ON ekg.edge (src);
 CREATE INDEX IF NOT EXISTS ekg_edge_dst_all ON ekg.edge (dst);
+-- The end of the Vietnam day p.ngay (timestamptz), or 'infinity' with no ngay: then "valid_from < e AND (valid_to IS NULL OR
+-- valid_to >= e)" is exactly "open row". Same rule as api.ekg_tai_ngay. shortcut: neither form can use the partial open-row
+-- indexes of 009 (dated or not), so node reads by kind scan the table; edge reads use the full indexes above. Fine for a graph
+-- of some tens of thousands of rows; add dated/undated branches with partial-index predicates if it grows past that.
 CREATE OR REPLACE FUNCTION ekg.ban_sao_luc(p jsonb) RETURNS timestamptz
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -37,6 +37,8 @@ END $$;
 
 -- The skeleton: at most 150 nodes of the 13 skeleton kinds in the fill order (no Request, Decision, Document, Record), the edges
 -- among them, and per node 'an' = its visible links to visible nodes that are not drawn.
+-- shortcut: about 0.9 s per skeleton load at 20,000 edges on a dense graph, because row-level security checks each edge touching a
+-- drawn node; cache the skeleton per role or add a materialised drawn-node set if the graph grows past that.
 CREATE OR REPLACE FUNCTION api.ekg_ban_sao_khung(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE

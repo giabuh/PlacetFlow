@@ -141,7 +141,7 @@ app.get('/api/ban-sao/truc-tiep', async (req, reply) => {
   // The sync state is the only graph read with the service token; a failure still opens the stream (the client reloads on every connect).
   const state = await (async () => { try { return await gw(await bffToken(), '/data/rpc/ekg_state', { method: 'POST', body: {} }) } catch { return null } })()
   off = live.subscribe(req.user.username, (e) => {
-    if (scope && e.quyTrinh && !scope.has(e.quyTrinh)) return
+    if (scope && e.loai !== 'dong-bo' && !scope.has(e.quyTrinh)) return
     write(`event: ${e.loai}\ndata: ${JSON.stringify(e)}\n\n`)
   })
   if (!off) throw new HttpError(503, FULL)

@@ -47,7 +47,7 @@ import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
 import { createNarrator } from './ekg/narrate.js'
 import { createSync } from './ekg/sync.js'
-import { createLive } from './ekg/live.js'
+import { createLive, publishSynced } from './ekg/live.js'
 import { banSaoRoutes } from './ekg/ban-sao-routes.js'
 import { createImpactService } from './ekg/service.js'
 import { createEmbedder, indexRequests } from './ekg/embed.js'
@@ -113,7 +113,7 @@ const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log
 const embedder = deps.embedder ?? createEmbedder({ log: app.log })
 const live = deps.live ?? createLive()
 const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile,
-  onSynced: (written) => { if (written?.inserted || written?.closed) live.publish({ loai: 'dong-bo', version: written.version }) },
+  onSynced: publishSynced(live),
   index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })

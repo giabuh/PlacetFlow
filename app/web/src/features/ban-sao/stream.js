@@ -3,6 +3,7 @@
 // It reads a fetch body because EventSource cannot send the Bearer token that /api needs.
 
 export const DELAYS = [1000, 2000, 4000, 8000, 16000, 30000]
+const MIN_LIFE = 5000 // a stream that ends sooner than this is not a healthy connection
 
 // Complete events of `text` (blank-line separated, LF or CRLF) and the unfinished tail to prepend to the next chunk.
 // A block with no data line (a `: ping` comment) yields nothing; no `event:` means `message`; JSON data is parsed.
@@ -38,16 +39,17 @@ const nap = (ms, signal) => new Promise((resolve) => {
 
 // Opens the stream again and again until `signal` aborts. open(signal) resolves a ReadableStream of bytes (or throws).
 // onState(state, message): 'connecting' | 'live' (after `chao`) | 'retrying' | 'busy' (503, the server's message) |
-// 'denied' (403, the server's message; ends for good). A stream the server ends cleanly after `chao` reconnects at once and
-// says nothing. Otherwise the wait grows along `delays` and restarts at the first step after a connection that delivered
+// 'denied' (403, the server's message; ends for good). A stream the server ends cleanly after `chao`, having lived at least 5 s, reconnects at once and
+// says nothing; a shorter one backs off like a failure. Otherwise the wait grows along `delays` and restarts at the first step after a connection that delivered
 // `chao`. `sleep` is injectable for tests.
-export async function connect({ open, onEvent, onState = () => {}, signal, delays = DELAYS, sleep = nap }) {
+export async function connect({ open, onEvent, onState = () => {}, signal, delays = DELAYS, sleep = nap, now = Date.now }) {
   let step = 0
-  let quiet = false // the last stream ended cleanly: reconnect without a state flash
+  let quiet = false // the last stream ended cleanly, or the server said busy: reconnect without a state flash
   while (!signal?.aborted) {
     if (!quiet) onState('connecting')
     quiet = false
     let greeted = false
+    const born = now()
     let state = 'retrying'
     let message
     try {
@@ -66,15 +68,16 @@ export async function connect({ open, onEvent, onState = () => {}, signal, delay
           onEvent(e)
         }
       }
-      state = greeted ? 'clean' : 'retrying'
+      state = greeted && now() - born >= MIN_LIFE ? 'clean' : 'retrying'
     } catch (e) {
       if (e?.status === 403) { if (!signal?.aborted) onState('denied', e.message); return }
       if (e?.status === 503) { state = 'busy'; message = e.message }
     }
     if (signal?.aborted) return
-    if (greeted) step = 0
-    if (state === 'clean') { quiet = true; continue }
+    if (state === 'clean') { step = 0; quiet = true; continue }
+    if (greeted && now() - born >= MIN_LIFE) step = 0
     onState(state, message)
+    quiet = state === 'busy' // keep the busy message through the wait and the retry
     await sleep(delays[Math.min(step, delays.length - 1)], signal)
     step++
   }

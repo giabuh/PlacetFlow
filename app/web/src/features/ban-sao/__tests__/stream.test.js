@@ -15,6 +15,7 @@ test('parseSse: split chunks keep the tail, CRLF, comments, multi-line data, pla
 })
 
 const body = (...chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close() } })
+const slow = () => { let t = 0; return () => (t += 6000) } // every read of the clock is 6 s later: each stream lived long enough
 const CHAO = 'event: chao\ndata: {"version":1}\n\n'
 
 test('connect: events and states, backoff grows, resets after chao, stops on abort', async () => {
@@ -25,7 +26,7 @@ test('connect: events and states, backoff grows, resets after chao, stops on abo
   let n = 0
   const plan = [() => { throw new Error('x') }, () => { throw new Error('x') }, () => body('event: gui\ndata: {"quyTrinh":"a"}\n\n'), () => body(CHAO.slice(0, 10), CHAO.slice(10)), () => { throw new Error('x') }]
   await connect({
-    open: async () => plan[n++](), onEvent: (e) => got.push(e.event), onState: (s) => states.push(s), signal: ctl.signal, delays: [1, 2, 4],
+    open: async () => plan[n++](), onEvent: (e) => got.push(e.event), onState: (s) => states.push(s), signal: ctl.signal, delays: [1, 2, 4], now: slow(),
     sleep: async (ms) => { waits.push(ms); if (waits.length === 5) ctl.abort() },
   })
   assert.deepEqual(waits, [1, 2, 4, 1, 2]) // grows along the delays; a connection that said chao starts again at the first step
@@ -61,11 +62,32 @@ test('connect: a clean end after chao reconnects at once and shows no flash', as
   const ctl = new AbortController()
   let n = 0
   await connect({
-    open: async () => { if (++n === 3) ctl.abort(); return body(CHAO) }, onEvent() {}, onState: (s) => states.push(s), signal: ctl.signal,
+    open: async () => { if (++n === 3) ctl.abort(); return body(CHAO) }, onEvent() {}, onState: (s) => states.push(s), signal: ctl.signal, now: slow(),
     sleep: async () => assert.fail('no wait after a clean end'),
   })
   assert.equal(n, 3)
   assert.deepEqual(states.filter((s) => s !== 'live'), ['connecting']) // only the first connect says so
+})
+
+test('connect: a clean end within 5 s backs off instead of looping tightly', async () => {
+  const waits = []
+  const ctl = new AbortController()
+  await connect({
+    open: async () => body(CHAO), onEvent() {}, signal: ctl.signal, delays: [1, 2, 4], now: () => 0,
+    sleep: async (ms) => { waits.push(ms); if (waits.length === 3) ctl.abort() },
+  })
+  assert.deepEqual(waits, [1, 2, 4])
+})
+
+test('connect: while a 503 is in backoff the busy state is kept, not replaced by connecting', async () => {
+  const states = []
+  const ctl = new AbortController()
+  let waits = 0
+  await connect({
+    open: async () => { throw err(503, 'Quá đông') }, onEvent() {}, onState: (...a) => states.push(a[0]), signal: ctl.signal, delays: [1],
+    sleep: async () => { if (++waits === 3) ctl.abort() },
+  })
+  assert.deepEqual(states, ['connecting', 'busy', 'busy', 'busy'])
 })
 
 test('connect: abort during the backoff stops', async () => {

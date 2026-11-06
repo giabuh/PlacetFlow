@@ -133,9 +133,11 @@ app.post('/api/requests', async (req) => {
     throw e
   }
   // After the request is safely created: nothing here may undo it.
-  ekgSync?.touch()
-  const quyTrinh = row?.process_key ?? pi.processDefinitionKey
-  if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh })
+  const quyTrinh = row?.process_key ?? String(processId).split(':')[0]
+  try {
+    ekgSync?.touch()
+    if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh })
+  } catch (err) { req.log.error(err) }
   return row
 })
 

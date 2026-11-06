@@ -30,3 +30,6 @@ export function createLive({ max = 50, perUser = 3 } = {}) {
     size: () => subs.size,
   }
 }
+
+// The sync hook: the screen reloads its skeleton only when the graph really changed.
+export const publishSynced = (live) => (written) => { if (written?.inserted || written?.closed) live.publish({ loai: 'dong-bo', version: written.version }) }

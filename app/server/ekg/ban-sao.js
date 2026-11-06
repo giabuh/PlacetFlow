@@ -69,7 +69,7 @@ const byKey = (nodes) => [...nodes].sort((a, b) => (a.key < b.key ? -1 : a.key >
 export function toJsonLd({ nodes, edges, ngay, at, limited }) {
   const sorted = byKey(nodes)
   const out = sorted.map((n) => ({
-    '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': labelOf(n), 'prov:generatedAtTime': n.tu,
+    '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': labelOf(n), ...(n.tu ? { 'prov:generatedAtTime': n.tu } : {}),
     ...(n.source?.kind == null ? {} : { 'dxos:sourceKind': n.source.kind }),
     ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).map(([k, v]) => [`dxos:${k}`, v])),
   }))

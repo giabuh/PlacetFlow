@@ -51,7 +51,8 @@ INSERT INTO ekg.edge (src, dst, kind, valid_from) VALUES
   ('Request:pi:bs-1', 'Vendor:bs-r', 'pays', now() - interval '30 days'),
   ('Request:pi:bs-hid', 'Unit:bs-a', 'ofUnit', now() - interval '30 days'),
   ('Request:pi:bs-gone', 'Unit:bs-a', 'ofUnit', now() - interval '30 days'),
-  ('Unit:bs-gone', 'Unit:bs-a', 'subOrganizationOf', now() - interval '30 days');
+  ('Unit:bs-gone', 'Unit:bs-a', 'subOrganizationOf', now() - interval '30 days'),
+  ('Person:bs-2', 'Unit:bs-gone', 'memberOf', now() - interval '30 days');
 INSERT INTO ekg.edge (src, dst, kind, valid_from) SELECT 'Person:bs-h' || i, 'Unit:bs-hub', 'memberOf', now() - interval '30 days'
   FROM generate_series(1, 70) i;
 
@@ -210,6 +211,9 @@ BEGIN
   ASSERT api.ekg_ban_sao_nut(jsonb_build_object('key', 'Unit:bs-gone', 'ngay', d)) IS NULL, 'nut of a key unreadable then';
   ASSERT NOT jsonb_path_exists(api.ekg_ban_sao_xuat(jsonb_build_object('phan', 'canh', 'ngay', d)), '$.rows[*] ? (@.src == "Unit:bs-gone" || @.src == "Request:pi:bs-gone")'),
     'xuat canh as of: no edge from a node unreadable then';
+  ASSERT NOT jsonb_path_exists(api.ekg_ban_sao_xuat(jsonb_build_object('phan', 'canh', 'ngay', d)), '$.rows[*] ? (@.dst == "Unit:bs-gone")'),
+    'xuat canh as of: no edge to a node unreadable then';
+  ASSERT jsonb_path_exists(api.ekg_ban_sao_xuat('{"phan": "canh"}'), '$.rows[*] ? (@.src == "Person:bs-2" && @.dst == "Unit:bs-gone")'), 'the edge to it exists today';
   ASSERT jsonb_path_exists(api.ekg_ban_sao_xuat('{"phan": "canh"}'), '$.rows[*] ? (@.src == "Unit:bs-gone" && @.dst == "Unit:bs-a")'), 'xuat canh today: present';
   ASSERT jsonb_path_exists(api.ekg_ban_sao_xuat('{"phan": "canh"}'), '$.rows[*] ? (@.src == "Request:pi:bs-gone")'), 'and the request edge';
   ASSERT api.ekg_ban_sao_nut(jsonb_build_object('key', 'Unit:bs-new', 'ngay', to_char((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD'))) IS NOT NULL,

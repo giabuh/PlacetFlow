@@ -31,7 +31,7 @@ const notice = ref('')
 const showList = ref(false)
 const q = ref('')
 const found = ref([])
-const searched = ref(false) // a search of 2+ characters has answered
+const searched = ref('') // the text of the last search of 2+ characters that answered
 let alive = true
 let seen = 0
 let seenNode = 0
@@ -79,11 +79,11 @@ function open(key) {
 const finder = debounce(() => {
   const text = q.value.trim()
   const mine = ++seenFind
-  if (text.length < 2) { found.value = []; searched.value = false; return }
+  if (text.length < 2) { found.value = []; searched.value = ''; return }
   run('Đang tìm…', async () => {
     try {
       const a = await api(`/ban-sao/tim?q=${encodeURIComponent(text)}`)
-      if (mine === seenFind) { found.value = a.items; searched.value = true }
+      if (mine === seenFind) { found.value = a.items; searched.value = text }
     } catch (e) {
       if (alive && mine === seenFind) throw e
     }
@@ -97,7 +97,7 @@ function pickFound(item) {
     added.value = { nodes: [...added.value.nodes, { ...item, an: 0 }], edges: added.value.edges }
   }
   found.value = []
-  searched.value = false
+  searched.value = ''
   q.value = ''
   open(item.key)
 }
@@ -159,8 +159,8 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
         <UiButton :disabled="!valid || !!busy" @click="download('ngsi')">Tải NGSI-LD</UiButton>
         <a href="#/trinh-dien" class="text-small text-blue hover:underline">Mở màn hình trình chiếu</a>
       </div>
-      <div role="status" aria-live="polite">
-        <p v-if="searched" class="mt-3 text-small text-fog">{{ found.length ? `${found.length} kết quả` : 'Không tìm thấy mục nào' }}</p>
+      <div role="status" aria-live="polite" class="mt-3">
+        <p v-if="searched" class="text-small text-fog">{{ found.length ? `${found.length} kết quả cho “${searched}”` : `Không tìm thấy mục nào cho “${searched}”` }}</p>
         <p v-if="loaded" class="text-small text-fog">{{ summary }}<template v-if="skeleton.ngay"> Tại ngày {{ date(skeleton.ngay + 'T12:00:00+07:00') }}.</template></p>
       </div>
       <ul v-if="found.length" class="mt-3 flex flex-col gap-1" aria-label="Kết quả tìm">

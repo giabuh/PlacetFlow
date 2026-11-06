@@ -105,7 +105,7 @@ async function completeTask(svc, user, task, values) {
       .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
   }
   // The graph learns of the decision a few seconds later; never fails the decision.
-  ekgSync?.touch()
+  try { ekgSync?.touch() } catch (err) { log.error(err) }
   const quyTrinh = String(task.processDefinitionId ?? '').split(':')[0]
   if (quyTrinh && !isSystemProcess(quyTrinh)) {
     const ketQua = ['duyet', 'tu-choi', 'bo-sung'].includes(draft.values.decision) ? draft.values.decision : undefined

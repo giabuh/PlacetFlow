@@ -34,8 +34,8 @@ async function fixture(t, options = {}) {
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
-    live: { publish: (e) => { (state.events ??= []).push(e) } },
-    ekgSync: { run: async () => ({}), touch: () => { state.touches = (state.touches ?? 0) + 1 }, start() {} },
+    live: { publish: (e) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
+    ekgSync: { run: async () => ({}), touch: () => { if (state.touchFails) throw new Error('boom'); state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token, path, opts = {}) => {
       state.paths.push({ token, path, body: opts.body })
       if (state.route) {
@@ -1606,4 +1606,15 @@ test('bulk approval never completes a confirmation of the knowledge graph', asyn
   assert.deepEqual(res.json().done, [])
   assert.match(res.json().skipped[0].message, /là xác nhận liên thông, hãy mở để xử lý/)
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
+})
+
+test('a failing graph sync or live screen never turns a created request or a decision into an error', async (t) => {
+  const { state, call } = await fixture(t)
+  state.touchFails = true
+  state.liveFails = true
+  const created = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
+  assert.equal(created.statusCode, 200, created.body)
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  state.task.processDefinitionId = 'xac-nhan-sinh-vien:2:1'
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
 })
