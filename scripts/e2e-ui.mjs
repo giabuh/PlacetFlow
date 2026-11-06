@@ -749,14 +749,18 @@ async function baiHocFlow() {
       await signIn(page, 'qt.quytrinh')
       await page.evaluate(() => { location.hash = '#/bai-hoc' })
       await settle(page)
-      await page.getByText('Thiếu báo giá').first().waitFor({ timeout: 30_000 })
+      // Below 760 px the table is hidden and the rows are stacked blocks: wait for the visible copy.
+      await page.getByText('Thiếu báo giá').filter({ visible: true }).first().waitFor({ timeout: 30_000 })
       const text = await page.evaluate(() => document.body.innerText)
       check(`bai-hoc ${width}: the page lists "Thiếu báo giá" and the equipment lesson`, text.includes('Thiếu báo giá') && text.includes('Thiết bị trên 20 triệu'))
       check(`bai-hoc ${width}: no undefined or NaN`, !/undefined|NaN/.test(text))
       check(`bai-hoc ${width}: no sideways scroll`, await noSideways())
       await checkAxe(page, `bai-hoc ${width} list`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-${width}.png`, fullPage: true })
-      const open = page.locator('button:visible', { hasText: 'Đưa vào luật' }).first()
+      // The planted lesson's own row (a table row, or a stacked block below 760 px): repeated e2e runs plant a second
+      // lesson with a proposal ("e2e: kiểm tra tác động"), so the first button on the page may not be this one.
+      const open = page.locator('tr:visible, li:visible').filter({ hasText: 'Thiết bị trên 20 triệu' })
+        .getByRole('button', { name: 'Đưa vào luật' })
       if (await open.count()) {
         await open.click()
         const dialog = page.getByRole('dialog')
@@ -767,8 +771,29 @@ async function baiHocFlow() {
         const box = await dialog.boundingBox()
         check(`bai-hoc ${width}: the dialog fits the viewport`, box.y >= 0 && box.y + box.height <= 900, JSON.stringify(box))
         await checkAxe(page, `bai-hoc ${width} dialog`)
-        await page.keyboard.press('Escape')
-        await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-dialog-${width}.png` })
+        await dialog.getByRole('button', { name: 'Kiểm tra' }).click()
+        // The canvas check may answer warnings only (then they are listed instead of "Không có vấn đề nào"): the deploy
+        // button turning enabled is the sign of a check without errors.
+        const enabled = await page.waitForFunction(() => [...document.querySelectorAll('[role=dialog] button')]
+          .some((b) => b.textContent.includes('Triển khai phiên bản mới') && !b.disabled), null, { timeout: 30_000 }).then(() => true, () => false)
+        check(`bai-hoc ${width}: after a check without errors the deploy is enabled`, enabled, (await dialog.innerText()).slice(-300))
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-dialog-checked-${width}.png` })
+        if (width === 390) {
+          // The last width deploys, so the 1440 run still finds the button on a fresh stack.
+          await page.getByRole('button', { name: 'Triển khai phiên bản mới' }).click()
+          await dialog.waitFor({ state: 'detached', timeout: 60_000 })
+          await page.getByText('có luật mới').filter({ visible: true }).first().waitFor({ timeout: 10_000 })
+          const after = await page.evaluate(() => document.body.innerText)
+          check('bai-hoc 390: the deploy announces the new version and the lesson shows it applied', /Đã triển khai phiên bản \d+ có luật mới/.test(after) && /Đã thành luật \(phiên bản \d+\)/.test(after))
+          await checkAxe(page, 'bai-hoc 390 deployed')
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-deployed-390.png`, fullPage: true })
+        } else {
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+        }
+      } else {
+        console.log(`note bai-hoc ${width}: no "Đưa vào luật" button (the rule is already applied), dialog not exercised`)
       }
     } catch (e) {
       check(`bai-hoc ${width}: the admin flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
