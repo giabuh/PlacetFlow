@@ -17,6 +17,7 @@
   - Tài liệu: README, hướng dẫn thêm quy trình (có mục nạp và xuất gói), hướng dẫn dùng cho tổ chức khác (thứ tự Đơn vị → Vai trò → Người dùng → Quy trình) và kịch bản demo.
 - Bước nhập liệu của phòng ban (bước người dùng có nhóm, không có `decision`): thành viên nhóm hoàn thành, giá trị hiện cho bước duyệt sau, người gửi thấy bước trên tiến trình; quy trình tải lên tay có bước như vậy (trước đây kẹt) nay hoàn thành được.
 - BPMN tải lên được kèm ghi chú `textAnnotation` / `association`.
+- Gợi ý cho từng mục của biểu mẫu: người thiết kế viết trên khung vẽ, người điền thấy dưới ô nhập (khi gửi, khi bổ sung, ở bước nhân viên). Lưu trong BPMN ở dataObject `goiYMuc`, đi theo gói khi nạp và xuất.
 - Mục lục tài liệu theo người đọc (`docs/README.md`), hướng dẫn sử dụng theo vai trò (`docs/USER_GUIDE.md`), tài liệu API (`docs/API_REFERENCE.md`, test giữ khớp với các route của server), danh sách giấy phép bên thứ ba sinh từ lock file (`docs/THIRD_PARTY_LICENSES.md`, CI kiểm bằng `node scripts/third-party.mjs --check`), mẫu cấu hình `.env.example`; test kiểm mọi liên kết trong tài liệu.
 
 ### Fixed

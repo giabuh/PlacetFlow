@@ -19,7 +19,7 @@ export const NOTE_SIZE = { w: 200, h: 90 }
 export const LOOKUP_LIMIT = 20
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'goiYMuc']
 const MAX_BASE = 55
 const blank = (v) => v === undefined || v === null || v === ''
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')

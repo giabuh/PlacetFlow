@@ -2,7 +2,7 @@
 // packageToGraph (spec §5.6): reads a BPMN and its DMN files as a canvas graph. Only exact builder patterns fold into
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.js'
-import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups } from '../workflow/bpmn.js'
+import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, fieldHints } from '../workflow/bpmn.js'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.js'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.js'
 import { DEFAULT_LABELS } from '../builder/build.js'
@@ -355,6 +355,8 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
 
   const flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
     : readFlow(proc, tables, lookups, objects.screeningRule, dropped)
+  const hints = fieldHints(objects)
+  for (const n of flow.nodes) for (const f of n.props.fields ?? []) if (hints.has(f.id)) f.hint = hints.get(f.id)
   const imports = language.length ? null : unresolvedOf(checkReferences(pkg, sources, templates), lookups, flow.owner)
 
   const usable = (b) => b && ['x', 'y', 'width', 'height'].every((a) => attr(b, a).trim() !== '' && Number.isFinite(Number(attr(b, a))))

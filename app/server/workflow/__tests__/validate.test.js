@@ -231,6 +231,17 @@ test('attribute and table-setting gaps', () => {
   rejects(() => validateBpmn(bpmn('<serviceTask id="j" xmlns:activiti="http://activiti.org/bpmn" activiti:class="org.Evil" flowable:type="external-worker" flowable:topic="lookup"/>'), SOURCES), /activiti:class/)
 })
 
+test('goiYMuc gives a hint per form field, one "id = hint" line each', () => {
+  const hints = (value) => bpmn('', { objects: `<dataObject id="goiYMuc" name="goiYMuc"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>` })
+  assert.equal(validateBpmn(hints('\n  title = Tên ngắn của việc\n  note = Ghi rõ thời hạn\n'), SOURCES).key, 'thu-nghiem')
+  assert.equal(validateBpmn(hints(`title = ${'x'.repeat(200)}`), SOURCES).key, 'thu-nghiem')
+  rejects(() => validateBpmn(hints('title Tên ngắn'), SOURCES), /goiYMuc: dòng "title Tên ngắn" phải có dạng mã_trường = gợi ý/)
+  rejects(() => validateBpmn(hints('title ='), SOURCES), /phải có dạng mã_trường = gợi ý/)
+  rejects(() => validateBpmn(hints('soTien = Số tiền'), SOURCES), /goiYMuc: không có trường "soTien"/)
+  rejects(() => validateBpmn(hints('title = a\ntitle = b'), SOURCES), /goiYMuc: trường "title" có hai gợi ý/)
+  rejects(() => validateBpmn(hints(`title = ${'x'.repeat(201)}`), SOURCES), /goiYMuc: gợi ý của "title" tối đa 200 ký tự/)
+})
+
 test('a process may declare its description, owning office and managing groups', () => {
   const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
   const meta = (moTa, phongBan, quanLyNhom) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) + data('quanLyNhom', quanLyNhom) })

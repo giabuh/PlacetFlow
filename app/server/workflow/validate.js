@@ -3,7 +3,7 @@
 // arbitrary process could run code on the engine; only the elements and expressions DX-OS uses get through.
 import { HttpError } from '../errors.js'
 import { availableTemplates } from './templates.js'
-import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig } from './bpmn.js'
+import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig, hintLines, HINT_MAX } from './bpmn.js'
 
 export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document'])
 export const MAX_FILE = 256 * 1024
@@ -25,7 +25,7 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|moTa|phongBan|quanLyNhom|goiYMuc)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // le, ne, not and the rest: a DMN input is evaluated as #{<input> <entry>}, where a JUEL word is an operator, not a variable.
@@ -358,6 +358,14 @@ function readBpmn(xml, sources, templates) {
   if (objects.moTa !== undefined && chars(objects.moTa) > 300) problems.push('moTa tối đa 300 ký tự')
   if (objects.phongBan !== undefined && chars(objects.phongBan) > 80) problems.push('phongBan tối đa 80 ký tự')
   if (objects.quanLyNhom !== undefined && !GROUPS.test(objects.quanLyNhom)) problems.push('quanLyNhom phải là danh sách nhóm cố định, cách nhau bằng dấu phẩy')
+  const hinted = new Set()
+  for (const h of hintLines(objects)) {
+    if (!h.id || !h.text) problems.push(`goiYMuc: dòng "${h.line}" phải có dạng mã_trường = gợi ý`)
+    else if (!fieldIds.includes(h.id)) problems.push(`goiYMuc: không có trường "${h.id}"`)
+    else if (hinted.has(h.id)) problems.push(`goiYMuc: trường "${h.id}" có hai gợi ý`)
+    else if (chars(h.text) > HINT_MAX) problems.push(`goiYMuc: gợi ý của "${h.id}" tối đa ${HINT_MAX} ký tự`)
+    if (h.id) hinted.add(h.id)
+  }
   for (const name of ['ledgerAmount', 'ledgerUnit']) {
     if (objects[name] !== undefined && !known.has(objects[name])) {
       const message = `${name} trỏ tới biến "${objects[name]}" không có`

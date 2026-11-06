@@ -16,14 +16,14 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
-| `GET /api/processes` | Người đăng nhập; chỉ thấy quy trình mình được gửi (`candidateStarterGroups`) | | Danh mục: `id`, `key`, `name`, `fields`, `description`, `department`, `starters`, `steps`, `document` |
+| `GET /api/processes` | Người đăng nhập; chỉ thấy quy trình mình được gửi (`candidateStarterGroups`) | | Danh mục: `id`, `key`, `name`, `fields` (mục có gợi ý mang thêm `hint`), `description`, `department`, `starters`, `steps`, `document` |
 | `POST /api/agent/draft` | Người được gửi quy trình đó | `{ processId, text }` (tối đa 2000 ký tự) | Bản nháp các trường do AI điền; người gửi kiểm tra rồi mới gửi. `400` thiếu mô tả, `403` không được gửi |
 | `POST /api/agent/preflight` | Người được gửi quy trình đó | `{ processId, values }` | Kiểm tra trước khi gửi: `missing`, `rule` (kết quả luật DMN), `ai`, `verdict`, `nextSteps`. `409` biểu mẫu đã cũ |
 | `POST /api/requests` | Người được gửi quy trình đó | `{ processId, values }` | Tạo hồ sơ, trả dòng `requests` mới. `400` thiếu trường bắt buộc, `403`, `409` quy trình vừa được cập nhật |
 | `GET /api/requests` | Người đăng nhập; chỉ hồ sơ do mình gửi | | 50 hồ sơ gần nhất: `status`, `guidance` (việc cần làm tiếp), `comment`, `taskId` khi đang chờ chính mình bổ sung. Không có nhãn AI hay kết quả luật |
 | `GET /api/requests/:pid/timeline` | Chỉ người gửi hồ sơ | | `steps` (các bước: `done`, `current`, `next`, `maybe`; cờ `issue`, `supplement`), `progress`, `events`. Không trả sơ đồ luồng nội bộ. `403`, `404` |
 | `GET /api/tasks` | Người đăng nhập | | Việc của các nhóm mình thuộc và việc giao riêng cho mình (bổ sung), kèm `aiVerdict` để lọc |
-| `GET /api/tasks/:id` | Người được giao hoặc thuộc nhóm của việc | | `form`, `details`, `mode` (`review`, `staff`, `supplement`). Bước duyệt có thêm `linked` (dữ liệu tra từ phòng ban), `rule`, `ruleReasons`, `ai`; bước bổ sung của người gửi có `ai: null`, không có dữ liệu phòng ban. `403`, `404` việc đã xử lý |
+| `GET /api/tasks/:id` | Người được giao hoặc thuộc nhóm của việc | | `form` (ở bước nhân viên và bước bổ sung, mục có gợi ý mang thêm `hint`), `details`, `mode` (`review`, `staff`, `supplement`). Bước duyệt có thêm `linked` (dữ liệu tra từ phòng ban), `rule`, `ruleReasons`, `ai`; bước bổ sung của người gửi có `ai: null`, không có dữ liệu phòng ban. `403`, `404` việc đã xử lý |
 | `POST /api/tasks/:id` | Như trên; bước bổ sung chỉ người gửi | `{ values: { decision, comment, ... } }` | `{ ok: true }`. `400` yêu cầu bổ sung mà không nêu nội dung, `403`, `409` đã bổ sung 50 lần |
 | `POST /api/tasks/:id/clarification` | Người duyệt của bước có lựa chọn "bổ sung" | | Câu hỏi bổ sung AI gợi ý từ nội dung hồ sơ. `403` bước không có yêu cầu bổ sung |
 | `POST /api/tasks/batch` | Người duyệt | `{ ids: [...] (1–100), values }` | `{ done, skipped }`; chỉ duyệt hồ sơ AI gắn "Hợp lệ" ở bước duyệt, còn lại vào `skipped` kèm lý do |
