@@ -20,7 +20,12 @@ export function templateSummary({ level, factors }) {
   return `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`
 }
 
-const timeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('impact summary timed out')), ms).unref?.())])
+// Cleared, not unref'd: an unref'd timer lets Node 22 end the event loop under a pending call before the timeout fires.
+const timeout = (promise, ms) => {
+  let timer
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('impact summary timed out')), ms) })])
+    .finally(() => clearTimeout(timer))
+}
 
 export function createNarrator({ chat = llmChat, timeoutMs = 20_000, log } = {}) {
   const cache = new Map()
