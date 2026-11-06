@@ -1250,3 +1250,97 @@ export const quyCheUngVien = (who, quyTrinh) => {
   mustManage(who, quyTrinh)
   return { items: quyCheCandidates(quyTrinh).map(({ bam, ...c }) => c) }
 }
+
+// Spec 6 (tác động thay đổi), in the shapes of the BFF (spec C3): GET /api/thay-doi, GET /api/thay-doi/:key?tu=&den=,
+// POST /api/thay-doi/:key/nhap, GET /api/thay-doi/:key/duong-di?phienBan=. Steps, groups and rows are the enterprise
+// mua-sam process (app/processes/doanh-nghiep); group labels as the enterprise seed writes them to vai_tro.
+export const NO_USE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+export const NO_PROCESS_TD = 'Không tìm thấy quy trình này'
+export const NO_VERSION = 'Không tìm thấy phiên bản này'
+export const ONE_VERSION = 'Chỉ có một phiên bản, chưa có gì để so'
+const TD_VERSIONS = { 'mua-sam': 2, 'tam-ung': 1, 'thanh-toan': 1 }
+const tdAllowed = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+// The real routes' order: not allowed 403, unknown 404, another team's 403.
+const tdMust = (who, key) => {
+  if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
+  if (!(key in TD_VERSIONS)) throw apiError(404, { message: NO_PROCESS_TD })
+  if (!canSee(who, key)) throw apiError(403, { message: OTHER_TEAM })
+}
+export const thayDoiList = (who) => {
+  if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
+  return { processes: Object.keys(TD_VERSIONS).filter((key) => canSee(who, key)).map((key) => ({
+    key, name: PROCESS_NAME[key], phienBan: TD_VERSIONS[key], phienBanCu: Array.from({ length: TD_VERSIONS[key] - 1 }, (_, i) => TD_VERSIONS[key] - 1 - i), dangChay: RUNNING[key] ?? 0,
+  })) }
+}
+const tdNames = { 'bat-dau': 'Bắt đầu', 'ket-thuc': 'Kết thúc', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', supplement: 'Bổ sung đề nghị' }
+const tdGroups = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Theo dữ liệu: cb_nhom_truong_don_vi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
+const tdNext = { tpReview: ['supplement', 'bgdReview', 'ket-thuc'], bgdReview: ['supplement', 'bgdReview', 'ket-thuc'], supplement: ['tpReview', 'bgdReview'] }
+const tdSide = (id, over = {}) => ({ ten: tdNames[id], nhom: tdGroups[id], tiepTheo: tdNext[id].map((n) => ({ id: n, ten: tdNames[n] })), ...over })
+const TD_STEPS = ['tpReview', 'bgdReview', 'supplement']
+const TD_WAITING = { tpReview: 2, bgdReview: 1, supplement: 0 }
+// mua-sam's cấp duyệt table: the head row r4 moves its threshold, the Điều 4 link needs another look.
+const TD_ROW = { id: 'r4', text: 'nguong_truong_phong < soTien → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' }
+const tdImpact = (draft, limited) => {
+  const stepRows = TD_STEPS.map((id) => {
+    const changed = !draft && id === 'tpReview'
+    return { id, trangThai: changed ? 'doi' : 'giu', doi: changed ? ['ten', 'nhom'] : [], ten: tdNames[id], dangCho: TD_WAITING[id],
+      truoc: tdSide(id, changed ? { ten: 'Trưởng phòng xem xét', nhom: [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }] } : {}), sau: tdSide(id) }
+  })
+  return {
+    buoc: stepRows,
+    luat: [{ key: 'muaSam_capDuyet', ten: 'Đề nghị mua sắm: cấp duyệt', trangThai: 'doi', dong: [
+      { trangThai: 'doi', truoc: TD_ROW, sau: { id: 'r4', text: 'nguong_truong_phong < soTien · ngưỡng mới → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' } },
+      ...(draft ? [] : [{ trangThai: 'them', truoc: null, sau: { id: 'r6', text: 'soTien > 500000000 → ban-giam-doc · Khoản lớn' } }]),
+    ] }],
+    thayDoiKhac: !draft,
+    dangChay: { tong: 3, theoPhienBan: [{ phienBan: 1, so: 2 }, { phienBan: 2, so: 1 }], taiBuocDoi: draft ? 0 : 2 },
+    donVi: [{ ma: 'mkt', ten: 'Phòng Marketing', so: 2, taiBuocDoi: draft ? 0 : 1 }, { ma: 'kd', ten: 'Phòng Kinh doanh', so: 1, taiBuocDoi: draft ? 0 : 1 }],
+    quyChe: {
+      lienKet: [
+        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
+        ...(draft ? [] : [{ ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 3', tieuDe: 'Chia nhỏ đề nghị', loai: 'buoc', dich: 'tpReview', nhan: 'Bước Trưởng phòng duyệt', truoc: 'ok', sau: 'mat', dichMoi: 'tpReview' }]),
+      ],
+      chuaCoDieu: draft ? [] : [{ loai: 'luat', dich: 'cap-duyet#r6', nhan: 'Đề nghị mua sắm: cấp duyệt · r6 · Khoản lớn' }],
+    },
+    limited: !!limited,
+  }
+}
+const tdInt = (v) => (/^\d{1,6}$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null)
+// Two deployed versions (tu < den; defaults den = latest, tu = den − 1) or, with `draft`, the canvas draft against the latest.
+export const thayDoiCompare = (who, key, { tu, den, draft, limited } = {}) => {
+  tdMust(who, key)
+  const latest = TD_VERSIONS[key]
+  if (draft) {
+    if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
+    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion < 1 || draft.graph?.format !== 'dxos-canvas/1') throw apiError(400, { message: BAD_POLICY })
+    return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: latest }, sau: { loai: 'nhap', baseVersion: draft.baseVersion, cu: draft.baseVersion < latest }, ...tdImpact(true, limited) }
+  }
+  const a = tu == null ? null : tdInt(tu)
+  const b = den == null ? latest : tdInt(den)
+  if ((tu != null && !a) || !b) throw apiError(400, { message: BAD_POLICY })
+  if (latest === 1 && tu == null) throw apiError(400, { message: ONE_VERSION })
+  const from = a ?? b - 1
+  if (from >= b) throw apiError(400, { message: BAD_POLICY })
+  if (b > latest || from < 1) throw apiError(404, { message: NO_VERSION })
+  return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: from }, sau: { loai: 'phien-ban', phienBan: b }, ...tdImpact(false, limited) }
+}
+const TD_DESIGNED = [['bat-dau', 'tpReview'], ['bat-dau', 'bgdReview'], ['tpReview', 'supplement'], ['tpReview', 'bgdReview'], ['tpReview', 'ket-thuc'], ['bgdReview', 'supplement'], ['bgdReview', 'bgdReview'], ['bgdReview', 'ket-thuc'], ['supplement', 'tpReview'], ['supplement', 'bgdReview']]
+const TD_TAKEN = { 'bat-dau>tpReview': 4, 'bat-dau>bgdReview': 1, 'tpReview>bgdReview': 2, 'tpReview>supplement': 1, 'tpReview>ket-thuc': 1, 'supplement>tpReview': 1, 'bgdReview>ket-thuc': 3, 'bgdReview>tpReview': 1 }
+export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
+  tdMust(who, key)
+  const latest = TD_VERSIONS[key]
+  const v = phienBan == null ? latest : tdInt(phienBan)
+  if (!v) throw apiError(400, { message: BAD_POLICY })
+  if (v > latest) throw apiError(404, { message: NO_VERSION })
+  const used = v === 1 && key === 'mua-sam'
+  const edge = ([tu, den], so) => ({ tu, den, tuTen: tdNames[tu], denTen: tdNames[den], so })
+  const taken = used ? Object.entries(TD_TAKEN).map(([k, so]) => { const [tu, den] = k.split('>'); return { ...edge([tu, den], so), thietKe: TD_DESIGNED.some(([x, y]) => x === tu && y === den) } }).sort((p, q) => q.so - p.so || p.tu.localeCompare(q.tu) || p.den.localeCompare(q.den)) : []
+  return {
+    key, name: PROCESS_NAME[key], phienBan: v,
+    soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
+    chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
+    lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22 }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5 }] : [],
+    limited: !!limited,
+  }
+}
