@@ -7,13 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
-import { HttpError } from './forms.js'
-import * as platform from './platform.js'
-import * as agent from './agent.js'
+import { HttpError } from './errors.js'
+import * as platform from './infra/platform.js'
+import * as agent from './ai/agent.js'
 import { startWorker } from './workflow/workers.js'
-import { screenHandler, reviewContent as screenContent } from './screening.js'
+import { screenHandler, reviewContent as screenContent } from './requests/screening.js'
 import { issueHandler } from './documents/issuing.js'
-import { DEMO_DATA, ORG_NAME } from './documents/documents.js'
+import { DEMO_DATA } from './workflow/templates.js'
+import { ORG_NAME } from './org/config.js'
 import { documentLabels } from './documents/labels.js'
 import { documentRoutes } from './documents/routes.js'
 import { requestAccess } from './requests/access.js'
@@ -23,20 +24,20 @@ import { insightRoutes } from './insights/routes.js'
 import { processAdmin } from './workflow/admin.js'
 import { processRoutes } from './workflow/routes.js'
 import { definitions, managersOf } from './workflow/definitions.js'
-import { userRoutes } from './users.js'
-import { orgRoutes } from './org.js'
+import { userRoutes } from './org/users.js'
+import { unitRoutes } from './org/units.js'
 import { chatRoutes } from './integrations/chat.js'
 import { appRoutes } from './integrations/apps.js'
 import { startChatNotifier } from './integrations/chat-notify.js'
-import { builderRoutes } from './builder-routes.js'
-import { cleanupDraftsLater } from './builder-try.js'
-import { loadSources, lookupHandler } from './lookup.js'
-import { deployBundled } from './deploy.js'
-import { packageToGraph } from './canvas-codec.js'
-import { canvasRoutes } from './canvas-routes.js'
-import { clearOrgCache } from './canvas-org.js'
-import { checkGraph } from './canvas-check.js'
-import { suggestRoutes } from './builder-suggest.js'
+import { builderRoutes } from './builder/routes.js'
+import { cleanupDraftsLater } from './builder/try.js'
+import { loadSources, lookupHandler } from './sources/lookup.js'
+import { deployBundled } from './workflow/deploy.js'
+import { packageToGraph } from './canvas/codec.js'
+import { canvasRoutes } from './canvas/routes.js'
+import { clearOrgCache } from './canvas/org.js'
+import { checkGraph } from './canvas/check.js'
+import { suggestRoutes } from './builder/suggest.js'
 import { t, T } from './org/terms.js'
 import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
@@ -92,24 +93,23 @@ app.get('/healthz', async () => ({ ok: true }))
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
-  draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck }
+  draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
+  onOrgChange: clearOrgCache, managersOf, bundledKeys }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
+unitRoutes(app, ctx)
+userRoutes(app, ctx)
 documentRoutes(app, ctx)
 requestRoutes(app, ctx)
 insightRoutes(app, ctx)
 processRoutes(app, ctx)
 systemRoutes(app, ctx)
-
-// Users, org units, chat, the app portal, the builder and the canvas: still at the server root, each with its own arguments.
-suggestRoutes(app, { gw, bffToken, chat: deps.chat, ...(deps.provider && { provider: deps.provider }) })
-userRoutes(app, { idp, gw, bffToken, onOrgChange: clearOrgCache })
-orgRoutes(app, { idp, gw, bffToken, w, W, onOrgChange: clearOrgCache })
-chatRoutes(app)
-appRoutes(app, deps)
-builderRoutes(app, { gw, bffToken })
-canvasRoutes(app, { gw, bffToken, idp, definitionXml: ctx.definitionXml, managersOf, ownershipRefusal: ctx.ownershipRefusal, bundledKeys })
+chatRoutes(app, ctx)
+appRoutes(app, ctx)
+suggestRoutes(app, ctx)
+builderRoutes(app, ctx)
+canvasRoutes(app, ctx)
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The health of the core services, for the system administrator.
-import { HttpError } from '../forms.js'
+import { HttpError } from '../errors.js'
 import { isSystemAdmin, measureStatus } from './status.js'
 
 export function systemRoutes(app, ctx) {

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tài liệu API
 
-API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route này; dữ liệu và quy trình ở Tầng 1 (`/data`, `/workflow`, `/storage`) chỉ BFF gọi bằng token dịch vụ. Danh sách dưới đây khớp với các route server đăng ký: test `docs/API_REFERENCE.md lists exactly the routes the server registers` trong `app/server/governance.test.js` báo lỗi khi thêm hay bỏ một route mà không sửa tài liệu.
+API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route này; dữ liệu và quy trình ở Tầng 1 (`/data`, `/workflow`, `/storage`) chỉ BFF gọi bằng token dịch vụ. Danh sách dưới đây khớp với các route server đăng ký: test `docs/API_REFERENCE.md lists exactly the routes the server registers` trong `app/test/governance.test.js` báo lỗi khi thêm hay bỏ một route mà không sửa tài liệu.
 
 ## Quy ước chung
 
@@ -9,7 +9,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 - **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `dxos` cấp (client `dxos-web`). Thiếu hoặc sai token: `401`. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Khung vẽ trả thêm `findings` khi sơ đồ có lỗi.
 - **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Cài đặt**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
-- **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas-routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
+- **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
 - **Vai trò** ghi theo mã trong Keycloak: `quan-tri-quy-trinh` (người vận hành quy trình), `quan-tri-he-thong` (quản trị hệ thống), `ban-giam-doc` (lãnh đạo). "Nhóm duyệt" là vai trò được giao một bước duyệt trong BPMN (`candidateGroups`).
 
 ## Đề nghị và việc

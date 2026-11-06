@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who may start a process and who may act on a task; completing a task with its approval trail.
-import { HttpError, toVariables } from '../forms.js'
+import { HttpError } from '../errors.js'
+import { toVariables } from '../workflow/forms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
 import { isReview, parseTrail } from './instances.js'

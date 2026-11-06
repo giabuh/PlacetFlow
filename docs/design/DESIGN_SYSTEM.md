@@ -17,9 +17,9 @@ minh họa; màn hình thật chỉ hiện số mà API trả về.
 | Hình dạng một loại nút, thẻ, bảng, nhãn, hộp thoại | Component trong `app/web/src/ui/` | Mọi màn hình dùng chung component này. |
 | Màu của một trạng thái (Đã duyệt, Từ chối...) | `app/web/src/ui/status.js` | Một trạng thái chỉ có một màu ở mọi nơi. |
 | Mục điều hướng, tiêu đề và mô tả trang | `app/web/src/layout/nav.js` | |
-| Bố cục một màn hình | `app/web/src/screens/*.vue` | Chỉ ghép component và class bố cục, không đặt giá trị riêng. |
+| Bố cục một màn hình | `app/web/src/features/*/*.vue` (khung vẽ: `features/canvas/Canvas.vue` cùng `components/`) | Chỉ ghép component và class bố cục, không đặt giá trị riêng. |
 
-Test `app/web/src/design.test.js` quét mọi tệp `.vue`, `.js` và hai trang HTML. Nó chặn mã màu `#…`, `rgb()`, giá trị
+Test `app/web/src/__tests__/design.test.js` quét mọi tệp `.vue`, `.js` và hai trang HTML. Nó chặn mã màu `#…`, `rgb()`, giá trị
 tùy ý dạng `w-[13px]`, cách viết biến CSS `bg-(--x)` và kích thước vượt bước 80 (320px) như `w-317`. Cần một giá trị
 mới thì thêm token vào `@theme`, đừng viết thẳng vào template.
 
@@ -123,7 +123,7 @@ Nguồn dữ liệu được tìm theo thứ tự nhóm cố định (tối đa 
 
 ## Bản đồ vận hành
 
-Màn hình `#/van-hanh` (`Operations.vue`, hàm phụ trợ ở `app/web/src/screens/operations-view.js`) thuộc nhóm **Thiết kế & vận hành**, dành cho Ban Giám đốc, quản trị quy trình và người duyệt có mặt trên các quy trình đang chạy. Đầu trang có ô chọn quy trình (`?quy-trinh=<key>`, mặc định quy trình đầu tiên) và dòng tóm tắt `role="status"` ghi `{open} hồ sơ đang mở · {overdue} hồ sơ chờ quá {overdueHours / 24} ngày` (đổi sang màu `red` kèm chấm trạng thái khi `overdue > 0`). Bên dưới là dải cột Kanban theo thứ tự bước của quy trình (`lg:flex-row lg:overflow-x-auto`, mỗi cột `lg:w-72`; dưới `1100px` xếp dọc từng cột, trang không cuộn ngang): cột duyệt (`review`), cột chờ người gửi bổ sung (`supplement`) và cột hệ thống tự động (`auto`, nền `paper-soft` viền đứt). Mỗi thẻ hồ sơ hiện tiêu đề, người gửi, thời gian chờ tại bước (`waitText`), nhãn kết luận AI (`UiBadge`) và viền trái `border-l-2 border-l-red` kèm nhãn `Quá {n} ngày` khi `overdue === true`.
+Màn hình `#/van-hanh` (`Operations.vue`, hàm phụ trợ ở `app/web/src/features/insights/operations-view.js`) thuộc nhóm **Thiết kế & vận hành**, dành cho Ban Giám đốc, quản trị quy trình và người duyệt có mặt trên các quy trình đang chạy. Đầu trang có ô chọn quy trình (`?quy-trinh=<key>`, mặc định quy trình đầu tiên) và dòng tóm tắt `role="status"` ghi `{open} hồ sơ đang mở · {overdue} hồ sơ chờ quá {overdueHours / 24} ngày` (đổi sang màu `red` kèm chấm trạng thái khi `overdue > 0`). Bên dưới là dải cột Kanban theo thứ tự bước của quy trình (`lg:flex-row lg:overflow-x-auto`, mỗi cột `lg:w-72`; dưới `1100px` xếp dọc từng cột, trang không cuộn ngang): cột duyệt (`review`), cột chờ người gửi bổ sung (`supplement`) và cột hệ thống tự động (`auto`, nền `paper-soft` viền đứt). Mỗi thẻ hồ sơ hiện tiêu đề, người gửi, thời gian chờ tại bước (`waitText`), nhãn kết luận AI (`UiBadge`) và viền trái `border-l-2 border-l-red` kèm nhãn `Quá {n} ngày` khi `overdue === true`.
 
 ## Component (`app/web/src/ui/`)
 
@@ -141,15 +141,15 @@ Màn hình `#/van-hanh` (`Operations.vue`, hàm phụ trợ ở `app/web/src/scr
 | `UiStepCards` | `steps` (`{ id, name, state, by?, byName?, at?, decision? }`), `graph` (tùy chọn) | Dải thẻ tiến độ của một hồ sơ (trang Theo dõi hồ sơ): ngang từ 760px, dọc bên dưới. Mỗi bước một thẻ theo `stepTone(step, node)`: `done` dấu ✓ xanh lá và nhãn "Đã xong · HH:MM", `current` chấm xanh dương (bước người duyệt) hoặc chấm xám viền đứt (bước hệ thống tự chạy), `maybe` số thứ tự và nhãn "Nếu cần", `next` số thứ tự và nhãn "Chưa tới". Trước tên bước có chữ ẩn nói trạng thái. |
 | `UiStepper` | `steps` (`{ id, name, state, by?, byName?, at?, decision? }`, `state`: `done`, `current`, `next`, `maybe`) | Dải bước dạng chấm nối dây (dự phòng/trưng bày trong gallery). |
 | `UiField` + `control`/`area` (`classes.js`) | `id`, `label`, `required`, `hint`, `wide`, `error`; slot prop `attrs` (gắn lên ô nhập: `aria-invalid`, `aria-describedby`) | Ô nhập, ô chọn, vùng văn bản. `control`, `area` là chuỗi class cho thẻ gốc (`input`, `select`, `textarea`): khi focus viền đậm lên và có `shadow-ring`; khi focus bằng bàn phím (`:focus-visible`) có thêm viền xanh 2px của `theme.css`, giống nút. Đừng tắt viền focus này. |
-| `UiFormSteps` | `steps` (`{ id, name, errors }`), `current`, `checked` (mặc định tắt); phát `select` | Các bước của một biểu mẫu dài, đi lại tự do (bản xem trước gói tải lên, `screens/UploadPreview.vue`). Mỗi bước là một nút có `aria-current="step"`, số thứ tự trong vòng tròn, số lỗi ghi bằng chữ ("2 lỗi"); bước không lỗi chỉ hiện "✓" xanh (kèm chữ ẩn "không có lỗi") khi `checked` bật, tức là biểu mẫu đã được kiểm. Dưới 760px là một hàng cuộn trong khung của nó. Khác `UiStepCards`, vốn chỉ để đọc. |
+| `UiFormSteps` | `steps` (`{ id, name, errors }`), `current`, `checked` (mặc định tắt); phát `select` | Các bước của một biểu mẫu dài, đi lại tự do (bản xem trước gói tải lên, `features/workflow/UploadPreview.vue`). Mỗi bước là một nút có `aria-current="step"`, số thứ tự trong vòng tròn, số lỗi ghi bằng chữ ("2 lỗi"); bước không lỗi chỉ hiện "✓" xanh (kèm chữ ẩn "không có lỗi") khi `checked` bật, tức là biểu mẫu đã được kiểm. Dưới 760px là một hàng cuộn trong khung của nó. Khác `UiStepCards`, vốn chỉ để đọc. |
 | `FlowDiagram` | `graph`, `current`, `walk` (`{ path, current }`), `direction` (`down`, `right`), `fit`, `toggle`, `label` | Sơ đồ một quy trình, SVG viết tay từ `flow-layout.js`: 160px mỗi bước, 120px mỗi nút trong một lớp. Với `fit`, hình co theo bề rộng khung; với `toggle`, có nút chuyển hướng Dọc/Ngang; với `walk` (trên khung Chạy thử của trình thiết kế), tô đường đi dự kiến và đánh số các bước đi qua. Bước hệ thống tự chạy vẽ nét đứt trên nền `paper`. |
-| `CanvasAssistant` (`screens/canvas/`) | `send`, `hasContent`, `start`; phát `handoff`, `close` | Khung "Gợi ý bằng trợ lý" ở bên cạnh bảng vẽ: ô mô tả, tiến độ ba phần, **Dừng**, **Thử lại bước này**. `start` là mô tả gõ sẵn ở thẻ bắt đầu, chạy ngay không hỏi lại. Hỏi trước khi thay bản vẽ đang có (`hasContent`, `UiDialog`); xong thì phát `handoff` để màn hình đổi sơ đồ. |
-| `AssistantNotes` (`screens/canvas/`) | `notes` (`{ step, kind, code, params }`); phát `read` | Khung ghi chú của trợ lý trên bảng vẽ, mỗi ghi chú một dòng; **Đã đọc** đóng khung. |
+| `CanvasAssistant` (`features/canvas/components/`) | `send`, `hasContent`, `start`; phát `handoff`, `close` | Khung "Gợi ý bằng trợ lý" ở bên cạnh bảng vẽ: ô mô tả, tiến độ ba phần, **Dừng**, **Thử lại bước này**. `start` là mô tả gõ sẵn ở thẻ bắt đầu, chạy ngay không hỏi lại. Hỏi trước khi thay bản vẽ đang có (`hasContent`, `UiDialog`); xong thì phát `handoff` để màn hình đổi sơ đồ. |
+| `AssistantNotes` (`features/canvas/components/`) | `notes` (`{ step, kind, code, params }`); phát `read` | Khung ghi chú của trợ lý trên bảng vẽ, mỗi ghi chú một dòng; **Đã đọc** đóng khung. |
 | `UiAlert` | `tone`: `error`, `info` | Thông báo nằm trên trang. Lỗi dùng `error` (`role="alert"`). |
 | `UiDialog` | `open`, `title`, `description`, `danger`, `confirmLabel`, `confirmDisabled`, `busy` | Xác nhận một hành động, ví dụ thu hồi. Trang phía sau bị khóa (`inert`), Esc đóng, focus trở về nút đã mở hoặc nút đầu tiên còn lại trong dòng đó. Lỗi của hành động hiện bằng `UiAlert` ngay trong hộp thoại. Trong lúc `busy`, nút Hủy, Esc và bấm ra ngoài đều không đóng hộp thoại. |
 | `toast()` + `UiToastStack` | `title`, `message`, `tone` | Báo một hành động đã xong. Lỗi thì dùng `UiAlert`, không dùng toast. |
 
-Ngày giờ và số trên mọi màn hình viết qua `app/web/src/format.js`, không tự gọi `toLocaleString`:
+Ngày giờ và số trên mọi màn hình viết qua `app/web/src/core/format.js`, không tự gọi `toLocaleString`:
 
 | Hàm | Kết quả |
 |---|---|
@@ -161,7 +161,7 @@ Ngày giờ và số trên mọi màn hình viết qua `app/web/src/format.js`, 
 Giá trị không dùng được thì trả `''` (ngày) hoặc `—` (tiền, giờ), không bao giờ hiện "Invalid Date" hay "NaN".
 
 Khung trang nằm ở `app/web/src/layout/`: `AppShell.vue`, `Sidebar.vue`, `Topbar.vue`, `QuickSearch.vue`. Trang kiểm chứng công khai
-(`verify.html`, `verify.js`) không dùng Vue nhưng dùng cùng token.
+(`verify.html`, `features/documents/verify.js`) không dùng Vue nhưng dùng cùng token.
 
 ## Xem thử
 
@@ -178,5 +178,5 @@ báo lỗi. Dữ liệu giả nằm trong `app/web/dev/` và không vào bản b
   `app/web/dev/shots/`, kiểm tra trang không cuộn ngang (các màn Tổng quan, Danh mục, Theo dõi hồ sơ thêm 820px), Esc
   đóng ngăn kéo và hộp thoại, focus trở về đúng chỗ, bộ lọc Hộp việc nằm trong địa chỉ, địa chỉ lạ về `#/tong-quan`.
   Mỗi kiểm tra in `OK`, `FAIL` hoặc `SKIP` (kiểm tra không chạy được trên dữ liệu này, được nêu lại ở dòng tổng kết).
-  Cần Playwright cài sẵn trên máy. Dữ liệu giả giữ đúng hình dạng của BFF thật nhờ `web/dev/parity.test.js` (chạy trong
+  Cần Playwright cài sẵn trên máy. Dữ liệu giả giữ đúng hình dạng của BFF thật nhờ `web/dev/__tests__/parity.test.js` (chạy trong
   `npm test`).

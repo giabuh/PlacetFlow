@@ -5,7 +5,7 @@
 <script setup>
 import { computed } from 'vue'
 import { stepTone } from './status.js'
-import { shortDateTime } from '../format.js'
+import { shortDateTime } from '../core/format.js'
 import UiButton from './UiButton.vue'
 
 const props = defineProps({

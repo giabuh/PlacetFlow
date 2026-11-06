@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a document is called. Users read the list through RLS (holders: their own, issuing groups: what they issued);
 // writes go through the ledger RPCs.
-import { processName } from '../forms.js'
-import { docTypeNames } from '../screening.js'
+import { processName } from '../workflow/forms.js'
+import { docTypeNames } from '../requests/screening.js'
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const enc = encodeURIComponent

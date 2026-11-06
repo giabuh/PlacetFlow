@@ -2,8 +2,8 @@
 // Overview figures per role (spec §5.3, §9.3). Pure: the BFF reads process history, open tasks and the document
 // register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
-import { codeLabel } from '../linked.js'
-import { outcomeOf } from '../progress.js'
+import { codeLabel } from '../sources/linked.js'
+import { outcomeOf } from '../workflow/progress.js'
 import { DEFAULT_TERMS, t, T } from '../org/terms.js'
 
 export const DAYS = [7, 30, 90]

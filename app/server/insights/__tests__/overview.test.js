@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DAYS, chooseView, periodBounds, vnDay, summarize, decisionVerb, trailLine } from '../overview.js'
+
+const now = new Date('2026-10-31T12:00:00Z')
+const HOUR = 3600 * 1000
+const DAY = 24 * HOUR
+const ago = (ms) => new Date(now.getTime() - ms).toISOString()
+const after = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString()
+
+const inst = (o = {}) => ({
+  id: 'i1', processKey: 'p', startTime: ago(DAY), endTime: null, endActivityId: null, initiator: 'sv1', title: 'Hồ sơ A',
+  aiVerdict: 'hop-le', trail: [], revisions: [], ...o,
+})
+const task = (o = {}) => ({ id: 't1', processKey: 'p', aiVerdict: 'hop-le', review: true, createTime: ago(HOUR), ...o })
+const row = (o = {}) => ({ step: 'Phòng CTSV duyệt', by: 'canbo', group: 'ctsv', at: ago(HOUR), decision: 'duyet', ...o })
+const doc = (o = {}) => ({
+  id: 'd1', process_key: 'p', issuer_group: 'ctsv', holder_id: 'sv1', issued_at: ago(DAY), status: 'hop-le',
+  doc_type_label: 'Giấy xác nhận sinh viên', ...o,
+})
+const input = (o = {}) => ({
+  view: 'leader', username: 'u', roles: [], days: 30, now, limited: false, processes: [{ key: 'p', name: 'Quy trình P' }],
+  instances: [], tasks: [], documents: [], docEvents: [], quotas: null, progress: null, ...o,
+})
+const card = (overview, id) => overview.cards.find((c) => c.id === id)
+
+// JSON.stringify turns NaN and Infinity into null, so walk the value instead.
+function assertFinite(value, path = '$') {
+  if (typeof value === 'number') assert.ok(Number.isFinite(value), `${path} is ${value}`)
+  else if (Array.isArray(value)) value.forEach((v, i) => assertFinite(v, `${path}[${i}]`))
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) assertFinite(v, `${path}.${k}`)
+}
+
+const CARDS = {
+  requester: [['running', 'Đề nghị đang xử lý'], ['supplement', 'Cần tôi bổ sung'], ['validDocs', 'Văn bản còn hiệu lực'],
+    ['finished', 'Đề nghị kết thúc trong kỳ']],
+  reviewer: [['waiting', 'Việc đang chờ tôi'], ['quick', 'AI đánh giá "Hợp lệ", duyệt nhanh được'],
+    ['handled', 'Tôi đã xử lý trong kỳ'], ['issued', 'Văn bản nhóm tôi cấp trong kỳ']],
+  leader: [['running', 'Hồ sơ đang chạy'], ['stale', 'Hồ sơ chờ quá 3 ngày'], ['finished', 'Hồ sơ kết thúc trong kỳ'],
+    ['issued', 'Văn bản đã cấp trong kỳ']],
+}
+CARDS.admin = CARDS.leader
+const TRENDED = { requester: ['finished'], reviewer: ['handled', 'issued'], leader: ['finished', 'issued'], admin: ['finished', 'issued'] }
+const VIEWS = ['requester', 'reviewer', 'leader', 'admin']
+
+test('DAYS lists the periods the overview accepts', () => {
+  assert.deepEqual(DAYS, [7, 30, 90])
+})
+
+test('vnDay: dates fall on the Vietnam calendar day', () => {
+  assert.equal(vnDay('2026-10-30T23:30:00Z'), '2026-10-31')
+  assert.equal(vnDay('2026-10-30T16:59:59Z'), '2026-10-30')
+  assert.equal(vnDay('2026-10-30T17:00:00Z'), '2026-10-31')
+  assert.equal(vnDay(new Date('2026-10-30T23:30:00Z')), '2026-10-31')
+  assert.equal(vnDay('2026-10-30T10:00:00.000+0000'), '2026-10-30')
+  assert.equal(vnDay('not a date'), null)
+  assert.equal(vnDay(null), null)
+})
+
+test('periodBounds: the period ends now, the previous period has the same length before it', () => {
+  const b = periodBounds(now, 7)
+  assert.equal(b.from.toISOString(), '2026-10-24T12:00:00.000Z')
+  assert.equal(b.prevFrom.toISOString(), '2026-10-17T12:00:00.000Z')
+  assert.equal(b.to.toISOString(), now.toISOString())
+})
+
+test('chooseView: admin, then leader, then reviewer, then requester', () => {
+  assert.equal(chooseView(['quan-tri-quy-trinh', 'ctsv'], 3), 'admin')
+  assert.equal(chooseView(['ban-giam-doc'], 0), 'leader')
+  assert.equal(chooseView(['quan-tri-quy-trinh', 'ban-giam-doc'], 0), 'admin')
+  assert.equal(chooseView(['tp-hcth'], 1), 'reviewer')
+  assert.equal(chooseView(['sinh-vien'], 0), 'requester')
+  assert.equal(chooseView(undefined, 0), 'requester')
+})
+
+test('summarize: no history in any view gives zeros, null trends and null averages, never NaN', () => {
+  for (const view of VIEWS) {
+    for (const processes of [[], [{ key: 'p', name: 'Quy trình P' }]]) {
+      const o = summarize(input({
+        view, processes: view === 'requester' ? [] : processes, quotas: view === 'leader' ? [] : null,
+        progress: view === 'requester' ? [] : null,
+      }))
+      assert.equal(o.view, view)
+      assert.equal(o.days, 30)
+      assert.equal(o.limited, false)
+      assert.deepEqual(o.cards.map((c) => [c.id, c.label]), CARDS[view])
+      for (const c of o.cards) {
+        assert.equal(c.value, 0, `${view}.${c.id}`)
+        assert.equal(c.note, null, `${view}.${c.id}`)
+        if (TRENDED[view].includes(c.id)) assert.deepEqual(c.trend, { prev: 0, pct: null }, `${view}.${c.id}`)
+        else assert.equal(c.trend, null, `${view}.${c.id}`)
+      }
+      for (const r of o.table ?? []) {
+        assert.equal(r.avgHours, null)
+        assert.equal(r.aiWarnRate, null)
+        assert.equal(r.running + r.approved + r.rejected, 0)
+      }
+      assert.deepEqual(o.activity, [])
+      assertFinite(o)
+      const json = JSON.stringify(o)
+      assert.ok(!/"value":null/.test(json), json)
+      assert.ok(!json.includes('NaN'), json)
+    }
+  }
+  const requester = summarize(input({ view: 'requester', processes: [], progress: [] }))
+  assert.equal(requester.chart, null)
+  assert.equal(requester.table, null)
+  assert.equal(requester.quotas, null)
+  assert.deepEqual(requester.progress, [])
+  const reviewer = summarize(input({ view: 'reviewer' }))
+  assert.equal(reviewer.chart.kind, 'lines')
+  assert.ok(reviewer.chart.series.every((s) => s.values.length === 30 && s.values.every((v) => v === 0)))
+  assert.deepEqual(summarize(input({ view: 'leader' })).chart, { kind: 'bars', rows: [{ key: 'p', name: 'Quy trình P', approved: 0, rejected: 0, running: 0 }] })
+  assert.deepEqual(summarize(input({ view: 'leader', quotas: [] })).quotas, [])
+  assert.deepEqual(summarize(input({ view: 'admin' })).table, [{ key: 'p', name: 'Quy trình P', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null }])
+})
+
+test('summarize reviewer: own handling with trend, waiting tasks older than 3 days, daily lines', () => {
+  const o = summarize(input({
+    view: 'reviewer', username: 'canbo', roles: ['ctsv'], days: 30,
+    instances: [
+      inst({ id: 'i1', startTime: ago(DAY), trail: [row({ at: ago(HOUR) }), row({ by: 'khac', at: ago(HOUR) })] }),
+      inst({ id: 'i2', startTime: ago(45 * DAY), trail: [row({ at: ago(40 * DAY) }), row({ at: ago(2 * DAY), decision: 'tu-choi' })] }),
+    ],
+    tasks: [
+      task({ id: 't1', createTime: ago(4 * DAY), aiVerdict: 'can-luu-y' }),
+      task({ id: 't2', createTime: ago(HOUR), aiVerdict: 'hop-le' }),
+      task({ id: 't3', review: false, createTime: ago(5 * DAY), aiVerdict: 'hop-le' }),
+    ],
+    documents: [
+      doc({ id: 'd1', issuer_group: 'ctsv', issued_at: ago(DAY) }),
+      doc({ id: 'd2', issuer_group: 'ctsv', issued_at: ago(35 * DAY) }),
+      doc({ id: 'd3', issuer_group: 'phong-dao-tao', issued_at: ago(DAY) }),
+    ],
+  }))
+  assert.equal(card(o, 'waiting').value, 2)
+  assert.equal(card(o, 'waiting').note, '1 việc quá 3 ngày')
+  assert.equal(card(o, 'waiting').trend, null)
+  assert.equal(card(o, 'quick').value, 1)
+  assert.equal(card(o, 'handled').value, 2)
+  assert.deepEqual(card(o, 'handled').trend, { prev: 1, pct: 100 })
+  assert.equal(card(o, 'issued').value, 1)
+  assert.deepEqual(card(o, 'issued').trend, { prev: 1, pct: 0 })
+
+  assert.equal(o.chart.kind, 'lines')
+  assert.equal(o.chart.labels.length, 30)
+  assert.equal(o.chart.labels[0], '2026-10-02')
+  assert.equal(o.chart.labels.at(-1), '2026-10-31')
+  assert.deepEqual(o.chart.series.map((s) => [s.id, s.label]), [['incoming', 'Hồ sơ đến'], ['handled', 'Đã xử lý']])
+  const [incoming, handled] = o.chart.series.map((s) => s.values)
+  assert.equal(incoming.length, 30)
+  assert.equal(incoming[28], 1) // i1 started 2026-10-30 19:00 in Vietnam
+  assert.equal(incoming.reduce((a, b) => a + b), 1)
+  assert.equal(handled[29], 1)
+  assert.equal(handled[27], 1) // 2026-10-29 19:00 in Vietnam
+  assert.equal(handled.reduce((a, b) => a + b), 2)
+  assert.equal(o.quotas, null)
+  assert.equal(o.progress, null)
+  assert.ok(Array.isArray(o.table))
+  assertFinite(o)
+
+  const fresh = summarize(input({ view: 'reviewer', username: 'canbo', tasks: [task({ createTime: ago(HOUR) })] }))
+  assert.equal(card(fresh, 'waiting').note, null)
+})
+
+test('summarize: the period is from < t <= now, the previous period prevFrom < t <= from', () => {
+  const { from, prevFrom } = periodBounds(now, 7)
+  const o = summarize(input({
+    view: 'reviewer', username: 'canbo', days: 7,
+    instances: [inst({ trail: [row({ at: now.toISOString() }), row({ at: from.toISOString() }), row({ at: prevFrom.toISOString() })] })],
+  }))
+  assert.equal(card(o, 'handled').value, 1)
+  assert.deepEqual(card(o, 'handled').trend, { prev: 1, pct: 0 })
+  assert.equal(o.chart.labels.length, 7)
+})
+
+test('summarize reviewer: instances and tasks outside the process scope are left out', () => {
+  const o = summarize(input({
+    view: 'reviewer', username: 'canbo', roles: ['tp-hcth'],
+    instances: [
+      inst({ id: 'in', processKey: 'p', title: 'Trong phạm vi', trail: [row({ at: ago(2 * HOUR) })] }),
+      inst({ id: 'out', processKey: 'khac', title: 'Ngoài phạm vi', trail: [row({ at: ago(HOUR) })] }),
+    ],
+    tasks: [task({ processKey: 'p' }), task({ id: 't9', processKey: 'khac' })],
+  }))
+  assert.equal(card(o, 'waiting').value, 1)
+  assert.equal(card(o, 'handled').value, 1)
+  assert.equal(o.chart.series[0].values.reduce((a, b) => a + b), 1)
+  assert.deepEqual(o.table.map((r) => [r.key, r.running]), [['p', 1]])
+  assert.ok(o.activity.every((a) => !a.text.includes('Ngoài phạm vi')))
+})
+
+test('summarize leader: approved and rejected by end time, average hours, AI warning rate, bars, quotas', () => {
+  const a = ago(3 * DAY)
+  const b = ago(5 * DAY)
+  const o = summarize(input({
+    view: 'leader', days: 30,
+    processes: [{ key: 'p', name: 'Quy trình P' }, { key: 'q', name: 'Quy trình Q' }],
+    instances: [
+      inst({ id: 'a', startTime: a, endTime: after(a, 10 * HOUR), endActivityId: 'end-approved', aiVerdict: 'can-luu-y' }),
+      inst({ id: 'b', startTime: b, endTime: after(b, 20 * HOUR), endActivityId: 'end-rejected', aiVerdict: 'hop-le' }),
+      inst({ id: 'c', startTime: ago(100 * DAY), aiVerdict: 'khong-du-dieu-kien' }),
+      inst({ id: 'd', startTime: ago(41 * DAY), endTime: ago(40 * DAY), endActivityId: 'end-approved' }),
+      ...['q1', 'q2', 'q3', 'q4'].map((id) => inst({ id, processKey: 'q', startTime: ago(80 * DAY) })),
+    ],
+    tasks: [
+      task({ id: 't1', createTime: ago(4 * DAY) }),
+      task({ id: 't2', createTime: ago(HOUR) }),
+      task({ id: 't3', review: false, createTime: ago(5 * DAY) }),
+    ],
+    documents: [
+      doc({ id: 'd1', process_key: 'p', issued_at: ago(DAY) }),
+      doc({ id: 'd2', process_key: 'q', issued_at: ago(31 * DAY) }),
+      doc({ id: 'd3', process_key: 'ngoai', issued_at: ago(DAY) }),
+    ],
+    quotas: [{ don_vi: 'Khoa Công nghệ thông tin', han_muc: 100000000, da_duyet: 30000000, con_lai: 70000000 }],
+  }))
+  assert.equal(card(o, 'running').value, 5)
+  assert.equal(card(o, 'stale').value, 1)
+  assert.equal(card(o, 'finished').value, 2)
+  assert.deepEqual(card(o, 'finished').trend, { prev: 1, pct: 100 })
+  assert.equal(card(o, 'issued').value, 1)
+  assert.deepEqual(card(o, 'issued').trend, { prev: 1, pct: 0 })
+
+  assert.deepEqual(o.table[0], { key: 'p', name: 'Quy trình P', running: 1, approved: 1, rejected: 1, avgHours: 15, aiWarnRate: 50 })
+  assert.deepEqual(o.table[1], { key: 'q', name: 'Quy trình Q', running: 4, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null })
+  assert.deepEqual(o.chart, {
+    kind: 'bars',
+    rows: [
+      { key: 'q', name: 'Quy trình Q', approved: 0, rejected: 0, running: 4 },
+      { key: 'p', name: 'Quy trình P', approved: 1, rejected: 1, running: 1 },
+    ],
+  })
+  assert.deepEqual(o.quotas[0], { unit: 'Khoa Công nghệ thông tin', used: 30000000, limit: 100000000, left: 70000000 })
+  assert.equal(o.progress, null)
+  assertFinite(o)
+
+  const labelled = summarize(input({ view: 'leader', unitLabels: { hcth: 'Phòng Hành chính - Tổng hợp' },
+    quotas: [{ don_vi: 'hcth', han_muc: 10, da_duyet: 1, con_lai: 9 }, { don_vi: 'khoa-moi', han_muc: 5, da_duyet: 0, con_lai: 5 }] }))
+  assert.deepEqual(labelled.quotas.map((q) => q.unit), ['Phòng Hành chính - Tổng hợp', 'khoa-moi'])
+
+  const admin = summarize(input({ view: 'admin', quotas: [{ don_vi: 'X', han_muc: 1, da_duyet: 0, con_lai: 1 }] }))
+  assert.equal(admin.quotas, null)
+  assert.equal(admin.chart.kind, 'bars')
+})
+
+test('summarize: average hours keeps one decimal', () => {
+  const s = ago(2 * DAY)
+  const o = summarize(input({
+    instances: [
+      inst({ id: 'a', startTime: s, endTime: after(s, HOUR), endActivityId: 'end-approved' }),
+      inst({ id: 'b', startTime: s, endTime: after(s, 2 * HOUR + 0.25 * HOUR), endActivityId: 'end-approved' }),
+    ],
+  }))
+  assert.equal(o.table[0].avgHours, 1.6) // (1 + 2.25) / 2 = 1.625
+})
+
+test('summarize: limited data hides every trend', () => {
+  for (const view of VIEWS) {
+    const o = summarize(input({
+      view, username: 'canbo', roles: ['ctsv'], limited: true, processes: view === 'requester' ? [] : [{ key: 'p', name: 'P' }],
+      instances: [inst({ endTime: ago(HOUR), trail: [row()] }), inst({ id: 'i2', endTime: ago(40 * DAY), trail: [row({ at: ago(40 * DAY) })] })],
+      documents: [doc(), doc({ id: 'd2', issued_at: ago(40 * DAY) })],
+    }))
+    assert.equal(o.limited, true)
+    assert.ok(o.cards.every((c) => c.trend === null), view)
+  }
+})
+
+test('summarize requester: own requests, supplements, valid documents, progress and milestones', () => {
+  const progress = [{ processInstanceId: 'a', title: 'Xác nhận A', process: 'Xác nhận sinh viên', current: 'Phòng CTSV duyệt', at: 1, of: 2 }]
+  const o = summarize(input({
+    view: 'requester', username: 'sv1', roles: ['sinh-vien'], processes: [], progress,
+    instances: [
+      inst({
+        id: 'a', title: 'Xác nhận A', startTime: ago(2 * DAY),
+        trail: [row({ at: ago(DAY), decision: 'bo-sung', byName: 'Trần Thị Bình' })], revisions: [{ at: ago(20 * HOUR) }],
+      }),
+      inst({ id: 'b', processKey: 'q', title: 'Xác nhận B', startTime: ago(5 * DAY), endTime: ago(3 * DAY), endActivityId: 'end-approved' }),
+    ],
+    tasks: [task({ review: false })],
+    documents: [doc({ id: 'd1' }), doc({ id: 'd2', status: 'thu-hoi' }), doc({ id: 'd3', holder_id: 'khac' })],
+    docEvents: [{ document_id: 'd1', kind: 'cap', at: ago(3 * DAY) }],
+  }))
+  assert.equal(card(o, 'running').value, 1)
+  assert.equal(card(o, 'supplement').value, 1)
+  assert.equal(card(o, 'validDocs').value, 1)
+  assert.equal(card(o, 'finished').value, 1)
+  assert.deepEqual(card(o, 'finished').trend, { prev: 0, pct: null })
+  assert.equal(o.chart, null)
+  assert.equal(o.table, null)
+  assert.equal(o.quotas, null)
+  assert.equal(o.progress, progress)
+  assert.deepEqual(o.activity, [
+    { at: ago(20 * HOUR), text: 'Bạn bổ sung "Xác nhận A"' },
+    { at: ago(DAY), text: 'Phòng CTSV duyệt: Trần Thị Bình yêu cầu bổ sung' },
+    { at: ago(2 * DAY), text: 'Bạn gửi "Xác nhận A"' },
+    { at: ago(3 * DAY), text: '"Xác nhận B" đã kết thúc' },
+    { at: ago(3 * DAY), text: 'Đã cấp văn bản "Giấy xác nhận sinh viên"' },
+    { at: ago(5 * DAY), text: 'Bạn gửi "Xác nhận B"' },
+  ])
+})
+
+test('summarize: activity keeps the 8 newest, prefers byName, and lists document events of the scope', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => row({
+    at: ago((i + 1) * HOUR), by: 'canbo', byName: i === 0 ? 'Trần Thị Bình' : undefined, decision: i === 1 ? 'tu-choi' : 'duyet',
+  }))
+  const o = summarize(input({
+    view: 'leader', instances: [inst({ title: 'Giấy xác nhận A', trail: rows })],
+    documents: [doc({ id: 'd1', doc_type_label: 'Giấy xác nhận sinh viên' }), doc({ id: 'd9', process_key: 'ngoai' })],
+    docEvents: [
+      { document_id: 'd1', kind: 'cap', at: ago(30 * 60 * 1000) },
+      { document_id: 'd1', kind: 'thu-hoi', at: ago(90 * 60 * 1000) },
+      { document_id: 'd9', kind: 'cap', at: ago(10 * 60 * 1000) },
+      { document_id: 'khong-co', kind: 'cap', at: ago(5 * 60 * 1000) },
+    ],
+  }))
+  assert.equal(o.activity.length, 8)
+  const times = o.activity.map((a) => Date.parse(a.at))
+  assert.deepEqual(times, [...times].sort((x, y) => y - x))
+  assert.deepEqual(o.activity.slice(0, 4).map((a) => a.text), [
+    'Đã cấp văn bản "Giấy xác nhận sinh viên"',
+    'Trần Thị Bình đã duyệt "Giấy xác nhận A"',
+    'Đã thu hồi văn bản "Giấy xác nhận sinh viên"',
+    'canbo đã từ chối "Giấy xác nhận A"',
+  ])
+  assert.equal(o.activity[0].at, ago(30 * 60 * 1000))
+})
+
+test('summarize requester: own issued and revoked documents join the milestones, newest first, at most 8', () => {
+  const rows = Array.from({ length: 6 }, (_, i) => row({ at: ago((2 * i + 1) * HOUR), byName: 'Trần Thị Bình' }))
+  const o = summarize(input({
+    view: 'requester', username: 'sv1', roles: ['sinh-vien'], processes: [],
+    instances: [inst({ title: 'Xác nhận A', startTime: ago(2 * DAY), trail: rows })],
+    documents: [doc({ id: 'd1', doc_type_label: 'Giấy xác nhận sinh viên' }), doc({ id: 'd2', status: 'thu-hoi', doc_type_label: 'Giấy giới thiệu' })],
+    docEvents: [
+      { document_id: 'd1', kind: 'cap', at: ago(2 * HOUR) },
+      { document_id: 'd2', kind: 'cap', at: ago(20 * HOUR) },
+      { document_id: 'd2', kind: 'thu-hoi', at: ago(4 * HOUR) },
+      { document_id: 'khong-co', kind: 'cap', at: ago(30 * 60 * 1000) },
+    ],
+  }))
+  assert.deepEqual(o.activity, [
+    { at: ago(HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(2 * HOUR), text: 'Đã cấp văn bản "Giấy xác nhận sinh viên"' },
+    { at: ago(3 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(4 * HOUR), text: 'Đã thu hồi văn bản "Giấy giới thiệu"' },
+    { at: ago(5 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(7 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(9 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+    { at: ago(11 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
+  ])
+})
+
+test('summarize: malformed times are skipped instead of producing NaN', () => {
+  for (const view of VIEWS) {
+    const o = summarize(input({
+      view, username: 'canbo', roles: ['ctsv'], processes: view === 'requester' ? [] : [{ key: 'p', name: 'P' }],
+      instances: [
+        inst({ startTime: null, endTime: 'không phải ngày', endActivityId: 'end-approved', trail: [row({ at: undefined })], revisions: [{}] }),
+        inst({ id: 'i2', startTime: 'x', endTime: ago(HOUR), endActivityId: 'end-approved', aiVerdict: undefined, trail: [row()] }),
+      ],
+      tasks: [task({ createTime: undefined })],
+      documents: [doc({ issued_at: null })],
+      docEvents: [{ document_id: 'd1', kind: 'cap', at: 'x' }],
+    }))
+    assert.equal(o.cards.length, 4)
+    assertFinite(o)
+    assert.ok(!JSON.stringify(o).includes('NaN'))
+    assert.ok(o.activity.length > 0 && o.activity.every((a) => !Number.isNaN(Date.parse(a.at))))
+    if (o.table) assert.equal(o.table[0].avgHours, null)
+  }
+})
+
+test('a request that ends before it starts (clock skew, bad import) is left out of the average duration', () => {
+  const end = ago(DAY)
+  const o = summarize(input({ instances: [
+    inst({ id: 'a', startTime: after(end, -2 * HOUR), endTime: end, endActivityId: 'end-approved' }),
+    inst({ id: 'b', startTime: after(end, 5 * HOUR), endTime: end, endActivityId: 'end-approved' }),
+  ] }))
+  assert.equal(o.table[0].approved, 2)
+  assert.equal(o.table[0].avgHours, 2)
+  const onlyNegative = summarize(input({ instances: [inst({ startTime: after(end, HOUR), endTime: end, endActivityId: 'end-rejected' })] }))
+  assert.equal(onlyNegative.table[0].avgHours, null)
+})
+
+test('trail line: "<step>: <name> <verb>", the name falling back to the username and the verb to the decision code', () => {
+  assert.equal(decisionVerb('duyet'), 'đã duyệt')
+  assert.equal(decisionVerb('tu-choi'), 'đã từ chối')
+  assert.equal(decisionVerb('bo-sung'), 'yêu cầu bổ sung')
+  assert.equal(decisionVerb('khac'), 'khac')
+  assert.equal(decisionVerb('constructor'), 'constructor')
+  assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', byName: 'Trần Thị Bình', decision: 'duyet' }), 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt')
+  assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', decision: 'tu-choi' }), 'Phòng CTSV duyệt: canbo đã từ chối')
+  assert.equal(trailLine({ by: 'canbo', byName: '', decision: 'bo-sung' }), 'canbo yêu cầu bổ sung')
+})
+
+test('summarize: a document without a type label reads "Đã cấp văn bản" / "Đã thu hồi văn bản", with nothing quoted', () => {
+  for (const label of [undefined, null, '']) {
+    const o = summarize(input({
+      documents: [doc({ id: 'd1', doc_type_label: label })],
+      docEvents: [{ document_id: 'd1', kind: 'cap', at: ago(2 * HOUR) }, { document_id: 'd1', kind: 'thu-hoi', at: ago(HOUR) }],
+    }))
+    assert.deepEqual(o.activity.map((a) => a.text), ['Đã thu hồi văn bản', 'Đã cấp văn bản'])
+  }
+})
+
+test('card labels follow the organization\'s words', () => {
+  const words = { hoSo: 'phiếu', deNghi: 'yêu cầu', vanBan: 'giấy tờ' }
+  const requester = summarize(input({ view: 'requester', processes: [], progress: [], terms: words })).cards.map((c) => c.label)
+  assert.ok(requester.includes('Yêu cầu đang xử lý') && requester.includes('Giấy tờ còn hiệu lực'))
+  assert.ok(summarize(input({ view: 'leader', terms: words })).cards.some((c) => c.label === 'Phiếu đang chạy'))
+})
+
+test('summarize counts end ids by pattern: end-approved-2 approved, end-rejected-2 rejected, end-other neither', () => {
+  const a = ago(3 * DAY)
+  const o = summarize(input({
+    view: 'leader', days: 30, processes: [{ key: 'p', name: 'Quy trình P' }],
+    instances: ['end-approved-2', 'end-rejected-2', 'end-other'].map((endActivityId, i) => inst({ id: `x${i}`, startTime: a, endTime: after(a, HOUR), endActivityId })),
+  }))
+  const row = o.table.find((r) => r.key === 'p')
+  assert.deepEqual([row.approved, row.rejected], [1, 1])
+})

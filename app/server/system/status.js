@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Live health measurements of the six core services for system administrators (GET /api/admin/status).
 // Pure functions with injected dependencies; never imports llm.js, agent.js or screening.js.
-import { HttpError } from '../forms.js'
-import { SYSTEM_ADMIN } from '../users.js'
-import * as platform from '../platform.js'
+import { HttpError } from '../errors.js'
+import { SYSTEM_ADMIN } from '../org/users.js'
+import * as platform from '../infra/platform.js'
 
 export const DEFAULT_TIMEOUT_MS = 3000
 export const CACHE_TTL_MS = 5000

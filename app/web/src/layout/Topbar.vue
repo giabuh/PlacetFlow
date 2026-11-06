@@ -4,7 +4,7 @@
 <script setup>
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
-import { t } from '../terms.js'
+import { t } from '../core/terms.js'
 
 const props = defineProps({ title: String, crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean })
 const emit = defineEmits(['menu', 'apps', 'search', 'refresh', 'create'])

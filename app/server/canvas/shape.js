@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: Apache-2.0
+// The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
+import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, portsOf } from './model.js'
+import { NAME, DECISION_KEY } from '../workflow/validate.js'
+import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
+import { LIMITS } from '../builder/spec-normalize.js'
+
+const MAX_FINDINGS = 20
+const MAX_DEPTH = 8
+const MAX_STRING = 2000
+const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit']
+const TYPES3 = ['string', 'number', 'boolean']
+const OPS = ['==', '!=', '<', '>', '<=', '>=']
+const FIELD_TYPES = ['string', 'long', 'enum', 'file']
+const NO_FILE = ['string', 'long', 'enum']
+const KEYS = {
+  graph: ['format', 'process', 'layout', 'viewOnly', 'lookups', 'tables', 'screening', 'document', 'nodes', 'edges', 'notes', 'imports', 'dropped'],
+  process: ['key', 'keySource', 'name', 'description', 'department', 'managers', 'starters', 'licence', 'doc'],
+  node: ['id', 'kind', 'name', 'position', 'size', 'doc', 'props', 'parts', 'timer'],
+  table: ['key', 'file', 'fileId', 'fileName', 'name', 'hit', 'role', 'inputs', 'outputs', 'rows'],
+  props: {
+    start: ['fields'], lookup: [], rule: ['table'], branch: ['rows', 'otherwise'], approval: ['groups', 'groupFrom', 'decisions', 'exceptionNote'],
+    approvalTask: ['groups', 'groupFrom', 'decisions', 'exceptionNote'], staff: ['groups', 'groupFrom', 'fields'], revise: ['fields'],
+    screening: [], issue: [], issueTask: [], end: ['outcome'],
+  },
+  parts: { approval: ['gateway', 'doneFlow'], issue: ['gateway', 'toFlow'] },
+}
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v))
+const has = (o, k) => Object.hasOwn(o, k)
+
+class Stop extends Error {}
+
+export function checkGraphShape(graph) {
+  const findings = []
+  const run = () => {
+    const tooDeep = deepPath(graph)
+    if (tooDeep !== null) { findings.push(finding(tooDeep || 'graph', 'Đồ thị lồng quá sâu')); return }
+    walk(graph, findings)
+  }
+  try { run() } catch (e) { if (!(e instanceof Stop)) throw e }
+  return { ok: findings.length === 0, findings }
+}
+
+const finding = (path, reason, node) => ({ severity: 'error', code: 'shape', message: `${path}: ${reason}`, ...(node === undefined ? {} : { node }) })
+
+// Returns the path of the first value nested deeper than MAX_DEPTH levels below the root, or null.
+function deepPath(v, path = '', depth = 0) {
+  if (v === null || typeof v !== 'object') return null
+  if (depth > MAX_DEPTH) return path
+  for (const [k, c] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
+    const p = deepPath(c, Array.isArray(v) ? `${path}[${k}]` : path === '' ? k : `${path}.${k}`, depth + 1)
+    if (p !== null) return p
+  }
+  return null
+}
+
+function walk(g, findings) {
+  let nodeId
+  const bad = (path, reason) => {
+    findings.push(finding(path, reason, nodeId))
+    if (findings.length >= MAX_FINDINGS) throw new Stop()
+  }
+  // Exact key set: reports each missing and each extra key; returns false when v is not a plain object.
+  const object = (v, path, keys) => {
+    if (!isObj(v)) { bad(path, 'sai kiểu dữ liệu'); return false }
+    for (const k of keys) if (!has(v, k)) bad(`${path}.${k}`, 'thiếu thuộc tính')
+    for (const k of Object.keys(v)) if (!keys.includes(k)) bad(`${path}.${k}`, 'thuộc tính không được hỗ trợ')
+    return true
+  }
+  const list = (v, path, max, min = 0) => {
+    if (!Array.isArray(v)) { bad(path, 'sai kiểu dữ liệu'); return false }
+    if (v.length > max) { bad(path, `quá nhiều mục (tối đa ${max})`); return false }
+    if (v.length < min) { bad(path, 'sai kiểu dữ liệu'); return false }
+    return true
+  }
+  const str = (v, path, { max = MAX_STRING, re, dollar = true } = {}) => {
+    if (typeof v !== 'string') { bad(path, 'sai kiểu dữ liệu'); return false }
+    if (v.length > max) { bad(path, `quá dài (tối đa ${max} ký tự)`); return false }
+    if (v !== v.normalize('NFC') || !v.isWellFormed() || CONTROL.test(v)) { bad(path, 'chứa ký tự điều khiển hoặc không chuẩn Unicode NFC'); return false }
+    if (dollar && (v.includes('${') || v.includes('#{'))) { bad(path, 'không được chứa ${ hoặc #{'); return false }
+    if (re && !re.test(v)) { bad(path, 'mã không hợp lệ'); return false }
+    return true
+  }
+  const name = (v, path, max = 200) => str(v, path, { max })
+  const code = (v, path, re, max) => str(v, path, { re, max })
+  const bool = (v, path) => { if (typeof v !== 'boolean') bad(path, 'sai kiểu dữ liệu') }
+  const oneOf = (v, path, values) => {
+    if (typeof v !== 'string') bad(path, 'sai kiểu dữ liệu')
+    else if (!values.includes(v)) bad(path, 'giá trị không được hỗ trợ')
+  }
+  const nullable = (v, fn) => { if (v !== null) fn() }
+  const num = (v, path, positive) => {
+    if (typeof v !== 'number') bad(path, 'sai kiểu dữ liệu')
+    else if (!Number.isFinite(v) || Math.abs(v) > 1e6 || (positive && v <= 0)) bad(path, 'phải là số trong khoảng ±1000000')
+  }
+  const pair = (v, path, [a, b], positive) => { if (object(v, path, [a, b])) { num(v[a], `${path}.${a}`, positive); num(v[b], `${path}.${b}`, positive) } }
+  const each = (v, path, max, fn, min) => { if (list(v, path, max, min)) v.forEach((x, i) => fn(x, `${path}[${i}]`, i)) }
+  const groupCodes = (v, path, min) => each(v, path, 20, (c, p) => code(c, p, GROUP), min)
+  const dupCheck = (seen, id, path) => { if (seen.has(id)) bad(path, `trùng mã "${id}"`); seen.add(id) }
+
+  // Element ids with their paths, in contract order, for the global uniqueness pass.
+  const elements = []
+  const element = (v, path) => { if (code(v, path, IMPORTED_ID)) elements.push({ id: v, path, node: nodeId }) }
+
+  if (!object(g, 'graph', KEYS.graph)) return
+  if (has(g, 'format') && g.format !== FORMAT) bad('graph.format', typeof g.format !== 'string' ? 'sai kiểu dữ liệu' : 'giá trị không được hỗ trợ')
+
+  // process
+  const p = g.process
+  if (object(p, 'process', KEYS.process)) {
+    oneOf(p.keySource, 'process.keySource', ['name', 'imported', 'deployed'])
+    if (!(p.key === '' && p.keySource === 'name')) code(p.key, 'process.key', KEY)
+    name(p.name, 'process.name')
+    name(p.description, 'process.description', 300)
+    name(p.department, 'process.department', 80)
+    groupCodes(p.managers, 'process.managers')
+    nullable(p.starters, () => groupCodes(p.starters, 'process.starters'))
+    nullable(p.licence, () => {
+      if (!object(p.licence, 'process.licence', ['id', 'copyright'])) return
+      if (code(p.licence.id, 'process.licence.id', LICENCE_ID) && (p.licence.id.endsWith('-') || p.licence.id.includes('--'))) bad('process.licence.id', 'mã không hợp lệ')
+      each(p.licence.copyright, 'process.licence.copyright', 50, (c, cp) => {
+        if (str(c, cp, { max: 200 }) && (c.includes('--') || c.endsWith('-'))) bad(cp, 'mã không hợp lệ')
+      })
+    })
+    str(p.doc, 'process.doc')
+  }
+  oneOf(g.layout, 'graph.layout', ['di', 'auto'])
+  nullable(g.viewOnly, () => {
+    if (object(g.viewOnly, 'graph.viewOnly', ['reasons'])) each(g.viewOnly.reasons, 'graph.viewOnly.reasons', 20, (r, rp) => str(r, rp))
+  })
+
+  // lookups
+  const lookupNames = new Set()
+  const lookupOrders = new Set()
+  each(g.lookups, 'lookups', LIMITS.lookups, (l, lp) => {
+    if (!object(l, lp, ['order', 'name', 'view', 'column', 'from'])) return
+    if (!Number.isInteger(l.order) || Math.abs(l.order) > 1e6) bad(`${lp}.order`, 'sai kiểu dữ liệu')
+    else dupCheck(lookupOrders, l.order, `${lp}.order`)
+    if (code(l.name, `${lp}.name`, LOOKUP_NAME)) dupCheck(lookupNames, l.name, `${lp}.name`)
+    code(l.view, `${lp}.view`, VIEW_OR_COLUMN)
+    code(l.column, `${lp}.column`, VIEW_OR_COLUMN)
+    code(l.from, `${lp}.from`, NAME)
+  })
+
+  // tables
+  const tableKeys = new Set()
+  const outType = (v, path) => oneOf(v, path, TYPES3)
+  each(g.tables, 'tables', 9, (t, tp) => {
+    if (!object(t, tp, KEYS.table)) return
+    if (code(t.key, `${tp}.key`, DECISION_KEY, 64)) dupCheck(tableKeys, t.key, `${tp}.key`)
+    code(t.file, `${tp}.file`, FILE_PART, 20)
+    code(t.fileId, `${tp}.fileId`, IMPORTED_ID)
+    name(t.fileName, `${tp}.fileName`)
+    name(t.name, `${tp}.name`)
+    oneOf(t.hit, `${tp}.hit`, ['COLLECT', 'FIRST', 'UNIQUE'])
+    oneOf(t.role, `${tp}.role`, ['reasons', 'value', 'branch'])
+    each(t.inputs, `${tp}.inputs`, 10, (c, cp) => {
+      if (!object(c, cp, ['var', 'type', 'label'])) return
+      code(c.var, `${cp}.var`, NAME); outType(c.type, `${cp}.type`); str(c.label, `${cp}.label`)
+    })
+    each(t.outputs, `${tp}.outputs`, 50, (c, cp) => {
+      if (!object(c, cp, ['name', 'type', 'label'])) return
+      code(c.name, `${cp}.name`, NAME); outType(c.type, `${cp}.type`); str(c.label, `${cp}.label`)
+    })
+    each(t.rows, `${tp}.rows`, 200, (r, rp) => {
+      if (!object(r, rp, ['id', 'cells', 'out', 'note'])) return
+      code(r.id, `${rp}.id`, ROW_ID)
+      each(r.cells, `${rp}.cells`, 10, (c, cp) => str(c, cp, { dollar: false }))
+      each(r.out, `${rp}.out`, 50, (c, cp) => str(c, cp, { dollar: false }))
+      if (Array.isArray(r.cells) && Array.isArray(t.inputs) && r.cells.length !== t.inputs.length) bad(`${rp}.cells`, 'số ô không khớp với số cột vào')
+      if (Array.isArray(r.out) && Array.isArray(t.outputs) && r.out.length !== t.outputs.length) bad(`${rp}.out`, 'số ô không khớp với số cột ra')
+      str(r.note, `${rp}.note`)
+    })
+  })
+
+  // screening, document
+  nullable(g.screening, () => {
+    const s = g.screening
+    if (!object(s, 'graph.screening', ['criteria', 'normal', 'fields', 'context', 'attachment'])) return
+    each(s.criteria, 'graph.screening.criteria', 50, (c, cp) => str(c, cp))
+    each(s.normal, 'graph.screening.normal', 50, (c, cp) => str(c, cp))
+    each(s.fields, 'graph.screening.fields', 50, (c, cp) => code(c, cp, NAME))
+    each(s.context, 'graph.screening.context', 50, (c, cp) => code(c, cp, NAME))
+    bool(s.attachment, 'graph.screening.attachment')
+  })
+  nullable(g.document, () => {
+    const d = g.document
+    if (!object(d, 'graph.document', ['template', 'ledger'])) return
+    nullable(d.template, () => str(d.template, 'graph.document.template'))
+    nullable(d.ledger, () => {
+      if (!object(d.ledger, 'graph.document.ledger', ['amount', 'unit'])) return
+      code(d.ledger.amount, 'graph.document.ledger.amount', NAME)
+      code(d.ledger.unit, 'graph.document.ledger.unit', NAME)
+    })
+  })
+
+  // nodes
+  const nodesOk = Array.isArray(g.nodes) && g.nodes.length <= 200
+  const nodeIds = new Map()
+  const goodNodes = new Map()
+  const field = (f, fp, types, seen) => {
+    const isEnum = isObj(f) && f.type === 'enum'
+    if (!object(f, fp, isEnum || (isObj(f) && has(f, 'values')) ? ['id', 'name', 'type', 'required', 'values'] : ['id', 'name', 'type', 'required'])) return
+    if (code(f.id, `${fp}.id`, ID)) dupCheck(seen, f.id, `${fp}.id`)
+    name(f.name, `${fp}.name`)
+    oneOf(f.type, `${fp}.type`, types)
+    bool(f.required, `${fp}.required`)
+    if (has(f, 'values') && !isEnum) bad(`${fp}.values`, 'thuộc tính không được hỗ trợ')
+    else if (isEnum) {
+      const ids = new Set()
+      each(f.values, `${fp}.values`, 200, (v, vp) => {
+        if (!object(v, vp, ['id', 'name'])) return
+        if (code(v.id, `${vp}.id`, ENUM_ID)) dupCheck(ids, v.id, `${vp}.id`)
+        name(v.name, `${vp}.name`)
+      }, 1)
+    }
+  }
+  const fields = (v, fp, types) => { const seen = new Set(); each(v, fp, 100, (f, p) => field(f, p, types, seen)) }
+  const cond = (c, cp) => {
+    if (!isObj(c)) { bad(cp, 'sai kiểu dữ liệu'); return }
+    const keys = ['var', 'op', has(c, 'ref') && !has(c, 'value') ? 'ref' : 'value']
+    if (!object(c, cp, keys)) return
+    code(c.var, `${cp}.var`, NAME)
+    oneOf(c.op, `${cp}.op`, OPS)
+    if (keys[2] === 'ref') code(c.ref, `${cp}.ref`, NAME)
+    else if (typeof c.value === 'string') str(c.value, `${cp}.value`)
+    else if (typeof c.value === 'number') { if (!Number.isFinite(c.value)) bad(`${cp}.value`, 'sai kiểu dữ liệu') }
+    else if (typeof c.value !== 'boolean') bad(`${cp}.value`, 'sai kiểu dữ liệu')
+  }
+  const props = (n, pp) => {
+    const v = n.props
+    if (!object(v, pp, KEYS.props[n.kind])) return
+    const groups = () => {
+      nullable(v.groups, () => groupCodes(v.groups, `${pp}.groups`, 1))
+      nullable(v.groupFrom, () => code(v.groupFrom, `${pp}.groupFrom`, NAME))
+    }
+    if (n.kind === 'start') fields(v.fields, `${pp}.fields`, FIELD_TYPES)
+    else if (n.kind === 'revise') fields(v.fields, `${pp}.fields`, FIELD_TYPES)
+    else if (n.kind === 'staff') { groups(); fields(v.fields, `${pp}.fields`, NO_FILE) }
+    else if (n.kind === 'rule') code(v.table, `${pp}.table`, DECISION_KEY, 64)
+    else if (n.kind === 'end') oneOf(v.outcome, `${pp}.outcome`, ['approved', 'rejected'])
+    else if (n.kind === 'approval' || n.kind === 'approvalTask') {
+      groups()
+      bool(v.exceptionNote, `${pp}.exceptionNote`)
+      if (list(v.decisions, `${pp}.decisions`, DECISION_ORDER.length, 1)) {
+        const seen = new Set()
+        v.decisions.forEach((d, i) => {
+          if (typeof d !== 'string') bad(`${pp}.decisions[${i}]`, 'sai kiểu dữ liệu')
+          else if (!DECISION_ORDER.includes(d)) bad(`${pp}.decisions[${i}]`, 'giá trị không được hỗ trợ')
+          else dupCheck(seen, d, `${pp}.decisions[${i}]`)
+        })
+        const ordered = DECISION_ORDER.filter((d) => seen.has(d))
+        if (seen.size === v.decisions.length && (!seen.has('duyet') || ordered.some((d, i) => d !== v.decisions[i]))) {
+          bad(`${pp}.decisions`, 'giá trị không được hỗ trợ')
+        }
+      }
+    } else if (n.kind === 'branch') {
+      bool(v.otherwise, `${pp}.otherwise`)
+      const ids = new Set()
+      if (v.otherwise === true) ids.add('otherwise')
+      if (n.timer !== null && n.timer !== undefined) ids.add('timer')
+      each(v.rows, `${pp}.rows`, 50, (r, rp) => {
+        if (!object(r, rp, ['id', 'when', 'reason'])) return
+        if (code(r.id, `${rp}.id`, ROW_ID)) dupCheck(ids, r.id, `${rp}.id`)
+        each(r.when, `${rp}.when`, 10, cond, 1)
+        str(r.reason, `${rp}.reason`)
+      })
+    }
+  }
+  const parts = (n, pp) => {
+    const v = n.parts
+    if (n.kind === 'branch') {
+      if (!isObj(v)) { bad(pp, 'sai kiểu dữ liệu'); return }
+      const keys = has(v, 'dmn') ? ['dmn'] : []
+      if (!object(v, pp, keys)) return
+      if (keys.length && object(v.dmn, `${pp}.dmn`, ['task', 'table', 'flow'])) {
+        element(v.dmn.task, `${pp}.dmn.task`)
+        code(v.dmn.table, `${pp}.dmn.table`, DECISION_KEY, 64)
+        element(v.dmn.flow, `${pp}.dmn.flow`)
+      }
+    } else if (object(v, pp, KEYS.parts[n.kind] ?? [])) {
+      for (const k of KEYS.parts[n.kind] ?? []) element(v[k], `${pp}.${k}`)
+    }
+  }
+  each(g.nodes, 'nodes', 200, (n, np) => {
+    nodeId = isObj(n) && typeof n.id === 'string' ? n.id : undefined
+    const before = findings.length
+    if (!object(n, np, KEYS.node)) { nodeId = undefined; return }
+    if (typeof n.id === 'string') nodeIds.set(n.id, n)
+    element(n.id, `${np}.id`)
+    const kindOk = typeof n.kind === 'string' && KINDS.includes(n.kind)
+    oneOf(n.kind, `${np}.kind`, KINDS)
+    name(n.name, `${np}.name`)
+    pair(n.position, `${np}.position`, ['x', 'y'])
+    pair(n.size, `${np}.size`, ['w', 'h'], true)
+    str(n.doc, `${np}.doc`)
+    if (kindOk) { props(n, `${np}.props`); parts(n, `${np}.parts`) }
+    nullable(n.timer, () => {
+      if (!object(n.timer, `${np}.timer`, ['id', 'duration', 'edge'])) return
+      element(n.timer.id, `${np}.timer.id`)
+      str(n.timer.duration, `${np}.timer.duration`, { max: 40 })
+      nullable(n.timer.edge, () => str(n.timer.edge, `${np}.timer.edge`))
+    })
+    if (kindOk && findings.length === before) goodNodes.set(n.id, n)
+    nodeId = undefined
+  })
+
+  // edges
+  const edgeById = new Map()
+  each(g.edges, 'edges', 400, (e, ep) => {
+    if (!object(e, ep, ['id', 'source', 'port', 'target', 'label'])) return
+    element(e.id, `${ep}.id`)
+    if (typeof e.id === 'string') edgeById.set(e.id, e)
+    for (const k of ['source', 'target']) {
+      if (typeof e[k] !== 'string') bad(`${ep}.${k}`, 'sai kiểu dữ liệu')
+      else if (nodesOk && !nodeIds.has(e[k])) bad(`${ep}.${k}`, 'trỏ tới khối không có')
+    }
+    if (typeof e.port !== 'string') bad(`${ep}.port`, 'sai kiểu dữ liệu')
+    else if (goodNodes.has(e.source) && !portsOf(goodNodes.get(e.source)).includes(e.port)) bad(`${ep}.port`, 'cổng không có trên khối này')
+    str(e.label, `${ep}.label`)
+  })
+  // a timer port edge and the node's timer.edge must agree (timer without an edge is allowed)
+  if (nodesOk) {
+    g.nodes.forEach((n, i) => {
+      if (!goodNodes.has(n?.id) || n.timer === null) return
+      const ids = (Array.isArray(g.edges) ? g.edges : []).filter((e) => isObj(e) && e.source === n.id && e.port === 'timer').map((e) => e.id)
+      if (n.timer.edge !== null && !ids.includes(n.timer.edge)) { nodeId = n.id; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
+      else if (n.timer.edge === null && ids.length) { nodeId = n.id; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
+    })
+  }
+
+  // notes
+  each(g.notes, 'notes', 100, (n, np) => {
+    if (!object(n, np, ['id', 'text', 'position', 'size', 'attachedTo', 'linkId'])) return
+    element(n.id, `${np}.id`)
+    str(n.text, `${np}.text`)
+    pair(n.position, `${np}.position`, ['x', 'y'])
+    pair(n.size, `${np}.size`, ['w', 'h'], true)
+    if (n.attachedTo === null) { if (n.linkId !== null) bad(`${np}.linkId`, 'sai kiểu dữ liệu') }
+    else {
+      if (typeof n.attachedTo !== 'string') bad(`${np}.attachedTo`, 'sai kiểu dữ liệu')
+      else if (nodesOk && !nodeIds.has(n.attachedTo)) bad(`${np}.attachedTo`, 'trỏ tới khối không có')
+      element(n.linkId, `${np}.linkId`)
+    }
+  })
+
+  // imports, dropped
+  nullable(g.imports, () => {
+    if (!object(g.imports, 'graph.imports', ['unresolved'])) return
+    each(g.imports.unresolved, 'graph.imports.unresolved', 100, (u, up) => {
+      if (!object(u, up, ['id', 'kind', 'value', 'lookup', 'uses', 'mappedTo'])) return
+      str(u.id, `${up}.id`)
+      oneOf(u.kind, `${up}.kind`, ['group', 'source', 'column', 'template', 'key', 'managers'])
+      str(u.value, `${up}.value`)
+      nullable(u.lookup, () => str(u.lookup, `${up}.lookup`))
+      if (u.mappedTo !== null) bad(`${up}.mappedTo`, 'giá trị không được hỗ trợ') // only the server sets it (spec 5.9)
+      each(u.uses, `${up}.uses`, 200, (x, xp) => {
+        if (!object(x, xp, ['node', 'path'])) return
+        nullable(x.node, () => str(x.node, `${xp}.node`))
+        str(x.path, `${xp}.path`)
+      })
+    })
+  })
+  each(g.dropped, 'dropped', 50, (d, dp) => str(d, dp))
+
+  // uniqueness across every element id, the process key and the data-object names (what usedIds collects)
+  const taken = new Set(FIXED_OBJECTS)
+  if (isObj(p) && typeof p.key === 'string' && p.key !== '') taken.add(p.key)
+  if (Array.isArray(g.lookups)) {
+    const ls = g.lookups.filter((l) => isObj(l) && typeof l.order === 'number')
+    ls.sort((a, b) => a.order - b.order).forEach((l, i) => taken.add(`lookup_${i + 1}_${l.name}`))
+  }
+  for (const { id, path, node } of elements) {
+    nodeId = node
+    dupCheck(taken, id, path)
+  }
+}

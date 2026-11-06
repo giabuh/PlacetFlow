@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Which processes a person follows as a whole: as a fixed review group, a process manager, or the leadership.
-import { byTag, NS } from '../definition.js'
-import { processName } from '../forms.js'
-import { manages } from '../ownership.js'
+import { byTag, NS } from '../workflow/bpmn.js'
+import { processName } from '../workflow/forms.js'
+import { manages } from '../workflow/ownership.js'
 import { managersOf } from '../workflow/definitions.js'
 
 // Fixed candidate groups of a process's review steps (from its deployed BPMN). Groups taken from data

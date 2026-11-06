@@ -4,7 +4,7 @@
 // static HTML, the built JS and CSS those pages name, one issued paper, and the login page. Not covered: the rendered DOM
 // beyond strings in the bundle, and model output. Run by scripts/e2e-sach.sh, which has the tokens and the ids.
 import { execFileSync } from 'node:child_process'
-import { loadWords, findSchoolWords, htmlText, jsonStrings, missingEvidence } from '../app/server/school-words.js'
+import { loadWords, findSchoolWords, htmlText, jsonStrings, missingEvidence } from '../app/eval/school-words.js'
 
 const { ADMIN_TOKEN, STAFF_TOKEN, TASK_TOKEN, TASK_ID, DOC_ID, PDF_FILE } = process.env
 const PUB = process.env.DXOS_URL ?? 'http://localhost:9080'

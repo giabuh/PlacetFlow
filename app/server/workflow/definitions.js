@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading deployed definitions: start and task forms, the BPMN XML, the data-source registry with people's labels.
-import { parseXml, dataObjects, processMeta } from '../definition.js'
-import { loadSources } from '../lookup.js'
-import { withOrgLabels } from '../linked.js'
+import { parseXml, dataObjects, processMeta } from './bpmn.js'
+import { loadSources } from '../sources/lookup.js'
+import { withOrgLabels } from '../sources/linked.js'
 
 const enc = encodeURIComponent
 export const managersOf = (doc) => processMeta(dataObjects(doc)).managers

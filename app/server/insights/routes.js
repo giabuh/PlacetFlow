@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Figures for the signed-in person, the obstacles in a process, and where the open requests of a process stand.
-import { HttpError, processName } from '../forms.js'
-import { flowGraph, planSteps, progressOf, outcomeOf } from '../progress.js'
-import { manages } from '../ownership.js'
+import { HttpError } from '../errors.js'
+import { processName } from '../workflow/forms.js'
+import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
+import { manages } from '../workflow/ownership.js'
 import { loadConfig } from '../org/config.js'
 import { parseRevisions } from '../requests/assistance.js'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.js'

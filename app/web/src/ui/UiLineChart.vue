@@ -7,7 +7,7 @@
      All zeros: a sentence replaces the chart. -->
 <script setup>
 import { computed } from 'vue'
-import { date } from '../format.js'
+import { date } from '../core/format.js'
 
 const props = defineProps({
   labels: { type: Array, required: true },

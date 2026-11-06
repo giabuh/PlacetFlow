@@ -3,11 +3,11 @@
 // No process is started and no model is called. Prints { inputs, freeze } as JSON to stdout. It was run once, at the commit
 // before part E0, and is kept to show how the pin was made; running it again later would pin later code.
 import { readFileSync } from 'node:fs'
-import { gw, bffToken } from '../server/platform.js'
-import { definitionConfig } from '../server/definition.js'
-import { toVariables } from '../server/forms.js'
-import { runLookups, loadSources } from '../server/lookup.js'
-import { readAttachment } from '../server/pdftext.js'
+import { gw, bffToken } from '../server/infra/platform.js'
+import { definitionConfig } from '../server/workflow/bpmn.js'
+import { toVariables } from '../server/workflow/forms.js'
+import { runLookups, loadSources } from '../server/sources/lookup.js'
+import { readAttachment } from '../server/infra/pdftext.js'
 import { textToPdf } from './make-pdf.js'
 import { normalizeCase, applyOverrides } from './report.js'
 import { pinOf, FIXTURE_KEY } from './prompt-pin.js'

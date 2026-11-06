@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading the settings row. Cached 30 seconds for the words on screens; a paper reads it fresh, because the name it prints
 // is sealed and could not be corrected.
-import { ORG_NAME } from '../documents/documents.js'
+import { DEMO_DATA } from '../workflow/templates.js'
 import { configFrom } from './terms.js'
+// The name printed on papers when api.cau_hinh holds none.
+export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO_DATA ? 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)' : '')
 const TTL = 30_000
 const ROW = '/data/cau_hinh?select=ten_to_chuc,thuat_ngu,in_quoc_hieu&limit=1'
 
