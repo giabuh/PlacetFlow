@@ -53,7 +53,8 @@ const openColumns = computed(() => [
     <UiPanel title="Liên thông giữa các nguồn" :description="synced">
       <p v-if="!map.sources.length" class="text-body text-fog">Chưa có nguồn nào được đưa vào đồ thị tri thức.</p>
       <figure v-else class="hidden md:block">
-        <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" class="mb-2 h-auto w-full" role="img"
+        <!-- Never wider than drawn: stretched to a wide panel, the 15 px labels grew to twice the page's text. -->
+        <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" :style="`max-width: ${layout.width}px`" class="mx-auto mb-2 block h-auto w-full" role="img"
           :aria-label="`Bản đồ liên thông: ${layout.blocks.length} nguồn, ${layout.lines.length} cặp nguồn có thực thể chung`">
           <g v-for="l in layout.lines" :key="l.key">
             <line :x1="l.x1" :y1="l.y1" :x2="l.x2" :y2="l.y2" stroke-width="2" class="stroke-smoke" />

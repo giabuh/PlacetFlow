@@ -8,16 +8,17 @@ import { t, T } from '../../core/terms.js'
 
 const props = defineProps({ graph: { type: Object, required: true }, lit: { type: Array, default: () => [] } })
 const KIND = computed(() => ({ Request: T('hoSo'), Budget: 'Ngân sách', Unit: T('donVi'), Person: 'Người', Vendor: 'Nhà cung cấp', Category: 'Loại chi', Record: `${T('hoSo')} ${t('phongBan')}` }))
-const layout = computed(() => ringLayout(props.graph, { width: 360, height: 300 }))
+const layout = computed(() => ringLayout(props.graph, { width: 440, height: 300 }))
 const on = computed(() => new Set(props.lit))
 const picked = ref(null)
 watch(() => props.graph, () => { picked.value = null })
 const pickedNode = computed(() => layout.value.nodes.find((n) => n.id === picked.value) ?? null)
-const FONT = 16
+const FONT = 13
 const short = (s) => (s.length > 11 ? `${s.slice(0, 10)}…` : s)
 // A full slice has ~17 nodes whose labels would pile up: only the centre, ring 1 and the lit path are written out; the rest are read from the caption.
 const named = (n) => n.ring < 2 || on.value.has(n.id)
-// The viewBox hugs the nodes and their labels (about 0.55 em per character), so the panel's ~230 px shows labels near 11 px.
+// The viewBox hugs the nodes and their labels (about 0.55 em per character); the svg is never drawn wider than it, so labels stay at 13 px or below.
+const boxWidth = computed(() => box.value.split(' ')[2])
 const box = computed(() => {
   const ns = layout.value.nodes
   const half = (n) => (!named(n) ? 0 : short(n.label).length * FONT * 0.55) / 2
@@ -31,7 +32,7 @@ const box = computed(() => {
 
 <template>
   <figure class="flex flex-col gap-2">
-    <svg :viewBox="box" class="h-auto w-full" role="group" :aria-label="`Đồ thị liên quan: ${graph.nodes.length} nút`">
+    <svg :viewBox="box" :style="`max-width: ${boxWidth}px`" class="mx-auto block h-auto w-full" role="group" :aria-label="`Đồ thị liên quan: ${graph.nodes.length} nút`">
       <line v-for="(e, i) in layout.edges" :key="i" :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2" stroke-width="1.5"
         :class="on.has(e.source) && on.has(e.target) ? 'stroke-blue' : 'stroke-smoke'" />
       <g v-for="n in layout.nodes" :key="n.id" role="button" tabindex="0" class="cursor-pointer"
