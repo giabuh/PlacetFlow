@@ -7,6 +7,8 @@
 
 ### Added
 
+- Nguồn gốc số liệu: nút **Nguồn** trên mỗi thẻ, mỗi số của bảng theo quy trình và mỗi dòng định mức ở trang **Tổng quan** mở cách tính, kỳ, nơi lấy dữ liệu và tối đa 50 bản ghi làm nên số đó; định mức còn có phép kiểm tra tổng.
+  - `GET /api/overview/nguon-goc`, `api.dinh_muc_nguon` (chỉ dịch vụ gọi).
 - Hỏi đáp trên đồ thị tri thức: trang **Hỏi đáp** trả lời câu hỏi bằng lời thường kèm trích dẫn mở được, chỉ từ dữ liệu người hỏi được xem; tìm đề nghị tương tự theo nghĩa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`, `COMPOSE_PROFILES=embed`) và mục đề nghị tương tự trong bảng **Tác động nếu duyệt**.
   - `POST /api/hoi-dap`, `GET /api/hoi-dap/quyen`, `GET /api/hoi-dap/nut/:key`, `GET /api/tasks/:id/tuong-tu`.
 - Cài gói ngành ngay trong **Cài đặt**: chọn tệp, xem trước lỗi theo từng dòng và phần sẽ thay đổi, cài qua các route quản trị có sẵn, người mới nhận mật khẩu tạm hiện một lần. AI đọc `mo-ta.txt` cùng phòng ban, chức vụ, định mức (không gửi họ tên) để đề xuất quy trình nên vẽ trước và nhận xét cách bố trí; bấm **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn, nút quay lại và triển khai đưa về Cài đặt, người xem lại rồi mới triển khai; thẻ đề xuất theo dõi bản vẽ đến khi triển khai. Tiến độ cài gói được giữ qua các trang, thẻ và lần tải lại (trừ mật khẩu lần đầu). Bản AI vẽ còn lỗi thì danh sách lỗi tự mở; thiếu người được gửi thì sửa bằng một nút. Bộ tệp thử: `app/examples/cong-ty-moi/`.
