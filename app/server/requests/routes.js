@@ -2,6 +2,7 @@
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
+import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
@@ -31,7 +32,7 @@ app.get('/api/processes', async (req) => {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.map(async (d) => {
+  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)

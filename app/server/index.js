@@ -33,7 +33,7 @@ import { startChatNotifier } from './integrations/chat-notify.js'
 import { builderRoutes } from './builder/routes.js'
 import { cleanupDraftsLater } from './builder/try.js'
 import { loadSources, lookupHandler } from './sources/lookup.js'
-import { deployBundled } from './workflow/deploy.js'
+import { deployBundled, deploySystem } from './workflow/deploy.js'
 import { packageToGraph } from './canvas/codec.js'
 import { canvasRoutes } from './canvas/routes.js'
 import { clearOrgCache } from './canvas/org.js'
@@ -130,6 +130,8 @@ async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
       const svc = await platform.bffToken()
+      // The platform's own processes, in every mode: the confirmation process of the knowledge graph (spec 2).
+      await deploySystem(platform.gw, svc, join(ROOT, 'processes', 'he-thong'), app.log)
       // The bundled demo processes are school content; a clean deployment starts with none.
       if (DEMO_DATA) await deployBundled(platform.gw, svc, bundledDir(ROOT), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()

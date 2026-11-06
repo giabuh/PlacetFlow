@@ -9,6 +9,7 @@ import { parseRevisions } from '../requests/assistance.js'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.js'
 import { UUID, labelOf } from '../documents/labels.js'
 import { managersOf } from '../workflow/definitions.js'
+import { isSystemProcess } from '../workflow/system.js'
 import { summarize, chooseView, periodBounds, DAYS } from './overview.js'
 import { operationsBoard } from './operations.js'
 import { fixedReviewGroups } from './watch.js'
@@ -96,7 +97,7 @@ app.get('/api/overview', async (req) => {
   const xml = new Map()
   const xmlOf = (definitionId) => { if (!xml.has(definitionId)) xml.set(definitionId, definitionXml(svc, definitionId)); return xml.get(definitionId) }
 
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data
+  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
   const catalog = await Promise.all(defs.map(async (d) => {
     const doc = await xmlOf(d.id)
     return { key: d.key, name: processName(d), managers: managersOf(doc), groups: fixedReviewGroups(doc) }

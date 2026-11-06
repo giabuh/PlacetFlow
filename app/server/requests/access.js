@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who may start a process and who may act on a task; completing a task with its approval trail.
 import { HttpError } from '../errors.js'
+import { isSystemProcess } from '../workflow/system.js'
 import { toVariables } from '../workflow/forms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
@@ -30,7 +31,7 @@ async function startableDefinition(svc, user, processId) {
     gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`),
     gw(svc, `/workflow/repository/process-definitions/${enc(String(processId))}/identitylinks`),
   ])
-  if (!canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
+  if (isSystemProcess(def.key) || !canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
   return def
 }
 
