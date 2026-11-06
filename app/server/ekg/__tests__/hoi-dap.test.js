@@ -16,7 +16,7 @@ const REQ = { key: 'Request:pi:p1', label: 'Quảng cáo mạng xã hội', scor
   amount: 12_000_000, unit: 'mkt', category: 'qc', vendor: null, vendorName: 'Báo Tuổi Trẻ', submitter: 'nv.mkt', status: 'approved',
   submittedAt: '2026-03-05', decidedAt: '2026-03-07', title: 'Quảng cáo mạng xã hội', reasons: ['Thiếu báo giá', 'Bổ sung hợp đồng'], process: 'mua-sam', year: 2026 } }
 
-function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {} } = {}) {
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, now = new Date('2026-12-31T18:00:00Z') } = {}) {
   const calls = []
   const prompts = []
   const warns = []
@@ -41,7 +41,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     return call(name, typeof given === 'function' ? given(JSON.parse(messages[1].content)) : given)
   }
   const log = { warn: (...a) => warns.push(a), info() {}, error() {} }
-  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => new Date('2026-12-31T18:00:00Z') })
+  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => now })
   const rpcs = (name) => calls.filter((c) => c.path === `/data/rpc/${name}`)
   return { hoiDap, calls, prompts, warns, rpcs }
 }
@@ -276,4 +276,22 @@ test('fix round 1: a failed guard then a failed fallback runs the fallback once 
   await assert.rejects(h.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => e.status === 502)
   assert.equal(n, 2)
   assert.deepEqual(h.warns.map((w) => w[0]?.reason), ['citation is not a fact'])
+})
+
+test('the current year is allowed in an answer even when no fact carries it; another year is not', async () => {
+  const plan = { buoc: [{ cong_cu: 'tong_hop' }] }
+  const now = new Date('2026-06-01T05:00:00Z')
+  const ok = harness({ plan, now, answer: { cau_tra_loi: 'Năm 2026 phòng đã chi 30.000.000 đ.', trich_dan: [], du_du_lieu: false } })
+  assert.equal((await ok.hoiDap.ask(USER, 'Năm nay chi bao nhiêu?')).answer.by, 'ai')
+  const out = await harness({ plan, now, answer: { cau_tra_loi: 'Năm 2019 phòng đã chi 30.000.000 đ.', trich_dan: [], du_du_lieu: false } }).hoiDap.ask(USER, 'Năm nay chi bao nhiêu?')
+  assert.notEqual(out.answer.by, 'ai')
+})
+
+test('a failing semantic call falls back to the keyword call', async () => {
+  const on = { enabled: true, model: 'm', embed: async () => [[0.1]] }
+  const h = harness({ plan: FIND, answer: GOOD, embedder: on, gwFail: (path, p) => path.endsWith('ekg_hoi_ho_so') && !!p?.vec })
+  const out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.equal(out.search, 'keyword')
+  assert.deepEqual(h.rpcs('ekg_hoi_ho_so').map((c) => !!c.p.vec), [true, false])
+  assert.equal(h.warns.length, 1)
 })

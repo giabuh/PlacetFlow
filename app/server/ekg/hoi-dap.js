@@ -177,8 +177,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       let vec = null
       try { [vec] = await embedder.embed([text], { kind: 'query' }) } catch (err) { log?.warn({ err }, 'hoi dap: embeddings unavailable, keyword search') }
       if (Array.isArray(vec)) {
-        const res = await rpc(user, 'ekg_hoi_ho_so', { ...p, vec, model: embedder.model })
-        if (res?.rows?.length) return { rows: res.rows, search: 'semantic' }
+        try {
+          const res = await rpc(user, 'ekg_hoi_ho_so', { ...p, vec, model: embedder.model })
+          if (res?.rows?.length) return { rows: res.rows, search: 'semantic' }
+        } catch (err) { log?.warn({ err, detail: err.detail }, 'hoi dap: semantic search failed, keyword search') }
       }
     }
     const res = await rpc(user, 'ekg_hoi_ho_so', { ...p, tokens: tokensOf(text) })
@@ -277,6 +279,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       // narrate.js's rule (dates split on '/'), plus the absolute value of a negative figure ("vượt 5.000.000 đ").
       const allowed = new Set([cauHoi, ...facts.flatMap((f) => [f.ten, ...f.chiTiet])].flatMap((t) => numbersOf(t))
         .flatMap((n) => [n, ...n.split('/'), ...(n.startsWith('-') ? [n.slice(1)] : [])]))
+      // The model is told the current year and the years the steps used, though no fact carries them.
+      for (const s of plan) for (const y of [s.filters?.year, s.params?.year]) if (y !== undefined) allowed.add(String(y))
+      allowed.add(String(yearNow()))
       const reason = refusal(a, byId, allowed)
       if (reason) {
         log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
