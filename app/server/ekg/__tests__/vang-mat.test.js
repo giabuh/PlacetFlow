@@ -51,7 +51,7 @@ const roles = ['ban-giam-doc', 'tp-kd', 'tp-mkt']
 
 test('keyPeople sorts by risk and counts', () => {
   const tasks = [mk(1, 'tpReview', {}, { cb_nhom_truong_don_vi: 'tp-kd' }), mk(2, 'bgdReview'), mk(3, 'bgdReview', { assignee: 'gd' })]
-  const rows = keyPeople({ steps, roles, holders, tasks, decisions: { gd: 6, tm: 2, tm2: 1 } })
+  const rows = keyPeople({ steps, roles, holders, tasks, decisions: { gd: 6, tm: 2, tm2: 1 }, unitHeads: ['ban-giam-doc', 'tp-kd', 'tp-mkt'] })
   assert.deepEqual(rows.map((r) => [r.ma, r.muc]), [['tp-kd', 'khong-ai'], ['ban-giam-doc', 'mot-nguoi'], ['tp-mkt', 'du']])
   const bgd = rows[1]
   assert.equal(bgd.dangCho, 1)
@@ -129,4 +129,12 @@ test('simulate: forecast for a sole holder, a shared role and two absent sharers
   assert.deepEqual(c.duBao.map((d) => [d.username, d.duKien, d.motMinh]), [['tm', 1, ['tp-mkt']], ['tm2', 1, ['tp-mkt']]])
   assert.deepEqual(c.nguoi, [H('tm', 'Thu Ha'), H('tm2', 'Phu')])
   assert.equal(c.soNgay, 5)
+})
+
+test('keyPeople gives variable-group steps only to unit head roles', () => {
+  const args = { steps, roles: ['ban-giam-doc', 'tp-mkt'], holders, tasks: [], decisions: {} }
+  const bgd = (r) => r.find((x) => x.ma === 'ban-giam-doc').buoc.map((b) => b.ten)
+  assert.deepEqual(bgd(keyPeople({ ...args, unitHeads: ['tp-mkt'] })), ['Ban Giám đốc duyệt'])
+  assert.deepEqual(bgd(keyPeople({ ...args, unitHeads: ['tp-mkt', 'ban-giam-doc'] })).sort(), ['Ban Giám đốc duyệt', 'Trưởng phòng duyệt'])
+  assert.deepEqual(keyPeople({ ...args, unitHeads: [] }).find((x) => x.ma === 'tp-mkt').buoc, [])
 })

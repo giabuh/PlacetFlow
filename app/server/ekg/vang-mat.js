@@ -33,14 +33,13 @@ export function rolesOfTask(task, step, vars) {
   return step.variable && !step.roles.length ? null : step.roles
 }
 
-export function keyPeople({ steps, roles, holders, tasks, decisions }) {
-  const fixed = new Set(steps.flatMap((s) => s.roles))
+export function keyPeople({ steps, roles, holders, tasks, decisions, unitHeads = [] }) {
+  const heads = new Set(unitHeads)
   const open = tasks.filter((t) => !t.task.assignee).map((t) => rolesOfTask(t.task, t.step, t.vars) ?? [])
   const rank = { 'khong-ai': 0, 'mot-nguoi': 1, du: 2 }
   return roles.map((ma) => {
     const nguoi = holders[ma] ?? []
-    // shortcut: a role no step names (or the director fallback) is taken as a unit head role, so every variable-group step counts for it
-    const buoc = steps.filter((s) => s.roles.includes(ma) || (s.variable && (!fixed.has(ma) || ma === BGD)))
+    const buoc = steps.filter((s) => s.roles.includes(ma) || (s.variable && heads.has(ma)))
     return {
       ma, nguoi, dangCho: open.filter((r) => r.includes(ma)).length,
       quyetDinh90: nguoi.reduce((n, h) => n + (decisions[h.username] || 0), 0),
