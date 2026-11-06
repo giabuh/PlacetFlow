@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // What happens if this request is approved (spec B6): factors in four dimensions, each with its numbers and the graph path
 // that proves it. The level is the highest factor (no weighted sum, so "why Cao?" always points at one factor). Pure: the
-// request's facts, the graph slice around it, who is looking and today's date in, the same answer out.
+// request's facts, the graph slice around it, who is looking and today's date in, the same answer out. Spec 2 adds an asset another department holds from the vendor and a key value the departments record differently.
 import { T } from './thresholds.js'
+import { CONCEPT_LABEL, foldName } from './concepts.js'
 import { highest, vnd, pct, day, month } from './format.js'
 import { daysBetween, addDays } from './dates.js'
 
@@ -146,6 +147,29 @@ export function impactOf({ request: r, slice, viewer, today }) {
       { amount: r.amount, headThreshold: head }, [here, ...atVendor, { fact: 'chưa từng được duyệt chi' }])
   }
 
+  // Spec 2: an asset another department holds from this vendor, still valid, whose name has the request title's words.
+  const titleWords = [...new Set(foldName(r.label))]
+  for (const a of slice.assets ?? []) {
+    const until = a.props.expiresAt
+    if (!until || until < today || !titleWords.length) continue
+    const words = new Set(foldName(a.props.name))
+    if (titleWords.filter((w) => words.has(w)).length / titleWords.length < T.assetTitleShare) continue
+    const days = daysBetween(today, until)
+    const soon = days <= T.assetSoonDays
+    add('anomaly.assetHeld', 'anomaly', soon ? 'thap' : 'trung-binh',
+      `${a.source.department} đang giữ tài sản “${a.props.name}” của nhà cung cấp này, còn hạn đến ${day(until)} (${a.props.id}): ${soon ? 'sắp hết hạn, nhiều khả năng đây là gia hạn' : 'kiểm tra có mua trùng không'}.`,
+      { asset: a.props.id, until, days }, [here, ...atVendor, { edge: 'suppliedBy' }, { node: a.key, label: a.label }, { fact: a.source.department }], [a.key])
+  }
+  // Spec 2: a key value the vendor's records disagree on across departments; the values never leave the server.
+  for (const c of slice.conflicts ?? []) {
+    const what = CONCEPT_LABEL[c.concept] ?? c.concept
+    const text = c.master && c.deviating
+      ? `${what} của ${vendorName} khác nhau giữa ${c.master} và ${c.deviating}; ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại' : 'đang được giao xử lý'}.`
+      : `${what} của ${vendorName} khác nhau giữa các phòng ban và chưa có nguồn gốc để đối chiếu.`
+    add('anomaly.dataConflict', 'anomaly', 'cao', text, { concept: c.concept, state: c.state },
+      [here, ...atVendor, { edge: 'sameAs' }, { fact: c.master && c.deviating ? `${c.master} ≠ ${c.deviating}` : 'chưa có nguồn gốc' }])
+  }
+
   // Knock-on: a recurring cost. Each approved past payment of this kind to this vendor, old enough to have had its follow-up,
   // is paired with the first approved one 9-15 months later of a close amount; enough pairs make a pattern.
   if (vendorKey) {
@@ -200,6 +224,12 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     put(c.record.key, c.record.label, 2, `Nhân sự · liên hệ cá nhân (…${c.tail})`)
     link(vendorKey, c.record.key, 'sharesContact')
     if (c.person) { put(c.person.key, c.person.label, 2, 'Nhân sự · ns_can_bo', c.person.unitLabel ?? ''); link(c.record.key, c.person.key, 'sameAs') }
+  }
+  const held = new Set(factors.filter((f) => f.code === 'anomaly.assetHeld').flatMap((f) => f.related))
+  for (const a of slice.assets ?? []) {
+    if (!held.has(a.key)) continue
+    put(a.key, a.label, 2, `${a.source.department} · ${a.source.view} · ${a.props.id}`)
+    link(a.key, vendorKey, 'suppliedBy')
   }
   const peerOf = new Map((slice.peers ?? []).map((p) => [p.key, p]))
   for (const key of factors.flatMap((f) => f.related)) {
