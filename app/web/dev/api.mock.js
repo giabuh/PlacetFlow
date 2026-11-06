@@ -46,11 +46,26 @@ const state = {
   users: list(F.managedUsers()),
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
+  quyChe: F.quyCheSeed(),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
+
+// Spec 4: the regulation pages, in the shapes of the BFF (spec C3); one regulation held in `state.quyChe`.
+function quyCheRoute(route, method, body, query) {
+  const q = new URLSearchParams(query)
+  const s = state.quyChe
+  if (route === '/quy-che') return method === 'GET' ? F.quyCheList(who, s) : F.quyCheRegister(who, s, body)
+  if (route === '/quy-che/ung-vien') return F.quyCheUngVien(who, q.get('quyTrinh'))
+  const [, , ma, tail] = route.split('/')
+  if (method === 'GET' && !tail) return F.quyCheDetail(who, s, decodeURIComponent(ma), q.get('phienBan'))
+  if (method === 'GET' && tail === 'so-sanh') return F.quyCheCompare(who, s, decodeURIComponent(ma), q.get('tu'))
+  if (method === 'POST' && tail === 'de-xuat') return F.quyCheDeXuat(who, s, decodeURIComponent(ma), body)
+  if (method === 'POST' && tail === 'lien-ket') return F.quyCheLink(who, s, decodeURIComponent(ma), body)
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
 export async function api(path, options) {
@@ -114,6 +129,7 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
     return F.theoNgay(who, ngay)
   }
+  if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body, query)
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())

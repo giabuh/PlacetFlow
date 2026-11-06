@@ -7,6 +7,8 @@
 
 ### Added
 
+- Quy chế nội bộ thành đồ thị: trang **Quy chế** tách quy chế thành các Điều (dán chữ hoặc PDF có chữ), nối từng Điều với dòng luật hoặc bước duyệt thực thi nó (AI hoặc từ khóa đề xuất, người xác nhận), cho biết Điều nào chưa có luật thực thi, so sánh phiên bản mới với bản trước và liệt kê quy trình, số đề nghị đang chạy bị ảnh hưởng. Liên kết nhớ mã băm nên Điều hoặc dòng luật đổi thì hiện "Cần xem lại". Đồ thị có thêm nút `Policy`, `Clause` và cạnh `hasClause`, `enforcedBy`. Doanh nghiệp mẫu có sẵn quy chế chi tiêu bản 1 với 8 liên kết; bản 2 ở `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`.
+  - `GET/POST /api/quy-che`, `GET /api/quy-che/:ma`, `/so-sanh`, `/ung-vien`, `POST /api/quy-che/:ma/de-xuat`, `/lien-ket`; `api.quy_che`, `api.quy_che_dieu`, `api.quy_che_lien_ket` (SQL 015).
 - Bài học từ đề nghị bị trả về: trang **Bài học** gom lý do từ chối và yêu cầu bổ sung của một quy trình trong 12 tháng thành bài học (từ 3 đề nghị trở lên), quản trị ẩn được với người gửi; biểu mẫu hiện tối đa 3 lưu ý theo loại chi đã chọn (không chặn việc gửi); bài học gắn với loại chi và mức tiền thì đề xuất một dòng cho bảng lý do, quản trị kiểm tra và triển khai bằng các route của khung vẽ.
   - `GET /api/bai-hoc`, `POST /api/bai-hoc/an`, `POST /api/bai-hoc/luat`, `GET /api/bai-hoc/canh-bao`; `api.ekg_bai_hoc_nguon`, `api.bai_hoc`, `api.bai_hoc_luu` (SQL 014).
   - Doanh nghiệp mẫu: vai trò `qt-tai-chinh` của `qt.quytrinh` (bản cài cũ: [UPGRADING.md](docs/guides/UPGRADING.md)) và một bài học có chủ ý trong sổ chi cũ (SC-0571…SC-0580).

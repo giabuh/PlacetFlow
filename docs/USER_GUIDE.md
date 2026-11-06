@@ -86,6 +86,15 @@ Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình qu�
 9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Bản đồ vận hành** của chúng.
 10. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
 
+## Quy chế
+
+Mục **Quy chế** cho `quan-tri-quy-trinh` và `ban-giam-doc`; chỉ `quan-tri-quy-trinh` được đăng và nối.
+
+1. **Đăng quy chế:** nhập tên, dán nội dung hoặc chọn tệp PDF có chữ. Hệ thống tách theo "Điều N." (khoản "1." thành Điều N.1). PDF quét ảnh không đọc được: hãy dán nội dung.
+2. Mở quy chế: mỗi Điều hiện các liên kết tới dòng luật hoặc bước duyệt. Khung **Chưa có luật thực thi** liệt kê Điều chưa có liên kết đã xác nhận.
+3. **Đề xuất liên kết** cho AI chọn tối đa 3 ứng viên (không có AI thì dùng từ khóa); **Thêm liên kết** để chọn tay. Đề xuất chưa có hiệu lực: bấm **Xác nhận** hoặc **Từ chối**. Chỉ nối được tới quy trình nhóm bạn quản lý.
+4. **Đăng phiên bản mới** rồi **So sánh với bản trước**: Điều thêm, bỏ, đổi, và quy trình bị ảnh hưởng kèm số đề nghị đang chạy. Liên kết của Điều đã đổi hiện **Cần xem lại**: đọc lại rồi **Xác nhận lại**.
+
 ## Lãnh đạo
 
 Vai trò `ban-giam-doc`.

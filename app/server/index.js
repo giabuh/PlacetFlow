@@ -54,6 +54,7 @@ import { createLienThong } from './ekg/lien-thong.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
+import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.js'
 
@@ -136,6 +137,7 @@ goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
+quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 baiHocRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
