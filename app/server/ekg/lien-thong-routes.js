@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// The routes of spec 2 (C8): the integration map for whoever answers for the organization's data, the registration of
+// department sources for the system administrator, and the proposal behind a confirmation task for whoever may handle it.
+// Proposals and links are service-only: every read here uses the BFF's token after the caller's role is checked.
+import { HttpError } from '../errors.js'
+import { isSystemAdmin } from '../system/status.js'
+import { ADMIN_ROLE } from '../workflow/ownership.js'
+import { isSystemProcess } from '../workflow/system.js'
+import { CONCEPTS, CONCEPT_LABEL, KIND_LABEL, parseConcept } from './concepts.js'
+import { columnsOf, shapesOf } from './mapping.js'
+
+const enc = encodeURIComponent
+// A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
+const VIEW = /^[a-z][a-z0-9_]*$/
+const NOT_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
+
+export const canViewMap = (roles, units) => isSystemAdmin(roles) || roles.includes(ADMIN_ROLE) || roles.includes('ban-giam-doc')
+  || units.some((u) => u.nhom_truong && roles.includes(u.nhom_truong))
+
+// A registration as the administrator sent it, against the view's catalog row and the units (spec 2, C3).
+export function checkEntry(body, { source, units }) {
+  const kind = body?.thuc_the
+  if (!CONCEPTS[kind]) throw new HttpError(400, 'Hãy chọn loại thực thể của nguồn')
+  const columns = columnsOf(source.cot).map((c) => c.name)
+  if (!columns.includes(body.khoa)) throw new HttpError(400, 'Cột khóa phải là một cột của nguồn')
+  const khai_niem = {}
+  for (const [column, value] of Object.entries(body.khai_niem ?? {})) {
+    if (!value) continue
+    if (!columns.includes(column)) throw new HttpError(400, `Nguồn không có cột "${column}"`)
+    const c = parseConcept(value)
+    if (c?.kind !== kind) throw new HttpError(400, `Nghĩa của cột "${column}" không thuộc loại ${KIND_LABEL[kind]}`)
+    if (Object.values(khai_niem).includes(value)) throw new HttpError(400, `"${CONCEPT_LABEL[c.concept]}" được gán cho hai cột`)
+    khai_niem[column] = value
+  }
+  const goc = [...new Set(Array.isArray(body.goc) ? body.goc : [])]
+  if (!goc.every((g) => Object.values(khai_niem).includes(g))) throw new HttpError(400, 'Giá trị gốc phải là nghĩa đã gán cho một cột')
+  const unit = units.find((u) => u.ma_dv === body.don_vi)
+  if (!unit?.nhom_truong) throw new HttpError(400, 'Hãy chọn nơi sở hữu nguồn có trưởng để xác nhận')
+  return { thuc_the: kind, khoa: body.khoa, khai_niem, goc, unit }
+}
+
+export function lienThongRoutes(app, ctx) {
+const { gw, bffToken, allowedTask, lienThong, mapper, aiLimit, ekgSync } = ctx
+
+const unitsOf = (svc) => gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
+const requireSystemAdmin = (user) => { if (!isSystemAdmin(user.roles)) throw new HttpError(403, NOT_ADMIN) }
+async function catalogRow(svc, view) {
+  if (!VIEW.test(String(view ?? '')) || view.startsWith('ekg_')) throw new HttpError(400, 'Tên nguồn không hợp lệ')
+  const [row] = await gw(svc, `/data/nguon_du_lieu?view=eq.${enc(view)}&select=view,nhan,phong_ban,cot,ca_nhan`)
+  if (!row) throw new HttpError(404, 'Nguồn này không có trong danh mục dữ liệu')
+  return row
+}
+const sample = (svc, view) => gw(svc, `/data/${view}?limit=50`)
+
+// Whether the map and the registration are this user's (the sidebar item).
+app.get('/api/lien-thong/quyen', async (req) => ({
+  xem: canViewMap(req.user.roles, await unitsOf(await bffToken())), quanTri: isSystemAdmin(req.user.roles),
+}))
+
+app.get('/api/lien-thong/ban-do', async (req) => {
+  const svc = await bffToken()
+  const units = await unitsOf(svc)
+  if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
+  const map = await gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} })
+  const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
+  return { ...map, open: (map.open ?? []).map((o) => ({ ...o, unitName: name.get(o.unit) ?? null })) }
+})
+
+app.get('/api/admin/lien-thong/nguon', async (req) => {
+  requireSystemAdmin(req.user)
+  const svc = await bffToken()
+  const [registry, catalog, decided, units] = await Promise.all([
+    gw(svc, '/data/ekg_nguon?select=view,nhan,phong_ban,thuc_the,khoa,khai_niem,don_vi,ca_nhan,trang_thai,goc&order=view'),
+    gw(svc, '/data/nguon_du_lieu?select=view,nhan,phong_ban,cot,ca_nhan&order=view'),
+    gw(svc, '/data/ekg_de_xuat?loai=eq.nguon&select=khoa_van_tay,ket_qua'),
+    unitsOf(svc),
+  ])
+  const last = new Map(decided.map((d) => [d.khoa_van_tay.slice('nguon:'.length), d.ket_qua]))
+  // A pending or returned registration stays a candidate: the administrator edits it and sends it again.
+  const active = new Set(registry.filter((r) => r.trang_thai === 'hoat-dong').map((r) => r.view))
+  return {
+    sources: registry.map((r) => {
+      const k = last.get(r.view)
+      return { ...r, returned: k?.decision === 'tra-lai' ? { by: k.by, note: k.note, at: k.at } : null }
+    }),
+    candidates: catalog.filter((c) => !active.has(c.view) && !c.view.startsWith('ekg_'))
+      .map((c) => ({ view: c.view, nhan: c.nhan, phong_ban: c.phong_ban, ca_nhan: c.ca_nhan, columns: columnsOf(c.cot) })),
+    units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: Boolean(u.nhom_truong) })),
+    concepts: Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind,
+      { label: KIND_LABEL[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c] })) }])),
+  }
+})
+
+// Nothing is saved: the administrator edits the proposal and sends it with POST .../nguon.
+app.post('/api/admin/lien-thong/goi-y', aiLimit, async (req) => {
+  requireSystemAdmin(req.user)
+  const svc = await bffToken()
+  const source = await catalogRow(svc, req.body?.view)
+  const [rows, units] = await Promise.all([sample(svc, source.view), unitsOf(svc)])
+  const shapes = shapesOf(rows, columnsOf(source.cot).map((c) => c.name))
+  return { ...(await mapper({ source, shapes, units })), shapes }
+})
+
+app.post('/api/admin/lien-thong/nguon', async (req) => {
+  requireSystemAdmin(req.user)
+  const svc = await bffToken()
+  const source = await catalogRow(svc, req.body?.view)
+  const [units, [current]] = await Promise.all([unitsOf(svc), gw(svc, `/data/ekg_nguon?view=eq.${enc(source.view)}&select=trang_thai`)])
+  if (current?.trang_thai === 'hoat-dong') throw new HttpError(409, 'Nguồn này đang hoạt động; hãy bỏ đăng ký trước khi đăng ký lại')
+  const entry = checkEntry(req.body, { source, units })
+  const columns = columnsOf(source.cot)
+  const shapes = shapesOf(await sample(svc, source.view), columns.map((c) => c.name))
+  // What the head reads before approving (GET /api/tasks/:id/lien-thong): labels and shapes, never a value.
+  const noi_dung = {
+    title: `Xác nhận nguồn dữ liệu: ${source.nhan} (${source.phong_ban})`,
+    view: source.view, nhan: source.nhan, phong_ban: source.phong_ban, unitName: entry.unit.ten,
+    thuc_the: entry.thuc_the, kindLabel: KIND_LABEL[entry.thuc_the], khoa: entry.khoa, goc: entry.goc,
+    nguon: req.body.nguon === 'ai' ? 'ai' : 'quy-tac', ly_do: String(req.body.ly_do ?? '').slice(0, 500), by: req.user.username,
+    mapping: columns.map((c) => {
+      const value = entry.khai_niem[c.name] ?? null
+      return { column: c.name, label: c.label, kieu: c.kieu, concept: value, conceptLabel: value ? CONCEPT_LABEL[parseConcept(value).concept] : null,
+        key: c.name === entry.khoa, master: Boolean(value && entry.goc.includes(value)), shape: shapes[c.name] }
+    }),
+  }
+  const saved = await lienThong.register(svc, { view: source.view, khoa: entry.khoa, thuc_the: entry.thuc_the, khai_niem: entry.khai_niem,
+    goc: entry.goc, nhan: source.nhan, phong_ban: source.phong_ban, don_vi: entry.unit.ma_dv, ca_nhan: source.ca_nhan, noi_dung }, entry.unit.nhom_truong)
+  req.log.info({ view: source.view, by: req.user.username }, 'ekg source registered, waiting for its head')
+  return { id: saved.id, view: source.view, state: 'cho-xac-nhan' }
+})
+
+// Who is asked to fix a conflict, not what the graph holds: no confirmation (spec 2, C3).
+app.patch('/api/admin/lien-thong/nguon/:view', async (req) => {
+  requireSystemAdmin(req.user)
+  const goc = req.body?.goc
+  if (!Array.isArray(goc) || !goc.every((g) => parseConcept(g))) throw new HttpError(400, 'Giá trị gốc phải là danh sách nghĩa của cột')
+  const svc = await bffToken()
+  if (!(await gw(svc, '/data/rpc/ekg_nguon_goc', { method: 'POST', body: { p: { view: req.params.view, goc } } }))) {
+    throw new HttpError(409, 'Chỉ đổi giá trị gốc của nguồn đang hoạt động, trong các nghĩa nguồn đã gán')
+  }
+  ekgSync.touch()
+  return { view: req.params.view, goc }
+})
+
+app.delete('/api/admin/lien-thong/nguon/:view', async (req) => {
+  requireSystemAdmin(req.user)
+  if (!(await lienThong.unregister(await bffToken(), req.params.view))) throw new HttpError(404, 'Nguồn này chưa được đăng ký')
+  req.log.info({ view: req.params.view, by: req.user.username }, 'ekg source unregistered')
+  return { view: req.params.view, removed: true }
+})
+
+app.get('/api/tasks/:id/lien-thong', async (req) => {
+  const svc = await bffToken()
+  const task = await allowedTask(svc, req.user, req.params.id)
+  if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận liên thông')
+  const d = await lienThong.proposalOf(svc, task)
+  return { id: d.id, loai: d.loai, state: d.trang_thai, ...d.noi_dung }
+})
+}

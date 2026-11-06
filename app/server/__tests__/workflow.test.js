@@ -1388,3 +1388,22 @@ test('the system process is in no catalog and cannot be started, although it nam
   assert.equal(touchedSystem(), false, 'nor does the administrator\'s list')
   assert.equal((await call('/api/admin/canvas/process/xac-nhan-lien-thong', undefined, 'GET')).statusCode, 404)
 })
+
+test('a task names the key of its process, which the web reads to show a confirmation panel', async (t) => {
+  const { state, call } = await fixture(t)
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  const detail = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(detail.statusCode, 200, detail.body)
+  assert.equal(detail.json().processKey, 'xac-nhan-sinh-vien')
+})
+
+test('bulk approval never completes a confirmation of the knowledge graph', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'confirmSource', processInstanceId: 'p1',
+    processDefinitionId: 'xac-nhan-lien-thong:1:5', assignee: null, name: 'Xác nhận nguồn dữ liệu' } })
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  const res = await call('/api/tasks/batch', { ids: ['t1'], values: {} })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().done, [])
+  assert.match(res.json().skipped[0].message, /là xác nhận liên thông, hãy mở để xử lý/)
+  assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
+})

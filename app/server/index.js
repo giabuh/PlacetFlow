@@ -48,6 +48,9 @@ import { createNarrator } from './ekg/narrate.js'
 import { createSync } from './ekg/sync.js'
 import { createImpactService } from './ekg/service.js'
 import { ekgRoutes } from './ekg/routes.js'
+import { createLienThong } from './ekg/lien-thong.js'
+import { createMapper } from './ekg/mapping.js'
+import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -97,13 +100,16 @@ app.addHook('preHandler', async (req) => {
 app.get('/healthz', async () => ({ ok: true }))
 
 // The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
-const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log })
+// Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
+const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
+const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile })
+const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, lienThong, mapper }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -120,7 +126,9 @@ suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
 ekgRoutes(app, ctx)
+lienThongRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
+app.decorate('lienThong', lienThong)
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app
@@ -159,5 +167,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log)
+  startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true })
   startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, log: app.log })
 }

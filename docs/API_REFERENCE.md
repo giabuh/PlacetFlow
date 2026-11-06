@@ -107,5 +107,13 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | `GET /healthz` | Bất kỳ ai (Docker healthcheck) | | `{ ok: true }` |
 | `GET /api/admin/status` | `quan-tri-he-thong` | | Tình trạng và thời gian phản hồi của các dịch vụ lõi |
 | `POST /api/admin/ekg/sync` | `quan-tri-he-thong` | | `{ nodes, edges, inserted, closed, version, at }`: đồng bộ đồ thị tri thức ngay (sau khi nhập CSV). `403`, `502` chưa đồng bộ được |
+| `GET /api/lien-thong/quyen` | Người đăng nhập | | `{ xem, quanTri }`: có hiện trang bản đồ liên thông không |
+| `GET /api/lien-thong/ban-do` | `quan-tri-he-thong`, `quan-tri-quy-trinh`, `ban-giam-doc`, trưởng đơn vị | | `{ sources, links, open, state }`: bản đồ liên thông các nguồn và các xác nhận đang mở. `403` |
+| `GET /api/admin/lien-thong/nguon` | `quan-tri-he-thong` | | `{ sources, candidates, units, concepts }`: nguồn đã đăng ký (kèm ghi chú trả lại), view chưa đăng ký, đơn vị và danh sách khái niệm. `403` |
+| `POST /api/admin/lien-thong/goi-y` | `quan-tri-he-thong` | `{ view }` | Đề xuất ánh xạ cột (AI hoặc quy tắc) kèm hình dạng giá trị; không lưu gì. `400`, `403`, `404` |
+| `POST /api/admin/lien-thong/nguon` | `quan-tri-he-thong` | `{ view, thuc_the, khoa, khai_niem, goc, don_vi, nguon?, ly_do? }` | `{ id, view, state }`: lưu đăng ký chờ xác nhận và gửi cho trưởng đơn vị. `400`, `403`, `404`, `409` nguồn đang hoạt động |
+| `PATCH /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | `{ goc }` | `{ view, goc }`: đổi giá trị gốc của nguồn đang hoạt động, không cần xác nhận. `400`, `403`, `409` |
+| `DELETE /api/admin/lien-thong/nguon/:view` | `quan-tri-he-thong` | | `{ view, removed }`: bỏ đăng ký. `403`, `404` |
+| `GET /api/tasks/:id/lien-thong` | Như `GET /api/tasks/:id` | | `{ id, loai, state, ...noi_dung }`: đề xuất đứng sau việc xác nhận liên thông. `403`, `404` |
 | `GET /api/apps` | Người đăng nhập | | Các ứng dụng trên trang **Ứng dụng** theo vai trò; Chat chỉ hiện khi đang chạy |
 | `GET /api/chat/user` | Mattermost gọi (máy chủ tới máy chủ) bằng token Keycloak của client `dxos-chat` | | Thông tin người dùng theo định dạng Mattermost đọc được khi đăng nhập |
