@@ -14,7 +14,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
-import { GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName } from './ban-sao.js'
+import { GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName } from './ban-sao.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -106,6 +106,7 @@ function addRelated() {
   const p = panel.value
   const r = addLinks(shown.value, p.node.key, p.links)
   if (r.refused) { notice.value = FULL_MESSAGE; return }
+  if (r.nodes.length === shown.value.nodes.length && r.edges.length === shown.value.edges.length) { notice.value = NOTHING_NEW; return }
   notice.value = ''
   const have = new Set(skeleton.value.nodes.map((n) => n.key))
   added.value = { nodes: r.nodes.filter((n) => !have.has(n.key)), edges: r.edges.slice(skeleton.value.edges.length) }
@@ -182,7 +183,7 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
           <UiTable :columns="columns" :rows="rows" row-key="key" :page-size="20" :empty="loaded ? 'Chưa có mục nào.' : 'Đang tải…'">
             <template #cell-label="{ row }"><UiButton variant="link" @click="open(row.key)">{{ row.label }}</UiButton></template>
             <template #cell-kind="{ row }">{{ row.kindText }}</template>
-            <template #cell-an="{ row }">{{ row.an > 0 ? `+${row.an}` : '' }}</template>
+            <template #cell-an="{ row }">{{ row.an > 0 ? `+${row.an}` : '0' }}</template>
           </UiTable>
         </div>
         <ul class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ash px-4.5 py-3 text-micro text-steel" aria-label="Chú giải">

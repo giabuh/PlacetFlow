@@ -7,6 +7,7 @@ import { money } from '../../core/format.js'
 export const MAX_DRAWN = 300
 export const SKELETON_MAX = 150
 export const PERMISSION_LINE = 'Bạn thấy những gì quyền của bạn cho phép xem.'
+export const NOTHING_NEW = 'Mọi mục liên quan đã có trên hình'
 export const FULL_MESSAGE = `Hình đã có ${MAX_DRAWN} mục, hãy thu gọn trước khi thêm`
 
 // Token classes only (design.test.js bans colour literals).

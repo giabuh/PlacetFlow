@@ -26,7 +26,7 @@ export function count(counters, e) {
 // generic line. null = the event has no line (chao, unknown).
 export function tickerText(e, labels) {
   const process = labels.get(`Process:${e?.quyTrinh}`)
-  if (e?.loai === 'gui') return process ? `Một ${t('deNghi')} mới của ${process}` : `Một ${t('deNghi')} mới`
+  if (e?.loai === 'gui') return process ? `Có ${t('deNghi')} mới: ${process}` : `Có ${t('deNghi')} mới`
   if (e?.loai === 'quyet-dinh') {
     const result = RESULT[e.ketQua] ?? 'Đã xử lý'
     const step = labels.get(`Step:${e.quyTrinh}:${e.buoc}`)
