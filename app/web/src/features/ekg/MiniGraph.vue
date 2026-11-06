@@ -15,14 +15,16 @@ watch(() => props.graph, () => { picked.value = null })
 const pickedNode = computed(() => layout.value.nodes.find((n) => n.id === picked.value) ?? null)
 const FONT = 16
 const short = (s) => (s.length > 11 ? `${s.slice(0, 10)}…` : s)
+// A full slice has ~17 nodes whose labels would pile up: only the centre, ring 1 and the lit path are written out; the rest are read from the caption.
+const named = (n) => n.ring < 2 || on.value.has(n.id)
 // The viewBox hugs the nodes and their labels (about 0.55 em per character), so the panel's ~230 px shows labels near 11 px.
 const box = computed(() => {
   const ns = layout.value.nodes
-  const half = (n) => (short(n.label).length * FONT * 0.55) / 2
+  const half = (n) => (!named(n) ? 0 : short(n.label).length * FONT * 0.55) / 2
   const x0 = Math.min(...ns.map((n) => n.x - Math.max(half(n), 14)))
   const x1 = Math.max(...ns.map((n) => n.x + Math.max(half(n), 14)))
   const y0 = Math.min(...ns.map((n) => n.y - 16))
-  const y1 = Math.max(...ns.map((n) => n.y + (n.ring === 0 ? 32 : 26) + 4))
+  const y1 = Math.max(...ns.map((n) => n.y + (!named(n) ? 10 : n.ring === 0 ? 32 : 26) + 4))
   return `${Math.floor(x0)} ${Math.floor(y0)} ${Math.ceil(x1 - x0)} ${Math.ceil(y1 - y0)}`
 })
 </script>
@@ -37,7 +39,7 @@ const box = computed(() => {
         @click="picked = n.id" @keydown.enter.prevent="picked = n.id" @keydown.space.prevent="picked = n.id">
         <circle :cx="n.x" :cy="n.y" :r="n.ring === 0 ? 14 : 10" stroke-width="2"
           :class="[n.ring === 0 ? 'fill-blue' : 'fill-canvas', on.has(n.id) || picked === n.id ? 'stroke-blue' : 'stroke-steel']" />
-        <text :x="n.x" :y="n.y + (n.ring === 0 ? 30 : 24)" text-anchor="middle" :font-size="FONT" class="fill-charcoal">{{ short(n.label) }}</text>
+        <text v-if="named(n)" :x="n.x" :y="n.y + (n.ring === 0 ? 30 : 24)" text-anchor="middle" :font-size="FONT" class="fill-charcoal">{{ short(n.label) }}</text>
       </g>
     </svg>
     <figcaption class="text-micro wrap-anywhere" :class="pickedNode ? 'text-steel' : 'text-fog'">
