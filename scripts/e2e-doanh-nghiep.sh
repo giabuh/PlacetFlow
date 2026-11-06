@@ -207,6 +207,33 @@ check "batch: bulk approval leaves a Cao request" 0 "$(call tp.mkt POST /tasks/b
 call tp.mkt POST "/tasks/$ekg_task" '{"values":{"decision":"tu-choi","comment":"e2e: kiểm tra tác động"}}' >/dev/null
 check "impact: rejected, Marketing's budget is untouched" 90000000 "$(sql "SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'mkt'")"
 
+# Decision black box: the rejection above was sealed with what the head of Marketing saw. (The staged request is rejected, not
+# approved: an approval would issue a slip and spend Marketing's budget, which the demo script counts on.) The head and the
+# director read it, a Kho employee does not, and the check is all true; the sender's timeline says it was sealed without a body.
+hd_all=$(call tp.mkt GET /hop-den)
+hd_item=$(echo "$hd_all" | jq -c --arg t "$ekg_title" '[.items[] | select(.title==$t)][0] // empty')
+check "hop-den: the head of Marketing lists the sealed rejection" tu-choi "$(echo "$hd_item" | jq -r '.decision // empty')"
+check "hop-den: the director lists it too" true "$(call giamdoc GET /hop-den | jq --arg t "$ekg_title" '[.items[] | select(.title==$t)] | length == 1')"
+check "hop-den: a Kho employee lists nothing of it" 0 "$(call nv.kho GET /hop-den | jq --arg t "$ekg_title" '[.items[] | select(.title==$t)] | length')"
+hd_seq=$(echo "$hd_item" | jq -r '.seq // empty'); hd_pid=$(echo "$hd_item" | jq -r '.processInstanceId // empty')
+rec=$(call tp.mkt GET "/hop-den/${hd_seq:-0}")
+check "hop-den: the record's check is all true" true "$(echo "$rec" | jq '.check.bamKhop and .check.soKhop and .check.chuoiKhop')"
+check "hop-den: the record shows the level the head saw" cao "$(echo "$rec" | jq -r '.body.impact.level // empty')"
+check "hop-den: a Kho employee gets 404 for the record" 404 "$(status nv.kho GET "/hop-den/${hd_seq:-0}")"
+check "hop-den: the sender's timeline says it was sealed" true "$(call nv.mkt GET "/requests/${hd_pid:-x}/timeline" | jq '(.seals[0].ok // false) and (.seals[0] | has("body") | not)')"
+check "hop-den: a bad date is 400" 400 "$(status giamdoc GET '/theo-ngay?ngay=2026-02-30')"
+# Time travel: at a date 150 days back, Marketing's approved total is the old ledger's approved rows of that year up to the date
+# plus the live approvals decided by then (read as the database owner, as the checks above do).
+tn_day=$(TZ=Asia/Ho_Chi_Minh date -d '150 days ago' +%F)
+tn_year=${tn_day%%-*}
+tn_expect=$(sql "SELECT (SELECT coalesce(sum(so_tien), 0) FROM api.tc_so_chi_cu WHERE don_vi = 'mkt' AND ket_qua = 'duyet' AND ngay >= '$tn_year-01-01' AND ngay <= '$tn_day')
+  + (SELECT coalesce(sum((props ->> 'amount')::numeric), 0) FROM ekg.node WHERE kind = 'Request' AND valid_to IS NULL AND source ->> 'kind' = 'flowable'
+     AND props ->> 'unit' = 'mkt' AND props ->> 'status' = 'approved' AND left(props ->> 'decidedAt', 10) BETWEEN '$tn_year-01-01' AND '$tn_day')")
+tn=$(call giamdoc GET "/theo-ngay?ngay=$tn_day")
+check "theo-ngay: Marketing approved at $tn_day equals the ledger plus live approvals" "$tn_expect" "$(echo "$tn" | jq '[.ngay.don_vi[] | select(.unit=="mkt")][0].da_duyet')"
+check "theo-ngay: today is paired" "$(TZ=Asia/Ho_Chi_Minh date +%F)" "$(echo "$tn" | jq -r '.homNay.ngay')"
+check "theo-ngay: a Kho employee sees no Marketing money" null "$(call nv.kho GET "/theo-ngay?ngay=$tn_day" | jq '([.ngay.don_vi[] | select(.unit=="mkt")][0].da_duyet)')"
+
 # Lineage of the overview figures: the director's explanation of each card is the card's own number, the quota's slips and
 # old-ledger rows add up to Marketing's used amount, and a staff member's request lineage links only to their own requests.
 ov=$(call giamdoc GET "/overview?days=30")

@@ -8,6 +8,7 @@
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
+// ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -653,6 +654,57 @@ async function nguonGocFlow() {
   }
 }
 
+// Spec 3: the director reads the sealed decisions (list, then one record with its three checks) and the organization as of a
+// date 150 days back, at 1440 and 390 px with axe. Needs a sealed decision, which scripts/e2e-doanh-nghiep.sh leaves behind.
+async function hopDenFlow() {
+  const back = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(Date.now() - 150 * 86_400_000))
+  for (const width of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    try {
+      await signIn(page, 'giamdoc')
+      await page.evaluate(() => { location.hash = '#/hop-den' })
+      await settle(page)
+      const link = page.locator('a[href^="#/hop-den/"]').first()
+      await link.waitFor({ timeout: 30_000 })
+      check(`hop-den ${width}: the list has a sealed decision`, (await page.locator('a[href^="#/hop-den/"]').count()) > 0)
+      check(`hop-den ${width}: list no sideways scroll`, await noSideways())
+      await checkAxe(page, `hop-den ${width} list`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-list-${width}.png`, fullPage: true })
+      await link.click()
+      await page.getByText('Kiểm tra với sổ ghi').waitFor({ timeout: 30_000 })
+      const text = await page.locator('main').innerText()
+      for (const line of ['Nội dung khớp mã băm', 'Khớp sổ ghi', 'Chuỗi sổ ghi nguyên vẹn']) check(`hop-den ${width}: the record shows "${line}"`, text.includes(line))
+      check(`hop-den ${width}: every check passes`, !text.includes('Không đạt'))
+      check(`hop-den ${width}: the record names its graph version`, /Đồ thị phiên bản \d+/.test(text))
+      check(`hop-den ${width}: record no sideways scroll`, await noSideways())
+      await checkAxe(page, `hop-den ${width} record`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-record-${width}.png`, fullPage: true })
+
+      await page.evaluate(() => { location.hash = '#/theo-ngay' })
+      await settle(page)
+      const date = page.locator('input[type=date]')
+      await date.waitFor({ timeout: 30_000 })
+      await date.fill(back)
+      await page.getByText('Tại ngày', { exact: false }).first().waitFor({ timeout: 30_000 })
+      await page.waitForFunction(() => /Marketing/.test(document.querySelector('main')?.innerText ?? ''), null, { timeout: 30_000 })
+      const org = await page.locator('main').innerText()
+      check(`hop-den ${width}: theo-ngay shows Marketing and "Hôm nay"`, org.includes('Marketing') && org.includes('Hôm nay'))
+      check(`hop-den ${width}: theo-ngay shows no undefined or NaN`, !/undefined|NaN/.test(org))
+      check(`hop-den ${width}: theo-ngay no sideways scroll`, await noSideways())
+      await checkAxe(page, `hop-den ${width} theo-ngay`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/theo-ngay-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`hop-den ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`hop-den ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 // Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
 // match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
 // unregistered at the end, so the run leaves the graph as it found it.
@@ -735,6 +787,7 @@ if (ONLY?.includes('impact')) await impactFlow()
 if (ONLY?.includes('lien-thong')) await lienThongFlow()
 if (ONLY?.includes('hoi-dap')) await hoiDapFlow()
 if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
+if (ONLY?.includes('hop-den')) await hopDenFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')
