@@ -14,8 +14,12 @@ export const checkLines = (check) => [
   { text: 'Chuỗi sổ ghi nguyên vẹn', ok: check?.chuoiKhop === true },
 ]
 export const checkOk = (check) => checkLines(check).every((l) => l.ok)
-// The anchor a person can write down: the ledger line and the start of its hash.
-export const anchor = (check) => `dòng ${check?.dauSo?.seq} · ${String(check?.dauSo?.hash ?? '').slice(0, 8)}…`
+// The anchor a person can write down: the ledger line and its full hash, which is what api.check_anchors needs.
+export const anchor = (check) => `dòng ${check?.dauSo?.seq} · ${String(check?.dauSo?.hash ?? '')}`
+
+// The sealed factor texts say "bạn" for the decider; a viewer who is not the decider is told who that is.
+export const deciderNote = (by, viewer) =>
+  by && viewer !== by.username ? `"Bạn" trong các dòng dưới là ${by.name || by.username}, người đã quyết định.` : ''
 
 export const sealBadge = (seal) => (seal.ok ? { text: 'Đã niêm phong', tone: 'good' } : { text: 'Niêm phong không khớp', tone: 'bad' })
 

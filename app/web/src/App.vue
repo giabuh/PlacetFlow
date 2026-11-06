@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" />
     <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
-    <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :busy="busy" />
+    <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <VangMat v-if="route.name === 'vangMat' && allowed" :busy="busy" />

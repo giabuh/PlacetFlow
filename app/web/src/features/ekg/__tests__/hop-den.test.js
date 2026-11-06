@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionLabel, checkLines, checkOk, anchor, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine } from '../hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine } from '../hop-den.js'
 
 test('decisions are worded', () => {
   assert.deepEqual(['duyet', 'tu-choi', 'bo-sung'].map(decisionLabel), ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
@@ -13,7 +13,14 @@ test('the check has three lines and an anchor', () => {
     { text: 'Nội dung khớp mã băm', ok: true }, { text: 'Khớp sổ ghi', ok: true }, { text: 'Chuỗi sổ ghi nguyên vẹn', ok: false }])
   assert.equal(checkOk(check), false)
   assert.equal(checkOk({ ...check, chuoiKhop: true }), true)
-  assert.equal(anchor(check), 'dòng 128 · 3f9a1c2e…')
+  assert.equal(anchor(check), 'dòng 128 · 3f9a1c2e5b7d9f00aabbccddeeff0011')
+})
+
+test('a viewer other than the decider is told whom "bạn" means', () => {
+  const by = { username: 'tp.kho', name: 'Lê Văn Kho' }
+  assert.equal(deciderNote(by, 'gd'), '"Bạn" trong các dòng dưới là Lê Văn Kho, người đã quyết định.')
+  assert.equal(deciderNote({ username: 'tp.kho' }, 'gd'), '"Bạn" trong các dòng dưới là tp.kho, người đã quyết định.')
+  assert.equal(deciderNote(by, 'tp.kho'), '')
 })
 
 test('the seal badge', () => {
