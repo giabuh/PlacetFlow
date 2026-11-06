@@ -4,7 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv } from '../data/doanh-nghiep/seed.mjs'
+import { diffVersions, splitClauses } from '../server/ekg/quy-che.js'
+import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv, quyCheSql, quyCheText, QUY_CHE_LINKS } from '../data/doanh-nghiep/seed.mjs'
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const digits = (v) => String(v).replace(/\D/g, '')
@@ -101,4 +102,24 @@ test('the enterprise realm holds exactly the ACCOUNTS', { skip: existsSync(new U
 
 test('fictional names only', () => {
   assert.ok(VENDORS.every((v) => v.ten.endsWith(' (mẫu)') && v.mst.startsWith('99001')))
+})
+
+test('the committed 004_quy_che.sql is what the generator writes, and writes the regulation only while it does not exist', () => {
+  assert.equal(file('../sql/demo/doanh-nghiep/004_quy_che.sql'), quyCheSql())
+  assert.match(quyCheSql(), /IF NOT EXISTS \(SELECT 1 FROM api\.quy_che WHERE ma = 'quy-che-chi-tieu'\) THEN/)
+  assert.equal(quyCheSql().match(/api\.quy_che_lien_ket_luu/g).length, QUY_CHE_LINKS.length)
+})
+
+test('the sample regulation has six Điều, links Điều 2, 3, 4 and 6, and leaves Điều 1 and 5 unenforced', () => {
+  const v1 = splitClauses(quyCheText())
+  assert.deepEqual(v1.map((c) => c.ref), ['Điều 1', 'Điều 2', 'Điều 3', 'Điều 4', 'Điều 5', 'Điều 6'])
+  assert.deepEqual([...new Set(QUY_CHE_LINKS.map((l) => l[0]))], ['Điều 2', 'Điều 3', 'Điều 4', 'Điều 6'])
+  // Every link target exists in the bundled processes (the generator throws otherwise) and carries the clause's hash.
+  const sql = quyCheSql()
+  for (const c of v1) assert.equal(sql.includes(`"bam_dieu":"${c.bam}"`), QUY_CHE_LINKS.some((l) => l[0] === c.ref), c.ref)
+})
+
+test('the second version changes Điều 4 and adds Điều 7, nothing else', () => {
+  const d = diffVersions(splitClauses(quyCheText()), splitClauses(quyCheText('quy-che-chi-tieu-v2.txt')))
+  assert.deepEqual(d.filter((x) => x.status !== 'giu').map((x) => [x.ref, x.status]), [['Điều 4', 'doi'], ['Điều 7', 'them']])
 })
