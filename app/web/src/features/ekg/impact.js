@@ -48,6 +48,16 @@ export function ringLayout(graph, { width = 320, height = 240 } = {}) {
   }
 }
 
+// Requests close in content to this one (spec 9): nothing at all (null) when the search is off, empty or failing.
+export async function fetchSimilar(get, id) {
+  try {
+    const found = await get(`/tasks/${encodeURIComponent(id)}/tuong-tu`)
+    return found.search === 'semantic' && found.items?.length ? found : null
+  } catch {
+    return null
+  }
+}
+
 // A review or staff step asks; a 404 (no amount and charged unit in this process) shows nothing, another failure says so.
 export async function fetchImpact(get, task) {
   if (task.mode !== 'review' && task.mode !== 'staff') return { impact: null, error: '' }

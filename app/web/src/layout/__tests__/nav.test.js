@@ -231,3 +231,10 @@ test('the integration map: an item under Thiết kế & vận hành for whoever 
   assert.equal(itemOf({ name: 'lienThong', params: {} }), 'lienThong')
   assert.equal(pages().lienThong.desc, 'Dữ liệu của các phòng ban nối với nhau ở đâu, và việc xác nhận nào đang chờ.')
 })
+
+test('Hỏi đáp: a Công việc item only when /api/hoi-dap/quyen says xem', () => {
+  const work = (hoiDap) => navGroups({ roles: [], taskCount: 0, hasInsights: false, hoiDap })[0].items
+  assert.ok(work(true).some((i) => i.id === 'hoiDap' && i.icon === 'message-circle-question' && i.title === 'Hỏi đáp'))
+  assert.ok(!work(false).some((i) => i.id === 'hoiDap'))
+  assert.equal(crumbOf({ name: 'hoiDap', params: {} }), 'Công việc / Hỏi đáp')
+})
