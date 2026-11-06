@@ -8,6 +8,10 @@
 // Tolerance: a pair passes when size and geometry match and every differing pixel is off by at most 1 level per channel,
 // with at most 8 such pixels (the board's top-left anti-aliased corner in canvas-new varies by 1 level with render state:
 // seen on the untouched old tree at cold start, the same 5 pixels). Each is printed as "tolerated". Anything more fails.
+// Size independence: the shell layout may change on purpose (page title, content width, sidebar), which resizes the
+// canvas root. Every canvas shot therefore pins the root (`main > [data-theme-legacy]`) to 1100x720 and the palette's
+// viewport-based cap (.max-h-side) to 640px, so both trees render the canvas's own pixels at the same size.
+// Root shots are cut to the whole pixels inside the root, so a fractional offset adds no row of the shell background.
 // Usage: node web/dev/canvas-freeze.mjs shoot <dir> | compare <baseDir> <newDir>
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -30,6 +34,7 @@ if (!chromium) {
 
 const BASE = process.env.BASE ?? 'http://localhost:5173'
 const FREEZE_CSS = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}'
+const PIN_CSS = 'main > [data-theme-legacy]{flex:none!important;width:1100px!important;height:720px!important}main:has(> [data-theme-legacy]){height:auto!important}.max-h-side{max-height:640px!important}'
 const [mode, a, b] = process.argv.slice(2)
 
 // One full run of the four shots; with dir null nothing is written (the discarded warm-up run).
@@ -41,11 +46,11 @@ async function run(dir) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const go = async (route) => {
       await page.goto(`${BASE}/?as=admin${routeOf(...route)}`)
-      await page.addStyleTag({ content: FREEZE_CSS })
+      await page.addStyleTag({ content: FREEZE_CSS + PIN_CSS })
       await page.waitForTimeout(800)
       await page.evaluate(() => document.fonts.ready)
     }
-    const take = async (name, el, within) => {
+    const take = async (name, el, within, snap) => {
       await el.waitFor({ state: 'visible' })
       await page.evaluate(() => document.fonts.ready)
       if (!dir) return
@@ -59,19 +64,23 @@ async function run(dir) {
       }
       writeFileSync(`${dir}/${name}.json`, JSON.stringify(r, null, 1))
       if (within) await page.screenshot({ path: `${dir}/${name}.png`, clip: r, fullPage: true })
-      else await el.screenshot({ path: `${dir}/${name}.png` })
+      else if (snap) {
+        // Whole pixels inside the root: a fractional offset would otherwise add a row of the shell's page background.
+        const [x, y] = [Math.ceil(r.x), Math.ceil(r.y)]
+        await page.screenshot({ path: `${dir}/${name}.png`, clip: { x, y, width: Math.floor(r.x + r.width) - x, height: Math.floor(r.y + r.height) - y }, fullPage: true })
+      } else await el.screenshot({ path: `${dir}/${name}.png` })
       console.log(`${name}.png`, JSON.stringify(r))
     }
     const root = () => page.locator('main > :last-child[data-canvas-screen], main [data-canvas-screen]').first()
 
     await go(['canvas'])
-    await take('canvas-new', root())
+    await take('canvas-new', root(), null, true)
     const search = page.getByPlaceholder('Tìm khối')
     if (await search.isVisible().catch(() => false)) await take('canvas-palette', search.locator('xpath=ancestor::section[1]'), root())
     else console.log('SKIP canvas-palette (no visible block palette)')
 
     await go(['canvasOpen', { key: 'de-nghi-chi-phi' }])
-    await take('canvas-open', root())
+    await take('canvas-open', root(), null, true)
     await page.getByRole('button', { name: /Nạp \/ Xuất/ }).click()
     await page.waitForTimeout(400)
     await take('canvas-dialog', page.getByRole('dialog'))
