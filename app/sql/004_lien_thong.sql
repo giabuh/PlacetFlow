@@ -33,7 +33,7 @@ LEFT JOIN api.documents d ON d.template = 'phieu-phe-duyet' AND d.metadata ->> '
   AND NOT EXISTS (SELECT 1 FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi')
 WHERE m.nam = extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')
 GROUP BY m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong, cu.da_duyet;
-COMMENT ON VIEW api.dinh_muc_con_lai IS 'Định mức năm nay (Phòng Tài chính) trừ các phiếu phê duyệt còn hiệu lực trong sổ ghi';
+COMMENT ON VIEW api.dinh_muc_con_lai IS 'Định mức năm nay (Phòng Tài chính) trừ các phiếu phê duyệt còn hiệu lực trong sổ ghi và các dòng đã duyệt của sổ chi cũ trong năm';
 
 CREATE TABLE IF NOT EXISTS api.nguon_du_lieu (
   view text PRIMARY KEY,
