@@ -40,7 +40,7 @@ import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
 import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
 import { cleanText } from './model/text.js'
-import { routeOf } from '../../core/router.js'
+import { routeOf, DESCRIBE_KEY } from '../../core/router.js'
 import { pathView } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
@@ -315,10 +315,12 @@ function discard() {
 }
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 function startDescribed() {
-  const text = wide && !props.processKey && cleanText(props.describe ?? '').trim()
-  if (!text) return
+  if (!wide || props.processKey || !props.describe) return
+  const key = `${DESCRIBE_KEY}${props.describe}`
+  const text = cleanText(storage?.getItem(key) ?? '').trim()
+  storage?.removeItem(key)
   history.replaceState(null, '', routeOf('canvas'))
-  openAssistant(text)
+  if (text) openAssistant(text)
 }
 
 // The modes that colour the board: opening one closes the others.

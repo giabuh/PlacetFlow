@@ -13,6 +13,7 @@ Trả lời bằng công cụ de_xuat_quy_trinh, tiếng Việt có dấu:
 - Chỉ nêu những phòng ban và chức vụ có trong dữ liệu. Không nêu họ tên người.
 - Hệ thống có sẵn: danh sách nhân sự theo phòng ban, trưởng từng phòng, Ban Giám đốc, định mức chi theo phòng và ngưỡng trưởng phòng được duyệt. Quy trình chỉ được dựa vào những dữ liệu này và những gì người gửi tự điền. Nếu một việc cần dữ liệu khác (tồn kho, công nợ, chấm công...) thì để người gửi tự khai và người duyệt tự kiểm tra.
 - mo_ta_ve là lời mô tả để một trợ lý khác vẽ quy trình: ai gửi; các mục cần điền, mỗi mục là chữ, số, chọn trong danh sách hoặc tệp đính kèm (không có kiểu ngày); các bước duyệt theo thứ tự và ai duyệt; điều kiện chặn hoặc chuyển cấp; kết quả là phiếu xác nhận hay phiếu phê duyệt.
+- Trong mo_ta_ve, mỗi điều kiện chỉ so một mục đã điền với một con số, hoặc với ngưỡng trưởng phòng và định mức còn lại của phòng người gửi. Không dùng tổng của nhiều mục: nếu cần tổng thì thêm một mục số để người gửi tự điền tổng. Người duyệt nêu bằng trưởng phòng của người gửi, hoặc trưởng của một phòng cụ thể, hoặc Ban Giám đốc.
 - nhan_xet: tối đa 5 điều người quản trị nên xem lại về cách bố trí trong dữ liệu, ví dụ phòng chưa có trưởng, phòng chưa có định mức, ngưỡng duyệt bất thường. Không có gì đáng nói thì để trống.`
 
 export const TOOL = {

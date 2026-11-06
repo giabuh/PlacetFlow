@@ -5,7 +5,7 @@
 import { ref, computed, inject } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
-import { routeOf } from '../../core/router.js'
+import { routeOf, DESCRIBE_KEY } from '../../core/router.js'
 import { t, capitalize } from '../../core/terms.js'
 import { toast } from '../../ui/toast.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -73,10 +73,19 @@ const install = () => run('Đang cài gói, có thể mất một phút…', asy
   confirming.value = false
   emit('installed')
   if (result.value.ok) toast({ title: 'Đã cài gói' })
-  await check(files.value)
 })
 const askAi = () => run('AI đang đọc tệp…', async () => { suggestion.value = await api('/admin/goi/de-xuat', { method: 'POST', body: { files: files.value } }) })
-const drawLink = (p) => routeOf('canvas', {}, { 'mo-ta': p.moTaVe })
+// The text waits in the browser, not in the address: sign-in carries the address and refuses a long one.
+function draw(p) {
+  const id = Date.now().toString(36)
+  try {
+    localStorage.setItem(`${DESCRIBE_KEY}${id}`, p.moTaVe)
+  } catch {
+    toast({ title: 'Trình duyệt chặn lưu tạm. Hãy mở "Xem mô tả", sao chép rồi dán vào khung vẽ.' })
+    return
+  }
+  window.open(routeOf('canvas', {}, { 'mo-ta': id }), '_blank', 'noopener')
+}
 function saveAccounts() {
   const quote = (v) => `"${String(v).replaceAll('"', '""')}"`
   const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...result.value.accounts.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
@@ -93,7 +102,7 @@ function saveAccounts() {
         <input id="pack-files" type="file" multiple accept=".csv,.json,.txt,.xml,.dmn" :disabled="!!busy" @change="choose" />
       </UiField>
 
-      <template v-if="preview">
+      <template v-if="preview && !result?.ok">
         <UiAlert v-if="preview.problems.length" tone="error">
           <p class="font-semibold">Cần sửa {{ preview.problems.length }} lỗi trước khi cài:</p>
           <ul class="mt-1 list-disc pl-5"><li v-for="p in preview.problems" :key="p">{{ p }}</li></ul>
@@ -120,6 +129,7 @@ function saveAccounts() {
         <div v-if="preview.budgets.length" class="flex flex-col gap-1.5">
           <h4 class="font-semibold">Định mức năm nay</h4>
           <UiTable :columns="budgetColumns" :rows="preview.budgets" row-key="donVi">
+            <template #cell-donVi="{ row }">{{ preview.units.find((u) => u.ma === row.donVi)?.ten ?? row.donVi }}</template>
             <template #cell-hanMuc="{ row }">{{ money(row.hanMuc) }}</template>
             <template #cell-nguong="{ row }">{{ money(row.nguong) }}</template>
           </UiTable>
@@ -153,9 +163,8 @@ function saveAccounts() {
             <strong>{{ p.ten }}</strong>
             <p>{{ p.lyDo }}</p>
             <p class="text-small text-fog">Duyệt: {{ p.nguoiDuyet }}</p>
-            <div class="mt-1">
-              <a class="inline-flex h-9 items-center rounded-button border border-ash px-3.5 font-medium hover:bg-paper" :href="drawLink(p)" target="_blank" rel="noopener">Vẽ {{ t('quyTrinh') }} này</a>
-            </div>
+            <details class="text-small"><summary class="cursor-pointer text-fog">Xem mô tả</summary><p class="mt-1">{{ p.moTaVe }}</p></details>
+            <div class="mt-1"><UiButton @click="draw(p)">Vẽ {{ t('quyTrinh') }} này</UiButton></div>
           </div>
           <p class="text-small text-fog">AI chỉ đề xuất, chưa có bài đo chất lượng riêng. Bạn xem lại bản vẽ trên khung vẽ rồi mới triển khai.</p>
         </div>

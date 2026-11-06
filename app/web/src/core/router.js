@@ -23,6 +23,9 @@ export const ROUTES = {
   system: 'he-thong',
 }
 
+// A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).
+export const DESCRIBE_KEY = 'dxos-mo-ta:'
+
 const FALLBACK = 'home'
 // The old address of the 6-step form still opens the canvas; links are only ever built from ROUTES.
 const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key' }
