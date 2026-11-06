@@ -109,7 +109,7 @@ watch(inject(RELOAD), loadAll)
           :class="col.id === 'auto' ? 'border-ash border-dashed bg-paper' : 'border-ash bg-paper-soft'">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <h2 :id="`col-${col.id}`" class="text-body font-semibold text-charcoal wrap-anywhere">{{ col.name }}</h2>
+              <h2 :id="`col-${col.id}`" class="font-display text-body font-bold text-charcoal wrap-anywhere">{{ col.name }}</h2>
               <p v-if="col.kind === 'supplement'" class="text-micro font-medium text-amber">chờ {{ t('nguoiGui') }}</p>
               <p v-else-if="col.id === 'auto'" class="text-micro text-fog">tự động</p>
             </div>
@@ -120,7 +120,7 @@ watch(inject(RELOAD), loadAll)
 
           <ul v-else class="m-0 flex list-none flex-col gap-2.5 p-0">
             <li v-for="c in col.cases" :key="c.id"
-              class="flex flex-col gap-2 rounded-card border border-ash bg-canvas p-3.5 shadow-subtle wrap-anywhere"
+              class="flex flex-col gap-2 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas p-3.5 shadow-lift wrap-anywhere"
               :class="c.overdue && 'border-l-3 border-l-red'">
               <p class="font-medium text-charcoal">{{ c.title || 'Không có tiêu đề' }}</p>
               <div class="flex flex-wrap items-center justify-between gap-2 text-micro text-fog">

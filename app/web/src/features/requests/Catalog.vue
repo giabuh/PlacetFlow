@@ -49,12 +49,12 @@ const chips = (p) => (p.steps ?? []).map((s, i) => ({
     <p v-else-if="ready && !processes.length" class="text-fog wrap-anywhere">Hiện chưa có {{ t('quyTrinh') }} nào bạn được gửi {{ t('deNghi') }}.</p>
 
     <section v-for="g in ready ? groups : []" :key="g.office" class="flex flex-col gap-3" :aria-label="g.office">
-      <h3 class="text-heading font-semibold">{{ g.office }}</h3>
+      <h3 class="font-display text-heading font-bold">{{ g.office }}</h3>
       <div class="grid gap-3 lg:grid-cols-2">
-        <article v-for="p in g.list" :key="p.key" class="flex min-w-0 flex-col gap-3 rounded-card border border-ash bg-canvas p-4.5 wrap-anywhere">
+        <article v-for="p in g.list" :key="p.key" class="flex min-w-0 flex-col gap-3 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-4.5 wrap-anywhere">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
-              <h4 class="text-title font-semibold">{{ processTitle(p) }}</h4>
+              <h4 class="font-display text-title font-bold">{{ processTitle(p) }}</h4>
               <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
             </div>
             <UiButton variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"

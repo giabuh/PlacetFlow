@@ -152,7 +152,7 @@ watch(inject(RELOAD), load)
     </div>
 
     <ul v-if="shown.length" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 rounded-card border border-ash bg-canvas p-4">
+      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-4">
         <div class="flex flex-col gap-3">
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 flex-col gap-1">

@@ -122,7 +122,7 @@ const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0 wrap-anywhere">
-        <h2 class="text-heading font-semibold">{{ greeting }}</h2>
+        <h2 class="font-display text-heading font-bold">{{ greeting }}</h2>
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <UiField id="overview-days" label="Khoảng thời gian">

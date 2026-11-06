@@ -66,7 +66,7 @@ watch(inject(RELOAD), load)
 
     <main class="mx-auto flex w-full max-w-portal flex-1 flex-col gap-6 px-4 py-8 md:px-6 md:py-12">
       <div class="flex flex-col gap-1.5">
-        <h1 class="text-page font-semibold wrap-anywhere">Chào {{ user.name }}</h1>
+        <h1 class="font-display text-page font-bold wrap-anywhere">Chào {{ user.name }}</h1>
         <p class="text-fog wrap-anywhere">Chọn ứng dụng để bắt đầu. Bạn đã đăng nhập một lần cho tất cả.</p>
       </div>
 
@@ -76,7 +76,7 @@ watch(inject(RELOAD), load)
       </div>
 
       <div v-else-if="!loaded && busy" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Đang tải danh sách ứng dụng">
-        <div v-for="n in 3" :key="n" class="flex min-h-40 flex-col justify-between rounded-card border border-ash bg-canvas p-5">
+        <div v-for="n in 3" :key="n" class="flex min-h-40 flex-col justify-between rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-5">
           <div class="size-12 rounded-card bg-paper"></div>
           <div class="flex flex-col gap-2">
             <div class="h-4 w-32 rounded-input bg-paper"></div>
@@ -90,7 +90,7 @@ watch(inject(RELOAD), load)
       <div v-else-if="loaded" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <a v-for="a in apps" :key="a.id" :href="a.url"
           :target="a.external ? '_blank' : undefined" :rel="a.external ? 'noopener' : undefined"
-          class="group flex min-h-40 min-w-0 flex-col justify-between gap-4 rounded-card border border-ash bg-canvas p-5 transition-colors hover:border-blue hover:shadow-subtle wrap-anywhere">
+          class="group flex min-h-40 min-w-0 flex-col justify-between gap-4 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-5 transition-colors hover:border-blue wrap-anywhere">
           <div class="flex items-start justify-between gap-3">
             <span class="grid size-12 shrink-0 place-items-center rounded-card" :class="iconTone(a.icon)" aria-hidden="true">
               <AppIcon :name="a.icon" />
@@ -99,7 +99,7 @@ watch(inject(RELOAD), load)
             <span v-else-if="a.external" class="text-small text-fog group-hover:text-blue-deep" aria-hidden="true">↗</span>
           </div>
           <div class="flex flex-col gap-1">
-            <h2 class="text-title font-semibold text-charcoal group-hover:text-blue-deep">
+            <h2 class="font-display text-title font-bold text-charcoal group-hover:text-blue-deep">
               <span>{{ a.name }}</span>
               <span v-if="a.external" class="sr-only"> (mở thẻ mới)</span>
             </h2>
