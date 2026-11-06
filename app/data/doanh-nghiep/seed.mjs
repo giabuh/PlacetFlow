@@ -277,7 +277,8 @@ export function ekgSql() {
       + '  phong_ban = CASE WHEN api.nguon_du_lieu.phong_ban = api.nguon_du_lieu.phong_ban_mau THEN excluded.phong_ban ELSE api.nguon_du_lieu.phong_ban END,\n'
       + '  cot = excluded.cot, nhan_mau = excluded.nhan_mau, phong_ban_mau = excluded.phong_ban_mau, ca_nhan = excluded.ca_nhan'),
     insert('api.ekg_nguon', EKG_SOURCES.map((s) => ({ ...s, khai_niem: JSON.stringify(s.khai_niem), goc: `{${s.goc.join(',')}}` })),
-      '(view) DO UPDATE SET khoa = excluded.khoa, thuc_the = excluded.thuc_the, khai_niem = excluded.khai_niem,\n  nhan = excluded.nhan, phong_ban = excluded.phong_ban, don_vi = excluded.don_vi, ca_nhan = excluded.ca_nhan, goc = excluded.goc'),
+      // Never over a mapping an administrator re-registered or a head approved, nor a master changed since.
+      '(view) DO NOTHING'),
     "NOTIFY pgrst, 'reload schema';",
     '',
   ].join('\n')

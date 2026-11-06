@@ -18,6 +18,8 @@ test('the committed SQL seed and CSV are what the generator writes (run node app
 
 test('the committed 003_ekg.sql is what the generator writes (run node app/data/doanh-nghiep/seed.mjs)', () => {
   assert.equal(file('../sql/demo/doanh-nghiep/003_ekg.sql'), ekgSql())
+  // A restart never writes the sample mapping over one an administrator re-registered or a head approved.
+  assert.match(ekgSql(), /INSERT INTO api\.ekg_nguon [^;]*ON CONFLICT \(view\) DO NOTHING;/)
 })
 
 test('the generator is deterministic', () => {
