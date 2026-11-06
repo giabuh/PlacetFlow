@@ -10,7 +10,7 @@ import { QueueFullError } from '../../infra/pdftext.js'
 
 const read = (p) => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
 const MUA = read('doanh-nghiep/mua-sam.bpmn20.xml') // managed by ban-giam-doc
-const OTHER = MUA.replace('<flowable:value>ban-giam-doc</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
+const OTHER = MUA.replace('<flowable:value>ban-giam-doc,qt-tai-chinh</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
 const DMN = read('doanh-nghiep/mua-sam.cap-duyet.dmn')
 const DEFS = [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'khac:1:1', key: 'khac', name: 'Quy trình khác' }]
 const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt ngưỡng Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'

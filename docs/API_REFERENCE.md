@@ -145,6 +145,17 @@ Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏ
 | `GET /api/hop-den/:seq` | Như trên | | `{ seq, at, processInstanceId, process, title, decision, by, step, body, check: { bamKhop, soKhop, chuoiKhop, dauSo: { seq, hash } } }`: nội dung đã niêm phong và kết quả kiểm. `404 Không tìm thấy hồ sơ quyết định này` (cả khi không được xem) |
 | `GET /api/theo-ngay` | Người đăng nhập (quyền đọc đồ thị theo token của họ) | `?ngay=YYYY-MM-DD` | `{ ngay, homNay }`: tổ chức tại ngày đó và hôm nay (`api.ekg_tai_ngay`). `400 Ngày không hợp lệ` |
 
+## Bài học
+
+Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 ngày thành bài học (cần ít nhất 3 đề nghị khác nhau). Đồ thị được đọc bằng token dịch vụ, nên mỗi route tự kiểm tra ai được xem. Lỗi nền tảng: `502 Chưa đọc được bài học, hãy thử lại sau`.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, fields: { category, amount } \| null, reasonsTable, items: [{ ma, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`. `403`, `404`, `400`, `502` |
+| `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, ma, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
+| `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, ma, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
+| `GET /api/bai-hoc/canh-bao` | Người được khởi tạo quy trình | `?processId=<id định nghĩa>` | `{ fields, items: [{ text, count, categories }] }` tối đa 10 mục, không có khóa đề nghị, đơn vị, số tiền hay người. `400`, `403`, `502` |
+
 ## Hệ thống và tích hợp
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |

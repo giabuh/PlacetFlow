@@ -31,7 +31,8 @@
             "tp-kho",
             "tp-ktoan",
             "tp-ns",
-            "tp-mh"
+            "tp-mh",
+            "qt-tai-chinh"
           ]
         }
       },
@@ -58,6 +59,10 @@
       {
         "name": "tp-mkt",
         "description": "Trưởng phòng Marketing"
+      },
+      {
+        "name": "qt-tai-chinh",
+        "description": "Quản trị quy trình tài chính"
       },
       {
         "name": "tp-kd",
@@ -209,7 +214,8 @@
       "realmRoles": [
         "default-roles-dxos",
         "quan-tri-quy-trinh",
-        "nhan-vien"
+        "nhan-vien",
+        "qt-tai-chinh"
       ],
       "credentials": [
         {

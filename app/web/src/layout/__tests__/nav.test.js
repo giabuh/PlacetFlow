@@ -64,7 +64,7 @@ test('design group follows roles and insights; system group only for system admi
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
   assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
-    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }, { id: 'theoNgay', title: 'Tổ chức theo ngày', icon: 'history' }, { id: 'quyChe', title: 'Quy chế', icon: 'scroll-text' }, { id: 'insights', title: 'Vướng mắc', icon: 'chart-column' }] })
+    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }, { id: 'theoNgay', title: 'Tổ chức theo ngày', icon: 'history' }, { id: 'quyChe', title: 'Quy chế', icon: 'scroll-text' }, { id: 'baiHoc', title: 'Bài học', icon: 'lightbulb' }, { id: 'insights', title: 'Vướng mắc', icon: 'chart-column' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations', 'insights'])
   assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'quyChe', 'settings'])
@@ -237,6 +237,15 @@ test('Hỏi đáp: a Công việc item only when /api/hoi-dap/quyen says xem', (
   assert.ok(work(true).some((i) => i.id === 'hoiDap' && i.icon === 'message-circle-question' && i.title === 'Hỏi đáp'))
   assert.ok(!work(false).some((i) => i.id === 'hoiDap'))
   assert.equal(crumbOf({ name: 'hoiDap', params: {} }), 'Công việc / Hỏi đáp')
+})
+
+test('Bài học: an item under Thiết kế & vận hành for quan-tri-quy-trinh only', () => {
+  const ids = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false })[1]?.items.map((i) => i.id) ?? []
+  assert.ok(ids(['quan-tri-quy-trinh']).includes('baiHoc'))
+  assert.ok(!ids(['ban-giam-doc']).includes('baiHoc') && !ids(['ctsv']).includes('baiHoc'))
+  assert.equal(crumbOf({ name: 'baiHoc', params: {} }), 'Thiết kế & vận hành / Bài học')
+  assert.deepEqual(routeOfItem('baiHoc'), { name: 'baiHoc', params: {} })
+  assert.equal(itemOf({ name: 'baiHoc', params: {} }), 'baiHoc')
 })
 
 test('the decision black box and organization by date: items next to the operations map', () => {

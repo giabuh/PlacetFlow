@@ -125,9 +125,9 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
 
 ## Kịch bản phụ: quy chế thành đồ thị
 
-Dùng bản cài doanh nghiệp mới; quy chế mẫu "Quy chế chi tiêu nội bộ" (bản 1, 6 Điều) đã có sẵn cùng 8 liên kết đã xác nhận. Cần tài khoản `admin` (quản trị quy trình và Ban Giám đốc, nên quản lý được `mua-sam`).
+Dùng bản cài doanh nghiệp mới; quy chế mẫu "Quy chế chi tiêu nội bộ" (bản 1, 6 Điều) đã có sẵn cùng 8 liên kết đã xác nhận. Dùng tài khoản `qt.quytrinh` (quản trị quy trình, có vai trò `qt-tai-chinh` nên quản lý được ba quy trình chi).
 
-1. **Quy chế hôm nay.** `admin` mở **Quy chế**, mở quy chế mẫu. Điều 2, 3, 4 và 6 đã nối với dòng luật hoặc bước duyệt (Điều 4: cấp duyệt dòng "Vượt ngưỡng Trưởng phòng được duyệt" của ba quy trình và bước "Trưởng phòng duyệt" của mua sắm). Khung **Chưa có luật thực thi** chỉ còn Điều 1 (phạm vi) và Điều 5 (hồ sơ chứng từ).
+1. **Quy chế hôm nay.** `qt.quytrinh` mở **Quy chế**, mở quy chế mẫu. Điều 2, 3, 4 và 6 đã nối với dòng luật hoặc bước duyệt (Điều 4: cấp duyệt dòng "Vượt ngưỡng Trưởng phòng được duyệt" của ba quy trình và bước "Trưởng phòng duyệt" của mua sắm). Khung **Chưa có luật thực thi** chỉ còn Điều 1 (phạm vi) và Điều 5 (hồ sơ chứng từ).
 2. **Đề xuất.** Ở Điều 5 bấm **Đề xuất liên kết**: AI (hoặc từ khóa) đưa vài ứng viên kèm lý do. Đề xuất chưa có hiệu lực; không cần xác nhận cho kịch bản này.
 3. **Bản mới.** **Đăng phiên bản mới**, dán nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt` (Điều 4 đổi ngưỡng và thêm khoản về Kế toán trưởng, thêm Điều 7), bấm **Đăng**. Bấm **So sánh với bản trước**: Điều 4 "đổi", Điều 7 "thêm", và dưới Điều 4 là các quy trình bị ảnh hưởng (mua sắm, tạm ứng, thanh toán) kèm số đề nghị đang chạy.
 4. **Phải xem lại.** Về quy chế: các liên kết của Điều 4 hiện **Cần xem lại**. Bấm **Xác nhận lại** sau khi đọc.
@@ -135,6 +135,14 @@ Dùng bản cài doanh nghiệp mới; quy chế mẫu "Quy chế chi tiêu nộ
 6. **Quyền.** `giamdoc` mở **Quy chế**: đọc được nhưng không có nút **Đăng quy chế**. Nhân viên thường không thấy mục này.
 
 Chạy lại: đăng cùng nội dung bản 2 lần thứ hai báo "Nội dung không đổi", không tạo bản 3. Muốn quay về bản 1 phải đặt lại dữ liệu demo (`scripts/reset-demo.sh`).
+## Kịch bản phụ: bài học từ đề nghị bị trả về
+
+Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài học (SC-0571…SC-0580, mua sắm thiết bị 21–45 triệu).
+
+1. **Bài học.** `qt.quytrinh` mở **Bài học**, chọn Mua sắm. Trong danh sách có "Thiếu báo giá" (38 lần) và "Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp" (10 lần). Dòng sau có luật đề xuất: Loại chi = Thiết bị và Số tiền ≥ 21.000.000 đ, "10 trong 16 đề nghị như vậy trong 12 tháng đã bị trả về vì lý do này". "Thiếu báo giá" không có đề xuất vì không gắn với loại chi hay mức tiền.
+2. **Đưa vào luật.** Bấm **Đưa vào luật**, đọc luật bằng lời và bằng chứng, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Dòng đó có trạng thái đã áp dụng ở phiên bản mới.
+3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**, chọn loại chi Thiết bị: khung "Lưu ý từ các lần trước" nêu bài học. Nhập số tiền từ 21 triệu rồi **Kiểm tra trước khi gửi**: danh sách có lý do mới. Hệ thống không chặn gửi; người duyệt quyết định.
+4. **Ẩn.** `qt.quytrinh` bấm **Ẩn với người gửi** ở một bài học; tải lại biểu mẫu của `nv.mkt` thì lưu ý đó mất.
 
 ## Đường lui
 

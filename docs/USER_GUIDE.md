@@ -18,6 +18,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Hỏi đáp | `#/hoi-dap` | Mọi người đăng nhập, khi đồ thị có quy trình chi tiền; chỉ thấy dữ liệu mình được xem |
 | Văn bản | `#/van-ban` | Mọi người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp |
 | Quản lý quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
+| Bài học | `#/bai-hoc` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt; mỗi người chỉ thấy quyết định của mình (lãnh đạo thấy hết, quản trị thấy của quy trình mình quản lý) |
 | Tổ chức theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
 | Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
@@ -34,11 +35,12 @@ Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõ
 
 1. **Tạo đề nghị:** mở **Danh mục quy trình**, chọn quy trình. Mỗi quy trình ghi rõ ai duyệt, qua những bước nào và văn bản sẽ nhận.
 2. **Điền biểu mẫu:** tự điền, hoặc mô tả nhu cầu bằng lời rồi bấm **Điền giúp** để AI điền. AI chỉ điền nháp; bạn đọc lại và sửa trước khi gửi.
-3. **Kiểm tra trước khi gửi:** hệ thống báo trường còn thiếu, điều kiện chưa đạt và cảnh báo về nội dung, kèm việc nên làm. Bạn vẫn quyết định có gửi hay không.
-4. **Gửi:** bấm nút gửi. Hồ sơ hiện ở **Đề nghị của tôi** với trạng thái và việc cần làm tiếp.
-5. **Theo dõi:** bấm vào hồ sơ để xem thanh các bước: bước đã qua (ai xử lý, lúc nào), bước đang chờ, bước còn lại. Bạn không thấy luồng nội bộ, dữ liệu tra từ phòng ban hay nhãn AI; đó là thông tin cho người duyệt.
-6. **Bổ sung khi được yêu cầu:** khi người duyệt trả hồ sơ, thanh bước ghi "Đang chờ bạn bổ sung" và có nút **Bổ sung ngay**. Trang bổ sung đưa yêu cầu của người duyệt lên đầu; sửa các trường rồi bấm **Gửi bổ sung**.
-7. **Nhận văn bản:** khi được duyệt, mở **Văn bản**, bấm **Tải PDF**. Văn bản có mã QR để bên ngoài tự kiểm chứng.
+3. **Lưu ý từ các lần trước:** với quy trình đã có bài học, biểu mẫu hiện tối đa 3 lưu ý (lý do hay bị trả về, kèm số lần), theo loại chi bạn chọn. Lưu ý không chặn việc gửi.
+4. **Kiểm tra trước khi gửi:** hệ thống báo trường còn thiếu, điều kiện chưa đạt và cảnh báo về nội dung, kèm việc nên làm. Bạn vẫn quyết định có gửi hay không.
+5. **Gửi:** bấm nút gửi. Hồ sơ hiện ở **Đề nghị của tôi** với trạng thái và việc cần làm tiếp.
+6. **Theo dõi:** bấm vào hồ sơ để xem thanh các bước: bước đã qua (ai xử lý, lúc nào), bước đang chờ, bước còn lại. Bạn không thấy luồng nội bộ, dữ liệu tra từ phòng ban hay nhãn AI; đó là thông tin cho người duyệt.
+7. **Bổ sung khi được yêu cầu:** khi người duyệt trả hồ sơ, thanh bước ghi "Đang chờ bạn bổ sung" và có nút **Bổ sung ngay**. Trang bổ sung đưa yêu cầu của người duyệt lên đầu; sửa các trường rồi bấm **Gửi bổ sung**.
+8. **Nhận văn bản:** khi được duyệt, mở **Văn bản**, bấm **Tải PDF**. Văn bản có mã QR để bên ngoài tự kiểm chứng.
 
 ## Người duyệt
 
@@ -80,7 +82,9 @@ Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình qu�
 5. **▶ Chạy thử** với giá trị mẫu để xem hồ sơ đi nhánh nào (bấm **Từng bước** để đi chậm). Chạy thử không tạo hồ sơ thật.
 6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
 7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
-8. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
+8. **Bài học:** trang **Bài học** gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc.
+9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Bản đồ vận hành** của chúng.
+10. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
 
 ## Quy chế
 

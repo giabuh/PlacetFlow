@@ -135,13 +135,15 @@ const taiNgay = (ngay) => ({ ngay, nam: Number(ngay.slice(0, 4)),
     { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách 2026', at: ago(40), truoc: { limit: 50000000, headThreshold: 5000000 }, sau: { limit: 60000000, headThreshold: 5000000 } },
     { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: ago(30), truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'a' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'b' } },
     { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: ago(20), truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } }] })
-async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [] } = {}) {
+async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [], baiHoc = null } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     let m
-    if (opts.raw) return XML[keyFrom(path)]
+    if (baiHoc && path.startsWith('/workflow-dmn/dmn-repository/deployments/d1/resourcedata/')) return baiHoc.dmn
+    // Spec 5: with the meanings, the tờ trình has a category and an amount field a lesson rule may test.
+    if (opts.raw) return baiHoc?.meanings && keyFrom(path) === 'duyet-to-trinh' ? XML['duyet-to-trinh'].replace(/(<process [^>]*>)/, '$1<dataObject id="fieldMeanings"><extensionElements><flowable:value>hangMuc=category, soTien=amount</flowable:value></extensionElements></dataObject>') : XML[keyFrom(path)]
     if (starters && path.includes('/identitylinks') && path.includes('process-definitions')) return starterLinks(keyFrom(path))
     if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
     if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')], version: 1 }] } : { total: 0, data: [] }
@@ -187,6 +189,10 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       if (healthUnread) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       return { total: 0, data: [] }
     }
+    if (baiHoc && path === '/data/rpc/ekg_bai_hoc_nguon') return baiHoc.rows
+    if (baiHoc && path.startsWith('/data/bai_hoc?')) return baiHoc.states
+    if (baiHoc && path === '/data/rpc/bai_hoc_luu') { const p = opts.body.p; return { quy_trinh: p.quy_trinh, khoa: p.khoa, an: p.an ?? false, luat: p.luat ?? null, phien_ban: p.phien_ban ?? null, nguoi: p.nguoi, at: ago(0) } }
+    if (baiHoc && path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) return { data: [{ deploymentId: 'd1', resourceName: 'x.dmn' }] }
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: dmnRows }
     if (path === '/workflow-dmn/dmn-repository/deployments') return { id: 'dmn-1' }
     if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return null
@@ -733,6 +739,44 @@ test('mock black box routes have the BFF shape: list, a record (sound and not), 
   sameShape([theo.ngay, theo.homNay], [F.theoNgay('lead', '2026-06-01').ngay, F.theoNgay('admin', '2026-06-01').homNay, F.theoNgay('qtdt', '2026-06-01').ngay])
   sameShape([theo], [F.theoNgay('lead', '2026-06-01')])
   assert.deepEqual([F.validNgay('2026-02-30'), F.validNgay('2026-13-01'), F.validNgay('1999-12-31'), F.validNgay('2099-01-01'), F.validNgay('2026-06-01')], [false, false, false, false, true])
+})
+
+// Spec 5 (bài học): the reasons are the graph's (C1 shape); the tờ trình gets the category and amount meanings so a proposal can exist.
+const BH_REASON = 'Chưa có biên bản nghiệm thu'
+const bhRow = (n, extra) => ({ key: `Request:bh${n}`, unit: 'hcth', unit_label: 'Phòng Hành chính - Tổng hợp', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: BH_REASON }], ...extra })
+const BH_ROWS = [1, 2, 3, 4].map((n) => bhRow(n)).concat(['thiet-bi', 'dich-vu', 'cong-tac-phi'].map((category, n) => bhRow(10 + n, { category, reasons: [{ decision: 'bo-sung', reason: 'Thuyết minh chưa rõ mục đích' }] })))
+const BH_DMN = '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="duyetToTrinh_dieuKien"><decisionTable hitPolicy="COLLECT"><input><inputExpression><text>hangMuc</text></inputExpression></input>'
+  + '<input><inputExpression><text>soTien</text></inputExpression></input><output name="reason"/><rule><inputEntry><text>== &quot;thiet-bi&quot;</text></inputEntry><inputEntry><text>&gt;= 25000000</text></inputEntry>'
+  + `<outputEntry><text>&quot;${BH_REASON}&quot;</text></outputEntry></rule></decisionTable></decision></definitions>`
+
+test('mock lesson routes have the BFF shape: the list (with and without fields), hide, apply a rule, the requester warnings', async () => {
+  const admin = { username: 'qt.quytrinh', name: 'Lê Minh Châu', roles: ['quan-tri-quy-trinh', 'ban-giam-doc', 'ctsv'] }
+  const staff = { username: 'nv1', name: 'Nhân viên', roles: ['sinh-vien', 'nhan-vien'] }
+  const baiHoc = { rows: BH_ROWS, states: [], dmn: BH_DMN, meanings: true }
+  const app = await real(admin, { baiHoc })
+  let list, other, hidden, applied
+  try {
+    list = await app.call('GET', '/api/bai-hoc?quyTrinh=duyet-to-trinh')
+    other = await app.call('GET', '/api/bai-hoc?quyTrinh=xac-nhan-sinh-vien')
+    const ma = list.items[0].ma
+    hidden = await app.call('POST', '/api/bai-hoc/an', { quyTrinh: 'duyet-to-trinh', ma, an: true })
+    applied = await app.call('POST', '/api/bai-hoc/luat', { quyTrinh: 'duyet-to-trinh', ma, version: 1, text: BH_REASON, category: 'thiet-bi', min: 25_000_000 })
+  } finally { await app.close() }
+  assert.equal(list.items.length, 2)
+  assert.ok(list.items[0].proposal && list.items[1].proposal === null, 'one lesson with a proposal, one without')
+  assert.equal(hidden.item.hidden, true)
+  assert.equal(applied.item.rule.version, 1)
+  const mockRule = { text: BH_REASON, category: 'thiet-bi', min: 25_000_000, version: 1, by: 'qt.quytrinh', at: new Date().toISOString() }
+  const mockList = F.baiHoc('de-nghi-chi-phi')
+  sameShape([list, other, hidden, applied], [mockList, F.baiHoc('de-nghi-mua-sam'), { item: mockList.items[0] }, { item: { ...mockList.items[0], rule: mockRule } }])
+  const warn = await real(staff, { baiHoc, starters: true })
+  let withFields, without
+  try {
+    withFields = await warn.get('/api/bai-hoc/canh-bao?processId=duyet-to-trinh%3A1%3A1')
+    without = await warn.get('/api/bai-hoc/canh-bao?processId=xac-nhan-sinh-vien%3A1%3A1')
+  } finally { await warn.close() }
+  assert.ok(withFields.fields && without.fields === null)
+  sameShape([withFields, without], [F.canhBao('duyet-to-trinh:1:1'), F.canhBao('xac-nhan-sinh-vien:1:1')])
 })
 
 // Spec 4 (quy chế): the seven routes over a fake gateway holding the enterprise's bundled processes and one decision table.
