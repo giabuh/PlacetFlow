@@ -1240,7 +1240,7 @@ export const banSaoNut = (who, key = '', ngay) => {
   const links = all.slice(0, 60)
   return { node: { key: n.key, kind: n.kind, label: n.label, props: n.props, nguon: n.source, tu: n.tu }, links, total: all.length, limited: all.length > links.length }
 }
-// The server's toJsonLd / toNgsiLd are not on this branch yet: a static document of the right top-level shape (Task 6 switches it).
+// A static stand-in for the server's toJsonLd / toNgsiLd (ban-sao.js imports node:crypto, which the browser build cannot); parity.test.js checks its keys.
 export const banSaoXuat = (who, dang, ngay) => {
   twinRows(who, ngay)
   if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:dxos', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN DX-OS' } }]
