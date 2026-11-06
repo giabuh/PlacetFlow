@@ -67,7 +67,7 @@ test('design group follows roles and insights; system group only for system admi
     { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }, { id: 'theoNgay', title: 'Tổ chức theo ngày', icon: 'history' }, { id: 'banSao', title: 'Bản sao số', icon: 'waypoints' }, { id: 'quyChe', title: 'Quy chế', icon: 'scroll-text' }, { id: 'vangMat', title: 'Thử vắng mặt', icon: 'user-x' }, { id: 'baiHoc', title: 'Bài học', icon: 'lightbulb' }, { id: 'thayDoi', title: 'Tác động thay đổi', icon: 'git-compare' }, { id: 'insights', title: 'Vướng mắc', icon: 'chart-column' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations', 'insights'])
-  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'quyChe', 'vangMat', 'thayDoi', 'settings'])
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })[1].items.map((i) => i.id), ['operations', 'hopDen', 'theoNgay', 'banSao', 'quyChe', 'vangMat', 'thayDoi', 'settings'])
   const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị hệ thống'])
   assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
