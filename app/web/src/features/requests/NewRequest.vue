@@ -8,7 +8,7 @@ import { t, T } from '../../core/terms.js'
 import { mergeDraft, keepValues } from './assistance.js'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
-import { area } from '../../ui/classes.js'
+import { textarea } from '../../ui/classes.js'
 import { processTitle } from '../../layout/nav.js'
 import Fields from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -124,7 +124,7 @@ const submit = () => run('Đang gửi…', async () => {
         <div class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="area" class="flex-1"
+            <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="textarea" class="flex-1"
               placeholder="Mô tả ngắn gọn việc cần xử lý và thời hạn cần có kết quả"></textarea>
             <UiButton :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
           </div>

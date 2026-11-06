@@ -6,7 +6,7 @@ import { api } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
 import { DEFAULT_TERMS, config, applyConfig, capitalize, t } from '../../core/terms.js'
 import { toast } from '../../ui/toast.js'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -49,7 +49,7 @@ fill()
     <UiPanel title="Tổ chức" :description="`Thay đổi chỉ áp dụng cho ${t('vanBan')} cấp từ nay; ${t('vanBan')} đã cấp giữ nguyên.`">
       <div class="flex flex-col gap-4">
         <UiField id="settings-name" label="Tên tổ chức" required hint="Tối đa 100 ký tự; in trên giấy và trang kiểm tra công khai.">
-          <input id="settings-name" v-model="form.name" :class="control" maxlength="100" required />
+          <input id="settings-name" v-model="form.name" :class="input" maxlength="100" required />
         </UiField>
         <label class="flex items-center gap-2.25">
           <input id="settings-header" v-model="form.header" type="checkbox" />
@@ -60,7 +60,7 @@ fill()
     <UiPanel title="Từ ngữ" description="Để trống thì dùng từ mặc định. Viết như giữa câu, ví dụ: phiếu yêu cầu. Từ do AI viết không đổi theo.">
       <div class="grid gap-4 md:grid-cols-2">
         <UiField v-for="k in keys" :id="`settings-word-${k}`" :key="k" :label="capitalize(DEFAULT_TERMS[k])">
-          <input :id="`settings-word-${k}`" v-model="form.words[k]" :class="control" maxlength="40" :placeholder="DEFAULT_TERMS[k]" />
+          <input :id="`settings-word-${k}`" v-model="form.words[k]" :class="input" maxlength="40" :placeholder="DEFAULT_TERMS[k]" />
         </UiField>
       </div>
       <template #footer>

@@ -3,3 +3,6 @@
 // focus (:focus-visible) also gets the blue outline of theme.css, the same ring as a button, so the outline is not removed.
 export const control = 'h-10 w-full rounded-input border border-smoke bg-canvas px-2.5 text-body text-charcoal focus:border-charcoal focus:shadow-ring disabled:bg-paper'
 export const area = 'w-full rounded-input border border-smoke bg-canvas px-2.5 py-2 text-body text-charcoal focus:border-charcoal focus:shadow-ring'
+// Canvas forms use `control` and `area` above; frozen. Every other screen uses the new-look pair below.
+export const input = 'h-9 w-full rounded-input border border-smoke bg-canvas px-3 text-body text-charcoal placeholder:text-silver hover:border-smoke-hover focus:border-brand-500 focus:shadow-focus disabled:bg-paper'
+export const textarea = 'w-full rounded-input border border-smoke bg-canvas px-3 py-2 text-body text-charcoal placeholder:text-silver hover:border-smoke-hover focus:border-brand-500 focus:shadow-focus disabled:bg-paper'

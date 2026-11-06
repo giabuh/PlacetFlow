@@ -4,7 +4,7 @@
 import { ref, computed, watch, nextTick, Teleport } from 'vue'
 import { quickItems, quickSearch } from '../ui/quick-search.js'
 import { useModal } from '../ui/modal.js'
-import { control } from '../ui/classes.js'
+import { input } from '../ui/classes.js'
 import { t, T } from '../core/terms.js'
 
 defineOptions({ inheritAttrs: false })
@@ -116,7 +116,7 @@ function onKeydown(event) {
           <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
             :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"
             autocomplete="off" :placeholder="`Tìm trang, việc, ${t('deNghi')}, ${t('quyTrinh')}, ${t('vanBan')} (không cần dấu)…`"
-            :value="query" :class="control" @input="onInput" @keydown="onKeydown" />
+            :value="query" :class="input" @input="onInput" @keydown="onKeydown" />
           <button id="quick-search-close" type="button"
             class="h-9 shrink-0 cursor-pointer rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-slate hover:bg-paper"
             aria-label="Đóng tìm nhanh" @click="close">Esc</button>

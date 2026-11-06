@@ -5,7 +5,7 @@ import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } fr
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
-import { control } from '../../ui/classes.js'
+import { input } from '../../ui/classes.js'
 import { toneOf } from '../../ui/status.js'
 import { t, T } from '../../core/terms.js'
 import { debounce } from '../../core/debounce.js'
@@ -147,10 +147,10 @@ watch(inject(RELOAD), load)
     <div class="flex flex-col gap-3">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
       <UiField id="unit-name" :label="`Tên ${t('donVi')}`" required>
-        <input id="unit-name" v-model="form.ten" :class="control" required maxlength="100" autocomplete="off" />
+        <input id="unit-name" v-model="form.ten" :class="input" required maxlength="100" autocomplete="off" />
       </UiField>
       <UiField v-if="editing === 'add'" id="unit-code" label="Mã" hint="Chữ thường, số và dấu gạch nối; không đổi được sau khi tạo.">
-        <input id="unit-code" v-model="form.ma" :class="control" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="Tự sinh từ tên" autocomplete="off" />
+        <input id="unit-code" v-model="form.ma" :class="input" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="Tự sinh từ tên" autocomplete="off" />
       </UiField>
       <div v-else class="flex flex-col gap-1.5">
         <span class="text-small font-medium">Mã</span>
@@ -169,7 +169,7 @@ watch(inject(RELOAD), load)
         </ul>
         <small v-else class="text-micro text-fog">Để trống: {{ fallback }} duyệt</small>
         <template v-if="!locked">
-          <input id="unit-search" v-model="q" type="search" :class="control" :disabled="full" placeholder="Tìm theo tên hoặc email…" :aria-label="`Tìm ${t('nguoiDuyet')}`" autocomplete="off" @input="lookup.schedule()" />
+          <input id="unit-search" v-model="q" type="search" :class="input" :disabled="full" placeholder="Tìm theo tên hoặc email…" :aria-label="`Tìm ${t('nguoiDuyet')}`" autocomplete="off" @input="lookup.schedule()" />
           <small v-if="full" class="text-micro text-fog">Tối đa {{ MAX_APPROVERS }} {{ t('nguoiDuyet') }}.</small>
           <ul v-if="choices.length && !full" class="flex max-h-44 flex-col overflow-y-auto rounded-input border border-smoke" aria-label="Kết quả tìm kiếm">
             <li v-for="u in choices" :key="u.id" class="border-b border-smoke last:border-b-0">
