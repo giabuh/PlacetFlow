@@ -19,6 +19,7 @@ import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
+import { sealsOf } from '../ekg/hop-den-routes.js'
 
 // The hint the process gives under a field (goiYMuc), for whoever fills it in.
 const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
@@ -194,6 +195,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const graph = flowGraph(doc)
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
   const documentId = v.documentId || null
+  const seals = await sealsOf(gw, svc, req.params.pid)
   const events = [
     { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },
     ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
@@ -202,7 +204,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
 })
 
 app.get('/api/tasks', async (req) => {
