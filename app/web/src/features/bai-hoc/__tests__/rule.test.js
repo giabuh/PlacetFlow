@@ -2,6 +2,7 @@
 // addReasonRow patches a canvas graph's reasons table; ruleWords reads a proposal aloud. Pure, no DOM.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { markRaw, reactive } from 'vue'
 import { addReasonRow, ruleWords, fieldNames, parseMin } from '../rule.js'
 
 const table = (extra = {}) => ({ key: 'lyDo', name: 'Lý do', hit: 'COLLECT', role: 'reasons', inputs: [], outputs: [{ name: 'reason', type: 'string', label: 'Lý do' }],
@@ -66,4 +67,10 @@ test('parseMin: digits or dotted thousands; anything else names the field', () =
   assert.deepEqual(parseMin('21000000'), { min: 21000000 })
   assert.deepEqual(parseMin(' 21.000.000 '), { min: 21000000 })
   for (const bad of ['', '0', '21,5', '21.00', '1.2.3', 'abc', '99999999999999999', '99.999.999.999.999.999']) assert.match(parseMin(bad).error, /Số tiền tối thiểu/, bad)
+})
+
+test('the dialog state holds the graph markRaw, so it still clones; a reactive graph would not', () => {
+  const state = reactive({ graph: markRaw(graph()) })
+  assert.equal(addReasonRow(state.graph, args).error, undefined)
+  assert.throws(() => addReasonRow(reactive({ graph: graph() }).graph, args), /could not be cloned/)
 })

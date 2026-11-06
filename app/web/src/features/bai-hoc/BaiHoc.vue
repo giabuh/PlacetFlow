@@ -3,7 +3,7 @@
      requesters, or turns a lesson that tracks the category and amount fields into a row of the reasons table through the
      canvas check and deploy routes. `initial` is a loaded answer to show first (the render tests feed it). -->
 <script setup>
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, markRaw, onMounted, ref, useId } from 'vue'
 import { api } from '../../core/api.js'
 import { date } from '../../core/format.js'
 import { t, T } from '../../core/terms.js'
@@ -79,7 +79,8 @@ async function openRule(l) {
   working.value = true
   try {
     const { graph, version } = await api(`/admin/canvas/process/${encodeURIComponent(data.value.quyTrinh)}`)
-    dlg.value = { l, graph, version, names: fieldNames(graph), text: l.proposal.text, min: String(l.proposal.amount.min) }
+    // markRaw: a reactive proxy of the graph cannot go through structuredClone in addReasonRow (DataCloneError).
+    dlg.value = { l, graph: markRaw(graph), version, names: fieldNames(graph), text: l.proposal.text, min: String(l.proposal.amount.min) }
   } catch (e) {
     error.value = message(e)
   } finally {
