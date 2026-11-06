@@ -5,6 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
 import { dateTime, money } from '../../core/format.js'
+import { t } from '../../core/terms.js'
 import { budgetBar, groupFactors, lit, pathText, stale } from './impact.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -39,14 +40,14 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
       <section v-if="bar" aria-labelledby="h-impact-budget">
         <h4 id="h-impact-budget" class="text-small font-medium">Ngân sách nếu duyệt</h4>
         <div class="relative mt-1.5 flex h-3 overflow-hidden rounded-full bg-paper" role="img"
-          :aria-label="`Đã duyệt ${money(impact.budget.approved)}, đang chờ ${money(impact.budget.pending)}, hồ sơ này ${money(impact.budget.amount)}, hạn mức ${money(impact.budget.limit)}`">
+          :aria-label="`Đã duyệt ${money(impact.budget.approved)}, đang chờ ${money(impact.budget.pending)}, ${t('hoSo')} này ${money(impact.budget.amount)}, hạn mức ${money(impact.budget.limit)}`">
           <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
           <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
           <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
           <span v-if="bar.over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
         </div>
         <p class="mt-1 text-micro text-fog">
-          Đã duyệt {{ money(impact.budget.approved) }} · đang chờ {{ money(impact.budget.pending) }} · hồ sơ này {{ money(impact.budget.amount) }} / hạn mức {{ money(impact.budget.limit) }}
+          Đã duyệt {{ money(impact.budget.approved) }} · đang chờ {{ money(impact.budget.pending) }} · {{ t('hoSo') }} này {{ money(impact.budget.amount) }} / hạn mức {{ money(impact.budget.limit) }}
         </p>
       </section>
       <section v-for="g in groups" :key="g.dimension" :aria-labelledby="`h-impact-${g.dimension}`">

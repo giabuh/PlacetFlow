@@ -4,9 +4,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ringLayout } from './impact.js'
+import { t, T } from '../../core/terms.js'
 
 const props = defineProps({ graph: { type: Object, required: true }, lit: { type: Array, default: () => [] } })
-const KIND = { Request: 'Hồ sơ', Budget: 'Ngân sách', Unit: 'Đơn vị', Person: 'Người', Vendor: 'Nhà cung cấp', Category: 'Loại chi', Record: 'Hồ sơ phòng ban' }
+const KIND = computed(() => ({ Request: T('hoSo'), Budget: 'Ngân sách', Unit: T('donVi'), Person: 'Người', Vendor: 'Nhà cung cấp', Category: 'Loại chi', Record: `${T('hoSo')} ${t('phongBan')}` }))
 const layout = computed(() => ringLayout(props.graph))
 const on = computed(() => new Set(props.lit))
 const picked = ref(null)

@@ -121,7 +121,7 @@ const handledColumns = [
 
     <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">
       Cột "Gợi ý AI" lấy từ kết quả bước tự động của từng {{ t('hoSo') }}. AI chỉ nâng mức cảnh báo, không tự duyệt.
-      Cột "Tác động" tính từ đồ thị tri thức khi {{ t('quyTrinh') }} có số tiền và đơn vị chịu chi; {{ t('hoSo') }} mức Cao trở lên không được duyệt hàng loạt.
+      Cột "Tác động" tính từ đồ thị tri thức khi {{ t('quyTrinh') }} có số tiền và {{ t('donVi') }} chịu chi; {{ t('hoSo') }} mức Cao trở lên không được duyệt hàng loạt.
     </p>
 
     <UiPanel v-if="handled.length" title="Đã xử lý, đang chờ bước sau" flush>
