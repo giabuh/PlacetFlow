@@ -3,6 +3,7 @@
      `pct` is null when the previous period had nothing to compare with, and then only the old number is shown. -->
 <script setup>
 import { computed } from 'vue'
+import { card } from './classes.js'
 
 const props = defineProps({
   label: { type: String, required: true },
@@ -25,7 +26,7 @@ const pill = computed(() => {
 </script>
 
 <template>
-  <article class="flex flex-col items-start rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas p-4.5 shadow-lift">
+  <article class="flex flex-col items-start p-4.5" :class="card">
     <p class="text-small text-fog wrap-anywhere">{{ label }}</p>
     <p class="mt-2 font-display text-stat font-extrabold tabular-nums tracking-stat">{{ value }}</p>
     <p v-if="pill" class="mt-2 inline-flex flex-wrap items-center gap-1 rounded-pill border px-2.5 py-0.5 text-micro font-medium" :class="pill.cls">

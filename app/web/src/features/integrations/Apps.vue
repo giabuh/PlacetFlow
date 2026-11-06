@@ -10,6 +10,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
+import { card } from '../../ui/classes.js'
 
 defineProps({
   user: { type: Object, required: true },
@@ -76,7 +77,7 @@ watch(inject(RELOAD), load)
       </div>
 
       <div v-else-if="!loaded && busy" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Đang tải danh sách ứng dụng">
-        <div v-for="n in 3" :key="n" class="flex min-h-40 flex-col justify-between rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-5">
+        <div v-for="n in 3" :key="n" class="flex min-h-40 flex-col justify-between p-5" :class="card">
           <div class="size-12 rounded-card bg-paper"></div>
           <div class="flex flex-col gap-2">
             <div class="h-4 w-32 rounded-input bg-paper"></div>
@@ -90,7 +91,7 @@ watch(inject(RELOAD), load)
       <div v-else-if="loaded" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <a v-for="a in apps" :key="a.id" :href="a.url"
           :target="a.external ? '_blank' : undefined" :rel="a.external ? 'noopener' : undefined"
-          class="group flex min-h-40 min-w-0 flex-col justify-between gap-4 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-5 transition-colors hover:border-blue wrap-anywhere">
+          class="group flex min-h-40 min-w-0 flex-col justify-between gap-4 p-5 transition-colors hover:border-blue wrap-anywhere" :class="card">
           <div class="flex items-start justify-between gap-3">
             <span class="grid size-12 shrink-0 place-items-center rounded-card" :class="iconTone(a.icon)" aria-hidden="true">
               <AppIcon :name="a.icon" />

@@ -60,17 +60,15 @@ test('no dictionary word is written literally on a screen', () => {
   }
 })
 
+// The text of a theme.css rule from its selector to the closing brace, and the custom properties declared in it.
+const block = (theme, start) => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
+const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+
 test('the canvas keeps the old look through a legacy token scope', () => {
   const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
-  const block = (start) => { const i = theme.indexOf(start); return theme.slice(i, theme.indexOf('\n}', i)) }
-  const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
-  const now = decl(block('@theme {'))
-  const legacy = decl(block('[data-theme-legacy] {'))
+  const now = decl(block(theme, '@theme {'))
+  const legacy = decl(block(theme, '[data-theme-legacy] {'))
   // The values at 17f896b that the canvas was drawn with.
-  const OLD = { '--color-canvas': '#ffffff', '--color-paper-soft': '#fafafa', '--color-blue': '#2563eb', '--color-ash': '#e5e5e5',
-    '--radius-button': '8px', '--radius-card': '12px', '--radius-input': '6px', '--font-sans': '"Inter Variable", ui-sans-serif, system-ui, sans-serif' }
-  for (const [name, value] of Object.entries(OLD)) assert.equal(legacy[name], value, `${name} in the legacy block`)
-  for (const name of Object.keys(OLD)) assert.notEqual(now[name], undefined, `${name} still exists in @theme`)
   const OLD_ALL = {
     '--color-canvas': '#ffffff',
     '--color-paper': '#f5f5f5',
@@ -127,11 +125,9 @@ test('the canvas keeps the old look through a legacy token scope', () => {
 
 test('the block palette restores every token the legacy scope changes, from the root values', () => {
   const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
-  const block = (start) => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
-  const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
-  const legacy = Object.keys(decl(block('[data-theme-legacy] {')))
-  const keep = decl(block(':root {'))
-  const current = decl(block('[data-theme-current] {'))
+  const legacy = Object.keys(decl(block(theme, '[data-theme-legacy] {')))
+  const keep = decl(block(theme, ':root {'))
+  const current = decl(block(theme, '[data-theme-current] {'))
   assert.deepEqual(Object.keys(current).sort(), [...legacy].sort())
   for (const name of legacy) {
     const saved = name.replace(/^--/, '--current-')

@@ -6,7 +6,7 @@ import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.js'
-import { input } from '../../ui/classes.js'
+import { input, card } from '../../ui/classes.js'
 import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
 import { date, shortDateTime } from '../../core/format.js'
@@ -152,7 +152,7 @@ watch(inject(RELOAD), load)
     </div>
 
     <ul v-if="shown.length" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-4">
+      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 p-4" :class="card">
         <div class="flex flex-col gap-3">
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 flex-col gap-1">

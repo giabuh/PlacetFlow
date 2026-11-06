@@ -44,13 +44,12 @@ Bảng màu, bo góc và đổ bóng mặc định của Tailwind đã bị tắ
 | `fog` | `#667085` | Chữ mờ, mô tả, nhãn nhỏ |
 | `silver` | `#98a2b3` | Chỉ cho chi tiết trang trí, không cho chữ cần đọc |
 | `blue`, `blue-deep`, `blue-tint` | `#0b6fc0`, `#0a5ea6`, `#e8f3fc` | Màu nhấn: nút chính, liên kết, bước đang chờ người; chữ và nền của mục đang chọn |
-| `brand-50/100/500/700/800` | `#e8f3fc`, `#cfe6f8`, `#1c86d1`, `#0a5ea6`, `#0a4f8c` | Thang xanh thương hiệu (viền nút chính `brand-800`) |
-| `accent-50/400/500/600/text` | `#fff6d6`, `#fbbf24`, `#f5a700`, `#c98a00`, `#704700` | Vàng nhấn: mục đang chọn của thanh bên, chữ trên nền vàng là `accent-text` |
-| `green`, `green-fill`, `green-tint` | `#127d58`, `#1fa971`, `#e3f6ee` | Trạng thái tốt (`green` cho chữ, `green-fill` cho nền đặc) |
-| `amber`, `amber-fill`, `amber-tint` | `#9a5b00`, `#f4a62a`, `#fef1dc` | Trạng thái chờ, cần lưu ý |
-| `red`, `red-deep`, `red-tint`, `danger-edge` | `#c22f34`, `#9f2428`, `#fdecec`, `#9f2428` | Nút nguy hiểm, lỗi, trạng thái xấu |
-| `red-fill` | `#e5484d` | Nền đặc đỏ; chữ trắng trên nền này chỉ ở cỡ lớn hoặc đậm (tương phản 3,91:1) |
-| `info`, `violet` | `#3787f0`, `#6d4bd8` | Thông tin; dự phòng cho nhãn phân loại |
+| `brand-500` | `#1c86d1` | Viền ô nhập khi focus, viền khi rê chuột, vòng focus bàn phím |
+| `accent-400/500/text` | `#fbbf24`, `#f5a700`, `#704700` | Vàng nhấn: mục đang chọn của thanh bên, chữ trên nền vàng là `accent-text` |
+| `green`, `green-tint` | `#0f7a50`, `#e8f7f0` | Trạng thái tốt (`green` cho chữ) |
+| `amber`, `amber-tint` | `#8a5300`, `#fef4e2` | Trạng thái chờ, cần lưu ý |
+| `red`, `red-deep`, `red-tint` | `#c22f34`, `#9f2428`, `#fdecec` | Nút nguy hiểm, lỗi, trạng thái xấu |
+| `violet` | `#6d4bd8` | Dự phòng cho nhãn phân loại |
 | `card-border`, `card-edge` | `#dce6f2`, `#c8d7e9` | Viền và cạnh dưới dày của thẻ |
 | `grid-line`, `row-hover` | `#edf1f6`, `#f5f9fe` | Đường kẻ biểu đồ; nền hàng bảng khi rê chuột |
 | `sidebar-bg`, `sidebar-text`, `sidebar-muted`, `sidebar-chip`, `sidebar-active`, `sidebar-focus` | `#0a5ea6`, trắng 90%, trắng 80%, trắng 12%, trắng 14%, `#ffffff` | Thanh bên |
@@ -78,7 +77,7 @@ Chữ thân `font-sans` là Be Vietnam Pro; tiêu đề, số lớn và tên th�
 - Bo góc: `rounded-pill` (nhãn, ảnh đại diện), `rounded-card` 20px (thẻ), `rounded-lg` 20px (hộp thoại), `rounded-md` 14px
   (khối vừa, thông báo), `rounded-button` 10px (mục điều hướng, ô chip; nút chính dùng `rounded-full`), `rounded-input` 10px (ô nhập).
 - Đổ bóng: `shadow-lift` (thẻ), `shadow-overlay` (hộp thoại), `shadow-focus` (ô nhập khi focus), `shadow-press*` (cạnh dưới 3px
-  của nút: chính, phụ, nguy hiểm, vàng), `shadow-row-selected` (vạch trái hàng được chọn). `shadow-subtle`, `shadow-ring`,
+  của nút: chính, phụ, nguy hiểm, vàng). `shadow-subtle`, `shadow-ring`,
   `shadow-pop` giữ giá trị cũ vì khung vẽ còn dùng (Tailwind chép giá trị bóng vào class nên không đổi theo vùng cũ).
 - Điểm gãy: `sm` 520px, `md` 760px (dưới mức này thanh bên thành ngăn kéo, bảng thành khối xếp dọc), `lg` 1100px.
 - Bề rộng: `max-w-wide` 1600px (vùng nội dung của `AppShell`, đệm `px-4 sm:px-6 lg:px-8 py-5 lg:py-6`), `max-w-page` 1200px, `max-w-dialog` 420px, `max-w-verify` 560px, `w-toast` 320px.

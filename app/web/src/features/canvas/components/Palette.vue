@@ -23,7 +23,7 @@ const groups = computed(() => {
     .filter((g) => g.blocks.length)
 })
 // Round icon button of the new look: the + rail and the collapse button.
-const ICON = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-pill border border-smoke bg-canvas text-steel transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-blue'
+const ICON = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-pill border border-smoke bg-canvas text-steel transition-colors hover:border-brand-500 hover:bg-blue-tint hover:text-blue'
 const drag = (e, kind) => {
   e.dataTransfer.setData('application/x-dxos-block', kind)
   e.dataTransfer.effectAllowed = 'move'

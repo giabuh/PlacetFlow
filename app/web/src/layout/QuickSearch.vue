@@ -132,7 +132,7 @@ function onKeydown(event) {
               <div v-for="entry in g.entries" :id="entry.id" :key="entry.id" role="option"
                 :aria-selected="entry.index === active"
                 class="flex cursor-pointer items-baseline justify-between gap-3 rounded-button px-2.5 py-2 text-body max-md:flex-col max-md:items-stretch max-md:gap-0.5"
-                :class="entry.index === active ? 'bg-brand-50 font-medium text-blue-deep' : 'text-charcoal hover:bg-row-hover'"
+                :class="entry.index === active ? 'bg-blue-tint font-medium text-blue-deep' : 'text-charcoal hover:bg-row-hover'"
                 @mouseenter="active = entry.index" @click="choose(entry.item)">
                 <span class="min-w-0 max-md:wrap-anywhere md:truncate">{{ entry.item.label }}</span>
                 <span v-if="entry.item.sub" class="min-w-0 shrink truncate text-small max-md:text-micro"

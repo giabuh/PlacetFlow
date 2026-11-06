@@ -64,10 +64,10 @@ const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
 const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
 
 const columns = [
-  { key: 'username', label: 'Tên đăng nhập', primary: true, class: 'min-w-0!' },
-  { key: 'fullName', label: 'Họ tên', class: 'min-w-24 whitespace-normal!' },
+  { key: 'username', label: 'Tên đăng nhập', primary: true, class: 'w-full min-w-0 wrap-anywhere' },
+  { key: 'fullName', label: 'Họ tên', class: 'min-w-24 whitespace-normal' },
   { key: 'email', label: 'Email' },
-  { key: 'unit', label: T('donVi'), class: 'min-w-28 whitespace-normal!' },
+  { key: 'unit', label: T('donVi'), class: 'min-w-28 whitespace-normal' },
   { key: 'roles', label: 'Vai trò' },
   { key: 'enabled', label: 'Trạng thái' },
   { key: 'actions', label: 'Thao tác', actions: true },

@@ -6,3 +6,5 @@ export const area = 'w-full rounded-input border border-smoke bg-canvas px-2.5 p
 // Canvas forms use `control` and `area` above; frozen. Every other screen uses the new-look pair below.
 export const input = 'h-9 w-full rounded-input border border-smoke bg-canvas px-3 text-body text-charcoal placeholder:text-silver hover:border-smoke-hover focus:border-brand-500 focus:shadow-focus disabled:bg-paper'
 export const textarea = 'w-full rounded-input border border-smoke bg-canvas px-3 py-2 text-body text-charcoal placeholder:text-silver hover:border-smoke-hover focus:border-brand-500 focus:shadow-focus disabled:bg-paper'
+// The raised card of the new look: UiPanel, UiStatCard and the card tiles of the screens (the canvas uses UiPanel's legacy branch).
+export const card = 'rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift'

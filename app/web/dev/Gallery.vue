@@ -91,7 +91,7 @@ const colors = [
   ['bg-blue', 'blue'], ['bg-blue-deep', 'blue-deep'], ['bg-blue-tint', 'blue-tint'], ['bg-green', 'green'], ['bg-green-tint', 'green-tint'],
   ['bg-amber', 'amber'], ['bg-amber-tint', 'amber-tint'], ['bg-red', 'red'], ['bg-red-deep', 'red-deep'], ['bg-red-tint', 'red-tint'], ['bg-violet', 'violet'],
 ]
-const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '24px'], ['text-stat', '30px']]
+const sizes = [['text-micro', '12px'], ['text-small', '13px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '26px'], ['text-stat', '30px']]
 const navGroups = [
   { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ', icon: 'layout-dashboard' }, { id: 'tasks', title: 'Việc cần xử lý', icon: 'inbox', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text' }] },
   { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse' }] },

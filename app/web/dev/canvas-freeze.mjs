@@ -71,7 +71,7 @@ async function run(dir) {
       else await el.screenshot({ path: `${dir}/${name}.png` })
       console.log(`${name}.png`, JSON.stringify(r))
     }
-    const root = () => page.locator('main > :last-child[data-canvas-screen], main [data-canvas-screen]').first()
+    const root = () => page.locator('main > [data-theme-legacy]').first()
 
     await go(['canvas'])
     await take('canvas-new', root())

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Left navigation, 232px. Below 760px it is a drawer the shell opens and closes; it has its own right border. `unit` is the user's role label. -->
+<!-- Left navigation, 232px, with a right border at every width. Its header is the organization block (name and initial). Below 760px it is a drawer the shell opens and closes. `unit` is the user's role label. -->
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { routeOf } from '../core/router.js'

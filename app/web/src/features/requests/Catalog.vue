@@ -8,6 +8,7 @@ import { NAVIGATE } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
 import { processTitle, roleName } from '../../layout/nav.js'
 import UiButton from '../../ui/UiButton.vue'
+import { card } from '../../ui/classes.js'
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
 // `roles`: /api/roles as App.vue loaded it, null until it arrives ([] when it failed: role codes are shown then).
@@ -51,7 +52,7 @@ const chips = (p) => (p.steps ?? []).map((s, i) => ({
     <section v-for="g in ready ? groups : []" :key="g.office" class="flex flex-col gap-3" :aria-label="g.office">
       <h3 class="font-display text-heading font-bold">{{ g.office }}</h3>
       <div class="grid gap-3 lg:grid-cols-2">
-        <article v-for="p in g.list" :key="p.key" class="flex min-w-0 flex-col gap-3 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift p-4.5 wrap-anywhere">
+        <article v-for="p in g.list" :key="p.key" class="flex min-w-0 flex-col gap-3 p-4.5 wrap-anywhere" :class="card">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
               <h4 class="font-display text-title font-bold">{{ processTitle(p) }}</h4>

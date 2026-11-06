@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Sidebar nav icons: element data copied from Lucide (ISC license), keyed by Lucide name. An unknown name shows a plain square. -->
-<script setup>
-defineProps({ name: String })
+<script>
 const SQUARE = [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]]
 const ICONS = {
   'layout-dashboard': [["rect", {"width":"7","height":"9","x":"3","y":"3","rx":"1"}], ["rect", {"width":"7","height":"5","x":"14","y":"3","rx":"1"}], ["rect", {"width":"7","height":"9","x":"14","y":"12","rx":"1"}], ["rect", {"width":"7","height":"5","x":"3","y":"16","rx":"1"}]],
@@ -18,6 +17,10 @@ const ICONS = {
   'key-round': [["path", {"d":"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"}], ["circle", {"cx":"16.5","cy":"7.5","r":".5","fill":"currentColor"}]],
   'heart-pulse': [["path", {"d":"M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"}], ["path", {"d":"M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"}]],
 }
+</script>
+
+<script setup>
+defineProps({ name: String })
 </script>
 
 <template>

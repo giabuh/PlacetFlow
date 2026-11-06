@@ -3,11 +3,12 @@
      pins the footer to the bottom of a phone screen (below 760px), for a decision bar; the page leaves room for it. -->
 <script setup>
 import { inject, useId } from 'vue'
+import { card } from './classes.js'
 
 defineProps({ title: String, description: String, flush: Boolean, stickyFooter: Boolean })
 const id = useId()
 const legacy = inject('legacyTheme', false)
-const CARD = legacy ? 'min-w-0 rounded-card border border-ash bg-canvas' : 'min-w-0 rounded-card border-2 border-card-border border-b-4 border-b-card-edge bg-canvas shadow-lift'
+const CARD = legacy ? 'min-w-0 rounded-card border border-ash bg-canvas' : `min-w-0 ${card}`
 const TITLE = legacy ? 'min-w-0 text-title font-semibold wrap-anywhere' : 'min-w-0 font-display text-title font-bold wrap-anywhere'
 </script>
 

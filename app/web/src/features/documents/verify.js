@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Public verification page: no framework, no login. Text is always set with textContent.
-import '@fontsource-variable/inter'
+// The public page renders in the body font only: Be Vietnam Pro.
 import '@fontsource/be-vietnam-pro/vietnamese-400.css'
 import '@fontsource/be-vietnam-pro/vietnamese-500.css'
 import '@fontsource/be-vietnam-pro/vietnamese-600.css'
@@ -9,7 +9,6 @@ import '@fontsource/be-vietnam-pro/latin-400.css'
 import '@fontsource/be-vietnam-pro/latin-500.css'
 import '@fontsource/be-vietnam-pro/latin-600.css'
 import '@fontsource/be-vietnam-pro/latin-700.css'
-import '@fontsource-variable/plus-jakarta-sans'
 import '../../theme.css'
 import { date, dateTime } from '../../core/format.js'
 import { toneOf } from '../../ui/status.js'
