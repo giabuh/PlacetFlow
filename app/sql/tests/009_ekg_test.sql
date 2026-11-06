@@ -142,7 +142,7 @@ BEGIN
     'edges', (SELECT jsonb_agg(jsonb_build_object('src', src, 'dst', dst, 'kind', kind, 'props', props, 'source', source)) FROM ekg.edge WHERE valid_to IS NULL),
     'grants', (SELECT coalesce(jsonb_agg(jsonb_build_object('scope', scope, 'role', role)), '[]') FROM ekg.scope_grant)));
 END $$;
-SELECT set_config('request.jwt.claims', '{"preferred_username": "someone", "realm_access": {"roles": ["nhan-vien"]}}', true);
+SELECT set_config('request.jwt.claims', '{"preferred_username": "test-x", "realm_access": {"roles": ["nhan-vien"]}}', true);
 SET LOCAL ROLE app_user;
 DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Person:cb:test-x'), 'neither version of a tightened node is readable';
