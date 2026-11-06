@@ -157,13 +157,16 @@ test('completing a task whose proposal is closed or gone removes that dead task;
   assert.deepEqual(deletes(open.calls), [])
 })
 
-test('the worker ends a job the database refuses for good (4xx); an outage is thrown for a retry', async () => {
+test('the worker ends a job the database refuses on purpose (42501, 22023); any other failure is thrown for a retry', async () => {
   const job = { id: 'j3', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:1:1' }
   const refused = (detail) => fake({ 'POST /data/rpc/ekg_quyet_dinh': () => { throw Object.assign(new Error('Nền tảng từ chối yêu cầu'), { status: 502, detail }) } })
   for (const code of ['400 {"code":"22023"}', '403 {"code":"42501"}']) {
     const { lt, warned } = refused(`POST /data/rpc/ekg_quyet_dinh -> ${code}`)
     assert.deepEqual(await lt.decide(job, { deXuatId: '7', decision: 'x' }), [])
     assert.deepEqual(warned, ['ekg: decision refused'])
+  }
+  for (const other of ['401 Unauthorized', '404 {"code":"PGRST202","message":"Could not find the function"}']) {
+    await assert.rejects(refused(`POST /data/rpc/ekg_quyet_dinh -> ${other}`).lt.decide(job, { deXuatId: '7', decision: 'dong-y' }), (e) => e.status === 502)
   }
   await assert.rejects(refused('POST /data/rpc/ekg_quyet_dinh -> 503 unavailable').lt.decide(job, { deXuatId: '7', decision: 'dong-y' }), (e) => e.status === 502)
   const down = fake({ 'POST /data/rpc/ekg_quyet_dinh': () => { throw new TypeError('fetch failed') } })

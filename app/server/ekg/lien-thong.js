@@ -80,8 +80,8 @@ export function createLienThong({ gw, bffToken, log, touch = () => {} }) {
         note: String(vars.yKien || vars.lyDo || ''), vendor: vars.ungVien || null,
       })
     } catch (e) {
-      // gw() reports most statuses as 502; the database's own 4xx (another instance, an invalid decision) never succeeds on a retry.
-      if (!/ -> 4\d\d /.test(e.detail ?? '')) throw e
+      // Only the two refusals ekg_quyet_dinh raises on purpose (another instance, an invalid decision) are final; anything else is retried.
+      if (!/"code":\s*"(42501|22023)"/.test(e.detail ?? '')) throw e
       log.error({ err: e, detail: e.detail, job: job.id, id: vars.deXuatId }, 'ekg: decision refused')
       return []
     }
