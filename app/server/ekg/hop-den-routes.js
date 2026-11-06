@@ -51,6 +51,9 @@ export const realDate = (s) => {
 export const latestDefinitions = async (gw, svc) =>
   (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
 
+// One rule for a capped Flowable read: limited when its total exceeds the page size, or (no total) when the page came back full.
+export const isLimited = (read, size) => (read.total == null ? read.data.length >= size : read.total > size)
+
 // The keys of the processes the user manages, among the latest non-system definitions (also scopes the live screen).
 export async function managedKeys(defs, definitionXml, svc, user) {
   const all = await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, d.id)) })))
