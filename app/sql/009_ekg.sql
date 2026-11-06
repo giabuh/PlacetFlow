@@ -218,7 +218,7 @@ k AS (SELECT b.don_vi, b.han_muc, coalesce(s.da_duyet, 0) AS da_duyet, coalesce(
 -- At most 100 years: a tiny spend against a big limit would overflow the int.
 d AS (SELECT k.*, CASE WHEN k.chi_90 = 0 THEN -1 ELSE least(36500, greatest(0, floor((k.han_muc - k.da_duyet) / (k.chi_90 / 90.0))))::int END AS ngay FROM k)
 SELECT d.don_vi, d.han_muc::bigint, d.da_duyet::bigint,
-       floor(100.0 * d.da_duyet / nullif(d.han_muc, 0))::int AS ti_le_da_dung,
+       least(floor(100.0 * d.da_duyet / nullif(d.han_muc, 0)), 1000000)::int AS ti_le_da_dung,
        round(d.chi_90 / 3)::bigint AS toc_do_chi_thang,
        d.ngay AS so_ngay_den_khi_can,
        d.ngay >= 0 AND y.hom_nay + d.ngay < make_date(y.nam, 12, 31) AS can_truoc_cuoi_nam
