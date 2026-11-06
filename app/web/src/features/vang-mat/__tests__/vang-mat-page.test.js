@@ -46,6 +46,7 @@ test('mock: the demo moment, tp.mkt stalls the Marketing request with the role l
   const gd = F.vangMatThu('giamdoc', '5')
   assert.equal(gd.tong.duKien, 6)
   assert.deepEqual(gd.tac.map((t) => t.lyDo), ['Đã giao cho Đỗ Minh Quân', 'Chỉ Đỗ Minh Quân giữ vai trò Ban giám đốc'])
+  assert.equal(mkt.tac[0].buoc, 'Trưởng phòng duyệt')
   assert.deepEqual(Object.keys(gd).sort(), ['chuaRo', 'coNguoiThay', 'duBao', 'limited', 'nguoi', 'soNgay', 'tac', 'tacSan', 'tong'])
 })
 

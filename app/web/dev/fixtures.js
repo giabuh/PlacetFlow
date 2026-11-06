@@ -1133,11 +1133,11 @@ const VM_PEOPLE = {
   'nv.kho': { name: 'Bùi Văn Tài', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 4 } },
 }
 const VM_TASKS = [
-  { id: 'pi-mkt-1', process: 'mua-sam', step: 'tpReview', roles: ['tp-mkt'], assignee: null, title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt', since: ago(30) },
-  { id: 'pi-tu-1', process: 'tam-ung', step: 'bgdReview', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'nv.kho', since: ago(20) },
-  { id: 'pi-tu-2', process: 'tam-ung', step: 'tpReview', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'nv.kho', since: ago(10) },
-  { id: 'pi-tt-1', process: 'thanh-toan', step: 'tpReview', roles: ['tp-ktoan'], assignee: null, title: 'Thanh toán hợp đồng quảng cáo Ánh Dương', initiator: 'tp.mkt', since: ago(50) },
-  { id: 'pi-tt-2', process: 'thanh-toan', step: 'bgdReview', roles: ['ban-giam-doc'], assignee: 'giamdoc', title: 'Thanh toán phí bản quyền phần mềm', initiator: 'tp.mkt', since: ago(5) },
+  { id: 'pi-mkt-1', process: 'mua-sam', step: 'Trưởng phòng duyệt', roles: ['tp-mkt'], assignee: null, title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt', since: ago(30) },
+  { id: 'pi-tu-1', process: 'tam-ung', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'nv.kho', since: ago(20) },
+  { id: 'pi-tu-2', process: 'tam-ung', step: 'Trưởng phòng duyệt', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'nv.kho', since: ago(10) },
+  { id: 'pi-tt-1', process: 'thanh-toan', step: 'Trưởng phòng duyệt', roles: ['tp-ktoan'], assignee: null, title: 'Thanh toán hợp đồng quảng cáo Ánh Dương', initiator: 'tp.mkt', since: ago(50) },
+  { id: 'pi-tt-2', process: 'thanh-toan', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: 'giamdoc', title: 'Thanh toán phí bản quyền phần mềm', initiator: 'tp.mkt', since: ago(5) },
 ]
 const vmHolders = (ma) => Object.entries(VM_PEOPLE).filter(([, p]) => p.vaiTro.includes(ma)).map(([username, p]) => ({ username, name: p.name }))
 const vmDecisions = (p, keys) => keys.reduce((n, k) => n + (p.decisions[k] ?? 0), 0)
