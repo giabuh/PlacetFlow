@@ -1139,3 +1139,116 @@ export const theoNgay = (who, ngay) => {
   })
   return { ngay: answer(ngay, 1), homNay: answer(today, 2) }
 }
+
+// ---- Bản sao số (spec 10): the enterprise demo as the digital twin ------------------------------------------------------
+// Names and ids follow app/data/doanh-nghiep/seed.mjs and app/processes/doanh-nghiep/*.bpmn20.xml; ban-sao.test.js checks them
+// against both files (seed.mjs is not imported here: it pulls node:fs into the browser build).
+const TWIN_UNITS = [['bgd', 'Ban Giám đốc'], ['mkt', 'Phòng Marketing'], ['kd', 'Phòng Kinh doanh'], ['kho', 'Kho vận'], ['ktoan', 'Phòng Kế toán'], ['ns', 'Phòng Nhân sự'], ['mh', 'Phòng Mua hàng']]
+const TWIN_CATEGORIES = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['quang-cao', 'Quảng cáo'], ['su-kien', 'Sự kiện'], ['van-phong-pham', 'Văn phòng phẩm'], ['van-chuyen', 'Vận chuyển'], ['cong-tac-phi', 'Công tác phí']]
+const TWIN_VENDORS = [['NCC-01', 'Công ty TNHH Phần mềm Vân Khê (mẫu)', 'phan-mem'], ['NCC-02', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)', 'van-phong-pham'], ['NCC-03', 'Công ty CP Thiết bị An Phát (mẫu)', 'thiet-bi'],
+  ['NCC-04', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', 'quang-cao'], ['NCC-05', 'Công ty TNHH Vận tải Hòa Bình (mẫu)', 'van-chuyen'], ['NCC-06', 'Công ty CP Sự kiện Mặt Trời (mẫu)', 'su-kien'], ['NCC-07', 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', 'phan-mem']]
+const TWIN_BUDGETS = { mkt: [600, 50], kd: [800, 60], kho: [400, 30], ktoan: [150, 20], ns: [200, 20], mh: [300, 40] }
+const TWIN_PROCESSES = [['mua-sam', 'Đề nghị mua sắm', 'Bổ sung đề nghị'], ['thanh-toan', 'Đề nghị thanh toán', 'Bổ sung đề nghị thanh toán'], ['tam-ung', 'Đề nghị tạm ứng', 'Bổ sung đề nghị tạm ứng']]
+const TWIN_PEOPLE = [['giamdoc', 'Đỗ Minh Quân', 'bgd', 'Giám đốc'], ['tp.mkt', 'Hoàng Thu Hà', 'mkt', 'Trưởng phòng'], ['nv.mkt', 'Vũ Đức Long', 'mkt', 'Nhân viên'], ['nv.kho', 'Bùi Văn Tài', 'kho', 'Nhân viên kho'], ['ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'], ['tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng']]
+const TWIN_SINCE = '2026-01-01T00:00:00Z'
+const TWIN_LATER = { 'Unit:mh': '2026-03-01T00:00:00Z', 'Budget:mh:2026': '2026-03-01T00:00:00Z', 'Vendor:NCC-07': '2026-05-01T00:00:00Z' }
+const twin = (() => {
+  const nodes = []
+  const edges = []
+  const node = (kind, id, label, props = {}, source = { kind: 'derived', ref: null }) => nodes.push({ key: `${kind}:${id}`, kind, label, props, source, tu: TWIN_LATER[`${kind}:${id}`] ?? TWIN_SINCE })
+  const edge = (src, dst, kind) => edges.push({ src, dst, kind })
+  node('Organization', 'dxos', 'CÔNG TY CỔ PHẦN DX-OS')
+  for (const [code, name] of TWIN_UNITS) {
+    node('Unit', code, name, { code }, { kind: 'view', ref: 'ns_don_vi' })
+    edge(`Unit:${code}`, 'Organization:dxos', 'subOrganizationOf')
+    if (TWIN_BUDGETS[code]) {
+      const [limit, head] = TWIN_BUDGETS[code]
+      node('Budget', `${code}:2026`, `Ngân sách ${name} 2026`, { unit: code, year: 2026, limit: limit * 1e6, headThreshold: head * 1e6 }, { kind: 'view', ref: 'kt_ngan_sach' })
+      edge(`Budget:${code}:2026`, `Unit:${code}`, 'ofUnit')
+    }
+    if (code !== 'bgd') { node('Role', `tp-${code}`, `Trưởng ${name}`, { code: `tp-${code}` }, { kind: 'keycloak', ref: `tp-${code}` }); edge(`Unit:${code}`, `Role:tp-${code}`, 'hasRole') }
+  }
+  node('Role', 'ban-giam-doc', 'Ban giám đốc', { code: 'ban-giam-doc' }, { kind: 'keycloak', ref: 'ban-giam-doc' })
+  for (const [key, name, supplement] of TWIN_PROCESSES) {
+    node('Process', key, name, { key, version: 1, expense: true }, { kind: 'flowable', ref: key })
+    for (const [id, label, review] of [['tpReview', 'Trưởng phòng duyệt', 'Role:tp-mkt'], ['bgdReview', 'Ban Giám đốc duyệt', 'Role:ban-giam-doc'], ['supplement', supplement, null]]) {
+      node('Step', `${key}:${id}`, label, { process: key, id, review: review ? 'duyệt' : 'bổ sung' }, { kind: 'flowable', ref: `${key}:${id}` })
+      edge(`Process:${key}`, `Step:${key}:${id}`, 'hasStep')
+      if (review === 'Role:ban-giam-doc') edge(`Step:${key}:${id}`, review, 'reviewedBy')
+    }
+  }
+  for (const [code, name] of TWIN_CATEGORIES) node('Category', code, name, { code }, { kind: 'view', ref: 'kt_loai_chi' })
+  for (const [code, name, category] of TWIN_VENDORS) { node('Vendor', code, name, {}, { kind: 'view', ref: 'mh_ncc' }); edge(`Vendor:${code}`, `Category:${category}`, 'inCategory') }
+  for (const [id, name, unit, position] of TWIN_PEOPLE) { node('Person', id, name, { unit, position }, { kind: 'view', ref: 'ns_nhan_su' }); edge(`Person:${id}`, `Unit:${unit}`, 'memberOf') }
+  node('DataSource', 'mh_ncc', 'Nhà cung cấp', { view: 'mh_ncc', department: 'Phòng Mua hàng' }, { kind: 'view', ref: 'mh_ncc' })
+  // The history, outside the skeleton: it shows as "+N" on the unit and the process.
+  for (let i = 1; i <= 8; i += 1) {
+    const unit = i % 2 ? 'mkt' : 'kho'
+    node('Request', `${unit}-${i}`, `Đề nghị mua sắm ${unit.toUpperCase()}-${i}`, { amount: i * 5_000_000, unit, year: 2026, process: 'mua-sam', category: i % 2 ? 'phan-mem' : 'thiet-bi', status: 'duyet' }, { kind: 'flowable', ref: `mua-sam-${i}` })
+    edge(`Request:${unit}-${i}`, 'Process:mua-sam', 'ofProcess')
+    edge(`Request:${unit}-${i}`, `Unit:${unit}`, 'ofUnit')
+  }
+  return { nodes, edges }
+})()
+const FILL = ['Organization', 'Unit', 'Process', 'Budget', 'Category', 'DataSource', 'Policy', 'Clause', 'Step', 'Role', 'Rule', 'Vendor', 'Person']
+const MONEY_KINDS = new Set(['Budget'])
+const NO_ROLE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+const NO_PARAM = 'Thiếu hoặc sai thông tin'
+const NO_NODE = 'Không tìm thấy mục này trong bản sao số'
+// What `who` may read on `ngay` (a day, or undefined for open rows): the director sees everything, a process admin no budgets.
+function twinRows(who, ngay) {
+  if (!['lead', 'admin', 'qtdt'].includes(who)) throw apiError(403, { message: NO_ROLE })
+  if (ngay !== undefined && !validNgay(ngay)) throw apiError(400, { message: NO_PARAM })
+  const seen = (r) => (ngay === undefined || r.tu.slice(0, 10) <= ngay) && (who === 'lead' || !MONEY_KINDS.has(r.kind))
+  const nodes = twin.nodes.filter(seen)
+  const keys = new Set(nodes.map((n) => n.key))
+  return { nodes, keys, edges: twin.edges.filter((e) => keys.has(e.src) && keys.has(e.dst)) }
+}
+export const banSaoKhung = (who, ngay) => {
+  const { nodes, edges } = twinRows(who, ngay)
+  const eligible = nodes.filter((n) => FILL.includes(n.kind)).sort((a, b) => FILL.indexOf(a.kind) - FILL.indexOf(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+  const chosen = eligible.slice(0, 150)
+  const keys = new Set(chosen.map((n) => n.key))
+  const hidden = (key) => edges.filter((e) => (e.src === key && !keys.has(e.dst)) || (e.dst === key && !keys.has(e.src))).length
+  return {
+    ngay: ngay ?? null,
+    nodes: chosen.map((n) => ({ key: n.key, kind: n.kind, label: n.label, an: hidden(n.key) })),
+    edges: edges.filter((e) => keys.has(e.src) && keys.has(e.dst)),
+    limited: eligible.length > 150,
+  }
+}
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+export const banSaoTim = (who, q = '', loai) => {
+  const { nodes } = twinRows(who)
+  const text = q.trim()
+  if (text.length < 2 || text.length > 100 || (loai && !(loai in KIND_ORDER))) throw apiError(400, { message: NO_PARAM })
+  const needle = fold(text)
+  const hits = nodes.filter((n) => (!loai || n.kind === loai) && (fold(n.label).includes(needle) || n.key === text))
+  hits.sort((a, b) => Number(!fold(a.label).startsWith(needle)) - Number(!fold(b.label).startsWith(needle)) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+  return { items: hits.slice(0, 20).map(({ key, kind, label }) => ({ key, kind, label })) }
+}
+const KIND_ORDER = Object.fromEntries([...FILL, 'Request', 'Decision', 'Document', 'Record'].map((k, i) => [k, i]))
+export const banSaoNut = (who, key = '', ngay) => {
+  const { nodes, keys, edges } = twinRows(who, ngay)
+  const n = key.length >= 1 && key.length <= 300 ? nodes.find((x) => x.key === key) : undefined
+  if (!n) throw apiError(key.length >= 1 && key.length <= 300 ? 404 : 400, { message: key.length >= 1 && key.length <= 300 ? NO_NODE : NO_PARAM })
+  const label = (k) => nodes.find((x) => x.key === k)
+  const all = edges.filter((e) => e.src === key || e.dst === key).map((e) => {
+    const other = label(e.src === key ? e.dst : e.src)
+    return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: other.label }
+  }).filter((l) => keys.has(l.key)).sort((a, b) => a.canh.localeCompare(b.canh) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+  const links = all.slice(0, 60)
+  return { node: { key: n.key, kind: n.kind, label: n.label, props: n.props, nguon: n.source, tu: n.tu }, links, total: all.length, limited: all.length > links.length }
+}
+// The server's toJsonLd / toNgsiLd are not on this branch yet: a static document of the right top-level shape (Task 6 switches it).
+export const banSaoXuat = (who, dang, ngay) => {
+  twinRows(who, ngay)
+  if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:dxos', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN DX-OS' } }]
+  if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
+  return {
+    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', dxos: 'urn:dxos:ns:' },
+    'dct:created': new Date().toISOString(), 'dxos:asOf': ngay ?? null, 'dxos:limited': false,
+    '@graph': [{ '@id': 'urn:dxos:Organization:dxos', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN DX-OS' }],
+  }
+}
+export const TWIN = twin

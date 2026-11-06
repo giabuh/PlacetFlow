@@ -114,6 +114,17 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
     return F.theoNgay(who, ngay)
   }
+  if (get && route.startsWith('/ban-sao/')) {
+    const q = new URLSearchParams(query)
+    const day = q.get('ngay') ?? undefined
+    if (route === '/ban-sao/khung') { const r = F.banSaoKhung(who, day); return empty ? { ...r, nodes: [], edges: [], limited: false } : r }
+    if (route === '/ban-sao/tim') { const r = F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined); return empty ? { items: [] } : r }
+    if (route === '/ban-sao/nut') {
+      if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong bản sao số' })
+      return F.banSaoNut(who, q.get('key') ?? '', day)
+    }
+    if (route === '/ban-sao/xuat') return F.banSaoXuat(who, q.get('dang'), day)
+  }
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
