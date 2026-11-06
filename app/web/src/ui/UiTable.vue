@@ -47,7 +47,7 @@ watch(scroller, (el) => {
 }, { flush: 'post' })
 onBeforeUnmount(() => observer?.disconnect())
 
-const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
+const pager = 'size-8 cursor-pointer rounded-full border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 </script>
 
 <template>
@@ -60,7 +60,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
         <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
           class="min-w-0 flex-1 border-0 bg-transparent text-body outline-none" />
       </label>
-      <span class="ml-auto text-micro text-fog" aria-live="polite">{{ view.total }} kết quả</span>
+      <span class="ml-auto text-body text-fog" aria-live="polite"><b class="font-bold tabular-nums text-charcoal">{{ view.total }}</b> kết quả</span>
     </div>
 
     <template v-if="view.total">
@@ -70,14 +70,14 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
             <thead>
               <tr>
                 <th v-for="(c, ci) in columns" :key="c.key" scope="col"
-                  class="sticky top-0 whitespace-nowrap border-b-2 border-card-border bg-paper px-4 py-3 text-left text-small font-semibold text-steel" :class="[ci < columns.length - 1 && 'border-r border-grid-line', c.class]">
+                  class="sticky top-0 whitespace-nowrap border-b-2 border-card-border bg-paper h-10 px-4 text-left align-middle text-micro font-semibold text-fog" :class="[ci < columns.length - 1 && 'border-r border-grid-line', c.class]">
                   <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover">
-                <td v-for="(c, ci) in columns" :key="c.key" class="border-b border-ash px-4 py-3 align-top text-small"
+                <td v-for="(c, ci) in columns" :key="c.key" class="h-11 border-b border-ash px-4 py-2.5 align-middle text-body"
                   :class="[ci < columns.length - 1 && 'border-r border-grid-line', c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap', c.class]">
                   <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
                   <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
@@ -105,7 +105,7 @@ const pager = 'size-8 cursor-pointer rounded-button border border-ash bg-canvas 
     <p v-else class="px-4.5 py-10 text-center text-fog">{{ query.trim() ? 'Không có kết quả khớp từ khóa.' : empty }}</p>
 
     <nav v-if="view.pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
-      <span class="text-micro text-fog">Hiển thị {{ view.from }}–{{ view.to }} trên {{ view.total }}</span>
+      <span class="text-body text-fog">Hiển thị {{ view.from }}–{{ view.to }} trên {{ view.total }}</span>
       <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" :class="pager" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
         <template v-for="(n, i) in pageWindow(view.page, view.pages)" :key="n ?? `gap-${i}`">

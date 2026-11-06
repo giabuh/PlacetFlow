@@ -19,7 +19,7 @@ const OLD_VARIANT = {
 }
 const NEW_VARIANT = {
   primary: 'border-blue bg-blue text-canvas shadow-press hover:bg-blue-deep active:translate-y-0.75 active:shadow-none',
-  secondary: 'border-smoke bg-canvas text-charcoal shadow-press-neutral hover:bg-paper active:translate-y-0.75 active:shadow-none',
+  secondary: 'border-2 border-ash bg-canvas text-charcoal shadow-press-neutral hover:bg-paper active:translate-y-0.75 active:shadow-none',
   danger: 'border-red bg-red text-canvas shadow-press-danger hover:bg-red-deep active:translate-y-0.75 active:shadow-none',
   link: 'border-transparent bg-transparent text-blue hover:underline',
   'link-danger': 'border-transparent bg-transparent text-red hover:underline',
