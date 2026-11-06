@@ -206,17 +206,20 @@ GRANT SELECT ON api.ekg_nguon TO app_service;
 -- whether the request being routed is in the graph yet. -1 days: no spending in 90 days, no projection.
 CREATE OR REPLACE VIEW api.ekg_ngan_sach AS
 WITH y AS (SELECT extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int AS nam, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS hom_nay),
-b AS (SELECT n.props ->> 'unit' AS don_vi, (n.props ->> 'limit')::bigint AS han_muc FROM ekg.node n, y
+b AS (SELECT n.props ->> 'unit' AS don_vi, (n.props ->> 'limit')::numeric AS han_muc FROM ekg.node n, y
       WHERE n.valid_to IS NULL AND n.kind = 'Budget' AND (n.props ->> 'year')::int = y.nam),
-s AS (SELECT n.props ->> 'unit' AS don_vi, sum((n.props ->> 'amount')::bigint) AS da_duyet,
-             sum((n.props ->> 'amount')::bigint) FILTER (WHERE (n.props ->> 'decidedAt')::date > y.hom_nay - 90) AS chi_90
+-- da_duyet: decided this year. chi_90: the last 90 days, whatever the year (so it does not restart on 1 January).
+s AS (SELECT n.props ->> 'unit' AS don_vi,
+             sum((n.props ->> 'amount')::numeric) FILTER (WHERE extract(year FROM (n.props ->> 'decidedAt')::date) = y.nam) AS da_duyet,
+             sum((n.props ->> 'amount')::numeric) FILTER (WHERE (n.props ->> 'decidedAt')::date > y.hom_nay - 90) AS chi_90
       FROM ekg.node n, y WHERE n.valid_to IS NULL AND n.kind = 'Request' AND n.props ->> 'status' = 'approved'
-        AND extract(year FROM (n.props ->> 'decidedAt')::date) = y.nam GROUP BY 1),
-k AS (SELECT b.don_vi, b.han_muc, coalesce(s.da_duyet, 0)::bigint AS da_duyet, coalesce(s.chi_90, 0)::bigint AS chi_90 FROM b LEFT JOIN s USING (don_vi)),
-d AS (SELECT k.*, CASE WHEN k.chi_90 = 0 THEN -1 ELSE greatest(0, floor((k.han_muc - k.da_duyet) / (k.chi_90 / 90.0)))::int END AS ngay FROM k)
-SELECT d.don_vi, d.han_muc, d.da_duyet,
+        AND ((n.props ->> 'decidedAt')::date > y.hom_nay - 90 OR extract(year FROM (n.props ->> 'decidedAt')::date) = y.nam) GROUP BY 1),
+k AS (SELECT b.don_vi, b.han_muc, coalesce(s.da_duyet, 0) AS da_duyet, coalesce(s.chi_90, 0) AS chi_90 FROM b LEFT JOIN s USING (don_vi)),
+-- At most 100 years: a tiny spend against a big limit would overflow the int.
+d AS (SELECT k.*, CASE WHEN k.chi_90 = 0 THEN -1 ELSE least(36500, greatest(0, floor((k.han_muc - k.da_duyet) / (k.chi_90 / 90.0))))::int END AS ngay FROM k)
+SELECT d.don_vi, d.han_muc::bigint, d.da_duyet::bigint,
        floor(100.0 * d.da_duyet / nullif(d.han_muc, 0))::int AS ti_le_da_dung,
-       (d.chi_90 / 3)::bigint AS toc_do_chi_thang,
+       round(d.chi_90 / 3)::bigint AS toc_do_chi_thang,
        d.ngay AS so_ngay_den_khi_can,
        d.ngay >= 0 AND y.hom_nay + d.ngay < make_date(y.nam, 12, 31) AS can_truoc_cuoi_nam
 FROM d CROSS JOIN y;

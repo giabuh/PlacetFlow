@@ -77,7 +77,10 @@ export async function readSources({ gw, svc, idp, log }) {
     firstName: u.firstName ?? '', lastName: u.lastName ?? '', email: u.email ?? '', roles: rolesOf.get(u.username) ?? [] }))
 
   for (const e of registry) if (!VIEW.test(e.view)) throw new Error(`ekg_nguon: "${e.view}" is not a view name`)
-  const recordRows = await Promise.all(registry.map((e) => data(`${e.view}?select=*`)))
+  const recordRows = await Promise.all(registry.map((e) => data(`${e.view}?select=*`).catch((err) => {
+    // All or nothing: skipping the view would close its nodes. The error names it for the map.
+    throw Object.assign(new Error(`Không đọc được nguồn "${e.view}": ${err.detail ?? err.message}`), { cause: err })
+  })))
   const records = Object.fromEntries(registry.map((e, i) => [e.view, recordRows[i]]))
 
   const processes = (await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {

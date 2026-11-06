@@ -84,6 +84,14 @@ test('after a written graph the proposals follow it; their failure never fails t
   assert.deepEqual(none, [])
 })
 
+test('the live event fires right after the graph is written, before reconcile and index', async () => {
+  const order = []
+  const gw = async (_t, path) => { order.push(path); return { inserted: 1 } }
+  await createSync({ gw, bffToken: async () => 'service', idp: async () => ({}), log: { warn() {} }, read: async () => ROWS,
+    reconcile: async () => { order.push('reconcile') }, index: async () => { order.push('index') }, onSynced: () => { order.push('live') } }).run()
+  assert.deepEqual(order, ['/data/rpc/ekg_sync', 'live', 'reconcile', 'index'])
+})
+
 test('the index hook gets the service token after sync and reconcile; its failure leaves the result and writes one warning', async () => {
   const order = []
   const base = { reconcile: async () => { order.push('reconcile') } }

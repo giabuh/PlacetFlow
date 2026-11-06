@@ -143,6 +143,7 @@ END $$;
 --   accepted (chap-nhan)       -> never reopened
 -- A row decided after `readAt` (when the sync began reading) is not reopened: the items are older than the decision.
 -- `start` lists every open proposal of a unit without an instance (new ones, and starts that failed before), sources included.
+-- shortcut: `start` has one entry per open item and the sync starts one Flowable instance for each; batch the starts if a unit holds thousands.
 CREATE OR REPLACE FUNCTION api.ekg_de_xuat_dong_bo(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -263,6 +264,7 @@ END $$;
 
 -- The map (spec 2, C9): per source with records, how many are linked to an entity; per pair of sources, the entities they
 -- share; the open proposals. Counts, names and titles only, never a value.
+-- shortcut: lists every open proposal, no LIMIT; page it once open proposals pass a few thousand.
 CREATE OR REPLACE FUNCTION api.ekg_ban_do() RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH live AS NOT MATERIALIZED (SELECT key, kind, label, scope, props FROM ekg.node WHERE valid_to IS NULL),
@@ -296,6 +298,7 @@ $$;
 -- (this year and next), unit, submitter, vendor and category, the requests that can be its precedents or share its budget
 -- (three years at most), the department records merged into its vendor, the vendor's contact matches (masked; the contact
 -- record itself stays restricted), the assets other departments hold from the vendor, and its open conflicts (no values).
+-- shortcut: peers are three years of requests with no LIMIT, read on every impact view; a cap would break the budget sums, so pre-aggregate per unit and year when requests pass ~50,000.
 CREATE OR REPLACE FUNCTION api.ekg_slice(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH arg AS (

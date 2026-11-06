@@ -132,6 +132,28 @@ BEGIN
   ASSERT NOT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'ekg_ngan_sach'), 'the indicators are not personal data';
 END $$;
 
+-- The indicators on odd data: a fraction and a tiny spend against a big limit do not throw, the days are capped, and the last
+-- 90 days run across 1 January while the year total does not (a December approval is in chi_90 in January, never in da_duyet).
+RESET ROLE;
+INSERT INTO ekg.node (key, kind, scope, props, valid_from) VALUES
+  ('Budget:test-w:' || extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int, 'Budget', 'org',
+   jsonb_build_object('unit', 'test-w', 'year', extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int, 'limit', 1000000000), now()),
+  ('Request:pi:test-w1', 'Request', 'org', jsonb_build_object('unit', 'test-w', 'status', 'approved', 'amount', 5.5,
+   'decidedAt', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date), now()),
+  ('Request:pi:test-w2', 'Request', 'org', jsonb_build_object('unit', 'test-w', 'status', 'approved', 'amount', 9000,
+   'decidedAt', make_date(extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int - 1, 12, 31)), now());
+SET LOCAL ROLE app_service;
+DO $$
+DECLARE
+  hom_nay date := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+  last_dec date := make_date(extract(year FROM hom_nay)::int - 1, 12, 31);
+BEGIN
+  ASSERT (SELECT da_duyet FROM api.ekg_ngan_sach WHERE don_vi = 'test-w') = 6, 'a fraction is rounded, last year is not in the year total';
+  ASSERT (SELECT so_ngay_den_khi_can FROM api.ekg_ngan_sach WHERE don_vi = 'test-w') = 36500, 'a huge number of days is capped';
+  ASSERT (SELECT toc_do_chi_thang FROM api.ekg_ngan_sach WHERE don_vi = 'test-w') = round((5.5 + CASE WHEN last_dec > hom_nay - 90 THEN 9000 ELSE 0 END) / 3),
+    'the last 90 days include 31 December when it is that recent';
+END $$;
+
 -- A key whose scope tightens: no version of it, nor its edges, stays readable.
 SET LOCAL ROLE app_service;
 DO $$

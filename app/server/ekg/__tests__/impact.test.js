@@ -51,6 +51,15 @@ test('run-out: at the speed of the last 90 days, more than 30 days before year e
   assert.equal(factor(slow, 'budget.runOut'), undefined)
 })
 
+test('budget year: approved spending counts by the year it was decided, pending by the year it was sent', () => {
+  const dec = peer({ amount: 100e6, submittedAt: '2025-12-29', decidedAt: '2026-01-05' })
+  const old = peer({ amount: 70e6, submittedAt: '2025-12-20', decidedAt: '2025-12-28' })
+  const pend = peer({ amount: 30e6, submittedAt: '2026-10-01', status: 'pending' })
+  const i = run({ peers: [dec, old, pend] })
+  assert.equal(i.budget.approved, 100e6, 'sent in 2025, decided in 2026: counts; decided in 2025: does not')
+  assert.equal(i.budget.pending, 30e6)
+})
+
 test('within 90% of the head\'s threshold, below it: trung bình', () => {
   assert.equal(factor(run({}, { amount: 45e6 }), 'budget.nearThreshold').level, 'trung-binh')
   assert.equal(factor(run({}, { amount: 44.9e6 }), 'budget.nearThreshold'), undefined)
