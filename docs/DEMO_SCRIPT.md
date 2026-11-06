@@ -94,6 +94,17 @@ Khi được hỏi "sau này ai chứng minh người duyệt đã biết gì l�
 3. **Người không được xem.** `nv.kho` không có mục này; `nv.mkt` (người gửi) chỉ thấy "Đã niêm phong" trên trang theo dõi, không thấy nội dung.
 4. **Theo ngày.** `giamdoc` mở **Tổ chức theo ngày**, chọn ngày cách đây khoảng 5 tháng. Cho xem Marketing tại ngày đó và hôm nay: đã dùng, đang chờ, số đề nghị; phần "Thay đổi từ ngày đó" nêu hạn mức hay người đứng đầu đã đổi. Số "đã duyệt" bằng tổng các dòng sổ chi cũ đã duyệt đến ngày đó cộng các quyết định thật. Ngày trước lần đồng bộ đầu hiện "chưa ghi nhận trước …". Mở ở điện thoại (390 px) vẫn dùng được.
 
+## Kịch bản phụ: bản sao số
+
+Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ thống khác đọc được không". Dùng bản cài doanh nghiệp mới; cần hai màn hình.
+
+1. **Toàn cảnh.** `giamdoc` mở **Bản sao số**: tổ chức, 7 đơn vị, 3 quy trình chi với các bước, ngân sách, loại chi, nhà cung cấp.
+2. **Tìm và mở.** Gõ "marketing", chọn Phòng Marketing: thông tin, nguồn, người đứng đầu, ngân sách và "+N" đề nghị. Bấm **Thêm các mục liên quan vào hình** thì các đề nghị của phòng được vẽ ra.
+3. **Theo ngày.** Chọn ngày 2026-01-15: hình là cấu trúc lúc đó, nút lập sau ngày ấy biến mất.
+4. **Xuất chuẩn mở.** Bấm **Tải JSON-LD**: `@context` có `org` và `prov`; Phòng Marketing là `org:OrganizationalUnit`, `org:subOrganizationOf` tổ chức. Tệp không có tên đăng nhập.
+5. **Trực tiếp.** Màn hình thứ hai mở `#/trinh-dien`. `nv.mkt` gửi đề nghị "Mua bản quyền phần mềm thiết kế": dòng chữ chạy báo đề nghị mới của Mua sắm và nút `mua-sam` nhấp nháy. `tp.mkt` duyệt: bước nhấp nháy và số "Duyệt" lên 1.
+6. **Quyền xem.** `qt.quytrinh` mở **Bản sao số**: không có ngân sách nào, vì cơ sở dữ liệu không trả chứ không phải màn hình ẩn đi.
+
 ## Kịch bản phụ: hỏi đáp trên đồ thị
 
 Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật `EMBED_MODEL` và `COMPOSE_PROFILES=embed`, đợi một lần đồng bộ.

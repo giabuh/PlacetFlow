@@ -21,6 +21,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Bài học | `#/bai-hoc` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt; mỗi người chỉ thấy quyết định của mình (lãnh đạo thấy hết, quản trị thấy của quy trình mình quản lý) |
 | Tổ chức theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
+| Bản sao số, màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
 | Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
 | Vướng mắc | `#/vuong-mac` | Người duyệt ở một bước của ít nhất một quy trình |
 | Cài đặt | `#/cai-dat` | `ban-giam-doc` |
@@ -101,8 +102,9 @@ Vai trò `ban-giam-doc`.
 
 1. **Tổng quan:** số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
 2. **Hộp đen quyết định** và **Tổ chức theo ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày ở **Tổ chức theo ngày** để xem từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
-3. **Bản đồ vận hành:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
-4. **Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
+3. **Bản sao số:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó. **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
+4. **Bản đồ vận hành:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
+5. **Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
 
 ## Quản trị hệ thống
 

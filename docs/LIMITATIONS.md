@@ -26,6 +26,14 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
   - Ở doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`), một nguồn mẫu mà quản trị viên đã gỡ sẽ có lại ở lần khởi động sau, ở trạng thái hoạt động và không cần xác nhận, vì mỗi lần khởi động đều chạy lại dữ liệu mẫu (`app/sql/demo/doanh-nghiep/003_ekg.sql`, `ON CONFLICT (view) DO NOTHING`) và dữ liệu mẫu chỉ bỏ qua các dòng đang có.
   - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
+- Bản sao số:
+  - Trung tâm sự kiện nằm trong một tiến trình BFF; chạy nhiều bản BFF thì màn hình trình chiếu chỉ nghe sự kiện của bản mình nối vào.
+  - Việc Flowable tự chuyển (hẹn giờ, nhân viên AI) chỉ hiện sau lần đồng bộ 5 phút, dưới dạng `dong-bo`.
+  - Luồng trực tiếp không phát lại sự kiện đã lỡ; sau khi nối lại, màn hình tải lại khung. Quản trị quy trình chỉ nghe các quy trình mình quản lý, chốt lúc mở màn hình.
+  - Khung có 150 nút theo thứ tự lấp; tải khung ở đồ thị lớn tốn khoảng 0,9 giây với 20 000 cạnh dày vì row-level security kiểm từng cạnh chạm nút đã vẽ. Hình chứa tối đa 300 nút. Tệp xuất tối đa 5000 nút và 20 000 cạnh.
+  - Đọc theo ngày xét quyền xem theo quy tắc hôm nay.
+  - Ánh xạ ORG và PROV-O là cách diễn giải, thuật ngữ `dxos:` là của riêng dự án. Tệp NGSI-LD là tài liệu để nạp vào broker, không phải broker. JSON-LD bỏ thuộc tính của cạnh trừ `position` của `memberOf`.
+  - Tệp xuất băm một chiều mã Person, Vendor và Record, cùng nhãn trùng khóa, tên đăng nhập hoặc mã dòng; nhãn khác (ví dụ tên một đơn vị) vẫn nguyên.
 - Quy chế nội bộ:
   - Chỉ tách theo "Điều N." và khoản "N."; đánh số Điều bắt đầu lại ở mỗi chương không được hỗ trợ.
   - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.
