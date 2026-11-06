@@ -100,7 +100,7 @@ async function completeTask(svc, user, task, values) {
     throw e
   })
   if (seal) {
-    await gw(await bffToken(), '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
+    await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
       quy_trinh: String(task.processDefinitionId ?? '').split(':')[0], quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: seal } } })
       .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
   }

@@ -34,6 +34,10 @@ async function harness(t, over = {}) {
     }
     if (path === '/workflow/runtime/process-instances/p1/variables') return list(state.vars)
     if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (path === '/data/rpc/ekg_state') {
+      state.order.push('state')
+      if (state.stateDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    }
     if (path === '/data/rpc/ekg_state') return { version: state.version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') {
       if (state.sliceDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
@@ -45,7 +49,7 @@ async function harness(t, over = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const ekgSync = state.ekgSync ?? { run: async () => ({}), touch: () => { state.touches++ }, start() {} }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync,
+  const app = await buildApp({ logger: state.logger ?? false, gw, bffToken: async () => { if (state.tokenDownAfterComplete && state.order.includes('complete')) throw new Error('keycloak down'); return 'service' }, ekgSync,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     narrateImpact: async () => ({ text: 'Tóm tắt', by: 'template' }) })
   t.after(() => app.close())
@@ -141,7 +145,7 @@ test('a review decision seals the impact the reviewer saw: after Flowable accept
   assert.deepEqual(Object.keys(body.p), ['process_instance_id', 'task_id', 'quy_trinh', 'quyet_dinh', 'nguoi', 'noi_dung'])
   assert.deepEqual([body.p.process_instance_id, body.p.task_id, body.p.quy_trinh, body.p.quyet_dinh, body.p.nguoi], ['p1', 't1', 'mua-sam', 'duyet', 'tp.mkt'])
   assert.equal(body.p.noi_dung.impact.level, 'trung-binh')
-  assert.equal(state.seals[0].order, 1, 'written after the Flowable complete')
+  assert.equal(state.order[state.seals[0].order - 1], 'complete', 'written after the Flowable complete')
   state.sealDown = true
   assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi' } })).statusCode, 200)
   assert.equal(state.seals.length, 2)
@@ -164,4 +168,25 @@ test('batch approval seals each task it completes', async (t) => {
   assert.deepEqual((await call('POST', '/api/tasks/batch', { ids: ['t1'] })).json().done, ['t1'])
   assert.equal(state.seals.length, 1)
   assert.equal(state.seals[0].body.p.quyet_dinh, 'duyet')
+})
+
+test('the seal is read before the Flowable complete; a seal write that fails logs an error and a token failure after the complete never fails the decision', async (t) => {
+  const lines = []
+  const { state, call } = await harness(t, { sealDown: true, tokenDownAfterComplete: true,
+    logger: { level: 'error', stream: { write: (l) => lines.push(JSON.parse(l)) } } })
+  const res = await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(state.order.indexOf('state') < state.order.indexOf('complete'), state.order.join())
+  assert.equal(state.touches, 1, 'the graph is still told')
+  state.tokenDownAfterComplete = false
+  state.order = []
+  await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.ok(lines.some((l) => l.level === 50 && l.msg === 'decision black box not recorded'))
+})
+
+test('the requester\'s own supplement step never seals', async (t) => {
+  const { state, call } = await harness(t, { review: false, user: { username: 'nv.mkt', roles: [], token: 'user' },
+    task: { id: 't1', name: 'Bổ sung', taskDefinitionKey: 'supplement', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: 'nv.mkt' } })
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { title: 'x' } })).statusCode, 200)
+  assert.equal(state.seals.length, 0)
 })

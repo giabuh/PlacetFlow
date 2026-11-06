@@ -19,6 +19,9 @@ function harness(over = {}) {
   const gw = async (_token, path, opts) => {
     calls.push(path)
     if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (path === '/data/rpc/ekg_state') {
+      if (over.stateDown) throw new Error('database down')
+    }
     if (path === '/data/rpc/ekg_state') return { version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') {
       if (over.sliceDown) throw new Error('database down')
@@ -100,5 +103,7 @@ test('sealFor: the body of what the reviewer saw, without the narration; a graph
   assert.equal(narrated.length, 0)
   assert.equal(await service.sealFor(user, TASK, { initiator: 'sv1' }), null, 'not an expense process')
   const down = await mk({ sliceDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
+  const stateDown = await mk({ stateDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
+  assert.equal(stateDown.loi, 'Không đọc được đồ thị lúc quyết định')
   assert.deepEqual(down, { v: 1, request: { pid: 'p1' }, decider: user, step: 'S', graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' })
 })
