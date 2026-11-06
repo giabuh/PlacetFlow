@@ -15,9 +15,9 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.js'
-import { decisionLabel, checkLines, checkOk, anchor } from './hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote } from './hop-den.js'
 
-const props = defineProps({ seq: String, busy: String })
+const props = defineProps({ seq: String, busy: String, username: String })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 
@@ -99,6 +99,7 @@ watch(inject(RELOAD), () => load())
             Ngân sách lúc đó: đã duyệt {{ money(record.body.impact.budget.approved) }} · đang chờ {{ money(record.body.impact.budget.pending) }}
             · khoản này {{ money(record.body.impact.budget.amount) }} / hạn mức {{ money(record.body.impact.budget.limit) }}
           </p>
+          <p v-if="record.body.impact.factors?.length && deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
           <section v-for="g in groupFactors(record.body.impact.factors ?? [])" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
             <h4 :id="`h-hd-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
             <ul class="mt-1.5 flex flex-col gap-2">
@@ -122,7 +123,7 @@ watch(inject(RELOAD), () => load())
             <UiBadge :tone="l.ok ? 'good' : 'bad'">{{ l.ok ? 'Đạt' : 'Không đạt' }}</UiBadge><span>{{ l.text }}</span>
           </li>
         </ul>
-        <p class="mt-3 text-small text-fog">Mã ghi nhớ: <span class="font-mono">{{ anchor(record.check) }}</span></p>
+        <p class="mt-3 text-small text-fog">Mã ghi nhớ: <span class="font-mono break-all">{{ anchor(record.check) }}</span></p>
         <template #footer><UiButton :disabled="!!busy" @click="navigate('hopDen')">Quay lại</UiButton></template>
       </UiPanel>
     </template>

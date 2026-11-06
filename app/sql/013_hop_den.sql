@@ -193,6 +193,22 @@ BEGIN
   RETURN jsonb_build_object('ngay', s, 'nam', nam, 'don_vi', units, 'thay_doi', changes);
 END $$;
 
+-- A Budget synced before this spec starts at its first sync (ekg_sync dates only never-seen keys by the node's own date), so a day
+-- earlier this year would show no limit. Move only the earliest version of each Budget key back to 1 January; never forward.
+CREATE OR REPLACE FUNCTION ekg.lui_ngan_sach() RETURNS int
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE moved int;
+BEGIN
+  UPDATE ekg.node n SET valid_from = make_timestamptz((n.props ->> 'year')::int, 1, 1, 0, 0, 0, 'Asia/Ho_Chi_Minh')
+  WHERE n.kind = 'Budget' AND n.props ->> 'year' ~ '^\d{4}$'
+    AND n.valid_from > make_timestamptz((n.props ->> 'year')::int, 1, 1, 0, 0, 0, 'Asia/Ho_Chi_Minh')
+    AND NOT EXISTS (SELECT 1 FROM ekg.node o WHERE o.key = n.key AND (o.valid_from < n.valid_from OR (o.valid_from = n.valid_from AND o.id < n.id)));
+  GET DIAGNOSTICS moved = ROW_COUNT;
+  RETURN moved;
+END $$;
+REVOKE ALL ON FUNCTION ekg.lui_ngan_sach() FROM PUBLIC;
+SELECT ekg.lui_ngan_sach();
+
 REVOKE EXECUTE ON FUNCTION api.ghi_hop_den(jsonb), api.kiem_hop_den(jsonb), api.ekg_tai_ngay(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.ghi_hop_den(jsonb), api.kiem_hop_den(jsonb) TO app_service;
 GRANT EXECUTE ON FUNCTION api.ekg_tai_ngay(jsonb) TO app_user;

@@ -3,11 +3,9 @@
 // sees; only the first live event reads the sync state with the service token.
 import { HttpError } from '../errors.js'
 import { vnToday } from './dates.js'
-import { realDate, latestDefinitions, managedKeys } from './hop-den-routes.js'
+import { realDate, latestDefinitions, managedKeys, guard } from './hop-den-routes.js'
 import { NODE_TYPES, publicProps, toJsonLd, toNgsiLd } from './ban-sao.js'
 
-const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
-const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 const BAD = 'Thiếu hoặc sai thông tin'
 const NOT_FOUND = 'Không tìm thấy mục này trong bản sao số'
 const DOWN = 'Chưa đọc được bản sao số, hãy thử lại sau'
@@ -16,10 +14,6 @@ const PAGE = 5000
 const MAX_NODES = 5000
 const MAX_EDGES = 20000
 const TIMING = { heartbeatMs: 15_000, maxMs: 900_000 }
-
-function guard(req) {
-  if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
-}
 
 // An optional date: a real day from 2000-01-01 to today (Vietnam), like /api/theo-ngay.
 function dayOf(v) {

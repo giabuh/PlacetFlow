@@ -114,6 +114,17 @@ test('the tracking page lists the seals with ok = all three checks, and no body'
   assert.deepEqual(await sealsOf(gw, 's', 'p1'), [{ seq: 5, at: 'a', decision: 'duyet', ok: true }, { seq: 6, at: 'b', decision: 'tu-choi', ok: false }])
 })
 
+test('time travel is for leaders and process admins only', async (t) => {
+  for (const roles of [['nhan-vien'], ['quan-tri-he-thong']]) {
+    const { state, call } = await harness(t, U('u', roles))
+    const res = await call('/api/theo-ngay?ngay=2026-06-01')
+    assert.equal(res.statusCode, 403)
+    assert.equal(state.paths.length, 0)
+  }
+  const { call } = await harness(t, U('qt', ['quan-tri-quy-trinh']))
+  assert.equal((await call('/api/theo-ngay?ngay=2026-06-01')).statusCode, 200)
+})
+
 test('time travel asks twice with the user token; a bad, future or rejected date is 400', async (t) => {
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
   const res = await call('/api/theo-ngay?ngay=2026-06-01')
