@@ -1,0 +1,172 @@
+{
+  "approvals": [
+    {
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "escalateIf": {
+        "value": "ban-giam-doc",
+        "var": "capDuyet"
+      },
+      "groupFrom": "cb_nhom_truong_don_vi",
+      "id": "tpReview",
+      "name": "Trưởng phòng duyệt",
+      "onlyIf": {
+        "value": "truong-phong",
+        "var": "capDuyet"
+      }
+    },
+    {
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "group": [
+        "ban-giam-doc"
+      ],
+      "id": "bgdReview",
+      "name": "Ban Giám đốc duyệt"
+    }
+  ],
+  "department": "Phòng Kế toán",
+  "description": "Nhân viên đề nghị tạm ứng cho công việc; khoản tạm ứng tính vào ngân sách của đơn vị.",
+  "document": {
+    "ledger": {
+      "amount": "soTien",
+      "unit": "cb_don_vi"
+    },
+    "stepName": "Cấp phiếu phê duyệt",
+    "template": "phieu-phe-duyet"
+  },
+  "fields": [
+    {
+      "id": "title",
+      "name": "Mục đích tạm ứng",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "id": "soTien",
+      "name": "Số tiền (đồng)",
+      "required": true,
+      "type": "long"
+    },
+    {
+      "id": "hanHoanUng",
+      "name": "Ngày dự kiến hoàn ứng",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "id": "note",
+      "name": "Thuyết minh",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "key": "tam-ung",
+  "lookups": [
+    {
+      "column": "ma_cb",
+      "from": "initiator",
+      "name": "cb",
+      "view": "can_bo"
+    },
+    {
+      "column": "don_vi",
+      "from": "cb_don_vi",
+      "name": "dm",
+      "view": "dinh_muc_con_lai"
+    }
+  ],
+  "managers": [
+    "ban-giam-doc"
+  ],
+  "name": "Đề nghị tạm ứng",
+  "nextFieldNo": 1,
+  "nextStepNo": 1,
+  "routing": {
+    "cases": [
+      {
+        "reason": "Không xác định được đơn vị của người gửi",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "==",
+            "value": false,
+            "var": "cb_found"
+          }
+        ]
+      },
+      {
+        "reason": "Đơn vị chưa có định mức năm nay",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "==",
+            "value": false,
+            "var": "dm_found"
+          }
+        ]
+      },
+      {
+        "reason": "Vượt định mức còn lại của đơn vị",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "<",
+            "ref": "soTien",
+            "var": "dm_con_lai"
+          }
+        ]
+      },
+      {
+        "reason": "Vượt ngưỡng Trưởng phòng được duyệt",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "<",
+            "ref": "soTien",
+            "var": "dm_nguong_truong_phong"
+          }
+        ]
+      }
+    ],
+    "default": "truong-phong"
+  },
+  "rules": [
+    {
+      "reason": "Không tìm thấy nhân viên trong hồ sơ Phòng Nhân sự",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "cb_found"
+        }
+      ]
+    },
+    {
+      "reason": "Đơn vị chưa có định mức ngân sách năm nay",
+      "when": [
+        {
+          "op": "==",
+          "value": true,
+          "var": "cb_found"
+        },
+        {
+          "op": "==",
+          "value": false,
+          "var": "dm_found"
+        }
+      ]
+    }
+  ],
+  "specVersion": 1,
+  "starterGroups": [
+    "nhan-vien"
+  ],
+  "supplementName": "Bổ sung đề nghị tạm ứng"
+}
