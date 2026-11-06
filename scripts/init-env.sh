@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Creates or completes .env with random secrets. Existing values are never changed.
+# Creates or completes .env with random secrets. Existing values are never changed, except the demo-mode keys of --goi.
 #   scripts/init-env.sh                     the demo deployment (school sample data and demo accounts)
 #   scripts/init-env.sh --sach "<Tên đơn vị>"  a clean deployment: no sample data, one administrator (quan.tri), and the
 #                                           organization name printed on papers. Adds DEMO_DATA=false,
 #                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
+#   scripts/init-env.sh --goi <pack>        which demo scripts/reset-demo.sh installs: "truong" (school sample data) or a
+#                                           pack in app/goi/ on a clean deployment. Sets DEMO_PACK, DEMO_DATA and
+#                                           KEYCLOAK_REALM_FILE, replacing their values (none of them is a secret).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 sach=""
-if [ "${1:-}" = --sach ]; then
+pack=""
+if [ "${1:-}" = --goi ]; then
+  [ $# -eq 2 ] && [[ $2 =~ ^[a-z0-9-]+$ ]] || { echo "usage: scripts/init-env.sh --goi <truong|pack in app/goi>" >&2; exit 1; }
+  pack=$2
+elif [ "${1:-}" = --sach ]; then
   [ $# -eq 2 ] || { echo "usage: scripts/init-env.sh --sach \"<organization name>\"" >&2; exit 1; }
   sach=$2
   [ -n "${sach//[[:space:]]/}" ] || { echo "error: the organization name is empty" >&2; exit 1; }
@@ -17,7 +24,7 @@ if [ "${1:-}" = --sach ]; then
     *\"* | *\$* | *\`* | *\\*) echo 'error: the organization name may not contain " $ ` or \ (the file is sourced by the scripts)' >&2; exit 1 ;;
   esac
 elif [ $# -gt 0 ]; then
-  echo "usage: scripts/init-env.sh [--sach \"<organization name>\"]" >&2; exit 1
+  echo "usage: scripts/init-env.sh [--sach \"<organization name>\" | --goi <pack>]" >&2; exit 1
 fi
 
 umask 077
@@ -54,6 +61,18 @@ if [ -n "$sach" ]; then
     add DEMO_DATA false
     add KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
     add ORG_NAME "\"$sach\""
+  fi
+fi
+
+if [ -n "$pack" ]; then
+  set_mode() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
+  set_mode DEMO_PACK "$pack"
+  if [ "$pack" = truong ]; then
+    set_mode DEMO_DATA true
+    set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-dxos.json
+  else
+    set_mode DEMO_DATA false
+    set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
   fi
 fi
 

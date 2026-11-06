@@ -1,0 +1,217 @@
+{
+  "ai": {
+    "context": [
+      "dm"
+    ],
+    "criteria": [
+      "Nội dung không khớp hạng mục đã chọn (chọn \"Văn phòng phẩm\" nhưng nội dung là mua máy tính).",
+      "Số tiền nêu trong phần lý do khác số tiền khai báo.",
+      "Dấu hiệu chia nhỏ để né ngưỡng: số tiền từ 80% ngưỡng Trưởng phòng đến dưới ngưỡng, và phòng có từ 2 đề nghị cùng nội dung trong 7 ngày.",
+      "Mua sắm phục vụ cá nhân, không phải công việc của công ty."
+    ],
+    "fields": [
+      "title",
+      "hangMuc",
+      "soTien",
+      "note"
+    ],
+    "normal": [
+      "Phần lý do trống hoặc ngắn.",
+      "Số tiền lớn nhưng đúng hạng mục: cấp duyệt do luật quyết định, không phải việc của bạn."
+    ]
+  },
+  "approvals": [
+    {
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "escalateIf": {
+        "value": "ban-giam-doc",
+        "var": "capDuyet"
+      },
+      "groupFrom": "cb_nhom_truong_don_vi",
+      "id": "tpReview",
+      "name": "Trưởng phòng duyệt",
+      "onlyIf": {
+        "value": "truong-phong",
+        "var": "capDuyet"
+      }
+    },
+    {
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ],
+      "group": [
+        "ban-giam-doc"
+      ],
+      "id": "bgdReview",
+      "name": "Ban Giám đốc duyệt"
+    }
+  ],
+  "department": "Kế toán",
+  "description": "Nhân viên đề nghị mua hàng hoá, dịch vụ cho phòng. Trưởng phòng duyệt trong ngưỡng và định mức còn lại; vượt thì Ban Giám đốc duyệt. Duyệt xong có phiếu phê duyệt kèm mã QR.",
+  "document": {
+    "ledger": {
+      "amount": "soTien",
+      "unit": "cb_don_vi"
+    },
+    "stepName": "Cấp phiếu phê duyệt",
+    "template": "phieu-phe-duyet"
+  },
+  "fields": [
+    {
+      "id": "title",
+      "name": "Nội dung mua sắm",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "id": "hangMuc",
+      "name": "Hạng mục",
+      "required": true,
+      "type": "enum",
+      "values": [
+        {
+          "id": "thiet-bi",
+          "name": "Thiết bị, máy móc"
+        },
+        {
+          "id": "van-phong-pham",
+          "name": "Văn phòng phẩm"
+        },
+        {
+          "id": "hang-hoa",
+          "name": "Hàng hoá để bán"
+        },
+        {
+          "id": "dich-vu",
+          "name": "Thuê dịch vụ"
+        }
+      ]
+    },
+    {
+      "id": "soTien",
+      "name": "Số tiền (đồng)",
+      "required": true,
+      "type": "long"
+    },
+    {
+      "id": "note",
+      "name": "Lý do, nhà cung cấp dự kiến",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "id": "attachment",
+      "name": "Báo giá (nếu có)",
+      "required": false,
+      "type": "file"
+    }
+  ],
+  "key": "mua-sam",
+  "lookups": [
+    {
+      "column": "ma_cb",
+      "from": "initiator",
+      "name": "cb",
+      "view": "can_bo"
+    },
+    {
+      "column": "don_vi",
+      "from": "cb_don_vi",
+      "name": "dm",
+      "view": "dinh_muc_con_lai"
+    }
+  ],
+  "managers": [
+    "ban-giam-doc"
+  ],
+  "name": "Đề nghị mua sắm",
+  "nextFieldNo": 1,
+  "nextStepNo": 1,
+  "routing": {
+    "cases": [
+      {
+        "reason": "Không xác định được đơn vị của người gửi",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "==",
+            "value": false,
+            "var": "cb_found"
+          }
+        ]
+      },
+      {
+        "reason": "Đơn vị chưa có định mức năm nay",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "==",
+            "value": false,
+            "var": "dm_found"
+          }
+        ]
+      },
+      {
+        "reason": "Vượt định mức còn lại của đơn vị",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "<",
+            "ref": "soTien",
+            "var": "dm_con_lai"
+          }
+        ]
+      },
+      {
+        "reason": "Vượt ngưỡng Trưởng phòng được duyệt",
+        "value": "ban-giam-doc",
+        "when": [
+          {
+            "op": "<",
+            "ref": "soTien",
+            "var": "dm_nguong_truong_phong"
+          }
+        ]
+      }
+    ],
+    "default": "truong-phong"
+  },
+  "rules": [
+    {
+      "reason": "Không tìm thấy người gửi trong danh sách nhân viên",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "cb_found"
+        }
+      ]
+    },
+    {
+      "reason": "Phòng chưa có định mức chi năm nay",
+      "when": [
+        {
+          "op": "==",
+          "value": true,
+          "var": "cb_found"
+        },
+        {
+          "op": "==",
+          "value": false,
+          "var": "dm_found"
+        }
+      ]
+    }
+  ],
+  "specVersion": 1,
+  "starterGroups": [
+    "nhan-vien"
+  ],
+  "supplementName": "Bổ sung đề nghị"
+}
