@@ -157,7 +157,7 @@ export function project(rows) {
       amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category: facts.category,
       vendor: vendorOf(facts.vendorTaxCode), vendorName: null, submittedAt: facts.submittedAt, status,
       sentBack: trail.some((d) => d.decision === 'bo-sung'),
-      decidedAt: status === 'pending' || status === 'returned' ? null : vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime),
+      decidedAt: status === 'pending' || status === 'returned' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) : null,
       reasons: trail.filter((d) => d.decision !== 'duyet' && d.comment).map((d) => d.comment), title: facts.label,
     }, source, h.startTime)
     edge(facts.key, people.who(facts.submitter), 'submittedBy')
@@ -167,7 +167,7 @@ export function project(rows) {
     edge(facts.key, KEY.process(pk), 'ofProcess')
     trail.forEach((d, i) => {
       const dk = node(KEY.decision(h.id, i), 'Decision', DECISION_LABEL[d.decision] ?? d.decision, scope,
-        { decision: d.decision, reason: d.comment || null, at: vnDate(d.at), step: d.step ?? null }, source, d.at)
+        { decision: d.decision, reason: d.comment || null, at: d.at ? vnDate(d.at) : null, step: d.step ?? null }, source, d.at)
       edge(dk, facts.key, 'on')
       edge(dk, people.who(d.by), 'by')
     })

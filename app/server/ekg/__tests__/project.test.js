@@ -110,6 +110,13 @@ test('live requests: pending at a step, approved once its slip is issued, not on
   assert.equal(nodeOf(project(rows({ revoked: ['d0000000-0000-0000-0000-000000000001'] })), 'Request:pi:pi-2').props.status, 'other')
 })
 
+test('a trail entry without a time does not fail the projection', () => {
+  const trail = JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'tp.mkt', decision: 'duyet', comment: '' }])
+  const g = project(rows({ documents: [], instances: [live('pi-3', { vars: { approvalTrail: trail }, h: { endTime: null, endActivityId: 'end-approved' } })] }))
+  assert.equal(nodeOf(g, 'Decision:pi:pi-3:0').props.at, null)
+  assert.equal(nodeOf(g, 'Request:pi:pi-3').props.decidedAt, null)
+})
+
 test('stable and closed: the same rows give the same payload, every edge joins two nodes', () => {
   const g = project(rows())
   assert.deepEqual(project(rows()), g)
