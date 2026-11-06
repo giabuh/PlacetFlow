@@ -26,6 +26,15 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
   - Ở doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`), một nguồn mẫu mà quản trị viên đã gỡ sẽ có lại ở lần khởi động sau, ở trạng thái hoạt động và không cần xác nhận, vì mỗi lần khởi động đều chạy lại dữ liệu mẫu (`app/sql/demo/doanh-nghiep/003_ekg.sql`, `ON CONFLICT (view) DO NOTHING`) và dữ liệu mẫu chỉ bỏ qua các dòng đang có.
   - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
+- Tác động thay đổi:
+  - Đề nghị đang chạy không được chuyển sang phiên bản mới; trang chỉ cho biết chúng đang ở đâu.
+  - Bản nháp chỉ đọc từ trình duyệt này (cùng nơi khung vẽ giữ bản nháp); đổi trình duyệt hay xóa dữ liệu trang thì không còn bản nháp để so.
+  - Chỉ liệt kê đổi ở bước, thứ tự bước và dòng của bảng luật; thay đổi khác (ví dụ điều kiện của đường đi) chỉ được báo là có (`thayDoiKhac`), không nêu chi tiết, và không báo được khi hệ thống không đọc nghĩa của quy trình.
+  - Nhánh song song được đọc theo thứ tự bắt đầu, nên cạnh đi qua có thể không đúng thứ tự thật.
+  - Đường đi thực tế cần lịch sử hoạt động của Flowable ở mức audit trở lên; mức thấp hơn thì không có dữ liệu. Đọc tối đa 10 trang 1000 dòng; quá mức đó thì có cảnh báo `limited`. Đề nghị đang mở cũng được tính.
+  - Đang chạy đọc tối đa 1000 đề nghị mở và 1000 việc mở; chạm mức đó thì có cảnh báo `limited`.
+  - Đơn vị chỉ có với quy trình có số tiền và đơn vị chịu chi, và chỉ đếm đề nghị đã có cả số tiền lẫn đơn vị.
+  - Bản nháp dựa trên phiên bản cũ hơn 100 phiên bản gần nhất được đọc thì trả `404 Không tìm thấy phiên bản này`, không đánh dấu là bản nháp cũ.
 - Quy chế nội bộ:
   - Chỉ tách theo "Điều N." và khoản "N."; đánh số Điều bắt đầu lại ở mỗi chương không được hỗ trợ.
   - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.

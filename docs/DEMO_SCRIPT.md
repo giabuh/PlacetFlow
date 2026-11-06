@@ -144,6 +144,15 @@ Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài h
 3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**, chọn loại chi Thiết bị: khung "Lưu ý từ các lần trước" nêu bài học. Nhập số tiền từ 21 triệu rồi **Kiểm tra trước khi gửi**: danh sách có lý do mới. Hệ thống không chặn gửi; người duyệt quyết định.
 4. **Ẩn.** `qt.quytrinh` bấm **Ẩn với người gửi** ở một bài học; tải lại biểu mẫu của `nv.mkt` thì lưu ý đó mất.
 
+## Kịch bản phụ: tác động của một thay đổi
+
+Dùng bản cài doanh nghiệp mới, sau khi chạy `scripts/e2e-doanh-nghiep.sh` để có đề nghị thật trên phiên bản 1 của Mua sắm (kể cả một vòng Bổ sung). Dùng tài khoản `qt.quytrinh`.
+
+1. **Sửa trên khung vẽ.** Mở **Khung vẽ**, mở Đề nghị mua sắm, nâng ngưỡng ở dòng đầu của bảng cấp duyệt. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
+2. **Tác động.** Mở **Tác động thay đổi**, chọn Mua sắm, **Bản nháp trên khung vẽ**, **Xem tác động**. Bảng **Luật** có một dòng **Đổi** của bảng cấp duyệt; bảng **Quy chế** có Điều 4 ở **Cần xem lại**; bảng **Đang chạy** cho thấy các đề nghị vẫn ở phiên bản 1 và đơn vị của chúng.
+3. **Đường đi thực tế.** Chọn phiên bản 1, **Xem đường đi**: các bước chuyển mà đề nghị của e2e đã đi, vòng **Bổ sung** ở mục lặp lại, và giờ trung bình ở từng bước.
+4. **Quyền.** `giamdoc` mở được trang nhưng chỉ so hai phiên bản; nhân viên thường không thấy mục này.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

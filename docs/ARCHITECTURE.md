@@ -206,6 +206,16 @@ Quy chế tách thành các Điều, mỗi Điều nối với dòng luật (DMN
 - **Đồ thị.** `project.js` thêm nút `Policy:<mã>`, `Clause:<mã>:<Điều>` (chỉ phiên bản mới nhất), cạnh `hasClause` và `enforcedBy` (tới nút `Rule` hoặc `Step`). Chỉ liên kết `dong-y` có đích còn tồn tại mới thành cạnh. Đăng phiên bản mới và xác nhận liên kết gọi `touch()` để đồng bộ.
 - **Dữ liệu mẫu.** `seed.mjs` ghi quy chế bản 1 và 8 liên kết đã xác nhận vào `app/sql/demo/doanh-nghiep/004_quy_che.sql`, chỉ khi quy chế chưa có (khởi động lại không ghi đè bản 2).
 
+## Tác động thay đổi
+
+Một trang cho biết thay đổi của quy trình chạm vào đâu, và so lối thiết kế với lối các đề nghị thật sự đã đi. Không có SQL và không có loại nút đồ thị mới: mọi thứ đọc từ Flowable và PostgREST lúc hỏi.
+
+- **Lõi thuần** `app/server/ekg/thay-doi.js`: `shapeOf` dựng hình của một phiên bản (bước, cạnh, ứng viên và dòng luật, dùng `candidatesOf` của quy chế); `diffShapes` cho bước (`them`, `bo`, `doi`, `giu`) và dòng luật (thêm một dòng lên trên thì các dòng sau là `doi-cho`, không phải `doi`); `clauseEffects` cho liên kết quy chế ok → `xem-lai` hoặc `mat` (kèm `dichMoi` khi chữ vẫn còn dưới mã khác) và dòng luật mới chưa có Điều (`chuaCoDieu`). `app/server/ekg/duong-di.js`: `pathsOf` đếm cạnh đã đi so với cạnh thiết kế, bước chưa ai đi qua, bước bị lặp và giờ trung bình mỗi bước.
+- **Route** `thay-doi-routes.js` ([API_REFERENCE.md](API_REFERENCE.md)): hai phiên bản đã triển khai (`tu`, `den`) hoặc bản nháp khung vẽ. Bản nháp được so với phiên bản mới nhất; `baseVersion` chỉ để đánh dấu bản nháp cũ (`cu: true`) và trả lời `truoc.phienBan` là phiên bản mới nhất. Bản nháp dựng bằng `prepareGraph` và `graphToPackage` của khung vẽ; lỗi ở đó là `400 Bản nháp chưa hoàn chỉnh, hãy kiểm tra trên khung vẽ`. Chỉ người quản lý quy trình được gửi bản nháp, dù có vai trò nào khác: ban giám đốc nhận `403 Chỉ quản trị quy trình được dùng chức năng này`.
+- **Đang chạy.** Đọc đề nghị mở và việc mở từ Flowable (mỗi lần tối đa 1000, `limited` khi chạm mức đó); đơn vị chỉ có với quy trình chi tiền (có số tiền và đơn vị chịu chi) và chỉ đếm đề nghị đã có cả hai. `thayDoiKhac` là `true` khi không thấy đổi bước hay dòng nào nhưng `meaningOf` của hai bên khác nhau; `null` khi `meaningOf` báo lỗi ở một bên.
+- **Đường đi thực tế.** Đọc lịch sử hoạt động của Flowable theo trang 1000 dòng, tối đa 10 trang (`limited` khi còn nữa), sắp theo thời điểm bắt đầu rồi kết thúc.
+- **Web** `features/thay-doi/ThayDoi.vue` và `thay-doi.js` (hàm thuần: tóm tắt, nhãn, `draftOf`). Bản nháp đọc từ bộ nhớ trình duyệt của người dùng, cùng nơi khung vẽ giữ bản nháp.
+
 ## Liên thông dữ liệu
 
 Đồ thị chỉ đọc nguồn đã được đơn vị sở hữu xác nhận, và chỉ nối hai hồ sơ không chung khóa khi người có trách nhiệm đồng ý.
