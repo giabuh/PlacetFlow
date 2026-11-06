@@ -10,12 +10,12 @@
 const UNIT_CODE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const USERNAME = /^(?!service-account-)[a-z0-9._-]{3,60}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-export const BASE_ROLE = 'nhan-vien'
+const BASE_ROLE = 'nhan-vien'
 // One install runs inside one request through the gateway; about this many people fit in its time limit.
 // shortcut: refuses larger files, make the install a background job when a customer has more staff.
-export const MAX_PEOPLE = 200
+const MAX_PEOPLE = 200
 const MAX_UNITS = 100
-export const DESCRIPTION_MAX = 4000
+const DESCRIPTION_MAX = 4000
 
 // Excel writes ';' on Vietnamese systems and quotes a field holding the separator.
 function splitLine(line, sep) {

@@ -7,6 +7,7 @@
 
 ### Added
 
+- Cài gói ngành ngay trong **Cài đặt**: chọn tệp, xem trước lỗi theo từng dòng và phần sẽ thay đổi, cài qua các route quản trị có sẵn, người mới nhận mật khẩu tạm hiện một lần. AI đọc `mo-ta.txt` cùng phòng ban, chức vụ, định mức (không gửi họ tên) để đề xuất quy trình nên vẽ trước và nhận xét cách bố trí; bấm **Vẽ quy trình này** mở khung vẽ, người xem lại rồi mới triển khai. Bộ tệp thử: `app/examples/cong-ty-moi/`.
 - Gói ngành: `app/goi/doanh-nghiep/` dựng một công ty thương mại (phòng ban, nhân sự, định mức, từ ngữ, ba quy trình); `scripts/cai-goi.sh` cài gói qua các route quản trị có sẵn, `scripts/reset-demo.sh --goi` chọn bộ mẫu, `scripts/e2e-goi.sh` kiểm tra trọn luồng.
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
@@ -22,6 +23,10 @@
 
 ### Fixed
 
+- Bấm duyệt hai lần: lần thừa báo việc đã được xử lý thay vì lỗi nền tảng.
+- Tải lên quy trình có nhóm duyệt chưa tồn tại bị từ chối ngay, thay vì hồ sơ kẹt về sau; tải lại đúng gói đang chạy không sinh phiên bản mới.
+- Gửi hồ sơ với mã tệp không do hệ thống cấp bị từ chối ngay, thay vì hồ sơ quay lại người duyệt mãi ở bước cấp văn bản.
+- Gói công ty thương mại: số tiền phải lớn hơn 0, Ban Giám đốc có định mức; `smoke.sh` chạy được trên bản sạch.
 - `GET /api/files` chỉ nhận mã tệp do `POST /api/files` cấp: trước đó người đã đăng nhập có thể tải giấy của người khác và liệt kê bucket.
 - Keycloak khóa tạm tài khoản sau 10 lần sai mật khẩu và yêu cầu mật khẩu từ 8 ký tự, ở cả hai realm (bản đã cài cần đặt lại hoặc chỉnh trong trang quản trị Keycloak, vì realm chỉ được nạp một lần).
 - Tên người viết họ trước ở mọi nơi; hộp việc hiện việc mới nhất lên đầu; thời gian xử lý dưới 1 giờ hiện theo phút.

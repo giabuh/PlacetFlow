@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 
 class Stop extends Error {}
 
-export const newPassword = () => randomBytes(12).toString('base64url')
+const newPassword = () => randomBytes(12).toString('base64url')
 
 // `call(method, url, body)` answers { status, body }. Only people created here get a password: it is returned once and
 // the person must change it at first sign-in. A failed run still returns the accounts it made, or they would be lost.

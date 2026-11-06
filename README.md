@@ -35,7 +35,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 - **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
 - **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng.
-- **Một lõi cho mọi tổ chức:** một ngành chỉ là dữ liệu: phòng ban, nhân sự, định mức, từ ngữ và quy trình gói trong một thư mục, cài bằng một lệnh, không thêm SQL hay mã nguồn. Repo kèm gói công ty thương mại và bộ mẫu trường đại học.
+- **Một lõi cho mọi tổ chức:** một ngành chỉ là dữ liệu: phòng ban, nhân sự, định mức, từ ngữ và quy trình gói trong một thư mục, cài bằng một lệnh hoặc tải lên ở màn Cài đặt, không thêm SQL hay mã nguồn. AI đọc mô tả của tổ chức và đề xuất nên vẽ quy trình nào trước. Repo kèm gói công ty thương mại và bộ mẫu trường đại học.
 
 <details>
 <summary><b>Mục lục</b></summary>
@@ -137,7 +137,8 @@ CORE-DX/
 │   ├── server/        # BFF Fastify: index.js lắp ráp; requests/, documents/, workflow/, org/, insights/, sources/,
 │   │                  # canvas/, builder/, ai/, system/, integrations/, infra/ theo miền
 │   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
-│   ├── goi/           # Gói ngành: cài bằng scripts/cai-goi.sh, không có SQL (doanh-nghiep/)
+│   ├── goi/           # Gói ngành: cài bằng scripts/cai-goi.sh hoặc ở màn Cài đặt, không có SQL (doanh-nghiep/)
+│   ├── examples/      # Mẫu để thử: quy trình rời, bộ tệp của một công ty mới (cong-ty-moi/)
 │   ├── processes/     # Quy trình BPMN + DMN của bộ mẫu trường, triển khai lúc khởi động
 │   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)
 │   └── eval/          # Bộ đo sàng lọc AI và trợ lý gợi ý quy trình

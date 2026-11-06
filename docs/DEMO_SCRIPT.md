@@ -49,6 +49,16 @@ Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài 
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
 
+## Kịch bản phụ: công ty mới tải tệp lên
+
+Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
+
+1. **Cài đặt**, kéo xuống **Cài gói ngành**, chọn cả năm tệp trong `app/examples/cong-ty-moi/`. Màn hình đọc tệp, báo xưởng chưa có trưởng và chưa có định mức, liệt kê phần sẽ thêm. Chưa ghi gì.
+2. **Cài gói**. Tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
+3. **✦ AI đề xuất quy trình**. AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí.
+4. **Vẽ quy trình này** mở khung vẽ ở thẻ mới và AI vẽ luôn. Bấm tên quy trình, chọn ai được gửi (AI không tự quyết việc này), rồi **Triển khai bản mới**.
+5. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

@@ -17,6 +17,10 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Có bốn mẫu văn bản (giấy xác nhận sinh viên, phiếu ban hành đề cương, phiếu phê duyệt, phiếu xác nhận chung); mẫu mới cần thêm vào `app/server/documents/documents.js` và danh sách cho phép trong `app/server/workflow/validate.js`.
 - Khung vẽ chưa có: tra cứu gắn riêng cho từng khối (nguồn dữ liệu chọn chung cho cả quy trình), duyệt song song, thông báo, nhắc việc và quy trình con. Bảng luật của nhánh ẩn chỉ đọc được các biến mà DMN đọc được.
 - Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
+- Cài gói ở màn Cài đặt: chỉ đọc CSV (chưa đọc Excel), tối đa 200 người một lần, chưa tạo được vai trò hay bảng dữ liệu mới, và một gói cài nhầm không tự gỡ được.
+- Chưa có nút gỡ quy trình đã triển khai; có thể tải bản mới đè lên nhưng tên cũ vẫn còn trong danh mục.
+- AI đề xuất quy trình từ tệp của tổ chức chưa có bài đo chất lượng riêng; đề xuất chỉ là chữ, người xem lại trên khung vẽ rồi mới triển khai.
+- Trưởng đơn vị và Ban Giám đốc duyệt được đề nghị do chính mình gửi; hệ thống chưa chặn việc tự duyệt.
 - "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
 - Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
 - Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
