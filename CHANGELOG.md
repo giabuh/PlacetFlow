@@ -7,6 +7,7 @@
 
 ### Added
 
+- Gói ngành: `app/goi/doanh-nghiep/` dựng một công ty thương mại (phòng ban, nhân sự, định mức, từ ngữ, ba quy trình); `scripts/cai-goi.sh` cài gói qua các route quản trị có sẵn, `scripts/reset-demo.sh --goi` chọn bộ mẫu, `scripts/e2e-goi.sh` kiểm tra trọn luồng.
 - Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
 - Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
@@ -21,6 +22,9 @@
 
 ### Fixed
 
+- `GET /api/files` chỉ nhận mã tệp do `POST /api/files` cấp: trước đó người đã đăng nhập có thể tải giấy của người khác và liệt kê bucket.
+- Keycloak khóa tạm tài khoản sau 10 lần sai mật khẩu và yêu cầu mật khẩu từ 8 ký tự, ở cả hai realm (bản đã cài cần đặt lại hoặc chỉnh trong trang quản trị Keycloak, vì realm chỉ được nạp một lần).
+- Tên người viết họ trước ở mọi nơi; hộp việc hiện việc mới nhất lên đầu; thời gian xử lý dưới 1 giờ hiện theo phút.
 - Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
 - `scripts/init-env.sh` không còn dính giá trị mới vào dòng cuối của `.env` khi tệp không kết thúc bằng dấu xuống dòng.
 
