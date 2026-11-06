@@ -65,7 +65,7 @@ export function project(rows) {
   const records = rows.registry.flatMap((e) => recordsOf(e, rows.records[e.view] ?? []))
   const vendors = resolveVendors(records)
   const categories = resolveCategories(records)
-  for (const x of [...vendors.entities, ...categories.entities]) node(x.key, x.kind, x.label, 'org', x.props, { kind: 'derived' })
+  for (const x of [...vendors.entities, ...categories.entities]) node(x.key, x.kind, x.label, x.personal ? 'restricted' : 'org', x.props, { kind: 'derived' })
   for (const r of records) {
     node(r.key, 'Record', r.label, r.personal ? 'restricted' : 'org', { view: r.view, id: r.id }, view(r.view))
     edge(r.key, KEY.source(r.view), 'fromSource')

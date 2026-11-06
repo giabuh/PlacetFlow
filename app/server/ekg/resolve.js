@@ -43,7 +43,7 @@ export function resolveVendors(records) {
     const bankAccounts = [...new Set(members.map((r) => r.values.bankAccount).filter(Boolean))].sort()
     const key = taxCodes.length ? KEY.vendorTax(taxCodes[0]) : KEY.vendorBank(bankAccounts[0])
     const named = members.find((r) => r.values.taxCode && r.values.name) ?? members.find((r) => r.values.name)
-    entities.push({ key, kind: 'Vendor', label: named?.values.name ?? key, props: { taxCodes, bankAccounts } })
+    entities.push({ key, kind: 'Vendor', label: named?.values.name ?? key, props: { taxCodes, bankAccounts }, personal: members.some((r) => r.personal) })
     for (const r of members) entityOf.set(r.key, { entity: key, via: r.values.taxCode ? 'taxCode' : 'bankAccount' })
   }
   return { entities: entities.sort(byKey), entityOf }

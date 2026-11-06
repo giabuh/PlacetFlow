@@ -118,3 +118,11 @@ test('stable and closed: the same rows give the same payload, every edge joins t
   assert.ok(g.edges.every((e) => keys.has(e.src) && keys.has(e.dst)))
   assert.equal(new Set(g.edges.map((e) => `${e.src}\n${e.dst}\n${e.kind}`)).size, g.edges.length)
 })
+
+test('a vendor entity merged from a personal source is restricted', () => {
+  const r = rows()
+  r.registry.push({ view: 'ca_nhan_ncc', khoa: 'id', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode' }, nhan: 'Riêng', phong_ban: 'X', don_vi: 'ns', ca_nhan: true })
+  r.records.ca_nhan_ncc = [{ id: 'P1', mst: '9900100001' }]
+  assert.equal(nodeOf(project(r), 'Vendor:mst:9900100001').scope, 'restricted')
+  assert.equal(nodeOf(project(rows()), 'Vendor:mst:9900100001').scope, 'org')
+})
