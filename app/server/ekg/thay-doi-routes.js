@@ -51,21 +51,23 @@ const versionsOf = async (svc, key) => (await gw(svc, `/workflow/repository/proc
   .sort((a, b) => b.version - a.version)
 
 // The process the viewer may use: its versions (newest first) and the latest one read.
-async function open(svc, user, key) {
+async function open(svc, user, key, always = false) {
   const versions = isSystemProcess(key) ? [] : await versionsOf(svc, key)
   if (!versions.length) throw new HttpError(404, `Không tìm thấy ${await word('quyTrinh')} này`)
   const xml = await rawXml(svc, versions[0].id)
-  if (!isLeader(user) && !manages(user.roles, managersOf(parseXml(xml)))) throw new HttpError(403, `${await Word('quyTrinh')} này do nhóm khác quản lý`)
-  return { versions, latest: processOf(versions[0], xml) }
+  if ((always || !isLeader(user)) && !manages(user.roles, managersOf(parseXml(xml)))) throw new HttpError(403, `${await Word('quyTrinh')} này do nhóm khác quản lý`)
+  return { versions, latest: processOf(versions[0], xml), head: { def: versions[0], bpmn: xml } }
 }
 
 // One deployed version as bpmn + decision tables; a table that is not deployed any more is left out.
-async function readVersion(svc, key, v) {
-  const def = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&version=${v}`)).data?.[0]
-  if (!def) throw new HttpError(404, NO_VERSION)
-  const bpmn = await rawXml(svc, def.id)
-  const p = processOf(def, bpmn)
-  const dmns = (await Promise.all(p.rules.map((k) => dmnXml(gw, svc, k)))).filter(Boolean).map((xml) => ({ xml }))
+async function readVersion(svc, key, v, { head, noDmn = false }) {
+  let { def, bpmn } = head.def.version === v ? head : {}
+  if (!def) {
+    def = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&version=${v}`)).data?.[0]
+    if (!def) throw new HttpError(404, NO_VERSION)
+    bpmn = await rawXml(svc, def.id)
+  }
+  const dmns = noDmn ? [] : (await Promise.all(processOf(def, bpmn).rules.map((k) => dmnXml(gw, svc, k)))).filter(Boolean).map((xml) => ({ xml }))
   return { def, bpmn, dmns, name: def.name || key }
 }
 
@@ -163,12 +165,12 @@ app.get('/api/thay-doi/:key', async (req) => platform(async () => {
   const [from, to] = [tu === undefined ? null : toVersion(tu), den === undefined ? null : toVersion(den)]
   if ((tu !== undefined && from === null) || (den !== undefined && to === null) || (from !== null && to !== null && from >= to)) throw new HttpError(400, BAD)
   const svc = await bffToken()
-  const { versions, latest } = await open(svc, req.user, req.params.key)
+  const { versions, latest, head } = await open(svc, req.user, req.params.key)
   const after = to ?? versions[0].version
   const before = from ?? versions.map((v) => v.version).find((v) => v < after)
   if (from !== null && from >= after) throw new HttpError(400, BAD)
   if (before === undefined) throw new HttpError(400, ONE_VERSION)
-  const [b, a] = [await readVersion(svc, req.params.key, before), await readVersion(svc, req.params.key, after)]
+  const [b, a] = [await readVersion(svc, req.params.key, before, { head }), await readVersion(svc, req.params.key, after, { head })]
   return impact(svc, req.params.key, latest, b, a, { loai: 'phien-ban', phienBan: before }, { loai: 'phien-ban', phienBan: after })
 }))
 
@@ -180,8 +182,10 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => pl
   if (!checkGraphShape(graph).ok) throw new HttpError(400, UNREADABLE)
   const svc = await bffToken()
   const key = req.params.key
-  const { versions, latest } = await open(svc, req.user, key)
-  const base = await readVersion(svc, key, baseVersion)
+  const { versions, latest, head } = await open(svc, req.user, key, true)
+  if (!versions.some((v) => v.version === baseVersion)) throw new HttpError(404, NO_VERSION)
+  // The draft replaces the latest version when deployed, so it is compared with that one; baseVersion only tells it is stale.
+  const base = await readVersion(svc, key, versions[0].version, { head })
   const sources = await loadSources(gw, svc)
   let prepared
   try { prepared = prepareGraph({ ...graph, process: { ...graph.process, keySource: 'deployed' } }, { sources }) } catch { throw new HttpError(400, INCOMPLETE) }
@@ -189,7 +193,7 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => pl
   let pkg
   try { pkg = graphToPackage(prepared, { sources }) } catch { throw new HttpError(400, INCOMPLETE) }
   const draft = { bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns).map((xml) => ({ xml })), name: prepared.process.name || key }
-  return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: baseVersion }, { loai: 'nhap', baseVersion, cu: baseVersion < versions[0].version })
+  return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: versions[0].version }, { loai: 'nhap', baseVersion, cu: baseVersion < versions[0].version })
 }))
 
 app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
@@ -198,8 +202,8 @@ app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
   if (req.query.phienBan !== undefined && v === null) throw new HttpError(400, BAD)
   const svc = await bffToken()
   const key = req.params.key
-  const { versions } = await open(svc, req.user, key)
-  const side = await readVersion(svc, key, v ?? versions[0].version)
+  const { versions, head } = await open(svc, req.user, key)
+  const side = await readVersion(svc, key, v ?? versions[0].version, { head, noDmn: true })
   const activities = []
   let limited = false
   for (let page = 0; page < MAX_PAGES; page++) {
