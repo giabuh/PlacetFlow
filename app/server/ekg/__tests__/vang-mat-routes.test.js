@@ -102,7 +102,7 @@ test('the simulation lists a stalled request and adds role labels', async (t) =>
   const r = res.json()
   assert.equal(r.tac.length, 1)
   assert.equal(r.tac[0].title, 'Mua')
-  assert.match(r.tac[0].lyDo, /Chỉ Hoàng Hà giữ vai trò tp-mkt/)
+  assert.match(r.tac[0].lyDo, /Chỉ Hoàng Hà giữ vai trò Trưởng phòng Marketing/)
   const gd = (await call('/api/vang-mat/thu?nguoi=giamdoc&soNgay=9')).json()
   assert.deepEqual(gd.duBao[0].motMinh, [{ ma: 'ban-giam-doc', ten: 'Ban giám đốc' }])
   assert.equal(gd.duBao[0].duKien, 1)
