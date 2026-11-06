@@ -70,11 +70,11 @@ export function navGroups({ roles, reviewer, taskCount, hasInsights, processes =
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen' })[route.name] ?? route.name
+export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao' })[route.name] ?? route.name
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
-  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen' })[route.name] ?? route.name
+  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao' })[route.name] ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

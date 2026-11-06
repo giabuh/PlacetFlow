@@ -37,6 +37,7 @@ import BanSao from './features/ban-sao/BanSao.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
+import TrinhDien from './features/ban-sao/TrinhDien.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -139,7 +140,7 @@ const allowed = computed(() => {
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
   if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
-  if (['theoNgay', 'banSao'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['theoNgay', 'banSao', 'trinhDien'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return !loaded.value || roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || canReview(roles, roleCatalog.value)
   if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
   return true
@@ -214,7 +215,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Apps v-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
+  <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">

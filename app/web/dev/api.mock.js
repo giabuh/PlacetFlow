@@ -532,3 +532,40 @@ const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị củ
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && user.realm_access.roles.includes(d.issuer_group)
+
+// The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
+// `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
+export async function stream(path, { signal } = {}) {
+  if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
+  const { nodes } = F.banSaoKhung(who)
+  const processes = nodes.filter((n) => n.kind === 'Process')
+  const steps = nodes.filter((n) => n.kind === 'Step')
+  const part = (key) => key.split(':').slice(1)
+  const script = []
+  for (const p of processes) {
+    script.push({ loai: 'gui', quyTrinh: p.key.slice('Process:'.length) })
+    for (const s of steps.filter((x) => x.key.startsWith(`Step:${part(p.key)[0]}:`))) {
+      const [quyTrinh, buoc] = part(s.key)
+      script.push({ loai: 'quyet-dinh', quyTrinh, buoc, ketQua: ['duyet', 'tu-choi', 'bo-sung'][script.length % 3] })
+    }
+    script.push({ loai: 'dong-bo', version: script.length })
+  }
+  if (!script.length) script.push({ loai: 'dong-bo', version: 1 })
+  const enc = new TextEncoder()
+  let timer
+  let i = 0
+  const send = (c, text) => { try { c.enqueue(enc.encode(text)) } catch { /* closed */ } }
+  return new ReadableStream({
+    start(c) {
+      send(c, 'event: chao\ndata: {"version":1,"syncedAt":null}\n\n')
+      const beat = () => {
+        const e = script[i++ % script.length]
+        send(c, `: ping\n\nevent: ${e.loai}\ndata: ${JSON.stringify({ ...e, at: new Date().toISOString() })}\n\n`)
+      }
+      setTimeout(beat, 800)
+      timer = setInterval(beat, 3000)
+      signal?.addEventListener('abort', () => { clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearInterval(timer) },
+  })
+}
