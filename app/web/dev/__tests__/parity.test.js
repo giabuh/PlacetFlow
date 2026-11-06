@@ -176,6 +176,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
+    if (path === '/data/rpc/dinh_muc_nguon') return { phieu: [{ issued_at: ago(3), so_tien: 15000000 }], so_chi_cu: [{ ma: 'SC-001', ngay: ago(9), loai_chi: 'Mua sắm', so_tien: 3500000 }], total: 18500000 }
     if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
     if (path.startsWith('/data/rpc/ekg_hoi_')) return HOI_DAP_RPC[path.slice('/data/rpc/'.length)]
@@ -287,6 +288,24 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
     sameShape(await realAll(who, ['/api/overview?days=30'], { empty: true }), mockUsers.map((u) => F.overview(u, 30, true)))
   })
 }
+
+test('the mock lineage has the route\'s shape and labels: a requester finished, a reviewer waiting, a leader process.approved, quota.used and issued', async () => {
+  const XNK = 'xac-nhan-sinh-vien'
+  const cases = [['sv', 'finished', ''], ['ctsv', 'waiting', ''], ['lead', 'process.approved', `&quyTrinh=${XNK}`], ['lead', 'quota.used', '&donVi=hcth'], ['lead', 'issued', '']]
+  const reals = [], mocks = []
+  for (const [who, so, extra] of cases) {
+    const [real] = await realAll(who, [`/api/overview/nguon-goc?days=30&so=${so}${extra}`])
+    const mock = F.lineage(who, 30, so, { quyTrinh: extra.includes('quyTrinh') ? XNK : undefined, donVi: extra.includes('donVi') ? 'hcth' : undefined })
+    assert.ok(real.items.length > 0, `${so}: the real side has items to compare`)
+    reals.push(real)
+    mocks.push(mock)
+    assert.deepEqual(mock.items.map((i) => i.at), mock.items.map((i) => i.at).sort().reverse(), `${so}: newest first`)
+    assert.ok(mock.items.every((i) => !['vanBan', 'phieu'].includes(i.kind) || i.id === null), `${so}: no document id`)
+    if (so === 'quota.used') assert.equal(mock.label, real.label)
+    if (so === 'process.approved') assert.equal(mock.label.replace(/^.* · /, ''), real.label.replace(/^.* · /, ''))
+  }
+  sameShape(reals, mocks)
+})
 
 test('the leader quotas name each unit as the registry labels it, on both sides', async () => {
   const [real] = await realAll('lead', ['/api/overview?days=30'])

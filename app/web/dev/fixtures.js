@@ -16,6 +16,7 @@ import { impactOf } from '../../server/ekg/impact.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday } from '../../server/ekg/dates.js'
 import { apiError } from '../src/core/api-error.js'
+import { money } from '../src/core/format.js'
 
 export const USERS = {
   sv: { name: 'Nguyễn Văn An', preferred_username: '2280600001', realm_access: { roles: ['sinh-vien'] } },
@@ -866,8 +867,64 @@ export function overview(who, days, empty = false) {
     table,
     quotas: view === 'leader'
       ? (empty ? [] : [['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]]
-        .map(([unit, used, limit]) => ({ unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
+        .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
       : null,
+  }
+}
+
+// GET /api/overview/nguon-goc for the mock's own figures: the value is the one the mock overview shows, the items are synthetic
+// but add up to it. null when the figure is not on that user's overview (the route's 404).
+const RULES = {
+  count: 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.',
+  hours: 'Trung bình thời gian từ lúc bắt đầu đến lúc kết thúc của các mục đã kết thúc trong kỳ.',
+  percent: 'Tỷ lệ các mục có cảnh báo của AI trên các mục đang chạy.',
+  vnd: 'Tổng các phiếu phê duyệt còn hiệu lực và sổ chi cũ của đơn vị trong năm nay.',
+}
+const COLUMN = { running: 'Đang chạy (hiện tại)', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
+const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
+const staleNote = (t) => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
+const KIND = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
+export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) {
+  const o = overview(who, days, empty)
+  let label, value, unit = 'count', trend = null, ratio = null
+  const card = o.cards.find((c) => c.id === so)
+  const key = /^process\.(\w+)$/.exec(so)?.[1]
+  const row = quyTrinh && o.table?.find((r) => r.key === quyTrinh)
+  const quota = so === 'quota.used' && o.quotas?.find((q) => q.code === donVi)
+  if (card) ({ label, value, trend } = card)
+  else if (row && COLUMN[key]) {
+    label = `${row.name} · ${COLUMN[key]}`
+    value = row[key]
+    unit = key === 'avgHours' ? 'hours' : key === 'aiWarnRate' ? 'percent' : 'count'
+    if (unit === 'percent' && value !== null) ratio = { counted: Math.round(row.running * value / 100), of: row.running }
+  } else if (quota) {
+    label = `Đã dùng · ${quota.unit}`
+    value = quota.used
+    unit = 'vnd'
+  } else return null
+  const total = unit === 'count' ? value : 0
+  const n = Math.min(total, 50)
+  // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
+  const members = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
+    : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : []
+  // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
+  const synthetic = (_, i) => {
+    const kind = KIND[so] ?? 'hoSo', id = kind === 'vanBan' ? null : `m${i}`
+    return { kind, id, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), note: kind === 'hoSo' ? NAME['xac-nhan-sinh-vien'] : null, href: kind === 'hoSo' && o.view === 'requester' ? `#/de-nghi/${id}` : null }
+  }
+  const items = quota
+    ? [{ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: ago(48), note: money(quota.used - 3500000), href: null },
+      { kind: 'soChiCu', id: 'SC-001', title: 'SC-001 · Mua sắm', at: ago(240), note: money(3500000), href: null }]
+    : Array.from({ length: n }, (_, i) => ({ note: null, ...(members[i] ?? synthetic(null, i)) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  return {
+    metric: so, label, value, unit, rule: RULES[unit],
+    period: NOW.has(so) ? null : { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() },
+    previous: trend ? { value: trend.prev } : null, ratio, limited: false, computedAt: new Date().toISOString(),
+    sources: [{ name: quota ? 'Định mức (tai_chinh.dinh_muc)' : 'Lịch sử quy trình (Flowable)', detail: quota ? '' : 'các mục bắt đầu hoặc kết thúc trong kỳ; tối đa 1000 mỗi lần đọc' }],
+    items, more: total - n,
+    check: quota ? { sum: quota.used, matches: true } : null,
   }
 }
 

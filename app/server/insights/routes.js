@@ -10,9 +10,10 @@ import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.js
 import { UUID, labelOf } from '../documents/labels.js'
 import { managersOf } from '../workflow/definitions.js'
 import { isSystemProcess } from '../workflow/system.js'
-import { summarize, chooseView, periodBounds, DAYS } from './overview.js'
+import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.js'
 import { operationsBoard } from './operations.js'
 import { fixedReviewGroups } from './watch.js'
+import { vnd } from '../ekg/format.js'
 
 const enc = encodeURIComponent
 // Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
@@ -83,8 +84,9 @@ app.get('/api/insights', aiLimit, async (req) => {
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
-// and filters them to that scope before summarize counts them.
-app.get('/api/overview', async (req) => {
+// and filters them to that scope before summarize counts them. The lineage route reads the same, without the
+// requester's per-request progress reads.
+async function loadOverview(req, { progress: withProgress = true } = {}) {
   const days = DAYS.find((d) => String(d) === String(req.query.days ?? '30'))
   if (!days) throw new HttpError(400, `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
   const { username, roles } = req.user
@@ -165,7 +167,7 @@ app.get('/api/overview', async (req) => {
   const scopeKeys = new Set(scope.map((p) => p.key))
 
   let progress = null
-  if (view === 'requester') {
+  if (view === 'requester' && withProgress) {
     const open = instances.filter((i) => !i.endTime).sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
     progress = await Promise.all(open.map(async (i) => {
       const [task, doc] = await Promise.all([
@@ -211,8 +213,28 @@ app.get('/api/overview', async (req) => {
   documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))
   const ids = new Set(documents.map((d) => d.id))
 
-  return summarize({ terms, view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
+  return { terms, view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
     instances, tasks, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
-    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri, progress })
+    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri, progress }
+}
+
+app.get('/api/overview', async (req) => summarize(await loadOverview(req)))
+
+// The records behind one overview figure (spec 7): the same reads and scope as the overview, one figure kept.
+// shortcut: reads the whole overview for one figure; cache the input per user and period if this gets slow.
+app.get('/api/overview/nguon-goc', async (req) => {
+  const input = await loadOverview(req, { progress: false })
+  const found = lineageOf(input, String(req.query.so ?? ''), { process: req.query.quyTrinh ?? null, unit: req.query.donVi ?? null })
+  if (!found) throw new HttpError(404, 'Không có số liệu này trên trang tổng quan của bạn')
+  let members = found.members, check = null
+  if (found.metric === 'quota.used') {
+    const r = await gw(await bffToken(), '/data/rpc/dinh_muc_nguon', { method: 'POST', body: { p: { don_vi: req.query.donVi } } })
+    members = [...r.phieu.map((x) => ({ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: x.issued_at, note: vnd(x.so_tien), href: null })),
+      ...r.so_chi_cu.map((x) => ({ kind: 'soChiCu', id: x.ma, title: x.loai_chi ? `${x.ma} · ${x.loai_chi}` : x.ma, at: x.ngay, note: vnd(x.so_tien), href: null }))]
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    check = { sum: r.total, matches: r.total === found.value }
+  }
+  const { members: _, ...figure } = found
+  return { ...figure, computedAt: input.now.toISOString(), items: members.slice(0, LINEAGE_ITEMS), more: Math.max(0, members.length - LINEAGE_ITEMS), check }
 })
 }
