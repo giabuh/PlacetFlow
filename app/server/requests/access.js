@@ -5,8 +5,15 @@ import { toVariables } from '../workflow/forms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
 import { isReview, parseTrail } from './instances.js'
+import { KEY } from '../infra/pdftext.js'
 
 const enc = encodeURIComponent
+
+// A key the store never gave fails only when the paper is issued, after every approval, and the request then comes back
+// to the approver forever. Stop it at the door.
+function checkAttachment(values) {
+  if (values.attachment && !KEY.test(values.attachment)) throw new HttpError(400, 'Tệp đính kèm không hợp lệ, hãy tải lại tệp')
+}
 
 export function requestAccess(ctx) {
 const { gw, taskForm, startForm, words, w, W } = ctx
@@ -45,6 +52,7 @@ async function requireLatest(svc, def) {
 async function completeTask(svc, user, task, values) {
   const props = await taskForm(svc, task.id)
   const draft = validateDraft(props, values, false)
+  checkAttachment(draft.values)
   let variables = toVariables(props, draft.values)
   const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
@@ -89,5 +97,5 @@ async function completeTask(svc, user, task, values) {
   })
 }
 
-return { allowedTask, startableDefinition, requireLatest, completeTask }
+return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment }
 }

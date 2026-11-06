@@ -490,6 +490,20 @@ test('a task that no longer exists says it was handled', async (t) => {
   }
 })
 
+test('an attachment key the store never gave is refused when sending, not after every approval', async (t) => {
+  const { state, call } = await fixture(t)
+  state.route = (path) => {
+    if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: [...fields, { id: 'attachment', name: 'Tệp', writable: true, type: 'string' }] }
+  }
+  const body = (attachment) => ({ processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', attachment } })
+  const bad = await call('/api/requests', body('documents/abc.pdf'))
+  assert.equal(bad.statusCode, 400, bad.body)
+  assert.equal(bad.json().message, 'Tệp đính kèm không hợp lệ, hãy tải lại tệp')
+  assert.equal(state.writes.length, 0)
+  const good = await call('/api/requests', body('6f9619ff-8b86-4d01-b42d-00cf4fc964ff/bao-gia.pdf'))
+  assert.equal(good.statusCode, 200, good.body)
+})
+
 test('a second click on an approval that already went through says it was handled, not a platform failure', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
   state.route = (path, opts) => {
