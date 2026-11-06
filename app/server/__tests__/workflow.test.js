@@ -747,6 +747,87 @@ test('the overview accepts only 7, 30 or 90 days and defaults to 30', async (t) 
   assert.equal(res.json().days, 30)
 })
 
+test('the lineage route refuses a bad period and a figure the viewer does not have', async (t) => {
+  const { call } = await fixture(t)
+  assert.equal((await call('/api/overview/nguon-goc?days=15&so=running', undefined, 'GET')).statusCode, 400)
+  const unknown = await call('/api/overview/nguon-goc?days=30&so=khong-co', undefined, 'GET')
+  assert.equal(unknown.statusCode, 404)
+  assert.equal(unknown.json().message, 'Không có số liệu này trên trang tổng quan của bạn')
+  assert.equal((await call('/api/overview/nguon-goc?days=30&so=stale', undefined, 'GET')).statusCode, 404)
+})
+
+test('the lineage route lists at most 50 records, newest first, and counts the rest', async (t) => {
+  const { state, call } = await fixture(t)
+  const ended = Array.from({ length: 60 }, (_, n) => ({ id: `p${n}`, processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
+    startTime: daysAgo(20), endTime: daysAgo(1 + n * 0.1), endActivityId: 'end-approved', variables: vars({ title: `Việc ${n}`, initiator: 'sv1' }) }))
+  state.route = (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    return opts.body.finished === false || !opts.body.variables ? { total: 0, data: [] } : { total: 60, data: ended }
+  }
+  const res = await call('/api/overview/nguon-goc?days=30&so=finished', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.equal(body.value, 60)
+  assert.equal(body.items.length, 50)
+  assert.equal(body.more, 10)
+  assert.equal(body.check, null)
+  assert.deepEqual(body.items.map((i) => i.at), body.items.map((i) => i.at).sort().reverse())
+  assert.ok(body.items.every((i) => /^#\/de-nghi\/p\d+$/.test(i.href)))
+  assert.equal(new Date(body.computedAt).toISOString(), body.computedAt)
+  assert.equal('members' in body, false)
+})
+
+test('the quota lineage lists the slips and the old ledger rows and checks their sum', async (t) => {
+  const quotas = [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 300, con_lai: -290 }]
+  const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' }, quotas })
+  const rpc = []
+  let total = 300
+  state.route = (path, opts) => {
+    if (path !== '/data/rpc/dinh_muc_nguon') return undefined
+    rpc.push({ body: opts.body, token: state.paths.at(-1).token })
+    return { year: 2026, phieu: [{ issued_at: '2026-10-02T03:00:00Z', so_tien: 100 }],
+      so_chi_cu: [{ ma: 'SC-1', ngay: '2026-03-01', loai_chi: 'In ấn', so_tien: 200 }], total }
+  }
+  const res = await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=hcth', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(rpc, [{ body: { p: { don_vi: 'hcth' } }, token: 'service' }])
+  const body = res.json()
+  assert.equal(body.value, 300)
+  assert.deepEqual(body.items, [
+    { kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: '2026-10-02T03:00:00Z', note: '100 đ', href: null },
+    { kind: 'soChiCu', id: 'SC-1', title: 'SC-1 · In ấn', at: '2026-03-01', note: '200 đ', href: null }])
+  assert.deepEqual(body.check, { sum: 300, matches: true })
+  total = 299
+  assert.deepEqual((await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=hcth', undefined, 'GET')).json().check, { sum: 299, matches: false })
+  assert.equal((await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=khac', undefined, 'GET')).statusCode, 404)
+  assert.equal(rpc.length, 2)
+})
+
+test('the quota lineage is for leaders only and makes no call for anyone else', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' },
+    quotas: [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }] })
+  const res = await call('/api/overview/nguon-goc?days=30&so=quota.used&donVi=hcth', undefined, 'GET')
+  assert.equal(res.statusCode, 404)
+  assert.equal(state.paths.some((p) => p.path.includes('dinh_muc_nguon')), false)
+})
+
+test('the lineage route makes the same reads as the overview, minus the requester progress reads', async (t) => {
+  for (const user of [{ username: 'sv1', roles: ['sinh-vien'], token: 'user' }, { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' }]) {
+    const seen = []
+    for (const url of ['/api/overview?days=30', '/api/overview/nguon-goc?days=30&so=running']) {
+      const { state, call } = await fixture(t, { user })
+      state.route = (path, opts) => {
+        if (path !== '/workflow/query/historic-process-instances') return undefined
+        return { total: 1, data: opts.body.finished === false ? [{ id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
+          startTime: daysAgo(2), endTime: null, variables: vars({ title: 'Đi', initiator: 'sv1' }) }] : [] }
+      }
+      assert.equal((await call(url, undefined, 'GET')).statusCode, 200)
+      seen.push(state.paths.map((p) => (p.path + JSON.stringify(p.body)).replace(/\d{4}-\d\d-\d\dT[^Z"]*Z/g, 'NOW')).filter((p) => !p.startsWith('/workflow/runtime/tasks?processInstanceId=')))
+    }
+    assert.deepEqual(seen[1], seen[0], user.username)
+  }
+})
+
 test('administrators list only the processes their groups manage, with the managers', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
   state.route = definitions(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'], (path) => {
@@ -901,7 +982,7 @@ test('a leader reads every process, the budgets, and hides trends when a query h
   assert.equal(body.view, 'leader')
   assert.equal(body.limited, true)
   // The unit reads as the registry labels it (api.nguon_du_lieu, dinh_muc_con_lai.don_vi.gia_tri), as on the review card.
-  assert.deepEqual(body.quotas, [{ unit: 'Phòng Hành chính - Tổng hợp', used: 1, limit: 10, left: 9 }])
+  assert.deepEqual(body.quotas, [{ code: 'hcth', unit: 'Phòng Hành chính - Tổng hợp', used: 1, limit: 10, left: 9 }])
   assert.deepEqual(body.table.map((r) => r.key), ['xac-nhan-sinh-vien'])
   const since = Date.parse(queries.find((q) => isQuery(q, 'startedAfter')).startedAfter)
   assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)
@@ -913,7 +994,7 @@ test('a leader overview still answers when the linked-data registry fails, namin
   state.route = (path) => (path === '/workflow/query/historic-process-instances' ? { total: 0, data: [] } : undefined)
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().quotas, [{ unit: 'hcth', used: 1, limit: 10, left: 9 }])
+  assert.deepEqual(res.json().quotas, [{ code: 'hcth', unit: 'hcth', used: 1, limit: 10, left: 9 }])
 })
 
 test('a request waiting at the requester\'s supplement task does not count that task as a step', async (t) => {

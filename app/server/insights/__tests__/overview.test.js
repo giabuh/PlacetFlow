@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DAYS, chooseView, periodBounds, vnDay, summarize, decisionVerb, trailLine } from '../overview.js'
+import { DEFAULT_TERMS } from '../../org/terms.js'
+import { DAYS, chooseView, periodBounds, vnDay, summarize, lineageOf, LINEAGE_ITEMS, decisionVerb, trailLine } from '../overview.js'
 
 const now = new Date('2026-10-31T12:00:00Z')
 const HOUR = 3600 * 1000
@@ -232,7 +233,7 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
       { key: 'p', name: 'Quy trình P', approved: 1, rejected: 1, running: 1 },
     ],
   })
-  assert.deepEqual(o.quotas[0], { unit: 'Khoa Công nghệ thông tin', used: 30000000, limit: 100000000, left: 70000000 })
+  assert.deepEqual(o.quotas[0], { code: 'Khoa Công nghệ thông tin', unit: 'Khoa Công nghệ thông tin', used: 30000000, limit: 100000000, left: 70000000 })
   assert.equal(o.progress, null)
   assertFinite(o)
 
@@ -421,4 +422,139 @@ test('summarize counts end ids by pattern: end-approved-2 approved, end-rejected
   }))
   const row = o.table.find((r) => r.key === 'p')
   assert.deepEqual([row.approved, row.rejected], [1, 1])
+})
+
+// Spec 7: every figure of summarize opens into the records it counts, computed by the same code.
+const rich = (view) => {
+  const a = ago(3 * DAY)
+  const b = ago(5 * DAY)
+  const p = ago(40 * DAY)
+  return input({
+    view, username: 'canbo', roles: ['ctsv'], days: 30,
+    processes: view === 'requester' ? [] : [{ key: 'p', name: 'Quy trình P' }, { key: 'q', name: 'Quy trình Q' }],
+    instances: [
+      inst({ id: 'run', title: null, startTime: a, trail: [row({ at: ago(2 * DAY) }), row({ by: 'khac', at: ago(DAY) })] }),
+      inst({ id: 'a', startTime: a, endTime: after(a, 20.5 * HOUR), endActivityId: 'end-approved', aiVerdict: 'can-luu-y', trail: [row({ at: ago(100 * DAY) })] }),
+      inst({ id: 'b', startTime: b, endTime: after(b, 10 * HOUR), endActivityId: 'end-rejected', aiVerdict: 'khong-du-dieu-kien' }),
+      inst({ id: 'neg', startTime: b, endTime: ago(6 * DAY), endActivityId: 'end-approved', aiVerdict: 'hop-le' }),
+      inst({ id: 'c', startTime: ago(2 * DAY), aiVerdict: 'hop-le' }),
+      inst({ id: 'prev', startTime: p, endTime: after(p, HOUR), endActivityId: 'end-approved' }),
+      inst({ id: 'out', processKey: 'x', startTime: a, endTime: after(a, HOUR), endActivityId: 'end-approved', trail: [row()] }),
+    ],
+    tasks: [
+      task({ id: 't1', processInstanceId: 'run', name: 'Duyệt', createTime: ago(4 * DAY) }),
+      task({ id: 't2', processInstanceId: 'a', name: 'Duyệt', aiVerdict: 'can-luu-y' }),
+      task({ id: 't3', processInstanceId: 'b', name: 'Bổ sung', review: false }),
+      task({ id: 'tout', processKey: 'x' }),
+    ],
+    documents: [
+      doc({ id: 'd1', issued_at: ago(DAY) }), doc({ id: 'd2', issued_at: ago(40 * DAY) }), doc({ id: 'd3', process_key: 'x' }),
+      doc({ id: 'd4', holder_id: 'canbo', status: 'hop-le' }), doc({ id: 'd5', holder_id: 'canbo', status: 'da-thu-hoi' }),
+    ],
+    quotas: view === 'leader' ? [{ don_vi: 'hcth', han_muc: 10, da_duyet: 300, con_lai: -290 }] : null,
+  })
+}
+const COLUMNS = ['running', 'approved', 'rejected', 'avgHours', 'aiWarnRate']
+
+test('lineageOf: every card and table figure equals what summarize shows, with that many members', () => {
+  for (const view of VIEWS) {
+    const inp = rich(view)
+    const s = summarize(inp)
+    for (const c of s.cards) {
+      const l = lineageOf(inp, c.id)
+      assert.equal(l.value, c.value, `${view} ${c.id}`)
+      assert.equal(l.members.length, c.value, `${view} ${c.id}`)
+      assert.deepEqual(l.previous, c.trend ? { value: c.trend.prev } : null, `${view} ${c.id}`)
+      assert.ok(l.rule.length > 0 && l.label === c.label)
+    }
+    for (const r of s.table ?? []) {
+      for (const k of COLUMNS) assert.equal(lineageOf(inp, `process.${k}`, { process: r.key }).value, r[k], `${view} ${r.key} ${k}`)
+    }
+    assert.equal(lineageOf(inp, 'process.running', { process: 'p' }) === null, view === 'requester')
+  }
+})
+
+test('lineageOf: nothing outside the scope is a member', () => {
+  for (const view of ['reviewer', 'leader', 'admin']) {
+    const inp = rich(view)
+    const ids = [...summarize(inp).cards.map((c) => c.id)].flatMap((id) => lineageOf(inp, id).members.map((m) => m.id))
+    assert.ok(!ids.includes('out') && !ids.includes('tout'), view)
+  }
+})
+
+test('lineageOf: links only to the viewer\'s own requests and tasks, never a document id', () => {
+  const req = rich('requester')
+  const hrefs = (inp, id) => lineageOf(inp, id).members.map((m) => m.href)
+  assert.ok(hrefs(req, 'running').length > 0 && hrefs(req, 'running').every((h) => /^#\/de-nghi\//.test(h)))
+  assert.ok(hrefs(req, 'finished').every((h) => /^#\/de-nghi\//.test(h)))
+  assert.deepEqual(hrefs(req, 'supplement'), ['#/viec/t3'])
+  assert.deepEqual(hrefs(rich('reviewer'), 'waiting').sort(), ['#/viec/t1', '#/viec/t2'])
+  const lead = rich('leader')
+  assert.ok(lineageOf(lead, 'stale').members.length > 0)
+  for (const id of ['stale', 'running', 'finished']) assert.ok(hrefs(lead, id).every((h) => h === null))
+  for (const [inp, id] of [[req, 'validDocs'], [rich('reviewer'), 'issued'], [lead, 'issued']]) {
+    const m = lineageOf(inp, id).members
+    assert.ok(m.length > 0 && m.every((x) => x.id === null && x.href === null))
+  }
+  const stale = lineageOf(lead, 'stale').members[0]
+  assert.equal(stale.note, 'quá 3 ngày')
+  assert.equal(stale.title, 'Duyệt · Quy trình P')
+})
+
+test('lineageOf: average hours and AI warning members', () => {
+  const inp = rich('leader')
+  const avg = lineageOf(inp, 'process.avgHours', { process: 'p' })
+  assert.deepEqual(avg.members.map((m) => m.id).sort(), ['a', 'b'])
+  assert.equal(avg.members.find((m) => m.id === 'a').note, '20,5 giờ')
+  assert.equal(avg.unit, 'hours')
+  assert.ok(avg.period)
+  const warn = lineageOf(inp, 'process.aiWarnRate', { process: 'p' })
+  assert.deepEqual(warn.ratio, { counted: 2, of: 5 })
+  assert.equal(warn.value, 40)
+  assert.deepEqual(warn.members.map((m) => m.note).sort(), ['Cần lưu ý', 'Không đủ điều kiện'])
+  const none = lineageOf(inp, 'process.aiWarnRate', { process: 'q' })
+  assert.deepEqual([none.value, none.members, none.ratio], [null, [], { counted: 0, of: 0 }])
+  assert.equal(lineageOf(inp, 'process.running', { process: 'p' }).period, null)
+})
+
+test('lineageOf: unknown figures, another view\'s cards and unknown processes or units are null', () => {
+  const lead = rich('leader')
+  for (const id of ['constructor', 'x', '__proto__', 'process.constructor', 'waiting', 'quota']) assert.equal(lineageOf(lead, id, { process: 'p' }), null, id)
+  assert.equal(lineageOf(lead, 'process.running'), null)
+  assert.equal(lineageOf(lead, 'process.running', { process: 'zzz' }), null)
+  assert.equal(lineageOf(lead, 'process.running', { process: 'constructor' }), null)
+  assert.equal(lineageOf(rich('requester'), 'process.running', { process: 'p' }), null)
+  assert.equal(lineageOf(lead, 'quota.used', { unit: 'khac' }), null)
+  assert.equal(lineageOf(lead, 'quota.used'), null)
+  for (const view of ['requester', 'reviewer', 'admin']) assert.equal(lineageOf({ ...rich(view), quotas: [{ don_vi: 'hcth', da_duyet: 1 }] }, 'quota.used', { unit: 'hcth' }), null)
+})
+
+test('lineageOf: the quota figure and the quota row code', () => {
+  const lead = rich('leader')
+  assert.equal(summarize(lead).quotas[0].code, 'hcth')
+  const q = lineageOf(lead, 'quota.used', { unit: 'hcth' })
+  assert.equal(q.value, 300)
+  assert.equal(q.unit, 'vnd')
+  assert.deepEqual([q.members, q.period, q.previous], [[], null, null])
+  assert.equal(q.sources.length, 3)
+})
+
+test('lineageOf: a limited read has no previous value; every rule is a sentence in the organization\'s words', () => {
+  const lim = { ...rich('leader'), limited: true }
+  assert.equal(lineageOf(lim, 'finished').previous, null)
+  assert.equal(lineageOf(lim, 'finished').limited, true)
+  const words = { ...DEFAULT_TERMS, hoSo: 'hồ sơ vụ việc' }
+  assert.match(lineageOf({ ...rich('leader'), terms: words }, 'running').rule, /hồ sơ vụ việc/)
+  for (const view of VIEWS) {
+    const inp = rich(view)
+    for (const c of summarize(inp).cards) assert.ok(lineageOf(inp, c.id).rule.length > 10)
+  }
+  assert.equal(LINEAGE_ITEMS, 50)
+})
+
+test('lineageOf: members are newest first and a decision names its request', () => {
+  const m = lineageOf(rich('reviewer'), 'handled').members
+  assert.deepEqual(m.map((x) => [x.kind, x.id, x.note, x.href]), [['quyetDinh', 'run', 'đã duyệt', null]])
+  const done = lineageOf(rich('leader'), 'finished').members
+  assert.deepEqual(done.map((x) => x.id), ['a', 'b', 'neg'].sort((x, y) => Date.parse(done.find((d) => d.id === y).at) - Date.parse(done.find((d) => d.id === x).at)))
 })
