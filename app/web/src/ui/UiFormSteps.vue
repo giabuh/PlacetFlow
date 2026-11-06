@@ -25,9 +25,9 @@ watch(() => props.current, async () => {
       <li v-for="(step, i) in steps" :key="step.id" class="shrink-0">
         <button type="button" :aria-current="step.id === current ? 'step' : undefined"
           class="flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-button border px-3 text-body font-medium"
-          :class="step.id === current ? 'border-blue bg-blue text-canvas' : 'border-ash bg-canvas text-charcoal hover:bg-paper'"
+          :class="step.id === current ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'"
           @click="emit('select', step.id)">
-          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-small" :class="step.id === current ? 'bg-canvas text-blue' : 'bg-paper text-fog'">{{ i + 1 }}</span>
+          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-small" :class="step.id === current ? 'bg-blue text-canvas' : 'bg-paper text-fog'">{{ i + 1 }}</span>
           <span>{{ step.name }}</span>
           <span v-if="checked && !step.errors" class="text-green"><span aria-hidden="true">✓</span><span class="sr-only">không có lỗi</span></span>
           <span v-if="step.errors" class="rounded-pill bg-red-tint px-2 text-small text-red-deep">{{ step.errors }} lỗi</span>

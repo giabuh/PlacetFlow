@@ -82,3 +82,9 @@ test('an end named Từ chối is red even when its edge has no label; another e
   assert.doesNotMatch(green, /fill-red-tint/)
   assert.match(green, /fill-green-tint/)
 })
+
+test('the legacy theme branch keeps the canvas look: source carries the old class literals', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const src = await readFile(new URL('../FlowDiagram.vue', import.meta.url), 'utf8')
+  for (const lit of ["inject('legacyTheme', false)", "'fill-canvas stroke-smoke'", "'stroke-fog'", "'fill-fog'", "'border border-ash bg-paper-soft'"]) assert.ok(src.includes(lit), lit)
+})

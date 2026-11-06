@@ -19,11 +19,11 @@ const DECISION = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối', 'bo-sung': '
 const SPOKEN = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Chưa tới', maybe: 'Nếu cần' }
 const CARD = {
   good: 'border-card-border border-b-card-edge bg-green-tint/40',
-  current: 'border-blue border-b-blue bg-blue-tint',
-  system: 'border-dashed border-smoke border-b-smoke bg-paper',
-  wait: 'border-dashed border-smoke border-b-smoke bg-canvas',
+  current: 'border-blue bg-blue-tint',
+  system: 'border-dashed border-smoke bg-paper',
+  wait: 'border-dashed border-smoke bg-canvas',
   bad: 'border-red-tint border-b-red bg-red-tint/50',
-  neutral: 'border-dashed border-smoke border-b-smoke bg-canvas',
+  neutral: 'border-dashed border-smoke bg-canvas',
 }
 const MARK = {
   good: 'bg-green text-canvas',

@@ -72,7 +72,7 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
   <div>
     <UiButton v-if="toggle"
       :id="toggleId" size="sm" class="mb-2 aria-pressed:bg-ash aria-pressed:border-charcoal" :aria-pressed="detail" @click="detail = !detail">Chi tiết các bước tự động</UiButton>
-    <div ref="frame" tabindex="0" role="group" :aria-label="label" :class="[fit ? '' : 'max-h-screen', legacy ? 'border border-ash bg-paper-soft' : 'border-2 border-card-border bg-paper']" class="overflow-auto rounded-card">
+    <div ref="frame" tabindex="0" role="group" :aria-label="label" :class="[legacy ? 'border border-ash bg-paper-soft' : 'border-2 border-card-border bg-paper', fit ? '' : 'max-h-screen']" class="overflow-auto rounded-card">
       <svg :width="fit ? '100%' : layout.width" :height="fit ? undefined : layout.height" :viewBox="`0 0 ${layout.width} ${layout.height}`"
         :style="fit ? `max-width: ${layout.width}px` : undefined" :preserveAspectRatio="fit ? 'xMidYMin meet' : undefined" class="block" aria-hidden="true">
         <defs>
