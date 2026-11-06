@@ -34,6 +34,7 @@ import BaiHoc from './features/bai-hoc/BaiHoc.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import TheoNgay from './features/ekg/TheoNgay.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
+import QuyChe from './features/quy-che/QuyChe.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
@@ -140,7 +141,7 @@ const allowed = computed(() => {
   if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
   if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
-  if (['theoNgay', 'banSao', 'trinhDien'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['theoNgay', 'banSao', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return !loaded.value || roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || canReview(roles, roleCatalog.value)
   if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
   return true
@@ -241,6 +242,7 @@ onBeforeUnmount(() => {
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :busy="busy" />
     <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
+    <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <HoiDap v-if="route.name === 'hoiDap' && loaded && allowed" :busy="busy" />
     <BaiHoc v-if="route.name === 'baiHoc' && allowed" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />

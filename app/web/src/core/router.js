@@ -21,6 +21,7 @@ export const ROUTES = {
   theoNgay: 'theo-ngay',
   banSao: 'ban-sao',
   trinhDien: 'trinh-dien',
+  quyChe: 'quy-che',
   admin: 'quan-ly',
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',

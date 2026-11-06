@@ -1252,3 +1252,147 @@ export const banSaoXuat = (who, dang, ngay) => {
   }
 }
 export const TWIN = twin
+
+// Spec 4 (quy chế), in the shapes of the BFF (spec C3): GET/POST /api/quy-che, /api/quy-che/:ma, /:ma/so-sanh,
+// POST /:ma/de-xuat, POST /:ma/lien-ket, GET /api/quy-che/ung-vien. The store is plain data owned by the mock (api.mock.js).
+export const NO_POLICY = 'Không tìm thấy quy chế này'
+export const NO_POLICY_VIEW = 'Bạn không được xem quy chế'
+export const NO_CLAUSE = 'Không tìm thấy Điều nào trong văn bản'
+export const NO_PROCESS = 'Không tìm thấy quy trình'
+export const OTHER_TEAM = 'Quy trình này do nhóm khác quản lý'
+export const BAD_POLICY = 'Thiếu hoặc sai thông tin'
+const PROCESS_NAME = { 'mua-sam': 'Đề nghị mua sắm', 'tam-ung': 'Tạm ứng', 'thanh-toan': 'Thanh toán' }
+// Who manages each process (the BPMN's quanLyNhom); an unknown key has no managers, so any administrator manages it.
+const QC_MANAGERS = { 'mua-sam': ['ctsv'], 'tam-ung': ['ctsv'], 'thanh-toan': ['ctsv'] }
+// null: no such process. A process the processes page knows (ADMIN_PROCESSES) keeps its own managers.
+const managersOf = (key) => QC_MANAGERS[key] ?? adminProcess(key)?.managers ?? null
+// The real routes' order: unknown process 404, someone else's 403.
+const mustManage = (who, key) => {
+  const m = managersOf(key)
+  if (!m) throw apiError(404, { message: NO_PROCESS })
+  if (!manages(who, m)) throw apiError(403, { message: OTHER_TEAM })
+}
+const canSee = (who, key) => !isAdmin(who) || manages(who, managersOf(key) ?? [])
+const RUNNING = { 'mua-sam': 3, 'tam-ung': 1, 'thanh-toan': 0 }
+const bamOf = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(16).padStart(8, '0').repeat(4) }
+const V1 = [
+  ['Điều 1', 'Phạm vi áp dụng', 'Quy chế áp dụng cho mọi khoản chi nội bộ.'],
+  ['Điều 2', 'Định mức chi', 'Mỗi phòng chi trong định mức năm được giao.'],
+  ['Điều 3', 'Chia nhỏ khoản chi', 'Không chia nhỏ khoản chi để né ngưỡng phê duyệt.'],
+  ['Điều 4', 'Thẩm quyền phê duyệt', 'Trưởng phòng được duyệt khoản chi đến 5.000.000 đồng.'],
+  ['Điều 5', 'Chứng từ', 'Mỗi khoản chi phải có chứng từ hợp lệ.'],
+  ['Điều 6', 'Tạm ứng', 'Tạm ứng phải hoàn ứng trong 30 ngày.'],
+]
+const clause = ([ref, tieu_de, noi_dung], i) => ({ ref, thu_tu: i + 1, tieu_de, noi_dung, bam: bamOf(noi_dung) })
+const cand = (loai, quyTrinh, dich, label, text) => ({ id: `${loai}:${quyTrinh}:${dich}`, loai, quyTrinh, dich, label, text, bam: bamOf(text) })
+export const quyCheCandidates = (quyTrinh) => {
+  const name = PROCESS_NAME[quyTrinh] ?? quyTrinh
+  return [
+    cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
+    cand('luat', quyTrinh, 'dinh-muc#r1', `${name}: định mức · r1 · Trong định mức năm`, 'dinh muc trong dinh muc nam'),
+    cand('buoc', quyTrinh, 'tpReview', 'Bước Trưởng phòng duyệt', 'buoc truong phong duyet'),
+  ]
+}
+const link = (ref, quyTrinh, i, trangThai, nguon, tinhTrang = 'ok', lyDo = null) => {
+  const c = quyCheCandidates(quyTrinh)[i]
+  return { ref, loai: c.loai, quyTrinh, quyTrinhTen: PROCESS_NAME[quyTrinh] ?? quyTrinh, dich: c.dich, nhan: c.label, trangThai, nguon, lyDo, tinhTrang }
+}
+export const quyCheSeed = () => ({
+  ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', at: ago(12), versions: { 1: V1.map(clause) },
+  links: [link('Điều 2', 'mua-sam', 1, 'dong-y', 'nguoi'), link('Điều 3', 'mua-sam', 2, 'dong-y', 'nguoi'), link('Điều 4', 'mua-sam', 0, 'dong-y', 'nguoi'), link('Điều 4', 'mua-sam', 2, 'dong-y', 'nguoi'), link('Điều 4', 'tam-ung', 0, 'dong-y', 'nguoi'), link('Điều 6', 'tam-ung', 1, 'dong-y', 'nguoi'), link('Điều 5', 'tam-ung', 0, 'de-xuat', 'tu-khoa', 'ok', 'Dùng chung các từ: chứng từ, ngưỡng')],
+})
+
+const latest = (s) => Math.max(...Object.keys(s.versions).map(Number))
+const reads = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+const need = (who, store, ma, write) => {
+  if (write ? !isAdmin(who) : !reads(who)) throw apiError(403, { message: write ? NOT_ADMIN : NO_POLICY_VIEW })
+  if (ma && ma !== store.ma) throw apiError(404, { message: NO_POLICY })
+}
+// The links a viewer sees: all for a leader, else those of processes they manage.
+const view = ({ ref, ...l }) => ({ ...l, tinhTrang: l.trangThai === 'dong-y' ? l.tinhTrang : null })
+const seen = (who, store, ref) => store.links.filter((l) => l.ref === ref && canSee(who, l.quyTrinh)).map(view)
+const unenforced = (s, v) => s.versions[v].map((c) => c.ref).filter((r) => !s.links.some((l) => l.ref === r && l.trangThai === 'dong-y' && l.tinhTrang !== 'mat'))
+export const quyCheList = (who, store) => {
+  need(who, store, null, false)
+  const v = latest(store)
+  return { items: [{ ma: store.ma, ten: store.ten, phienBan: v, soDieu: store.versions[v].length, chuaThucThi: unenforced(store, v).length, at: store.at }] }
+}
+export const quyCheDetail = (who, store, ma, phienBan) => {
+  need(who, store, ma, false)
+  const n = phienBan == null ? latest(store) : Number(phienBan)
+  if (!Number.isInteger(n) || n < 0) throw apiError(400, { message: BAD_POLICY })
+  if (!store.versions[n]) throw apiError(404, { message: NO_POLICY })
+  const phienBans = Object.keys(store.versions).map(Number).sort((a, b) => a - b)
+  return {
+    ma, ten: store.ten, phienBan: n, phienBans,
+    dieu: store.versions[n].map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung, lienKet: seen(who, store, c.ref) })),
+    chuaThucThi: unenforced(store, n),
+  }
+}
+const affected = (who, store, ref) => [...new Set(store.links.filter((l) => l.ref === ref && l.trangThai === 'dong-y' && canSee(who, l.quyTrinh)).map((l) => l.quyTrinh))]
+  .map((key) => ({ key, name: PROCESS_NAME[key] ?? key, dangChay: RUNNING[key] ?? 0 }))
+export const quyCheDiff = (old, now) => {
+  const by = (list) => new Map(list.map((c) => [c.ref, c]))
+  const a = by(old)
+  const b = by(now)
+  const refs = [...new Set([...old.map((c) => c.ref), ...now.map((c) => c.ref)])]
+  return refs.map((ref) => {
+    const truoc = a.get(ref) ?? null
+    const sau = b.get(ref) ?? null
+    return { ref, status: !truoc ? 'them' : !sau ? 'bo' : truoc.bam === sau.bam ? 'giu' : 'doi', truoc, sau }
+  })
+}
+export const quyCheCompare = (who, store, ma, tu) => {
+  need(who, store, ma, false)
+  const den = latest(store)
+  const from = tu == null ? den - 1 : Number(tu)
+  if (!store.versions[from] || from >= den) throw apiError(400, { message: BAD_POLICY })
+  return { tu: from, den, dieu: quyCheDiff(store.versions[from], store.versions[den]).map((d) => ({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc).tieu_de, anhHuong: d.status === 'doi' || d.status === 'bo' ? affected(who, store, d.ref) : [] })) }
+}
+// A new version: clauses whose text changed turn their confirmed links to "cần xem lại"; the same text is not a new version.
+export const quyCheRegister = (who, store, body) => {
+  need(who, store, null, true)
+  const text = typeof body.text === 'string' ? body.text : null
+  if (typeof body.ten !== 'string' || !body.ten.trim() || (text == null) === (body.fileKey == null) || (text != null && text.length > 200_000)) throw apiError(400, { message: BAD_POLICY })
+  const source = text ?? 'Điều 1. Phạm vi áp dụng\nNội dung đọc từ tệp PDF.\nĐiều 2. Định mức chi\nMỗi phòng chi trong định mức năm được giao.'
+  const found = [...source.matchAll(/^Điều (\d+)\.?[ \t]*(.*)\n?([^\n]*(?:\n(?!Điều \d)[^\n]*)*)/gm)]
+  if (!found.length) throw apiError(400, { message: NO_CLAUSE })
+  const now = found.map((m, i) => clause([`Điều ${m[1]}`, m[2].trim(), m[3].trim()], i))
+  const n = latest(store)
+  const diff = quyCheDiff(store.versions[n], now)
+  if (diff.every((d) => d.status === 'giu')) return { ma: store.ma, phienBan: n, moi: false, soSanh: diff }
+  store.versions[n + 1] = now
+  store.at = new Date().toISOString()
+  for (const d of diff) if (d.status === 'doi') for (const l of store.links) if (l.ref === d.ref && l.trangThai === 'dong-y') l.tinhTrang = 'xem-lai'
+  return { ma: store.ma, phienBan: n + 1, moi: true, soSanh: diff }
+}
+const known = (store, ref) => store.versions[latest(store)].some((c) => c.ref === ref)
+export const quyCheDeXuat = (who, store, ma, body) => {
+  need(who, store, ma, true)
+  if (!known(store, body?.ref)) throw apiError(400, { message: BAD_POLICY })
+  for (const q of ['mua-sam', 'tam-ung']) {
+    const c = quyCheCandidates(q)[0]
+    if (!canSee(who, q) || store.links.some((l) => l.ref === body.ref && l.quyTrinh === q && l.dich === c.dich)) continue
+    store.links.push({ ref: body.ref, loai: c.loai, quyTrinh: q, quyTrinhTen: PROCESS_NAME[q], dich: c.dich, nhan: c.label, trangThai: 'de-xuat', nguon: 'tu-khoa', lyDo: 'Dùng chung các từ: duyệt, ngưỡng', tinhTrang: null })
+  }
+  return { lienKet: seen(who, store, body.ref) }
+}
+export const quyCheLink = (who, store, ma, body) => {
+  need(who, store, ma, true)
+  const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['de-xuat', 'dong-y', 'tu-choi'].includes(body.trangThai)
+  if (!ok) throw apiError(400, { message: BAD_POLICY })
+  mustManage(who, body.quyTrinh)
+  const mine = store.links.find((l) => l.ref === body.ref && l.loai === body.loai && l.quyTrinh === body.quyTrinh && l.dich === body.dich)
+  const c = quyCheCandidates(body.quyTrinh).find((x) => x.dich === body.dich)
+  // As the route: a target that is not a candidate can only be dismissed, never added or confirmed.
+  if (!c && !(mine && body.trangThai === 'tu-choi')) throw apiError(400, { message: BAD_POLICY })
+  if (mine) Object.assign(mine, { trangThai: body.trangThai, nguon: 'nguoi', tinhTrang: 'ok' })
+  else store.links.push({ ref: body.ref, loai: body.loai, quyTrinh: body.quyTrinh, quyTrinhTen: PROCESS_NAME[body.quyTrinh] ?? body.quyTrinh, dich: body.dich, nhan: c?.label ?? body.dich, trangThai: body.trangThai, nguon: 'nguoi', lyDo: null, tinhTrang: 'ok' })
+  return { lienKet: seen(who, store, body.ref) }
+}
+export const quyCheUngVien = (who, quyTrinh) => {
+  if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
+  if (!quyTrinh) throw apiError(400, { message: BAD_POLICY })
+  mustManage(who, quyTrinh)
+  return { items: quyCheCandidates(quyTrinh).map(({ bam, ...c }) => c) }
+}
