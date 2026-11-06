@@ -33,7 +33,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Chỉ liệt kê đổi ở bước, thứ tự bước và dòng của bảng luật; thay đổi khác (ví dụ điều kiện của đường đi) chỉ được báo là có (`thayDoiKhac`), không nêu chi tiết, và không báo được khi hệ thống không đọc nghĩa của quy trình.
   - Nhánh song song được đọc theo thứ tự bắt đầu, nên cạnh đi qua có thể không đúng thứ tự thật.
   - Đường đi thực tế cần lịch sử hoạt động của Flowable ở mức audit trở lên; mức thấp hơn thì không có dữ liệu. Đọc tối đa 10 trang 1000 dòng; quá mức đó thì có cảnh báo `limited`. Đề nghị đang mở cũng được tính.
-  - Đang chạy đọc tối đa 1000 đề nghị mở và 1000 việc mở; chạm mức đó thì có cảnh báo `limited`.
+  - Đang chạy đọc tối đa 1000 đề nghị mở và 1000 việc mở; vượt mức đó thì có cảnh báo `limited`.
   - Đơn vị chỉ có với quy trình có số tiền và đơn vị chịu chi, và chỉ đếm đề nghị đã có cả số tiền lẫn đơn vị.
   - Bản nháp dựa trên phiên bản cũ hơn 100 phiên bản gần nhất được đọc thì trả `404 Không tìm thấy phiên bản này`, không đánh dấu là bản nháp cũ.
 - Bản sao số:

@@ -183,13 +183,16 @@ test('clause effects come from the confirmed links of the process, with the late
   assert.ok(h.s.calls.some((c) => c.startsWith('/data/quy_che_dieu?') && c.includes('phien_ban=eq.3')))
 })
 
-test('limited: 1000 open instances or 1000 open tasks', async (t) => {
+test('limited: more than 1000 open instances or open tasks (exactly 1000 is not)', async (t) => {
   const many = pad(1000, (i) => ({ id: `i${i}`, processDefinitionId: 'mua-sam:1:10', variables: [] }))
-  const h = await harness(t, ADMIN, { hist: many })
+  const h = await harness(t, ADMIN, { hist: many, histTotal: 1001 })
   const a = (await h.call('GET', '/api/thay-doi/mua-sam?tu=1&den=2')).json()
   assert.equal(a.limited, true); assert.equal(a.dangChay.tong, 1000)
-  const t2 = await harness(t, ADMIN, { tasks: pad(1000, () => ({ processInstanceId: 'x', taskDefinitionKey: 'tpReview' })) })
+  const full = pad(1000, () => ({ processInstanceId: 'x', taskDefinitionKey: 'tpReview' }))
+  const t2 = await harness(t, ADMIN, { tasks: full, tasksTotal: 1001 })
   assert.equal((await t2.call('GET', '/api/thay-doi/mua-sam?tu=1&den=2')).json().limited, true)
+  const t3 = await harness(t, ADMIN, { tasks: full, tasksTotal: 1000 })
+  assert.equal((await t3.call('GET', '/api/thay-doi/mua-sam?tu=1&den=2')).json().limited, false)
 })
 
 test('units are null for a process that carries no charged unit', async (t) => {
@@ -309,4 +312,14 @@ test('draft over a seeded link: the clause of the changed row comes back (eq. fi
   assert.deepEqual(l.map((x) => [x.ref, x.ten, x.truoc, x.sau]), [['Điều 4', 'Quy chế chi', 'ok', 'xem-lai']])
   assert.ok(h.s.calls.some((c) => c.includes('quy_trinh=eq.mua-sam&') || c.endsWith('quy_trinh=eq.mua-sam')))
   assert.ok(h.s.calls.every((c) => !c.includes('eq.%22')))
+})
+
+test('duong-di: a row repeated across a page edge counts once', async (t) => {
+  const act = (id, pid, s) => ({ id, processInstanceId: pid, activityId: 'tpReview', activityType: 'userTask', startTime: `2026-01-0${s}T00:00:00Z`, endTime: `2026-01-0${s}T02:00:00Z` })
+  // Page 1 ends with a7 and page 2 starts with a7 again: the tie at the edge was served twice.
+  const acts = [...pad(999, (i) => act(`x${i}`, `p${i}`, 1)), act('a7', 'dup', 1), act('a7', 'dup', 1), act('a8', 'q', 2)]
+  const h = await harness(t, ADMIN, { acts })
+  const r = (await h.call('GET', '/api/thay-doi/mua-sam/duong-di?phienBan=1')).json()
+  assert.equal(r.soHoSo, 1001)
+  assert.equal(r.thoiGian.find((x) => x.buoc === 'tpReview').so, 1001)
 })

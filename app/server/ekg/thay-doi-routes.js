@@ -17,6 +17,7 @@ import { dmnXml } from './dmn-cache.js'
 import { expenseConfig, requestFacts } from './expense.js'
 import { shapeOf, stepEdges, diffShapes, clauseEffects } from './thay-doi.js'
 import { pathsOf } from './duong-di.js'
+import { isLimited, latestDefinitions } from './hop-den-routes.js'
 
 const enc = encodeURIComponent
 const ROLE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
@@ -103,7 +104,7 @@ async function openWork(svc, key, latest, buoc) {
     gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processDefinitionKey: key, finished: false, includeProcessVariables: true, size: PAGE } }),
     gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: PAGE } }),
   ])
-  const limited = (hist.total ?? hist.data.length) >= PAGE || (tasks.total ?? tasks.data.length) >= PAGE
+  const limited = isLimited(hist, PAGE) || isLimited(tasks, PAGE)
   const changed = new Set(buoc.filter((b) => b.trangThai === 'bo' || b.trangThai === 'doi').map((b) => b.id))
   const atChanged = new Set(tasks.data.filter((x) => changed.has(x.taskDefinitionKey)).map((x) => x.processInstanceId))
   const waiting = new Map()
@@ -150,7 +151,7 @@ async function impact(svc, key, latest, before, after, truoc, sau) {
 app.get('/api/thay-doi', async (req) => platform(async () => {
   gate(req.user)
   const svc = await bffToken()
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const defs = await latestDefinitions(gw, svc)
   const mine = (await Promise.all(defs.map(async (d) => isLeader(req.user) || manages(req.user.roles, managersOf(parseXml(await rawXml(svc, d.id)))) ? d : null))).filter(Boolean)
   return { processes: await Promise.all(mine.map(async (d) => {
     const [versions, running] = await Promise.all([versionsOf(svc, d.key), gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`)])
@@ -204,10 +205,12 @@ app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
   const { versions, head } = await open(svc, req.user, key)
   const side = await readVersion(svc, key, v ?? versions[0].version, { head, noDmn: true })
   const activities = []
+  const seen = new Set()
   let limited = false
   for (let page = 0; page < MAX_PAGES; page++) {
     const rows = (await gw(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(side.def.id)}&sort=startTime&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
-    activities.push(...rows)
+    // Flowable sorts activity instances only by startTime (no unique key), so ties can repeat a row across a page edge.
+    for (const r of rows) if (r.id === undefined || !seen.has(r.id)) { seen.add(r.id); activities.push(r) }
     if (rows.length < PAGE) break
     limited = page === MAX_PAGES - 1
   }
