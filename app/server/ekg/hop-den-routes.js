@@ -41,6 +41,15 @@ export const realDate = (s) => {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
 }
 
+export const latestDefinitions = async (gw, svc) =>
+  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+
+// The keys of the processes the user manages, among the latest non-system definitions (also scopes the live screen).
+export async function managedKeys(defs, definitionXml, svc, user) {
+  const all = await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, d.id)) })))
+  return all.filter((p) => manages(user.roles, p.managers)).map((p) => p.key)
+}
+
 export function hopDenRoutes(app, ctx) {
 const { gw, bffToken, definitionXml } = ctx
 
@@ -50,14 +59,12 @@ async function readable(svc, user) {
   if (user.roles.includes('ban-giam-doc')) return { filter: null, names: await names(svc) }
   const defs = await definitions(svc)
   const admin = user.roles.includes('quan-tri-quy-trinh')
-    ? (await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, d.id)) }))))
-      .filter((p) => manages(user.roles, p.managers)).map((p) => p.key)
+    ? await managedKeys(defs, definitionXml, svc, user)
     : []
   const parts = [`nguoi.eq.${quoted(user.username)}`, ...(admin.length ? [`quy_trinh.in.(${admin.map(quoted).join(',')})`] : [])]
   return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d)])) }
 }
-const definitions = async (svc) =>
-  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+const definitions = (svc) => latestDefinitions(gw, svc)
 const names = async (svc) => new Map((await definitions(svc)).map((d) => [d.key, processName(d)]))
 
 app.get('/api/hop-den', async (req) => {

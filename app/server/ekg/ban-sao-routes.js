@@ -3,7 +3,7 @@
 // sees; only the first live event reads the sync state with the service token.
 import { HttpError } from '../errors.js'
 import { vnToday } from './dates.js'
-import { realDate } from './hop-den-routes.js'
+import { realDate, latestDefinitions, managedKeys } from './hop-den-routes.js'
 import { NODE_TYPES, publicProps, toJsonLd, toNgsiLd } from './ban-sao.js'
 
 const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
@@ -39,7 +39,7 @@ async function read(gw, token, fn, p) {
 }
 
 export function banSaoRoutes(app, ctx) {
-const { gw, bffToken, live } = ctx
+const { gw, bffToken, live, definitionXml } = ctx
 const rpc = (req, fn, p) => read(gw, req.user.token, fn, p)
 
 app.get('/api/ban-sao/khung', async (req) => {
@@ -83,7 +83,9 @@ async function pages(req, phan, ngay, cap) {
     sau = r?.sau ?? null
     if (sau === null || !r?.rows?.length) return { rows, limited: false }
   }
-  return { rows, limited: true }
+  // At the cap: one more row tells whether anything was really left behind.
+  const more = await rpc(req, 'ekg_ban_sao_xuat', { phan, ...(ngay && { ngay }), sau, gioiHan: 1 })
+  return { rows, limited: Boolean(more?.rows?.length) }
 }
 
 app.get('/api/ban-sao/xuat', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -106,19 +108,17 @@ app.get('/api/ban-sao/xuat', { config: { rateLimit: { max: 6, timeWindow: '1 min
 app.get('/api/ban-sao/truc-tiep', async (req, reply) => {
   guard(req)
   const { heartbeatMs, maxMs } = ctx.liveTiming ?? TIMING
-  // The sync state is the only service-token read; a failure still opens the stream (the client reloads on every connect).
-  const state = await (async () => { try { return await gw(await bffToken(), '/data/rpc/ekg_state', { method: 'POST', body: {} }) } catch { return null } })()
-  let write = () => {}
-  const off = live.subscribe(req.user.username, (e) => write(`event: ${e.loai}\ndata: ${JSON.stringify(e)}\n\n`))
-  if (!off) throw new HttpError(503, FULL)
   const raw = reply.raw
+  let write = () => {}
+  let off = null
   let heartbeat = null
   let ender = null
-  let done = false
+  let closed = false
+  // Idempotent. Listening first, before any await: a client that leaves during the reads below must not keep a slot.
   const cleanup = () => {
-    if (done) return
-    done = true
-    off()
+    closed = true
+    off?.()
+    off = null
     clearInterval(heartbeat)
     clearTimeout(ender)
   }
@@ -126,17 +126,38 @@ app.get('/api/ban-sao/truc-tiep', async (req, reply) => {
     cleanup()
     try { raw.end() } catch { /* already closed */ }
   }
+  req.raw.once('close', cleanup)
+  raw.once('close', cleanup)
+  // A process administrator hears of their own processes only (as the black box page); a leader hears of all.
+  let scope = null
+  if (!req.user.roles.includes('ban-giam-doc')) {
+    const svc = await bffToken()
+    try {
+      scope = new Set(await managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user))
+    } catch (e) {
+      throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
+    }
+  }
+  // The sync state is the only graph read with the service token; a failure still opens the stream (the client reloads on every connect).
+  const state = await (async () => { try { return await gw(await bffToken(), '/data/rpc/ekg_state', { method: 'POST', body: {} }) } catch { return null } })()
+  off = live.subscribe(req.user.username, (e) => {
+    if (scope && e.quyTrinh && !scope.has(e.quyTrinh)) return
+    write(`event: ${e.loai}\ndata: ${JSON.stringify(e)}\n\n`)
+  })
+  if (!off) throw new HttpError(503, FULL)
+  if (closed) {
+    cleanup()
+    return reply.hijack()
+  }
   write = (text) => {
-    if (done) return
+    if (closed) return
     try { raw.write(text) } catch { cleanup() }
   }
   reply.hijack()
-  raw.on('close', cleanup)
-  req.raw.on('close', cleanup)
   try {
     raw.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     raw.flushHeaders()
-  } catch { return cleanup() }
+  } catch { cleanup(); return raw.destroy() }
   write(`event: chao\ndata: ${JSON.stringify({ version: state?.version ?? null, syncedAt: state?.syncedAt ?? null })}\n\n`)
   heartbeat = setInterval(() => write(': ping\n\n'), heartbeatMs)
   heartbeat.unref()

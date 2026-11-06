@@ -109,7 +109,7 @@ async function completeTask(svc, user, task, values) {
   const quyTrinh = String(task.processDefinitionId ?? '').split(':')[0]
   if (quyTrinh && !isSystemProcess(quyTrinh)) {
     const ketQua = ['duyet', 'tu-choi', 'bo-sung'].includes(draft.values.decision) ? draft.values.decision : undefined
-    live?.publish({ loai: 'quyet-dinh', quyTrinh, buoc: task.taskDefinitionKey, ketQua })
+    try { live?.publish({ loai: 'quyet-dinh', quyTrinh, buoc: task.taskDefinitionKey, ketQua }) } catch { /* a live screen never undoes a decision */ }
   }
 }
 
