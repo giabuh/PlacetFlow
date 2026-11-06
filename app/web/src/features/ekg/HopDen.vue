@@ -60,8 +60,9 @@ function load(more = false) {
       }
     } catch (e) {
       if (!alive || props.seq !== seq) return
-      if (!seq) listError.value = e.message || 'Chưa tải được danh sách.'
-      throw e
+      // The list shows its failure inline, once; a record's failure goes to the shared banner.
+      if (seq) throw e
+      listError.value = e.message || 'Chưa tải được danh sách.'
     }
   })
 }

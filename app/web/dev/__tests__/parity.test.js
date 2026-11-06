@@ -107,6 +107,34 @@ const hoiDapChat = async (messages, tools) => {
 // starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
+// Spec 3: sealed decisions as PostgREST gives them (api.hop_den) and api.ekg_tai_ngay answers, in the SQL's shape.
+const SEAL_BODY = { v: 1, request: { pid: 'p1', key: 'Request:pi:p1', title: 'In ấn', amount: 21000000, unit: 'hcth', category: 'van-phong-pham' }, decider: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng' }, step: 'Trưởng phòng duyệt',
+  graph: { version: 7, syncedAt: ago(5), syncError: false },
+  impact: { level: 'trung-binh', budget: { limit: 50000000, approved: 18500000, pending: 9000000, amount: 21000000, remaining: 1500000, runOut: null, yearEnd: '2026-12-31' },
+    factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }] } }
+const SEALS = [
+  { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: SEAL_BODY },
+  { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
+]
+function hopDenRows(path, q) {
+  const pid = /process_instance_id=eq\.([^&]+)/.exec(path)?.[1]
+  const seq = /[?&]seq=eq\.(\d+)/.exec(path)?.[1]
+  const rows = SEALS.filter((r) => (!pid || r.process_instance_id === pid) && (!seq || r.seq === Number(seq)))
+  if (path.includes('select=*')) return rows
+  if (path.includes('title:')) {
+    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, name: n.decider.name }))
+    // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
+    return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))
+  }
+  return rows.map(({ seq: sq, at, quyet_dinh }) => ({ seq: sq, at, quyet_dinh }))
+}
+const taiNgay = (ngay) => ({ ngay, nam: Number(ngay.slice(0, 4)),
+  don_vi: [{ unit: 'hcth', label: 'Phòng Hành chính - Tổng hợp', head: 'tp.hcth', head_label: 'Trưởng phòng Hành chính', han_muc: 50000000, da_duyet: 11000000, dang_cho: 4000000, so_de_nghi: 3, tu_ngay: '2026-01-01' },
+    { unit: 'qtvt', label: 'Phòng Quản trị - Vật tư', head: null, head_label: null, han_muc: null, da_duyet: null, dang_cho: null, so_de_nghi: null, tu_ngay: '2026-09-05' }],
+  thay_doi: [
+    { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách 2026', at: ago(40), truoc: { limit: 50000000, headThreshold: 5000000 }, sau: { limit: 60000000, headThreshold: 5000000 } },
+    { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: ago(30), truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'a' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'b' } },
+    { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: ago(20), truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } }] })
 async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [] } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
@@ -177,6 +205,9 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
     if (path === '/data/rpc/dinh_muc_nguon') return { phieu: [{ issued_at: ago(3), so_tien: 15000000 }], so_chi_cu: [{ ma: 'SC-001', ngay: ago(9), loai_chi: 'Mua sắm', so_tien: 3500000 }], total: 18500000 }
+    if (path.startsWith('/data/hop_den?')) return hopDenRows(path, q)
+    if (path === '/data/rpc/kiem_hop_den') return { seq: opts.body.p.seq, at: ago(5), bam_khop: true, so_khop: true, chuoi_khop: true, dau_so: { seq: opts.body.p.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } }
+    if (path === '/data/rpc/ekg_tai_ngay') return taiNgay(opts.body.p.ngay)
     if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
     if (path.startsWith('/data/rpc/ekg_hoi_')) return HOI_DAP_RPC[path.slice('/data/rpc/'.length)]
@@ -692,4 +723,14 @@ test('mock Hỏi đáp answers have the BFF shape: permission, question with its
   sameShape([answer], [F.hoiDapAnswer()])
   sameShape([node], [F.hoiDapNode('Request:pi:hd-001')])
   sameShape([similar], [F.similarRequests()])
+})
+
+test('mock black box routes have the BFF shape: list, a record (sound and not), time travel, and bad requests', async () => {
+  const [list, last, rec, rec2, theo] = await realAll('lead', ['/api/hop-den', '/api/hop-den?cursor=100', '/api/hop-den/128', '/api/hop-den/121', '/api/theo-ngay?ngay=2026-06-01'])
+  assert.equal(list.items.length, 30)
+  sameShape([list, last], [F.hopDenList('lead'), F.hopDenList('lead', 116)])
+  sameShape([rec, rec2], [F.hopDenRecord('lead', 128), F.hopDenRecord('lead', 117), F.hopDenRecord('lead', 116)])
+  sameShape([theo.ngay, theo.homNay], [F.theoNgay('lead', '2026-06-01').ngay, F.theoNgay('admin', '2026-06-01').homNay, F.theoNgay('qtdt', '2026-06-01').ngay])
+  sameShape([theo], [F.theoNgay('lead', '2026-06-01')])
+  assert.deepEqual([F.validNgay('2026-02-30'), F.validNgay('2026-13-01'), F.validNgay('1999-12-31'), F.validNgay('2099-01-01'), F.validNgay('2026-06-01')], [false, false, false, false, true])
 })

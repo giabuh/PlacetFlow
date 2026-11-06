@@ -1062,18 +1062,20 @@ export const hopDenRecord = (who, seq) => {
   const b = BLACK_BOX.find((x) => x.seq === Number(seq))
   if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
   const limit = 50_000_000
+  const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
   return {
-    ...boxRow(b), step: 'tpReview',
+    ...row, step: 'tpReview',
     body: {
       v: 1, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
-      decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: null },
+      decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
       impact: {
-        level: b.level, budget: { approved: 18_500_000, pending: 9_000_000, amount: b.amount, limit },
+        level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 27_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
         factors: [
           { code: 'budget.share', dimension: 'budget', level: b.level ?? 'thap', text: `Khoản này chiếm ${Math.round((b.amount / limit) * 100)}% hạn mức năm`, facts: {} },
           { code: 'precedent.price', dimension: 'precedent', level: 'thap', text: 'Giá nằm trong khoảng các khoản tương tự', facts: {} },
         ],
       },
+      ...(b.seq === 116 ? { graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
     },
     check: { bamKhop: true, soKhop: b.ok, chuoiKhop: b.ok, dauSo: { seq: b.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } },
   }
@@ -1088,7 +1090,9 @@ const unitAt = (unit, label, head, k, since, money) => ({
 export const NO_DATE = 'Ngày không hợp lệ'
 export const NO_CURSOR = 'Con trỏ không hợp lệ'
 const todayVn = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
-export const validNgay = (ngay) => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && !Number.isNaN(Date.parse(ngay)) && ngay >= '2000-01-01' && ngay <= todayVn()
+// As the BFF's realDate: 2026-02-30 is not a day (Date.parse would roll it over).
+const realDay = (ngay) => { const d = new Date(`${ngay}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ngay }
+export const validNgay = (ngay) => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && realDay(ngay) && ngay >= '2000-01-01' && ngay <= todayVn()
 export const theoNgay = (who, ngay) => {
   const today = todayVn()
   const money = ['lead', 'admin'].includes(who)
