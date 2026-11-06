@@ -318,10 +318,10 @@ const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitio
 // know, whose phone number is also a staff member's. task-tp1 is the parity test's t6: the same request over the same slice.
 const IMPACT_REQUESTS = {
   'task-tp1': { title: 'Tờ trình mua máy chiếu phòng B2.04', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
-  'task-tp2': { title: 'Tờ trình sửa điều hòa phòng họp tầng 3', submitter: 'nv.hcth', amount: 19_000_000, vendor: '0109876543' },
-  'task-tp3': { title: 'Tờ trình mua văn phòng phẩm quý 4', submitter: 'nv.hcth', amount: 2_000_000, vendor: null },
-  'task-bgd1': { title: 'Tờ trình xây dựng phòng thực hành mạng', submitter: 'nv.hcth', amount: 45_000_000, vendor: '0101234567' },
-  'task-bgd2': { title: 'Tờ trình thuê đơn vị bảo trì thang máy', submitter: 'nv.qtvt', amount: 30_000_000, vendor: '0109876543' },
+  'task-tp2': { title: 'Tờ trình sửa điều hòa phòng họp tầng 3', submitter: 'nv.hcth', amount: 36_000_000, vendor: '0109876543' },
+  'task-tp3': { title: 'Tờ trình mua văn phòng phẩm quý 4', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
+  'task-bgd1': { title: 'Tờ trình xây dựng phòng thực hành mạng', submitter: 'nv.hcth', amount: 84_000_000, vendor: '0101234567' },
+  'task-bgd2': { title: 'Tờ trình thuê đơn vị bảo trì thang máy', submitter: 'nv.qtvt', amount: 84_000_000, vendor: '0109876543' },
 }
 const SUPPLIER = { key: 'Vendor:mst:0109876543', label: 'Công ty Điện lạnh Mẫu', props: { taxCodes: ['0109876543'], bankAccounts: [] } }
 
