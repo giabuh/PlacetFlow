@@ -110,6 +110,12 @@ const draftStoreKey = draftKey(props.username, props.processKey, 'canvas')
 const storage = (() => { try { return localStorage } catch { return null } })()
 const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false; saved.value = true } })
 let autosave = makeAutosave()
+// The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
+const describedKey = `${DESCRIBE_KEY}${props.describe}`
+const described = (() => {
+  if (!wide || props.processKey || !props.describe) return ''
+  try { return cleanText(storage?.getItem(describedKey) ?? '').trim() } catch { return '' }
+})()
 const forgetGoiY = () => { clearGoiY(storage, draftStoreKey); goiY.value = null }
 const dropDraft = () => {
   try { storage.removeItem(draftStoreKey) } catch { /* the next opening offers it again */ }
@@ -306,6 +312,7 @@ function restore() {
   offer.value = null
   loadError.value = ''
   startOver()
+  startDescribed()
 }
 function discard() {
   dropDraft()
@@ -314,13 +321,13 @@ function discard() {
   startDescribed()
 }
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
+let describedDone = false
 function startDescribed() {
-  if (!wide || props.processKey || !props.describe) return
-  const key = `${DESCRIBE_KEY}${props.describe}`
-  const text = cleanText(storage?.getItem(key) ?? '').trim()
-  storage?.removeItem(key)
+  if (!described || describedDone) return
+  describedDone = true
+  try { storage?.removeItem(describedKey) } catch { /* it is only read once per page anyway */ }
   history.replaceState(null, '', routeOf('canvas'))
-  if (text) openAssistant(text)
+  openAssistant(described)
 }
 
 // The modes that colour the board: opening one closes the others.
@@ -621,13 +628,21 @@ const openNewer = () => run('Đang mở…', async () => {
 
     <UiPanel v-else-if="offer" title="Có bản nháp chưa triển khai">
       <div class="flex flex-col gap-4">
+        <p v-if="described" class="text-sm text-charcoal">Bạn mở khung vẽ để AI vẽ một đề xuất. Trên máy này còn bản vẽ dở của lần trước, chưa triển khai. Bỏ bản nháp thì AI vẽ ngay; giữ lại thì AI hỏi trước khi thay.</p>
+        <p v-else class="text-sm text-charcoal">Lần trước bạn vẽ dở mà chưa triển khai. Khôi phục để vẽ tiếp, hoặc {{ processKey ? 'bỏ để mở phiên bản trên máy chủ' : 'bỏ để bắt đầu lại từ đầu' }}.</p>
         <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
         <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
         <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
         <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
         <div class="flex flex-wrap gap-2">
-          <UiButton @click="restore">Khôi phục bản nháp</UiButton>
-          <UiButton @click="discard">Bỏ bản nháp</UiButton>
+          <template v-if="described">
+            <UiButton id="c-offer-ai" variant="primary" @click="discard">Bỏ bản nháp, để AI vẽ</UiButton>
+            <UiButton @click="restore">Giữ bản nháp</UiButton>
+          </template>
+          <template v-else>
+            <UiButton @click="restore">Khôi phục bản nháp</UiButton>
+            <UiButton @click="discard">Bỏ bản nháp</UiButton>
+          </template>
         </div>
       </div>
     </UiPanel>
