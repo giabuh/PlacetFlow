@@ -51,14 +51,14 @@ test('a leader reads every record; the list is newest first with the body fields
 test('a decider reads only their own; an admin reads the processes they manage; a requester reads none', async (t) => {
   const d = await harness(t, U('tp.mkt', ['tp-mkt']))
   await d.call('/api/hop-den')
-  assert.ok(listPath(d.state).endsWith('&or=(nguoi.eq."tp.mkt")'))
+  assert.ok(listPath(d.state).endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
   const a = await harness(t, U('qt', ['quan-tri-quy-trinh', 'qt-mua']))
   const ar = await a.call('/api/hop-den?cursor=7'); assert.equal(ar.statusCode, 200, ar.body)
-  assert.ok(listPath(a.state).endsWith('&seq=lt.7&or=(nguoi.eq."qt",quy_trinh.in.("mua-sam"))'))
+  assert.ok(listPath(a.state).endsWith('&seq=lt.7&or=(nguoi.eq.%22qt%22,quy_trinh.in.(%22mua-sam%22))'))
   const r = await harness(t, U('nv', ['nhan-vien']))
   r.state.rows = []
   assert.deepEqual((await r.call('/api/hop-den')).json(), { items: [], next: null })
-  assert.ok(listPath(r.state).endsWith('&or=(nguoi.eq."nv")'))
+  assert.ok(listPath(r.state).endsWith('&or=(nguoi.eq.%22nv%22)'))
 })
 
 test('a page holds 30 records and names the cursor of the next', async (t) => {
@@ -77,7 +77,7 @@ test('the record comes with its check; one the viewer may not read, an unknown o
   assert.deepEqual(res.json().check, { bamKhop: true, soKhop: true, chuoiKhop: true, dauSo: { seq: 9, hash: 'h' } })
   assert.equal(res.json().step, 'Duyệt')
   assert.equal(res.json().title, 'Mua')
-  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*')).path.endsWith('&or=(nguoi.eq."tp.mkt")'))
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*')).path.endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
   state.detail = []
   for (const seq of ['5', '1x']) {
     const no = await call(`/api/hop-den/${seq}`)
@@ -87,6 +87,22 @@ test('the record comes with its check; one the viewer may not read, an unknown o
   state.detail = undefined
   state.kiem = null
   assert.equal((await call('/api/hop-den/5')).statusCode, 404)
+})
+
+test('a username cannot widen the filter: every value is quoted and URL-encoded', async (t) => {
+  const { state, call } = await harness(t, U('a",b)%+', ['x']))
+  await call('/api/hop-den')
+  assert.ok(listPath(state).endsWith('&or=(nguoi.eq.%22a%5C%22%2Cb%29%25%2B%22)'), listPath(state))
+})
+
+test('a process admin reads the record of a process they manage, not of another', async (t) => {
+  const { state, call } = await harness(t, U('qt', ['quan-tri-quy-trinh', 'qt-mua']))
+  state.detail = [{ ...ROWS[0], noi_dung: {} }]
+  assert.equal((await call('/api/hop-den/5')).statusCode, 200)
+  // The filter keeps mua-sam only: the other process's record is not returned by the data layer.
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*')).path.includes('quy_trinh.in.(%22mua-sam%22)'))
+  state.detail = []
+  assert.equal((await call('/api/hop-den/4')).statusCode, 404)
 })
 
 test('the tracking page lists the seals with ok = all three checks, and no body', async (t) => {
@@ -105,7 +121,7 @@ test('time travel asks twice with the user token; a bad, future or rejected date
   assert.deepEqual(res.json(), { ngay: { ngay: '2026-06-01' }, homNay: { ngay: vnToday() } })
   assert.deepEqual(state.paths.map((p) => p.token), ['user', 'user'])
   state.paths.length = 0
-  for (const q of ['', '?ngay=2026-6-1', '?ngay=2026-02-30', '?ngay=1999-12-31', '?ngay=2999-01-01']) {
+  for (const q of ['', '?ngay=2026-6-1', '?ngay=2026-02-30', '?ngay=2026-13-01', '?ngay=2026-01-32', '?ngay=2026-00-10', '?ngay=1999-12-31', '?ngay=2999-01-01']) {
     const bad = await call(`/api/theo-ngay${q}`)
     assert.equal(bad.statusCode, 400, q)
     assert.equal(bad.json().message, 'Ngày không hợp lệ')

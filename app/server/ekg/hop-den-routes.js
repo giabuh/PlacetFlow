@@ -12,7 +12,8 @@ const PAGE = 30
 const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
 const BAD_DATE = 'Ngày không hợp lệ'
 // A PostgREST list value is double-quoted so a comma or parenthesis in a name cannot split it.
-const quoted = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+const encAll = (s) => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+const quoted = (s) => encAll(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
 
 // A seal is sound only when all three checks of api.kiem_hop_den hold.
 export const sealOk = (k) => Boolean(k && k.bam_khop && k.so_khop && k.chuoi_khop)
@@ -20,9 +21,24 @@ export const sealOk = (k) => Boolean(k && k.bam_khop && k.so_khop && k.chuoi_kho
 export const kiem = (gw, svc, seq) => gw(svc, '/data/rpc/kiem_hop_den', { method: 'POST', body: { p: { seq } } })
 
 // The seals of one request for its tracking page: no body, only whether each still checks out.
-export async function sealsOf(gw, svc, pid) {
-  const rows = await gw(svc, `/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.${enc(pid)}&order=seq`)
-  return Promise.all(rows.map(async (r) => ({ seq: r.seq, at: r.at, decision: r.quyet_dinh, ok: sealOk(await kiem(gw, svc, r.seq).catch(() => null)) })))
+// A failed read never fails the page: no seals, or a seal that does not check out, and a warning.
+export async function sealsOf(gw, svc, pid, log) {
+  let rows
+  try {
+    rows = await gw(svc, `/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.${enc(pid)}&order=seq`)
+  } catch (err) {
+    log?.warn({ err, pid }, 'decision seals unavailable')
+    return []
+  }
+  return Promise.all(rows.map(async (r) => ({ seq: r.seq, at: r.at, decision: r.quyet_dinh,
+    ok: sealOk(await kiem(gw, svc, r.seq).catch((err) => { log?.warn({ err, pid, seq: r.seq }, 'decision seal check failed'); return null })) })))
+}
+// A real calendar date: build it from its parts and compare them back.
+const realDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
 }
 
 export function hopDenRoutes(app, ctx) {
@@ -50,7 +66,7 @@ app.get('/api/hop-den', async (req) => {
   const svc = await bffToken()
   const { filter, names } = await readable(svc, req.user)
   const select = 'seq,at,process_instance_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name'
-  const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${cursor}` : ''}${filter ? `&${filter}` : ''}`)
+  const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor)}` : ''}${filter ? `&${filter}` : ''}`)
   const page = rows.slice(0, PAGE)
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
@@ -74,7 +90,7 @@ app.get('/api/hop-den/:seq', async (req) => {
 // The organization at a date and today, both read with the user's own token (row-level security decides what they see).
 app.get('/api/theo-ngay', async (req) => {
   const ngay = req.query.ngay
-  const valid = typeof ngay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ngay) && new Date(`${ngay}T00:00:00Z`).toISOString().startsWith(ngay)
+  const valid = typeof ngay === 'string' && realDate(ngay)
   const today = vnToday()
   if (!valid || ngay < '2000-01-01' || ngay > today) throw new HttpError(400, BAD_DATE)
   const at = (d) => gw(req.user.token, '/data/rpc/ekg_tai_ngay', { method: 'POST', body: { p: { ngay: d } } })
@@ -82,7 +98,7 @@ app.get('/api/theo-ngay', async (req) => {
     const [atDate, homNay] = await Promise.all([at(ngay), at(today)])
     return { ngay: atDate, homNay }
   } catch (e) {
-    if (String(e.detail ?? '').includes('22023')) throw new HttpError(400, BAD_DATE)
+    if (/"code":\s*"22023"/.test(String(e.detail ?? ''))) throw new HttpError(400, BAD_DATE)
     throw e
   }
 })

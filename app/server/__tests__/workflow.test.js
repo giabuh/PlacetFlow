@@ -636,6 +636,10 @@ test('the timeline shows the initiator where the request stands and what happene
   const sealed = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.deepEqual(sealed.json().seals, [{ seq: 7, at: 'a', decision: 'duyet', ok: false }])
   assert.ok(state.paths.some((p) => p.path === '/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.p1&order=seq'))
+  state.route = (path) => { if (path.startsWith('/data/hop_den?')) throw new Error('down') }
+  const down = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(down.statusCode, 200, down.body)
+  assert.deepEqual(down.json().seals, [])
   state.route = undefined
   state.user = { username: 'sv2', roles: ['sinh-vien'] }
   const other = await call('/api/requests/p1/timeline', undefined, 'GET')

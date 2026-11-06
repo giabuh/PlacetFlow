@@ -195,7 +195,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const graph = flowGraph(doc)
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
   const documentId = v.documentId || null
-  const seals = await sealsOf(gw, svc, req.params.pid)
+  const seals = await sealsOf(gw, svc, req.params.pid, req.log)
   const events = [
     { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },
     ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
