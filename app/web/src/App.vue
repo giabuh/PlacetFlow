@@ -2,6 +2,7 @@
 <script setup>
 import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { kc, api } from './core/api.js'
+import { personName } from './core/format.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.js'
 import { knownRoute, parseRoute, routeOf } from './core/router.js'
 import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
@@ -170,7 +171,7 @@ const searchPages = computed(() => groups.value.flatMap((g) => g.items))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
 const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
-const user = { name: me.name ?? me.preferred_username, username: me.preferred_username }
+const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
 // A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.

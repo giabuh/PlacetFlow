@@ -123,8 +123,8 @@
     {
       "username": "quan.tri",
       "email": "quan.tri@dxos.local",
-      "firstName": "Quản trị",
-      "lastName": "Hệ thống",
+      "firstName": "Hệ thống",
+      "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [

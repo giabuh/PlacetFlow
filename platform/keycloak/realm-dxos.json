@@ -138,8 +138,8 @@
     {
       "username": "qt.hethong",
       "email": "qt.hethong@dxos.local",
-      "firstName": "Quản trị",
-      "lastName": "Hệ thống",
+      "firstName": "Hệ thống",
+      "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": ["default-roles-dxos", "quan-tri-he-thong"],
@@ -288,8 +288,8 @@
     {
       "username": "qt.daotao",
       "email": "qt.daotao@dxos.local",
-      "firstName": "Quản trị",
-      "lastName": "Đào tạo",
+      "firstName": "Đào tạo",
+      "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh", "phong-dao-tao"],
