@@ -93,8 +93,8 @@ const colors = [
 ]
 const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '24px'], ['text-stat', '30px']]
 const navGroups = [
-  { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ' }, { id: 'tasks', title: 'Việc cần xử lý', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi' }] },
-  { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng' }] },
+  { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ', icon: 'layout-dashboard' }, { id: 'tasks', title: 'Việc cần xử lý', icon: 'inbox', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text' }] },
+  { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse' }] },
 ]
 const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 </script>
@@ -240,7 +240,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Thanh bên (Sidebar): mục đang chọn, mục thường, số đếm, tên dài</h2>
       <div class="flex flex-wrap gap-6">
-        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-60 transform overflow-hidden rounded-card">
+        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-58 transform overflow-hidden rounded-card">
           <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" open />
         </div>
       </div>
