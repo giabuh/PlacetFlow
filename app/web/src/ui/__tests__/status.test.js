@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, VERDICT_LABEL, DOCUMENT_LABEL } from '../status.js'
+import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, VERDICT_LABEL, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.js'
 
 test('request tone: a person is waited on in blue, the requester supplementing in amber, an automated step in grey', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
@@ -68,4 +68,9 @@ test('rule verdict', () => {
   // A failed check without a reason is not a verdict yet.
   assert.deepEqual(ruleVerdict({ ok: false, reasons: [] }), { tone: 'neutral', label: 'Chưa có kết quả', reasons: [] })
   assert.deepEqual(ruleVerdict({ ok: false }), { tone: 'neutral', label: 'Chưa có kết quả', reasons: [] })
+})
+
+test('impact levels: Thấp is good, Trung bình waits, Cao and Nghiêm trọng are bad', () => {
+  assert.deepEqual(['thap', 'trung-binh', 'cao', 'nghiem-trong', 'x'].map((l) => toneOf('impact', l)), ['good', 'wait', 'bad', 'bad', 'neutral'])
+  assert.deepEqual(Object.values(IMPACT_LABEL), ['Thấp', 'Trung bình', 'Cao', 'Nghiêm trọng'])
 })

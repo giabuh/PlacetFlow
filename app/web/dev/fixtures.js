@@ -12,6 +12,10 @@ import { DEFAULT_TERMS } from '../../server/org/terms.js'
 import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
+import { impactOf } from '../../server/ekg/impact.js'
+import { LEVEL_LABEL } from '../../server/ekg/format.js'
+import { vnToday } from '../../server/ekg/dates.js'
+import { apiError } from '../src/core/api-error.js'
 
 export const USERS = {
   sv: { name: 'Nguyễn Văn An', preferred_username: '2280600001', realm_access: { roles: ['sinh-vien'] } },
@@ -309,6 +313,57 @@ const PEOPLE = {
 }
 const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, impactLevel: null, ...rest })
 
+// GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
+// chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
+// know, whose phone number is also a staff member's. task-tp1 is the parity test's t6: the same request over the same slice.
+const IMPACT_REQUESTS = {
+  'task-tp1': { title: 'Tờ trình mua máy chiếu phòng B2.04', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
+  'task-tp2': { title: 'Tờ trình sửa điều hòa phòng họp tầng 3', submitter: 'nv.hcth', amount: 19_000_000, vendor: '0109876543' },
+  'task-tp3': { title: 'Tờ trình mua văn phòng phẩm quý 4', submitter: 'nv.hcth', amount: 2_000_000, vendor: null },
+  'task-bgd1': { title: 'Tờ trình xây dựng phòng thực hành mạng', submitter: 'nv.hcth', amount: 45_000_000, vendor: '0101234567' },
+  'task-bgd2': { title: 'Tờ trình thuê đơn vị bảo trì thang máy', submitter: 'nv.qtvt', amount: 30_000_000, vendor: '0109876543' },
+}
+const SUPPLIER = { key: 'Vendor:mst:0109876543', label: 'Công ty Điện lạnh Mẫu', props: { taxCodes: ['0109876543'], bankAccounts: [] } }
+
+export function impactSlice(id) {
+  const known = IMPACT_REQUESTS[id]?.vendor === SUPPLIER.props.taxCodes[0]
+  const year = Number(vnToday().slice(0, 4))
+  const peer = (n, amount, monthDay, vendor = null) => ({ key: `Request:import:HC-${n}`, label: `Khoản chi HC-${n}`, props: {
+    unit: 'hcth', year, process: 'duyet-to-trinh', category: null, vendor, vendorName: null, submitter: 'nv.hcth', status: 'approved', sentBack: false,
+    reasons: [], amount, submittedAt: `${year}-${monthDay}`, decidedAt: `${year}-${monthDay}`, title: '' } })
+  const record = (view, id, label, department) => ({ key: `Record:${view}:${id}`, label: `${label}: ${id}`, props: { view, id }, source: { view, label, department } })
+  return {
+    budget: { key: `Budget:hcth:${year}`, label: `Ngân sách Phòng Hành chính - Tổng hợp ${year}`, props: { unit: 'hcth', year, limit: 50_000_000, headThreshold: 20_000_000 } },
+    nextBudget: null,
+    unit: { key: 'Unit:hcth', label: 'Phòng Hành chính - Tổng hợp', props: { code: 'hcth', head: 'tp-hcth' } },
+    submitter: null,
+    vendor: known ? SUPPLIER : null,
+    category: null,
+    peers: [peer(1, 8_000_000, '01-15', known ? SUPPLIER.key : null), peer(2, 6_000_000, '03-10'), peer(3, 4_500_000, '04-02')],
+    vendorRecords: known ? [record('mh_ncc', '0109876543', 'Nhà cung cấp', 'Phòng Quản trị - Vật tư'), record('kt_doi_tuong', 'DT-0042', 'Đối tượng thanh toán', 'Phòng Kế hoạch - Tài chính')] : [],
+    contacts: known ? [{ via: 'phone', tail: '217', record: { key: 'Record:ns_lien_he:NV-QT-07', label: 'Liên hệ cá nhân: NV-QT-07' },
+      person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang', props: { id: 'NV-QT-07', username: 'nv.qtvt', unit: 'qtvt', position: 'Chuyên viên' }, unitLabel: 'Phòng Quản trị - Vật tư' } }] : [],
+    state: { version: 1, syncedAt: new Date(Date.now() - 4 * 60_000).toISOString(), error: null, errorAt: null },
+  }
+}
+
+export function impact(id, viewer = 'tp.hcth') {
+  const r = IMPACT_REQUESTS[id]
+  if (!r) throw apiError(404, { message: 'Quy trình này không có số tiền và đơn vị chịu chi' })
+  const today = vnToday()
+  const request = { key: `Request:pi:${id}`, label: r.title, amount: r.amount, unit: 'hcth', year: Number(today.slice(0, 4)), submitter: r.submitter,
+    process: 'duyet-to-trinh', category: null, vendorTaxCode: r.vendor, submittedAt: today }
+  const slice = impactSlice(id)
+  const i = impactOf({ request, slice, viewer: { username: viewer }, today })
+  const top = i.factors.find((f) => f.level === i.level)
+  const rest = i.factors.filter((f) => f.level && f !== top).length
+  // The BFF's fixed sentence (server/ekg/narrate.js templateSummary, which the parity test holds this to); importing
+  // narrate.js here would pull the Anthropic SDK into the browser bundle.
+  const text = top ? `Mức ${LEVEL_LABEL[i.level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
+  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, syncedAt: slice.state.syncedAt, syncError: null }
+}
+const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
+
 export function tasks(who = 'ctsv') {
   if (who === 'sv') {
     return [{ id: 'task-supp', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
@@ -324,7 +379,7 @@ export function tasks(who = 'ctsv') {
       ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'],
         ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y']].map(([id, hours, title, initiator, aiVerdict]) =>
         reviewTask(id, 'Phòng Hành chính - Tổng hợp duyệt', 'hcthReview', hours, { processKey: 'de-nghi-khac', process: NAME['de-nghi-khac'], title, initiator, aiVerdict })),
-    ]
+    ].map(leveled)
   }
   if (who === 'qtdt') {
     const base = { processKey: 'duyet-de-cuong', process: NAME['duyet-de-cuong'] }
@@ -338,7 +393,7 @@ export function tasks(who = 'ctsv') {
     return [
       reviewTask('task-bgd1', 'Ban Giám đốc duyệt', 'bgdReview', 5, { ...base, title: 'Tờ trình xây dựng phòng thực hành mạng', initiator: 'nv.hcth', aiVerdict: 'hop-le', escalation: 'Số tiền vượt ngưỡng Trưởng phòng duyệt.' }),
       reviewTask('task-bgd2', 'Ban Giám đốc duyệt', 'bgdReview', 29, { ...base, title: 'Tờ trình thuê đơn vị bảo trì thang máy', initiator: 'nv.qtvt', aiVerdict: 'can-luu-y', escalation: 'Số tiền vượt định mức còn lại của đơn vị.' }),
-    ]
+    ].map(leveled)
   }
   return CTSV_QUEUE.map((_, i) => reviewTask(`task-${i + 1}`, 'Phòng CTSV duyệt', 'ctsvReview', TASK_AGES[i], {
     title: i === 0 ? LONG : `Giấy xác nhận ${DOC_TYPES[i % 3].name.toLowerCase()}`, initiator: `22806000${10 + i}`,
@@ -524,8 +579,9 @@ export function batch(open, ids) {
   const skipped = []
   for (const id of new Set(ids)) {
     const t = open.find((x) => x.id === id)
-    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le') done.push(id)
-    else skipped.push({ id, message: 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+    const high = t?.impactLevel === 'cao' || t?.impactLevel === 'nghiem-trong'
+    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le' && !high) done.push(id)
+    else skipped.push({ id, message: t?.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
   }
   return { done, skipped }
 }
