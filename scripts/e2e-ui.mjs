@@ -10,6 +10,7 @@
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
 // ONLY=quy-che (same stack, after scripts/e2e-doanh-nghiep.sh): the seeded regulation's list and page for qt.quytrinh at 1440/390; a leader gets no register button.
 // ONLY=bai-hoc (same stack): the lessons page and the rule dialog of the process administrator, and the warning on the requester's form.
+// ONLY=thay-doi (same stack, after scripts/e2e-doanh-nghiep.sh): qt.quytrinh compares two versions of Mua sắm and reads its actual paths at 1440/390; a leader gets the page too.
 // ONLY=hop-den (same stack, after scripts/e2e-doanh-nghiep.sh has sealed a decision): the director's black box list and record, and the organization by date.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -940,6 +941,47 @@ async function quyCheFlow() {
   }
 }
 
+// Spec 6: the change-impact page on the enterprise stack (ONLY=thay-doi, after scripts/e2e-doanh-nghiep.sh has deployed a second
+// version of Mua sắm): the administrator compares two versions and reads the actual paths of version 1 at 1440 and 390 px with axe.
+// At 390 px UiTable draws a hidden desktop table before the phone list, so every wait is on the visible copy. Read-only.
+async function thayDoiFlow() {
+  for (const [user, width] of [['qt.quytrinh', 1440], ['qt.quytrinh', 390], ['giamdoc', 1440]]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const name = `thay-doi ${user} ${width}`
+    try {
+      await signIn(page, user)
+      await page.evaluate(() => { location.hash = '#/thay-doi?quyTrinh=mua-sam' })
+      await settle(page)
+      const go = page.getByRole('button', { name: 'Xem tác động' })
+      await go.waitFor({ timeout: 30_000 })
+      check(`${name}: the page opens with the form`, true)
+      await checkAxe(page, `${name} form`)
+      await go.click()
+      await page.getByText('Đang chạy').filter({ visible: true }).first().waitFor({ timeout: 30_000 })
+      await settle(page)
+      let text = await page.locator('main').innerText()
+      check(`${name}: the four panels are shown`, ['Bước', 'Luật', 'Quy chế', 'Đang chạy'].every((h) => text.includes(h)))
+      check(`${name}: no undefined/NaN on screen`, !/\b(undefined|NaN|\[object Object\])\b/.test(text))
+      await checkAxe(page, `${name} impact`)
+      await page.getByRole('button', { name: 'Xem đường đi' }).filter({ visible: true }).first().click()
+      await page.getByText('Theo thiết kế').or(page.getByText('Ngoài thiết kế')).filter({ visible: true }).first().waitFor({ timeout: 30_000 })
+      await settle(page)
+      text = await page.locator('main').innerText()
+      check(`${name}: the actual paths are shown`, text.includes('Đường đi thực tế') && !/\b(undefined|NaN|\[object Object\])\b/.test(text))
+      check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+      await checkAxe(page, `${name} paths`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/thay-doi-${user}-${width}.png`, fullPage: true })
+    } catch (e) {
+      check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    }
+    check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
+    await ctx.close()
+  }
+}
+
 if (!ONLY) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
@@ -950,6 +992,7 @@ if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 if (ONLY?.includes('hop-den')) await hopDenFlow()
 if (ONLY?.includes('quy-che')) await quyCheFlow()
 if (ONLY?.includes('bai-hoc')) await baiHocFlow()
+if (ONLY?.includes('thay-doi')) await thayDoiFlow()
 await browser.close()
 console.log(`axe summary: critical=${axeCounts.critical}, serious=${axeCounts.serious}, moderate=${axeCounts.moderate}, minor=${axeCounts.minor}`)
 console.log(failed ? `${failed} FAIL` : 'All UI checks passed')

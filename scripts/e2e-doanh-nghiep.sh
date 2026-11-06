@@ -323,6 +323,43 @@ ms_def=$(call nv.mkt GET /processes | jq -r '.[] | select(.key=="mua-sam") | .id
 pre=$(call nv.mkt POST /agent/preflight "$(jq -nc --arg p "$ms_def" '{processId:$p, values:{title:"Mua máy in màu (e2e bài học)", loaiChi:"thiet-bi", soTien:25000000, mstNcc:"9900100001"}}')")
 check "bai-hoc: preflight of equipment above the minimum lists the new reason" true "$(echo "$pre" | jq --arg t "$pl_text" '[.rule.reasons[]? | select(. == $t)] | length > 0')"
 
+# --- Tác động thay đổi (spec 6): qt.quytrinh edits the head row of Mua sắm's cấp duyệt table on a copy of the canvas graph and
+# posts it as a draft (nothing is deployed): one row changes, Điều 4's link needs a second look, the open requests are counted.
+# The paths of version 1 come from the requests the sections above sent (Flowable history must be at audit level).
+# Re-runnable: it reads and posts only, so a run leaves nothing behind.
+for u in qt.quytrinh giamdoc nv.mkt; do tokens[$u]=$(token "$u"); done
+TD=/thay-doi
+check "thay-doi: a staff member is refused the list" 403 "$(status nv.mkt GET "$TD")"
+check "thay-doi: a leader reads the list" 200 "$(status giamdoc GET "$TD")"
+check "thay-doi: the administrator lists the three expense processes" true "$(call qt.quytrinh GET "$TD" | jq '[.processes[].key] | (index("mua-sam") != null) and (index("tam-ung") != null) and (index("thanh-toan") != null)')"
+check "thay-doi: an unknown process is 404" 404 "$(status qt.quytrinh GET "$TD/khong-co")"
+check "thay-doi: an unknown version is 404" 404 "$(status qt.quytrinh GET "$TD/mua-sam/duong-di?phienBan=999999")"
+check "thay-doi: a bad version is 400" 400 "$(status qt.quytrinh GET "$TD/mua-sam/duong-di?phienBan=abc")"
+td_canvas=$(call qt.quytrinh GET /admin/canvas/process/mua-sam)
+td_base=$(echo "$td_canvas" | jq '.version')
+td_body=$(echo "$td_canvas" | jq -c '{graph: (.graph | (.tables[] | select(.key=="muaSam_capDuyet") | .rows[] | select(.id=="r4") | .cells) |= map(if . == "== true" then "== false" else . end)), baseVersion: .version}')
+td=$(call qt.quytrinh POST "$TD/mua-sam/nhap" "$td_body")
+check "thay-doi: the draft is compared with the latest version" "$td_base" "$(echo "$td" | jq '.truoc.phienBan')"
+check "thay-doi: the draft is the canvas draft and is not stale" "nhap false" "$(echo "$td" | jq -r '"\(.sau.loai) \(.sau.cu)"')"
+check "thay-doi: one table changed, in place" "muaSam_capDuyet doi" "$(echo "$td" | jq -r '.luat | map(select(.key=="muaSam_capDuyet")) | "\(.[0].key) \(.[0].trangThai)"')"
+check "thay-doi: only the head row changed" "r4" "$(echo "$td" | jq -r '[.luat[].dong[] | select(.trangThai != "giu") | (.sau // .truoc).id] | unique | join(",")')"
+check "thay-doi: no step changed" 0 "$(echo "$td" | jq '[.buoc[] | select(.trangThai != "giu")] | length')"
+check "thay-doi: Điều 4's link on the row needs a second look" true "$(echo "$td" | jq '[.quyChe.lienKet[] | select(.ref=="Điều 4" and .loai=="luat" and (.dich | endswith("#r4")) and .sau=="xem-lai")] | length >= 1')"
+check "thay-doi: the open requests are counted, the counts add up" true "$(echo "$td" | jq '(.dangChay.tong >= 0) and (([.dangChay.theoPhienBan[].so] | add // 0) == .dangChay.tong)')"
+check "thay-doi: the units come with the expense process" true "$(echo "$td" | jq '.donVi != null')"
+check "thay-doi: a leader cannot post a draft" "Chỉ quản trị quy trình được dùng chức năng này" "$(call giamdoc POST "$TD/mua-sam/nhap" "$td_body" | jq -r .message)"
+check "thay-doi: a bad draft is 400" 400 "$(status qt.quytrinh POST "$TD/mua-sam/nhap" '{"graph":{"nope":true},"baseVersion":1}')"
+check "thay-doi: a draft without a base version is 400" 400 "$(status qt.quytrinh POST "$TD/mua-sam/nhap" "$(echo "$td_body" | jq -c 'del(.baseVersion)')")"
+if [ "$td_base" -ge 2 ]; then
+  check "thay-doi: two versions are compared" 200 "$(status qt.quytrinh GET "$TD/mua-sam?tu=1&den=$td_base")"
+fi
+tdp=$(call qt.quytrinh GET "$TD/mua-sam/duong-di?phienBan=1")
+check "thay-doi: version 1 has requests with history" true "$(echo "$tdp" | jq '.soHoSo >= 1')"
+check "thay-doi: the transitions taken start from the start event" true "$(echo "$tdp" | jq '[.canh[] | select(.tu=="bat-dau")] | length >= 1')"
+check "thay-doi: a taken transition says whether it was designed" true "$(echo "$tdp" | jq '.canh | length >= 1 and all(.[]; .thietKe | type == "boolean")')"
+check "thay-doi: a step has an average time" true "$(echo "$tdp" | jq '[.thoiGian[] | select(.so >= 1 and (.gioTrungBinh | type == "number"))] | length >= 1')"
+check "thay-doi: a leader reads the paths" 200 "$(status giamdoc GET "$TD/mua-sam/duong-di")"
+
 # Clean-up: unregistering removes Kho's source, its links and proposals and closes their open tasks, so the next run
 # registers it again from the start.
 tokens[qt.hethong]=$(token qt.hethong)
