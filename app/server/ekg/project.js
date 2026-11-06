@@ -12,6 +12,7 @@ import { parseTrail, varsOf } from '../requests/instances.js'
 
 const IMPORTED = { duyet: 'approved', 'tu-choi': 'rejected', 'bo-sung': 'returned' }
 const DECISION_LABEL = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+const PIN = /__[0-9a-f]{32}$/
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 // Approved means the money is committed: an issued, unrevoked document when the process issues one, else an approved end.
@@ -122,6 +123,24 @@ export function project(rows) {
     for (const r of p.rules) edge(pk, node(KEY.rule(r), 'Rule', r, 'org', { key: r }, { kind: 'flowable', ref: p.id }), 'usesRule')
     for (const v of p.lookups) edge(pk, KEY.source(v), 'readsSource')
     if (cfg) for (const g of p.reviewGroups) grant(processScope(p.key), g)
+  }
+
+  // Internal regulations (spec 4): the latest version's clauses; a confirmed link counts only while its target exists now.
+  // A luat link names the decision without its deploy pin; it points at the current Rule node of that key.
+  const ruleOf = new Map()
+  for (const p of rows.processes) for (const r of p.rules) if (!ruleOf.has(r.replace(PIN, ''))) ruleOf.set(r.replace(PIN, ''), KEY.rule(r))
+  const latest = new Map((rows.quyChe ?? []).map((q) => [q.ma, q.phien_ban]))
+  for (const q of rows.quyChe ?? []) node(KEY.policy(q.ma), 'Policy', q.ten, 'org', { ma: q.ma, version: q.phien_ban }, view('quy_che'))
+  for (const d of rows.quyCheDieu ?? []) {
+    if (d.phien_ban !== latest.get(d.ma)) continue
+    const ck = node(KEY.clause(d.ma, d.ref), 'Clause', d.tieu_de ? `${d.ref}. ${d.tieu_de}` : d.ref, 'org', { policy: d.ma, ref: d.ref, title: d.tieu_de, version: d.phien_ban }, view('quy_che_dieu'))
+    edge(KEY.policy(d.ma), ck, 'hasClause')
+  }
+  for (const l of rows.quyCheLienKet ?? []) {
+    if (l.trang_thai !== 'dong-y') continue
+    const at = l.dich.lastIndexOf('#')
+    const to = l.loai === 'luat' ? ruleOf.get(l.dich.slice(0, at)) : KEY.step(l.quy_trinh, l.dich)
+    edge(KEY.clause(l.ma, l.ref), to, 'enforcedBy', l.loai === 'luat' ? { row: l.dich.slice(at + 1) } : {}, view('quy_che_lien_ket'))
   }
 
   // The old spending ledger: each row is a request and its decision, valid from its date.

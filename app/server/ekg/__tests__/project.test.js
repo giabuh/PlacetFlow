@@ -170,3 +170,28 @@ test('spec 2: an asset row is a record with its dates; confirmed links make it s
   assert.deepEqual(edgesOf(g, 'sameAs').filter((e) => e.props.via === 'name').map((e) => [e.src, e.dst, e.props.confirmedBy]),
     [['Record:kt_ten:T-1', 'Vendor:mst:9900100001', 'ketoan']], 'a rejected link, a missing record and a vanished vendor write nothing')
 })
+
+test('regulations: the latest version as Policy and Clause nodes, confirmed links as enforcedBy; proposals, rejections and vanished targets are not projected', () => {
+  const link = (ref, loai, dich, trang_thai = 'dong-y', quy_trinh = 'mua-sam') => ({ ma: 'qc', ref, loai, quy_trinh, dich, trang_thai })
+  const g = project(rows({
+    processes: [{ ...rows().processes[0], rules: ['muaSam_capDuyet__0123456789abcdef0123456789abcdef'] }],
+    quyChe: [{ ma: 'qc', ten: 'Quy chế chi tiêu', phien_ban: 2 }],
+    quyCheDieu: [
+      { ma: 'qc', phien_ban: 1, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Cũ', bam: 'x' },
+      { ma: 'qc', phien_ban: 2, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Phạm vi', bam: 'y' },
+      { ma: 'qc', phien_ban: 2, ref: 'Điều 4', thu_tu: 2, tieu_de: 'Thẩm quyền', bam: 'z' },
+    ],
+    quyCheLienKet: [
+      link('Điều 4', 'luat', 'muaSam_capDuyet#r4'), link('Điều 4', 'buoc', 'tpReview'),
+      link('Điều 1', 'buoc', 'bgdReview', 'de-xuat'), link('Điều 1', 'buoc', 'tpReview', 'tu-choi'),
+      link('Điều 4', 'buoc', 'daBiXoa'), link('Điều 4', 'luat', 'khongCo#r1'), link('Điều 9', 'buoc', 'tpReview'),
+    ],
+  }))
+  assert.deepEqual(nodeOf(g, 'Policy:qc').props.version, 2)
+  assert.equal(nodeOf(g, 'Policy:qc').scope, 'org')
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'Clause').map((n) => [n.key, n.scope, n.label]),
+    [['Clause:qc:Điều 1', 'org', 'Điều 1. Phạm vi'], ['Clause:qc:Điều 4', 'org', 'Điều 4. Thẩm quyền']])
+  assert.deepEqual(edgesOf(g, 'hasClause').map((e) => [e.src, e.dst]), [['Policy:qc', 'Clause:qc:Điều 1'], ['Policy:qc', 'Clause:qc:Điều 4']])
+  assert.deepEqual(edgesOf(g, 'enforcedBy').map((e) => [e.src, e.dst, e.props]),
+    [['Clause:qc:Điều 4', 'Rule:muaSam_capDuyet__0123456789abcdef0123456789abcdef', { row: 'r4' }], ['Clause:qc:Điều 4', 'Step:mua-sam:tpReview', {}]])
+})

@@ -41,7 +41,7 @@ export function processOf(def, xml) {
 
 export async function readSources({ gw, svc, idp, log }) {
   const data = (path) => gw(svc, `/data/${path}`)
-  const [units, staff, budgets, history, registry, links, sources, labels, defs, accounts, realmRoles] = await Promise.all([
+  const [units, staff, budgets, history, registry, links, sources, labels, defs, accounts, realmRoles, quyChe, quyCheDieu, quyCheLienKet] = await Promise.all([
     data('ns_don_vi?select=ma_dv,ten,nhom_truong'),
     data('ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu'),
     data('tc_dinh_muc?select=don_vi,nam,han_muc,nguong_truong_phong'),
@@ -54,6 +54,10 @@ export async function readSources({ gw, svc, idp, log }) {
     gw(svc, `/workflow/repository/process-definitions?latest=true&size=${PAGE}`),
     keycloak(idp, `/users?first=0&max=${PAGE}&briefRepresentation=true`),
     keycloak(idp, '/roles'),
+    // Internal regulations (spec 4): clause bodies stay out, the graph needs titles and refs.
+    data('quy_che?select=ma,ten,phien_ban&order=ma'),
+    data('quy_che_dieu?select=ma,phien_ban,ref,thu_tu,tieu_de&order=ma,phien_ban,thu_tu'),
+    data('quy_che_lien_ket?select=ma,ref,loai,quy_trinh,dich,trang_thai&order=ma,ref,loai,quy_trinh,dich'),
   ])
   const warnIfFull = (count, what) => { if (count >= PAGE) log?.warn({ count, what }, 'ekg: more than one page; the rest is not in the graph') }
   warnIfFull(accounts.length, 'accounts')
@@ -116,7 +120,7 @@ export async function readSources({ gw, svc, idp, log }) {
     : [[], []]
 
   return {
-    units, staff, budgets, history, registry, links, records, sources,
+    units, staff, budgets, history, registry, links, records, sources, quyChe, quyCheDieu, quyCheLienKet,
     roles: roleNames.map((ma) => ({ ma, ten: label.get(ma) ?? ma })),
     users, processes,
     instances: perProcess.flatMap((x) => x.instances),
