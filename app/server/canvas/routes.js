@@ -3,6 +3,7 @@
 // the package itself, and deploys through deployChecked, the validator and the ownership code an upload uses.
 import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
+import { isSystemProcess } from '../workflow/system.js'
 import { serializeXml, byTag, NS } from '../workflow/bpmn.js'
 import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from '../builder/routes.js'
 import { loadOrg, readinessOf, orgFindings } from './org.js'
@@ -122,6 +123,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, key)
     const { findings, dataMap } = checkGraph(graph, { sources, templates, roles, callerGroups: req.user.roles, isNewKey: status === 'new' })
     if (org) findings.push(...orgFindings(graph, org))
+    if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Khóa quy trình "${key}" dành cho quy trình hệ thống` })
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
     if (baseVersion === null && !keyEntry && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) {
       findings.push({ severity: 'error', code: 'key-taken', message: KEY_TAKEN })
@@ -150,6 +152,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.get('/api/admin/canvas/process/:key', guarded(async (req) => {
     requireAdmin(req.user)
+    if (isSystemProcess(req.params.key)) throw new HttpError(404, 'Không tìm thấy quy trình')
     const svc = await bffToken()
     const current = await latestOf(gw, svc, req.params.key)
     if (!current) throw new HttpError(404, 'Không tìm thấy quy trình')

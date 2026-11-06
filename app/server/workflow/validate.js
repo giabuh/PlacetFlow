@@ -4,6 +4,7 @@
 import { HttpError } from '../errors.js'
 import { availableTemplates } from './templates.js'
 import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig } from './bpmn.js'
+import { isSystemProcess } from './system.js'
 
 export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document'])
 export const MAX_FILE = 256 * 1024
@@ -242,6 +243,7 @@ function readBpmn(xml, sources, templates) {
   if (!PROCESS_KEY.test(key)) problems.push(`Khóa quy trình "${key}" chỉ gồm chữ thường, số và gạch ngang`)
   // The deployment is named <key>@<32 hex> and Flowable's name column is varchar(255).
   else if (key.length > MAX_DECISION_KEY) problems.push(`Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_DECISION_KEY} ký tự`)
+  else if (isSystemProcess(key)) problems.push(`Khóa quy trình "${key}" dành cho quy trình hệ thống`)
   const starters = processes[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   if (starters && !GROUPS.test(starters)) problems.push('candidateStarterGroups phải là danh sách nhóm cố định')
   for (const d of byTag(doc, NS.bpmn, 'timeDuration')) {

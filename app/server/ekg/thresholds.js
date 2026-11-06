@@ -16,5 +16,8 @@ export const T = {
   splitDays: 14,            // a split purchase falls within two weeks
   newVendorShare: 0.5,      // a first payment of at least half the head's threshold
   recurring: { minAgeDays: 270, gapMin: 270, gapMax: 450, minPast: 3, minShare: 0.5, low: 0.05, high: 0.15 },
+  nameMatch: { minShare: 0.75, minWords: 2, maxCandidates: 3 }, // spec 2, C4: share of the subject's words, shared words, candidates shown
+  assetSoonDays: 30,        // an asset expiring within 30 days: the request is probably its renewal
+  assetTitleShare: 0.5,     // an asset is "the same thing" when it has half of the request title's words
   graphNodes: 25,           // the small graph of the panel
 }

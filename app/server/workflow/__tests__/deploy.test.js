@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pinDecisions, deployPackage, deployBundled, bundleName } from '../deploy.js'
+import { pinDecisions, deployPackage, deployBundled, deploySystem, bundleName } from '../deploy.js'
 import { parseXml, byTag, NS, dataObjects } from '../bpmn.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
 
@@ -277,4 +277,27 @@ test('uploadedFiles refuses bad bodies and returns good ones', async () => {
   const refusal = { status: 400, message: 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn' }
   for (const files of [Array(11).fill(ok), [{ name: 'a.txt', content: 'x' }], [{ name: 'a.dmn', content: 5 }]]) assert.throws(() => uploadedFiles({ files }), refusal)
   assert.deepEqual(uploadedFiles({ files: [ok] }), [ok])
+})
+
+test('the system process deploys from its folder without package checks, once per content; nothing else deploys that way', async () => {
+  const dir = new URL('../../../processes/he-thong/', import.meta.url).pathname
+  let deployed = 0
+  const posts = []
+  const gw = async (_svc, path, opts = {}) => {
+    if (opts.method === 'POST') { posts.push(path); deployed++; return { id: 'dep-1' } }
+    if (path.startsWith('/workflow/repository/deployments?name=')) return { total: deployed }
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const log = { info() {} }
+  await deploySystem(gw, 'svc', dir, log)
+  await deploySystem(gw, 'svc', dir, log)
+  assert.equal(posts.length, 1, 'the same content is not deployed twice')
+  assert.match(posts[0], /^\/workflow\/repository\/deployments\?deploymentName=xac-nhan-lien-thong%40[0-9a-f]{32}$/)
+  const other = mkdtempSync(join(tmpdir(), 'system-test-'))
+  try {
+    writeFileSync(join(other, 'mua-sam.bpmn20.xml'), '<definitions/>')
+    await assert.rejects(deploySystem(gw, 'svc', other, log), /mua-sam\.bpmn20\.xml is not a system process/)
+  } finally {
+    rmSync(other, { recursive: true, force: true })
+  }
 })

@@ -66,6 +66,27 @@ Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sác
 5. **Hộp việc.** Cột "Tác động" và bộ lọc "Mức tác động". Duyệt hàng loạt bỏ qua đề nghị này.
 6. **Người gửi.** `nv.mkt` không thấy mức nào.
 
+## Kịch bản phụ: liên thông dữ liệu
+
+Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 còn hạn đến 25/11/2026; sau ngày đó yếu tố "đang giữ tài sản" không còn hiện.
+
+1. **Đăng ký nguồn.** `qt.hethong` mở **Bản đồ liên thông** và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
+   - Đề xuất: loại Tài sản, khóa `ma_ts`, `ten` → Tên, `ncc_ghi_tay` → Tên nhà cung cấp (ghi tay), `ngay_mua` → Ngày mua, `het_bao_hanh` → Ngày hết hạn. Đơn vị Kho vận chỉ do AI đề xuất; nếu đề xuất để trống đơn vị thì quản trị viên chọn "Kho vận".
+   - Cột "Dạng dữ liệu" cho thấy AI chỉ thấy dạng, không thấy giá trị.
+   - Bấm **Gửi xác nhận**.
+2. **Trưởng Kho xác nhận nguồn.** `tp.kho` mở "Xác nhận nguồn dữ liệu: Tài sản (Kho vận)" trong **Hộp việc**, đọc nghĩa của từng cột rồi chọn Duyệt.
+3. **Nối tên gõ tay.** Đồng bộ sau đó chạy tự động; muốn nhanh thì `qt.hethong` gọi `POST /api/admin/ekg/sync`. `tp.kho` có ba việc "Xác nhận nhà cung cấp": "An Phat" và "Thiet bi An Phat" là Thiết bị An Phát, "Phan mem Van Khe" là Phần mềm Vân Khê.
+   - Mở việc của Vân Khê. Cho xem lý do "Trùng 4/4 từ …" và các hồ sơ Mua hàng, Kế toán đứng sau ứng viên.
+   - Chọn ứng viên rồi Đồng ý.
+4. **Yếu tố mới khi duyệt.** Đồng bộ lại, rồi làm bước 2 và 3 của kịch bản trên. Bảng **Tác động nếu duyệt** có thêm dòng: "Kho vận đang giữ tài sản “Bản quyền phần mềm thiết kế (12 tháng)” của nhà cung cấp này, còn hạn đến 25/11/2026 (TS-003): sắp hết hạn, nhiều khả năng đây là gia hạn."
+5. **Dữ liệu lệch.** `ketoan` (Kế toán trưởng) có việc "Dữ liệu lệch: Số tài khoản của Quảng cáo Ánh Dương (mẫu)".
+   - Mua hàng là nguồn gốc; số tài khoản Kế toán ghi khác.
+   - Một đề nghị mua sắm với mã số thuế của Ánh Dương hiện "Số tài khoản của Quảng cáo Ánh Dương (mẫu) khác nhau giữa Phòng Mua hàng và Phòng Kế toán; Phòng Kế toán đang được giao xử lý." cho tới khi việc này được xử lý.
+6. **Bản đồ.** Quay lại **Bản đồ liên thông**:
+   - khối Kho vận có số bản ghi và phần trăm đã liên kết;
+   - đường nối hai nguồn ghi số nhà cung cấp chung;
+   - bảng việc đang chờ xếp theo đơn vị.
+
 ## Đường lui
 
 - **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.

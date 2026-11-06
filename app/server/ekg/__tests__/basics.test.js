@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { NODE_KINDS, EDGE_KINDS, normalize, parseConcept, KEY, processScope, unitScope } from '../concepts.js'
+import { NODE_KINDS, EDGE_KINDS, CONCEPTS, CONFLICT, CONCEPT_LABEL, KIND_LABEL, normalize, parseConcept, foldName, KEY, processScope, unitScope } from '../concepts.js'
 import { vnDate, daysBetween, addDays } from '../dates.js'
 import { highest, vnd, pct, day, month } from '../format.js'
 import { expenseConfig, requestFacts } from '../expense.js'
@@ -24,6 +24,7 @@ test('keys are normalized the same way in every department', () => {
   assert.equal(normalize('name', '  Vân Khê  '), 'Vân Khê')
   assert.deepEqual(parseConcept('Vendor.taxCode'), { kind: 'Vendor', concept: 'taxCode' })
   assert.equal(parseConcept('Vendor.shoeSize'), null)
+  assert.equal(parseConcept('constructor.x'), null)
 })
 
 test('node keys and scopes; a malformed code can never widen who reads', () => {
@@ -73,4 +74,46 @@ test('a request\'s facts come from its variables (data objects are process varia
   assert.equal(requestFacts({ pid: 'p1', processKey: 'mua-sam', vars: { ...vars, soTien: 0 }, startedAt: '2026-11-01T00:00:00Z' }), null)
   assert.equal(requestFacts({ pid: 'p1', processKey: 'mua-sam', vars: { ...vars, cb_don_vi: '' }, startedAt: '2026-11-01T00:00:00Z' }), null)
   assert.equal(requestFacts({ pid: 'p1', processKey: 'x', vars: { ...vars, mstNcc: 'Van Khe' }, startedAt: '2026-11-01T00:00:00Z' }).vendorTaxCode, null)
+})
+
+test('the registry accepts exactly the entity kinds the vocabulary has', () => {
+  const sql = readFileSync(new URL('../../../sql/009_ekg.sql', import.meta.url), 'utf8')
+  const kinds = /thuc_the text NOT NULL CHECK \(thuc_the IN \(([^)]*)\)\)/.exec(sql)[1]
+  assert.deepEqual([...kinds.matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]), Object.keys(CONCEPTS))
+})
+
+test('asset dates normalize to ISO days; an impossible date is no value', () => {
+  assert.equal(normalize('expiresAt', '2026-11-25'), '2026-11-25')
+  assert.equal(normalize('expiresAt', '2026-11-25T00:00:00+07:00'), '2026-11-25')
+  assert.equal(normalize('purchasedAt', '5/6/2026'), '2026-06-05')
+  assert.equal(normalize('purchasedAt', '31/02/2026'), '')
+  assert.equal(normalize('expiresAt', 'sắp hết'), '')
+  assert.equal(normalize('vendorName', '  Phan mem Van Khe '), 'Phan mem Van Khe')
+  assert.deepEqual(parseConcept('Asset.expiresAt'), { kind: 'Asset', concept: 'expiresAt' })
+})
+
+test('names fold to words without diacritics and without legal-form phrases', () => {
+  assert.deepEqual(foldName('Công ty TNHH Phần mềm Vân Khê (mẫu)'), ['phan', 'mem', 'van', 'khe'])
+  assert.deepEqual(foldName('CTY PM VAN KHE'), ['pm', 'van', 'khe'])
+  assert.deepEqual(foldName('Công ty CP Thiết bị An Phát (mẫu)'), ['thiet', 'bi', 'an', 'phat'])
+  assert.deepEqual(foldName('Công ty Cổ phần Phần mềm Đông Á'), ['phan', 'mem', 'dong', 'a'])
+  assert.deepEqual(foldName('Phan mem Van Khe'), ['phan', 'mem', 'van', 'khe'], '"phan" alone is no legal form')
+  assert.deepEqual(foldName('ABC JSC, Ltd.'), ['abc'])
+  assert.deepEqual(foldName(null), [])
+})
+
+test('conflicts are checked on keys only; every concept and kind has a screen label', () => {
+  assert.deepEqual(CONFLICT, { Vendor: ['taxCode', 'bankAccount'] })
+  assert.equal(CONCEPT_LABEL.bankAccount, 'Số tài khoản')
+  assert.equal(CONCEPT_LABEL.taxCode, 'Mã số thuế')
+  for (const cs of Object.values(CONCEPTS)) for (const c of cs) assert.ok(CONCEPT_LABEL[c], c)
+  for (const k of Object.keys(CONCEPTS)) assert.ok(KIND_LABEL[k], k)
+  assert.equal(EDGE_KINDS.at(-1), 'suppliedBy')
+})
+
+test('010 widens the CHECKs of an existing database to the same lists', () => {
+  const sql = readFileSync(new URL('../../../sql/010_ekg_lien_thong.sql', import.meta.url), 'utf8')
+  const list = (name) => [...new RegExp(`ADD CONSTRAINT ${name} CHECK \\((?:kind|thuc_the) IN \\(([^)]*)\\)\\)`).exec(sql)[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])
+  assert.deepEqual(list('edge_kind_check'), EDGE_KINDS)
+  assert.deepEqual(list('ekg_nguon_thuc_the_check'), Object.keys(CONCEPTS))
 })

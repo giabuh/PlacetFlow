@@ -2,6 +2,7 @@
 // Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator, and preview
 // a package before it replaces a version.
 import { HttpError } from '../errors.js'
+import { isSystemProcess } from './system.js'
 import { processName } from './forms.js'
 import { parseXml, byTag, NS } from './bpmn.js'
 import { flowGraph, graphJson } from './progress.js'
@@ -26,7 +27,7 @@ app.get('/api/admin/processes', async (req) => {
   requireAdmin(req.user)
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-  const rows = await Promise.all(defs.data.map(async (d) => {
+  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     const doc = await definitionXml(svc, d.id)
     const managers = managersOf(doc)
     if (!manages(req.user.roles, managers)) return null

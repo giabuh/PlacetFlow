@@ -35,7 +35,7 @@ export const STAFF = [
   { ma_cb: 'NV-KD-03', ho_ten: 'Trần Thị Thu', don_vi: 'kd', chuc_vu: 'Nhân viên kinh doanh' },
   { ma_cb: 'nv.kho', ho_ten: 'Bùi Văn Tài', don_vi: 'kho', chuc_vu: 'Nhân viên kho' },
   { ma_cb: 'tp.kho', ho_ten: 'Ngô Thị Lan', don_vi: 'mh', chuc_vu: 'Trưởng phòng' },
-  { ma_cb: 'ketoan', ho_ten: 'Đặng Thị Mai', don_vi: 'ktoan', chuc_vu: 'Kế toán viên' },
+  { ma_cb: 'ketoan', ho_ten: 'Đặng Thị Mai', don_vi: 'ktoan', chuc_vu: 'Kế toán trưởng' },
   { ma_cb: 'NV-NS-01', ho_ten: 'Cao Thị Hằng', don_vi: 'ns', chuc_vu: 'Chuyên viên nhân sự' },
   { ma_cb: 'NV-MH-01', ho_ten: 'Đinh Văn Phúc', don_vi: 'mh', chuc_vu: 'Nhân viên mua hàng' },
 ]
@@ -49,7 +49,8 @@ export const ACCOUNTS = [
   { username: 'nv.mkt', roles: ['nhan-vien'] },
   { username: 'nv.kho', roles: ['nhan-vien'] },
   { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] },
-  { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'] },
+  // ketoan is also the head of Kế toán (tp-ktoan), so a conflict in Kế toán's data has someone to go to (spec 2, C10).
+  { username: 'ketoan', roles: ['nhan-vien', 'ke-toan', 'tp-ktoan'] },
 ]
 
 export const ROLES = [
@@ -82,12 +83,12 @@ export const VENDORS = [
   { ma_ncc: 'NCC-07', mst: '9900100007', ten: 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', sdt: '028 3900 0007', email: 'hotro@lamson.example', stk: '1903 5555 0007' },
 ]
 
-// Kế toán's payees: DT-001 is NCC-01 without a tax code, linked only by the bank account (planted).
+// Kế toán's payees: DT-001 is NCC-01 without a tax code, linked only by the bank account (planted); DT-004 has another bank account than Mua hàng's NCC-04 (planted conflict, spec 2).
 export const PAYEES = [
   { ma_dt: 'DT-001', ten: 'CTY PM VAN KHE', mst: '', stk: '190355550001' },
   { ma_dt: 'DT-002', ten: 'VPP Bình Minh (mẫu)', mst: '9900100002', stk: '190355550002' },
   { ma_dt: 'DT-003', ten: 'An Phát (mẫu)', mst: '9900100003', stk: '190355550003' },
-  { ma_dt: 'DT-004', ten: 'Quảng cáo Ánh Dương (mẫu)', mst: '9900100004', stk: '190355550004' },
+  { ma_dt: 'DT-004', ten: 'Quảng cáo Ánh Dương (mẫu)', mst: '9900100004', stk: '190355550040' },
   { ma_dt: 'DT-005', ten: 'Vận tải Hòa Bình (mẫu)', mst: '9900100005', stk: '190355550005' },
 ]
 
@@ -121,16 +122,36 @@ export const STAGED = { title: 'Mua bản quyền phần mềm thiết kế', am
   process: 'mua-sam', category: 'phan-mem', vendorTaxCode: '9900100001' }
 
 // The department views the knowledge graph links (api.ekg_nguon, 003_ekg.sql): which entity a row is and what its columns
-// mean. Kho's assets are left out: a vendor name typed by hand is no key (name matching is spec 2).
+// mean. Kho's assets are left out: registering them, with the AI's proposal and the head of Kho's approval, is the demo (KHO_REGISTRATION).
 export const EKG_SOURCES = [
   { view: 'kt_doi_tuong', khoa: 'ma_dt', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name', stk: 'Vendor.bankAccount' },
-    nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false },
+    nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false, goc: [] },
   { view: 'kt_loai_chi', khoa: 'ma', thuc_the: 'Category', khai_niem: { ma: 'Category.code', ten: 'Category.name' },
-    nhan: 'Loại chi', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false },
+    nhan: 'Loại chi', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false, goc: [] },
   { view: 'mh_ncc', khoa: 'ma_ncc', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name', sdt: 'Vendor.phone', email: 'Vendor.email', stk: 'Vendor.bankAccount' },
-    nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', ca_nhan: false },
+    nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', ca_nhan: false, goc: ['Vendor.taxCode', 'Vendor.bankAccount'] },
   { view: 'ns_lien_he', khoa: 'ma_cb', thuc_the: 'Person', khai_niem: { ma_cb: 'Person.id', sdt: 'Person.phone', email: 'Person.email', stk: 'Person.bankAccount' },
-    nhan: 'Liên hệ cá nhân', phong_ban: 'Phòng Nhân sự', don_vi: 'ns', ca_nhan: true },
+    nhan: 'Liên hệ cá nhân', phong_ban: 'Phòng Nhân sự', don_vi: 'ns', ca_nhan: true, goc: [] },
+]
+
+// What the demo registers for Kho vận (spec 2, C10): the mapping the AI and the column-name rules both propose.
+export const KHO_REGISTRATION = { view: 'kho_tai_san', khoa: 'ma_ts', thuc_the: 'Asset',
+  khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.vendorName', ngay_mua: 'Asset.purchasedAt', het_bao_hanh: 'Asset.expiresAt' },
+  nhan: 'Tài sản', phong_ban: 'Kho vận', don_vi: 'kho', ca_nhan: false, goc: [] }
+
+// The department views in api.nguon_du_lieu, the organization's catalog of department data: a registration picks from it,
+// and the process designer may read them as lookup sources. Labels follow the departments' own words.
+const col = (nhan, thu_tu) => ({ nhan, kieu: 'text', thu_tu })
+export const CATALOG = [
+  { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot: { ma_ncc: col('Mã nhà cung cấp', 1), mst: col('Mã số thuế', 2),
+    ten: col('Tên nhà cung cấp', 3), sdt: col('Số điện thoại', 4), email: col('Email', 5), stk: col('Số tài khoản', 6) } },
+  { view: 'kt_doi_tuong', nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', ca_nhan: false, cot: { ma_dt: col('Mã đối tượng', 1),
+    ten: col('Tên đối tượng', 2), mst: col('Mã số thuế', 3), stk: col('Số tài khoản', 4) } },
+  { view: 'kt_loai_chi', nhan: 'Loại chi', phong_ban: 'Phòng Kế toán', ca_nhan: false, cot: { ma: col('Mã loại chi', 1), ten: col('Tên loại chi', 2) } },
+  { view: 'ns_lien_he', nhan: 'Liên hệ cá nhân', phong_ban: 'Phòng Nhân sự', ca_nhan: true, cot: { ma_cb: col('Mã nhân viên', 1),
+    sdt: col('Số điện thoại', 2), email: col('Email', 3), stk: col('Số tài khoản', 4) } },
+  { view: 'kho_tai_san', nhan: 'Tài sản', phong_ban: 'Kho vận', ca_nhan: false, cot: { ma_ts: col('Mã tài sản', 1), ten: col('Tên tài sản', 2),
+    ncc_ghi_tay: col('Nhà cung cấp (ghi tay)', 3), ngay_mua: col('Ngày mua', 4), het_bao_hanh: col('Hết bảo hành', 5) } },
 ]
 
 const row = (ngay, don_vi, nguoi_gui, loai_chi, nha_cung_cap, so_tien, ket_qua = 'duyet', ly_do = '', nguoi_duyet = REVIEWER[don_vi], quy_trinh = 'mua-sam') =>
@@ -247,10 +268,18 @@ export function ekgSql() {
   return [
     '-- SPDX-License-Identifier: Apache-2.0',
     '-- Generated by app/data/doanh-nghiep/seed.mjs: do not edit, run `node app/data/doanh-nghiep/seed.mjs`. The department views',
-    '-- the knowledge graph links (EKG_SOURCES): which entity a row is and what its columns mean. Re-run safe.',
+    '-- in the catalog (CATALOG), and the ones the knowledge graph links (EKG_SOURCES): which entity a row is, what its columns',
+    '-- mean, which values it is the master for. Re-run safe; a label someone changed in the catalog is kept.',
     '',
-    insert('api.ekg_nguon', EKG_SOURCES.map((s) => ({ ...s, khai_niem: JSON.stringify(s.khai_niem) })),
-      '(view) DO UPDATE SET khoa = excluded.khoa, thuc_the = excluded.thuc_the, khai_niem = excluded.khai_niem,\n  nhan = excluded.nhan, phong_ban = excluded.phong_ban, don_vi = excluded.don_vi, ca_nhan = excluded.ca_nhan'),
+    insert('api.nguon_du_lieu', CATALOG.map((c) => ({ view: c.view, nhan: c.nhan, phong_ban: c.phong_ban, cot: JSON.stringify(c.cot),
+      nhan_mau: c.nhan, phong_ban_mau: c.phong_ban, ca_nhan: c.ca_nhan })),
+      '(view) DO UPDATE SET\n  nhan = CASE WHEN api.nguon_du_lieu.nhan = api.nguon_du_lieu.nhan_mau THEN excluded.nhan ELSE api.nguon_du_lieu.nhan END,\n'
+      + '  phong_ban = CASE WHEN api.nguon_du_lieu.phong_ban = api.nguon_du_lieu.phong_ban_mau THEN excluded.phong_ban ELSE api.nguon_du_lieu.phong_ban END,\n'
+      + '  cot = excluded.cot, nhan_mau = excluded.nhan_mau, phong_ban_mau = excluded.phong_ban_mau, ca_nhan = excluded.ca_nhan'),
+    insert('api.ekg_nguon', EKG_SOURCES.map((s) => ({ ...s, khai_niem: JSON.stringify(s.khai_niem), goc: `{${s.goc.join(',')}}` })),
+      '(view) DO UPDATE SET khoa = excluded.khoa, thuc_the = excluded.thuc_the, khai_niem = excluded.khai_niem,\n  nhan = excluded.nhan, phong_ban = excluded.phong_ban, don_vi = excluded.don_vi, ca_nhan = excluded.ca_nhan, goc = excluded.goc'),
+    "NOTIFY pgrst, 'reload schema';",
+    '',
   ].join('\n')
 }
 

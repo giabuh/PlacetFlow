@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+// The confirmation tasks of spec 2 against a fake gateway: what each sync hands the database and which instances it starts
+// or removes, the proposal behind a task, what completing one requires, and the worker's decision.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createLienThong } from '../lien-thong.js'
+import { qualityOf } from '../quality.js'
+
+const ROWS = {
+  units: [{ ma_dv: 'kho', ten: 'Kho vận', nhom_truong: 'tp-kho' }, { ma_dv: 'mh', ten: 'Phòng Mua hàng', nhom_truong: null }],
+  registry: [
+    { view: 'kho_ts', khoa: 'ma', thuc_the: 'Asset', khai_niem: { ten: 'Asset.name', ncc: 'Asset.vendorName' }, nhan: 'Tài sản', phong_ban: 'Kho vận',
+      don_vi: 'kho', ca_nhan: false, goc: [] },
+    { view: 'mh_ncc', khoa: 'ma', thuc_the: 'Vendor', khai_niem: { ten: 'Vendor.name', mst: 'Vendor.taxCode' }, nhan: 'Nhà cung cấp',
+      phong_ban: 'Phòng Mua hàng', don_vi: 'mh', ca_nhan: false, goc: [] },
+  ],
+  records: { kho_ts: [{ ma: 'TS-3', ten: 'Bản quyền', ncc: 'Phan mem Van Khe' }],
+    mh_ncc: [{ ma: 'NCC-1', ten: 'Công ty TNHH Phần mềm Vân Khê (mẫu)', mst: '9900100001' }] },
+  links: [],
+}
+
+// answers: { 'METHOD /path-without-query': value | (body, path) => value }.
+function fake(answers = {}) {
+  const calls = []
+  let n = 0
+  const gw = async (svc, path, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    calls.push({ svc, method, path, body: opts.body })
+    const answer = answers[`${method} ${path.split('?')[0]}`]
+    if (typeof answer === 'function') return answer(opts.body, path)
+    if (answer !== undefined) return answer
+    if (method === 'POST' && path === '/workflow/runtime/process-instances') return { id: `pi-${++n}` }
+    if (method === 'DELETE') return null
+    throw new Error(`Unexpected gateway request: ${method} ${path}`)
+  }
+  const touched = []
+  const warned = []
+  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn: (_o, m) => warned.push(m), info() {} }, touch: () => touched.push(1) })
+  return { lt, calls, touched, warned }
+}
+const status = (s) => Object.assign(new Error('gateway'), { status: s })
+
+test('a sync hands the database the current items, removes what is gone, and starts one task per new item for its unit head', async () => {
+  const { lt, calls, warned } = fake({
+    'POST /data/rpc/ekg_de_xuat_dong_bo': { start: [{ id: 7, loai: 'gop', don_vi: 'kho', title: 'Xác nhận nhà cung cấp: “Phan mem Van Khe” (Kho vận)' },
+      { id: 8, loai: 'xung-dot', don_vi: 'mh', title: 'Dữ liệu lệch' }], close: ['pi-old'] },
+    'POST /data/rpc/ekg_de_xuat_gan': true,
+  })
+  await lt.reconcile('svc', ROWS)
+  const sent = calls.find((c) => c.path === '/data/rpc/ekg_de_xuat_dong_bo').body.p.items
+  assert.deepEqual(sent, qualityOf(ROWS))
+  assert.equal(sent.length, 1, 'the fixture has one match')
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === '/workflow/runtime/process-instances/pi-old'))
+  const starts = calls.filter((c) => c.method === 'POST' && c.path === '/workflow/runtime/process-instances')
+  assert.deepEqual(starts.map((c) => c.body), [{ processDefinitionKey: 'xac-nhan-lien-thong', variables: [
+    { name: 'loai', type: 'string', value: 'gop' }, { name: 'deXuatId', type: 'string', value: '7' },
+    { name: 'title', type: 'string', value: 'Xác nhận nhà cung cấp: “Phan mem Van Khe” (Kho vận)' }, { name: 'nhomXuLy', type: 'string', value: 'tp-kho' }] }])
+  assert.deepEqual(calls.filter((c) => c.path === '/data/rpc/ekg_de_xuat_gan').map((c) => c.body.p), [{ id: 7, pid: 'pi-1' }])
+  assert.deepEqual(warned, ['ekg: no head group for a proposal'], 'a unit without a head waits for one')
+})
+
+test('a start that lost a race is removed; a failed start waits for the next sync; an instance already gone is no error', async () => {
+  let starts = 0
+  const { lt, calls, warned } = fake({
+    'POST /data/rpc/ekg_de_xuat_dong_bo': { start: [{ id: 1, loai: 'gop', don_vi: 'kho', title: 'a' }, { id: 2, loai: 'gop', don_vi: 'kho', title: 'b' }],
+      close: ['pi-gone', 'pi-err'] },
+    'DELETE /workflow/runtime/process-instances/pi-gone': () => { throw status(404) },
+    'DELETE /workflow/runtime/process-instances/pi-err': () => { throw status(502) },
+    'POST /workflow/runtime/process-instances': () => { if (++starts === 1) throw status(502); return { id: `pi-${starts}` } },
+    'POST /data/rpc/ekg_de_xuat_gan': false,
+  })
+  await lt.reconcile('svc', ROWS)
+  assert.deepEqual(warned, ['ekg: instance not closed', 'ekg: confirmation task not started'])
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === '/workflow/runtime/process-instances/pi-2'), 'the instance that lost the race')
+})
+
+const TASK = { id: 't1', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:1:5' }
+const proposal = (over) => ({ id: 7, loai: 'gop', trang_thai: 'mo', don_vi: 'kho', ket_qua: null,
+  noi_dung: { title: 'x', candidates: [{ key: 'Vendor:mst:9900100001' }] }, ...over })
+const withProposal = (p) => fake({
+  'GET /workflow/runtime/process-instances/pi-9/variables': [{ name: 'deXuatId', value: '7' }, { name: 'loai', value: p?.loai ?? 'gop' }],
+  'GET /data/ekg_de_xuat': p ? [p] : [],
+})
+
+test('the proposal behind a task is read by its id and its instance together', async () => {
+  const { lt, calls } = withProposal(proposal())
+  assert.equal((await lt.proposalOf('svc', TASK)).id, 7)
+  assert.equal(calls.at(-1).path, '/data/ekg_de_xuat?id=eq.7&process_instance_id=eq.pi-9&select=id,loai,trang_thai,don_vi,noi_dung,ket_qua')
+  await assert.rejects(withProposal(null).lt.proposalOf('svc', TASK), (e) => e.status === 404)
+})
+
+test('completing checks what the form cannot: a reason to return or accept, a vendor among the candidates, an open proposal', async () => {
+  const done = (p, values) => withProposal(p).lt.check('svc', TASK, values)
+  const bad = (p, values, code, re) => assert.rejects(done(p, values), (e) => e.status === code && re.test(e.message), re)
+  await done(proposal(), { decision: 'dong-y', ungVien: 'Vendor:mst:9900100001' })
+  await done(proposal(), { decision: 'khong-phai' })
+  await bad(proposal(), { decision: 'dong-y', ungVien: 'Vendor:mst:1' }, 400, /nhà cung cấp trong danh sách gợi ý/)
+  await bad(proposal(), { decision: 'dong-y' }, 400, /nhà cung cấp trong danh sách gợi ý/)
+  await bad(proposal({ loai: 'nguon' }), { decision: 'tra-lai', yKien: '  ' }, 400, /ý kiến/)
+  await done(proposal({ loai: 'nguon' }), { decision: 'duyet' })
+  await bad(proposal({ loai: 'xung-dot' }), { decision: 'chap-nhan' }, 400, /lý do/)
+  await done(proposal({ loai: 'xung-dot' }), { decision: 'da-sua' })
+  await bad(proposal(), { decision: 'duyet' }, 400, /không hợp lệ/)
+  await bad(proposal({ loai: 'xung-dot' }), { decision: 'dong-y' }, 400, /không hợp lệ/)
+  await bad(proposal({ trang_thai: 'da-xu-ly' }), { decision: 'khong-phai' }, 409, /đã được xử lý/)
+})
+
+test('the worker applies the decision with who made it, bound to its instance; a retried job wakes nothing', async () => {
+  let applied = true
+  const { lt, calls, touched } = fake({ 'POST /data/rpc/ekg_quyet_dinh': () => ({ applied }) })
+  const job = { id: 'j1', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:1:1' }
+  assert.deepEqual(await lt.decide(job, { deXuatId: '7', loai: 'gop', decision: 'dong-y', ungVien: 'Vendor:mst:9900100001', lastApprover: 'tp.kho' }), [])
+  assert.deepEqual(calls.at(-1).body.p, { id: 7, pid: 'pi-9', decision: 'dong-y', by: 'tp.kho', note: '', vendor: 'Vendor:mst:9900100001' })
+  applied = false
+  await lt.decide(job, { deXuatId: '7', loai: 'xung-dot', decision: 'chap-nhan', lyDo: 'Tài khoản phụ đã đăng ký', lastApprover: 'ketoan' })
+  assert.deepEqual(calls.at(-1).body.p, { id: 7, pid: 'pi-9', decision: 'chap-nhan', by: 'ketoan', note: 'Tài khoản phụ đã đăng ký', vendor: null })
+  assert.equal(touched.length, 1, 'only an applied decision wakes the sync')
+})
+
+test('a registration replaces a pending one and its task; undoing it removes its tasks and wakes the graph', async () => {
+  const { lt, calls, touched } = fake({
+    'POST /data/rpc/ekg_nguon_luu': { id: 11, close: 'pi-old' },
+    'POST /data/rpc/ekg_de_xuat_gan': true,
+    'POST /data/rpc/ekg_nguon_xoa': { removed: true, close: ['pi-1'] },
+  })
+  const entry = { view: 'kho_tai_san', noi_dung: { title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)' } }
+  assert.deepEqual(await lt.register('svc', entry, 'tp-kho'), { id: 11, close: 'pi-old' })
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ['POST /data/rpc/ekg_nguon_luu', 'DELETE /workflow/runtime/process-instances/pi-old',
+    'POST /workflow/runtime/process-instances', 'POST /data/rpc/ekg_de_xuat_gan'])
+  assert.deepEqual(calls[0].body.p, entry)
+  assert.deepEqual(calls[2].body.variables.map((v) => v.value), ['nguon', '11', 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', 'tp-kho'])
+  assert.equal(touched.length, 0, 'a pending source is not in the graph')
+  assert.equal(await lt.unregister('svc', 'kho_tai_san'), true)
+  assert.deepEqual(calls.at(-2).body.p, { view: 'kho_tai_san' })
+  assert.equal(calls.at(-1).path, '/workflow/runtime/process-instances/pi-1')
+  assert.equal(touched.length, 1)
+})
+
+test('the worker refuses a job that is not from a system process, before any call', async () => {
+  const { lt, calls } = fake()
+  await assert.rejects(lt.decide({ id: 'j2', processInstanceId: 'pi-9', processDefinitionId: 'chi-tieu:1:5' }, { deXuatId: '7', decision: 'dong-y' }), /not from a system process/)
+  assert.equal(calls.length, 0)
+})

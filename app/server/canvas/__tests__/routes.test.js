@@ -245,6 +245,17 @@ test('check: key-taken when creating over an existing key, by name or over anoth
   assert.ok(skipped.findings.some((f) => f.code === 'unresolved'))
 })
 
+test('a graph keyed like a system process is refused with a finding, on check and on deploy, never as a codec bug', async (t) => {
+  const { call } = await harness(t)
+  const graph = graphOf('xac-nhan-sinh-vien')
+  graph.process.key = 'xac-nhan-lien-thong'
+  const checked = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json()
+  assert.ok(errors(checked.findings).some((f) => f.code === 'system-key' && f.message.includes('dành cho quy trình hệ thống')), JSON.stringify(checked.findings))
+  const res = await call('/api/admin/canvas/deploy', { graph, baseVersion: null })
+  assert.equal(res.statusCode, 400, res.body)
+  assert.match(res.body, /dành cho quy trình hệ thống/)
+})
+
 test('check: a bad shape or base version is a 400', async (t) => {
   const { call } = await harness(t)
   const shape = await call('/api/admin/canvas/check', { graph: { format: 'x' }, baseVersion: null })

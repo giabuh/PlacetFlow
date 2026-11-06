@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The platform's confirmation process (spec 2, C6): one task in the owning head's inbox for a source to confirm, a vendor
+     match to confirm or a value to fix, then the BFF's ekg-lien-thong worker applies the decision (api.ekg_quyet_dinh).
+     Deployed by deploySystem in every mode, never through package validation; hidden from every catalog
+     (server/workflow/system.js) and started only by the BFF (server/ekg/lien-thong.js). -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="https://dxos.local/processes">
+  <process id="xac-nhan-lien-thong" name="Xác nhận liên thông dữ liệu" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="toKind" sourceRef="start" targetRef="byKind"/>
+    <exclusiveGateway id="byKind"/>
+    <sequenceFlow id="isSource" sourceRef="byKind" targetRef="confirmSource"><conditionExpression xsi:type="tFormalExpression">${loai == 'nguon'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="isMatch" sourceRef="byKind" targetRef="confirmMatch"><conditionExpression xsi:type="tFormalExpression">${loai == 'gop'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="isConflict" sourceRef="byKind" targetRef="resolveConflict"><conditionExpression xsi:type="tFormalExpression">${loai == 'xung-dot'}</conditionExpression></sequenceFlow>
+    <userTask id="confirmSource" name="Xác nhận nguồn dữ liệu" flowable:candidateGroups="${nhomXuLy}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tra-lai" name="Trả lại"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="yKien" name="Ý kiến (bắt buộc khi trả lại)" type="string"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="confirmMatch" name="Xác nhận nhà cung cấp" flowable:candidateGroups="${nhomXuLy}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="dong-y" name="Đúng là nhà cung cấp này"/>
+          <flowable:value id="khong-phai" name="Không phải"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="ungVien" name="Nhà cung cấp được chọn" type="string"/>
+      </extensionElements>
+    </userTask>
+    <userTask id="resolveConflict" name="Xử lý dữ liệu lệch" flowable:candidateGroups="${nhomXuLy}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="da-sua" name="Đã sửa trong hệ thống của phòng"/>
+          <flowable:value id="chap-nhan" name="Khác biệt có lý do"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="lyDo" name="Lý do (bắt buộc khi chấp nhận khác biệt)" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="sourceDone" sourceRef="confirmSource" targetRef="apply"/>
+    <sequenceFlow id="matchDone" sourceRef="confirmMatch" targetRef="apply"/>
+    <sequenceFlow id="conflictDone" sourceRef="resolveConflict" targetRef="apply"/>
+    <serviceTask id="apply" name="Ghi nhận quyết định" flowable:type="external-worker" flowable:topic="ekg-lien-thong"/>
+    <sequenceFlow id="applied" sourceRef="apply" targetRef="end"/>
+    <endEvent id="end"/>
+  </process>
+</definitions>

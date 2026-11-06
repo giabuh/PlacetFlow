@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Everything the graph is built from (spec B3), read as the service: department views through the gateway, accounts and
 // roles from Keycloak, deployed processes and the requests of expense processes from Flowable, issued papers from the
-// ledger. A source that cannot be read fails the whole read, so a sync never closes the part of the graph it could not see.
+// ledger, and the links department heads confirmed (spec 2). A source that cannot be read fails the whole read, so a sync never closes the part of the graph it could not see.
 import { parseXml, dataObjects, parseLookups, byTag, NS } from '../workflow/bpmn.js'
 import { fixedReviewGroups } from '../insights/watch.js'
 import { expenseConfig } from './expense.js'
+import { isSystemProcess } from '../workflow/system.js'
 
 const enc = encodeURIComponent
 // shortcut: one page of 1000 per Flowable and Keycloak list, warned when exceeded; page with start/first past that size.
@@ -39,12 +40,14 @@ export function processOf(def, xml) {
 
 export async function readSources({ gw, svc, idp, log }) {
   const data = (path) => gw(svc, `/data/${path}`)
-  const [units, staff, budgets, history, registry, sources, labels, defs, accounts, realmRoles] = await Promise.all([
+  const [units, staff, budgets, history, registry, links, sources, labels, defs, accounts, realmRoles] = await Promise.all([
     data('ns_don_vi?select=ma_dv,ten,nhom_truong'),
     data('ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu'),
     data('tc_dinh_muc?select=don_vi,nam,han_muc,nguong_truong_phong'),
     data('tc_so_chi_cu?select=*&order=ma'),
-    data('ekg_nguon?select=*&order=view'),
+    // Only active sources: a pending registration waits for its head's approval (spec 2, C2).
+    data('ekg_nguon?select=*&trang_thai=eq.hoat-dong&order=view'),
+    data('ekg_lien_ket?select=view,record_id,vendor_key,trang_thai,nguoi&order=view,record_id,vendor_key'),
     data('nguon_du_lieu?select=view,nhan,phong_ban'),
     data('vai_tro?select=ma,ten'),
     gw(svc, `/workflow/repository/process-definitions?latest=true&size=${PAGE}`),
@@ -71,7 +74,7 @@ export async function readSources({ gw, svc, idp, log }) {
   const recordRows = await Promise.all(registry.map((e) => data(`${e.view}?select=*`)))
   const records = Object.fromEntries(registry.map((e, i) => [e.view, recordRows[i]]))
 
-  const processes = (await Promise.all(defs.data.map(async (d) => {
+  const processes = (await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     try {
       return processOf(d, await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/resourcedata`, { raw: true }))
     } catch (e) {
@@ -99,7 +102,7 @@ export async function readSources({ gw, svc, idp, log }) {
     : [[], []]
 
   return {
-    units, staff, budgets, history, registry, records, sources,
+    units, staff, budgets, history, registry, links, records, sources,
     roles: roleNames.map((ma) => ({ ma, ten: label.get(ma) ?? ma })),
     users, processes,
     instances: perProcess.flatMap((x) => x.instances),

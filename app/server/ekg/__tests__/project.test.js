@@ -142,3 +142,30 @@ test('a personal record never names a vendor that other sources name', () => {
   assert.equal(v.scope, 'restricted')
   assert.ok(v.label && v.label !== 'Tên riêng tư')
 })
+
+test('spec 2: an asset row is a record with its dates; confirmed links make it supplied by the vendor, or a named record the vendor', () => {
+  const base = rows()
+  const g = project(rows({
+    registry: [...base.registry,
+      { view: 'kho_tai_san', khoa: 'ma_ts', thuc_the: 'Asset', khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.vendorName', ngay_mua: 'Asset.purchasedAt', het_bao_hanh: 'Asset.expiresAt' },
+        nhan: 'Tài sản', phong_ban: 'Kho vận', don_vi: 'kho', ca_nhan: false },
+      { view: 'kt_ten', khoa: 'ma', thuc_the: 'Vendor', khai_niem: { ten: 'Vendor.name' }, nhan: 'Tên ghi tay', phong_ban: 'Kế toán', don_vi: 'ktoan', ca_nhan: false }],
+    records: { ...base.records,
+      kho_tai_san: [{ ma_ts: 'TS-003', ten: 'Bản quyền phần mềm thiết kế (12 tháng)', ncc_ghi_tay: 'Phan mem Van Khe', ngay_mua: '2025-11-25', het_bao_hanh: '2026-11-25' },
+        { ma_ts: 'TS-009', ten: 'Ghế', ncc_ghi_tay: 'Không rõ', ngay_mua: '2026-01-01', het_bao_hanh: '2027-01-01' }],
+      kt_ten: [{ ma: 'T-1', ten: 'Van Khe' }, { ma: 'T-2', ten: 'Đã giải thể' }] },
+    links: [
+      { view: 'kho_tai_san', record_id: 'TS-003', vendor_key: 'Vendor:mst:9900100001', trang_thai: 'dong-y', nguoi: 'tp.kho' },
+      { view: 'kho_tai_san', record_id: 'TS-009', vendor_key: 'Vendor:mst:9900100001', trang_thai: 'tu-choi', nguoi: 'tp.kho' },
+      { view: 'kho_tai_san', record_id: 'TS-404', vendor_key: 'Vendor:mst:9900100001', trang_thai: 'dong-y', nguoi: 'tp.kho' },
+      { view: 'kt_ten', record_id: 'T-1', vendor_key: 'Vendor:mst:9900100001', trang_thai: 'dong-y', nguoi: 'ketoan' },
+      { view: 'kt_ten', record_id: 'T-2', vendor_key: 'Vendor:mst:0000000000', trang_thai: 'dong-y', nguoi: 'ketoan' },
+    ],
+  }))
+  assert.deepEqual(nodeOf(g, 'Record:kho_tai_san:TS-003').props,
+    { view: 'kho_tai_san', id: 'TS-003', name: 'Bản quyền phần mềm thiết kế (12 tháng)', purchasedAt: '2025-11-25', expiresAt: '2026-11-25' })
+  assert.equal(JSON.stringify(nodeOf(g, 'Record:kho_tai_san:TS-003')).includes('Phan mem Van Khe'), false, 'the typed name stays out: the edge is the link')
+  assert.deepEqual(edgesOf(g, 'suppliedBy').map((e) => [e.src, e.dst, e.props.confirmedBy]), [['Record:kho_tai_san:TS-003', 'Vendor:mst:9900100001', 'tp.kho']])
+  assert.deepEqual(edgesOf(g, 'sameAs').filter((e) => e.props.via === 'name').map((e) => [e.src, e.dst, e.props.confirmedBy]),
+    [['Record:kt_ten:T-1', 'Vendor:mst:9900100001', 'ketoan']], 'a rejected link, a missing record and a vanished vendor write nothing')
+})
