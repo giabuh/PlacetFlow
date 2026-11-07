@@ -145,7 +145,7 @@ Mở bằng `Ctrl+K` / `Cmd+K` ở bất kỳ màn hình nào hoặc nút **Tìm
 
 Nguồn dữ liệu được tìm theo thứ tự nhóm cố định (tối đa 5 mục mỗi nhóm, 20 mục tổng): **Việc** (`/api/tasks`), **Đề nghị** (`/api/requests`, `/api/handled`), **Văn bản** (`/api/documents`, tải lười lần đầu mở hộp tìm và làm mới khi bấm **Làm mới**), **Quy trình** (`/api/processes` người dùng được gửi) và **Trang** (`navGroupsFor` của `nav.js`). Khi ô tìm trống, hộp gợi ý các trang người dùng được mở; chọn một văn bản mở `#/van-ban?q=<mã>` và điền sẵn ô lọc. Giới hạn phạm vi: hộp tìm chỉ tìm trên dữ liệu mà BFF đã trả cho chính người đang đăng nhập, không có route tìm kiếm toàn cục nên không thấy hồ sơ hay văn bản ngoài quyền của mình.
 
-## Bản đồ vận hành
+## Vận hành › Hồ sơ đang chạy
 
 Màn hình `#/van-hanh` (`Operations.vue`, hàm phụ trợ ở `app/web/src/features/insights/operations-view.js`) thuộc nhóm **Thiết kế & vận hành**, dành cho Ban Giám đốc, quản trị quy trình và người duyệt có mặt trên các quy trình đang chạy. Đầu trang có ô chọn quy trình (`?quy-trinh=<key>`, mặc định quy trình đầu tiên) và dòng tóm tắt `role="status"` ghi `{open} hồ sơ đang mở · {overdue} hồ sơ chờ quá {overdueHours / 24} ngày` (đổi sang màu `red` kèm chấm trạng thái khi `overdue > 0`). Bên dưới là dải cột Kanban theo thứ tự bước của quy trình (`lg:flex-row lg:overflow-x-auto`, mỗi cột `lg:w-72`; dưới `1100px` xếp dọc từng cột, trang không cuộn ngang): cột duyệt (`review`), cột chờ người gửi bổ sung (`supplement`) và cột hệ thống tự động (`auto`, nền `paper-soft` viền đứt). Mỗi thẻ hồ sơ hiện tiêu đề, người gửi, thời gian chờ tại bước (`waitText`), nhãn kết luận AI (`UiBadge`) và viền trái `border-l-2 border-l-red` kèm nhãn `Quá {n} ngày` khi `overdue === true`.
 

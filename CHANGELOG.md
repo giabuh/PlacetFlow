@@ -80,6 +80,10 @@
   - **Hộp đen quyết định** chỉ hiện cho Ban giám đốc và quản trị quy trình, khớp với quyền của máy chủ (trước đây người duyệt thấy mục nhưng bị từ chối).
   - **Vai trò** thành thẻ của **Người dùng**.
   - Trên trang theo dõi, lãnh đạo có liên kết **Xem niêm phong số N** sang Hộp đen.
+- Hub **Bản đồ vận hành** đổi tên thành **Vận hành** và còn 3 thẻ: **Hồ sơ đang chạy**, **Vướng mắc**, **Người then chốt**.
+  - **Vướng mắc** giờ là trang bài học (luật cố định, đếm mọi đề nghị trong 12 tháng). Người duyệt của quy trình chỉ xem; quản trị quy trình ẩn được bài học và đưa vào luật. Địa chỉ `#/bai-hoc` cũ mở thẻ này.
+  - **Hồ sơ đang chạy** có nút **Đường đi thực tế** cho lãnh đạo và quản trị quy trình.
+  - Trang **Thử vắng mặt** có một tên: **Người then chốt**; tìm nhanh "vắng mặt" vẫn ra.
 - Mỗi mục của bản tin rủi ro mở đúng chỗ xử lý: trùng liên hệ mở nút trên **Toàn cảnh**, dữ liệu lệch cuộn tới **Việc đang chờ xác nhận**, ngân sách mở nguồn định mức của đơn vị đó, việc quá hạn lọc **Vận hành** theo quy trình.
 - **Doanh nghiệp mẫu là bản demo mặc định** (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`); demo trường học chọn bằng `scripts/init-env.sh --truong` hoặc `reset-demo.sh --goi truong`. Bản cài trường cũ thêm `DEMO_ORG=truong` vào `.env` ([UPGRADING.md](docs/guides/UPGRADING.md)); nếu quên, `app-migrate` dừng và báo, không nạp doanh nghiệp lên dữ liệu trường. CI chạy test SQL trên demo trường như trước.
 - Doanh nghiệp mẫu: `qt.quytrinh` (vai trò mới `qt-tai-chinh`) quản lý ba quy trình chi, nên dùng được khung vẽ trên chúng và thấy bảng vận hành của chúng.
@@ -93,6 +97,7 @@
 
 ### Removed
 
+- `GET /api/insights` và lời gọi AI `summarizeObstacles` (nhóm vướng mắc từ tối đa 12 hồ sơ). Thẻ Vướng mắc dùng bài học theo luật cố định.
 - Biểu mẫu sáu bước của trình thiết kế (`Designer.vue` và các tệp chỉ phục vụ nó) và bốn route `/api/admin/builder/{spec,preview,deploy,try}`; khung vẽ thay thế. `/api/admin/builder/{catalog,suggest}` giữ lại. Địa chỉ `#/thiet-ke` và `#/thiet-ke/<khóa>` vẫn mở được, chuyển sang `#/khung-ve`. Không quay lại được BFF cũ hơn bản này nếu đã triển khai định nghĩa dùng nhiều điểm kết thúc hoặc bước nhập liệu của phòng ban (xem Changed).
 
 ### Security
