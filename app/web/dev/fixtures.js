@@ -431,8 +431,9 @@ export function bulletinRead(today = vnToday()) {
   }
 }
 // Open review tasks as Flowable's task query returns them, with the candidate groups the query filters on.
+// One hour past the whole day, so a route that reads its clock before the fake gateway answers still counts the same days.
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
-  processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days), assignee: null, groups: ['tp-hcth'] }))
+  processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 export function banTin(who) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
