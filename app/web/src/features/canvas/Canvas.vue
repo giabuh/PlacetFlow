@@ -679,7 +679,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper px-4 pt-28 pb-4 @2xl:pt-16">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
-            <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-4">
+            <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
               <StartCard @describe="openAssistant" @blank="started = true" @files="startFiles" />
               <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
