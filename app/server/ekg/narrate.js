@@ -27,7 +27,7 @@ const timeout = (promise, ms) => {
     .finally(() => clearTimeout(timer))
 }
 
-export function createNarrator({ chat = llmChat, timeoutMs = 20_000, log } = {}) {
+export function createNarrator({ chat = llmChat, timeoutMs = 20_000, log, system = SYSTEM } = {}) {
   const cache = new Map()
   return async function narrate(impact) {
     const lines = impact.factors.filter((f) => f.level).map((f) => `- [${LEVEL_LABEL[f.level]}] ${f.text}`)
@@ -36,7 +36,7 @@ export function createNarrator({ chat = llmChat, timeoutMs = 20_000, log } = {})
     const prompt = `Mức chung: ${LEVEL_LABEL[impact.level]}\n${lines.join('\n')}`
     if (cache.has(prompt)) return cache.get(prompt)
     try {
-      const answer = await timeout(Promise.resolve(chat([{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }], [])), timeoutMs)
+      const answer = await timeout(Promise.resolve(chat([{ role: 'system', content: system }, { role: 'user', content: prompt }], [])), timeoutMs)
       const text = String(answer?.content ?? '').trim()
       const allowed = new Set(lines.flatMap((l) => numbersOf(l)).flatMap((n) => [n, ...n.split('/')]))
       if (!text || text.length > MAX || !numbersOf(text).every((n) => allowed.has(n))) return fixed

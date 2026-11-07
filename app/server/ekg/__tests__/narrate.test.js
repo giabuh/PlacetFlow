@@ -62,3 +62,11 @@ test('nothing with a level: no AI call', async () => {
   assert.equal((await narrate({ level: null, factors: [impact.factors[2]] })).by, 'template')
   assert.equal(calls, 0)
 })
+
+test('another system prompt for another reader, the same number guard', async () => {
+  let seen
+  const narrate = createNarrator({ system: 'Tóm tắt cho lãnh đạo', chat: async (messages) => { seen = messages[0].content; return { content: 'Có 1 mục cần chú ý.' } } })
+  const r = await narrate({ level: 'cao', factors: [{ level: 'cao', text: 'Garage có cùng số điện thoại (…103) với nhân viên.' }] })
+  assert.equal(seen, 'Tóm tắt cho lãnh đạo')
+  assert.deepEqual(r, { text: 'Mức Cao: Garage có cùng số điện thoại (…103) với nhân viên.', by: 'template' }, '"1" is not in the items: the fixed sentence')
+})
