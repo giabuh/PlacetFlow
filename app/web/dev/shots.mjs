@@ -410,7 +410,7 @@ async function behaviour(browser) {
   // An upload that loses its spec says so on the screen until it is dismissed or the next upload; the toast is only for the deploy.
   page = await open(browser, `?as=admin&stripped=1${routeOf('admin')}`, 1440)
   const uploadPackage = async () => {
-    await page.locator('details').evaluate((d) => { d.open = true })
+    await page.getByRole('button', { name: 'Tải tệp BPMN/DMN' }).click()
     await page.locator('#process-files').setInputFiles(fileURLToPath(new URL('../../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url)))
     await page.getByRole('button', { name: 'Xem trước' }).click()
     await settle(page)
@@ -435,7 +435,7 @@ async function behaviour(browser) {
   }
   const previewPage = async (query, width = 1440) => {
     const p = await open(browser, `${query}${routeOf('admin')}`, width)
-    await p.getByText('Tải tệp BPMN/DMN').click()
+    await p.getByRole('button', { name: 'Tải tệp BPMN/DMN' }).click()
     await choose(p, BUNDLED)
     return p
   }
@@ -449,7 +449,7 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, `?as=admin&slowPreview=1${routeOf('admin')}`, 1440)
-  await page.getByText('Tải tệp BPMN/DMN').click()
+  await page.getByRole('button', { name: 'Tải tệp BPMN/DMN' }).click()
   await page.locator('#process-files').setInputFiles(BUNDLED)
   await page.getByRole('button', { name: 'Xem trước' }).click()
   await page.locator('#process-files').setInputFiles({ name: 'khac.bpmn20.xml', mimeType: 'text/xml', buffer: readFileSync(BUNDLED) })
@@ -458,7 +458,7 @@ async function behaviour(browser) {
   await page.close()
 
   page = await open(browser, `?as=admin${routeOf('admin')}`, 1440)
-  await page.getByText('Tải tệp BPMN/DMN').click()
+  await page.getByRole('button', { name: 'Tải tệp BPMN/DMN' }).click()
   const source = readFileSync(BUNDLED, 'utf8')
   await choose(page, { name: 'loi.bpmn20.xml', mimeType: 'text/xml', buffer: Buffer.from(source.replace('</process>', '<scriptTask id="s1"/></process>')) })
   report((await page.getByText('Tệp chưa hợp lệ').isVisible()) && !(await deployButton(page).count()), 'xem trước: gói bị từ chối liệt kê vấn đề và không có nút Triển khai')
