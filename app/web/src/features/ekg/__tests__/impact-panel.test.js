@@ -15,6 +15,7 @@ test('a Cao impact: level, fixed-sentence label, budget, factors and a sourced g
   assert.match(html, /Câu mẫu từ yếu tố cao nhất/)
   assert.match(html, /Ngân sách nếu duyệt/)
   assert.match(html, /hạn mức 50\.000\.000 đ/)
+  assert.match(html, /· vượt 4\.500\.000 đ/)
   assert.match(html, /Dấu hiệu cần kiểm tra/)
   assert.match(html, /\(…217\) với nhân viên Vũ Thu Trang \(Phòng Quản trị - Vật tư\)\. Cần kiểm tra, chưa phải kết luận sai phạm\./)
   assert.match(html, /role="button"[^>]*aria-label="Nhà cung cấp: Công ty Điện lạnh Mẫu\. Nguồn: Hợp nhất từ 2 hồ sơ của các phòng ban"/)
@@ -49,4 +50,15 @@ test('a full slice (about 17 nodes) writes out only the centre, ring 1 and the l
   assert.deepEqual(texts.sort(), expected.sort())
   assert.equal(html.match(/role="button"/g).length, graph.nodes.length)
   assert.match(html, /aria-label="Người: Nhân sự số 5\./)
+})
+
+test('the budget line shows what is left, or the overrun, and the run-out date', async () => {
+  const base = impact('task-tp2')
+  const render = (budget) => renderSfc('features/ekg/ImpactPanel.vue', { impact: { ...base, budget: { ...base.budget, ...budget } }, error: '', loading: false })
+  const left = await render({ remaining: 1_500_000, runOut: '2026-11-20', yearEnd: '2026-12-31' })
+  assert.match(left, /· còn lại 1\.500\.000 đ/)
+  assert.match(left, /· hết vào khoảng 20\/11\/2026 \(cuối năm 31\/12\/2026\)/)
+  const over = await render({ remaining: -2_000_000, runOut: '2026-11-07' }) // the server sets runOut to today when nothing is left
+  assert.match(over, /· vượt 2\.000\.000 đ/)
+  assert.doesNotMatch(over, /còn lại|hết vào khoảng/)
 })

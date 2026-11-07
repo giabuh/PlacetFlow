@@ -47,8 +47,23 @@ CREATE OR REPLACE FUNCTION ekg.hoi_so_tu(tu_khoa text, toks text[]) RETURNS int
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*)::int FROM unnest(toks) t WHERE position(' ' || t || ' ' IN ' ' || coalesce(tu_khoa, '') || ' ') > 0
 $$;
-REVOKE ALL ON FUNCTION ekg.hoi_khop(jsonb, jsonb), ekg.hoi_tu(jsonb), ekg.hoi_so_tu(text, text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION ekg.hoi_khop(jsonb, jsonb), ekg.hoi_tu(jsonb), ekg.hoi_so_tu(text, text[]) TO app_user;
+
+-- Keyword phrases (p.phrases: up to 6 arrays of folded words): a text matches when it has every word of at least one phrase.
+-- A phrase with anything but plain folded words is dropped; with no valid phrase left, nothing is filtered.
+CREATE OR REPLACE FUNCTION ekg.hoi_khop_cum(tu_khoa text, p jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  WITH ph AS (
+    SELECT x FROM (SELECT x, o FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p -> 'phrases') = 'array' THEN p -> 'phrases' END)
+                   WITH ORDINALITY e(x, o) ORDER BY o LIMIT 6) l
+    WHERE jsonb_array_length(CASE WHEN jsonb_typeof(x) = 'array' THEN x END) BETWEEN 1 AND 12
+      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(x) = 'array' THEN x END) t
+                      WHERE jsonb_typeof(t) IS DISTINCT FROM 'string' OR (t #>> '{}') !~ '^[a-z0-9]+$'))
+  SELECT NOT EXISTS (SELECT 1 FROM ph)
+    OR EXISTS (SELECT 1 FROM ph WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(ph.x) t
+                                                  WHERE position(' ' || t || ' ' IN ' ' || coalesce(tu_khoa, '') || ' ') = 0))
+$$;
+REVOKE ALL ON FUNCTION ekg.hoi_khop(jsonb, jsonb), ekg.hoi_tu(jsonb), ekg.hoi_so_tu(text, text[]), ekg.hoi_khop_cum(text, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ekg.hoi_khop(jsonb, jsonb), ekg.hoi_tu(jsonb), ekg.hoi_so_tu(text, text[]), ekg.hoi_khop_cum(text, jsonb) TO app_user;
 
 -- The text of every open request, with what is stored for it, so the indexer knows what to (re)embed.
 CREATE OR REPLACE FUNCTION api.ekg_van_ban_nguon(p jsonb) RETURNS jsonb
@@ -151,11 +166,10 @@ BEGIN
   RETURN out;
 END $$;
 
--- Counts and amounts of the matching requests, grouped by one property.
+-- Counts and amounts of the matching requests, grouped by one property. A keyword is phrases: all words of one phrase.
 CREATE OR REPLACE FUNCTION api.ekg_hoi_tong_hop(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-  toks text[] := ekg.hoi_tu(p);
   by_ text := p ->> 'by';
   out jsonb;
 BEGIN
@@ -166,7 +180,7 @@ BEGIN
     SELECT coalesce(n.props ->> by_, '') AS g, coalesce((n.props ->> 'amount')::numeric, 0) AS a
     FROM ekg.node n LEFT JOIN ekg.van_ban v ON v.key = n.key
     WHERE n.kind = 'Request' AND n.valid_to IS NULL AND ekg.hoi_khop(n.props, p)
-      AND (cardinality(toks) = 0 OR ekg.hoi_so_tu(v.tu_khoa, toks) > 0)
+      AND ekg.hoi_khop_cum(v.tu_khoa, p)
   ), gr AS (SELECT g, count(*) AS c, sum(a) AS a FROM m GROUP BY g ORDER BY a DESC, g LIMIT 20)
   SELECT jsonb_build_object('count', (SELECT count(*) FROM m), 'amount', (SELECT coalesce(sum(a), 0) FROM m),
     'groups', coalesce((SELECT jsonb_agg(jsonb_build_object('group', g, 'count', c, 'amount', a, 'label',
@@ -181,6 +195,7 @@ BEGIN
   RETURN out;
 END $$;
 
+-- Approved = requests decided in the budget's year (decidedAt, a Vietnam date); pending = requests sent in that year.
 -- A budget reader may see the budget's totals (as the impact panel shows them), not the requests behind them.
 -- SECURITY DEFINER so the sums cover every request; the budget itself is checked against the caller's claims, which this
 -- function still sees.
@@ -191,10 +206,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     ORDER BY b.label, b.key), '[]')
   FROM ekg.node b
   CROSS JOIN LATERAL (
-    SELECT coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'approved'), 0) AS approved,
-           coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'pending'), 0) AS pending
-    FROM ekg.node r WHERE r.kind = 'Request' AND r.valid_to IS NULL AND r.props ->> 'unit' = b.props ->> 'unit'
-      AND (r.props ->> 'year')::int = (b.props ->> 'year')::int) s
+    SELECT coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'approved'
+                     AND left(r.props ->> 'decidedAt', 4) = ((b.props ->> 'year')::int)::text), 0) AS approved,
+           coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'pending'
+                     AND (r.props ->> 'year')::int = (b.props ->> 'year')::int), 0) AS pending
+    FROM ekg.node r WHERE r.kind = 'Request' AND r.valid_to IS NULL AND r.props ->> 'unit' = b.props ->> 'unit') s
   WHERE b.kind = 'Budget' AND b.valid_to IS NULL AND (b.props ->> 'year')::int = (p ->> 'year')::int
     AND (p ->> 'unit' IS NULL OR b.props ->> 'unit' = p ->> 'unit')
     AND ekg.readable(b.scope, b.kind, b.props) AND ekg.key_readable(b.key)

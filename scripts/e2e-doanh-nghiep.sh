@@ -232,7 +232,7 @@ tn_expect=$(sql "SELECT (SELECT coalesce(sum(so_tien), 0) FROM api.tc_so_chi_cu 
 tn=$(call giamdoc GET "/theo-ngay?ngay=$tn_day")
 check "theo-ngay: Marketing approved at $tn_day equals the ledger plus live approvals" "$tn_expect" "$(echo "$tn" | jq '[.ngay.don_vi[] | select(.unit=="mkt")][0].da_duyet')"
 check "theo-ngay: today is paired" "$(TZ=Asia/Ho_Chi_Minh date +%F)" "$(echo "$tn" | jq -r '.homNay.ngay')"
-check "theo-ngay: a Kho employee sees no Marketing money" null "$(call nv.kho GET "/theo-ngay?ngay=$tn_day" | jq '([.ngay.don_vi[] | select(.unit=="mkt")][0].da_duyet)')"
+check "theo-ngay: a Kho employee is refused" 403 "$(status nv.kho GET "/theo-ngay?ngay=$tn_day")"
 
 # Lineage of the overview figures: the director's explanation of each card is the card's own number, the quota's slips and
 # old-ledger rows add up to Marketing's used amount, and a staff member's request lineage links only to their own requests.

@@ -56,7 +56,9 @@ export async function indexRequests({ gw, svc, embedder, log, batch = 32 }) {
   }
   if (!todo.length) await save([])
   for (let i = 0; i < todo.length; i += batch) {
-    const part = todo.slice(i, i + batch)
+    // With the embedder known broken, only a changed text is worth saving: the rest would be re-saved without a vector, every sync.
+    const part = todo.slice(i, i + batch).filter((r) => !(broken && embedder.enabled) || r.bam !== r.bam_luu)
+    if (!part.length) continue
     const items = part.map((r) => ({ key: r.key, noi_dung: r.noi_dung, tu_khoa: foldText(r.noi_dung), bam: r.bam }))
     if (!broken) {
       try {

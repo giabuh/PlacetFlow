@@ -2,24 +2,19 @@
 // Spec 10 (C3): the digital twin. Every graph read runs with the user's own token, so row-level security decides what each leader
 // sees; only the first live event reads the sync state with the service token.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { vnToday } from './dates.js'
-import { realDate, latestDefinitions, managedKeys } from './hop-den-routes.js'
+import { realDate, latestDefinitions, managedKeys, guard } from './hop-den-routes.js'
 import { NODE_TYPES, publicProps, toJsonLd, toNgsiLd } from './ban-sao.js'
 
-const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
-const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 const BAD = 'Thiếu hoặc sai thông tin'
 const NOT_FOUND = 'Không tìm thấy mục này trong bản sao số'
 const DOWN = 'Chưa đọc được bản sao số, hãy thử lại sau'
 const FULL = 'Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau'
-const PAGE = 500
+const PAGE = 5000
 const MAX_NODES = 5000
 const MAX_EDGES = 20000
 const TIMING = { heartbeatMs: 15_000, maxMs: 900_000 }
-
-function guard(req) {
-  if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
-}
 
 // An optional date: a real day from 2000-01-01 to today (Vietnam), like /api/theo-ngay.
 function dayOf(v) {
@@ -29,14 +24,7 @@ function dayOf(v) {
 }
 
 // 22023 is the SQL's own "bad input"; any other failure of the platform is a 502 that says so.
-async function read(gw, token, fn, p) {
-  try {
-    return await gw(token, `/data/rpc/${fn}`, { method: 'POST', body: { p } })
-  } catch (e) {
-    if (/"code":\s*"22023"/.test(String(e.detail ?? ''))) throw new HttpError(400, BAD)
-    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-  }
-}
+const read = (gw, token, fn, p) => orDown(DOWN, () => gw(token, `/data/rpc/${fn}`, { method: 'POST', body: { p } }), BAD)
 
 export function banSaoRoutes(app, ctx) {
 const { gw, bffToken, live, definitionXml } = ctx
@@ -134,11 +122,7 @@ app.get('/api/ban-sao/truc-tiep', async (req, reply) => {
   let scope = null
   if (!req.user.roles.includes('ban-giam-doc')) {
     const svc = await bffToken()
-    try {
-      scope = new Set(await managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user))
-    } catch (e) {
-      throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-    }
+    scope = new Set(await orDown(DOWN, async () => managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user)))
   }
   // The sync state is the only graph read with the service token; a failure still opens the stream (the client reloads on every connect).
   const state = await (async () => { try { return await gw(await bffToken(), '/data/rpc/ekg_state', { method: 'POST', body: {} }) } catch { return null } })()

@@ -23,7 +23,7 @@ async function harness(t, user) {
     if (path.startsWith('/data/hop_den?select=seq,')) return state.rows
     if (path.startsWith('/data/hop_den?select=*')) return state.detail === undefined ? [{ ...ROWS[0], noi_dung: { request: { title: 'Mua' }, decider: { name: 'Trưởng phòng' }, step: 'Duyệt' } }] : state.detail
     if (path === '/data/rpc/kiem_hop_den') return typeof state.kiem === 'function' ? state.kiem(opts.body.p) : state.kiem
-    if (path === '/data/rpc/ekg_tai_ngay') { if (state.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 400 {"code":"22023"}' }); return { ngay: opts.body.p.ngay } }
+    if (path === '/data/rpc/ekg_tai_ngay') { if (state.gwError) throw Object.assign(new HttpError(403, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_tai_ngay -> 403 {}' }); if (state.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 400 {"code":"22023"}' }); return { ngay: opts.body.p.ngay } }
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -114,6 +114,17 @@ test('the tracking page lists the seals with ok = all three checks, and no body'
   assert.deepEqual(await sealsOf(gw, 's', 'p1'), [{ seq: 5, at: 'a', decision: 'duyet', ok: true }, { seq: 6, at: 'b', decision: 'tu-choi', ok: false }])
 })
 
+test('time travel is for leaders and process admins only', async (t) => {
+  for (const roles of [['nhan-vien'], ['quan-tri-he-thong']]) {
+    const { state, call } = await harness(t, U('u', roles))
+    const res = await call('/api/theo-ngay?ngay=2026-06-01')
+    assert.equal(res.statusCode, 403)
+    assert.equal(state.paths.length, 0)
+  }
+  const { call } = await harness(t, U('qt', ['quan-tri-quy-trinh']))
+  assert.equal((await call('/api/theo-ngay?ngay=2026-06-01')).statusCode, 200)
+})
+
 test('time travel asks twice with the user token; a bad, future or rejected date is 400', async (t) => {
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
   const res = await call('/api/theo-ngay?ngay=2026-06-01')
@@ -129,4 +140,12 @@ test('time travel asks twice with the user token; a bad, future or rejected date
   assert.deepEqual(state.paths, [])
   state.sqlError = true
   assert.equal((await call('/api/theo-ngay?ngay=2026-06-01')).statusCode, 400)
+})
+
+test('time travel: a platform failure other than bad input is the house 502, not the raw 403', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.gwError = true
+  const res = await call('/api/theo-ngay?ngay=2026-06-01')
+  assert.equal(res.statusCode, 502)
+  assert.equal(res.json().message, 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau')
 })

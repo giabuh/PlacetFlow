@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The routes of spec 8 (C3) through the real app with a fake gateway and a fake Keycloak.
+import { isLimited } from '../hop-den-routes.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
@@ -190,4 +191,13 @@ test('a unit head role that is not a plain role name never reaches Keycloak', as
   assert.ok(!b.vaiTro.some((r) => r.ma.includes('.') || r.ma.includes('/')))
   assert.ok(!asked.some((p) => p.includes('admin')), asked.join())
   assert.ok(seen.length > 0)
+})
+
+test('isLimited: one rule for both screens', () => {
+  const rows = (n) => ({ data: Array.from({ length: n }) })
+  assert.equal(isLimited({ ...rows(1000), total: 1000 }, 1000), false)
+  assert.equal(isLimited({ ...rows(1000), total: 1001 }, 1000), true)
+  assert.equal(isLimited(rows(1000), 1000), true)
+  assert.equal(isLimited(rows(999), 1000), false)
+  assert.equal(isLimited({ ...rows(1000), total: null }, 1000), true)
 })

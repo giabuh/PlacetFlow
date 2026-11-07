@@ -182,4 +182,23 @@ SET LOCAL ROLE app_service;
 DO $$ BEGIN
   BEGIN PERFORM api.ekg_tai_ngay('{"ngay": "2026-01-01"}'); ASSERT false, 'service'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
+-- 8. A Budget synced before the spec: only its earliest version moves back to 1 January, never forward, and a re-run changes nothing.
+RESET ROLE;
+DO $$
+DECLARE
+  y int := extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int;
+  jan timestamptz := make_timestamptz(y, 1, 1, 0, 0, 0, 'Asia/Ho_Chi_Minh');
+  n_moved int;
+BEGIN
+  INSERT INTO ekg.node (key, kind, label, scope, props, valid_from, valid_to) VALUES
+    ('Budget:t8:' || y, 'Budget', 'Ngân sách t8', 'org', jsonb_build_object('unit', 't8', 'year', y, 'limit', 1), jan + interval '200 days', jan + interval '250 days'),
+    ('Budget:t8:' || y, 'Budget', 'Ngân sách t8', 'org', jsonb_build_object('unit', 't8', 'year', y, 'limit', 2), jan + interval '250 days', NULL),
+    ('Budget:t8e:' || y, 'Budget', 'Ngân sách t8e', 'org', jsonb_build_object('unit', 't8e', 'year', y, 'limit', 3), jan - interval '1 day', NULL);
+  ASSERT ekg.lui_ngan_sach() > 0, 'the first call moves rows';
+  ASSERT (SELECT valid_from FROM ekg.node WHERE key = 'Budget:t8:' || y AND valid_to = jan + interval '250 days') = jan, 'earliest moved to 1 January';
+  ASSERT (SELECT valid_from FROM ekg.node WHERE key = 'Budget:t8:' || y AND valid_to IS NULL) = jan + interval '250 days', 'later version untouched';
+  ASSERT (SELECT valid_from FROM ekg.node WHERE key = 'Budget:t8e:' || y) = jan - interval '1 day', 'never moved forward';
+  n_moved := ekg.lui_ngan_sach();
+  ASSERT n_moved = 0, 're-run changes nothing';
+END $$;
 ROLLBACK;

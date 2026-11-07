@@ -2,11 +2,13 @@
 // Spec 5 (C3): lessons from sent-back requests. The graph is read as the service (a process administrator's own scopes do
 // not cover requests), so every route checks who may see what before it answers; nothing here writes the process.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { requireAdmin } from '../builder/routes.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { manages } from '../workflow/ownership.js'
 import { processName } from '../workflow/forms.js'
 import { definitionConfig } from '../workflow/bpmn.js'
+import { latestDefinitions, managedKeys } from './hop-den-routes.js'
 import { managersOf } from '../workflow/definitions.js'
 import { expenseConfig } from './expense.js'
 import { addDays, vnToday } from './dates.js'
@@ -19,23 +21,13 @@ const NO_RULE = 'Phiên bản đang chạy chưa có luật này'
 const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
 const isText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
 
-// Our own 4xx pass; a gateway error (gw always sets `detail`) or anything unexpected is a platform failure.
-async function platform(fn) {
-  try {
-    return await fn()
-  } catch (e) {
-    if (e instanceof HttpError && e.status < 500 && !e.detail) throw e
-    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-  }
-}
-
 export function baiHocRoutes(app, ctx) {
 const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, w } = ctx
 
 const managed = async (svc, user) => {
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
-  const ok = await Promise.all(defs.map(async (d) => manages(user.roles, managersOf(await definitionXml(svc, d.id)))))
-  return defs.filter((_, i) => ok[i])
+  const defs = await latestDefinitions(gw, svc)
+  const keys = new Set(await managedKeys(defs, definitionXml, svc, user))
+  return defs.filter((d) => keys.has(d.key))
 }
 
 // The category and amount form fields (both must be required fields of the start form: a rule may not read an optional
@@ -75,7 +67,7 @@ app.get('/api/bai-hoc', async (req) => {
   requireAdmin(req.user)
   const asked = req.query?.quyTrinh
   if (asked !== undefined && !isText(asked, 200)) throw new HttpError(400, BAD)
-  return platform(async () => {
+  return orDown(DOWN, async () => {
     const svc = await bffToken()
     const defs = await managed(svc, req.user)
     const processes = defs.map((d) => ({ key: d.key, name: processName(d) }))
@@ -91,7 +83,7 @@ app.post('/api/bai-hoc/an', async (req) => {
   requireAdmin(req.user)
   const { quyTrinh, ma, an } = req.body ?? {}
   if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX) || typeof an !== 'boolean') throw new HttpError(400, BAD)
-  return platform(async () => {
+  return orDown(DOWN, async () => {
     const svc = await bffToken()
     const def = await managedDefinition(svc, req, quyTrinh)
     const now = await read(svc, def)
@@ -108,7 +100,7 @@ app.post('/api/bai-hoc/luat', async (req) => {
   const text = typeof req.body?.text === 'string' ? dmnText(req.body.text) : ''
   if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX) || !Number.isInteger(version) || !text || !isText(category, 200)
     || !Number.isSafeInteger(min) || min <= 0) throw new HttpError(400, BAD)
-  return platform(async () => {
+  return orDown(DOWN, async () => {
     const svc = await bffToken()
     const def = await managedDefinition(svc, req, quyTrinh)
     const now = await read(svc, def)
@@ -133,11 +125,11 @@ app.post('/api/bai-hoc/luat', async (req) => {
 app.get('/api/bai-hoc/canh-bao', async (req) => {
   const { processId } = req.query ?? {}
   if (!isText(processId, 200)) throw new HttpError(400, BAD)
-  // Outside platform(), like the requests routes: an unknown definition id is the platform's 404, not "try later".
+  // Outside orDown(), like the requests routes: an unknown definition id is the platform's 404, not "try later".
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
   await requireLatest(svc, def)
-  return platform(async () => {
+  return orDown(DOWN, async () => {
     const { fields, items } = await read(svc, def)
     return { fields, items: warningsOf(items) }
   })

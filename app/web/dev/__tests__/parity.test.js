@@ -230,7 +230,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
-    if (path === '/data/rpc/dinh_muc_nguon') return { phieu: [{ issued_at: ago(3), so_tien: 15000000 }], so_chi_cu: [{ ma: 'SC-001', ngay: ago(9), loai_chi: 'Mua sắm', so_tien: 3500000 }], total: 18500000 }
+    if (path === '/data/rpc/dinh_muc_nguon') return { phieu: [{ issued_at: ago(3), so_tien: 15000000 }], so_chi_cu: [{ ma: 'SC-001', ngay: ago(9), loai_chi: 'Mua sắm', so_tien: 3500000 }], phieu_so: 1, so_chi_cu_so: 1, total: 18500000 }
     if (path.startsWith('/data/hop_den?')) return hopDenRows(path, q)
     if (path === '/data/rpc/kiem_hop_den') return { seq: opts.body.p.seq, at: ago(5), bam_khop: true, so_khop: true, chuoi_khop: true, dau_so: { seq: opts.body.p.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } }
     if (path === '/data/rpc/ekg_tai_ngay') return taiNgay(opts.body.p.ngay)

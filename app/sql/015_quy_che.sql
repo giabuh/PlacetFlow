@@ -153,10 +153,16 @@ BEGIN
             p ->> 'ly_do', p ->> 'bam_dieu', p ->> 'bam_dich', p ->> 'nguoi')
     ON CONFLICT (ma, ref, loai, quy_trinh, dich) DO UPDATE SET trang_thai = excluded.trang_thai, nguon = excluded.nguon,
       ly_do = excluded.ly_do, bam_dieu = excluded.bam_dieu, bam_dich = excluded.bam_dich, nguoi = excluded.nguoi, at = now()
+    -- An đề xuất only refreshes an đề xuất: a link a person confirmed or rejected is never reset.
+    WHERE excluded.trang_thai <> 'de-xuat' OR api.quy_che_lien_ket.trang_thai = 'de-xuat'
     RETURNING * INTO r;
+  IF NOT FOUND THEN -- skipped: answer with the row that stays
+    SELECT * INTO r FROM api.quy_che_lien_ket
+      WHERE ma = p ->> 'ma' AND ref = p ->> 'ref' AND loai = p ->> 'loai' AND quy_trinh = p ->> 'quy_trinh' AND dich = p ->> 'dich';
+  END IF;
   RETURN to_jsonb(r);
 END $$;
 REVOKE ALL ON FUNCTION api.quy_che_lien_ket_luu(jsonb) FROM PUBLIC, anon, app_user;
 GRANT EXECUTE ON FUNCTION api.quy_che_lien_ket_luu(jsonb) TO app_service;
-COMMENT ON FUNCTION api.quy_che_lien_ket_luu(jsonb) IS 'Ghi một liên kết giữa Điều và dòng luật hoặc bước duyệt; chỉ dịch vụ gọi';
+COMMENT ON FUNCTION api.quy_che_lien_ket_luu(jsonb) IS 'Ghi một liên kết giữa Điều và dòng luật hoặc bước duyệt; đề xuất không ghi đè liên kết đã đồng ý hoặc từ chối; chỉ dịch vụ gọi';
 NOTIFY pgrst, 'reload schema';

@@ -3,6 +3,7 @@
 // with the diff (thay-doi.js) and the path counter (duong-di.js). Nothing is stored. Every read runs as the service after
 // the caller's role has been checked.
 import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
 import { requireAdmin, BODY_LIMIT } from '../builder/routes.js'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
@@ -17,6 +18,7 @@ import { dmnXml } from './dmn-cache.js'
 import { expenseConfig, requestFacts } from './expense.js'
 import { shapeOf, stepEdges, diffShapes, clauseEffects } from './thay-doi.js'
 import { pathsOf } from './duong-di.js'
+import { isLimited, latestDefinitions } from './hop-den-routes.js'
 
 const enc = encodeURIComponent
 const ROLE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
@@ -30,16 +32,6 @@ const PAGE = 1000
 const MAX_PAGES = 10
 const VERSION = /^[1-9]\d{0,5}$/
 const toVersion = (v) => (VERSION.test(String(v)) ? Number(v) : null)
-
-// Our own 4xx pass; a gateway error (gw always sets `detail`) or anything unexpected is the house 502.
-async function platform(fn) {
-  try {
-    return await fn()
-  } catch (e) {
-    if (e instanceof HttpError && e.status < 500 && !e.detail) throw e
-    throw Object.assign(new HttpError(502, DOWN), { detail: e.detail ?? e.message })
-  }
-}
 
 export function thayDoiRoutes(app, ctx) {
 const { gw, bffToken, rawXml, w: word, W: Word } = ctx
@@ -103,7 +95,7 @@ async function openWork(svc, key, latest, buoc) {
     gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processDefinitionKey: key, finished: false, includeProcessVariables: true, size: PAGE } }),
     gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: PAGE } }),
   ])
-  const limited = (hist.total ?? hist.data.length) >= PAGE || (tasks.total ?? tasks.data.length) >= PAGE
+  const limited = isLimited(hist, PAGE) || isLimited(tasks, PAGE)
   const changed = new Set(buoc.filter((b) => b.trangThai === 'bo' || b.trangThai === 'doi').map((b) => b.id))
   const atChanged = new Set(tasks.data.filter((x) => changed.has(x.taskDefinitionKey)).map((x) => x.processInstanceId))
   const waiting = new Map()
@@ -147,10 +139,10 @@ async function impact(svc, key, latest, before, after, truoc, sau) {
     quyChe: clauseEffects({ links, clauses, before: shapeB.candidates, after: shapeA.candidates, diff }), limited: work.limited }
 }
 
-app.get('/api/thay-doi', async (req) => platform(async () => {
+app.get('/api/thay-doi', async (req) => orDown(DOWN, async () => {
   gate(req.user)
   const svc = await bffToken()
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const defs = await latestDefinitions(gw, svc)
   const mine = (await Promise.all(defs.map(async (d) => isLeader(req.user) || manages(req.user.roles, managersOf(parseXml(await rawXml(svc, d.id)))) ? d : null))).filter(Boolean)
   return { processes: await Promise.all(mine.map(async (d) => {
     const [versions, running] = await Promise.all([versionsOf(svc, d.key), gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`)])
@@ -158,7 +150,7 @@ app.get('/api/thay-doi', async (req) => platform(async () => {
   })) }
 }))
 
-app.get('/api/thay-doi/:key', async (req) => platform(async () => {
+app.get('/api/thay-doi/:key', async (req) => orDown(DOWN, async () => {
   gate(req.user)
   const { tu, den } = req.query
   const [from, to] = [tu === undefined ? null : toVersion(tu), den === undefined ? null : toVersion(den)]
@@ -173,7 +165,7 @@ app.get('/api/thay-doi/:key', async (req) => platform(async () => {
   return impact(svc, req.params.key, latest, b, a, { loai: 'phien-ban', phienBan: before }, { loai: 'phien-ban', phienBan: after })
 }))
 
-app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => platform(async () => {
+app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => orDown(DOWN, async () => {
   gate(req.user)
   requireAdmin(req.user)
   const { graph, baseVersion } = req.body ?? {}
@@ -195,7 +187,7 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req) => pl
   return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: versions[0].version }, { loai: 'nhap', baseVersion, cu: baseVersion < versions[0].version })
 }))
 
-app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
+app.get('/api/thay-doi/:key/duong-di', async (req) => orDown(DOWN, async () => {
   gate(req.user)
   const v = req.query.phienBan === undefined ? null : toVersion(req.query.phienBan)
   if (req.query.phienBan !== undefined && v === null) throw new HttpError(400, BAD)
@@ -204,10 +196,12 @@ app.get('/api/thay-doi/:key/duong-di', async (req) => platform(async () => {
   const { versions, head } = await open(svc, req.user, key)
   const side = await readVersion(svc, key, v ?? versions[0].version, { head, noDmn: true })
   const activities = []
+  const seen = new Set()
   let limited = false
   for (let page = 0; page < MAX_PAGES; page++) {
-    const rows = (await gw(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(side.def.id)}&sort=startTime&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
-    activities.push(...rows)
+    const rows = (await gw(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(side.def.id)}&sort=activityInstanceId&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
+    // Sorted on the primary key so page edges are stable; a row inserted mid-read can still repeat, so dedupe by id.
+    for (const r of rows) if (r.id === undefined || !seen.has(r.id)) { seen.add(r.id); activities.push(r) }
     if (rows.length < PAGE) break
     limited = page === MAX_PAGES - 1
   }

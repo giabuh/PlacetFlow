@@ -121,6 +121,7 @@ BEGIN
   x := api.ekg_ban_sao_xuat('{"phan": "nut", "gioiHan": 500}');
   ASSERT jsonb_path_exists(x, '$.rows[*] ? (@.key == "Budget:bs-a:2026")'), 'the director exports the Budget';
   ASSERT NOT jsonb_path_exists(x, '$.rows[*] ? (@.key == "Vendor:bs-r" || @.key == "Request:pi:bs-hid")'), 'no hidden node in the export';
+  x := api.ekg_ban_sao_xuat('{"phan": "nut", "gioiHan": 5000}'); -- the largest page is accepted; 5001 is refused below
   x := api.ekg_ban_sao_xuat('{"phan": "canh", "gioiHan": 500}');
   ASSERT NOT jsonb_path_exists(x, '$.rows[*] ? (@.kind == "sharesContact")'), 'no sharesContact in the export';
   ASSERT jsonb_path_exists(x, '$.rows[*] ? (@.dst == "Budget:bs-a:2026")'), 'the Budget edge is exported';
@@ -241,7 +242,7 @@ BEGIN
   BEGIN PERFORM api.ekg_ban_sao_tim('{}'); ASSERT false, 'tim without q'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   ASSERT jsonb_array_length(api.ekg_ban_sao_tim(jsonb_build_object('q', repeat('a', 100)))) = 0, '100 characters are allowed';
   BEGIN PERFORM api.ekg_ban_sao_nut('{}'); ASSERT false, 'nut without key'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  FOREACH bad IN ARRAY ARRAY['{}', '{"phan": "x"}', '{"phan": "nut", "gioiHan": 0}', '{"phan": "nut", "gioiHan": 501}',
+  FOREACH bad IN ARRAY ARRAY['{}', '{"phan": "x"}', '{"phan": "nut", "gioiHan": 0}', '{"phan": "nut", "gioiHan": 5001}',
       '{"phan": "nut", "gioiHan": "a"}', '{"phan": "nut", "sau": "a"}', '{"phan": "nut", "sau": -1}'] LOOP
     BEGIN PERFORM api.ekg_ban_sao_xuat(bad::jsonb); ASSERT false, 'xuat ' || bad;
     EXCEPTION WHEN invalid_parameter_value THEN NULL; END;

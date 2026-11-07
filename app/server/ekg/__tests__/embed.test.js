@@ -44,9 +44,9 @@ test('foldText drops diacritics and legal forms', () => {
   assert.equal(foldText('Công ty TNHH In Ấn Đại Phát'), 'in an dai phat')
 })
 
-function harness({ enabled = true, fail = [], refuse = [], stored = 3 } = {}) {
+function harness({ enabled = true, fail = [], refuse = [], stored = 3, textsStored = false } = {}) {
   const rows = Array.from({ length: 70 }, (_, i) => ({ key: `Request:${i}`, noi_dung: `Văn bản ${i}`, bam: `h${i}`,
-    bam_luu: i < stored ? `h${i}` : null, model: i < stored ? 'embeddinggemma' : null }))
+    bam_luu: i < stored || textsStored ? `h${i}` : null, model: i < stored ? 'embeddinggemma' : null }))
   const saves = []
   const seen = []
   const gw = async (_t, path, opts) => {
@@ -94,4 +94,10 @@ test('a refused save is logged and the rest still runs', async () => {
   assert.deepEqual(await h.run(), { saved: 35, embedded: 67, failed: 0 })
   assert.equal(h.saves.length, 3)
   assert.equal(h.warns.length, 1)
+})
+
+test('a broken embedder: texts already stored are not re-saved, and a changed one still is', async () => {
+  const h = harness({ fail: [1], textsStored: true })
+  assert.deepEqual(await h.run(), { saved: 32, embedded: 0, failed: 32 }, 'only the batch that met the failure')
+  assert.deepEqual(h.saves.map((s) => s.length), [32])
 })

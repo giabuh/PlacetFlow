@@ -14,12 +14,12 @@ export const MAX_HEADINGS = 2000
 const MIN_SHARED = 2
 // Same pattern as canvas/meaning.js (not exported there, and that file is frozen for this work).
 const PIN = /__[0-9a-f]{32}$/
-const unpin = (key) => String(key).trim().replace(PIN, '')
+export const unpin = (key) => String(key ?? '').trim().replace(PIN, '')
 
 // Accents are kept ("tăng" to "tầng" is a real change); case and whitespace are not.
 export const bamOf = (text) => createHash('md5').update(String(text ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()).digest('hex')
 
-const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+export const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 const unquote = (s) => squash(s).replace(/^"(.*)"$/, '$1')
 
 // A line is a heading ("Điều 4. Title"), a khoản ("2. text") or text of the open clause (PDF line breaks, cross-references).

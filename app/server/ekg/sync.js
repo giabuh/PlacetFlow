@@ -24,12 +24,12 @@ export function createSync({ gw, bffToken, idp, log, read = readSources, orgName
       const bytes = Buffer.byteLength(JSON.stringify(p))
       if (bytes > WARN_BYTES) log.warn({ bytes }, 'ekg sync payload above 5 MB')
       const written = await gw(svc, '/data/rpc/ekg_sync', { method: 'POST', body: { p } })
+      // The live screen (spec 10) hears of the graph before reconcile and index; never fails the sync.
+      try { onSynced?.(written) } catch (err) { log.warn({ err }, 'ekg onSynced failed') }
       // Proposals and conflicts follow the graph just written (spec 2, C6); the next sync retries what fails here.
       if (reconcile) await reconcile(svc, rows, readAt).catch((err) => log.warn({ err, detail: err.detail }, 'ekg reconcile failed'))
       // The texts of open requests for question answering (spec 9); a failure here never fails the sync.
       if (index) await index(svc).catch((err) => log.warn({ err, detail: err.detail }, 'ekg index failed'))
-      // The live screen (spec 10); never fails the sync.
-      try { onSynced?.(written) } catch (err) { log.warn({ err }, 'ekg onSynced failed') }
       return written
     } catch (e) {
       // The panel shows the last error next to the last sync time, so a stale graph is never silent.
