@@ -35,7 +35,8 @@ async function harness(t, user) {
     narrateBulletin: async ({ level, factors }) => ({ text: `${factors.length} mục, mức ${level}`, by: 'template' }) })
   t.after(() => app.close())
   const get = () => app.inject({ method: 'GET', url: '/api/ban-tin', headers: { authorization: 'Bearer test' } })
-  return { asked, get }
+  const post = () => app.inject({ method: 'POST', url: '/api/admin/ban-tin/gui', headers: { authorization: 'Bearer test' } })
+  return { asked, get, post, app }
 }
 
 test('the leaders get every item, the overdue reviews of every group and a summary', async (t) => {
@@ -66,4 +67,19 @@ test('anyone else gets nothing and the graph is not read', async (t) => {
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json(), { level: null, items: [], summary: null, syncedAt: null, syncError: false })
   assert.equal(asked.some((a) => a.path === '/data/rpc/ekg_ban_tin'), false)
+})
+
+test('Gửi bản tin ngay: system administrators only, 409 while chat is off, the posts written otherwise', async (t) => {
+  const { post } = await harness(t, { username: 'gd.khang', roles: ['ban-giam-doc'], token: 'u' })
+  assert.equal((await post()).statusCode, 403)
+  const admin = await harness(t, { username: 'qt', roles: ['quan-tri-he-thong'], token: 'u' })
+  const off = await admin.post()
+  assert.equal(off.statusCode, 409)
+  assert.match(off.json().error ?? off.body, /Chat chưa được bật/)
+  const runs = []
+  admin.app.chat = { bulletin: async (o) => { runs.push(o); return 2 } }
+  const res = await admin.post()
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { posts: 2 })
+  assert.ok(Date.parse(runs[0].run) > Date.now() - 60_000, 'its own post, not the morning one')
 })

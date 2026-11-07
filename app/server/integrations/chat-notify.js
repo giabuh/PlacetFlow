@@ -9,12 +9,18 @@
 // It reads the candidate groups each process declares, so a process made in the designer is announced with no setting.
 // Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
 // with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
+// At 7:30 Vietnam time it posts the risk bulletin (docs/ARCHITECTURE.md "Bản tin rủi ro"): the leaders' channel gets every
+// item, the channel of each unit head's role that unit's items; only items the channel was not told about in REMIND_DAYS.
 import { mmUsername } from './chat.js'
 import { loadConfig } from '../org/config.js'
 import { outcomeOf } from '../workflow/progress.js'
 import { SYSTEM_ADMIN } from '../org/users.js'
 import { t, T } from '../org/terms.js'
 import { OVERDUE_HOURS } from '../insights/operations.js'
+import { LEADERS } from '../ekg/ban-tin.js'
+import { readBulletin } from '../ekg/ban-tin-routes.js'
+import { vnToday } from '../ekg/dates.js'
+import { LEVEL_LABEL, day } from '../ekg/format.js'
 
 const TEAM = 'dxos'
 // Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
@@ -29,6 +35,13 @@ const RETRY_SEC = [10, 30, 120, 600, 1800]
 const MAX_ATTEMPTS = 8
 // shortcut: one page of 200 for users, members and role holders; page through them when an organization grows past it.
 const PAGE = 200
+// The morning bulletin, in minutes after midnight Vietnam time (UTC+7, no daylight saving).
+const BULLETIN_AT = 7 * 60 + 30
+// An item still open is told again after this many days; a new item the first morning it appears.
+const REMIND_DAYS = 7
+// Lines in one post; the rest are on the overview.
+const BULLETIN_LINES = 10
+const vnMinutes = (ms) => Math.floor((ms + 7 * 3600_000) / 60_000) % 1440
 const enc = encodeURIComponent
 const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 
@@ -45,7 +58,8 @@ export const retryDelay = (attempts) => RETRY_SEC[Math.min(Math.max(attempts, 1)
 // The outbox rows for what happened. tasks: Flowable tasks with their process variables and `groups`;
 // ended: finished process instances with variables; threads: request id → channels holding a thread about it;
 // late: tasks (as `tasks`) open for OVERDUE_HOURS or more.
-export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), terms, url }) {
+// levels: task id → { level } from the impact service, for review tasks of a spending process.
+export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), levels = new Map(), terms, url }) {
   const rows = []
   const hoSo = t(terms, 'hoSo')
   const HoSo = T(terms, 'hoSo')
@@ -61,7 +75,10 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
       continue
     }
     const from = v.initiator ? ` · ${T(terms, 'nguoiGui')}: ${plain(v.initiator)}` : ''
-    const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}. [Mở việc](${url}/#/viec/${enc(task.id)})`
+    const level = LEVEL_LABEL[levels.get(task.id)?.level]
+    // No approve button in chat: the review screen shows the impact before a decision.
+    const risk = level ? ` · Mức tác động: **${level}**` : ''
+    const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}${risk}. [Mở việc](${url}/#/viec/${enc(task.id)})`
     if (task.groups?.length) for (const g of task.groups) row(`task:${task.id}:ch:${g}`, `ch:${g}`, pid, text)
     else if (task.assignee) row(`task:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
   }
@@ -92,6 +109,14 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
   return rows
 }
 
+// One post of the bulletin for one channel: the new items, highest level first, and the overview for the rest.
+export function bulletinMessage(items, { today, url }) {
+  const lines = items.slice(0, BULLETIN_LINES).map((i) => `- **${LEVEL_LABEL[i.level] ?? i.level}** · ${plain(i.text, 300)}`)
+  const more = items.length > BULLETIN_LINES ? [`- và ${items.length - BULLETIN_LINES} mục khác`] : []
+  return [`**Bản tin rủi ro ngày ${day(today)}**: ${items.length} mục mới cần chú ý.`, ...lines, ...more,
+    `[Xem trên Tổng quan](${url}/#/tong-quan)`].join('\n')
+}
+
 // Mattermost REST with the bot token. 404 answers null; other failures throw without the token in the message.
 export function mattermost({ url, token, fetcher = fetch }) {
   return async (method, path, body) => {
@@ -108,13 +133,14 @@ export function mattermost({ url, token, fetcher = fetch }) {
   }
 }
 
-export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now = Date.now }) {
+export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = console, now = Date.now }) {
   const ids = { bot: null, team: null }
   const channels = new Map() // role → channel id
   let labels = new Map() // role → channel display name
   let cutoff = null // first run ever: nothing before the bot started is announced
   let lastSync = 0
   let busy = false
+  let bulletinDay = null // the Vietnam date of the last morning bulletin this process ran
   const iso = (ms) => new Date(ms).toISOString()
   const outboxWrite = { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal' }
 
@@ -207,9 +233,36 @@ export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now 
       }
     }
     const { terms } = await loadConfig(gw, svc, log)
-    const rows = messagesFor({ tasks: open, ended, late: overdue, threads, terms, url })
+    // The channel's level, not one person's: the impact service never fails here, it answers no level instead.
+    const levels = levelsFor && open.length ? await levelsFor({ username: null }, open) : new Map()
+    const rows = messagesFor({ tasks: open, ended, late: overdue, threads, levels, terms, url })
     if (rows.length) await gw(svc, '/data/chat_outbox', { ...outboxWrite, body: rows })
     return rows.length
+  }
+
+  // The bulletin into the outbox: one post per channel with new items. run names the post: the date for the morning one,
+  // so a restart the same morning adds nothing; the instant for one an administrator asks for. Returns the posts written.
+  async function bulletin({ run } = {}) {
+    const svc = await bffToken()
+    const today = vnToday(new Date(now()))
+    const units = await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
+    const readers = [{ target: `ch:${LEADERS}`, viewer: { leader: true, heads: [] } },
+      ...units.filter((u) => u.nhom_truong).map((u) => ({ target: `ch:${u.nhom_truong}`, viewer: { leader: false, heads: [u.ma_dv] } }))]
+    const told = new Set((await gw(svc, `/data/ban_tin_da_gui?select=item,target&sent_at=gte.${enc(iso(now() - REMIND_DAYS * 86_400_000))}`))
+      .map((r) => `${r.target} ${r.item}`))
+    let posts = 0
+    for (const { target, viewer } of readers) {
+      const { items } = await readBulletin({ gw, svc, viewer, units, today, now: now() })
+      const fresh = items.filter((i) => !told.has(`${target} ${i.key}`))
+      if (!fresh.length) continue
+      const written = await gw(svc, '/data/chat_outbox', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=representation',
+        body: { key: `ban-tin:${run ?? today}:${target}`, target, message: bulletinMessage(fresh, { today, url }) } })
+      if (!written?.length) continue
+      await gw(svc, '/data/ban_tin_da_gui', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+        body: fresh.map((i) => ({ item: i.key, target, sent_at: iso(now()) })) })
+      posts++
+    }
+    return posts
   }
 
   // 'sent', or 'skipped' for a person who never opened the chat (Mattermost makes the account at the first sign-in).
@@ -255,20 +308,22 @@ export function createNotifier({ mm, gw, bffToken, idp, url, log = console, now 
     const step = async (name, fn) => { try { await fn() } catch (e) { log.warn({ err: e.message, detail: e.detail }, `chat ${name} failed`) } }
     try {
       await step('collect', collect)
+      const today = vnToday(new Date(now()))
+      if (bulletinDay !== today && vnMinutes(now()) >= BULLETIN_AT) await step('bulletin', async () => { await bulletin(); bulletinDay = today })
       if (now() - lastSync >= SYNC_MS) await step('sync', async () => { await sync(); lastSync = now() })
       await step('send', flush)
     } finally {
       busy = false
     }
   }
-  return { tick, collect, deliver, flush, sync }
+  return { tick, collect, deliver, flush, sync, bulletin }
 }
 
-export function startChatNotifier({ gw, bffToken, idp, log, env = process.env }) {
+export function startChatNotifier({ gw, bffToken, idp, levelsFor, log, env = process.env }) {
   if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return null
   const mm = mattermost({ url: env.MATTERMOST_URL, token: env.MATTERMOST_BOT_TOKEN })
   const url = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
-  const notifier = createNotifier({ mm, gw, bffToken, idp, url, log })
+  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log })
   setInterval(notifier.tick, TICK_MS).unref?.()
   notifier.tick()
   return notifier
