@@ -7,7 +7,6 @@ import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter, senderName } from './inbox.js'
-import { input } from '../../ui/classes.js'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.js'
 import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
@@ -16,6 +15,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 
 const props = defineProps({ tasks: { type: Array, required: true }, handled: { type: Array, required: true }, busy: String })
 const emit = defineEmits(['open-task'])
@@ -25,6 +25,9 @@ const navigate = inject(NAVIGATE)
 const route = inject(ROUTE)
 
 const filter = computed(() => readFilter(route.value.query))
+const toOptions = (pairs) => pairs.map(([value, label]) => ({ value, label }))
+const aiOptions = toOptions(AI_FILTERS)
+const impactOptions = toOptions(IMPACT_FILTERS)
 const options = computed(() => processOptions(props.tasks, filter.value.process))
 const setFilter = (change) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
 const filtered = computed(() => filterTasks(props.tasks, filter.value))
@@ -76,19 +79,13 @@ const handledColumns = [
         :empty="busy ? 'Đang tải…' : hasFilter && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <UiField id="tasks-process" :label="T('quyTrinh')" class="w-full sm:w-72">
-            <select id="tasks-process" :value="filter.process" :class="input" @change="setFilter({ process: $event.target.value })">
-              <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
-            </select>
+            <UiSelect id="tasks-process" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v })" />
           </UiField>
           <UiField id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
-            <select id="tasks-ai" :value="filter.ai" :class="input" @change="setFilter({ ai: $event.target.value })">
-              <option v-for="[value, label] in AI_FILTERS" :key="value" :value="value">{{ label }}</option>
-            </select>
+            <UiSelect id="tasks-ai" :model-value="filter.ai" :options="aiOptions" @update:model-value="(v) => setFilter({ ai: v })" />
           </UiField>
           <UiField id="tasks-muc" label="Mức tác động" class="w-full sm:w-52">
-            <select id="tasks-muc" :value="filter.muc" :class="input" @change="setFilter({ muc: $event.target.value })">
-              <option v-for="[value, label] in IMPACT_FILTERS" :key="value" :value="value">{{ label }}</option>
-            </select>
+            <UiSelect id="tasks-muc" :model-value="filter.muc" :options="impactOptions" @update:model-value="(v) => setFilter({ muc: v })" />
           </UiField>
         </template>
         <template #cell-task="{ row: t }">

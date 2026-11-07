@@ -14,6 +14,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { countLine, evidenceLine, ruleState, topLine } from './lessons.js'
 import { addReasonRow, fieldNames, parseMin, ruleWords } from './rule.js'
@@ -157,9 +158,8 @@ async function deploy() {
     <UiPanel :title="`Bài học từ ${t('hoSo')} bị trả về`" :description="`Lý do lặp lại ở ít nhất 3 ${t('deNghi')} khác nhau trong 12 tháng. Bài học chỉ nhắc ${t('nguoiGui')}, ${t('nguoiDuyet')} vẫn quyết định.`">
       <template v-if="data && data.processes.length > 1" #actions>
         <label :for="`${id}-qt`" class="sr-only">{{ T('quyTrinh') }}</label>
-        <select :id="`${id}-qt`" :value="data.quyTrinh" :class="input" class="w-auto max-w-full" :disabled="working" @change="load($event.target.value)">
-          <option v-for="p in data.processes" :key="p.key" :value="p.key">{{ p.name || p.key }}</option>
-        </select>
+        <UiSelect :id="`${id}-qt`" :model-value="data.quyTrinh" :options="data.processes.map((p) => ({ value: p.key, label: p.name || p.key }))"
+          class="inline-block w-auto max-w-full" :disabled="working" @update:model-value="load" />
       </template>
       <p v-if="!data && !error" class="text-fog" role="status">Đang tải…</p>
       <p v-else-if="data && !data.processes.length" class="text-fog">Bạn chưa quản lý {{ t('quyTrinh') }} nào.</p>

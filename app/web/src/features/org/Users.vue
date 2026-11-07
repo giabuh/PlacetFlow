@@ -17,6 +17,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
 const props = defineProps({ roles: Array, busy: String })
@@ -60,6 +61,11 @@ const rolesOf = (row) => (props.roles ? row.roles.map((c) => roleName(c, props.r
 // The units (for the select and the table) and the roles the Units page manages; a failed load leaves them empty.
 const units = ref([])
 const managed = computed(() => new Set(units.value.filter((u) => !u.locked && u.role).map((u) => u.role)))
+const unitOptions = computed(() => [
+  ...(form.hadUnit ? [] : [{ value: '', label: `Chưa thuộc ${t('donVi')} nào` }]),
+  ...(form.unit && !units.value.some((u) => u.ma === form.unit) ? [{ value: form.unit, label: form.unit }] : []),
+  ...units.value.map((u) => ({ value: u.ma, label: u.ten })),
+])
 const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
 const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
 
@@ -259,11 +265,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
         <input id="user-email" v-model="form.email" type="email" :class="input" required maxlength="200" />
       </UiField>
       <UiField id="user-unit" :label="T('donVi')">
-        <select id="user-unit" v-model="form.unit" :class="input">
-          <option v-if="!form.hadUnit" value="">Chưa thuộc {{ t('donVi') }} nào</option>
-          <option v-if="form.unit && !units.some((u) => u.ma === form.unit)" :value="form.unit">{{ form.unit }}</option>
-          <option v-for="u in units" :key="u.ma" :value="u.ma">{{ u.ten }}</option>
-        </select>
+        <UiSelect id="user-unit" v-model="form.unit" :options="unitOptions" />
       </UiField>
       <UiField v-if="form.unit" id="user-title" label="Chức vụ" required>
         <input id="user-title" v-model="form.title" :class="input" required maxlength="100" />
