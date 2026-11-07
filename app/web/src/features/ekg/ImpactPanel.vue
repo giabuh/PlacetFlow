@@ -59,7 +59,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
           <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`">
             <button type="button" class="flex w-full items-start gap-2 rounded-button border px-3 py-2 text-left"
               :class="chosen === f ? 'border-blue bg-blue-tint' : 'border-ash'" :aria-pressed="chosen === f" @click="chosen = chosen === f ? null : f">
-              <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+              <UiBadge class="w-36! shrink-0 justify-center whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
               <span class="wrap-anywhere">{{ f.text }}</span>
             </button>
             <p v-if="chosen === f" class="mt-1 pl-3 text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(f.path) }}</p>

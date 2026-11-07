@@ -104,7 +104,7 @@ watch(inject(RELOAD), () => load())
             <h4 :id="`h-hd-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
             <ul class="mt-1.5 flex flex-col gap-2">
               <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 rounded-button border border-ash px-3 py-2">
-                <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+                <UiBadge class="w-36! shrink-0 justify-center whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
                 <span class="wrap-anywhere">{{ f.text }}</span>
               </li>
             </ul>
