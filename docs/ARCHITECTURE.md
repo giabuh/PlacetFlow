@@ -257,6 +257,32 @@ Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `
 
 **Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh sơ đồ. Sơ đồ phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Bộ kiểm tra chung: `checkGraph` trong `app/server/canvas/check.js`.
 
+## AI trong DX-OS
+
+AI trong DX-OS chỉ đề xuất, tóm tắt và diễn đạt. Năm điều giữ cho mọi chỗ dùng AI:
+
+- **AI không quyết định.** Duyệt, từ chối, định tuyến (bảng DMN), triển khai quy trình, nối hai hồ sơ và đưa một nguồn vào đồ thị đều do luật hoặc người làm. Mọi đề xuất của AI chờ người xem lại.
+- **AI không tự truy vấn dữ liệu.** Mã chọn và gửi đúng phần AI cần; ở Hỏi đáp, AI chỉ chọn trong bốn công cụ cố định và mã chạy chúng bằng token của người hỏi.
+- **Mã kiểm mọi câu trả lời** (kiểu, danh sách cho phép, độ dài, con số, trích dẫn). Câu trả lời không qua thì bị bỏ, và chỗ đó rơi về cách làm không AI (câu mẫu, luật, tìm theo từ khóa).
+- **Gửi ít nhất có thể.** Không gửi giá trị liên hệ đầy đủ, không gửi dòng dữ liệu khi chỉ cần tên cột; tóm tắt vướng mắc che email và dãy số dài.
+- **Mỗi người tối đa 10 lời gọi AI mỗi phút** (`aiLimit` ở `app/server/index.js`). Model chat theo `LLM_PROVIDER`: `anthropic` (mặc định `claude-haiku-5-5`) hoặc `ollama` chạy trên máy chủ. Model nhúng (`EMBED_MODEL`) luôn chạy trên máy chủ.
+
+| Chỗ dùng | AI làm gì | AI nhận | Mã kiểm gì, ai quyết | Khi AI lỗi | Đã đo |
+|---|---|---|---|---|---|
+| Trợ lý vẽ quy trình (`builder/proposal.js`, `builder/suggest.js`) | Đề xuất biểu mẫu, bảng luật, bước duyệt từ mô tả | Mô tả và nhãn trong danh mục (nguồn, cột, vai trò, mẫu văn bản), không dòng dữ liệu | Bước sửa giữ phần hợp lệ; không triển khai, không chọn người quản lý hay người được gửi. Người quản trị kiểm tra rồi triển khai | Báo lỗi, "Thử lại bước này" | Có ([AI_EVALUATION.md](AI_EVALUATION.md)) |
+| Sàng lọc hồ sơ (`requests/screening.js`) | Cảnh báo "cần lưu ý" | Các trường và dữ liệu tra cứu quy trình khai báo; tệp tối đa 50 trang, 6000 ký tự | Bảng DMN quyết định đủ điều kiện; AI không duyệt hay từ chối; bước chặn cố định bắt câu nhắm vào hệ thống | Hồ sơ vẫn đến người duyệt với nhãn "AI không khả dụng", không được duyệt hàng loạt | Có |
+| Soạn đề nghị từ lời (`ai/agent.js` `draftForm`) | Điền biểu mẫu từ câu người gửi viết | Câu đó, tên và kiểu các trường | Số phải là số nguyên, lựa chọn phải nằm trong danh sách, chữ có giới hạn độ dài; người gửi xem lại trước khi gửi | `422`, người gửi tự điền | Chưa |
+| Lời đề nghị làm rõ (`ai/agent.js` `suggestClarification`) | Soạn nháp yêu cầu bổ sung cho người duyệt | Tối đa 20 trường của hồ sơ (bỏ tệp, người gửi, mã sinh viên, email) và nhận xét của sàng lọc | Tối đa 2000 ký tự; người duyệt sửa rồi mới gửi | `422`, người duyệt tự viết | Chưa |
+| Tóm tắt vướng mắc (`ai/agent.js` `summarizeObstacles`) | Gom tối đa 8 nhóm vướng mắc | Tối đa 12 hồ sơ, đã che email và dãy số dài | Mỗi nhóm phải dẫn mã hồ sơ có thật | Số đếm vẫn hiện, không có nhóm | Chưa |
+| Tóm tắt tác động (`ekg/narrate.js`) | 2-3 câu từ các yếu tố | Mức và chữ của yếu tố; liên hệ chỉ còn 3 số cuối | Mọi số, phần trăm, ngày phải có trong các yếu tố | Câu mẫu từ yếu tố cao nhất | Chưa |
+| Hỏi đáp (`ekg/hoi-dap.js`) | Lập kế hoạch tối đa 3 bước, viết câu trả lời | Câu hỏi, danh mục người hỏi được xem (nhà cung cấp mang bí danh), dữ kiện cho phép | Kế hoạch kiểm theo danh mục; dữ liệu đọc bằng token người hỏi (row-level security); trích dẫn và con số phải nằm trong dữ kiện | Câu trả lời mẫu từ một lần tìm | Chưa |
+| Tìm theo nghĩa (`ekg/embed.js`) | Vector hóa nội dung đề nghị | Chữ của đề nghị, trên máy chủ (Ollama), không rời máy | Chỉ xếp hạng, không quyết định gì | Tìm theo từ khóa | Chưa |
+| Nghĩa cột khi đăng ký nguồn (`ekg/mapping.js`) | Đề xuất loại thực thể, cột khóa, nghĩa cột, đơn vị | Tên, nhãn, kiểu cột và dạng dữ liệu của tối đa 50 dòng, không giá trị | Kiểm theo từ vựng; không lưu gì; quản trị sửa, trưởng đơn vị sở hữu duyệt | Luật theo tên cột | Chưa |
+| Liên kết quy chế (`ekg/quy-che.js`) | Chọn tối đa 3 dòng luật hay bước duyệt cho một Điều | Chữ của Điều và danh sách ứng viên thật | Mã ngoài danh sách bị bỏ; lưu là đề xuất, chỉ có hiệu lực khi người xác nhận | Đề xuất theo từ khóa | Chưa |
+| Gợi ý khi cài gói ngành (`goi/de-xuat.js`) | Gợi ý quy trình nên vẽ trước, nhận xét cách bố trí | `mo-ta.txt`, phòng ban, chức vụ, định mức, không họ tên | Chỉ trả chữ, không có đường tới triển khai; người vẽ và triển khai trên khung vẽ | Không có gợi ý | Chưa |
+
+Không dùng AI: so khớp tên nhà cung cấp, phát hiện dữ liệu lệch, bài học (gom lý do theo từ), số liệu Tổng quan và mọi mức của bảng tác động. "Chưa" ở cột cuối nghĩa là chưa có bộ ca đo; bước kiểm bảo đảm dữ liệu và con số, không bảo đảm câu văn đúng ý.
+
 ## Số liệu Tổng quan
 
 Trang **Tổng quan** gọi `GET /api/overview?days=7|30|90` (thiếu `days` thì 30, giá trị khác trả 400 "Kỳ thống kê chỉ nhận 7, 30, 90 ngày"). Không có bảng số liệu riêng: mỗi lần gọi, BFF đọc thẳng từ Flowable và sổ văn bản bằng token `dxos-bff`, lọc theo phạm vi của người dùng, rồi chuyển cho hàm thuần `summarize` trong `app/server/insights/overview.js`.
