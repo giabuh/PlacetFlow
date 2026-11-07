@@ -35,6 +35,12 @@ test('a block card shows the overlay: ring, dim, chip, and one button per open r
   assert.match(await renderSfc('features/canvas/components/BlockNode.vue', { id: 'a1', data: { ...data, role: null, tried: 'visited' } }), /ring-blue/)
 })
 
+test('a note has a grip strip and a delete button, since its textarea is nodrag and swallows Delete', async () => {
+  const html = await renderSfc('features/canvas/components/NoteNode.vue', { id: 'n1', data: { text: 'x', linked: false } })
+  assert.match(html, /aria-label="Xóa ghi chú"/)
+  assert.match(html, /cursor-grab/)
+})
+
 test('a note shows its text, the link button, and Bỏ nối only when linked', async () => {
   const html = await renderSfc('features/canvas/components/NoteNode.vue', { id: 'n1', data: { text: 'Nhớ kiểm tra', linked: false } })
   assert.match(html, /bg-amber-tint/)

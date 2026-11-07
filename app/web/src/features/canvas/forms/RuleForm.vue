@@ -3,10 +3,13 @@
 <script setup>
 import { computed } from 'vue'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import TableEditor from './TableEditor.vue'
 import { formProps } from './form-props.js'
 
+const ROLES = [{ value: 'value', label: 'Cho ra giá trị' }, { value: 'reasons', label: 'Cho ra lý do' }]
+const HITS = [{ value: 'FIRST', label: 'Khi nhiều dòng khớp: lấy dòng đầu' }, { value: 'UNIQUE', label: 'Khi nhiều dòng khớp: chỉ một dòng được khớp' }]
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const table = computed(() => props.graph.tables.find((t) => t.key === props.node.props.table))
@@ -23,19 +26,13 @@ function kind(role) {
 <template>
   <div v-if="table" class="flex min-w-0 flex-col gap-4">
     <UiField id="i-r-role" label="Loại bảng">
-      <select id="i-r-role" :class="control" @change="kind($event.target.value)">
-        <option value="value" :selected="table.role !== 'reasons'">Cho ra giá trị</option>
-        <option value="reasons" :selected="table.role === 'reasons'">Cho ra lý do</option>
-      </select>
+      <UiSelect id="i-r-role" compact :model-value="table.role === 'reasons' ? 'reasons' : 'value'" :options="ROLES" @update:model-value="kind" />
     </UiField>
     <UiField id="i-r-name" label="Tên bảng">
       <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: $event.target.value })" />
     </UiField>
     <UiField v-if="table.role !== 'reasons'" id="i-r-hit" label="Cách chọn dòng">
-      <select id="i-r-hit" :class="control" @change="put({ ...table, hit: $event.target.value })">
-        <option value="FIRST" :selected="table.hit === 'FIRST'">Khi nhiều dòng khớp: lấy dòng đầu</option>
-        <option value="UNIQUE" :selected="table.hit === 'UNIQUE'">Khi nhiều dòng khớp: chỉ một dòng được khớp</option>
-      </select>
+      <UiSelect id="i-r-hit" compact :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
     </UiField>
     <TableEditor :graph="graph" :table="table" :catalog="catalog" @ops="emit('ops', $event)" />
   </div>

@@ -6,6 +6,7 @@ import { checkGraphShape } from '../../../../../server/canvas/check.js'
 import { CATALOG } from './test-catalog.js'
 import { newBlockOps, newGraph } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
+import { pick, labels } from './pick.js'
 import { CONTROL as SERVER_CONTROL } from '../../../../../server/builder/spec.js'
 import { GUIDE_URL } from '../model/guide.js'
 import { CONTROL, cleanOps, cleanText } from '../model/text.js'
@@ -38,7 +39,7 @@ test('StartForm: add, rename, retype to a choice, require, move and remove a fie
   const node = g.nodes[0]
   const [a, b, c, d, e, f] = await emitted(`${F}StartForm.vue`, { g, node }, async (p) => {
     await p.change('i-f0-name', 'Họ tên')
-    await p.change('i-f0-type', 'enum')
+    await pick(p, 'i-f0-type', 'Chọn một')
     await p.check('i-f1-required')
     await p.click('i-f1-up')
     await p.click('i-f1-del')
@@ -57,20 +58,19 @@ test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind
   const g = applyOps(base(), [setProps('start', 'props.fields', [
     { id: 'soTien', name: 'Số tiền', type: 'long', required: true }, { id: 'donVi', name: 'Đơn vị', type: 'string', required: true },
     { id: 'tep', name: 'Tệp', type: 'file', required: false }])])
-  const options = (p, id) => p.need(id).children.filter((o) => o.tag === 'option').map((o) => o.props.value)
   const lists = await emitted(`${F}StartForm.vue`, { g, node: g.nodes[0] }, async (p) => {
-    assert.deepEqual(options(p, 'i-f0-meaning'), ['', 'amount'])
-    assert.deepEqual(options(p, 'i-f1-meaning'), ['', 'unit', 'category', 'vendor'])
+    assert.deepEqual(await labels(p, 'i-f0-meaning'), ['Không', 'Số tiền'])
+    assert.deepEqual(await labels(p, 'i-f1-meaning'), ['Không', 'Đơn vị chịu chi', 'Loại chi', 'Nhà cung cấp (mã số thuế)'])
     assert.equal(p.el('i-f2-meaning') === null, true, 'a file means nothing to the graph')
-    await p.change('i-f0-meaning', 'amount')
-    await p.change('i-f1-meaning', 'unit')
+    await pick(p, 'i-f0-meaning', 'Số tiền')
+    await pick(p, 'i-f1-meaning', 'Đơn vị chịu chi')
   })
   assert.equal(lists[0][0].value[0].meaning, 'amount')
   assert.equal(lists[1][0].value[1].meaning, 'unit')
   const m = applyOps(g, [...lists[0], ...lists[1]])
   const [retyped, cleared] = await emitted(`${F}StartForm.vue`, { g: m, node: m.nodes[0] }, async (p) => {
-    await p.change('i-f0-type', 'string')
-    await p.change('i-f1-meaning', '')
+    await pick(p, 'i-f0-type', 'Chữ')
+    await pick(p, 'i-f1-meaning', 'Không')
   })
   assert.equal('meaning' in retyped[0].value[0], false, 'a text field cannot be the amount')
   assert.equal(retyped[0].value[1].meaning, 'unit')
@@ -92,14 +92,14 @@ test('FieldsEditor: enum values are added, renamed and removed, and a staff bloc
     await p.click('i-f0-v-add')
     await p.change('i-f0-v1', 'z')
     await p.click('i-f0-v0-del')
-    await p.change('i-f0-type', 'string')
+    await pick(p, 'i-f0-type', 'Chữ')
   })
   assert.deepEqual(lists[0][0].value[0].values.map((v) => v.id), ['gt1', 'gt2', 'gt3'])
   assert.equal(lists[1][0].value[0].values[1].name, 'z')
   assert.deepEqual(lists[2][0].value[0].values.map((v) => v.id), ['gt2'])
   assert.equal('values' in lists[3][0].value[0], false)
-  const html = (await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: g2, node: g2.nodes.find((n) => n.id === node.id), catalog: CATALOG })).need('i-f0-type')
-  assert.deepEqual(html.children.filter((o) => o.tag === 'option').map((o) => o.props.value), ['string', 'long', 'enum'])
+  const again = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: g2, node: g2.nodes.find((n) => n.id === node.id), catalog: CATALOG })
+  assert.deepEqual(await labels(again, 'i-f0-type'), ['Chữ', 'Số', 'Chọn một'])
 })
 
 test('ApprovalForm: fixed groups, a data column, decisions and the exception note', async () => {
@@ -126,7 +126,7 @@ test('ApprovalForm: the column choice needs a lookup whose source marks a group 
     setProps(none.node.id, 'props.groups', null), setProps(none.node.id, 'props.groupFrom', 'hs_nhom_truong')])
   const node = g.nodes.find((n) => n.id === none.node.id)
   const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
-    assert.deepEqual(p.need('i-from').children.filter((o) => o.tag === 'option').map((o) => o.props.value), ['hs_nhom_truong'])
+    assert.deepEqual(await labels(p, 'i-from'), ['Hồ sơ nhân viên: Nhóm duyệt'])
     await p.check('i-who-fixed')
   })
   assert.deepEqual(lists[0], [setProps(node.id, 'props.groupFrom', null)])
@@ -148,8 +148,8 @@ test('TimerEditor: on adds a timer, a number and unit rewrite the ISO duration, 
   const n2 = g2.nodes.find((n) => n.id === node.id)
   const lists = await emitted(`${F}TimerEditor.vue`, { g: g2, node: n2 }, async (p) => {
     await p.change('i-timer-n', '30')
-    await p.change('i-timer-unit', 'M')
-    await p.change('i-timer-unit', 'H')
+    await pick(p, 'i-timer-unit', 'phút')
+    await pick(p, 'i-timer-unit', 'giờ')
     await p.change('i-timer-n', '0')
     await p.check('i-timer-on', false)
   })

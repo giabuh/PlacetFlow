@@ -8,6 +8,7 @@ import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { sameGraph } from '../model/graph-equal.js'
 import { KIND_TITLE } from '../model/blocks.js'
@@ -53,6 +54,7 @@ const foundOf = (l) => lookedOf(state.value, l.name).found
 const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
 const YES_NO = [{ id: 'true', name: 'Có' }, { id: 'false', name: 'Không' }]
 const choicesOf = (f) => f.values ?? (f.kind === 'boolean' ? YES_NO : null)
+const pickOptions = (f) => [{ value: '', label: 'Chọn…' }, ...choicesOf(f).map((v) => ({ value: v.id ?? v, label: v.name ?? v }))]
 const DECISION = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
 const setValue = (id, v) => { state.value.values[id] = v }
@@ -115,10 +117,7 @@ async function readReal(name) {
   <UiPanel title="Chạy thử" :description="`Không gửi ${t('deNghi')} thật, AI không chạy.`">
     <div class="flex flex-col gap-4">
       <UiField v-for="f in inputs.fields" :id="`try-${f.id}`" :key="f.id" :label="f.label" :required="f.required">
-        <select v-if="choicesOf(f)" :id="`try-${f.id}`" :class="control" @change="setValue(f.id, $event.target.value)">
-          <option value="" :selected="!state.values[f.id]">Chọn…</option>
-          <option v-for="v in choicesOf(f)" :key="v.id ?? v" :value="v.id ?? v" :selected="state.values[f.id] === (v.id ?? v)">{{ v.name ?? v }}</option>
-        </select>
+        <UiSelect v-if="choicesOf(f)" :id="`try-${f.id}`" compact :options="pickOptions(f)" :model-value="state.values[f.id] ?? ''" @update:model-value="setValue(f.id, $event)" />
         <input v-else :id="`try-${f.id}`" type="text" :class="control" :value="state.values[f.id] ?? ''" @input="setValue(f.id, $event.target.value)" />
       </UiField>
 
@@ -159,18 +158,13 @@ async function readReal(name) {
       </div>
 
       <UiField v-for="a in inputs.approvals" :id="`try-choice-${a.id}`" :key="a.id" :label="a.name">
-        <select :id="`try-choice-${a.id}`" :class="control" @change="state.choices[a.id] = $event.target.value">
-          <option v-for="d in a.decisions" :key="d" :value="d" :selected="(state.choices[a.id] ?? 'duyet') === d">{{ DECISION[d] ?? d }}</option>
-        </select>
+        <UiSelect :id="`try-choice-${a.id}`" compact :options="a.decisions.map((d) => ({ value: d, label: DECISION[d] ?? d }))" :model-value="state.choices[a.id] ?? 'duyet'" @update:model-value="state.choices[a.id] = $event" />
       </UiField>
 
       <section v-for="s in inputs.staff" :key="s.id" class="flex flex-col gap-3" :aria-label="s.name">
         <h4 class="text-body font-semibold">{{ s.name }}</h4>
         <UiField v-for="f in s.fields" :id="`try-staff-${s.id}-${f.id}`" :key="f.id" :label="f.label" required>
-          <select v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" :class="control" @change="setStaff(s.id, f.id, $event.target.value)">
-            <option value="" :selected="!state.staffValues[s.id]?.[f.id]">Chọn…</option>
-            <option v-for="v in choicesOf(f)" :key="v.id ?? v" :value="v.id ?? v" :selected="state.staffValues[s.id]?.[f.id] === (v.id ?? v)">{{ v.name ?? v }}</option>
-          </select>
+          <UiSelect v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" compact :options="pickOptions(f)" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
           <input v-else :id="`try-staff-${s.id}-${f.id}`" type="text" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, $event.target.value)" />
         </UiField>
       </section>

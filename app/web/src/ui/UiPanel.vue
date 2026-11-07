@@ -13,8 +13,8 @@ const TITLE = legacy ? 'min-w-0 text-title font-semibold wrap-anywhere' : 'min-w
 </script>
 
 <template>
-  <section :class="CARD" :aria-labelledby="title ? id : undefined">
-    <header v-if="title || $slots.actions" class="flex flex-wrap items-start justify-between gap-3 px-4.5 pt-4.5"
+  <section :class="[CARD, flush && 'overflow-hidden']" :aria-labelledby="title ? id : undefined">
+    <header v-if="title || $slots.actions" class="flex flex-wrap items-center justify-between gap-3 px-4.5 pt-4.5"
       :class="flush ? 'border-b border-ash pb-4.5' : ''">
       <div v-if="title" class="min-w-0">
         <h3 :id="id" :class="TITLE">{{ title }}</h3>

@@ -47,7 +47,10 @@ watch(scroller, (el) => {
 }, { flush: 'post' })
 onBeforeUnmount(() => observer?.disconnect())
 
-const pager = 'size-8 cursor-pointer rounded-full border border-ash bg-canvas text-small hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
+const pager = 'size-8 cursor-pointer rounded-full border text-small disabled:cursor-not-allowed disabled:opacity-55'
+// Colours are split by state: two utilities of one property in a class list resolve by stylesheet order, not position, so the current page must not also carry the idle ones.
+const idle = 'border-ash bg-canvas text-charcoal hover:bg-paper'
+const current = 'border-blue bg-blue text-canvas hover:bg-blue-deep'
 </script>
 
 <template>
@@ -70,14 +73,14 @@ const pager = 'size-8 cursor-pointer rounded-full border border-ash bg-canvas te
             <thead>
               <tr>
                 <th v-for="c in columns" :key="c.key" scope="col"
-                  class="whitespace-nowrap border-b-2 border-card-border bg-paper h-10 px-4 text-left align-middle text-micro font-semibold text-fog not-last:border-r not-last:border-grid-line">
+                  class="whitespace-nowrap border-b-2 border-card-border bg-paper h-10 px-3.5 text-left align-middle text-micro font-semibold text-fog first:pl-4.5 last:pr-4.5 not-last:border-r not-last:border-grid-line">
                   <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover">
-                <td v-for="c in columns" :key="c.key" class="h-11 border-b border-ash px-4 py-2.5 align-middle text-body not-last:border-r not-last:border-grid-line"
+              <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover last:*:border-b-0">
+                <td v-for="c in columns" :key="c.key" class="h-11 border-b border-ash px-3.5 py-2.5 align-middle text-body first:pl-4.5 last:pr-4.5 not-last:border-r not-last:border-grid-line"
                   :class="c.class ?? (c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap')">
                   <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
                   <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
@@ -107,13 +110,13 @@ const pager = 'size-8 cursor-pointer rounded-full border border-ash bg-canvas te
     <nav v-if="view.pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
       <span class="text-body text-fog">Hiển thị {{ view.from }}–{{ view.to }} trên {{ view.total }}</span>
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" :class="pager" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
+        <button type="button" :class="[pager, idle]" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
         <template v-for="(n, i) in pageWindow(view.page, view.pages)" :key="n ?? `gap-${i}`">
           <span v-if="n === null" class="w-4 text-center text-fog" aria-hidden="true">…</span>
-          <button v-else type="button" :class="[pager, n === view.page ? 'border-blue bg-blue text-canvas hover:bg-blue' : '']"
+          <button v-else type="button" :class="[pager, n === view.page ? current : idle]"
             :aria-current="n === view.page ? 'page' : undefined" @click="page = n">{{ n }}</button>
         </template>
-        <button type="button" :class="pager" :disabled="view.page === view.pages" aria-label="Trang sau" @click="page = view.page + 1">→</button>
+        <button type="button" :class="[pager, idle]" :disabled="view.page === view.pages" aria-label="Trang sau" @click="page = view.page + 1">→</button>
       </div>
     </nav>
   </div>

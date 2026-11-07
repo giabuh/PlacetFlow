@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderSfc, tagWith } from '../../../dev/render-sfc.mjs'
+import { mountSfc } from '../../../dev/mount-sfc.mjs'
+
+const options = [{ value: 'a', label: 'Một' }, { value: 'b', label: 'Hai' }, { value: 'c', label: 'Ba' }]
+
+// Strings and primitives only: a failing assert on a fake-DOM node would print the whole tree.
+async function mount(extra = {}) {
+  const picked = []
+  const page = await mountSfc('ui/UiSelect.vue', { spec: null, id: 's', options, modelValue: 'b', 'onUpdate:modelValue': (v) => picked.push(v), ...extra })
+  const btn = () => page.need('s').props
+  const key = async (k) => { let prevented = false; btn().onKeydown({ key: k, preventDefault: () => { prevented = true }, stopPropagation() {} }); await page.settle(); return prevented }
+  return { page, picked, btn, key, shown: () => !!page.find((p) => p.role === 'listbox') }
+}
+
+test('renders a combobox button named by its label, showing the selected label', async () => {
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options, modelValue: 'b' })
+  const btn = tagWith(html, 'id="s"')
+  assert.match(btn, /role="combobox"/)
+  assert.match(btn, /aria-expanded="false"/)
+  assert.match(html, /<span class="truncate[^"]*">Hai<\/span>/)
+  assert.equal(html.match(/aria-selected="true"/g), null, 'closed: no list')
+  assert.match(await renderSfc('ui/UiSelect.vue', { options, modelValue: '', placeholder: 'Chọn…' }), /text-silver">Chọn…</)
+  assert.match(tagWith(await renderSfc('ui/UiSelect.vue', { id: 's', options, disabled: true }), 'id="s"'), /disabled/)
+})
+
+test('click opens, picking emits the value and closes', async () => {
+  const { page, picked, btn, shown } = await mount()
+  assert.equal(shown(), false)
+  btn().onClick(); await page.settle()
+  assert.equal(shown(), true)
+  assert.equal(btn()['aria-expanded'], true)
+  assert.equal(page.find((p) => p.role === 'option' && p['aria-selected'] === true).props.id.endsWith('-o1'), true)
+  page.find((p) => p.role === 'option' && p['aria-selected'] === false).props.onClick(); await page.settle()
+  assert.deepEqual(picked, ['a'])
+  assert.equal(shown(), false)
+})
+
+test('keyboard: arrows and Home/End move, Enter picks, Escape and Tab close', async () => {
+  const { picked, key, shown, btn } = await mount()
+  assert.equal(await key('ArrowDown'), true)
+  assert.equal(shown(), true)
+  await key('ArrowDown'); await key('ArrowDown') // clamped at the last option
+  assert.match(btn()['aria-activedescendant'], /-o2$/)
+  await key('Home'); assert.match(btn()['aria-activedescendant'], /-o0$/)
+  await key('End'); assert.match(btn()['aria-activedescendant'], /-o2$/)
+  await key('ArrowUp'); await key('Enter')
+  assert.deepEqual(picked, ['b'])
+  assert.equal(shown(), false)
+  await key(' '); assert.equal(shown(), true)
+  await key('Escape'); assert.equal(shown(), false)
+  await key('ArrowUp'); assert.equal(shown(), true)
+  await key('Tab'); assert.equal(shown(), false)
+})
+
+test('a disabled select does not open', async () => {
+  const { page, btn, shown } = await mount({ disabled: true })
+  assert.equal(btn().disabled, true)
+  btn().onClick(); await page.settle()
+  assert.equal(shown(), false)
+})
+
+test('compact swaps the trigger to the control class and shrinks the list rows', async () => {
+  const cls = (html) => tagWith(html, 'id="s"').match(/class="([^"]*)"/)[1]
+  assert.match(cls(await renderSfc('ui/UiSelect.vue', { id: 's', options })), /\bh-9\b/)
+  assert.match(cls(await renderSfc('ui/UiSelect.vue', { id: 's', options, compact: true })), /\bh-10\b/)
+  const { page, btn } = await mount({ compact: true })
+  btn().onClick(); await page.settle()
+  assert.match(page.find((p) => p.role === 'option').props.class, /text-small/)
+})
+
+test('class lands on the root, aria-label on the button', async () => {
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options, class: 'sm:w-40', 'aria-label': 'Số ngày' })
+  assert.match(html, /^<div class="[^"]*sm:w-40/)
+  assert.match(tagWith(html, 'id="s"'), /aria-label="Số ngày"/)
+  assert.doesNotMatch(html.slice(0, html.indexOf('<button')), /aria-label/)
+})
+
+test('required adds aria-required and a hidden required input carrying the value', async () => {
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options, modelValue: 'b', required: true })
+  assert.match(tagWith(html, 'id="s"'), /aria-required="true"/)
+  const hidden = html.match(/<input[^>]*>/)[0]
+  assert.match(hidden, /required/); assert.match(hidden, /value="b"/); assert.match(hidden, /tabindex="-1"/); assert.match(hidden, /aria-hidden="true"/)
+  const plain = await renderSfc('ui/UiSelect.vue', { id: 's', options })
+  assert.equal(plain.includes('<input'), false)
+  assert.doesNotMatch(tagWith(plain, 'id="s"'), /aria-required/)
+})
+
+test('the empty string is a real option and shows its label', async () => {
+  const opts = [{ value: '', label: 'Tất cả' }, ...options]
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options: opts, modelValue: '', placeholder: 'Chọn…' })
+  assert.match(html, /<span class="truncate">Tất cả<\/span>/)
+  const { page, picked, btn } = await mount({ options: opts, modelValue: 'a' })
+  btn().onClick(); await page.settle()
+  page.find((p) => p.role === 'option' && p.id.endsWith('-o0')).props.onClick(); await page.settle()
+  assert.deepEqual(picked, [''])
+})
+
+test('a disabled option is muted, cannot be picked and is skipped by the keyboard', async () => {
+  const opts = [{ value: 'a', label: 'Một' }, { value: 'b', label: 'Hai', disabled: true }, { value: 'c', label: 'Ba' }]
+  const { page, picked, btn, key } = await mount({ options: opts, modelValue: 'a' })
+  await key('ArrowDown'); await key('ArrowDown')
+  assert.match(btn()['aria-activedescendant'], /-o2$/, 'jumped over o1')
+  await key('ArrowUp'); assert.match(btn()['aria-activedescendant'], /-o0$/)
+  const dis = page.find((p) => p.role === 'option' && p['aria-disabled'] === true).props
+  assert.match(dis.class, /text-silver/)
+  dis.onClick(); await page.settle()
+  assert.deepEqual(picked, [])
+  assert.equal(btn()['aria-expanded'], true, 'still open')
+})
+
+test('the list is position:fixed with an inline position, and closes on resize', async () => {
+  globalThis.innerHeight = 600
+  const listeners = {}
+  globalThis.addEventListener = (n, f) => { listeners[n] = f }
+  globalThis.removeEventListener = (n) => { delete listeners[n] }
+  const { page: p2, btn: b2, shown: s2 } = await mount()
+  const ul = () => p2.find((p) => p.role === 'listbox').props
+  b2().onClick(); await p2.settle()
+  assert.match(ul().class, /\bfixed\b/)
+  assert.equal(typeof ul().style, 'object')
+  assert.equal(typeof listeners.resize, 'function')
+  listeners.resize(); await p2.settle()
+  assert.equal(s2(), false)
+  delete globalThis.innerHeight; delete globalThis.addEventListener; delete globalThis.removeEventListener
+})
+
+test('the list lives in body; mousedown outside closes it, mousedown inside the list does not', async () => {
+  const listeners = {}
+  const { page, btn, shown } = await mount()
+  globalThis.document.addEventListener = (n, f) => { listeners[n] = f }
+  globalThis.document.removeEventListener = (n) => { delete listeners[n] }
+  btn().onClick(); await page.settle()
+  const list = page.find((p) => p.role === 'listbox')
+  const within = (root) => (t) => { for (let n = t; n; n = n.parent) if (n === root) return true; return false }
+  list.contains = within(list)
+  const root = page.need('s').parent
+  root.contains = within(root)
+  assert.equal(root.contains(list), false, 'teleported out of the component root')
+  assert.equal(typeof listeners.mousedown, 'function')
+  listeners.mousedown({ target: list.children[0] }); await page.settle()
+  assert.equal(shown(), true, 'inside the list: stays open')
+  listeners.mousedown({ target: { parent: null } }); await page.settle()
+  assert.equal(shown(), false, 'outside: closes')
+})

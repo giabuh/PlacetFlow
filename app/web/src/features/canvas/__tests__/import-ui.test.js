@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 import { newGraph } from '../model/blocks.js'
+import { pick } from './pick.js'
 
 const catalog = {
   roles: [{ ma: 'nhan-vien', ten: 'Nhân viên' }, { ma: 'quan-tri-quy-trinh', ten: 'Quản trị' }, { ma: 'hanh-chinh', ten: 'Hành chính' }],
@@ -35,7 +36,7 @@ test('an import shows one row per entry, with a picker or "no choice"', async ()
   assert.match(page.text, /Mã quy trình: nghi-phep/)
   assert.match(page.text, /Phần bị bỏ khi đọc:/)
   assert.match(page.text, /Phần X/)
-  assert.equal(page.el('imp-pick-u1').tag, 'select')
+  assert.equal(page.need('imp-pick-u1').props.role, 'combobox')
   assert.equal(page.el('imp-pick-u3').tag, 'input')
   assert.equal(page.need('imp-pick-u3').props.placeholder, 'Mã mới')
 })
@@ -50,7 +51,7 @@ test('a source with no catalog match reads "no choice"', async () => {
 test('a pick reads as done; open remaps first, then emits', async () => {
   const { page, calls, events } = await mount({ answers: { ...ANSWERS, '/admin/canvas/remap': { graph: { ...imported, imports: null } } } })
   await upload(page)
-  await page.change('imp-pick-u1', 'hanh-chinh')
+  await pick(page, 'imp-pick-u1', 'Hành chính')
   assert.match(page.need('imp-done-u1').text + page.text, /✓ Hành chính/)
   await page.change('imp-pick-u3', 'Bad Key')
   assert.ok(!page.el('imp-done-u3'))
@@ -64,7 +65,7 @@ test('a pick reads as done; open remaps first, then emits', async () => {
 test('an answer passed in shows its rows without asking import again, and open emits it after a pick', async () => {
   const { page, calls, events } = await mount({ answers: { '/admin/canvas/remap': { graph: { ...imported, imports: null } } }, props: { answer: { graph: imported, diagram: '<d/>' } } })
   assert.match(page.text, /Vai trò: ke-toan/)
-  await page.change('imp-pick-u1', 'hanh-chinh')
+  await pick(page, 'imp-pick-u1', 'Hành chính')
   await page.click('imp-open')
   assert.deepEqual(calls.map((c) => c[0]), ['/admin/canvas/remap'])
   assert.deepEqual(events, [['open', { graph: { ...imported, imports: null }, diagram: '<d/>' }]])
@@ -104,7 +105,7 @@ test('entry mode shows one picker and emits open after the remap', async () => {
   assert.ok(!page.el('imp-file'))
   assert.ok(!page.el('imp-export'))
   assert.ok(!page.el('imp-pick-u2'))
-  await page.change('imp-pick-u1', 'nhan-vien')
+  await pick(page, 'imp-pick-u1', 'Nhân viên')
   await page.click('imp-open')
   assert.deepEqual(calls, [['/admin/canvas/remap', { graph: imported, mapping: { u1: 'nhan-vien' } }]])
   assert.equal(events[0][0], 'open')
@@ -139,7 +140,7 @@ test('an export refusal shows in the dialog', async () => {
 test('entry mode: Thay is disabled until a pick, and a changed entry resets the pick', async () => {
   const { page, calls } = await mount({ props: { graph: imported, entryId: 'u1' } })
   assert.equal(page.need('imp-open').props.disabled, true)
-  await page.change('imp-pick-u1', 'nhan-vien')
+  await pick(page, 'imp-pick-u1', 'Nhân viên')
   assert.equal(page.need('imp-open').props.disabled, false)
   const other = await mount({ props: { graph: imported, entryId: 'u2' } })
   assert.equal(other.page.need('imp-open').props.disabled, true)

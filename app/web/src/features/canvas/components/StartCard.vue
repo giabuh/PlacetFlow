@@ -27,7 +27,8 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
 </script>
 
 <template>
-  <div class="grid gap-4 md:grid-cols-3">
+  <!-- display:contents: the four cards are cells of the grid in Canvas.vue. -->
+  <div class="contents">
     <section :class="tile">
       <h3 class="text-title font-semibold">✦ Mô tả bằng lời, AI vẽ giúp</h3>
       <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>

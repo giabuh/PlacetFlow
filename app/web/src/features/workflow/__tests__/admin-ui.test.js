@@ -26,11 +26,13 @@ test('a spec lost on upload stays on the screen as an alert until the next uploa
   assert.match(admin, /Đã triển khai nhưng không giữ bản biểu mẫu: \{\{ stripped \}\}\. \{\{ T\('quyTrinh'\) \}\} này vẫn mở và sửa được trên khung vẽ\./)
 })
 
-test('the management page lists processes first and keeps the file upload in a closed details that opens on a message', () => {
+test('the management page lists processes first and opens the file upload in a dialog from a button next to "Tạo"', () => {
   const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
-  assert.ok(admin.indexOf("đã triển khai`") < admin.indexOf('<details'))
-  assert.match(admin, /<summary[^>]*>Tải tệp BPMN\/DMN \(dành cho người viết tệp\)<\/summary>/)
-  assert.match(admin, /<details[^>]*:open="!!stripped"/)
+  assert.ok(admin.indexOf("đã triển khai`") < admin.indexOf('<UiDialog'))
+  assert.doesNotMatch(admin, /<details|<summary|dành cho người viết tệp/)
+  assert.match(admin, /@click="uploading = true">Tải tệp BPMN\/DMN<\/UiButton>\s*<UiButton variant="primary"/)
+  assert.match(admin, /<UiDialog :open="uploading"/)
+  assert.match(admin, /<UiFilePicker id="process-files"/)
 })
 
 test('every process opens on the canvas from one button, and a new one starts there', () => {

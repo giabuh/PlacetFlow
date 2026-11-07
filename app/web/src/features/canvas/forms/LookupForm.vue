@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import { GUIDE_URL } from '../model/guide.js'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { control } from '../../../ui/classes.js'
 import { newLookupName } from '../model/blocks.js'
@@ -18,6 +19,9 @@ const sourceOf = (view) => props.catalog.sources.find((s) => s.view === view)
 const sorted = computed(() => byOrder(props.graph.lookups))
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 
+const viewOptions = (cur) => [...props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })), ...(sourceOf(cur) ? [] : [{ value: cur, label: cur }])]
+const addOptions = computed(() => props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })))
+const fromChoices = (i, cur) => { const o = fromOptions(i); return o.some((x) => x.value === cur) ? o : [...o, { value: cur, label: cur }] }
 // A personal source is read only for the sender, or by a column that came from the sender.
 function fromOptions(i) {
   const personal = sourceOf(sorted.value[i].view)?.ca_nhan !== false
@@ -66,16 +70,10 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
     <p class="text-small text-fog">{{ `Muốn thêm nguồn của riêng ${t('donVi')} thì làm theo ` }}<a id="i-lk-guide" :href="GUIDE_URL" target="_blank" rel="noopener" class="text-blue underline">hướng dẫn</a>.</p>
     <section v-for="(l, i) in sorted" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="label(l)">
       <UiField :id="`i-lk${i}-view`" label="Nguồn">
-        <select :id="`i-lk${i}-view`" :class="control" @change="setView(l, $event.target.value)">
-          <option v-for="s in catalog.sources" :key="s.view" :value="s.view" :selected="s.view === l.view">{{ s.nhan }}</option>
-          <option v-if="!sourceOf(l.view)" :value="l.view" selected>{{ l.view }}</option>
-        </select>
+        <UiSelect :id="`i-lk${i}-view`" compact :model-value="l.view" :options="viewOptions(l.view)" @update:model-value="setView(l, $event)" />
       </UiField>
       <UiField :id="`i-lk${i}-from`" label="Tra theo">
-        <select :id="`i-lk${i}-from`" :class="control" @change="change(l, { from: $event.target.value })">
-          <option v-for="o in fromOptions(i)" :key="o.value" :value="o.value" :selected="o.value === l.from">{{ o.label }}</option>
-          <option v-if="!fromOptions(i).some((o) => o.value === l.from)" :value="l.from" selected>{{ l.from }}</option>
-        </select>
+        <UiSelect :id="`i-lk${i}-from`" compact :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
       </UiField>
       <UiField :id="`i-lk${i}-col`" label="Cột khóa">
         <input :id="`i-lk${i}-col`" :class="control" readonly :value="sourceOf(l.view)?.cot?.[l.column]?.nhan ?? l.column" />
@@ -83,10 +81,8 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
       <div><UiButton :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">
-      <select id="i-lk-add" :class="control" :disabled="full" @change="add($event.target.value); $event.target.value = ''">
-        <option value="" selected>Chọn nguồn…</option>
-        <option v-for="s in catalog.sources" :key="s.view" :value="s.view">{{ s.nhan }}</option>
-      </select>
+      <!-- pick-to-add: the value stays '' so the placeholder shows after every pick -->
+      <UiSelect id="i-lk-add" compact model-value="" placeholder="Chọn nguồn…" :options="addOptions" :disabled="full" @update:model-value="add" />
     </UiField>
   </div>
 </template>

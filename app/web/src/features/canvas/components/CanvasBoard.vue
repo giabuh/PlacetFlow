@@ -56,6 +56,7 @@ provide('canvas-board', {
   unresolved: (id) => emit('unresolved', id),
   noteText: (id, text) => emit('note-text', { id, text }),
   noteLink: (id, target) => emit('note-link', { id, target }),
+  noteRemove: (id) => send(opsFromNodeChanges(props.graph, [{ type: 'remove', id }])),
   linkNote: (id) => { linking.value = id },
   linking,
 })

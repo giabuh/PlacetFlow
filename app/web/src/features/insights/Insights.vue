@@ -10,11 +10,11 @@ import { ref, inject, watch, onMounted } from 'vue'
 import { t, T } from '../../core/terms.js'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
-import { input } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({ processes: { type: Array, required: true }, busy: String })
@@ -40,9 +40,8 @@ watch(inject(RELOAD), load)
       <p class="min-w-0 text-small text-fog wrap-anywhere">Mỗi nhóm kèm {{ t('hoSo') }} nguồn để {{ t('nguoiDuyet') }} đối chiếu và cải thiện hướng dẫn.</p>
       <div class="flex w-full flex-col gap-1.5 sm:w-72">
         <label for="insight-process" class="text-small font-medium wrap-anywhere">{{ T('quyTrinh') }}</label>
-        <select id="insight-process" v-model="key" :disabled="!!busy" :class="input" @change="load">
-          <option v-for="p in processes" :key="p.key" :value="p.key">{{ p.name }}</option>
-        </select>
+        <UiSelect id="insight-process" :model-value="key" :options="processes.map((p) => ({ value: p.key, label: p.name }))" :disabled="!!busy"
+          @update:model-value="(v) => { key = v; load() }" />
       </div>
     </div>
 

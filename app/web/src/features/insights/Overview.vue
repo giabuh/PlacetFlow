@@ -7,7 +7,6 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { input } from '../../ui/classes.js'
 import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -19,6 +18,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
 defineProps({ busy: String })
@@ -28,6 +28,7 @@ const me = kc.tokenParsed ?? {}
 
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
+const PERIOD_OPTIONS = PERIODS.map((n) => ({ value: n, label: `${n} ngày` }))
 const STORE = 'dxos.overview.days'
 function readDays() {
   try {
@@ -146,9 +147,7 @@ const closeSource = () => { sourceToken++; source.value = null }
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <UiField id="overview-days" label="Khoảng thời gian">
-        <select id="overview-days" v-model.number="days" :disabled="!!busy" :class="input" class="sm:w-40">
-          <option v-for="n in PERIODS" :key="n" :value="n">{{ n }} ngày</option>
-        </select>
+        <UiSelect id="overview-days" v-model="days" :options="PERIOD_OPTIONS" :disabled="!!busy" class="sm:w-40" />
       </UiField>
     </div>
 

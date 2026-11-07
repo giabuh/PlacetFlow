@@ -9,7 +9,7 @@ import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { routeOf } from '../../core/router.js'
 import { T, t } from '../../core/terms.js'
-import { input } from '../../ui/classes.js'
+import UiSelect from '../../ui/UiSelect.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -42,6 +42,7 @@ let seenList = 0
 
 const current = computed(() => processes.value?.find((p) => p.key === key.value) ?? null)
 const versions = computed(() => (current.value ? [current.value.phienBan, ...current.value.phienBanCu] : []))
+const versionOptions = computed(() => versions.value.map((v) => ({ value: String(v), label: String(v) })))
 const canCompare = computed(() => versions.value.length > 1)
 const pickable = computed(() => mode.value === 'nhap' ? !!draft.value : canCompare.value && Number(tu.value) < Number(den.value))
 
@@ -175,30 +176,24 @@ const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
     <UiPanel title="Chọn thay đổi cần xem" :description="`So một thay đổi của ${t('quyTrinh')} với bản đang chạy trước khi triển khai.`">
       <p v-if="processes && !processes.length" class="text-fog">Chưa có {{ t('quyTrinh') }} nào bạn được xem.</p>
       <form v-else class="flex max-w-3xl flex-col gap-4" @submit.prevent="submit">
-        <label class="flex max-w-md flex-col gap-1.5 text-small font-medium">
-          {{ T('quyTrinh') }}
-          <select v-model="key" :class="input" :disabled="!!busy">
-            <option v-for="p in processes ?? []" :key="p.key" :value="p.key">{{ p.name }}</option>
-          </select>
-        </label>
+        <div class="flex max-w-md flex-col gap-1.5 text-small font-medium">
+          <label for="td-key">{{ T('quyTrinh') }}</label>
+          <UiSelect id="td-key" v-model="key" :options="(processes ?? []).map((p) => ({ value: p.key, label: p.name }))" :disabled="!!busy" />
+        </div>
         <fieldset v-if="draft" class="flex flex-col gap-2">
           <legend class="text-small font-medium">So sánh</legend>
           <label class="flex items-center gap-2 text-body"><input v-model="mode" type="radio" value="nhap" /> Bản nháp trên khung vẽ</label>
           <label class="flex items-center gap-2 text-body"><input v-model="mode" type="radio" value="phien-ban" :disabled="!canCompare" /> So hai phiên bản</label>
         </fieldset>
         <div v-if="mode === 'phien-ban'" class="flex flex-wrap items-end gap-3">
-          <label class="flex flex-col gap-1.5 text-small font-medium">
-            Từ phiên bản
-            <select v-model="tu" :class="input" :disabled="!!busy || !canCompare">
-              <option v-for="v in versions" :key="v" :value="String(v)">{{ v }}</option>
-            </select>
-          </label>
-          <label class="flex flex-col gap-1.5 text-small font-medium">
-            Đến phiên bản
-            <select v-model="den" :class="input" :disabled="!!busy || !canCompare">
-              <option v-for="v in versions" :key="v" :value="String(v)">{{ v }}</option>
-            </select>
-          </label>
+          <div class="flex flex-col gap-1.5 text-small font-medium">
+            <label for="td-tu">Từ phiên bản</label>
+            <UiSelect id="td-tu" v-model="tu" :options="versionOptions" :disabled="!!busy || !canCompare" />
+          </div>
+          <div class="flex flex-col gap-1.5 text-small font-medium">
+            <label for="td-den">Đến phiên bản</label>
+            <UiSelect id="td-den" v-model="den" :options="versionOptions" :disabled="!!busy || !canCompare" />
+          </div>
         </div>
         <UiAlert v-if="gone && canCompare" tone="wait">Bản nháp trên khung vẽ không còn nữa, hãy chọn hai phiên bản để so.</UiAlert>
         <UiAlert v-if="mode === 'phien-ban' && current && !canCompare">Chỉ có một phiên bản, chưa có gì để so.</UiAlert>
@@ -265,12 +260,10 @@ const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
 
     <UiPanel v-if="current" title="Đường đi thực tế" :description="`So lối thiết kế của một phiên bản với lối các ${t('hoSo')} đã đi.`">
       <div class="flex flex-wrap items-end gap-3">
-        <label class="flex flex-col gap-1.5 text-small font-medium">
-          Phiên bản
-          <select v-model="pathVersion" :class="input" :disabled="!!busy">
-            <option v-for="v in versions" :key="v" :value="String(v)">{{ v }}</option>
-          </select>
-        </label>
+        <div class="flex flex-col gap-1.5 text-small font-medium">
+          <label for="td-path">Phiên bản</label>
+          <UiSelect id="td-path" v-model="pathVersion" :options="versionOptions" :disabled="!!busy" />
+        </div>
         <UiButton variant="secondary" :disabled="!!busy" @click="loadPaths()">Xem đường đi</UiButton>
       </div>
       <div v-if="paths" class="mt-4 flex flex-col gap-4">
