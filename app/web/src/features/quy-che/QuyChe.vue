@@ -17,6 +17,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.js'
 
 // `start` opens the page on a regulation at once (the page's tests; a screen opens one with a click).
@@ -51,6 +52,9 @@ const listColumns = [
 async function loadList() {
   try { items.value = (await api('/quy-che')).items } catch (e) { error.value = e.message; items.value = [] }
 }
+const versionOptions = computed(() => (policy.value?.phienBans ?? []).map((n) => ({ value: n, label: `Phiên bản ${n}` })))
+const processOptions = computed(() => [{ value: '', label: `Chọn ${t('quyTrinh')}`, disabled: true }, ...(adding.value?.processes ?? []).map((p) => ({ value: p.key, label: p.name || p.key }))])
+const candidateOptions = computed(() => [{ value: '', label: 'Chọn một mục', disabled: true }, ...(adding.value?.candidates ?? []).map((c) => ({ value: c.id, label: c.label }))])
 const open = (ma, phienBan, focus = true) => run('Đang tải…', async () => {
   error.value = ''
   try {
@@ -244,12 +248,10 @@ const titleOf = (d) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
           <UiButton v-if="latest && policy.phienBan > 1" :disabled="!!busy" @click="showCompare(policy.phienBan - 1)">So sánh với bản trước</UiButton>
           <UiButton v-if="canEdit && latest" variant="primary" :disabled="!!busy" @click="openForm">Đăng phiên bản mới</UiButton>
         </template>
-        <label v-if="policy.phienBans.length > 1" class="flex max-w-xs flex-col gap-1.5 text-small font-medium">
-          Phiên bản
-          <select :class="input" :value="policy.phienBan" :disabled="!!busy" @change="open(policy.ma, $event.target.value)">
-            <option v-for="n in policy.phienBans" :key="n" :value="n">Phiên bản {{ n }}</option>
-          </select>
-        </label>
+        <div v-if="policy.phienBans.length > 1" class="flex max-w-xs flex-col gap-1.5 text-small font-medium">
+          <label for="qc-version">Phiên bản</label>
+          <UiSelect id="qc-version" :model-value="policy.phienBan" :options="versionOptions" :disabled="!!busy" @update:model-value="(v) => open(policy.ma, v)" />
+        </div>
       </UiPanel>
 
       <UiPanel title="Chưa có luật thực thi" description="Những Điều chưa có dòng luật hoặc bước duyệt nào được xác nhận là thực thi.">
@@ -289,16 +291,10 @@ const titleOf = (d) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
       <div v-if="adding" class="flex flex-col gap-3">
         <UiAlert v-if="addError" tone="error">{{ addError }}</UiAlert>
         <UiField id="qc-qt" :label="T('quyTrinh')" required>
-          <select id="qc-qt" :class="input" :value="adding.quyTrinh" @change="pickProcess($event.target.value)">
-            <option value="" disabled>Chọn {{ t('quyTrinh') }}</option>
-            <option v-for="p in adding.processes" :key="p.key" :value="p.key">{{ p.name || p.key }}</option>
-          </select>
+          <UiSelect id="qc-qt" :model-value="adding.quyTrinh" :options="processOptions" @update:model-value="pickProcess" />
         </UiField>
         <UiField v-if="adding.quyTrinh" id="qc-uv" label="Dòng luật hoặc bước duyệt" required>
-          <select id="qc-uv" :class="input" :value="adding.id" @change="adding.id = $event.target.value">
-            <option value="" disabled>Chọn một mục</option>
-            <option v-for="c in adding.candidates" :key="c.id" :value="c.id">{{ c.label }}</option>
-          </select>
+          <UiSelect id="qc-uv" :model-value="adding.id" :options="candidateOptions" @update:model-value="adding.id = $event" />
         </UiField>
       </div>
     </UiDialog>
