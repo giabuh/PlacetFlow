@@ -17,20 +17,24 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Đề nghị của tôi, Theo dõi | `#/de-nghi` | Mọi người đăng nhập; chỉ hồ sơ do mình gửi |
 | Hỏi đáp | `#/hoi-dap` | Mọi người đăng nhập, khi đồ thị có quy trình chi tiền; chỉ thấy dữ liệu mình được xem |
 | Văn bản | `#/van-ban` | Mọi người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp |
-| Quản lý quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
-| Bài học | `#/bai-hoc` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý |
+| Quản lý quy trình › Quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
+| Bản đồ vận hành › Bài học | `#/bai-hoc` | `quan-tri-quy-trinh`; chỉ quy trình nhóm mình quản lý |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt; mỗi người chỉ thấy quyết định của mình (lãnh đạo thấy hết, quản trị thấy của quy trình mình quản lý) |
-| Tác động thay đổi | `#/thay-doi` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị chỉ thấy quy trình nhóm mình quản lý, chỉ quản trị so được bản nháp |
-| Tổ chức theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
-| Thử vắng mặt | `#/vang-mat` | `ban-giam-doc`, `quan-tri-quy-trinh`; chỉ dữ liệu của các quy trình mình theo dõi |
-| Bản sao số, màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
-| Bản đồ vận hành | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
-| Vướng mắc | `#/vuong-mac` | Người duyệt ở một bước của ít nhất một quy trình |
-| Cài đặt | `#/cai-dat` | `ban-giam-doc` |
-| Người dùng, Đơn vị, Vai trò, Trạng thái hệ thống | `#/nguoi-dung`, `#/don-vi`, `#/vai-tro`, `#/he-thong` | `quan-tri-he-thong` |
+| Quản lý quy trình › Tác động thay đổi | `#/thay-doi` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị chỉ thấy quy trình nhóm mình quản lý, chỉ quản trị so được bản nháp |
+| Đồ thị tổ chức › Theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
+| Bản đồ vận hành › Người then chốt | `#/vang-mat` | `ban-giam-doc`, `quan-tri-quy-trinh`; chỉ dữ liệu của các quy trình mình theo dõi |
+| Đồ thị tổ chức › Toàn cảnh, màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
+| Bản đồ vận hành › Hồ sơ đang chạy | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
+| Bản đồ vận hành › Vướng mắc | `#/vuong-mac` | Người duyệt ở một bước của ít nhất một quy trình |
+| Quản trị › Cài đặt | `#/cai-dat` | `ban-giam-doc` |
+| Quản trị › Người dùng, Đơn vị, Vai trò, Trạng thái hệ thống | `#/nguoi-dung`, `#/don-vi`, `#/vai-tro`, `#/he-thong` | `quan-tri-he-thong` |
+| Quản lý quy trình › Quy chế | `#/quy-che` | `ban-giam-doc`, `quan-tri-quy-trinh` |
+| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị) |
 | Trang kiểm chứng | `/v/<mã văn bản>` | Bất kỳ ai, không cần đăng nhập |
 
 Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
+
+Cột đầu ghi vị trí trên thanh bên theo dạng **Mục › Thẻ**. Mục là một dòng ở thanh bên; thẻ là các tab trên đầu trang của mục đó, và thanh thẻ chỉ hiện khi bạn thấy từ hai thẻ trở lên. Mỗi người chỉ thấy các thẻ mình được mở; bấm một mục thì mở thẻ đầu tiên bạn thấy. Địa chỉ `#/…` cũ vẫn mở đúng thẻ.
 
 ## Người gửi
 
@@ -68,7 +72,7 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
    Khi máy chủ có model nhúng, bảng còn liệt kê tối đa 3 **đề nghị có nội dung gần giống** trước đây, kèm số tiền, trạng thái và độ giống.
    **Hộp đen quyết định:** với đề nghị chi, mỗi lần bạn quyết định, hệ thống niêm phong bảng tác động bạn vừa thấy. Mở **Hộp đen quyết định** để xem lại: mức, ngân sách, từng yếu tố, phiên bản đồ thị và ba dòng kiểm (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ nguyên vẹn). Không khớp thì hiện cảnh báo đỏ.
 6. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
-7. **Vướng mắc:** chọn một quy trình bạn duyệt để xem số hồ sơ phải bổ sung, bị từ chối và các nhóm vướng mắc AI tóm tắt.
+7. **Bản đồ vận hành › Vướng mắc:** chọn một quy trình bạn duyệt để xem số hồ sơ phải bổ sung, bị từ chối và các nhóm vướng mắc AI tóm tắt.
 
 ## Hỏi đáp
 
@@ -78,20 +82,20 @@ Mọi người đăng nhập đều dùng được mục **Hỏi đáp** khi đ�
 
 Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình quản lý.
 
-1. **Quản lý quy trình** liệt kê quy trình của nhóm bạn: phiên bản, số hồ sơ đang chạy, tình trạng.
-2. **Tạo quy trình** mở khung vẽ. Thẻ **Tổ chức đã sẵn sàng chưa?** cho biết tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng và vai trò có người giữ chưa.
+1. **Quản lý quy trình › Quy trình** liệt kê quy trình của nhóm bạn: phiên bản, số hồ sơ đang chạy, tình trạng. Cột **Thao tác** có **Mở** và **Tác động** (xem phần Tác động thay đổi).
+2. **Tạo quy trình** (nút trên trang Quy trình) mở khung vẽ. Thẻ **Tổ chức đã sẵn sàng chưa?** cho biết tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng và vai trò có người giữ chưa.
 3. Vẽ bằng các khối, hoặc mô tả bằng lời rồi bấm **Vẽ giúp tôi** để AI vẽ. Chỗ trợ lý muốn nhắc nằm ở thẻ **Trợ lý ghi chú**. Trợ lý không tự chọn ai được gửi và không triển khai.
 4. Sửa theo **Lỗi và cảnh báo**; mở **Bản đồ dữ liệu** để xem mỗi trường đi từ khối nào tới khối nào.
 5. **▶ Chạy thử** với giá trị mẫu để xem hồ sơ đi nhánh nào (bấm **Từng bước** để đi chậm). Chạy thử không tạo hồ sơ thật.
 6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
 7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
-8. **Bài học:** trang **Bài học** gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc.
-9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Bản đồ vận hành** của chúng.
+8. **Bản đồ vận hành › Bài học:** thẻ **Bài học** gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc.
+9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Bản đồ vận hành › Hồ sơ đang chạy** của chúng.
 10. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
 
 ## Quy chế
 
-Mục **Quy chế** cho `quan-tri-quy-trinh` và `ban-giam-doc`; chỉ `quan-tri-quy-trinh` được đăng và nối.
+Thẻ **Quản lý quy trình › Quy chế** cho `quan-tri-quy-trinh` và `ban-giam-doc`; chỉ `quan-tri-quy-trinh` được đăng và nối.
 
 1. **Đăng quy chế:** nhập tên, dán nội dung hoặc chọn tệp PDF có chữ. Hệ thống tách theo "Điều N." (khoản "1." thành Điều N.1). PDF quét ảnh không đọc được: hãy dán nội dung.
 2. Mở quy chế: mỗi Điều hiện các liên kết tới dòng luật hoặc bước duyệt. Khung **Chưa có luật thực thi** liệt kê Điều chưa có liên kết đã xác nhận.
@@ -100,7 +104,7 @@ Mục **Quy chế** cho `quan-tri-quy-trinh` và `ban-giam-doc`; chỉ `quan-tri
 
 ## Tác động thay đổi
 
-Mục **Tác động thay đổi** cho `quan-tri-quy-trinh` (quy trình nhóm mình quản lý) và `ban-giam-doc` (mọi quy trình, chỉ so hai phiên bản). Dùng trước khi triển khai để biết thay đổi chạm vào đâu.
+Thẻ **Quản lý quy trình › Tác động thay đổi** cho `quan-tri-quy-trinh` (quy trình nhóm mình quản lý) và `ban-giam-doc` (mọi quy trình, chỉ so hai phiên bản). Dùng trước khi triển khai để biết thay đổi chạm vào đâu. Ở **Quản lý quy trình › Quy trình**, link **Tác động** trên mỗi dòng mở thẳng thẻ này cho quy trình đó.
 
 1. Chọn quy trình, rồi chọn **Bản nháp trên khung vẽ** (chỉ hiện khi trình duyệt này đang giữ bản nháp của bạn cho quy trình đó) hoặc **So hai phiên bản**. Bấm **Xem tác động**.
 2. Đọc câu tóm tắt, rồi các bảng **Bước** (Mới, Bỏ, Đổi, Giữ; kèm số đề nghị đang chờ ở bước đó), **Luật** (dòng luật đổi, thêm, bỏ; dòng chỉ dời chỗ ghi **Dời chỗ**), **Quy chế** (Điều nối với bước hoặc dòng luật: **Khớp**, **Cần xem lại**, **Mất chỗ thực thi**; kèm dòng luật mới chưa có Điều) và **Đang chạy** (số đề nghị mở theo phiên bản, theo đơn vị, và số đang chờ ở bước đổi). Đề nghị đang chạy giữ phiên bản lúc gửi, không tự chuyển sang bản mới.
@@ -112,13 +116,13 @@ Mục **Tác động thay đổi** cho `quan-tri-quy-trinh` (quy trình nhóm m�
 Vai trò `ban-giam-doc`.
 
 1. **Tổng quan:** số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
-2. **Hộp đen quyết định** và **Tổ chức theo ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày ở **Tổ chức theo ngày** để xem từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
-3. **Thử vắng mặt:** bảng "Người then chốt" cho biết mỗi vai trò duyệt có mấy người đang giữ (tài khoản đang bật): "Không ai giữ", "Một người" hoặc "Đủ người", cùng số việc đang chờ và số quyết định 90 ngày gần nhất; vai trò thiếu người có dòng gợi ý giao thêm người giữ. Bên dưới, chọn 1 đến 5 người, nhập số ngày (1 đến 30) và bấm **Thử**: trang nêu những đề nghị đang chờ sẽ tắc vì không còn ai được quyết định, những việc sẽ chuyển sang người khác, và số quyết định mới phải chờ thêm (ước theo 90 ngày gần nhất). Đây chỉ là giả định, không lưu gì.
-4. **Bản sao số:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
-5. **Bản đồ vận hành:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
-6. **Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
+2. **Hộp đen quyết định** và **Đồ thị tổ chức › Theo ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày ở **Theo ngày** để xem từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
+3. **Bản đồ vận hành › Người then chốt:** bảng "Người then chốt" cho biết mỗi vai trò duyệt có mấy người đang giữ (tài khoản đang bật): "Không ai giữ", "Một người" hoặc "Đủ người", cùng số việc đang chờ và số quyết định 90 ngày gần nhất; vai trò thiếu người có dòng gợi ý giao thêm người giữ. Bên dưới, chọn 1 đến 5 người, nhập số ngày (1 đến 30) và bấm **Thử**: trang nêu những đề nghị đang chờ sẽ tắc vì không còn ai được quyết định, những việc sẽ chuyển sang người khác, và số quyết định mới phải chờ thêm (ước theo 90 ngày gần nhất). Đây chỉ là giả định, không lưu gì.
+4. **Đồ thị tổ chức › Toàn cảnh:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
+5. **Bản đồ vận hành › Hồ sơ đang chạy:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu.
+6. **Quản trị › Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
 
-## Quản trị hệ thống
+## Quản trị
 
 Vai trò `quan-tri-he-thong`.
 
@@ -126,7 +130,7 @@ Vai trò `quan-tri-he-thong`.
 2. **Đơn vị:** thêm đơn vị và chọn người duyệt. Đơn vị mới tự có vai trò trưởng đơn vị (`truong-<mã>`).
 3. **Vai trò:** tên hiển thị và đơn vị của vai trò; vai trò có đơn vị là một nhóm duyệt.
 4. **Trạng thái hệ thống:** các dịch vụ lõi còn hoạt động không và thời gian phản hồi, đo lúc mở trang.
-5. **Cài đặt**, thẻ **Cài gói ngành** (cần đủ `quan-tri-he-thong`, `ban-giam-doc`, `quan-tri-quy-trinh`): dựng phòng ban, nhân sự, định mức từ tệp CSV, xem trước rồi mới ghi; tải cùng tệp lại chỉ thêm hoặc cập nhật. Mẫu: `app/examples/cong-ty-moi/`. CSV lưu dạng UTF-8; số tiền viết liền, không dấu chấm. Tiến độ được giữ trong trình duyệt của từng người, nên sang trang khác, mở thẻ khác hay tải lại trang vẫn ở đúng bước; riêng mật khẩu lần đầu không được lưu, chỉ hiện ở thẻ vừa cài, hãy tải danh sách ngay. Mỗi đề xuất của AI hiện trạng thái theo khung vẽ: đang vẽ, đã vẽ và còn việc gì, đã triển khai.
+5. **Quản trị › Cài đặt**, thẻ **Cài gói ngành** (cần đủ `quan-tri-he-thong`, `ban-giam-doc`, `quan-tri-quy-trinh`): dựng phòng ban, nhân sự, định mức từ tệp CSV, xem trước rồi mới ghi; tải cùng tệp lại chỉ thêm hoặc cập nhật. Mẫu: `app/examples/cong-ty-moi/`. CSV lưu dạng UTF-8; số tiền viết liền, không dấu chấm. Tiến độ được giữ trong trình duyệt của từng người, nên sang trang khác, mở thẻ khác hay tải lại trang vẫn ở đúng bước; riêng mật khẩu lần đầu không được lưu, chỉ hiện ở thẻ vừa cài, hãy tải danh sách ngay. Mỗi đề xuất của AI hiện trạng thái theo khung vẽ: đang vẽ, đã vẽ và còn việc gì, đã triển khai.
 6. **Đồ thị tri thức:** sau khi nhập CSV vào view của một phòng, gọi `POST /api/admin/ekg/sync` để cập nhật đồ thị ngay, không chờ lần đồng bộ 5 phút ([API_REFERENCE.md](API_REFERENCE.md)).
 
 ## Bên nhận văn bản

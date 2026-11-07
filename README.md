@@ -93,7 +93,7 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 |---|---|
 | `2280600001` | Sinh viên: xin giấy xác nhận, nhờ AI điền giúp, tải PDF có QR |
 | `canbo.ctsv` | Cán bộ CTSV: hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy |
-| `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
+| `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình › Quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
 | `bgd.hieutruong` | Lãnh đạo: tổng quan, bản đồ vận hành, cài đặt tên và từ ngữ của tổ chức |
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |

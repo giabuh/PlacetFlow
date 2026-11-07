@@ -7,6 +7,7 @@
 
 ### Added
 
+- Thanh bên gọn hơn: nhóm "Thiết kế & vận hành" từ tối đa 12 mục xuống 4 (**Quản lý quy trình**, **Bản đồ vận hành**, **Đồ thị tổ chức**, **Hộp đen quyết định**); các trang cũ thành thẻ dưới mục (Quy trình, Quy chế, Tác động thay đổi; Hồ sơ đang chạy, Vướng mắc, Bài học, Người then chốt; Toàn cảnh, Theo ngày, Liên thông dữ liệu). Quyền xem không đổi và địa chỉ `#/…` cũ vẫn mở đúng thẻ. Nhóm "Quản trị hệ thống" đổi tên thành "Quản trị" và có thêm **Cài đặt**. Mỗi dòng ở danh sách quy trình có link **Tác động** mở Tác động thay đổi cho quy trình đó.
 - Tác động thay đổi: trang **Tác động thay đổi** cho biết một thay đổi của quy trình (bản nháp trên khung vẽ hoặc hai phiên bản đã triển khai) chạm bước, dòng luật, Điều quy chế, đề nghị đang chạy và đơn vị nào; mục **Đường đi thực tế** so lối thiết kế của một phiên bản với lối các đề nghị đã đi, kèm các bước lặp và giờ trung bình mỗi bước. Không có SQL mới.
   - `GET /api/thay-doi`, `GET /api/thay-doi/:key`, `POST /api/thay-doi/:key/nhap`, `GET /api/thay-doi/:key/duong-di`.
 - Thử vắng mặt: trang cho lãnh đạo và quản trị quy trình xem mỗi vai trò duyệt có mấy người giữ ("Không ai giữ", "Một người", "Đủ người") và thử giả định 1 đến 5 người vắng 1 đến 30 ngày: đề nghị đang chờ nào tắc, việc nào chuyển sang người khác, ước bao nhiêu quyết định mới phải chờ theo 90 ngày gần nhất. Chỉ là giả định, không lưu gì.

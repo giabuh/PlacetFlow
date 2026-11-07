@@ -18,7 +18,7 @@ minh họa; màn hình thật chỉ hiện số mà API trả về.
 | Màu, cỡ chữ, độ đậm, bo góc, đổ bóng, điểm gãy, bề rộng | `app/web/src/theme.css`, khối `@theme` | Một nơi duy nhất. Đổi giá trị ở đây, mọi màn hình đổi theo. |
 | Hình dạng một loại nút, thẻ, bảng, nhãn, hộp thoại | Component trong `app/web/src/ui/` | Mọi màn hình dùng chung component này. |
 | Màu của một trạng thái (Đã duyệt, Từ chối...) | `app/web/src/ui/status.js` | Một trạng thái chỉ có một màu ở mọi nơi. |
-| Mục điều hướng, tiêu đề và mô tả trang | `app/web/src/layout/nav.js` | |
+| Mục điều hướng, tiêu đề và mô tả trang | `app/web/src/layout/nav.js` | Gom nhiều trang thành thẻ dưới một mục thanh bên là bảng `HUBS` trong `nav.js`; thanh thẻ là `app/web/src/layout/PageTabs.vue`. |
 | Bố cục một màn hình | `app/web/src/features/*/*.vue` (khung vẽ: `features/canvas/Canvas.vue` cùng `components/`) | Chỉ ghép component và class bố cục, không đặt giá trị riêng. |
 
 Test `app/web/src/__tests__/design.test.js` quét mọi tệp `.vue`, `.js` và hai trang HTML. Nó chặn mã màu `#…`, `rgb()`, giá trị
