@@ -3,6 +3,18 @@
 
 Các bước cho máy đã cài bản trước. Bản cài mới không cần đọc trang này.
 
+## Doanh nghiệp mẫu thành bản demo mặc định (11/2026)
+
+Bản demo mặc định nay là doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`). Máy đang chạy demo trường học mà `.env` chưa có `DEMO_ORG` thì thêm hai dòng, rồi chạy lại như thường:
+
+```bash
+echo 'DEMO_ORG=truong' >> .env
+grep -q '^KEYCLOAK_REALM_FILE=' .env || echo 'KEYCLOAK_REALM_FILE=./platform/keycloak/realm-dxos.json' >> .env
+docker compose up -d --build --wait
+```
+
+Quên bước này thì `app-migrate` dừng với thông báo "Cơ sở dữ liệu đang chứa demo trường học…" và ứng dụng không khởi động; không có dữ liệu nào bị đổi. Muốn chuyển hẳn sang doanh nghiệp mẫu thì chạy `./scripts/reset-demo.sh --yes` (xóa dữ liệu demo hiện có) mà không thêm hai dòng trên.
+
 `--import-realm` chỉ nhập realm khi chưa có; bản cài trước 01/11/2026 cần nhập lại để có vai trò và tài khoản mới (`qt.daotao`, vai trò `ctsv` của `qt.quytrinh`; mật khẩu demo không đổi).
 
 ```bash
@@ -66,6 +78,6 @@ $KCADM add-roles -r dxos --uusername admin --rolename qt-tai-chinh
 
 Rồi `docker compose up -d --build --wait app`: khi khởi động, ba quy trình chi có nhóm quản lý mới nên được triển khai thành phiên bản mới. `qt.quytrinh` đăng nhập lại để nhận vai trò.
 
-## Chế độ doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`)
+## Đổi giữa doanh nghiệp mẫu và demo trường học
 
-Chế độ doanh nghiệp có realm Keycloak và tài khoản riêng, mà Keycloak chỉ nhập realm một lần. Vì vậy muốn chuyển một bản cài sẵn có sang chế độ này phải chạy `./scripts/reset-demo.sh --yes` (xóa volume). Không bao giờ đặt `DEMO_ORG` trên bản cài đang giữ dữ liệu thật.
+Mỗi bộ mẫu có realm Keycloak và tài khoản riêng, mà Keycloak chỉ nhập realm một lần. Vì vậy muốn đổi một bản cài sẵn có sang bộ mẫu kia phải chạy `./scripts/reset-demo.sh --yes` (xóa volume). Không bao giờ đặt `DEMO_ORG` trên bản cài đang giữ dữ liệu thật.

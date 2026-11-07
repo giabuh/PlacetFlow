@@ -46,7 +46,7 @@ services:
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
-      - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}:/opt/keycloak/data/import/realm-dxos.json:ro
+      - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}:/opt/keycloak/data/import/realm-dxos.json:ro
       - ./platform/keycloak/themes/dxos:/opt/keycloak/themes/dxos:ro
     ports:
       # Admin console only on this machine; users reach Keycloak through the gateway at /auth.

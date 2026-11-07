@@ -20,6 +20,7 @@ if compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
   # The real entrypoint of app-migrate, on a copy of the folder so that a to-chuc file can be added.
   COPY=$D/sql; cp -r app/sql "$COPY"
   migrate() { SQL_DIR=$COPY DEMO_DATA=false PGDATABASE=sach sh "$COPY/migrate.sh"; }
+  migrate_demo() { SQL_DIR=$COPY DEMO_DATA=true DEMO_ORG=$2 PGDATABASE=$1 sh "$COPY/migrate.sh"; }
   to_chuc() { mkdir -p "$COPY/to-chuc"; cat > "$COPY/to-chuc/$1"; }
 else
   C=dxos-sql-test-$$
@@ -33,6 +34,7 @@ else
   # The real entrypoint of app-migrate, on a copy of the folder so that a to-chuc file can be added.
   docker cp app/sql "$C:/sql" >/dev/null
   migrate() { docker exec -e DEMO_DATA=false -e PGUSER=postgres -e PGDATABASE=sach "$C" sh /sql/migrate.sh; }
+  migrate_demo() { docker exec -e DEMO_DATA=true -e "DEMO_ORG=$2" -e PGUSER=postgres -e PGDATABASE="$1" "$C" sh /sql/migrate.sh; }
   to_chuc() { docker exec -i "$C" sh -c "mkdir -p /sql/to-chuc && cat > /sql/to-chuc/$1"; }
 fi
 
@@ -97,6 +99,12 @@ for f in app/sql/*.sql app/sql/demo/*.sql; do $P < "$f" >/dev/null; done
 same "demo/002 follows an unchanged label" 'Trưởng phòng Hành chính - Tổng hợp' "$(q postgres "SELECT ten FROM api.vai_tro WHERE ma = 'tp-hcth'")"
 same "demo/002 keeps a changed label" 'Trưởng phòng riêng' "$(q postgres "SELECT ten FROM api.vai_tro WHERE ma = 'tp-qtvt'")"
 same "demo/003 overwrites what the prompt reads" 'Hồ sơ sinh viên' "$(q postgres "SELECT nhan FROM api.nguon_du_lieu WHERE view = 'students'")"
+# The enterprise is the default demo: a school database whose .env never named DEMO_ORG stops the entrypoint instead of
+# getting a second organization; named, it runs; the enterprise database runs with DEMO_ORG unset.
+if migrate_demo postgres "" >/dev/null 2>&1; then echo "a school database with DEMO_ORG unset must stop app-migrate" >&2; exit 1; fi
+migrate_demo postgres truong >/dev/null
+migrate_demo doanh "" >/dev/null
+same "the school database got no enterprise silo" f "$(q postgres "SELECT to_regnamespace('mua_hang') IS NOT NULL")"
 # An organization's own source, written from the guide's template, loaded last on any deployment.
 to_chuc 900_kho.sql <<'SQL'
 CREATE OR REPLACE VIEW api.kho_rieng AS SELECT 'a'::text AS ma, 1 AS so_luong;

@@ -9,7 +9,7 @@ set -euo pipefail
 jq() { command jq "$@" | tr -d '\r'; }
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
-[ "${DEMO_ORG:-truong}" = doanh-nghiep ] || { echo "error: .env does not set DEMO_ORG=doanh-nghiep" >&2; exit 1; }
+[ "${DEMO_ORG:-doanh-nghiep}" = doanh-nghiep ] || { echo "error: .env sets DEMO_ORG=$DEMO_ORG, not the sample enterprise" >&2; exit 1; }
 PUB=${DXOS_URL:-http://localhost:9080}
 APP=$PUB/api
 fail=0

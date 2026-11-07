@@ -12,7 +12,17 @@ run() {
 }
 run "$dir"
 if [ "$DEMO_DATA" != false ]; then
-  # The school's sample data is demo/*.sql; the enterprise's is demo/doanh-nghiep/*.sql (run is not recursive).
-  if [ "${DEMO_ORG:-truong}" = doanh-nghiep ]; then run "$dir/demo/doanh-nghiep"; else run "$dir/demo"; fi
+  # The enterprise's sample data is demo/doanh-nghiep/*.sql and the default; the school's is demo/*.sql (run is not recursive).
+  if [ "$DEMO_ORG" = truong ]; then
+    run "$dir/demo"
+  else
+    # A school demo installed while the school was the default has no DEMO_ORG in its .env: stop rather than load a
+    # second organization on top of its data.
+    if [ -z "$DEMO_ORG" ] && [ "$(psql -tAq -c 'SELECT EXISTS (SELECT 1 FROM dao_tao.sinh_vien)')" = t ]; then
+      echo "Cơ sở dữ liệu đang chứa demo trường học, mà mặc định nay là doanh nghiệp mẫu: thêm DEMO_ORG=truong vào .env (docs/guides/UPGRADING.md)." >&2
+      exit 1
+    fi
+    run "$dir/demo/doanh-nghiep"
+  fi
 fi
 run "$dir/to-chuc"

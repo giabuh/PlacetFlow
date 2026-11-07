@@ -4,11 +4,12 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { demoOrgOf, bundledDir, ENTERPRISE_NAME } from '../demo.js'
 
-test('an unset or unknown DEMO_ORG is the school, so an upgrade never gets the enterprise on top of school data', () => {
-  assert.equal(demoOrgOf({}), 'truong')
-  assert.equal(demoOrgOf({ DEMO_ORG: '' }), 'truong')
-  assert.equal(demoOrgOf({ DEMO_ORG: 'Doanh-nghiep' }), 'truong')
+test('the enterprise is the default; only DEMO_ORG=truong runs the school', () => {
+  assert.equal(demoOrgOf({}), 'doanh-nghiep')
+  assert.equal(demoOrgOf({ DEMO_ORG: '' }), 'doanh-nghiep')
   assert.equal(demoOrgOf({ DEMO_ORG: 'doanh-nghiep' }), 'doanh-nghiep')
+  assert.equal(demoOrgOf({ DEMO_ORG: 'truong' }), 'truong')
+  assert.equal(demoOrgOf({ DEMO_ORG: 'Truong' }), 'doanh-nghiep')
 })
 
 test('the school keeps processes/, the enterprise reads its own subfolder', () => {

@@ -166,7 +166,7 @@ async function waitForPlatform(app) {
       const svc = await platform.bffToken()
       // The platform's own processes, in every mode: the confirmation process of the knowledge graph (spec 2).
       await deploySystem(platform.gw, svc, join(ROOT, 'processes', 'he-thong'), app.log)
-      // The bundled demo processes are school content; a clean deployment starts with none.
+      // The bundled demo processes of the sample organization (DEMO_ORG); a clean deployment starts with none.
       if (DEMO_DATA) await deployBundled(platform.gw, svc, bundledDir(ROOT), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
       return

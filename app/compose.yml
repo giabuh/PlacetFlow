@@ -9,7 +9,7 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
       DEMO_DATA: ${DEMO_DATA:-true}
-      DEMO_ORG: ${DEMO_ORG:-truong}
+      DEMO_ORG: ${DEMO_ORG:-doanh-nghiep}
     volumes:
       - ./app/sql:/sql:ro
     entrypoint: ["sh", "/sql/migrate.sh"]
@@ -67,7 +67,7 @@ services:
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}
-      DEMO_ORG: ${DEMO_ORG:-truong}
+      DEMO_ORG: ${DEMO_ORG:-doanh-nghiep}
       ORG_NAME: ${ORG_NAME:-}
       # Team chat (profile chat): the bot token is written by scripts/setup-chat.sh; empty means chat is off.
       MATTERMOST_URL: http://mattermost:8065/chat
