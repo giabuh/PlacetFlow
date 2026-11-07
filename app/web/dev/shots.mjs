@@ -82,8 +82,8 @@ async function clickNav(page, title) {
 }
 
 // Opens a route by its address. False when the app sent it elsewhere (a page the account may not open).
-async function go(page, query, [name, params]) {
-  const hash = routeOf(name, params)
+async function go(page, query, [name, params, q]) {
+  const hash = routeOf(name, params, q)
   await page.goto(`${BASE}/${query}${hash}`)
   await settle(page)
   return (await page.evaluate(() => location.hash)) === hash
@@ -792,10 +792,22 @@ async function canvasChecks(browser) {
   }).catch(() => null)
   report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
     `Đề nghị: thanh bước có mũi tên, không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
+  // The seal link is for leaders (the black box refuses everyone else); the requester sees the badge only.
+  report(await page.locator('a[href^="#/hop-den/"]').count() === 0, 'Đề nghị: người gửi thấy nhãn niêm phong, không thấy liên kết sang Hộp đen')
   await page.close()
 
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   report(await go(page, '?as=lead', ['settings']), 'lead mở được Cài đặt')
+  // One page, one role's question: the overview is for leaders and reviewers, Văn bản for the groups that issue papers.
+  report(!(await go(page, '?as=sv', ['overview'])) && (await page.evaluate(() => location.hash)) === routeOf('mine'), 'sv mở Tổng quan thì về Đề nghị của tôi')
+  report(!(await go(page, '?as=sv', ['docs'])), 'sv bị chuyển khỏi Văn bản')
+  report(await go(page, '?as=ctsv', ['docs']), 'ctsv mở được Văn bản')
+  report(await go(page, '?as=ctsv', ['overview']), 'ctsv mở được Tổng quan')
+  // A bulletin item opens where it is handled: a unit's quota source, a node of the twin.
+  await go(page, '?as=lead', ['overview', {}, { 'dinh-muc': 'qtvt' }])
+  report(await page.getByRole('dialog').getByText('Định mức', { exact: false }).count() > 0, 'lead mở Tổng quan?dinh-muc=qtvt thì thấy nguồn định mức đó')
+  await go(page, '?as=lead', ['banSao', {}, { nut: 'Unit:kho' }])
+  report(await page.getByText('Nguồn: view · ns_don_vi').count() > 0, 'lead mở Toàn cảnh?nut=Unit:kho thì thẻ của nút đó mở sẵn')
   report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
   report(!(await go(page, '?as=sv', ['canvas'])), 'sv bị chuyển khỏi Khung vẽ')
   await page.close()

@@ -8,6 +8,7 @@ import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
 import { toneOf, requestStatus } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
+import { routeOf } from '../../core/router.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -15,9 +16,15 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.js'
 
-const props = defineProps({ id: { type: String, required: true }, busy: String })
+// leader: the black box answers leaders and process admins only, so only they get the link to a seal.
+const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
+// The holder's paper opens here: the Văn bản page is for the groups that issue papers.
+const openPaper = () => run('Đang tải PDF…', async () => {
+  const blob = await api(`/documents/${timeline.value.documentId}/pdf`)
+  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+})
 
 const timeline = ref(null)
 let mounted = true
@@ -66,13 +73,14 @@ const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s
           <li v-for="x in sealed(timeline)" :key="x.seal.seq" class="flex flex-wrap items-center gap-2 text-small">
             <span class="min-w-0 wrap-anywhere">{{ x.step.name }} · {{ decisionLabel(x.seal.decision) }}</span>
             <UiBadge :tone="sealBadge(x.seal).tone">{{ sealBadge(x.seal).text }}</UiBadge>
+            <a v-if="leader" class="text-blue-deep underline" :href="routeOf('hopDenChiTiet', { seq: x.seal.seq })">Xem niêm phong số {{ x.seal.seq }}</a>
           </li>
         </ul>
         <template #footer>
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">
             <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="navigate('task', { id: timeline.taskId })">Bổ sung ngay</UiButton>
-            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem {{ t('vanBan') }}</UiButton>
+            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
           </div>
         </template>
       </UiPanel>

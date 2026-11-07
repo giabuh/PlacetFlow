@@ -4,7 +4,7 @@
 <script setup>
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
+import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import { debounce } from '../../core/debounce.js'
 import { date } from '../../core/format.js'
 import { input } from '../../ui/classes.js'
@@ -58,7 +58,9 @@ function load() {
   })
 }
 function reset() { seenNode++; added.value = { nodes: [], edges: [] }; selected.value = null; panel.value = null; notice.value = '' }
-onMounted(load)
+// A bulletin item opens here with ?nut=<node key>: its card opens with the skeleton.
+const linked = inject(ROUTE, null)?.value.query?.nut
+onMounted(() => { load(); if (linked) open(linked) })
 watch(ngay, () => { reset(); load() })
 watch(inject(RELOAD), load)
 

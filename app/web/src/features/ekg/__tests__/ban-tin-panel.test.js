@@ -30,7 +30,7 @@ test('leader bulletin: level badge, AI summary label, leadersOnly tag, evidence 
   assert.doesNotMatch(page.text, /Căn cứ:/)
 
   await page.press('Mở')
-  assert.deepEqual(opened, [first.link.route])
+  assert.deepEqual(opened, [first.link])
 })
 
 test('unit head bulletin: template summary label and no leadersOnly item', async () => {

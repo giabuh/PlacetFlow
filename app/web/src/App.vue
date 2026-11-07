@@ -5,7 +5,7 @@ import { kc, api } from './core/api.js'
 import { personName } from './core/format.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.js'
 import { knownRoute, parseRoute, routeOf } from './core/router.js'
-import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems } from './layout/nav.js'
+import { pages, navGroups, crumbOf, canReview, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems } from './layout/nav.js'
 import { config, t, T } from './core/terms.js'
 import AppShell from './layout/AppShell.vue'
 import PageTabs from './layout/PageTabs.vue'
@@ -62,25 +62,29 @@ const searchDocs = ref(null)
 const searchDocsError = ref(false)
 // The shared lists arrived once: until then an empty list means "not loaded yet", not "nothing there".
 const loaded = ref(false)
+// Whether the user's group issued papers: only then the Văn bản page (and documents in the quick search).
+const issuing = ref({ capPhat: false })
 
 const run = createRun({ busy, error })
 provide(RUN, run)
 provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', async () => {
-  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value] = await Promise.all([
+  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value] = await Promise.all([
     api('/processes'), api('/requests'), api('/tasks'), api('/handled'), api('/insights/processes'),
     // The map's sidebar item: a failed call keeps the last answer, so a brief error does not throw the user off the map; the
     // first load starts from { xem: false, quanTri: false }, so a BFF without the route (the dev mock server) shows no item.
     api('/lien-thong/quyen').catch(() => lienThong.value),
     // Same for the Q&A item.
-    api('/hoi-dap/quyen').catch(() => hoiDap.value)])
+    api('/hoi-dap/quyen').catch(() => hoiDap.value),
+    api('/documents/quyen').catch(() => issuing.value)])
   loaded.value = true
 })
 provide(REFRESH, refresh)
 
 async function loadSearchDocs() {
   searchDocsError.value = false
+  if (!issuing.value.capPhat) return
   try {
     searchDocs.value = await api('/documents')
   } catch {
@@ -134,23 +138,6 @@ provide(NAVIGATE, navigate)
 const samePage = (a, b) => a.name === b.name && JSON.stringify(a.params) === JSON.stringify(b.params)
 watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
 
-// Pages the user may not open go to the app portal; replace() leaves no history entry to come Back to.
-const allowed = computed(() => {
-  if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
-  if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
-  if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
-  if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
-  if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
-  if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
-  if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
-  if (['theoNgay', 'banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
-  if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return !loaded.value || roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || canReview(roles, roleCatalog.value)
-  if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
-  return true
-})
-watch(allowed, (ok) => { if (!ok) location.replace(routeOf('home')) }, { immediate: true })
-
 // The inbox filters a task was opened from, so "Quay lại" and a decision return to the same list.
 const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
 watch(route, (r) => { if (r.name === 'tasks') inboxQuery.value = r.query })
@@ -179,7 +166,27 @@ watch(taskId, (id) => {
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hoiDap: hoiDap.value.xem }))
+const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hoiDap: hoiDap.value.xem, capPhat: issuing.value.capPhat }))
+// Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
+// replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.js shown).
+const allowed = computed(() => {
+  if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
+  if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
+  if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
+  if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
+  if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
+  if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
+  if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
+  if (['theoNgay', 'banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'overview') return shown('overview', navCtx.value)
+  if (route.value.name === 'docs') return !loaded.value || issuing.value.capPhat
+  if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
+  return true
+})
+watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
+
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
 const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
 const pageDesc = computed(() => isSupplementTask.value ? `${T('nguoiDuyet')} cần bạn bổ sung thông tin cho ${t('hoSo')} này.` : page.value.desc)
@@ -236,7 +243,7 @@ onBeforeUnmount(() => {
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />
     </KeepAlive>
     <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" />
-    <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" />
+    <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">
@@ -264,6 +271,6 @@ onBeforeUnmount(() => {
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
-    :handled="handled" :documents="searchDocs" :documents-error="searchDocsError"
+    :handled="handled" :documents="issuing.capPhat ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
 </template>

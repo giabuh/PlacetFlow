@@ -74,6 +74,13 @@
 
 ### Changed
 
+- Mỗi trang trả lời câu hỏi của một vai trò:
+  - **Tổng quan** chỉ cho lãnh đạo, quản trị quy trình và người duyệt; nhân viên thường mở thì về **Đề nghị của tôi**.
+  - **Văn bản** chỉ cho nhóm đã cấp văn bản (`GET /api/documents/quyen`). Người nhận bấm **Xem văn bản** trên trang theo dõi để mở thẳng PDF.
+  - **Hộp đen quyết định** chỉ hiện cho Ban giám đốc và quản trị quy trình, khớp với quyền của máy chủ (trước đây người duyệt thấy mục nhưng bị từ chối).
+  - **Vai trò** thành thẻ của **Người dùng**.
+  - Trên trang theo dõi, lãnh đạo có liên kết **Xem niêm phong số N** sang Hộp đen.
+- Mỗi mục của bản tin rủi ro mở đúng chỗ xử lý: trùng liên hệ mở nút trên **Toàn cảnh**, dữ liệu lệch cuộn tới **Việc đang chờ xác nhận**, ngân sách mở nguồn định mức của đơn vị đó, việc quá hạn lọc **Vận hành** theo quy trình.
 - **Doanh nghiệp mẫu là bản demo mặc định** (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`); demo trường học chọn bằng `scripts/init-env.sh --truong` hoặc `reset-demo.sh --goi truong`. Bản cài trường cũ thêm `DEMO_ORG=truong` vào `.env` ([UPGRADING.md](docs/guides/UPGRADING.md)); nếu quên, `app-migrate` dừng và báo, không nạp doanh nghiệp lên dữ liệu trường. CI chạy test SQL trên demo trường như trước.
 - Doanh nghiệp mẫu: `qt.quytrinh` (vai trò mới `qt-tai-chinh`) quản lý ba quy trình chi, nên dùng được khung vẽ trên chúng và thấy bảng vận hành của chúng.
 - Duyệt hàng loạt bỏ qua hồ sơ mức Cao trở lên.

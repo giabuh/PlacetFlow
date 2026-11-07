@@ -9,7 +9,7 @@ const route = (name, params = {}, query = {}) => ({ name, params, query })
 test('student sees only the work group, with "Cần bổ sung" instead of the reviewers\' inbox; the catalog item counts the processes they may start', () => {
   const groups = navGroups({ roles: ['sinh-vien'], reviewer: false, taskCount: 0, hasInsights: false, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['tasks', 'catalog', 'mine'])
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, undefined)
   assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', icon: 'library-big', count: 2 })
@@ -57,7 +57,7 @@ test('process title: the name, else the key', () => {
 test('no process to start: no catalog item', () => {
   const groups = navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: false, processes: [] })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'mine', 'docs'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'mine'])
 })
 
 test('design group shows hubs by roles and insights; the Quản trị group only for system administrators and the board', () => {
@@ -72,8 +72,8 @@ test('design group shows hubs by roles and insights; the Quản trị group only
   assert.deepEqual(board[2], { label: 'Quản trị', items: [{ id: 'settings', title: 'Cài đặt', icon: 'settings-2' }] })
   const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị'])
-  assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
-  assert.deepEqual(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).items.map((i) => i.id), ['users', 'units', 'roles', 'system', 'settings'])
+  assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'system'])
+  assert.deepEqual(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).items.map((i) => i.id), ['users', 'units', 'system', 'settings'])
 })
 
 test('a hub shows iff one of its tabs shows; its tabs and first tab follow the role', () => {
@@ -91,7 +91,7 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(tabs('operations', mkt), ['operations', 'insights'])
   assert.deepEqual(tabs('banSao', mkt), ['lienThong'])
   assert.deepEqual(routeOfItem('banSao', mkt), { name: 'lienThong', params: {} })
-  assert.deepEqual(navGroups({ ...mkt, taskCount: 0 })[1].items.map((i) => i.id), ['operations', 'banSao', 'hopDen'])
+  assert.deepEqual(navGroups({ ...mkt, taskCount: 0 })[1].items.map((i) => i.id), ['operations', 'banSao'])
   // nobody sees a hub with no shown tab
   assert.deepEqual(navGroups({ ...ctx(['nhan-vien']), taskCount: 0 }).length, 1)
   assert.equal(shown('admin', ctx(['ban-giam-doc'])), false)
@@ -232,9 +232,9 @@ test('the user page is for quan-tri-he-thong only, under Quản trị', () => {
   assert.equal(itemOf(route('users')), 'users')
 })
 
-test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản trị', () => {
+test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản trị (roles as its tab)', () => {
   const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản trị') ?? { items: [] }
-  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'roles', 'system'])
+  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'system'])
   assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
   assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
   assert.deepEqual(manage(['ban-giam-doc']).items.map((i) => i.id), ['settings'])
@@ -286,7 +286,7 @@ test('visibility rules of every page (the sidebar and tab strips)', () => {
   assert.ok(on('baiHoc', ['quan-tri-quy-trinh']) && !on('baiHoc', ['ban-giam-doc']))
   assert.ok(on('operations', ['ctsv'], { hasInsights: true }) && !on('operations', ['sinh-vien']))
   assert.ok(on('insights', [], { hasInsights: true }) && !on('insights', ['ban-giam-doc']))
-  assert.ok(on('hopDen', [], { reviewer: true }) && !on('hopDen', []) && on('hopDen', ['ban-giam-doc']))
+  assert.ok(!on('hopDen', [], { reviewer: true }) && on('hopDen', ['quan-tri-quy-trinh']) && on('hopDen', ['ban-giam-doc']))
   assert.ok(on('lienThong', ['tp-kho'], { lienThong: true }) && !on('lienThong', ['ban-giam-doc']))
   assert.ok(on('settings', ['ban-giam-doc']) && !on('settings', ['quan-tri-quy-trinh']))
   assert.ok(on('users', ['quan-tri-he-thong']) && !on('system', ['ban-giam-doc']))
@@ -298,4 +298,28 @@ test('Hỏi đáp: a Công việc item only when /api/hoi-dap/quyen says xem', (
   assert.ok(work(true).some((i) => i.id === 'hoiDap' && i.icon === 'message-circle-question' && i.title === 'Hỏi đáp'))
   assert.ok(!work(false).some((i) => i.id === 'hoiDap'))
   assert.equal(crumbOf({ name: 'hoiDap', params: {} }), 'Công việc / Hỏi đáp')
+})
+
+test('the sidebar follows the question each role asks: the overview for who needs the whole picture, documents for the issuing group, the black box for leaders', () => {
+  const ctx = (roles, extra = {}) => ({ roles, reviewer: false, taskCount: 0, hasInsights: false, processes: PROCESSES, ...extra })
+  const work = (c) => navGroups(c)[0].items.map((i) => i.id)
+  assert.deepEqual(work(ctx(['nhan-vien'])), ['tasks', 'catalog', 'mine'])
+  assert.equal(shown('docs', ctx(['nhan-vien'])), false, 'a holder takes papers from the tracking page')
+  assert.equal(shown('docs', ctx(['tp-hcth'], { capPhat: true })), true)
+  assert.deepEqual(work(ctx(['tp-hcth'], { reviewer: true, capPhat: true })), ['overview', 'tasks', 'catalog', 'mine', 'docs'])
+  assert.equal(shown('overview', ctx(['tp-kho'], { reviewer: true })), true)
+  assert.equal(shown('overview', ctx(['ban-giam-doc'])), true)
+  assert.equal(shown('overview', ctx(['quan-tri-quy-trinh'])), true)
+  assert.equal(shown('overview', ctx(['quan-tri-he-thong'])), false)
+  assert.equal(shown('overview', { roles: ['nhan-vien'] }), true, 'before the role list loads nobody loses the overview')
+  assert.equal(shown('hopDen', ctx(['tp-kho'], { reviewer: true })), false, 'the server answers 403 to reviewers')
+  assert.equal(shown('hopDen', ctx(['ban-giam-doc'])), true)
+  assert.equal(shown('hopDen', ctx(['quan-tri-quy-trinh'])), true)
+})
+
+test('Vai trò is a tab of Người dùng', () => {
+  const sys = { roles: ['quan-tri-he-thong'] }
+  assert.deepEqual(tabsOf('roles', sys).tabs.map((x) => x.id), ['users', 'roles'])
+  assert.equal(tabsOf('users', sys).title, 'Người dùng')
+  assert.equal(itemOf(route('roles')), 'users')
 })

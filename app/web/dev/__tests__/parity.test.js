@@ -476,6 +476,10 @@ test('mock requests and documents have the BFF shape (the api.requests and api.d
     ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false }))))
 })
 
+test('mock documents/quyen has the BFF shape', async () => {
+  sameShape(await realAll('ctsv', ['/api/documents/quyen']), [{ capPhat: true }])
+})
+
 test('the mock catalog lists, per account, the processes the BFF lets that account start', async () => {
   for (const who of Object.keys(USER)) {
     const [catalog] = await realAll(who, ['/api/processes'], { other: true, starters: true })

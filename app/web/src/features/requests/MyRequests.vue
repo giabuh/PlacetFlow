@@ -111,7 +111,7 @@ const columns = [
       </template>
       <template #cell-action="{ row: r }">
         <UiButton v-if="r.guidance?.nextAction === 'supplement' && r.taskId" size="sm" :disabled="!!busy" @click="navigate('task', { id: r.taskId })">{{ r.guidance.label }}</UiButton>
-        <UiButton v-else-if="r.guidance?.nextAction === 'documents'" size="sm" :disabled="!!busy" @click="navigate('docs')">{{ r.guidance.label }}</UiButton>
+        <UiButton v-else-if="r.guidance?.nextAction === 'documents'" size="sm" :disabled="!!busy" @click="navigate('track', { id: r.process_instance_id })">{{ r.guidance.label }}</UiButton>
         <UiButton v-else-if="r.process_instance_id" size="sm" :disabled="!!busy" @click="navigate('track', { id: r.process_instance_id })">Theo dõi</UiButton>
       </template>
     </UiTable>

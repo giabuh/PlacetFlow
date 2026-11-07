@@ -6,7 +6,7 @@
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
+import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
 import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
@@ -72,7 +72,18 @@ const load = () => run('Đang tải…', async () => {
     throw e
   }
   if (token === latest) data.value = answer
+  openLinkedQuota(answer)
 })
+// A bulletin item about a unit's budget opens here with ?dinh-muc=<unit>: show that quota's source once, on the first figures.
+const route = inject(ROUTE, null)
+let linked = false
+function openLinkedQuota(answer) {
+  const code = route?.value.query?.['dinh-muc']
+  if (linked || !code) return
+  linked = true
+  const quota = answer.quotas?.find((x) => x.code === code)
+  if (quota) openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)
+}
 
 watch(days, (n) => {
   keepDays(n)

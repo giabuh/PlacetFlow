@@ -17,6 +17,15 @@ app.get('/api/documents', async (req) => {
   return rows.map((r) => ({ ...r, doc_type_label: labelOf(labels, r), can_revoke: r.status !== 'da-thu-hoi' && req.user.roles.includes(r.issuer_group) }))
 })
 
+// Whether the user is in a group that issued papers: only those groups get the Văn bản page (a holder opens a paper
+// from its request). The view already counts papers with no issuer_group as ctsv's and hides other groups' papers.
+app.get('/api/documents/quyen', async (req) => {
+  const roles = req.user.roles.filter((r) => /^[a-z0-9-]+$/.test(r))
+  if (!roles.length) return { capPhat: false }
+  const rows = await gw(req.user.token, `/data/document_list?select=issuer_group&issuer_group=in.(${roles.join(',')})&limit=1`)
+  return { capPhat: rows.length > 0 }
+})
+
 // Public: no login. verify_document returns only the abbreviated name and the last 4 digits of the student id.
 app.get('/public/verify/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
   reply.header('Cache-Control', 'no-store')

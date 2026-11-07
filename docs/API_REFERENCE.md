@@ -38,6 +38,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
 | `GET /api/documents` | Người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp (RLS của view `api.document_list`) | | Danh sách văn bản kèm `doc_type_label`, `can_revoke` |
+| `GET /api/documents/quyen` | Người đăng nhập | | `{ capPhat }`: người dùng có thuộc một nhóm đã cấp văn bản không (trang Văn bản chỉ hiện cho các nhóm này) |
 | `GET /api/documents/:id/pdf` | Người thấy văn bản đó | | Tệp PDF. `404` không thấy văn bản hoặc văn bản không có file PDF |
 | `POST /api/documents/:id/revoke` | Người thuộc nhóm đã cấp văn bản | `{ reason }` (tối đa 500 ký tự) | `{ ok: true }`; ghi một dòng thu hồi vào sổ ghi. `400`, `403`, `409` đã thu hồi |
 | `GET /public/verify/:id` | Bất kỳ ai | Tham số tùy chọn `moc` (mốc sổ ghi in trong QR), `nho` (mốc trình duyệt nhớ từ lần quét trước) | `status`: `hop-le`, `het-han`, `da-thu-hoi`, `khong-ton-tai`, `khong-xac-minh`; tên viết tắt và 4 ký tự cuối của mã người nhận, ngày cấp, hạn dùng, tên tổ chức. Trả `Cache-Control: no-store` |

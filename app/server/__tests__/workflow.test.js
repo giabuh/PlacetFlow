@@ -415,6 +415,24 @@ test('revoking needs the issuing group; the list says who may revoke', async (t)
   assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_revoke, true)
 })
 
+test('documents/quyen: only a group that issued papers gets the Văn bản page', async (t) => {
+  const { state, call } = await fixture(t, {
+    user: { username: 'hc.lan', roles: ['tp-hcth', 'nhan-vien'], token: 'user' },
+    route: (path) => path.startsWith('/data/document_list?') ? (state.issued ?? []) : undefined,
+    issued: [{ issuer_group: 'tp-hcth' }],
+  })
+  assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: true })
+  const asked = state.paths.at(-1)
+  assert.equal(asked.token, 'user', 'the view decides what the user may see')
+  assert.equal(asked.path, '/data/document_list?select=issuer_group&issuer_group=in.(tp-hcth,nhan-vien)&limit=1')
+  state.issued = []
+  assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: false })
+  state.user = { username: 'x', roles: ['offline_access', 'Bad Role'], token: 'user' }
+  const before = state.paths.length
+  assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: false })
+  assert.equal(state.paths.length, before, 'no role that can issue, no query')
+})
+
 test('insights list only processes whose review groups the user holds', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
   assert.deepEqual((await call('/api/insights/processes', undefined, 'GET')).json(), [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }])
