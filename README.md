@@ -154,7 +154,7 @@ CORE-DX/
 │   │                  # canvas/, builder/, ai/, system/, integrations/, infra/ theo miền
 │   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
 │   ├── goi/           # Gói ngành: cài bằng scripts/cai-goi.sh hoặc ở màn Cài đặt, không có SQL (doanh-nghiep/)
-│   ├── examples/      # Mẫu để thử: quy trình rời, bộ tệp của một công ty mới (cong-ty-moi/)
+│   ├── examples/      # Mẫu để thử: quy trình rời, bộ tệp của một công ty mới (cong-ty-moi/) và dữ liệu mẫu liên thông cho công ty đó (lien-thong-mau.sql)
 │   ├── processes/     # Quy trình BPMN + DMN của bộ mẫu trường, triển khai lúc khởi động
 │   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)
 │   └── eval/          # Bộ đo sàng lọc AI và trợ lý gợi ý quy trình
