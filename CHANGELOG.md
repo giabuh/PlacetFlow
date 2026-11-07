@@ -7,6 +7,7 @@
 
 ### Added
 
+- Bản tin rủi ro (`GET /api/ban-tin`): trùng liên hệ nhà cung cấp–nhân viên, dữ liệu lệch, ngân sách sắp cạn, tài sản sắp hết hạn, việc duyệt quá hạn, lọc theo người xem. Dữ liệu mẫu liên thông cho công ty vận tải: `app/examples/lien-thong-mau.sql`.
 - Cài gói ngành ngay trong **Cài đặt**: chọn tệp, xem trước lỗi theo từng dòng và phần sẽ thay đổi, cài qua các route quản trị có sẵn, người mới nhận mật khẩu tạm hiện một lần. AI đọc `mo-ta.txt` cùng phòng ban, chức vụ, định mức (không gửi họ tên) để đề xuất quy trình nên vẽ trước và nhận xét cách bố trí; bấm **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn, nút quay lại và triển khai đưa về Cài đặt, người xem lại rồi mới triển khai; thẻ đề xuất theo dõi bản vẽ đến khi triển khai. Tiến độ cài gói được giữ qua các trang, thẻ và lần tải lại (trừ mật khẩu lần đầu). Bản AI vẽ còn lỗi thì danh sách lỗi tự mở; thiếu người được gửi thì sửa bằng một nút. Bộ tệp thử: `app/examples/cong-ty-moi/`.
 - Gói ngành: `app/goi/doanh-nghiep/` dựng một công ty thương mại (phòng ban, nhân sự, định mức, từ ngữ, ba quy trình); `scripts/cai-goi.sh` cài gói qua các route quản trị có sẵn, `scripts/reset-demo.sh --goi` chọn bộ mẫu, `scripts/e2e-goi.sh` kiểm tra trọn luồng.
 - Đồ thị tri thức doanh nghiệp:
