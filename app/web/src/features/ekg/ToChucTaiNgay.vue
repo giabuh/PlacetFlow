@@ -1,37 +1,29 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Tổ chức theo ngày (spec 3, C5): the units, their heads and money as they stood on a chosen day beside today, and what
-     changed since that day. GET /api/theo-ngay answers both days. -->
+<!-- Tổ chức tại ngày (spec 3, C5): the units, their heads and money as they stood on a past day beside today, and what
+     changed since that day. GET /api/theo-ngay answers both days. Toàn cảnh shows it when its date is not today. -->
 <script setup>
-import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, watch, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { date } from '../../core/format.js'
 import { T, t } from '../../core/terms.js'
-import { input } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
-import UiAlert from '../../ui/UiAlert.vue'
 import { unitRows, changeText, figureLine } from './hop-den.js'
 
-defineProps({ busy: String })
+// ngay: a valid past day (yyyy-mm-dd); Toàn cảnh checks it before showing this block.
+const props = defineProps({ ngay: { type: String, required: true } })
 const run = inject(RUN)
-
-// Vietnam's calendar day, as yyyy-mm-dd.
-const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
-const monthAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10)
-const ngay = ref(monthAgo)
 const answer = ref(null)
 const loaded = ref(false)
 let alive = true
 let seen = 0
 onBeforeUnmount(() => { alive = false })
 
-const valid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(ngay.value) && ngay.value <= today && ngay.value >= '2000-01-01')
 // The latest request wins: a slower answer for an earlier date is dropped.
 function load() {
-  if (!valid.value) { seen++; answer.value = null; loaded.value = false; return }
   const mine = ++seen
-  const asked = ngay.value
+  const asked = props.ngay
   run('Đang tải…', async () => {
     try {
       const found = await api(`/theo-ngay?ngay=${encodeURIComponent(asked)}`)
@@ -41,8 +33,7 @@ function load() {
     }
   })
 }
-onMounted(load)
-watch(ngay, load)
+watch(() => props.ngay, load, { immediate: true })
 watch(inject(RELOAD), load)
 
 // The date the table shows is the one it was answered for, so title and data never disagree.
@@ -59,16 +50,8 @@ const columns = computed(() => [
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel title="Chọn ngày" description="Xem tổ chức như đã ghi nhận đến hết ngày này.">
-      <label class="flex max-w-xs flex-col gap-1.5 text-small font-medium">
-        Ngày
-        <input v-model="ngay" type="date" :max="today" min="2000-01-01" :class="input" />
-      </label>
-      <UiAlert v-if="!valid" tone="error" class="mt-3">Ngày không hợp lệ</UiAlert>
-    </UiPanel>
-
     <UiPanel flush :title="shown ? `${T('donVi')} tại ngày ${date(shown + 'T12:00:00+07:00')} và hôm nay` : T('donVi')">
-      <UiTable :columns="columns" :rows="rows" row-key="unit" :page-size="20" :empty="loaded ? `Chưa ghi nhận ${t('donVi')} nào.` : (valid ? 'Đang tải…' : 'Chọn một ngày hợp lệ.')">
+      <UiTable :columns="columns" :rows="rows" row-key="unit" :page-size="20" :empty="loaded ? `Chưa ghi nhận ${t('donVi')} nào.` : 'Đang tải…'">
         <template #cell-label="{ row }">
           <span class="block font-medium">{{ row.label }}</span>
           <span v-if="row.note" class="block text-micro text-amber">{{ row.note }}</span>
@@ -89,7 +72,7 @@ const columns = computed(() => [
           <span class="min-w-0 wrap-anywhere"><b class="font-medium">{{ c.label }}</b> · {{ changeText(c) }}</span>
         </li>
       </ul>
-      <p v-else class="text-fog">{{ loaded ? 'Không có thay đổi nào được ghi nhận từ ngày đó.' : valid ? 'Đang tải…' : 'Chọn một ngày hợp lệ.' }}</p>
+      <p v-else class="text-fog">{{ loaded ? 'Không có thay đổi nào được ghi nhận từ ngày đó.' : 'Đang tải…' }}</p>
     </UiPanel>
   </div>
 </template>
