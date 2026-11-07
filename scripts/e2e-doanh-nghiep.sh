@@ -4,6 +4,9 @@
 # expense request is routed by the unit's budget, approved with a slip that lowers the budget, and the slip is revoked so the
 # next run starts from the same budget. Needs: scripts/init-env.sh --doanh-nghiep on a fresh install, ./scripts/up.sh.
 set -euo pipefail
+# Also on Git Bash for Windows: jq.exe ends lines with CRLF, which breaks exact matches and the keys put in URLs; and a
+# JSON body given as an argument loses its Vietnamese, so bodies go on stdin.
+jq() { command jq "$@" | tr -d '\r'; }
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 [ "${DEMO_ORG:-truong}" = doanh-nghiep ] || { echo "error: .env does not set DEMO_ORG=doanh-nghiep" >&2; exit 1; }
@@ -17,11 +20,11 @@ token() {
 }
 call() { # user method path [json]
   local t=${tokens[$1]}
-  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
+  curl -s -X "$2" -H "Authorization: Bearer $t" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
 }
 # Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
 status() { curl -s -o /dev/null -w '%{http_code}' -X "$2" -H "Authorization: Bearer ${tokens[$1]}" \
-  ${4:+-H "Content-Type: application/json" -d "$4"} "$APP$3"; }
+  ${4:+-H "Content-Type: application/json" --data-binary @-} "$APP$3" <<<"${4:-}"; }
 
 declare -A tokens
 for u in nv.kho tp.kho nv.mkt tp.mkt giamdoc qt.hethong; do tokens[$u]=$(token "$u"); done
