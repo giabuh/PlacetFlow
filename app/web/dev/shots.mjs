@@ -491,7 +491,7 @@ async function behaviour(browser) {
     await settle(page)
     await clickNav(page, 'Văn bản')
     await page.evaluate((h) => { location.hash = h }, routeOf('insights'))
-  await settle(page)
+    await settle(page)
     report((await page.locator('#insight-process').inputValue()) === second, 'Vướng mắc nhớ quy trình đã chọn')
   }
   await page.getByRole('button', { name: 'Tài khoản' }).focus()
