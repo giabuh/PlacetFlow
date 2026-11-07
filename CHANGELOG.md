@@ -84,6 +84,10 @@
   - **Vướng mắc** giờ là trang bài học (luật cố định, đếm mọi đề nghị trong 12 tháng). Người duyệt của quy trình chỉ xem; quản trị quy trình ẩn được bài học và đưa vào luật. Địa chỉ `#/bai-hoc` cũ mở thẻ này.
   - **Hồ sơ đang chạy** có nút **Đường đi thực tế** cho lãnh đạo và quản trị quy trình.
   - Trang **Thử vắng mặt** có một tên: **Người then chốt**; tìm nhanh "vắng mặt" vẫn ra.
+- **Theo ngày** và **Hỏi đáp** không còn là trang riêng:
+  - Chọn một ngày đã qua ở **Toàn cảnh** thì có thêm khối đơn vị, người đứng đầu, hạn mức tại ngày đó cạnh hôm nay, và các thay đổi từ ngày đó. `#/theo-ngay` mở Toàn cảnh, giữ ngày nếu có.
+  - Ô **Hỏi về số liệu** nằm trên **Tổng quan**. `#/hoi-dap` mở Tổng quan. API không đổi.
+  - Hub **Đồ thị tổ chức** còn 2 thẻ: Toàn cảnh, Liên thông dữ liệu.
 - Mỗi mục của bản tin rủi ro mở đúng chỗ xử lý: trùng liên hệ mở nút trên **Toàn cảnh**, dữ liệu lệch cuộn tới **Việc đang chờ xác nhận**, ngân sách mở nguồn định mức của đơn vị đó, việc quá hạn lọc **Vận hành** theo quy trình.
 - **Doanh nghiệp mẫu là bản demo mặc định** (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`); demo trường học chọn bằng `scripts/init-env.sh --truong` hoặc `reset-demo.sh --goi truong`. Bản cài trường cũ thêm `DEMO_ORG=truong` vào `.env` ([UPGRADING.md](docs/guides/UPGRADING.md)); nếu quên, `app-migrate` dừng và báo, không nạp doanh nghiệp lên dữ liệu trường. CI chạy test SQL trên demo trường như trước.
 - Doanh nghiệp mẫu: `qt.quytrinh` (vai trò mới `qt-tai-chinh`) quản lý ba quy trình chi, nên dùng được khung vẽ trên chúng và thấy bảng vận hành của chúng.

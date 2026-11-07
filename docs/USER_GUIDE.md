@@ -15,14 +15,12 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Hộp việc | `#/viec` | Người thuộc ít nhất một nhóm duyệt (vai trò có đơn vị). Người khác thấy cùng mục này với tên **Cần bổ sung**, chỉ chứa hồ sơ của chính họ đang chờ bổ sung |
 | Danh mục quy trình, Tạo đề nghị | `#/quy-trinh` | Người được gửi ít nhất một quy trình |
 | Đề nghị của tôi, Theo dõi | `#/de-nghi` | Mọi người đăng nhập; chỉ hồ sơ do mình gửi |
-| Hỏi đáp | `#/hoi-dap` | Mọi người đăng nhập, khi đồ thị có quy trình chi tiền; chỉ thấy dữ liệu mình được xem |
 | Văn bản | `#/van-ban` | Nhóm đã cấp văn bản; thấy văn bản nhóm mình cấp. Người nhận mở văn bản của mình bằng **Xem văn bản** trên trang theo dõi hồ sơ |
 | Quản lý quy trình › Quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc` (thấy hết), `quan-tri-quy-trinh` (quy trình mình quản lý) |
 | Quản lý quy trình › Tác động thay đổi | `#/thay-doi` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị chỉ thấy quy trình nhóm mình quản lý, chỉ quản trị so được bản nháp |
-| Đồ thị tổ chức › Theo ngày | `#/theo-ngay` | `ban-giam-doc`, `quan-tri-quy-trinh` |
 | Vận hành › Người then chốt | `#/vang-mat` | `ban-giam-doc`, `quan-tri-quy-trinh`; chỉ dữ liệu của các quy trình mình theo dõi |
-| Đồ thị tổ chức › Toàn cảnh, màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
+| Đồ thị tổ chức › Toàn cảnh (kèm khối tổ chức tại một ngày), màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` (địa chỉ cũ `#/theo-ngay` mở Toàn cảnh) | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
 | Vận hành › Hồ sơ đang chạy | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
 | Vận hành › Vướng mắc | `#/vuong-mac` (địa chỉ cũ `#/bai-hoc`) | Người duyệt ở một bước cố định của quy trình (chỉ xem); `quan-tri-quy-trinh` với quy trình nhóm mình quản lý (ẩn, đưa vào luật) |
 | Quản trị › Cài đặt | `#/cai-dat` | `ban-giam-doc` |
@@ -75,7 +73,7 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
 ## Hỏi đáp
 
-Mọi người đăng nhập đều dùng được mục **Hỏi đáp** khi đồ thị có quy trình chi tiền, không chỉ người duyệt. Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
+Ô **Hỏi về số liệu** nằm trên **Tổng quan**, ngay dưới bản tin, khi đồ thị có quy trình chi tiền (địa chỉ cũ `#/hoi-dap` mở Tổng quan). Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
 
 ## Người vận hành quy trình
 
@@ -115,7 +113,7 @@ Thẻ **Quản lý quy trình › Tác động thay đổi** cho `quan-tri-quy-t
 Vai trò `ban-giam-doc`.
 
 1. **Tổng quan:** số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
-2. **Hộp đen quyết định** và **Đồ thị tổ chức › Theo ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày ở **Theo ngày** để xem từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
+2. **Hộp đen quyết định** và **tổ chức tại một ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày đã qua ở ô **Xem tại ngày** của **Đồ thị tổ chức › Toàn cảnh** để xem thêm từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
 3. **Vận hành › Người then chốt:** bảng "Người then chốt" cho biết mỗi vai trò duyệt có mấy người đang giữ (tài khoản đang bật): "Không ai giữ", "Một người" hoặc "Đủ người", cùng số việc đang chờ và số quyết định 90 ngày gần nhất; vai trò thiếu người có dòng gợi ý giao thêm người giữ. Bên dưới, chọn 1 đến 5 người, nhập số ngày (1 đến 30) và bấm **Thử**: trang nêu những đề nghị đang chờ sẽ tắc vì không còn ai được quyết định, những việc sẽ chuyển sang người khác, và số quyết định mới phải chờ thêm (ước theo 90 ngày gần nhất). Đây chỉ là giả định, không lưu gì.
 4. **Đồ thị tổ chức › Toàn cảnh:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
 5. **Vận hành › Hồ sơ đang chạy:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu. Nút **Đường đi thực tế** so lối thiết kế của phiên bản đang chạy với lối các hồ sơ đã đi: cạnh ngoài thiết kế, cạnh chưa ai đi, bước lặp lại và giờ trung bình mỗi bước.
