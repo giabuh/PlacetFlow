@@ -56,8 +56,12 @@ const load = (files) => run(async () => {
   const out = await props.ask('/admin/canvas/import', { files: await readPicked(Array.from(files)) })
   result.value = { graph: out.graph, diagram: out.diagram ?? null }
 })
-const onFiles = (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; return load(files) }
-const onDrop = (e) => { e.preventDefault(); load(e.dataTransfer?.files ?? []) }
+const fileInput = ref(null)
+const picked = ref('')
+const dragging = ref(false)
+const named = (files) => { picked.value = Array.from(files).map((f) => f.name).join(', ') }
+const onFiles = (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; named(files); return load(files) }
+const onDrop = (e) => { e.preventDefault(); dragging.value = false; named(e.dataTransfer?.files ?? []); load(e.dataTransfer?.files ?? []) }
 const openIt = () => run(async () => {
   let { graph, diagram } = current.value
   const ids = new Set(entries.value.map((u) => u.id))
@@ -89,9 +93,15 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
     <div class="flex flex-col gap-4">
       <section v-if="!entryId" class="flex flex-col gap-2">
         <h3 class="text-body font-medium">Nạp gói</h3>
-        <input id="imp-file" type="file" accept=".zip,.xml,.dmn" multiple :class="control" @change="onFiles" />
-        <div id="imp-drop" class="rounded-button border border-dashed border-smoke p-4 text-center text-small text-fog" @dragover.prevent @drop="onDrop">
-          Kéo tệp .zip hoặc .bpmn20.xml và .dmn vào đây
+        <input id="imp-file" ref="fileInput" type="file" accept=".zip,.xml,.dmn" multiple tabindex="-1" aria-hidden="true" class="sr-only" @change="onFiles" />
+        <div id="imp-drop" role="button" tabindex="0" aria-label="Chọn tệp để nạp gói"
+          class="flex cursor-pointer flex-col items-center gap-2 rounded-button border border-dashed border-smoke p-4 text-center text-small text-fog transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-blue"
+          :class="dragging ? 'border-blue bg-paper' : ''"
+          @click="fileInput?.click()" @keydown.enter.prevent="fileInput?.click()" @keydown.space.prevent="fileInput?.click()"
+          @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop="onDrop">
+          <span class="inline-flex h-9 items-center rounded-full border-2 border-ash bg-canvas px-3.5 text-body font-semibold text-charcoal">Chọn tệp</span>
+          <span class="max-w-full break-words">{{ picked || 'Chưa chọn tệp' }}</span>
+          <span>Hoặc kéo tệp .zip hoặc .bpmn20.xml và .dmn vào đây</span>
         </div>
       </section>
       <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
@@ -120,7 +130,7 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
 
       <section v-if="!entryId" class="flex flex-col gap-2">
         <h3 class="text-body font-medium">Xuất gói</h3>
-        <div><UiButton id="imp-export" :disabled="exporting" @click="download">Tải gói .zip</UiButton></div>
+        <div class="flex"><UiButton id="imp-export" :disabled="exporting" @click="download">Tải gói .zip</UiButton></div>
         <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
       </section>
     </div>

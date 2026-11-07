@@ -630,7 +630,7 @@ const openNewer = () => run('Đang mở…', async () => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
-      <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">{{ `← ${back.name}` }}</UiButton>
+      <button id="c-back" type="button" :aria-label="back.label" class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg><span class="min-w-0 truncate">{{ back.name }}</span></button>
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
@@ -686,8 +686,8 @@ const openNewer = () => run('Đang mở…', async () => {
           </div>
         </div>
         <div class="absolute top-3 left-3 z-10 flex max-w-dialog items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
-          <UiButton id="c-back" size="sm" variant="link" :aria-label="back.label" @click="navigate(back.to)">←</UiButton>
-          <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate text-body font-semibold hover:underline" @click="infoOpen = true">{{ processName }}</button>
+          <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
+          <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true">{{ processName }}</button>
           <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>
         <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
