@@ -12,6 +12,7 @@ import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.js'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
 import { templateSummary } from '../../../server/ekg/narrate.js'
+import { createHoiDap } from '../../../server/ekg/hoi-dap.js'
 import * as F from '../fixtures.js'
 import * as B from '../builder-fixtures.js'
 import { normalizeSpec } from '../../../server/builder/spec-normalize.js'
@@ -83,16 +84,86 @@ const DOCS = [
 // api.requests rows (app/sql/001_app.sql).
 const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, owner: 'sv1', process_instance_id: pid, process_key: XN, title: 'Vay vốn', created_at: ago(i + 1) }))
 
+// What the graph functions of spec 9 give (app/sql/011_ekg_hoi_dap.sql), small; the fake model plans three steps, then cites every fact.
+const HD_REQ = { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', score: 0, props: { amount: 21000000, unit: 'hcth', category: 'in-an', vendor: 'Vendor:mst:0109876543', vendorName: 'Công ty In Mẫu',
+  status: 'approved', submittedAt: '2026-10-12', decidedAt: '2026-10-14', title: 'In ấn tài liệu sự kiện', reasons: [], process: 'duyet-to-trinh', year: 2026 } }
+// What the four SQL reads of app/sql/017_ekg_ban_sao.sql answer, written by hand from their jsonb_build_object keys (spec C1), not from
+// the mock: the test fails when the mock and the SQL drift apart.
+const BS_NODES = [
+  { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', an: 0 },
+  { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', an: 3 },
+  { key: 'Process:mua-sam', kind: 'Process', label: 'Mua sắm', an: 0 },
+]
+const BS_FULL = {
+  'Unit:mkt': { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: { code: 'mkt' }, source: { kind: 'view', ref: 'ns_don_vi' }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS' }], total: 1 },
+  'Organization:dxos': { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'vao', key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }], total: 1 },
+}
+function banSaoRpc(fn, p) {
+  if (fn === 'khung') return { nodes: BS_NODES, edges: [{ src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf' }], limited: false }
+  if (fn === 'tim') return [{ key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }]
+  if (fn === 'nut') return BS_FULL[p.key] ?? null
+  if (p.phan === 'nut') return { rows: BS_NODES.map(({ an, ...n }) => ({ id: 1, ...n, props: BS_FULL[n.key]?.props ?? {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00' })), sau: null }
+  return { rows: [{ id: 1, src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf', props: {}, tu: '2026-01-01T00:00:00+00:00' }], sau: null }
+}
+const HOI_DAP_RPC = {
+  ekg_hoi_danh_muc: { units: [{ code: 'hcth', name: 'Phòng Hành chính' }], processes: [{ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' }], categories: [{ code: 'in-an', name: 'In ấn' }],
+    vendors: [{ key: 'Vendor:mst:0109876543', name: 'Công ty In Mẫu' }], years: [2026], expense: true },
+  ekg_hoi_ho_so: { total: 1, rows: [HD_REQ] },
+  ekg_hoi_tong_hop: { count: 1, amount: 21000000, groups: [{ group: 'Vendor:mst:0109876543', label: 'Công ty In Mẫu', count: 1, amount: 21000000 }] },
+  ekg_hoi_ngan_sach: [{ key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', unit: 'hcth', year: 2026, limit: 50000000, headThreshold: 10000000, approved: 21000000, pending: 0 }],
+  ekg_hoi_nut: { key: 'Request:pi:hd-001', kind: 'Request', label: 'In ấn tài liệu sự kiện', props: HD_REQ.props, links: [
+    { edge: 'pays', dir: 'out', key: 'Vendor:mst:0109876543', kind: 'Vendor', label: 'Công ty In Mẫu' }, { edge: 'chargedTo', dir: 'out', key: 'Budget:hcth:2026', kind: 'Budget', label: 'Ngân sách Phòng Hành chính 2026' }] },
+  ekg_hoi_tuong_tu: [{ key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện', props: HD_REQ.props, similarity: 0.87 }],
+}
+const hoiDapChat = async (messages, tools) => {
+  const name = tools[0].function.name
+  const args = name === 'lap_ke_hoach' ? { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'in ấn' }, { cong_cu: 'tong_hop', nhom_theo: 'nha_cung_cap' }, { cong_cu: 'ngan_sach' }] }
+    : { cau_tra_loi: 'Có đề nghị in ấn đã duyệt.', trich_dan: JSON.parse(messages[1].content).facts.map((f) => f.id), du_du_lieu: true }
+  return { tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] }
+}
+
 // starters: a definition's identity links are the starter groups its BPMN declares (as Flowable gives them), not 'sinh-vien'.
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
-async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [] } = {}) {
+// Spec 3: sealed decisions as PostgREST gives them (api.hop_den) and api.ekg_tai_ngay answers, in the SQL's shape.
+const SEAL_BODY = { v: 1, request: { pid: 'p1', key: 'Request:pi:p1', title: 'In ấn', amount: 21000000, unit: 'hcth', category: 'van-phong-pham' }, decider: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng' }, step: 'Trưởng phòng duyệt',
+  graph: { version: 7, syncedAt: ago(5), syncError: false },
+  impact: { level: 'trung-binh', budget: { limit: 50000000, approved: 18500000, pending: 9000000, amount: 21000000, remaining: 1500000, runOut: null, yearEnd: '2026-12-31' },
+    factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }] } }
+const SEALS = [
+  { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: SEAL_BODY },
+  { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
+]
+function hopDenRows(path, q) {
+  const pid = /process_instance_id=eq\.([^&]+)/.exec(path)?.[1]
+  const seq = /[?&]seq=eq\.(\d+)/.exec(path)?.[1]
+  const rows = SEALS.filter((r) => (!pid || r.process_instance_id === pid) && (!seq || r.seq === Number(seq)))
+  if (path.includes('select=*')) return rows
+  if (path.includes('title:')) {
+    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, name: n.decider.name }))
+    // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
+    return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))
+  }
+  return rows.map(({ seq: sq, at, quyet_dinh }) => ({ seq: sq, at, quyet_dinh }))
+}
+const taiNgay = (ngay) => ({ ngay, nam: Number(ngay.slice(0, 4)),
+  don_vi: [{ unit: 'hcth', label: 'Phòng Hành chính - Tổng hợp', head: 'tp.hcth', head_label: 'Trưởng phòng Hành chính', han_muc: 50000000, da_duyet: 11000000, dang_cho: 4000000, so_de_nghi: 3, tu_ngay: '2026-01-01' },
+    { unit: 'qtvt', label: 'Phòng Quản trị - Vật tư', head: null, head_label: null, han_muc: null, da_duyet: null, dang_cho: null, so_de_nghi: null, tu_ngay: '2026-09-05' }],
+  thay_doi: [
+    { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách 2026', at: ago(40), truoc: { limit: 50000000, headThreshold: 5000000 }, sau: { limit: 60000000, headThreshold: 5000000 } },
+    { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: ago(30), truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'a' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'b' } },
+    { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: ago(20), truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } }] })
+async function real(user, { empty = false, other = false, flagNote = false, starters = false, ledgerRow = null, healthUnread = false, dmnRows = [], baiHoc = null } = {}) {
   const instances = empty ? {} : INSTANCES
   const tasks = empty ? [] : TASKS
   const gw = async (_token, path, opts = {}) => {
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     let m
-    if (opts.raw) return XML[keyFrom(path)]
+    if (baiHoc && path.startsWith('/workflow-dmn/dmn-repository/deployments/d1/resourcedata/')) return baiHoc.dmn
+    // Spec 5: with the meanings, the tờ trình has a category and an amount field a lesson rule may test.
+    if (opts.raw) return baiHoc?.meanings && keyFrom(path) === 'duyet-to-trinh' ? XML['duyet-to-trinh'].replace(/(<process [^>]*>)/, '$1<dataObject id="fieldMeanings"><extensionElements><flowable:value>hangMuc=category, soTien=amount</flowable:value></extensionElements></dataObject>') : XML[keyFrom(path)]
     if (starters && path.includes('/identitylinks') && path.includes('process-definitions')) return starterLinks(keyFrom(path))
     if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
     if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')], version: 1 }] } : { total: 0, data: [] }
@@ -138,6 +209,10 @@ async function real(user, { empty = false, other = false, flagNote = false, star
       if (healthUnread) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       return { total: 0, data: [] }
     }
+    if (baiHoc && path === '/data/rpc/ekg_bai_hoc_nguon') return baiHoc.rows
+    if (baiHoc && path.startsWith('/data/bai_hoc?')) return baiHoc.states
+    if (baiHoc && path === '/data/rpc/bai_hoc_luu') { const p = opts.body.p; return { quy_trinh: p.quy_trinh, khoa: p.khoa, an: p.an ?? false, luat: p.luat ?? null, phien_ban: p.phien_ban ?? null, nguoi: p.nguoi, at: ago(0) } }
+    if (baiHoc && path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) return { data: [{ deploymentId: 'd1', resourceName: 'x.dmn' }] }
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: dmnRows }
     if (path === '/workflow-dmn/dmn-repository/deployments') return { id: 'dmn-1' }
     if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return null
@@ -155,15 +230,22 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
+    if (path === '/data/rpc/dinh_muc_nguon') return { phieu: [{ issued_at: ago(3), so_tien: 15000000 }], so_chi_cu: [{ ma: 'SC-001', ngay: ago(9), loai_chi: 'Mua sắm', so_tien: 3500000 }], phieu_so: 1, so_chi_cu_so: 1, total: 18500000 }
+    if (path.startsWith('/data/hop_den?')) return hopDenRows(path, q)
+    if (path === '/data/rpc/kiem_hop_den') return { seq: opts.body.p.seq, at: ago(5), bam_khop: true, so_khop: true, chuoi_khop: true, dau_so: { seq: opts.body.p.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } }
+    if (path === '/data/rpc/ekg_tai_ngay') return taiNgay(opts.body.p.ngay)
     if (path === '/data/rpc/ekg_state') return { version: 1, syncedAt: ago(0.003), error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') return F.impactSlice('task-tp1')
+    if (path.startsWith('/data/rpc/ekg_ban_sao_')) return banSaoRpc(path.slice('/data/rpc/ekg_ban_sao_'.length), opts.body.p)
+    if (path.startsWith('/data/rpc/ekg_hoi_')) return HOI_DAP_RPC[path.slice('/data/rpc/'.length)]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   // screening.js docTypeNames calls platform.gw itself: route its fetch to the same fake.
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
   // The AI is stubbed as in server/__tests__/workflow.test.js; summarizeObstacles groups the cases it is given.
-  const app = await buildApp({ logger: false, gw, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
+  const hoiDap = createHoiDap({ gw, chat: hoiDapChat, embedder: { enabled: true, model: 'm', embed: async (t) => t.map(() => [0.1]) }, now: () => new Date('2026-11-06T03:00:00Z') })
+  const app = await buildApp({ logger: false, gw, hoiDap, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
     reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
     summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
     draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])),
@@ -264,6 +346,24 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
     sameShape(await realAll(who, ['/api/overview?days=30'], { empty: true }), mockUsers.map((u) => F.overview(u, 30, true)))
   })
 }
+
+test('the mock lineage has the route\'s shape and labels: a requester finished, a reviewer waiting, a leader process.approved, quota.used and issued', async () => {
+  const XNK = 'xac-nhan-sinh-vien'
+  const cases = [['sv', 'finished', ''], ['ctsv', 'waiting', ''], ['lead', 'process.approved', `&quyTrinh=${XNK}`], ['lead', 'quota.used', '&donVi=hcth'], ['lead', 'issued', '']]
+  const reals = [], mocks = []
+  for (const [who, so, extra] of cases) {
+    const [real] = await realAll(who, [`/api/overview/nguon-goc?days=30&so=${so}${extra}`])
+    const mock = F.lineage(who, 30, so, { quyTrinh: extra.includes('quyTrinh') ? XNK : undefined, donVi: extra.includes('donVi') ? 'hcth' : undefined })
+    assert.ok(real.items.length > 0, `${so}: the real side has items to compare`)
+    reals.push(real)
+    mocks.push(mock)
+    assert.deepEqual(mock.items.map((i) => i.at), mock.items.map((i) => i.at).sort().reverse(), `${so}: newest first`)
+    assert.ok(mock.items.every((i) => !['vanBan', 'phieu'].includes(i.kind) || i.id === null), `${so}: no document id`)
+    if (so === 'quota.used') assert.equal(mock.label, real.label)
+    if (so === 'process.approved') assert.equal(mock.label.replace(/^.* · /, ''), real.label.replace(/^.* · /, ''))
+  }
+  sameShape(reals, mocks)
+})
 
 test('the leader quotas name each unit as the registry labels it, on both sides', async () => {
   const [real] = await realAll('lead', ['/api/overview?days=30'])
@@ -639,4 +739,284 @@ test('mock impact answers have the BFF shape; a process without amount and unit 
   for (const id of ['task-tp2', 'task-bgd1']) assert.equal(F.impact(id).summary.text, templateSummary(F.impact(id)), id)
   const inbox = F.tasks('tp')
   for (const t of inbox) assert.equal(t.impactLevel, ['task-tp1', 'task-tp2', 'task-tp3'].includes(t.id) ? F.impact(t.id).level : null, t.id)
+})
+
+test('mock Hỏi đáp answers have the BFF shape: permission, question with its three kinds of citation, node card, similar requests', async () => {
+  const [quyen] = await realAll('tp', ['/api/hoi-dap/quyen'])
+  sameShape([quyen], [F.hoiDapQuyen()])
+  const [answer, node, similar] = await realAll('tp', [['/api/hoi-dap', { cauHoi: 'Năm nay chi bao nhiêu cho in ấn?' }], '/api/hoi-dap/nut/Request%3Api%3Ahd-001', '/api/tasks/t6/tuong-tu'])
+  assert.equal(answer.answer.by, 'ai')
+  assert.ok(answer.citations.some((c) => !c.open), 'an aggregate citation')
+  sameShape([answer], [F.hoiDapAnswer()])
+  sameShape([node], [F.hoiDapNode('Request:pi:hd-001')])
+  sameShape([similar], [F.similarRequests()])
+})
+
+test('mock black box routes have the BFF shape: list, a record (sound and not), time travel, and bad requests', async () => {
+  const [list, last, rec, rec2, theo] = await realAll('lead', ['/api/hop-den', '/api/hop-den?cursor=100', '/api/hop-den/128', '/api/hop-den/121', '/api/theo-ngay?ngay=2026-06-01'])
+  assert.equal(list.items.length, 30)
+  sameShape([list, last], [F.hopDenList('lead'), F.hopDenList('lead', 116)])
+  sameShape([rec, rec2], [F.hopDenRecord('lead', 128), F.hopDenRecord('lead', 117), F.hopDenRecord('lead', 116)])
+  sameShape([theo.ngay, theo.homNay], [F.theoNgay('lead', '2026-06-01').ngay, F.theoNgay('admin', '2026-06-01').homNay, F.theoNgay('qtdt', '2026-06-01').ngay])
+  sameShape([theo], [F.theoNgay('lead', '2026-06-01')])
+  assert.deepEqual([F.validNgay('2026-02-30'), F.validNgay('2026-13-01'), F.validNgay('1999-12-31'), F.validNgay('2099-01-01'), F.validNgay('2026-06-01')], [false, false, false, false, true])
+})
+
+// Spec 8 (thử vắng mặt): the real routes over a fake gateway and a fake Keycloak, seeded with the enterprise purchase BPMN.
+test('mock thử vắng mặt routes have the BFF shape', async () => {
+  const xml = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8')
+  const pv = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
+  const task = (id, key, assignee) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: key, assignee, createTime: '2026-11-01T00:00:00Z' })
+  const hist = [{ id: 'a', variables: pv({ title: 'Quảng cáo', initiator: 'nv.mkt', cb_nhom_truong_don_vi: 'tp-mkt' }) },
+    { id: 'b', variables: pv({ title: 'Vật tư', initiator: 'nv.kho', cb_nhom_truong_don_vi: 'tp-kho' }) }, { id: 'c', variables: pv({ title: 'Phần mềm', initiator: 'tp.mkt' }) }]
+  const tasks = [task('a', 'tpReview', null), task('b', 'tpReview', null), task('c', 'bgdReview', 'giamdoc')]
+  const user = (username, firstName, lastName) => ({ username, firstName, lastName, enabled: true })
+  const USERS = { 'ban-giam-doc': [user('giamdoc', 'Quân', 'Đỗ Minh')], 'tp-mkt': [user('tp.mkt', 'Hà', 'Hoàng Thu')],
+    'tp-kho': [user('tp.kho', 'Lan', 'Ngô Thị'), user('nv.kho', 'Tài', 'Bùi Văn')] }
+  const gw = async (_t, path, opts = {}) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: [{ id: 'mua-sam:1', key: 'mua-sam', name: 'Đề nghị mua sắm' }] }
+    if (path.includes('/resourcedata')) return xml
+    if (path === '/workflow/query/historic-process-instances') return { total: hist.length, data: hist }
+    if (path === '/workflow/query/tasks') return { total: tasks.length, data: tasks }
+    if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
+    if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', nhom_truong: 'tp-mkt' }, { ma_dv: 'kho', nhom_truong: 'tp-kho' }, { ma_dv: 'kd', nhom_truong: 'tp-kd' }]
+    if (path === '/data/rpc/ekg_quyet_dinh_theo_nguoi') return [{ username: 'giamdoc', quy_trinh: 'mua-sam', so: 9 }, { username: 'tp.mkt', quy_trinh: 'mua-sam', so: 3 }]
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const idp = async (path) => {
+    const m = /^\/roles\/([^/]+)\/users/.exec(path)
+    return m && USERS[m[1]] ? { status: 200, body: USERS[m[1]] } : { status: 404, body: {} }
+  }
+  const app = await buildApp({ logger: false, gw, idp, bffToken: async () => 'svc', ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    verifyUser: async () => ({ username: 'giamdoc', roles: ['ban-giam-doc'], token: 'user' }) })
+  try {
+    const get = async (url) => JSON.parse((await app.inject({ url, headers: { authorization: 'Bearer x' } })).body)
+    const list = await get('/api/vang-mat')
+    const thu = await get('/api/vang-mat/thu?nguoi=tp.mkt,tp.kho&soNgay=5')
+    assert.ok(list.vaiTro.some((r) => r.muc === 'khong-ai') && list.vaiTro.some((r) => r.muc === 'mot-nguoi') && list.vaiTro.some((r) => r.muc === 'du'))
+    assert.ok(thu.tac.length && thu.coNguoiThay.length && thu.duBao.some((d) => d.motMinh.length))
+    sameShape([list], [F.vangMat('lead'), F.vangMat('qtdt'), F.vangMat('lead', { limited: true })])
+    sameShape([thu], [F.vangMatThu('tp.mkt,tp.kho', 5), F.vangMatThu('giamdoc', 30, 'lead', { limited: true })])
+    sameShape([await get('/api/vang-mat/thu?nguoi=x&soNgay=5')], [{ message: F.BAD_VANG_MAT }])
+  } finally { await app.close() }
+})
+
+// Spec 5 (bài học): the reasons are the graph's (C1 shape); the tờ trình gets the category and amount meanings so a proposal can exist.
+const BH_REASON = 'Chưa có biên bản nghiệm thu'
+const bhRow = (n, extra) => ({ key: `Request:bh${n}`, unit: 'hcth', unit_label: 'Phòng Hành chính - Tổng hợp', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: BH_REASON }], ...extra })
+const BH_ROWS = [1, 2, 3, 4].map((n) => bhRow(n)).concat(['thiet-bi', 'dich-vu', 'cong-tac-phi'].map((category, n) => bhRow(10 + n, { category, reasons: [{ decision: 'bo-sung', reason: 'Thuyết minh chưa rõ mục đích' }] })))
+const BH_DMN = '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="duyetToTrinh_dieuKien"><decisionTable hitPolicy="COLLECT"><input><inputExpression><text>hangMuc</text></inputExpression></input>'
+  + '<input><inputExpression><text>soTien</text></inputExpression></input><output name="reason"/><rule><inputEntry><text>== &quot;thiet-bi&quot;</text></inputEntry><inputEntry><text>&gt;= 25000000</text></inputEntry>'
+  + `<outputEntry><text>&quot;${BH_REASON}&quot;</text></outputEntry></rule></decisionTable></decision></definitions>`
+
+test('mock lesson routes have the BFF shape: the list (with and without fields), hide, apply a rule, the requester warnings', async () => {
+  const admin = { username: 'qt.quytrinh', name: 'Lê Minh Châu', roles: ['quan-tri-quy-trinh', 'ban-giam-doc', 'ctsv'] }
+  const staff = { username: 'nv1', name: 'Nhân viên', roles: ['sinh-vien', 'nhan-vien'] }
+  const baiHoc = { rows: BH_ROWS, states: [], dmn: BH_DMN, meanings: true }
+  const app = await real(admin, { baiHoc })
+  let list, other, hidden, applied
+  try {
+    list = await app.call('GET', '/api/bai-hoc?quyTrinh=duyet-to-trinh')
+    other = await app.call('GET', '/api/bai-hoc?quyTrinh=xac-nhan-sinh-vien')
+    const ma = list.items[0].ma
+    hidden = await app.call('POST', '/api/bai-hoc/an', { quyTrinh: 'duyet-to-trinh', ma, an: true })
+    applied = await app.call('POST', '/api/bai-hoc/luat', { quyTrinh: 'duyet-to-trinh', ma, version: 1, text: BH_REASON, category: 'thiet-bi', min: 25_000_000 })
+  } finally { await app.close() }
+  assert.equal(list.items.length, 2)
+  assert.ok(list.items[0].proposal && list.items[1].proposal === null, 'one lesson with a proposal, one without')
+  assert.equal(hidden.item.hidden, true)
+  assert.equal(applied.item.rule.version, 1)
+  const mockRule = { text: BH_REASON, category: 'thiet-bi', min: 25_000_000, version: 1, by: 'qt.quytrinh', at: new Date().toISOString() }
+  const mockList = F.baiHoc('de-nghi-chi-phi')
+  sameShape([list, other, hidden, applied], [mockList, F.baiHoc('de-nghi-mua-sam'), { item: mockList.items[0] }, { item: { ...mockList.items[0], rule: mockRule } }])
+  const warn = await real(staff, { baiHoc, starters: true })
+  let withFields, without
+  try {
+    withFields = await warn.get('/api/bai-hoc/canh-bao?processId=duyet-to-trinh%3A1%3A1')
+    without = await warn.get('/api/bai-hoc/canh-bao?processId=xac-nhan-sinh-vien%3A1%3A1')
+  } finally { await warn.close() }
+  assert.ok(withFields.fields && without.fields === null)
+  sameShape([withFields, without], [F.canhBao('duyet-to-trinh:1:1'), F.canhBao('xac-nhan-sinh-vien:1:1')])
+})
+
+// Spec 4 (quy chế): the seven routes over a fake gateway holding the enterprise's bundled processes and one decision table.
+const DN = (p) => readFileSync(new URL(`../../../processes/doanh-nghiep/${p}`, import.meta.url), 'utf8')
+async function realQuyChe() {
+  const db = { quy_che: [], dieu: [], lk: [] }
+  const val = (url, k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '').replace(/^"|"$/g, '') }
+  const gw = async (_tok, path, opts = {}) => {
+    const url = new URL(`http://x${path}`)
+    if (opts.raw && path.includes('/process-definitions/')) return DN(`${path.includes('tam-ung') ? 'tam-ung' : 'mua-sam'}.bpmn20.xml`)
+    if (opts.raw) return DN('mua-sam.cap-duyet.dmn')
+    if (path.startsWith('/data/cau_hinh?')) return []
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Đề nghị mua sắm' }, { id: 'tam-ung:1:1', key: 'tam-ung', name: 'Tạm ứng' }] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
+    if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
+    const by = (r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'ref') || r.ref === val(url, 'ref'))
+    if (url.pathname === '/data/quy_che') return db.quy_che.filter(by)
+    if (url.pathname === '/data/quy_che_dieu') return db.dieu.filter((r) => by(r) && (!val(url, 'phien_ban') || r.phien_ban === +val(url, 'phien_ban'))).map(({ ma, phien_ban, ...c }) => c)
+    if (url.pathname === '/data/quy_che_lien_ket') return db.lk.filter((r) => by(r) && (!val(url, 'trang_thai') || r.trang_thai === val(url, 'trang_thai')))
+    if (path === '/data/rpc/quy_che_luu') {
+      const p = opts.body.p
+      const cur = db.quy_che.find((r) => r.ma === p.ma)
+      const v = (cur?.phien_ban ?? 0) + 1
+      db.quy_che = db.quy_che.filter((r) => r.ma !== p.ma).concat({ ma: p.ma, ten: p.ten, phien_ban: v, at: ago(0) })
+      db.dieu.push(...p.dieu.map((d) => ({ ma: p.ma, phien_ban: v, ...d })))
+      return { ma: p.ma, phien_ban: v, moi: true }
+    }
+    if (path === '/data/rpc/quy_che_lien_ket_luu') {
+      const p = opts.body.p
+      db.lk = db.lk.filter((r) => !(r.ma === p.ma && r.ref === p.ref && r.loai === p.loai && r.quy_trinh === p.quy_trinh && r.dich === p.dich)).concat({ ...p, at: ago(0) })
+      return p
+    }
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const user = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
+  const quyCheAi = { propose: async () => [{ id: 'luat:mua-sam:muaSam_capDuyet#r4', lyDo: 'Cùng ngưỡng' }] }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} }, verifyUser: async () => user, quyCheAi })
+  const call = async (method, url, payload) => {
+    const res = await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+    assert.equal(res.statusCode, 200, `${method} ${url}: ${res.body}`)
+    return res.json()
+  }
+  return { app, call }
+}
+
+test('mock quy chế answers have the BFF shape: all seven routes, a new version with its comparison, links of every state', async () => {
+  const { app, call } = await realQuyChe()
+  const V1 = 'Điều 1. Thẩm quyền phê duyệt\nVượt ngưỡng Trưởng phòng được duyệt thì Ban Giám đốc duyệt.\nĐiều 2. Hồ sơ\nLưu hồ sơ.'
+  const V2 = 'Điều 1. Thẩm quyền phê duyệt\nVượt mức mới thì Ban Giám đốc duyệt.\nĐiều 3. Khác\nNội dung khác.' // Điều 1 changed, Điều 2 gone, Điều 3 new
+  try {
+    const reg1 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+    const base = '/api/quy-che/quy-che-chi-tieu'
+    const link = { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4' }
+    const proposed = await call('POST', `${base}/de-xuat`, { ref: 'Điều 1' })
+    // R4 stays proposed (state null in the detail), the step is confirmed (state ok).
+    const manual = await call('POST', `${base}/lien-ket`, { ...link, loai: 'buoc', dich: 'tpReview', trangThai: 'dong-y' })
+    const reg2 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
+    const [list, detail, detail1, compare, cands] = await Promise.all([call('GET', '/api/quy-che'), call('GET', base), call('GET', `${base}?phienBan=1`),
+      call('GET', `${base}/so-sanh`), call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')])
+    assert.ok(detail.chuaThucThi.length > 0 && cands.items.length > 0 && compare.dieu.some((d) => d.anhHuong.length > 0))
+
+    const s = F.quyCheSeed()
+    const mReg2 = F.quyCheRegister('admin', s, { ten: 'Quy chế chi tiêu', text: 'Điều 1. Phạm vi áp dụng\nMới.\nĐiều 2. Định mức chi\nMỗi phòng chi trong định mức năm được giao.\nĐiều 3. Chia nhỏ khoản chi\nKhông chia nhỏ khoản chi để né ngưỡng phê duyệt.\nĐiều 4. Thẩm quyền phê duyệt\nĐã đổi.' })
+    sameShape([reg1, reg2], [mReg2])
+    sameShape([list], [F.quyCheList('admin', s), F.quyCheList('lead', s)])
+    sameShape([detail, detail1], [F.quyCheDetail('admin', s, s.ma), F.quyCheDetail('lead', s, s.ma, 1)])
+    sameShape([compare], [F.quyCheCompare('admin', s, s.ma)])
+    sameShape([proposed, manual], [F.quyCheDeXuat('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 1' }), F.quyCheLink('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'dinh-muc#r1', trangThai: 'dong-y' })])
+    sameShape([cands], [F.quyCheUngVien('admin', 'mua-sam')])
+    // Both sides refuse the same requests with the same status: version 0 is 404, a target that is no candidate is 400.
+    const status = async (method, url, payload) => (await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })).statusCode
+    const mockStatus = (fn) => { try { fn(); return 200 } catch (e) { return e.status } }
+    assert.equal(await status('GET', `${base}?phienBan=0`), 404)
+    assert.equal(mockStatus(() => F.quyCheDetail('admin', s, s.ma, 0)), 404)
+    assert.equal(await status('POST', `${base}/lien-ket`, { ...link, dich: 'muaSam_capDuyet#r99', trangThai: 'dong-y' }), 400)
+    assert.equal(mockStatus(() => F.quyCheLink('admin', s, s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'khong-co#r9', trangThai: 'dong-y' })), 400)
+    // The mock's errors carry the BFF's words.
+    assert.throws(() => F.quyCheDetail('admin', s, 'khong-co'), { status: 404, body: { message: 'Không tìm thấy quy chế này' } })
+  } finally { await app.close() }
+})
+
+test('mock digital twin answers have the BFF shape: skeleton, search, node card, and the two export documents', async () => {
+  const [khung, khungNgay, tim, nut, nutOrg, ld, ngsi] = await realAll('lead', ['/api/ban-sao/khung', '/api/ban-sao/khung?ngay=2026-06-01', '/api/ban-sao/tim?q=marketing', '/api/ban-sao/nut?key=Unit%3Amkt', '/api/ban-sao/nut?key=Organization%3Adxos', '/api/ban-sao/xuat?dang=jsonld', '/api/ban-sao/xuat?dang=ngsi'])
+  sameShape([khung, khungNgay], [F.banSaoKhung('lead'), F.banSaoKhung('lead', '2026-06-01')])
+  sameShape([tim], [F.banSaoTim('lead', 'marketing')])
+  sameShape([nut, nutOrg], [F.banSaoNut('lead', 'Unit:mkt'), F.banSaoNut('lead', 'Organization:dxos')])
+  assert.ok(khung.nodes.length > 0 && tim.items.length > 0 && nut.links.length > 0, 'the real side has content to compare')
+  // The mock export is a static stand-in (the server's mapping imports node:crypto, which the browser build cannot): same top-level
+  // keys, and every key of its sample object is one the real mapping writes.
+  const mockLd = F.banSaoXuat('lead', 'jsonld')
+  assert.deepEqual(Object.keys(mockLd).sort(), Object.keys(ld).sort())
+  assert.ok(Object.keys(mockLd['@graph'][0]).every((k) => ld['@graph'].some((o) => k in o)))
+  const mockNgsi = F.banSaoXuat('lead', 'ngsi')
+  assert.ok(Object.keys(mockNgsi[0]).every((k) => ngsi.some((o) => k in o)))
+  assert.throws(() => F.banSaoXuat('lead', 'xml'), { status: 400 })
+})
+
+// Spec 6 (thay đổi): the four routes over a fake gateway holding two versions of the bundled mua-sam, a changed step name,
+// a changed and an added row of the cấp duyệt table, open work, one confirmed clause link and a finished request.
+async function realThayDoi() {
+  const { shapeOf } = await import('../../../server/ekg/thay-doi.js')
+  const { clearDmnCache } = await import('../../../server/ekg/dmn-cache.js')
+  const BPMN = DN('mua-sam.bpmn20.xml')
+  const CAP = DN('mua-sam.cap-duyet.dmn')
+  const DK = DN('mua-sam.dieu-kien.dmn')
+  const [P1, P2] = ['a', 'b'].map((c) => 'muaSam_capDuyet__' + c.repeat(32))
+  const pin = (xml, k) => xml.split('muaSam_capDuyet</flowable:string>').join(`${k}</flowable:string>`)
+  const r4 = /<rule id="r4">[\s\S]*?<\/rule>/.exec(CAP)[0]
+  const CAP2 = CAP.replace(r4, r4.replace('== true', '== false')).replace('</decisionTable>', `${r4.replaceAll('r4', 'r9').replace('Vượt ngưỡng Trưởng phòng được duyệt', 'Khoản lớn')}</decisionTable>`)
+  const V = { 1: pin(BPMN, P1), 2: pin(BPMN.replace('name="Ban Giám đốc duyệt"', 'name="Ban Giám đốc xét duyệt"'), P2) }
+  const cands = shapeOf({ key: 'mua-sam', name: 'Đề nghị mua sắm', bpmn: V[1], dmns: [{ xml: CAP }, { xml: DK }] }).candidates
+  const cand = cands.find((c) => c.dich === 'muaSam_capDuyet#r4')
+  const vars = (unit) => [{ name: 'ledgerAmount', value: 'soTien' }, { name: 'ledgerUnit', value: 'cb_don_vi' }, { name: 'soTien', value: 1000 }, { name: 'cb_don_vi', value: unit }]
+  const hist = [{ id: 'i1', processDefinitionId: 'mua-sam:1:10', startTime: '2026-01-05T00:00:00Z', variables: vars('hcth') }, { id: 'i2', processDefinitionId: 'mua-sam:2:20', startTime: '2026-02-05T00:00:00Z', variables: vars('hcth') }]
+  const act = (pid, id, type, s) => ({ processInstanceId: pid, activityId: id, activityType: type, startTime: `2026-01-0${s}T00:00:00Z`, endTime: `2026-01-0${s}T02:00:00Z` })
+  const acts = [act('a', 'tpReview', 'userTask', 1), act('a', 'bgdReview', 'userTask', 2), act('a', 'bgdReview', 'userTask', 3), act('a', 'end', 'endEvent', 4), act('b', 'tpReview', 'userTask', 1), act('b', 'supplement', 'userTask', 2), act('b', 'tpReview', 'userTask', 3)]
+  // A link to a step id that is gone, whose text lives on under another id in version 2.
+  const moved = shapeOf({ key: 'mua-sam', name: 'Đề nghị mua sắm', bpmn: V[2], dmns: [{ xml: CAP2 }, { xml: DK }] }).candidates.find((c) => c.loai === 'buoc' && c.dich === 'bgdReview')
+  const link = { ma: 'qc', ref: 'Điều 4', loai: 'luat', quy_trinh: 'mua-sam', dich: cand.dich, bam_dieu: 'D4', bam_dich: cand.bam, trang_thai: 'dong-y' }
+  const stepLink = { ma: 'qc', ref: 'Điều 4', loai: 'buoc', quy_trinh: 'mua-sam', dich: 'buoc-cu', bam_dieu: 'D4', bam_dich: moved.bam, trang_thai: 'dong-y' }
+  const gw = async (_tok, path, opts = {}) => {
+    const url = new URL(`http://x${path}`)
+    if (opts.raw && path.includes('/process-definitions/')) return V[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0]).split(':')[1]]
+    if (opts.raw) return { [P1]: CAP, [P2]: CAP2, muaSam_capDuyet: CAP, muaSam_dieuKien: DK }[decodeURIComponent(path.split('/deployments/')[1].split('/')[0])]
+    if (url.pathname === '/workflow-dmn/dmn-repository/decisions') return { data: [{ deploymentId: url.searchParams.get('key'), resourceName: 'd.dmn' }] }
+    if (url.pathname === '/workflow/repository/process-definitions') {
+      const v = url.searchParams.get('version')
+      if (url.searchParams.get('key') && url.searchParams.get('key') !== 'mua-sam') return { data: [] }
+      const vs = url.searchParams.get('latest') === 'true' ? [2] : [2, 1].filter((x) => !v || x === +v)
+      return { data: vs.map((x) => ({ id: `mua-sam:${x}:${x * 10}`, key: 'mua-sam', version: x, name: 'Đề nghị mua sắm' })) }
+    }
+    if (url.pathname === '/workflow/runtime/process-instances') return { total: hist.length }
+    if (path === '/workflow/query/historic-process-instances') return { data: hist, total: hist.length }
+    if (path === '/workflow/query/tasks') return { data: [{ processInstanceId: 'i1', taskDefinitionKey: 'bgdReview' }, { processInstanceId: 'i2', taskDefinitionKey: 'tpReview' }], total: 2 }
+    if (url.pathname === '/workflow/history/historic-activity-instances') return { data: +url.searchParams.get('start') ? [] : acts }
+    if (url.pathname === '/data/vai_tro') return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
+    if (url.pathname === '/data/ns_don_vi') return [{ ma_dv: 'hcth', ten: 'Phòng HCTH' }]
+    if (url.pathname === '/data/nguon_du_lieu') return Object.values(SOURCES)
+    if (url.pathname === '/data/quy_che') return [{ ma: 'qc', ten: 'Quy chế chi', phien_ban: 3 }]
+    // eq. values are read literally, as PostgREST does: a quoted key finds nothing.
+    const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '') ?? null
+    if (url.pathname === '/data/quy_che_dieu') return eq('ma') === null || eq('ma') === 'qc' ? [{ ma: 'qc', ref: 'Điều 4', tieu_de: 'Thẩm quyền', bam: 'D4' }] : []
+    if (url.pathname === '/data/quy_che_lien_ket') return eq('quy_trinh') === 'mua-sam' ? [link, stepLink] : []
+    if (url.pathname === '/data/cau_hinh') return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  clearDmnCache()
+  const user = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} }, verifyUser: async () => user })
+  const call = async (method, url, payload) => {
+    const res = await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+    return { status: res.statusCode, body: res.json() }
+  }
+  return { app, call }
+}
+
+test('mock thay đổi answers have the BFF shape: list, two versions, the canvas draft, actual paths, and the refusals', async () => {
+  const { packageToGraph } = await import('../../../server/canvas/codec.js')
+  const { availableTemplates } = await import('../../../server/workflow/templates.js')
+  const { app, call } = await realThayDoi()
+  try {
+    const pkg = { bpmn: DN('mua-sam.bpmn20.xml'), dmns: ['mua-sam.cap-duyet.dmn', 'mua-sam.dieu-kien.dmn'].map((f) => ({ name: f, xml: DN(f) })) }
+    const graph = packageToGraph(pkg, { sources: SOURCES, templates: availableTemplates() }).graph
+    const ok = async (m, u, b) => { const r = await call(m, u, b); assert.equal(r.status, 200, `${m} ${u}: ${JSON.stringify(r.body)}`); return r.body }
+    const [list, cmp, draft, paths] = [await ok('GET', '/api/thay-doi'), await ok('GET', '/api/thay-doi/mua-sam?tu=1&den=2'),
+      await ok('POST', '/api/thay-doi/mua-sam/nhap', { graph, baseVersion: 1 }), await ok('GET', '/api/thay-doi/mua-sam/duong-di?phienBan=1')]
+    assert.ok(cmp.luat.length && cmp.quyChe.lienKet.length && cmp.quyChe.chuaCoDieu.length && paths.canh.length && paths.lapLai.length, 'the fake data gives every list an item')
+    sameShape([list], [F.thayDoiList('admin'), F.thayDoiList('lead')])
+    sameShape([cmp, draft], [F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' }), F.thayDoiCompare('admin', 'mua-sam', { draft: { graph, baseVersion: 1 } })])
+    sameShape([paths], [F.thayDoiPaths('admin', 'mua-sam', '1'), F.thayDoiPaths('admin', 'mua-sam', '2')])
+    // The refusals carry the same status and words on both sides.
+    const mock = (fn) => { try { fn(); return {} } catch (e) { return { status: e.status, message: e.body?.message } } }
+    const same = async (m, u, fn) => { const r = await call(m, u, m === 'POST' ? { graph, baseVersion: 1 } : undefined); assert.deepEqual([r.status, r.body.message], [fn().status, fn().message], u) }
+    await same('GET', '/api/thay-doi/khong-co', () => mock(() => F.thayDoiCompare('admin', 'khong-co')))
+    await same('GET', '/api/thay-doi/mua-sam?tu=1&den=9', () => mock(() => F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '9' })))
+    await same('GET', '/api/thay-doi/mua-sam?tu=2&den=2', () => mock(() => F.thayDoiCompare('admin', 'mua-sam', { tu: '2', den: '2' })))
+    await same('GET', '/api/thay-doi/mua-sam/duong-di?phienBan=9', () => mock(() => F.thayDoiPaths('admin', 'mua-sam', '9')))
+    await same('GET', '/api/thay-doi/mua-sam/duong-di?phienBan=x', () => mock(() => F.thayDoiPaths('admin', 'mua-sam', 'x')))
+    assert.deepEqual(mock(() => F.thayDoiList('sv')), { status: 403, message: 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này' })
+    assert.deepEqual(mock(() => F.thayDoiCompare('lead', 'mua-sam', { draft: { graph, baseVersion: 1 } })), { status: 403, message: 'Chỉ quản trị quy trình được dùng chức năng này' })
+  } finally { await app.close() }
 })

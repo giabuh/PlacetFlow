@@ -3,7 +3,7 @@
 <script setup>
 import { computed } from 'vue'
 import UiField from '../../../ui/UiField.vue'
-import { control } from '../../../ui/classes.js'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { roleChoices } from '../model/managers.js'
 import { DECISION_ORDER } from '../model/contract.js'
 import FieldsEditor from './FieldsEditor.vue'
@@ -20,6 +20,10 @@ const columns = computed(() => props.graph.lookups.flatMap((l) => {
   const source = props.catalog.sources.find((s) => s.view === l.view)
   return (source?.cot_nhom_duyet ?? []).map((c) => ({ id: `${l.name}_${c}`, label: `${source.nhan}: ${source.cot?.[c]?.nhan ?? c}` }))
 }))
+const fromOptions = computed(() => {
+  const g = props.node.props.groupFrom
+  return [...columns.value.map((c) => ({ value: c.id, label: c.label })), ...(columns.value.some((c) => c.id === g) ? [] : [{ value: g, label: g }])]
+})
 const decisionOn = (d) => props.node.props.decisions.includes(d)
 function decide(d, on) {
   const decisions = DECISION_ORDER.filter((x) => x === 'duyet' || (x === d ? on : decisionOn(x)))
@@ -44,10 +48,7 @@ function decide(d, on) {
       <GroupPicker v-if="!fromColumn" id-prefix="i-grp" legend="Nhóm" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
         @change="emit('ops', [set('groups', $event.length ? $event : null)])" />
       <UiField v-else id="i-from" label="Cột dữ liệu">
-        <select id="i-from" :class="control" @change="emit('ops', [set('groupFrom', $event.target.value)])">
-          <option v-for="c in columns" :key="c.id" :value="c.id" :selected="node.props.groupFrom === c.id">{{ c.label }}</option>
-          <option v-if="!columns.some((c) => c.id === node.props.groupFrom)" :value="node.props.groupFrom" selected>{{ node.props.groupFrom }}</option>
-        </select>
+        <UiSelect id="i-from" compact :options="fromOptions" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
       </UiField>
     </fieldset>
     <template v-if="node.kind === 'approval'">

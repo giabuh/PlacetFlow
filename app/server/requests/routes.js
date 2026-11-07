@@ -19,6 +19,7 @@ import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
+import { sealsOf } from '../ekg/hop-den-routes.js'
 
 // The hint the process gives under a field (goiYMuc), for whoever fills it in.
 const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
@@ -27,7 +28,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -119,19 +120,23 @@ app.post('/api/requests', async (req) => {
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
+  let row
   try {
     // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
-    const [row] = await gw(svc, '/data/requests', {
+    ;[row] = await gw(svc, '/data/requests', {
       method: 'POST',
       body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
     })
-    ekgSync?.touch()
-    return row
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
     await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
     throw e
   }
+  // After the request is safely created: nothing here may undo it.
+  const quyTrinh = row?.process_key ?? String(processId).split(':')[0]
+  try { ekgSync?.touch() } catch (err) { req.log.error(err) }
+  try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { req.log.error(err) }
+  return row
 })
 
 app.get('/api/requests', async (req) => {
@@ -194,6 +199,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const graph = flowGraph(doc)
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
   const documentId = v.documentId || null
+  const seals = await sealsOf(gw, svc, req.params.pid, req.log)
   const events = [
     { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },
     ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
@@ -202,7 +208,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
 })
 
 app.get('/api/tasks', async (req) => {

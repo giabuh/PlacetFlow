@@ -7,8 +7,8 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { input } from '../../ui/classes.js'
 import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
+import { itemTime, sourceQuery, sourceText } from './source.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -17,6 +17,9 @@ import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiSelect from '../../ui/UiSelect.vue'
+import UiDialog from '../../ui/UiDialog.vue'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -25,6 +28,7 @@ const me = kc.tokenParsed ?? {}
 
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
+const PERIOD_OPTIONS = PERIODS.map((n) => ({ value: n, label: `${n} ngày` }))
 const STORE = 'dxos.overview.days'
 function readDays() {
   try {
@@ -114,8 +118,25 @@ const processColumns = [
 // Every figure on the screen is grouped the vi-VN way (1.234; 20,5).
 const trendOf = (t) => (t ? { ...t, prev: number(t.prev) } : null)
 const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
+const cellText = { running: number, approved: number, rejected: number, avgHours: hours, aiWarnRate: percent }
 
+const SOURCE_COLUMNS = new Set(['running', 'approved', 'rejected', 'avgHours', 'aiWarnRate'])
+const columnLabel = (key) => processColumns.find((c) => c.key === key).label
 
+// "Nguồn": where one figure comes from. Loaded apart from the page (own loading and error), and only the latest request's answer is shown.
+const source = ref(null)
+let sourceToken = 0
+async function openSource(params, label) {
+  const token = ++sourceToken
+  source.value = { label, loading: true, error: null, answer: null }
+  try {
+    const answer = await api(sourceQuery(params, data.value.days))
+    if (token === sourceToken) source.value = { label, loading: false, error: null, answer, text: sourceText(answer) }
+  } catch (e) {
+    if (token === sourceToken) source.value = { label, loading: false, error: e.message, answer: null }
+  }
+}
+const closeSource = () => { sourceToken++; source.value = null }
 </script>
 
 <template>
@@ -126,16 +147,16 @@ const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <UiField id="overview-days" label="Khoảng thời gian">
-        <select id="overview-days" v-model.number="days" :disabled="!!busy" :class="input" class="sm:w-40">
-          <option v-for="n in PERIODS" :key="n" :value="n">{{ n }} ngày</option>
-        </select>
+        <UiSelect id="overview-days" v-model="days" :options="PERIOD_OPTIONS" :disabled="!!busy" class="sm:w-40" />
       </UiField>
     </div>
 
     <template v-if="data">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
-          :trend="trendOf(c.trend)" :compare-label="compareLabel" />
+          :trend="trendOf(c.trend)" :compare-label="compareLabel">
+          <UiButton variant="link" size="sm" :aria-label="`Nguồn của ${c.label}`" @click="openSource({ so: c.id }, c.label)">Nguồn</UiButton>
+        </UiStatCard>
       </div>
 
       <div class="grid gap-3 lg:grid-cols-3">
@@ -163,7 +184,11 @@ const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
         <div class="flex min-w-0 flex-col gap-3">
           <!-- Leader: the units' limits beside the figures, as in the V2 sketch; only when the answer holds them. -->
           <UiPanel v-if="Array.isArray(data.quotas)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức">
-            <UiQuotaList :quotas="data.quotas" />
+            <UiQuotaList :quotas="data.quotas">
+              <template #action="{ quota }">
+                <UiButton variant="link" size="sm" :aria-label="`Nguồn của định mức ${quota.unit}`" @click="openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)">Nguồn</UiButton>
+              </template>
+            </UiQuotaList>
           </UiPanel>
           <UiPanel title="Hoạt động gần đây">
             <ul v-if="data.activity?.length" class="flex flex-col gap-3">
@@ -179,13 +204,48 @@ const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
 
       <UiPanel v-if="Array.isArray(data.table)" :title="`Theo ${t('quyTrinh')}`" flush>
         <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
-          <template #cell-running="{ row }">{{ number(row.running) }}</template>
-          <template #cell-approved="{ row }">{{ number(row.approved) }}</template>
-          <template #cell-rejected="{ row }">{{ number(row.rejected) }}</template>
-          <template #cell-avgHours="{ row }">{{ hours(row.avgHours) }}</template>
-          <template #cell-aiWarnRate="{ row }">{{ percent(row.aiWarnRate) }}</template>
+          <template v-for="key in SOURCE_COLUMNS" :key="key" #[`cell-${key}`]="{ row }">
+            <UiButton v-if="Number.isFinite(row[key])" variant="link" :aria-label="`Nguồn của ${columnLabel(key)}, ${row.name}: ${cellText[key](row[key])}`"
+              @click="openSource({ so: `process.${key}`, quyTrinh: row.key }, `${columnLabel(key)}, ${row.name}`)">{{ cellText[key](row[key]) }}</UiButton>
+            <template v-else>—</template>
+          </template>
         </UiTable>
       </UiPanel>
     </template>
+
+    <UiDialog :open="!!source" info title="Nguồn của số liệu" @close="closeSource">
+      <div v-if="source" class="flex min-w-0 flex-col gap-3 text-body wrap-anywhere">
+        <p v-if="source.loading" role="status" class="text-fog">Đang tải…</p>
+        <UiAlert v-else-if="source.error" tone="error">{{ source.error }}</UiAlert>
+        <template v-else>
+          <div>
+            <p class="text-small text-fog">{{ source.answer.label }}</p>
+            <p class="font-display text-heading font-bold tabular-nums">{{ source.text.value }}</p>
+            <p v-if="source.text.ratio" class="text-small text-fog">{{ source.text.ratio }}</p>
+            <p v-if="source.text.previous" class="text-small text-fog">{{ source.text.previous }}</p>
+          </div>
+          <p>{{ source.answer.rule }}</p>
+          <p v-if="source.text.period" class="text-small text-fog">{{ source.text.period }}</p>
+          <div v-if="source.answer.sources?.length">
+            <p class="text-small font-semibold">Lấy từ</p>
+            <ul class="list-disc pl-5 text-small">
+              <li v-for="s in source.answer.sources" :key="s.name">{{ s.name }}<template v-if="s.detail"> — {{ s.detail }}</template></li>
+            </ul>
+          </div>
+          <p class="text-small text-fog">{{ source.text.computed }}</p>
+          <UiAlert v-if="source.text.limited" tone="wait">{{ source.text.limited }}</UiAlert>
+          <ul v-if="source.answer.items?.length" class="flex flex-col gap-2 border-t border-ash pt-3">
+            <li v-for="(it, i) in source.answer.items" :key="i" class="flex flex-col gap-0.5 text-small">
+              <a v-if="it.href" :href="it.href" class="font-medium text-blue underline" @click="closeSource">{{ it.title }}</a>
+              <span v-else class="font-medium">{{ it.title }}</span>
+              <span class="text-micro text-fog">{{ itemTime(it.at) }}<template v-if="it.note"> · {{ it.note }}</template></span>
+            </li>
+          </ul>
+          <p v-if="source.text.more" class="text-small text-fog">{{ source.text.more }}</p>
+          <UiAlert v-if="source.text.check && source.answer.check.matches === false" tone="wait">{{ source.text.check }}</UiAlert>
+          <p v-else-if="source.text.check" class="text-small text-fog">{{ source.text.check }}</p>
+        </template>
+      </div>
+    </UiDialog>
   </div>
 </template>

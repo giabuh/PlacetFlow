@@ -35,16 +35,16 @@ echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm và
 | 5:00–7:00 | **Cửa sổ 1** (đăng nhập lại An), mục **Văn bản**, **Tải PDF** ở giấy vừa cấp (giấy mới nhất, đứng trên giấy dự phòng). Chỉ ra tên đơn vị, hạn dùng, mã QR. Mời người xem quét QR bằng điện thoại của họ. Trên laptop mở `http://localhost:9080/v/<mã giấy>` và thả file PDF vừa tải vào trang. | Điện thoại: **HỢP LỆ**, "Nguyễn V. A.", `******0001`, ngày cấp, hạn dùng. Laptop: "Khớp với bản gốc". Điện thoại mở qua `http://` trong LAN không có hàm băm của trình duyệt nên chỉ laptop đối chiếu file. |
 | 7:00–8:00 | **Cửa sổ 2**, mục **Văn bản**, **Thu hồi** giấy vừa cấp (không phải giấy dự phòng), nhập lý do. Người xem tải lại trang trên điện thoại. | **ĐÃ THU HỒI**, kèm giờ thu hồi. |
 | 8:00–9:30 | Chạy `DEMO=1 scripts/demo-sua-so.sh sua <mã giấy>` (xóa dòng thu hồi và tính lại mọi mã băm sau nó), rồi `docker compose exec postgres psql -U postgres -c "SELECT api.verify_ledger()"`. Người xem tải lại trang trên điện thoại. | `verify_ledger` vẫn trả `{"ok": true, ...}`, nhưng điện thoại đã nhớ mốc sổ ghi từ lần quét trước nên báo **KHÔNG XÁC MINH ĐƯỢC** ([ADR 0008](adr/0008-moc-so-ghi.md)). |
-| 9:30–13:30 | **Cửa sổ 3** (`admin`): **Quản lý quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** hiện các dòng ✓ và ⚠. Ở ô **Mô tả bằng lời, AI vẽ giúp** nhập "Quy trình đề nghị mua sắm thiết bị: dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt", bấm **Vẽ giúp tôi**. Thanh dưới báo lỗi (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn): mở **Lỗi và cảnh báo**, sửa ở ngăn bên phải, chọn nhóm nhân viên được gửi. Mở **Bản đồ dữ liệu**. Bấm **▶ Chạy thử**, nhập `25.000.000`, rồi `15.000.000`; bấm **Từng bước** để đi chậm. Bấm **Triển khai bản mới**. Cửa sổ 1 đăng nhập `nv.qtvt`, gửi một đề nghị mua sắm `25.000.000`; cửa sổ 2 đăng nhập `bgd.hieutruong`, mở **Hộp việc**. | Một thủ tục doanh nghiệp mới chạy được mà không viết mã: các khối hiện lần lượt, ghi chú của trợ lý nằm ở thẻ **Trợ lý ghi chú**, chấm sáng đi đúng nhánh theo số tiền, Ban Giám đốc nhận việc ngay sau khi triển khai. |
-| 13:30–15:00 | **Cửa sổ 3**: **Trạng thái hệ thống** (sáu dịch vụ lõi, thời gian phản hồi). **Cài đặt**: ở mục **Từ ngữ** đặt "đề nghị" thành "phiếu yêu cầu", lưu, xem thanh bên đổi theo. Kết: cùng lõi này, `./scripts/init-env.sh --sach "<Tên đơn vị>"` dựng hệ thống trống cho tổ chức khác ([DEPLOY_FOR_ORGANIZATION.md](guides/DEPLOY_FOR_ORGANIZATION.md)). | Hệ thống tự báo sức khỏe các dịch vụ. Tên và từ ngữ của tổ chức đổi được không cần sửa mã. |
+| 9:30–13:30 | **Cửa sổ 3** (`admin`): **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** hiện các dòng ✓ và ⚠. Ở ô **Mô tả bằng lời, AI vẽ giúp** nhập "Quy trình đề nghị mua sắm thiết bị: dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt", bấm **Vẽ giúp tôi**. Thanh dưới báo lỗi (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn): mở **Lỗi và cảnh báo**, sửa ở ngăn bên phải, chọn nhóm nhân viên được gửi. Mở **Bản đồ dữ liệu**. Bấm **▶ Chạy thử**, nhập `25.000.000`, rồi `15.000.000`; bấm **Từng bước** để đi chậm. Bấm **Triển khai bản mới**. Cửa sổ 1 đăng nhập `nv.qtvt`, gửi một đề nghị mua sắm `25.000.000`; cửa sổ 2 đăng nhập `bgd.hieutruong`, mở **Hộp việc**. | Một thủ tục doanh nghiệp mới chạy được mà không viết mã: các khối hiện lần lượt, ghi chú của trợ lý nằm ở thẻ **Trợ lý ghi chú**, chấm sáng đi đúng nhánh theo số tiền, Ban Giám đốc nhận việc ngay sau khi triển khai. |
+| 13:30–15:00 | **Cửa sổ 3**: **Trạng thái hệ thống** (sáu dịch vụ lõi, thời gian phản hồi). **Quản trị › Cài đặt**: ở mục **Từ ngữ** đặt "đề nghị" thành "phiếu yêu cầu", lưu, xem thanh bên đổi theo. Kết: cùng lõi này, `./scripts/init-env.sh --sach "<Tên đơn vị>"` dựng hệ thống trống cho tổ chức khác ([DEPLOY_FOR_ORGANIZATION.md](guides/DEPLOY_FOR_ORGANIZATION.md)). | Hệ thống tự báo sức khỏe các dịch vụ. Tên và từ ngữ của tổ chức đổi được không cần sửa mã. |
 
-Sau buổi demo: `DEMO=1 scripts/demo-sua-so.sh hoan-tac`; ở **Cài đặt** bấm khôi phục mặc định (hoặc chạy lại `./scripts/reset-demo.sh --yes`).
+Sau buổi demo: `DEMO=1 scripts/demo-sua-so.sh hoan-tac`; ở **Quản trị › Cài đặt** bấm khôi phục mặc định (hoặc chạy lại `./scripts/reset-demo.sh --yes`).
 
 ## Kịch bản phụ: nạp gói trên bản sạch
 
 Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài `--sach` (`./scripts/init-env.sh --sach "<Tên đơn vị>"` trên volume trống, rồi `./scripts/up.sh`).
 
-1. Đăng nhập `quan.tri`, **Quản lý quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.
+1. Đăng nhập `quan.tri`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.
 2. Quay lại khung vẽ, bấm **Nạp gói có sẵn**, thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
@@ -53,7 +53,7 @@ Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài 
 
 Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
 
-1. **Cài đặt**, thẻ **Cài gói ngành**, bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
+1. **Quản trị › Cài đặt**, thẻ **Cài gói ngành**, bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
 2. Bước 2: màn hình báo xưởng chưa có trưởng và chưa có định mức; xem từng bảng phòng ban, nhân sự, định mức. Chưa ghi gì.
 3. Bước 3, **Cài vào hệ thống**: tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
 4. Bước 4, **✦ AI đề xuất quy trình**: AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí. Nút này bấm được ngay khi tệp không có lỗi, kể cả trước khi cài; riêng việc vẽ phải chờ cài xong.
@@ -77,11 +77,46 @@ Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sác
 5. **Hộp việc.** Cột "Tác động" và bộ lọc "Mức tác động". Duyệt hàng loạt bỏ qua đề nghị này.
 6. **Người gửi.** `nv.mkt` không thấy mức nào.
 
+## Kịch bản phụ: nguồn gốc số liệu
+
+Khi được hỏi "con số này lấy ở đâu ra". Dùng cùng bản cài doanh nghiệp mới; chạy sau e2e cũng được.
+
+1. **Thẻ.** `giamdoc` mở **Tổng quan**, bấm **Nguồn** ở thẻ "Hồ sơ kết thúc trong kỳ". Hộp nêu cách tính (các hồ sơ của quy trình bạn theo dõi có thời điểm kết thúc trong kỳ), kỳ, "Lấy từ: lịch sử quy trình (Flowable)", giờ tính, rồi các hồ sơ với ngày kết thúc. Số trong hộp bằng số trên thẻ.
+2. **Định mức.** Ở "Định mức theo đơn vị", bấm **Nguồn** ở dòng Marketing: các phiếu phê duyệt và dòng sổ chi cũ cộng lại đúng số đã dùng, hộp ghi tổng khớp với số trên thẻ.
+3. **Người khác.** `nv.mkt` mở **Tổng quan** và bấm **Nguồn** ở thẻ của mình: chỉ thấy đề nghị của chính họ; không có nút định mức.
+
+## Kịch bản phụ: hộp đen quyết định và tổ chức theo ngày
+
+Khi được hỏi "sau này ai chứng minh người duyệt đã biết gì lúc bấm duyệt" hoặc "tháng 6 Marketing đã dùng bao nhiêu". Dùng bản cài doanh nghiệp mới.
+
+1. **Quyết định.** `tp.mkt` duyệt "Mua bản quyền phần mềm thiết kế" ở **Hộp việc** (hoặc duyệt một đề nghị khác của Marketing).
+2. **Hộp đen.** `giamdoc` mở **Hộp đen quyết định**, chọn dòng vừa có. Đọc: mức tác động, ngân sách Marketing đã dùng bao nhiêu phần trăm, nhà cung cấp mới, "Đồ thị phiên bản n, đồng bộ lúc …", rồi ba dòng kiểm "Nội dung khớp mã băm", "Khớp sổ ghi", "Chuỗi sổ ghi nguyên vẹn" kèm "dòng n".
+3. **Người không được xem.** `nv.kho` không có mục này; `nv.mkt` (người gửi) chỉ thấy "Đã niêm phong" trên trang theo dõi, không thấy nội dung.
+4. **Theo ngày.** `giamdoc` mở **Đồ thị tổ chức › Theo ngày**, chọn ngày cách đây khoảng 5 tháng. Cho xem Marketing tại ngày đó và hôm nay: đã dùng, đang chờ, số đề nghị; phần "Thay đổi từ ngày đó" nêu hạn mức hay người đứng đầu đã đổi. Số "đã duyệt" bằng tổng các dòng sổ chi cũ đã duyệt đến ngày đó cộng các quyết định thật. Ngày trước lần đồng bộ đầu hiện "chưa ghi nhận trước …". Mở ở điện thoại (390 px) vẫn dùng được.
+
+## Kịch bản phụ: thử vắng mặt
+
+Khi được hỏi "nếu trưởng phòng nghỉ phép thì việc có bị kẹt không". Dùng bản cài doanh nghiệp mới; chạy sau e2e cũng được (đề nghị e2e đã bị từ chối nên không còn việc chờ).
+
+1. **Gửi.** `nv.mkt` gửi đề nghị mua sắm "Mua bản quyền phần mềm thiết kế" (45.000.000 đ); việc chờ `tp.mkt`.
+2. **Người then chốt.** `giamdoc` mở **Bản đồ vận hành › Người then chốt**. "Trưởng phòng Kinh doanh", "Trưởng phòng Nhân sự", "Trưởng phòng Mua hàng" ghi "Không ai giữ" (ba trưởng phòng này chưa có tài khoản); Ban Giám đốc, Trưởng phòng Marketing, Trưởng Kho vận và Kế toán trưởng ghi "Một người".
+3. **Thử `tp.mkt` 5 ngày.** Chọn "Hoàng Thu Hà", 5 ngày, bấm **Thử**: đề nghị vừa gửi nằm trong danh sách tắc với lý do "Chỉ Hoàng Thu Hà giữ vai trò Trưởng phòng Marketing", kèm dự báo nhỏ (16 quyết định trong 90 ngày, con số này tăng khoảng 2 sau mỗi lần chạy e2e, khoảng 1 quyết định mới phải chờ).
+4. **Thử `giamdoc` 5 ngày.** Dự báo khoảng 5 quyết định phải chờ (95 quyết định trong 90 ngày chia 90 nhân 5, làm tròn; số đúng đổi theo ngày chạy vì cửa sổ 90 ngày tính từ hôm nay, và thêm các quyết định đã duyệt trong lần chạy).
+5. **Lời kết.** Trang chỉ tính giả định, không ghi gì; muốn hết "Một người" thì nhờ quản trị hệ thống gán thêm vai trò đó cho một tài khoản ở **Người dùng**.
+
+## Kịch bản phụ: hỏi đáp trên đồ thị
+
+Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật `EMBED_MODEL` và `COMPOSE_PROFILES=embed`, đợi một lần đồng bộ.
+
+1. **Hỏi.** `tp.mkt` mở **Hỏi đáp**, gõ "Năm nay phòng mình đã chi bao nhiêu cho quảng cáo, nhà cung cấp nào nhiều nhất?". Câu trả lời ngắn kèm các nút nguồn (ngân sách, nhà cung cấp, đề nghị lớn nhất); bấm một nút để xem nút đó và các liên kết.
+2. **Cùng câu hỏi, người khác.** `nv.kho` hỏi lại: không thấy ngân sách hay đề nghị của Marketing, vì quyền xem do đồ thị quyết định, không do lời dặn trong prompt.
+3. **Đề nghị tương tự** (cần `EMBED_MODEL`). `nv.mkt` gửi đề nghị mua sắm với Nội dung đề nghị "In banner cho sự kiện ra mắt sản phẩm", Loại chi "Sự kiện", Số tiền 8000000, Mã số thuế nhà cung cấp tùy ý; đợi lần đồng bộ (hoặc quản trị bấm "đồng bộ ngay"). `tp.mkt` mở việc duyệt đó: bảng tác động liệt kê, dưới "Đề nghị có nội dung gần giống", các đề nghị Sự kiện / Quảng cáo cũ của Marketing, không cần trùng từ nào. Nhân viên Kho không có việc duyệt này; hỏi câu ở bước 1 thì họ chỉ thấy dữ kiện của Kho, không thấy ngân sách hay đề nghị của Marketing (bước 2).
+
 ## Kịch bản phụ: liên thông dữ liệu
 
 Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 còn hạn đến 25/11/2026; sau ngày đó yếu tố "đang giữ tài sản" không còn hiện.
 
-1. **Đăng ký nguồn.** `qt.hethong` mở **Bản đồ liên thông** và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
+1. **Đăng ký nguồn.** `qt.hethong` mở **Đồ thị tổ chức › Liên thông dữ liệu** và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
    - Đề xuất: loại Tài sản, khóa `ma_ts`, `ten` → Tên, `ncc_ghi_tay` → Tên nhà cung cấp (ghi tay), `ngay_mua` → Ngày mua, `het_bao_hanh` → Ngày hết hạn. Đơn vị Kho vận chỉ do AI đề xuất; nếu đề xuất để trống đơn vị thì quản trị viên chọn "Kho vận".
    - Cột "Dạng dữ liệu" cho thấy AI chỉ thấy dạng, không thấy giá trị.
    - Bấm **Gửi xác nhận**.
@@ -93,10 +128,56 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
 5. **Dữ liệu lệch.** `ketoan` (Kế toán trưởng) có việc "Dữ liệu lệch: Số tài khoản của Quảng cáo Ánh Dương (mẫu)".
    - Mua hàng là nguồn gốc; số tài khoản Kế toán ghi khác.
    - Một đề nghị mua sắm với mã số thuế của Ánh Dương hiện "Số tài khoản của Quảng cáo Ánh Dương (mẫu) khác nhau giữa Phòng Mua hàng và Phòng Kế toán; Phòng Kế toán đang được giao xử lý." cho tới khi việc này được xử lý.
-6. **Bản đồ.** Quay lại **Bản đồ liên thông**:
+6. **Bản đồ.** Quay lại **Liên thông dữ liệu**:
    - khối Kho vận có số bản ghi và phần trăm đã liên kết;
    - đường nối hai nguồn ghi số nhà cung cấp chung;
    - bảng việc đang chờ xếp theo đơn vị.
+
+## Kịch bản phụ: quy chế thành đồ thị
+
+Dùng bản cài doanh nghiệp mới; quy chế mẫu "Quy chế chi tiêu nội bộ" (bản 1, 6 Điều) đã có sẵn cùng 8 liên kết đã xác nhận. Dùng tài khoản `qt.quytrinh` (quản trị quy trình, có vai trò `qt-tai-chinh` nên quản lý được ba quy trình chi).
+
+1. **Quy chế hôm nay.** `qt.quytrinh` mở **Quản lý quy trình › Quy chế**, mở quy chế mẫu. Điều 2, 3, 4 và 6 đã nối với dòng luật hoặc bước duyệt (Điều 4: cấp duyệt dòng "Vượt ngưỡng Trưởng phòng được duyệt" của ba quy trình và bước "Trưởng phòng duyệt" của mua sắm). Khung **Chưa có luật thực thi** chỉ còn Điều 1 (phạm vi) và Điều 5 (hồ sơ chứng từ).
+2. **Đề xuất.** Ở Điều 5 bấm **Đề xuất liên kết**: AI (hoặc từ khóa) đưa vài ứng viên kèm lý do. Đề xuất chưa có hiệu lực; không cần xác nhận cho kịch bản này.
+3. **Bản mới.** **Đăng phiên bản mới**, dán nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt` (Điều 4 đổi ngưỡng và thêm khoản về Kế toán trưởng, thêm Điều 7), bấm **Đăng**. Bấm **So sánh với bản trước**: Điều 4 "đổi", Điều 7 "thêm", và dưới Điều 4 là các quy trình bị ảnh hưởng (mua sắm, tạm ứng, thanh toán) kèm số đề nghị đang chạy.
+4. **Phải xem lại.** Về quy chế: các liên kết của Điều 4 hiện **Cần xem lại**. Bấm **Xác nhận lại** sau khi đọc.
+5. **Đồ thị.** `qt.hethong` gọi `POST /api/admin/ekg/sync` (hoặc đợi 5 phút): nút `Clause:quy-che-chi-tieu:Điều 4` có cạnh `enforcedBy` tới nút luật của ba quy trình.
+6. **Quyền.** `giamdoc` mở **Quản lý quy trình › Quy chế**: đọc được nhưng không có nút **Đăng quy chế**. Nhân viên thường không thấy mục này.
+
+Chạy lại: đăng cùng nội dung bản 2 lần thứ hai báo "Nội dung không đổi", không tạo bản 3. Muốn quay về bản 1 phải đặt lại dữ liệu demo (`scripts/reset-demo.sh`).
+## Kịch bản phụ: bài học từ đề nghị bị trả về
+
+Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài học (SC-0571…SC-0580, mua sắm thiết bị 21–45 triệu).
+
+1. **Bài học.** `qt.quytrinh` mở **Bản đồ vận hành › Bài học**, chọn Mua sắm. Trong danh sách có "Thiếu báo giá" (38 lần) và "Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp" (10 lần). Dòng sau có luật đề xuất: Loại chi = Thiết bị và Số tiền ≥ 21.000.000 đ, "10 trong 16 đề nghị như vậy trong 12 tháng đã bị trả về vì lý do này". "Thiếu báo giá" không có đề xuất vì không gắn với loại chi hay mức tiền.
+2. **Đưa vào luật.** Bấm **Đưa vào luật**, đọc luật bằng lời và bằng chứng, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Dòng đó có trạng thái đã áp dụng ở phiên bản mới.
+3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**, chọn loại chi Thiết bị: khung "Lưu ý từ các lần trước" nêu bài học. Nhập số tiền từ 21 triệu rồi **Kiểm tra trước khi gửi**: danh sách có lý do mới. Hệ thống không chặn gửi; người duyệt quyết định.
+4. **Ẩn.** `qt.quytrinh` bấm **Ẩn với người gửi** ở một bài học; tải lại biểu mẫu của `nv.mkt` thì lưu ý đó mất.
+
+## Kịch bản phụ: tác động của một thay đổi
+
+Dùng bản cài doanh nghiệp mới. `scripts/e2e-doanh-nghiep.sh` tự làm một vòng Bổ sung rồi từ chối đề nghị đó, nên không để lại đề nghị nào đang mở; hãy chuẩn bị tay trước khi demo.
+
+**Chuẩn bị.** `nv.mkt` gửi một **Đề nghị mua sắm** (ví dụ văn phòng phẩm 2 triệu); `tp.mkt` mở việc, chọn **Yêu cầu bổ sung** và ghi lý do; `nv.mkt` mở việc bổ sung rồi gửi lại. Đề nghị lại chờ ở `tp.mkt` và cứ để mở.
+
+1. **Sửa trên khung vẽ.** `qt.quytrinh` mở **Khung vẽ**, mở Đề nghị mua sắm, sửa dòng ngưỡng của Trưởng phòng trong bảng cấp duyệt (dòng "Vượt ngưỡng Trưởng phòng được duyệt", r4), bằng cách đổi điều kiện của dòng đó. Không triển khai: bản nháp chỉ nằm ở trình duyệt này.
+2. **Tác động.** Mở **Quản lý quy trình › Tác động thay đổi** (hoặc bấm **Tác động** ở dòng Mua sắm), chọn Mua sắm, **Bản nháp trên khung vẽ**, **Xem tác động**. Người trình bày thấy:
+   - bảng **Luật**: đúng một dòng **Đổi** của bảng cấp duyệt;
+   - bảng **Quy chế**: Điều 3 (nối với dòng đó) chuyển từ Khớp sang **Cần xem lại**. Nếu trước đó đã đăng quy chế bản 2 thì các liên kết của Điều 4 vốn đã ở **Cần xem lại**, hãy chỉ vào Điều 3;
+   - bảng **Đang chạy**: đề nghị đang mở ở phiên bản đang dùng, kèm đơn vị Phòng Marketing.
+3. **Đường đi thực tế.** Chọn phiên bản đang dùng, **Xem đường đi**: các bước chuyển mà đề nghị đã đi, vòng **Bổ sung** (Trưởng phòng sang Bổ sung rồi quay lại) ở mục lặp lại, và giờ trung bình ở từng bước.
+4. **Quyền.** `giamdoc` mở được trang nhưng chỉ so hai phiên bản; nhân viên thường không thấy mục này.
+
+## Kịch bản phụ: bản sao số
+
+Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ thống khác đọc được không". Dùng bản cài doanh nghiệp mới; cần hai màn hình.
+
+1. **Toàn cảnh.** `giamdoc` mở **Đồ thị tổ chức › Toàn cảnh**: tổ chức, 7 đơn vị, 3 quy trình chi với các bước, ngân sách, loại chi, nhà cung cấp.
+2. **Tìm và mở.** Gõ "marketing", chọn Phòng Marketing: thông tin, nguồn, người đứng đầu và ngân sách. Đề nghị gắn với ngân sách chứ không gắn thẳng với phòng, nên mở **Ngân sách Phòng Marketing 2026** (nút có "+N" đề nghị) rồi bấm **Thêm các mục liên quan vào hình** thì các đề nghị của phòng được vẽ ra.
+3. **Theo ngày.** Chọn ngày 2026-01-15 ở ô **Xem tại ngày**. Trên bản cài mới, lịch sử của bản sao bắt đầu từ lần đồng bộ đầu: nút và cạnh chưa có trước đó, chỉ ngân sách có ngày từ 1/1, nên hình chỉ còn các ngân sách (tệp xuất ở ngày đó còn mang cả đề nghị và quyết định theo ngày riêng). Nói rõ điều này; bấm **Hôm nay** để về toàn cảnh. Cấu trúc đổi theo thời gian (đổi tên phòng, người đứng đầu) chỉ thấy được sau khi bản cài đã chạy qua các lần đồng bộ đó.
+4. **Xuất chuẩn mở.** Bấm **Tải JSON-LD**: `@context` có `org` và `prov`; Phòng Marketing là `org:OrganizationalUnit`, `org:subOrganizationOf` tổ chức. Tệp không có tên đăng nhập.
+5. **Trực tiếp.** Màn hình thứ hai mở `#/trinh-dien`. `nv.mkt` gửi đề nghị "Mua bản quyền phần mềm thiết kế": dòng chữ chạy báo đề nghị mới của Mua sắm và nút `mua-sam` nhấp nháy. `tp.mkt` duyệt: bước nhấp nháy và số "Duyệt" lên 1.
+6. **Quyền xem.** `qt.quytrinh` mở **Đồ thị tổ chức › Toàn cảnh**: không có ngân sách nào, vì cơ sở dữ liệu không trả chứ không phải màn hình ẩn đi.
 
 ## Đường lui
 

@@ -6,6 +6,7 @@ import { parseXml, dataObjects, parseLookups, byTag, NS } from '../workflow/bpmn
 import { fixedReviewGroups } from '../insights/watch.js'
 import { expenseConfig } from './expense.js'
 import { isSystemProcess } from '../workflow/system.js'
+import { dmnXml } from './dmn-cache.js'
 
 const enc = encodeURIComponent
 // shortcut: one page of 1000 per Keycloak list and process-definition list, warned when exceeded; page with start/first past that size.
@@ -41,7 +42,7 @@ export function processOf(def, xml) {
 
 export async function readSources({ gw, svc, idp, log }) {
   const data = (path) => gw(svc, `/data/${path}`)
-  const [units, staff, budgets, history, registry, links, sources, labels, defs, accounts, realmRoles] = await Promise.all([
+  const [units, staff, budgets, history, registry, links, sources, labels, defs, accounts, realmRoles, quyChe, quyCheDieu, quyCheLienKet] = await Promise.all([
     data('ns_don_vi?select=ma_dv,ten,nhom_truong'),
     data('ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu'),
     data('tc_dinh_muc?select=don_vi,nam,han_muc,nguong_truong_phong'),
@@ -54,6 +55,10 @@ export async function readSources({ gw, svc, idp, log }) {
     gw(svc, `/workflow/repository/process-definitions?latest=true&size=${PAGE}`),
     keycloak(idp, `/users?first=0&max=${PAGE}&briefRepresentation=true`),
     keycloak(idp, '/roles'),
+    // Internal regulations (spec 4): clause bodies stay out, the graph needs titles and refs.
+    data('quy_che?select=ma,ten,phien_ban&order=ma'),
+    data('quy_che_dieu?select=ma,phien_ban,ref,thu_tu,tieu_de&order=ma,phien_ban,thu_tu'),
+    data('quy_che_lien_ket?select=ma,ref,loai,quy_trinh,dich,trang_thai&order=ma,ref,loai,quy_trinh,dich'),
   ])
   const warnIfFull = (count, what) => { if (count >= PAGE) log?.warn({ count, what }, 'ekg: more than one page; the rest is not in the graph') }
   warnIfFull(accounts.length, 'accounts')
@@ -72,7 +77,10 @@ export async function readSources({ gw, svc, idp, log }) {
     firstName: u.firstName ?? '', lastName: u.lastName ?? '', email: u.email ?? '', roles: rolesOf.get(u.username) ?? [] }))
 
   for (const e of registry) if (!VIEW.test(e.view)) throw new Error(`ekg_nguon: "${e.view}" is not a view name`)
-  const recordRows = await Promise.all(registry.map((e) => data(`${e.view}?select=*`)))
+  const recordRows = await Promise.all(registry.map((e) => data(`${e.view}?select=*`).catch((err) => {
+    // All or nothing: skipping the view would close its nodes. The error names it for the map.
+    throw Object.assign(new Error(`Không đọc được nguồn "${e.view}": ${err.detail ?? err.message}`), { cause: err })
+  })))
   const records = Object.fromEntries(registry.map((e, i) => [e.view, recordRows[i]]))
 
   const processes = (await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
@@ -86,6 +94,12 @@ export async function readSources({ gw, svc, idp, log }) {
       return null
     }
   }))).filter(Boolean)
+
+  // The decision tables of processes that a confirmed regulation link points into, to know which rows still exist (spec 4, C4).
+  // A pinned key names one deployment, so each is read once (dmn-cache); a failed read fails the whole read.
+  const withRules = new Set(quyCheLienKet.filter((l) => l.trang_thai === 'dong-y' && l.loai === 'luat').map((l) => l.quy_trinh))
+  const quyCheDmns = Object.fromEntries(await Promise.all(processes.filter((p) => withRules.has(p.key)).map(async (p) =>
+    [p.key, (await Promise.all(p.rules.map((k) => dmnXml(gw, svc, k)))).filter(Boolean)])))
 
   // Every page of a Flowable query; a row that a new one pushed across a page boundary is kept once.
   // shortcut: an open task completed between two page reads pulls the next page up by one and can skip a task (only above 1000 open tasks of one process), page by a stable key (e.g. createTime asc) if that size is reached.
@@ -116,7 +130,7 @@ export async function readSources({ gw, svc, idp, log }) {
     : [[], []]
 
   return {
-    units, staff, budgets, history, registry, links, records, sources,
+    units, staff, budgets, history, registry, links, records, sources, quyChe, quyCheDieu, quyCheLienKet, quyCheDmns,
     roles: roleNames.map((ma) => ({ ma, ten: label.get(ma) ?? ma })),
     users, processes,
     instances: perProcess.flatMap((x) => x.instances),

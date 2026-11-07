@@ -5,11 +5,18 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 
 - Dữ liệu doanh nghiệp mẫu mang ngày 2025-11-01 … 2026-10-31, ngân sách cho 2026 và 2027. Sau 2027 phải dời ngày trong bộ sinh dữ liệu. Chuyển một bản cài giữa hai chế độ (trường và doanh nghiệp) cần volume trống.
 - Đồ thị tri thức:
-  - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
+  - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp tên nhà cung cấp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
   - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.
   - Mức tác động chỉ để tham khảo và không đổi định tuyến.
   - Mỗi lần đồng bộ đọc đủ mọi hồ sơ và bước đang chờ của quy trình chi; danh sách tài khoản, người giữ vai trò và quy trình đã triển khai đọc tối đa 1000 dòng và cảnh báo khi còn nữa; gửi cả đồ thị trong một lời gọi và cảnh báo khi trên 5 MB.
+  - Một nguồn đã đăng ký mà không đọc được sẽ chặn cả lần đồng bộ cho đến khi sửa nguồn đó hoặc bỏ đăng ký. Bản đồ cho biết nguồn nào.
   - Một bản cài là một tổ chức.
+  - Hộp đen quyết định: niêm phong ghi sau khi Flowable nhận quyết định, không đúng một lần (chưa có outbox); ghi lỗi chỉ vào nhật ký nên có thể thiếu một bản ghi. `api.kiem_hop_den` duyệt cả sổ mỗi lần gọi. Chỉ đề nghị chi mới được niêm phong. Người có quyền quản trị CSDL vẫn viết lại được cả chuỗi và nội dung ([ADR 0009](adr/0009-hop-den-quyet-dinh.md)).
+  - Thử vắng mặt: vắng mặt chỉ là giả định, ứng dụng không có dữ liệu nghỉ phép và không lưu gì. Dự báo là số quyết định 90 ngày gần nhất chia 90 nhân số ngày, tính mọi quyết định của người đó (kể cả ở vai trò có người khác cùng giữ) khi họ giữ một mình ít nhất một vai trò, nên có thể cao hơn thực tế. Cửa sổ 90 ngày tính lùi từ hôm nay trên dữ liệu mẫu cố định (sổ chi cũ kết thúc 28/10/2026), nên số liệu demo giảm dần theo ngày. Chỉ đọc 100 quy trình đầu tiên. Nhóm duyệt là biến (người đứng đầu đơn vị của người gửi) được đọc từ dữ liệu hiện tại của đề nghị. Người giữ vai trò đọc tối đa 50 mỗi vai trò. Việc của phiên bản cũ ở bước mà phiên bản mới nhất không còn không biết ai duyệt: việc chưa giao tính vào "chưa xác định được ai duyệt", việc đã giao cho người vắng vẫn là việc tắc (cột bước để trống). Flowable đọc tối đa 1000 mỗi quy trình, vượt thì trang ghi "chỉ đọc được một phần".
+  - Tổ chức theo ngày: chỉ nút và dữ liệu có ngày; cạnh và cấu trúc (đơn vị, người đứng đầu, quy trình) chỉ có từ lần đồng bộ đầu, trước đó màn hình ghi "chưa ghi nhận trước …"; ngân sách tính từ 1/1 của năm. Đề nghị đọc theo phiên bản mới nhất của nó (trạng thái và ngày quyết định hiện nay), và các phiên bản cũ được xem theo quy tắc phạm vi của hôm nay.
+  - Bài học: gom lý do theo từ (không dùng AI hay embedding), nên hai câu cùng nghĩa khác từ là hai bài học. Đọc tối đa 5000 đề nghị mỗi quy trình trong 365 ngày gần nhất. Luật chỉ đặt được trên trường Loại chi và Số tiền bắt buộc của quy trình; quy trình không có đủ hai trường này chỉ có bài học và lưu ý. Cập nhật bản gói sẵn của quy trình có thể thay một luật đã triển khai bằng bảng lý do gốc. Bài học không tự gỡ khi mẫu lỗi mất đi.
+  - Bài học ở dữ liệu mẫu: cửa sổ 365 ngày tính lùi từ ngày hôm nay, còn dữ liệu mẫu cố định đến 2026-11-01 nên bài học mẫu mờ dần. Mức tiền tối thiểu của luật đề xuất tăng từ 21 lên 22 triệu từ khoảng giữa 02/2027; số đề nghị làm bằng chứng giảm từ 10 xuống 5 vào khoảng giữa 04/2027 (tỷ lệ vẫn trên 50%); bài học còn dưới 3 đề nghị và biến mất khoảng giữa 08/2027.
+  - Hỏi đáp: tối đa 3 bước tra cứu mỗi câu hỏi, chỉ trên đề nghị chi, ngân sách và các danh mục; không trả lời về một người cụ thể. Tìm theo nghĩa cần model nhúng chạy trên máy chủ (`EMBED_MODEL`); không có thì tìm theo từ khóa. Khi cộng tiền, từ khóa tách thành cụm bằng dấu phẩy, chấm phẩy hoặc "hoặc": đề nghị phải có đủ mọi từ của ít nhất một cụm (tối đa 6 cụm). Số "đã duyệt" của ngân sách trong đồ thị tính theo ngày quyết định (cùng cách với sổ chi), nên vẫn có thể lệch tổng quan khi một phiếu bị thu hồi hoặc một lần duyệt không có phiếu. Tìm tuần tự trên vector, chưa có chỉ mục (chậm dần khi trên khoảng 20.000 đề nghị).
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
   - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
   - Một mục dữ liệu lệch được nhận ra qua các lần đồng bộ bằng dấu vân tay gồm cả các giá trị lệch. Khi giá trị của một mục đang mở đổi mà vẫn lệch (ví dụ một phòng sửa sang giá trị thứ ba), mục cũ tự đóng và việc của nó bị hủy, rồi một mục mới mở với việc mới, không mang ghi chú của mục cũ; mục cũ giữ lịch sử của nó. Mục đã "chấp nhận khác biệt" cũng thành mục mới cần xử lý khi giá trị đổi.
@@ -21,6 +28,32 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
   - Ở doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`), một nguồn mẫu mà quản trị viên đã gỡ sẽ có lại ở lần khởi động sau, ở trạng thái hoạt động và không cần xác nhận, vì mỗi lần khởi động đều chạy lại dữ liệu mẫu (`app/sql/demo/doanh-nghiep/003_ekg.sql`, `ON CONFLICT (view) DO NOTHING`) và dữ liệu mẫu chỉ bỏ qua các dòng đang có.
   - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
+- Tác động thay đổi:
+  - Đề nghị đang chạy không được chuyển sang phiên bản mới; trang chỉ cho biết chúng đang ở đâu.
+  - Bản nháp chỉ đọc từ trình duyệt này (cùng nơi khung vẽ giữ bản nháp); đổi trình duyệt hay xóa dữ liệu trang thì không còn bản nháp để so.
+  - Chỉ liệt kê đổi ở bước, thứ tự bước và dòng của bảng luật; thay đổi khác (ví dụ điều kiện của đường đi) chỉ được báo là có (`thayDoiKhac`), không nêu chi tiết, và không báo được khi hệ thống không đọc nghĩa của quy trình.
+  - Nhánh song song được đọc theo thứ tự bắt đầu, nên cạnh đi qua có thể không đúng thứ tự thật.
+  - Đường đi thực tế cần lịch sử hoạt động của Flowable ở mức audit trở lên; mức thấp hơn thì không có dữ liệu. Đọc tối đa 10 trang 1000 dòng; quá mức đó thì có cảnh báo `limited`. Đề nghị đang mở cũng được tính.
+  - Đang chạy đọc tối đa 1000 đề nghị mở và 1000 việc mở; vượt mức đó thì có cảnh báo `limited`.
+  - Đơn vị chỉ có với quy trình có số tiền và đơn vị chịu chi, và chỉ đếm đề nghị đã có cả số tiền lẫn đơn vị.
+  - Bản nháp dựa trên phiên bản cũ hơn 100 phiên bản gần nhất được đọc thì trả `404 Không tìm thấy phiên bản này`, không đánh dấu là bản nháp cũ.
+- Bản sao số:
+  - Trung tâm sự kiện nằm trong một tiến trình BFF; chạy nhiều bản BFF thì màn hình trình chiếu chỉ nghe sự kiện của bản mình nối vào.
+  - Việc Flowable tự chuyển (hẹn giờ, nhân viên AI) chỉ hiện sau lần đồng bộ 5 phút, dưới dạng `dong-bo`.
+  - Luồng trực tiếp không phát lại sự kiện đã lỡ; sau khi nối lại, màn hình tải lại khung. Quản trị quy trình chỉ nghe các quy trình mình quản lý, chốt lúc mở màn hình.
+  - Khung có 150 nút theo thứ tự lấp; tải khung ở đồ thị lớn tốn khoảng 0,9 giây với 20 000 cạnh dày vì row-level security kiểm từng cạnh chạm nút đã vẽ. Hình chứa tối đa 300 nút. Tệp xuất tối đa 5000 nút và 20 000 cạnh.
+  - Đọc theo ngày xét quyền xem theo quy tắc hôm nay. Cấu trúc (đơn vị, quy trình, vai trò …) và mọi cạnh chỉ có từ lần đồng bộ đầu; ngân sách tính từ 1/1, đề nghị, quyết định và phiếu theo ngày của chúng. Nên trên bản cài mới, hình ở ngày trước đó chỉ còn ngân sách, còn tệp xuất còn mang cả đề nghị và quyết định theo ngày riêng.
+  - Ánh xạ ORG và PROV-O là cách diễn giải, thuật ngữ `dxos:` là của riêng dự án. Tệp NGSI-LD là tài liệu để nạp vào broker, không phải broker. JSON-LD bỏ thuộc tính của cạnh trừ `position` của `memberOf`.
+  - Tệp xuất thay mã Person, Vendor và Record bằng mã băm có khóa (khóa là bí mật của máy chủ), nên không đảo ngược được nếu không có bí mật đó; đổi bí mật thì các mã này đổi theo. Cùng cách này áp cho nhãn trùng khóa, tên đăng nhập hoặc mã dòng; nhãn khác (ví dụ tên một đơn vị) vẫn nguyên.
+- Quy chế nội bộ:
+  - Chỉ tách theo "Điều N." và khoản "N."; đánh số Điều bắt đầu lại ở mỗi chương không được hỗ trợ.
+  - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.
+  - Văn bản dài hơn 200 000 ký tự bị từ chối; tối đa 500 Điều/khoản, mỗi Điều tối đa 20 000 ký tự.
+  - Đề xuất theo từ khóa thô (cần chung ít nhất hai từ có nghĩa); AI chỉ chọn trong danh sách ứng viên và có thể chọn sai, nên mọi liên kết cần người xác nhận.
+  - Đề xuất liên kết chỉ xét 100 quy trình đầu tiên.
+  - Liên kết theo mã dòng luật, mà mã này theo thứ tự (`r1`, `r2`, …): chèn một dòng lên trên làm các mã sau dịch chuyển. Liên kết khi đó hiện **Cần xem lại** (`xem-lai`) hoặc **Dòng luật không còn** (`mat`); người xác nhận lại.
+  - Liên kết tới quy trình đã gỡ chỉ người đã xác nhận nó mới từ chối được; nếu tài khoản đó bị xóa, liên kết vẫn ở trạng thái "mất" cho đến khi được xóa trong cơ sở dữ liệu.
+  - Chỉ nối được tới dòng luật và bước duyệt của quy trình đã triển khai; chưa nối tới điều kiện ngoài bảng luật.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP).

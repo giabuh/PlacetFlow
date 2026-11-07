@@ -7,10 +7,15 @@ import { vnDate, daysBetween, addDays } from '../dates.js'
 import { highest, vnd, pct, day, month } from '../format.js'
 import { expenseConfig, requestFacts } from '../expense.js'
 
-test('node and edge kinds are exactly what the SQL CHECKs allow', () => {
-  const sql = readFileSync(new URL('../../../sql/009_ekg.sql', import.meta.url), 'utf8')
+const kindLists = (sql, re) => [...sql.matchAll(re)].map((m) => [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]))
+
+test('node and edge kinds are exactly what the newest SQL CHECKs allow', () => {
+  const sql = readFileSync(new URL('../../../sql/015_quy_che.sql', import.meta.url), 'utf8')
   // The node CHECK comes first in the file, then the edge CHECK.
-  assert.deepEqual([...sql.matchAll(/kind text NOT NULL CHECK \(kind IN \(([^)]*)\)\)/g)].map((m) => [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])), [NODE_KINDS, EDGE_KINDS])
+  assert.deepEqual(kindLists(sql, /ADD CONSTRAINT \w+ CHECK \(kind IN \(([^)]*)\)\)/g), [NODE_KINDS, EDGE_KINDS])
+  // 009 still holds the first lists, which 015 only extends.
+  const first = kindLists(readFileSync(new URL('../../../sql/009_ekg.sql', import.meta.url), 'utf8'), /kind text NOT NULL CHECK \(kind IN \(([^)]*)\)\)/g)
+  assert.deepEqual(first, [NODE_KINDS.slice(0, -2), EDGE_KINDS.slice(0, -2)])
 })
 
 test('keys are normalized the same way in every department', () => {
@@ -108,12 +113,17 @@ test('conflicts are checked on keys only; every concept and kind has a screen la
   assert.equal(CONCEPT_LABEL.taxCode, 'Mã số thuế')
   for (const cs of Object.values(CONCEPTS)) for (const c of cs) assert.ok(CONCEPT_LABEL[c], c)
   for (const k of Object.keys(CONCEPTS)) assert.ok(KIND_LABEL[k], k)
-  assert.equal(EDGE_KINDS.at(-1), 'suppliedBy')
+  assert.deepEqual(EDGE_KINDS.slice(-3), ['suppliedBy', 'hasClause', 'enforcedBy'])
 })
 
 test('010 widens the CHECKs of an existing database to the same lists', () => {
   const sql = readFileSync(new URL('../../../sql/010_ekg_lien_thong.sql', import.meta.url), 'utf8')
   const list = (name) => [...new RegExp(`ADD CONSTRAINT ${name} CHECK \\((?:kind|thuc_the) IN \\(([^)]*)\\)\\)`).exec(sql)[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])
-  assert.deepEqual(list('edge_kind_check'), EDGE_KINDS)
+  assert.deepEqual(list('edge_kind_check'), EDGE_KINDS.slice(0, -2))
   assert.deepEqual(list('ekg_nguon_thuc_the_check'), Object.keys(CONCEPTS))
+})
+
+test('regulation keys', () => {
+  assert.equal(KEY.policy('qc-chi-tieu'), 'Policy:qc-chi-tieu')
+  assert.equal(KEY.clause('qc-chi-tieu', 'Điều 4.2'), 'Clause:qc-chi-tieu:Điều 4.2')
 })

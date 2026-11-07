@@ -17,7 +17,7 @@ function checkAttachment(values) {
 }
 
 export function requestAccess(ctx) {
-const { gw, taskForm, startForm, words, w, W, ekgSync } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log } = ctx
 
 // A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
@@ -90,6 +90,8 @@ async function completeTask(svc, user, task, values) {
       { name: 'approvers', type: 'string', value: (previous.approvers || ',').includes(`,${user.username},`) ? previous.approvers : `${previous.approvers || ','}${user.username},` },
     ]
   }
+  // The impact as the reviewer saw it, read before the decision syncs into the graph.
+  const seal = isReview(props) ? await ekg?.sealFor?.(user, task, previous).catch(() => null) : null
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
     // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
@@ -97,8 +99,18 @@ async function completeTask(svc, user, task, values) {
     if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
     throw e
   })
+  if (seal) {
+    await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
+      quy_trinh: String(task.processDefinitionId ?? '').split(':')[0], quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: seal } } })
+      .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
+  }
   // The graph learns of the decision a few seconds later; never fails the decision.
-  ekgSync?.touch()
+  try { ekgSync?.touch() } catch (err) { log.error(err) }
+  const quyTrinh = String(task.processDefinitionId ?? '').split(':')[0]
+  if (quyTrinh && !isSystemProcess(quyTrinh)) {
+    const ketQua = ['duyet', 'tu-choi', 'bo-sung'].includes(draft.values.decision) ? draft.values.decision : undefined
+    try { live?.publish({ loai: 'quyet-dinh', quyTrinh, buoc: task.taskDefinitionKey, ketQua }) } catch { /* a live screen never undoes a decision */ }
+  }
 }
 
 return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment }

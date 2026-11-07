@@ -38,6 +38,7 @@ export function createNarrator({ chat = llmChat, timeoutMs = 20_000, log, system
     try {
       const answer = await timeout(Promise.resolve(chat([{ role: 'system', content: system }, { role: 'user', content: prompt }], [])), timeoutMs)
       const text = String(answer?.content ?? '').trim()
+      // No absolute value of a negative figure: the guard cannot tell "thiếu 5.000.000 đ" from "còn 5.000.000 đ".
       const allowed = new Set(lines.flatMap((l) => numbersOf(l)).flatMap((n) => [n, ...n.split('/')]))
       if (!text || text.length > MAX || !numbersOf(text).every((n) => allowed.has(n))) return fixed
       if (cache.size >= CACHE) cache.delete(cache.keys().next().value)

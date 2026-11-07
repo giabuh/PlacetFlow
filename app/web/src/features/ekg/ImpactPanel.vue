@@ -4,18 +4,19 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
-import { dateTime, money } from '../../core/format.js'
-import { t } from '../../core/terms.js'
+import { date, dateTime, money } from '../../core/format.js'
+import { T, t } from '../../core/terms.js'
 import { budgetBar, groupFactors, lit, pathText, stale } from './impact.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import MiniGraph from './MiniGraph.vue'
 
-const props = defineProps({ impact: Object, error: String, loading: Boolean })
+const props = defineProps({ impact: Object, error: String, loading: Boolean, similar: Object })
 const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
 const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
 const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+const SIMILAR_TONE = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
 const chosen = ref(null)
 const showGraph = ref(false)
 watch(() => props.impact, () => { chosen.value = null })
@@ -48,6 +49,8 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
         </div>
         <p class="mt-1 text-micro text-fog">
           Đã duyệt {{ money(impact.budget.approved) }} · đang chờ {{ money(impact.budget.pending) }} · {{ t('hoSo') }} này {{ money(impact.budget.amount) }} / hạn mức {{ money(impact.budget.limit) }}
+          <template v-if="Number.isFinite(impact.budget.remaining)"> · {{ impact.budget.remaining < 0 ? `vượt ${money(-impact.budget.remaining)}` : `còn lại ${money(impact.budget.remaining)}` }}</template>
+          <template v-if="impact.budget.runOut && impact.budget.remaining > 0"> · hết vào khoảng {{ date(impact.budget.runOut) }} (cuối năm {{ date(impact.budget.yearEnd) }})</template>
         </p>
       </section>
       <section v-for="g in groups" :key="g.dimension" :aria-labelledby="`h-impact-${g.dimension}`">
@@ -56,10 +59,24 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
           <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`">
             <button type="button" class="flex w-full items-start gap-2 rounded-button border px-3 py-2 text-left"
               :class="chosen === f ? 'border-blue bg-blue-tint' : 'border-ash'" :aria-pressed="chosen === f" @click="chosen = chosen === f ? null : f">
-              <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+              <UiBadge class="w-36! shrink-0 justify-center whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
               <span class="wrap-anywhere">{{ f.text }}</span>
             </button>
             <p v-if="chosen === f" class="mt-1 pl-3 text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(f.path) }}</p>
+          </li>
+        </ul>
+      </section>
+      <section v-if="similar?.search === 'semantic' && similar.items?.length" aria-labelledby="h-impact-similar">
+        <h4 id="h-impact-similar" class="text-small font-medium">{{ T('deNghi') }} có nội dung gần giống</h4>
+        <ul class="mt-1.5 flex flex-col gap-2">
+          <li v-for="s in similar.items" :key="s.key" class="flex flex-col gap-1 rounded-button border border-ash px-3 py-2">
+            <span class="wrap-anywhere">{{ s.label }}</span>
+            <span class="flex flex-wrap items-center gap-2 text-micro text-fog">
+              <UiBadge :tone="SIMILAR_TONE[s.status] ?? 'neutral'">{{ s.statusLabel }}</UiBadge>
+              <span>{{ money(s.amount) }}</span>
+              <span v-if="s.submittedAt">{{ date(s.submittedAt) }}</span>
+              <span>giống {{ Math.round(s.similarity * 100) }}%</span>
+            </span>
           </li>
         </ul>
       </section>

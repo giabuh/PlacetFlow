@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+// Decision black box (spec 3, C4): list and check the sealed decisions the viewer may read, and the organization as of a date.
+import { HttpError } from '../errors.js'
+import { orDown } from './gateway-errors.js'
+import { processName } from '../workflow/forms.js'
+import { manages } from '../workflow/ownership.js'
+import { isSystemProcess } from '../workflow/system.js'
+import { managersOf } from '../workflow/definitions.js'
+import { vnToday } from './dates.js'
+
+const enc = encodeURIComponent
+const PAGE = 30
+const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
+const BAD_DATE = 'Ngày không hợp lệ'
+const DOWN_DATE = 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau'
+const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
+const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+
+// Leaders and process admins only; the digital twin and the time-travel screen share it.
+export function guard(req) {
+  if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
+}
+
+// A PostgREST list value is double-quoted so a comma or parenthesis in a name cannot split it.
+const encAll = (s) => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+const quoted = (s) => encAll(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+
+// A seal is sound only when all three checks of api.kiem_hop_den hold.
+export const sealOk = (k) => Boolean(k && k.bam_khop && k.so_khop && k.chuoi_khop)
+
+export const kiem = (gw, svc, seq) => gw(svc, '/data/rpc/kiem_hop_den', { method: 'POST', body: { p: { seq } } })
+
+// The seals of one request for its tracking page: no body, only whether each still checks out.
+// A failed read never fails the page: no seals, or a seal that does not check out, and a warning.
+export async function sealsOf(gw, svc, pid, log) {
+  let rows
+  try {
+    rows = await gw(svc, `/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.${enc(pid)}&order=seq`)
+  } catch (err) {
+    log?.warn({ err, pid }, 'decision seals unavailable')
+    return []
+  }
+  return Promise.all(rows.map(async (r) => ({ seq: r.seq, at: r.at, decision: r.quyet_dinh,
+    ok: sealOk(await kiem(gw, svc, r.seq).catch((err) => { log?.warn({ err, pid, seq: r.seq }, 'decision seal check failed'); return null })) })))
+}
+// A real calendar date: build it from its parts and compare them back.
+export const realDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
+}
+
+export const latestDefinitions = async (gw, svc) =>
+  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+
+// One rule for a capped Flowable read: limited when its total exceeds the page size, or (no total) when the page came back full.
+export const isLimited = (read, size) => (read.total == null ? read.data.length >= size : read.total > size)
+
+// The keys of the processes the user manages, among the latest non-system definitions (also scopes the live screen).
+export async function managedKeys(defs, definitionXml, svc, user) {
+  const all = await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, d.id)) })))
+  return all.filter((p) => manages(user.roles, p.managers)).map((p) => p.key)
+}
+
+export function hopDenRoutes(app, ctx) {
+const { gw, bffToken, definitionXml } = ctx
+
+// The PostgREST filter for what the viewer may read: null = everything, '' = nothing, else `or=(...)`.
+// Its decider, the leaders, and administrators of the process (as /api/overview's admin scope).
+async function readable(svc, user) {
+  if (user.roles.includes('ban-giam-doc')) return { filter: null, names: await names(svc) }
+  const defs = await definitions(svc)
+  const admin = user.roles.includes('quan-tri-quy-trinh')
+    ? await managedKeys(defs, definitionXml, svc, user)
+    : []
+  const parts = [`nguoi.eq.${quoted(user.username)}`, ...(admin.length ? [`quy_trinh.in.(${admin.map(quoted).join(',')})`] : [])]
+  return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d)])) }
+}
+const definitions = (svc) => latestDefinitions(gw, svc)
+const names = async (svc) => new Map((await definitions(svc)).map((d) => [d.key, processName(d)]))
+
+app.get('/api/hop-den', async (req) => {
+  const cursor = req.query.cursor
+  if (cursor !== undefined && !/^\d{1,15}$/.test(String(cursor))) throw new HttpError(400, 'Con trỏ không hợp lệ')
+  const svc = await bffToken()
+  const { filter, names } = await readable(svc, req.user)
+  const select = 'seq,at,process_instance_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name'
+  const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor)}` : ''}${filter ? `&${filter}` : ''}`)
+  const page = rows.slice(0, PAGE)
+  return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
+    title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
+  next: rows.length > PAGE ? page[PAGE - 1].seq : null }
+})
+
+app.get('/api/hop-den/:seq', async (req) => {
+  if (!/^\d{1,15}$/.test(req.params.seq)) throw new HttpError(404, NOT_FOUND)
+  const svc = await bffToken()
+  const { filter, names } = await readable(svc, req.user)
+  const [row] = await gw(svc, `/data/hop_den?select=*&seq=eq.${req.params.seq}${filter ? `&${filter}` : ''}`)
+  const check = row && await kiem(gw, svc, row.seq)
+  if (!check) throw new HttpError(404, NOT_FOUND)
+  const body = row.noi_dung ?? {}
+  return { seq: row.seq, at: row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
+    title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
+    step: body.step ?? null, body,
+    check: { bamKhop: check.bam_khop, soKhop: check.so_khop, chuoiKhop: check.chuoi_khop, dauSo: check.dau_so } }
+})
+
+// The organization at a date and today, both read with the user's own token (row-level security decides what they see).
+app.get('/api/theo-ngay', async (req) => {
+  guard(req)
+  const ngay = req.query.ngay
+  const valid = typeof ngay === 'string' && realDate(ngay)
+  const today = vnToday()
+  if (!valid || ngay < '2000-01-01' || ngay > today) throw new HttpError(400, BAD_DATE)
+  const at = (d) => gw(req.user.token, '/data/rpc/ekg_tai_ngay', { method: 'POST', body: { p: { ngay: d } } })
+  const [atDate, homNay] = await orDown(DOWN_DATE, () => Promise.all([at(ngay), at(today)]), BAD_DATE)
+  return { ngay: atDate, homNay }
+})
+}

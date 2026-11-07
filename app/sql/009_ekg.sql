@@ -50,14 +50,26 @@ REVOKE ALL ON ekg.node, ekg.edge, ekg.scope_grant, ekg.sync_state FROM PUBLIC, a
 GRANT SELECT ON ekg.node, ekg.edge, ekg.scope_grant TO app_user, app_service;
 GRANT SELECT ON ekg.sync_state TO app_service;
 
+-- The head of a request's unit reads it (spec 9, Decision 7): the head step's candidate group is dynamic, so no scope grant
+-- covers it. SECURITY DEFINER: a policy on ekg.node cannot read ekg.node under its own row-level security.
+CREATE OR REPLACE FUNCTION ekg.heads_unit(p_unit text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT p_unit IS NOT NULL AND EXISTS (SELECT 1 FROM ekg.node u WHERE u.key = 'Unit:' || p_unit AND u.valid_to IS NULL
+    AND u.props ->> 'head' IS NOT NULL
+    AND (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? (u.props ->> 'head'))
+$$;
+REVOKE ALL ON FUNCTION ekg.heads_unit(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ekg.heads_unit(text) TO app_user;
+
 -- A node is readable by a user when its scope is org, when one of the user's realm roles holds a grant on its scope, or when it
--- is a request the user sent. restricted is never granted (api.ekg_sync refuses it).
+-- is a request the user sent or a request of a unit the user heads. restricted is never granted (api.ekg_sync refuses it).
 CREATE OR REPLACE FUNCTION ekg.readable(p_scope text, p_kind text, p_props jsonb) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT p_scope = 'org'
     OR EXISTS (SELECT 1 FROM ekg.scope_grant g WHERE g.scope = p_scope
                AND (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? g.role)
     OR (p_kind = 'Request' AND p_props ->> 'submitter' = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username')
+    OR (p_kind = 'Request' AND ekg.heads_unit(p_props ->> 'unit'))
 $$;
 REVOKE ALL ON FUNCTION ekg.readable(text, text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ekg.readable(text, text, jsonb) TO app_user;
@@ -194,17 +206,20 @@ GRANT SELECT ON api.ekg_nguon TO app_service;
 -- whether the request being routed is in the graph yet. -1 days: no spending in 90 days, no projection.
 CREATE OR REPLACE VIEW api.ekg_ngan_sach AS
 WITH y AS (SELECT extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int AS nam, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS hom_nay),
-b AS (SELECT n.props ->> 'unit' AS don_vi, (n.props ->> 'limit')::bigint AS han_muc FROM ekg.node n, y
+b AS (SELECT n.props ->> 'unit' AS don_vi, (n.props ->> 'limit')::numeric AS han_muc FROM ekg.node n, y
       WHERE n.valid_to IS NULL AND n.kind = 'Budget' AND (n.props ->> 'year')::int = y.nam),
-s AS (SELECT n.props ->> 'unit' AS don_vi, sum((n.props ->> 'amount')::bigint) AS da_duyet,
-             sum((n.props ->> 'amount')::bigint) FILTER (WHERE (n.props ->> 'decidedAt')::date > y.hom_nay - 90) AS chi_90
+-- da_duyet: decided this year. chi_90: the last 90 days, whatever the year (so it does not restart on 1 January).
+s AS (SELECT n.props ->> 'unit' AS don_vi,
+             sum((n.props ->> 'amount')::numeric) FILTER (WHERE extract(year FROM (n.props ->> 'decidedAt')::date) = y.nam) AS da_duyet,
+             sum((n.props ->> 'amount')::numeric) FILTER (WHERE (n.props ->> 'decidedAt')::date > y.hom_nay - 90) AS chi_90
       FROM ekg.node n, y WHERE n.valid_to IS NULL AND n.kind = 'Request' AND n.props ->> 'status' = 'approved'
-        AND extract(year FROM (n.props ->> 'decidedAt')::date) = y.nam GROUP BY 1),
-k AS (SELECT b.don_vi, b.han_muc, coalesce(s.da_duyet, 0)::bigint AS da_duyet, coalesce(s.chi_90, 0)::bigint AS chi_90 FROM b LEFT JOIN s USING (don_vi)),
-d AS (SELECT k.*, CASE WHEN k.chi_90 = 0 THEN -1 ELSE greatest(0, floor((k.han_muc - k.da_duyet) / (k.chi_90 / 90.0)))::int END AS ngay FROM k)
-SELECT d.don_vi, d.han_muc, d.da_duyet,
-       floor(100.0 * d.da_duyet / nullif(d.han_muc, 0))::int AS ti_le_da_dung,
-       (d.chi_90 / 3)::bigint AS toc_do_chi_thang,
+        AND ((n.props ->> 'decidedAt')::date > y.hom_nay - 90 OR extract(year FROM (n.props ->> 'decidedAt')::date) = y.nam) GROUP BY 1),
+k AS (SELECT b.don_vi, b.han_muc, coalesce(s.da_duyet, 0) AS da_duyet, coalesce(s.chi_90, 0) AS chi_90 FROM b LEFT JOIN s USING (don_vi)),
+-- At most 100 years: a tiny spend against a big limit would overflow the int.
+d AS (SELECT k.*, CASE WHEN k.chi_90 = 0 THEN -1 ELSE least(36500, greatest(0, floor((k.han_muc - k.da_duyet) / (k.chi_90 / 90.0))))::int END AS ngay FROM k)
+SELECT d.don_vi, d.han_muc::bigint, d.da_duyet::bigint,
+       least(floor(100.0 * d.da_duyet / nullif(d.han_muc, 0)), 1000000)::int AS ti_le_da_dung,
+       round(d.chi_90 / 3)::bigint AS toc_do_chi_thang,
        d.ngay AS so_ngay_den_khi_can,
        d.ngay >= 0 AND y.hom_nay + d.ngay < make_date(y.nam, 12, 31) AS can_truoc_cuoi_nam
 FROM d CROSS JOIN y;

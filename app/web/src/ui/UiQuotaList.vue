@@ -24,7 +24,7 @@ const rows = computed(() => props.quotas.map((q) => {
   <ul v-else class="flex flex-col gap-4">
     <li v-for="q in rows" :key="q.unit" class="min-w-0">
       <div class="flex flex-wrap items-baseline justify-between gap-x-3 text-body">
-        <span class="min-w-0 wrap-anywhere">{{ q.unit }}</span>
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-2"><span class="wrap-anywhere">{{ q.unit }}</span><slot name="action" :quota="q" /></span>
         <span class="shrink-0 tabular-nums"><span class="sr-only">Đã dùng </span>{{ money(q.used) }} / {{ money(q.limit) }}</span>
       </div>
       <div class="mt-1.5 h-1.5 rounded-pill bg-paper" aria-hidden="true">

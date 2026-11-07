@@ -93,7 +93,7 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 |---|---|
 | `2280600001` | Sinh viên: xin giấy xác nhận, nhờ AI điền giúp, tải PDF có QR |
 | `canbo.ctsv` | Cán bộ CTSV: hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy |
-| `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
+| `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình › Quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
 | `bgd.hieutruong` | Lãnh đạo: tổng quan, bản đồ vận hành, cài đặt tên và từ ngữ của tổ chức |
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
@@ -112,7 +112,7 @@ Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng 
 | `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
 | `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
 | `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`) | Khung vẽ, triển khai, chạy thử ba quy trình chi |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Khung vẽ, triển khai, chạy thử ba quy trình chi; trang **Bài học** |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
 
@@ -195,7 +195,7 @@ docker compose down             # dừng
 - Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/ADD_A_PROCESS.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
 
 **Lãnh đạo**
-- Tổng quan theo kỳ, bản đồ vận hành (hồ sơ đang ở bước nào, chờ bao lâu).
+- Tổng quan theo kỳ, mỗi con số mở được thành các bản ghi làm nên nó, bản đồ vận hành (hồ sơ đang ở bước nào, chờ bao lâu).
 - Đổi tên tổ chức và từ ngữ trên giao diện.
 
 **Quản trị hệ thống**
@@ -209,6 +209,8 @@ Chi tiết từng vai trò và ai thấy màn hình nào: [docs/USER_GUIDE.md](d
 ## Mô hình AI
 
 Mặc định là **Claude Haiku 5.5** qua API của Anthropic. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được và chữ trong tệp PDF được gửi tới Anthropic. Muốn mọi thứ ở lại máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (nên có GPU NVIDIA từ 4 GB VRAM).
+
+Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đặt `EMBED_MODEL` (ví dụ `embeddinggemma`) và `COMPOSE_PROFILES=embed` (nối bằng dấu phẩy với profile khác, ví dụ `chat,embed`) để model nhúng chạy trên máy chủ cùng Ollama; để trống thì chỉ tìm theo từ khóa. Việc vector hóa không đưa dữ liệu ra ngoài; chỉ model chat nhận câu hỏi và các dữ kiện được trích. Xem [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
 Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 

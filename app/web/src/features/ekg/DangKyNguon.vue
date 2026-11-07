@@ -8,7 +8,6 @@ import { ref, computed, inject } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
 import { t, T } from '../../core/terms.js'
 import { KEY, sourceState, formOf, setKind, setMeaning, formGap } from './ban-do.js'
 import { shapeText } from './lien-thong.js'
@@ -19,6 +18,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 
 const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: [Object, Boolean] })
 const emit = defineEmits(['changed'])
@@ -42,6 +42,11 @@ const shapes = ref({})
 const formError = ref('')
 const candidate = computed(() => props.registry.candidates.find((c) => c.view === form.value?.view) ?? null)
 const meanings = computed(() => props.registry.concepts[form.value?.thuc_the]?.concepts ?? [])
+const meaningOptions = computed(() => [{ value: '', label: 'Không dùng' }, ...meanings.value.map((c) => ({ value: c.value, label: c.label }))])
+const viewOptions = computed(() => [{ value: '', label: 'Chọn nguồn trong danh mục dữ liệu', disabled: true }, ...props.registry.candidates.map((c) => ({ value: c.view, label: `${c.nhan} · ${c.phong_ban}${c.ca_nhan ? ' · dữ liệu cá nhân' : ''}` }))])
+const kindOptions = computed(() => [{ value: '', label: 'Chọn loại', disabled: true }, ...Object.entries(props.registry.concepts).map(([kind, k]) => ({ value: kind, label: k.label }))])
+const unitOptions = computed(() => [{ value: '', label: `Chọn ${t('donVi')}`, disabled: true }, ...props.registry.units.map((u) => ({ value: u.code, label: `${u.name}${u.coTruong ? '' : ' (chưa có trưởng)'}`, disabled: !u.coTruong }))])
+const keyOptions = computed(() => [{ value: '', label: 'Chọn cột khóa', disabled: true }, ...(candidate.value?.columns ?? []).map((c) => ({ value: c.name, label: `${c.label} (${c.name})` }))])
 const gap = computed(() => (form.value ? formGap(form.value) : ''))
 const mappingColumns = [
   { key: 'label', label: 'Cột', primary: true },
@@ -155,10 +160,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       <div class="flex flex-wrap items-end gap-3">
         <div class="min-w-0 flex-1">
           <UiField id="lt-view" label="Nguồn" required>
-            <select id="lt-view" :class="input" :value="form.view" :disabled="resend || !!busy" required @change="pick($event.target.value)">
-              <option value="" disabled>Chọn nguồn trong danh mục dữ liệu</option>
-              <option v-for="c in registry.candidates" :key="c.view" :value="c.view">{{ c.nhan }} · {{ c.phong_ban }}{{ c.ca_nhan ? ' · dữ liệu cá nhân' : '' }}</option>
-            </select>
+            <UiSelect id="lt-view" :model-value="form.view" :options="viewOptions" :disabled="resend || !!busy" required @update:model-value="pick" />
           </UiField>
         </div>
         <UiButton :disabled="!form.view || !!busy" @click="propose">Đề xuất bằng AI</UiButton>
@@ -167,23 +169,14 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       <template v-if="candidate">
         <div class="grid gap-3 md:grid-cols-2">
           <UiField id="lt-kind" label="Loại thực thể" required>
-            <select id="lt-kind" :class="input" :value="form.thuc_the" required @change="form = setKind(form, $event.target.value)">
-              <option value="" disabled>Chọn loại</option>
-              <option v-for="(k, kind) in registry.concepts" :key="kind" :value="kind">{{ k.label }}</option>
-            </select>
+            <UiSelect id="lt-kind" :model-value="form.thuc_the" :options="kindOptions" required @update:model-value="(v) => (form = setKind(form, v))" />
           </UiField>
           <UiField id="lt-unit" :label="`${T('donVi')} sở hữu`" required :hint="`Chỉ ${t('donVi')} có trưởng mới xác nhận được.`">
-            <select id="lt-unit" :class="input" :value="form.don_vi" required @change="patch({ don_vi: $event.target.value })">
-              <option value="" disabled>Chọn {{ t('donVi') }}</option>
-              <option v-for="u in registry.units" :key="u.code" :value="u.code" :disabled="!u.coTruong">{{ u.name }}{{ u.coTruong ? '' : ' (chưa có trưởng)' }}</option>
-            </select>
+            <UiSelect id="lt-unit" :model-value="form.don_vi" :options="unitOptions" required @update:model-value="(v) => patch({ don_vi: v })" />
           </UiField>
         </div>
         <UiField id="lt-key" label="Cột khóa" required hint="Cột nhận diện mỗi bản ghi của nguồn.">
-          <select id="lt-key" :class="input" :value="form[KEY]" required @change="patch({ [KEY]: $event.target.value })">
-            <option value="" disabled>Chọn cột khóa</option>
-            <option v-for="c in candidate.columns" :key="c.name" :value="c.name">{{ c.label }} ({{ c.name }})</option>
-          </select>
+          <UiSelect id="lt-key" :model-value="form[KEY]" :options="keyOptions" required @update:model-value="(v) => patch({ [KEY]: v })" />
         </UiField>
         <UiTable :columns="mappingColumns" :rows="candidate.columns" row-key="name" :page-size="50" empty="Nguồn này chưa khai báo cột.">
           <template #cell-label="{ row }">
@@ -191,11 +184,8 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
             <UiBadge v-if="form[KEY] === row.name" tone="current" class="ml-1">Khóa</UiBadge>
           </template>
           <template #cell-meaning="{ row }">
-            <select :class="input" :value="form.khai_niem[row.name] ?? ''" :disabled="!form.thuc_the" :aria-label="`Nghĩa của cột ${row.label}`"
-              @change="form = setMeaning(form, row.name, $event.target.value)">
-              <option value="">Không dùng</option>
-              <option v-for="c in meanings" :key="c.value" :value="c.value">{{ c.label }}</option>
-            </select>
+            <UiSelect :model-value="form.khai_niem[row.name] ?? ''" :options="meaningOptions" :disabled="!form.thuc_the" :aria-label="`Nghĩa của cột ${row.label}`"
+              @update:model-value="(v) => (form = setMeaning(form, row.name, v))" />
           </template>
           <template #cell-master="{ row }">
             <input type="checkbox" :disabled="!form.khai_niem[row.name]" :checked="form.goc.includes(form.khai_niem[row.name])"

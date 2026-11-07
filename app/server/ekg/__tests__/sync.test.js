@@ -83,3 +83,35 @@ test('after a written graph the proposals follow it; their failure never fails t
   await assert.rejects(harness({ refuse: true, reconcile: async () => { none.push(1) } }).sync.run())
   assert.deepEqual(none, [])
 })
+
+test('the live event fires right after the graph is written, before reconcile and index', async () => {
+  const order = []
+  const gw = async (_t, path) => { order.push(path); return { inserted: 1 } }
+  await createSync({ gw, bffToken: async () => 'service', idp: async () => ({}), log: { warn() {} }, read: async () => ROWS,
+    reconcile: async () => { order.push('reconcile') }, index: async () => { order.push('index') }, onSynced: () => { order.push('live') } }).run()
+  assert.deepEqual(order, ['/data/rpc/ekg_sync', 'live', 'reconcile', 'index'])
+})
+
+test('the index hook gets the service token after sync and reconcile; its failure leaves the result and writes one warning', async () => {
+  const order = []
+  const base = { reconcile: async () => { order.push('reconcile') } }
+  const gw = async (_t, path) => { order.push(path); return { inserted: 1 } }
+  const mk = (index, warn) => createSync({ gw, bffToken: async () => 'service', idp: async () => ({}), log: { warn }, read: async () => ROWS,
+    reconcile: base.reconcile, index })
+  const seen = []
+  await mk(async (svc) => { seen.push(svc); order.push('index') }, () => {}).run()
+  assert.deepEqual(seen, ['service'])
+  assert.deepEqual(order, ['/data/rpc/ekg_sync', 'reconcile', 'index'])
+  const warned = []
+  assert.equal((await mk(async () => { throw new Error('ollama down') }, (_o, m) => warned.push(m)).run()).inserted, 1)
+  assert.deepEqual(warned, ['ekg index failed'])
+})
+
+test('onSynced hears the written counts after a good sync; its failure never fails the sync', async () => {
+  const seen = []
+  const gw = async (_t, path, opts) => (path === '/data/rpc/ekg_sync' ? { inserted: 2, closed: 0, version: 3 } : null)
+  const mk = (onSynced) => createSync({ gw, bffToken: async () => 'service', idp: async () => ({}), log: { warn: () => {} }, read: async () => ROWS, onSynced })
+  assert.equal((await mk((w) => seen.push(w)).run()).version, 3)
+  assert.deepEqual(seen, [{ inserted: 2, closed: 0, version: 3 }])
+  assert.equal((await mk(() => { throw new Error('boom') }).run()).version, 3)
+})

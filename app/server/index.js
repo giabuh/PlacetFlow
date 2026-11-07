@@ -47,11 +47,20 @@ import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
 import { createNarrator } from './ekg/narrate.js'
 import { createSync } from './ekg/sync.js'
+import { createLive, publishSynced } from './ekg/live.js'
+import { banSaoRoutes } from './ekg/ban-sao-routes.js'
 import { createImpactService } from './ekg/service.js'
+import { createEmbedder, indexRequests } from './ekg/embed.js'
 import { ekgRoutes } from './ekg/routes.js'
 import { createLienThong } from './ekg/lien-thong.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
+import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
+import { quyCheRoutes } from './ekg/quy-che-routes.js'
+import { hopDenRoutes } from './ekg/hop-den-routes.js'
+import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
+import { vangMatRoutes } from './ekg/vang-mat-routes.js'
+import { baiHocRoutes } from './ekg/bai-hoc-routes.js'
 import { banTinRoutes } from './ekg/ban-tin-routes.js'
 import { BULLETIN_SYSTEM } from './ekg/ban-tin.js'
 
@@ -105,7 +114,11 @@ app.get('/healthz', async () => ({ ok: true }))
 // The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
 // Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
 const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
-const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile })
+const embedder = deps.embedder ?? createEmbedder({ log: app.log })
+const live = deps.live ?? createLive()
+const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile,
+  onSynced: publishSynced(live),
+  index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
@@ -113,7 +126,7 @@ const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, s
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, lienThong, mapper, narrateBulletin }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, mapper, embedder, narrateBulletin }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -132,6 +145,13 @@ canvasRoutes(app, ctx)
 goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
+hoiDapRoutes(app, ctx)
+quyCheRoutes(app, ctx)
+hopDenRoutes(app, ctx)
+thayDoiRoutes(app, ctx)
+vangMatRoutes(app, ctx)
+baiHocRoutes(app, ctx)
+banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)

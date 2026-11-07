@@ -16,6 +16,7 @@ import { impactOf } from '../../server/ekg/impact.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday } from '../../server/ekg/dates.js'
 import { apiError } from '../src/core/api-error.js'
+import { money } from '../src/core/format.js'
 
 export const USERS = {
   sv: { name: 'Nguyễn Văn An', preferred_username: '2280600001', realm_access: { roles: ['sinh-vien'] } },
@@ -295,9 +296,11 @@ export function timeline(pid) {
     ...p.trail.map((t) => ({ at: t.at, text: trailLine({ ...t, step: t.name }) })),
     ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  // Spec 3: each decision of the trail was sealed a few seconds after it.
+  const seals = p.trail.map((s, k) => ({ seq: 100 + i * 10 + k, at: new Date(Date.parse(s.at) + 3000).toISOString(), decision: s.decision, ok: true }))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events,
+    documentId, steps, progress: progressOf(steps), events, seals,
   }
 }
 
@@ -346,6 +349,49 @@ export function impactSlice(id) {
     state: { version: 1, syncedAt: new Date(Date.now() - 4 * 60_000).toISOString(), error: null, errorAt: null },
   }
 }
+
+// Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/hoi-dap, GET /api/hoi-dap/nut/:key and
+// GET /api/tasks/:id/tuong-tu.
+export const hoiDapQuyen = () => ({ xem: true })
+
+export const hoiDapAnswer = () => ({
+  answer: { text: 'Năm nay Phòng Hành chính đã chi 38.500.000 đ cho 6 đề nghị đã duyệt; nhà cung cấp nhận nhiều nhất là Công ty In Mẫu (21.000.000 đ). Ngân sách văn phòng phẩm còn 11.500.000 đ trên hạn mức 50.000.000 đ.', by: 'ai' },
+  citations: [
+    { key: 'Request:pi:hd-001', kind: 'Request', kindLabel: 'Đề nghị', label: 'In ấn tài liệu sự kiện cuối năm', line: 'Đã duyệt, 21.000.000 đ', open: true },
+    { key: 'Budget:hcth:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Hành chính 2026', line: 'Hạn mức 50.000.000 đ', open: true },
+    { key: 'tong-hop:tong_hop:vendor', kind: 'TongHop', kindLabel: 'Tổng hợp', label: 'Chi theo nhà cung cấp, năm nay', line: '6 đề nghị, 38.500.000 đ', open: false },
+  ],
+  steps: [
+    { tool: 'tong_hop', label: 'Tổng hợp chi theo nhà cung cấp', count: 4 },
+    { tool: 'ngan_sach', label: 'Xem ngân sách năm nay', count: 1 },
+  ],
+  search: 'semantic',
+})
+
+export const hoiDapNode = (key) => ({
+  key, kind: 'Request', kindLabel: 'Đề nghị', label: 'In ấn tài liệu sự kiện cuối năm',
+  facts: [
+    { name: 'Số tiền', value: '21.000.000 đ' },
+    { name: 'Trạng thái', value: 'Đã duyệt' },
+    { name: 'Đơn vị', value: 'Phòng Hành chính' },
+    { name: 'Năm', value: '2026' },
+    { name: 'Ngày gửi', value: '12/10/2026' },
+  ],
+  links: [
+    { edge: 'SUBMITTED_BY', edgeLabel: 'Người gửi', key: 'Person:cb:NV-001', kind: 'Person', kindLabel: 'Nhân sự', label: 'Vũ Thu Trang' },
+    { edge: 'FOR_VENDOR', edgeLabel: 'Nhà cung cấp', key: 'Vendor:in-mau', kind: 'Vendor', kindLabel: 'Nhà cung cấp', label: 'Công ty In Mẫu' },
+    { edge: 'CHARGED_TO', edgeLabel: 'Tính vào', key: 'Budget:hcth:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Hành chính 2026' },
+  ],
+})
+
+export const similarRequests = () => ({
+  items: [
+    { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện cuối năm', amount: 21000000, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-12T02:00:00.000Z', similarity: 0.87 },
+    { key: 'Request:pi:hd-002', label: 'In băng rôn cho hội nghị khách hàng', amount: 8500000, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-08-03T02:00:00.000Z', similarity: 0.74 },
+    { key: 'Request:pi:hd-003', label: 'Đặt in sổ tay giới thiệu công ty', amount: 15200000, status: 'pending', statusLabel: 'Đang chờ', submittedAt: '2026-11-01T02:00:00.000Z', similarity: 0.61 },
+  ],
+  search: 'semantic',
+})
 
 export function impact(id, viewer = 'tp.hcth') {
   const r = IMPACT_REQUESTS[id]
@@ -821,8 +867,64 @@ export function overview(who, days, empty = false) {
     table,
     quotas: view === 'leader'
       ? (empty ? [] : [['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]]
-        .map(([unit, used, limit]) => ({ unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
+        .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
       : null,
+  }
+}
+
+// GET /api/overview/nguon-goc for the mock's own figures: the value is the one the mock overview shows, the items are synthetic
+// but add up to it. null when the figure is not on that user's overview (the route's 404).
+const RULES = {
+  count: 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.',
+  hours: 'Trung bình thời gian từ lúc bắt đầu đến lúc kết thúc của các mục đã kết thúc trong kỳ.',
+  percent: 'Tỷ lệ các mục có cảnh báo của AI trên các mục đang chạy.',
+  vnd: 'Tổng các phiếu phê duyệt còn hiệu lực và sổ chi cũ của đơn vị trong năm nay.',
+}
+const COLUMN = { running: 'Đang chạy (hiện tại)', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
+const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
+const staleNote = (t) => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
+const KIND = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
+export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) {
+  const o = overview(who, days, empty)
+  let label, value, unit = 'count', trend = null, ratio = null
+  const card = o.cards.find((c) => c.id === so)
+  const key = /^process\.(\w+)$/.exec(so)?.[1]
+  const row = quyTrinh && o.table?.find((r) => r.key === quyTrinh)
+  const quota = so === 'quota.used' && o.quotas?.find((q) => q.code === donVi)
+  if (card) ({ label, value, trend } = card)
+  else if (row && COLUMN[key]) {
+    label = `${row.name} · ${COLUMN[key]}`
+    value = row[key]
+    unit = key === 'avgHours' ? 'hours' : key === 'aiWarnRate' ? 'percent' : 'count'
+    if (unit === 'percent' && value !== null) ratio = { counted: Math.round(row.running * value / 100), of: row.running }
+  } else if (quota) {
+    label = `Đã dùng · ${quota.unit}`
+    value = quota.used
+    unit = 'vnd'
+  } else return null
+  const total = unit === 'count' ? value : 0
+  const n = Math.min(total, 50)
+  // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
+  const members = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
+    : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : []
+  // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
+  const synthetic = (_, i) => {
+    const kind = KIND[so] ?? 'hoSo', id = kind === 'vanBan' ? null : `m${i}`
+    return { kind, id, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), note: kind === 'hoSo' ? NAME['xac-nhan-sinh-vien'] : null, href: kind === 'hoSo' && o.view === 'requester' ? `#/de-nghi/${id}` : null }
+  }
+  const items = quota
+    ? [{ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: ago(48), note: money(quota.used - 3500000), href: null },
+      { kind: 'soChiCu', id: 'SC-001', title: 'SC-001 · Mua sắm', at: ago(240), note: money(3500000), href: null }]
+    : Array.from({ length: n }, (_, i) => ({ note: null, ...(members[i] ?? synthetic(null, i)) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  return {
+    metric: so, label, value, unit, rule: RULES[unit],
+    period: NOW.has(so) ? null : { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() },
+    previous: trend ? { value: trend.prev } : null, ratio, limited: false, computedAt: new Date().toISOString(),
+    sources: [{ name: quota ? 'Định mức (tai_chinh.dinh_muc)' : 'Lịch sử quy trình (Flowable)', detail: quota ? '' : 'các mục bắt đầu hoặc kết thúc trong kỳ; tối đa 1000 mỗi lần đọc' }],
+    items, more: total - n,
+    check: quota ? { sum: quota.used, matches: true } : null,
   }
 }
 
@@ -933,5 +1035,549 @@ export function operationsBoard(key, empty = false) {
   return {
     key, name: NAME[key], limited: false,
     open: cases.length, overdue: cases.filter((c) => c.overdue).length, overdueHours: 72, columns,
+  }
+}
+
+// Spec 5 (bài học), in the shapes of the BFF: GET /api/bai-hoc, POST /api/bai-hoc/an, POST /api/bai-hoc/luat and
+// GET /api/bai-hoc/canh-bao. Two processes the canvas mock also knows; only the second has the category and amount fields.
+export const BAI_HOC_PROCESSES = [{ key: 'de-nghi-mua-sam', name: 'Đề nghị mua sắm' }, { key: 'de-nghi-chi-phi', name: 'Đề nghị chi phí' }]
+export const BAI_HOC_FIELDS = { 'de-nghi-chi-phi': { category: 'title', amount: 'muc2' } }
+export const baiHocLessons = (key) => key === 'de-nghi-chi-phi'
+  ? [{
+    ma: 'chua co bien ban nghiem thu', text: 'Chưa có biên bản nghiệm thu', count: 11, requests: 11, tuChoi: 7, boSung: 4,
+    units: [{ code: 'qtvt', label: 'Phòng Quản trị - Vật tư', count: 8 }, { code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 3 }],
+    categories: [{ id: 'thiet-bi', label: 'Thiết bị', count: 10 }, { id: 'dich-vu', label: 'Dịch vụ', count: 1 }],
+    first: '2026-01-14', last: '2026-10-29', hidden: false, rule: null,
+    proposal: { category: { field: 'title', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'muc2', min: 21000000 }, text: 'Chưa có biên bản nghiệm thu', matched: 11, hits: 9 },
+  }, {
+    ma: 'bao gia khong ro nha cung cap', text: 'Báo giá không ghi rõ nhà cung cấp', count: 4, requests: 4, tuChoi: 0, boSung: 4,
+    units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 4 }], categories: [{ id: 'van-phong-pham', label: 'Văn phòng phẩm', count: 4 }],
+    first: '2026-05-02', last: '2026-09-18', hidden: true, rule: null, proposal: null,
+  }]
+  : [{
+    ma: 'thieu chu ky nguoi de nghi', text: 'Thiếu chữ ký người đề nghị', count: 5, requests: 5, tuChoi: 5, boSung: 0,
+    units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 5 }], categories: [],
+    first: '2026-03-03', last: '2026-10-02', hidden: false, rule: null, proposal: null,
+  }]
+export const baiHoc = (key) => {
+  const processes = BAI_HOC_PROCESSES
+  const quyTrinh = key && processes.some((p) => p.key === key) ? key : processes[0].key
+  return { processes, quyTrinh, fields: BAI_HOC_FIELDS[quyTrinh] ?? null, reasonsTable: true, items: baiHocLessons(quyTrinh) }
+}
+// By definition id (`<key>:<n>:<id>`): the tờ trình process has the category and amount meanings (hangMuc, soTien), as in its form.
+export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:')
+  ? { fields: { category: 'hangMuc', amount: 'soTien' }, items: [{ text: 'Chưa có biên bản nghiệm thu', count: 11, categories: ['thiet-bi'] }, { text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
+  : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
+
+// Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
+const BLACK_BOX = [
+  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true },
+  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true },
+  { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false },
+  ...Array.from({ length: 33 }, (_, k) => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
+]
+const boxWho = (w) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
+const boxRow = (b) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: b.level })
+
+// Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
+const boxReads = (who) => ['tp', 'lead', 'admin'].includes(who)
+export const hopDenList = (who, cursor) => {
+  const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
+  const from = cursor ? rows.findIndex((b) => b.seq === Number(cursor)) : 0
+  const page = rows.slice(Math.max(from, 0), Math.max(from, 0) + 30)
+  const after = rows[Math.max(from, 0) + 30]
+  return { items: page.map(boxRow), next: after?.seq ?? null }
+}
+export const NO_RECORD = 'Không tìm thấy hồ sơ quyết định này'
+export const hopDenRecord = (who, seq) => {
+  const b = BLACK_BOX.find((x) => x.seq === Number(seq))
+  if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
+  const limit = 50_000_000
+  const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
+  return {
+    ...row, step: 'tpReview',
+    body: {
+      v: 1, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
+      decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
+      impact: {
+        level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 27_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
+        factors: [
+          { code: 'budget.share', dimension: 'budget', level: b.level ?? 'thap', text: `Khoản này chiếm ${Math.round((b.amount / limit) * 100)}% hạn mức năm`, facts: {} },
+          { code: 'precedent.price', dimension: 'precedent', level: 'thap', text: 'Giá nằm trong khoảng các khoản tương tự', facts: {} },
+        ],
+      },
+      ...(b.seq === 116 ? { graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
+    },
+    check: { bamKhop: true, soKhop: b.ok, chuoiKhop: b.ok, dauSo: { seq: b.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } },
+  }
+}
+
+// Money only for the leadership and the admin of every process (`admin`); other readers (qtdt) get nulls, as the real
+// ekg_tai_ngay gives a viewer who may not read a unit's budget.
+const unitAt = (unit, label, head, k, since, money) => ({
+  unit, label, head: `u-${unit}`, head_label: head, tu_ngay: since,
+  han_muc: money ? 50_000_000 * k : null, da_duyet: money ? 11_000_000 * k : null, dang_cho: money ? 4_000_000 * k : null, so_de_nghi: money ? 3 * k : null,
+})
+export const NO_DATE = 'Ngày không hợp lệ'
+export const NO_CURSOR = 'Con trỏ không hợp lệ'
+const todayVn = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+// As the BFF's realDate: 2026-02-30 is not a day (Date.parse would roll it over).
+const realDay = (ngay) => { const d = new Date(`${ngay}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ngay }
+export const validNgay = (ngay) => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && realDay(ngay) && ngay >= '2000-01-01' && ngay <= todayVn()
+export const theoNgay = (who, ngay) => {
+  const today = todayVn()
+  const money = ['lead', 'admin'].includes(who)
+  const answer = (d, k) => ({
+    ngay: d, nam: Number(d.slice(0, 4)),
+    don_vi: [unitAt('hcth', 'Phòng Hành chính - Tổng hợp', 'Trưởng phòng Hành chính', k, '2026-01-01', money), unitAt('kho', 'Phòng Kế hoạch - Tài chính', 'Trưởng phòng Tài chính', k + 1, '2026-01-01', money),
+      unitAt('qtvt', 'Phòng Quản trị - Vật tư', k === 1 ? null : 'Trưởng phòng Quản trị', k, '2026-09-05', money && k !== 1)],
+    thay_doi: d < today ? [
+      { kind: 'Budget', key: 'Budget:hcth:2026', label: 'Ngân sách Phòng Hành chính 2026', at: '2026-09-20T03:00:00Z', truoc: { limit: 50_000_000, headThreshold: 5_000_000 }, sau: { limit: 60_000_000, headThreshold: 5_000_000 } },
+      { kind: 'Unit', key: 'Unit:kho', label: 'Phòng Kế hoạch - Tài chính', at: '2026-10-02T03:00:00Z', truoc: { label: 'Phòng Kế hoạch - Tài chính', head: 'tp-kho-cu' }, sau: { label: 'Phòng Kế hoạch - Tài chính', head: 'u-kho' } },
+      { kind: 'Process', key: 'Process:duyet-to-trinh', label: 'Duyệt tờ trình', at: '2026-10-15T03:00:00Z', truoc: { label: 'Duyệt tờ trình', version: 3 }, sau: { label: 'Duyệt tờ trình', version: 4 } },
+    ] : [],
+  })
+  return { ngay: answer(ngay, 1), homNay: answer(today, 2) }
+}
+
+// ---- Bản sao số (spec 10): the enterprise demo as the digital twin ------------------------------------------------------
+// Names and ids follow app/data/doanh-nghiep/seed.mjs and app/processes/doanh-nghiep/*.bpmn20.xml; ban-sao.test.js checks them
+// against both files (seed.mjs is not imported here: it pulls node:fs into the browser build).
+const TWIN_UNITS = [['bgd', 'Ban Giám đốc'], ['mkt', 'Phòng Marketing'], ['kd', 'Phòng Kinh doanh'], ['kho', 'Kho vận'], ['ktoan', 'Phòng Kế toán'], ['ns', 'Phòng Nhân sự'], ['mh', 'Phòng Mua hàng']]
+const TWIN_CATEGORIES = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['quang-cao', 'Quảng cáo'], ['su-kien', 'Sự kiện'], ['van-phong-pham', 'Văn phòng phẩm'], ['van-chuyen', 'Vận chuyển'], ['cong-tac-phi', 'Công tác phí']]
+const TWIN_VENDORS = [['NCC-01', 'Công ty TNHH Phần mềm Vân Khê (mẫu)', 'phan-mem'], ['NCC-02', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)', 'van-phong-pham'], ['NCC-03', 'Công ty CP Thiết bị An Phát (mẫu)', 'thiet-bi'],
+  ['NCC-04', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', 'quang-cao'], ['NCC-05', 'Công ty TNHH Vận tải Hòa Bình (mẫu)', 'van-chuyen'], ['NCC-06', 'Công ty CP Sự kiện Mặt Trời (mẫu)', 'su-kien'], ['NCC-07', 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', 'phan-mem']]
+const TWIN_BUDGETS = { mkt: [600, 50], kd: [800, 60], kho: [400, 30], ktoan: [150, 20], ns: [200, 20], mh: [300, 40] }
+const TWIN_PROCESSES = [['mua-sam', 'Đề nghị mua sắm', 'Bổ sung đề nghị'], ['thanh-toan', 'Đề nghị thanh toán', 'Bổ sung đề nghị thanh toán'], ['tam-ung', 'Đề nghị tạm ứng', 'Bổ sung đề nghị tạm ứng']]
+const TWIN_PEOPLE = [['giamdoc', 'Đỗ Minh Quân', 'bgd', 'Giám đốc'], ['tp.mkt', 'Hoàng Thu Hà', 'mkt', 'Trưởng phòng'], ['nv.mkt', 'Vũ Đức Long', 'mkt', 'Nhân viên'], ['nv.kho', 'Bùi Văn Tài', 'kho', 'Nhân viên kho'], ['ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'], ['tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng']]
+const TWIN_SINCE = '2026-01-01T00:00:00Z'
+const TWIN_LATER = { 'Unit:mh': '2026-03-01T00:00:00Z', 'Budget:mh:2026': '2026-03-01T00:00:00Z', 'Vendor:NCC-07': '2026-05-01T00:00:00Z' }
+const twin = (() => {
+  const nodes = []
+  const edges = []
+  const node = (kind, id, label, props = {}, source = { kind: 'derived', ref: null }) => nodes.push({ key: `${kind}:${id}`, kind, label, props, source, tu: TWIN_LATER[`${kind}:${id}`] ?? TWIN_SINCE })
+  const edge = (src, dst, kind) => edges.push({ src, dst, kind })
+  node('Organization', 'dxos', 'CÔNG TY CỔ PHẦN DX-OS')
+  for (const [code, name] of TWIN_UNITS) {
+    node('Unit', code, name, { code }, { kind: 'view', ref: 'ns_don_vi' })
+    edge(`Unit:${code}`, 'Organization:dxos', 'subOrganizationOf')
+    if (TWIN_BUDGETS[code]) {
+      const [limit, head] = TWIN_BUDGETS[code]
+      node('Budget', `${code}:2026`, `Ngân sách ${name} 2026`, { unit: code, year: 2026, limit: limit * 1e6, headThreshold: head * 1e6 }, { kind: 'view', ref: 'kt_ngan_sach' })
+      edge(`Budget:${code}:2026`, `Unit:${code}`, 'ofUnit')
+    }
+    if (code !== 'bgd') { node('Role', `tp-${code}`, `Trưởng ${name}`, { code: `tp-${code}` }, { kind: 'keycloak', ref: `tp-${code}` }); edge(`Unit:${code}`, `Role:tp-${code}`, 'hasRole') }
+  }
+  node('Role', 'ban-giam-doc', 'Ban giám đốc', { code: 'ban-giam-doc' }, { kind: 'keycloak', ref: 'ban-giam-doc' })
+  for (const [key, name, supplement] of TWIN_PROCESSES) {
+    node('Process', key, name, { key, version: 1, expense: true }, { kind: 'flowable', ref: key })
+    for (const [id, label, review] of [['tpReview', 'Trưởng phòng duyệt', 'Role:tp-mkt'], ['bgdReview', 'Ban Giám đốc duyệt', 'Role:ban-giam-doc'], ['supplement', supplement, null]]) {
+      node('Step', `${key}:${id}`, label, { process: key, id, review: review ? 'duyệt' : 'bổ sung' }, { kind: 'flowable', ref: `${key}:${id}` })
+      edge(`Process:${key}`, `Step:${key}:${id}`, 'hasStep')
+      if (review === 'Role:ban-giam-doc') edge(`Step:${key}:${id}`, review, 'reviewedBy')
+    }
+  }
+  for (const [code, name] of TWIN_CATEGORIES) node('Category', code, name, { code }, { kind: 'view', ref: 'kt_loai_chi' })
+  for (const [code, name, category] of TWIN_VENDORS) { node('Vendor', code, name, {}, { kind: 'view', ref: 'mh_ncc' }); edge(`Vendor:${code}`, `Category:${category}`, 'inCategory') }
+  for (const [id, name, unit, position] of TWIN_PEOPLE) { node('Person', id, name, { unit, position }, { kind: 'view', ref: 'ns_nhan_su' }); edge(`Person:${id}`, `Unit:${unit}`, 'memberOf') }
+  node('DataSource', 'mh_ncc', 'Nhà cung cấp', { view: 'mh_ncc', department: 'Phòng Mua hàng' }, { kind: 'view', ref: 'mh_ncc' })
+  // The history, outside the skeleton: it shows as "+N" on the unit and the process.
+  for (let i = 1; i <= 8; i += 1) {
+    const unit = i % 2 ? 'mkt' : 'kho'
+    node('Request', `${unit}-${i}`, `Đề nghị mua sắm ${unit.toUpperCase()}-${i}`, { amount: i * 5_000_000, unit, year: 2026, process: 'mua-sam', category: i % 2 ? 'phan-mem' : 'thiet-bi', status: 'duyet' }, { kind: 'flowable', ref: `mua-sam-${i}` })
+    edge(`Request:${unit}-${i}`, 'Process:mua-sam', 'ofProcess')
+    edge(`Request:${unit}-${i}`, `Unit:${unit}`, 'ofUnit')
+  }
+  return { nodes, edges }
+})()
+const FILL = ['Organization', 'Unit', 'Process', 'Budget', 'Category', 'DataSource', 'Policy', 'Clause', 'Step', 'Role', 'Rule', 'Vendor', 'Person']
+const MONEY_KINDS = new Set(['Budget'])
+const NO_ROLE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+const NO_PARAM = 'Thiếu hoặc sai thông tin'
+const NO_NODE = 'Không tìm thấy mục này trong bản sao số'
+// What `who` may read on `ngay` (a day, or undefined for open rows): the director sees everything, a process admin no budgets.
+function twinRows(who, ngay) {
+  if (!['lead', 'admin', 'qtdt'].includes(who)) throw apiError(403, { message: NO_ROLE })
+  if (ngay !== undefined && !validNgay(ngay)) throw apiError(400, { message: NO_PARAM })
+  const seen = (r) => (ngay === undefined || r.tu.slice(0, 10) <= ngay) && (who === 'lead' || !MONEY_KINDS.has(r.kind))
+  const nodes = twin.nodes.filter(seen)
+  const keys = new Set(nodes.map((n) => n.key))
+  return { nodes, keys, edges: twin.edges.filter((e) => keys.has(e.src) && keys.has(e.dst)) }
+}
+export const banSaoKhung = (who, ngay) => {
+  const { nodes, edges } = twinRows(who, ngay)
+  const eligible = nodes.filter((n) => FILL.includes(n.kind)).sort((a, b) => FILL.indexOf(a.kind) - FILL.indexOf(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+  const chosen = eligible.slice(0, 150)
+  const keys = new Set(chosen.map((n) => n.key))
+  const hidden = (key) => edges.filter((e) => (e.src === key && !keys.has(e.dst)) || (e.dst === key && !keys.has(e.src))).length
+  return {
+    ngay: ngay ?? null,
+    nodes: chosen.map((n) => ({ key: n.key, kind: n.kind, label: n.label, an: hidden(n.key) })),
+    edges: edges.filter((e) => keys.has(e.src) && keys.has(e.dst)),
+    limited: eligible.length > 150,
+  }
+}
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+export const banSaoTim = (who, q = '', loai) => {
+  const { nodes } = twinRows(who)
+  const text = q.trim()
+  if (text.length < 2 || text.length > 100 || (loai && !(loai in KIND_ORDER))) throw apiError(400, { message: NO_PARAM })
+  const needle = fold(text)
+  const hits = nodes.filter((n) => (!loai || n.kind === loai) && (fold(n.label).includes(needle) || n.key === text))
+  hits.sort((a, b) => Number(!fold(a.label).startsWith(needle)) - Number(!fold(b.label).startsWith(needle)) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+  return { items: hits.slice(0, 20).map(({ key, kind, label }) => ({ key, kind, label })) }
+}
+const KIND_ORDER = Object.fromEntries([...FILL, 'Request', 'Decision', 'Document', 'Record'].map((k, i) => [k, i]))
+export const banSaoNut = (who, key = '', ngay) => {
+  const { nodes, keys, edges } = twinRows(who, ngay)
+  const n = key.length >= 1 && key.length <= 300 ? nodes.find((x) => x.key === key) : undefined
+  if (!n) throw apiError(key.length >= 1 && key.length <= 300 ? 404 : 400, { message: key.length >= 1 && key.length <= 300 ? NO_NODE : NO_PARAM })
+  const label = (k) => nodes.find((x) => x.key === k)
+  const all = edges.filter((e) => e.src === key || e.dst === key).map((e) => {
+    const other = label(e.src === key ? e.dst : e.src)
+    return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: other.label }
+  }).filter((l) => keys.has(l.key)).sort((a, b) => a.canh.localeCompare(b.canh) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+  const links = all.slice(0, 60)
+  return { node: { key: n.key, kind: n.kind, label: n.label, props: n.props, nguon: n.source, tu: n.tu }, links, total: all.length, limited: all.length > links.length }
+}
+// A static stand-in for the server's toJsonLd / toNgsiLd (ban-sao.js imports node:crypto, which the browser build cannot); parity.test.js checks its keys.
+export const banSaoXuat = (who, dang, ngay) => {
+  twinRows(who, ngay)
+  if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:dxos', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN DX-OS' } }]
+  if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
+  return {
+    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', dxos: 'urn:dxos:ns:' },
+    'dct:created': new Date().toISOString(), 'dxos:asOf': ngay ?? null, 'dxos:limited': false,
+    '@graph': [{ '@id': 'urn:dxos:Organization:dxos', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN DX-OS' }],
+  }
+}
+export const TWIN = twin
+// Spec 8 (thử vắng mặt), in the shapes of the BFF: GET /api/vang-mat and /api/vang-mat/thu. The data is the enterprise demo
+// (app/data/doanh-nghiep/seed.mjs, app/processes/doanh-nghiep/*.bpmn20.xml): three processes, each with the unit head step
+// "Trưởng phòng duyệt" (group = the requester's unit head role) and "Ban Giám đốc duyệt" (ban-giam-doc); tp-kd, tp-ns and tp-mh
+// have no account. The open tasks and the 90-day decision counts are made up to tell the demo moment; the rules are the BFF's.
+export const NO_VANG_MAT = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+export const BAD_VANG_MAT = 'Thiếu hoặc sai thông tin'
+export const vangMatReads = (who) => ['lead', 'admin', 'qtdt'].includes(who)
+const VM_PROCESSES = [{ key: 'mua-sam', name: 'Đề nghị mua sắm' }, { key: 'tam-ung', name: 'Đề nghị tạm ứng' }, { key: 'thanh-toan', name: 'Đề nghị thanh toán' }]
+// A process admin sees only the processes they manage (the mock's qtdt manages one); the leadership sees all three.
+const vmWatch = (who) => (who === 'qtdt' ? VM_PROCESSES.filter((p) => p.key === 'tam-ung') : VM_PROCESSES)
+const VM_ROLES = [
+  { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', step: 'Ban Giám đốc duyệt' },
+  { ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kd', ten: 'Trưởng phòng Kinh doanh' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' },
+  { ma: 'tp-ktoan', ten: 'Kế toán trưởng' }, { ma: 'tp-ns', ten: 'Trưởng phòng Nhân sự' }, { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng' },
+].map((r) => ({ step: 'Trưởng phòng duyệt', ...r }))
+const VM_PEOPLE = {
+  giamdoc: { name: 'Đỗ Minh Quân', vaiTro: ['ban-giam-doc'], decisions: { 'mua-sam': 60, 'tam-ung': 30, 'thanh-toan': 18 } },
+  'tp.mkt': { name: 'Hoàng Thu Hà', vaiTro: ['tp-mkt'], decisions: { 'mua-sam': 12 } },
+  'tp.kho': { name: 'Ngô Thị Lan', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 20 } },
+  ketoan: { name: 'Đặng Thị Mai', vaiTro: ['tp-ktoan'], decisions: { 'thanh-toan': 30 } },
+  // Preview-only addition: nv.kho is a real demo account (a warehouse clerk) who holds no review role in the demo; here he is made a
+  // second holder of tp-kho so the "Đủ người" row and the "moved" list can be seen.
+  'nv.kho': { name: 'Bùi Văn Tài', vaiTro: ['tp-kho'], decisions: { 'tam-ung': 4 } },
+}
+const VM_TASKS = [
+  { id: 'pi-mkt-1', process: 'mua-sam', step: 'Trưởng phòng duyệt', roles: ['tp-mkt'], assignee: null, title: 'Chạy quảng cáo quý IV', initiator: 'nv.mkt', since: ago(30) },
+  { id: 'pi-tu-1', process: 'tam-ung', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: null, title: 'Tạm ứng công tác phí tháng 11', initiator: 'NV-MH-01', since: ago(20) },
+  { id: 'pi-tu-2', process: 'tam-ung', step: 'Trưởng phòng duyệt', roles: ['tp-kho'], assignee: null, title: 'Tạm ứng mua vật tư kho', initiator: 'NV-MH-01', since: ago(10) },
+  { id: 'pi-tt-1', process: 'thanh-toan', step: 'Trưởng phòng duyệt', roles: ['tp-ktoan'], assignee: null, title: 'Thanh toán hợp đồng quảng cáo Ánh Dương', initiator: 'tp.mkt', since: ago(50) },
+  { id: 'pi-tt-2', process: 'thanh-toan', step: 'Ban Giám đốc duyệt', roles: ['ban-giam-doc'], assignee: 'giamdoc', title: 'Thanh toán phí bản quyền phần mềm', initiator: 'tp.mkt', since: ago(5) },
+]
+const vmHolders = (ma) => Object.entries(VM_PEOPLE).filter(([, p]) => p.vaiTro.includes(ma)).map(([username, p]) => ({ username, name: p.name }))
+const vmDecisions = (p, keys) => keys.reduce((n, k) => n + (p.decisions[k] ?? 0), 0)
+const MUC_RANK = { 'khong-ai': 0, 'mot-nguoi': 1, du: 2 }
+
+export const vangMat = (who = 'lead', { empty = false, limited = false } = {}) => {
+  const keys = vmWatch(who).map((p) => p.key)
+  const vaiTro = VM_ROLES.map((r) => {
+    const nguoi = vmHolders(r.ma)
+    return {
+      ma: r.ma, ten: r.ten, nguoi,
+      dangCho: VM_TASKS.filter((t) => keys.includes(t.process) && !t.assignee && t.roles.includes(r.ma)).length,
+      quyetDinh90: nguoi.reduce((n, h) => n + vmDecisions(VM_PEOPLE[h.username], keys), 0),
+      buoc: keys.map((quyTrinh) => ({ quyTrinh, ten: r.step })),
+      muc: nguoi.length === 0 ? 'khong-ai' : nguoi.length === 1 ? 'mot-nguoi' : 'du',
+    }
+  }).sort((a, b) => MUC_RANK[a.muc] - MUC_RANK[b.muc] || (a.muc === 'mot-nguoi' ? b.dangCho + b.quyetDinh90 - (a.dangCho + a.quyetDinh90) : 0) || a.ma.localeCompare(b.ma))
+  const nguoi = Object.entries(VM_PEOPLE).map(([username, p]) => ({ username, name: p.name, vaiTro: p.vaiTro })).sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+  return empty ? { processes: [], nguoi: [], vaiTro: [], limited: false } : { processes: vmWatch(who), nguoi, vaiTro, limited }
+}
+
+// null when the input is bad: 1-5 distinct known usernames, 1-30 whole days.
+export const vangMatThu = (nguoi, soNgay, who = 'lead', { empty = false, limited = false } = {}) => {
+  const list = String(nguoi ?? '').split(',')
+  if (!/^\d+$/.test(String(soNgay)) || soNgay < 1 || soNgay > 30 || list.length > 5 || new Set(list).size !== list.length || !list.every((u) => VM_PEOPLE[u])) return null
+  const days = Number(soNgay)
+  const keys = vmWatch(who).map((p) => p.key)
+  const absent = new Set(list)
+  const label = Object.fromEntries(VM_ROLES.map((r) => [r.ma, r.ten]))
+  const nameOf = (u) => VM_PEOPLE[u].name
+  const tac = []
+  const moved = new Map()
+  let tacSan = 0
+  for (const t of empty ? [] : VM_TASKS.filter((x) => keys.includes(x.process))) {
+    const row = (lyDo) => ({ processInstanceId: t.id, quyTrinh: t.process, quyTrinhTen: VM_PROCESSES.find((p) => p.key === t.process).name, buoc: t.step, title: t.title, initiator: t.initiator, since: t.since, lyDo })
+    if (t.assignee) { if (absent.has(t.assignee)) tac.push(row(`Đã giao cho ${nameOf(t.assignee)}`)); continue }
+    const all = t.roles.flatMap(vmHolders)
+    if (!all.length) { tacSan++; continue }
+    if (all.every((h) => absent.has(h.username))) { tac.push(row(`Chỉ ${all.map((h) => h.name).join(', ')} giữ vai trò ${t.roles.map((m) => label[m]).join(', ')}`)); continue }
+    for (const ma of t.roles) {
+      const holders = vmHolders(ma)
+      if (holders.some((h) => absent.has(h.username))) {
+        const m = moved.get(ma) ?? { ma, ten: label[ma], count: 0, thay: holders.filter((h) => !absent.has(h.username)).map((h) => h.name).slice(0, 3) }
+        m.count++
+        moved.set(ma, m)
+      }
+    }
+  }
+  const duBao = list.map((u) => {
+    const p = VM_PEOPLE[u]
+    const quyetDinh90 = vmDecisions(p, keys)
+    const alone = p.vaiTro.filter((ma) => vmHolders(ma).every((h) => absent.has(h.username)))
+    const thay = [...new Set(p.vaiTro.flatMap(vmHolders).filter((h) => !absent.has(h.username)).map((h) => h.name))].slice(0, 3)
+    return { username: u, name: p.name, quyetDinh90, duKien: alone.length ? Math.round((quyetDinh90 / 90) * days) : 0, motMinh: alone.map((ma) => ({ ma, ten: label[ma] })), thay }
+  })
+  tac.sort((a, b) => b.since.localeCompare(a.since))
+  return {
+    soNgay: days, nguoi: list.map((u) => ({ username: u, name: nameOf(u) })), tac, tacSan, chuaRo: 0, coNguoiThay: [...moved.values()], duBao,
+    tong: { tac: tac.length, duKien: duBao.reduce((n, d) => n + d.duKien, 0) }, limited,
+  }
+}
+
+// Spec 4 (quy chế), in the shapes of the BFF (spec C3): GET/POST /api/quy-che, /api/quy-che/:ma, /:ma/so-sanh,
+// POST /:ma/de-xuat, POST /:ma/lien-ket, GET /api/quy-che/ung-vien. The store is plain data owned by the mock (api.mock.js).
+export const NO_POLICY = 'Không tìm thấy quy chế này'
+export const NO_POLICY_VIEW = 'Bạn không được xem quy chế'
+export const NO_CLAUSE = 'Không tìm thấy Điều nào trong văn bản'
+export const NO_PROCESS = 'Không tìm thấy quy trình'
+export const OTHER_TEAM = 'Quy trình này do nhóm khác quản lý'
+export const BAD_POLICY = 'Thiếu hoặc sai thông tin'
+const PROCESS_NAME = { 'mua-sam': 'Đề nghị mua sắm', 'tam-ung': 'Tạm ứng', 'thanh-toan': 'Thanh toán' }
+// Who manages each process (the BPMN's quanLyNhom); an unknown key has no managers, so any administrator manages it.
+const QC_MANAGERS = { 'mua-sam': ['ctsv'], 'tam-ung': ['ctsv'], 'thanh-toan': ['ctsv'] }
+// null: no such process. A process the processes page knows (ADMIN_PROCESSES) keeps its own managers.
+const managersOf = (key) => QC_MANAGERS[key] ?? adminProcess(key)?.managers ?? null
+// The real routes' order: unknown process 404, someone else's 403.
+const mustManage = (who, key) => {
+  const m = managersOf(key)
+  if (!m) throw apiError(404, { message: NO_PROCESS })
+  if (!manages(who, m)) throw apiError(403, { message: OTHER_TEAM })
+}
+const canSee = (who, key) => !isAdmin(who) || manages(who, managersOf(key) ?? [])
+const RUNNING = { 'mua-sam': 3, 'tam-ung': 1, 'thanh-toan': 0 }
+const bamOf = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(16).padStart(8, '0').repeat(4) }
+const V1 = [
+  ['Điều 1', 'Phạm vi áp dụng', 'Quy chế áp dụng cho mọi khoản chi nội bộ.'],
+  ['Điều 2', 'Định mức chi', 'Mỗi phòng chi trong định mức năm được giao.'],
+  ['Điều 3', 'Chia nhỏ khoản chi', 'Không chia nhỏ khoản chi để né ngưỡng phê duyệt.'],
+  ['Điều 4', 'Thẩm quyền phê duyệt', 'Trưởng phòng được duyệt khoản chi đến 5.000.000 đồng.'],
+  ['Điều 5', 'Chứng từ', 'Mỗi khoản chi phải có chứng từ hợp lệ.'],
+  ['Điều 6', 'Tạm ứng', 'Tạm ứng phải hoàn ứng trong 30 ngày.'],
+]
+const clause = ([ref, tieu_de, noi_dung], i) => ({ ref, thu_tu: i + 1, tieu_de, noi_dung, bam: bamOf(noi_dung) })
+const cand = (loai, quyTrinh, dich, label, text) => ({ id: `${loai}:${quyTrinh}:${dich}`, loai, quyTrinh, dich, label, text, bam: bamOf(text) })
+export const quyCheCandidates = (quyTrinh) => {
+  const name = PROCESS_NAME[quyTrinh] ?? quyTrinh
+  return [
+    cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
+    cand('luat', quyTrinh, 'dinh-muc#r1', `${name}: định mức · r1 · Trong định mức năm`, 'dinh muc trong dinh muc nam'),
+    cand('buoc', quyTrinh, 'tpReview', 'Bước Trưởng phòng duyệt', 'buoc truong phong duyet'),
+  ]
+}
+const link = (ref, quyTrinh, i, trangThai, nguon, tinhTrang = 'ok', lyDo = null) => {
+  const c = quyCheCandidates(quyTrinh)[i]
+  return { ref, loai: c.loai, quyTrinh, quyTrinhTen: PROCESS_NAME[quyTrinh] ?? quyTrinh, dich: c.dich, nhan: c.label, trangThai, nguon, lyDo, tinhTrang }
+}
+export const quyCheSeed = () => ({
+  ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', at: ago(12), versions: { 1: V1.map(clause) },
+  links: [link('Điều 2', 'mua-sam', 1, 'dong-y', 'nguoi'), link('Điều 3', 'mua-sam', 2, 'dong-y', 'nguoi'), link('Điều 4', 'mua-sam', 0, 'dong-y', 'nguoi'), link('Điều 4', 'mua-sam', 2, 'dong-y', 'nguoi'), link('Điều 4', 'tam-ung', 0, 'dong-y', 'nguoi'), link('Điều 6', 'tam-ung', 1, 'dong-y', 'nguoi'), link('Điều 5', 'tam-ung', 0, 'de-xuat', 'tu-khoa', 'ok', 'Dùng chung các từ: chứng từ, ngưỡng')],
+})
+
+const latest = (s) => Math.max(...Object.keys(s.versions).map(Number))
+const reads = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+const need = (who, store, ma, write) => {
+  if (write ? !isAdmin(who) : !reads(who)) throw apiError(403, { message: write ? NOT_ADMIN : NO_POLICY_VIEW })
+  if (ma && ma !== store.ma) throw apiError(404, { message: NO_POLICY })
+}
+// The links a viewer sees: all for a leader, else those of processes they manage.
+const view = ({ ref, ...l }) => ({ ...l, tinhTrang: l.trangThai === 'dong-y' ? l.tinhTrang : null })
+const seen = (who, store, ref) => store.links.filter((l) => l.ref === ref && canSee(who, l.quyTrinh)).map(view)
+const unenforced = (s, v) => s.versions[v].map((c) => c.ref).filter((r) => !s.links.some((l) => l.ref === r && l.trangThai === 'dong-y' && l.tinhTrang !== 'mat'))
+export const quyCheList = (who, store) => {
+  need(who, store, null, false)
+  const v = latest(store)
+  return { items: [{ ma: store.ma, ten: store.ten, phienBan: v, soDieu: store.versions[v].length, chuaThucThi: unenforced(store, v).length, at: store.at }] }
+}
+export const quyCheDetail = (who, store, ma, phienBan) => {
+  need(who, store, ma, false)
+  const n = phienBan == null ? latest(store) : Number(phienBan)
+  if (!Number.isInteger(n) || n < 0) throw apiError(400, { message: BAD_POLICY })
+  if (!store.versions[n]) throw apiError(404, { message: NO_POLICY })
+  const phienBans = Object.keys(store.versions).map(Number).sort((a, b) => a - b)
+  return {
+    ma, ten: store.ten, phienBan: n, phienBans,
+    dieu: store.versions[n].map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung, lienKet: seen(who, store, c.ref) })),
+    chuaThucThi: unenforced(store, n),
+  }
+}
+const affected = (who, store, ref) => [...new Set(store.links.filter((l) => l.ref === ref && l.trangThai === 'dong-y' && canSee(who, l.quyTrinh)).map((l) => l.quyTrinh))]
+  .map((key) => ({ key, name: PROCESS_NAME[key] ?? key, dangChay: RUNNING[key] ?? 0 }))
+export const quyCheDiff = (old, now) => {
+  const by = (list) => new Map(list.map((c) => [c.ref, c]))
+  const a = by(old)
+  const b = by(now)
+  const refs = [...new Set([...old.map((c) => c.ref), ...now.map((c) => c.ref)])]
+  return refs.map((ref) => {
+    const truoc = a.get(ref) ?? null
+    const sau = b.get(ref) ?? null
+    return { ref, status: !truoc ? 'them' : !sau ? 'bo' : truoc.bam === sau.bam ? 'giu' : 'doi', truoc, sau }
+  })
+}
+export const quyCheCompare = (who, store, ma, tu) => {
+  need(who, store, ma, false)
+  const den = latest(store)
+  const from = tu == null ? den - 1 : Number(tu)
+  if (!store.versions[from] || from >= den) throw apiError(400, { message: BAD_POLICY })
+  return { tu: from, den, dieu: quyCheDiff(store.versions[from], store.versions[den]).map((d) => ({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc).tieu_de, anhHuong: d.status === 'doi' || d.status === 'bo' ? affected(who, store, d.ref) : [] })) }
+}
+// A new version: clauses whose text changed turn their confirmed links to "cần xem lại"; the same text is not a new version.
+export const quyCheRegister = (who, store, body) => {
+  need(who, store, null, true)
+  const text = typeof body.text === 'string' ? body.text : null
+  if (typeof body.ten !== 'string' || !body.ten.trim() || (text == null) === (body.fileKey == null) || (text != null && text.length > 200_000)) throw apiError(400, { message: BAD_POLICY })
+  const source = text ?? 'Điều 1. Phạm vi áp dụng\nNội dung đọc từ tệp PDF.\nĐiều 2. Định mức chi\nMỗi phòng chi trong định mức năm được giao.'
+  const found = [...source.matchAll(/^Điều (\d+)\.?[ \t]*(.*)\n?([^\n]*(?:\n(?!Điều \d)[^\n]*)*)/gm)]
+  if (!found.length) throw apiError(400, { message: NO_CLAUSE })
+  const now = found.map((m, i) => clause([`Điều ${m[1]}`, m[2].trim(), m[3].trim()], i))
+  const n = latest(store)
+  const diff = quyCheDiff(store.versions[n], now)
+  if (diff.every((d) => d.status === 'giu')) return { ma: store.ma, phienBan: n, moi: false, soSanh: diff }
+  store.versions[n + 1] = now
+  store.at = new Date().toISOString()
+  for (const d of diff) if (d.status === 'doi') for (const l of store.links) if (l.ref === d.ref && l.trangThai === 'dong-y') l.tinhTrang = 'xem-lai'
+  return { ma: store.ma, phienBan: n + 1, moi: true, soSanh: diff }
+}
+const known = (store, ref) => store.versions[latest(store)].some((c) => c.ref === ref)
+export const quyCheDeXuat = (who, store, ma, body) => {
+  need(who, store, ma, true)
+  if (!known(store, body?.ref)) throw apiError(400, { message: BAD_POLICY })
+  for (const q of ['mua-sam', 'tam-ung']) {
+    const c = quyCheCandidates(q)[0]
+    if (!canSee(who, q) || store.links.some((l) => l.ref === body.ref && l.quyTrinh === q && l.dich === c.dich)) continue
+    store.links.push({ ref: body.ref, loai: c.loai, quyTrinh: q, quyTrinhTen: PROCESS_NAME[q], dich: c.dich, nhan: c.label, trangThai: 'de-xuat', nguon: 'tu-khoa', lyDo: 'Dùng chung các từ: duyệt, ngưỡng', tinhTrang: null })
+  }
+  return { lienKet: seen(who, store, body.ref) }
+}
+export const quyCheLink = (who, store, ma, body) => {
+  need(who, store, ma, true)
+  const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['dong-y', 'tu-choi'].includes(body.trangThai)
+  if (!ok) throw apiError(400, { message: BAD_POLICY })
+  mustManage(who, body.quyTrinh)
+  const mine = store.links.find((l) => l.ref === body.ref && l.loai === body.loai && l.quyTrinh === body.quyTrinh && l.dich === body.dich)
+  const c = quyCheCandidates(body.quyTrinh).find((x) => x.dich === body.dich)
+  // As the route: a target that is not a candidate can only be dismissed, never added or confirmed.
+  if (!c && !(mine && body.trangThai === 'tu-choi')) throw apiError(400, { message: BAD_POLICY })
+  if (mine) Object.assign(mine, { trangThai: body.trangThai, nguon: 'nguoi', tinhTrang: 'ok' })
+  else store.links.push({ ref: body.ref, loai: body.loai, quyTrinh: body.quyTrinh, quyTrinhTen: PROCESS_NAME[body.quyTrinh] ?? body.quyTrinh, dich: body.dich, nhan: c?.label ?? body.dich, trangThai: body.trangThai, nguon: 'nguoi', lyDo: null, tinhTrang: 'ok' })
+  return { lienKet: seen(who, store, body.ref) }
+}
+export const quyCheUngVien = (who, quyTrinh) => {
+  if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
+  if (!quyTrinh) throw apiError(400, { message: BAD_POLICY })
+  mustManage(who, quyTrinh)
+  return { items: quyCheCandidates(quyTrinh).map(({ bam, ...c }) => c) }
+}
+
+// Spec 6 (tác động thay đổi), in the shapes of the BFF (spec C3): GET /api/thay-doi, GET /api/thay-doi/:key?tu=&den=,
+// POST /api/thay-doi/:key/nhap, GET /api/thay-doi/:key/duong-di?phienBan=. Steps, groups and rows are the enterprise
+// mua-sam process (app/processes/doanh-nghiep); group labels as the enterprise seed writes them to vai_tro.
+export const NO_USE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
+export const NO_PROCESS_TD = 'Không tìm thấy quy trình này'
+export const NO_VERSION = 'Không tìm thấy phiên bản này'
+export const ONE_VERSION = 'Chỉ có một phiên bản, chưa có gì để so'
+const TD_VERSIONS = { 'mua-sam': 2, 'tam-ung': 1, 'thanh-toan': 1 }
+const tdAllowed = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+// The real routes' order: not allowed 403, unknown 404, another team's 403.
+const tdMust = (who, key) => {
+  if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
+  if (!(key in TD_VERSIONS)) throw apiError(404, { message: NO_PROCESS_TD })
+  if (!canSee(who, key)) throw apiError(403, { message: OTHER_TEAM })
+}
+export const thayDoiList = (who) => {
+  if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
+  return { processes: Object.keys(TD_VERSIONS).filter((key) => canSee(who, key)).map((key) => ({
+    key, name: PROCESS_NAME[key], phienBan: TD_VERSIONS[key], phienBanCu: Array.from({ length: TD_VERSIONS[key] - 1 }, (_, i) => TD_VERSIONS[key] - 1 - i), dangChay: RUNNING[key] ?? 0,
+  })) }
+}
+const tdNames = { 'bat-dau': 'Bắt đầu', 'ket-thuc': 'Kết thúc', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', supplement: 'Bổ sung đề nghị' }
+const tdGroups = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Theo dữ liệu: cb_nhom_truong_don_vi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
+const tdNext = { tpReview: ['supplement', 'bgdReview', 'ket-thuc'], bgdReview: ['supplement', 'bgdReview', 'ket-thuc'], supplement: ['tpReview', 'bgdReview'] }
+const tdSide = (id, over = {}) => ({ ten: tdNames[id], nhom: tdGroups[id], tiepTheo: tdNext[id].map((n) => ({ id: n, ten: tdNames[n] })), ...over })
+const TD_STEPS = ['tpReview', 'bgdReview', 'supplement']
+const TD_WAITING = { tpReview: 2, bgdReview: 1, supplement: 0 }
+// mua-sam's cấp duyệt table: the head row r4 moves its threshold, the Điều 4 link needs another look.
+const TD_ROW = { id: 'r4', text: 'nguong_truong_phong < soTien → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' }
+const tdImpact = (draft, limited) => {
+  const stepRows = TD_STEPS.map((id) => {
+    const changed = !draft && id === 'tpReview'
+    return { id, trangThai: changed ? 'doi' : 'giu', doi: changed ? ['ten', 'nhom'] : [], ten: tdNames[id], dangCho: TD_WAITING[id],
+      truoc: tdSide(id, changed ? { ten: 'Trưởng phòng xem xét', nhom: [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }] } : {}), sau: tdSide(id) }
+  })
+  return {
+    buoc: stepRows,
+    luat: [{ key: 'muaSam_capDuyet', ten: 'Đề nghị mua sắm: cấp duyệt', trangThai: 'doi', dong: [
+      { trangThai: 'doi', truoc: TD_ROW, sau: { id: 'r4', text: 'nguong_truong_phong < soTien · ngưỡng mới → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' } },
+      ...(draft ? [] : [{ trangThai: 'them', truoc: null, sau: { id: 'r6', text: 'soTien > 500000000 → ban-giam-doc · Khoản lớn' } }]),
+    ] }],
+    thayDoiKhac: !draft,
+    dangChay: { tong: 3, theoPhienBan: [{ phienBan: 1, so: 2 }, { phienBan: 2, so: 1 }], taiBuocDoi: draft ? 0 : 2 },
+    donVi: [{ ma: 'mkt', ten: 'Phòng Marketing', so: 2, taiBuocDoi: draft ? 0 : 1 }, { ma: 'kd', ten: 'Phòng Kinh doanh', so: 1, taiBuocDoi: draft ? 0 : 1 }],
+    quyChe: {
+      lienKet: [
+        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
+        ...(draft ? [] : [{ ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 3', tieuDe: 'Chia nhỏ đề nghị', loai: 'buoc', dich: 'tpReview', nhan: 'Bước Trưởng phòng duyệt', truoc: 'ok', sau: 'mat', dichMoi: 'tpReview' }]),
+      ],
+      chuaCoDieu: draft ? [] : [{ loai: 'luat', dich: 'cap-duyet#r6', nhan: 'Đề nghị mua sắm: cấp duyệt · r6 · Khoản lớn' }],
+    },
+    limited: !!limited,
+  }
+}
+const tdInt = (v) => (/^\d{1,6}$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null)
+// Two deployed versions (tu < den; defaults den = latest, tu = den − 1) or, with `draft`, the canvas draft against the latest.
+export const thayDoiCompare = (who, key, { tu, den, draft, limited } = {}) => {
+  tdMust(who, key)
+  const latest = TD_VERSIONS[key]
+  if (draft) {
+    if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
+    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion < 1 || draft.graph?.format !== 'dxos-canvas/1') throw apiError(400, { message: BAD_POLICY })
+    return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: latest }, sau: { loai: 'nhap', baseVersion: draft.baseVersion, cu: draft.baseVersion < latest }, ...tdImpact(true, limited) }
+  }
+  const a = tu == null ? null : tdInt(tu)
+  const b = den == null ? latest : tdInt(den)
+  if ((tu != null && !a) || !b) throw apiError(400, { message: BAD_POLICY })
+  if (latest === 1 && tu == null) throw apiError(400, { message: ONE_VERSION })
+  const from = a ?? b - 1
+  if (from >= b) throw apiError(400, { message: BAD_POLICY })
+  if (b > latest || from < 1) throw apiError(404, { message: NO_VERSION })
+  return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: from }, sau: { loai: 'phien-ban', phienBan: b }, ...tdImpact(false, limited) }
+}
+const TD_DESIGNED = [['bat-dau', 'tpReview'], ['bat-dau', 'bgdReview'], ['tpReview', 'supplement'], ['tpReview', 'bgdReview'], ['tpReview', 'ket-thuc'], ['bgdReview', 'supplement'], ['bgdReview', 'bgdReview'], ['bgdReview', 'ket-thuc'], ['supplement', 'tpReview'], ['supplement', 'bgdReview']]
+const TD_TAKEN = { 'bat-dau>tpReview': 4, 'bat-dau>bgdReview': 1, 'tpReview>bgdReview': 2, 'tpReview>supplement': 1, 'tpReview>ket-thuc': 1, 'supplement>tpReview': 1, 'bgdReview>ket-thuc': 3, 'bgdReview>tpReview': 1 }
+export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
+  tdMust(who, key)
+  const latest = TD_VERSIONS[key]
+  const v = phienBan == null ? latest : tdInt(phienBan)
+  if (!v) throw apiError(400, { message: BAD_POLICY })
+  if (v > latest) throw apiError(404, { message: NO_VERSION })
+  const used = v === 1 && key === 'mua-sam'
+  const edge = ([tu, den], so) => ({ tu, den, tuTen: tdNames[tu], denTen: tdNames[den], so })
+  const taken = used ? Object.entries(TD_TAKEN).map(([k, so]) => { const [tu, den] = k.split('>'); return { ...edge([tu, den], so), thietKe: TD_DESIGNED.some(([x, y]) => x === tu && y === den) } }).sort((p, q) => q.so - p.so || p.tu.localeCompare(q.tu) || p.den.localeCompare(q.den)) : []
+  return {
+    key, name: PROCESS_NAME[key], phienBan: v,
+    soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
+    chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
+    lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22 }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5 }] : [],
+    limited: !!limited,
   }
 }

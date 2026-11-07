@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The risk bulletin's read (011_ban_tin.sql): every vendor–staff contact match (tail only), the open data conflicts, this
+-- The risk bulletin's read (018_ban_tin.sql): every vendor–staff contact match (tail only), the open data conflicts, this
 -- year's budget indicators and the assets whose term ends inside the asked window, never a restricted record or a value.
 -- Only app_service calls it. Everything is undone by the ROLLBACK.
 BEGIN;

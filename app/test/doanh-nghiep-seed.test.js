@@ -4,7 +4,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv } from '../data/doanh-nghiep/seed.mjs'
+import { diffVersions, splitClauses } from '../server/ekg/quy-che.js'
+import { createHash } from 'node:crypto'
+import { foldText } from '../server/ekg/embed.js'
+import { lessonsOf } from '../server/ekg/bai-hoc.js'
+import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv, quyCheSql, quyCheText, QUY_CHE_LINKS } from '../data/doanh-nghiep/seed.mjs'
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const digits = (v) => String(v).replace(/\D/g, '')
@@ -101,4 +105,72 @@ test('the enterprise realm holds exactly the ACCOUNTS', { skip: existsSync(new U
 
 test('fictional names only', () => {
   assert.ok(VENDORS.every((v) => v.ten.endsWith(' (mẫu)') && v.mst.startsWith('99001')))
+})
+
+// The lessons demo (EKG spec 5, C6): ten sent-back mua-sam thiet-bi requests appended after the 570 coded rows.
+const OLD_CSV_SHA256 = '5ab62c517d5afa90303d7438794929e7e049987bb8314fee4f0d1377a73bae55'
+const tokens = (t) => new Set(foldText(t).split(' '))
+const jaccard = (a, b) => { const x = tokens(a); const y = tokens(b); return [...x].filter((w) => y.has(w)).length / new Set([...x, ...y]).size }
+const planted = rows.slice(570)
+
+test('the 570 coded rows are byte-identical to the old CSV; the planted lesson rows are appended after them', () => {
+  assert.equal(createHash('sha256').update(historyCsv().split('\n').slice(0, 571).join('\n') + '\n').digest('hex'), OLD_CSV_SHA256)
+  assert.equal(planted.length, 10)
+  assert.equal(planted[0].ma, 'SC-0571')
+  assert.deepEqual(planted.map((r) => r.ma), planted.map((_, i) => `SC-0${571 + i}`))
+  assert.ok(planted.every((r, i) => i === 0 || planted[i - 1].ngay <= r.ngay))
+  assert.ok(planted.every((r) => r.quy_trinh === 'mua-sam' && r.loai_chi === 'thiet-bi' && r.so_tien >= 21_000_000 && r.so_tien <= 45_000_000 && !['mkt', 'kho'].includes(r.don_vi)))
+  assert.ok(planted.every((r) => ['tu-choi', 'bo-sung'].includes(r.ket_qua) && r.ngay >= '2025-12-01' && r.ngay < NOW))
+})
+
+test('the planted paraphrases are one lesson (Jaccard >= 0.6) apart from "Thiếu báo giá"', () => {
+  const reasons = [...new Set(planted.map((r) => r.ly_do))]
+  assert.equal(reasons.length, 3)
+  for (const a of reasons) for (const b of reasons) if (a !== b) assert.ok(jaccard(a, b) >= 0.6, `${a} / ${b}`)
+  for (const a of reasons) assert.ok(jaccard(a, 'Thiếu báo giá') < 0.6)
+})
+
+test('the planted lesson is field-correlated: at least half of the thiet-bi mua-sam requests above its minimum carry it', () => {
+  const min = Math.floor(Math.min(...planted.map((r) => r.so_tien)) / 1e6) * 1e6
+  const matching = rows.filter((r) => r.quy_trinh === 'mua-sam' && r.loai_chi === 'thiet-bi' && r.so_tien >= min)
+  const carrying = matching.filter((r) => planted.includes(r))
+  assert.ok(carrying.length >= 3 && carrying.length / matching.length >= 0.5, `${carrying.length}/${matching.length}`)
+})
+
+// Spec 5: the old ledger as the graph function (C1) gives it, grouped by the real lessonsOf.
+const lessonRows = (from = '0000-00-00') => rows.filter((r) => r.quy_trinh === 'mua-sam' && r.ngay >= from).map((r) => ({
+  key: r.ma, unit: r.don_vi, unit_label: null, category: r.loai_chi, amount: r.so_tien, at: r.ngay,
+  reasons: ['tu-choi', 'bo-sung'].includes(r.ket_qua) && r.ly_do ? [{ decision: r.ket_qua, reason: r.ly_do }] : [] }))
+const LESSON_OPTIONS = { fields: { category: 'loaiChi', amount: 'soTien' }, categoryLabels: Object.fromEntries(CATEGORIES.map((c) => [c.ma, c.ten])) }
+
+test('the planted lesson is found with a thiet-bi proposal; "Thiếu báo giá" is a lesson without one', () => {
+  const lessons = lessonsOf(lessonRows(), LESSON_OPTIONS)
+  const planted = lessons.find((l) => l.text.startsWith('Thiết bị'))
+  assert.ok(planted, 'planted lesson')
+  assert.equal(planted.requests, 10)
+  assert.equal(planted.proposal.category.id, 'thiet-bi')
+  assert.ok(planted.proposal.hits / planted.proposal.matched >= 0.5, `${planted.proposal.hits}/${planted.proposal.matched}`)
+  const missing = lessons.find((l) => l.text === 'Thiếu báo giá')
+  assert.ok(missing && missing.proposal === null)
+  assert.notEqual(missing.ma, planted.ma)
+})
+
+test('the committed 004_quy_che.sql is what the generator writes, and writes the regulation only while it does not exist', () => {
+  assert.equal(file('../sql/demo/doanh-nghiep/004_quy_che.sql'), quyCheSql())
+  assert.match(quyCheSql(), /IF NOT EXISTS \(SELECT 1 FROM api\.quy_che WHERE ma = 'quy-che-chi-tieu'\) THEN/)
+  assert.equal(quyCheSql().match(/api\.quy_che_lien_ket_luu/g).length, QUY_CHE_LINKS.length)
+})
+
+test('the sample regulation has six Điều, links Điều 2, 3, 4 and 6, and leaves Điều 1 and 5 unenforced', () => {
+  const v1 = splitClauses(quyCheText())
+  assert.deepEqual(v1.map((c) => c.ref), ['Điều 1', 'Điều 2', 'Điều 3', 'Điều 4', 'Điều 5', 'Điều 6'])
+  assert.deepEqual([...new Set(QUY_CHE_LINKS.map((l) => l[0]))], ['Điều 2', 'Điều 3', 'Điều 4', 'Điều 6'])
+  // Every link target exists in the bundled processes (the generator throws otherwise) and carries the clause's hash.
+  const sql = quyCheSql()
+  for (const c of v1) assert.equal(sql.includes(`"bam_dieu":"${c.bam}"`), QUY_CHE_LINKS.some((l) => l[0] === c.ref), c.ref)
+})
+
+test('the second version changes Điều 4 and adds Điều 7, nothing else', () => {
+  const d = diffVersions(splitClauses(quyCheText()), splitClauses(quyCheText('quy-che-chi-tieu-v2.txt')))
+  assert.deepEqual(d.filter((x) => x.status !== 'giu').map((x) => [x.ref, x.status]), [['Điều 4', 'doi'], ['Điều 7', 'them']])
 })

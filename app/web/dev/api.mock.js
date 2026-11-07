@@ -2,7 +2,7 @@
 // Stand-in for web/src/core/api.js under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
-// ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
+// ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.js'
 import * as F from './fixtures.js'
@@ -42,14 +42,30 @@ const state = {
   documents: list(F.documents(user.preferred_username)),
   staleForm: false,
   versions: {},
+  baiHoc: {},
   users: list(F.managedUsers()),
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
+  quyChe: F.quyCheSeed(),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
+
+// Spec 4: the regulation pages, in the shapes of the BFF (spec C3); one regulation held in `state.quyChe`.
+function quyCheRoute(route, method, body, query) {
+  const q = new URLSearchParams(query)
+  const s = state.quyChe
+  if (route === '/quy-che') return method === 'GET' ? F.quyCheList(who, s) : F.quyCheRegister(who, s, body)
+  if (route === '/quy-che/ung-vien') return F.quyCheUngVien(who, q.get('quyTrinh'))
+  const [, , ma, tail] = route.split('/')
+  if (method === 'GET' && !tail) return F.quyCheDetail(who, s, decodeURIComponent(ma), q.get('phienBan'))
+  if (method === 'GET' && tail === 'so-sanh') return F.quyCheCompare(who, s, decodeURIComponent(ma), q.get('tu'))
+  if (method === 'POST' && tail === 'de-xuat') return F.quyCheDeXuat(who, s, decodeURIComponent(ma), body)
+  if (method === 'POST' && tail === 'lien-ket') return F.quyCheLink(who, s, decodeURIComponent(ma), body)
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
 export async function api(path, options) {
@@ -57,7 +73,7 @@ export async function api(path, options) {
   return result instanceof Blob ? result : structuredClone(result)
 }
 
-async function respond(path, { method = 'GET', body } = {}) {
+async function respond(path, { method = 'GET', body, raw = false } = {}) {
   await pause()
   console.info('[mock]', method, path)
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
@@ -83,6 +99,14 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
     return F.overview(who, days, empty)
   }
+  if (get && route === '/overview/nguon-goc') {
+    const q = new URLSearchParams(query)
+    const days = DAYS.find((d) => String(d) === (q.get('days') ?? '30'))
+    if (!days) throw apiError(400, { message: `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày` })
+    const answer = F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') }, empty)
+    if (!answer) throw apiError(404, { message: 'Không có số liệu này trên trang tổng quan của bạn' })
+    return answer
+  }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
     const timeline = F.timeline(route.split('/')[2])
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -90,6 +114,55 @@ async function respond(path, { method = 'GET', body } = {}) {
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
   }
+  if (get && route === '/hop-den') {
+    const cursor = new URLSearchParams(query).get('cursor')
+    if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })
+    return F.hopDenList(who, cursor)
+  }
+  if (get && /^\/hop-den\/\d+$/.test(route)) {
+    const record = F.hopDenRecord(who, route.split('/')[2])
+    if (!record) throw apiError(404, { message: F.NO_RECORD })
+    return record
+  }
+  if (get && route === '/theo-ngay') {
+    const ngay = new URLSearchParams(query).get('ngay') ?? ''
+    if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
+    return F.theoNgay(who, ngay)
+  }
+  if (get && route.startsWith('/ban-sao/')) {
+    const q = new URLSearchParams(query)
+    const day = q.get('ngay') ?? undefined
+    if (route === '/ban-sao/khung') { const r = F.banSaoKhung(who, day); return empty ? { ...r, nodes: [], edges: [], limited: false } : r }
+    if (route === '/ban-sao/tim') { const r = F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined); return empty ? { items: [] } : r }
+    if (route === '/ban-sao/nut') {
+      if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong bản sao số' })
+      return F.banSaoNut(who, q.get('key') ?? '', day)
+    }
+    if (route === '/ban-sao/xuat') {
+      const doc = F.banSaoXuat(who, q.get('dang'), day)
+      return raw ? new Blob([JSON.stringify(doc)], { type: 'application/ld+json' }) : doc
+    }
+  }
+  if (route === '/thay-doi' || route.startsWith('/thay-doi/')) {
+    const q = new URLSearchParams(query)
+    const limited = params.has('limited')
+    if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
+    const [, , key, tail] = route.split('/')
+    if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
+    if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body, limited })
+    if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
+    throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  }
+  if (get && (route === '/vang-mat' || route === '/vang-mat/thu')) {
+    if (!F.vangMatReads(who)) throw apiError(403, { message: F.NO_VANG_MAT })
+    const opts = { empty, limited: params.has('limited') }
+    if (route === '/vang-mat') return F.vangMat(who, opts)
+    const q = new URLSearchParams(query)
+    const answer = F.vangMatThu(q.get('nguoi'), q.get('soNgay'), who, opts)
+    if (!answer) throw apiError(400, { message: F.BAD_VANG_MAT })
+    return answer
+  }
+  if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body, query)
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
@@ -109,6 +182,11 @@ async function respond(path, { method = 'GET', body } = {}) {
     return list(B.adminRows(who))
   }
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
+  if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
+  if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
+  if (route === '/hoi-dap' && !get) return F.hoiDapAnswer()
+  if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
+  if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body)
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
@@ -171,6 +249,31 @@ async function respond(path, { method = 'GET', body } = {}) {
     return F.systemStatus()
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
+}
+
+// As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`.
+function baiHocRoute(route, method, query, body) {
+  if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
+  if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  const view = (key) => {
+    const answer = F.baiHoc(key)
+    const mine = state.baiHoc[answer.quyTrinh] ?? {}
+    return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.ma] })) }
+  }
+  if (method === 'GET') {
+    const key = new URLSearchParams(query).get('quyTrinh')
+    if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
+    return empty ? { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] } : view(key)
+  }
+  const item = view(body?.quyTrinh).items.find((l) => l.ma === body?.ma)
+  if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  const mine = (state.baiHoc[body.quyTrinh] ??= {})
+  if (route === '/bai-hoc/an') mine[body.ma] = { ...mine[body.ma], hidden: body.an === true }
+  else if (route === '/bai-hoc/luat') {
+    if (state.versions[body.quyTrinh] !== undefined && state.versions[body.quyTrinh] !== body.version) throw apiError(409, { message: 'Phiên bản đang chạy chưa có luật này' })
+    mine[body.ma] = { ...mine[body.ma], rule: { text: body.text, category: body.category, min: body.min, version: body.version, by: user.preferred_username, at: new Date().toISOString() } }
+  } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  return { item: view(body.quyTrinh).items.find((l) => l.ma === body.ma) }
 }
 
 // As server/canvas/routes.js, on the designer's sample specs written by the builder. The view-only sample stays view-only.
@@ -467,3 +570,41 @@ const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị củ
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && user.realm_access.roles.includes(d.issuer_group)
+
+// The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
+// `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
+export async function stream(path, { signal } = {}) {
+  if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
+  const { nodes } = F.banSaoKhung(who)
+  const processes = nodes.filter((n) => n.kind === 'Process')
+  const steps = nodes.filter((n) => n.kind === 'Step')
+  const part = (key) => key.split(':').slice(1)
+  const script = []
+  for (const p of processes) {
+    script.push({ loai: 'gui', quyTrinh: p.key.slice('Process:'.length) })
+    for (const s of steps.filter((x) => x.key.startsWith(`Step:${part(p.key)[0]}:`))) {
+      const [quyTrinh, buoc] = part(s.key)
+      script.push({ loai: 'quyet-dinh', quyTrinh, buoc, ketQua: ['duyet', 'tu-choi', 'bo-sung'][script.length % 3] })
+    }
+    script.push({ loai: 'dong-bo', version: script.length })
+  }
+  if (!script.length) script.push({ loai: 'dong-bo', version: 1 })
+  const enc = new TextEncoder()
+  let timer
+  let first
+  let i = 0
+  const send = (c, text) => { try { c.enqueue(enc.encode(text)) } catch { /* closed */ } }
+  return new ReadableStream({
+    start(c) {
+      send(c, 'event: chao\ndata: {"version":1,"syncedAt":null}\n\n')
+      const beat = () => {
+        const e = script[i++ % script.length]
+        send(c, `: ping\n\nevent: ${e.loai}\ndata: ${JSON.stringify({ ...e, at: new Date().toISOString() })}\n\n`)
+      }
+      first = setTimeout(beat, 800)
+      timer = setInterval(beat, 3000)
+      signal?.addEventListener('abort', () => { clearTimeout(first); clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearTimeout(first); clearInterval(timer) },
+  })
+}

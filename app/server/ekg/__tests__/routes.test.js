@@ -15,10 +15,18 @@ const HIGH = { ...SLICE, peers: [{ key: 'Request:import:T-1', label: 'Khoản c�
   submitter: 'nv.mkt', status: 'approved', sentBack: false, reasons: [], amount: 500_000_000, submittedAt: '2026-03-01', decidedAt: '2026-03-01' } }] }
 
 async function harness(t, over = {}) {
-  const state = { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, review: true, vars: VARS, slice: SLICE, version: 1, touches: 0,
+  const state = { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, review: true, vars: VARS, slice: SLICE, version: 1, touches: 0, seals: [], order: [],
     task: { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null }, ...over }
   const gw = async (_token, path, opts = {}) => {
-    if (path === '/workflow/runtime/tasks/t1') return opts.method ? null : state.task
+    if (path === '/data/rpc/ghi_hop_den') {
+      state.seals.push({ token: _token, body: opts.body, order: state.order.length })
+      if (state.sealDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+      return { seq: 1 }
+    }
+    if (path === '/workflow/runtime/tasks/t1') {
+      if (opts.method) { state.order.push('complete'); if (state.reject) throw Object.assign(new Error('x'), { detail: 'POST -> 409' }) }
+      return opts.method ? null : state.task
+    }
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
     if (path.startsWith('/workflow/form/form-data?taskId=')) {
       return { formProperties: state.review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }]
@@ -26,6 +34,10 @@ async function harness(t, over = {}) {
     }
     if (path === '/workflow/runtime/process-instances/p1/variables') return list(state.vars)
     if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (path === '/data/rpc/ekg_state') {
+      state.order.push('state')
+      if (state.stateDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    }
     if (path === '/data/rpc/ekg_state') return { version: state.version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') {
       if (state.sliceDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
@@ -37,7 +49,7 @@ async function harness(t, over = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const ekgSync = state.ekgSync ?? { run: async () => ({}), touch: () => { state.touches++ }, start() {} }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync,
+  const app = await buildApp({ logger: state.logger ?? false, gw, bffToken: async () => { if (state.tokenDownAfterComplete && state.order.includes('complete')) throw new Error('keycloak down'); return 'service' }, ekgSync,
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     narrateImpact: async () => ({ text: 'Tóm tắt', by: 'template' }) })
   t.after(() => app.close())
@@ -121,4 +133,60 @@ test('only a system administrator runs a sync now; a failure says so without int
   const down = await call('POST', '/api/admin/ekg/sync')
   assert.equal(down.statusCode, 502)
   assert.doesNotMatch(down.body, /database down/)
+})
+
+test('a review decision seals the impact the reviewer saw: after Flowable accepts, with the service token; a failed seal never fails the decision', async (t) => {
+  const { state, call } = await harness(t)
+  const res = await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(state.seals.length, 1)
+  const [{ token, body }] = state.seals
+  assert.equal(token, 'service')
+  assert.deepEqual(Object.keys(body.p), ['process_instance_id', 'task_id', 'quy_trinh', 'quyet_dinh', 'nguoi', 'noi_dung'])
+  assert.deepEqual([body.p.process_instance_id, body.p.task_id, body.p.quy_trinh, body.p.quyet_dinh, body.p.nguoi], ['p1', 't1', 'mua-sam', 'duyet', 'tp.mkt'])
+  assert.equal(body.p.noi_dung.impact.level, 'trung-binh')
+  assert.equal(state.order[state.seals[0].order - 1], 'complete', 'written after the Flowable complete')
+  state.sealDown = true
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi' } })).statusCode, 200)
+  assert.equal(state.seals.length, 2)
+})
+
+test('no seal when Flowable rejects, on a staff step, or for a non-expense request', async (t) => {
+  const { state, call } = await harness(t, { reject: true })
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
+  state.reject = false
+  state.review = false
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { title: 'x' } })).statusCode, 200)
+  state.review = true
+  state.vars = { initiator: 'sv1', title: 'Đi xe buýt' }
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+  assert.equal(state.seals.length, 0)
+})
+
+test('batch approval seals each task it completes', async (t) => {
+  const { state, call } = await harness(t)
+  assert.deepEqual((await call('POST', '/api/tasks/batch', { ids: ['t1'] })).json().done, ['t1'])
+  assert.equal(state.seals.length, 1)
+  assert.equal(state.seals[0].body.p.quyet_dinh, 'duyet')
+})
+
+test('the seal is read before the Flowable complete; a seal write that fails logs an error and a token failure after the complete never fails the decision', async (t) => {
+  const lines = []
+  const { state, call } = await harness(t, { sealDown: true, tokenDownAfterComplete: true,
+    logger: { level: 'error', stream: { write: (l) => lines.push(JSON.parse(l)) } } })
+  const res = await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(state.order.indexOf('state') < state.order.indexOf('complete'), state.order.join())
+  assert.equal(state.touches, 1, 'the graph is still told')
+  state.tokenDownAfterComplete = false
+  state.order = []
+  await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.ok(lines.some((l) => l.level === 50 && l.msg === 'decision black box not recorded'))
+})
+
+test('the requester\'s own supplement step never seals', async (t) => {
+  const { state, call } = await harness(t, { review: false, user: { username: 'nv.mkt', roles: [], token: 'user' },
+    task: { id: 't1', name: 'Bổ sung', taskDefinitionKey: 'supplement', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: 'nv.mkt' } })
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { title: 'x' } })).statusCode, 200)
+  assert.equal(state.seals.length, 0)
 })
