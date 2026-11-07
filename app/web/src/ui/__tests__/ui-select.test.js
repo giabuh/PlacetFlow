@@ -61,3 +61,68 @@ test('a disabled select does not open', async () => {
   btn().onClick(); await page.settle()
   assert.equal(shown(), false)
 })
+
+test('compact swaps the trigger to the control class and shrinks the list rows', async () => {
+  const cls = (html) => tagWith(html, 'id="s"').match(/class="([^"]*)"/)[1]
+  assert.match(cls(await renderSfc('ui/UiSelect.vue', { id: 's', options })), /\bh-9\b/)
+  assert.match(cls(await renderSfc('ui/UiSelect.vue', { id: 's', options, compact: true })), /\bh-10\b/)
+  const { page, btn } = await mount({ compact: true })
+  btn().onClick(); await page.settle()
+  assert.match(page.find((p) => p.role === 'option').props.class, /text-small/)
+})
+
+test('class lands on the root, aria-label on the button', async () => {
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options, class: 'sm:w-40', 'aria-label': 'Số ngày' })
+  assert.match(html, /^<div class="[^"]*sm:w-40/)
+  assert.match(tagWith(html, 'id="s"'), /aria-label="Số ngày"/)
+  assert.doesNotMatch(html.slice(0, html.indexOf('<button')), /aria-label/)
+})
+
+test('required adds aria-required and a hidden required input carrying the value', async () => {
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options, modelValue: 'b', required: true })
+  assert.match(tagWith(html, 'id="s"'), /aria-required="true"/)
+  const hidden = html.match(/<input[^>]*>/)[0]
+  assert.match(hidden, /required/); assert.match(hidden, /value="b"/); assert.match(hidden, /tabindex="-1"/); assert.match(hidden, /aria-hidden="true"/)
+  const plain = await renderSfc('ui/UiSelect.vue', { id: 's', options })
+  assert.equal(plain.includes('<input'), false)
+  assert.doesNotMatch(tagWith(plain, 'id="s"'), /aria-required/)
+})
+
+test('the empty string is a real option and shows its label', async () => {
+  const opts = [{ value: '', label: 'Tất cả' }, ...options]
+  const html = await renderSfc('ui/UiSelect.vue', { id: 's', options: opts, modelValue: '', placeholder: 'Chọn…' })
+  assert.match(html, /<span class="truncate">Tất cả<\/span>/)
+  const { page, picked, btn } = await mount({ options: opts, modelValue: 'a' })
+  btn().onClick(); await page.settle()
+  page.find((p) => p.role === 'option' && p.id.endsWith('-o0')).props.onClick(); await page.settle()
+  assert.deepEqual(picked, [''])
+})
+
+test('a disabled option is muted, cannot be picked and is skipped by the keyboard', async () => {
+  const opts = [{ value: 'a', label: 'Một' }, { value: 'b', label: 'Hai', disabled: true }, { value: 'c', label: 'Ba' }]
+  const { page, picked, btn, key } = await mount({ options: opts, modelValue: 'a' })
+  await key('ArrowDown'); await key('ArrowDown')
+  assert.match(btn()['aria-activedescendant'], /-o2$/, 'jumped over o1')
+  await key('ArrowUp'); assert.match(btn()['aria-activedescendant'], /-o0$/)
+  const dis = page.find((p) => p.role === 'option' && p['aria-disabled'] === true).props
+  assert.match(dis.class, /text-silver/)
+  dis.onClick(); await page.settle()
+  assert.deepEqual(picked, [])
+  assert.equal(btn()['aria-expanded'], true, 'still open')
+})
+
+test('the list is position:fixed with an inline position, and closes on resize', async () => {
+  globalThis.innerHeight = 600
+  const listeners = {}
+  globalThis.addEventListener = (n, f) => { listeners[n] = f }
+  globalThis.removeEventListener = (n) => { delete listeners[n] }
+  const { page: p2, btn: b2, shown: s2 } = await mount()
+  const ul = () => p2.find((p) => p.role === 'listbox').props
+  b2().onClick(); await p2.settle()
+  assert.match(ul().class, /\bfixed\b/)
+  assert.equal(typeof ul().style, 'object')
+  assert.equal(typeof listeners.resize, 'function')
+  listeners.resize(); await p2.settle()
+  assert.equal(s2(), false)
+  delete globalThis.innerHeight; delete globalThis.addEventListener; delete globalThis.removeEventListener
+})
