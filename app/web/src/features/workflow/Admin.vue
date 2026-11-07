@@ -6,7 +6,7 @@ import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { NAVIGATE, RUN, RELOAD } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
-import { dateTime } from '../../core/format.js'
+import { date, dateTime } from '../../core/format.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -68,7 +68,7 @@ const upload = () => run('Đang triển khai…', async () => {
 })
 
 const columns = [
-  { key: 'name', label: 'Tên', primary: true },
+  { key: 'name', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
   { key: 'health', label: 'Tình trạng' },
   { key: 'key', label: `Mã ${t('quyTrinh')}` },
   { key: 'managers', label: 'Nhóm quản lý' },
@@ -91,8 +91,8 @@ watch(inject(RELOAD), load)
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
         <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
         <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
-        <template #cell-managers="{ row }"><span class="inline-block min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
-        <template #cell-deployedAt="{ row }">{{ dateTime(row.deployedAt) }}</template>
+        <template #cell-managers="{ row }"><span class="inline-block max-w-44 whitespace-normal">{{ managersOf(row) }}</span></template>
+        <template #cell-deployedAt="{ row }"><span :title="dateTime(row.deployedAt)">{{ date(row.deployedAt) }}</span></template>
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
         <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton></template>
       </UiTable>
