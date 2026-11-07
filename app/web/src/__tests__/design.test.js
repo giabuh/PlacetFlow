@@ -36,7 +36,7 @@ test('templates use theme tokens only', () => {
 
 test('only the canvas imports the frozen control and area class lists', () => {
   for (const [file, text] of sources()) {
-    if (file.startsWith('features/canvas/') || file === 'ui/classes.js') continue
+    if (file.startsWith('features/canvas/') || file === 'ui/classes.js' || file === 'ui/UiSelect.vue') continue // UiSelect's compact mode is the canvas look
     assert.doesNotMatch(text, /import\s*\{[^}]*\b(control|area)\b[^}]*\}\s*from\s*['"][^'"]*classes\.js/, `${file}: imports control/area`)
   }
 })

@@ -30,7 +30,7 @@ const mount = (extra = {}) => {
     onResult: (a) => events.push(['result', a]), onStep: (k) => events.push(['step', k]), ...extra.props,
   }).then((page) => ({ page, calls, events }))
 }
-const fillRequired = async (page) => { for (const f of inputs.fields.filter((x) => x.required)) await (f.values || f.kind === 'boolean' ? page.change(`try-${f.id}`, f.values?.[0]?.id ?? f.values?.[0] ?? 'true') : page.input(`try-${f.id}`, '5')) }
+const fillRequired = async (page) => { for (const f of inputs.fields.filter((x) => x.required)) await (f.values || f.kind === 'boolean' ? pick(page, `try-${f.id}`, f.values ? (f.values[0].name ?? f.values[0]) : 'Có') : page.input(`try-${f.id}`, '5')) }
 
 test('header, blocked state and missing values', async () => {
   const blocked = await mount({ props: { errorCount: 2 } })

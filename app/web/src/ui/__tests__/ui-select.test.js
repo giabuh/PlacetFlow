@@ -126,3 +126,22 @@ test('the list is position:fixed with an inline position, and closes on resize',
   assert.equal(s2(), false)
   delete globalThis.innerHeight; delete globalThis.addEventListener; delete globalThis.removeEventListener
 })
+
+test('the list lives in body; mousedown outside closes it, mousedown inside the list does not', async () => {
+  const listeners = {}
+  const { page, btn, shown } = await mount()
+  globalThis.document.addEventListener = (n, f) => { listeners[n] = f }
+  globalThis.document.removeEventListener = (n) => { delete listeners[n] }
+  btn().onClick(); await page.settle()
+  const list = page.find((p) => p.role === 'listbox')
+  const within = (root) => (t) => { for (let n = t; n; n = n.parent) if (n === root) return true; return false }
+  list.contains = within(list)
+  const root = page.need('s').parent
+  root.contains = within(root)
+  assert.equal(root.contains(list), false, 'teleported out of the component root')
+  assert.equal(typeof listeners.mousedown, 'function')
+  listeners.mousedown({ target: list.children[0] }); await page.settle()
+  assert.equal(shown(), true, 'inside the list: stays open')
+  listeners.mousedown({ target: { parent: null } }); await page.settle()
+  assert.equal(shown(), false, 'outside: closes')
+})

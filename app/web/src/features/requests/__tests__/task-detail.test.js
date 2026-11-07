@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mountSfc } from '../../../../dev/mount-sfc.mjs'
+import { labels } from '../../canvas/__tests__/pick.js'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import { taskDetail } from '../../../../dev/fixtures.js'
 
@@ -36,5 +38,6 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
   assert.doesNotMatch(html, /Tác động nếu duyệt|Đang tính tác động/)
   assert.doesNotMatch(html, /undefined/)
   assert.doesNotMatch(html, /Nhà cung cấp được chọn/, 'the panel offers the candidates, not a text box')
-  assert.match(html, /Đúng là nhà cung cấp này/)
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '' })
+  assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
 })
