@@ -614,54 +614,6 @@ export function documents(username) {
 const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'], 'de-nghi-khac': ['tp-hcth'] }
 export const insightProcesses = (who) => Object.entries(FIXED_REVIEW_GROUPS)
   .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
-export const NOT_REVIEWER = 'Bạn không phụ trách duyệt quy trình này'
-export const NO_INSIGHTS_PROCESS = 'Chưa chọn quy trình'
-
-// /api/insights: counts over the latest 100 instances; each AI group counts the request ids it cites, its examples are
-// the first three of them, with the open task of that request when the user can handle it. Each process has its own
-// obstacles; the task ids are those of the accounts that review it (tasks(): ctsv and admin, qtdt, lead, tp).
-const INSIGHT_GROUPS = {
-  'xac-nhan-sinh-vien': [
-    ['Thiếu thông tin nơi cư trú', 'Thêm ô "Phường/xã cư trú" bắt buộc vào biểu mẫu giấy hoãn nghĩa vụ quân sự.',
-      [['pi-1', 'Bạn ghi rõ phường cư trú hiện tại.', 'task-1'], ['pi-2', 'Thiếu địa chỉ thường trú.'], ['pi-21', 'Ghi rõ phường, xã.'], ['pi-22', 'Bổ sung nơi cư trú.']]],
-    ['Xin gửi giấy cho bên thứ ba', 'Ghi rõ trong hướng dẫn: giấy chỉ giao cho chính sinh viên.', [['pi-3', 'Nhờ trường gửi thẳng cho công ty.'], ['pi-23', 'Gửi giấy cho ngân hàng.']]],
-    ['Vượt hạn mức trong học kỳ', 'Hiện số giấy còn được cấp ngay trên biểu mẫu.', [['pi-4', 'Đã cấp 1 giấy trong học kỳ này.']]],
-  ],
-  'duyet-de-cuong': [
-    ['Chuẩn đầu ra chưa khớp danh mục học phần', 'Hiện số chuẩn đầu ra của học phần ngay trên biểu mẫu đề cương.',
-      [['pi-31', 'Đề cương ghi 5 chuẩn đầu ra, danh mục học phần có 4.', 'task-pdt2'], ['pi-32', 'Bổ sung chuẩn đầu ra còn thiếu.']]],
-    ['Thiếu tài liệu tham khảo', 'Thêm mục "Tài liệu tham khảo" bắt buộc vào biểu mẫu.', [['pi-33', 'Ghi rõ giáo trình chính và tài liệu đọc thêm.']]],
-  ],
-  'duyet-to-trinh': [
-    ['Thiếu báo giá kèm theo', 'Yêu cầu đính kèm ít nhất một báo giá khi số tiền vượt ngưỡng Trưởng phòng duyệt.',
-      [['pi-41', 'Đính kèm báo giá của đơn vị bảo trì.', 'task-bgd2'], ['pi-42', 'Thiếu báo giá thiết bị mạng.'], ['pi-43', 'Bổ sung báo giá thứ hai.']]],
-    ['Vượt định mức còn lại của đơn vị', 'Hiện định mức còn lại của đơn vị ngay trên biểu mẫu tờ trình.', [['pi-44', 'Số tiền vượt định mức còn lại của đơn vị.']]],
-  ],
-  'de-nghi-khac': [
-    ['Đề nghị có khách ngoài trường', 'Thêm ô "Khách mời ngoài trường" vào biểu mẫu để phòng chuẩn bị giấy mời.',
-      [['pi-51', AI_REVIEW['can-luu-y'], 'task-hc2']]],
-  ],
-}
-// [total, needsSupplement, rejected, analyzed] of the sample: the sample holds every running request (PER_PROCESS), the
-// AI reads its obstacles (supplements, rejections, AI warnings) and the groups cite only those. de-nghi-khac has two
-// requests, both running; task-hc2's "Cần lưu ý" is its one obstacle.
-const INSIGHT_COUNTS = { 'xac-nhan-sinh-vien': [100, 18, 7, 12], 'duyet-de-cuong': [17, 5, 2, 3], 'duyet-to-trinh': [13, 4, 1, 4], 'de-nghi-khac': [2, 0, 0, 1] }
-export function insights(key) {
-  const group = ([title, suggestion, cited]) => ({ title, requestIds: cited.map(([id]) => id), suggestion, count: cited.length,
-    examples: cited.slice(0, 3).map(([id, excerpt, taskId = null]) => ({ id, excerpt, taskId })) })
-  const groups = (Object.hasOwn(INSIGHT_GROUPS, key) ? INSIGHT_GROUPS[key] : []).map(group)
-  const [total, needsSupplement, rejected, analyzed] = Object.hasOwn(INSIGHT_COUNTS, key) ? INSIGHT_COUNTS[key] : [0, 0, 0, 0]
-  return { total, needsSupplement, rejected, groups, aiAvailable: true, analyzed,
-    scope: `Số đếm trên tối đa 100 hồ sơ "${NAME[key] ?? key}" gần nhất (${total}/${total} hồ sơ); AI nhóm ${analyzed} hồ sơ có vướng mắc gần nhất, mỗi nhóm chỉ đếm hồ sơ trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
-}
-
-// GET /api/insights: 403 unless the process (processKey, '' when missing) is one the user reviews.
-export function insightsFor(who, processKey) {
-  const key = String(processKey ?? '')
-  if (!insightProcesses(who).some((p) => p.key === key)) throw new Error(NOT_REVIEWER)
-  return insights(key)
-}
-
 // POST /api/tasks/batch over the given open tasks: only review steps the AI screened 'hop-le' are approved; every other
 // id is reported in skipped with the BFF's message. (The BFF also refuses the whole batch with 403 when one id is not the
 // user's; the mock's tasks are always the user's own.)
@@ -1106,10 +1058,11 @@ export const baiHocLessons = (key) => key === 'de-nghi-chi-phi'
     units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 5 }], categories: [],
     first: '2026-03-03', last: '2026-10-02', hidden: false, rule: null, proposal: null,
   }]
-export const baiHoc = (key) => {
+// quanTri: a process administrator acts on the lessons; a reviewer of the process reads them (Vướng mắc).
+export const baiHoc = (key, quanTri = true) => {
   const processes = BAI_HOC_PROCESSES
   const quyTrinh = key && processes.some((p) => p.key === key) ? key : processes[0].key
-  return { processes, quyTrinh, fields: BAI_HOC_FIELDS[quyTrinh] ?? null, reasonsTable: true, items: baiHocLessons(quyTrinh) }
+  return { processes, quyTrinh, quanTri, fields: BAI_HOC_FIELDS[quyTrinh] ?? null, reasonsTable: true, items: baiHocLessons(quyTrinh) }
 }
 // By definition id (`<key>:<n>:<id>`): the tờ trình process has the category and amount meanings (hangMuc, soTien), as in its form.
 export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:')

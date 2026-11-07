@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Bài học: the reasons reviewers sent requests back for, grouped per process. The administrator hides a lesson from
+<!-- Vướng mắc (formerly Bài học): the reasons reviewers sent requests back for, grouped per process by fixed rules. Reviewers
+     of the process read them. The administrator hides a lesson from
      requesters, or turns a lesson that tracks the category and amount fields into a row of the reasons table through the
      canvas check and deploy routes. `initial` is a loaded answer to show first (the render tests feed it). -->
 <script setup>
@@ -50,6 +51,8 @@ const COLUMNS = [
   { key: 'act', label: 'Thao tác', actions: true },
 ]
 const rows = computed(() => data.value?.items ?? [])
+// A reviewer reads the lessons; only the process's administrator (quanTri) hides one or turns it into a rule.
+const columns = computed(() => (data.value?.quanTri ? COLUMNS : COLUMNS.filter((c) => c.key !== 'act')))
 const canRule = (l) => !!l.proposal && !!data.value?.reasonsTable && !l.rule
 
 async function hide(l, an) {
@@ -162,8 +165,8 @@ async function deploy() {
           class="inline-block w-auto max-w-full" :disabled="working" @update:model-value="load" />
       </template>
       <p v-if="!data && !error" class="text-fog" role="status">Đang tải…</p>
-      <p v-else-if="data && !data.processes.length" class="text-fog">Bạn chưa quản lý {{ t('quyTrinh') }} nào.</p>
-      <UiTable v-else-if="data" :columns="COLUMNS" :rows="rows" :row-key="'ma'" :empty="`Chưa có lý do nào lặp lại ở 3 ${t('deNghi')} trở lên.`">
+      <p v-else-if="data && !data.processes.length" class="text-fog">Bạn chưa phụ trách {{ t('quyTrinh') }} nào.</p>
+      <UiTable v-else-if="data" :columns="columns" :rows="rows" :row-key="'ma'" :empty="`Chưa có lý do nào lặp lại ở 3 ${t('deNghi')} trở lên.`">
         <template #cell-text="{ row }">
           <span class="font-medium">{{ row.text }}</span>
         </template>

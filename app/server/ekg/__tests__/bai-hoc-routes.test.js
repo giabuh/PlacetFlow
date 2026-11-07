@@ -5,13 +5,15 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 
-const bpmn = (objects) => `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">` +
-  Object.entries(objects).map(([id, v]) => `<dataObject id="${id}"><extensionElements><flowable:value>${v}</flowable:value></extensionElements></dataObject>`).join('') + '</process></definitions>'
+const bpmn = (objects, body = '') => `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">` +
+  Object.entries(objects).map(([id, v]) => `<dataObject id="${id}"><extensionElements><flowable:value>${v}</flowable:value></extensionElements></dataObject>`).join('') + `${body}</process></definitions>`
+// A review step of a fixed group: who holds the group reads the process's lessons (Vướng mắc).
+const review = (group) => `<userTask id="r" flowable:candidateGroups="${group}"><extensionElements><flowable:formProperty id="decision" type="enum"/></extensionElements></userTask>`
 const MUA = bpmn({ quanLyNhom: 'ban-giam-doc', screeningRule: 'muaSamDk', fieldMeanings: 'soTien=amount, donVi=unit, loaiChi=category' })
 const DEFS = [
   { id: 'mua-sam:3:9', key: 'mua-sam', name: 'Mua sắm', version: 3, xml: MUA },
   { id: 'mua-sam:2:5', key: 'mua-sam', name: 'Mua sắm', version: 2, xml: MUA, old: true },
-  { id: 'tam-ung:1:2', key: 'tam-ung', name: 'Tạm ứng', version: 1, xml: bpmn({ quanLyNhom: 'nhom-khac' }) },
+  { id: 'tam-ung:1:2', key: 'tam-ung', name: 'Tạm ứng', version: 1, xml: bpmn({ quanLyNhom: 'nhom-khac' }, review('tp-ktoan')) },
   { id: 'xac-nhan-lien-thong:1:3', key: 'xac-nhan-lien-thong', name: 'Xác nhận', version: 1, xml: bpmn({}) },
 ]
 const dmn = (rows) => `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="muaSamDk"><decisionTable hitPolicy="COLLECT">` +
@@ -54,7 +56,7 @@ async function harness(t) {
     }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const users = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'] }
+  const users = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'] }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => {
@@ -69,18 +71,24 @@ async function harness(t) {
 
 const GOOD = { quyTrinh: 'mua-sam', ma: 'thiet bi can bao gia', version: 3, text: REASON, category: 'thiet-bi', min: 21_000_000 }
 
-test('the lessons page is for administrators who manage the process', async (t) => {
+test('the lessons page is for administrators who manage the process and reviewers of it', async (t) => {
   const { call } = await harness(t)
   const res = await call('GET', '/api/bai-hoc', null, 'staff')
   assert.equal(res.statusCode, 403)
   assert.equal(res.json().message, 'Chỉ quản trị quy trình được dùng chức năng này')
-  assert.deepEqual((await call('GET', '/api/bai-hoc', null, 'lonely')).json(), { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] })
+  assert.deepEqual((await call('GET', '/api/bai-hoc', null, 'lonely')).json(), { processes: [], quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] })
   for (const key of ['tam-ung', 'khong-co', 'xac-nhan-lien-thong']) {
     const no = await call('GET', `/api/bai-hoc?quyTrinh=${key}`)
     assert.equal(no.statusCode, 404, key)
     assert.equal(no.json().message, 'Không tìm thấy quy trình này')
   }
   assert.equal((await call('GET', '/api/bai-hoc?quyTrinh=')).statusCode, 400)
+  // A reviewer reads the lessons of the processes they review, and may not act on them.
+  const read = await call('GET', '/api/bai-hoc', null, 'reviewer')
+  assert.equal(read.statusCode, 200, read.body)
+  assert.deepEqual([read.json().processes, read.json().quyTrinh, read.json().quanTri], [[{ key: 'tam-ung', name: 'Tạm ứng' }], 'tam-ung', false])
+  assert.equal((await call('GET', '/api/bai-hoc?quyTrinh=mua-sam', null, 'reviewer')).statusCode, 404)
+  assert.equal((await call('POST', '/api/bai-hoc/an', { quyTrinh: 'tam-ung', ma: 'x', an: true }, 'reviewer')).statusCode, 403)
 })
 
 test('the page lists managed processes and the full item', async (t) => {
@@ -90,6 +98,7 @@ test('the page lists managed processes and the full item', async (t) => {
   const body = res.json()
   assert.deepEqual(body.processes, [{ key: 'mua-sam', name: 'Mua sắm' }])
   assert.equal(body.quyTrinh, 'mua-sam')
+  assert.equal(body.quanTri, true)
   assert.deepEqual(body.fields, { category: 'loaiChi', amount: 'soTien' })
   assert.equal(body.reasonsTable, true)
   assert.match(state.nguon.tu, /^\d{4}-\d{2}-\d{2}$/)

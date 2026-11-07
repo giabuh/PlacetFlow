@@ -12,8 +12,12 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiPanel from '../../ui/UiPanel.vue'
+import DuongDi from '../thay-doi/DuongDi.vue'
 
-defineProps({ busy: String })
+// leader: leaders and process admins also see Đường đi thực tế (GET /api/thay-doi/:key/duong-di answers only them).
+// paths: a loaded answer to show first (the render tests feed it).
+const props = defineProps({ busy: String, leader: Boolean, paths: Object })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const route = inject(ROUTE)
@@ -25,8 +29,17 @@ const loadError = ref('')
 
 const selectedKey = computed(() => pickProcessKey(processes.value, route.value.query['quy-trinh']))
 
+// Đường đi thực tế of the selected process's latest version, opened on demand; another process closes it.
+const paths = ref(props.paths ?? null)
+const showPaths = () => run('Đang tải…', async () => {
+  const key = selectedKey.value
+  const found = await api(`/thay-doi/${encodeURIComponent(key)}/duong-di`)
+  if (key === selectedKey.value) paths.value = found
+})
+
 async function fetchBoard(key) {
   board.value = null
+  paths.value = null
   if (!key) return
   board.value = await api(`/operations/${encodeURIComponent(key)}`)
 }
@@ -81,7 +94,13 @@ watch(inject(RELOAD), loadAll)
         <UiSelect id="operations-process" :model-value="selectedKey" :options="processes.map((p) => ({ value: p.key, label: p.name }))" :disabled="!!busy"
           @update:model-value="onSelect" />
       </div>
+      <UiButton v-if="leader && selectedKey && !paths" variant="secondary" :disabled="!!busy" @click="showPaths">Đường đi thực tế</UiButton>
     </div>
+
+    <UiPanel v-if="paths" title="Đường đi thực tế" :description="`So lối thiết kế của phiên bản đang chạy với lối các ${t('hoSo')} đã đi.`">
+      <template #actions><UiButton variant="link" @click="paths = null">Đóng</UiButton></template>
+      <DuongDi :paths="paths" />
+    </UiPanel>
 
     <div v-if="loadError" class="flex flex-col items-start gap-3">
       <UiAlert tone="error" class="w-full">{{ loadError }}</UiAlert>

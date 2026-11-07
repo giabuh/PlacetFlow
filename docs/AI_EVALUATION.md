@@ -18,7 +18,7 @@ ANTHROPIC_API_KEY=<khóa API của trường>
 # ANTHROPIC_EFFORT (mặc định low; medium hoặc high suy nghĩ kỹ hơn nhưng chậm hơn)
 ```
 
-- Cả bốn việc của AI (điền giúp, đọc mục đích và ghi chú, soạn câu hỏi bổ sung, gom vướng mắc) đổi theo; vai trò của AI không đổi: chỉ nâng cảnh báo, không duyệt hay từ chối.
+- Cả ba việc của AI trên hồ sơ (điền giúp, đọc mục đích và ghi chú, soạn câu hỏi bổ sung) đổi theo; vai trò của AI không đổi: chỉ nâng cảnh báo, không duyệt hay từ chối.
 - **Dữ liệu rời khỏi trường:** lời mô tả, mục đích, ghi chú và dữ liệu phòng ban mà bước sàng lọc tra được, và chữ trong tệp PDF của quy trình bật đọc tệp, gửi tới Anthropic. Vì đây là mặc định, trường phải có căn cứ pháp lý và thông báo cho người dùng theo quy định bảo vệ dữ liệu cá nhân trước khi dùng; nếu không, chuyển sang model tại chỗ (`LLM_PROVIDER=ollama`, `--profile ollama`).
 - Cần Internet; mỗi lượt gọi tính phí theo token. Mất mạng, hết hạn mức hay Claude từ chối thì hồ sơ ghi "Trợ lý AI không khả dụng" và luật vẫn quyết định, như khi model tại chỗ tắt.
 - Với Claude Opus 5.5, Sonnet 5.5 và Fable 5.1, yêu cầu bị bộ lọc an toàn từ chối được chạy lại trên model Anthropic đề xuất (`fallbacks: "default"`).

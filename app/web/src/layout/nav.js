@@ -13,17 +13,18 @@ export const pages = (reviewer = true) => ({
   track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
   tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
-  operations: { title: 'Bản đồ vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
+  operations: { title: 'Vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
   lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },
   hoiDap: { title: 'Hỏi đáp', desc: `Hỏi bằng lời thường về chi tiêu, ngân sách và các ${t('deNghi')}; câu trả lời dẫn về dữ liệu gốc.` },
   baiHoc: { title: 'Bài học', desc: `Lý do ${t('hoSo')} bị trả về lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
   hopDen: { title: 'Hộp đen quyết định', desc: `Mỗi quyết định duyệt, từ chối hay yêu cầu bổ sung được niêm phong cùng tác động lúc đó, để kiểm tra lại về sau.` },
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
   banSao: { title: 'Bản sao số', desc: 'Toàn cảnh tổ chức như đồ thị tri thức đang giữ: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.' },
-  vangMat: { title: 'Thử vắng mặt', desc: `Ai đang giữ một mình vai trò duyệt, và nếu người đó vắng thì bao nhiêu ${t('hoSo')} phải chờ.` },
+  // alias: the page's older name, still found by the quick search.
+  vangMat: { title: 'Người then chốt', alias: 'Thử vắng mặt', desc: `Ai đang giữ một mình vai trò duyệt, và nếu người đó vắng thì bao nhiêu ${t('hoSo')} phải chờ.` },
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
-  insights: { title: 'Vướng mắc', desc: `Những điểm ${t('hoSo')} thường phải bổ sung hoặc bị từ chối.` },
+  insights: { title: 'Vướng mắc', desc: `Lý do ${t('hoSo')} bị trả về hoặc từ chối lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
@@ -62,7 +63,7 @@ const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, revie
 // A function, like pages(): the dictionary words are known only after main.js has read /api/config.
 export const hubs = () => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế'], ['thayDoi', 'Tác động thay đổi']] },
-  operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['baiHoc', 'Bài học'], ['vangMat', 'Người then chốt']] },
+  operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['vangMat', 'Người then chốt']] },
   banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['theoNgay', 'Theo ngày'], ['lienThong', 'Liên thông dữ liệu']] },
   users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
@@ -77,9 +78,10 @@ export function shown(id, { roles, reviewer, hasInsights, lienThong = false, cap
   const board = roles.includes('ban-giam-doc')
   const leaders = board || admin
   switch (id) {
-    case 'admin': case 'baiHoc': return admin
+    case 'admin': return admin
     case 'operations': return leaders || !!hasInsights
-    case 'insights': return !!hasInsights
+    // Vướng mắc reads the lessons of a process: its admins act on them, its reviewers read them. #/bai-hoc is the old address.
+    case 'insights': case 'baiHoc': return admin || !!hasInsights
     case 'overview': return leaders || reviewer !== false
     case 'docs': return capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.js).
@@ -120,7 +122,7 @@ export function navGroups(ctx) {
 export function searchItems(ctx) {
   const map = pages(ctx.reviewer)
   return navGroups(ctx).flatMap((g) => g.items).flatMap((i) => (hubs()[i.id]
-    ? shownTabs(i.id, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon, ...(map[x.id].title !== x.title && { sub: map[x.id].title }) }))
+    ? shownTabs(i.id, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon, ...((map[x.id].title !== x.title || map[x.id].alias) && { sub: map[x.id].title !== x.title ? map[x.id].title : map[x.id].alias }) }))
     : [i]))
 }
 
@@ -129,7 +131,7 @@ export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'ca
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
-  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao' })[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations' })[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

@@ -22,12 +22,18 @@ const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
 const isText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
 
 export function baiHocRoutes(app, ctx) {
-const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, w } = ctx
+const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, analyzable, w } = ctx
 
-const managed = async (svc, user) => {
+// The processes whose lessons the user reads (Vướng mắc): the ones a process administrator manages, which they may also
+// act on (`quanTri`), and the ones whose fixed review group the user holds, read only.
+async function readable(svc, user) {
   const defs = await latestDefinitions(gw, svc)
-  const keys = new Set(await managedKeys(defs, definitionXml, svc, user))
-  return defs.filter((d) => keys.has(d.key))
+  const admin = user.roles.includes('quan-tri-quy-trinh')
+  const [managed, reviewed] = await Promise.all([admin ? managedKeys(defs, definitionXml, svc, user) : [], analyzable(svc, user)])
+  if (!admin && !reviewed.length) requireAdmin(user)
+  const acts = new Set(managed)
+  const reads = new Set([...managed, ...reviewed.map((p) => p.key)])
+  return { defs: defs.filter((d) => reads.has(d.key)), acts }
 }
 
 // The category and amount form fields (both must be required fields of the start form: a rule may not read an optional
@@ -64,18 +70,17 @@ async function managedDefinition(svc, req, key) {
 }
 
 app.get('/api/bai-hoc', async (req) => {
-  requireAdmin(req.user)
   const asked = req.query?.quyTrinh
   if (asked !== undefined && !isText(asked, 200)) throw new HttpError(400, BAD)
   return orDown(DOWN, async () => {
     const svc = await bffToken()
-    const defs = await managed(svc, req.user)
+    const { defs, acts } = await readable(svc, req.user)
     const processes = defs.map((d) => ({ key: d.key, name: processName(d) }))
     const def = asked === undefined ? defs[0] : defs.find((d) => d.key === asked)
     if (!def && asked !== undefined) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
-    if (!def) return { processes, quyTrinh: null, fields: null, reasonsTable: false, items: [] }
+    if (!def) return { processes, quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] }
     const { config, fields, items } = await read(svc, def)
-    return { processes, quyTrinh: def.key, fields, reasonsTable: Boolean(config.screeningRule), items }
+    return { processes, quyTrinh: def.key, quanTri: acts.has(def.key), fields, reasonsTable: Boolean(config.screeningRule), items }
   })
 })
 

@@ -64,7 +64,7 @@ test('design group shows hubs by roles and insights; the Quản trị group only
   const groups = navGroups({ roles: ['ctsv', 'quan-tri-quy-trinh'], taskCount: 7, hasInsights: true, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
   assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
-    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Bản đồ vận hành', icon: 'activity' }, { id: 'banSao', title: 'Đồ thị tổ chức', icon: 'waypoints' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }] })
+    { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Vận hành', icon: 'activity' }, { id: 'banSao', title: 'Đồ thị tổ chức', icon: 'waypoints' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }] })
   assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations'])
   const board = navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })
@@ -84,7 +84,7 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(routeOfItem('admin', ctx(['ban-giam-doc'])), { name: 'quyChe', params: {} })
   assert.deepEqual(routeOfItem('admin', ctx(['quan-tri-quy-trinh'])), { name: 'admin', params: {} })
   assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe', 'thayDoi'])
-  assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'baiHoc', 'vangMat'])
+  assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights', 'vangMat'])
   assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao', 'theoNgay'])
   // a unit head with insights and the integration map
   const mkt = ctx(['tp-mkt'], { reviewer: true, hasInsights: true, lienThong: true })
@@ -110,9 +110,10 @@ test('quick search lists pages and every shown tab as "Hub · Tab", with no id t
   const ids = list.map((i) => i.id)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(list.filter((i) => ['quyChe', 'vangMat', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
-    ['quyChe', 'Quản lý quy trình · Quy chế'], ['thayDoi', 'Quản lý quy trình · Tác động thay đổi'], ['vangMat', 'Bản đồ vận hành · Người then chốt'], ['theoNgay', 'Đồ thị tổ chức · Theo ngày']])
+    ['quyChe', 'Quản lý quy trình · Quy chế'], ['thayDoi', 'Quản lý quy trình · Tác động thay đổi'], ['vangMat', 'Vận hành · Người then chốt'], ['theoNgay', 'Đồ thị tổ chức · Theo ngày']])
   assert.ok(list.every((i) => i.icon))
-  assert.deepEqual(list.find((i) => i.sub === 'Thử vắng mặt'), { id: 'vangMat', title: 'Bản đồ vận hành · Người then chốt', icon: 'activity', sub: 'Thử vắng mặt' })
+  assert.deepEqual(list.find((i) => i.sub === 'Thử vắng mặt'), { id: 'vangMat', title: 'Vận hành · Người then chốt', icon: 'activity', sub: 'Thử vắng mặt' })
+  assert.equal(pages().vangMat.title, 'Người then chốt', 'one name for the tab, the page and the search')
   assert.ok(list.some((i) => i.id === 'banSao' && i.sub === 'Bản sao số') && list.some((i) => i.id === 'theoNgay' && i.sub === 'Tổ chức theo ngày'))
   assert.ok(ids.includes('overview') && ids.includes('settings') && ids.includes('hopDen'))
   assert.ok(!ids.includes('lienThong') && !ids.includes('baiHoc'))
@@ -141,7 +142,7 @@ test('crumbs follow the route', () => {
   assert.equal(crumbOf(route('overview')), 'Công việc / Tổng quan')
   assert.equal(crumbOf(route('track', { id: 'pi-1' })), 'Đề nghị của tôi / Theo dõi hồ sơ')
   assert.equal(crumbOf(route('admin')), 'Quản lý quy trình / Quy trình')
-  assert.equal(crumbOf(route('insights')), 'Bản đồ vận hành / Vướng mắc')
+  assert.equal(crumbOf(route('insights')), 'Vận hành / Vướng mắc')
   assert.equal(crumbOf(route('theoNgay')), 'Đồ thị tổ chức / Theo ngày')
   assert.equal(crumbOf(route('hopDen')), 'Thiết kế & vận hành / Hộp đen quyết định')
   assert.equal(itemOf(route('vangMat')), 'operations')
@@ -283,7 +284,9 @@ test('visibility rules of every page (the sidebar and tab strips)', () => {
   for (const id of ['theoNgay', 'banSao', 'quyChe', 'vangMat', 'thayDoi']) {
     assert.ok(on(id, ['ban-giam-doc']) && on(id, ['quan-tri-quy-trinh']) && !on(id, ['nhan-vien'], { reviewer: true }), id)
   }
-  assert.ok(on('baiHoc', ['quan-tri-quy-trinh']) && !on('baiHoc', ['ban-giam-doc']))
+  // Vướng mắc (the lessons engine): process admins act on it, reviewers of a process read it; #/bai-hoc is its old address.
+  assert.ok(on('insights', ['quan-tri-quy-trinh']) && !on('insights', ['ban-giam-doc']) && on('insights', [], { hasInsights: true }))
+  assert.equal(itemOf(route('baiHoc')), 'operations')
   assert.ok(on('operations', ['ctsv'], { hasInsights: true }) && !on('operations', ['sinh-vien']))
   assert.ok(on('insights', [], { hasInsights: true }) && !on('insights', ['ban-giam-doc']))
   assert.ok(!on('hopDen', [], { reviewer: true }) && on('hopDen', ['quan-tri-quy-trinh']) && on('hopDen', ['ban-giam-doc']))

@@ -168,11 +168,6 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
-  if (get && route === '/insights') {
-    const key = new URLSearchParams(query).get('processKey')
-    if (!key) throw apiError(400, { message: F.NO_INSIGHTS_PROCESS })
-    return F.insightsFor(who, key)
-  }
   if (get && route === '/operations') return list(F.operations(who))
   if (get && /^\/operations\/[\w-]+$/.test(route)) {
     const key = route.split('/')[2]
@@ -255,19 +250,20 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
 
-// As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`.
+// As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`. A
+// reviewer of a process reads its lessons (Vướng mắc); only an administrator acts on them.
 function baiHocRoute(route, method, query, body) {
   if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
-  if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if (!F.isAdmin(who) && (method !== 'GET' || !F.insightProcesses(who).length)) throw apiError(403, { message: F.NOT_ADMIN })
   const view = (key) => {
-    const answer = F.baiHoc(key)
+    const answer = F.baiHoc(key, F.isAdmin(who))
     const mine = state.baiHoc[answer.quyTrinh] ?? {}
     return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.ma] })) }
   }
   if (method === 'GET') {
     const key = new URLSearchParams(query).get('quyTrinh')
     if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
-    return empty ? { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] } : view(key)
+    return empty ? { processes: [], quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] } : view(key)
   }
   const item = view(body?.quyTrinh).items.find((l) => l.ma === body?.ma)
   if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })

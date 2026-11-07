@@ -477,23 +477,9 @@ async function behaviour(browser) {
   await noSideScroll(page, 'xem trước ở bước Luật 390px')
   await page.close()
 
-  // Insights lists the processes the account reviews (fixed review groups): the memory check picks the second one, and
-  // is skipped when the account has only one to choose from.
-  page = await open(browser, `?as=admin${routeOf('overview')}`, 1440)
-  await page.evaluate((h) => { location.hash = h }, routeOf('insights'))
-  await settle(page)
-  const insightOptions = page.locator('#insight-process option')
-  if ((await insightOptions.count()) < 2) {
-    skip('Vướng mắc nhớ quy trình đã chọn', 'tài khoản chỉ có một quy trình để chọn')
-  } else {
-    const second = await insightOptions.nth(1).getAttribute('value')
-    await page.locator('#insight-process').selectOption(second)
-    await settle(page)
-    await clickNav(page, 'Văn bản')
-    await page.evaluate((h) => { location.hash = h }, routeOf('insights'))
-    await settle(page)
-    report((await page.locator('#insight-process').inputValue()) === second, 'Vướng mắc nhớ quy trình đã chọn')
-  }
+  // Vướng mắc is the lessons page; the old Bài học address opens it.
+  page = await open(browser, `?as=admin${routeOf('baiHoc')}`, 1440)
+  report((await page.evaluate(() => location.hash)) === routeOf('insights') && (await page.getByText('Bài học từ', { exact: false }).count()) > 0, '#/bai-hoc mở tab Vướng mắc (bài học)')
   await page.getByRole('button', { name: 'Tài khoản' }).focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')

@@ -22,7 +22,6 @@ import Tasks from './features/requests/Tasks.vue'
 import TaskDetail from './features/requests/TaskDetail.vue'
 import Documents from './features/documents/Documents.vue'
 import Operations from './features/insights/Operations.vue'
-import Insights from './features/insights/Insights.vue'
 import Admin from './features/workflow/Admin.vue'
 import Users from './features/org/Users.vue'
 import Units from './features/org/Units.vue'
@@ -175,9 +174,8 @@ const allowed = computed(() => {
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
-  if (route.value.name === 'insights') return !loaded.value || insightProcesses.value.length > 0
+  if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (route.value.name === 'baiHoc') return roles.includes('quan-tri-quy-trinh')
   if (['theoNgay', 'banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
@@ -186,6 +184,8 @@ const allowed = computed(() => {
   return true
 })
 watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
+// Bài học became the Vướng mắc tab: its old address opens the tab.
+watch(() => route.value.name, (name) => { if (name === 'baiHoc') location.replace(routeOf('insights')) }, { immediate: true })
 
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
 const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
@@ -251,8 +251,7 @@ onBeforeUnmount(() => {
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
-    <Operations v-if="route.name === 'operations' && allowed" :busy="busy" />
-    <Insights v-if="route.name === 'insights' && loaded && allowed" :processes="insightProcesses" :busy="busy" @open-task="openTask" />
+    <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
@@ -261,7 +260,7 @@ onBeforeUnmount(() => {
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <ThayDoi v-if="route.name === 'thayDoi' && allowed" :key="route.query.quyTrinh ?? ''" :user-roles="roles" :username="user.username" :start-key="route.query.quyTrinh" :busy="busy" />
     <HoiDap v-if="route.name === 'hoiDap' && loaded && allowed" :busy="busy" />
-    <BaiHoc v-if="route.name === 'baiHoc' && allowed" :busy="busy" />
+    <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />

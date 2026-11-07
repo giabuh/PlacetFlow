@@ -101,8 +101,7 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 |---|---|---|---|
 | `GET /api/overview` | Người đăng nhập; số liệu theo vai trò | `?days=7\|30\|90` | Số liệu kỳ này và kỳ trước, việc nổi bật. `400` kỳ không hợp lệ |
 | `GET /api/overview/nguon-goc` | Người đăng nhập; chỉ số liệu có trên trang tổng quan của vai trò mình (định mức: ban giám đốc) | `?days=7\|30\|90&so=<mã số liệu>&quyTrinh=<khóa>&donVi=<mã>` | Một số liệu với nguồn gốc: `{ metric, label, value, unit, rule, period, previous, ratio, limited, computedAt, sources, items, more, check }`; `items` tối đa 50 bản ghi mới nhất, `more` là số còn lại; `check` chỉ có ở `quota.used` (`{ sum, matches }`). `400` kỳ không hợp lệ; `404` không có số liệu này |
-| `GET /api/insights/processes` | Người đăng nhập | | Quy trình mình duyệt ở một bước nào đó (được xem Vướng mắc) |
-| `GET /api/insights` | Nhóm duyệt của quy trình | `?processKey=` | Số hồ sơ phải bổ sung, bị từ chối; nhóm vướng mắc AI tóm tắt từ tối đa 12 hồ sơ (đã che email và dãy số dài). Thiếu `processKey`: `400`; không phụ trách quy trình đó: `403` |
+| `GET /api/insights/processes` | Người đăng nhập | | Quy trình mình duyệt ở một bước cố định (được xem tab Vướng mắc) |
 | `GET /api/operations` | `ban-giam-doc`, nhóm quản lý hoặc nhóm duyệt của quy trình | | Quy trình mình theo dõi được |
 | `GET /api/operations/:key` | Như trên | | Bản đồ vận hành: hồ sơ đang ở bước nào, chờ bao lâu. `403` |
 
@@ -164,7 +163,7 @@ Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
-| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, fields: { category, amount } \| null, reasonsTable, items: [{ ma, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`. `403`, `404`, `400`, `502` |
+| `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình, hoặc nhóm duyệt cố định của quy trình (chỉ xem) | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu tiên) | `{ processes: [{ key, name }], quyTrinh, quanTri, fields: { category, amount } \| null, reasonsTable, items: [{ ma, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`; `quanTri` cho biết người dùng được ẩn bài học và đưa vào luật. `403`, `404`, `400`, `502` |
 | `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, ma, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
 | `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, ma, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
 | `GET /api/bai-hoc/canh-bao` | Người được khởi tạo quy trình | `?processId=<id định nghĩa>` | `{ fields, items: [{ text, count, categories }] }` tối đa 10 mục, không có khóa đề nghị, đơn vị, số tiền hay người. `400`, `403`, `502` |
