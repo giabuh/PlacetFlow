@@ -28,7 +28,7 @@ export function bulletinOf({ data, today }) {
     items.push({ key: `sharedContact:${c.vendor.key}:${c.record}`, code: 'sharedContact', level: 'cao', units: [], leadersOnly: true,
       text: `${c.vendor.label} có cùng ${VIA[c.via] ?? c.via} (…${c.tail}) với ${who}. Cần kiểm tra, chưa phải kết luận sai phạm.`,
       path: [{ node: c.vendor.key, label: c.vendor.label }, { edge: 'sharesContact' }, ...(c.person ? [{ node: c.person.key, label: c.person.label }] : [])],
-      link: { route: 'lienThong' } })
+      link: { route: 'banSao', query: { nut: c.vendor.key } } })
   }
   for (const c of data.conflicts ?? []) {
     const days = daysBetween(vnDate(c.openedAt), today)
@@ -36,7 +36,7 @@ export function bulletinOf({ data, today }) {
     items.push({ key: `dataConflict:${c.id}`, code: 'dataConflict', level: days >= T.conflictStaleDays ? 'cao' : 'trung-binh',
       units: c.unit ? [c.unit] : [], leadersOnly: false,
       text: `${what} khác nhau giữa ${c.master} và ${c.deviating}, ${days > 0 ? `đã treo ${days} ngày` : 'mới phát hiện hôm nay'}.`,
-      path: [...(c.vendor ? [{ node: c.vendor.key, label: c.vendor.label }] : []), { fact: `${c.master} ≠ ${c.deviating}` }], link: { route: 'lienThong' } })
+      path: [...(c.vendor ? [{ node: c.vendor.key, label: c.vendor.label }] : []), { fact: `${c.master} ≠ ${c.deviating}` }], link: { route: 'lienThong', query: { muc: 'xac-nhan' } } })
   }
   const year = today.slice(0, 4)
   const yearEnd = `${year}-12-31`
@@ -47,12 +47,12 @@ export function bulletinOf({ data, today }) {
     const name = b.unitLabel ?? b.unit
     items.push({ key: `budgetRunOut:${b.unit}:${year}`, code: 'budgetRunOut', level: 'cao', units: [b.unit], leadersOnly: false,
       text: `Với tốc độ chi ${vnd(b.burnPerMonth)} mỗi tháng, ngân sách ${name} còn ${vnd(b.limit - b.approved)} và hết vào khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
-      path: [{ node: `Budget:${b.unit}:${year}`, label: `Ngân sách ${name} ${year}` }, { fact: `hết vào khoảng ${day(runOut)}` }], link: { route: 'overview' } })
+      path: [{ node: `Budget:${b.unit}:${year}`, label: `Ngân sách ${name} ${year}` }, { fact: `hết vào khoảng ${day(runOut)}` }], link: { route: 'overview', query: { 'dinh-muc': b.unit } } })
   }
   for (const a of data.assets ?? []) {
     items.push({ key: `warrantySoon:${a.key}:${a.expiresAt}`, code: 'warrantySoon', level: 'trung-binh', units: a.unit ? [a.unit] : [], leadersOnly: false,
       text: `${a.name ?? a.label} (${a.department}) hết hạn ngày ${day(a.expiresAt)}, còn ${daysBetween(today, a.expiresAt)} ngày.`,
-      path: [{ node: a.key, label: a.label }, { fact: `hết hạn ${day(a.expiresAt)}` }], link: { route: 'lienThong' } })
+      path: [{ node: a.key, label: a.label }, { fact: `hết hạn ${day(a.expiresAt)}` }], link: { route: 'lienThong', query: {} } })
   }
   return sortItems(items)
 }
@@ -65,7 +65,7 @@ export function overdueItems(tasks, { now, names }) {
     if (hours < OVERDUE_HOURS) continue
     const key = keyOf(t.processDefinitionId)
     const id = `${key}:${t.taskDefinitionKey}`
-    const s = steps.get(id) ?? { id, process: names.get(key) ?? key, step: t.name, count: 0, oldest: 0 }
+    const s = steps.get(id) ?? { id, key, process: names.get(key) ?? key, step: t.name, count: 0, oldest: 0 }
     s.count++
     s.oldest = Math.max(s.oldest, hours)
     steps.set(id, s)
@@ -74,7 +74,7 @@ export function overdueItems(tasks, { now, names }) {
     const days = Math.floor(s.oldest / 24)
     return { key: `overdue:${s.id}`, code: 'overdue', level: days >= T.overdueHighDays ? 'cao' : 'trung-binh', units: [], leadersOnly: false,
       text: `${s.count} hồ sơ "${s.process}" đang chờ ở bước "${s.step}" quá ${OVERDUE_HOURS / 24} ngày, lâu nhất ${days} ngày.`,
-      path: [{ fact: `${s.process} · ${s.step}` }], link: { route: 'operations' } }
+      path: [{ fact: `${s.process} · ${s.step}` }], link: { route: 'operations', query: { 'quy-trinh': s.key } } }
   }))
 }
 

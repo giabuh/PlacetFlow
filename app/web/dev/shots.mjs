@@ -82,8 +82,8 @@ async function clickNav(page, title) {
 }
 
 // Opens a route by its address. False when the app sent it elsewhere (a page the account may not open).
-async function go(page, query, [name, params]) {
-  const hash = routeOf(name, params)
+async function go(page, query, [name, params, q]) {
+  const hash = routeOf(name, params, q)
   await page.goto(`${BASE}/${query}${hash}`)
   await settle(page)
   return (await page.evaluate(() => location.hash)) === hash
@@ -803,6 +803,11 @@ async function canvasChecks(browser) {
   report(!(await go(page, '?as=sv', ['docs'])), 'sv bị chuyển khỏi Văn bản')
   report(await go(page, '?as=ctsv', ['docs']), 'ctsv mở được Văn bản')
   report(await go(page, '?as=ctsv', ['overview']), 'ctsv mở được Tổng quan')
+  // A bulletin item opens where it is handled: a unit's quota source, a node of the twin.
+  await go(page, '?as=lead', ['overview', {}, { 'dinh-muc': 'qtvt' }])
+  report(await page.getByRole('dialog').getByText('Định mức', { exact: false }).count() > 0, 'lead mở Tổng quan?dinh-muc=qtvt thì thấy nguồn định mức đó')
+  await go(page, '?as=lead', ['banSao', {}, { nut: 'Unit:kho' }])
+  report(await page.getByText('Nguồn: view · ns_don_vi').count() > 0, 'lead mở Toàn cảnh?nut=Unit:kho thì thẻ của nút đó mở sẵn')
   report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
   report(!(await go(page, '?as=sv', ['canvas'])), 'sv bị chuyển khỏi Khung vẽ')
   await page.close()

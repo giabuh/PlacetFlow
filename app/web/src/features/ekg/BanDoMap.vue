@@ -88,7 +88,7 @@ const openColumns = computed(() => [
         <template #cell-linked="{ row }">{{ row.linked }} ({{ linkedShare(row) }}%)</template>
       </UiTable>
     </UiPanel>
-    <UiPanel flush title="Việc đang chờ xác nhận" :description="`Theo ${t('donVi')} được giao; dữ liệu lệch chưa có nguồn gốc để đối chiếu nằm cuối.`">
+    <UiPanel id="viec-cho-xac-nhan" flush title="Việc đang chờ xác nhận" :description="`Theo ${t('donVi')} được giao; dữ liệu lệch chưa có nguồn gốc để đối chiếu nằm cuối.`">
       <UiTable :columns="openColumns" :rows="open" :page-size="20" empty="Không có việc nào đang chờ.">
         <template #cell-title="{ row }"><span class="whitespace-normal">{{ row.title }}</span></template>
         <template #cell-owner="{ row }"><span :class="row.unit ? '' : 'text-fog'">{{ row.owner }}</span></template>

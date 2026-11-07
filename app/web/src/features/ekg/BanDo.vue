@@ -2,9 +2,9 @@
 <!-- The integration map page (spec 2, C9; App.vue opens it for whoever GET /api/lien-thong/quyen lets see it): the map for
      every viewer, the registration for the system administrator. -->
 <script setup>
-import { ref, inject, watch, onMounted } from 'vue'
+import { ref, inject, watch, onMounted, nextTick } from 'vue'
 import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
+import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import BanDoMap from './BanDoMap.vue'
 import DangKyNguon from './DangKyNguon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -24,7 +24,10 @@ const load = () => run('Đang tải…', async () => {
   map.value = m.value
   if (r.status === 'rejected') registryError.value = r.reason?.message || 'Chưa tải được danh sách nguồn dữ liệu.'
   else registry.value = r.value
+  if (toConfirm) { toConfirm = false; await nextTick(); document.getElementById('viec-cho-xac-nhan')?.scrollIntoView({ block: 'start' }) }
 })
+// A bulletin item about a data conflict opens here with ?muc=xac-nhan: the page scrolls to the confirmations once.
+let toConfirm = inject(ROUTE, null)?.value.query?.muc === 'xac-nhan'
 onMounted(load)
 watch(inject(RELOAD), load)
 </script>

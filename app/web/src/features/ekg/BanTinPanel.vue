@@ -37,10 +37,11 @@ const extraCount = computed(() => Math.max(0, items.value.length - MAX_ITEMS))
 const shownItems = computed(() => (expanded.value ? items.value : items.value.slice(0, MAX_ITEMS)))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
 
-function openRoute(route) {
-  if (!route) return
-  emit('open', route)
-  navigate?.(route)
+// The link names the page and what to open there (a node, a unit's quota, the confirmations, a process).
+function openLink(link) {
+  if (!link?.route) return
+  emit('open', link)
+  navigate?.(link.route, {}, link.query ?? {})
 }
 </script>
 
@@ -77,7 +78,7 @@ function openRoute(route) {
                 <small v-if="item.leadersOnly" class="mt-0.5 block text-micro text-fog">Chỉ Ban giám đốc thấy</small>
               </span>
             </button>
-            <UiButton v-if="item.link?.route" variant="link" size="sm" @click="openRoute(item.link.route)">Mở</UiButton>
+            <UiButton v-if="item.link?.route" variant="link" size="sm" @click="openLink(item.link)">Mở</UiButton>
           </div>
           <p v-if="chosen === item.key" class="mt-1 pl-3 text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(item.path) }}</p>
         </li>
