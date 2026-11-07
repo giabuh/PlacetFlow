@@ -5,7 +5,7 @@
      Props: compact (the canvas `control` look), required (aria-required + a hidden native input so a <form> still blocks an
      empty submit), placeholder, disabled, id (on the button, so <label for> names it), ariaLabel (on the button).
      Attrs: inheritAttrs stays on, so `class` (w-auto, sm:w-40, ...) lands on the ROOT div; aria-label is a prop because it
-     must name the button, not the div. The root is block-level: add `inline-block` in class for a shrink-to-fit select. -->
+     must name the button, not the div. The list is teleported to body: a dialog's translate would otherwise become its fixed containing block. The root is block-level: add `inline-block` in class for a shrink-to-fit select. -->
 <script setup>
 import { ref, computed, watch, nextTick, onBeforeUnmount, useId } from 'vue'
 import { input, control } from './classes.js'
@@ -64,7 +64,7 @@ function onKey(e) {
   else return
   e.preventDefault()
 }
-const outside = (e) => { if (!root.value?.contains(e.target)) open.value = false }
+const outside = (e) => { if (!root.value?.contains(e.target) && !list.value?.contains?.(e.target)) open.value = false }
 const scrolled = (e) => { if (!list.value?.contains?.(e.target)) open.value = false }
 const close = () => { open.value = false }
 function listen(on) {
@@ -89,7 +89,7 @@ onBeforeUnmount(() => listen(false))
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
         class="size-4 shrink-0 text-fog transition-transform" :class="open && 'rotate-180'"><path d="m6 9 6 6 6-6" /></svg>
     </button>
-    <ul v-if="open" ref="list" :id="`${uid}-list`" role="listbox" tabindex="-1"
+    <Teleport to="body"><ul v-if="open" ref="list" :id="`${uid}-list`" role="listbox" tabindex="-1"
       class="fixed z-50 w-max overflow-auto rounded-input border border-smoke bg-canvas py-1 shadow-overlay" :style="pos">
       <li v-for="(o, i) in options" :id="optionId(i)" :key="o.value" role="option" :aria-selected="i === index" :aria-disabled="o.disabled || undefined"
         class="flex items-center justify-between gap-3 text-charcoal"
@@ -98,6 +98,6 @@ onBeforeUnmount(() => listen(false))
         <span>{{ o.label }}</span>
         <svg v-if="i === index" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="M20 6 9 17l-5-5" /></svg>
       </li>
-    </ul>
+    </ul></Teleport>
   </div>
 </template>

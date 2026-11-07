@@ -3,6 +3,7 @@
 <script setup>
 import { computed } from 'vue'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { partId, usedIds } from '../model/contract.js'
 import { setTimerOps } from '../model/ops.js'
@@ -38,9 +39,7 @@ function toggle(on) {
         <input id="i-timer-n" type="number" min="1" step="1" :class="control" :value="parsed.n" @change="set($event.target.value, parsed.unit, $event.target)" />
       </UiField>
       <UiField id="i-timer-unit" label="Tính theo">
-        <select id="i-timer-unit" :class="control" @change="set(parsed.n, $event.target.value)">
-          <option v-for="u in UNITS" :key="u.value" :value="u.value" :selected="parsed.unit === u.value">{{ u.label }}</option>
-        </select>
+        <UiSelect id="i-timer-unit" compact :options="UNITS" :model-value="parsed.unit" @update:model-value="set(parsed.n, $event)" />
       </UiField>
     </div>
   </div>

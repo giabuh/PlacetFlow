@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { nextId } from '../model/contract.js'
 import { formProps } from './form-props.js'
@@ -14,7 +15,10 @@ const emit = defineEmits(['ops'])
 const vars = computed(() => variablesOf(props.graph, props.catalog))
 const rows = computed(() => props.node.props.rows)
 const kindOf = (id) => vars.value.find((v) => v.id === id)?.kind ?? 'string'
-const OPS = (kind) => (kind === 'number' ? ['==', '!=', '<', '>', '<=', '>='] : ['==', '!=']).map((o) => ({ value: o }))
+const OPS = (kind) => (kind === 'number' ? ['==', '!=', '<', '>', '<=', '>='] : ['==', '!=']).map((o) => ({ value: o, label: o }))
+const varOptions = (c) => [...vars.value.map((v) => ({ value: v.id, label: v.label })), ...(vars.value.some((v) => v.id === c.var) ? [] : [{ value: c.var, label: c.var }])]
+const refOptions = (c) => vars.value.filter((x) => x.id !== c.var && x.kind === kindOf(c.var)).map((v) => ({ value: v.id, label: v.label }))
+const BOOLS = [{ value: 'true', label: 'Đúng' }, { value: 'false', label: 'Sai' }]
 const BLANK = { string: '', number: 0, boolean: true }
 const rowsOp = (list) => ({ op: 'setProps', id: props.node.id, path: 'props.rows', value: list })
 const edit = (r, fn) => emit('ops', [rowsOp(rows.value.map((x, k) => (k === r ? fn(x) : x)))])
@@ -53,15 +57,10 @@ function setValue(r, c, raw) {
       <p class="text-small font-medium">Nhánh {{ r + 1 }}</p>
       <div v-for="(c, k) in row.when" :key="k" class="flex flex-col gap-2 border-b border-ash pb-3">
         <UiField :id="`i-b${r}-c${k}-var`" label="Biến">
-          <select :id="`i-b${r}-c${k}-var`" :class="control" @change="pickVar(r, k, $event.target.value)">
-            <option v-for="v in vars" :key="v.id" :value="v.id" :selected="c.var === v.id">{{ v.label }}</option>
-            <option v-if="!vars.some((v) => v.id === c.var)" :value="c.var" selected>{{ c.var }}</option>
-          </select>
+          <UiSelect :id="`i-b${r}-c${k}-var`" compact :options="varOptions(c)" :model-value="c.var" @update:model-value="pickVar(r, k, $event)" />
         </UiField>
         <UiField :id="`i-b${r}-c${k}-op`" label="So sánh">
-          <select :id="`i-b${r}-c${k}-op`" :class="control" @change="cond(r, k, { ...c, op: $event.target.value })">
-            <option v-for="o in OPS(kindOf(c.var))" :key="o.value" :value="o.value" :selected="c.op === o.value">{{ o.value }}</option>
-          </select>
+          <UiSelect :id="`i-b${r}-c${k}-op`" compact :options="OPS(kindOf(c.var))" :model-value="c.op" @update:model-value="cond(r, k, { ...c, op: $event })" />
         </UiField>
         <label class="flex items-center gap-2 text-body">
           <input :id="`i-b${r}-c${k}-isref`" type="checkbox" :checked="'ref' in c" :disabled="!('ref' in c) && !vars.some((v) => v.id !== c.var && v.kind === kindOf(c.var))"
@@ -69,15 +68,10 @@ function setValue(r, c, raw) {
           So với biến khác
         </label>
         <UiField v-if="'ref' in c" :id="`i-b${r}-c${k}-ref`" label="Biến so sánh">
-          <select :id="`i-b${r}-c${k}-ref`" :class="control" @change="cond(r, k, { ...c, ref: $event.target.value })">
-            <option v-for="v in vars.filter((x) => x.id !== c.var && x.kind === kindOf(c.var))" :key="v.id" :value="v.id" :selected="c.ref === v.id">{{ v.label }}</option>
-          </select>
+          <UiSelect :id="`i-b${r}-c${k}-ref`" compact :options="refOptions(c)" :model-value="c.ref" @update:model-value="cond(r, k, { ...c, ref: $event })" />
         </UiField>
         <UiField v-else-if="kindOf(c.var) === 'boolean'" :id="`i-b${r}-c${k}-value`" label="Giá trị">
-          <select :id="`i-b${r}-c${k}-value`" :class="control" @change="setValue(r, k, $event.target.value)">
-            <option value="true" :selected="c.value === true">Đúng</option>
-            <option value="false" :selected="c.value === false">Sai</option>
-          </select>
+          <UiSelect :id="`i-b${r}-c${k}-value`" compact :options="BOOLS" :model-value="String(c.value)" @update:model-value="setValue(r, k, $event)" />
         </UiField>
         <UiField v-else :id="`i-b${r}-c${k}-value`" label="Giá trị">
           <input :id="`i-b${r}-c${k}-value`" maxlength="2000" :class="control" :type="kindOf(c.var) === 'number' ? 'number' : 'text'" :value="c.value" @change="setValue(r, k, $event.target.value)" />

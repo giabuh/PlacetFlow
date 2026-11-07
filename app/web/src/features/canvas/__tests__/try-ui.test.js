@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { reactive } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mjs'
+import { pick } from './pick.js'
 import { tryInputs } from '../model/try-state.js'
 import { KIND_TITLE } from '../model/blocks.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
@@ -120,7 +121,7 @@ test('own record, a timeout, the issue toggle and a decision reach the body', as
   await page.check('try-own')
   await page.check('try-timeout-screen')
   await page.check('try-issue')
-  await page.change('try-choice-tpReview', 'tu-choi')
+  await pick(page, 'try-choice-tpReview', 'Từ chối')
   await page.click('try-run')
   const b = calls[0]
   assert.equal(b.useOwnRecord, true)

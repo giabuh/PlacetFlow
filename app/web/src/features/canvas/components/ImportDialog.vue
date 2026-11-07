@@ -6,6 +6,7 @@ import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { readPicked } from '../model/zip-read.js'
 import { choicesFor, labelOfKind, mappingOf, validKey } from '../model/import-state.js'
@@ -107,10 +108,7 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
             <p v-if="badKey[u.id]" class="text-small text-red">Mã gồm chữ thường, số và dấu gạch ngang, tối đa 20 ký tự</p>
           </template>
           <p v-else-if="!choices(u).length" class="text-small text-fog">Không có lựa chọn phù hợp trong hệ thống này</p>
-          <select v-else :id="`imp-pick-${u.id}`" :class="control" @change="pick(u, $event.target.value)">
-            <option value="" :selected="!picks[u.id]">Chọn…</option>
-            <option v-for="c in choices(u)" :key="c.value" :value="c.value" :selected="c.value === picks[u.id]">{{ c.label }}</option>
-          </select>
+          <UiSelect v-else :id="`imp-pick-${u.id}`" compact :options="[{ value: '', label: 'Chọn…' }, ...choices(u)]" :model-value="picks[u.id] ?? ''" @update:model-value="pick(u, $event)" />
           <p v-if="picks[u.id]" :id="`imp-done-${u.id}`" class="text-small text-green">{{ `✓ ${labelOf(u)}` }}</p>
         </div>
         <template v-if="!entryId && current.graph.dropped?.length">

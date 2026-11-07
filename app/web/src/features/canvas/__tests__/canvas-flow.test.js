@@ -76,6 +76,13 @@ const walk = (node, seen = []) => {
   for (const child of node.children) walk(child, seen)
   return seen
 }
+// Picks an option of a UiSelect (its button has the id; the list is teleported under body).
+const choose = async (screen, id, label) => {
+  screen.find(id).props.onClick()
+  await settle()
+  walk(body).find((n) => n.props?.role === 'option' && textOf(n).trim() === label).props.onClick()
+  await settle()
+}
 const textOf = (node) => walk(node).map((n) => n.text ?? '').join('')
 const buttons = (root) => [root, body].flatMap((r) => walk(r)).filter((n) => n.tag === 'button')
 const settle = async () => {
@@ -914,8 +921,7 @@ test('a "?" chip remaps that one entry as one undo entry', async () => {
   const remapped = graphOf({ name: 'Đã thay' })
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph }), '/admin/canvas/remap': () => ({ graph: remapped }) } })
   await screen.emit('unresolved', 'u1')
-  screen.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
-  await settle()
+  await choose(screen, 'imp-pick-u1', 'Ban Giám đốc')
   await screen.click('Thay')
   assert.deepEqual(screen.posted('/admin/canvas/remap')[0].body.mapping, { u1: 'ban-giam-doc' })
   assert.equal(screen.board.props.graph.process.name, 'Đã thay')
@@ -957,8 +963,7 @@ test('full-mode import picks survive a graph change; an entry pick is cleared by
   const full = await open({ processKey: null, routes: { '/admin/canvas/import': imported({ imports: { unresolved: [GROUP_ENTRY] } }) } })
   full.named('start-files').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
-  full.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
-  await settle()
+  await choose(full, 'imp-pick-u1', 'Ban Giám đốc')
   await full.emit('ops', named('Đổi trong lúc chọn'))
   assert.ok(full.find('imp-done-u1'), 'the pick belongs to the file, not the board')
   full.close()
@@ -966,8 +971,7 @@ test('full-mode import picks survive a graph change; an entry pick is cleared by
   const graph = { ...graphOf(), imports: { unresolved: [GROUP_ENTRY] } }
   const entry = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })
   await entry.emit('unresolved', 'u1')
-  entry.find('imp-pick-u1').props.onChange({ target: { value: 'ban-giam-doc' } })
-  await settle()
+  await choose(entry, 'imp-pick-u1', 'Ban Giám đốc')
   assert.ok(entry.find('imp-done-u1'))
   await entry.emit('ops', named('Đổi'))
   assert.ok(!entry.find('imp-done-u1'), 'an entry pick may be stale once the graph changes')
