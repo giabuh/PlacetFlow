@@ -47,6 +47,12 @@ const choose = async (files) => {
   const read = await Promise.all(files.map(async (f) => ({ name: f.name, content: await f.text() })))
   if (mine === chosen) payload.value = read
 }
+// Summary and the one-BPMN hint for the picker; it only advises, "Xem trước" and the BFF still decide.
+const reviewFiles = (files) => {
+  const bpmn = files.filter((f) => /\.(bpmn20\.xml|bpmn)$/i.test(f.name)).length, dmn = files.filter((f) => /\.dmn$/i.test(f.name)).length
+  const parts = [bpmn && `${bpmn} ${t('quyTrinh')} (BPMN)`, dmn && `${dmn} bảng luật (DMN)`].filter(Boolean)
+  return { summary: `${files.length} tệp${parts.length ? ': ' + parts.join(', ') : ''}`, hint: bpmn === 1 ? '' : 'Cần đúng 1 tệp .bpmn20.xml' }
+}
 const close = () => { uploading.value = false; clear() } // the dialog keeps nothing between openings
 const clear = () => { chosen++; preview.value = null; payload.value = []; inputKey.value++ }
 
@@ -112,7 +118,7 @@ watch(inject(RELOAD), load)
       confirm-label="Xem trước" :confirm-disabled="!payload.length" :busy="!!busy" @close="close" @confirm="check">
       <UploadPreview v-if="preview" :result="preview" :busy="!!busy" @deploy="upload" @cancel="clear" />
       <div v-else class="flex flex-col gap-2">
-        <UiFilePicker id="process-files" :key="inputKey" multiple accept=".xml,.dmn" :label="`Chọn tệp ${t('quyTrinh')}`" @files="choose" />
+        <UiFilePicker id="process-files" :key="inputKey" multiple accept=".xml,.dmn" :label="`Chọn tệp ${t('quyTrinh')}`" :review="reviewFiles" @files="choose" />
         <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. {{ T('hoSo') }} đang chạy giữ luật cũ.</small>
       </div>
     </UiDialog>
