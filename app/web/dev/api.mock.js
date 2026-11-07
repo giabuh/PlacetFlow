@@ -180,6 +180,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     return F.operationsBoard(key, empty)
   }
   if (get && route === '/documents') return state.documents
+  if (get && route === '/documents/quyen') return { capPhat: state.documents.some((d) => user.realm_access.roles.includes(d.issuer_group)) }
   if (get && route === '/admin/processes') {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list(B.adminRows(who))
