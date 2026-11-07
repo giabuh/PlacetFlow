@@ -19,7 +19,7 @@ const list = (rows) => (Array.isArray(rows) ? rows : [])
 export function quickItems({ pages, processes, requests, tasks, handled, documents } = {}) {
   const [PAGE, TASK, REQUEST, PROCESS, DOCUMENT] = GROUPS()
   return [
-    ...list(pages).filter((p) => p.id).map((p) => item(PAGE, p.title, '', p.id)),
+    ...list(pages).filter((p) => p.id).map((p) => item(PAGE, p.title, p.sub, p.id)),
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id })),
     ...list(handled).filter((x) => x.processInstanceId).map((x) => item(TASK, x.title, [x.waitingFor && `Chờ ${x.waitingFor}`, x.process].filter(Boolean).join(' · '), 'track', { id: x.processInstanceId })),
     ...list(requests).filter((r) => r.process_instance_id).map((r) => item(REQUEST, r.title, [r.status, r.process].filter(Boolean).join(' · '), 'track', { id: r.process_instance_id })),

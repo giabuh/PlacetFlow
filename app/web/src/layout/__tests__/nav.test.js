@@ -112,6 +112,8 @@ test('quick search lists pages and every shown tab as "Hub · Tab", with no id t
   assert.deepEqual(list.filter((i) => ['quyChe', 'vangMat', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
     ['quyChe', 'Quản lý quy trình · Quy chế'], ['thayDoi', 'Quản lý quy trình · Tác động thay đổi'], ['vangMat', 'Bản đồ vận hành · Người then chốt'], ['theoNgay', 'Đồ thị tổ chức · Theo ngày']])
   assert.ok(list.every((i) => i.icon))
+  assert.deepEqual(list.find((i) => i.sub === 'Thử vắng mặt'), { id: 'vangMat', title: 'Bản đồ vận hành · Người then chốt', icon: 'activity', sub: 'Thử vắng mặt' })
+  assert.ok(list.some((i) => i.id === 'banSao' && i.sub === 'Bản sao số') && list.some((i) => i.id === 'theoNgay' && i.sub === 'Tổ chức theo ngày'))
   assert.ok(ids.includes('overview') && ids.includes('settings') && ids.includes('hopDen'))
   assert.ok(!ids.includes('lienThong') && !ids.includes('baiHoc'))
 })

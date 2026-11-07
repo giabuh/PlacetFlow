@@ -109,9 +109,11 @@ export function navGroups(ctx) {
 }
 
 // Quick search lists a hub by its tabs ("Hub · Tab"), so no id appears twice and a hub never opens a tab the user lacks.
+// `sub` keeps the page's own name searchable ("vắng mặt" still finds Người then chốt).
 export function searchItems(ctx) {
+  const map = pages(ctx.reviewer)
   return navGroups(ctx).flatMap((g) => g.items).flatMap((i) => (hubs()[i.id]
-    ? shownTabs(i.id, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon }))
+    ? shownTabs(i.id, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon, ...(map[x.id].title !== x.title && { sub: map[x.id].title }) }))
     : [i]))
 }
 
