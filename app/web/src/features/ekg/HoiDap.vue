@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Hỏi đáp (spec 9, D5): ask in plain words, read the answer with its sources; a chip opens the node it cites in a dialog.
-     `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty). -->
+     `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty).
+     `compact`: the box on Tổng quan, with no empty-answer card. -->
 <script setup>
 import { computed, nextTick, onMounted, ref, useId } from 'vue'
 import { api } from '../../core/api.js'
@@ -14,7 +15,7 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
 
-const props = defineProps({ initial: Object, busy: String, initialNodeError: String })
+const props = defineProps({ initial: Object, busy: String, initialNodeError: String, compact: Boolean })
 // Buttons that wrap their text (UiButton cuts it with an ellipsis): examples and chips can be long at 390 px.
 const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
 const id = useId()
@@ -70,10 +71,10 @@ const close = () => { stack.value = []; nodeError.value = '' }
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel :title="`Hỏi về chi tiêu, ngân sách và ${t('deNghi')}`" description="Chỉ trả lời từ dữ liệu bạn được xem; mọi con số đều dẫn về nguồn.">
+    <UiPanel :title="compact ? 'Hỏi về số liệu' : `Hỏi về chi tiêu, ngân sách và ${t('deNghi')}`" description="Chỉ trả lời từ dữ liệu bạn được xem; mọi con số đều dẫn về nguồn.">
       <form class="flex flex-col gap-3" @submit.prevent="ask">
         <UiField :id="`${id}-q`" label="Câu hỏi">
-          <textarea :id="`${id}-q`" v-model="question" :class="textarea" rows="3" :maxlength="MAX" placeholder="Ví dụ: Ngân sách năm nay còn bao nhiêu?"></textarea>
+          <textarea :id="`${id}-q`" v-model="question" :class="textarea" :rows="compact ? 2 : 3" :maxlength="MAX" placeholder="Ví dụ: Ngân sách năm nay còn bao nhiêu?"></textarea>
           <small class="self-end text-micro text-fog">{{ question.length }}/{{ MAX }}</small>
         </UiField>
         <div class="flex flex-wrap items-center gap-2">
@@ -110,7 +111,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
         </section>
       </div>
     </UiPanel>
-    <UiPanel v-else><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
+    <UiPanel v-else-if="!compact"><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
 
     <UiDialog :open="mounted && (stack.length > 0 || !!nodeError)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" info @close="close">
       <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>

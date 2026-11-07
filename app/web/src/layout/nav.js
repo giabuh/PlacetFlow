@@ -64,7 +64,7 @@ const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, revie
 export const hubs = () => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế'], ['thayDoi', 'Tác động thay đổi']] },
   operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['vangMat', 'Người then chốt']] },
-  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['theoNgay', 'Theo ngày'], ['lienThong', 'Liên thông dữ liệu']] },
+  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu']] },
   users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name) => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0]
@@ -104,11 +104,10 @@ export function tabsOf(routeName, ctx) {
 
 // The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
-// The Q&A page shows when /api/hoi-dap/quyen says so (the graph has an expense process), App.vue passes it as hoiDap.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx) {
-  const { reviewer, taskCount, processes = [], hoiDap = false } = ctx
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs'), hoiDap && item('hoiDap')]
+  const { reviewer, taskCount, processes = [] } = ctx
+  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub) => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub] }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   const system = [hubItem('users'), ...['units', 'system', 'settings'].filter((id) => shown(id, ctx)).map((id) => item(id))]
@@ -131,7 +130,7 @@ export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'ca
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
-  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations' })[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview' })[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

@@ -85,7 +85,7 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(routeOfItem('admin', ctx(['quan-tri-quy-trinh'])), { name: 'admin', params: {} })
   assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe', 'thayDoi'])
   assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights', 'vangMat'])
-  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao', 'theoNgay'])
+  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao'])
   // a unit head with insights and the integration map
   const mkt = ctx(['tp-mkt'], { reviewer: true, hasInsights: true, lienThong: true })
   assert.deepEqual(tabs('operations', mkt), ['operations', 'insights'])
@@ -110,11 +110,11 @@ test('quick search lists pages and every shown tab as "Hub · Tab", with no id t
   const ids = list.map((i) => i.id)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(list.filter((i) => ['quyChe', 'vangMat', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
-    ['quyChe', 'Quản lý quy trình · Quy chế'], ['thayDoi', 'Quản lý quy trình · Tác động thay đổi'], ['vangMat', 'Vận hành · Người then chốt'], ['theoNgay', 'Đồ thị tổ chức · Theo ngày']])
+    ['quyChe', 'Quản lý quy trình · Quy chế'], ['thayDoi', 'Quản lý quy trình · Tác động thay đổi'], ['vangMat', 'Vận hành · Người then chốt']])
   assert.ok(list.every((i) => i.icon))
   assert.deepEqual(list.find((i) => i.sub === 'Thử vắng mặt'), { id: 'vangMat', title: 'Vận hành · Người then chốt', icon: 'activity', sub: 'Thử vắng mặt' })
   assert.equal(pages().vangMat.title, 'Người then chốt', 'one name for the tab, the page and the search')
-  assert.ok(list.some((i) => i.id === 'banSao' && i.sub === 'Bản sao số') && list.some((i) => i.id === 'theoNgay' && i.sub === 'Tổ chức theo ngày'))
+  assert.ok(list.some((i) => i.id === 'banSao' && i.sub === 'Bản sao số'))
   assert.ok(ids.includes('overview') && ids.includes('settings') && ids.includes('hopDen'))
   assert.ok(!ids.includes('lienThong') && !ids.includes('baiHoc'))
 })
@@ -143,7 +143,6 @@ test('crumbs follow the route', () => {
   assert.equal(crumbOf(route('track', { id: 'pi-1' })), 'Đề nghị của tôi / Theo dõi hồ sơ')
   assert.equal(crumbOf(route('admin')), 'Quản lý quy trình / Quy trình')
   assert.equal(crumbOf(route('insights')), 'Vận hành / Vướng mắc')
-  assert.equal(crumbOf(route('theoNgay')), 'Đồ thị tổ chức / Theo ngày')
   assert.equal(crumbOf(route('hopDen')), 'Thiết kế & vận hành / Hộp đen quyết định')
   assert.equal(itemOf(route('vangMat')), 'operations')
   assert.equal(itemOf(route('thayDoi')), 'admin')
@@ -296,11 +295,12 @@ test('visibility rules of every page (the sidebar and tab strips)', () => {
   assert.equal(on('nonsense', ['ban-giam-doc']), false)
 })
 
-test('Hỏi đáp: a Công việc item only when /api/hoi-dap/quyen says xem', () => {
-  const work = (hoiDap) => navGroups({ roles: [], taskCount: 0, hasInsights: false, hoiDap })[0].items
-  assert.ok(work(true).some((i) => i.id === 'hoiDap' && i.icon === 'message-circle-question' && i.title === 'Hỏi đáp'))
-  assert.ok(!work(false).some((i) => i.id === 'hoiDap'))
-  assert.equal(crumbOf({ name: 'hoiDap', params: {} }), 'Công việc / Hỏi đáp')
+test('Hỏi đáp lives on Tổng quan and Theo ngày on Toàn cảnh: no item of their own, their old addresses light the host', () => {
+  const items = navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false, hoiDap: true }).flatMap((g) => g.items).map((i) => i.id)
+  assert.ok(!items.includes('hoiDap') && !items.includes('theoNgay'))
+  assert.equal(itemOf(route('hoiDap')), 'overview')
+  assert.equal(itemOf(route('theoNgay')), 'banSao')
+  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true }).tabs.map((x) => x.id), ['banSao', 'lienThong'])
 })
 
 test('the sidebar follows the question each role asks: the overview for who needs the whole picture, documents for the issuing group, the black box for leaders', () => {

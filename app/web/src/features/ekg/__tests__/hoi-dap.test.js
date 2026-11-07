@@ -69,3 +69,11 @@ test('a failed node load never hides the answer', async () => {
   assert.match(html, /Công ty In Mẫu \(21\.000\.000 đ\)/)
   assert.match(html, /Đã tra cứu/)
 })
+
+test('the box on Tổng quan: its own title, the examples, no empty-answer card; an answer still opens under it', async () => {
+  const html = await renderSfc('features/ekg/HoiDap.vue', { compact: true })
+  assert.match(html, /Hỏi về số liệu/)
+  assert.match(html, /Ngân sách năm nay của đơn vị mình còn bao nhiêu\?/)
+  assert.doesNotMatch(html, /Chưa có câu hỏi nào/)
+  assert.match(await renderSfc('features/ekg/HoiDap.vue', { compact: true, initial: hoiDapAnswer() }), /Câu trả lời/)
+})

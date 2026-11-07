@@ -14,6 +14,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
+import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
 import { GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName } from './ban-sao.js'
 
 defineProps({ busy: String })
@@ -21,7 +22,9 @@ const run = inject(RUN)
 
 // Vietnam's calendar day, as yyyy-mm-dd.
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
-const ngay = ref('') // '' = today
+// '' = today. ?ngay= opens a past day (the old #/theo-ngay address and links bring it).
+const route = inject(ROUTE, null)
+const ngay = ref(/^\d{4}-\d{2}-\d{2}$/.test(route?.value.query?.ngay ?? '') && route.value.query.ngay < today ? route.value.query.ngay : '')
 const skeleton = ref({ ngay: null, nodes: [], edges: [], limited: false })
 const added = ref({ nodes: [], edges: [] })
 const loaded = ref(false)
@@ -59,7 +62,7 @@ function load() {
 }
 function reset() { seenNode++; added.value = { nodes: [], edges: [] }; selected.value = null; panel.value = null; notice.value = '' }
 // A bulletin item opens here with ?nut=<node key>: its card opens with the skeleton.
-const linked = inject(ROUTE, null)?.value.query?.nut
+const linked = route?.value.query?.nut
 onMounted(() => { load(); if (linked) open(linked) })
 watch(ngay, () => { reset(); load() })
 watch(inject(RELOAD), load)
@@ -218,5 +221,8 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
         <UiButton v-if="panel.links.length" class="mt-3" @click="addRelated">Thêm các mục liên quan vào hình</UiButton>
       </UiPanel>
     </div>
+
+    <!-- A past day: the units, heads and money of that day beside today (was the Theo ngày tab). -->
+    <ToChucTaiNgay v-if="ngay && valid" :ngay="ngay" />
   </div>
 </template>

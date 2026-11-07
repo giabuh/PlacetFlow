@@ -29,10 +29,8 @@ import Roles from './features/org/Roles.vue'
 import SystemStatus from './features/system/SystemStatus.vue'
 import Settings from './features/org/Settings.vue'
 import BanDo from './features/ekg/BanDo.vue'
-import HoiDap from './features/ekg/HoiDap.vue'
 import BaiHoc from './features/bai-hoc/BaiHoc.vue'
 import HopDen from './features/ekg/HopDen.vue'
-import TheoNgay from './features/ekg/TheoNgay.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
 import VangMat from './features/vang-mat/VangMat.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
@@ -165,7 +163,7 @@ watch(taskId, (id) => {
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hoiDap: hoiDap.value.xem, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, capPhat: issuing.value.capPhat }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.js shown).
 const allowed = computed(() => {
@@ -176,16 +174,17 @@ const allowed = computed(() => {
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (['theoNgay', 'banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
   if (route.value.name === 'docs') return !loaded.value || issuing.value.capPhat
-  if (route.value.name === 'hoiDap') return !loaded.value || hoiDap.value.xem
   return true
 })
 watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
-// Bài học became the Vướng mắc tab: its old address opens the tab.
-watch(() => route.value.name, (name) => { if (name === 'baiHoc') location.replace(routeOf('insights')) }, { immediate: true })
+// Pages folded into others keep their old addresses: Bài học is the Vướng mắc tab, Theo ngày the past-day block of Toàn
+// cảnh (the day kept), Hỏi đáp the box on Tổng quan.
+const MOVED = { baiHoc: () => routeOf('insights'), theoNgay: (q) => routeOf('banSao', {}, q.ngay ? { ngay: q.ngay } : {}), hoiDap: () => routeOf('overview') }
+watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVED[name](route.value.query ?? {})) }, { immediate: true })
 
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
 const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
@@ -236,7 +235,7 @@ onBeforeUnmount(() => {
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />
-    <Overview v-if="route.name === 'overview'" :busy="busy" />
+    <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
@@ -254,12 +253,10 @@ onBeforeUnmount(() => {
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
-    <TheoNgay v-if="route.name === 'theoNgay' && allowed" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <VangMat v-if="route.name === 'vangMat' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <ThayDoi v-if="route.name === 'thayDoi' && allowed" :key="route.query.quyTrinh ?? ''" :user-roles="roles" :username="user.username" :start-key="route.query.quyTrinh" :busy="busy" />
-    <HoiDap v-if="route.name === 'hoiDap' && loaded && allowed" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />

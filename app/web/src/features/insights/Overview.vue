@@ -10,6 +10,7 @@ import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
 import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
+import HoiDap from '../ekg/HoiDap.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -22,7 +23,8 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
-defineProps({ busy: String })
+// hoiDap: GET /api/hoi-dap/quyen lets the user ask about the figures (the graph has an expense process).
+defineProps({ busy: String, hoiDap: Boolean })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const me = kc.tokenParsed ?? {}
@@ -173,6 +175,7 @@ const closeSource = () => { sourceToken++; source.value = null }
     </div>
 
     <BanTinPanel :ban-tin="banTin" />
+    <HoiDap v-if="hoiDap" compact :busy="busy" />
 
     <template v-if="data">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
