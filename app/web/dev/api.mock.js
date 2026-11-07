@@ -169,7 +169,9 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
   if (get && route === '/insights') {
-    return F.insightsFor(who, new URLSearchParams(query).get('processKey'))
+    const key = new URLSearchParams(query).get('processKey')
+    if (!key) throw apiError(400, { message: F.NO_INSIGHTS_PROCESS })
+    return F.insightsFor(who, key)
   }
   if (get && route === '/operations') return list(F.operations(who))
   if (get && /^\/operations\/[\w-]+$/.test(route)) {

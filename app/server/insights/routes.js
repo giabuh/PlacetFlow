@@ -43,8 +43,9 @@ app.get('/api/operations/:key', async (req) => {
 })
 
 app.get('/api/insights', aiLimit, async (req) => {
-  const svc = await bffToken()
   const processKey = String(req.query.processKey ?? '')
+  if (!processKey) throw new HttpError(400, `Chưa chọn ${await w('quyTrinh')}`)
+  const svc = await bffToken()
   const process = (await analyzable(svc, req.user)).find((p) => p.key === processKey)
   if (!process) throw new HttpError(403, `Bạn không phụ trách duyệt ${await w('quyTrinh')} này`)
   const [history, current] = await Promise.all([

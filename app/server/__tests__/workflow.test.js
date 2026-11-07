@@ -176,6 +176,7 @@ test('insights are staff-only and empty reports do not require an AI call', asyn
   const { state, call } = await fixture(t)
   assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 403)
   state.user = { username: 'officer', roles: ['ctsv'] }
+  assert.equal((await call('/api/insights', undefined, 'GET')).statusCode, 400, 'no process asked: a bad request, not a refusal')
   const res = await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().total, 0)
