@@ -23,5 +23,11 @@ test('no reasons table: no rule button; no process: the empty sentence', async (
   const none = await renderSfc('features/bai-hoc/BaiHoc.vue', { initial: { ...baiHoc('de-nghi-chi-phi'), reasonsTable: false } })
   assert.doesNotMatch(none, /Đưa vào luật/)
   const empty = await renderSfc('features/bai-hoc/BaiHoc.vue', { initial: { processes: [], quyTrinh: null, fields: null, reasonsTable: false, items: [] } })
-  assert.match(empty, /chưa quản lý quy trình nào/)
+  assert.match(empty, /chưa phụ trách quy trình nào/)
+})
+
+test('a reviewer reads the lessons (Vướng mắc) with no action column', async () => {
+  const html = await renderSfc('features/bai-hoc/BaiHoc.vue', { initial: baiHoc('de-nghi-chi-phi', false) })
+  assert.match(html, /Chưa có biên bản nghiệm thu/)
+  assert.doesNotMatch(html, /Đưa vào luật|Ẩn với người gửi|Hiện lại|Thao tác/)
 })
