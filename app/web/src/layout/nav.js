@@ -64,11 +64,15 @@ export const hubs = () => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế'], ['thayDoi', 'Tác động thay đổi']] },
   operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['baiHoc', 'Bài học'], ['vangMat', 'Người then chốt']] },
   banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['theoNgay', 'Theo ngày'], ['lienThong', 'Liên thông dữ liệu']] },
+  users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name) => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0]
 
-// Whether the sidebar (and a tab strip) offers a page to this user. The route guard in App.vue has its own copy.
-export function shown(id, { roles, reviewer, hasInsights, lienThong = false }) {
+// Whether the sidebar (and a tab strip) offers a page to this user: each page answers one role's question (App.vue's
+// route guard asks the same). The overview is for whoever needs the whole picture; a requester's own requests are
+// "Đề nghị của tôi". The documents page is for the groups that issue papers (capPhat, GET /api/documents/quyen):
+// a holder takes a paper from its tracking page. reviewer is unknown (undefined) until the role list loads.
+export function shown(id, { roles, reviewer, hasInsights, lienThong = false, capPhat = false }) {
   const admin = roles.includes('quan-tri-quy-trinh')
   const board = roles.includes('ban-giam-doc')
   const leaders = board || admin
@@ -76,7 +80,10 @@ export function shown(id, { roles, reviewer, hasInsights, lienThong = false }) {
     case 'admin': case 'baiHoc': return admin
     case 'operations': return leaders || !!hasInsights
     case 'insights': return !!hasInsights
-    case 'hopDen': return leaders || reviewer === true
+    case 'overview': return leaders || reviewer !== false
+    case 'docs': return capPhat === true
+    // The black box answers leaders and process admins only (hop-den-routes.js).
+    case 'hopDen': return leaders
     case 'theoNgay': case 'banSao': case 'quyChe': case 'vangMat': case 'thayDoi': return leaders
     case 'lienThong': return !!lienThong
     case 'settings': return board
@@ -99,10 +106,10 @@ export function tabsOf(routeName, ctx) {
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx) {
   const { reviewer, taskCount, processes = [], hoiDap = false } = ctx
-  const work = [item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), item('docs'), hoiDap && item('hoiDap')]
+  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs'), hoiDap && item('hoiDap')]
   const hubItem = (hub) => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub] }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
-  const system = ['users', 'units', 'roles', 'system', 'settings'].filter((id) => shown(id, ctx)).map((id) => item(id))
+  const system = [hubItem('users'), ...['units', 'system', 'settings'].filter((id) => shown(id, ctx)).map((id) => item(id))]
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]
     .map(([label, items]) => ({ label, items: items.filter(Boolean) }))
     .filter((g) => g.items.length)
@@ -139,7 +146,7 @@ export function crumbOf(route, extra, reviewer) {
   const map = pages(reviewer)
   const page = map[pageOf(route)].title
   const hub = hubOfRoute(route.name)
-  if (hub) return `${hubs()[hub].title} / ${hubs()[hub].tabs.find(([id]) => id === route.name)[1]}`
+  if (hub) return `${hubs()[hub].crumb ?? hubs()[hub].title} / ${hubs()[hub].tabs.find(([id]) => id === route.name)[1]}`
   if (route.name === 'start') return `${map.catalog.title} / ${extra || page}`
   if (route.name === 'track') return `${map.mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`
