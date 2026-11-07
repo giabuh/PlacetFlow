@@ -20,4 +20,6 @@ export const T = {
   assetSoonDays: 30,        // an asset expiring within 30 days: the request is probably its renewal
   assetTitleShare: 0.5,     // an asset is "the same thing" when it has half of the request title's words
   graphNodes: 25,           // the small graph of the panel
+  conflictStaleDays: 7,     // the bulletin: a data conflict open a week or more is cao
+  overdueHighDays: 7,       // the bulletin: a review waiting a week or more is cao
 }

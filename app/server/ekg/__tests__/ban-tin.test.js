@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { bulletinOf, overdueItems, viewerOf, forViewer, sortItems, assetWindow } from '../ban-tin.js'
+
+const TODAY = '2026-11-06'
+const VENDOR = { key: 'Vendor:mst:0319000103', label: 'Garage Thành Đạt' }
+const DATA = {
+  contacts: [{ vendor: VENDOR, via: 'phone', tail: '103', record: 'Record:vt_ns_lien_he:kt.xuong',
+    person: { key: 'Person:cb:kt.xuong', label: 'Hồ Văn Toàn', unit: 'xuong', unitLabel: 'Xưởng bảo dưỡng' } }],
+  conflicts: [
+    { id: 1, vendor: VENDOR, concept: 'bankAccount', master: 'Phòng Điều hành', deviating: 'Phòng Kế toán', unit: 'ke-toan', openedAt: '2026-11-04T02:00:00Z', state: 'mo' },
+    { id: 2, vendor: null, concept: 'taxCode', master: 'A', deviating: 'B', unit: null, openedAt: '2026-10-20T02:00:00Z', state: 'mo' },
+  ],
+  budgets: [
+    { unit: 'doi-xe', unitLabel: 'Đội xe', limit: 600_000_000, approved: 0, burnPerMonth: 0, daysLeft: -1 },
+    { unit: 'dieu-hanh', unitLabel: 'Phòng Điều hành', limit: 120_000_000, approved: 110_000_000, burnPerMonth: 30_000_000, daysLeft: 10 },
+    { unit: 'ke-toan', unitLabel: 'Phòng Kế toán', limit: 40_000_000, approved: 20_000_000, burnPerMonth: 2_000_000, daysLeft: 30 },
+  ],
+  assets: [{ key: 'Record:vt_dx_thiet_bi:TB-01', label: 'Phương tiện và thiết bị: TB-01', name: 'Máy chẩn đoán lỗi động cơ', expiresAt: '2026-12-01',
+    unit: 'doi-xe', unitLabel: 'Đội xe', department: 'Đội xe' }],
+}
+const of = (items, code) => items.filter((i) => i.code === code)
+
+test('a vendor sharing a staff contact: cao, the leaders only, the tail only', () => {
+  const [c] = of(bulletinOf({ data: DATA, today: TODAY }), 'sharedContact')
+  assert.equal(c.level, 'cao')
+  assert.equal(c.leadersOnly, true)
+  assert.equal(c.text, 'Garage Thành Đạt có cùng số điện thoại (…103) với nhân viên Hồ Văn Toàn (Xưởng bảo dưỡng). Cần kiểm tra, chưa phải kết luận sai phạm.')
+  assert.deepEqual(c.path.map((s) => s.node ?? s.edge), ['Vendor:mst:0319000103', 'sharesContact', 'Person:cb:kt.xuong'])
+})
+
+test('a data conflict: its unit, trung-binh while young, cao after a week; one with no unit is for the leaders', () => {
+  const [young, old] = of(bulletinOf({ data: DATA, today: TODAY }), 'dataConflict').sort((a, b) => a.key.localeCompare(b.key))
+  assert.deepEqual([young.level, young.units], ['trung-binh', ['ke-toan']])
+  assert.match(young.text, /^Số tài khoản của Garage Thành Đạt khác nhau giữa Phòng Điều hành và Phòng Kế toán, đã treo 2 ngày\.$/)
+  assert.deepEqual([old.level, old.units], ['cao', []])
+})
+
+test('a budget is flagged only when it runs out more than the margin before year end', () => {
+  const runOut = of(bulletinOf({ data: DATA, today: TODAY }), 'budgetRunOut')
+  assert.deepEqual(runOut.map((i) => i.units[0]), ['dieu-hanh'], 'no spending: none; 25 days before year end: inside the margin')
+  assert.equal(runOut[0].level, 'cao')
+  assert.equal(runOut[0].text, 'Với tốc độ chi 30.000.000 đ mỗi tháng, ngân sách Phòng Điều hành còn 10.000.000 đ và hết vào khoảng 16/11/2026, trước cuối năm 45 ngày.')
+})
+
+test('an asset whose term ends soon goes to the unit that owns its source', () => {
+  const [a] = of(bulletinOf({ data: DATA, today: TODAY }), 'warrantySoon')
+  assert.deepEqual([a.level, a.units], ['trung-binh', ['doi-xe']])
+  assert.equal(a.text, 'Máy chẩn đoán lỗi động cơ (Đội xe) hết hạn ngày 01/12/2026, còn 25 ngày.')
+  assert.deepEqual(assetWindow(TODAY), { from: '2026-11-06', until: '2026-12-06' })
+})
+
+test('the leaders see everything; a head sees the items of their units, never a contact match', () => {
+  const units = [{ ma_dv: 'doi-xe', nhom_truong: 'truong-doi-xe' }, { ma_dv: 'ke-toan', nhom_truong: 'truong-ke-toan' }, { ma_dv: 'xuong', nhom_truong: null }]
+  const items = bulletinOf({ data: DATA, today: TODAY })
+  assert.deepEqual(viewerOf(['ban-giam-doc'], units), { leader: true, heads: [] })
+  assert.equal(forViewer(items, viewerOf(['ban-giam-doc'], units)).length, items.length)
+  const head = viewerOf(['truong-doi-xe'], units)
+  assert.deepEqual(head, { leader: false, heads: ['doi-xe'] })
+  assert.deepEqual(forViewer(items, head).map((i) => i.code), ['warrantySoon'])
+  assert.deepEqual(forViewer(items, viewerOf(['lai-xe'], units)), [])
+})
+
+test('reviews waiting past the overdue line: one item per process step, cao after a week', () => {
+  const now = Date.parse('2026-11-10T00:00:00Z')
+  const task = (id, created, step = 'Đội trưởng Đội xe duyệt') => ({ id, name: step, taskDefinitionKey: step === 'Đội trưởng Đội xe duyệt' ? 'buoc1Review' : 'buoc2Review',
+    processDefinitionId: 'de-nghi-sua-chua-xe:2:x', createTime: created })
+  const names = new Map([['de-nghi-sua-chua-xe', 'Đề nghị sửa chữa xe']])
+  const items = overdueItems([task('a', '2026-11-06T00:00:00Z'), task('b', '2026-11-02T00:00:00Z'), task('c', '2026-11-09T00:00:00Z'),
+    task('d', '2026-11-01T00:00:00Z', 'Giám đốc duyệt')], { now, names })
+  assert.deepEqual(items.map((i) => [i.level, i.text]), [
+    ['cao', '2 hồ sơ "Đề nghị sửa chữa xe" đang chờ ở bước "Đội trưởng Đội xe duyệt" quá 3 ngày, lâu nhất 8 ngày.'],
+    ['cao', '1 hồ sơ "Đề nghị sửa chữa xe" đang chờ ở bước "Giám đốc duyệt" quá 3 ngày, lâu nhất 9 ngày.'],
+  ])
+})
+
+test('items are ordered by level, then kind, then key', () => {
+  const items = sortItems([{ code: 'b', key: '1', level: 'trung-binh' }, { code: 'a', key: '2', level: 'cao' }, { code: 'a', key: '1', level: 'cao' }])
+  assert.deepEqual(items.map((i) => `${i.code}${i.key}`), ['a1', 'a2', 'b1'])
+})
