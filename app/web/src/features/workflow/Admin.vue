@@ -85,7 +85,7 @@ const columns = [
   { key: 'version', label: 'Phiên bản' },
   { key: 'deployedAt', label: 'Triển khai' },
   { key: 'running', label: 'Đang chạy' },
-  { key: 'open', label: 'Mở', actions: true },
+  { key: 'open', label: 'Thao tác', actions: true },
 ]
 
 onMounted(load)
@@ -105,7 +105,12 @@ watch(inject(RELOAD), load)
         <template #cell-managers="{ row }"><span class="inline-block max-w-44 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }"><span :title="dateTime(row.deployedAt)">{{ date(row.deployedAt) }}</span></template>
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
-        <template #cell-open="{ row }"><UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton></template>
+        <template #cell-open="{ row }">
+          <span class="flex gap-3">
+            <UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton variant="link" @click="navigate('thayDoi', {}, { quyTrinh: row.key })">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+          </span>
+        </template>
       </UiTable>
     </UiPanel>
     <UiAlert v-if="stripped" tone="error">
