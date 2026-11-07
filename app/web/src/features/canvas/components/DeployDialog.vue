@@ -3,6 +3,8 @@
      no text in a server render. -->
 <script setup>
 import { t } from '../../../core/terms.js'
+import { summary } from '../../thay-doi/thay-doi.js'
+import TacDong from '../../thay-doi/TacDong.vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 
@@ -13,11 +15,14 @@ const props = defineProps({
   overwrites: { type: Number, default: null },
   error: { type: String, default: '' },
   warnings: { type: Array, default: () => [] },
+  // What the draft changes against the running version (a process already deployed), or why it could not be worked out.
+  impact: { type: Object, default: null },
+  impactError: { type: String, default: '' },
   busy: Boolean,
   inline: Boolean,
 })
 const emit = defineEmits(['close', 'confirm'])
-const dialog = () => ({ open: props.open, title: `Triển khai ${t('quyTrinh')}`, confirmLabel: 'Triển khai', busy: props.busy, onClose: () => emit('close'), onConfirm: () => emit('confirm') })
+const dialog = () => ({ open: props.open, wide: !!props.impact, title: `Triển khai ${t('quyTrinh')}`, confirmLabel: 'Triển khai', busy: props.busy, onClose: () => emit('close'), onConfirm: () => emit('confirm') })
 </script>
 
 <template>
@@ -32,6 +37,14 @@ const dialog = () => ({ open: props.open, title: `Triển khai ${t('quyTrinh')}`
           <li v-for="(w, i) in warnings" :key="i">{{ w }}</li>
         </ul>
       </template>
+      <template v-if="impact">
+        <p class="font-medium">{{ summary(impact) }}</p>
+        <details>
+          <summary class="cursor-pointer text-small font-medium text-blue-deep">Xem tác động chi tiết</summary>
+          <TacDong class="mt-3" :result="impact" :sentence="false" />
+        </details>
+      </template>
+      <UiAlert v-else-if="impactError" tone="wait">Chưa tính được tác động của thay đổi ({{ impactError }}). Vẫn có thể triển khai.</UiAlert>
       <p>Hệ thống kiểm tra lần cuối rồi triển khai.</p>
       <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     </div>

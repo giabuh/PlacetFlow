@@ -62,7 +62,7 @@ const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, revie
 // Hubs: one sidebar item that groups several pages as tabs (PageTabs.vue). The hub id is also its first tab's route.
 // A function, like pages(): the dictionary words are known only after main.js has read /api/config.
 export const hubs = () => ({
-  admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế'], ['thayDoi', 'Tác động thay đổi']] },
+  admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['vangMat', 'Người then chốt']] },
   banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu']] },
   users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
@@ -86,7 +86,7 @@ export function shown(id, { roles, reviewer, hasInsights, lienThong = false, cap
     case 'docs': return capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.js).
     case 'hopDen': return leaders
-    case 'theoNgay': case 'banSao': case 'quyChe': case 'vangMat': case 'thayDoi': return leaders
+    case 'banSao': case 'quyChe': case 'vangMat': return leaders
     case 'lienThong': return !!lienThong
     case 'settings': return board
     case 'users': case 'units': case 'roles': case 'system': return roles.includes('quan-tri-he-thong')
@@ -130,7 +130,7 @@ export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'ca
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
-  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview' })[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin' })[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the change-impact page says, as plain functions of the BFF answers (GET /api/thay-doi/:key, .../duong-di) and of
-// the canvas draft the browser holds.
+// What the change-impact view says, as plain functions of the BFF answers (GET /api/thay-doi/:key, .../nhap, .../duong-di).
 import { t, T } from '../../core/terms.js'
-import { draftKey } from '../canvas/model/session.js'
 
 const CHANGE = {
   them: { text: 'Mới', tone: 'good' }, bo: { text: 'Bỏ', tone: 'bad' }, doi: { text: 'Đổi', tone: 'wait' },
@@ -43,21 +41,3 @@ export function stepDetail(row) {
 }
 // The word is read when used, not at import: the terms are known only after main.js has loaded the config.
 const label = (k) => ({ ten: 'Tên', nhom: T('nguoiDuyet'), tiepTheo: 'Bước kế tiếp' })[k]
-
-// The canvas draft of this user for this process, or null when absent, unreadable or not a whole canvas graph.
-export function draftOf(storage, username, key) {
-  try {
-    const { graph, baseVersion } = JSON.parse(storage.getItem(draftKey(username, key, 'canvas')))
-    return graph?.format === 'dxos-canvas/1' && Number.isSafeInteger(baseVersion) ? { graph, baseVersion } : null
-  } catch {
-    return null
-  }
-}
-
-// The query Làm mới asks again. A comparison repeats as it was; a draft query reads the draft anew, and when the draft is gone
-// it becomes the comparison submit falls back to (latest against the one before), or null when there is nothing to compare.
-export function reloadQuery(last, draft, process) {
-  if (last.mode !== 'nhap') return last
-  if (draft) return { ...last, body: draft }
-  return process?.phienBanCu?.length ? { key: last.key, mode: 'phien-ban', tu: String(process.phienBanCu[0]), den: String(process.phienBan) } : null
-}

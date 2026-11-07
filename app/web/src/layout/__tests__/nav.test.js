@@ -80,10 +80,10 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   const ctx = (roles, over = {}) => ({ roles, reviewer: false, hasInsights: false, ...over })
   const tabs = (route, c) => tabsOf(route, c).tabs.map((x) => x.id)
   // leadership
-  assert.deepEqual(tabs('admin', ctx(['ban-giam-doc'])), ['quyChe', 'thayDoi'])
+  assert.deepEqual(tabs('admin', ctx(['ban-giam-doc'])), ['quyChe'])
   assert.deepEqual(routeOfItem('admin', ctx(['ban-giam-doc'])), { name: 'quyChe', params: {} })
   assert.deepEqual(routeOfItem('admin', ctx(['quan-tri-quy-trinh'])), { name: 'admin', params: {} })
-  assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe', 'thayDoi'])
+  assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe'])
   assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights', 'vangMat'])
   assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao'])
   // a unit head with insights and the integration map
@@ -110,7 +110,7 @@ test('quick search lists pages and every shown tab as "Hub · Tab", with no id t
   const ids = list.map((i) => i.id)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(list.filter((i) => ['quyChe', 'vangMat', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
-    ['quyChe', 'Quản lý quy trình · Quy chế'], ['thayDoi', 'Quản lý quy trình · Tác động thay đổi'], ['vangMat', 'Vận hành · Người then chốt']])
+    ['quyChe', 'Quản lý quy trình · Quy chế'], ['vangMat', 'Vận hành · Người then chốt']])
   assert.ok(list.every((i) => i.icon))
   assert.deepEqual(list.find((i) => i.sub === 'Thử vắng mặt'), { id: 'vangMat', title: 'Vận hành · Người then chốt', icon: 'activity', sub: 'Thử vắng mặt' })
   assert.equal(pages().vangMat.title, 'Người then chốt', 'one name for the tab, the page and the search')
@@ -280,7 +280,7 @@ test('hub member pages: every old route lights its hub, opens through its tab an
 
 test('visibility rules of every page (the sidebar and tab strips)', () => {
   const on = (id, roles, over = {}) => shown(id, { roles, reviewer: false, hasInsights: false, ...over })
-  for (const id of ['theoNgay', 'banSao', 'quyChe', 'vangMat', 'thayDoi']) {
+  for (const id of ['banSao', 'quyChe', 'vangMat']) {
     assert.ok(on(id, ['ban-giam-doc']) && on(id, ['quan-tri-quy-trinh']) && !on(id, ['nhan-vien'], { reviewer: true }), id)
   }
   // Vướng mắc (the lessons engine): process admins act on it, reviewers of a process read it; #/bai-hoc is its old address.
