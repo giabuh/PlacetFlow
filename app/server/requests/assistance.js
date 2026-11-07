@@ -30,7 +30,7 @@ export function requestGuidance(history, vars, task, terms = DEFAULT_TERMS, { ha
   if (history.endTime) {
     const outcome = outcomeOf(history.endActivityId)
     if (outcome === 'approved' && vars.documentId) return {
-      summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải tại mục ${T(terms, 'vanBan')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
+      summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
     // A process with no issuing step ends approved with no document, and that is the whole answer.
     if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã được duyệt.`, nextAction: 'done', label: 'Đã duyệt' }

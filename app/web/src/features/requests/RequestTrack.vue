@@ -18,6 +18,11 @@ import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/ho
 const props = defineProps({ id: { type: String, required: true }, busy: String })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
+// The holder's paper opens here: the Văn bản page is for the groups that issue papers.
+const openPaper = () => run('Đang tải PDF…', async () => {
+  const blob = await api(`/documents/${timeline.value.documentId}/pdf`)
+  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+})
 
 const timeline = ref(null)
 let mounted = true
@@ -72,7 +77,7 @@ const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">
             <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="navigate('task', { id: timeline.taskId })">Bổ sung ngay</UiButton>
-            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('docs')">Xem {{ t('vanBan') }}</UiButton>
+            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
           </div>
         </template>
       </UiPanel>
