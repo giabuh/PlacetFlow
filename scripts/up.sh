@@ -10,7 +10,7 @@ export COMPOSE_PATH_SEPARATOR=:
 docker compose up -d --build --wait
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
-realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-dxos.json}"
+realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}"
 echo ""
 echo "Hệ thống đã sẵn sàng:"
 echo "  Ứng dụng và cổng API: ${PUBLIC_URL:-http://localhost:9080}"

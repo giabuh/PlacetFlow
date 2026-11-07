@@ -10,6 +10,8 @@ jq() { command jq "$@" | tr -d '\r'; }
 uuid() { local h; h=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "${h:0:8}-${h:8:4}-4${h:13:3}-a${h:17:3}-${h:20:12}"; }
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
+# The school's flow: the sample enterprise is the default demo, so the school has to be chosen (init-env.sh --truong).
+[ "${DEMO_ORG:-}" = truong ] || { echo "error: .env does not set DEMO_ORG=truong (scripts/init-env.sh --truong on a fresh install)" >&2; exit 1; }
 
 PUB=${DXOS_URL:-http://localhost:9080}
 APP=$PUB/api

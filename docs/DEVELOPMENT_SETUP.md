@@ -71,19 +71,7 @@ Sau khi `docker compose up -d --wait` hoàn tất:
 
 Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASSWORD` trong tệp `.env` (hoặc xem nhanh bằng lệnh `grep DEMO_USER_PASSWORD .env`):
 
-| Tài khoản | Vai trò | Dùng để thử nghiệm |
-|---|---|---|
-| `2280600001` | Sinh viên (`sinh-vien`) | Gửi đề nghị cấp Giấy xác nhận sinh viên, nhờ AI điền nháp, bổ sung hồ sơ |
-| `canbo.ctsv` | Cán bộ CTSV (`ctsv`) | Xem dữ liệu liên thông, kết quả luật DMN, nhãn AI sàng lọc, duyệt cấp giấy PDF + QR |
-| `gv.an` / `gv.binh` | Giảng viên (`giang-vien`) | Gửi đề cương học phần kèm tệp PDF đính kèm |
-| `qt.daotao` | Phòng Đào tạo (`phong-dao-tao`, `quan-tri-quy-trinh`) | Duyệt đề cương học phần, quản lý quy trình của Phòng Đào tạo |
-| `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
-| `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **khung vẽ quy trình**, nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** luật DMN và triển khai |
-| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
-| `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
-
-Doanh nghiệp mẫu (`./scripts/init-env.sh --doanh-nghiep`, `DEMO_ORG=doanh-nghiep`) có bộ tài khoản riêng, cùng mật khẩu `DEMO_USER_PASSWORD`:
+Bản demo mặc định là doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`):
 
 | Tài khoản | Vai trò | Dùng để thử nghiệm |
 |---|---|---|
@@ -96,6 +84,20 @@ Doanh nghiệp mẫu (`./scripts/init-env.sh --doanh-nghiep`, `DEMO_ORG=doanh-ng
 | `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Khung vẽ, triển khai, chạy thử ba quy trình chi; trang **Bài học** |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
+
+Demo trường học (`./scripts/init-env.sh --truong` trên bản cài mới, `DEMO_ORG=truong`) có bộ tài khoản riêng, cùng mật khẩu `DEMO_USER_PASSWORD`:
+
+| Tài khoản | Vai trò | Dùng để thử nghiệm |
+|---|---|---|
+| `2280600001` | Sinh viên (`sinh-vien`) | Gửi đề nghị cấp Giấy xác nhận sinh viên, nhờ AI điền nháp, bổ sung hồ sơ |
+| `canbo.ctsv` | Cán bộ CTSV (`ctsv`) | Xem dữ liệu liên thông, kết quả luật DMN, nhãn AI sàng lọc, duyệt cấp giấy PDF + QR |
+| `gv.an` / `gv.binh` | Giảng viên (`giang-vien`) | Gửi đề cương học phần kèm tệp PDF đính kèm |
+| `qt.daotao` | Phòng Đào tạo (`phong-dao-tao`, `quan-tri-quy-trinh`) | Duyệt đề cương học phần, quản lý quy trình của Phòng Đào tạo |
+| `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
+| `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **khung vẽ quy trình**, nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** luật DMN và triển khai |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
+| `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
 
 Sinh lại dữ liệu mẫu và quy trình của doanh nghiệp:
 
@@ -133,10 +135,10 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/smoke.sh
 
 # Tầng 4: Kiểm thử đầu-cuối (E2E API + Giao diện Playwright + Chế độ sạch --sach)
-./scripts/e2e.sh
+./scripts/e2e.sh                # demo trường học (DEMO_ORG=truong)
 node ./scripts/e2e-ui.mjs
 ./scripts/e2e-sach.sh
-./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (DEMO_ORG=doanh-nghiep)
+./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (mặc định)
 ```
 
 ## Font của giấy PDF khi chạy test ngoài Docker

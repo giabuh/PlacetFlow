@@ -74,6 +74,7 @@
 
 ### Changed
 
+- **Doanh nghiệp mẫu là bản demo mặc định** (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`); demo trường học chọn bằng `scripts/init-env.sh --truong` hoặc `reset-demo.sh --goi truong`. Bản cài trường cũ thêm `DEMO_ORG=truong` vào `.env` ([UPGRADING.md](docs/guides/UPGRADING.md)); nếu quên, `app-migrate` dừng và báo, không nạp doanh nghiệp lên dữ liệu trường. CI chạy test SQL trên demo trường như trước.
 - Doanh nghiệp mẫu: `qt.quytrinh` (vai trò mới `qt-tai-chinh`) quản lý ba quy trình chi, nên dùng được khung vẽ trên chúng và thấy bảng vận hành của chúng.
 - Duyệt hàng loạt bỏ qua hồ sơ mức Cao trở lên.
 - `validate.js` nhận đối tượng dữ liệu `fieldMeanings`; mã băm đóng băng của bộ đo AI được ghi lại.
