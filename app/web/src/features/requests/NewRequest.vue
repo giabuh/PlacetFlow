@@ -19,6 +19,12 @@ import UiAlert from '../../ui/UiAlert.vue'
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String })
+// A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
+function toField(id) {
+  const el = document.getElementById(`f-${id}`)
+  el?.scrollIntoView({ block: 'center' })
+  el?.focus({ preventScroll: true })
+}
 const run = inject(RUN)
 const refresh = inject(REFRESH)
 const navigate = inject(NAVIGATE)
@@ -164,9 +170,9 @@ const submit = () => run('Đang gửi…', async () => {
               {{ preflight.missing.length ? 'Cần bổ sung thông tin' : (VERDICT_LABEL[preflight.verdict] ?? 'Kết quả kiểm tra') }}
             </UiBadge>
           </h4>
-          <p v-if="preflight.missing.length">Bạn bổ sung <a class="text-blue underline" :href="`#f-${preflight.missing[0].id}`">{{ preflight.missing[0].name }}</a> trước nhé.</p>
+          <p v-if="preflight.missing.length">Bạn bổ sung <a class="text-blue underline" :href="`#f-${preflight.missing[0].id}`" @click.prevent="toField(preflight.missing[0].id)">{{ preflight.missing[0].name }}</a> trước nhé.</p>
           <ul v-if="preflight.missing.length > 1" class="list-disc pl-5">
-            <li v-for="field in preflight.missing.slice(1)" :key="field.id">Còn thiếu: <a class="text-blue underline" :href="`#f-${field.id}`">{{ field.name }}</a></li>
+            <li v-for="field in preflight.missing.slice(1)" :key="field.id">Còn thiếu: <a class="text-blue underline" :href="`#f-${field.id}`" @click.prevent="toField(field.id)">{{ field.name }}</a></li>
           </ul>
           <p>{{ preflight.review }}</p>
           <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
