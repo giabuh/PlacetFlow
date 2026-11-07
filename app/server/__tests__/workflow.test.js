@@ -30,7 +30,6 @@ async function fixture(t, options = {}) {
     bffToken: async () => { if (state.tokenDown) throw new Error('keycloak down'); return 'service' },
     reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
     suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' }),
-    summarizeObstacles: state.summarizeObstacles ?? (async () => ({ groups: [] })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
@@ -128,7 +127,7 @@ test('preflight respects start permissions and new routes require authentication
   const { state, app, call } = await fixture(t)
   state.user = { username: 'officer', roles: ['ctsv'] }
   assert.equal((await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: {} })).statusCode, 403)
-  assert.equal((await app.inject({ method: 'GET', url: '/api/insights?processKey=xac-nhan-sinh-vien' })).statusCode, 401)
+  assert.equal((await app.inject({ method: 'GET', url: '/api/insights/processes' })).statusCode, 401)
 })
 
 test('staff requests supplement with a question; only owner edits original fields and sees changes', async (t) => {
@@ -172,17 +171,6 @@ test('the requester never gets the AI label: not on their supplement step, not i
   for (const r of list.json()) assert.ok(!('aiVerdict' in r) && !('aiReview' in r))
 })
 
-test('insights are staff-only and empty reports do not require an AI call', async (t) => {
-  const { state, call } = await fixture(t)
-  assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 403)
-  state.user = { username: 'officer', roles: ['ctsv'] }
-  assert.equal((await call('/api/insights', undefined, 'GET')).statusCode, 400, 'no process asked: a bad request, not a refusal')
-  const res = await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.equal(res.json().total, 0)
-  assert.deepEqual(res.json().groups, [])
-})
-
 test('preflight model outage stays unavailable and keeps deterministic rule results', async (t) => {
   const { call } = await fixture(t, { reviewContent: async () => { throw new Error('model down') } })
   const res = await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
@@ -200,38 +188,6 @@ test('clarification drafts require staff task access and never complete a task',
   assert.equal(res.statusCode, 200, res.body)
   assert.match(res.json().comment, /bổ sung/)
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
-})
-
-test('insight model failure preserves counts and rejects unsupported evidence', async (t) => {
-  const { call } = await fixture(t, {
-    user: { username: 'officer', roles: ['ctsv'] }, history: [{ id: 'p1', endActivityId: 'end-rejected' }],
-    summarizeObstacles: async () => ({ groups: [{ title: 'Bịa', requestIds: ['not-a-real-case'], suggestion: 'x' }] }),
-  })
-  const res = await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.equal(res.json().total, 1)
-  assert.equal(res.json().rejected, 1)
-  assert.equal(res.json().aiAvailable, false)
-  assert.deepEqual(res.json().groups, [])
-})
-
-test('insights constrain model input and calculate group counts from source case ids', async (t) => {
-  let sample
-  const { call } = await fixture(t, {
-    user: { username: 'officer', roles: ['ctsv'] },
-    history: Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, endActivityId: 'end-rejected' })),
-    summarizeObstacles: async (cases) => {
-      sample = cases
-      return { groups: [{ title: 'Mục đích chưa rõ', requestIds: ['p0', 'p0', 'p1'], suggestion: 'Thêm ví dụ' }] }
-    },
-  })
-  const res = await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')
-  assert.equal(res.statusCode, 200, res.body)
-  assert.equal(sample.length, 12)
-  assert.equal(sample.some((c) => 'initiator' in c || 'student_id' in c), false)
-  assert.equal(res.json().total, 20)
-  assert.equal(res.json().groups[0].count, 2)
-  assert.equal(res.json().groups[0].examples.length, 2)
 })
 
 test('request list drops a forged process link and guides the original owner to supplement', async (t) => {
@@ -433,12 +389,16 @@ test('documents/quyen: only a group that issued papers gets the Văn bản page'
   assert.equal(state.paths.length, before, 'no role that can issue, no query')
 })
 
+test('the AI-grouped obstacles report is gone: Vướng mắc reads the lessons (GET /api/bai-hoc)', async (t) => {
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 404)
+})
+
 test('insights list only processes whose review groups the user holds', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
   assert.deepEqual((await call('/api/insights/processes', undefined, 'GET')).json(), [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }])
   state.user = { username: 'tp.hcth', roles: ['tp-hcth'] }
   assert.deepEqual((await call('/api/insights/processes', undefined, 'GET')).json(), [])
-  assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 403)
 })
 
 test('only process administrators upload, and every upload goes through the validator', async (t) => {
@@ -1521,13 +1481,6 @@ test('history variable reads ask for up to 1000', async (t) => {
   await call('/api/requests/p1/timeline', undefined, 'GET')
   const reads = state.paths.filter((p) => p.path.includes('historic-variable-instances'))
   assert.ok(reads.length >= 2 && reads.every((p) => p.path.endsWith('size=1000')))
-})
-
-test('insights read history variables up to 1000', async (t) => {
-  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, history: [{ id: 'p1', endActivityId: 'end-rejected' }] })
-  assert.equal((await call('/api/insights?processKey=xac-nhan-sinh-vien', undefined, 'GET')).statusCode, 200)
-  const reads = state.paths.filter((p) => p.path.includes('historic-variable-instances'))
-  assert.ok(reads.length >= 1 && reads.every((p) => p.path.endsWith('size=1000')))
 })
 
 const STAFF_FORM = { formProperties: [{ id: 'soLieu', name: 'Số liệu', type: 'long', writable: true, required: true }] }

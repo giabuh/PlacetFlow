@@ -2,7 +2,7 @@
 // Figures for the signed-in person, the obstacles in a process, and where the open requests of a process stand.
 import { HttpError } from '../errors.js'
 import { processName } from '../workflow/forms.js'
-import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
+import { flowGraph, planSteps, progressOf } from '../workflow/progress.js'
 import { manages } from '../workflow/ownership.js'
 import { loadConfig } from '../org/config.js'
 import { parseRevisions } from '../requests/assistance.js'
@@ -23,7 +23,7 @@ const ID_CHUNK = 100
 const ID_READS = 4
 
 export function insightRoutes(app, ctx) {
-const { gw, bffToken, aiLimit, words, w, summarizeObstacles, definitionXml, labelledSources, docLabels, analyzable, watchable } = ctx
+const { gw, bffToken, w, definitionXml, labelledSources, docLabels, analyzable, watchable } = ctx
 
 app.get('/api/insights/processes', async (req) => analyzable(await bffToken(), req.user))
 
@@ -40,48 +40,6 @@ app.get('/api/operations/:key', async (req) => {
   ])
   const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
   return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances: hist.data, tasks: tasks.data, now: Date.now() }) }
-})
-
-app.get('/api/insights', aiLimit, async (req) => {
-  const processKey = String(req.query.processKey ?? '')
-  if (!processKey) throw new HttpError(400, `Chưa chọn ${await w('quyTrinh')}`)
-  const svc = await bffToken()
-  const process = (await analyzable(svc, req.user)).find((p) => p.key === processKey)
-  if (!process) throw new HttpError(403, `Bạn không phụ trách duyệt ${await w('quyTrinh')} này`)
-  const [history, current] = await Promise.all([
-    gw(svc, `/workflow/history/historic-process-instances?processDefinitionKey=${enc(processKey)}&sort=startTime&order=desc&size=100`),
-    gw(svc, '/workflow/query/tasks', { method: 'POST', body: { candidateGroupIn: req.user.roles, size: 100 } }),
-  ])
-  const rows = await Promise.all(history.data.map(async (h) => {
-    const vars = await gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(h.id)}&size=1000`)
-    const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
-    return { h, v, revisions: parseRevisions(v.revisionHistory, await words()) }
-  }))
-  const obstacles = rows.filter(({ h, v, revisions }) => revisions.length || v.decision === 'bo-sung' || outcomeOf(h.endActivityId) === 'rejected' || v.aiVerdict === 'can-luu-y' || v.aiVerdict === 'khong-du-dieu-kien' || v.issueError)
-  const redact = (text) => String(text ?? '').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email]').replace(/\b\d{9,12}\b/g, '[mã/số]').slice(0, 2000)
-  // shortcut: AI reads only 12 short cases to fit the local model; paginate analysis when volume grows.
-  const cases = obstacles.slice(0, 12).map(({ h, v, revisions }) => ({
-    id: h.id, title: redact(v.title).slice(0, 120), note: redact(v.note).slice(0, 200), comment: redact([v.comment, ...revisions.map((r) => r.comment)].filter(Boolean).join('; ')).slice(0, 200),
-    ruleReasons: redact(v.ruleReasons).slice(0, 200), aiReview: redact(v.aiReview).slice(0, 200),
-  }))
-  let groups = [], aiAvailable = true
-  if (cases.length) {
-    try {
-      const summary = await summarizeObstacles(cases)
-      groups = summary.groups.map((g) => {
-        const ids = [...new Set(g.requestIds)].filter((id) => cases.some((c) => c.id === id))
-        if (!ids.length) throw new Error('insight group without evidence')
-        return { ...g, requestIds: ids, count: ids.length, examples: ids.slice(0, 3).map((id) => {
-          const c = cases.find((c) => c.id === id)
-          return { id, excerpt: c.comment || c.ruleReasons || c.aiReview || c.note || c.title, taskId: current.data.find((t) => t.processInstanceId === id)?.id ?? null }
-        }) }
-      })
-    } catch (e) { req.log.error({ err: e }, 'insights AI unavailable'); aiAvailable = false }
-  }
-  const hoSo = await w('hoSo')
-  return { total: rows.length, needsSupplement: rows.filter(({ v, revisions }) => v.decision === 'bo-sung' || revisions.length).length,
-    rejected: rows.filter(({ h }) => outcomeOf(h.endActivityId) === 'rejected').length,
-    groups, aiAvailable, analyzed: cases.length, scope: `Số đếm trên tối đa 100 ${hoSo} "${process.name}" gần nhất (${rows.length}/${history.total ?? rows.length} ${hoSo}); AI nhóm ${cases.length} ${hoSo} có vướng mắc gần nhất, mỗi nhóm chỉ đếm ${hoSo} trong mẫu này. Số liệu mô tả, chưa kết luận nguyên nhân.` }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope

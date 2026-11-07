@@ -243,11 +243,10 @@ async function real(user, { empty = false, other = false, flagNote = false, star
   // screening.js docTypeNames calls platform.gw itself: route its fetch to the same fake.
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
-  // The AI is stubbed as in server/__tests__/workflow.test.js; summarizeObstacles groups the cases it is given.
+  // The AI is stubbed as in server/__tests__/workflow.test.js.
   const hoiDap = createHoiDap({ gw, chat: hoiDapChat, embedder: { enabled: true, model: 'm', embed: async (t) => t.map(() => [0.1]) }, now: () => new Date('2026-11-06T03:00:00Z') })
   const app = await buildApp({ logger: false, gw, hoiDap, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
     reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
-    summarizeObstacles: async (cases) => ({ groups: [{ title: 'Nhóm', requestIds: cases.map((c) => c.id), suggestion: 'Sửa biểu mẫu' }] }),
     draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])),
     chat: async (_m, tools) => ({ tool_calls: [{ function: { name: 'propose_process', arguments: B.suggestArgs(tools[0].function.description) } }] }) })
   return {
@@ -489,10 +488,9 @@ test('the mock catalog lists, per account, the processes the BFF lets that accou
   assert.deepEqual(F.startable('ctsv'), [])
 })
 
-test('mock insights have the BFF shape and list the processes the BFF lists', async () => {
-  const [processesReal, report] = await realAll('ctsv', ['/api/insights/processes', '/api/insights?processKey=xac-nhan-sinh-vien'])
+test('mock insight processes have the BFF shape and list the processes the BFF lists', async () => {
+  const [processesReal] = await realAll('ctsv', ['/api/insights/processes'])
   sameShape([processesReal], [F.insightProcesses('ctsv')])
-  sameShape([report], [F.insights('xac-nhan-sinh-vien')])
   for (const who of ['sv', 'ctsv', 'admin', 'qtdt', 'lead', 'tp']) {
     const [list] = await realAll(who, ['/api/insights/processes'], { other: true })
     assert.deepEqual(F.insightProcesses(who).map((p) => p.key), list.map((p) => p.key), who)
@@ -570,43 +568,6 @@ test('the mock overview figures agree with the mock inbox: running covers the op
   const hc = reviews('de-nghi-khac')
   const warned = hc.filter((t) => ['can-luu-y', 'khong-du-dieu-kien'].includes(t.aiVerdict)).length
   assert.equal(F.overview('tp', 30).table.find((r) => r.key === 'de-nghi-khac').aiWarnRate, Math.round((100 * warned) / hc.length))
-})
-
-test('the mock insights of each process are its own, and every example opens a task the account holds', async () => {
-  const [report] = await realAll('ctsv', ['/api/insights?processKey=xac-nhan-sinh-vien'])
-  const titles = new Map()
-  for (const who of ['ctsv', 'admin', 'qtdt', 'lead', 'tp']) {
-    const own = new Set(F.tasks(who).map((t) => t.id))
-    for (const { key } of F.insightProcesses(who)) {
-      const r = F.insightsFor(who, key)
-      sameShape([report], [r])
-      assert.ok(r.scope.includes(F.insightProcesses(who).find((p) => p.key === key).name), `${who} ${key} scope`)
-      for (const g of r.groups) {
-        assert.ok(!titles.has(g.title) || titles.get(g.title) === key, `${key} repeats the group "${g.title}" of ${titles.get(g.title)}`)
-        titles.set(g.title, key)
-        for (const e of g.examples) assert.ok(e.taskId === null || own.has(e.taskId), `${who} ${key}: ${e.taskId} is not a task of ${who}`)
-      }
-      // The counts are of this process too: the sample holds at least the running requests, the AI reads only the
-      // sample's obstacles and its groups cite only those, and a process that has ended nothing has rejected nothing.
-      const row = F.overview('lead', 30).table.find((x) => x.key === key)
-      assert.ok(r.total >= row.running, `${key}: total ${r.total} < running ${row.running}`)
-      assert.ok(r.analyzed <= r.total && r.rejected <= r.total && r.needsSupplement <= r.total, `${key} counts exceed the sample`)
-      assert.ok(new Set(r.groups.flatMap((g) => g.requestIds)).size <= r.analyzed, `${key}: groups cite more than the ${r.analyzed} analysed`)
-      if (row.approved + row.rejected === 0) assert.equal(r.rejected, 0, `${key} has ended nothing but counts rejections`)
-    }
-  }
-})
-
-test('the mock insights refuse a missing or foreign processKey as the BFF does', async () => {
-  const app = await real(USER.ctsv)
-  try {
-    const missing = await app.inject('/api/insights')
-    assert.equal(missing.statusCode, 400)
-    assert.equal(F.NO_INSIGHTS_PROCESS, missing.json().message)
-    const foreign = await app.inject('/api/insights?processKey=duyet-de-cuong')
-    assert.equal(foreign.statusCode, 403)
-    assert.throws(() => F.insightsFor('ctsv', 'duyet-de-cuong'), { message: foreign.json().message })
-  } finally { await app.close() }
 })
 
 test('the mock config has the BFF shape, read and after saving', async () => {

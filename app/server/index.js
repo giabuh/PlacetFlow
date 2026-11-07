@@ -82,7 +82,7 @@ clearOrgCache()
 const words = async () => (await loadConfig(gw, await bffToken(), app.log)).terms
 const w = async (key) => t(await words(), key)
 const W = async (key) => T(await words(), key)
-const { draftForm, suggestClarification, summarizeObstacles } = { ...agent, ...deps }
+const { draftForm, suggestClarification } = { ...agent, ...deps }
 const reviewContent = deps.reviewContent ?? screenContent
 // Trust one hop (APISIX, hop 0; port 8000 is not published to the host) so rate-limit reads the client IP APISIX
 // appended at the end of X-Forwarded-For, not an entry the client forged. (In Fastify 5 a numeric `trustProxy: 1`
@@ -125,7 +125,7 @@ const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, s
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
-  draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
+  draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
   onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, mapper, embedder, narrateBulletin }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
