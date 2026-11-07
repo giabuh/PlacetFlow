@@ -569,6 +569,7 @@ const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': 
 export const insightProcesses = (who) => Object.entries(FIXED_REVIEW_GROUPS)
   .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
 export const NOT_REVIEWER = 'Bạn không phụ trách duyệt quy trình này'
+export const NO_INSIGHTS_PROCESS = 'Chưa chọn quy trình'
 
 // /api/insights: counts over the latest 100 instances; each AI group counts the request ids it cites, its examples are
 // the first three of them, with the open task of that request when the user can handle it. Each process has its own

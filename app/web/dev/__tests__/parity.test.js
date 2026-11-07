@@ -596,11 +596,12 @@ test('the mock insights of each process are its own, and every example opens a t
 test('the mock insights refuse a missing or foreign processKey as the BFF does', async () => {
   const app = await real(USER.ctsv)
   try {
-    for (const query of ['', '?processKey=duyet-de-cuong']) {
-      const res = await app.inject(`/api/insights${query}`)
-      assert.equal(res.statusCode, 403)
-      assert.throws(() => F.insightsFor('ctsv', new URLSearchParams(query).get('processKey')), { message: res.json().message })
-    }
+    const missing = await app.inject('/api/insights')
+    assert.equal(missing.statusCode, 400)
+    assert.equal(F.NO_INSIGHTS_PROCESS, missing.json().message)
+    const foreign = await app.inject('/api/insights?processKey=duyet-de-cuong')
+    assert.equal(foreign.statusCode, 403)
+    assert.throws(() => F.insightsFor('ctsv', 'duyet-de-cuong'), { message: foreign.json().message })
   } finally { await app.close() }
 })
 
