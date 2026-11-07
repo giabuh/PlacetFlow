@@ -52,6 +52,8 @@ import { ekgRoutes } from './ekg/routes.js'
 import { createLienThong } from './ekg/lien-thong.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
+import { banTinRoutes } from './ekg/ban-tin-routes.js'
+import { BULLETIN_SYSTEM } from './ekg/ban-tin.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -106,11 +108,12 @@ const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log
 const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
+const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, lienThong, mapper }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, lienThong, mapper, narrateBulletin }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -129,6 +132,7 @@ canvasRoutes(app, ctx)
 goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
+banTinRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 

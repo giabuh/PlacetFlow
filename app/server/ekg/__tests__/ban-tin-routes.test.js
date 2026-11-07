@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// The bulletin's route through the real app with a fake gateway: who gets which items, the overdue reviews scoped to the
+// head's groups, the summary only when there is something to say.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../../index.js'
+import { HttpError } from '../../errors.js'
+
+const UNITS = [{ ma_dv: 'doi-xe', ten: 'Đội xe', nhom_truong: 'truong-doi-xe' }, { ma_dv: 'ke-toan', ten: 'Phòng Kế toán', nhom_truong: 'truong-ke-toan' }]
+const READ = {
+  contacts: [{ vendor: { key: 'Vendor:mst:1', label: 'Garage' }, via: 'phone', tail: '103', record: 'Record:ns:a', person: null }],
+  conflicts: [], budgets: [],
+  assets: [{ key: 'Record:tb:1', label: 'TB-1', name: 'Máy nén', expiresAt: '2026-12-01', unit: 'doi-xe', unitLabel: 'Đội xe', department: 'Đội xe' }],
+  state: { version: 3, syncedAt: '2026-11-06T13:00:00Z', error: null },
+}
+const OLD = new Date(Date.now() - 4 * 24 * 3_600_000).toISOString()
+
+async function harness(t, user) {
+  const asked = []
+  const gw = async (_token, path, opts = {}) => {
+    asked.push({ path, body: opts.body })
+    if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
+    if (path === '/data/rpc/ekg_ban_tin') return READ
+    if (path === '/workflow/query/tasks') return { data: [
+      { id: 't1', name: 'Đội trưởng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: null },
+      { id: 't2', name: 'Bổ sung', taskDefinitionKey: 'sup', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: 'lx.son' },
+      { id: 't3', name: 'Xác nhận', taskDefinitionKey: 'x', processDefinitionId: 'xac-nhan-lien-thong:1:y', createTime: OLD, assignee: null }] }
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ id: 'sua-xe:2:x', key: 'sua-xe', name: 'Sửa xe' }] }
+    if (path.startsWith('/data/cau_hinh?')) return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
+    ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user },
+    narrateBulletin: async ({ level, factors }) => ({ text: `${factors.length} mục, mức ${level}`, by: 'template' }) })
+  t.after(() => app.close())
+  const get = () => app.inject({ method: 'GET', url: '/api/ban-tin', headers: { authorization: 'Bearer test' } })
+  return { asked, get }
+}
+
+test('the leaders get every item, the overdue reviews of every group and a summary', async (t) => {
+  const { asked, get } = await harness(t, { username: 'gd.khang', roles: ['ban-giam-doc'], token: 'u' })
+  const res = await get()
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  assert.deepEqual(body.items.map((i) => i.code), ['sharedContact', 'overdue', 'warrantySoon'])
+  assert.equal(body.level, 'cao')
+  assert.deepEqual(body.summary, { text: '3 mục, mức cao', by: 'template' })
+  assert.equal(body.syncedAt, '2026-11-06T13:00:00Z')
+  const q = asked.find((a) => a.path === '/workflow/query/tasks').body
+  assert.equal(q.candidateGroupIn, undefined, 'no group filter for the leaders')
+  assert.ok(Date.parse(q.createdBefore) < Date.now() - 71 * 3_600_000)
+  assert.deepEqual(asked.find((a) => a.path === '/data/rpc/ekg_ban_tin').body.p.from.length, 10)
+})
+
+test('a head gets the items of their unit, overdue reviews of their groups only, never a contact match', async (t) => {
+  const { asked, get } = await harness(t, { username: 'dt.doixe', roles: ['truong-doi-xe'], token: 'u' })
+  const body = (await get()).json()
+  assert.deepEqual(body.items.map((i) => i.code), ['overdue', 'warrantySoon'])
+  assert.deepEqual(asked.find((a) => a.path === '/workflow/query/tasks').body.candidateGroupIn, ['truong-doi-xe'])
+})
+
+test('anyone else gets nothing and the graph is not read', async (t) => {
+  const { asked, get } = await harness(t, { username: 'lx.son', roles: ['lai-xe'], token: 'u' })
+  const res = await get()
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { level: null, items: [], summary: null, syncedAt: null, syncError: false })
+  assert.equal(asked.some((a) => a.path === '/data/rpc/ekg_ban_tin'), false)
+})
