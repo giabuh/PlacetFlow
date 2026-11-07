@@ -155,6 +155,9 @@ banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
+app.decorate('ekg', ekg)
+// The chat bot, set by the main block when chat is on: "Gửi bản tin ngay" posts through it.
+app.decorate('chat', null)
 
 app.register(fastifyStatic, { root: join(ROOT, 'dist') })
 return app
@@ -194,5 +197,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
-  startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, log: app.log })
+  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
 }

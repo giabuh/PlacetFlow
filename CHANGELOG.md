@@ -8,6 +8,8 @@
 ### Added
 
 - Bản tin rủi ro (`GET /api/ban-tin`): trùng liên hệ nhà cung cấp–nhân viên, dữ liệu lệch, ngân sách sắp cạn, tài sản sắp hết hạn, việc duyệt quá hạn, lọc theo người xem. Dữ liệu mẫu liên thông cho công ty vận tải: `app/examples/lien-thong-mau.sql`.
+  - Khối **Cần chú ý hôm nay** ở đầu trang Tổng quan.
+  - Qua Chat: 7:30 sáng gửi kênh Ban giám đốc và kênh trưởng mỗi đơn vị, chỉ mục chưa báo trong 7 ngày; quản trị gửi ngay bằng `POST /api/admin/ban-tin/gui`; `api.ban_tin_da_gui` (SQL 019). Tin việc mới của đề nghị chi ghi mức tác động.
 - Thanh bên gọn hơn: nhóm "Thiết kế & vận hành" từ tối đa 12 mục xuống 4 (**Quản lý quy trình**, **Bản đồ vận hành**, **Đồ thị tổ chức**, **Hộp đen quyết định**); các trang cũ thành thẻ dưới mục (Quy trình, Quy chế, Tác động thay đổi; Hồ sơ đang chạy, Vướng mắc, Bài học, Người then chốt; Toàn cảnh, Theo ngày, Liên thông dữ liệu). Quyền xem không đổi và địa chỉ `#/…` cũ vẫn mở đúng thẻ. Nhóm "Quản trị hệ thống" đổi tên thành "Quản trị" và có thêm **Cài đặt**. Mỗi dòng ở danh sách quy trình có link **Tác động** mở Tác động thay đổi cho quy trình đó.
 - Tác động thay đổi: trang **Tác động thay đổi** cho biết một thay đổi của quy trình (bản nháp trên khung vẽ hoặc hai phiên bản đã triển khai) chạm bước, dòng luật, Điều quy chế, đề nghị đang chạy và đơn vị nào; mục **Đường đi thực tế** so lối thiết kế của một phiên bản với lối các đề nghị đã đi, kèm các bước lặp và giờ trung bình mỗi bước. Không có SQL mới.
   - `GET /api/thay-doi`, `GET /api/thay-doi/:key`, `POST /api/thay-doi/:key/nhap`, `GET /api/thay-doi/:key/duong-di`.

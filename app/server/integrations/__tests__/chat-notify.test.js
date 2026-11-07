@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { channelName, createNotifier, messagesFor, plain, retryDelay, startChatNotifier } from '../chat-notify.js'
+import { bulletinMessage, channelName, createNotifier, messagesFor, plain, retryDelay, startChatNotifier } from '../chat-notify.js'
 
 const url = 'http://dx'
 const vars = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
@@ -154,4 +154,120 @@ test('messagesFor: a task open for 3 days gets one reminder where the task was a
   assert.deepEqual(rows.map((r) => [r.key, r.target, r.case_id]), [['late:t7:ch:ctsv', 'ch:ctsv', 'p7'], ['late:t8:dm:sv2', 'dm:sv2', 'p8']])
   assert.equal(rows[0].message, 'Chờ quá 3 ngày: **Đơn cũ** vẫn chờ ở bước *CTSV duyệt*. [Mở việc](http://dx/#/viec/t7)')
   assert.match(rows[1].message, /^Nhắc: hồ sơ \*\*Đơn thiếu\*\* vẫn chờ bạn bổ sung ở bước \*Bổ sung\* sau hơn 3 ngày\./)
+})
+
+test('messagesFor: a review task of a spending process carries its impact level, never an approve button', () => {
+  const task = (id) => ({ id, name: 'TP duyệt', processInstanceId: `p-${id}`, groups: ['tp-kho'], variables: vars({ title: 'Mua máy', initiator: 'nv.kho' }) })
+  const rows = messagesFor({ url, tasks: [task('t1'), task('t2')], levels: new Map([['t1', { level: 'cao', failed: false }], ['t2', { level: null, failed: true }]]) })
+  assert.match(rows[0].message, / · Mức tác động: \*\*Cao\*\*\. \[Mở việc\]\(http:\/\/dx\/#\/viec\/t1\)$/)
+  assert.doesNotMatch(rows[1].message, /Mức tác động/)
+  assert.doesNotMatch(rows.map((r) => r.message).join(' '), /Duyệt\]/)
+})
+
+test('bulletinMessage: the new items with their level, escaped, ten lines at most and a link to the overview', () => {
+  const items = Array.from({ length: 12 }, (_, k) => ({ level: k ? 'trung-binh' : 'cao', text: `Mục ${k} @channel **x**` }))
+  const lines = bulletinMessage(items, { today: '2026-11-09', url }).split('\n')
+  assert.equal(lines[0], '**Bản tin rủi ro ngày 09/11/2026**: 12 mục mới cần chú ý.')
+  assert.equal(lines[1], '- **Cao** · Mục 0 @​channel \\*\\*x\\*\\*')
+  assert.equal(lines[11], '- và 2 mục khác')
+  assert.equal(lines.at(-1), '[Xem trên Tổng quan](http://dx/#/tong-quan)')
+})
+
+// The bulletin's reads: two units with a head, a contact match only the leaders get, a warranty of the fleet, no overdue reviews.
+const UNITS = [{ ma_dv: 'doi-xe', ten: 'Đội xe', nhom_truong: 'truong-doi-xe' }, { ma_dv: 'ke-toan', ten: 'Kế toán', nhom_truong: 'truong-ke-toan' },
+  { ma_dv: 'bgd', ten: 'Ban Giám đốc', nhom_truong: null }]
+const READ = {
+  contacts: [{ vendor: { key: 'Vendor:mst:1', label: 'Garage' }, via: 'phone', tail: '103', record: 'Record:ns:a', person: null }],
+  conflicts: [], budgets: [],
+  assets: [{ key: 'Record:tb:1', label: 'TB-1', name: 'Máy nén', expiresAt: '2026-12-01', unit: 'doi-xe', department: 'Đội xe' }],
+  state: { version: 3, syncedAt: '2026-11-08T13:00:00Z', error: null },
+}
+const ASSET = 'warrantySoon:Record:tb:1:2026-12-01'
+function bulletinFakes(told = []) {
+  const db = { chat_outbox: [], ban_tin_da_gui: [...told] }
+  const reads = []
+  const gw = async (_svc, path, opts = {}) => {
+    if (path.startsWith('/data/ns_don_vi?')) return UNITS
+    if (path === '/data/rpc/ekg_ban_tin') { reads.push(opts.body.p); return READ }
+    if (path === '/workflow/query/tasks') return { data: [] }
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [] }
+    if (path.startsWith('/data/ban_tin_da_gui?')) return db.ban_tin_da_gui.filter((r) => r.sent_at >= decodeURIComponent(path.split('sent_at=gte.')[1]))
+    if (path === '/data/ban_tin_da_gui') {
+      for (const r of opts.body) {
+        const old = db.ban_tin_da_gui.find((x) => x.item === r.item && x.target === r.target)
+        if (old) Object.assign(old, r)
+        else db.ban_tin_da_gui.push(r)
+      }
+      return null
+    }
+    if (path === '/data/chat_outbox') {
+      if (db.chat_outbox.some((r) => r.key === opts.body.key)) return []
+      db.chat_outbox.push(opts.body)
+      return [opts.body]
+    }
+    return []
+  }
+  return { db, reads, gw }
+}
+const at = (iso) => () => Date.parse(iso)
+const notifierOf = (f, now) => createNotifier({ mm: fakes().mm, gw: f.gw, bffToken: async () => 'svc', idp: async () => ({ status: 200, body: [] }), url, now, log: { warn() {} } })
+
+test('bulletin: the leaders get every item, a head the items of their unit, a unit with nothing new no post; once a morning', async () => {
+  const f = bulletinFakes()
+  const n = notifierOf(f, at('2026-11-09T00:31:00Z'))
+  assert.equal(await n.bulletin(), 2)
+  assert.deepEqual(f.db.chat_outbox.map((r) => [r.key, r.target]),
+    [['ban-tin:2026-11-09:ch:ban-giam-doc', 'ch:ban-giam-doc'], ['ban-tin:2026-11-09:ch:truong-doi-xe', 'ch:truong-doi-xe']])
+  assert.match(f.db.chat_outbox[0].message, /2 mục mới/)
+  assert.match(f.db.chat_outbox[1].message, /^\*\*Bản tin rủi ro ngày 09\/11\/2026\*\*: 1 mục mới[^]*Máy nén/)
+  assert.doesNotMatch(f.db.chat_outbox[1].message, /Garage/, 'a contact match goes to the leaders only')
+  assert.equal(f.reads[0].from, '2026-11-09')
+  assert.equal(await n.bulletin(), 0, 'a second run the same day posts nothing')
+  assert.equal(f.db.chat_outbox.length, 2)
+  assert.equal(f.db.ban_tin_da_gui.length, 3)
+})
+
+test('bulletin: an item told in the last 7 days is left out, one told earlier comes back', async () => {
+  const f = bulletinFakes([{ item: ASSET, target: 'ch:truong-doi-xe', sent_at: '2026-11-06T00:30:00.000Z' },
+    { item: ASSET, target: 'ch:ban-giam-doc', sent_at: '2026-11-01T00:30:00.000Z' }])
+  const n = notifierOf(f, at('2026-11-09T00:31:00Z'))
+  assert.equal(await n.bulletin(), 1)
+  assert.equal(f.db.chat_outbox[0].target, 'ch:ban-giam-doc')
+  assert.match(f.db.chat_outbox[0].message, /2 mục mới[^]*Máy nén/)
+  assert.equal(f.db.ban_tin_da_gui.find((r) => r.target === 'ch:ban-giam-doc').sent_at, '2026-11-09T00:31:00.000Z')
+})
+
+test('bulletin: one asked for by an administrator is its own post, with only what the morning did not carry', async () => {
+  const f = bulletinFakes()
+  const n = notifierOf(f, at('2026-11-09T03:00:00Z'))
+  await n.bulletin()
+  const run = '2026-11-09T03:00:00.000Z'
+  assert.equal(await n.bulletin({ run }), 0)
+  READ.conflicts.push({ id: 7, concept: 'bank', vendor: { key: 'Vendor:mst:1', label: 'Garage' }, master: 'ke_toan', deviating: 'mua_hang',
+    unit: 'ke-toan', openedAt: '2026-11-09T02:00:00Z' })
+  try {
+    assert.equal(await n.bulletin({ run }), 2)
+    assert.deepEqual(f.db.chat_outbox.slice(2).map((r) => r.key), [`ban-tin:${run}:ch:ban-giam-doc`, `ban-tin:${run}:ch:truong-ke-toan`])
+    assert.match(f.db.chat_outbox[2].message, /^[^\n]*1 mục mới/)
+  } finally {
+    READ.conflicts.length = 0
+  }
+})
+
+test('tick posts the bulletin once a day, from 7:30 Vietnam time', async () => {
+  const f = bulletinFakes()
+  let clock = Date.parse('2026-11-09T00:29:00Z')
+  const n = notifierOf(f, () => clock)
+  await n.tick()
+  assert.equal(f.reads.length, 0, 'not before 7:30')
+  clock = Date.parse('2026-11-09T00:30:00Z')
+  await n.tick()
+  const morning = f.reads.length
+  assert.ok(morning > 0)
+  clock = Date.parse('2026-11-09T05:00:00Z')
+  await n.tick()
+  assert.equal(f.reads.length, morning, 'once a day')
+  clock = Date.parse('2026-11-10T00:31:00Z')
+  await n.tick()
+  assert.ok(f.reads.length > morning, 'again the next morning')
 })

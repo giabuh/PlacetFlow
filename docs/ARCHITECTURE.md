@@ -263,6 +263,8 @@ Những điều cần chú ý hôm nay, đọc từ đồ thị mà không cần
 | `warrantySoon`: tài sản hết hạn trong 30 ngày | hồ sơ có `expiresAt` | Trung bình | Ban giám đốc và đơn vị sở hữu nguồn |
 | `overdue`: hồ sơ chờ duyệt quá 3 ngày, gộp theo bước | hàng việc Flowable | Trung bình, Cao khi chờ từ 7 ngày | Ban giám đốc và nhóm đang giữ việc |
 
+**Bản tin qua Chat.** Khi Chat bật, bot (`server/integrations/chat-notify.js`) gửi bản tin lúc 7:30 giờ Việt Nam: kênh `ban-giam-doc` nhận mọi mục, kênh của vai trò trưởng mỗi đơn vị (`ns_don_vi.nhom_truong`) nhận mục của đơn vị đó. Chỉ gửi mục kênh chưa được báo trong 7 ngày (`api.ban_tin_da_gui`, SQL 019); mục còn mở được nhắc lại sau 7 ngày. Không có mục mới thì không gửi. Tin đi qua `chat_outbox` như mọi tin khác, với khóa `ban-tin:<ngày>:<kênh>`, nên máy chủ khởi động lại trong buổi sáng không gửi lần hai. Tin bản tin không dùng AI. Quản trị hệ thống gửi ngay bằng `POST /api/admin/ban-tin/gui`. Tin "Việc mới" của đề nghị chi ghi thêm mức tác động (tính cho kênh, không cho riêng ai); Chat không có nút Duyệt, người duyệt mở việc để xem bảng tác động trước khi quyết định.
+
 ## Trợ lý gợi ý quy trình
 
 Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `components/CanvasAssistant.vue`) chỉ vẽ sẵn sơ đồ; mọi thứ sau đó đi qua các route của khung vẽ như khi người tự vẽ. Luồng:
