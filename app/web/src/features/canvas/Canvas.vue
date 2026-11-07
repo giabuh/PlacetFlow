@@ -670,31 +670,33 @@ const openNewer = () => run('Đang mở…', async () => {
     </UiPanel>
 
     <template v-else-if="editable && catalog">
-      <div class="relative min-h-80 flex-1 overflow-hidden rounded-card border border-ash">
+      <div class="@container relative min-h-80 flex-1 overflow-hidden rounded-card border border-ash">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes"
           @ops="dispatch" @select="store.select($event)" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink" />
         <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
-        <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper px-4 pt-16 pb-4">
+        <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper px-4 pt-28 pb-4 @2xl:pt-16">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
-            <div class="flex flex-col items-stretch gap-4 lg:flex-row">
-              <StartCard class="min-w-0 flex-1" @describe="openAssistant" @blank="started = true" @files="startFiles" />
-              <ReadinessCard v-if="readiness !== undefined" class="w-full lg:w-80" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-4">
+              <StartCard @describe="openAssistant" @blank="started = true" @files="startFiles" />
+              <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
           </div>
         </div>
-        <div class="absolute top-3 left-3 z-10 flex max-w-dialog items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
+        <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
+        <div class="pointer-events-auto flex max-w-dialog min-w-0 items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
           <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
           <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true">{{ processName }}</button>
           <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>
-        <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+        <div class="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
           <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
           <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
           <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
           <UiButton id="c-deploy" variant="primary" :disabled="!!busy || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+        </div>
         </div>
         <!-- Alerts stack at the top centre, under the pill and the buttons, above the inspector so they stay readable. -->
         <div v-if="saveFailed || conflict || checkFailed" class="absolute top-16 left-1/2 z-30 flex w-full max-w-dialog -translate-x-1/2 flex-col gap-2 px-3">
