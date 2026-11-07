@@ -126,7 +126,7 @@ test('ApprovalForm: the column choice needs a lookup whose source marks a group 
     setProps(none.node.id, 'props.groups', null), setProps(none.node.id, 'props.groupFrom', 'hs_nhom_truong')])
   const node = g.nodes.find((n) => n.id === none.node.id)
   const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
-    assert.deepEqual(p.need('i-from').children.filter((o) => o.tag === 'option').map((o) => o.props.value), ['hs_nhom_truong'])
+    assert.deepEqual(await labels(p, 'i-from'), ['Hồ sơ nhân viên: Nhóm duyệt'])
     await p.check('i-who-fixed')
   })
   assert.deepEqual(lists[0], [setProps(node.id, 'props.groupFrom', null)])
@@ -148,8 +148,8 @@ test('TimerEditor: on adds a timer, a number and unit rewrite the ISO duration, 
   const n2 = g2.nodes.find((n) => n.id === node.id)
   const lists = await emitted(`${F}TimerEditor.vue`, { g: g2, node: n2 }, async (p) => {
     await p.change('i-timer-n', '30')
-    await p.change('i-timer-unit', 'M')
-    await p.change('i-timer-unit', 'H')
+    await pick(p, 'i-timer-unit', 'phút')
+    await pick(p, 'i-timer-unit', 'giờ')
     await p.change('i-timer-n', '0')
     await p.check('i-timer-on', false)
   })

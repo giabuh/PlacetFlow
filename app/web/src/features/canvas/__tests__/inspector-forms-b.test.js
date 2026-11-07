@@ -103,12 +103,11 @@ test('BranchForm: add and remove rows and conditions, typed values, operators by
   const lists = await emitted(`${F}BranchForm.vue`, g, id, async (p) => {
     await p.click('i-b-add')
     await p.click('i-b0-c-add')
-    await p.change('i-b0-c0-var', 'muc2')
-    const ops = (id) => p.need(id).children.map((o) => o.props.value).filter(Boolean)
-    assert.deepEqual(ops('i-b0-c0-op'), ['==', '!=', '<', '>', '<=', '>='], 'a number compares every way')
-    assert.deepEqual(ops('i-b1-c0-op'), ['==', '!='], 'a text variable only compares for equality')
+    await pick(p, 'i-b0-c0-var', 'Loại')
+    assert.deepEqual(await labels(p, 'i-b0-c0-op'), ['==', '!=', '<', '>', '<=', '>='], 'a number compares every way')
+    assert.deepEqual(await labels(p, 'i-b1-c0-op'), ['==', '!='], 'a text variable only compares for equality')
     await p.change('i-b1-c0-value', 'abc')
-    await p.change('i-b1-c0-op', '!=')
+    await pick(p, 'i-b1-c0-op', '!=')
     await p.change('i-b1-reason', 'Vượt mức')
   })
   assert.deepEqual(applyOps(g, lists[0]).nodes.find((n) => n.id === id).props.rows.at(-1), { id: 'r3', when: [{ var: 'initiator', op: '==', value: '' }], reason: '' })
@@ -126,7 +125,7 @@ test('BranchForm: number values, a reference to another variable, boolean values
     await p.change('i-b0-c0-value', '12')
     await p.change('i-b0-c0-value', 'abc')
     await p.check('i-b0-c0-isref')
-    await p.change('i-b0-c0-op', '<=')
+    await pick(p, 'i-b0-c0-op', '<=')
   })
   assert.equal(lists.length, 3, 'a number that is not a number is refused')
   const cond = (i) => applyOps(g, lists[i]).nodes.find((n) => n.id === id).props.rows[0].when[0]
@@ -134,7 +133,7 @@ test('BranchForm: number values, a reference to another variable, boolean values
   assert.deepEqual(cond(1), { var: 'muc1', op: '>', ref: 'muc3' })
   const b = applyOps(g, [setProps(id, 'props.rows', [{ id: 'r1', when: [{ var: 'x_found', op: '==', value: true }], reason: '' }]),
     { op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'x', view: 'ho_so', column: 'ma', from: 'initiator' }] }])
-  const bl = await emitted(`${F}BranchForm.vue`, b, id, (p) => p.change('i-b0-c0-value', 'false'))
+  const bl = await emitted(`${F}BranchForm.vue`, b, id, (p) => pick(p, 'i-b0-c0-value', 'Sai'))
   assert.equal(applyOps(b, bl[0]).nodes.find((n) => n.id === id).props.rows[0].when[0].value, false)
 })
 
