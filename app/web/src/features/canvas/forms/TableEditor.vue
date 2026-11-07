@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { KIND_LABEL, NAME, TYPES, renumber, variablesOf } from './table-vars.js'
 
@@ -13,6 +14,9 @@ const props = defineProps({
   catalog: { type: Object, default: () => ({ roles: [], sources: [] }) },
 })
 const emit = defineEmits(['ops'])
+const TYPE_OPTIONS = TYPES.map((k) => ({ value: k, label: KIND_LABEL[k] }))
+// A variable that left the catalog stays selectable so the row still shows it.
+const varOptions = (cur) => [...vars.value.map((v) => ({ value: v.id, label: v.label })), ...(vars.value.some((v) => v.id === cur) ? [] : [{ value: cur, label: cur }])]
 const vars = computed(() => variablesOf(props.graph, props.catalog, props.table.key))
 const fixedOut = computed(() => props.table.role === 'reasons')
 const bad = ref('')
@@ -56,15 +60,10 @@ const setCell = (r, key, c, v) => rows((x, k) => (k === r ? { ...x, [key]: x[key
       <h3 class="text-small font-semibold">Cột điều kiện</h3>
       <div v-for="(c, i) in table.inputs" :key="i" class="flex flex-col gap-2 rounded-card border border-ash p-3">
         <UiField :id="`i-in${i}-var`" label="Biến">
-          <select :id="`i-in${i}-var`" :class="control" @change="pickVar(i, $event.target.value)">
-            <option v-for="v in vars" :key="v.id" :value="v.id" :selected="c.var === v.id">{{ v.label }}</option>
-            <option v-if="!vars.some((v) => v.id === c.var)" :value="c.var" selected>{{ c.var }}</option>
-          </select>
+          <UiSelect :id="`i-in${i}-var`" compact :model-value="c.var" :options="varOptions(c.var)" @update:model-value="pickVar(i, $event)" />
         </UiField>
         <UiField :id="`i-in${i}-type`" label="Kiểu">
-          <select :id="`i-in${i}-type`" :class="control" @change="patch({ inputs: at(table.inputs, i, { type: $event.target.value }) })">
-            <option v-for="k in TYPES" :key="k" :value="k" :selected="c.type === k">{{ KIND_LABEL[k] }}</option>
-          </select>
+          <UiSelect :id="`i-in${i}-type`" compact :model-value="c.type" :options="TYPE_OPTIONS" @update:model-value="patch({ inputs: at(table.inputs, i, { type: $event }) })" />
         </UiField>
         <div><UiButton :id="`i-in${i}-del`" variant="link-danger" :aria-label="`Bỏ cột điều kiện ${i + 1}`" @click="dropInput(i)">Bỏ cột</UiButton></div>
       </div>
@@ -77,9 +76,7 @@ const setCell = (r, key, c, v) => rows((x, k) => (k === r ? { ...x, [key]: x[key
           <input :id="`i-out${i}-name`" maxlength="200" :class="control" :value="o.name" @change="nameOutput(i, $event.target.value)" />
         </UiField>
         <UiField :id="`i-out${i}-type`" label="Kiểu">
-          <select :id="`i-out${i}-type`" :class="control" @change="patch({ outputs: at(table.outputs, i, { type: $event.target.value }) })">
-            <option v-for="k in TYPES" :key="k" :value="k" :selected="o.type === k">{{ KIND_LABEL[k] }}</option>
-          </select>
+          <UiSelect :id="`i-out${i}-type`" compact :model-value="o.type" :options="TYPE_OPTIONS" @update:model-value="patch({ outputs: at(table.outputs, i, { type: $event }) })" />
         </UiField>
         <div><UiButton :id="`i-out${i}-del`" variant="link-danger" :aria-label="`Bỏ cột kết quả ${i + 1}`" @click="dropOutput(i)">Bỏ cột</UiButton></div>
       </div>

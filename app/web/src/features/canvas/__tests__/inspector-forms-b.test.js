@@ -6,6 +6,7 @@ import { checkGraphShape } from '../../../../../server/canvas/check.js'
 import { CATALOG } from './test-catalog.js'
 import { newBlockOps, newGraph } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
+import { pick, labels, shown } from './pick.js'
 
 const F = 'features/canvas/forms/'
 const setProps = (id, path, value) => ({ op: 'setProps', id, path, value })
@@ -69,10 +70,10 @@ test('RuleForm: output names follow the ID grammar; kind switch rewrites outputs
     await p.change('i-out0-name', '1bad')
     assert.ok(p.el('i-out-error'))
     await p.change('i-out0-name', 'capDuyet')
-    await p.change('i-out0-type', 'number')
-    await p.change('i-r-hit', 'UNIQUE')
+    await pick(p, 'i-out0-type', 'Số')
+    await pick(p, 'i-r-hit', 'Khi nhiều dòng khớp: chỉ một dòng được khớp')
     await p.change('i-r-name', 'Bảng mới')
-    await p.change('i-r-role', 'reasons')
+    await pick(p, 'i-r-role', 'Cho ra lý do')
   })
   assert.equal(lists.length, 5)
   assert.equal(tableOf(g, lists[0]).outputs[0].name, 'capDuyet')

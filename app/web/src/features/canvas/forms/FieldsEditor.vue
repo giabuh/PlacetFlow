@@ -3,6 +3,7 @@
 <script setup>
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { newFieldId, newEnumId } from '../model/blocks.js'
 import { MEANINGS, MEANING_LABEL } from '../model/contract.js'
@@ -53,19 +54,14 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
         <input :id="`i-f${i}-name`" :class="control" maxlength="200" :value="f.name" @change="patch(i, { name: $event.target.value })" />
       </UiField>
       <UiField :id="`i-f${i}-type`" label="Kiểu">
-        <select :id="`i-f${i}-type`" :class="control" @change="retype(i, $event.target.value)">
-          <option v-for="k in kinds()" :key="k.value" :value="k.value" :selected="f.type === k.value">{{ k.label }}</option>
-        </select>
+        <UiSelect :id="`i-f${i}-type`" compact :model-value="f.type" :options="kinds()" @update:model-value="retype(i, $event)" />
       </UiField>
       <label class="flex items-center gap-2 text-body">
         <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: $event.target.checked })" />
         Bắt buộc
       </label>
       <UiField v-if="node.kind === 'start' && f.type !== 'file'" :id="`i-f${i}-meaning`" label="Ý nghĩa với đồ thị tri thức">
-        <select :id="`i-f${i}-meaning`" :class="control" @change="mean(i, $event.target.value)">
-          <option value="" :selected="!f.meaning">Không</option>
-          <option v-for="m in meanings(f)" :key="m" :value="m" :selected="f.meaning === m">{{ MEANING_LABEL[m] }}</option>
-        </select>
+        <UiSelect :id="`i-f${i}-meaning`" compact :model-value="f.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meanings(f).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean(i, $event)" />
       </UiField>
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">
         <div v-for="(v, c) in f.values" :key="v.id" class="flex items-center gap-2">
