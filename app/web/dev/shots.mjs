@@ -792,10 +792,17 @@ async function canvasChecks(browser) {
   }).catch(() => null)
   report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
     `Đề nghị: thanh bước có mũi tên, không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
+  // The seal link is for leaders (the black box refuses everyone else); the requester sees the badge only.
+  report(await page.locator('a[href^="#/hop-den/"]').count() === 0, 'Đề nghị: người gửi thấy nhãn niêm phong, không thấy liên kết sang Hộp đen')
   await page.close()
 
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   report(await go(page, '?as=lead', ['settings']), 'lead mở được Cài đặt')
+  // One page, one role's question: the overview is for leaders and reviewers, Văn bản for the groups that issue papers.
+  report(!(await go(page, '?as=sv', ['overview'])) && (await page.evaluate(() => location.hash)) === routeOf('mine'), 'sv mở Tổng quan thì về Đề nghị của tôi')
+  report(!(await go(page, '?as=sv', ['docs'])), 'sv bị chuyển khỏi Văn bản')
+  report(await go(page, '?as=ctsv', ['docs']), 'ctsv mở được Văn bản')
+  report(await go(page, '?as=ctsv', ['overview']), 'ctsv mở được Tổng quan')
   report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
   report(!(await go(page, '?as=sv', ['canvas'])), 'sv bị chuyển khỏi Khung vẽ')
   await page.close()
