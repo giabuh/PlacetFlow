@@ -220,7 +220,7 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
               class="grid size-8 cursor-pointer place-items-center rounded-button text-fog hover:bg-paper hover:text-charcoal disabled:cursor-not-allowed disabled:opacity-55"
               @click.stop="toggleMenu(row, $event)">⋯</button>
             <div v-if="menuFor === row.id" role="menu" :class="row.nearBottom ? 'bottom-full mb-1' : 'top-full mt-1'"
-              class="absolute right-0 z-30 min-w-44 rounded-button border border-ash bg-canvas p-1.5 shadow-pop"
+              class="absolute left-0 z-30 flex min-w-44 md:left-auto md:right-0 flex-col rounded-button border border-ash bg-canvas p-1.5 shadow-pop"
               @keydown="onMenuKey">
               <button type="button" role="menuitem" :disabled="!!busy" :aria-label="`Đặt mật khẩu tạm cho ${row.username}`"
                 class="w-full cursor-pointer whitespace-nowrap rounded-input px-2.5 py-2 text-left text-small font-medium text-charcoal hover:bg-paper"
