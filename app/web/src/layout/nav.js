@@ -37,7 +37,7 @@ export const pages = (reviewer = true) => ({
 // Sidebar groups (Giao diện V2): daily work, designing and running processes, system administration.
 export const WORK = 'Công việc'
 export const DESIGN = 'Thiết kế & vận hành'
-export const SYSTEM = 'Quản trị hệ thống'
+export const SYSTEM = 'Quản trị'
 export const SUPPLEMENT_TITLE = 'Cần bổ sung'
 const START = 'start:'
 // The title of a process ({ key, name }): a BPMN without a name is shown by its key, never as a blank title.
@@ -58,18 +58,63 @@ const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-b
 const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
 const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
+// Hubs: one sidebar item that groups several pages as tabs (PageTabs.vue). The hub id is also its first tab's route.
+// A function, like pages(): the dictionary words are known only after main.js has read /api/config.
+export const hubs = () => ({
+  admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế'], ['thayDoi', 'Tác động thay đổi']] },
+  operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['baiHoc', 'Bài học'], ['vangMat', 'Người then chốt']] },
+  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['theoNgay', 'Theo ngày'], ['lienThong', 'Liên thông dữ liệu']] },
+})
+const hubOfRoute = (name) => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0]
+
+// Whether the sidebar (and a tab strip) offers a page to this user. The route guard in App.vue has its own copy.
+export function shown(id, { roles, reviewer, hasInsights, lienThong = false }) {
+  const admin = roles.includes('quan-tri-quy-trinh')
+  const board = roles.includes('ban-giam-doc')
+  const leaders = board || admin
+  switch (id) {
+    case 'admin': case 'baiHoc': return admin
+    case 'operations': return leaders || !!hasInsights
+    case 'insights': return !!hasInsights
+    case 'hopDen': return leaders || reviewer === true
+    case 'theoNgay': case 'banSao': case 'quyChe': case 'vangMat': case 'thayDoi': return leaders
+    case 'lienThong': return !!lienThong
+    case 'settings': return board
+    case 'users': case 'units': case 'roles': case 'system': return roles.includes('quan-tri-he-thong')
+    default: return false
+  }
+}
+
+const shownTabs = (hub, ctx) => hubs()[hub].tabs.filter(([id]) => shown(id, ctx)).map(([id, title]) => ({ id, title }))
+
+// The tab strip of a route: { hub, title, tabs } for a hub member, else null.
+export function tabsOf(routeName, ctx) {
+  const hub = hubOfRoute(routeName)
+  return hub ? { hub, title: hubs()[hub].title, tabs: shownTabs(hub, ctx) } : null
+}
+
 // The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
 // The Q&A page shows when /api/hoi-dap/quyen says so (the graph has an expense process), App.vue passes it as hoiDap.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
-export function navGroups({ roles, reviewer, taskCount, hasInsights, processes = [], lienThong = false, hoiDap = false }) {
+export function navGroups(ctx) {
+  const { reviewer, taskCount, processes = [], hoiDap = false } = ctx
   const work = [item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), item('docs'), hoiDap && item('hoiDap')]
-  const leaders = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
-  const design = [roles.includes('quan-tri-quy-trinh') && item('admin'), (leaders || hasInsights) && item('operations'), (leaders || reviewer === true) && item('hopDen'), leaders && item('theoNgay'), leaders && item('banSao'), leaders && item('quyChe'), leaders && item('vangMat'), roles.includes('quan-tri-quy-trinh') && item('baiHoc'), leaders && item('thayDoi'), hasInsights && item('insights'), lienThong && item('lienThong'), roles.includes('ban-giam-doc') && item('settings')]
-  const system = roles.includes('quan-tri-he-thong') ? ['users', 'units', 'roles', 'system'].map((id) => item(id)) : []
+  const hubItem = (hub) => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub] }
+  const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
+  const system = ['users', 'units', 'roles', 'system', 'settings'].filter((id) => shown(id, ctx)).map((id) => item(id))
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]
     .map(([label, items]) => ({ label, items: items.filter(Boolean) }))
     .filter((g) => g.items.length)
+}
+
+// Quick search lists a hub by its tabs ("Hub · Tab"), so no id appears twice and a hub never opens a tab the user lacks.
+// `sub` keeps the page's own name searchable ("vắng mặt" still finds Người then chốt).
+export function searchItems(ctx) {
+  const map = pages(ctx.reviewer)
+  return navGroups(ctx).flatMap((g) => g.items).flatMap((i) => (hubs()[i.id]
+    ? shownTabs(i.id, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon, ...(map[x.id].title !== x.title && { sub: map[x.id].title }) }))
+    : [i]))
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
@@ -77,20 +122,24 @@ export const pageOf = (route) => ({ task: 'tasks', start: 'new', canvasOpen: 'ca
 
 // The sidebar item a route lights up.
 export function itemOf(route) {
-  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao' })[route.name] ?? route.name
+  return ({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao' })[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.
-export function routeOfItem(id) {
+// A hub opens its first shown tab (ctx as navGroups takes it).
+export function routeOfItem(id, ctx) {
+  if (hubs()[id] && ctx) return { name: shownTabs(id, ctx)[0]?.id ?? id, params: {} }
   if (id.startsWith(START)) return { name: 'start', params: { key: id.slice(START.length) } }
   return { name: id, params: {} }
 }
 
 // "Group / page"; on a task, a started process or a tracked request, `extra` (its name) replaces the group.
-const GROUP_OF = { operations: DESIGN, hopDen: DESIGN, hopDenChiTiet: DESIGN, theoNgay: DESIGN, banSao: DESIGN, quyChe: DESIGN, vangMat: DESIGN, baiHoc: DESIGN, thayDoi: DESIGN, insights: DESIGN, lienThong: DESIGN, admin: DESIGN, settings: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
+const GROUP_OF = { hopDen: DESIGN, hopDenChiTiet: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, settings: SYSTEM, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
 export function crumbOf(route, extra, reviewer) {
   const map = pages(reviewer)
   const page = map[pageOf(route)].title
+  const hub = hubOfRoute(route.name)
+  if (hub) return `${hubs()[hub].title} / ${hubs()[hub].tabs.find(([id]) => id === route.name)[1]}`
   if (route.name === 'start') return `${map.catalog.title} / ${extra || page}`
   if (route.name === 'track') return `${map.mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`

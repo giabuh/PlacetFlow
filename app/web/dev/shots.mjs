@@ -480,7 +480,8 @@ async function behaviour(browser) {
   // Insights lists the processes the account reviews (fixed review groups): the memory check picks the second one, and
   // is skipped when the account has only one to choose from.
   page = await open(browser, `?as=admin${routeOf('overview')}`, 1440)
-  await clickNav(page, 'Vướng mắc')
+  await page.evaluate((h) => { location.hash = h }, routeOf('insights'))
+  await settle(page)
   const insightOptions = page.locator('#insight-process option')
   if ((await insightOptions.count()) < 2) {
     skip('Vướng mắc nhớ quy trình đã chọn', 'tài khoản chỉ có một quy trình để chọn')
@@ -489,7 +490,8 @@ async function behaviour(browser) {
     await page.locator('#insight-process').selectOption(second)
     await settle(page)
     await clickNav(page, 'Văn bản')
-    await clickNav(page, 'Vướng mắc')
+    await page.evaluate((h) => { location.hash = h }, routeOf('insights'))
+    await settle(page)
     report((await page.locator('#insight-process').inputValue()) === second, 'Vướng mắc nhớ quy trình đã chọn')
   }
   await page.getByRole('button', { name: 'Tài khoản' }).focus()

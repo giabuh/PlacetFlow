@@ -5,9 +5,10 @@ import { kc, api } from './core/api.js'
 import { personName } from './core/format.js'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.js'
 import { knownRoute, parseRoute, routeOf } from './core/router.js'
-import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel } from './layout/nav.js'
+import { pages, navGroups, crumbOf, canReview, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems } from './layout/nav.js'
 import { config, t, T } from './core/terms.js'
 import AppShell from './layout/AppShell.vue'
+import PageTabs from './layout/PageTabs.vue'
 import QuickSearch from './layout/QuickSearch.vue'
 import UiButton from './ui/UiButton.vue'
 import UiPanel from './ui/UiPanel.vue'
@@ -178,18 +179,22 @@ watch(taskId, (id) => {
 const openTask = (id) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
+const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hoiDap: hoiDap.value.xem }))
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
 const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
 const pageDesc = computed(() => isSupplementTask.value ? `${T('nguoiDuyet')} cần bạn bổ sung thông tin cho ${t('hoSo')} này.` : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
-const title = computed(() => extra.value ?? page.value.title)
+// On a hub page the heading is the hub's, the description stays the tab page's own.
+const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
+const heading = computed(() => hubTabs.value?.title ?? page.value.title)
+const title = computed(() => extra.value ?? heading.value)
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'DX-OS'}` })
 
-const groups = computed(() => navGroups({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hoiDap: hoiDap.value.xem }))
+const groups = computed(() => navGroups(navCtx.value))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
-const searchPages = computed(() => groups.value.flatMap((g) => g.items))
+const searchPages = computed(() => searchItems(navCtx.value))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
 const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
@@ -199,7 +204,7 @@ const unit = computed(() => roleLabel(roles, roleCatalog.value))
 // A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
 function openItem(id) {
   if (id === current.value) return
-  const { name, params } = routeOfItem(id)
+  const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }
 
@@ -220,9 +225,10 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
-  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="page.title" :desc="pageDesc"
+  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
+    <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
