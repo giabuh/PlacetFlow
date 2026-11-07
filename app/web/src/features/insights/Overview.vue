@@ -9,6 +9,7 @@ import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
 import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import { itemTime, sourceQuery, sourceText } from './source.js'
+import BanTinPanel from '../ekg/BanTinPanel.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -48,6 +49,12 @@ function keepDays(n) {
 const days = ref(readDays())
 
 const data = ref(null)
+const banTin = ref(null)
+// The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
+// it, and a failure hides the block without interrupting the overview figures.
+const loadBanTin = () => {
+  api('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
+}
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the select goes back to the period of the figures on screen, so it never names figures it does not show.
 let latest = 0
@@ -72,7 +79,10 @@ watch(days, (n) => {
   if (reverting) reverting = false
   else load()
 })
-onMounted(load)
+onMounted(() => {
+  load()
+  loadBanTin()
+})
 watch(inject(RELOAD), load)
 
 const hour = vietnamHour()
@@ -150,6 +160,8 @@ const closeSource = () => { sourceToken++; source.value = null }
         <UiSelect id="overview-days" v-model="days" :options="PERIOD_OPTIONS" :disabled="!!busy" class="sm:w-40" />
       </UiField>
     </div>
+
+    <BanTinPanel :ban-tin="banTin" />
 
     <template v-if="data">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

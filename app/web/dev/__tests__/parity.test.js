@@ -1020,3 +1020,35 @@ test('mock thay đổi answers have the BFF shape: list, two versions, the canva
     assert.deepEqual(mock(() => F.thayDoiCompare('lead', 'mua-sam', { draft: { graph, baseVersion: 1 } })), { status: 403, message: 'Chỉ quản trị quy trình được dùng chức năng này' })
   } finally { await app.close() }
 })
+
+// The risk bulletin: the BFF route over the same graph read, units and waiting reviews as the mock gives the same items,
+// in the same order, to the leader and to the head of HCTH, and nothing to anyone else.
+test('mock bulletin has the BFF items and shape for the leader, a unit head and anyone else', async () => {
+  const gw = async (_t, path, opts = {}) => {
+    if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return F.BULLETIN_UNITS
+    if (path === '/data/rpc/ekg_ban_tin') return F.bulletinRead()
+    if (path === '/workflow/query/tasks') {
+      const groups = opts.body.candidateGroupIn
+      const data = F.bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g))).map(({ groups: _, ...t }) => t)
+      return { total: data.length, data }
+    }
+    if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: F.bulletinDefinitions() }
+    if (path.startsWith('/data/cau_hinh')) return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  for (const who of ['lead', 'tp', 'ctsv', 'admin']) {
+    const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', ekgSync: { run: async () => ({}), touch() {}, start() {} },
+      verifyUser: async () => ({ ...USER[who], token: 'user' }), narrateBulletin: async (b) => ({ text: templateSummary(b), by: 'template' }) })
+    try {
+      const res = await app.inject({ url: '/api/ban-tin', headers: { authorization: 'Bearer x' } })
+      assert.equal(res.statusCode, 200, res.body)
+      const real = res.json()
+      const mock = F.banTin(who)
+      assert.deepEqual(real.items, mock.items, who)
+      assert.equal(real.level, mock.level, who)
+      sameShape([real], [mock])
+    } finally { await app.close() }
+  }
+  assert.ok(F.banTin('lead').items.some((i) => i.code === 'sharedContact') && !F.banTin('tp').items.some((i) => i.code === 'sharedContact'))
+  assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], summary: null, syncedAt: null, syncError: false })
+})

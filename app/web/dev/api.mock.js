@@ -93,6 +93,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     state.config = configFrom(f, F.config().orgName)
     return state.config
   }
+  if (get && route === '/ban-tin') return F.banTin(who)
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))

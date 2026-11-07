@@ -9,7 +9,7 @@ import { daysBetween, addDays } from './dates.js'
 
 const DIMENSIONS = ['budget', 'precedent', 'anomaly', 'knockon']
 const RANK = { thap: 0, 'trung-binh': 1, cao: 2, 'nghiem-trong': 3 }
-const VIA = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
+export const VIA = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
 const STATUS = { pending: 'đang chờ', approved: 'đã duyệt', rejected: 'bị từ chối', returned: 'phải bổ sung', other: 'không thành' }
 const sum = (list) => list.reduce((s, p) => s + p.props.amount, 0)
 const median = (xs) => {

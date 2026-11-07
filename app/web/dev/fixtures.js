@@ -14,7 +14,9 @@ import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf }
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
 import { impactOf } from '../../server/ekg/impact.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
-import { vnToday } from '../../server/ekg/dates.js'
+import { vnToday, addDays } from '../../server/ekg/dates.js'
+import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.js'
+import { highest } from '../../server/ekg/format.js'
 import { apiError } from '../src/core/api-error.js'
 import { money } from '../src/core/format.js'
 
@@ -408,6 +410,50 @@ export function impact(id, viewer = 'tp.hcth') {
   const text = top ? `Mức ${LEVEL_LABEL[i.level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
   return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, syncedAt: slice.state.syncedAt, syncError: false }
 }
+// GET /api/ban-tin: the risk bulletin, worked out by the BFF's own rules (server/ekg/ban-tin.js) over a fixed read of the
+// graph and two waiting reviews, so the mock cannot drift from them. Dates follow today. The leader sees every item, the
+// head of HCTH the items of HCTH and the reviews of their group, anyone else nothing.
+export const BULLETIN_UNITS = [{ ma_dv: 'hcth', ten: 'Phòng Hành chính - Tổng hợp', nhom_truong: 'tp-hcth' },
+  { ma_dv: 'qtvt', ten: 'Phòng Quản trị vật tư', nhom_truong: 'tp-qtvt' }]
+const PRINTER = { key: 'Vendor:mst:0312000777', label: 'Công ty In Mẫu' }
+export function bulletinRead(today = vnToday()) {
+  return {
+    contacts: [{ vendor: PRINTER, via: 'phone', tail: '777', record: 'Record:ns_lien_he:nv.023',
+      person: { key: 'Person:cb:nv.023', label: 'Nguyễn Thị Phương Thảo', unit: 'qtvt', unitLabel: 'Phòng Quản trị vật tư' } }],
+    conflicts: [{ id: 1, vendor: PRINTER, concept: 'bankAccount', master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp',
+      unit: 'hcth', openedAt: `${addDays(today, -9)}T02:00:00Z`, state: 'mo' }],
+    // 11 500 000 đ left at 34 500 000 đ a month: 10 days.
+    budgets: [{ unit: 'hcth', unitLabel: 'Phòng Hành chính - Tổng hợp', limit: 50_000_000, approved: 38_500_000, burnPerMonth: 34_500_000, daysLeft: 10 },
+      { unit: 'qtvt', unitLabel: 'Phòng Quản trị vật tư', limit: 80_000_000, approved: 0, burnPerMonth: 0, daysLeft: -1 }],
+    assets: [{ key: 'Record:qtvt_tai_san:TS-014', label: 'Tài sản: TS-014', name: 'Máy photocopy tầng 2', expiresAt: addDays(today, 12),
+      unit: 'hcth', unitLabel: 'Phòng Hành chính - Tổng hợp', department: 'Phòng Quản trị vật tư' }],
+    state: { version: 7, syncedAt: ago(0.05), error: null },
+  }
+}
+// Open review tasks as Flowable's task query returns them, with the candidate groups the query filters on.
+// One hour past the whole day, so a route that reads its clock before the fake gateway answers still counts the same days.
+export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
+  processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
+export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
+export function banTin(who) {
+  const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
+  if (!viewer.leader && !viewer.heads.length) return { level: null, items: [], summary: null, syncedAt: null, syncError: false }
+  const today = vnToday()
+  const read = bulletinRead(today)
+  const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
+  const tasks = bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g)))
+  const names = new Map(bulletinDefinitions().map((d) => [d.key, d.name]))
+  const items = sortItems([...forViewer(bulletinOf({ data: read, today }), viewer), ...overdueItems(tasks, { now: Date.now(), names })])
+  const level = highest(items.map((i) => i.level))
+  const top = items.find((i) => i.level === level)
+  const rest = items.length - 1
+  // The leader's summary reads as the AI's (numbers only from the items), the head's as the fixed sentence of narrate.js.
+  const summary = who === 'lead'
+    ? { text: `Hôm nay có ${items.length} điểm cần chú ý, mức chung ${LEVEL_LABEL[level]}. ${top.text} Ngân sách và hồ sơ chờ duyệt của Phòng Hành chính - Tổng hợp cũng cần xem sớm.`, by: 'ai' }
+    : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
+  return { level, items, summary, syncedAt: read.state.syncedAt, syncError: false }
+}
+
 const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 
 export function tasks(who = 'ctsv') {

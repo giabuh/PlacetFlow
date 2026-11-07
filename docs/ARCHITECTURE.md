@@ -246,6 +246,23 @@ Trước khi hoàn tất việc, BFF kiểm tra điều biểu mẫu không ki�
 
 **Ai thấy gì.** Bản đồ (`GET /api/lien-thong/ban-do`) dành cho quản trị hệ thống, quản trị quy trình, ban giám đốc và trưởng các đơn vị; nó chỉ có số đếm và tiêu đề; việc nhà cung cấp và dữ liệu lệch mang tiêu đề cố định theo loại, không có tên hồ sơ hay giá trị. Giá trị đầy đủ của một khóa lệch chỉ hiện trong việc của trưởng đơn vị phải sửa.
 
+## Bản tin rủi ro
+
+Những điều cần chú ý hôm nay, đọc từ đồ thị mà không cần ai mở hồ sơ (`GET /api/ban-tin`). Luật chọn mục và mức; AI chỉ viết câu tóm tắt.
+
+1. **Một lần đọc có giới hạn.** `api.ekg_ban_tin` (`app/sql/018_ban_tin.sql`, chỉ `app_service` gọi) trả về các cạnh `sharesContact` giữa nhà cung cấp và hồ sơ nhân sự (chỉ đuôi số), dữ liệu lệch đang mở (tên phòng, không giá trị), chỉ số ngân sách năm nay (`api.ekg_ngan_sach`) và tài sản hết hạn trong 30 ngày tới (không bao giờ là hồ sơ `restricted`).
+2. **Luật chọn mục** (`server/ekg/ban-tin.js`, ngưỡng ở `thresholds.js`): mỗi mục có mức, câu, đường dẫn chứng minh và đơn vị liên quan. Việc duyệt quá hạn đọc từ hàng việc của Flowable.
+3. **Lọc theo người xem.** Ban giám đốc thấy mọi mục; trưởng một đơn vị thấy mục của đơn vị mình và việc quá hạn của nhóm mình; người khác nhận danh sách rỗng.
+4. **Câu tóm tắt** qua `narrate.js` với prompt riêng cho lãnh đạo; bộ kiểm tra số giữ nguyên: số, phần trăm hay ngày nào không có trong các mục thì hiện câu cố định.
+
+| Dấu hiệu | Nguồn | Mức | Ai thấy |
+|---|---|---|---|
+| `sharedContact`: nhà cung cấp có cùng điện thoại, email hoặc số tài khoản với một nhân viên | cạnh `sharesContact` | Cao | Chỉ Ban giám đốc; là dấu hiệu cần kiểm tra, không phải kết luận |
+| `dataConflict`: hai phòng ghi khác nhau mã số thuế hoặc số tài khoản | đề xuất `xung-dot` đang mở | Trung bình, Cao khi treo từ 7 ngày | Ban giám đốc và đơn vị phải sửa |
+| `budgetRunOut`: với tốc độ chi 90 ngày, ngân sách hết sớm hơn cuối năm quá 30 ngày | `api.ekg_ngan_sach` | Cao | Ban giám đốc và đơn vị |
+| `warrantySoon`: tài sản hết hạn trong 30 ngày | hồ sơ có `expiresAt` | Trung bình | Ban giám đốc và đơn vị sở hữu nguồn |
+| `overdue`: hồ sơ chờ duyệt quá 3 ngày, gộp theo bước | hàng việc Flowable | Trung bình, Cao khi chờ từ 7 ngày | Ban giám đốc và nhóm đang giữ việc |
+
 ## Trợ lý gợi ý quy trình
 
 Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `components/CanvasAssistant.vue`) chỉ vẽ sẵn sơ đồ; mọi thứ sau đó đi qua các route của khung vẽ như khi người tự vẽ. Luồng:

@@ -61,6 +61,8 @@ import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
 import { vangMatRoutes } from './ekg/vang-mat-routes.js'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.js'
+import { banTinRoutes } from './ekg/ban-tin-routes.js'
+import { BULLETIN_SYSTEM } from './ekg/ban-tin.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
@@ -119,11 +121,12 @@ const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, re
   index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
+const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, summarizeObstacles, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, mapper, embedder }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, mapper, embedder, narrateBulletin }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -149,6 +152,7 @@ thayDoiRoutes(app, ctx)
 vangMatRoutes(app, ctx)
 baiHocRoutes(app, ctx)
 banSaoRoutes(app, ctx)
+banTinRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 
