@@ -186,3 +186,11 @@ test('every variable a real graph produces has a label that is not its raw name'
     assert.notEqual(l, L.STALE, name)
   }
 })
+
+test('a folded value table whose output is nhanhN reads as the branch, not as an unnamed result', () => {
+  const g = { ...graph, tables: [...graph.tables, { key: 'k_nhanh2v', name: 'Giá trị', role: 'value', outputs: [{ name: 'nhanh2', type: 'string', label: '' }] }] }
+  g.tables = g.tables.filter((x) => x.key !== 'k_nhanh2')
+  g.nodes = g.nodes.map((n) => (n.id === 'gw1' ? { ...n, parts: { dmn: { table: 'k_nhanh2v' } } } : n))
+  assert.equal(L.labelOf(g, BASE, 'nhanh2'), 'Nhánh đã chọn')
+  assert.notEqual(L.labelOf(g, BASE, 'nhanh2'), L.UNNAMED_OUTPUT)
+})

@@ -974,7 +974,7 @@ test('export saves the Blob through a download link', async () => {
   globalThis.document.createElement = (tag) => { const a = { tag, clicked: 0, click() { this.clicked++ }, remove() {} }; links.push(a); return a }
   globalThis.document.body = { append() {} }
   await screen.click('⇅ Nạp / Xuất')
-  await screen.click('Tải gói .zip')
+  await screen.click('Tải gói quy trình về máy')
   assert.equal(links.length, 1)
   assert.equal(links[0].download, 'duyet-de-cuong.zip')
   assert.match(links[0].href, /^blob:/)
