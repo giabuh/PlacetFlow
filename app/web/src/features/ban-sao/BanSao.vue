@@ -157,8 +157,8 @@ const drawn = computed(() => visibleGraph(shown.value, on.value, pinned.value))
 const counts = computed(() => groupCounts(shown.value.nodes))
 // Closing the card gives the drawing the whole width again; an answer still on its way for it is dropped.
 function closePanel() { seenNode++; selected.value = null; panel.value = null }
-// The drawing fills the page below the toolbar (hidden on a phone, where the list shows).
-const GRAPH_HEIGHT = 'height: max(520px, calc(100vh - 16rem))'
+// The drawing fills the screen below the toolbar at 1440×900 (hidden on a phone, where the list shows).
+const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
 </script>
 
 <template>

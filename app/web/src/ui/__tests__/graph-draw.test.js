@@ -1,18 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { curvePath, sCurve, sideCurve, focusSet } from '../graph-draw.js'
-
-test('a path through points: nothing, a line, then curves that pass through the first and the last point', () => {
-  assert.equal(curvePath([]), '')
-  assert.equal(curvePath(undefined), '')
-  assert.equal(curvePath([{ x: 0, y: 0 }, { x: 10, y: 5 }]), 'M0 0 L10 5')
-  const d = curvePath([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 40 }])
-  assert.ok(d.startsWith('M0 0 C'))
-  assert.equal(d.match(/C/g).length, 2)
-  assert.ok(d.endsWith(' 100 40'))
-  assert.doesNotMatch(d, /NaN/)
-})
+import { sCurve, sideCurve, focusSet } from '../graph-draw.js'
 
 test('an S between side by side boxes and a loop on the right of one column', () => {
   assert.equal(sCurve({ x: 0, y: 0 }, { x: 100, y: 50 }), 'M0 0 C50 0 50 50 100 50')

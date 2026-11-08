@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The twin as a dagre-laid SVG (spec 10, C4). Shared by the explorer and the showcase. `readonly` (showcase): fitted, no
      pan, zoom, hover or selection. `pulsing` is a Set of node keys that glow for a moment. Token classes only. The drawing
-     takes the direction that best fills its frame, fits itself whenever what is drawn changes, and while a node is hovered
+     folds crowded ranks into columns to fill its frame, fits itself whenever what is drawn changes, and while a node is hovered
      or selected keeps it and its neighbours clear and fades the rest. -->
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { layoutFitting } from './layout.js'
 import { nodeClasses, kindLabel, groupOf } from './ban-sao.js'
-import { curvePath, focusSet } from '../../ui/graph-draw.js'
+import { focusSet } from '../../ui/graph-draw.js'
 import { createDrag } from './drag.js'
 import UiButton from '../../ui/UiButton.vue'
 
@@ -48,10 +48,11 @@ const W = computed(() => Math.max(laid.value.width, 1))
 const H = computed(() => Math.max(laid.value.height, 1))
 // What is drawn, as text: the parent passes new arrays on every selection, and only a different drawing is refitted.
 const shape = computed(() => `${laid.value.width}x${laid.value.height}|${laid.value.nodes.map((n) => n.key).join(',')}`)
-// A new drawing is fitted to the frame; a selected node far from the middle of the view is brought to it.
+// A new drawing is fitted to the frame, where every node shows. Zoomed in, a selected node far from the middle of the view
+// is brought to it.
 watch([shape, () => props.selected], ([s, key], [before]) => {
-  if (s !== before) { k.value = 1; pan.value = { x: 0, y: 0 } }
-  if (props.readonly || !key) return
+  if (s !== before) { k.value = 1; pan.value = { x: 0, y: 0 }; return }
+  if (props.readonly || !key || k.value <= 1) return
   const n = laid.value.nodes.find((p) => p.key === key)
   if (!n) return
   const w = W.value / k.value
@@ -107,7 +108,7 @@ const edgeClass = (e) => {
   <div ref="frame" class="relative h-full min-h-80 w-full">
     <svg :viewBox="box" class="block size-full touch-none select-none" :class="readonly ? '' : 'cursor-grab'" role="group"
       :aria-label="`Bản sao số: ${nodes.length} mục`" @wheel="onWheel" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" @pointercancel="up">
-      <path v-for="e in laid.edges" :key="`${e.src}|${e.dst}`" :d="curvePath(e.points)" fill="none" :class="edgeClass(e)" />
+      <path v-for="e in laid.edges" :key="`${e.src}|${e.dst}`" :d="e.d" fill="none" :class="edgeClass(e)" />
       <g v-for="i in items" :key="i.key" :class="[readonly ? '' : 'cursor-pointer', faded(i.key) ? 'opacity-30 focus-visible:opacity-100' : '']"
         v-bind="readonly ? {} : { role: 'button', tabindex: 0, 'aria-label': label(i.node), 'aria-pressed': selected === i.key }"
         @click="click(i.key)" @keydown.enter.prevent="press(i.key)" @keydown.space.prevent="press(i.key)" @pointerenter="hover(i.key)" @pointerleave="hover(null)">

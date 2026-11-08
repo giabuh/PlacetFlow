@@ -28,21 +28,45 @@ test('left to right, deterministic, and edges to unknown or the same node are dr
   assert.ok(a.edges.every((e) => e.points.length >= 2))
 })
 
-test('nodes are 200 by 52; top to bottom puts a target below its source', () => {
+test('nodes are 200 by 52', () => {
   assert.deepEqual([NODE_W, NODE_H], [200, 52])
-  const { nodes, edges } = make(5)
-  const y = Object.fromEntries(layoutGraph(nodes, edges, { rankdir: 'TB' }).nodes.map((n) => [n.key, n.y]))
-  assert.ok(y['N:1'] > y['N:0'])
 })
 
-test('the fitting layout is one of the two directions, the wider one for a wider frame', () => {
-  const { nodes, edges } = make(30)
-  const both = [layoutGraph(nodes, edges, { rankdir: 'LR' }), layoutGraph(nodes, edges, { rankdir: 'TB' })].map((l) => JSON.stringify(l))
-  const shape = (l) => l.width / l.height
-  const wide = layoutFitting(nodes, edges, 4)
-  const tall = layoutFitting(nodes, edges, 0.25)
-  assert.ok(both.includes(JSON.stringify(wide)) && both.includes(JSON.stringify(tall)))
-  assert.ok(shape(wide) >= shape(tall))
-  assert.equal(wide.nodes.length, 30)
+// The twin's shape: many people, roles and budgets around a few units, so one rank holds most of the nodes.
+const star = (leaves, hubs = 3) => ({
+  nodes: [...Array.from({ length: hubs }, (_, i) => ({ key: `H:${i}` })), ...Array.from({ length: leaves }, (_, i) => ({ key: `L:${i}` }))],
+  edges: Array.from({ length: leaves }, (_, i) => ({ src: `L:${i}`, dst: `H:${i % hubs}` })),
+})
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+test('the fitting layout folds a crowded rank into columns until the drawing has about the frame\'s shape', () => {
+  const { nodes, edges } = star(60)
+  const tall = layoutGraph(nodes, edges)
+  assert.ok(tall.height / tall.width > 5, 'one rank of 60 is a tall strip')
+  for (const aspect of [16 / 9, 2.5, 1]) {
+    const l = layoutFitting(nodes, edges, aspect)
+    const shape = l.width / l.height
+    assert.ok(shape > aspect / 2 && shape < aspect * 2, `${aspect}: ${shape}`)
+    assert.equal(l.nodes.length, 63)
+    assert.equal(l.edges.length, 60)
+    assert.ok(finite(l))
+    for (const a of l.nodes) {
+      assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= l.width && a.y + a.h <= l.height, 'inside')
+      for (const b of l.nodes) if (a !== b) assert.ok(!overlap(a, b), `${a.key} / ${b.key}`)
+    }
+  }
+})
+
+test('the fitting layout: hubs right of their leaves, an edge from the right edge of its left end, deterministic, empty stays empty', () => {
+  const { nodes, edges } = star(12)
+  const l = layoutFitting(nodes, edges, 16 / 9)
+  assert.deepEqual(l, layoutFitting(nodes, edges, 16 / 9))
+  const at = Object.fromEntries(l.nodes.map((n) => [n.key, n]))
+  assert.ok(at['H:0'].x > at['L:0'].x + NODE_W)
+  const e = l.edges.find((x) => x.src === 'L:0')
+  assert.deepEqual(e.points[0], { x: at['L:0'].x + NODE_W, y: at['L:0'].y + NODE_H / 2 })
+  assert.deepEqual(e.points.at(-1), { x: at['H:0'].x, y: at['H:0'].y + NODE_H / 2 })
+  assert.ok(e.d.startsWith('M'))
   assert.deepEqual(layoutFitting([], [], 2), { nodes: [], edges: [], width: 0, height: 0 })
+  assert.equal(layoutFitting([{ key: 'A' }], [], 2).nodes.length, 1)
 })
