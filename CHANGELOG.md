@@ -7,6 +7,7 @@
 
 ### Added
 
+- Webhook ra: khi `.env` có `WEBHOOK_URL` (HTTPS) và `WEBHOOK_SECRET`, DX-OS gửi sự kiện `ho-so.can-duyet`, `ho-so.can-bo-sung`, `ho-so.ket-thuc` và `ban-tin.muc-moi` sang hệ thống khác, ký bằng `X-DXOS-Signature` (HMAC-SHA256), không kèm số điện thoại, email hay số tài khoản. Mỗi sự kiện ghi một lần vào `api.webhook_outbox` (SQL 020), gửi lại tối đa 8 lần; chạy cả khi Chat tắt. Trang **Trạng thái hệ thống** có dòng **Webhook**. Profile compose `noi` chạy Node-RED với flow mẫu kiểm chữ ký và ghi `nhat-ky.csv` ([Cấu hình](docs/guides/CONFIGURATION.md#webhook-ra)).
 - Bản tin rủi ro (`GET /api/ban-tin`): trùng liên hệ nhà cung cấp–nhân viên, dữ liệu lệch, ngân sách sắp cạn, tài sản sắp hết hạn, việc duyệt quá hạn, lọc theo người xem. Dữ liệu mẫu liên thông cho công ty vận tải: `app/examples/lien-thong-mau.sql`.
   - Khối **Cần chú ý hôm nay** ở đầu trang Tổng quan.
   - Qua Chat: 7:30 sáng gửi kênh Ban giám đốc và kênh trưởng mỗi đơn vị, chỉ mục chưa báo trong 7 ngày; quản trị gửi ngay bằng `POST /api/admin/ban-tin/gui`; `api.ban_tin_da_gui` (SQL 019). Tin việc mới của đề nghị chi ghi mức tác động.
@@ -53,6 +54,7 @@
 
 ### Fixed
 
+- `scripts/reset-demo.sh` xoá cả volume tệp của Chat (`mmdata`): cơ sở dữ liệu Chat đã bị xoá cùng `pgdata`, nên tệp đính kèm cũ thành tệp mồ côi.
 - Bấm duyệt hai lần: lần thừa báo việc đã được xử lý thay vì lỗi nền tảng.
 - Tải lên quy trình có nhóm duyệt chưa tồn tại bị từ chối ngay, thay vì hồ sơ kẹt về sau; tải lại đúng gói đang chạy không sinh phiên bản mới.
 - Gửi hồ sơ với mã tệp không do hệ thống cấp bị từ chối ngay, thay vì hồ sơ quay lại người duyệt mãi ở bước cấp văn bản.
@@ -74,6 +76,7 @@
 
 ### Changed
 
+- Kênh Chat của mỗi vai trò mang tên `<phòng ban> · <tên vai trò>`, nên hai vai trò cùng phòng không còn trùng tên kênh; bot đổi tên các kênh cũ khi đồng bộ.
 - Mỗi trang trả lời câu hỏi của một vai trò:
   - **Tổng quan** chỉ cho lãnh đạo, quản trị quy trình và người duyệt; nhân viên thường mở thì về **Đề nghị của tôi**.
   - **Văn bản** chỉ cho nhóm đã cấp văn bản (`GET /api/documents/quyen`). Người nhận bấm **Xem văn bản** trên trang theo dõi để mở thẳng PDF.

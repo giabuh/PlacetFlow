@@ -67,7 +67,7 @@ function fakes({ users = { u2280600001: 'U1' }, failPosts = false } = {}) {
     if (path.startsWith('/users/username/')) { const id = users[decodeURIComponent(path.split('/').pop())]; return id ? { id } : null }
     if (path === '/teams/name/dxos') return { id: 'TEAM' }
     if (path.includes('/channels/name/')) return null
-    if (method === 'POST' && path === '/channels') return { id: `CH-${body.name}` }
+    if (method === 'POST' && path === '/channels') return { id: `CH-${body.name}`, display_name: body.display_name }
     if (path === '/channels/direct') return { id: `DM-${body[1]}` }
     if (path === '/posts') { if (failPosts) throw new Error('Mattermost POST /posts -> 503'); return { id: `post${++n}` } }
     return null
@@ -270,4 +270,24 @@ test('tick posts the bulletin once a day, from 7:30 Vietnam time', async () => {
   clock = Date.parse('2026-11-10T00:31:00Z')
   await n.tick()
   assert.ok(f.reads.length > morning, 'again the next morning')
+})
+
+test('sync names a role channel "<department> · <role>" and renames one made under an older name, once', async () => {
+  const f = fakes()
+  const mm = async (method, path, body) => {
+    if (path === '/teams/TEAM/channels/name/kt-truong') return { id: 'CH-old', display_name: 'Phòng Kế toán' }
+    return f.mm(method, path, body)
+  }
+  const gw = async (svc, path, opts) => (path.startsWith('/data/vai_tro')
+    ? [{ ma: 'kt-truong', ten: 'Kế toán trưởng', phong_ban: 'Phòng Kế toán' }, { ma: 'kt-vien', ten: 'Kế toán viên', phong_ban: 'Phòng Kế toán' },
+      { ma: 'bgd', ten: 'Ban Giám đốc', phong_ban: 'Ban Giám đốc' }, { ma: 'nhan-vien', ten: 'Nhân viên', phong_ban: null }]
+    : f.gw(svc, path, opts))
+  const n = createNotifier({ mm, gw, bffToken: async () => 'svc', idp: async () => ({ status: 200, body: [] }), url, log: { warn() {} } })
+  await n.sync()
+  const made = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels').map(([, , b]) => b.display_name)
+  assert.deepEqual(made, ['Phòng Kế toán · Kế toán viên', 'Ban Giám đốc'])
+  const renamed = () => f.calls.filter(([m, p]) => m === 'PUT' && p.endsWith('/patch'))
+  assert.deepEqual(renamed().map(([, p, b]) => [p, b.display_name]), [['/channels/CH-old/patch', 'Phòng Kế toán · Kế toán trưởng']])
+  await n.sync()
+  assert.equal(renamed().length, 1, 'a second sync renames nothing')
 })

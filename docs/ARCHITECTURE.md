@@ -63,7 +63,7 @@ flowchart TB
 | `org/` | Người đang đăng nhập, vai trò, tên và từ ngữ của tổ chức; quản lý đơn vị (`units.js`) và người dùng (`users.js`), luật thuần về đơn vị và vai trò (`model.js`) |
 | `insights/` | Tổng quan theo vai trò, phân tích vướng mắc, bản đồ vận hành |
 | `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
-| `integrations/` | Chat nội bộ, bot thông báo, cổng ứng dụng |
+| `integrations/` | Chat nội bộ, bot thông báo, webhook ra (`webhook.js`), cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
 | `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), hỏi đáp (`hoi-dap.js`, `hoi-dap-routes.js`), vector hóa đề nghị (`embed.js`), route (`routes.js`) |
 

@@ -183,12 +183,13 @@ test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-
     assert.equal(typeof bodyA.checkedAt, 'string')
     assert.deepEqual(bodyA.services.map((s) => s.id), ['identity', 'gateway', 'data', 'workflow', 'storage', 'ai'])
     assert.ok(bodyA.services.every((s) => s.ok === true))
-    assert.equal(gwCalls, 2) // /data/ and /workflow/management/engine
+    assert.equal(gwCalls, 3) // /data/, /workflow/management/engine and /data/webhook_trang_thai
+    assert.equal(bodyA.webhook.on, false, 'no WEBHOOK_URL: the webhook line says off')
 
     const r200b = await app.inject({ method: 'GET', url: '/api/admin/status', headers: { authorization: 'Bearer ht' } })
     assert.equal(r200b.statusCode, 200)
     assert.equal(r200b.json().checkedAt, bodyA.checkedAt)
-    assert.equal(gwCalls, 2, 'second call within 5s must use the cached status')
+    assert.equal(gwCalls, 3, 'second call within 5s must use the cached status')
   } finally {
     await app.close()
   }

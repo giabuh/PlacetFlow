@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Live health measurements of the six core services for system administrators (GET /api/admin/status).
+// Live health measurements of the six core services for system administrators (GET /api/admin/status), and the webhook line.
 // Pure functions with injected dependencies; never imports llm.js, agent.js or screening.js.
 import { HttpError } from '../errors.js'
 import { SYSTEM_ADMIN } from '../org/users.js'
 import * as platform from '../infra/platform.js'
+import { webhookStatus } from '../integrations/webhook.js'
 
 export const DEFAULT_TIMEOUT_MS = 3000
 export const CACHE_TTL_MS = 5000
@@ -185,8 +186,9 @@ export async function measureStatus(deps = {}) {
 
   inFlight = (async () => {
     try {
-      const services = await runChecks(createChecks(deps), { timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS })
-      const result = { checkedAt: new Date().toISOString(), services }
+      const [services, webhook] = await Promise.all([runChecks(createChecks(deps), { timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS }),
+        webhookStatus({ gw: deps.gw ?? platform.gw, bffToken: deps.bffToken ?? platform.bffToken, env: deps.env ?? process.env })])
+      const result = { checkedAt: new Date().toISOString(), services, webhook }
       cached = result
       cachedUntil = Date.now() + CACHE_TTL_MS
       return result

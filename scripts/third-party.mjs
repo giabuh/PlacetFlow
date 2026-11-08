@@ -18,6 +18,7 @@ const IMAGE_LICENSES = {
   'chrislusf/seaweedfs': 'Apache-2.0',
   'apache/apisix': 'Apache-2.0',
   'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn)',
+  'nodered/node-red': 'Apache-2.0',
   'ollama/ollama': 'MIT',
   node: 'MIT',
   alpine: 'MIT',
