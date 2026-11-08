@@ -81,13 +81,63 @@ Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên
 
 Bot `dxos`:
 
-- Mỗi vai trò có cột **Phòng ban** (trang **Vai trò**) có một kênh riêng tư. Trong vòng một phút, bot đưa người có vai trò đó vào kênh và đưa người mất vai trò ra.
+- Mỗi vai trò có cột **Phòng ban** (trang **Vai trò**) có một kênh riêng tư, tên `<phòng ban> · <tên vai trò>` (ví dụ "Phòng Kế toán · Kế toán trưởng"). Trong vòng một phút, bot đưa người có vai trò đó vào kênh và đưa người mất vai trò ra. Kênh tạo dưới tên cũ, hoặc vai trò đổi tên, được bot đổi tên theo.
 - Việc chờ duyệt được đăng vào kênh của nhóm duyệt mà quy trình khai báo, kèm link mở việc. Mỗi hồ sơ là một luồng; kết quả cuối được trả lời vào luồng đó. Quy trình tạo bằng trình thiết kế cũng được báo, không cần cấu hình thêm.
 - Người gửi nhận tin nhắn riêng khi phải bổ sung, khi được duyệt và khi bị từ chối (kèm lý do). Người chưa mở Chat lần nào thì không nhận được tin.
 - Người có vai trò `quan-tri-he-thong` là quản trị Mattermost.
 - Tin được ghi vào bảng `api.chat_outbox` trước khi gửi; Chat tạm dừng thì bot thử lại tối đa 8 lần.
 
 Giới hạn: đăng xuất khỏi DX-OS không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
+
+## Webhook ra
+
+DX-OS gửi sự kiện sang một hệ thống khác của tổ chức (n8n, Node-RED, Zapier, Kestra hay phần mềm tự viết) bằng một yêu cầu `POST` có chữ ký. Webhook chạy độc lập với Chat: Chat tắt thì webhook vẫn gửi.
+
+Bật bằng hai dòng trong `.env`, rồi chạy lại `./scripts/up.sh`:
+
+```bash
+WEBHOOK_URL=https://n8n.cong-ty.vn/webhook/dxos
+WEBHOOK_SECRET=<chuỗi ngẫu nhiên dài, ví dụ openssl rand -hex 32>
+```
+
+Link phải là HTTPS. Thiếu một trong hai dòng thì webhook tắt. Trang **Trạng thái hệ thống** có dòng **Webhook**: bật hay tắt, lần gửi gần nhất, số tin đang chờ, số tin đã bỏ.
+
+| Sự kiện | Khi nào |
+|---|---|
+| `ho-so.can-duyet` | Có việc duyệt mới |
+| `ho-so.can-bo-sung` | Hồ sơ được trả về người gửi để bổ sung |
+| `ho-so.ket-thuc` | Hồ sơ được duyệt hoặc bị từ chối (`outcome`: `approved`, `rejected`) |
+| `ban-tin.muc-moi` | Lúc 7:30, mỗi mục bản tin rủi ro chưa báo trong 7 ngày (góc nhìn Ban giám đốc) |
+
+Gói tin, ví dụ một việc duyệt:
+
+```json
+{
+  "id": "ho-so.can-duyet:8f1c…",
+  "event": "ho-so.can-duyet",
+  "at": "2026-11-08T03:00:00.000Z",
+  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "data": { "processKey": "mua-sam", "process": "Đề nghị mua sắm", "title": "Mua máy in", "step": "Trưởng phòng duyệt",
+            "amount": 12000000, "unit": "mkt", "link": "http://localhost:9080/#/viec/8f1c…" }
+}
+```
+
+`amount` và `unit` chỉ có khi quy trình khai báo số tiền và đơn vị chịu chi. Mục bản tin có `data: { code, level, text, link }`. Gói tin không chứa số điện thoại, email, số tài khoản hay tên đăng nhập.
+
+Tiêu đề HTTP: `X-DXOS-Event` (tên sự kiện), `X-DXOS-Delivery` (bằng `id`, không đổi khi gửi lại: bên nhận dùng nó để bỏ tin trùng) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET, dạng hex>`. Bên nhận tính lại HMAC trên đúng các byte nhận được và so sánh trước khi tin gói tin.
+
+Mỗi sự kiện được ghi vào `api.webhook_outbox` (SQL 020) đúng một lần trước khi gửi. Bên nhận trả mã 2xx là xong; mã khác, quá 5 giây hay chuyển hướng thì gửi lại sau 10 giây, 30 giây, 2 phút, 10 phút, rồi 30 phút một lần, tối đa 8 lần. Lần bật đầu tiên không gửi lại việc đã có từ trước.
+
+**Thử trên máy với Node-RED.** Profile `noi` chạy Node-RED với một flow mẫu (`platform/node-red/flows.json`): nhận sự kiện tại `/dxos`, kiểm chữ ký, ghi mỗi sự kiện một dòng vào `/data/du-lieu/nhat-ky.csv`. Thêm vào `.env`:
+
+```bash
+COMPOSE_PROFILES=noi        # có Chat thì: COMPOSE_PROFILES=chat,noi
+WEBHOOK_URL=http://nodered:1880/dxos
+WEBHOOK_SECRET=<chuỗi ngẫu nhiên>
+WEBHOOK_ALLOW_HTTP=true     # chỉ cho demo nội bộ: Node-RED chạy cùng máy, không có HTTPS
+```
+
+Chạy `./scripts/up.sh`, gửi một đề nghị, rồi mở `http://localhost:1880` (thẻ Debug hiện dòng vừa ghi) hoặc đọc tệp: `docker compose exec nodered cat /data/du-lieu/nhat-ky.csv`. Trình soạn Node-RED chỉ mở trên chính máy chạy và không có đăng nhập, nên đừng mở cổng 1880 ra mạng.
 
 ## Trang Ứng dụng
 

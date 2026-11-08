@@ -204,8 +204,24 @@ services:
       interval: 5s
       retries: 40
 
+  # Demo of the outgoing webhook (profile noi; app/server/integrations/webhook.js): Node-RED takes DX-OS events at
+  # /dxos, checks their signature with WEBHOOK_SECRET and appends one line per event to /data/du-lieu/nhat-ky.csv.
+  # The app sends there with WEBHOOK_URL=http://nodered:1880/dxos and WEBHOOK_ALLOW_HTTP=true. The editor listens on
+  # this machine only (http://localhost:1880) and has no sign-in; its flow file is read-only.
+  nodered:
+    profiles: ["noi"]
+    image: nodered/node-red:4.1
+    environment:
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    volumes:
+      - nrdata:/data
+      - ./platform/node-red/flows.json:/data/flows.json:ro
+    ports:
+      - "127.0.0.1:1880:1880"
+
 volumes:
   pgdata:
   jwks:
   s3data:
   mmdata:
+  nrdata:

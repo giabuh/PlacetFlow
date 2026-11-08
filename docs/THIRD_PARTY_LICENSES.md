@@ -16,6 +16,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `flowable/flowable-rest:7.1.0` | `docker-compose.yml` | Apache-2.0 |
 | `mattermost/mattermost-team-edition:12.0.2` | `docker-compose.yml` | MIT (bản Team Edition biên dịch sẵn) |
 | `node:22-alpine` | `app/Dockerfile` | MIT |
+| `nodered/node-red:4.1` | `docker-compose.yml` | Apache-2.0 |
 | `ollama/ollama:0.12.6` | `app/compose.yml` | MIT |
 | `pgvector/pgvector:pg17` | `docker-compose.yml` | PostgreSQL |
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |

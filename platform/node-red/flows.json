@@ -1,0 +1,111 @@
+[
+  {
+    "id": "dxos-tab",
+    "type": "tab",
+    "label": "DX-OS webhook",
+    "disabled": false,
+    "info": "Nhận sự kiện của DX-OS tại POST /dxos, kiểm chữ ký, ghi mỗi sự kiện một dòng vào /data/du-lieu/nhat-ky.csv.\nCột: lúc, sự kiện, tổ chức, quy trình (hoặc mức của mục bản tin), tiêu đề (hoặc nội dung), bước, kết quả, số tiền, đơn vị, link."
+  },
+  {
+    "id": "dxos-in",
+    "type": "http in",
+    "z": "dxos-tab",
+    "name": "POST /dxos",
+    "url": "/dxos",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 120,
+    "y": 100,
+    "wires": [
+      [
+        "dxos-check"
+      ]
+    ]
+  },
+  {
+    "id": "dxos-check",
+    "type": "function",
+    "z": "dxos-tab",
+    "name": "Kiểm chữ ký",
+    "func": "// Kiểm chữ ký X-DXOS-Signature: HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET.\n// Thân đã được đọc thành JSON; JSON.stringify trả lại đúng chuỗi DX-OS đã gửi.\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst got = String(msg.req.get('x-dxos-signature') || '')\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.get('x-dxos-delivery') || ''))\n  return [null, msg]\n}\n// Một ô CSV: trong ngoặc kép; ô bắt đầu bằng = + - @ được thêm ' để Excel không chạy như công thức.\nconst cell = (x) => { const s = String(x ?? ''); return '\"' + (/^[=+@-]/.test(s) ? \"'\" + s : s).replace(/\"/g, '\"\"') + '\"' }\nconst p = msg.payload\nconst d = p.data || {}\nmsg.payload = [p.at, p.event, p.org, d.process || d.level, d.title || d.text, d.step, d.outcome, d.amount, d.unit, d.link].map(cell).join(',')\nnode.status({ fill: 'green', shape: 'dot', text: p.event + ' ' + new Date().toLocaleTimeString('vi-VN') })\nreturn [msg, null]",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      }
+    ],
+    "x": 310,
+    "y": 100,
+    "wires": [
+      [
+        "dxos-csv",
+        "dxos-log"
+      ],
+      [
+        "dxos-deny"
+      ]
+    ]
+  },
+  {
+    "id": "dxos-csv",
+    "type": "file",
+    "z": "dxos-tab",
+    "name": "Ghi nhat-ky.csv",
+    "filename": "/data/du-lieu/nhat-ky.csv",
+    "filenameType": "str",
+    "appendNewline": true,
+    "createDir": true,
+    "overwriteFile": "false",
+    "encoding": "utf8",
+    "x": 520,
+    "y": 80,
+    "wires": [
+      [
+        "dxos-ok"
+      ]
+    ]
+  },
+  {
+    "id": "dxos-ok",
+    "type": "http response",
+    "z": "dxos-tab",
+    "name": "Đã nhận",
+    "statusCode": "204",
+    "headers": {},
+    "x": 720,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "dxos-deny",
+    "type": "http response",
+    "z": "dxos-tab",
+    "name": "Sai chữ ký",
+    "statusCode": "401",
+    "headers": {},
+    "x": 520,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "dxos-log",
+    "type": "debug",
+    "z": "dxos-tab",
+    "name": "Dòng đã ghi",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 520,
+    "y": 120,
+    "wires": []
+  }
+]

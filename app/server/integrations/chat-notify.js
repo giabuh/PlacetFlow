@@ -32,16 +32,16 @@ const SYNC_MS = 60_000
 const WINDOW_MS = 2 * 3600_000
 const LATE_MS = OVERDUE_HOURS * 3600_000
 const RETRY_SEC = [10, 30, 120, 600, 1800]
-const MAX_ATTEMPTS = 8
+export const MAX_ATTEMPTS = 8
 // shortcut: one page of 200 for users, members and role holders; page through them when an organization grows past it.
 const PAGE = 200
 // The morning bulletin, in minutes after midnight Vietnam time (UTC+7, no daylight saving).
-const BULLETIN_AT = 7 * 60 + 30
+export const BULLETIN_AT = 7 * 60 + 30
 // An item still open is told again after this many days; a new item the first morning it appears.
-const REMIND_DAYS = 7
+export const REMIND_DAYS = 7
 // Lines in one post; the rest are on the overview.
 const BULLETIN_LINES = 10
-const vnMinutes = (ms) => Math.floor((ms + 7 * 3600_000) / 60_000) % 1440
+export const vnMinutes = (ms) => Math.floor((ms + 7 * 3600_000) / 60_000) % 1440
 const enc = encodeURIComponent
 const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 
@@ -54,6 +54,16 @@ export function plain(s, max = 200) {
 
 export const channelName = (role) => String(role).toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64)
 export const retryDelay = (attempts) => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
+
+// Tasks created and requests finished since `since`, with their process variables, minus what `seen` holds ("task:<id>",
+// "end:<id>"). The chat bot and the webhook (webhook.js) both read Flowable through it.
+export async function recentWork(gw, svc, since, seen = new Set()) {
+  const fresh = (res, kind) => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
+  const tasks = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
+  const ended = fresh(await gw(svc, '/workflow/query/historic-process-instances',
+    { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
+  return { tasks, ended }
+}
 
 // The outbox rows for what happened. tasks: Flowable tasks with their process variables and `groups`;
 // ended: finished process instances with variables; threads: request id → channels holding a thread about it;
@@ -136,6 +146,7 @@ export function mattermost({ url, token, fetcher = fetch }) {
 export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = console, now = Date.now }) {
   const ids = { bot: null, team: null }
   const channels = new Map() // role → channel id
+  const shown = new Map() // role → the channel's display name in Mattermost
   let labels = new Map() // role → channel display name
   let cutoff = null // first run ever: nothing before the bot started is announced
   let lastSync = 0
@@ -161,6 +172,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
       ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose: `Việc chờ ${label} duyệt, do bot DX-OS báo` })
     }
     channels.set(role, ch.id)
+    shown.set(role, ch.display_name)
     return ch.id
   }
   // Keycloak usernames → ids of the Mattermost accounts that exist (made when a person first opens the chat).
@@ -201,9 +213,19 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   }
   async function sync() {
     const roles = await gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban')
-    labels = new Map(roles.map((r) => [r.ma, r.phong_ban || r.ten]))
+    // "Phòng Kế toán · Kế toán trưởng": two roles of one department are told apart; "Ban Giám đốc" once, not twice.
+    const labelOf = (r) => (r.phong_ban && r.ten && r.phong_ban !== r.ten ? `${r.phong_ban} · ${r.ten}` : r.phong_ban || r.ten || r.ma)
+    labels = new Map(roles.map((r) => [r.ma, labelOf(r).slice(0, 64)]))
     await syncTeam()
-    for (const r of roles) if (r.phong_ban) await channel(r.ma)
+    for (const r of roles) {
+      if (!r.phong_ban) continue
+      const id = await channel(r.ma)
+      // A channel made under an older name (or before a role was renamed) takes the current one.
+      if (shown.get(r.ma) !== labels.get(r.ma)) {
+        await mm('PUT', `/channels/${id}/patch`, { display_name: labels.get(r.ma) })
+        shown.set(r.ma, labels.get(r.ma))
+      }
+    }
     for (const [role, id] of channels) await syncChannel(role, id)
   }
 
@@ -214,9 +236,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const seen = new Set((await gw(svc, `/data/chat_outbox?select=key&created_at=gte.${enc(iso(now() - WINDOW_MS))}`))
       .map((r) => r.key.split(':').slice(0, 2).join(':')))
     const fresh = (res, kind) => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
-    const tasks = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
-    const ended = fresh(await gw(svc, '/workflow/query/historic-process-instances',
-      { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
+    const { tasks, ended } = await recentWork(gw, svc, since, seen)
     // Tasks that crossed the overdue mark inside the window (the same window, moved back by OVERDUE_HOURS).
     const late = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: {
       createdAfter: iso(Math.max(now() - WINDOW_MS, cutoff) - LATE_MS), createdBefore: iso(now() - LATE_MS), includeProcessVariables: true, size: 200 } }), 'late')

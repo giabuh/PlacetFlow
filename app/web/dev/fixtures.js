@@ -67,7 +67,7 @@ export const roleAdmin = () => ({
   unlabeled: ['khao-thi', 'ma-la-chua-co'],
 })
 
-// The BFF's /api/admin/status: the six core services measured for quan-tri-he-thong.
+// The BFF's /api/admin/status: the six core services measured for quan-tri-he-thong, and the webhook line.
 export const systemStatus = () => ({
   checkedAt: new Date().toISOString(),
   services: [
@@ -78,6 +78,7 @@ export const systemStatus = () => ({
     { id: 'storage', label: 'Lưu trữ tệp (SeaweedFS)', ok: true, ms: 11 },
     { id: 'ai', label: 'AI', ok: true, ms: 24 },
   ],
+  webhook: { on: true, lastSent: new Date(Date.now() - 4 * 60_000).toISOString(), pending: 0, failed: 1 },
 })
 
 // The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.

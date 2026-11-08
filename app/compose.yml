@@ -72,6 +72,10 @@ services:
       # Team chat (profile chat): the bot token is written by scripts/setup-chat.sh; empty means chat is off.
       MATTERMOST_URL: http://mattermost:8065/chat
       MATTERMOST_BOT_TOKEN: ${MATTERMOST_BOT_TOKEN:-}
+      # Outgoing webhook: on when both are set (docs/guides/CONFIGURATION.md, "Webhook ra").
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      WEBHOOK_ALLOW_HTTP: ${WEBHOOK_ALLOW_HTTP:-false}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
     depends_on:
       app-migrate: { condition: service_completed_successfully }
