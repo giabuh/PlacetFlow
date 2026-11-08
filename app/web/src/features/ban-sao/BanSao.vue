@@ -15,7 +15,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
 import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
-import { GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName } from './ban-sao.js'
+import { DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName, groupCounts, visibleGraph } from './ban-sao.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -144,6 +144,21 @@ const grouped = computed(() => {
 })
 const summary = computed(() => summaryLine(shown.value.nodes.length, shown.value.edges.length, skeleton.value.limited))
 const hasAdded = computed(() => added.value.nodes.length > 0)
+// The group filter: what the drawing shows. What the user opened (added nodes, the selected one) stays drawn whatever its group.
+const on = ref(new Set(DEFAULT_GROUPS))
+function toggle(name) {
+  const next = new Set(on.value)
+  if (next.has(name)) next.delete(name)
+  else next.add(name)
+  on.value = next
+}
+const pinned = computed(() => new Set([...added.value.nodes.map((n) => n.key), ...(selected.value ? [selected.value] : [])]))
+const drawn = computed(() => visibleGraph(shown.value, on.value, pinned.value))
+const counts = computed(() => groupCounts(shown.value.nodes))
+// Closing the card gives the drawing the whole width again; an answer still on its way for it is dropped.
+function closePanel() { seenNode++; selected.value = null; panel.value = null }
+// The drawing fills the page below the toolbar (hidden on a phone, where the list shows).
+const GRAPH_HEIGHT = 'height: max(520px, calc(100vh - 16rem))'
 </script>
 
 <template>
@@ -179,10 +194,10 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
       <p class="mt-3 text-small text-fog">{{ PERMISSION_LINE }}</p>
     </UiPanel>
 
-    <div class="grid gap-4 lg:grid-cols-3">
-      <UiPanel flush class="lg:col-span-2">
-        <div :class="showList ? 'hidden' : 'hidden md:block'" class="h-80 lg:h-screen">
-          <GraphView :nodes="shown.nodes" :edges="shown.edges" :selected="selected" @select="open" />
+    <div class="grid gap-4" :class="panel ? 'lg:grid-cols-3' : ''">
+      <UiPanel flush :class="panel ? 'lg:col-span-2' : ''">
+        <div :class="showList ? 'hidden' : 'hidden md:block'" :style="GRAPH_HEIGHT">
+          <GraphView :nodes="drawn.nodes" :edges="drawn.edges" :selected="selected" @select="open" />
         </div>
         <div :class="showList ? '' : 'md:hidden'">
           <UiTable :columns="columns" :rows="rows" row-key="key" :page-size="20" :empty="loaded ? 'Chưa có mục nào.' : 'Đang tải…'">
@@ -191,15 +206,18 @@ const hasAdded = computed(() => added.value.nodes.length > 0)
             <template #cell-an="{ row }">{{ row.an > 0 ? `+${row.an}` : '0' }}</template>
           </UiTable>
         </div>
-        <ul class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ash px-4.5 py-3 text-micro text-steel" aria-label="Chú giải">
-          <li v-for="g in GROUPS" :key="g.name" class="flex items-center gap-1.5">
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.5" :class="g.classes" /></svg>
-            {{ g.name }}
-          </li>
-        </ul>
+        <div class="flex flex-wrap gap-2 border-t border-ash px-4.5 py-3" role="group" aria-label="Lọc theo nhóm">
+          <button v-for="g in counts" :key="g.name" type="button" :aria-pressed="on.has(g.name)"
+            class="flex items-center gap-1.5 rounded-full border border-ash px-3 py-1 text-micro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+            :class="on.has(g.name) ? 'text-charcoal' : 'text-fog'" @click="toggle(g.name)">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.5" :class="on.has(g.name) ? g.classes : 'fill-canvas stroke-smoke'" /></svg>
+            {{ g.name }} {{ g.count }}
+          </button>
+        </div>
       </UiPanel>
 
       <UiPanel v-if="panel" :title="panel.node.label">
+        <template #actions><UiButton variant="link" aria-label="Đóng chi tiết" @click="closePanel"><span aria-hidden="true">✕</span> Đóng</UiButton></template>
         <UiBadge>{{ kindLabel(panel.node.kind) }}</UiBadge>
         <dl v-if="Object.keys(panel.node.props).length" class="mt-3 flex flex-col gap-1 text-small">
           <div v-for="(v, name) in panel.node.props" :key="name" class="flex gap-3">

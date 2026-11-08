@@ -20,6 +20,13 @@ test('the page: one permission line, downloads, showcase link, legend, list and 
   assert.ok(html.includes('hidden md:block') && html.includes('md:hidden'))
   assert.ok(/<input[^>]*type="date"/.test(html))
   assert.ok(!/class="[^"]*\b(?:bg|text|fill|stroke)-\[/.test(html))
+  const legend = html.slice(html.indexOf('aria-label="Lọc theo nhóm"'))
+  assert.ok(legend.length < html.length, 'the group filter is on the page')
+  assert.equal(legend.match(/aria-pressed="true"/g)?.length, 3)
+  assert.equal(legend.match(/aria-pressed="false"/g)?.length, 2)
+  assert.ok(html.includes('max(520px, calc(100vh - 16rem))'), 'the drawing fills the page height')
+  assert.ok(!html.includes('lg:grid-cols-3'), 'no empty third column before a node is chosen')
+  assert.ok(!html.includes('Đóng chi tiết'), 'no close button without a card')
 })
 
 test('the graph: accessible nodes, +N, cut labels, group classes, selected and pulsing', async () => {
