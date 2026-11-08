@@ -4,10 +4,11 @@
 import { computed } from 'vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
-import { OP_WORDS } from '../model/sentences.js'
+import { OP_WORDS, comparable } from '../model/sentences.js'
 import VariablePicker from './VariablePicker.vue'
 
-const props = defineProps({ id: { type: String, required: true }, cond: { type: Object, required: true }, vars: { type: Array, required: true }, labelOf: { type: Function, default: null } })
+// `inline` keeps the whole condition on one line (no wrapping) for the rule popup; the before and after slots sit on that line.
+const props = defineProps({ id: { type: String, required: true }, cond: { type: Object, required: true }, vars: { type: Array, required: true }, pick: { type: Array, default: null }, labelOf: { type: Function, default: null }, inline: { type: Boolean, default: false } })
 const emit = defineEmits(['change'])
 const BOOLS = [{ value: 'true', label: 'Đúng' }, { value: 'false', label: 'Sai' }]
 const BLANK = { string: '', number: 0, boolean: true }
@@ -16,10 +17,28 @@ const kindOf = (id) => props.vars.find((v) => v.id === id)?.kind ?? 'string'
 const kind = computed(() => props.vars.find((v) => v.id === props.cond.var)?.kind ?? (typeof props.cond.value === 'number' ? 'number' : typeof props.cond.value === 'boolean' ? 'boolean' : 'string'))
 const ops = computed(() => (kind.value === 'number' ? Object.keys(OP_WORDS) : ['==', '!=']).map((o) => ({ value: o, label: OP_WORDS[o] })))
 const other = computed(() => props.vars.find((v) => v.id !== props.cond.var && v.kind === kind.value))
+const row = computed(() => (props.inline ? 'flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto [&>*]:shrink-0' : 'flex min-w-0 flex-wrap items-center gap-2'))
+const grow = computed(() => (props.inline ? 'min-w-32 flex-1 basis-32 shrink!' : ''))
+const choices = computed(() => props.vars.find((v) => v.id === props.cond.var)?.choices)
+// A stored value outside the known set stays selectable as its own text.
+const valueOptions = computed(() => (choices.value && props.cond.value && !choices.value.some((c) => c.value === props.cond.value) ? [...choices.value, { value: props.cond.value, label: String(props.cond.value) }] : choices.value))
+const start = (id) => { const v = props.vars.find((x) => x.id === id); return v?.choices ? v.choices[0].value : BLANK[kindOf(id)] }
+// The data picker offers `pick` (default all); the current data stays listed so an old condition can be read and switched.
+const current = computed(() => props.vars.find((v) => v.id === props.cond.var))
+const offered = computed(() => { const p = props.pick ?? props.vars; return current.value && !p.includes(current.value) ? [...p, current.value] : p })
+const stale = computed(() => current.value && !comparable(current.value))
+const warn = computed(() => {
+  const c = props.cond
+  if (stale.value) return `“${current.value.label}” là chữ tự do: quy tắc này gần như không bao giờ khớp. Hãy chọn dữ liệu khác.`
+  if ('raw' in c || 'ref' in c) return ''
+  return kind.value === 'string' && c.value === '' ? 'Chưa điền giá trị — quy tắc này sẽ không bao giờ khớp.' : ''
+})
+const KIND_WORD = { number: 'số', string: 'chữ', boolean: 'đúng/sai' }
+const noOther = computed(() => (!isRef.value && !other.value ? `Không có dữ liệu ${KIND_WORD[kind.value]} nào khác để so` : undefined))
 const isRef = computed(() => 'ref' in props.cond)
 function toRef(on) {
   const { var: v, op } = props.cond
-  emit('change', on ? { var: v, op, ref: other.value.id } : { var: v, op, value: BLANK[kind.value] })
+  emit('change', on ? { var: v, op, ref: other.value.id } : { var: v, op, value: start(v) })
 }
 function setValue(raw) {
   const value = kind.value === 'number' ? Number(raw) : kind.value === 'boolean' ? raw === 'true' : raw
@@ -28,19 +47,27 @@ function setValue(raw) {
 </script>
 
 <template>
-  <div v-if="'raw' in cond" class="flex min-w-0 flex-wrap items-center gap-2">
-    <VariablePicker :id="`${id}-var`" :label-of="labelOf" :vars="vars" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: BLANK[kindOf($event)] })" />
-    <input :id="`${id}-raw`" maxlength="2000" aria-label="Điều kiện viết tay" :class="control" :value="cond.raw" @change="emit('change', { ...cond, raw: $event.target.value })" />
+  <div class="flex min-w-0 flex-col gap-1">
+  <div v-if="'raw' in cond" :class="row">
+    <slot name="before" />
+    <VariablePicker :id="`${id}-var`" :label-of="labelOf" :vars="offered" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: start($event) })" />
+    <input :id="`${id}-raw`" maxlength="2000" aria-label="Điều kiện viết tay" :class="[control, grow]" :value="cond.raw" @change="emit('change', { ...cond, raw: $event.target.value })" />
+    <slot name="after" />
   </div>
-  <div v-else class="flex min-w-0 flex-wrap items-center gap-2">
-    <VariablePicker :id="`${id}-var`" :label-of="labelOf" :vars="vars" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: BLANK[kindOf($event)] })" />
+  <div v-else :class="row">
+    <slot name="before" />
+    <VariablePicker :id="`${id}-var`" :label-of="labelOf" :vars="offered" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: start($event) })" />
     <UiSelect :id="`${id}-op`" compact aria-label="So sánh" :options="ops" :model-value="cond.op" @update:model-value="emit('change', { ...cond, op: $event })" />
     <VariablePicker v-if="isRef" :id="`${id}-ref`" :label-of="labelOf" label="Dữ liệu so sánh" :vars="vars.filter((v) => v.id !== cond.var)" :kind="kind" :model-value="cond.ref" @update:model-value="emit('change', { ...cond, ref: $event })" />
     <UiSelect v-else-if="kind === 'boolean'" :id="`${id}-value`" compact aria-label="Giá trị" :options="BOOLS" :model-value="String(cond.value)" @update:model-value="setValue" />
-    <input v-else :id="`${id}-value`" maxlength="2000" aria-label="Giá trị" :class="control" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @change="setValue($event.target.value)" />
-    <label class="flex items-center gap-1 text-small">
-      <input :id="`${id}-isref`" type="checkbox" :checked="isRef" :disabled="!isRef && !other" @change="toRef($event.target.checked)" />
+    <UiSelect v-else-if="valueOptions" :id="`${id}-value`" compact aria-label="Giá trị" placeholder="Chọn giá trị" :class="inline ? 'min-w-32 flex-1 basis-32' : ''" :options="valueOptions" :model-value="cond.value" @update:model-value="setValue" />
+    <input v-else :id="`${id}-value`" maxlength="2000" aria-label="Giá trị" :class="[control, grow]" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @change="setValue($event.target.value)" />
+    <label class="flex items-center gap-1 text-small" :class="inline ? 'whitespace-nowrap' : ''" :title="noOther">
+      <input :id="`${id}-isref`" type="checkbox" :checked="isRef" :disabled="!isRef && !other" :aria-label="noOther ? `So với dữ liệu khác. ${noOther}` : undefined" @change="toRef($event.target.checked)" />
       So với dữ liệu khác
     </label>
+    <slot name="after" />
+  </div>
+  <p v-if="warn" :id="`${id}-warn`" class="text-small" :class="stale ? 'text-red-deep' : 'text-amber'">{{ warn }}</p>
   </div>
 </template>

@@ -214,7 +214,7 @@ test('Inspector: the kind picks the form, and only some kinds have a time limit'
   assert.ok((await mount('approval')).el('i-timer-on'))
   assert.ok(!(await mount('end')).el('i-timer-on'))
   const FORM_ID = { start: 'i-f-add', approval: 'i-who-fixed', approvalTask: 'i-who-fixed', staff: 'i-open-staff-builder', revise: 'i-rf-none', end: 'i-out-approved',
-    lookup: 'i-lk-add', screening: 'i-sc-criteria', issue: 'i-doc-template', rule: 'i-r-role', branch: 'i-b-add' }
+    lookup: 'i-open-lookups', screening: 'i-sc-criteria', issue: 'i-doc-template', rule: 'i-ov', branch: 'i-b-add' }
   for (const [kind, id] of Object.entries(FORM_ID)) {
     if (['revise', 'start', 'approvalTask'].includes(kind)) continue // not made by newBlockOps, or no ids of their own
     const x = withBlock(kind, (g) => g)
@@ -257,9 +257,9 @@ test('text.js: the web pattern is the server one, and cleanOps cleans nested str
   assert.deepEqual(cleanOps(ops), [{ op: 'setProps', id: 'x\ny', path: 'props.fields', value: [{ name: 'a b', values: [{ name: 'c d' }], required: true, n: 1 }] }, { op: 'removeEdge', id: 'f1' }])
 })
 
-test('LookupForm: the data-source hint links to the guide', async () => {
+test('LookupPanel: the data-source hint links to the guide', async () => {
   const none = withBlock('lookup')
-  const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
+  const page = await mountSfc(`${F}LookupPanel.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
   assert.equal(page.need('i-lk-guide').props.href, GUIDE_URL)
   assert.match(page.text, /Muốn thêm nguồn của riêng .* thì làm theo /)
 })
@@ -287,9 +287,9 @@ test('ApprovalForm: a staff block opens the form builder from a button, and an a
   assert.equal(ap.el('i-open-staff-builder'), null)
 })
 
-test('branch, rule and screening blocks expand into a dialog with the same form; the panel copy is hidden meanwhile', async () => {
+test('branch and screening blocks expand into a dialog with the same form; the panel copy is hidden meanwhile', async () => {
   const INSPECTOR = 'features/canvas/components/Inspector.vue'
-  for (const kind of ['branch', 'rule', 'screening']) {
+  for (const kind of ['branch', 'screening']) {
     const { g, node } = withBlock(kind)
     const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })
     const dupes = () => { const seen = []; page.find((p) => { if (p.id) seen.push(p.id); return false }); return seen.length - new Set(seen).size }
@@ -304,4 +304,30 @@ test('branch, rule and screening blocks expand into a dialog with the same form;
   }
   const { g, node } = withBlock('lookup')
   assert.equal((await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })).el('i-expand'), null)
+})
+
+test('Inspector: a rule block shows its table to read with "Sửa quy tắc"; the form is only in the popup', async () => {
+  const INSPECTOR = 'features/canvas/components/Inspector.vue'
+  const { g, node } = withBlock('rule')
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })
+  const dupes = () => { const seen = []; page.find((p) => { if (p.id) seen.push(p.id); return false }); return seen.length - new Set(seen).size }
+  assert.ok(page.el('i-ov') && page.el('i-edit-rule'))
+  assert.equal(page.el('i-expand'), null)
+  for (const id of ['i-r-role', 'i-r-name', 'i-q-add', 'i-qo-add']) assert.equal(page.el(id), null, `${id} is not editable in the panel`)
+  assert.ok(page.text.includes('Sửa quy tắc'))
+  await page.click('i-edit-rule')
+  assert.ok(page.el('i-r-role') && page.el('i-q-add'))
+  assert.equal(dupes(), 0)
+  assert.ok(page.text.includes('Đóng'))
+  await page.press('Đóng')
+  assert.ok(page.el('i-edit-rule') && !page.el('i-r-role'))
+})
+
+test('CondEditor: inline keeps one line and leaves the default layout alone', async () => {
+  const props = { id: 'c', cond: { var: 'muc1', op: '>', value: 1 }, vars: [{ id: 'muc1', label: 'Số tiền', kind: 'number', group: 'g' }] }
+  const plain = await mountSfc(`${F}CondEditor.vue`, { spec: null, ...props })
+  const inline = await mountSfc(`${F}CondEditor.vue`, { spec: null, ...props, inline: true })
+  assert.match(plain.need('c-value').parent.props.class, /flex-wrap/)
+  assert.match(inline.need('c-value').parent.props.class, /flex-nowrap/)
+  assert.equal(plain.need('c-value').props.class.includes('flex-1'), false)
 })

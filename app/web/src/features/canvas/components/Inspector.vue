@@ -17,8 +17,9 @@ import ApprovalForm from '../forms/ApprovalForm.vue'
 import BranchForm from '../forms/BranchForm.vue'
 import EndForm from '../forms/EndForm.vue'
 import IssueForm from '../forms/IssueForm.vue'
-import LookupForm from '../forms/LookupForm.vue'
+import LookupPanel from '../forms/LookupPanel.vue'
 import ReviseForm from '../forms/ReviseForm.vue'
+import RuleOverview from '../forms/RuleOverview.vue'
 import RuleForm from '../forms/RuleForm.vue'
 import ScreeningForm from '../forms/ScreeningForm.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
@@ -26,17 +27,21 @@ import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
 import FormBuilder from './FormBuilder.vue'
 import { ackKey } from '../model/fixes.js'
+import { labelsFor } from '../model/label-ctx.js'
 import { blockData, isSystem, labelOf, reviewerSees } from '../model/data-view.js'
 
 const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] }, openForm: { type: String, default: null } })
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable', 'form-used'])
 const FORM = {
   approval: ApprovalForm, approvalTask: ApprovalForm, staff: ApprovalForm, revise: ReviseForm, end: EndForm,
-  lookup: LookupForm, screening: ScreeningForm, issue: IssueForm, issueTask: IssueForm, rule: RuleForm, branch: BranchForm,
+  lookup: LookupPanel, screening: ScreeningForm, issue: IssueForm, issueTask: IssueForm, rule: RuleForm, branch: BranchForm,
 }
-const EXPANDABLE = new Set(['branch', 'rule', 'screening'])
+const EXPANDABLE = new Set(['branch', 'screening'])
 const expanded = ref(false)
 const tab = ref('set')
+// A rule block is edited in the popup only; the panel shows its table to read.
+const ruleTable = computed(() => (props.node.kind === 'rule' ? props.graph.tables.find((x) => x.key === props.node.props.table) : null))
+const labelFor = computed(() => labelsFor(props.graph, props.catalog))
 // The builder opens only when the screen asks for it (a click on the start block), never on a drag or keyboard selection.
 const builder = ref(false)
 watch(() => props.openForm, (id) => { if (id && id === props.node.id && props.node.kind === 'start') { builder.value = true; emit('form-used') } }, { immediate: true })
@@ -85,6 +90,13 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         <div><UiButton id="i-open-builder" variant="primary" @click="builder = true">Mở trình tạo biểu mẫu</UiButton></div>
         <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" @ops="out($event)" @close="builder = false" />
       </div>
+      <template v-else-if="node.kind === 'rule'">
+        <template v-if="!expanded">
+          <RuleOverview v-if="ruleTable" :table="ruleTable" :label-of="labelFor" />
+          <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
+          <div><UiButton id="i-edit-rule" variant="primary" @click="expanded = true">Sửa quy tắc</UiButton></div>
+        </template>
+      </template>
       <template v-else>
         <div v-if="EXPANDABLE.has(node.kind)"><UiButton id="i-expand" size="sm" @click="expanded = true">⤢ Mở rộng</UiButton></div>
         <component :is="FORM[node.kind]" v-if="!expanded" v-bind="bodyProps" @ops="out($event)" />

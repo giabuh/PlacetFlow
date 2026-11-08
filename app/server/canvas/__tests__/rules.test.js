@@ -131,7 +131,7 @@ test('lookup-privacy', () => {
   const f = ruleFindings(copy((g) => g.lookups.push(sv)), ctx)
   assert.deepEqual(f.map((x) => x.code), ['lookup-privacy'])
   assert.equal(f[0].var, 'sv')
-  assert.deepEqual(codes(copy((g) => g.lookups.push({ ...sv, from: 'cb_ma_cb' }))), [])
+  assert.deepEqual(codes(copy((g) => g.lookups.push({ ...sv, view: 'can_bo', column: 'ma_cb', from: 'cb_ma_cb' }))), ['lookup-duplicate'])
   // a chain keyed from a typed field is not the sender's
   const chain = copy((g) => { g.lookups[0].from = 'title'; g.lookups[0].view = 'dinh_muc_con_lai'; g.lookups[0].column = 'don_vi'; g.lookups.push({ ...sv, from: 'cb_don_vi' }) })
   assert.deepEqual(codes(chain), ['lookup-privacy'])
@@ -141,8 +141,8 @@ test('an unresolved source excuses the whole chain, and only the lookup it names
   const unresolved = [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }]
   const chain = (fn) => copy((g) => {
     g.lookups[0].view = 'x'
-    g.lookups.push({ order: 2, name: 'sv', view: 'students', column: 'student_id', from: 'cb_ma_cb' })
-    g.lookups.push({ order: 3, name: 'sv2', view: 'students', column: 'student_id', from: 'sv_student_id' })
+    g.lookups.push({ order: 2, name: 'sv', view: 'can_bo', column: 'ma_cb', from: 'cb_ma_cb' })
+    g.lookups.push({ order: 3, name: 'sv2', view: 'students', column: 'student_id', from: 'sv_ma_cb' })
     g.imports = { unresolved }
     fn?.(g)
   })
@@ -158,4 +158,62 @@ test('an unresolved source excuses the whole chain, and only the lookup it names
 test('group-unknown messages name the block, never a bare code error', () => {
   const m = ruleFindings(cases['group-unknown'], ctx)[0].message
   assert.ok(!m.includes('"la"') && m.includes('không còn trong đơn vị này') && !m.includes('Mã nhóm'), m)
+})
+
+test('lookup-key-match: a value that can never equal the key column is an error, once', () => {
+  const add = (l, fn) => copy((g) => { fn?.(g); g.lookups.push({ order: 2, column: 'ma_cb', ...l }) })
+  const keyMatch = (g) => codes(g).filter((c) => c === 'lookup-key-match')
+  const bad = (g) => { const f = ruleFindings(g, ctx).filter((x) => x.code === 'lookup-key-match'); assert.equal(f.length, 1); assert.equal(f[0].severity, 'error'); return f[0] }
+  // a department column never matches an employee-id key
+  const f = bad(add({ name: 'nv2', view: 'can_bo', from: 'cb_don_vi' }))
+  assert.equal(f.var, 'nv2')
+  assert.ok(f.message.includes('khác loại'), f.message)
+  // an earlier unit column keys the unit-keyed ledger; the same source twice by it is fine
+  assert.deepEqual(codes(add({ name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' })), [])
+  // start fields: a number cannot key a text column; a field marked amount cannot key don_vi; one marked unit can
+  const dm = (from) => ({ name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from })
+  bad(add(dm('soTien')))
+  const withField = (f) => (g) => node(g, 'start').props.fields.push({ required: true, type: 'string', ...f })
+  bad(add(dm('mt'), withField({ id: 'mt', name: 'Tiền chữ', meaning: 'amount' })))
+  assert.deepEqual(keyMatch(add(dm('dv'), withField({ id: 'dv', name: 'Đơn vị', meaning: 'unit' }))), [])
+  assert.deepEqual(keyMatch(add(dm('tx'), withField({ id: 'tx', name: 'Mã' }))), [])
+  // lookup-from and lookup-privacy already say it: no second finding
+  assert.deepEqual(codes(add({ name: 'nv2', view: 'can_bo', from: 'nope' })), ['lookup-from'])
+  assert.deepEqual(codes(add({ name: 'sv', view: 'students', column: 'student_id', from: 'title' })), ['lookup-privacy'])
+})
+
+test('lookup-duplicate: the same source by the same value twice warns', () => {
+  const two = (from) => copy((g) => g.lookups.push({ order: 2, name: 'cb2', view: 'can_bo', column: 'ma_cb', from }))
+  const f = ruleFindings(two('initiator'), ctx)
+  assert.deepEqual(f.map((x) => x.code), ['lookup-duplicate'])
+  assert.equal(f[0].severity, 'warning')
+  assert.equal(f[0].var, 'cb2')
+  assert.match(f[0].message, /^Nguồn ".+" đã được tra theo cùng giá trị ở trên: bỏ bớt một lần tra$/)
+})
+
+test('lookup-key-match offers "Tra theo người gửi" for a personal source only', async () => {
+  const { withFix } = await import('../fixes.js')
+  const mk = (view, from) => copy((g) => g.lookups.push({ order: 2, name: 'x', view, column: view === 'can_bo' ? 'ma_cb' : 'don_vi', from }))
+  const personal = mk('can_bo', 'cb_don_vi')
+  const f = withFix(ruleFindings(personal, ctx).find((x) => x.code === 'lookup-key-match'), personal, ctx)
+  assert.equal(f.fix.label, 'Tra theo người gửi')
+  assert.equal(f.fix.ops[0].value.find((l) => l.name === 'x').from, 'initiator')
+  const shared = mk('dinh_muc_con_lai', 'soTien')
+  const g = ruleFindings(shared, ctx).find((x) => x.code === 'lookup-key-match')
+  assert.equal(withFix(g, shared, ctx).fix, undefined)
+})
+
+test('lookup-key-match: a source with no columns does not crash the check', () => {
+  const empty = { ...ctx, sources: { ...sources, vacant: { ca_nhan: false, cot: {} } } }
+  const g = copy((x) => x.lookups.push({ order: 2, name: 'vc', view: 'vacant', column: 'x', from: 'title' }))
+  assert.doesNotThrow(() => ruleFindings(g, empty))
+  assert.ok(!codes(g, empty).includes('lookup-key-match'))
+})
+
+test('lookup-duplicate: a source traced by its own key read back from an earlier lookup of it is a warning only', () => {
+  const g = copy((x) => x.lookups.push({ order: 2, name: 'cb2', view: 'can_bo', column: 'ma_cb', from: 'cb_ma_cb' }))
+  const f = ruleFindings(g, ctx)
+  assert.deepEqual(f.map((x) => [x.code, x.severity]), [['lookup-duplicate', 'warning']])
+  assert.equal(f[0].var, 'cb2')
+  assert.deepEqual(codes(copy((x) => x.lookups.push({ order: 2, name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' }))), [])
 })

@@ -174,6 +174,12 @@ const BUILDERS = {
     if (!g.lookups.some((l) => l.name === f.var)) return null
     return { label: `Tra theo ${labelCtx(ctx).words.t('nguoiGui')}`, ops: [{ op: 'setProcess', path: 'lookups', value: g.lookups.map((l) => (l.name === f.var ? { ...l, from: 'initiator' } : l)) }] }
   },
+  // Only a personal source is keyed by the sender; a shared one keyed by something else has no single right value to offer.
+  'lookup-key-match'(f, g, ctx) {
+    const l = g.lookups.find((x) => x.name === f.var)
+    if (!l || ctx.sources?.[l.view]?.ca_nhan === false) return null
+    return BUILDERS['lookup-privacy'](f, g, ctx)
+  },
 }
 
 export function withFix(finding, graph, ctx) {
