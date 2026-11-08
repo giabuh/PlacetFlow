@@ -54,6 +54,7 @@ import { createImpactService } from './ekg/service.js'
 import { createEmbedder, indexRequests } from './ekg/embed.js'
 import { ekgRoutes } from './ekg/routes.js'
 import { createLienThong } from './ekg/lien-thong.js'
+import { createNguonNgoai } from './ekg/nguon-ngoai.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
@@ -115,6 +116,7 @@ app.get('/healthz', async () => ({ ok: true }))
 // The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
 // Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
 const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
+const nguonNgoai = deps.nguonNgoai ?? createNguonNgoai({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
 const embedder = deps.embedder ?? createEmbedder({ log: app.log })
 const live = deps.live ?? createLive()
 const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile,
@@ -127,7 +129,7 @@ const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, s
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, mapper, embedder, narrateBulletin }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -156,6 +158,7 @@ banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
+app.decorate('nguonNgoai', nguonNgoai)
 app.decorate('ekg', ekg)
 // The chat bot, set by the main block when chat is on: "Gửi bản tin ngay" posts through it.
 app.decorate('chat', null)
@@ -192,6 +195,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await waitForPlatform(app)
   // The graph's first sync, then every 5 minutes and after each change.
   app.ekgSync.start()
+  // CSV sources are read again every 30 minutes.
+  app.nguonNgoai.start()
   // On every deployment: a draft left by a crash is never used again. In the background, so it delays nothing.
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })

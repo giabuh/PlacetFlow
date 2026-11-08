@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The routes of spec 2 (C8): the integration map for whoever answers for the organization's data, the registration of
-// department sources for the system administrator, and the proposal behind a confirmation task for whoever may handle it.
+// department sources for the system administrator (and the CSV links that become sources, nguon-ngoai.js), and the proposal
+// behind a confirmation task for whoever may handle it.
 // Proposals and links are service-only: every read here uses the BFF's token after the caller's role is checked.
 import { HttpError } from '../errors.js'
 import { isSystemAdmin } from '../system/status.js'
@@ -45,7 +46,7 @@ export function checkEntry(body, { source, units }) {
 }
 
 export function lienThongRoutes(app, ctx) {
-const { gw, bffToken, allowedTask, lienThong, mapper, aiLimit, ekgSync } = ctx
+const { gw, bffToken, allowedTask, lienThong, nguonNgoai, mapper, aiLimit, ekgSync } = ctx
 
 const unitsOf = (svc) => gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
 const requireSystemAdmin = (user) => { if (!isSystemAdmin(user.roles)) throw new HttpError(403, NOT_ADMIN) }
@@ -74,11 +75,12 @@ app.get('/api/lien-thong/ban-do', async (req) => {
 app.get('/api/admin/lien-thong/nguon', async (req) => {
   requireSystemAdmin(req.user)
   const svc = await bffToken()
-  const [registry, catalog, decided, units] = await Promise.all([
+  const [registry, catalog, decided, units, links] = await Promise.all([
     gw(svc, '/data/ekg_nguon?select=view,nhan,phong_ban,thuc_the,khoa,khai_niem,don_vi,ca_nhan,trang_thai,goc&order=view'),
     gw(svc, '/data/nguon_du_lieu?select=view,nhan,phong_ban,cot,ca_nhan&order=view'),
     gw(svc, '/data/ekg_de_xuat?loai=eq.nguon&select=khoa_van_tay,ket_qua'),
     unitsOf(svc),
+    nguonNgoai.list(svc),
   ])
   const last = new Map(decided.map((d) => [d.khoa_van_tay.slice('nguon:'.length), d.ket_qua]))
   // A pending or returned registration stays a candidate: the administrator edits it and sends it again.
@@ -91,6 +93,7 @@ app.get('/api/admin/lien-thong/nguon', async (req) => {
     candidates: catalog.filter((c) => !active.has(c.view) && !c.view.startsWith('ekg_'))
       .map((c) => ({ view: c.view, nhan: c.nhan, phong_ban: c.phong_ban, ca_nhan: c.ca_nhan, columns: columnsOf(c.cot) })),
     units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: Boolean(u.nhom_truong) })),
+    links,
     concepts: Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind,
       { label: KIND_LABEL[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c] })) }])),
   }
@@ -131,6 +134,19 @@ app.post('/api/admin/lien-thong/nguon', async (req) => {
     goc: entry.goc, nhan: source.nhan, phong_ban: source.phong_ban, don_vi: entry.unit.ma_dv, ca_nhan: source.ca_nhan, noi_dung }, entry.unit.nhom_truong)
   req.log.info({ view: source.view, by: req.user.username }, 'ekg source registered, waiting for its head')
   return { id: saved.id, view: source.view, state: 'cho-xac-nhan' }
+})
+
+// A CSV link becomes the catalog view ngoai_<slug>, read once now: a link that cannot be read is not kept.
+app.post('/api/admin/lien-thong/csv', async (req) => {
+  requireSystemAdmin(req.user)
+  const added = await nguonNgoai.add(req.body, req.user)
+  req.log.info({ view: added.view, rows: added.rows, by: req.user.username }, 'csv source added')
+  return added
+})
+
+app.post('/api/admin/lien-thong/csv/:slug/lam-moi', async (req) => {
+  requireSystemAdmin(req.user)
+  return nguonNgoai.refresh(req.params.slug)
 })
 
 // Who is asked to fix a conflict, not what the graph holds: no confirmation (spec 2, C3).

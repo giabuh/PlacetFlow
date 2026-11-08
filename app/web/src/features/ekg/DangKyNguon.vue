@@ -2,11 +2,14 @@
 <!-- The system administrator's part of the integration map (spec 2, C3 and C9): the registered sources with their state,
      "Sửa và gửi lại" for one waiting or returned, the master values of an active one, "Bỏ đăng ký", and "Đăng ký nguồn":
      pick a catalog view, ask the AI, check each column's meaning, the key and the master values, pick the owner, and send it
-     for the owner's head to confirm. Nothing reaches the graph before that confirmation. -->
+     for the owner's head to confirm. Nothing reaches the graph before that confirmation. Above it, "Thêm nguồn từ link CSV"
+     turns a CSV link into a catalog view (read now, then every 30 minutes), which is then registered like any other. -->
 <script setup>
 import { ref, computed, inject } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
+import { shortDateTime, number } from '../../core/format.js'
+import { input } from '../../ui/classes.js'
 import { toast } from '../../ui/toast.js'
 import { t, T } from '../../core/terms.js'
 import { KEY, sourceState, formOf, setKind, setMeaning, formGap } from './ban-do.js'
@@ -34,6 +37,35 @@ const sourceColumns = computed(() => [
   { key: 'goc', label: 'Là nguồn gốc của' },
   { key: 'actions', label: 'Thao tác', actions: true },
 ])
+
+// --- CSV links: added here, then registered like any catalog view ---
+const linkColumns = [
+  { key: 'ten', label: 'Nguồn từ link', primary: true },
+  { key: 'state', label: 'Lần đọc' },
+  { key: 'actions', label: 'Thao tác', actions: true },
+]
+const adding = ref(null) // { ten, phong_ban, url, token }
+const addError = ref('')
+const openAdd = () => { adding.value = { ten: '', phong_ban: '', url: '', token: '' }; addError.value = '' }
+const addLink = () => run('Đang đọc link…', async () => {
+  addError.value = ''
+  let added
+  try {
+    added = await api('/admin/lien-thong/csv', { method: 'POST', body: adding.value })
+  } catch (e) {
+    addError.value = e.message
+    return
+  }
+  toast({ title: `Đã đọc ${number(added.rows, 0)} dòng của ${adding.value.ten}`, message: 'Bấm "Đăng ký nguồn" và chọn nguồn này để gán nghĩa cho từng cột.' })
+  adding.value = null
+  emit('changed')
+})
+const refresh = (link) => run('Đang đọc lại…', async () => {
+  const answer = await api(`/admin/lien-thong/csv/${encodeURIComponent(link.slug)}/lam-moi`, { method: 'POST', body: {} })
+  toast(answer.error ? { title: `Không đọc được ${link.ten}`, message: `${answer.error}. Dữ liệu lần đọc trước được giữ nguyên.`, tone: 'bad' }
+    : { title: `Đã đọc lại ${number(answer.rows, 0)} dòng của ${link.ten}` })
+  emit('changed')
+})
 
 // --- register, or send a waiting or returned registration again ---
 const form = ref(null)
@@ -153,6 +185,28 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
     </UiTable>
   </UiPanel>
 
+  <UiPanel flush title="Nguồn từ link CSV"
+    :description="`Dữ liệu của ${t('phongBan')} để ở Google Sheets, Excel hay hệ thống khác: dán link CSV, DX-OS đọc ngay rồi đọc lại mỗi 30 phút. Sau đó đăng ký như mọi nguồn khác.`">
+    <template #actions>
+      <UiButton :disabled="!!busy" @click="openAdd">Thêm nguồn từ link CSV</UiButton>
+    </template>
+    <UiTable :columns="linkColumns" :rows="registry.links ?? []" row-key="slug" :page-size="20" empty="Chưa có nguồn nào từ link CSV.">
+      <template #cell-ten="{ row }">
+        <span class="font-medium">{{ row.ten }}</span> · {{ row.phong_ban }} <span class="font-mono text-micro text-fog">{{ row.view }}</span>
+        <small class="block truncate text-micro text-steel" :title="row.url">{{ row.url }}{{ row.coToken ? ' · có token' : '' }}</small>
+      </template>
+      <template #cell-state="{ row }">
+        <UiBadge v-if="row.loi" tone="bad">Lỗi {{ shortDateTime(row.loiLuc) }}</UiBadge>
+        <UiBadge v-else tone="good">{{ number(row.soDong ?? 0, 0) }} dòng</UiBadge>
+        <small v-if="row.loi" class="mt-1 block whitespace-normal text-micro text-steel">{{ row.loi }}. Đang dùng dữ liệu đọc lúc {{ shortDateTime(row.docLuc) }}.</small>
+        <small v-else class="mt-1 block text-micro text-steel">Đọc lúc {{ shortDateTime(row.docLuc) }}</small>
+      </template>
+      <template #cell-actions="{ row }">
+        <UiButton variant="link" :disabled="!!busy" :aria-label="`Đọc lại ${row.ten}`" @click="refresh(row)">Làm mới</UiButton>
+      </template>
+    </UiTable>
+  </UiPanel>
+
   <UiPanel v-if="form" :title="resend ? `Sửa và gửi lại: ${candidate?.nhan ?? form.view}` : 'Đăng ký nguồn'"
     :description="`Trưởng ${t('donVi')} sở hữu đọc bảng này rồi xác nhận hoặc trả lại; chỉ tên cột và dạng dữ liệu được gửi, không có giá trị nào.`">
     <div class="flex flex-col gap-4">
@@ -218,6 +272,27 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
           {{ conceptLabel(v) }}
         </label>
       </fieldset>
+    </div>
+  </UiDialog>
+
+  <UiDialog :open="!!adding" title="Thêm nguồn từ link CSV" confirm-label="Đọc và thêm" :busy="!!busy"
+    :confirm-disabled="!adding?.ten.trim() || !adding?.phong_ban.trim() || !adding?.url.trim()"
+    description="Link phải là HTTPS và đọc được từ Internet. Google Sheets: Tệp → Chia sẻ → Công bố lên web, chọn định dạng CSV; ai có link đó đều xem được, nên chỉ dùng cho dữ liệu không nhạy cảm."
+    @close="adding = null" @confirm="addLink">
+    <div v-if="adding" class="flex flex-col gap-3">
+      <UiAlert v-if="addError" tone="error">{{ addError }}</UiAlert>
+      <UiField id="csv-ten" label="Tên nguồn" required>
+        <input id="csv-ten" v-model="adding.ten" :class="input" maxlength="100" placeholder="Ví dụ: Danh sách xe" />
+      </UiField>
+      <UiField id="csv-phong-ban" :label="T('phongBan')" required>
+        <input id="csv-phong-ban" v-model="adding.phong_ban" :class="input" maxlength="100" placeholder="Ví dụ: Đội xe" />
+      </UiField>
+      <UiField id="csv-url" label="Link CSV" required>
+        <input id="csv-url" v-model="adding.url" :class="input" type="url" inputmode="url" placeholder="https://…" />
+      </UiField>
+      <UiField id="csv-token" label="Token" hint="Không bắt buộc. Gửi kèm dạng Authorization: Bearer; chỉ máy chủ giữ, không hiện lại ở đây.">
+        <input id="csv-token" v-model="adding.token" :class="input" type="password" autocomplete="off" />
+      </UiField>
     </div>
   </UiDialog>
 

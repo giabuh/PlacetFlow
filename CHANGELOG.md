@@ -7,6 +7,7 @@
 
 ### Added
 
+- Nguồn dữ liệu từ link CSV: ở **Liên thông dữ liệu**, quản trị hệ thống bấm **Thêm nguồn từ link CSV** (tên, phòng ban, link HTTPS, token tuỳ chọn). Dữ liệu thành view `api.ngoai_<slug>` trong danh mục và được đăng ký như mọi nguồn khác; đọc lại mỗi 30 phút và khi bấm **Làm mới**, lỗi thì giữ dữ liệu cũ. Chặn địa chỉ nội bộ ở lúc kết nối, không theo chuyển hướng, tối đa 10 giây, 2 MB, 5.000 dòng, 40 cột; token chỉ máy chủ giữ. `POST /api/admin/lien-thong/csv`, `POST /api/admin/lien-thong/csv/:slug/lam-moi`; `api.nguon_ngoai`, `api.nguon_ngoai_nap` (SQL 021).
 - Webhook ra: khi `.env` có `WEBHOOK_URL` (HTTPS) và `WEBHOOK_SECRET`, DX-OS gửi sự kiện `ho-so.can-duyet`, `ho-so.can-bo-sung`, `ho-so.ket-thuc` và `ban-tin.muc-moi` sang hệ thống khác, ký bằng `X-DXOS-Signature` (HMAC-SHA256), không kèm số điện thoại, email hay số tài khoản. Mỗi sự kiện ghi một lần vào `api.webhook_outbox` (SQL 020), gửi lại tối đa 8 lần; chạy cả khi Chat tắt. Trang **Trạng thái hệ thống** có dòng **Webhook**. Profile compose `noi` chạy Node-RED với flow mẫu kiểm chữ ký và ghi `nhat-ky.csv` ([Cấu hình](docs/guides/CONFIGURATION.md#webhook-ra)).
 - Bản tin rủi ro (`GET /api/ban-tin`): trùng liên hệ nhà cung cấp–nhân viên, dữ liệu lệch, ngân sách sắp cạn, tài sản sắp hết hạn, việc duyệt quá hạn, lọc theo người xem. Dữ liệu mẫu liên thông cho công ty vận tải: `app/examples/lien-thong-mau.sql`.
   - Khối **Cần chú ý hôm nay** ở đầu trang Tổng quan.

@@ -18,7 +18,7 @@ const MAX_UNITS = 100
 const DESCRIPTION_MAX = 4000
 
 // Excel writes ';' on Vietnamese systems and quotes a field holding the separator.
-function splitLine(line, sep) {
+export function splitLine(line, sep) {
   const out = []
   let cur = '', quoted = false
   for (let i = 0; i < line.length; i++) {

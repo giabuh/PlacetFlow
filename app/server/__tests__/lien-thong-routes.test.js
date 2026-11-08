@@ -48,6 +48,8 @@ async function fixture(t, over = {}) {
         { id: 2, loai: 'xung-dot', state: 'mo', unit: 'ktoan', title: 'Dữ liệu lệch: Số tài khoản của Ánh Dương', view: 'kt_dt' },
         { id: 3, loai: 'nguon', state: 'mo', unit: 'kho', title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', view: 'kho_tai_san' }], state: {} }
       if (path === '/data/rpc/ekg_nguon_goc') return opts.body.p.view === 'mh_ncc'
+      if (path.startsWith('/data/nguon_ngoai?select=slug,ten,')) return [{ slug: 'doi_xe', ten: 'Danh sách xe', phong_ban: 'Đội xe',
+        url: 'https://a.example/xe.csv', token: 'bi-mat', doc_luc: '2026-11-08T03:00:00Z', so_dong: 12, loi: null, loi_luc: null }]
       if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') { state.completed = opts.body; return null }
       if (path === '/workflow/runtime/tasks/t1') return { id: 't1', name: 'Xác nhận nhà cung cấp', taskDefinitionKey: 'confirmMatch', processInstanceId: 'pi-1', processDefinitionId: state.taskDef, assignee: null }
       if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-kho' }]
@@ -98,6 +100,17 @@ test('the administrator sees the registrations with a returned note, the catalog
   assert.deepEqual(body.candidates[0].columns.map((c) => c.name), ['ma_ts', 'ten', 'ncc_ghi_tay', 'het_bao_hanh'])
   assert.deepEqual(body.units, [{ code: 'kho', name: 'Kho vận', coTruong: true }, { code: 'mh', name: 'Phòng Mua hàng', coTruong: false }])
   assert.equal(body.concepts.Asset.concepts.find((c) => c.value === 'Asset.expiresAt').label, 'Ngày hết hạn')
+  assert.deepEqual(body.links, [{ slug: 'doi_xe', view: 'ngoai_doi_xe', ten: 'Danh sách xe', phong_ban: 'Đội xe', url: 'https://a.example/xe.csv',
+    coToken: true, docLuc: '2026-11-08T03:00:00Z', soDong: 12, loi: null, loiLuc: null }])
+  assert.doesNotMatch(res.body, /bi-mat/, 'the token never leaves the server')
+})
+
+test('CSV links are added and read again by the system administrator only', async (t) => {
+  const { state, call } = await fixture(t)
+  state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
+  assert.equal((await call('/api/admin/lien-thong/csv', { ten: 'X', phong_ban: 'Y', url: 'https://a.example/x.csv' })).statusCode, 403)
+  assert.equal((await call('/api/admin/lien-thong/csv/doi_xe/lam-moi', {})).statusCode, 403)
+  assert.ok(!state.paths.some((p) => p.path.includes('nguon_ngoai')), 'nothing read or written before the role check')
 })
 
 test('a proposal reads 50 rows for their shapes and hands the mapper no value; only catalog views are asked about', async (t) => {
