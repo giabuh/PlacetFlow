@@ -1,29 +1,30 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, single-gate approval and staff blocks: who acts, then the decisions (approval) or the fields to fill (staff). -->
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
-import UiSelect from '../../../ui/UiSelect.vue'
+import { availableVars } from '../model/sentences.js'
 import { roleChoices } from '../model/managers.js'
 import { DECISION_ORDER } from '../model/contract.js'
-import FieldsEditor from './FieldsEditor.vue'
+import FormBuilder from '../components/FormBuilder.vue'
+import { KINDS } from '../model/form-fields.js'
+import { KIND_TITLE } from '../model/blocks.js'
+import { approvalSentence } from '../model/summary.js'
 import GroupPicker from './GroupPicker.vue'
+import VariablePicker from './VariablePicker.vue'
 import { formProps } from './form-props.js'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
+const builder = ref(false)
+const sentence = computed(() => approvalSentence(props.node, props.graph, props.catalog))
 const id = computed(() => props.node.id)
 const fromColumn = computed(() => props.node.props.groupFrom !== null)
 const set = (path, value) => ({ op: 'setProps', id: id.value, path: `props.${path}`, value })
-// Columns a lookup can name approvers from: <lookup>_<column> where the source lists the column in cot_nhom_duyet.
-const columns = computed(() => props.graph.lookups.flatMap((l) => {
-  const source = props.catalog.sources.find((s) => s.view === l.view)
-  return (source?.cot_nhom_duyet ?? []).map((c) => ({ id: `${l.name}_${c}`, label: `${source.nhan}: ${source.cot?.[c]?.nhan ?? c}` }))
-}))
-const fromOptions = computed(() => {
-  const g = props.node.props.groupFrom
-  return [...columns.value.map((c) => ({ value: c.id, label: c.label })), ...(columns.value.some((c) => c.id === g) ? [] : [{ value: g, label: g }])]
-})
+// Columns a lookup can name approvers from (<lookup>_<column>, listed in the source's cot_nhom_duyet) that every path to this block has filled.
+const names = computed(() => new Set(props.graph.lookups.flatMap((l) => (props.catalog.sources.find((s) => s.view === l.view)?.cot_nhom_duyet ?? []).map((c) => `${l.name}_${c}`))))
+const columns = computed(() => availableVars(props.graph, props.catalog, props.dataMap, id.value).filter((v) => names.value.has(v.id)))
 const decisionOn = (d) => props.node.props.decisions.includes(d)
 function decide(d, on) {
   const decisions = DECISION_ORDER.filter((x) => x === 'duyet' || (x === d ? on : decisionOn(x)))
@@ -34,6 +35,7 @@ function decide(d, on) {
 
 <template>
   <div class="flex flex-col gap-4">
+    <p v-if="node.kind !== 'staff'" id="i-appr-sentence" class="rounded-card bg-canvas p-3 text-body">{{ sentence }}</p>
     <fieldset class="flex flex-col gap-2">
       <legend class="text-small font-medium">Ai duyệt</legend>
       <label class="flex items-center gap-2 text-body">
@@ -48,7 +50,7 @@ function decide(d, on) {
       <GroupPicker v-if="!fromColumn" id-prefix="i-grp" legend="Nhóm" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
         @change="emit('ops', [set('groups', $event.length ? $event : null)])" />
       <UiField v-else id="i-from" label="Cột dữ liệu">
-        <UiSelect id="i-from" compact :options="fromOptions" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
+        <VariablePicker id="i-from" label="Cột dữ liệu" :vars="columns" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
       </UiField>
     </fieldset>
     <template v-if="node.kind === 'approval'">
@@ -65,6 +67,13 @@ function decide(d, on) {
       <input id="i-exc" type="checkbox" :checked="node.props.exceptionNote" @change="emit('ops', [set('exceptionNote', $event.target.checked)])" />
       Ghi lý do khi duyệt ngoại lệ
     </label>
-    <FieldsEditor v-if="node.kind === 'staff'" :graph="graph" :node="node" no-file @ops="emit('ops', $event)" />
+    <div v-if="node.kind === 'staff'" class="flex flex-col gap-2">
+      <h3 class="text-small font-semibold">{{ `Biểu mẫu ${node.name}` }}</h3>
+      <ul class="flex flex-col gap-1 text-body">
+        <li v-for="f in node.props.fields" :key="f.id">{{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
+      </ul>
+      <div><UiButton id="i-open-staff-builder" variant="primary" @click="builder = true">Mở trình tạo biểu mẫu</UiButton></div>
+      <FormBuilder :open="builder" :title="`Biểu mẫu ${node.name || KIND_TITLE[node.kind]}`" no-file no-meaning :graph="graph" :node="node" :findings="findings" @ops="emit('ops', $event)" @close="builder = false" />
+    </div>
   </div>
 </template>

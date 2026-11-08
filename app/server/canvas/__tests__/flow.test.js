@@ -8,7 +8,7 @@ import { flowFindings, dataMapOf, genOf, usesOf } from '../flow.js'
 const minimal = () => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
 const col = (thu_tu) => ({ kieu: 'text', thu_tu })
 const sources = {
-  can_bo: { cot: { ma_cb: col(1), ho_ten: col(2), don_vi: col(3), nhom_truong_don_vi: col(4) }, ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'] },
+  can_bo: { nhan: 'Hồ sơ cán bộ', cot: { ma_cb: col(1), ho_ten: col(2), don_vi: col(3), nhom_truong_don_vi: col(4) }, ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'] },
   don_vi: { cot: { ma: col(1), ten: col(2) }, ca_nhan: false, cot_nhom_duyet: [] },
 }
 const ctx = { sources, templates: [], roles: null, callerGroups: [], isNewKey: false }
@@ -91,7 +91,7 @@ test('stale-screening: revise straight back to the approval', () => {
   const f = codes(g, 'stale-screening')
   assert.deepEqual(f.map((x) => [x.node, x.path]), [['approval1', ['revise1', 'approval1']], ['issue1', ['revise1', 'approval1', 'issue1']]])
   assert.equal(f[0].severity, 'error')
-  assert.equal(f[0].message, 'Sau bước Bổ sung, "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc')
+  assert.equal(f[0].message, 'Sau bước Trả lại người gửi sửa, "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc')
 })
 
 test('stale-screening: a screening without the reasons rule after revise still fails, with a path', () => {
@@ -127,7 +127,7 @@ test('group-may-be-empty: guarded only behind a found branch', () => {
   }
   const g = grouped()
   assert.deepEqual(codes(g, 'group-may-be-empty'), [{ severity: 'warning', code: 'group-may-be-empty', node: 'approval1', var: 'cb_found',
-    message: 'Nhóm duyệt của "Phòng A duyệt" lấy từ dữ liệu tra cứu "cb" có thể trống: không ai nhận được việc' }])
+    message: 'Nhóm duyệt của "Phòng A duyệt" lấy từ dữ liệu "Hồ sơ cán bộ" có thể trống: không ai nhận được việc' }])
 
   const behind = (rows, guarded) => {
     const h = grouped()

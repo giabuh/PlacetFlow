@@ -89,12 +89,39 @@ export function pathView(graph, answer) {
   for (const p of answer.path ?? []) {
     const node = graph.nodes.find((n) => n.id === p.node)
     if (!node) continue
-    const portLabel = p.port ? (PORT_LABEL(node)[p.port] ?? '') : ''
-    const why = p.why ?? ''
+    // A branch row's why is already its sentence and the tested value: it is the label, not an aside.
+    const asRow = node.kind === 'branch' && p.why && node.props.rows.some((r) => r.id === p.port)
+    const portLabel = asRow ? p.why : p.port ? (PORT_LABEL(node)[p.port] ?? '') : ''
+    const why = asRow ? '' : p.why ?? ''
     visited.add(node.id)
     if (p.edge) edges.add(p.edge)
     chips[node.id] = why || portLabel
-    steps.push({ node: node.id, name: node.name, port: p.port, portLabel, why })
+    steps.push({ node: node.id, name: node.name, port: p.port, portLabel, why, edge: p.edge ?? null })
   }
   return { visited, edges, chips, steps }
+}
+
+// What the board shows once the walk has reached step k: only the blocks and edges up to there (null k: the whole run).
+export function pathUpTo(view, k) {
+  if (k === null || k === undefined) return view
+  const part = view.steps.slice(0, k + 1)
+  return {
+    visited: new Set(part.map((x) => x.node)),
+    edges: new Set(part.flatMap((x) => (x.edge ? [x.edge] : []))),
+    chips: Object.fromEntries(part.map((x) => [x.node, x.why || x.portLabel])),
+  }
+}
+
+// Plays the path one entry at a time: `step(i, entry)` now, then every `delay` ms; all at once when `reduced`. Returns stop().
+export function playPath(path, { step, delay = 600, reduced = false, timers = globalThis }) {
+  let id = null
+  let done = false
+  const at = (i) => {
+    if (done) return
+    step(i, path[i])
+    if (i + 1 < path.length) id = timers.setTimeout(() => at(i + 1), delay)
+  }
+  if (reduced) path.forEach((entry, i) => step(i, entry))
+  else if (path.length) at(0)
+  return () => { done = true; if (id !== null) timers.clearTimeout(id) }
 }

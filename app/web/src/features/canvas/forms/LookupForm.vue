@@ -41,6 +41,14 @@ function fromOptions(i) {
 }
 // A source with no thu_tu 1 column falls back to its first; the lookup-key-column finding then reports it.
 const keyOf = (view) => { const cols = columnsIn(sourceOf(view)); return cols.find((c) => c.thu_tu === 1) ?? cols[0] }
+// shortcut: the source declares no meaning for its key column, so the known one (don_vi = unit) is matched by id; add pairs here as sources do.
+const KEY_MEANING = { don_vi: 'unit' }
+// A shared source keyed by a column the sender fills in (the start field with that meaning) reads by that field; otherwise by the sender.
+function defaultFrom(view) {
+  const key = keyOf(view)
+  const field = sourceOf(view)?.ca_nhan === false && startFields.value.find((f) => f.meaning && f.meaning === KEY_MEANING[key?.id] && f.required && f.type !== 'file')
+  return field ? field.id : 'initiator'
+}
 const full = computed(() => props.graph.lookups.length >= LOOKUP_LIMIT)
 const label = (l) => `${sourceOf(l.view)?.nhan ?? l.view} (${l.name})`
 
@@ -48,7 +56,7 @@ const save = (lookups, extra = []) => emit('ops', [{ op: 'setProcess', path: 'lo
 function add(view) {
   if (!view || full.value) return
   const order = Math.max(0, ...props.graph.lookups.map((l) => l.order)) + 1
-  save([...props.graph.lookups, { order, name: newLookupName(props.graph, view), view, column: keyOf(view)?.id ?? '', from: 'initiator' }])
+  save([...props.graph.lookups, { order, name: newLookupName(props.graph, view), view, column: keyOf(view)?.id ?? '', from: defaultFrom(view) }])
 }
 // The name stays when the source changes: other blocks may already read `<name>_<column>`.
 const change = (l, patch) => save(props.graph.lookups.map((x) => (x === l ? { ...x, ...patch } : x)))
@@ -59,7 +67,7 @@ function dropContext(l) {
   return sc && context.length !== sc.context.length ? [{ op: 'setProcess', path: 'screening.context', value: context }] : []
 }
 function setView(l, view) {
-  save(props.graph.lookups.map((x) => (x === l ? { ...x, view, column: keyOf(view)?.id ?? '', from: 'initiator' } : x)), dropContext(l))
+  save(props.graph.lookups.map((x) => (x === l ? { ...x, view, column: keyOf(view)?.id ?? '', from: defaultFrom(view) } : x)), dropContext(l))
 }
 const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropContext(l))
 </script>
@@ -75,9 +83,10 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
       <UiField :id="`i-lk${i}-from`" label="Tra theo">
         <UiSelect :id="`i-lk${i}-from`" compact :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
       </UiField>
-      <UiField :id="`i-lk${i}-col`" label="Cột khóa">
+      <UiField :id="`i-lk${i}-col`" label="Tra theo cột">
         <input :id="`i-lk${i}-col`" :class="control" readonly :value="sourceOf(l.view)?.cot?.[l.column]?.nhan ?? l.column" />
       </UiField>
+      <p v-if="sourceOf(l.view)" :id="`i-lk-${i}-adds`" class="text-small text-fog">Sau bước này có thêm: {{ [...columnsIn(sourceOf(l.view)).map((c) => c.nhan), `${sourceOf(l.view).nhan}: có dữ liệu`].join(', ') }}</p>
       <div><UiButton :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">

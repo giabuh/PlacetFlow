@@ -7,7 +7,8 @@ import { area } from '../../../ui/classes.js'
 import { t } from '../../../core/terms.js'
 import { cleanText } from '../model/text.js'
 
-const emit = defineEmits(['describe', 'blank', 'files'])
+const emit = defineEmits(['describe', 'blank', 'files', 'template'])
+defineProps({ templates: { type: Array, default: () => [] } })
 const text = ref('')
 const fileInput = ref(null)
 const length = computed(() => text.value.trim().length)
@@ -51,6 +52,19 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
       </div>
       <input id="start-files" ref="fileInput" class="sr-only" type="file" multiple accept=".zip,.xml,.dmn" aria-label="Chọn tệp" tabindex="-1" @change="pick" />
       <UiButton id="start-pick" class="mt-auto w-full" @click="openPicker">Chọn tệp từ máy</UiButton>
+    </section>
+    <section v-if="templates.length" :class="tile">
+      <h3 class="text-title font-semibold">▤ Bắt đầu từ mẫu</h3>
+      <ul class="flex flex-col gap-2">
+        <li v-for="m in templates" :key="m.id">
+          <button :id="`start-template-${m.id}`" type="button"
+            class="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-card border border-smoke bg-canvas p-3 text-left hover:bg-paper"
+            @click="emit('template', m.id)">
+            <span class="text-body font-medium">{{ m.name }}</span>
+            <span v-if="m.description" class="text-small text-slate">{{ m.description }}</span>
+          </button>
+        </li>
+      </ul>
     </section>
   </div>
 </template>

@@ -42,8 +42,8 @@ for (const path of VALID) {
     const g = specToGraph(spec, { sources: SOURCES })
     // The built start event is unnamed; the drawn Start block carries the blank canvas's title instead.
     const read = canonGraph(readBuilt(spec), { sources: SOURCES })
-    assert.equal(g.nodes.find((n) => n.kind === 'start').name, 'Bắt đầu')
-    read.nodes.find((n) => n.kind === 'start').name = 'Bắt đầu'
+    assert.equal(g.nodes.find((n) => n.kind === 'start').name, 'Người gửi nộp hồ sơ')
+    read.nodes.find((n) => n.kind === 'start').name = 'Người gửi nộp hồ sơ'
     assert.deepEqual(strip(g), strip(read))
     assert.equal(g.layout, 'auto')
     assert.deepEqual(g.nodes.map((n) => n.position), g.nodes.map((_, i) => ({ x: 280 * i, y: 0 })))

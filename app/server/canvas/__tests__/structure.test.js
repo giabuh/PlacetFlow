@@ -29,13 +29,21 @@ test('minimal.json has no structure finding', () => assert.deepEqual(structureFi
 
 test('start-count', () => {
   const f = one('start-count', (g) => g.nodes.push(node('start2', 'start', { fields: [] })), { node: 'start2' })
-  assert.equal(f.message, 'Quy trình cần đúng một bước Bắt đầu')
+  assert.equal(f.message, 'Quy trình cần đúng một bước Người gửi nộp hồ sơ')
   const g = minimal()
   g.nodes = g.nodes.filter((n) => n.kind !== 'start')
   assert.deepEqual(run(g, 'start-count').map((x) => x.node), [undefined])
 })
 test('start-incoming', () => one('start-incoming', (g) => g.edges.push(edge('fx', 'lookup1', 'out', 'start')), { severity: 'error', code: 'start-incoming', edge: 'fx' }))
 test('port-open', () => one('port-open', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }, { node: 'approval1', port: 'tu-choi' }))
+test('port findings speak the words on the card, not port ids', () => {
+  const msg = (code, edit, at) => one(code, edit, at).message
+  assert.match(msg('port-open', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }, { node: 'approval1', port: 'tu-choi' }), /^Cổng "Từ chối" của bước ".+" chưa nối tới đâu$/)
+  const m = msg('port-multi', (g) => g.edges.push(edge('fx', 'approval1', 'duyet', 'end-approved')), { node: 'approval1', port: 'duyet' })
+  assert.match(m, /^Cổng "Duyệt" của bước /)
+  assert.doesNotMatch(m, /duyet/)
+})
+
 test('port-multi', () => one('port-multi', (g) => g.edges.push(edge('fx', 'approval1', 'duyet', 'end-approved')), { node: 'approval1', port: 'duyet' }))
 test('unreachable', () => one('unreachable', (g) => { g.nodes.push(node('lookup2', 'lookup')); g.edges.push(edge('fx', 'lookup2', 'out', 'end-approved')) }, { node: 'lookup2' }))
 test('dead-end', () => one('dead-end', (g) => {

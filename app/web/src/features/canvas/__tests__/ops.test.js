@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { applyOps, moveOps, connectOps, removeOps, setTimerOps } from '../model/ops.js'
+import { applyOps, moveOps, connectOps, removeOps, cannotRemove, setTimerOps } from '../model/ops.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
 
 const base = () => JSON.parse(readFileSync(new URL('../../../../../server/canvas/__tests__/fixtures/minimal.json', import.meta.url), 'utf8'))
@@ -159,4 +159,21 @@ test('a rule table stays while a branch still uses it; setTable refuses an undef
   assert.equal(removeOps(both, ['rule1']).some((o) => o.op === 'setTable'), false)
   assert.throws(() => applyOps(g, [{ op: 'setTable', key: 'x', path: '', value: undefined }]), /^Error: op: table value/)
   assert.throws(() => applyOps(g, [{ op: 'setTable', key: rule.props.table, path: 'name', value: undefined }]), /^Error: op: table value/)
+})
+
+test('removeOps never leaves the graph without an end; cannotRemove says why', () => {
+  const g = base()
+  const end = (id) => ({ ...g.nodes.find((n) => n.id === 'end-approved'), id, name: id })
+  const three = applyOps(g, [{ op: 'addNode', node: end('end-approved-2') }])
+  const ends = three.nodes.filter((n) => n.kind === 'end').map((n) => n.id)
+  const all = removeOps(three, ends)
+  assert.equal(all.filter((o) => o.op === 'removeNode').length, ends.length - 1)
+  assert.equal(run(three, all).nodes.filter((n) => n.kind === 'end').length, 1)
+  assert.equal(removeOps(three, [ends[0]]).length, 1)
+  const one = { ...g, nodes: g.nodes.filter((n) => n.kind !== 'end' || n.id === 'end-approved') }
+  assert.equal(removeOps(one, ['end-approved']).some((o) => o.op === 'removeNode'), false)
+  assert.equal(cannotRemove(g, ['start']), 'Không xóa được bước Người gửi nộp hồ sơ')
+  assert.equal(cannotRemove(g, ends), 'Quy trình cần ít nhất một kết quả')
+  assert.equal(cannotRemove(three, [ends[0]]), null)
+  assert.equal(cannotRemove(g, ['issue1']), null)
 })

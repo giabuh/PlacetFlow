@@ -7,8 +7,11 @@ import './render-sfc.mjs'
 // querySelector: UiFormSteps looks up its current step in a watcher; the fake tree has none, so it finds nothing.
 // assert prints enumerable fields with customInspect off, and the tree is cyclic and holds Vue internals (a failing
 // assert.equal(node, undefined) once ate the machine's RAM): so parent, children and props are not enumerable.
+// vModelText asks `el.getRootNode() instanceof Document`: no root here is one.
+globalThis.Document ??= class {}
+globalThis.ShadowRoot ??= class {}
 const hidden = (value) => ({ value, writable: true, configurable: true, enumerable: false })
-const node = (tag) => Object.defineProperties({ tag, text: '', querySelector: () => null,
+const node = (tag) => Object.defineProperties({ tag, text: '', querySelector: () => null, addEventListener() {}, getRootNode: () => ({}),
   [Symbol.for('nodejs.util.inspect.custom')]() { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
 { props: hidden({}), children: hidden([]), parent: hidden(null) })
 function insert(child, parent, anchor = null) {
@@ -38,7 +41,7 @@ const { createApp } = createRenderer({
 })
 const walk = (n, visit) => { visit(n); n.children.forEach((c) => walk(c, visit)) }
 
-export async function mountSfc(file, { spec, errors = [], ...props }) {
+export async function mountSfc(file, { spec, errors = [], provide = {}, ...props }) {
   const { default: component } = await import(new URL(`../src/${file}`, import.meta.url))
   const state = shallowRef(spec)
   const shown = shallowRef(errors)
@@ -118,9 +121,12 @@ export async function mountSfc(file, { spec, errors = [], ...props }) {
   }
   // no-op listeners: UiDialog adds a key handler while open
   globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id } } } }
-  createApp({
+  const app = createApp({
     render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next) => { state.value = next }, onPreview: () => { page.previews++ } }),
-  }).mount(root)
+  })
+  for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key])
+  app.mount(root)
+  page.unmount = () => app.unmount()
   await page.settle()
   return page
 }

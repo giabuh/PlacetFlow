@@ -17,6 +17,7 @@ import { normalizeSpec } from '../builder/spec-normalize.js'
 import { NOTE_CODES } from '../builder/proposal-repair.js'
 import { CONTROL } from '../builder/spec.js'
 import { zipStore } from './zip.js'
+import { listTemplates, readTemplate } from './templates.js'
 import { packageFiles } from '../builder/build.js'
 import { validatePackage, validateBpmn } from '../workflow/validate.js'
 import { loadSources, readLookupRow } from '../sources/lookup.js'
@@ -83,7 +84,7 @@ export function blockOf(graph, { step, code, params }) {
 // Per person, after sign-in, like TRY_LIMIT.
 export const limitOf = (max) => ({ max, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username })
 
-export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), codec = { graphToPackage, validatePackage } }) {
+export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), templatesDir, codec = { graphToPackage, validatePackage } }) {
   const kc = keycloak(idp)
   const guarded = (handler) => async (req, reply) => {
     try {
@@ -234,7 +235,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       if (e instanceof HttpError && e.status === 400) audit.outcome = 'invalid-graph'
       throw e
     }
-    const { svc, sources, templates, status, graph, findings, pkg } = p
+    const { svc, sources, templates, status, graph, findings, pkg, org } = p
     if (typeof graph.process.key === 'string') audit.key = graph.process.key.slice(0, MAX_KEY)
     if (findings.some(isError)) throw refuse('has-errors', refusal(400, HAS_ERRORS, findings))
     if (status === 'other') throw refuse('other-group', new HttpError(403, 'Quy trình này do nhóm khác quản lý'))
@@ -273,7 +274,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
     }
     const context = validateBpmn(pkg.bpmn, sources, templates)
-    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails } })
+    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, roles: org?.roles ?? [] } })
     audit.outcome = 'ok'
     return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }
   }
@@ -293,17 +294,15 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)
   }
 
-  app.post('/api/admin/canvas/import', { bodyLimit: 3 * 1024 * 1024, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
-    requireAdmin(req.user)
-    const files = uploadedFiles(req.body).map((f) => ({ name: f.name, xml: f.content }))
-    const size = checkFiles(files)
-    if (size.length) throw refusal(400, 'Tệp vượt quá 256 KB', size)
-    const { bpmn, dmns } = checkPackageFiles(files)
+  // Import and templates share this: a package (bpmn xml + dmn files) becomes a graph with its diagram, unresolved links marked.
+  // asNew: the graph is a starting point, not the bundled process, so it carries no key and inherits no ownership state.
+  async function openPackage(req, { bpmn, dmns }, { asNew = false } = {}) {
     const { svc, sources, templates, roles } = await platform(req)
-    const read = packageToGraph({ bpmn: bpmn.xml, dmns }, { sources, templates })
+    const read = packageToGraph({ bpmn, dmns }, { sources, templates })
     fits(read.graph)
     // Regenerates hidden tables from this install's sources first, so stored table contents cannot add column entries.
-    const prepared = prepareGraph(read.graph, { sources })
+    let prepared = prepareGraph(read.graph, { sources })
+    if (asNew) prepared = { ...prepared, process: { ...prepared.process, key: '', keySource: 'name' } }
     // prepareGraph renames ends to their outcome (the only node ids it changes on reader output); the diagram follows.
     const renames = endRenames(followKey(fillIds(read.graph)))
     const to = (id) => renames.get(id) ?? id
@@ -313,8 +312,31 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const { status } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, prepared.process.key)
     const graph = importUnresolved(prepared, { roles, callerRoles: req.user.roles, keyStatus: status, sources })
     fits(graph)
+    return { graph, diagram }
+  }
+
+  app.post('/api/admin/canvas/import', { bodyLimit: 3 * 1024 * 1024, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
+    requireAdmin(req.user)
+    const files = uploadedFiles(req.body).map((f) => ({ name: f.name, xml: f.content }))
+    const size = checkFiles(files)
+    if (size.length) throw refusal(400, 'Tệp vượt quá 256 KB', size)
+    const { bpmn, dmns } = checkPackageFiles(files)
+    const { graph, diagram } = await openPackage(req, { bpmn: bpmn.xml, dmns })
     req.log.info({ by: req.user.username, key: graph.process.key, files: files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.xml).digest('hex') })),
       unresolved: graph.imports?.unresolved.length ?? 0 }, 'canvas import')
+    return { graph, diagram }
+  }))
+
+  app.get('/api/admin/canvas/templates', { config: { rateLimit: limitOf(30) } }, guarded(async (req) => {
+    requireAdmin(req.user)
+    return templatesDir ? listTemplates(templatesDir) : []
+  }))
+
+  app.get('/api/admin/canvas/templates/:id', { config: { rateLimit: limitOf(30) } }, guarded(async (req) => {
+    requireAdmin(req.user)
+    const found = templatesDir ? readTemplate(templatesDir, req.params.id) : null
+    if (!found) throw new HttpError(404, 'Không tìm thấy mẫu')
+    const { graph, diagram } = await openPackage(req, found, { asNew: true })
     return { graph, diagram }
   }))
 

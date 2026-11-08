@@ -10,19 +10,22 @@ import { t, T } from '../../core/terms.js'
 import { toast } from '../../ui/toast.js'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDialog from '../../ui/UiDialog.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import FlowDiagram from '../../ui/FlowDiagram.vue'
 import { defaultManager } from './model/managers.js'
 import { CHECK_AFTER_MS, debounce } from '../../core/debounce.js'
 import { createPreview } from './model/preview-state.js'
-import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, readDraft, restoreOffer } from './model/session.js'
+import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer } from './model/session.js'
 import { sameDraft } from './model/graph-equal.js'
 import DeployDialog from './components/DeployDialog.vue'
 import { createGraphState } from './model/graph-state.js'
 import { newGraph } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
+import { sizeOps } from './model/summary.js'
 import CanvasBoard from './components/CanvasBoard.vue'
+import Palette from './components/Palette.vue'
 import Inspector from './components/Inspector.vue'
 import ProcessInfoDialog from './components/ProcessInfoDialog.vue'
 import StatusBar from './components/StatusBar.vue'
@@ -41,10 +44,10 @@ import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
 import { cleanText } from './model/text.js'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
-import { pathView } from './model/try-state.js'
+import { pathUpTo, pathView } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
-const props = defineProps({ processKey: String, describe: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
+const props = defineProps({ processKey: String, describe: String, draft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const refresh = inject(REFRESH)
@@ -95,6 +98,7 @@ const dataOpen = ref(false)
 const dataVariable = ref(null)
 const tryView = shallowRef(null)
 const tryCurrent = ref(null)
+const tryAt = ref(null) // index of the step being shown, so the board lights blocks one by one
 const pathMark = shallowRef(null) // { path, selection }: cleared when the selection moves from where it was set, or on an edit
 const revealShown = shallowRef(null)
 const revealCount = ref(0)
@@ -122,19 +126,17 @@ const described = (() => {
   try { return cleanText(storage?.getItem(describedKey) ?? '').trim() } catch { return '' }
 })()
 const forgetGoiY = () => { clearGoiY(storage, draftStoreKey); goiY.value = null }
-const dropDraft = () => {
-  try { storage.removeItem(draftStoreKey) } catch { /* the next opening offers it again */ }
-  forgetGoiY()
-}
+const dropDraft = () => { dropStored(storage, draftStoreKey); goiY.value = null }
 let mounted = true
 onBeforeUnmount(() => { mounted = false; stopReveal() })
 
 const graph = computed(() => state.value.graph)
 const viewOnly = computed(() => state.value.viewOnly)
-const editable = computed(() => held.value && wide && viewOnly.value === null && !offer.value)
+const editable = computed(() => held.value && wide && viewOnly.value === null)
 const creating = computed(() => baseVersion.value === null)
 const errors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
 const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
+const openForm = ref(null) // the start block id while its form builder is asked for by a click
 const selected = computed(() => graph.value.nodes.find((n) => n.id === state.value.selection) ?? null)
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
@@ -151,7 +153,7 @@ const blockTotal = computed(() => graph.value.nodes.length)
 // The board takes one overlay; the reveal wins while it runs.
 const overlay = computed(() => {
   if (revealShown.value) return { mode: 'reveal', shown: revealShown.value }
-  if (side.value === 'try' && tryView.value) return { mode: 'try', visited: tryView.value.visited, edges: tryView.value.edges, chips: tryView.value.chips, current: tryCurrent.value }
+  if (side.value === 'try' && tryView.value) return { mode: 'try', ...pathUpTo(tryView.value, tryAt.value), current: tryCurrent.value }
   if (dataOpen.value && dataVariable.value) return { mode: 'data', variable: dataVariable.value }
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
@@ -178,11 +180,14 @@ store.onChange((snap, { committed }) => {
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
   tryView.value = null
   tryCurrent.value = null
+  tryAt.value = null
   stopReveal()
   saveDraft()
   check.schedule()
 })
-const dispatch = (ops) => { if (ops?.length) store.dispatch(ops) }
+// Card sizes follow the summary, so the same undo step carries the size changes of the blocks it touched.
+const withSizes = (ops) => { try { return catalog.value ? [...ops, ...sizeOps(applyOps(graph.value, ops), catalog.value)] : ops } catch (err) { console.warn('canvas: card sizes not synced', err.message); return ops } }
+const dispatch = (ops) => { if (ops?.length) store.dispatch(withSizes(ops)) }
 
 const readProcess = (key) => api(`/admin/canvas/process/${encodeURIComponent(key)}`)
 const viewOnlyReasonOf = (answer) => answer.graph.viewOnly.reasons.join(' ')
@@ -246,7 +251,9 @@ const open = () => {
       offerDraft()
     }
     held.value = true
-    if (!offer.value) { preview(); startDescribed() }
+    // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
+    if (props.draft === 'tiep' && offer.value) restore()
+    else if (!offer.value) { preview(); startDescribed() }
   }).finally(() => { loading = null })
   return loading
 }
@@ -354,19 +361,21 @@ function startDescribed() {
 // The modes that colour the board: opening one closes the others.
 function setMode(mode) {
   if (mode !== 'try' && side.value === 'try') side.value = null
-  if (mode !== 'try') { tryView.value = null; tryCurrent.value = null }
+  if (mode !== 'try') { tryView.value = null; tryCurrent.value = null; tryAt.value = null }
   if (mode !== 'data') { dataOpen.value = false; dataVariable.value = null }
   if (mode !== 'path') pathMark.value = null
 }
 function toggleTry() {
   if (side.value === 'try') { setMode(null); return }
   setMode('try')
+  listOpen.value = false
   side.value = 'try'
   store.select(null) // the inspector covers the right-hand card
 }
 const askTry = (body) => api('/admin/canvas/try', { method: 'POST', body })
-const onTryResult = (answer) => { tryView.value = answer ? pathView(graph.value, answer) : null; tryCurrent.value = null }
+const onTryResult = (answer) => { tryView.value = answer ? pathView(graph.value, answer) : null; tryCurrent.value = null; tryAt.value = null }
 function onTryStep(k) {
+  tryAt.value = k
   tryCurrent.value = k === null ? null : (tryView.value?.steps[k]?.node ?? null)
   if (tryCurrent.value) board.value?.revealNode?.(tryCurrent.value)
 }
@@ -413,11 +422,9 @@ function noteLink({ id, target }) {
   dispatch([{ op: 'setProps', id, path: 'attachedTo', value: target }, { op: 'setProps', id, path: 'linkId', value: linkId }])
 }
 
-// The assistant (Decisions 7–9). Content is anything beyond the first Start and End, a lookup, a table, a name or a description.
+// The assistant (Decisions 7–9). Content is anything beyond the Start and the default End blocks, a lookup, a table, a name or a description.
 function graphHasContent(g) {
-  const start = g.nodes.find((n) => n.kind === 'start')
-  const end = g.nodes.find((n) => n.kind === 'end')
-  return g.nodes.some((n) => n !== start && n !== end) || g.lookups.length > 0 || g.tables.length > 0 || !!g.process.name?.trim() || !!g.process.description?.trim()
+  return g.nodes.some((n) => n.kind !== 'start' && n.kind !== 'end') || g.lookups.length > 0 || g.tables.length > 0 || !!g.process.name?.trim() || !!g.process.description?.trim()
 }
 const hasContent = computed(() => graphHasContent(graph.value))
 const sendSuggest = (body) => api('/admin/builder/suggest', { method: 'POST', body })
@@ -509,6 +516,20 @@ function openGraph(next, diagram) {
   startOver()
   fitBoard()
 }
+// The bundled templates for the start card; a failed read only hides the tile.
+const templates = ref([])
+watch(showStart, (start) => {
+  if (start && wide && !templates.value.length) api('/admin/canvas/templates').then((list) => { templates.value = list }, () => {})
+}, { immediate: true })
+const startTemplate = (id) => run('Đang mở mẫu…', async () => {
+  startError.value = ''
+  try {
+    const { graph: next, diagram } = await api(`/admin/canvas/templates/${encodeURIComponent(id)}`)
+    openGraph(next, diagram ?? null)
+  } catch (e) {
+    startError.value = e?.message || 'Lỗi không rõ'
+  }
+})
 const startFiles = (files) => run('Đang nạp…', async () => {
   startError.value = ''
   let out
@@ -642,7 +663,7 @@ const openNewer = () => run('Đang mở…', async () => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-4" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
+  <div class="flex min-h-0 flex-1 flex-col" :class="editable && catalog ? '' : 'gap-4 p-4 sm:p-6'" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
       <button id="c-back" type="button" :aria-label="back.label" class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg><span class="min-w-0 truncate">{{ back.name }}</span></button>
     </div>
@@ -662,58 +683,41 @@ const openNewer = () => run('Đang mở…', async () => {
       </UiPanel>
     </template>
 
-    <UiPanel v-else-if="offer" title="Có bản nháp chưa triển khai">
-      <div class="flex flex-col gap-4">
-        <p v-if="described" class="text-sm text-charcoal">Bạn mở khung vẽ để AI vẽ một đề xuất. Trên máy này còn bản vẽ dở của lần trước, chưa triển khai. Bỏ bản nháp thì AI vẽ ngay; giữ lại thì AI hỏi trước khi thay.</p>
-        <p v-else class="text-sm text-charcoal">Lần trước bạn vẽ dở mà chưa triển khai. Khôi phục để vẽ tiếp, hoặc {{ processKey ? 'bỏ để mở phiên bản trên máy chủ' : 'bỏ để bắt đầu lại từ đầu' }}.</p>
-        <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
-        <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
-        <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
-        <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
-        <div class="flex flex-wrap gap-2">
-          <template v-if="described">
-            <UiButton id="c-offer-ai" variant="primary" @click="discard">Bỏ bản nháp, để AI vẽ</UiButton>
-            <UiButton @click="restore">Giữ bản nháp</UiButton>
-          </template>
-          <template v-else>
-            <UiButton @click="restore">Khôi phục bản nháp</UiButton>
-            <UiButton @click="discard">Bỏ bản nháp</UiButton>
-          </template>
-        </div>
-      </div>
-    </UiPanel>
-
     <template v-else-if="editable && catalog">
-      <div class="@container relative min-h-80 flex-1 overflow-hidden rounded-card border border-ash">
+      <!-- The toolbar is the first row; under it the palette, the board and the inspector sit side by side. -->
+      <div class="flex min-h-0 flex-1 flex-col">
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
+      <div class="flex max-w-dialog min-w-0 items-center gap-2 px-1 py-1">
+        <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
+        <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true">{{ processName }}</button>
+        <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
+        <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
+        <UiButton id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+      </div>
+      </div>
+      <div class="flex min-h-0 flex-1">
+        <Palette :away="side === 'try'" @pick="board.pick($event)" />
+        <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
-          :overlay="overlay" :assistant-notes="blockNotes"
-          @ops="dispatch" @select="store.select($event)" @undo="store.undo()" @redo="store.redo()"
+          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog"
+          @ops="dispatch" @select="store.select($event)" @open-form="openForm = $event; store.select($event)" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink" />
         <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
-        <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper px-4 pt-28 pb-4 @2xl:pt-16">
+        <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
             <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
-              <StartCard @describe="openAssistant" @blank="started = true" @files="startFiles" />
+              <StartCard @describe="openAssistant" @blank="started = true" @files="startFiles" :templates="templates" @template="startTemplate" />
               <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
           </div>
         </div>
-        <div class="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start justify-between gap-2">
-        <div class="pointer-events-auto flex max-w-dialog min-w-0 items-center gap-2 rounded-pill border border-ash bg-canvas px-2 py-1 shadow-subtle">
-          <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
-          <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true">{{ processName }}</button>
-          <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
-        </div>
-        <div class="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
-          <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
-          <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
-          <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
-          <UiButton id="c-deploy" variant="primary" :disabled="!!busy || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
-        </div>
-        </div>
         <!-- Alerts stack at the top centre, under the pill and the buttons, above the inspector so they stay readable. -->
-        <div v-if="saveFailed || conflict || checkFailed" class="absolute top-16 left-1/2 z-30 flex w-full max-w-dialog -translate-x-1/2 flex-col gap-2 px-3">
+        <div v-if="saveFailed || conflict || checkFailed" class="absolute top-3 left-1/2 z-30 flex w-full max-w-dialog -translate-x-1/2 flex-col gap-2 px-3">
           <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
           <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
             <UiAlert tone="error">
@@ -735,7 +739,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="side || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-16 right-3 bottom-16 z-20 flex w-80 flex-col gap-3 overflow-auto">
+        <div v-if="side || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-16 z-20 flex w-80 flex-col gap-3 overflow-auto">
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
@@ -756,12 +760,14 @@ const openNewer = () => run('Đang mở…', async () => {
             @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" />
           <StatusBar v-if="!showStart" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
-        <div class="absolute top-16 right-0 bottom-0 z-20 w-80 overflow-auto border-l border-ash bg-canvas p-4 shadow-pop transition-transform"
-          :class="selected ? 'translate-x-0' : 'translate-x-full'" :inert="!selected || undefined">
-          <Inspector v-if="selected" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
-            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
-            @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
         </div>
+        <!-- Docked on the right, only while a block, edge or note is selected. -->
+        <aside v-if="selected" aria-label="Chi tiết khối" class="w-80 shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <Inspector :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
+            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []" :open-form="openForm" @form-used="openForm = null"
+            @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
+        </aside>
+      </div>
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer"
         @open="onImportOpen" @close="closeImport" />
@@ -776,5 +782,13 @@ const openNewer = () => run('Đang mở…', async () => {
       </template>
       <p v-else>{{ busy ? 'Đang mở…' : `Không mở được ${t('quyTrinh')}.` }}</p>
     </UiPanel>
+    <!-- Over whatever the page shows: closing is "keep drawing", so nothing is dropped by accident. -->
+    <UiDialog v-if="offer" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+      confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="restore" @confirm="restore" @extra="discard">
+      <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
+      <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
+      <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
+      <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
+    </UiDialog>
   </div>
 </template>

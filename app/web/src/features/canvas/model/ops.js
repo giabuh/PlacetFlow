@@ -97,8 +97,19 @@ export function connectOps(graph, { source, port, target }) {
   return [...(old ? [{ op: 'removeEdge', id: old.id }] : []), { op: 'addEdge', edge }]
 }
 
+const endIds = (graph) => graph.nodes.filter((n) => n.kind === 'end').map((n) => n.id)
+
+export function cannotRemove(graph, ids) {
+  if (ids.some((id) => graph.nodes.find((n) => n.id === id)?.kind === 'start')) return 'Không xóa được bước Người gửi nộp hồ sơ'
+  const ends = endIds(graph)
+  return ends.length > 0 && ends.every((id) => ids.includes(id)) ? 'Quy trình cần ít nhất một kết quả' : null
+}
+
 export function removeOps(graph, ids) {
   const gone = new Set(ids)
+  const ends = endIds(graph)
+  // Keep the first end (graph order) when the request would remove them all.
+  if (ends.every((id) => gone.has(id))) gone.delete(ends[0])
   const nodes = graph.nodes.filter((n) => gone.has(n.id) && n.kind !== 'start')
   const out = nodes.map((n) => ({ op: 'removeNode', id: n.id }))
   const dying = new Set(nodes.map((n) => n.id))

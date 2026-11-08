@@ -1,0 +1,38 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The sender form as the sender sees it (the real Fields.vue, inputs inert): click or Enter selects a field, drag reorders or drops a new kind. -->
+<script setup>
+import { ref } from 'vue'
+import Fields from '../../requests/Fields.vue'
+import { KIND_MIME, toFormFields } from '../model/form-fields.js'
+
+defineProps({ fields: { type: Array, required: true }, selected: { type: String, default: null } })
+const emit = defineEmits(['select', 'drop', 'move'])
+const values = ref({})
+const over = ref(null)
+function start(event, i) {
+  event.dataTransfer?.setData('text/plain', `move:${i}`)
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+function drop(event, index) {
+  over.value = null
+  const kind = event.dataTransfer?.getData(KIND_MIME)
+  const moved = /^move:(\d+)$/.exec(event.dataTransfer?.getData('text/plain') ?? '')
+  if (kind) emit('drop', { type: kind, index })
+  else if (moved) emit('move', { from: Number(moved[1]), to: Number(moved[1]) < index ? index - 1 : index })
+}
+</script>
+
+<template>
+  <div class="flex min-h-40 flex-col gap-2" @dragover.prevent @drop.prevent="drop($event, fields.length)">
+    <div v-for="(f, i) in fields" :key="f.id" :id="`fp-${f.id}`" role="button" tabindex="0" draggable="true" :aria-pressed="selected === f.id"
+      :aria-label="`Chọn ô ${f.name || 'chưa đặt tên'}`"
+      class="cursor-pointer rounded-card border p-3 focus-visible:shadow-ring"
+      :class="[selected === f.id ? 'border-blue ring-2 ring-blue' : 'border-ash hover:bg-paper', over === i && 'border-t-4 border-t-blue']"
+      @click="emit('select', f.id)" @keydown.enter.self.prevent="emit('select', f.id)" @keydown.space.self.prevent="emit('select', f.id)"
+      @dragstart="start($event, i)" @dragover.prevent="over = i" @dragleave="over = null" @drop.prevent.stop="drop($event, i)">
+      <fieldset inert class="m-0 grid min-w-0 gap-3 border-0 p-0">
+        <Fields v-model="values" :fields="toFormFields([f])" />
+      </fieldset>
+    </div>
+  </div>
+</template>

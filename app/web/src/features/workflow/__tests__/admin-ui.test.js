@@ -16,23 +16,10 @@ test('the canvas and its neighbours have no school wording and never say Trườ
   }
 })
 
-test('a spec lost on upload stays on the screen as an alert until the next upload or a dismissal, not as a toast', () => {
-  const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
-  assert.doesNotMatch(admin, /toast\([^)]*specStripped/)
-  assert.match(admin, /stripped\.value = result\.specStripped \?\? ''/)
-  assert.match(admin, /upload = \(\) => run\([^\n]*\n\s*stripped\.value = ''/)
-  assert.match(admin, /<UiAlert v-if="stripped" tone="error">/)
-  assert.match(admin, /@click="stripped = ''">Đóng</)
-  assert.match(admin, /Đã triển khai nhưng không giữ bản biểu mẫu: \{\{ stripped \}\}\. \{\{ T\('quyTrinh'\) \}\} này vẫn mở và sửa được trên khung vẽ\./)
-})
-
-test('the management page lists processes first and opens the file upload in a dialog from a button next to "Tạo"', () => {
+test('the management page lists processes first and has no file upload: a new process starts on the canvas', () => {
   const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
   assert.ok(admin.indexOf("đã triển khai`") < admin.indexOf('<UiDialog'))
-  assert.doesNotMatch(admin, /<details|<summary|dành cho người viết tệp/)
-  assert.match(admin, /@click="uploading = true">Tải tệp BPMN\/DMN<\/UiButton>\s*<UiButton variant="primary"/)
-  assert.match(admin, /<UiDialog :open="uploading"/)
-  assert.match(admin, /<UiFilePicker id="process-files"/)
+  assert.doesNotMatch(admin, /<details|<summary|dành cho người viết tệp|upload|UiFilePicker|Tải tệp BPMN/)
 })
 
 test('every process opens on the canvas from one button, and a new one starts there', () => {
@@ -42,6 +29,6 @@ test('every process opens on the canvas from one button, and a new one starts th
   assert.match(admin, /@click="openImpact\(row\)">Tác động<span class="sr-only">/)
   assert.match(admin, /<TacDong v-else-if="impact\?\.result" :result="impact\.result" canvas-link \/>/)
   assert.match(admin, /label: 'Thao tác', actions: true/)
-  assert.match(admin, /navigate\('canvas'\)">Tạo \{\{ t\('quyTrinh'\) \}\}</)
+  assert.match(admin, /@click="create">Tạo \{\{ t\('quyTrinh'\) \}\}</)
   assert.doesNotMatch(admin, /designer|Chỉ xem|hasSpec|>Khung vẽ<|Vẽ \{\{ t\('quyTrinh'\) \}\} mới/)
 })

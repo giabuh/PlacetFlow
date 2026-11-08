@@ -3,7 +3,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { canvasVariables, walkGraph, tryGraph } from '../try.js'
+import { join } from 'node:path'
+import { canvasVariables, walkGraph, tryGraph, labelsOf, sentenceOf, roleNamer, OUTPUT_WORDS } from '../try.js'
+import { variablesOf, OUTPUT_WORDS as WEB_OUTPUT_WORDS } from '../../../web/src/features/canvas/forms/table-vars.js'
+import { roleChoices } from '../../../web/src/features/canvas/model/managers.js'
+import { roleNamer as webRoleNamer } from '../../../web/src/features/canvas/model/managers.js'
+import { sentenceOf as webSentenceOf } from '../../../web/src/features/canvas/model/sentences.js'
 import { trySteps, DRAFT_FILE, draftXml } from '../../builder/try.js'
 import { build, packageFiles } from '../../builder/build.js'
 import { normalizeSpec } from '../../builder/spec-normalize.js'
@@ -34,7 +39,7 @@ test('a lookup block reports each lookup found or not', async () => {
   const g = G([N('start', 'start'), N('l', 'lookup'), END], [E('start', 'out', 'l'), E('l', 'out', 'end')],
     { lookups: [{ order: 1, name: 'cb', view: 'can_bo' }, { order: 2, name: 'dm', view: 'dinh_muc_con_lai' }] })
   const r = await walk(g, {}, [typed('cb_found', true, 'boolean'), typed('dm_found', false, 'boolean')])
-  assert.equal(r.path[1].why, 'cb: Tìm thấy; dm: Không tìm thấy')
+  assert.equal(r.path[1].why, 'Hồ sơ cán bộ: tìm thấy; Định mức ngân sách còn lại: không tìm thấy')
   assert.equal(r.outcome, 'approved')
 })
 
@@ -51,8 +56,8 @@ test('a value table sets its first row typed, a later write replaces the earlier
     n++
     return [{ capDuyet: `cap${n}`, soLan: String(n) }, { capDuyet: 'never', soLan: '9' }]
   }
-  const r = await walk(g, {}, [typed('x', 'y', 'text')], runTable)
-  assert.deepEqual(r.path.map((p) => p.why), ['', 'capDuyet = "cap1", soLan = 1', 'capDuyet = "cap2", soLan = 2', 'Không dòng nào khớp', ''])
+  const r = await walk(g, { roles: [{ ma: 'cap1', ten: 'Ban Giám đốc' }] }, [typed('x', 'y', 'text')], runTable)
+  assert.deepEqual(r.path.map((p) => p.why), ['', 'Cấp duyệt = Ban Giám đốc, soLan = 1', 'Cấp duyệt = nhóm "cap2" (chưa có trong đơn vị), soLan = 2', 'Không điều kiện nào đúng', ''])
   assert.deepEqual(seen[0], [{ name: 'x', type: 'string', value: 'y' }])
   assert.deepEqual(seen[2], [{ name: 'x', type: 'string', value: 'y' }, { name: 'capDuyet', type: 'string', value: 'cap2' }, { name: 'soLan', type: 'long', value: 2 }])
 })
@@ -78,7 +83,7 @@ test('a branch takes the first row whose every condition holds, and explains it'
   ])
   const vars = [typed('soTien', 25000000, 'number'), typed('nguong', 18000000, 'number'), typed('loai', 'a', 'text'), typed('ok', true, 'boolean')]
   const r = await walk(g, {}, vars)
-  assert.deepEqual(r.path[1], { node: 'gw', port: 'r2', edge: 'gw-r2', why: '25.000.000 > 18.000.000 và "a" == "a" và đúng == đúng' })
+  assert.deepEqual(r.path[1], { node: 'gw', port: 'r2', edge: 'gw-r2', why: 'soTien lớn hơn nguong (25.000.000) và loai bằng a ("a") và ok là đúng (đúng)' })
 })
 
 test('a branch: strings only compare by == and !=, a missing variable is false, then otherwise', async () => {
@@ -88,7 +93,7 @@ test('a branch: strings only compare by == and !=, a missing variable is false, 
     { id: 'r3', when: [{ var: 'loai', op: '!=', ref: 'missing' }], reason: '' },
   ])
   const r = await walk(g, {}, [typed('loai', 'a', 'text')])
-  assert.deepEqual(r.path[1], { node: 'gw', port: 'otherwise', edge: 'gw-otherwise', why: 'Không dòng nào khớp' })
+  assert.deepEqual(r.path[1], { node: 'gw', port: 'otherwise', edge: 'gw-otherwise', why: 'Không điều kiện nào đúng' })
   assert.equal(r.outcome, 'rejected')
 })
 
@@ -105,7 +110,7 @@ test('a hidden-table branch keeps the lookup guard the generated table has', asy
   const vars = [typed('dm_found', false, 'boolean'), typed('dm_con_lai', 0, 'number'), typed('soTien', 5, 'number')]
   assert.equal((await walk(g, {}, vars)).path[1].port, 'otherwise')
   vars[0] = typed('dm_found', true, 'boolean')
-  assert.deepEqual((await walk(g, {}, vars)).path[1], { node: 'gw', port: 'r1', edge: 'gw-r1', why: '0 < 5' })
+  assert.deepEqual((await walk(g, {}, vars)).path[1], { node: 'gw', port: 'r1', edge: 'gw-r1', why: 'Định mức ngân sách còn lại: Còn lại nhỏ hơn soTien (0)' })
 })
 
 const approval = (id, decisions = ['duyet', 'tu-choi', 'bo-sung']) => N(id, 'approval', { groups: ['g'], groupFrom: null, decisions, exceptionNote: false })
@@ -187,8 +192,14 @@ test('a block reached a 4th time stops: bổ sung on an approval whose revise le
 test('a port with no edge stops', async () => {
   const g = G([N('start', 'start'), approval('a'), END], [E('start', 'out', 'a'), E('a', 'duyet', 'end')])
   const r = await walk(g, { choices: { a: 'tu-choi' } })
-  assert.deepEqual(r.stoppedAt, stop('a', 'Cổng "tu-choi" chưa nối tới bước nào'))
+  assert.deepEqual(r.stoppedAt, stop('a', 'Cổng "Từ chối" của bước "a" chưa nối tới bước nào'))
   assert.equal(r.outcome, 'stopped')
+})
+
+test('an open out port stops with the step named', async () => {
+  const g = G([N('start', 'start'), END], [])
+  const r = await walk(g)
+  assert.match(r.stoppedAt.message, /^Bước ".*" chưa nối tới bước tiếp theo$/)
 })
 
 test('canvasVariables flattens the nested lookups, own properties and registered columns only', () => {
@@ -378,3 +389,62 @@ for (const file of specFiles) {
     }
   })
 }
+
+test('a branch reads in words: start field label, lookup column label, value in brackets', async () => {
+  const start = N('start', 'start', { fields: [{ id: 'muc1', name: 'Số tiền', type: 'long' }] })
+  const g = G([start, N('gw', 'branch', { rows: [{ id: 'r1', when: [{ var: 'muc1', op: '>', value: 50000000 }], reason: '' }], otherwise: false }), END],
+    [E('start', 'out', 'gw'), E('gw', 'r1', 'end')])
+  const r = await walk(g, {}, [typed('muc1', 80000000, 'number')])
+  assert.equal(r.path[1].why, 'Số tiền lớn hơn 50.000.000 (80.000.000)')
+})
+
+test('the server wording equals the web wording (variable labels and condition sentences)', () => {
+  const g = G([N('start', 'start', { fields: [{ id: 'muc1', name: 'Số tiền', type: 'long' }, { id: 'x', name: '', type: 'string' }] })], [],
+    { lookups: [{ order: 1, name: 'cb', view: 'can_bo' }], tables: [{ key: 'k', name: 'Cấp', role: 'value', outputs: [{ name: 'cap', type: 'string' }, { name: 'capDuyet', type: 'string' }, { name: 'lyDoChuyenCap', type: 'string' }, { name: 'reason', type: 'string' }, { name: 'tuDat', label: 'Nhãn riêng', type: 'string' }] }] })
+  const labelOf = labelsOf(g, SOURCES)
+  assert.deepEqual(OUTPUT_WORDS, WEB_OUTPUT_WORDS)
+  for (const v of variablesOf(g, { sources: Object.values(SOURCES) })) assert.equal(labelOf(v.id), v.label)
+  // a role-coded condition reads as the role's name on both sides
+  const roles = [{ ma: 'cap1', ten: 'Ban Giám đốc' }, { ma: 'admin', ten: 'Quản trị' }]
+  const webRoleOf = webRoleNamer(roles)
+  for (const value of ['cap1', 'admin', 'khac']) {
+    const c = { var: 'capDuyet', op: '==', value }
+    assert.equal(sentenceOf(c, labelOf, roleNamer(roles)), webSentenceOf(c, labelOf, webRoleOf))
+  }
+  assert.equal(roleNamer(roles)('truong-phong'), 'nhóm "truong-phong" (chưa có trong đơn vị)')
+  // found flags and booleans
+  for (const op of ['==', '!=']) for (const value of [true, false]) {
+    const c = { var: 'cb_found', op, value }
+    assert.equal(sentenceOf(c, labelOf), webSentenceOf(c, labelOf))
+    assert.equal(sentenceOf({ ...c, var: 'x' }, labelOf), webSentenceOf({ ...c, var: 'x' }, labelOf))
+  }
+  for (const op of ['==', '!=', '>', '<', '>=', '<=']) {
+    for (const c of [{ var: 'muc1', op, value: 5000 }, { var: 'muc1', op, ref: 'cb_found' }, { var: 'x', op, value: 'a' }, { var: 'x', op, value: true }]) {
+      assert.equal(sentenceOf(c, labelOf), webSentenceOf(c, labelOf))
+    }
+  }
+})
+
+test('no server file imports from web/ (the production image has none)', () => {
+  const bad = []
+  const scan = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === '__tests__' || e.name === 'node_modules') continue
+      const path = join(dir, e.name)
+      if (e.isDirectory()) scan(path)
+      else if (e.name.endsWith('.js') && /^\s*(import|export)\b[^\n]*['"][^'"\n]*\/web\//m.test(readFileSync(path, 'utf8'))) bad.push(path)
+    }
+  }
+  scan(new URL('../../', import.meta.url).pathname)
+  assert.deepEqual(bad, [])
+})
+
+test('every output name the builder can write has a plain-word label', () => {
+  const src = readFileSync(new URL('../../builder/build.js', import.meta.url), 'utf8')
+  const names = [...src.matchAll(/outputs: \[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/name: '(\w+)'/g)].map((x) => x[1]))
+  assert.ok(names.length >= 3)
+  for (const n of names) {
+    assert.ok(Object.hasOwn(OUTPUT_WORDS, n), `server OUTPUT_WORDS lacks ${n}`)
+    assert.ok(Object.hasOwn(WEB_OUTPUT_WORDS, n), `web OUTPUT_WORDS lacks ${n}`)
+  }
+})

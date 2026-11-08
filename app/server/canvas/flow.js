@@ -247,7 +247,7 @@ export function flowFindings(graph, ctx) {
       // A screening reached with a stale rule leaves no screening-free path, so fall back to any stale edges.
       const path = witness(g, revises, n.id, (e) => byId.get(e.source)?.kind !== 'screening')
         ?? witness(g, revises, n.id, staleEdge)
-      report('error', 'stale-screening', n, `Sau bước Bổ sung, "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc`,
+      report('error', 'stale-screening', n, `Sau bước Trả lại người gửi sửa, "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc`,
         path ? { path } : {})
     }
     if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Lý do duyệt ngoại lệ"`)
@@ -256,7 +256,7 @@ export function flowFindings(graph, ctx) {
     }
     const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof n.props.groupFrom === 'string' ? columnLookup(g, n.props.groupFrom, sources) : null
     if (from && !IN.has(G(from.name))) {
-      report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu tra cứu "${from.name}" có thể trống: không ai nhận được việc`,
+      report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu "${sources[from.view]?.nhan ?? from.name}" có thể trống: không ai nhận được việc`,
         { var: `${from.name}_found` })
     }
   }

@@ -27,10 +27,12 @@ const mount = (extra = {}) => {
   return mountSfc('features/canvas/components/TryPanel.vue', {
     graph: g, baseVersion: 4, catalog, errorCount: 0,
     ask: async (body) => { calls.push(body); return extra.answer ?? ANSWER },
-    onResult: (a) => events.push(['result', a]), onStep: (k) => events.push(['step', k]), ...extra.props,
+    onResult: (a) => events.push(['result', a]), onStep: (k) => events.push(['step', k]), play: false, ...extra.props,
   }).then((page) => ({ page, calls, events }))
 }
-const fillRequired = async (page) => { for (const f of inputs.fields.filter((x) => x.required)) await (f.values || f.kind === 'boolean' ? pick(page, `try-${f.id}`, f.values ? (f.values[0].name ?? f.values[0]) : 'Có') : page.input(`try-${f.id}`, '5')) }
+// A native v-model has no listener in the fake tree; the handler Vue compiled for it is on the props.
+const fill = async (page, id, v) => { page.need(id).props['onUpdate:modelValue'](v); await page.settle() }
+const fillRequired = async (page) => { for (const f of inputs.fields.filter((x) => x.required)) await (f.values || f.kind === 'boolean' ? pick(page, `f-${f.id}`, f.values ? (f.values[0].name ?? f.values[0]) : 'Có') : fill(page, `f-${f.id}`, '5')) }
 
 test('header, blocked state and missing values', async () => {
   const blocked = await mount({ props: { errorCount: 2 } })
@@ -138,4 +140,51 @@ test('a nameless start block shows its kind title in the steps and the stop line
   await page.click('try-run')
   assert.ok(page.text.includes(`Dừng ở bước "${title}": x`))
   assert.ok(page.text.includes(`Các bước sẽ đi qua:${title}`))
+})
+
+const fakeTimers = () => {
+  const queue = []
+  return { queue, setTimeout: (fn) => queue.push(fn) - 1, clearTimeout: (i) => { queue[i] = null }, tick: () => { const fn = queue.shift(); fn?.() } }
+}
+
+test('the start form is the form preview and the answer plays on its own, replay restarts it', async () => {
+  const timers = fakeTimers()
+  const two = { ...ANSWER, path: [{ node: graph.nodes[0].id, port: null, why: '' }, { node: graph.nodes[1].id, port: null, why: 'Số tiền lớn' }] }
+  const { page, events } = await mount({ answer: two, props: { play: true, timers } })
+  assert.ok(page.text.includes(inputs.fields[0].label))
+  await fillRequired(page)
+  await page.click('try-run')
+  const steps = () => events.filter((e) => e[0] === 'step').map((e) => e[1])
+  assert.equal(steps().at(-1), 0)
+  timers.tick(); await page.settle()
+  assert.equal(steps().at(-1), 1)
+  assert.ok(page.text.includes('2 / 2'))
+  await page.click('try-replay')
+  assert.equal(steps().at(-1), 0)
+})
+
+test('playback halts when a stepper control is used and when the panel goes away', async () => {
+  const two = { ...ANSWER, path: [{ node: graph.nodes[0].id, port: null, why: '' }, { node: graph.nodes[1].id, port: null, why: '' }, { node: graph.nodes[0].id, port: null, why: '' }] }
+  for (const stop of [(page) => page.click('try-next'), (page) => page.check('try-stepping', false), (page) => page.unmount()]) {
+    const timers = fakeTimers()
+    const { page, events } = await mount({ answer: two, props: { play: true, timers } })
+    await fillRequired(page)
+    await page.click('try-run')
+    await stop(page)
+    const before = events.length
+    timers.queue.forEach((fn) => fn?.())
+    await page.settle()
+    assert.equal(events.length, before, 'no step after the stop')
+  }
+})
+
+test('"Chạy lại" asks again with the inputs as they are now', async () => {
+  const { page, calls } = await mount()
+  await fillRequired(page)
+  await page.click('try-run')
+  const f = inputs.fields.find((x) => x.required && !x.values && x.kind !== 'boolean')
+  await fill(page, `f-${f.id}`, '7')
+  await page.click('try-replay')
+  assert.equal(calls.length, 2)
+  assert.equal(String(calls[1].values[f.id]), '7')
 })

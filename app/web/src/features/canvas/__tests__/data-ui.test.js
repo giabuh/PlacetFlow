@@ -80,7 +80,7 @@ test('DataPanel: search, pick and the producers and users of the picked variable
   assert.match(page.text, /🔒/)
   const text = (n) => n.text + n.children.map(text).join('')
   assert.match(text(page.need('d-detail')), new RegExp(`Dùng: ${node.name}`))
-  assert.match(text(page.need('d-detail')), /Tạo ra: Bắt đầu|Tạo ra: start/i)
+  assert.match(text(page.need('d-detail')), /Tạo ra: Người gửi nộp hồ sơ|Tạo ra: start/i)
   assert.match(text(page.need('d-var-0')), /alpha/)
   await page.input('d-search', 'bet')
   assert.ok(!page.el('d-var-1'))
@@ -99,7 +99,7 @@ test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden,
   const props = { spec: null, findings: [warn, err], onPick: (f) => ev.push(['pick', f.message]), onFix: (o) => ev.push(['fix', o]), onAck: (k) => ev.push(['ack', k]),
     onSelectPath: (p) => ev.push(['path', p]), onClose: () => ev.push(['close']) }
   const page = await mountSfc('features/canvas/components/FindingList.vue', props)
-  assert.match(page.need('c-finding-0').text + page.text, /Lỗi và cảnh báo/)
+  assert.match(page.need('c-finding-0').text + page.text, /Việc cần làm/)
   assert.equal(page.need('c-list-close').props['aria-label'], 'Đóng danh sách')
   await page.click('c-finding-1')
   await page.click('c-finding-0-fix')
@@ -107,7 +107,7 @@ test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden,
   assert.deepEqual(ev, [['pick', 'Cảnh báo'], ['path', ['a', 'b']], ['fix', [{ op: 'removeEdge', id: 'f1' }]], ['ack', ackKey(warn)]])
   const hidden = await mountSfc('features/canvas/components/FindingList.vue', { ...props, acknowledged: new Set([ackKey(warn)]) })
   assert.ok(!hidden.el('c-finding-1'))
-  assert.match((await mountSfc('features/canvas/components/FindingList.vue', { spec: null, findings: [] })).text, /Không có lỗi hay cảnh báo nào\./)
+  assert.match((await mountSfc('features/canvas/components/FindingList.vue', { spec: null, findings: [] })).text, /Không còn việc nào/)
 })
 
 test('FindingList and Inspector: no path means pick only, and an error with an ack code gets no Đã hiểu', async () => {

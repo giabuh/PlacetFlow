@@ -2,17 +2,19 @@
 <!-- "Chạy thử" on the canvas (spec §8.3): a form over try-state.js. `ask` does the call (api.js cannot load in a test).
      A read key rides on one request only. An answer about a graph that changed meanwhile is dropped. -->
 <script setup>
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { t, T } from '../../../core/terms.js'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
+import Fields from '../../requests/Fields.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { sameGraph } from '../model/graph-equal.js'
 import { KIND_TITLE } from '../model/blocks.js'
-import { defaultedLabels, emptyTry, lookedOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.js'
+import { toFormFields } from '../model/form-fields.js'
+import { defaultedLabels, emptyTry, lookedOf, missingValues, pathView, playPath, tryBody, tryInputs } from '../model/try-state.js'
 
 const props = defineProps({
   graph: { type: Object, required: true },
@@ -20,6 +22,8 @@ const props = defineProps({
   catalog: { type: Object, required: true },
   errorCount: { type: Number, default: 0 },
   ask: { type: Function, required: true },
+  play: { type: Boolean, default: true }, // walk the path on its own after an answer
+  timers: { type: Object, default: null }, // setTimeout / clearTimeout stand-ins for tests
 })
 // `result`: the answer shown here (null when cleared, failed or stale). `step`: the index of the step to light, or null.
 const emit = defineEmits(['result', 'step'])
@@ -33,6 +37,7 @@ const findings = ref([])
 const trying = ref(false)
 const stepping = ref(false)
 const at = ref(1)
+const formFields = computed(() => toFormFields(props.graph.nodes.find((n) => n.kind === 'start')?.props.fields?.filter((f) => f.type !== 'file') ?? []))
 const inputs = computed(() => tryInputs(props.graph, props.catalog))
 const hasOwnRecord = computed(() => inputs.value.lookups.some((l) => l.ownRecord))
 const blocked = computed(() => props.errorCount > 0 || trying.value)
@@ -57,16 +62,30 @@ const choicesOf = (f) => f.values ?? (f.kind === 'boolean' ? YES_NO : null)
 const pickOptions = (f) => [{ value: '', label: 'Chọn…' }, ...choicesOf(f).map((v) => ({ value: v.id ?? v, label: v.name ?? v }))]
 const DECISION = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
-const setValue = (id, v) => { state.value.values[id] = v }
 const setLooked = (name, patch) => { state.value.looked[name] = { ...lookedOf(state.value, name), ...patch } }
 const setColumn = (name, col, v) => setLooked(name, { columns: { ...lookedOf(state.value, name).columns, [col]: v } })
 const setStaff = (id, f, v) => { state.value.staffValues[id] = { ...state.value.staffValues[id], [f]: v } }
 const toggle = (list, id, on) => (on ? [...list, id] : list.filter((x) => x !== id))
 
+let stopPlay = () => {}
+const reduced = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches } catch { return false } }
+// One block per tick (none wait under reduced motion); a hand on the stepper or a new answer ends it.
+function replay() {
+  stopPlay()
+  if (!answer.value || !steps.value.length) return
+  stopPlay = playPath(answer.value.path ?? [], {
+    reduced: reduced(), timers: props.timers ?? globalThis,
+    step: (i) => { at.value = Math.min(i + 1, steps.value.length); stepping.value = true },
+  })
+}
+const halt = () => stopPlay()
+onBeforeUnmount(halt)
 watch(answer, (a) => {
+  halt()
   stepping.value = false
   at.value = 1
   emit('result', a)
+  if (a && props.play) replay()
 })
 watch(stepping, (on) => emit('step', on && steps.value.length ? at.value - 1 : null))
 watch(at, (k) => { if (stepping.value) emit('step', k - 1) })
@@ -116,10 +135,7 @@ async function readReal(name) {
 <template>
   <UiPanel title="Chạy thử" :description="`Không gửi ${t('deNghi')} thật, AI không chạy.`">
     <div class="flex flex-col gap-4">
-      <UiField v-for="f in inputs.fields" :id="`try-${f.id}`" :key="f.id" :label="f.label" :required="f.required">
-        <UiSelect v-if="choicesOf(f)" :id="`try-${f.id}`" compact :options="pickOptions(f)" :model-value="state.values[f.id] ?? ''" @update:model-value="setValue(f.id, $event)" />
-        <input v-else :id="`try-${f.id}`" type="text" :class="control" :value="state.values[f.id] ?? ''" @input="setValue(f.id, $event.target.value)" />
-      </UiField>
+      <Fields :fields="formFields" v-model="state.values" />
 
       <section v-for="l in inputs.lookups" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-4" :aria-label="l.label">
         <h4 class="text-body font-semibold">{{ l.label }}</h4>
@@ -201,13 +217,14 @@ async function readReal(name) {
             <li v-for="(s, i) in steps" :key="i">{{ s.name?.trim() ? s.name : nameOf(s.node) }}<template v-if="s.portLabel"> → {{ s.portLabel }}</template><template v-if="s.why"> ({{ s.why }})</template></li>
           </ol>
           <label v-if="steps.length" class="flex items-center gap-2 text-body">
-            <input id="try-stepping" type="checkbox" :checked="stepping" @change="stepping = $event.target.checked" />
+            <input id="try-stepping" type="checkbox" :checked="stepping" @change="halt(); stepping = $event.target.checked" />
             Từng bước
           </label>
+          <UiButton v-if="steps.length" id="try-replay" size="sm" :disabled="blocked" @click="call">Chạy lại</UiButton>
           <div v-if="stepping" class="flex items-center gap-3">
-            <UiButton id="try-prev" size="sm" :disabled="at <= 1" @click="at--">‹ Trước</UiButton>
+            <UiButton id="try-prev" size="sm" :disabled="at <= 1" @click="halt(); at--">‹ Trước</UiButton>
             <span>{{ at }} / {{ steps.length }}</span>
-            <UiButton id="try-next" size="sm" :disabled="at >= steps.length" @click="at++">Sau ›</UiButton>
+            <UiButton id="try-next" size="sm" :disabled="at >= steps.length" @click="halt(); at++">Sau ›</UiButton>
           </div>
           <p class="text-small text-fog">Khi có dữ liệu mới lúc kiểm tra lại, đường đi có thể khác.</p>
         </template>

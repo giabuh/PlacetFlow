@@ -16,7 +16,8 @@ const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(b
 
 const small = () => {
   const g = newGraph({ managers: [] })
-  g.edges.push({ id: 'f1', source: 'start', port: 'out', target: 'end1', label: '' })
+  g.nodes.pop()
+  g.edges.push({ id: 'f1', source: 'start', port: 'out', target: 'end-approved', label: '' })
   return g
 }
 
@@ -25,23 +26,24 @@ test('autoLayout gives integer positions, left-to-right edges, and is stable', (
   const a = autoLayout(g)
   assert.deepEqual(autoLayout(g), a)
   for (const p of Object.values(a)) assert.ok(Number.isInteger(p.x) && Number.isInteger(p.y))
-  assert.deepEqual(Object.keys(a).sort(), ['end1', 'start'])
-  assert.ok(a.start.x < a.end1.x)
+  assert.deepEqual(Object.keys(a).sort(), ['end-approved', 'start'])
+  assert.ok(a.start.x < a['end-approved'].x)
 })
 
 test('every edge of a branching acyclic graph goes left to right', () => {
   const g = newGraph({ managers: [] })
+  g.nodes.pop()
   const n = (id) => ({ ...g.nodes[1], id, size: { w: 240, h: 96 } })
   g.nodes.push(n('mid'), n('gw'), n('end2'))
   g.edges.push(
     { id: 'f1', source: 'start', port: 'out', target: 'mid', label: '' },
     { id: 'f2', source: 'mid', port: 'out', target: 'gw', label: '' },
-    { id: 'f3', source: 'gw', port: 'a', target: 'end1', label: '' },
+    { id: 'f3', source: 'gw', port: 'a', target: 'end-approved', label: '' },
     { id: 'f4', source: 'gw', port: 'b', target: 'end2', label: '' },
   )
   const a = autoLayout(g)
   for (const e of g.edges) assert.ok(a[e.source].x <= a[e.target].x, e.id)
-  assert.ok(a.start.x < a.mid.x && a.mid.x < a.gw.x && a.gw.x < a.end1.x)
+  assert.ok(a.start.x < a.mid.x && a.mid.x < a.gw.x && a.gw.x < a['end-approved'].x)
 })
 
 test('autoLayout on a bundled graph is integer, stable and covers every node', () => {
@@ -57,13 +59,13 @@ const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b
 
 test('notes: attached ones sit above their block at its x, free ones in a row under all blocks, nothing overlaps', () => {
   const g = small()
-  g.notes.push(note('n1', 'end1'), note('n2', 'end1', 200, 60), note('f1', null), note('f2', 'gone', 160, 50))
+  g.notes.push(note('n1', 'end-approved'), note('n2', 'end-approved', 200, 60), note('f1', null), note('f2', 'gone', 160, 50))
   const a = autoLayout(g)
   const blocks = g.nodes.map((n) => rect(n.id, a, n.size))
   const notes = g.notes.map((n) => rect(n.id, a, n.size))
   for (const n of notes) for (const b of blocks) assert.ok(!hit(n, b), `${n.id} on ${b.id}`)
   for (const x of notes) for (const y of notes) if (x !== y) assert.ok(!hit(x, y), `${x.id} on ${y.id}`)
-  const end = blocks.find((b) => b.id === 'end1')
+  const end = blocks.find((b) => b.id === 'end-approved')
   const [n1, n2] = notes
   assert.equal(n1.x, end.x)
   assert.equal(n1.y + n1.h + 16, end.y)
@@ -78,6 +80,13 @@ test('notes: attached ones sit above their block at its x, free ones in a row un
 })
 
 test('a graph with no notes lays out as before', () => {
-  assert.deepEqual(Object.keys(autoLayout(small())).sort(), ['end1', 'start'])
-  assert.deepEqual(autoLayout(small()), { start: { x: 0, y: 0 }, end1: { x: 320, y: 0 } })
+  assert.deepEqual(Object.keys(autoLayout(small())).sort(), ['end-approved', 'start'])
+  assert.deepEqual(autoLayout(small()), { start: { x: 0, y: 0 }, 'end-approved': { x: 320, y: 0 } })
+})
+
+test('autoLayout reads each node size, so a tall card does not overlap its neighbour', () => {
+  const g = small()
+  g.nodes.find((n) => n.id === 'start').size = { w: 240, h: 200 }
+  const a = autoLayout(g)
+  assert.ok(a.start.x + 240 <= a['end-approved'].x)
 })

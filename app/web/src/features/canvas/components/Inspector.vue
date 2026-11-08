@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The selected block's panel: its name and note, then Thiết lập (the kind's form), Dữ liệu and Lỗi. Changes leave as graph ops. -->
 <script setup>
-import { computed, ref } from 'vue'
-import { T } from '../../../core/terms.js'
+import { computed, ref, watch } from 'vue'
+import { T, t } from '../../../core/terms.js'
 import { canvasNoteText } from '../model/assistant.js'
 import UiButton from '../../../ui/UiButton.vue'
+import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import { control, area } from '../../../ui/classes.js'
 import { KIND_TITLE } from '../model/blocks.js'
+import { KINDS } from '../model/form-fields.js'
 import { cleanOps } from '../model/text.js'
 import { TIMER_KINDS } from '../model/contract.js'
 import ApprovalForm from '../forms/ApprovalForm.vue'
@@ -18,20 +20,26 @@ import LookupForm from '../forms/LookupForm.vue'
 import ReviseForm from '../forms/ReviseForm.vue'
 import RuleForm from '../forms/RuleForm.vue'
 import ScreeningForm from '../forms/ScreeningForm.vue'
-import StartForm from '../forms/StartForm.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
 import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
+import FormBuilder from './FormBuilder.vue'
 import { ackKey } from '../model/fixes.js'
 import { blockData, labelOf, reviewerSees } from '../model/data-view.js'
 
-const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] } })
-const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable'])
+const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] }, openForm: { type: String, default: null } })
+const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable', 'form-used'])
 const FORM = {
-  start: StartForm, approval: ApprovalForm, approvalTask: ApprovalForm, staff: ApprovalForm, revise: ReviseForm, end: EndForm,
+  approval: ApprovalForm, approvalTask: ApprovalForm, staff: ApprovalForm, revise: ReviseForm, end: EndForm,
   lookup: LookupForm, screening: ScreeningForm, issue: IssueForm, issueTask: IssueForm, rule: RuleForm, branch: BranchForm,
 }
+const EXPANDABLE = new Set(['branch', 'rule', 'screening'])
+const expanded = ref(false)
 const tab = ref('set')
+// The builder opens only when the screen asks for it (a click on the start block), never on a drag or keyboard selection.
+const builder = ref(false)
+watch(() => props.openForm, (id) => { if (id && id === props.node.id && props.node.kind === 'start') { builder.value = true; emit('form-used') } }, { immediate: true })
+const unconnected = computed(() => props.node.kind !== 'start' && !props.graph.edges.some((e) => e.target === props.node.id))
 const dataMap = computed(() => props.dataMap ?? {})
 const out = (ops) => emit('ops', cleanOps(ops))
 const mine = computed(() => (props.findings ?? []).filter((f) => f.node === props.node.id && !props.acknowledged.has(ackKey(f))))
@@ -40,6 +48,7 @@ const TABS = computed(() => [{ id: 'set', name: 'Thiết lập' }, { id: 'data',
 const data = computed(() => blockData(dataMap.value, props.node.id))
 const personal = (name) => dataMap.value[name]?.personal
 const seen = computed(() => (props.node.kind === 'approval' || props.node.kind === 'approvalTask' ? reviewerSees(props.graph, dataMap.value, props.node.id) : null))
+const bodyProps = computed(() => ({ graph: props.graph, node: props.node, catalog: props.catalog, findings: mine.value, dataMap: dataMap.value, userRoles: props.userRoles, ...(props.node.kind === 'screening' ? { aiCriteria: props.aiCriteria } : {}) }))
 const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path, value }])
 </script>
 
@@ -49,6 +58,9 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       <h2 class="min-w-0 text-title font-semibold wrap-anywhere">{{ KIND_TITLE[node.kind] }}</h2>
       <UiButton id="i-close" size="sm" aria-label="Đóng bảng thiết lập" @click="emit('close')">×</UiButton>
     </div>
+    <p v-if="unconnected" id="i-unconnected" role="note" class="rounded-card border border-amber bg-amber-tint p-2 text-body text-amber">
+      Khối này chưa nối vào luồng. Kéo từ một cổng ⊕ tới khối này, hoặc kéo khối thả lên một dây.
+    </p>
     <UiField id="i-name" label="Tên bước">
       <input id="i-name" :class="control" maxlength="200" :value="node.name" @change="setProps('name', $event.target.value)" />
     </UiField>
@@ -63,8 +75,18 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </button>
     </div>
     <div id="i-panel-set" role="tabpanel" aria-labelledby="i-tab-set" :hidden="tab !== 'set'" class="flex min-w-0 flex-col gap-4">
-      <component :is="FORM[node.kind]" :graph="graph" :node="node" :catalog="catalog" :findings="mine" :data-map="dataMap" :user-roles="userRoles"
-        v-bind="node.kind === 'screening' ? { aiCriteria } : {}" @ops="out($event)" />
+      <div v-if="node.kind === 'start'" class="flex flex-col gap-2">
+        <h3 class="text-small font-semibold">{{ `Biểu mẫu ${t('nguoiGui')}` }}</h3>
+        <ul class="flex flex-col gap-1 text-body">
+          <li v-for="f in node.props.fields" :key="f.id">{{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
+        </ul>
+        <div><UiButton id="i-open-builder" variant="primary" @click="builder = true">Mở trình tạo biểu mẫu</UiButton></div>
+        <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" @ops="out($event)" @close="builder = false" />
+      </div>
+      <template v-else>
+        <div v-if="EXPANDABLE.has(node.kind)"><UiButton id="i-expand" size="sm" @click="expanded = true">⤢ Mở rộng</UiButton></div>
+        <component :is="FORM[node.kind]" v-if="!expanded" v-bind="bodyProps" @ops="out($event)" />
+      </template>
       <TimerEditor v-if="TIMER_KINDS.has(node.kind)" :graph="graph" :node="node" @ops="out($event)" />
     </div>
     <div id="i-panel-data" role="tabpanel" aria-labelledby="i-tab-data" :hidden="tab !== 'data'" class="flex min-w-0 flex-col gap-3">
@@ -99,5 +121,8 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         <ul class="mt-1 flex flex-col gap-1"><li v-for="(n, i) in notes" :key="i" class="text-body">{{ canvasNoteText(n) }}</li></ul>
       </section>
     </div>
+    <UiDialog full info :open="expanded" :title="node.name || KIND_TITLE[node.kind]" @close="expanded = false">
+      <component :is="FORM[node.kind]" v-if="expanded" v-bind="bodyProps" @ops="out($event)" />
+    </UiDialog>
   </aside>
 </template>

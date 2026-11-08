@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+// A decision table as plain-language rules (and back), and the variables available upstream of a block.
+import { variablesOf } from '../forms/table-vars.js'
+
+export const OP_WORDS = { '==': 'bằng', '!=': 'khác', '>': 'lớn hơn', '<': 'nhỏ hơn', '>=': 'từ … trở lên', '<=': 'từ … trở xuống' }
+
+const CELL = /^(==|!=|<=|>=|<|>)\s*(.+)$/
+const LIT = /^(".*"|-?\d+(\.\d+)?|true|false)$/
+const lit = (s) => (s[0] === '"' ? s.slice(1, -1) : s === 'true' ? true : s === 'false' ? false : Number(s))
+// shortcut: a string value holding a double quote is not escaped, upgrade when the cell grammar allows it.
+const enc = (v) => (typeof v === 'string' ? `"${v}"` : String(v))
+const show = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'đúng' : v === false ? 'sai' : v)
+
+export function sentenceOf(c, labelOf, roleOf = (x) => x) {
+  const label = labelOf(c.var)
+  // A lookup's found flag: its label is "<source>: có dữ liệu", so the sentence names the source and says whether data exists.
+  if (c.var.endsWith('_found') && typeof c.value === 'boolean' && (c.op === '==' || c.op === '!=')) {
+    return `${(c.op === '==') === c.value ? 'Có' : 'Không có'} dữ liệu ${label.replace(/: có dữ liệu$/, '')}`
+  }
+  const isRole = c.var === 'capDuyet' && typeof c.value === 'string'
+  const v = c.ref ? labelOf(c.ref) : show(isRole ? roleOf(c.value) : c.value)
+  if (!c.ref && c.op === '==' && typeof c.value === 'boolean') return `${label} là ${v}`
+  const [head, tail] = OP_WORDS[c.op].split('…')
+  return tail === undefined ? `${label} ${head} ${v}` : `${label} ${head.trim()} ${v}${tail}`
+}
+
+function condOf(variable, cell) {
+  const m = CELL.exec(cell.trim())
+  if (!m) return { var: variable, raw: cell } // a cell outside the simple grammar stays as typed
+  return LIT.test(m[2]) ? { var: variable, op: m[1], value: lit(m[2]) } : { var: variable, op: m[1], ref: m[2] }
+}
+const cellOf = (c) => c.raw ?? `${c.op} ${c.ref ?? enc(c.value)}`
+const quoted = /^"(.+)"$/
+
+export function rulesOf(table) {
+  return table.rows.map((r) => ({
+    id: r.id,
+    when: r.cells.flatMap((c, i) => (c.trim() === '-' ? [] : [condOf(table.inputs[i].var, c)])),
+    // An unquoted cell in a text column (a number or true/false literal) stays as typed, as { raw }, so a rewrite cannot quote it.
+    then: Object.fromEntries(table.outputs.map((o, i) => {
+      const cell = r.out[i]
+      return [o.name, quoted.exec(cell)?.[1] ?? (o.type === 'string' && cell !== '' && cell !== '""' ? { raw: cell } : cell)]
+    })),
+  }))
+}
+
+const kindOf = (c, kinds) => (c.ref ? kinds?.[c.ref] : undefined) ?? (typeof c.value === 'number' ? 'number' : typeof c.value === 'boolean' ? 'boolean' : 'string')
+
+// shortcut: a table input holds one cell, so a rule may compare each variable once; upgrade when a cell can hold "and" ranges.
+export function tableFromRules(table, rules, kinds) {
+  for (const r of rules) if (new Set(r.when.map((c) => c.var)).size !== r.when.length) throw new Error('Một quy tắc chỉ so sánh mỗi biến một lần')
+  const used = new Set(rules.flatMap((r) => r.when.map((c) => c.var)))
+  const inputs = table.inputs.filter((i) => used.has(i.var))
+  for (const c of rules.flatMap((r) => r.when)) if (!inputs.some((i) => i.var === c.var)) inputs.push({ var: c.var, type: kindOf(c, kinds), label: '' })
+  const rows = rules.map((r) => ({
+    id: r.id,
+    cells: inputs.map((i) => { const c = r.when.find((x) => x.var === i.var); return c ? cellOf(c) : '-' }),
+    out: table.outputs.map((o) => { const v = r.then[o.name] ?? ''; if (v.raw !== undefined) return v.raw; return o.type === 'string' && v !== '' && v !== '""' ? `"${v}"` : String(v) }),
+    note: table.rows.find((x) => x.id === r.id)?.note ?? '',
+  }))
+  return { ...table, inputs, rows }
+}
+
+// A variable is available at a block when the block cannot be reached from the start once every block that writes it is removed.
+export function availableVars(graph, catalog, dataMap, nodeId) {
+  const start = graph.nodes.find((n) => n.kind === 'start')
+  const reach = (skip) => {
+    const seen = new Set()
+    const stack = skip.has(start.id) ? [] : [start.id]
+    while (stack.length) {
+      const at = stack.pop()
+      if (seen.has(at)) continue
+      seen.add(at)
+      for (const e of graph.edges) if (e.source === at && !skip.has(e.target)) stack.push(e.target)
+    }
+    return seen
+  }
+  if (!start || nodeId === start.id || !graph.edges.some((e) => e.target === nodeId) || !reach(new Set()).has(nodeId)) return []
+  const at = (id, fallback) => {
+    const producers = new Set(dataMap[id]?.producers?.length ? dataMap[id].producers : [fallback])
+    return !producers.has(nodeId) && !reach(producers).has(nodeId)
+  }
+  const out = []
+  const add = (id, label, kind, group, fallback) => { if (at(id, fallback)) out.push({ id, label, kind, group }) }
+  const unnamed = new Set((start.props.fields ?? []).filter((f) => !f.name).map((f) => f.id))
+  const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
+  for (const v of variablesOf(graph, catalog)) {
+    if (v.id === 'initiator') { out.push({ id: v.id, label: v.label, kind: v.kind, group: 'Từ biểu mẫu' }); continue }
+    if (v.id.endsWith('_found')) continue
+    const l = lookups.find((x) => v.id.startsWith(`${x.name}_`))
+    if (l) {
+      const source = catalog.sources.find((s) => s.view === l.view)
+      const c = v.id.slice(l.name.length + 1)
+      const lookupNode = graph.nodes.find((n) => n.kind === 'lookup')
+      add(v.id, source?.cot?.[c]?.nhan ?? c, v.kind, `Từ Tra dữ liệu: ${source?.nhan ?? l.name}`, lookupNode?.id)
+      continue
+    }
+    const t = graph.tables.find((x) => x.role === 'value' && x.outputs.some((o) => o.name === v.id))
+    if (t) { add(v.id, t.outputs.find((o) => o.name === v.id).label || v.id, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule')?.id); continue }
+    if (!unnamed.has(v.id)) add(v.id, v.label, v.kind, 'Từ biểu mẫu', start.id)
+  }
+  for (const n of graph.nodes) {
+    if (n.kind !== 'staff') continue
+    for (const f of n.props.fields ?? []) if (f.type !== 'file' && f.name) add(f.id, f.name, f.type === 'long' ? 'number' : 'string', 'Từ người duyệt', n.id)
+  }
+  return out
+}

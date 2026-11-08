@@ -5,6 +5,13 @@ import { DURATION, RESERVED } from '../workflow/validate.js'
 import { NOT_FIELD_IDS } from '../builder/spec.js'
 
 const nameOf = (n) => n.name || n.id
+const PORT_NAME = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại' }
+// Findings name a port the way the card shows it, never by its internal id.
+export const portText = (n, port, text) => {
+  if (port === 'out') return `Bước "${nameOf(n)}" ${text.startsWith('chưa') ? 'chưa nối tới bước tiếp theo' : 'nối tới nhiều bước'}`
+  const row = n.kind === 'branch' ? n.props.rows.findIndex((r) => r.id === port) : -1
+  return `${row >= 0 ? `Nhánh ${row + 1}` : `Cổng "${PORT_NAME[port] ?? port}"`} của bước "${nameOf(n)}" ${text}`
+}
 export const condEq = (a, b) => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
 const kindOfValue = (v) => typeof v
 
@@ -42,14 +49,14 @@ export function structureFindings(graph, ctx) {
   const next = (id) => (outEdges.get(id) ?? []).map((e) => e.target).filter((t) => byId.has(t))
 
   if (starts.length !== 1) {
-    if (starts.length === 0) err('start-count', 'Quy trình cần đúng một bước Bắt đầu')
-    for (const n of starts.slice(1)) err('start-count', 'Quy trình cần đúng một bước Bắt đầu', { node: n.id })
+    if (starts.length === 0) err('start-count', 'Quy trình cần đúng một bước Người gửi nộp hồ sơ')
+    for (const n of starts.slice(1)) err('start-count', 'Quy trình cần đúng một bước Người gửi nộp hồ sơ', { node: n.id })
   }
-  for (const e of edges) if (byId.get(e.target)?.kind === 'start') err('start-incoming', 'Bước Bắt đầu không được có luồng vào', { edge: e.id })
+  for (const e of edges) if (byId.get(e.target)?.kind === 'start') err('start-incoming', 'Bước Người gửi nộp hồ sơ không được có luồng vào', { edge: e.id })
 
   for (const [code, bad, text] of [['port-open', (c) => c === 0, 'chưa nối tới đâu'], ['port-multi', (c) => c > 1, 'nối tới nhiều nơi']]) {
     for (const n of nodes) for (const port of portsOf(n)) {
-      if (bad(outEdges.get(n.id).filter((e) => e.port === port).length)) err(code, `Cổng "${port}" của bước "${nameOf(n)}" ${text}`, { node: n.id, port })
+      if (bad(outEdges.get(n.id).filter((e) => e.port === port).length)) err(code, portText(n, port, text), { node: n.id, port })
     }
   }
 
@@ -66,14 +73,14 @@ export function structureFindings(graph, ctx) {
   }
   if (start) {
     const seen = bfs()
-    for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ Bắt đầu`, { node: n.id })
+    for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước Người gửi nộp hồ sơ`, { node: n.id })
   }
   const toEnd = new Set(of('end').map((n) => n.id))
   for (let changed = true; changed;) {
     changed = false
     for (const n of nodes) if (!toEnd.has(n.id) && next(n.id).some((t) => toEnd.has(t))) { toEnd.add(n.id); changed = true }
   }
-  for (const n of nodes) if (n.kind !== 'end' && !toEnd.has(n.id)) err('dead-end', `Bước "${nameOf(n)}" không đi tới được bước Kết thúc nào`, { node: n.id })
+  for (const n of nodes) if (n.kind !== 'end' && !toEnd.has(n.id)) err('dead-end', `Bước "${nameOf(n)}" không đi tới được bước Kết quả nào`, { node: n.id })
 
   const auto = nodes.filter((n) => AUTOMATIC.has(n.kind) || ISSUE.has(n.kind)).map((n) => n.id)
   const autoSet = new Set(auto)
@@ -153,7 +160,7 @@ export function structureFindings(graph, ctx) {
 
   const startIds = new Map(startFields.map((f) => [f.id, f]))
   for (const n of of('staff')) for (const f of n.props.fields) if (startIds.has(f.id)) err('staff-field-start', `Mục "${f.id}" của bước "${nameOf(n)}" trùng mã một mục của biểu mẫu gửi`, { node: n.id, field: f.id })
-  for (const n of of('revise')) for (const f of n.props.fields) if (startIds.get(f.id)?.type !== f.type) err('revise-field', `Mục "${f.id}" của bước Bổ sung phải là một mục của biểu mẫu gửi, cùng kiểu`, { node: n.id, field: f.id })
+  for (const n of of('revise')) for (const f of n.props.fields) if (startIds.get(f.id)?.type !== f.type) err('revise-field', `Mục "${f.id}" của bước Trả lại người gửi sửa phải là một mục của biểu mẫu gửi, cùng kiểu`, { node: n.id, field: f.id })
   for (const f of startFields) {
     const at = { node: start.id, field: f.id }
     if (f.id === 'title' && (f.type !== 'string' || f.required !== true)) err('title-field', 'Mục tiêu đề phải là chữ và bắt buộc', at)
@@ -207,6 +214,7 @@ export function structureFindings(graph, ctx) {
     const t = tables.get(n.props.table)
     if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id })
   }
-  for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', `Chưa chọn giá trị thay cho ${u.kind} "${u.value}" của gói đã nạp`)
+  for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', u.kind === 'group' ? `Nhóm duyệt "${u.value}" của gói đã nạp chưa có trong đơn vị này: hãy chọn nhóm thay thế`
+    : `${u.kind === 'source' ? 'Nguồn dữ liệu' : 'Giá trị'} "${u.value}" của gói đã nạp chưa có trong đơn vị này: hãy chọn giá trị thay thế`)
   return out
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure translation of Vue Flow change events and key presses into canvas graph ops. Never returns an empty op list.
-import { PALETTE } from './blocks.js'
+import { PALETTE, newBlockOps } from './blocks.js'
+import { NODE_SIZE } from './contract.js'
+import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from './insert.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
 
 const STEP = 20
@@ -62,10 +64,16 @@ export function opsFromLayout(graph, at) {
   return orNull(moveOps(Object.fromEntries(moved.map((n) => [n.id, at[n.id]]))))
 }
 
-// Where a block picked for an output port goes: right of its block, or null when that block is gone.
-export function attachAt(graph, attach) {
-  const from = graph.nodes.find((n) => n.id === attach.node)
-  return from ? { x: from.position.x + from.size.w + 80, y: from.position.y } : null
+// Ops for a block dropped at a flow point: on an edge it splits it, near a free port it connects from it, else it is just placed.
+// edgePaths: edge id -> sampled points; portPoints: "node:port" -> point (both measured from the rendered board).
+export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {} } = {}) {
+  const edge = nearestEdge(graph, point, edgePaths)
+  const port = edge ? null : nearestFreePort(graph, point, portPoints)
+  try {
+    if (edge) return insertOnEdgeOps(graph, edge, kind).ops
+    if (port) return insertOnPortOps(graph, port, kind).ops
+  } catch { /* a block with no output cannot split an edge: it is just placed */ }
+  return newBlockOps(graph, kind, { x: Math.round(point.x - NODE_SIZE.w / 2), y: Math.round(point.y - NODE_SIZE.h / 2) }).ops
 }
 
 export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.blocks.some((b) => b.kind === kind))

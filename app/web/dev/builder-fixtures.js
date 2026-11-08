@@ -27,7 +27,7 @@ const VIEW_ONLY_KEY = 'de-nghi-chung'
 const OTHER_GROUP = 'Quy trình này do nhóm khác quản lý'
 const row = (key, name, hasSpec, health) => ({ key, name, version: 4, deployedAt: new Date(Date.now() - 864e5).toISOString(), running: 3, managers: ['ctsv'], hasSpec, health })
 
-export const catalog = () => ({ sources: Object.values(SOURCES), roles: roles().filter((r) => r.ma !== 'admin'), templates: [{ code: 'phieu-xac-nhan-chung', label: 'Phiếu xác nhận' }, { code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt' }] })
+export const catalog = () => ({ sources: Object.values(SOURCES), roles: roles().filter((r) => r.ma !== 'admin'), templates: [{ code: 'phieu-xac-nhan-chung', label: 'Phiếu xác nhận', title: 'PHIẾU XÁC NHẬN' }, { code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt', title: 'PHIẾU PHÊ DUYỆT' }] })
 
 // A bundled process has its own version and count; the two below stand for processes made in the designer.
 const facts = (key) => ({ version: adminProcess(key)?.version ?? 4, running: adminProcess(key)?.running ?? 3 })
