@@ -46,7 +46,7 @@ check "budgets are loaded for this year" 5 "$(sql 'SELECT count(*) FROM api.dinh
 check "the catalog holds the pack's processes" mua-sam,nghi-phep,tam-ung "$(call nv.kinhdoanh GET /processes | jq -r '[.[].key] | sort | join(",")')"
 check "the student account does not exist" "" "$(token 2280600001)"
 check "no students" 0 "$(sql 'SELECT count(*) FROM dao_tao.sinh_vien')"
-check "only the two neutral sources" can_bo,dinh_muc_con_lai "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
+check "only the three neutral sources" can_bo,dinh_muc_con_lai,ekg_ngan_sach "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
 
 run=$(date +%s)
 # --- Purchase within the threshold: the unit's head decides, a paper verifies in public, the budget goes down.
