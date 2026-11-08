@@ -41,9 +41,11 @@ const REGISTRY = {
 test('the map: a block per source, a line labelled with the shared entities, the same numbers in a table, the open items by owner', async () => {
   const html = await renderSfc('features/ekg/BanDoMap.vue', { map: MAP })
   assert.match(html, /role="img"[^>]*aria-label="Bản đồ liên thông: 3 nguồn, 2 cặp nguồn có thực thể chung"/)
-  assert.match(html, />33% liên kết \(1\/3\)</)
+  assert.match(html, />1\/3 liên kết · 33%</)
   assert.match(html, />1 việc đang chờ</)
-  assert.match(html, />Không có việc chờ</)
+  assert.doesNotMatch(html, /Không có việc chờ/, 'a source with nothing waiting stays quiet in the drawing')
+  for (const d of ['Kho vận', 'Phòng Kế toán', 'Phòng Mua hàng']) assert.match(html, new RegExp(`>${d}<`), `frame ${d}`)
+  assert.match(html, /stroke-amber/, 'a source with something waiting is outlined in amber')
   assert.match(html, />1 chung</)
   assert.match(html, />3 chung</)
   assert.match(html, /Đồ thị tri thức cập nhật lúc/)
@@ -52,6 +54,14 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, /Chưa có nguồn gốc/)
   assert.match(html, />Chờ đồng bộ kiểm tra lại</)
   assert.match(html, /Xác nhận nhà cung cấp: “An Phat” \(Kho vận\)/)
+})
+
+test('the map: a source read from a CSV link is marked', async () => {
+  const csv = { key: 'DataSource:ngoai_doi_xe', view: 'ngoai_doi_xe', label: 'Danh sách xe', department: 'Đội xe', unit: '', records: 12, linked: 0 }
+  const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, sources: [...MAP.sources, csv] } })
+  assert.match(html, />Link CSV</)
+  assert.match(html, />Đội xe</)
+  assert.match(html, /aria-label="Bản đồ liên thông: 4 nguồn, 2 cặp nguồn có thực thể chung"/)
 })
 
 test('the map: the drawing hides below md; the pair counts are a table at every width', async () => {
