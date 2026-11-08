@@ -2,11 +2,14 @@
 // Quick fixes for the flow-check findings (spec §10.1, plan Decisions 4–5): graph surgery on witness paths. Each
 // returns { label, ops } or null; withFix adds the id. Ops are plain §10.1 ops against the same graph.
 import { PREFIX, HUMAN, ISSUE, nextId, partId, usedIds, isSimpleRow, effectiveExceptionNote, sortCanonical } from './model.js'
+import { labelCtx } from './structure.js'
+import { nodeLabel, sourceLabel } from './labels.js'
 
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const reasonsOf = (g) => g.tables.find((t) => t.role === 'reasons') ?? null
 const byIdOf = (g) => new Map(g.nodes.map((n) => [n.id, n]))
-const nameOf = (n) => n.name || n.id
+// A step's name for a message or a new block's name: its own, else its kind's title. Never its id.
+const nameOf = (g, ctx, n) => nodeLabel(g, labelCtx(ctx), n.id)
 // Not fixes.js `edgeTo` (always a fresh id, empty label) or `hop` (local to insertOps): these fixes keep old ids and labels.
 const addEdge = (id, source, port, target, label = '') => ({ op: 'addEdge', edge: { id, source, port, target, label } })
 const isReasonsRule = (g, n) => n.kind === 'rule' && n.props.table === reasonsOf(g)?.key
@@ -159,7 +162,7 @@ function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
   const a2 = newBlock(g, used, a.kind, { x: a.position.x, y: a.position.y + 160 }, {
     groups, groupFrom: null, decisions: [...a.props.decisions], exceptionNote: a.props.exceptionNote,
   })
-  a2.name = `${nameOf(a)} (không tìm thấy)`
+  a2.name = `${nameOf(g, ctx, a)} (không tìm thấy)`
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }
   const into = g.edges.filter((e) => e.target === a.id)
   return {
@@ -192,14 +195,14 @@ function notFoundUnhandled(f, g, ctx) {
     for (const r of t.rows) r.cells.push('-')
   }
   const col = t.inputs.findIndex((i) => i.var === v)
-  const nhan = String(ctx?.sources?.[l.view]?.nhan ?? l.view).replaceAll('; ', '').replace(/["\\$#{}]/g, '')
+  const nhan = String(sourceLabel(labelCtx(ctx), l.view)).replaceAll('; ', '').replace(/["\\$#{}]/g, '')
   const reason = `"Không tìm thấy dữ liệu ${nhan}"`
   // Cells read as the reader stores them: `== false`, as handlesNotFound and the bundled tables have it.
   t.rows.push({ id: nextId(new Set(t.rows.map((r) => r.id)), 'r'), cells: t.inputs.map((_, i) => (i === col ? '== false' : '-')), out: t.outputs.map((_, i) => (i ? '""' : reason)), note: '' })
   return { label: 'Thêm luật: không tìm thấy → báo lý do', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
 }
 
-function idCollision(f, g) {
+function idCollision(f, g, ctx) {
   const n = g.nodes.find((x) => x.id === f.node)
   // No op writes `imports`, so a rename would leave its uses pointing at the old id.
   if (!n || (g.imports?.unresolved ?? []).some((u) => u.uses.some((x) => x.node === n.id))) return null
@@ -210,7 +213,7 @@ function idCollision(f, g) {
   const rename = (v) => (v === n.id ? id : v)
   const notes = g.notes.filter((x) => x.attachedTo === n.id)
   return {
-    label: `Đổi mã bước thành "${id}"`,
+    label: `Đổi mã nội bộ của bước "${nameOf(g, ctx, n)}"`,
     ops: [
       { op: 'removeNode', id: n.id },
       { op: 'addNode', node: { ...structuredClone(n), id, timer: n.timer ? { ...n.timer, edge: null } : null } },
@@ -239,8 +242,8 @@ function branchNotCompilable(f, g, ctx, { newBlock, freshEdge }, used) {
     if (!i && !j) return n
     const b = newBlock(g, used, 'branch', toward(n.position, byId.get(exits[i].target).position, (j + 1) / (r.when.length + 1)),
       { rows: [{ id: 'r1', when: [c], reason: '' }], otherwise: true })
-    b.name = `${nameOf(n)} (2)`
-    for (let k = 3; names.has(b.name); k++) b.name = `${nameOf(n)} (${k})`
+    b.name = `${nameOf(g, ctx, n)} (2)`
+    for (let k = 3; names.has(b.name); k++) b.name = `${nameOf(g, ctx, n)} (${k})`
     names.add(b.name)
     return b
   }))

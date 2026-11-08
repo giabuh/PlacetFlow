@@ -7,6 +7,7 @@ import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
+import { t } from '../../../core/terms.js'
 import { control } from '../../../ui/classes.js'
 import { readPicked } from '../model/zip-read.js'
 import { choicesFor, labelOfKind, mappingOf, validKey } from '../model/import-state.js'
@@ -114,8 +115,8 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
         <div v-for="u in entries" :key="u.id" class="flex flex-col gap-1 rounded-button border border-smoke p-2.5">
           <p class="text-body"><span class="font-medium">{{ labelOfKind(u.kind) }}</span>: {{ u.value }}</p>
           <template v-if="u.kind === 'key'">
-            <input :id="`imp-pick-${u.id}`" :class="control" maxlength="20" placeholder="Mã mới" :value="picks[u.id] ?? ''" @change="pick(u, $event.target.value)" />
-            <p v-if="badKey[u.id]" class="text-small text-red">Mã gồm chữ thường, số và dấu gạch ngang, tối đa 20 ký tự</p>
+            <input :id="`imp-pick-${u.id}`" :class="control" maxlength="20" :placeholder="`Mã ${t('quyTrinh')}`" :value="picks[u.id] ?? ''" @change="pick(u, $event.target.value)" />
+            <p v-if="badKey[u.id]" class="text-small text-red">{{ `Mã ${t('quyTrinh')} chỉ gồm chữ thường không dấu, số và dấu gạch ngang, tối đa 20 ký tự` }}</p>
           </template>
           <p v-else-if="!choices(u).length" class="text-small text-fog">Không có lựa chọn phù hợp trong hệ thống này</p>
           <UiSelect v-else :id="`imp-pick-${u.id}`" compact :options="[{ value: '', label: 'Chọn…' }, ...choices(u)]" :model-value="picks[u.id] ?? ''" @update:model-value="pick(u, $event)" />

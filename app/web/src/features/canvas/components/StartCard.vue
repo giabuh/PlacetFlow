@@ -43,7 +43,7 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
     </section>
     <section :class="tile">
       <h3 class="text-title font-semibold">⇧ Nạp gói có sẵn</h3>
-      <p class="text-small text-slate">Mở tệp {{ t('quyTrinh') }} có sẵn từ máy tính của bạn.</p>
+      <p class="text-small text-slate">Mở gói {{ t('quyTrinh') }} có sẵn từ máy tính của bạn.</p>
       <div id="start-drop" role="button" tabindex="0"
         class="flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-card border border-dashed border-smoke bg-paper-soft p-4 text-center hover:bg-paper"
         @click="openPicker" @keydown="onDropKey" @dragover.prevent @drop.prevent="files($event.dataTransfer?.files)">

@@ -3,13 +3,16 @@
 <script setup>
 import { computed } from 'vue'
 import UiSelect from '../../../ui/UiSelect.vue'
+import { STALE } from '../model/labels.js'
 
 const props = defineProps({
   id: { type: String, required: true },
   vars: { type: Array, required: true },
   modelValue: { type: String, default: '' },
   kind: { type: String, default: '' },
-  label: { type: String, default: 'Biến' },
+  label: { type: String, default: 'Dữ liệu' },
+  // (id) => label, to read a value that is no longer offered; without it (or when it cannot resolve the id) the value reads STALE.
+  labelOf: { type: Function, default: null },
 })
 const emit = defineEmits(['update:modelValue'])
 const options = computed(() => {
@@ -19,8 +22,11 @@ const options = computed(() => {
     out.push({ value: `group:${g}`, label: g, disabled: true })
     for (const v of list.filter((x) => x.group === g)) out.push({ value: v.id, label: v.label })
   }
-  // A variable that is no longer available stays visible so the row can still be read and replaced.
-  if (props.modelValue && !list.some((v) => v.id === props.modelValue)) out.push({ value: props.modelValue, label: `${props.modelValue} (không còn dùng được)` })
+  // Data that is no longer available stays visible so the row can still be read and replaced.
+  if (props.modelValue && !list.some((v) => v.id === props.modelValue)) {
+    const known = props.labelOf?.(props.modelValue)
+    out.push({ value: props.modelValue, label: known && known !== STALE ? `${known} (không còn dùng được)` : STALE })
+  }
   return out
 })
 </script>

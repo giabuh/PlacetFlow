@@ -8,6 +8,7 @@ import { executeDecision } from '../workflow/rules.js'
 import { DEFAULTS, typed } from '../sources/lookup.js'
 import { validateDraftDmn } from '../workflow/validate.js'
 import { HttpError } from '../errors.js'
+import { sourceLabel, columnLabel, UNNAMED_FIELD } from '../canvas/labels.js'
 
 const enc = encodeURIComponent
 const NUMBER_TEXT = /^-?\d+(\.\d+)?$/
@@ -28,13 +29,14 @@ export function bounded(call, ms) {
 
 function typedField(f, value, errors) {
   const at = `values.${f.id}`
-  if (value === undefined || value === null || value === '') { errors.push({ field: at, message: `Hãy nhập ${f.name}` }); return null }
+  const name = f.name?.trim() || UNNAMED_FIELD
+  if (value === undefined || value === null || value === '') { errors.push({ field: at, message: `Hãy nhập ${name}` }); return null }
   if (f.type === 'long') {
-    if (typeof value === 'object' || !NUMBER_TEXT.test(String(value))) { errors.push({ field: at, message: `${f.name} phải là số` }); return null }
+    if (typeof value === 'object' || !NUMBER_TEXT.test(String(value))) { errors.push({ field: at, message: `${name} phải là số` }); return null }
     return typed(f.id, value, 'number')
   }
-  if (typeof value === 'object') { errors.push({ field: at, message: `${f.name} không hợp lệ` }); return null }
-  if (f.type === 'enum' && !f.values.some((v) => v.id === String(value))) { errors.push({ field: at, message: `${f.name} không có lựa chọn này` }); return null }
+  if (typeof value === 'object') { errors.push({ field: at, message: `${name} không hợp lệ` }); return null }
+  if (f.type === 'enum' && !f.values.some((v) => v.id === String(value))) { errors.push({ field: at, message: `${name} không có lựa chọn này` }); return null }
   return typed(f.id, value, 'text')
 }
 
@@ -53,13 +55,13 @@ export function tryVariables(spec, sources, { values, looked, username, rows = {
   for (const l of spec.lookups) {
     const read = Object.hasOwn(rows, l.name)
     const asked = looked?.[`${l.name}_found`]
-    if (!read && typeof asked !== 'boolean') { errors.push({ field: `looked.${l.name}_found`, message: `Hãy chọn tìm thấy hay không tìm thấy ở nguồn ${l.name}` }); continue }
+    if (!read && typeof asked !== 'boolean') { errors.push({ field: `looked.${l.name}_found`, message: `Hãy chọn tìm thấy hay không tìm thấy ở nguồn ${sourceLabel({ sources }, l.view)}` }); continue }
     const found = read ? Boolean(rows[l.name]) : asked
     variables.push({ name: `${l.name}_found`, type: 'boolean', value: found })
     for (const [col, { kieu }] of Object.entries(sources[l.view].cot)) {
       const raw = !found ? undefined : read ? rows[l.name][col] : looked?.[`${l.name}_${col}`]
       // String() throws on { toString: 1 } and turns ['a'] into a value nobody typed.
-      if (!read && typeof raw === 'object' && raw !== null) { errors.push({ field: `looked.${l.name}_${col}`, message: `Giá trị của cột ${col} ở nguồn ${l.name} không hợp lệ` }); continue }
+      if (!read && typeof raw === 'object' && raw !== null) { errors.push({ field: `looked.${l.name}_${col}`, message: `Giá trị của cột ${columnLabel({ sources }, l.view, col)} ở nguồn ${sourceLabel({ sources }, l.view)} không hợp lệ` }); continue }
       const usable = raw !== undefined && raw !== null && raw !== '' && (kieu !== 'number' || NUMBER_TEXT.test(String(raw))) && (kieu !== 'boolean' || raw === true || raw === false || raw === 'true' || raw === 'false')
       if (found && !usable) defaults.push(`${l.name}_${col}`)
       variables.push(typed(`${l.name}_${col}`, usable ? raw : DEFAULTS[kieu], kieu))

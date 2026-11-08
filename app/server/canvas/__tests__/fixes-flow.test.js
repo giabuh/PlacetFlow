@@ -75,7 +75,7 @@ const CASES = [
   ['not-found-unhandled', 'Thêm luật: không tìm thấy → báo lý do', (g) => {
     Object.assign(g.tables[0], { inputs: [{ var: 'cb_chuc_vu', type: 'string', label: '' }], rows: [{ id: 'r1', cells: ['== "x"'], out: ['"Sai"'], note: '' }] })
   }, 'rule1', { op: 'setTable', key: 'mauThu_dieuKien', path: '' }],
-  ['id-collision', 'Đổi mã bước thành "approval1"', (g) => {
+  ['id-collision', 'Đổi mã nội bộ của bước "Phòng A duyệt"', (g) => {
     const a = node(g, 'approval1')
     a.id = 'cb'
     a.timer = { id: 'cbTimer', duration: 'PT1H', edge: 'ft' }
@@ -267,7 +267,7 @@ test('id-collision: no fix when an unresolved import points at the block', () =>
 test('id-collision on the start block renames it like any other', () => {
   const g = made((x) => { x.lookups[0].name = 'start' ; x.tables[0].inputs[0].var = 'start_found' })
   const f = withFix({ severity: 'error', code: 'id-collision', message: '', node: 'start' }, g, ctx)
-  assert.equal(f.fix.label, 'Đổi mã bước thành "start1"')
+  assert.equal(f.fix.label, 'Đổi mã nội bộ của bước "Bắt đầu"')
   const after = applyOps(g, f.fix.ops)
   assert.deepEqual(checkGraphShape(after), { ok: true, findings: [] })
   assert.deepEqual(after.edges.find((e) => e.id === 'f1'), { id: 'f1', source: 'start1', port: 'out', target: 'lookup1', label: '' })

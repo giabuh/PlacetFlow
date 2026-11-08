@@ -13,6 +13,11 @@ const withBlock = (kind) => {
   g = applyOps(g, ops)
   return { g, node: g.nodes.find((n) => n.id === id) }
 }
+// A graph whose start form has the given fields, so their data reads by name.
+const withFields = (kind, fields) => {
+  const { g, node } = withBlock(kind)
+  return { g: applyOps(g, [{ op: 'setProps', id: 'start', path: 'props.fields', value: fields.map((f) => ({ type: 'string', required: false, ...f })) }]), node }
+}
 const INSPECTOR = 'features/canvas/components/Inspector.vue'
 
 test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidden, and the block\'s assistant notes show', async () => {
@@ -50,31 +55,32 @@ test('Inspector Lỗi tab: a manager finding offers the person\'s group, and no 
 
 test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists what its reviewer will see', async () => {
   const { g, node } = withBlock('approval')
-  const dataMap = { hs_ma: { producers: [node.id], users: [], personal: true }, a: { producers: [], users: [node.id], personal: false },
-    early: { producers: ['start'], users: [], personal: false }, decision: { producers: ['start'], users: [], personal: false },
+  const dataMap = { hs_ma: { producers: [node.id], users: [], personal: true }, title: { producers: [], users: [node.id], personal: false },
+    hs_ten: { producers: ['start'], users: [], personal: false }, decision: { producers: ['start'], users: [], personal: false },
     initiator: { producers: ['start'], users: [node.id], personal: false } }
   const edge = { id: 'f9', source: 'start', port: 'out', target: node.id, label: '' }
   const picked = []
-  const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, edges: [edge] }, node, catalog: CATALOG, dataMap, onPickVariable: (n) => picked.push(n) })
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, edges: [edge], lookups: [{ order: 1, name: 'hs', view: 'ho_so', from: 'initiator' }] }, node, catalog: CATALOG, dataMap, onPickVariable: (n) => picked.push(n) })
   assert.match(page.text, /Khối này tạo ra:/)
   assert.match(page.text, /Khối này dùng:/)
   assert.match(page.text, /🔒/)
   await page.click('i-var-out-hs_ma')
-  await page.click('i-var-in-a')
-  assert.deepEqual(picked, ['hs_ma', 'a'])
-  assert.match(page.text, /sẽ thấy:/)
-  assert.match(page.text, /early/)
+  await page.click('i-var-in-title')
+  assert.deepEqual(picked, ['hs_ma', 'title'])
+  assert.match(page.text, /Hồ sơ nhân viên · Mã/)
+  assert.match(page.text, /Tiêu đề/)
+  assert.match(page.text, /sẽ thấy:Hồ sơ nhân viên · Họ tên/)
   assert.doesNotMatch(page.text, /decision|Kết quả duyệt/)
   assert.match(page.text, /Hệ thống tự ghi \(1\)/)
   assert.match(page.text, /Người gửi/)
   await page.click('i-var-in-initiator')
-  assert.deepEqual(picked, ['hs_ma', 'a', 'initiator'])
+  assert.deepEqual(picked, ['hs_ma', 'title', 'initiator'])
   const end = withBlock('end')
   assert.doesNotMatch((await mountSfc(INSPECTOR, { spec: null, graph: end.g, node: end.node, catalog: CATALOG })).text, /sẽ thấy:/)
 })
 
 test('DataPanel: search, pick and the producers and users of the picked variable', async () => {
-  const { g, node } = withBlock('approval')
+  const { g, node } = withFields('approval', [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }])
   const dataMap = { alpha: { producers: ['start'], users: [node.id], personal: true }, beta: { producers: [], users: [], personal: false } }
   const events = []
   const page = await mountSfc('features/canvas/components/DataPanel.vue', { spec: null, graph: g, catalog: CATALOG, dataMap, variable: 'alpha',
@@ -86,10 +92,11 @@ test('DataPanel: search, pick and the producers and users of the picked variable
   const text = (n) => n.text + n.children.map(text).join('')
   assert.match(text(page.need('d-detail')), new RegExp(`Dùng: ${node.name}`))
   assert.match(text(page.need('d-detail')), /Tạo ra: Người gửi nộp hồ sơ|Tạo ra: start/i)
-  assert.match(text(page.need('d-var-0')), /alpha/)
+  assert.match(text(page.need('d-var-0')), /Alpha/)
+  assert.ok(!text(page.need('d-var-0')).includes('alpha'), 'no raw id second line')
   await page.input('d-search', 'bet')
   assert.ok(!page.el('d-var-1'))
-  assert.match(text(page.need('d-var-0')), /beta/)
+  assert.match(text(page.need('d-var-0')), /Beta/)
   await page.input('d-search', '')
   await page.click('d-var-0')
   await page.click('d-var-1')
@@ -98,17 +105,20 @@ test('DataPanel: search, pick and the producers and users of the picked variable
 })
 
 test('DataPanel: system variables sit in their own group after the user ones, and search opens it', async () => {
-  const { g, node } = withBlock('approval')
+  const { g, node } = withFields('approval', [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }])
   const dataMap = { decision: { producers: ['start'], users: [node.id], personal: false }, alpha: { producers: ['start'], users: [], personal: false } }
   const page = await mountSfc('features/canvas/components/DataPanel.vue', { spec: null, graph: g, catalog: CATALOG, dataMap, variable: null })
   const text = (n) => n.text + n.children.map(text).join('')
-  assert.match(text(page.need('d-var-0')), /alpha/)
+  assert.match(text(page.need('d-var-0')), /Alpha/)
   assert.match(text(page.need('d-var-1')), /Kết quả duyệt/)
   assert.match(page.text, /Hệ thống tự ghi \(1\)/)
   assert.ok(!page.need('d-system').props?.open)
   await page.input('d-search', 'kết quả')
   assert.ok(!page.el('d-var-1'))
   assert.match(text(page.need('d-var-0')), /Kết quả duyệt/)
+  assert.ok(page.need('d-system').props?.open)
+  await page.input('d-search', '')
+  assert.ok(!page.need('d-system').props?.open, 'clearing the search closes the group again')
 })
 
 test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden, a path emits select-path', async () => {

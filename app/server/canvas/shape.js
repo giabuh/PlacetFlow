@@ -38,14 +38,19 @@ export function checkGraphShape(graph) {
   const findings = []
   const run = () => {
     const tooDeep = deepPath(graph)
-    if (tooDeep !== null) { findings.push(finding(tooDeep || 'graph', 'Đồ thị lồng quá sâu')); return }
+    if (tooDeep !== null) { findings.push(finding(tooDeep || 'graph', 'các phần lồng nhau quá sâu')); return }
     walk(graph, findings)
   }
   try { run() } catch (e) { if (!(e instanceof Stop)) throw e }
   return { ok: findings.length === 0, findings }
 }
 
-const finding = (path, reason, node) => ({ severity: 'error', code: 'shape', message: `${path}: ${reason}`, ...(node === undefined ? {} : { node }) })
+// The message names the step in words (never the JSON path); `jsonPath` stays a data field for tools, not for display.
+const finding = (path, reason, node, stepName) => ({
+  severity: 'error', code: 'shape', jsonPath: path,
+  message: `Bản thiết kế có chỗ chưa hợp lệ${node === undefined ? '' : stepName ? ` ở bước "${stepName}"` : ' ở một bước'}: ${reason}`,
+  ...(node === undefined ? {} : { node }),
+})
 
 // Returns the path of the first value nested deeper than MAX_DEPTH levels below the root, or null.
 function deepPath(v, path = '', depth = 0) {
@@ -61,7 +66,8 @@ function deepPath(v, path = '', depth = 0) {
 function walk(g, findings) {
   let nodeId
   const bad = (path, reason) => {
-    findings.push(finding(path, reason, nodeId))
+    const step = Array.isArray(g?.nodes) ? g.nodes.find((x) => x?.id === nodeId) : null
+    findings.push(finding(path, reason, nodeId, typeof step?.name === 'string' ? step.name.trim() : ''))
     if (findings.length >= MAX_FINDINGS) throw new Stop()
   }
   // Exact key set: reports each missing and each extra key; returns false when v is not a plain object.

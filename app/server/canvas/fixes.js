@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Quick fixes (spec §10.1): each fixable finding gets one `fix: { id, label, ops }` of plain graph ops against the same graph.
 import { NODE_SIZE, PREFIX, ISSUE, nextId, partId, usedIds, sortCanonical } from './model.js'
-import { condEq } from './structure.js'
+import { condEq, labelCtx } from './structure.js'
+import { kindTitle, nodeLabel, UNNAMED_FIELD } from './labels.js'
 import { flowFix } from './fixes-flow.js'
 
 const TITLE = {
@@ -18,15 +19,15 @@ PROPS.approvalTask = PROPS.approval
 PROPS.issue = PROPS.issueTask = () => ({})
 const SCREENING = () => ({ criteria: [], normal: [], fields: [], context: [], attachment: false })
 
-const nameOf = (n) => n.name || n.id
 const round = (p) => ({ x: Math.round(p.x), y: Math.round(p.y) })
 
 // A new block with the P4 defaults; `used` gets its ids. Names come from the graph's nodes only, so a caller making two blocks of
 // one kind must add the first to a graph copy. Rule, issue and screening come without P4's side ops (table, document, screening).
-export function newBlock(graph, used, kind, position, props = {}) {
+export function newBlock(graph, used, kind, position, props = {}, lc = null) {
   const id = nextId(used, PREFIX[kind])
   used.add(id)
-  const title = TITLE[kind]
+  // With a label ctx the title speaks the org's words; without one, the default words.
+  const title = lc ? kindTitle(lc, kind) : TITLE[kind]
   const taken = new Set(graph.nodes.map((n) => n.name))
   let name = title
   for (let n = 2; taken.has(name); n++) name = `${title} ${n}`
@@ -70,10 +71,10 @@ const edgeTo = (used, source, port, target) => ({ op: 'addEdge', edge: { id: fre
 const smallest = (taken, make) => { for (let n = 2; ; n++) if (!taken.has(make(n))) return make(n) }
 
 const BUILDERS = {
-  'start-count'(f, g) {
+  'start-count'(f, g, ctx) {
     const starts = sortCanonical(g).nodes.filter((n) => n.kind === 'start')
     if (!starts.slice(1).some((n) => n.id === f.node)) return null
-    return { label: 'Xoá khối Người gửi nộp hồ sơ thừa', ops: [{ op: 'removeNode', id: f.node }] }
+    return { label: `Xoá khối "${kindTitle(labelCtx(ctx), 'start')}" thừa`, ops: [{ op: 'removeNode', id: f.node }] }
   },
   'port-open'(f, g, ctx, used) {
     const n = g.nodes.find((x) => x.id === f.node)
@@ -112,7 +113,7 @@ const BUILDERS = {
     const value = [...rows.slice(0, at), rows[j], ...rows.slice(at, j), ...rows.slice(j + 1)]
     return { label: 'Đưa dòng lên trên', ops: [{ op: 'setProps', id: n.id, path: 'props.rows', value }] }
   },
-  'human-name-dup'(f, g) {
+  'human-name-dup'(f, g, ctx) {
     const humans = sortCanonical(g).nodes.filter((n) => ['approval', 'approvalTask', 'staff', 'revise'].includes(n.kind))
     const me = humans.find((n) => n.id === f.node)
     if (!me) return null
@@ -121,29 +122,29 @@ const BUILDERS = {
     if (!dups.some((n) => n.id === me.id)) return null
     const taken = new Set(g.nodes.map((n) => n.name.trim()))
     const names = new Map()
-    for (const n of dups) { const name = smallest(taken, (i) => `${key || n.id} (${i})`); taken.add(name); names.set(n.id, name) }
+    for (const n of dups) { const name = smallest(taken, (i) => `${key || nodeLabel(g, labelCtx(ctx), n.id)} (${i})`); taken.add(name); names.set(n.id, name) }
     return { label: `Đổi tên thành "${names.get(me.id)}"`, ops: dups.map((n) => ({ op: 'setProps', id: n.id, path: 'name', value: names.get(n.id) })) }
   },
-  'staff-field-start'(f, g) {
+  'staff-field-start'(f, g, ctx) {
     const n = g.nodes.find((x) => x.id === f.node)
     const fields = n?.props.fields
     if (!fields?.some((x) => x.id === f.field)) return null
     const taken = new Set([...g.nodes.flatMap((x) => (x.props.fields ?? []).map((y) => y.id)), ...g.lookups.map((l) => l.name), ...g.nodes.map((x) => x.id)])
     const id = smallest(taken, (i) => `${f.field}${i}`)
-    return { label: `Đổi mã mục thành "${id}"`, ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value: fields.map((x) => (x.id === f.field ? { ...x, id } : x)) }] }
+    return { label: `Tạo lại mã riêng cho mục "${fields.find((x) => x.id === f.field).name?.trim() || UNNAMED_FIELD}"`, ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value: fields.map((x) => (x.id === f.field ? { ...x, id } : x)) }] }
   },
-  'revise-field'(f, g) {
+  'revise-field'(f, g, ctx) {
     const n = g.nodes.find((x) => x.id === f.node)
     const start = sortCanonical(g).nodes.find((x) => x.kind === 'start')
     if (n?.kind !== 'revise' || !start) return null
     // Same type too, since that is what the check asks for.
     const value = n.props.fields.filter((x) => start.props.fields.some((s) => s.id === x.id && s.type === x.type))
-    return { label: 'Bỏ mục không có ở bước Người gửi nộp hồ sơ', ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value }] }
+    return { label: `Bỏ mục không có ở bước "${kindTitle(labelCtx(ctx), 'start')}"`, ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value }] }
   },
-  'reserved-field'(f, g) {
+  'reserved-field'(f, g, ctx) {
     const n = g.nodes.find((x) => x.id === f.node)
     if (!n?.props.fields?.some((x) => x.id === f.field)) return null
-    return { label: `Bỏ mục "${f.field}"`, ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value: n.props.fields.filter((x) => x.id !== f.field) }] }
+    return { label: `Bỏ mục "${n.props.fields.find((x) => x.id === f.field).name?.trim() || UNNAMED_FIELD}"`, ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value: n.props.fields.filter((x) => x.id !== f.field) }] }
   },
   'no-screening'(f, g, ctx, used) {
     const c = sortCanonical(g)
@@ -164,21 +165,22 @@ const BUILDERS = {
     }
     const edge = target && c.edges.find((e) => e.target === target && seen.has(e.source) && byId.has(e.source))
     if (!edge) return null
-    const block = newBlock(g, used, 'screening', { x: 0, y: 0 })
+    const block = newBlock(g, used, 'screening', { x: 0, y: 0 }, {}, labelCtx(ctx))
     const ops = insertOps(g, used, edge, [block])
     if (g.screening === null) ops.push({ op: 'setProcess', path: 'screening', value: SCREENING() })
-    return { label: 'Chèn bước Sàng lọc', ops }
+    return { label: `Chèn bước "${kindTitle(labelCtx(ctx), 'screening')}"`, ops }
   },
-  'lookup-privacy'(f, g) {
+  'lookup-privacy'(f, g, ctx) {
     if (!g.lookups.some((l) => l.name === f.var)) return null
-    return { label: 'Tra theo người gửi', ops: [{ op: 'setProcess', path: 'lookups', value: g.lookups.map((l) => (l.name === f.var ? { ...l, from: 'initiator' } : l)) }] }
+    return { label: `Tra theo ${labelCtx(ctx).words.t('nguoiGui')}`, ops: [{ op: 'setProcess', path: 'lookups', value: g.lookups.map((l) => (l.name === f.var ? { ...l, from: 'initiator' } : l)) }] }
   },
 }
 
 export function withFix(finding, graph, ctx) {
   try {
     const used = usedIds(graph)
-    const helpers = { insertOps, rejectedEnd, newBlock, freshEdge }
+    const lc = labelCtx(ctx)
+    const helpers = { insertOps, rejectedEnd, newBlock: (g, u, k, p, props) => newBlock(g, u, k, p, props, lc), freshEdge }
     const made = Object.hasOwn(BUILDERS, finding.code) ? BUILDERS[finding.code](finding, graph, ctx, used) : flowFix(finding, graph, ctx, helpers)
     if (!made?.ops?.length) return finding
     return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.port ?? finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ops: made.ops } }

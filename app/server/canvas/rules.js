@@ -6,6 +6,8 @@ import { MEANING_LABEL } from '../workflow/meanings.js'
 import { UNSAFE_LITERAL, KEY, isLedgerUnit } from '../builder/spec.js'
 import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { ISSUE, deriveKey } from './model.js'
+import { labelCtx, tableLabel } from './structure.js'
+import { labelsOf, nodeLabel, kindTitle, sourceLabel, rowWord, UNNAMED_FIELD } from './labels.js'
 
 const GROUPED = new Set(['approval', 'approvalTask', 'staff'])
 const finding = (code, message, extra = {}) => ({ severity: 'error', code, message, ...extra })
@@ -13,6 +15,11 @@ const finding = (code, message, extra = {}) => ({ severity: 'error', code, messa
 export function ruleFindings(graph, ctx) {
   const { process: proc, lookups, tables, nodes } = graph
   const sources = ctx.sources ?? {}
+  const lc = labelCtx(ctx)
+  const label = labelsOf(graph, lc)
+  const word = (key) => lc.words.t(key)
+  const nameOf = (n) => nodeLabel(graph, lc, n.id)
+  const fieldName = (f) => (f.name?.trim() ? f.name : UNNAMED_FIELD)
   const unresolved = graph.imports?.unresolved ?? []
   const isUnresolved = (kind, value) => unresolved.some((u) => u.kind === kind && u.value === value)
   const sourceOf = (view) => (Object.hasOwn(sources, view) ? sources[view] : null)
@@ -51,28 +58,28 @@ export function ruleFindings(graph, ctx) {
   const rule = (fn) => rules.push(fn)
 
   rule(() => { if (!proc.managers.length) add('managers-empty', 'Hãy chọn nhóm quản lý') })
-  rule(() => { if (proc.managers.includes(ADMIN_ROLE)) add('managers-admin', 'Nhóm quản lý phải là một đơn vị, không phải vai trò quản trị quy trình') })
-  rule(() => { for (const g of proc.managers) if (ctx.roles !== null && !ctx.roles.includes(g)) add('managers-unknown', `Nhóm quản lý "${g}" không có trong đơn vị này`) })
+  rule(() => { if (proc.managers.includes(ADMIN_ROLE)) add('managers-admin', `Nhóm quản lý phải là một ${word('donVi')}, không phải vai trò quản trị ${word('quyTrinh')}`) })
+  rule(() => { for (const g of proc.managers) if (ctx.roles !== null && !ctx.roles.includes(g)) add('managers-unknown', `Có nhóm quản lý không còn trong ${word('donVi')} này: hãy chọn lại`) })
   rule(() => { if (ctx.isNewKey && !proc.managers.some((g) => ctx.callerGroups.includes(g))) add('managers-not-mine', 'Nhóm quản lý phải có ít nhất một nhóm của bạn') })
   rule(() => {
-    for (const g of proc.starters ?? []) if (unknownGroup(g)) add('group-unknown', `Nhóm được gửi "${g}" không có trong đơn vị này`)
-    for (const n of grouped) for (const g of n.props.groups ?? []) if (unknownGroup(g)) add('group-unknown', `Nhóm duyệt "${g}" của "${n.name || n.id}" không có trong đơn vị này`, { node: n.id })
+    for (const g of proc.starters ?? []) if (unknownGroup(g)) add('group-unknown', `Có nhóm được gửi không còn trong ${word('donVi')} này: hãy chọn lại`)
+    for (const n of grouped) for (const g of n.props.groups ?? []) if (unknownGroup(g)) add('group-unknown', `Nhóm duyệt của "${nameOf(n)}" không còn trong ${word('donVi')} này: hãy chọn lại`, { node: n.id })
   })
   rule(() => { if (proc.keySource === 'name' && !KEY.test(deriveKey(graph))) add('process-name', 'Hãy đặt tên quy trình') })
   rule(() => { if (proc.starters?.length === 0) add('starters-empty', 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi') })
-  rule(() => { for (const l of lookups) if (!sourceOf(l.view) && !isUnresolved('source', l.view)) add('lookup-source', `Nguồn dữ liệu "${l.view}" chưa đăng ký`, { var: l.name }) })
+  rule(() => { for (const l of lookups) if (!sourceOf(l.view) && !isUnresolved('source', l.view)) add('lookup-source', `Một nguồn dữ liệu của bước tra cứu không còn trong hệ thống: hãy chọn lại nguồn`, { var: l.name }) })
   rule(() => {
     for (const l of lookups) {
       const col = sourceOf(l.view)?.cot?.[l.column]
-      if (col && col.thu_tu !== 1) add('lookup-key-column', 'Chỉ tra theo cột đầu tiên của nguồn', { var: l.name })
+      if (col && col.thu_tu !== 1) add('lookup-key-column', `Chỉ tra được theo cột đầu tiên của nguồn "${sourceLabel(lc, l.view)}"`, { var: l.name })
     }
   })
-  rule(() => { for (const l of lookups) if (sourceOf(l.view) && !fromOk(l) && !viaUnresolved(l)) add('lookup-from', 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước', { var: l.name }) })
+  rule(() => { for (const l of lookups) if (sourceOf(l.view) && !fromOk(l) && !viaUnresolved(l)) add('lookup-from', `Nguồn "${sourceLabel(lc, l.view)}" chỉ tra được theo ${word('nguoiGui')}, một mục bắt buộc hoặc cột của nguồn tra trước đó`, { var: l.name }) })
   rule(() => {
     for (const l of lookups) {
       const s = sourceOf(l.view)
       if (s && fromOk(l) && !viaUnresolved(l) && s.ca_nhan !== false && !fromSender(l)) {
-        add('lookup-privacy', 'Nguồn chứa dữ liệu cá nhân chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi', { var: l.name })
+        add('lookup-privacy', `Nguồn "${sourceLabel(lc, l.view)}" chứa dữ liệu cá nhân nên chỉ tra theo ${word('nguoiGui')} hoặc cột của nguồn đã tra từ ${word('nguoiGui')}`, { var: l.name })
       }
     }
   })
@@ -81,7 +88,7 @@ export function ruleFindings(graph, ctx) {
       if (typeof n.props.groupFrom !== 'string') continue
       const l = columnOf(n.props.groupFrom, lookups)
       const col = l && n.props.groupFrom.slice(l.name.length + 1)
-      if (!l || !(sourceOf(l.view).cot_nhom_duyet ?? []).includes(col)) add('group-column', 'Cột này không được đánh dấu là nhóm duyệt', { node: n.id })
+      if (!l || !(sourceOf(l.view).cot_nhom_duyet ?? []).includes(col)) add('group-column', `Cột "${label(n.props.groupFrom)}" không được đánh dấu là nhóm duyệt`, { node: n.id })
     }
   })
   rule(() => {
@@ -96,13 +103,13 @@ export function ruleFindings(graph, ctx) {
     }
   })
   const at = issues.length ? { node: issues[0].id } : {}
-  rule(() => { if ((issues.length || doc) && !doc?.template) add('template-missing', 'Hãy chọn mẫu văn bản', at) })
+  rule(() => { if ((issues.length || doc) && !doc?.template) add('template-missing', `Hãy chọn mẫu ${word('vanBan')}`, at) })
   rule(() => {
     const t = doc?.template
-    if (t && !ctx.templates.includes(t) && !isUnresolved('template', t)) add('template-unknown', 'Mẫu văn bản không có trong hệ thống này', at)
+    if (t && !ctx.templates.includes(t) && !isUnresolved('template', t)) add('template-unknown', `Mẫu ${word('vanBan')} không có trong hệ thống này`, at)
   })
   rule(() => { if (ledger && doc.template !== 'phieu-phe-duyet') add('ledger-template', 'Sổ định mức chỉ dùng với mẫu phiếu phê duyệt') })
-  rule(() => { if (ledger && !lookups.some((l) => l.view === 'dinh_muc_con_lai')) add('ledger-lookup', 'Sổ định mức cần một nguồn tra dinh_muc_con_lai') })
+  rule(() => { if (ledger && !lookups.some((l) => l.view === 'dinh_muc_con_lai')) add('ledger-lookup', `Sổ định mức cần một bước tra dữ liệu từ nguồn "${sources.dinh_muc_con_lai?.nhan || 'Định mức còn lại'}"`) })
   rule(() => { if (ledger && !fields.some((f) => f.id === ledger.amount && f.required && f.type === 'long')) add('ledger-amount', 'Số tiền phải là một mục kiểu số và bắt buộc') })
   rule(() => { if (ledger && !isLedgerUnit(ledger.unit, lookups, sources)) add('ledger-unit', 'Đơn vị phải là cột mà nguồn định mức dùng để tra') })
   rule(() => {
@@ -120,7 +127,7 @@ export function ruleFindings(graph, ctx) {
       return false
     }
     const ok = grouped.some((n) => n.kind !== 'staff' && (n.props.groups ?? []).includes('ban-giam-doc') && reaches(n.id))
-    if (!ok) add('ledger-bgd', 'Cần một bước duyệt của Ban Giám đốc trước bước Cấp văn bản: phiếu vượt định mức do nhóm này duyệt')
+    if (!ok) add('ledger-bgd', `Cần một bước duyệt của nhóm "${lc.roles?.find((r) => r.ma === 'ban-giam-doc')?.ten || 'Ban Giám đốc'}" trước bước "${kindTitle(lc, 'issue')}": phiếu vượt định mức do nhóm này duyệt`)
   })
   // What start fields mean to the knowledge graph (spec B9): one field per meaning, a type that holds it, amount with unit.
   const meant = fields.filter((f) => f.meaning)
@@ -135,7 +142,7 @@ export function ruleFindings(graph, ctx) {
   rule(() => { if (meant.some((f) => f.meaning === 'amount' && !(f.type === 'long' && f.required))) add('field-meaning-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', atStart) })
   rule(() => {
     for (const f of meant) {
-      if (f.meaning !== 'amount' && !['string', 'enum'].includes(f.type)) add('field-meaning-type', `Mục "${f.name || f.id}" phải là chữ hoặc chọn một để mang ý nghĩa "${MEANING_LABEL[f.meaning]}"`, atStart)
+      if (f.meaning !== 'amount' && !['string', 'enum'].includes(f.type)) add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ hoặc chọn một để mang ý nghĩa "${MEANING_LABEL[f.meaning]}"`, atStart)
     }
   })
   rule(() => {
@@ -144,32 +151,32 @@ export function ruleFindings(graph, ctx) {
     const unit = meant.some((f) => f.meaning === 'unit') || Boolean(ledger?.unit)
     if (!amount || !unit) add('field-meaning-pair', 'Cần cả mục Số tiền và mục Đơn vị chịu chi để tính tác động khi duyệt', atStart)
   })
-  rule(() => { if (tables.filter((t) => t.role === 'reasons').length > 1) add('reasons-count', 'Chỉ có một bảng lý do cho mỗi quy trình') })
+  rule(() => { if (tables.filter((t) => t.role === 'reasons').length > 1) add('reasons-count', `Chỉ có một bảng lý do cho mỗi ${word('quyTrinh')}`) })
   rule(() => {
     for (const t of tables.filter((x) => x.role === 'reasons')) {
       const shaped = t.outputs.length === 1 && t.outputs[0].name === 'reason' && t.outputs[0].type === 'string'
-      if (t.hit !== 'COLLECT' || !shaped) add('reasons-shape', 'Bảng lý do phải gom mọi dòng khớp (COLLECT) và có đúng một cột kết quả reason')
+      if (t.hit !== 'COLLECT' || !shaped) add('reasons-shape', `Bảng "${tableLabel(t)}" phải liệt kê mọi dòng khớp và chỉ có đúng một cột kết quả là lý do`)
     }
   })
-  rule(() => { for (const t of tables) if (t.role === 'value' && t.hit === 'COLLECT') add('value-hit', 'Bảng giá trị phải lấy dòng khớp đầu tiên (FIRST) hoặc duy nhất (UNIQUE)') })
+  rule(() => { for (const t of tables) if (t.role === 'value' && t.hit === 'COLLECT') add('value-hit', `Bảng "${tableLabel(t)}" tính ra một giá trị nên khi nhiều quy tắc cùng đúng phải dùng quy tắc đầu tiên, hoặc chỉ được một quy tắc đúng`) })
   // A branch table is derived from its node on every write, so only the tables a person edits are checked.
   const edited = tables.filter((t) => t.role !== 'branch')
   rule(() => {
-    for (const t of edited) for (const r of t.rows) {
-      if (r.cells.length !== t.inputs.length || r.out.length !== t.outputs.length) add('table-row-size', `Dòng "${r.id}" của bảng "${t.name}" có số ô không khớp số cột`, { row: r.id })
-    }
+    for (const t of edited) t.rows.forEach((r, i) => {
+      if (r.cells.length !== t.inputs.length || r.out.length !== t.outputs.length) add('table-row-size', `${rowWord(i)} của bảng "${tableLabel(t)}" có số ô không khớp số cột`, { row: r.id })
+    })
   })
   rule(() => {
-    for (const t of edited) for (const r of t.rows) {
-      for (const c of r.cells) if (c !== '-' && !ENTRY.test(c)) add('table-cell', `Ô "${c}" của bảng "${t.name}" không đúng cú pháp`, { row: r.id })
-      for (const o of r.out) if (!OUTPUT.test(o)) add('table-cell', `Ô "${o}" của bảng "${t.name}" không đúng cú pháp`, { row: r.id })
-    }
+    for (const t of edited) t.rows.forEach((r, i) => {
+      for (const c of r.cells) if (c !== '-' && !ENTRY.test(c)) add('table-cell', `Ô "${c}" ở ${rowWord(i).toLowerCase()} của bảng "${tableLabel(t)}" không đúng cú pháp`, { row: r.id })
+      for (const o of r.out) if (!OUTPUT.test(o)) add('table-cell', `Ô "${o}" ở ${rowWord(i).toLowerCase()} của bảng "${tableLabel(t)}" không đúng cú pháp`, { row: r.id })
+    })
   })
   rule(() => {
     const s = graph.screening
     if (!s) return
-    for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Thiết lập sàng lọc trỏ tới "${id}" không có`)
-    for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', `Thiết lập sàng lọc trỏ tới "${name}" không có`, { var: name })
+    for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Thiết lập sàng lọc dùng một mục của biểu mẫu nộp ${word('hoSo')} đã bị xoá`)
+    for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', 'Thiết lập sàng lọc dùng một bước tra cứu dữ liệu đã bị xoá', { var: name })
   })
 
   for (const r of rules) r()

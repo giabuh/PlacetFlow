@@ -9,8 +9,9 @@ import { roleChoices } from '../model/managers.js'
 import { DECISION_ORDER } from '../model/contract.js'
 import FormBuilder from '../components/FormBuilder.vue'
 import { KINDS } from '../model/form-fields.js'
-import { KIND_TITLE } from '../model/blocks.js'
+import { titleOf } from '../model/blocks.js'
 import { approvalSentence } from '../model/summary.js'
+import { UNNAMED_FIELD } from '../model/labels.js'
 import GroupPicker from './GroupPicker.vue'
 import VariablePicker from './VariablePicker.vue'
 import { formProps } from './form-props.js'
@@ -68,12 +69,12 @@ function decide(d, on) {
       Ghi lý do khi duyệt ngoại lệ
     </label>
     <div v-if="node.kind === 'staff'" class="flex flex-col gap-2">
-      <h3 class="text-small font-semibold">{{ `Biểu mẫu ${node.name}` }}</h3>
+      <h3 class="text-small font-semibold">{{ `Biểu mẫu ${node.name?.trim() ? node.name : titleOf(node.kind)}` }}</h3>
       <ul class="flex flex-col gap-1 text-body">
-        <li v-for="f in node.props.fields" :key="f.id">{{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
+        <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
       </ul>
       <div><UiButton id="i-open-staff-builder" variant="primary" @click="builder = true">Mở trình tạo biểu mẫu</UiButton></div>
-      <FormBuilder :open="builder" :title="`Biểu mẫu ${node.name || KIND_TITLE[node.kind]}`" no-file no-meaning :graph="graph" :node="node" :findings="findings" @ops="emit('ops', $event)" @close="builder = false" />
+      <FormBuilder :open="builder" :title="`Biểu mẫu ${node.name?.trim() ? node.name : titleOf(node.kind)}`" no-file no-meaning :graph="graph" :node="node" :findings="findings" @ops="emit('ops', $event)" @close="builder = false" />
     </div>
   </div>
 </template>

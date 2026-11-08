@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Maps a canvas graph and its findings to Vue Flow nodes and edges.
 import { portsOf } from './contract.js'
-import { KIND_TITLE, KIND_ICON, PORT_LABEL } from './blocks.js'
+import { titleOf, KIND_ICON, PORT_LABEL } from './blocks.js'
 import { linesOf, summaryOf } from './summary.js'
 
 const errors = (findings) => (findings ?? []).filter((f) => f.severity === 'error')
@@ -68,7 +68,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
       id: node.id, type: 'block', position: { x: node.position.x, y: node.position.y }, width: node.size.w, height: node.size.h,
       selected: selected.has(node.id),
       data: {
-        kind: node.kind, name: node.name?.trim() ? node.name : KIND_TITLE[node.kind], title: KIND_TITLE[node.kind], icon: KIND_ICON[node.kind], hasInput: node.kind !== 'start',
+        kind: node.kind, name: node.name?.trim() ? node.name : titleOf(node.kind), title: titleOf(node.kind), icon: KIND_ICON[node.kind], hasInput: node.kind !== 'start',
         milestone: node.kind === 'start' || node.kind === 'end' ? node.kind : null, outcome: node.kind === 'end' ? node.props.outcome : null,
         unconnected: node.kind !== 'start' && !graph.edges.some((e) => e.target === node.id), summary,
         rows: portsOf(node).map((port) => ({ port, label: labels[port], tone: toneOf(port), free: !graph.edges.some((e) => e.source === node.id && e.port === port), error: bad.some((f) => f.port === port) })),
@@ -99,7 +99,7 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
       data.tried = taken.has(e.id) ? 'visited' : 'dim'
       data.running = taken.has(e.id) && e.target === overlay.current
     }
-    const nameOf = (n) => (n?.name?.trim() ? n.name : n ? KIND_TITLE[n.kind] : '')
+    const nameOf = (n) => (n?.name?.trim() ? n.name : n ? titleOf(n.kind) : '')
     const to = graph.nodes.find((n) => n.id === e.target)
     const portLabel = e.label || (from ? portLabels(from, graph, catalog)[e.port] : '') || ''
     const ariaLabel = `Dây${from && portsOf(from).length > 1 && portLabel ? ` ${portLabel}` : ''} từ ${nameOf(from)} tới ${nameOf(to)}`

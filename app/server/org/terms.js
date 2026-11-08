@@ -25,6 +25,9 @@ export function T(terms, key) {
   return first.toLocaleUpperCase('vi') + rest
 }
 
+// The org's words as the { t, T } pair server/canvas/labels.js reads (ctx.words). Missing terms read the defaults.
+export const wordsFrom = (terms) => ({ t: (key) => t(terms, key), T: (key) => T(terms, key) })
+
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 // What a stored row gives. Anything unusable falls back word by word, so a row edited by hand cannot break a route.

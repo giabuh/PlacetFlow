@@ -285,8 +285,8 @@ test('keyStatus: new, yours, other', async () => {
 const bundled = () => ['xac-nhan-sinh-vien.bpmn20.xml', 'xac-nhan-sinh-vien.dieu-kien.dmn']
   .map((name) => ({ name, content: readFileSync(new URL(`../../../processes/${name}`, import.meta.url), 'utf8') }))
 const WARNINGS = [
-  'Chưa xử lý trường hợp không tìm thấy dữ liệu "hm" trước bước "Kiểm tra lại điều kiện"',
-  'Chưa xử lý trường hợp không tìm thấy dữ liệu "hm" trước bước "Luật điều kiện"',
+  'Chưa xử lý trường hợp không tìm thấy dữ liệu "Giấy xác nhận còn hiệu lực trong học kỳ" trước bước "Kiểm tra lại điều kiện"',
+  'Chưa xử lý trường hợp không tìm thấy dữ liệu "Giấy xác nhận còn hiệu lực trong học kỳ" trước bước "Luật điều kiện"',
 ]
 const CTSV = { ...ADMIN, roles: [...ADMIN.roles, 'ctsv'] }
 

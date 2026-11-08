@@ -8,6 +8,7 @@ import { serializeXml, byTag, NS } from '../workflow/bpmn.js'
 import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from '../builder/routes.js'
 import { loadOrg, readinessOf, orgFindings } from './org.js'
 import { checkGraphShape, checkGraph, checkFiles } from './check.js'
+import { labelCtx } from './structure.js'
 import { prepareGraph, fillIds, followKey, endRenames } from './model.js'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.js'
 import { canvasVariables, tryGraph } from './try.js'
@@ -24,9 +25,11 @@ import { loadSources, readLookupRow } from '../sources/lookup.js'
 import { availableTemplates } from '../workflow/templates.js'
 import { manages } from '../workflow/ownership.js'
 import { keycloak } from '../org/users.js'
+import { loadConfig } from '../org/config.js'
+import { wordsFrom } from '../org/terms.js'
 
 const enc = encodeURIComponent
-const KEY_TAKEN = 'Tên này trùng một quy trình đã có'
+const KEY_TAKEN = (w) => `Tên này trùng một ${w.t('quyTrinh')} đã có`
 const isError = (f) => f.severity === 'error'
 const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const SHAPE = 'Bản thiết kế không đúng định dạng khung vẽ'
@@ -109,7 +112,10 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     } catch (err) {
       req.log.warn({ err, detail: err.detail }, 'organization unavailable for canvas check')
     }
-    return { svc, sources, templates, org, roles: org ? org.roles.map((r) => r.ma) : null }
+    // The org's words (cached; on failure the last known or the defaults). `roles` stays the code list the checks use;
+    // `roleList` carries the { ma, ten } objects the messages read.
+    const { terms } = await loadConfig(gw, svc, req.log)
+    return { svc, sources, templates, org, terms, roles: org ? org.roles.map((r) => r.ma) : null, roleList: org ? org.roles : null }
   }
   const running = async (svc, key) => (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total
 
@@ -118,16 +124,16 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const shape = checkGraphShape(input)
     if (!shape.ok) throw refusal(400, SHAPE, shape.findings)
     if (baseVersion !== null && !Number.isSafeInteger(baseVersion)) throw new HttpError(400, 'Thiếu phiên bản gốc của bản thiết kế')
-    const { svc, sources, templates, org, roles } = await platform(req)
+    const { svc, sources, templates, org, terms, roles, roleList } = await platform(req)
     const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources })
     const key = graph.process.key
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, key)
-    const { findings, dataMap } = checkGraph(graph, { sources, templates, roles, callerGroups: req.user.roles, isNewKey: status === 'new' })
-    if (org) findings.push(...orgFindings(graph, org))
-    if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Khóa quy trình "${key}" dành cho quy trình hệ thống` })
+    const { findings, dataMap } = checkGraph(graph, { sources, templates, roles, roleList, terms, callerGroups: req.user.roles, isNewKey: status === 'new' })
+    if (org) findings.push(...orgFindings(graph, org, labelCtx({ sources, roleList, terms })))
+    if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Tên này dành cho ${wordsFrom(terms).t('quyTrinh')} của hệ thống: hãy đặt tên khác` })
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
     if (baseVersion === null && !keyEntry && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) {
-      findings.push({ severity: 'error', code: 'key-taken', message: KEY_TAKEN })
+      findings.push({ severity: 'error', code: 'key-taken', message: KEY_TAKEN(wordsFrom(terms)) })
     }
     let pkg = null
     let files = null
@@ -142,7 +148,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
         try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates) } catch (err) { throw codecBug(req, err) }
       }
     }
-    return { svc, sources, templates, org, roles, key, status, current, graph, findings, dataMap, pkg, files }
+    return { svc, sources, templates, org, terms, roles, key, status, current, graph, findings, dataMap, pkg, files }
   }
 
   const checked = async (req, baseVersion) => {
@@ -235,10 +241,10 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       if (e instanceof HttpError && e.status === 400) audit.outcome = 'invalid-graph'
       throw e
     }
-    const { svc, sources, templates, status, graph, findings, pkg, org } = p
+    const { svc, sources, templates, status, graph, findings, pkg, org, terms } = p
     if (typeof graph.process.key === 'string') audit.key = graph.process.key.slice(0, MAX_KEY)
     if (findings.some(isError)) throw refuse('has-errors', refusal(400, HAS_ERRORS, findings))
-    if (status === 'other') throw refuse('other-group', new HttpError(403, 'Quy trình này do nhóm khác quản lý'))
+    if (status === 'other') throw refuse('other-group', new HttpError(403, `${wordsFrom(terms).T('quyTrinh')} này do nhóm khác quản lý`))
     const { values, looked, useOwnRecord, readKeys, choices = {}, timeouts = [], staffValues = {}, issueFails } = body
     if (!runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord })) throw refuse('bad-input', new HttpError(400, BAD_RUN))
 
@@ -274,7 +280,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
     }
     const context = validateBpmn(pkg.bpmn, sources, templates)
-    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, roles: org?.roles ?? [] } })
+    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, roles: org?.roles ?? null, terms } })
     audit.outcome = 'ok'
     return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }
   }

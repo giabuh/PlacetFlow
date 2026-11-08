@@ -6,6 +6,7 @@ import UiField from '../../../ui/UiField.vue'
 import { area } from '../../../ui/classes.js'
 import { availableVars } from '../model/sentences.js'
 import { formProps } from './form-props.js'
+import { STALE, UNNAMED_FIELD } from '../model/labels.js'
 import { cleanOps } from '../model/text.js'
 import UiButton from '../../../ui/UiButton.vue'
 
@@ -16,7 +17,7 @@ const fields = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')
 // Lookup columns that reach this block on every path, by their source; stored entries that no longer do stay listed so nothing is dropped.
 const columns = computed(() => {
   const here = availableVars(props.graph, props.catalog, props.dataMap, props.node.id).filter((v) => v.group.startsWith('Từ Tra dữ liệu'))
-  const gone = sc.value.context.filter((id) => !here.some((v) => v.id === id)).map((id) => ({ id, label: id, group: '', gone: true }))
+  const gone = sc.value.context.filter((id) => !here.some((v) => v.id === id)).map((id) => ({ id, label: STALE, group: '', gone: true }))
   return [...here, ...gone]
 })
 const hasFile = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).some((f) => f.type === 'file' && f.required))
@@ -52,14 +53,14 @@ const toggled = (key, id, on, all) => set(key, all.map((x) => x.id).filter((x) =
       <legend class="text-small font-medium">Mục AI được đọc</legend>
       <label v-for="f in fields" :key="f.id" class="flex items-center gap-2 text-body">
         <input :id="`i-sc-f-${f.id}`" type="checkbox" :checked="sc.fields.includes(f.id)" @change="toggled('fields', f.id, $event.target.checked, fields)" />
-        {{ f.name }}
+        {{ f.name?.trim() ? f.name : UNNAMED_FIELD }}
       </label>
     </fieldset>
     <fieldset v-if="columns.length" class="flex flex-col gap-1.5">
       <legend class="text-small font-medium">Dữ liệu kèm theo</legend>
       <label v-for="c in columns" :key="c.id" class="flex items-center gap-2 text-body">
         <input :id="`i-sc-c-${c.id}`" type="checkbox" :checked="sc.context.includes(c.id)" @change="toggled('context', c.id, $event.target.checked, columns)" />
-        {{ c.gone ? `${c.id} (không còn dùng được)` : `${c.group.replace('Từ Tra dữ liệu: ', '')}: ${c.label}` }}
+        {{ c.gone ? c.label : `${c.group.replace('Từ Tra dữ liệu: ', '')} · ${c.label}` }}
       </label>
     </fieldset>
     <label class="flex items-center gap-2 text-body">

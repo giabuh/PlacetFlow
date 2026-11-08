@@ -38,7 +38,7 @@ test('an import shows one row per entry, with a picker or "no choice"', async ()
   assert.match(page.text, /Phần X/)
   assert.equal(page.need('imp-pick-u1').props.role, 'combobox')
   assert.equal(page.el('imp-pick-u3').tag, 'input')
-  assert.equal(page.need('imp-pick-u3').props.placeholder, 'Mã mới')
+  assert.equal(page.need('imp-pick-u3').props.placeholder, 'Mã quy trình')
 })
 
 test('a source with no catalog match reads "no choice"', async () => {
@@ -55,7 +55,7 @@ test('a pick reads as done; open remaps first, then emits', async () => {
   assert.match(page.need('imp-done-u1').text + page.text, /✓ Hành chính/)
   await page.change('imp-pick-u3', 'Bad Key')
   assert.ok(!page.el('imp-done-u3'))
-  assert.match(page.text, /Mã gồm chữ thường/)
+  assert.match(page.text, /Mã quy trình chỉ gồm chữ thường/)
   await page.change('imp-pick-u3', 'nghi-phep-2')
   await page.click('imp-open')
   assert.deepEqual(calls[1], ['/admin/canvas/remap', { graph: imported, mapping: { u1: 'hanh-chinh', u3: 'nghi-phep-2' } }])

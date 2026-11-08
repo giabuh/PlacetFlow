@@ -3,9 +3,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { formProps } from './form-props.js'
+import { UNNAMED_FIELD } from '../model/labels.js'
 import { T, t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
-import { KIND_TITLE } from '../model/blocks.js'
+import { titleOf } from '../model/blocks.js'
 import ReviseFieldPicker from '../components/ReviseFieldPicker.vue'
 
 const props = defineProps(formProps)
@@ -25,8 +26,8 @@ function toggle(id, on) {
     <UiButton v-if="startFields.length" id="i-rf-pick" @click="picking = true">Chọn mục được sửa</UiButton>
     <label v-for="f in startFields" :key="f.id" class="flex items-center gap-2 text-body">
       <input :id="`i-rf-${f.id}`" type="checkbox" :checked="node.props.fields.some((x) => x.id === f.id)" @change="toggle(f.id, $event.target.checked)" />
-      {{ f.name || f.id }}
+      {{ f.name?.trim() ? f.name : UNNAMED_FIELD }}
     </label>
-    <ReviseFieldPicker :open="picking" :title="node.name || KIND_TITLE[node.kind]" :fields="startFields" :chosen="node.props.fields.map((x) => x.id)" @toggle="toggle" @close="picking = false" />
+    <ReviseFieldPicker :open="picking" :title="node.name || titleOf(node.kind)" :fields="startFields" :chosen="node.props.fields.map((x) => x.id)" @toggle="toggle" @close="picking = false" />
   </fieldset>
 </template>

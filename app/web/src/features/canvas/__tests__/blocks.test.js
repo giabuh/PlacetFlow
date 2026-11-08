@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PALETTE, END_ITEM, KIND_TITLE, KIND_ICON, PORT_LABEL, newBlockOps, newGraph, newFieldId, newEnumId, newLookupName } from '../model/blocks.js'
+import { PALETTE, END_ITEM, titleOf, KIND_ICON, PORT_LABEL, newBlockOps, newGraph, newFieldId, newEnumId, newLookupName } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
 import { KINDS, portsOf } from '../model/contract.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
@@ -22,7 +22,7 @@ test('palette order, titles and icons', () => {
   assert.deepEqual(PALETTE().map((g) => g.group), ['Dữ liệu & luật', 'Con người', 'Hệ thống', 'Sắp có'])
   assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', null])
   assert.equal(PALETTE()[3].disabled, true)
-  for (const k of KINDS) assert.ok(KIND_TITLE[k] && KIND_ICON[k], k)
+  for (const k of KINDS) assert.ok(titleOf(k) && KIND_ICON[k], k)
 })
 
 test('every kind adds a shape-valid block with ids, parts and defaults', () => {
@@ -33,7 +33,7 @@ test('every kind adds a shape-valid block with ids, parts and defaults', () => {
     ok(out)
     const n = out.nodes.find((x) => x.id === id)
     assert.equal(n.kind, kind)
-    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, KIND_TITLE[kind]])
+    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, titleOf(kind)])
   }
   const g = newGraph({ managers: [] })
   assert.equal(newBlockOps(g, 'end', { x: 0, y: 0 }).id, 'end1')
@@ -82,7 +82,7 @@ test('rule adds a table; screening and issue add process side ops only when null
 test('PORT_LABEL', () => {
   const row = (id, when) => ({ id, when, reason: '' })
   const n = { kind: 'branch', timer: { id: 't', duration: 'x', edge: null }, props: { otherwise: true, rows: [row('r1', [{ var: 'a', op: '>', value: 5 }, { var: 'b', op: '==', ref: 'c' }]), row('r2', [])] } }
-  assert.deepEqual(PORT_LABEL(n), { r1: 'a > 5 và b == c', r2: 'Dòng r2', otherwise: 'Còn lại', timer: 'Hết giờ' })
+  assert.deepEqual(PORT_LABEL(n), { r1: 'Nhánh 1', r2: 'Nhánh 2', otherwise: 'Còn lại', timer: 'Hết giờ' })
   const a = { kind: 'approval', timer: null, props: { decisions: ['duyet', 'tu-choi', 'bo-sung'] } }
   assert.deepEqual(PORT_LABEL(a), { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' })
   assert.deepEqual(PORT_LABEL({ kind: 'issue', timer: null, props: {} }), { issued: 'Đã cấp', failed: 'Cấp lỗi' })
@@ -111,6 +111,15 @@ test('lookup names keep letter initials only', () => {
 })
 
 test('renamed titles and the end picker item', () => {
-  assert.deepEqual([KIND_TITLE.start, KIND_TITLE.rule, KIND_TITLE.revise, KIND_TITLE.end], ['Người gửi nộp hồ sơ', 'Quy tắc tính', 'Trả lại người gửi sửa', 'Kết quả'])
+  assert.deepEqual([titleOf('start'), titleOf('rule'), titleOf('revise'), titleOf('end')], ['Người gửi nộp hồ sơ', 'Quy tắc tính', 'Trả lại người gửi sửa', 'Kết quả'])
   assert.deepEqual(END_ITEM, { kind: 'end', title: 'Kết quả', desc: 'Một kết quả cuối của hồ sơ' })
+})
+
+test('titles and palette follow the org terms, never hard-coded business words', () => {
+  const school = { t: (k) => ({ nguoiGui: 'phụ huynh', hoSo: 'đơn', vanBan: 'quyết định', nguoiDuyet: 'giáo viên' })[k] ?? k, T: (k) => ({ nguoiGui: 'Phụ huynh', nguoiDuyet: 'Giáo viên' })[k] ?? k }
+  assert.deepEqual([titleOf('start', school), titleOf('revise', school), titleOf('issue', school)], ['Phụ huynh nộp đơn', 'Trả lại phụ huynh sửa', 'Cấp quyết định'])
+  const blocks = PALETTE(school).flatMap((g) => g.blocks).filter((b) => b.kind)
+  assert.equal(blocks.find((b) => b.kind === 'issue').desc, 'Tạo và ký quyết định')
+  assert.equal(blocks.find((b) => b.kind === 'staff').desc, 'Giáo viên điền thêm thông tin')
+  assert.ok(!JSON.stringify(blocks).match(/hồ sơ|văn bản|người gửi|Người gửi/))
 })

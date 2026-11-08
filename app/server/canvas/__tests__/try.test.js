@@ -4,10 +4,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { canvasVariables, walkGraph, tryGraph, labelsOf, sentenceOf, roleNamer, OUTPUT_WORDS } from '../try.js'
+import { canvasVariables, walkGraph, tryGraph, sentenceOf, OUTPUT_WORDS } from '../try.js'
+import { labelsOf, roleLabel } from '../labels.js'
+import { wordsFrom } from '../../org/terms.js'
 import { variablesOf, OUTPUT_WORDS as WEB_OUTPUT_WORDS } from '../../../web/src/features/canvas/forms/table-vars.js'
 import { roleChoices } from '../../../web/src/features/canvas/model/managers.js'
-import { roleNamer as webRoleNamer } from '../../../web/src/features/canvas/model/managers.js'
 import { sentenceOf as webSentenceOf } from '../../../web/src/features/canvas/model/sentences.js'
 import { trySteps, DRAFT_FILE, draftXml } from '../../builder/try.js'
 import { build, packageFiles } from '../../builder/build.js'
@@ -44,7 +45,7 @@ test('a lookup block reports each lookup found or not', async () => {
 })
 
 test('a value table sets its first row typed, a later write replaces the earlier one, and no row says so', async () => {
-  const value = { key: 'k1', role: 'value', outputs: [{ name: 'capDuyet', type: 'string' }, { name: 'soLan', type: 'number' }] }
+  const value = { key: 'k1', role: 'value', outputs: [{ name: 'capDuyet', type: 'string' }, { name: 'soLan', label: 'Số lần', type: 'number' }] }
   const empty = { key: 'k2', role: 'value', outputs: [{ name: 'capDuyet', type: 'string' }] }
   const g = G([N('start', 'start'), N('a', 'rule', { table: 'k1' }), N('b', 'rule', { table: 'k1' }), N('c', 'rule', { table: 'k2' }), END],
     [E('start', 'out', 'a'), E('a', 'out', 'b'), E('b', 'out', 'c'), E('c', 'out', 'end')], { tables: [value, empty] })
@@ -57,7 +58,7 @@ test('a value table sets its first row typed, a later write replaces the earlier
     return [{ capDuyet: `cap${n}`, soLan: String(n) }, { capDuyet: 'never', soLan: '9' }]
   }
   const r = await walk(g, { roles: [{ ma: 'cap1', ten: 'Ban Giám đốc' }] }, [typed('x', 'y', 'text')], runTable)
-  assert.deepEqual(r.path.map((p) => p.why), ['', 'Cấp duyệt = Ban Giám đốc, soLan = 1', 'Cấp duyệt = nhóm "cap2" (chưa có trong đơn vị), soLan = 2', 'Không điều kiện nào đúng', ''])
+  assert.deepEqual(r.path.map((p) => p.why), ['', 'Cấp duyệt = Ban Giám đốc, Số lần = 1', 'Cấp duyệt = Nhóm không còn trong đơn vị, Số lần = 2', 'Không điều kiện nào đúng', ''])
   assert.deepEqual(seen[0], [{ name: 'x', type: 'string', value: 'y' }])
   assert.deepEqual(seen[2], [{ name: 'x', type: 'string', value: 'y' }, { name: 'capDuyet', type: 'string', value: 'cap2' }, { name: 'soLan', type: 'long', value: 2 }])
 })
@@ -73,7 +74,8 @@ test('a reasons table appends its reasons', async () => {
   assert.deepEqual(r.path.slice(1, 3).map((p) => p.why), ['2 lý do', 'Không có lý do nào'])
 })
 
-const branchGraph = (rows, otherwise = true) => G([N('start', 'start'), N('gw', 'branch', { rows, otherwise }), END, NO],
+const BRANCH_FIELDS = [['soTien', 'Số tiền', 'long'], ['nguong', 'Ngưỡng', 'long'], ['loai', 'Loại', 'string'], ['ok', 'Đạt', 'string']].map(([id, name, type]) => ({ id, name, type }))
+const branchGraph = (rows, otherwise = true) => G([N('start', 'start', { fields: BRANCH_FIELDS }), N('gw', 'branch', { rows, otherwise }), END, NO],
   [E('start', 'out', 'gw'), ...rows.map((r) => E('gw', r.id, 'end')), ...(otherwise ? [E('gw', 'otherwise', 'no')] : [])])
 
 test('a branch takes the first row whose every condition holds, and explains it', async () => {
@@ -83,7 +85,7 @@ test('a branch takes the first row whose every condition holds, and explains it'
   ])
   const vars = [typed('soTien', 25000000, 'number'), typed('nguong', 18000000, 'number'), typed('loai', 'a', 'text'), typed('ok', true, 'boolean')]
   const r = await walk(g, {}, vars)
-  assert.deepEqual(r.path[1], { node: 'gw', port: 'r2', edge: 'gw-r2', why: 'soTien lớn hơn nguong (25.000.000) và loai bằng a ("a") và ok là đúng (đúng)' })
+  assert.deepEqual(r.path[1], { node: 'gw', port: 'r2', edge: 'gw-r2', why: 'Số tiền lớn hơn Ngưỡng (25.000.000) và Loại bằng a ("a") và Đạt là đúng (đúng)' })
 })
 
 test('a branch: strings only compare by == and !=, a missing variable is false, then otherwise', async () => {
@@ -110,7 +112,7 @@ test('a hidden-table branch keeps the lookup guard the generated table has', asy
   const vars = [typed('dm_found', false, 'boolean'), typed('dm_con_lai', 0, 'number'), typed('soTien', 5, 'number')]
   assert.equal((await walk(g, {}, vars)).path[1].port, 'otherwise')
   vars[0] = typed('dm_found', true, 'boolean')
-  assert.deepEqual((await walk(g, {}, vars)).path[1], { node: 'gw', port: 'r1', edge: 'gw-r1', why: 'Định mức ngân sách còn lại: Còn lại nhỏ hơn soTien (0)' })
+  assert.deepEqual((await walk(g, {}, vars)).path[1], { node: 'gw', port: 'r1', edge: 'gw-r1', why: 'Định mức ngân sách còn lại · Còn lại nhỏ hơn Số tiền (0)' })
 })
 
 const approval = (id, decisions = ['duyet', 'tu-choi', 'bo-sung']) => N(id, 'approval', { groups: ['g'], groupFrom: null, decisions, exceptionNote: false })
@@ -401,17 +403,17 @@ test('a branch reads in words: start field label, lookup column label, value in 
 test('the server wording equals the web wording (variable labels and condition sentences)', () => {
   const g = G([N('start', 'start', { fields: [{ id: 'muc1', name: 'Số tiền', type: 'long' }, { id: 'x', name: '', type: 'string' }] })], [],
     { lookups: [{ order: 1, name: 'cb', view: 'can_bo' }], tables: [{ key: 'k', name: 'Cấp', role: 'value', outputs: [{ name: 'cap', type: 'string' }, { name: 'capDuyet', type: 'string' }, { name: 'lyDoChuyenCap', type: 'string' }, { name: 'reason', type: 'string' }, { name: 'tuDat', label: 'Nhãn riêng', type: 'string' }] }] })
-  const labelOf = labelsOf(g, SOURCES)
+  const labelOf = labelsOf(g, { sources: SOURCES, roles: null, words: wordsFrom() })
   assert.deepEqual(OUTPUT_WORDS, WEB_OUTPUT_WORDS)
   for (const v of variablesOf(g, { sources: Object.values(SOURCES) })) assert.equal(labelOf(v.id), v.label)
   // a role-coded condition reads as the role's name on both sides
   const roles = [{ ma: 'cap1', ten: 'Ban Giám đốc' }, { ma: 'admin', ten: 'Quản trị' }]
-  const webRoleOf = webRoleNamer(roles)
-  for (const value of ['cap1', 'admin', 'khac']) {
+  const roleOf = (code) => roleLabel({ roles, words: wordsFrom() }, code)
+  for (const value of ['cap1', 'khac']) {
     const c = { var: 'capDuyet', op: '==', value }
-    assert.equal(sentenceOf(c, labelOf, roleNamer(roles)), webSentenceOf(c, labelOf, webRoleOf))
+    assert.equal(sentenceOf(c, labelOf, roleOf), webSentenceOf(c, labelOf, roleOf))
   }
-  assert.equal(roleNamer(roles)('truong-phong'), 'nhóm "truong-phong" (chưa có trong đơn vị)')
+  assert.equal(roleOf('truong-phong'), 'Nhóm không còn trong đơn vị')
   // found flags and booleans
   for (const op of ['==', '!=']) for (const value of [true, false]) {
     const c = { var: 'cb_found', op, value }

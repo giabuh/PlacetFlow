@@ -6,6 +6,7 @@ import { HttpError } from '../../errors.js'
 import { readFileSync } from 'node:fs'
 import { packageToGraph } from '../read.js'
 import { availableTemplates } from '../../workflow/templates.js'
+import { labelCtx } from '../structure.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
 
 const log = { warn: () => {} }
@@ -92,36 +93,37 @@ test('readinessOf', () => {
 
 const node = (id, kind, props) => ({ id, kind, props })
 const graph = (nodes, starters = null, viewOnly = null) => ({ viewOnly, process: { starters }, nodes })
+const LC = labelCtx({ roleList: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }, { ma: 'ghost', ten: 'Ma' }], terms: {} })
 const codes = (fs) => fs.map((f) => f.code + (f.node ? `@${f.node}` : ''))
 
 test('orgFindings: role without holder', () => {
-  assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: ['ban-giam-doc'], groupFrom: null })]), ORG), [])
-  const fs = orgFindings(graph([node('a', 'approval', { groups: ['ghost', 'ghost'], groupFrom: null }), node('s', 'staff', { groups: ['ghost'], groupFrom: null })], ['ghost', 'unknown']), ORG)
+  assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: ['ban-giam-doc'], groupFrom: null })]), ORG, LC), [])
+  const fs = orgFindings(graph([node('a', 'approval', { groups: ['ghost', 'ghost'], groupFrom: null }), node('s', 'staff', { groups: ['ghost'], groupFrom: null })], ['ghost', 'unknown']), ORG, LC)
   assert.deepEqual(codes(fs), ['org-role-no-holder', 'org-role-no-holder@a', 'org-role-no-holder@s'])
-  assert.equal(fs[0].message, 'Vai trò "Ma" chưa có ai giữ: không ai nhận được việc')
+  assert.equal(fs[0].message, 'Nhóm "Ma" chưa có ai giữ: không ai nhận được việc')
   assert.equal(fs[0].severity, 'warning')
 })
 
 test('orgFindings: groupFrom gives both unit warnings in table order', () => {
   const g = graph([node('a', 'approvalTask', { groups: null, groupFrom: 'cb_nhom' })])
-  const fs = orgFindings(g, ORG)
+  const fs = orgFindings(g, ORG, LC)
   assert.deepEqual(codes(fs), ['org-unit-no-head@a', 'org-user-no-unit@a'])
-  assert.equal(fs[0].message, 'Có 1 đơn vị chưa có nhóm trưởng: việc của các đơn vị đó chuyển cho Ban Giám đốc')
+  assert.equal(fs[0].message, 'Có 1 đơn vị chưa có nhóm trưởng: việc của các đơn vị đó chuyển cho nhóm "Ban Giám đốc"')
   assert.equal(fs[1].message, 'Có 3 người dùng chưa thuộc đơn vị nào: bước này không tìm được nhóm duyệt cho họ')
-  assert.deepEqual(orgFindings(g, { ...ORG, units: [ORG.units[0]], usersWithoutUnit: 0 }), [])
+  assert.deepEqual(orgFindings(g, { ...ORG, units: [ORG.units[0]], usersWithoutUnit: 0 }, LC), [])
 })
 
 test('orgFindings: the de-nghi-chung package gives both unit warnings', () => {
   const read = (n) => ({ name: n, xml: readFileSync(new URL(`../../../examples/de-nghi-chung/${n}`, import.meta.url), 'utf8') })
   const { graph } = packageToGraph({ bpmn: read('de-nghi-chung.bpmn20.xml').xml, dmns: [read('de-nghi-chung.dieu-kien.dmn')] }, { sources: SOURCES, templates: availableTemplates() })
-  const fs = orgFindings(graph, ORG)
+  const fs = orgFindings(graph, ORG, LC)
   const ids = graph.nodes.filter((n) => n.props.groupFrom).map((n) => n.id)
   assert.ok(ids.length > 0)
   assert.deepEqual(codes(fs.filter((f) => f.code.startsWith('org-unit') || f.code.startsWith('org-user'))), ids.flatMap((id) => [`org-unit-no-head@${id}`, `org-user-no-unit@${id}`]))
 })
 
 test('orgFindings: view-only graph gives nothing', () => {
-  assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: null, groupFrom: 'x_y' })], ['ghost'], { reasons: ['r'] }), ORG), [])
+  assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: null, groupFrom: 'x_y' })], ['ghost'], { reasons: ['r'] }), ORG, LC), [])
 })
 
 test('a blank unit head counts as no head', async () => {

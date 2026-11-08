@@ -42,12 +42,12 @@ test('LookupForm: a personal source offers the sender and sender-keyed columns; 
   const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: g.g, node: g.node, catalog: CATALOG })
   assert.equal(page.need('i-lk0-col').props.value, 'Mã')
   assert.deepEqual(await labels(page, 'i-lk0-from'), ['Người gửi'])
-  assert.deepEqual(await labels(page, 'i-lk1-from'), ['Người gửi', 'Số tiền', 'Hồ sơ nhân viên: Mã', 'Hồ sơ nhân viên: Họ tên', 'Hồ sơ nhân viên: Nhóm duyệt'])
+  assert.deepEqual(await labels(page, 'i-lk1-from'), ['Người gửi', 'Số tiền', 'Hồ sơ nhân viên · Mã', 'Hồ sơ nhân viên · Họ tên', 'Hồ sơ nhân viên · Nhóm duyệt'])
   assert.match(page.text, /Mọi nguồn được đọc ở khối Tra dữ liệu đầu tiên\./)
   // The shared column is not offered to a personal source; the one it already holds stays as a stale last option.
   const flipped = applyOps(g.g, [{ op: 'setProcess', path: 'lookups', value: [{ ...dm, order: 1, name: 'dm', from: 'muc1' }, { ...LK, order: 2, from: 'dm_don_vi' }] }])
   const p2 = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: flipped, node: g.node, catalog: CATALOG })
-  assert.deepEqual(await labels(p2, 'i-lk1-from'), ['Người gửi', 'dm_don_vi'])
+  assert.deepEqual(await labels(p2, 'i-lk1-from'), ['Người gửi', 'Định mức · Đơn vị (không còn dùng được)'])
 })
 
 test('LookupForm: each lookup lists what the step adds, by human names', async () => {
@@ -65,8 +65,8 @@ test('LookupForm: change source and key, remove with its screening context', asy
   const g = applyOps(base.g, [{ op: 'setProcess', path: 'screening.context', value: ['hs_ten', 'dm_con_lai'] }])
   const [a, b, c] = await emitted(`${F}LookupForm.vue`, { g, node: base.node }, async (p) => {
     await pick(p, 'i-lk1-view', 'Hồ sơ nhân viên')
-    await pick(p, 'i-lk1-from', 'Hồ sơ nhân viên: Họ tên')
-    assert.equal(p.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên (hs)')
+    await pick(p, 'i-lk1-from', 'Hồ sơ nhân viên · Họ tên')
+    assert.equal(p.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên')
     await p.click('i-lk1-del')
   })
   assert.deepEqual(a[0].value[1], { order: 2, name: 'dm', view: 'ho_so', column: 'ma', from: 'initiator' })
@@ -81,7 +81,7 @@ test('ScreeningForm: lines, field and context checkboxes, the attachment switch'
   const linked = applyOps(made.g, [...lk.ops, { op: 'addEdge', edge: { id: 'e-a', source: 'start', port: 'out', target: lk.id, label: '' } }, { op: 'addEdge', edge: { id: 'e-b', source: lk.id, port: 'out', target: made.node.id, label: '' } }])
   const base = { g: linked, node: linked.nodes.find((n) => n.id === made.node.id) }
   const lists = await emitted(`${F}ScreeningForm.vue`, base, async (p) => {
-    assert.match(p.text, /Hồ sơ nhân viên: Họ tên/)
+    assert.match(p.text, /Hồ sơ nhân viên · Họ tên/)
     await p.change('i-sc-criteria', ' một \n\nhai ')
     await p.change('i-sc-normal', 'bình thường')
     await p.check('i-sc-f-muc2')
@@ -96,7 +96,7 @@ test('ScreeningForm: lines, field and context checkboxes, the attachment switch'
   const stale = applyOps(linked, [{ op: 'setProcess', path: 'screening.context', value: ['old_col'] }])
   const sp = await mountSfc(`${F}ScreeningForm.vue`, { spec: null, graph: stale, node: stale.nodes.find((n) => n.id === made.node.id), catalog: CATALOG })
   assert.equal(sp.need('i-sc-c-old_col').props.checked, true)
-  assert.match(sp.text, /old_col \(không còn dùng được\)/)
+  assert.match(sp.text, /Dữ liệu cũ \(không còn dùng được\)/)
   const withFile = withBlock('screening', [{ op: 'setProps', id: 'start', path: 'props.fields', value: [{ id: 'muc1', name: 'Tệp', type: 'file', required: true }] }])
   const [att] = await emitted(`${F}ScreeningForm.vue`, withFile, (p) => p.check('i-sc-att'))
   assert.equal(att[0].value.attachment, true)
@@ -108,9 +108,12 @@ test('IssueForm: the template is chosen from the catalog and the ledger is only 
   assert.deepEqual(a[0], { op: 'setProcess', path: 'document', value: { template: 'phieu-phe-duyet', ledger: null } })
   const none = await mountSfc(`${F}IssueForm.vue`, { spec: null, graph: base.g, node: base.node, catalog: CATALOG })
   assert.match(none.text, /Không dùng sổ định mức/)
-  const g = applyOps(base.g, [{ op: 'setProcess', path: 'document', value: { template: null, ledger: { amount: 'muc1', unit: 'muc2' } } }])
+  const g = applyOps(base.g, [
+    { op: 'setProps', id: 'start', path: 'props.fields', value: [{ id: 'muc1', name: 'Số tiền', type: 'long', required: true }, { id: 'muc2', name: 'Đơn vị tính', type: 'string', required: true }] },
+    { op: 'setProcess', path: 'document', value: { template: null, ledger: { amount: 'muc1', unit: 'muc2' } } },
+  ])
   const led = await mountSfc(`${F}IssueForm.vue`, { spec: null, graph: g, node: base.node, catalog: CATALOG })
-  assert.match(led.text, /Sổ định mức: muc1 theo muc2/)
+  assert.match(led.text, /Sổ định mức: Số tiền theo Đơn vị tính/)
 })
 
 test('IssueForm: the preview button opens the page only once a template is chosen', async () => {
@@ -138,8 +141,8 @@ test('LookupForm: add is off at the limit, resets after a pick, falls back to th
   const cat = { ...CATALOG, sources: [...CATALOG.sources, { view: 'la', nhan: 'La', ca_nhan: false, cot: { x: { nhan: 'X', kieu: 'text' }, y: { nhan: 'Y', kieu: 'text' } } }] }
   const lists = []
   const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: g, node: base.node, catalog: cat, onOps: (o) => lists.push(o) })
-  assert.equal(page.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên (a)')
-  assert.equal(page.need('i-lk1-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên (b)')
+  assert.equal(page.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên')
+  assert.equal(page.need('i-lk1-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên')
   await pick(page, 'i-lk-add', 'La')
   assert.equal(shown(page, 'i-lk-add'), 'Chọn nguồn…')
   assert.equal(lists[0][0].value[2].column, 'x')
@@ -168,6 +171,6 @@ test('LookupForm: every bundled shared source keyed by a unit-like column is cov
 test('IssueForm: an unknown template code is named, not reported as unchosen, and has no preview button', async () => {
   const { g, node } = withBlock('issue', [{ op: 'setProcess', path: 'document', value: { template: 'cu', ledger: null } }])
   const page = await mountSfc(`${F}IssueForm.vue`, { spec: null, graph: g, node, catalog: CATALOG })
-  assert.match(page.need('i-doc-nopreview').text, /Mẫu .* "cu" không còn dùng được, hãy chọn mẫu khác/)
+  assert.match(page.need('i-doc-nopreview').text, /^Mẫu không còn trong hệ thống, hãy chọn mẫu khác$/)
   assert.equal(page.el('i-doc-preview'), null)
 })

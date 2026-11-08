@@ -4,6 +4,7 @@
 import { nextTick, ref, watch } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import Fields from '../../requests/Fields.vue'
+import { UNNAMED_FIELD } from '../model/labels.js'
 import { toFormFields } from '../model/form-fields.js'
 
 const props = defineProps({ open: Boolean, fields: { type: Array, required: true }, chosen: { type: Array, required: true }, title: { type: String, default: '' } })
@@ -23,7 +24,7 @@ const on = (id) => props.chosen.includes(id)
   <UiDialog :open="open" full info :title="title" @close="emit('close')">
     <div class="flex flex-col gap-2">
       <div v-for="f in fields" :key="f.id" :id="`rp-${f.id}`" role="button" tabindex="0" :aria-pressed="on(f.id)"
-        :aria-label="`Chọn mục ${f.name || f.id}`"
+        :aria-label="`Chọn mục ${f.name?.trim() ? f.name : UNNAMED_FIELD}`"
         class="relative cursor-pointer rounded-card border p-3 focus-visible:shadow-ring"
         :class="on(f.id) ? 'border-blue ring-2 ring-blue' : 'border-ash hover:bg-paper'"
         @click="emit('toggle', f.id, !on(f.id))" @keydown.enter.self.prevent="emit('toggle', f.id, !on(f.id))" @keydown.space.self.prevent="emit('toggle', f.id, !on(f.id))">

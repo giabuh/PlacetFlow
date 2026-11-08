@@ -64,22 +64,20 @@ test('RuleForm: input and output columns keep every row aligned, rows are r1..rn
   assert.ok(d)
 })
 
-test('RuleForm: output names follow the ID grammar; kind switch rewrites outputs and each row', async () => {
+test('RuleForm: an output is edited by its label and keeps its internal name; kind switch rewrites outputs and each row', async () => {
   let { g, id } = base('rule')
   g = applyOps(g, [{ op: 'setTable', key: g.tables[0].key, path: 'outputs', value: [{ name: 'a', type: 'string', label: '' }] },
     { op: 'setTable', key: g.tables[0].key, path: 'inputs', value: [{ var: 'initiator', type: 'string', label: '' }] },
     { op: 'setTable', key: g.tables[0].key, path: 'rows', value: [{ id: 'r1', cells: ['-'], out: ['x'], note: '' }] }])
   const lists = await emitted(`${F}RuleForm.vue`, g, id, asTable(async (p) => {
-    await p.change('i-out0-name', '1bad')
-    assert.ok(p.el('i-out-error'))
-    await p.change('i-out0-name', 'capDuyet')
+    await p.change('i-out0-name', 'Cấp duyệt')
     await pick(p, 'i-out0-type', 'Số')
     await pick(p, 'i-r-hit', 'Khi nhiều quy tắc cùng đúng: chỉ được một quy tắc đúng')
     await p.change('i-r-name', 'Bảng mới')
     await pick(p, 'i-r-role', 'Liệt kê lý do')
   }))
   assert.equal(lists.length, 5)
-  assert.equal(tableOf(g, lists[0]).outputs[0].name, 'capDuyet')
+  assert.deepEqual([tableOf(g, lists[0]).outputs[0].name, tableOf(g, lists[0]).outputs[0].label], ['a', 'Cấp duyệt'])
   assert.equal(tableOf(g, lists[1]).outputs[0].type, 'number')
   assert.equal(tableOf(g, lists[2]).hit, 'UNIQUE')
   assert.equal(tableOf(g, lists[3]).name, 'Bảng mới')
@@ -165,7 +163,7 @@ test('RuleForm: an unquoted text output survives a sentence edit; a stale variab
     { op: 'setTable', key, path: 'rows', value: [{ id: 'r1', cells: ['> 5'], out: ['3'], note: '' }, { id: 'r2', cells: ['-'], out: ['true'], note: '' }] }])
   const lists = await emitted(`${F}RuleForm.vue`, g, id, async (p) => {
     assert.deepEqual(await labels(p, 'i-q0-c0-op'), ['bằng', 'khác', 'lớn hơn', 'nhỏ hơn', 'từ … trở lên', 'từ … trở xuống'])
-    assert.match(await labels(p, 'i-q0-c0-var').then((l) => l.join('|')), /gone \(không còn dùng được\)/)
+    assert.match(await labels(p, 'i-q0-c0-var').then((l) => l.join('|')), /Dữ liệu cũ \(không còn dùng được\)/)
     await p.change('i-q0-o0', '3')
   })
   assert.deepEqual(tableOf(g, lists[0]).rows.map((r) => r.out), [['"3"'], ['true']])
@@ -173,22 +171,18 @@ test('RuleForm: an unquoted text output survives a sentence edit; a stale variab
   assert.deepEqual(tableOf(g, kept[0]).rows.map((r) => r.out), [['3'], ['true']])
 })
 
-test('RuleForm: a new output takes the first free kq<n>, and a rename to a taken name is refused', async () => {
+test('RuleForm: a new output takes the first free kq<n> as its name and "Kết quả N" as its label; renaming edits the label only', async () => {
   let { g, id } = base('rule')
   const key = g.tables[0].key
   const out = (name) => ({ name, type: 'string', label: '' })
   g = applyOps(g, [{ op: 'setTable', key, path: 'outputs', value: [out('kq2'), out('kq3')] }])
   const [add] = await emitted(`${F}RuleForm.vue`, g, id, asTable((p) => p.click('i-out-add')))
   assert.deepEqual(tableOf(g, add).outputs.map((o) => o.name), ['kq2', 'kq3', 'kq1'])
-  const lists = await emitted(`${F}RuleForm.vue`, g, id, asTable(async (p) => {
-    await p.change('i-out1-name', 'kq2')
-    assert.ok(p.el('i-out-error'))
-    await p.change('i-out1-name', 'kq3')
-    await p.change('i-out1-name', 'ket')
-    assert.ok(!p.el('i-out-error'))
-  }))
-  assert.equal(lists.length, 2, 'the taken name emits nothing; the unchanged and a free name do')
-  assert.equal(tableOf(g, lists[1]).outputs[1].name, 'ket')
+  assert.equal(tableOf(g, add).outputs[2].label, 'Kết quả 3')
+  const [side] = await emitted(`${F}RuleForm.vue`, g, id, (p) => p.click('i-qo-add'))
+  assert.deepEqual(tableOf(g, side).outputs.map((o) => [o.name, o.label]), [['kq2', ''], ['kq3', ''], ['kq1', 'Kết quả 3']])
+  const [rename] = await emitted(`${F}RuleForm.vue`, g, id, asTable((p) => p.change('i-out1-name', 'Mức duyệt')))
+  assert.deepEqual(tableOf(g, rename).outputs.map((o) => [o.name, o.label]), [['kq2', ''], ['kq3', 'Mức duyệt']])
 })
 
 test('BranchForm: reads as words, offers only the variables available here and by their names', async () => {
@@ -231,7 +225,13 @@ test('RuleForm: rules read as sentences, editing one gives a table with the new 
     { op: 'setTable', key, path: 'rows', value: [{ id: 'r1', cells: ['== "a"', '> 1'], out: ['"x"'], note: '' }] }])
   const bad = await emitted(`${F}RuleForm.vue`, two, id, async (p) => {
     await pick(p, 'i-q0-c1-var', 'Người gửi')
-    assert.match(p.text, /Một quy tắc chỉ so sánh mỗi biến một lần/)
+    assert.match(p.text, /Một quy tắc chỉ so sánh mỗi dữ liệu một lần/)
   })
   assert.deepEqual(bad, [])
+})
+
+test('BranchForm: each branch has a visible "Nhánh N" heading', async () => {
+  const { g, id } = withBranch()
+  const page = await mountSfc(`${F}BranchForm.vue`, { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), catalog: CATALOG })
+  assert.match(page.text, /Nhánh 1/)
 })

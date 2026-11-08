@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The organization as the canvas sees it: a cached count-only snapshot, the readiness figures and the org warnings.
 // Nothing here keeps a username, display name, email or Keycloak id.
-import { holdersWith } from '../org/units.js'
+import { holdersWith, FALLBACK_ROLE } from '../org/units.js'
 import { SYSTEM_ADMIN } from '../org/users.js'
 import { CODE } from '../org/model.js'
 import { ADMIN_ROLE } from '../workflow/ownership.js'
+import { roleLabel } from './labels.js'
 
 const TTL = 60_000
 const SERVICE = 'service-account-'
@@ -64,13 +65,15 @@ export const readinessOf = (org, user) => ({
 
 const STAFFED = new Set(['approval', 'approvalTask', 'staff'])
 
-export function orgFindings(graph, org) {
+// `lc` is the label ctx (terms + role list) the graph checks use, so the words match the rest of the findings.
+export function orgFindings(graph, org, lc) {
   if (graph.viewOnly !== null) return []
+  const unit = lc.words.t('donVi')
   const roleOf = new Map(org.roles.map((r) => [r.ma, r]))
   const empty = (code) => roleOf.has(code) && org.holders[code] === 0
   const noHolder = (code, node) => ({
     severity: 'warning', code: 'org-role-no-holder',
-    message: `Vai trò "${roleOf.get(code).ten}" chưa có ai giữ: không ai nhận được việc`,
+    message: `Nhóm "${roleOf.get(code).ten}" chưa có ai giữ: không ai nhận được việc`,
     ...(node && { node }),
   })
   const out = [...new Set(graph.process.starters ?? [])].filter(empty).map((c) => noHolder(c))
@@ -78,10 +81,10 @@ export function orgFindings(graph, org) {
   for (const n of graph.nodes.filter((x) => STAFFED.has(x.kind))) {
     out.push(...[...new Set(n.props.groups ?? [])].filter(empty).map((c) => noHolder(c, n.id)))
     if (n.props.groupFrom && headless > 0) {
-      out.push({ severity: 'warning', code: 'org-unit-no-head', node: n.id, message: `Có ${headless} đơn vị chưa có nhóm trưởng: việc của các đơn vị đó chuyển cho Ban Giám đốc` })
+      out.push({ severity: 'warning', code: 'org-unit-no-head', node: n.id, message: `Có ${headless} ${unit} chưa có nhóm trưởng: việc của các ${unit} đó chuyển cho nhóm "${roleLabel(lc, FALLBACK_ROLE)}"` })
     }
     if (n.props.groupFrom && org.usersWithoutUnit > 0) {
-      out.push({ severity: 'warning', code: 'org-user-no-unit', node: n.id, message: `Có ${org.usersWithoutUnit} người dùng chưa thuộc đơn vị nào: bước này không tìm được nhóm duyệt cho họ` })
+      out.push({ severity: 'warning', code: 'org-user-no-unit', node: n.id, message: `Có ${org.usersWithoutUnit} người dùng chưa thuộc ${unit} nào: bước này không tìm được nhóm duyệt cho họ` })
     }
   }
   return out

@@ -5,6 +5,8 @@ import { computed } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { control } from '../../../ui/classes.js'
 import { nextId } from '../model/contract.js'
+import { branchWord } from '../model/labels.js'
+import { labelsFor } from '../model/label-ctx.js'
 import { availableVars } from '../model/sentences.js'
 import CondEditor from './CondEditor.vue'
 import { formProps } from './form-props.js'
@@ -12,6 +14,7 @@ import { formProps } from './form-props.js'
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const vars = computed(() => availableVars(props.graph, props.catalog, props.dataMap, props.node.id))
+const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const rows = computed(() => props.node.props.rows)
 const BLANK = { string: '', number: 0, boolean: true }
 const rowsOp = (list) => ({ op: 'setProps', id: props.node.id, path: 'props.rows', value: list })
@@ -33,9 +36,10 @@ const addOtherwise = () => emit('ops', [{ op: 'setProps', id: props.node.id, pat
 <template>
   <div class="flex min-w-0 flex-col gap-4">
     <div v-for="(row, r) in rows" :key="row.id" class="flex flex-col gap-3 rounded-card border border-ash p-3">
+      <h3 class="text-small font-semibold">{{ branchWord(r) }}</h3>
       <div v-for="(c, k) in row.when" :key="k" class="flex min-w-0 flex-col gap-2 border-b border-ash pb-3">
         <p class="text-small font-semibold">{{ k === 0 ? 'Nếu' : 'và' }}</p>
-        <CondEditor :id="`i-b${r}-c${k}`" :cond="c" :vars="vars" @change="cond(r, k, $event)" />
+        <CondEditor :id="`i-b${r}-c${k}`" :cond="c" :vars="vars" :label-of="labelOf" @change="cond(r, k, $event)" />
         <div>
           <UiButton :id="`i-b${r}-c${k}-del`" variant="link-danger" :disabled="row.when.length < 2" :aria-label="`Bỏ điều kiện ${k + 1} của nhánh ${r + 1}`"
             @click="edit(r, (x) => ({ ...x, when: x.when.filter((_, j) => j !== k) }))">Bỏ điều kiện</UiButton>
