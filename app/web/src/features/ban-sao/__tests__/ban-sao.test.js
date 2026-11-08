@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createDrag } from '../drag.js'
-import { GROUPS, nodeClasses, groupOf, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, MAX_DRAWN } from '../ban-sao.js'
+import { GROUPS, DEFAULT_GROUPS, nodeClasses, groupOf, groupCounts, visibleGraph, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, MAX_DRAWN } from '../ban-sao.js'
 import * as F from '../../../../dev/fixtures.js'
 import { UNITS, STAFF, CATEGORIES, VENDORS, BUDGETS } from '../../../../../data/doanh-nghiep/seed.mjs'
 
@@ -127,4 +127,27 @@ test('the mock twin has people of the seed in their units', () => {
     assert.ok(s && s.ho_ten === p.label, p.key)
     assert.ok(F.TWIN.edges.some((e) => e.src === p.key && e.kind === 'memberOf' && e.dst === `Unit:${p.props.unit}`))
   }
+})
+
+test('groups: a bar colour each; tổ chức, tiền and bên ngoài are on by default', () => {
+  assert.deepEqual(GROUPS.map((g) => g.bar), ['fill-blue', 'fill-violet', 'fill-amber', 'fill-green', 'fill-steel'])
+  assert.equal(groupOf('Vendor').bar, 'fill-green')
+  assert.equal(groupOf('Nope').bar, 'fill-steel')
+  assert.deepEqual(DEFAULT_GROUPS, ['tổ chức', 'tiền', 'bên ngoài'])
+})
+
+test('what is drawn: groups that are on, pinned nodes always, an edge only between drawn nodes; counts per group', () => {
+  const nodes = [{ key: 'Unit:mkt', kind: 'Unit' }, { key: 'Step:a', kind: 'Step' }, { key: 'Budget:mkt', kind: 'Budget' }, { key: 'DataSource:x', kind: 'DataSource' }]
+  const edges = [{ src: 'Budget:mkt', dst: 'Unit:mkt' }, { src: 'Step:a', dst: 'Unit:mkt' }, { src: 'DataSource:x', dst: 'Budget:mkt' }]
+  const on = new Set(DEFAULT_GROUPS)
+  const a = visibleGraph({ nodes, edges }, on)
+  assert.deepEqual(a.nodes.map((n) => n.key), ['Unit:mkt', 'Budget:mkt'])
+  assert.deepEqual(a.edges, [edges[0]])
+  const b = visibleGraph({ nodes, edges }, on, new Set(['Step:a']))
+  assert.deepEqual(b.nodes.map((n) => n.key), ['Unit:mkt', 'Step:a', 'Budget:mkt'])
+  assert.deepEqual(b.edges, [edges[0], edges[1]])
+  assert.deepEqual(visibleGraph({ nodes, edges }, new Set()), { nodes: [], edges: [] })
+  assert.deepEqual(groupCounts(nodes).map(({ name, count }) => [name, count]),
+    [['tổ chức', 1], ['quy trình', 1], ['tiền', 1], ['bên ngoài', 0], ['dữ liệu', 1]])
+  assert.equal(groupCounts(nodes)[0].classes, 'fill-blue-tint stroke-blue')
 })
