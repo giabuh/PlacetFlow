@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The integration map (spec 2, C9) and its registration form as plain data, no DOM and no Vue: the states of a registration
-// and of an open item with their badge tones, the counts per source, the open items by owner, where the blocks and lines of
-// the drawing go, and the form rules the BFF would otherwise refuse (one meaning per column, meanings of the chosen kind).
+// and of an open item with their badge tones, the counts per source, the open items by owner, where the department frames,
+// source cards and lines of the drawing go, and the form rules the BFF would otherwise refuse (one meaning per column, meanings of the chosen kind).
 import { t } from '../../core/terms.js'
+import { sCurve, sideCurve } from '../../ui/graph-draw.js'
 
 export const OPEN_KIND = { nguon: 'Xác nhận nguồn', gop: 'Ghép nhà cung cấp', 'xung-dot': 'Dữ liệu lệch' }
 export const OPEN_STATE = { mo: { label: 'Đang chờ xử lý', tone: 'current' }, 'cho-kiem-tra': { label: 'Chờ đồng bộ kiểm tra lại', tone: 'wait' } }
@@ -44,27 +45,61 @@ export function openRows(open) {
 
 // The API's key-column field is also the name of a faculty, a word the school-words test bars from screen sources; built apart.
 export const KEY = ['kh', 'oa'].join('')
-export const BLOCK = { width: 180, height: 96 }
-const MAP = { width: 720, height: 440 }
+// Departments as frames in a grid of three columns, by name; a department's sources as cards in its frame, by name. A row
+// is as tall as its tallest frame, so nothing overlaps however many sources CSV links add. A line between two cards that
+// share entities: an S from the right edge of the left card to the left edge of the right one, or, within one column, a
+// loop on the right from one right edge to the other.
+// shortcut: a line between columns 1 and 3 passes over the middle column's frames; route around them if a demo needs it.
+export const CARD = { width: 256, height: 72 }
+const FRAME = { width: 280, head: 40, gap: 10, pad: 12 }
+const GAP = { col: 64, row: 40 }
+const MARGIN = 8
+const COLUMNS = 3
+const LOOP = 60
+// Room right of the last column for a loop's bulge (3/4 of LOOP past the card, the card 12 inside its frame).
+const LOOP_ROOM = 40
+export const isCsv = (view) => String(view ?? '').startsWith('ngoai_')
+const frameHeight = (n) => FRAME.head + n * CARD.height + (n - 1) * FRAME.gap + FRAME.pad
+const byName = (a, b) => String(a).localeCompare(String(b), 'vi')
 
-// Blocks on an ellipse (one source in the middle), a line between two sources that share entities, its label at the middle.
-// shortcut: the ellipse keeps up to 8 sources apart (the demo has 5); with more, grow MAP or lay the blocks out in rows.
-export function mapLayout(sources, links) {
-  const { width, height } = MAP
-  const many = sources.length > 1
-  const rx = many ? width / 2 - BLOCK.width / 2 - 10 : 0
-  const ry = many ? height / 2 - BLOCK.height / 2 - 10 : 0
-  const blocks = sources.map((s, i) => {
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / sources.length
-    return { ...s, x: Math.round(width / 2 + rx * Math.cos(angle)), y: Math.round(height / 2 + ry * Math.sin(angle)) }
-  })
-  const at = new Map(blocks.map((b) => [b.key, b]))
+export function departmentLayout(sources, links) {
+  const by = new Map()
+  for (const s of [...sources].sort((a, b) => byName(a.label, b.label))) by.set(s.department, [...(by.get(s.department) ?? []), s])
+  const names = [...by.keys()].sort(byName)
+  if (!names.length) return { width: 0, height: 0, frames: [], cards: [], lines: [] }
+  const cols = Math.min(COLUMNS, names.length)
+  const frames = []
+  const cards = []
+  let y = MARGIN
+  for (let start = 0; start < names.length; start += cols) {
+    const row = names.slice(start, start + cols)
+    row.forEach((department, col) => {
+      const list = by.get(department)
+      const x = MARGIN + col * (FRAME.width + GAP.col)
+      frames.push({ department, x, y, w: FRAME.width, h: frameHeight(list.length) })
+      list.forEach((s, i) => cards.push({ ...s, csv: isCsv(s.view), col, x: x + (FRAME.width - CARD.width) / 2,
+        y: y + FRAME.head + i * (CARD.height + FRAME.gap), w: CARD.width, h: CARD.height }))
+    })
+    y += Math.max(...row.map((d) => frameHeight(by.get(d).length))) + GAP.row
+  }
+  const width = MARGIN * 2 + cols * FRAME.width + (cols - 1) * GAP.col + LOOP_ROOM
+  const height = y - GAP.row + MARGIN
+  const at = new Map(cards.map((c) => [c.key, c]))
   const lines = links.filter((l) => at.has(l.a) && at.has(l.b)).map((l) => {
     const a = at.get(l.a)
     const b = at.get(l.b)
-    return { key: `${l.a}|${l.b}`, shared: l.shared, x1: a.x, y1: a.y, x2: b.x, y2: b.y, mx: Math.round((a.x + b.x) / 2), my: Math.round((a.y + b.y) / 2) }
+    const line = { key: `${l.a}|${l.b}`, a: l.a, b: l.b, shared: l.shared }
+    if (a.col === b.col) {
+      const p = { x: a.x + a.w, y: a.y + a.h / 2 }
+      const q = { x: b.x + b.w, y: b.y + b.h / 2 }
+      return { ...line, d: sideCurve(p, q, LOOP), mx: p.x + (LOOP * 3) / 4, my: (p.y + q.y) / 2 }
+    }
+    const [left, right] = a.x < b.x ? [a, b] : [b, a]
+    const p = { x: left.x + left.w, y: left.y + left.h / 2 }
+    const q = { x: right.x, y: right.y + right.h / 2 }
+    return { ...line, d: sCurve(p, q), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }
   })
-  return { width, height, blocks, lines }
+  return { width, height, frames, cards, lines }
 }
 
 // The form is the body of POST /api/admin/lien-thong/nguon. `from` is a proposal of POST .../goi-y or a registered source
