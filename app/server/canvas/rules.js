@@ -6,6 +6,7 @@ import { MEANING_LABEL } from '../workflow/meanings.js'
 import { UNSAFE_LITERAL, KEY, isLedgerUnit } from '../builder/spec.js'
 import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { ISSUE, deriveKey } from './model.js'
+import { keyColumn, fieldFitsKey, columnFitsKey } from './lookup-key.js'
 import { labelCtx, tableLabel } from './structure.js'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel, rowWord, UNNAMED_FIELD } from './labels.js'
 
@@ -81,6 +82,27 @@ export function ruleFindings(graph, ctx) {
       if (s && fromOk(l) && !viaUnresolved(l) && s.ca_nhan !== false && !fromSender(l)) {
         add('lookup-privacy', `Nguồn "${sourceLabel(lc, l.view)}" chứa dữ liệu cá nhân nên chỉ tra theo ${word('nguoiGui')} hoặc cột của nguồn đã tra từ ${word('nguoiGui')}`, { var: l.name })
       }
+    }
+  })
+  // A value that can be read but never equals the source's key column finds nothing. Skipped where lookup-from or lookup-privacy already fires.
+  rule(() => {
+    for (const l of lookups) {
+      const s = sourceOf(l.view)
+      if (!s || !fromOk(l) || viaUnresolved(l) || (s.ca_nhan !== false && !fromSender(l)) || l.from === 'initiator') continue
+      const key = keyColumn(s.cot)
+      if (!key) continue // an empty source cannot be keyed; not this rule's job
+      const field = fields.find((f) => f.id === l.from)
+      const src = field ? null : columnOf(l.from, earlier(l))
+      const colId = src && l.from.slice(src.name.length + 1)
+      const fits = field ? fieldFitsKey(field, key) : columnFitsKey({ id: colId, ...sourceOf(src.view).cot[colId] }, key)
+      if (!fits) add('lookup-key-match', `Nguồn "${sourceLabel(lc, l.view)}" dò theo cột "${s.cot[key.id]?.nhan || key.id}" nhưng giá trị "${label(l.from)}" khác loại nên không bao giờ tìm thấy`, { var: l.name })
+    }
+  })
+  rule(() => {
+    for (const l of lookups) {
+      // Same source by the same value, or by its own key column read back from an earlier lookup of that source (an identity lookup).
+      const via = columnOf(l.from, earlier(l))
+      if (earlier(l).some((o) => o.view === l.view && o.from === l.from) || (via && via.view === l.view)) add('lookup-duplicate', `Nguồn "${sourceLabel(lc, l.view)}" đã được tra theo cùng giá trị ở trên: bỏ bớt một lần tra`, { var: l.name, severity: 'warning' })
     }
   })
   rule(() => {

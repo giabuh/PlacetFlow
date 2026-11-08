@@ -26,28 +26,73 @@ async function emitted(file, { g, node }, act) {
 const LK = { order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }
 const startFields = [{ id: 'muc1', name: 'Số tiền', type: 'long', required: true }, { id: 'muc2', name: 'Ghi chú', type: 'string', required: false }]
 const setStart = { op: 'setProps', id: 'start', path: 'props.fields', value: startFields }
+// Text fields a unit-keyed (don_vi) source can and cannot be keyed by.
+const unitField = { id: 'dv', name: 'Đơn vị chịu chi', type: 'string', required: true, meaning: 'unit' }
+const plainText = { id: 'tx', name: 'Mã đơn vị', type: 'enum', required: true, values: [] }
+const moneyText = { id: 'mt', name: 'Tiền bằng chữ', type: 'string', required: true, meaning: 'amount' }
 
 test('LookupForm: add names the lookup from initials, orders it last and keeps the sender as key', async () => {
-  const [a, b] = await emitted(`${F}LookupForm.vue`, withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: [LK] }]), async (p) => {
-    await pick(p, 'i-lk-add', 'Định mức')
-    await pick(p, 'i-lk-add', 'Hồ sơ nhân viên')
-  })
+  const dm = { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }
+  const [a] = await emitted(`${F}LookupForm.vue`, withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: [LK] }]), async (p) => { await pick(p, 'i-lk-add', 'Định mức') })
+  const [b] = await emitted(`${F}LookupForm.vue`, withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: [LK, dm] }]), async (p) => { await pick(p, 'i-lk-add', 'Định mức') })
   assert.deepEqual(a[0].value[1], { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' })
-  assert.equal(b[0].value[1].name, 'hsx')
+  assert.equal(b[0].value[2].name, 'dmx')
+  assert.equal(b[0].value[2].from, 'title') // the sender already keys dm
 })
 
 test('LookupForm: a personal source offers the sender and sender-keyed columns; a shared one also offers required start fields', async () => {
   const dm = { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }
-  const g = withBlock('lookup', [setStart, { op: 'setProcess', path: 'lookups', value: [LK, dm] }])
+  const fields = { ...setStart, value: [...startFields, unitField, plainText, moneyText] }
+  const g = withBlock('lookup', [fields, { op: 'setProcess', path: 'lookups', value: [LK, dm] }])
   const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: g.g, node: g.node, catalog: CATALOG })
   assert.equal(page.need('i-lk0-col').props.value, 'Mã')
   assert.deepEqual(await labels(page, 'i-lk0-from'), ['Người gửi'])
-  assert.deepEqual(await labels(page, 'i-lk1-from'), ['Người gửi', 'Số tiền', 'Hồ sơ nhân viên · Mã', 'Hồ sơ nhân viên · Họ tên', 'Hồ sơ nhân viên · Nhóm duyệt'])
-  assert.match(page.text, /Mọi nguồn được đọc ở khối Tra dữ liệu đầu tiên\./)
+  // Only values that can match the don_vi key: the number field, the amount-marked field and the employee's other columns are left out.
+  assert.deepEqual(await labels(page, 'i-lk1-from'), ['Người gửi', 'Đơn vị chịu chi', 'Mã đơn vị'])
   // The shared column is not offered to a personal source; the one it already holds stays as a stale last option.
   const flipped = applyOps(g.g, [{ op: 'setProcess', path: 'lookups', value: [{ ...dm, order: 1, name: 'dm', from: 'muc1' }, { ...LK, order: 2, from: 'dm_don_vi' }] }])
   const p2 = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: flipped, node: g.node, catalog: CATALOG })
   assert.deepEqual(await labels(p2, 'i-lk1-from'), ['Người gửi', 'Định mức · Đơn vị (không còn dùng được)'])
+})
+
+test('LookupForm: an earlier lookup column is offered only to the source keyed by that same column', async () => {
+  const dm = { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }
+  const hs2 = { ...LK, order: 3, name: 'hs2' }
+  const g = withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: [LK, dm, hs2] }])
+  const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: g.g, node: g.node, catalog: CATALOG })
+  // The unit-keyed ledger gets no employee column (Mã is not Đơn vị).
+  // hs2 is the same source as hs: its own key read back from hs is an identity lookup, so it is not offered.
+  // Its stored sender key repeats hs's, so it stays selectable but is marked as a duplicate.
+  assert.deepEqual(await labels(page, 'i-lk2-from'), ['Người gửi (trùng với lần tra ở trên)'])
+  assert.deepEqual(await labels(page, 'i-lk1-from'), ['Người gửi', 'Tiêu đề'])
+  // Likewise the same shared source's own unit column is not offered back to it; a stored one stays as a stale option.
+  const dm2 = { ...dm, order: 3, name: 'dm2', from: 'dm_don_vi' }
+  const g2 = withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: [LK, dm, dm2] }])
+  const p2 = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: g2.g, node: g2.node, catalog: CATALOG })
+  assert.deepEqual(await labels(p2, 'i-lk2-from'), ['Tiêu đề', 'Định mức · Đơn vị (không còn dùng được)'])
+})
+
+test('LookupForm: a source already traced by a value does not offer it again; Thêm nguồn hides an exhausted source; the default avoids the used value', async () => {
+  const { defaultFrom, fromOptions, newFromOptions } = await import('../forms/lookup-options.js')
+  const dm = { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }
+  const unit = { ...unitField }
+  const fields = { ...setStart, value: [...startFields, unit] }
+  // Personal source traced once by the sender: nothing is left for a second one.
+  const one = withBlock('lookup', [{ op: 'setProcess', path: 'lookups', value: [LK] }])
+  assert.deepEqual(newFromOptions(one.g, CATALOG, 'ho_so'), [])
+  const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: one.g, node: one.node, catalog: CATALOG })
+  assert.deepEqual(await labels(page, 'i-lk-add'), ['Định mức'])
+  // The existing lookup keeps its own source in its Nguồn select.
+  assert.ok((await labels(page, 'i-lk0-view')).includes('Hồ sơ nhân viên'))
+  // A shared source traced by the sender can still be keyed by the unit start field or an earlier unit column.
+  const two = withBlock('lookup', [fields, { op: 'setProcess', path: 'lookups', value: [LK, dm] }])
+  assert.deepEqual(fromOptions(two.g, CATALOG, 1).map((o) => o.value), ['initiator', 'dv'])
+  assert.deepEqual(newFromOptions(two.g, CATALOG, 'dinh_muc').map((o) => o.value), ['dv'])
+  assert.equal(defaultFrom(two.g, CATALOG, 'dinh_muc'), 'dv')
+  assert.deepEqual(await labels(await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: two.g, node: two.node, catalog: CATALOG }), 'i-lk-add'), ['Định mức'])
+  // The default is the first unused option when the preferred one is taken (the unit field already keys a dm).
+  const used = withBlock('lookup', [fields, { op: 'setProcess', path: 'lookups', value: [LK, { ...dm, from: 'dv' }] }])
+  assert.equal(defaultFrom(used.g, CATALOG, 'dinh_muc'), 'initiator')
 })
 
 test('LookupForm: each lookup lists what the step adds, by human names', async () => {
@@ -61,16 +106,16 @@ test('LookupForm: each lookup lists what the step adds, by human names', async (
 
 test('LookupForm: change source and key, remove with its screening context', async () => {
   const dm = { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }
-  const base = withBlock('screening', [{ op: 'setProcess', path: 'lookups', value: [LK, dm] }])
+  const base = withBlock('screening', [{ ...setStart, value: [...startFields, unitField] }, { op: 'setProcess', path: 'lookups', value: [LK, dm] }])
   const g = applyOps(base.g, [{ op: 'setProcess', path: 'screening.context', value: ['hs_ten', 'dm_con_lai'] }])
   const [a, b, c] = await emitted(`${F}LookupForm.vue`, { g, node: base.node }, async (p) => {
     await pick(p, 'i-lk1-view', 'Hồ sơ nhân viên')
-    await pick(p, 'i-lk1-from', 'Hồ sơ nhân viên · Họ tên')
+    await pick(p, 'i-lk1-from', 'Đơn vị chịu chi')
     assert.equal(p.need('i-lk0-del').props['aria-label'], 'Bỏ nguồn Hồ sơ nhân viên')
     await p.click('i-lk1-del')
   })
   assert.deepEqual(a[0].value[1], { order: 2, name: 'dm', view: 'ho_so', column: 'ma', from: 'initiator' })
-  assert.equal(b[0].value[1].from, 'hs_ten')
+  assert.equal(b[0].value[1].from, 'dv')
   assert.deepEqual(c[0].value, [LK])
   assert.deepEqual(c[1], { op: 'setProcess', path: 'screening.context', value: ['hs_ten'] })
 })
@@ -161,7 +206,7 @@ test('LookupForm: a shared source keyed by unit defaults "Tra theo" to the start
 test('LookupForm: every bundled shared source keyed by a unit-like column is covered by KEY_MEANING', async () => {
   const { SOURCES, BASE_SOURCES } = await import('../../../../../test/support/test-sources.js')
   const { readFileSync } = await import('node:fs')
-  const covered = [...readFileSync(new URL('../forms/LookupForm.vue', import.meta.url), 'utf8').match(/KEY_MEANING = \{([^}]*)\}/)[1].matchAll(/(\w+):/g)].map((m) => m[1])
+  const covered = [...readFileSync(new URL('../model/lookup-key.js', import.meta.url), 'utf8').match(/KEY_MEANING = \{([^}]*)\}/)[1].matchAll(/(\w+):/g)].map((m) => m[1])
   for (const s of [...Object.values(SOURCES), ...Object.values(BASE_SOURCES)].filter((x) => x.ca_nhan === false)) {
     const key = Object.entries(s.cot).sort((a, b) => a[1].thu_tu - b[1].thu_tu)[0][0]
     if (/don_vi|unit/.test(key)) assert.ok(covered.includes(key), `${s.view} is keyed by ${key}, which KEY_MEANING does not know`)

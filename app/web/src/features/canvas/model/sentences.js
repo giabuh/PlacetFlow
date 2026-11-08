@@ -83,9 +83,18 @@ export function availableVars(graph, catalog, dataMap, nodeId) {
     return !producers.has(nodeId) && !reach(producers).has(nodeId)
   }
   const out = []
-  const add = (id, label, kind, group, fallback) => { if (at(id, fallback)) out.push({ id, label, kind, group }) }
+  // `choices` is set only when the values are a known set: [{ value, label }].
+  const add = (id, label, kind, group, fallback, choices) => { if (at(id, fallback)) out.push({ id, label, kind, group, ...(choices?.length ? { choices } : {}) }) }
+  const enumChoices = (f) => (f.type === 'enum' ? (f.values ?? []).map((x) => ({ value: x.id, label: x.name })) : undefined)
+  // The distinct quoted results a string output of a value table produces.
+  const resultChoices = (t, name) => {
+    const i = t.outputs.findIndex((o) => o.name === name)
+    if (t.outputs[i]?.type !== 'string') return undefined
+    return [...new Set(t.rows.map((r) => quoted.exec(r.out[i] ?? '')?.[1]).filter(Boolean))].map((value) => ({ value, label: value }))
+  }
   const unnamed = new Set((start.props.fields ?? []).filter((f) => !f.name).map((f) => f.id))
   const startIds = new Set((start.props.fields ?? []).map((f) => f.id))
+  const startField = (id) => (start.props.fields ?? []).find((f) => f.id === id)
   const ctx = labelCtx(catalog)
   const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
   for (const v of variablesOf(graph, catalog)) {
@@ -99,13 +108,16 @@ export function availableVars(graph, catalog, dataMap, nodeId) {
       continue
     }
     const t = graph.tables.find((x) => x.role === 'value' && x.outputs.some((o) => o.name === v.id))
-    if (t) { add(v.id, v.label, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule')?.id); continue }
+    if (t) { add(v.id, v.label, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule')?.id, resultChoices(t, v.id)); continue }
     // Staff fields follow below; approval results are not offered here.
-    if (startIds.has(v.id) && !unnamed.has(v.id)) add(v.id, v.label, v.kind, 'Từ biểu mẫu', start.id)
+    if (startIds.has(v.id) && !unnamed.has(v.id)) add(v.id, v.label, v.kind, 'Từ biểu mẫu', start.id, enumChoices(startField(v.id)))
   }
   for (const n of graph.nodes) {
     if (n.kind !== 'staff') continue
-    for (const f of n.props.fields ?? []) if (f.type !== 'file' && f.name) add(f.id, f.name, f.type === 'long' ? 'number' : 'string', 'Từ người duyệt', n.id)
+    for (const f of n.props.fields ?? []) if (f.type !== 'file' && f.name) add(f.id, f.name, f.type === 'long' ? 'number' : 'string', 'Từ người duyệt', n.id, enumChoices(f))
   }
   return out
 }
+
+// Data a condition may compare: not the sender, and not free text typed into a form (it almost never matches exactly).
+export const comparable = (v) => v.id !== 'initiator' && !(v.kind === 'string' && !v.choices && ['Từ biểu mẫu', 'Từ người duyệt'].includes(v.group))

@@ -1,22 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Rule block: the table's kind (a value or the reasons to escalate), its name and hit policy, then its rules in words or, on request, as the table. -->
+<!-- Rule block: the table's kind (a value or the reasons to escalate), its name, what it works out and hit policy, then its rules in words and the table to read. -->
 <script setup>
 import { computed, ref } from 'vue'
-import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { availableVars } from '../model/sentences.js'
 import { labelsFor } from '../model/label-ctx.js'
+import RuleOverview from './RuleOverview.vue'
 import RuleSentences from './RuleSentences.vue'
-import TableEditor from './TableEditor.vue'
 import { formProps } from './form-props.js'
 
 const ROLES = [{ value: 'value', label: 'Tính ra một giá trị' }, { value: 'reasons', label: 'Liệt kê lý do' }]
 const HITS = [{ value: 'FIRST', label: 'Khi nhiều quy tắc cùng đúng: dùng quy tắc đầu tiên' }, { value: 'UNIQUE', label: 'Khi nhiều quy tắc cùng đúng: chỉ được một quy tắc đúng' }]
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
-const asTable = ref(false)
+const sentences = ref(null)
 const vars = computed(() => availableVars(props.graph, props.catalog, props.dataMap, props.node.id))
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const table = computed(() => props.graph.tables.find((t) => t.key === props.node.props.table))
@@ -38,12 +37,14 @@ function kind(role) {
     <UiField id="i-r-name" label="Tên bảng">
       <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: $event.target.value })" />
     </UiField>
-    <UiField v-if="table.role !== 'reasons'" id="i-r-hit" label="Cách chọn dòng">
-      <UiSelect id="i-r-hit" compact :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
-    </UiField>
-    <div><UiButton id="i-r-view" @click="asTable = !asTable">{{ asTable ? 'Xem dạng câu' : 'Xem dạng bảng' }}</UiButton></div>
-    <TableEditor v-if="asTable" :graph="graph" :table="table" :catalog="catalog" @ops="emit('ops', $event)" />
-    <RuleSentences v-else :table="table" :vars="vars" :label-of="labelOf" @ops="emit('ops', $event)" />
+    <RuleSentences ref="sentences" :table="table" :vars="vars" :label-of="labelOf" @ops="emit('ops', $event)">
+      <template #after-outputs>
+        <UiField v-if="table.role !== 'reasons'" id="i-r-hit" label="Cách chọn dòng">
+          <UiSelect id="i-r-hit" compact :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
+        </UiField>
+      </template>
+    </RuleSentences>
+    <RuleOverview clickable :table="table" :label-of="labelOf" @pick="sentences?.focusRule($event)" />
   </div>
   <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
 </template>

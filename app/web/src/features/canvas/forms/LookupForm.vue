@@ -1,9 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The process's data sources (graph.lookups). Every lookup is read at the first lookup block; the key column is the source's own. -->
+<!-- The editable list of the process's data sources (graph.lookups), shown in LookupPanel's dialog. The key column is the source's own. -->
 <script setup>
 import { computed } from 'vue'
-import { T, t } from '../../../core/terms.js'
-import { GUIDE_URL } from '../model/guide.js'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -11,53 +9,23 @@ import { control } from '../../../ui/classes.js'
 import { newLookupName } from '../model/blocks.js'
 import { LOOKUP_LIMIT } from '../model/contract.js'
 import { byOrder, columnsIn } from './lookup-columns.js'
+import { defaultFrom as defaultFrom_, fromChoices as fromChoices_, keyOf as keyOf_, newFromOptions, sourceIn } from './lookup-options.js'
 import { formProps } from './form-props.js'
-import { STALE, UNNAMED_FIELD, columnLabel, sourceColumnLabel, sourceLabel } from '../model/labels.js'
-import { labelCtx, labelsFor } from '../model/label-ctx.js'
+import { columnLabel, sourceLabel } from '../model/labels.js'
+import { labelCtx } from '../model/label-ctx.js'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const ctx = computed(() => labelCtx(props.catalog))
-const sourceOf = (view) => props.catalog.sources.find((s) => s.view === view)
+const sourceOf = (view) => sourceIn(props.catalog, view)
 const sorted = computed(() => byOrder(props.graph.lookups))
-const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 
 const viewOptions = (cur) => [...props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })), ...(sourceOf(cur) ? [] : [{ value: cur, label: sourceLabel(ctx.value, cur) }])]
-const addOptions = computed(() => props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })))
-// A "Tra theo" value that is no longer offered reads by its label if that still resolves, else as old data.
-const fromChoices = (i, cur) => {
-  const o = fromOptions(i)
-  if (o.some((x) => x.value === cur)) return o
-  const known = labelsFor(props.graph, props.catalog)(cur)
-  return [...o, { value: cur, label: known === STALE ? STALE : `${known} (không còn dùng được)` }]
-}
-// A personal source is read only for the sender, or by a column that came from the sender.
-function fromOptions(i) {
-  const personal = sourceOf(sorted.value[i].view)?.ca_nhan !== false
-  const options = [{ value: 'initiator', label: T('nguoiGui') }]
-  if (!personal) for (const f of startFields.value) if (f.required && f.type !== 'file') options.push({ value: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD })
-  const fromSender = new Set(['initiator'])
-  for (const l of sorted.value.slice(0, i)) {
-    const source = sourceOf(l.view)
-    const traced = fromSender.has(l.from)
-    for (const c of columnsIn(source)) {
-      const value = `${l.name}_${c.id}`
-      if (traced) fromSender.add(value)
-      if (traced || !personal) options.push({ value, label: sourceColumnLabel(ctx.value, l.view, c.id) })
-    }
-  }
-  return options
-}
-// A source with no thu_tu 1 column falls back to its first; the lookup-key-column finding then reports it.
-const keyOf = (view) => { const cols = columnsIn(sourceOf(view)); return cols.find((c) => c.thu_tu === 1) ?? cols[0] }
-// shortcut: the source declares no meaning for its key column, so the known one (don_vi = unit) is matched by id; add pairs here as sources do.
-const KEY_MEANING = { don_vi: 'unit' }
-// A shared source keyed by a column the sender fills in (the start field with that meaning) reads by that field; otherwise by the sender.
-function defaultFrom(view) {
-  const key = keyOf(view)
-  const field = sourceOf(view)?.ca_nhan === false && startFields.value.find((f) => f.meaning && f.meaning === KEY_MEANING[key?.id] && f.required && f.type !== 'file')
-  return field ? field.id : 'initiator'
-}
+// A source whose every "Tra theo" value is already used by an earlier lookup of it has nothing new to add.
+const addOptions = computed(() => props.catalog.sources.filter((s) => newFromOptions(props.graph, props.catalog, s.view).length > 0).map((s) => ({ value: s.view, label: s.nhan })))
+const keyOf = (view) => keyOf_(props.catalog, view)
+const fromChoices = (i, cur) => fromChoices_(props.graph, props.catalog, i, cur)
+const defaultFrom = (view) => defaultFrom_(props.graph, props.catalog, view)
 const full = computed(() => props.graph.lookups.length >= LOOKUP_LIMIT)
 const label = (l) => sourceLabel(ctx.value, l.view)
 
@@ -83,8 +51,6 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-small text-fog">Mọi nguồn được đọc ở khối Tra dữ liệu đầu tiên.</p>
-    <p class="text-small text-fog">{{ `Muốn thêm nguồn của riêng ${t('donVi')} thì làm theo ` }}<a id="i-lk-guide" :href="GUIDE_URL" target="_blank" rel="noopener" class="text-blue underline">hướng dẫn</a>.</p>
     <section v-for="(l, i) in sorted" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="label(l)">
       <UiField :id="`i-lk${i}-view`" label="Nguồn">
         <UiSelect :id="`i-lk${i}-view`" compact :model-value="l.view" :options="viewOptions(l.view)" @update:model-value="setView(l, $event)" />
