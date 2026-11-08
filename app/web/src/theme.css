@@ -5,45 +5,45 @@
 @theme {
   --color-*: initial;
   --color-canvas: #ffffff;        /* surface */
-  --color-paper: #f3f7fc;         /* subtle: table header, secondary area */
-  --color-paper-soft: #f4f7fb;    /* app background */
-  --color-ash: #e5e9f0;           /* border-subtle */
-  --color-smoke: #cfd8e3;         /* strong border, inputs, secondary button edge */
-  --color-smoke-hover: #b9c3d1;   /* input border on hover */
-  --color-ink: #0b1424;
-  --color-charcoal: #152033;      /* text-primary */
-  --color-slate: #344054;
-  --color-steel: #475467;
-  --color-fog: #667085;           /* text-secondary */
-  --color-silver: #98a2b3;        /* text-muted, decoration only */
-  --color-blue: #0b6fc0;          /* brand-600 */
-  --color-blue-deep: #0a5ea6;
-  --color-blue-tint: #e8f3fc;
-  --color-brand-500: #1c86d1;
+  --color-paper: #eef2f8;         /* subtle: table header, secondary area, recessed dock */
+  --color-paper-soft: #f5f7fb;    /* app background */
+  --color-ash: #dde4ef;           /* border-subtle */
+  --color-smoke: #cbd5e1;         /* strong border, inputs, secondary button edge */
+  --color-smoke-hover: #94a3b8;   /* input border on hover */
+  --color-ink: #0f172a;
+  --color-charcoal: #0f172a;      /* text-primary */
+  --color-slate: #334155;
+  --color-steel: #475569;
+  --color-fog: #64748b;           /* text-secondary */
+  --color-silver: #94a3b8;        /* text-muted, decoration only */
+  --color-blue: #2563eb;          /* Cobalt Slate primary (brand-600) */
+  --color-blue-deep: #1d4ed8;     /* Cobalt Slate deep (brand-700) */
+  --color-blue-tint: #eff6ff;     /* Cobalt Slate soft tint */
+  --color-brand-500: #3b82f6;
   --color-accent-400: #fbbf24;
   --color-accent-500: #f5a700;
   --color-accent-text: #704700;
-  --color-green: #0f7a50;         /* text-safe success */
-  --color-green-tint: #e8f7f0;
-  --color-amber: #8a5300;         /* text-safe warning */
-  --color-amber-tint: #fef4e2;
-  --color-red: #c22f34;           /* danger; text-safe on white */
-  --color-red-deep: #9f2428;
-  --color-red-tint: #fdecec;
-  --color-violet: #6d4bd8;
-  --color-card-border: #dce6f2;
-  --color-card-edge: #c8d7e9;
-  --color-grid-line: #edf1f6;
-  --color-row-hover: #f5f9fe;
-  --color-sidebar-bg: #0a5ea6;
-  --color-sidebar-text: rgba(255, 255, 255, 0.9);
-  --color-sidebar-muted: rgba(255, 255, 255, 0.8);
-  --color-sidebar-chip: rgba(255, 255, 255, 0.12);
-  --color-sidebar-active: rgba(255, 255, 255, 0.14);
-  --color-sidebar-hover: rgba(255, 255, 255, 0.1);
-  --color-sidebar-chip-hover: rgba(255, 255, 255, 0.2);
-  --color-sidebar-border: rgba(255, 255, 255, 0.14);
-  --color-sidebar-focus: #ffffff;
+  --color-green: #0f766e;         /* text-safe success */
+  --color-green-tint: #ecfdf5;
+  --color-amber: #b45309;         /* text-safe warning */
+  --color-amber-tint: #fffbeb;
+  --color-red: #dc2626;           /* danger; text-safe on white */
+  --color-red-deep: #991b1b;
+  --color-red-tint: #fef2f2;
+  --color-violet: #6d28d9;
+  --color-card-border: #d5dfec;
+  --color-card-edge: #bccbe0;
+  --color-grid-line: #e2e8f0;
+  --color-row-hover: #f1f5f9;
+  --color-sidebar-bg: #eef2f8;
+  --color-sidebar-text: #334155;
+  --color-sidebar-muted: #64748b;
+  --color-sidebar-chip: #f1f5f9;
+  --color-sidebar-active: #eff6ff;
+  --color-sidebar-hover: #f8fafc;
+  --color-sidebar-chip-hover: #e2e8f0;
+  --color-sidebar-border: #cbd5e1;
+  --color-sidebar-focus: #2563eb;
   --color-transparent: transparent;
   --color-current: currentColor;
 
@@ -85,23 +85,23 @@
 
   --radius-*: initial;
   --radius-pill: 9999px;
-  --radius-input: 10px;
-  --radius-md: 14px;
-  --radius-card: 20px;
-  --radius-lg: 20px;
-  --radius-button: 10px;
+  --radius-input: 8px;
+  --radius-md: 12px;
+  --radius-card: 14px;
+  --radius-lg: 16px;
+  --radius-button: 8px;
 
   --shadow-*: initial;
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-ring: 0 0 0 3px rgba(0, 0, 0, 0.06);
-  --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.08);
-  --shadow-overlay: 0 12px 32px -8px rgba(16, 24, 40, 0.18), 0 4px 8px -4px rgba(16, 24, 40, 0.08);
-  --shadow-focus: 0 0 0 3px rgba(28, 134, 209, 0.18);
-  --shadow-lift: 0 6px 8px -6px rgba(10, 79, 140, 0.25);
-  --shadow-press: 0 3px 0 0 #0a4f8c;
-  --shadow-press-neutral: 0 3px 0 0 #cfd8e3;
-  --shadow-press-danger: 0 3px 0 0 #9f2428;
-  --shadow-press-accent: 0 3px 0 0 #c98a00;
+  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  --shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.09);
+  --shadow-overlay: 0 12px 32px -8px rgba(15, 23, 42, 0.18), 0 4px 8px -4px rgba(15, 23, 42, 0.08);
+  --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  --shadow-lift: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
+  --shadow-press: 0 2px 0 0 #1e40af;
+  --shadow-press-neutral: 0 2px 0 0 #cbd5e1;
+  --shadow-press-danger: 0 2px 0 0 #991b1b;
+  --shadow-press-accent: 0 2px 0 0 #c98a00;
 
   --breakpoint-*: initial;
   --breakpoint-sm: 520px;
@@ -110,7 +110,7 @@
 
   --container-page: 1200px;
   --container-wide: 1600px;
-  --container-portal: 960px;
+  --container-portal: 1080px;
   --container-dialog: 420px;
   --container-verify: 560px;
   --container-toast: 320px;
@@ -260,6 +260,17 @@ main > [data-theme-legacy] {
 /* A dialog never outgrows the screen; its body scrolls inside it. */
 @utility max-h-dialog {
   max-height: calc(100dvh - 2rem);
+}
+
+/* Subtle architectural ledger grid background with soft Cobalt top-lighting (Giao diện V3). */
+@utility bg-ledger {
+  background-color: var(--color-paper-soft);
+  background-image:
+    radial-gradient(900px 380px at 15% -5%, rgba(37, 99, 235, 0.06), transparent 65%),
+    radial-gradient(800px 360px at 88% 0%, rgba(29, 78, 216, 0.045), transparent 60%),
+    linear-gradient(to right, rgba(15, 23, 42, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.032) 1px, transparent 1px);
+  background-size: auto, auto, 28px 28px, 28px 28px;
 }
 
 /* The canvas screen is full-bleed: while the board shows, the page column is one screen high under the top bar (h-15) and

@@ -23,7 +23,7 @@ const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : un
       v-else
       :id="`f-${f.id}`"
       v-model="values[f.id]"
-      :type="f.type === 'long' ? 'number' : 'text'"
+      type="text"
       :inputmode="f.type === 'long' ? 'numeric' : undefined"
       :required="f.required"
       :class="input"

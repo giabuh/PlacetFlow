@@ -25,11 +25,10 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
     </div>
     <div class="flex shrink-0 items-center gap-2">
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
-      <UiButton aria-label="Ứng dụng" class="max-sm:hidden" @click="emit('apps')">Ứng dụng</UiButton>
       <button type="button" aria-keyshortcuts="Control+K Meta+K"
-        class="flex h-9 cursor-pointer items-center gap-3 rounded-full border border-ash bg-paper-soft px-3 hover:border-smoke-hover text-small text-fog max-sm:px-2.5" @click="emit('search')">
+        class="flex h-9 cursor-pointer items-center gap-3 rounded-button border border-smoke bg-paper-soft px-3 text-small text-fog shadow-subtle transition hover:border-smoke-hover hover:text-charcoal max-sm:px-2.5" @click="emit('search')">
         <span>Tìm nhanh</span>
-        <kbd class="rounded-input border border-ash bg-canvas px-1.5 font-sans text-micro text-fog max-md:hidden" aria-hidden="true">Ctrl K</kbd>
+        <kbd class="rounded-input border border-ash bg-canvas px-1.5 font-mono text-micro font-semibold text-slate max-md:hidden" aria-hidden="true">Ctrl K</kbd>
       </button>
       <UiButton :disabled="!!busy" class="max-sm:px-2.5" @click="emit('refresh')">Làm mới</UiButton>
       <UiButton v-if="canStart" variant="primary" class="max-sm:hidden" @click="emit('create')">+ Tạo {{ t('deNghi') }}</UiButton>

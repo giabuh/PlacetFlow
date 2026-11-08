@@ -21,27 +21,32 @@
 
 :root {
   --color-canvas: #ffffff;
-  --color-paper: #f3f7fc;
-  --color-ash: #e5e9f0;
-  --color-smoke: #cfd8e3;
-  --color-ink: #0b1424;
-  --color-charcoal: #152033;
-  --color-fog: #667085;
-  --color-blue: #0b6fc0;
-  --color-blue-deep: #0a5ea6;
-  --color-amber: #8a5300;
-  --color-amber-tint: #fef4e2;
-  --color-red: #c22f34;
-  --color-red-deep: #9f2428;
-  --color-red-tint: #fdecec;
-  --color-green: #0f7a50;
-  --color-green-tint: #e8f7f0;
-  --color-blue-tint: #e8f3fc;
-  --radius-card: 20px;
-  --radius-button: 10px;
-  --radius-input: 10px;
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-ring: 0 0 0 3px rgba(0, 0, 0, 0.06);
+  --color-paper: #eef2f8;
+  --color-paper-soft: #f5f7fb;
+  --color-ash: #dde4ef;
+  --color-smoke: #cbd5e1;
+  --color-ink: #0f172a;
+  --color-charcoal: #0f172a;
+  --color-fog: #64748b;
+  --color-blue: #2563eb;
+  --color-blue-deep: #1d4ed8;
+  --color-amber: #b45309;
+  --color-amber-tint: #fffbeb;
+  --color-red: #dc2626;
+  --color-red-deep: #991b1b;
+  --color-red-tint: #fef2f2;
+  --color-green: #0f766e;
+  --color-green-tint: #ecfdf5;
+  --color-blue-tint: #eff6ff;
+  --color-card-border: #d5dfec;
+  --color-card-edge: #bccbe0;
+  --radius-card: 14px;
+  --radius-button: 8px;
+  --radius-input: 8px;
+  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  --shadow-lift: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
+  --shadow-press: 0 2px 0 0 #1e40af;
   --text-small: 13px;
   --text-body: 14px;
   --text-page: 26px;
@@ -52,51 +57,65 @@ html, html.pf-v5-theme-dark { color-scheme: light; }
 
 html, body, #keycloak-bg {
   min-height: 100vh;
-  background: var(--color-paper);
+  background-color: var(--color-paper-soft);
   font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   font-size: var(--text-body);
   color: var(--color-charcoal);
 }
-body, .pf-v5-c-login { background: var(--color-paper) !important; background-image: none !important; }
+body, .pf-v5-c-login {
+  background-color: var(--color-paper-soft) !important;
+  background-image:
+    radial-gradient(900px 380px at 15% -5%, rgba(37, 99, 235, 0.07), transparent 65%),
+    radial-gradient(800px 360px at 88% 0%, rgba(29, 78, 216, 0.05), transparent 60%),
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px) !important;
+  background-size: auto, auto, 28px 28px, 28px 28px !important;
+}
 .pf-v5-c-login::before { display: none; }
 .pf-v5-c-login, .pf-v5-c-login__container { display: block; padding: 0; margin: 0; width: auto; }
 
-/* No Keycloak branding and no realm-name header: the product mark (Giao diện V2) is drawn above the card instead. */
+/* No Keycloak branding and no realm-name header: the product mark (Giao diện V3 Cobalt Slate) is drawn above the card instead. */
 #kc-header, .pf-v5-c-login__header { display: none; }
 .pf-v5-c-login__container::before {
   content: "DX";
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: 48px auto 12px;
-  border-radius: var(--radius-button);
+  width: 44px;
+  height: 44px;
+  margin: 48px auto 14px;
+  border-radius: 10px;
   background: var(--color-blue);
   color: var(--color-canvas);
-  font-size: var(--text-small);
-  font-weight: 600;
+  box-shadow: var(--shadow-press);
+  font-size: var(--text-body);
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 .pf-v5-c-login__main-header::before {
-  content: "DX-OS · Điều hành quy trình";
+  content: "DX-OS · Cổng xác thực SSO nội bộ";
   display: block;
   /* The parent header is a grid (title | utilities) from desktop widths: this line takes a whole row above the title. */
   grid-column: 1 / -1;
   flex-basis: 100%;
   margin-bottom: 6px;
-  font-size: var(--text-small);
-  color: var(--color-fog);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-blue-deep);
 }
 
 .pf-v5-c-login__main {
   box-sizing: border-box;
   width: calc(100% - 32px);
-  max-width: 420px;
+  max-width: 430px;
   margin: 0 auto 48px;
-  padding: 24px;
+  padding: 28px;
   background: var(--color-canvas);
-  border: 1px solid var(--color-ash);
+  border: 1.5px solid var(--color-card-border);
+  border-bottom: 3px solid var(--color-card-edge);
   border-radius: var(--radius-card);
-  box-shadow: none;
+  box-shadow: var(--shadow-lift);
 }
 .pf-v5-c-login__main-header, .pf-v5-c-login__main-body { padding: 0; margin: 0; }
 .pf-v5-c-login__main-header { margin-bottom: 20px; border: 0; }
@@ -151,21 +170,22 @@ body, .pf-v5-c-login { background: var(--color-paper) !important; background-ima
 .pf-v5-c-input-group__item.pf-m-fill { flex: 1; min-width: 0; }
 .pf-v5-c-helper-text__item-text.pf-m-error, .kc-feedback-text { color: var(--color-red); font-size: var(--text-small); }
 
-/* Buttons: blue primary (Giao diện V2), quiet secondary, blue links. */
+/* Buttons: Cobalt primary keycap (Giao diện V3), quiet secondary, blue links. */
 .pf-v5-c-button {
   border-radius: var(--radius-button);
   font-size: var(--text-body);
-  font-weight: 500;
+  font-weight: 600;
   min-height: 40px;
 }
 .pf-v5-c-button.pf-m-primary {
   width: 100%;
   background: var(--color-blue);
   color: var(--color-canvas);
-  border: 0;
-  box-shadow: var(--shadow-subtle);
+  border: 1px solid var(--color-blue-deep);
+  box-shadow: var(--shadow-press);
 }
 .pf-v5-c-button.pf-m-primary:hover, .pf-v5-c-button.pf-m-primary:focus { background: var(--color-blue-deep); color: var(--color-canvas); }
+.pf-v5-c-button.pf-m-primary:active { transform: translateY(1px); box-shadow: none; }
 .pf-v5-c-button.pf-m-secondary, .pf-v5-c-button.pf-m-control {
   background: var(--color-canvas);
   color: var(--color-charcoal);

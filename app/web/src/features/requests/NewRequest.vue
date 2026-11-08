@@ -84,12 +84,22 @@ async function onStale(e, processId) {
   if (selected.value?.id === processId) throw e
 }
 
+function sendValues(fields, raw) {
+  const out = { ...raw }
+  for (const f of fields ?? []) {
+    if (f.type !== 'long' || typeof out[f.id] !== 'string') continue
+    const s = out[f.id].trim().replace(/\s*(?:đ|₫|vnđ|vnd)\s*$/i, '').trim()
+    out[f.id] = /^-?\d{1,3}([.,\s]\d{3})+$/.test(s) ? s.replace(/[.,\s]/g, '') : s
+  }
+  return out
+}
+
 async function checkDraft() {
   const processId = selected.value.id
   const snapshot = JSON.stringify(values.value)
   let result
   try {
-    result = await api('/agent/preflight', { method: 'POST', body: { processId, values: JSON.parse(snapshot) } })
+    result = await api('/agent/preflight', { method: 'POST', body: { processId, values: sendValues(selected.value.fields, JSON.parse(snapshot)) } })
   } catch (e) {
     await onStale(e, processId)
     return
@@ -117,7 +127,7 @@ const upload = (event, id) => run('Đang tải tệp…', async () => {
 const submit = () => run('Đang gửi…', async () => {
   const processId = selected.value.id
   try {
-    await api('/requests', { method: 'POST', body: { processId, values: values.value } })
+    await api('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value.fields, values.value) } })
   } catch (e) {
     await onStale(e, processId)
     return
