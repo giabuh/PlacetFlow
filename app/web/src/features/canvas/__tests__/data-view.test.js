@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dataMapOf } from '../../../../../server/canvas/flow.js'
-import { blockData, labelOf, reviewerSees, variablesOf } from '../model/data-view.js'
+import { blockData, isSystem, labelOf, reviewerSees, variablesOf } from '../model/data-view.js'
 
 const graph = JSON.parse(readFileSync(new URL('../../../../../server/canvas/__tests__/fixtures/minimal.json', import.meta.url), 'utf8'))
 const col = (thu_tu) => ({ kieu: 'text', thu_tu })
@@ -37,5 +37,30 @@ test('labelOf: field name, source · column, else the name itself', () => {
   const bare = { sources: [{ view: 'can_bo', nhan: 'Cán bộ', cot: { ho_ten: { thu_tu: 2 } } }] }
   assert.equal(labelOf(graph, bare, 'cb_ho_ten'), 'Cán bộ · ho_ten')
   assert.equal(labelOf(graph, catalog, 'cb_ho_ten'), 'Cán bộ · Họ tên')
-  assert.equal(labelOf(graph, catalog, 'decision'), 'decision')
+  assert.equal(labelOf(graph, catalog, 'totally_unknown'), 'totally_unknown')
+})
+
+test('labelOf: system variables read as plain Vietnamese', () => {
+  assert.equal(labelOf(graph, catalog, 'decision'), 'Kết quả duyệt')
+  assert.equal(labelOf(graph, catalog, 'initiator'), 'Người gửi')
+  assert.equal(labelOf(graph, catalog, 'ruleOk'), 'Đạt quy tắc sàng lọc')
+  assert.equal(labelOf(graph, catalog, 'screeningCriteria'), 'Cấu hình sàng lọc AI: tiêu chí')
+})
+
+test('labelOf: <node>_by, <lookup>_found and lookup_N_<name> patterns', () => {
+  const node = graph.nodes.find((n) => n.kind === 'approval' || n.kind === 'approvalTask')
+  assert.equal(labelOf(graph, catalog, `${node.id}_by`), `Người xử lý: ${node.name || node.id}`)
+  assert.equal(labelOf(graph, catalog, 'ghost_by'), 'ghost_by')
+  const l = graph.lookups[0]
+  assert.equal(labelOf(graph, catalog, `${l.name}_found`), `${catalog.sources.find((s) => s.view === l.view)?.nhan ?? l.name}: có dữ liệu`)
+  assert.equal(labelOf(graph, catalog, `lookup_1_${l.name}`), `Cấu hình tra cứu: ${catalog.sources.find((s) => s.view === l.view)?.nhan ?? l.name}`)
+  const g2 = { ...graph, tables: [{ outputs: [{ name: 'mucPhi', label: 'Mức phí' }] }] }
+  assert.equal(labelOf(g2, catalog, 'mucPhi'), 'Mức phí')
+})
+
+test('isSystem: engine-filled variables only', () => {
+  const l = graph.lookups[0]
+  for (const n of ['decision', 'initiator', 'x_by', `${l.name}_found`, `lookup_1_${l.name}`]) assert.equal(isSystem(graph, n), true, n)
+  for (const n of ['soTien', 'cb_ho_ten', 'unknown']) assert.equal(isSystem(graph, n), false, n)
+  assert.equal(isSystem({ ...graph, tables: [{ outputs: [{ name: 'decision' }] }] }, 'decision'), false)
 })

@@ -51,7 +51,8 @@ test('Inspector Lỗi tab: a manager finding offers the person\'s group, and no 
 test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists what its reviewer will see', async () => {
   const { g, node } = withBlock('approval')
   const dataMap = { hs_ma: { producers: [node.id], users: [], personal: true }, a: { producers: [], users: [node.id], personal: false },
-    early: { producers: ['start'], users: [], personal: false }, decision: { producers: ['start'], users: [], personal: false } }
+    early: { producers: ['start'], users: [], personal: false }, decision: { producers: ['start'], users: [], personal: false },
+    initiator: { producers: ['start'], users: [node.id], personal: false } }
   const edge = { id: 'f9', source: 'start', port: 'out', target: node.id, label: '' }
   const picked = []
   const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, edges: [edge] }, node, catalog: CATALOG, dataMap, onPickVariable: (n) => picked.push(n) })
@@ -63,7 +64,11 @@ test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists
   assert.deepEqual(picked, ['hs_ma', 'a'])
   assert.match(page.text, /sẽ thấy:/)
   assert.match(page.text, /early/)
-  assert.doesNotMatch(page.text, /decision/)
+  assert.doesNotMatch(page.text, /decision|Kết quả duyệt/)
+  assert.match(page.text, /Hệ thống tự ghi \(1\)/)
+  assert.match(page.text, /Người gửi/)
+  await page.click('i-var-in-initiator')
+  assert.deepEqual(picked, ['hs_ma', 'a', 'initiator'])
   const end = withBlock('end')
   assert.doesNotMatch((await mountSfc(INSPECTOR, { spec: null, graph: end.g, node: end.node, catalog: CATALOG })).text, /sẽ thấy:/)
 })
@@ -90,6 +95,20 @@ test('DataPanel: search, pick and the producers and users of the picked variable
   await page.click('d-var-1')
   await page.click('d-close')
   assert.deepEqual(events, [['pick', null], ['pick', 'beta'], ['close']])
+})
+
+test('DataPanel: system variables sit in their own group after the user ones, and search opens it', async () => {
+  const { g, node } = withBlock('approval')
+  const dataMap = { decision: { producers: ['start'], users: [node.id], personal: false }, alpha: { producers: ['start'], users: [], personal: false } }
+  const page = await mountSfc('features/canvas/components/DataPanel.vue', { spec: null, graph: g, catalog: CATALOG, dataMap, variable: null })
+  const text = (n) => n.text + n.children.map(text).join('')
+  assert.match(text(page.need('d-var-0')), /alpha/)
+  assert.match(text(page.need('d-var-1')), /Kết quả duyệt/)
+  assert.match(page.text, /Hệ thống tự ghi \(1\)/)
+  assert.ok(!page.need('d-system').props?.open)
+  await page.input('d-search', 'kết quả')
+  assert.ok(!page.el('d-var-1'))
+  assert.match(text(page.need('d-var-0')), /Kết quả duyệt/)
 })
 
 test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden, a path emits select-path', async () => {
