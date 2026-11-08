@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Left-to-right layout of the twin with dagre (spec 10, C4). Pure: no force simulation, no animation. Used by the explorer
-// and the showcase. `x`, `y` are the top-left corner of a node; `points` of an edge run from its source to its target.
+// Layout of the twin with dagre (spec 10, C4), left to right or top to bottom. Pure: no force simulation, no animation.
+// Used by the explorer and the showcase. `x`, `y` are the top-left corner of a node; `points` of an edge run from its
+// source to its target. layoutFitting takes the direction whose drawing has the frame's shape, so the drawing fills it.
 import dagre from '@dagrejs/dagre'
 
-export const NODE_W = 160
-export const NODE_H = 36
+export const NODE_W = 200
+export const NODE_H = 52
 
-export function layoutGraph(nodes, edges) {
+export function layoutGraph(nodes, edges, { rankdir = 'LR' } = {}) {
   const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: 16, ranksep: 60, marginx: 16, marginy: 16 })
+  g.setGraph({ rankdir, nodesep: 28, ranksep: 90, marginx: 24, marginy: 24 })
   g.setDefaultEdgeLabel(() => ({}))
   const keys = new Set()
   for (const n of nodes) if (!keys.has(n.key)) { keys.add(n.key); g.setNode(n.key, { width: NODE_W, height: NODE_H }) }
@@ -29,4 +30,13 @@ export function layoutGraph(nodes, edges) {
     edges: drawn.map((e) => ({ src: e.src, dst: e.dst, points: g.edge(e.src, e.dst).points.map(({ x, y }) => ({ x, y })) })),
     width, height,
   }
+}
+
+// aspect: the frame's width / height. The two shapes are compared on a log scale, so 2:1 and 1:2 are equally far from 1:1.
+export function layoutFitting(nodes, edges, aspect = 16 / 9) {
+  const lr = layoutGraph(nodes, edges, { rankdir: 'LR' })
+  if (!lr.nodes.length) return lr
+  const tb = layoutGraph(nodes, edges, { rankdir: 'TB' })
+  const off = (l) => Math.abs(Math.log(l.width / l.height) - Math.log(aspect))
+  return off(tb) < off(lr) ? tb : lr
 }
