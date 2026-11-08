@@ -26,6 +26,12 @@ const REGISTRY = {
   ],
   candidates: [{ view: 'kho_tai_san', nhan: 'Tài sản', phong_ban: 'Kho vận', ca_nhan: false, columns: [{ name: 'ma_ts', label: 'Mã tài sản', kieu: 'text' }] }],
   units: [{ code: 'kho', name: 'Kho vận', coTruong: true }, { code: 'mh', name: 'Phòng Mua hàng', coTruong: true }],
+  links: [
+    { slug: 'doi_xe', view: 'ngoai_doi_xe', ten: 'Danh sách xe', phong_ban: 'Đội xe', url: 'https://a.example/xe.csv', coToken: true,
+      docLuc: '2026-11-08T03:00:00Z', soDong: 1250, loi: null, loiLuc: null },
+    { slug: 'nha_xe', view: 'ngoai_nha_xe', ten: 'Nhà xe', phong_ban: 'Đội xe', url: 'https://b.example/nx.csv', coToken: false,
+      docLuc: '2026-11-08T03:00:00Z', soDong: 4, loi: 'Máy chủ của link trả mã 404', loiLuc: '2026-11-08T03:30:00Z' },
+  ],
   concepts: {
     Vendor: { label: 'Nhà cung cấp', concepts: [{ value: 'Vendor.taxCode', label: 'Mã số thuế' }, { value: 'Vendor.bankAccount', label: 'Số tài khoản' }] },
     Asset: { label: 'Tài sản', concepts: [{ value: 'Asset.name', label: 'Tên' }] },
@@ -98,4 +104,15 @@ test('the source select is locked while a proposal is running, so the answer can
   assert.doesNotMatch(tagWith(open, 'id="lt-view"'), / disabled[ >]/)
   const busy = await renderSfc('features/ekg/DangKyNguon.vue', { registry: REGISTRY, busy: 'Đang đề xuất…', start: true })
   assert.match(tagWith(busy, 'id="lt-view"'), / disabled[ >]/)
+})
+
+test('CSV links: rows read, the error with the data still in use, a token only as a mention, one refresh each', async () => {
+  const html = await renderSfc('features/ekg/DangKyNguon.vue', { registry: REGISTRY, busy: '' })
+  assert.match(html, /Thêm nguồn từ link CSV/)
+  assert.match(html, />1\.250 dòng</)
+  assert.match(html, /https:\/\/a\.example\/xe\.csv · có token/)
+  assert.match(html, /Máy chủ của link trả mã 404\. Đang dùng dữ liệu đọc lúc 08\/11 10:00\./)
+  assert.match(html, /aria-label="Đọc lại Nhà xe"/)
+  const empty = await renderSfc('features/ekg/DangKyNguon.vue', { registry: { ...REGISTRY, links: [] }, busy: '' })
+  assert.match(empty, /Chưa có nguồn nào từ link CSV\./)
 })
