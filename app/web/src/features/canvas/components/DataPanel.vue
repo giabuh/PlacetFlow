@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { control } from '../../../ui/classes.js'
-import { labelOf, variablesOf } from '../model/data-view.js'
+import { isSystem, labelOf, variablesOf } from '../model/data-view.js'
 
 const props = defineProps({
   dataMap: { type: Object, default: () => ({}) },
@@ -14,8 +14,16 @@ const props = defineProps({
 })
 const emit = defineEmits(['pick', 'close'])
 const q = ref('')
-const rows = computed(() => variablesOf(props.dataMap).map((v) => ({ ...v, label: labelOf(props.graph, props.catalog, v.name) }))
+const rows = computed(() => variablesOf(props.dataMap).map((v) => ({ ...v, label: labelOf(props.graph, props.catalog, v.name), system: isSystem(props.graph, v.name) }))
+  .sort((a, b) => a.system - b.system)
   .filter((v) => `${v.name} ${v.label}`.toLowerCase().includes(q.value.trim().toLowerCase())))
+// One running index across both groups keeps the d-var-N ids unique: user variables first, then the system ones.
+const mine = computed(() => rows.value.filter((v) => !v.system))
+const system = computed(() => rows.value.filter((v) => v.system))
+const indexOf = (v) => rows.value.indexOf(v)
+const pickedSystem = computed(() => rows.value.some((v) => v.system && v.name === props.variable))
+const openSystem = ref(false)
+const systemOpen = computed(() => openSystem.value || pickedSystem.value || (q.value.trim() !== '' && system.value.length > 0))
 const nameOf = (id) => props.graph.nodes.find((n) => n.id === id)?.name || id
 const picked = computed(() => props.dataMap[props.variable] ?? null)
 </script>
@@ -28,16 +36,30 @@ const picked = computed(() => props.dataMap[props.variable] ?? null)
     </div>
     <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm biến" aria-label="Tìm biến" :value="q" @input="q = $event.target.value" />
     <p class="flex gap-3 text-small"><span class="text-green">● Tạo ra</span><span class="text-blue">● Dùng</span></p>
-    <ul class="flex flex-col overflow-auto">
-      <li v-for="(v, i) in rows" :key="v.name">
-        <button :id="`d-var-${i}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
-          :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
-          {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
-          <span v-if="v.label !== v.name" class="block text-small text-fog">{{ v.name }}</span>
-        </button>
-      </li>
-      <li v-if="!rows.length" class="px-2 text-small text-fog">Không có biến nào.</li>
-    </ul>
+    <div class="flex flex-col overflow-auto">
+      <ul class="flex flex-col">
+        <li v-for="v in mine" :key="v.name">
+          <button :id="`d-var-${indexOf(v)}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
+            :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
+            {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+            <span v-if="v.label !== v.name" class="block text-small text-fog">{{ v.name }}</span>
+          </button>
+        </li>
+        <li v-if="!rows.length" class="px-2 text-small text-fog">Không có biến nào.</li>
+      </ul>
+      <details v-if="system.length" id="d-system" class="mt-1" :open="systemOpen" @toggle="openSystem = $event.target.open">
+        <summary class="cursor-pointer px-2 py-1 text-small font-semibold text-fog">Hệ thống tự ghi ({{ system.length }})</summary>
+        <ul class="flex flex-col">
+          <li v-for="v in system" :key="v.name">
+            <button :id="`d-var-${indexOf(v)}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
+              :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
+              {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+              <span v-if="v.label !== v.name" class="block text-small text-fog">{{ v.name }}</span>
+            </button>
+          </li>
+        </ul>
+      </details>
+    </div>
     <div v-if="picked" id="d-detail" class="border-t border-ash pt-2 text-small">
       <p class="text-green">Tạo ra: <template v-if="picked.producers.length">{{ picked.producers.map(nameOf).join(', ') }}</template><template v-else>chưa khối nào</template></p>
       <p class="text-blue">Dùng: <template v-if="picked.users.length">{{ picked.users.map(nameOf).join(', ') }}</template><template v-else>chưa khối nào</template></p>

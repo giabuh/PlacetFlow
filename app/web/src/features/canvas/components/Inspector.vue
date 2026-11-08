@@ -25,7 +25,7 @@ import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
 import FormBuilder from './FormBuilder.vue'
 import { ackKey } from '../model/fixes.js'
-import { blockData, labelOf, reviewerSees } from '../model/data-view.js'
+import { blockData, isSystem, labelOf, reviewerSees } from '../model/data-view.js'
 
 const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] }, openForm: { type: String, default: null } })
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable', 'form-used'])
@@ -47,6 +47,7 @@ const notes = computed(() => (props.assistantNotes ?? []).filter((n) => n.node =
 const TABS = computed(() => [{ id: 'set', name: 'Thiết lập' }, { id: 'data', name: 'Dữ liệu' }, { id: 'err', name: `Lỗi (${mine.value.length})` }])
 const data = computed(() => blockData(dataMap.value, props.node.id))
 const personal = (name) => dataMap.value[name]?.personal
+const split = (list) => ({ user: list.filter((n) => !isSystem(props.graph, n)), system: list.filter((n) => isSystem(props.graph, n)) })
 const seen = computed(() => (props.node.kind === 'approval' || props.node.kind === 'approvalTask' ? reviewerSees(props.graph, dataMap.value, props.node.id) : null))
 const bodyProps = computed(() => ({ graph: props.graph, node: props.node, catalog: props.catalog, findings: mine.value, dataMap: dataMap.value, userRoles: props.userRoles, ...(props.node.kind === 'screening' ? { aiCriteria: props.aiCriteria } : {}) }))
 const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path, value }])
@@ -93,14 +94,27 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       <section v-for="part in [{ id: 'out', title: 'Khối này tạo ra:', list: data.produces }, { id: 'in', title: 'Khối này dùng:', list: data.uses }]" :key="part.id">
         <h3 class="text-small font-semibold">{{ part.title }}</h3>
         <p v-if="!part.list.length" class="text-small text-fog">Không có.</p>
-        <ul v-else class="mt-1 flex flex-wrap gap-1">
-          <li v-for="name in part.list" :key="name">
-            <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper"
-              :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
-              {{ name }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
-            </button>
-          </li>
-        </ul>
+        <template v-else>
+          <ul v-if="split(part.list).user.length" class="mt-1 flex flex-wrap gap-1">
+            <li v-for="name in split(part.list).user" :key="name">
+              <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper" :title="name"
+                :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
+                {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+              </button>
+            </li>
+          </ul>
+          <details v-if="split(part.list).system.length" class="mt-1">
+            <summary class="cursor-pointer text-small text-fog">Hệ thống tự ghi ({{ split(part.list).system.length }})</summary>
+            <ul class="mt-1 flex flex-wrap gap-1">
+              <li v-for="name in split(part.list).system" :key="name">
+                <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper" :title="name"
+                  :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
+                  {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+                </button>
+              </li>
+            </ul>
+          </details>
+        </template>
       </section>
       <section v-if="seen">
         <h3 class="text-small font-semibold">{{ T('nguoiDuyet') }} sẽ thấy:</h3>
