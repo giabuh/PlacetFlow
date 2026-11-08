@@ -49,7 +49,7 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
         <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: $event.target.checked })" />
         Bắt buộc
       </label>
-      <UiField v-if="node.kind === 'start' && f.type !== 'file'" :id="`i-f${i}-meaning`" label="Ý nghĩa với đồ thị tri thức">
+      <UiField v-if="node.kind === 'start' && f.type !== 'file'" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
         <UiSelect :id="`i-f${i}-meaning`" compact :model-value="f.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meanings(f).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean(i, $event)" />
       </UiField>
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">

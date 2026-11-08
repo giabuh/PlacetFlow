@@ -6,7 +6,7 @@ import { reactive } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 import { pick } from './pick.js'
 import { tryInputs } from '../model/try-state.js'
-import { KIND_TITLE } from '../model/blocks.js'
+import { titleOf } from '../model/blocks.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -60,7 +60,7 @@ test('a filled form sends its body, the read key once', async () => {
   assert.deepEqual([b.timeouts, b.issueFails, 'useOwnRecord' in b], [[], false, false])
   assert.ok(keyable, 'the fixture has a non-personal source')
   await page.click(`try-read-${keyable.name}`)
-  assert.ok(page.text.includes('Hãy điền: Mã để tra'))
+  assert.ok(page.text.includes('Hãy điền: Mã cần tra'))
   await page.input(`try-key-${keyable.name}`, ' K1 ')
   await page.click(`try-read-${keyable.name}`)
   assert.deepEqual(calls.at(-1).readKeys, { [keyable.name]: 'K1' })
@@ -84,7 +84,7 @@ test('stopped outcome and no reasons', async () => {
   const { page } = await mount({ answer: { ...ANSWER, reasons: [], outcome: 'stopped', stoppedAt: { node: graph.nodes[0].id, message: 'Cổng chưa nối' } } })
   await fillRequired(page)
   await page.click('try-run')
-  assert.ok(page.text.includes(`Dừng ở bước "${graph.nodes[0].name || KIND_TITLE[graph.nodes[0].kind]}": Cổng chưa nối`))
+  assert.ok(page.text.includes(`Dừng ở bước "${graph.nodes[0].name || titleOf(graph.nodes[0].kind)}": Cổng chưa nối`))
   assert.ok(page.text.includes('Không có lý do nào được báo.'))
 })
 
@@ -134,7 +134,7 @@ test('own record, a timeout, the issue toggle and a decision reach the body', as
 
 test('a nameless start block shows its kind title in the steps and the stop line', async () => {
   const nameless = { ...graph, nodes: graph.nodes.map((n, i) => (i === 0 ? { ...n, name: ' ' } : n)) }
-  const title = KIND_TITLE[nameless.nodes[0].kind]
+  const title = titleOf(nameless.nodes[0].kind)
   const { page } = await mount({ graph: nameless, answer: { ...ANSWER, outcome: 'stopped', stoppedAt: { node: nameless.nodes[0].id, message: 'x' } } })
   await fillRequired(page)
   await page.click('try-run')

@@ -29,7 +29,7 @@ test('minimal.json has no structure finding', () => assert.deepEqual(structureFi
 
 test('start-count', () => {
   const f = one('start-count', (g) => g.nodes.push(node('start2', 'start', { fields: [] })), { node: 'start2' })
-  assert.equal(f.message, 'Quy trình cần đúng một bước Người gửi nộp hồ sơ')
+  assert.equal(f.message, 'Quy trình cần đúng một bước "Người gửi nộp hồ sơ"')
   const g = minimal()
   g.nodes = g.nodes.filter((n) => n.kind !== 'start')
   assert.deepEqual(run(g, 'start-count').map((x) => x.node), [undefined])
@@ -120,7 +120,7 @@ test('file-field-id', () => one('file-field-id', (g) => node_(g, 'start').props.
 test('attachment-field-type', () => one('attachment-field-type', (g) => node_(g, 'start').props.fields.push({ id: 'attachment', name: 'A', type: 'string', required: false }), { node: 'start', field: 'attachment' }))
 test('table-count', () => {
   const f = one('table-count', (g) => { for (let i = 0; i < 9; i++) g.tables.push({ ...g.tables[0], key: `t${i}`, role: 'value' }) }, {})
-  assert.equal(f.message, 'Tối đa 9 bảng luật, kể cả bảng ẩn của rẽ nhánh')
+  assert.equal(f.message, 'Tối đa 9 bảng luật, kể cả bảng luật tự tạo cho các bước rẽ nhánh nhiều điều kiện')
 })
 test('id-collision', () => one('id-collision', (g) => g.nodes.push(node('title', 'staff', { groups: ['g'], groupFrom: null, fields: [] })), { node: 'title' }))
 test('no-screening', () => {

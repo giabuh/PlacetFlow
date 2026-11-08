@@ -85,7 +85,7 @@ const dragKind = (event, type) => { event.dataTransfer?.setData(KIND_MIME, type)
             <input id="fb-required" type="checkbox" :checked="field.required" :disabled="isTitle" @change="patch({ required: $event.target.checked })" />
             Bắt buộc
           </label>
-          <UiField v-if="!noMeaning && field.type !== 'file'" id="fb-meaning" label="Ý nghĩa với đồ thị tri thức">
+          <UiField v-if="!noMeaning && field.type !== 'file'" id="fb-meaning" label="Ý nghĩa của mục">
             <UiSelect id="fb-meaning" compact :model-value="field.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meaningsOf(field).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean" />
           </UiField>
           <div v-if="field.type === 'enum'" class="flex flex-col gap-2">

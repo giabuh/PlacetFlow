@@ -4,6 +4,8 @@
 import { computed, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { control } from '../../../ui/classes.js'
+import { nodeLabel } from '../model/labels.js'
+import { labelCtx } from '../model/label-ctx.js'
 import { isSystem, labelOf, variablesOf } from '../model/data-view.js'
 
 const props = defineProps({
@@ -16,15 +18,18 @@ const emit = defineEmits(['pick', 'close'])
 const q = ref('')
 const rows = computed(() => variablesOf(props.dataMap).map((v) => ({ ...v, label: labelOf(props.graph, props.catalog, v.name), system: isSystem(props.graph, v.name) }))
   .sort((a, b) => a.system - b.system)
-  .filter((v) => `${v.name} ${v.label}`.toLowerCase().includes(q.value.trim().toLowerCase())))
+  .filter((v) => v.label.toLowerCase().includes(q.value.trim().toLowerCase())))
 // One running index across both groups keeps the d-var-N ids unique: user variables first, then the system ones.
 const mine = computed(() => rows.value.filter((v) => !v.system))
 const system = computed(() => rows.value.filter((v) => v.system))
 const indexOf = (v) => rows.value.indexOf(v)
 const pickedSystem = computed(() => rows.value.some((v) => v.system && v.name === props.variable))
 const openSystem = ref(false)
-const systemOpen = computed(() => openSystem.value || pickedSystem.value || (q.value.trim() !== '' && system.value.length > 0))
-const nameOf = (id) => props.graph.nodes.find((n) => n.id === id)?.name || id
+// A search or a picked system item opens the group by itself; only the person's own toggle is remembered, so clearing the search closes it again.
+const forcedOpen = computed(() => pickedSystem.value || (q.value.trim() !== '' && system.value.length > 0))
+const systemOpen = computed(() => openSystem.value || forcedOpen.value)
+const onToggle = (e) => { if (e.target.open !== forcedOpen.value) openSystem.value = e.target.open }
+const nameOf = (id) => nodeLabel(props.graph, labelCtx(props.catalog), id)
 const picked = computed(() => props.dataMap[props.variable] ?? null)
 </script>
 
@@ -34,7 +39,7 @@ const picked = computed(() => props.dataMap[props.variable] ?? null)
       <h2 class="text-title font-semibold">Bản đồ dữ liệu</h2>
       <UiButton id="d-close" size="sm" aria-label="Đóng bản đồ dữ liệu" @click="emit('close')">×</UiButton>
     </div>
-    <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm biến" aria-label="Tìm biến" :value="q" @input="q = $event.target.value" />
+    <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm dữ liệu" aria-label="Tìm dữ liệu" :value="q" @input="q = $event.target.value" />
     <p class="flex gap-3 text-small"><span class="text-green">● Tạo ra</span><span class="text-blue">● Dùng</span></p>
     <div class="flex flex-col overflow-auto">
       <ul class="flex flex-col">
@@ -42,19 +47,17 @@ const picked = computed(() => props.dataMap[props.variable] ?? null)
           <button :id="`d-var-${indexOf(v)}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
             :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
             {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
-            <span v-if="v.label !== v.name" class="block text-small text-fog">{{ v.name }}</span>
           </button>
         </li>
-        <li v-if="!rows.length" class="px-2 text-small text-fog">Không có biến nào.</li>
+        <li v-if="!rows.length" class="px-2 text-small text-fog">Chưa có dữ liệu nào.</li>
       </ul>
-      <details v-if="system.length" id="d-system" class="mt-1" :open="systemOpen" @toggle="openSystem = $event.target.open">
+      <details v-if="system.length" id="d-system" class="mt-1" :open="systemOpen" @toggle="onToggle">
         <summary class="cursor-pointer px-2 py-1 text-small font-semibold text-fog">Hệ thống tự ghi ({{ system.length }})</summary>
         <ul class="flex flex-col">
           <li v-for="v in system" :key="v.name">
             <button :id="`d-var-${indexOf(v)}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
               :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
               {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
-              <span v-if="v.label !== v.name" class="block text-small text-fog">{{ v.name }}</span>
             </button>
           </li>
         </ul>

@@ -188,7 +188,7 @@ test('Inspector: name and note change, tabs and counts, data marks personal vari
   const findings = [{ severity: 'error', code: 'a', message: 'Chưa nối', node: node.id }, { severity: 'warning', code: 'b', message: 'Khác', node: 'start' }]
   const lists = []
   let closed = 0
-  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node, catalog: CATALOG, findings, dataMap, onOps: (o) => lists.push(o), onClose: () => closed++ })
+  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: { ...g, lookups: [{ order: 1, name: 'hs', view: 'ho_so', from: 'initiator' }] }, node, catalog: CATALOG, findings, dataMap, onOps: (o) => lists.push(o), onClose: () => closed++ })
   await page.change('i-name', 'Xong')
   await page.change('i-doc', 'Ghi')
   assert.deepEqual(lists, [[setProps(node.id, 'name', 'Xong')], [setProps(node.id, 'doc', 'Ghi')]])
@@ -197,7 +197,8 @@ test('Inspector: name and note change, tabs and counts, data marks personal vari
   assert.match(page.text, /Lỗi \(1\)/)
   assert.match(page.text, /Chưa nối/)
   assert.doesNotMatch(page.text, /Khác/)
-  assert.match(page.text, /hs_ma/)
+  assert.match(page.text, /Hồ sơ nhân viên · Mã/)
+  assert.doesNotMatch(page.text, /hs_ma/)
   assert.match(page.text, /🔒/)
   assert.doesNotMatch(page.text, /other/)
   await page.click('i-tab-err')

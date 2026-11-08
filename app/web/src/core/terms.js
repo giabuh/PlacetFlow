@@ -33,6 +33,8 @@ export function t(key) {
 }
 
 export const T = (key) => capitalize(wordOf(key))
+// The current org's words as the { t, T } pair features/canvas/model/labels.js reads (ctx.words).
+export const words = Object.freeze({ t, T })
 
 // Before mounting. A failure or a BFF that does not answer keeps the default words: a blank page would be worse than a
 // default word. `api` is passed in so tests need no Keycloak.

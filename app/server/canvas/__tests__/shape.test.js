@@ -13,7 +13,7 @@ const branch = (rows) => plain('gw1', 'branch', { rows, otherwise: true })
 const expectFinding = (g, path, reason) => {
   const r = checkGraphShape(g)
   assert.equal(r.ok, false)
-  const hit = r.findings.find((f) => f.message.startsWith(`${path}: `) && f.message.endsWith(reason))
+  const hit = r.findings.find((f) => f.jsonPath === path && f.message.endsWith(`: ${reason}`))
   assert.ok(hit, `no finding ${path}: ${reason} in ${JSON.stringify(r.findings.map((f) => f.message))}`)
   assert.equal(hit.severity, 'error')
   assert.equal(hit.code, 'shape')
@@ -75,7 +75,7 @@ test('input caps hold at the limit and fail one past it', () => {
       const a = arr(g)
       a.length = 0
       while (a.length < cap + (over ? 1 : 0)) a.push(0) // junk items add other findings, never a cap finding
-      const hit = checkGraphShape(g).findings.some((f) => f.message.startsWith(`${path}: quá nhiều mục`))
+      const hit = checkGraphShape(g).findings.some((f) => f.jsonPath === path && f.message.includes(": quá nhiều mục"))
       assert.ok(hit === over, `${path} at ${cap + (over ? 1 : 0)}: cap finding ${hit}`)
     }
   }
@@ -188,7 +188,8 @@ test('nesting deeper than 8 levels is refused first', () => {
   g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: [[[1]]] }], reason: '' }]))
   const r = checkGraphShape(g)
   assert.equal(r.findings.length, 1)
-  assert.ok(r.findings[0].message.endsWith('Đồ thị lồng quá sâu'))
+  assert.ok(r.findings[0].message.endsWith('các phần lồng nhau quá sâu'))
+  assert.ok(!r.findings[0].message.includes('nodes['))
 })
 
 test('stops at 20 findings', () => {
@@ -208,7 +209,7 @@ test('a rejected node list yields one finding and no endpoint noise', () => {
   for (let i = 0; i < 193; i++) g.nodes.push(plain(`n${i}`, 'lookup'))
   g.notes.push({ id: 'note1', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: 'start', linkId: 'note1Link' })
   const r = checkGraphShape(g)
-  assert.deepEqual(r.findings.map((f) => f.message), ['nodes: quá nhiều mục (tối đa 200)'])
+  assert.deepEqual(r.findings.map((f) => [f.jsonPath, f.message]), [['nodes', 'Bản thiết kế có chỗ chưa hợp lệ: quá nhiều mục (tối đa 200)']])
 })
 
 test('licence lines may not end in a dash', () => {
@@ -259,7 +260,8 @@ test('depth boundary: 8 passes, 9 fails with the path', () => {
   assert.equal(checkGraphShape(g).ok, true)
   g.nodes[8].props.rows[0].when[0].value = [[]]
   const r = checkGraphShape(g)
-  assert.equal(r.findings[0].message, 'nodes[8].props.rows[0].when[0].value[0]: Đồ thị lồng quá sâu')
+  assert.equal(r.findings[0].jsonPath, 'nodes[8].props.rows[0].when[0].value[0]')
+  assert.ok(r.findings[0].message.endsWith('các phần lồng nhau quá sâu'))
 })
 
 test('lookup data objects are reserved by rank', () => {
@@ -288,6 +290,7 @@ test('depth 8 really nests to 8', () => {
   const g = minimal()
   g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: [] }], reason: '' }]))
   const r = checkGraphShape(g)
-  assert.ok(r.findings.every((f) => !f.message.endsWith('Đồ thị lồng quá sâu')))
-  assert.equal(r.findings[0].message, 'nodes[8].props.rows[0].when[0].value: sai kiểu dữ liệu')
+  assert.ok(r.findings.every((f) => !f.message.endsWith('các phần lồng nhau quá sâu')))
+  assert.equal(r.findings[0].jsonPath, 'nodes[8].props.rows[0].when[0].value')
+  assert.ok(r.findings[0].message.endsWith(': sai kiểu dữ liệu'))
 })

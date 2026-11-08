@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas block catalog: palette, titles, icons, port labels, and the ops that add a new block or start a new graph.
+import { words } from '../../../core/terms.js'
 import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } from './contract.js'
+import { branchWord, kindTitle } from './labels.js'
 
-export const PALETTE = () => [
+// The plain title of a step kind, with the org's words (model/labels.js). `w` defaults to the current org's words.
+export const titleOf = (kind, w = words) => kindTitle({ words: w }, kind)
+
+export const PALETTE = (w = words) => [
   { group: 'Dữ liệu & luật', blocks: [
-    { kind: 'lookup', title: 'Tra dữ liệu', desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
-    { kind: 'rule', title: 'Quy tắc tính', desc: 'Bảng luật cho ra giá trị hoặc lý do' },
-    { kind: 'branch', title: 'Rẽ nhánh', desc: 'Chọn đường đi theo điều kiện' },
+    { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
+    { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do' },
+    { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện' },
   ] },
   { group: 'Con người', blocks: [
-    { kind: 'approval', title: 'Duyệt', desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung' },
-    { kind: 'staff', title: 'Nhập thông tin', desc: 'Người phụ trách điền thêm thông tin' },
-    { kind: 'revise', title: 'Trả lại người gửi sửa', desc: 'Người gửi sửa lại hồ sơ' },
+    { kind: 'approval', title: titleOf('approval', w), desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung' },
+    { kind: 'staff', title: titleOf('staff', w), desc: `${w.T('nguoiDuyet')} điền thêm thông tin` },
+    { kind: 'revise', title: titleOf('revise', w), desc: `${w.T('nguoiGui')} sửa lại ${w.t('hoSo')}` },
   ] },
   { group: 'Hệ thống', blocks: [
-    { kind: 'screening', title: 'Sàng lọc AI', desc: 'AI đọc hồ sơ theo tiêu chí' },
-    { kind: 'issue', title: 'Cấp văn bản', desc: 'Tạo và ký văn bản' },
+    { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí` },
+    { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}` },
   ] },
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
-export const END_ITEM = { kind: 'end', title: 'Kết quả', desc: 'Một kết quả cuối của hồ sơ' }
+// `desc` reads the org's word when asked, never at import (core/terms.js is filled after the imports have run).
+export const END_ITEM = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
 
-export const KIND_TITLE = {
-  start: 'Người gửi nộp hồ sơ', lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)',
-  staff: 'Nhập thông tin', revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết quả',
-}
 export const KIND_ICON = {
   start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', end: '■',
 }
@@ -34,12 +36,12 @@ const FIXED_LABEL = {
   duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại', out: '',
 }
 
+// A branch row reads "Nhánh N" here; flow-view.js swaps in the row's sentence where it has the labels to write it.
 export function PORT_LABEL(node) {
   const label = {}
   for (const port of portsOf(node)) {
-    const row = node.kind === 'branch' ? node.props.rows.find((r) => r.id === port) : undefined
-    if (row) label[port] = row.when.map((c) => `${c.var} ${c.op} ${c.ref ?? c.value}`).join(' và ') || `Dòng ${row.id}`
-    else label[port] = FIXED_LABEL[port] ?? port
+    const at = node.kind === 'branch' ? node.props.rows.findIndex((r) => r.id === port) : -1
+    label[port] = at >= 0 ? branchWord(at) : FIXED_LABEL[port] ?? 'Một đường ra'
   }
   return label
 }
@@ -57,7 +59,7 @@ const PROPS = {
 }
 
 function defaultName(graph, kind) {
-  const title = KIND_TITLE[kind]
+  const title = titleOf(kind)
   const taken = new Set(graph.nodes.map((n) => n.name))
   let name = title
   for (let n = 2; taken.has(name); n++) name = `${title} ${n}`
@@ -101,7 +103,7 @@ export function newGraph({ managers }) {
     process: { key: '', keySource: 'name', name: '', description: '', department: '', managers, starters: null, licence: null, doc: '' },
     layout: 'di', viewOnly: null, lookups: [], tables: [], screening: null, document: null,
     nodes: [
-      node('start', 'start', KIND_TITLE.start, 0, { fields: [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }] }),
+      node('start', 'start', titleOf('start'), 0, { fields: [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }] }),
       // Ids match the server's endRenames, so saving renames nothing.
       node('end-approved', 'end', 'Được duyệt', 560, { outcome: 'approved' }),
       node('end-rejected', 'end', 'Bị từ chối', 560, { outcome: 'rejected' }, 140),

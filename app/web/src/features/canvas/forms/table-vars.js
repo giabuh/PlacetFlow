@@ -1,30 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 // Variables a table column or a branch condition can name, with their kind, and the small pure edits the two forms share.
+import { KIND_WORDS, OUTPUT_WORDS, labelOf } from '../model/labels.js'
+import { labelCtx } from '../model/label-ctx.js'
+
 export const NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/
-export const KIND_LABEL = { string: 'Chữ', number: 'Số', boolean: 'Đúng / Sai' }
+export const KIND_LABEL = KIND_WORDS
 // The words for a rule with no condition (lives here: the model files may not say the plain word for a case).
 export const ALWAYS = 'Mọi trường hợp'
 export const TYPES = Object.keys(KIND_LABEL)
-// The outputs the builder writes without a label, in words (the generated DMN files carry no label attribute).
-export const OUTPUT_WORDS = { capDuyet: 'Cấp duyệt', lyDoChuyenCap: 'Lý do chuyển cấp', reason: 'Lý do' }
+export { OUTPUT_WORDS }
 const FIELD_KIND = { long: 'number' }
+const APPROVALS = new Set(['approval', 'approvalTask'])
+// What an approval step writes that a later condition can read.
+const APPROVAL_VARS = ['decision', 'lastApprover', 'lastApproverGroup']
 
-// Start fields, lookup results and the outputs of value tables other than `skipTable`. Kinds follow the graph contract.
-export function variablesOf(graph, catalog, skipTable = '') {
-  const out = [{ id: 'initiator', label: 'Người gửi', kind: 'string' }]
+// Form fields (start, staff, revise), lookup results, approval results and the outputs of value tables other than `skipTable`,
+// labelled by model/labels.js. Kinds follow the graph contract. `words` defaults to the current org's words.
+export function variablesOf(graph, catalog, skipTable = '', words = undefined) {
+  const ctx = labelCtx(catalog, words)
+  const seen = new Set()
+  const out = []
+  const add = (id, kind) => { if (!seen.has(id)) { seen.add(id); out.push({ id, label: labelOf(graph, ctx, id), kind }) } }
+  add('initiator', 'string')
   const start = graph.nodes.find((n) => n.kind === 'start')
-  for (const f of start?.props.fields ?? []) if (f.type !== 'file') out.push({ id: f.id, label: f.name || f.id, kind: FIELD_KIND[f.type] ?? 'string' })
+  const fields = (n) => { for (const f of n?.props.fields ?? []) if (f.type !== 'file') add(f.id, FIELD_KIND[f.type] ?? 'string') }
+  fields(start)
   for (const l of graph.lookups) {
-    const source = catalog.sources.find((s) => s.view === l.view)
-    const who = source?.nhan ?? l.name // the source's human name, never the internal id
-    out.push({ id: `${l.name}_found`, label: `${who}: có dữ liệu`, kind: 'boolean' })
-    const cols = source?.cot ?? {}
-    for (const [c, def] of Object.entries(cols)) out.push({ id: `${l.name}_${c}`, label: `${who}: ${def.nhan ?? c}`, kind: def.kieu === 'number' ? 'number' : 'string' })
+    add(`${l.name}_found`, 'boolean')
+    for (const [c, def] of Object.entries(ctx.sources[l.view]?.cot ?? {})) add(`${l.name}_${c}`, def.kieu === 'number' ? 'number' : 'string')
   }
   for (const t of graph.tables) {
     if (t.key === skipTable || t.role !== 'value') continue
-    for (const o of t.outputs) if (o.name) out.push({ id: o.name, label: o.label || OUTPUT_WORDS[o.name] || o.name, kind: o.type })
+    for (const o of t.outputs) if (o.name) add(o.name, o.type)
   }
+  for (const n of graph.nodes) if (n.kind === 'staff' || n.kind === 'revise') fields(n)
+  if (graph.nodes.some((n) => APPROVALS.has(n.kind))) for (const v of APPROVAL_VARS) add(v, 'string')
   return out
 }
 

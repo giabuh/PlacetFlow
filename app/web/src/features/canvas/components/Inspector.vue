@@ -8,7 +8,8 @@ import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import { control, area } from '../../../ui/classes.js'
-import { KIND_TITLE } from '../model/blocks.js'
+import { titleOf } from '../model/blocks.js'
+import { UNNAMED_FIELD } from '../model/labels.js'
 import { KINDS } from '../model/form-fields.js'
 import { cleanOps } from '../model/text.js'
 import { TIMER_KINDS } from '../model/contract.js'
@@ -54,9 +55,9 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
 </script>
 
 <template>
-  <aside class="flex min-w-0 flex-col gap-3" :aria-label="KIND_TITLE[node.kind]">
+  <aside class="flex min-w-0 flex-col gap-3" :aria-label="titleOf(node.kind)">
     <div class="flex items-center justify-between gap-2">
-      <h2 class="min-w-0 text-title font-semibold wrap-anywhere">{{ KIND_TITLE[node.kind] }}</h2>
+      <h2 class="min-w-0 text-title font-semibold wrap-anywhere">{{ titleOf(node.kind) }}</h2>
       <UiButton id="i-close" size="sm" aria-label="Đóng bảng thiết lập" @click="emit('close')">×</UiButton>
     </div>
     <p v-if="unconnected" id="i-unconnected" role="note" class="rounded-card border border-amber bg-amber-tint p-2 text-body text-amber">
@@ -79,7 +80,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       <div v-if="node.kind === 'start'" class="flex flex-col gap-2">
         <h3 class="text-small font-semibold">{{ `Biểu mẫu ${t('nguoiGui')}` }}</h3>
         <ul class="flex flex-col gap-1 text-body">
-          <li v-for="f in node.props.fields" :key="f.id">{{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
+          <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
         </ul>
         <div><UiButton id="i-open-builder" variant="primary" @click="builder = true">Mở trình tạo biểu mẫu</UiButton></div>
         <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" @ops="out($event)" @close="builder = false" />
@@ -97,7 +98,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         <template v-else>
           <ul v-if="split(part.list).user.length" class="mt-1 flex flex-wrap gap-1">
             <li v-for="name in split(part.list).user" :key="name">
-              <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper" :title="name"
+              <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper"
                 :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
                 {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
               </button>
@@ -107,7 +108,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
             <summary class="cursor-pointer text-small text-fog">Hệ thống tự ghi ({{ split(part.list).system.length }})</summary>
             <ul class="mt-1 flex flex-wrap gap-1">
               <li v-for="name in split(part.list).system" :key="name">
-                <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper" :title="name"
+                <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper"
                   :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
                   {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
                 </button>
@@ -135,7 +136,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         <ul class="mt-1 flex flex-col gap-1"><li v-for="(n, i) in notes" :key="i" class="text-body">{{ canvasNoteText(n) }}</li></ul>
       </section>
     </div>
-    <UiDialog full info :open="expanded" :title="node.name || KIND_TITLE[node.kind]" @close="expanded = false">
+    <UiDialog full info :open="expanded" :title="node.name || titleOf(node.kind)" @close="expanded = false">
       <component :is="FORM[node.kind]" v-if="expanded" v-bind="bodyProps" @ops="out($event)" />
     </UiDialog>
   </aside>

@@ -2,6 +2,8 @@
 // The flow rules of the graph checks (spec §6.2, §6.3) and the data map (§6.5): must-analyses over the edges, solved
 // to a fixpoint, with witness paths for what may be undefined or stale.
 import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, sortCanonical } from './model.js'
+import { labelCtx } from './structure.js'
+import { labelsOf, nodeLabel, kindTitle, sourceLabel } from './labels.js'
 
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const REVISE_GEN = ['revisionHistory', 'supplementChanges', 'decision', 'exceptionNote', 'aiVerdict', 'aiReview', 'ruleReasons',
@@ -212,7 +214,9 @@ export function flowFindings(graph, ctx) {
   const reasons = reasonsOf(g)
   const findings = []
   const report = (severity, code, node, message, extra = {}) => findings.push({ severity, code, message, node: node.id, ...extra })
-  const nameOf = (n) => n.name || n.id
+  const lc = labelCtx(ctx)
+  const label = labelsOf(g, lc)
+  const nameOf = (n) => nodeLabel(g, lc, n.id)
 
   const defined = solve(g, (IN, n, port) => new Set([...IN, ...genOf(g, n, port, ctx)]))
   const optional = new Set((start?.props.fields ?? []).map((f) => f.id))
@@ -231,7 +235,7 @@ export function flowFindings(graph, ctx) {
     }
     for (const v of missing) {
       const path = witness(g, [start.id], n.id, (e) => byId.has(e.source) && !genOf(g, byId.get(e.source), e.port, ctx).has(v))
-      report('error', 'undefined-var', n, `"${v}" có thể chưa có giá trị khi tới bước "${nameOf(n)}"`, { var: v, ...(path ? { path } : {}) })
+      report('error', 'undefined-var', n, `"${label(v)}" có thể chưa có giá trị khi tới bước "${nameOf(n)}"`, { var: v, ...(path ? { path } : {}) })
     }
   }
 
@@ -247,16 +251,16 @@ export function flowFindings(graph, ctx) {
       // A screening reached with a stale rule leaves no screening-free path, so fall back to any stale edges.
       const path = witness(g, revises, n.id, (e) => byId.get(e.source)?.kind !== 'screening')
         ?? witness(g, revises, n.id, staleEdge)
-      report('error', 'stale-screening', n, `Sau bước Trả lại người gửi sửa, "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc`,
+      report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc`,
         path ? { path } : {})
     }
-    if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Lý do duyệt ngoại lệ"`)
+    if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Ghi lý do khi duyệt ngoại lệ"`)
     if (isIssue && ((g.lookups.length && !IN.has(LK)) || (reasons && !IN.has(RK)))) {
       report('warning', 'no-recheck', n, `Chưa tra lại dữ liệu và kiểm tra lại luật giữa bước duyệt cuối cùng và "${nameOf(n)}"`)
     }
     const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof n.props.groupFrom === 'string' ? columnLookup(g, n.props.groupFrom, sources) : null
     if (from && !IN.has(G(from.name))) {
-      report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu "${sources[from.view]?.nhan ?? from.name}" có thể trống: không ai nhận được việc`,
+      report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu "${sourceLabel(lc, from.view)}" có thể trống: không ai nhận được việc`,
         { var: `${from.name}_found` })
     }
   }
@@ -269,7 +273,7 @@ export function flowFindings(graph, ctx) {
     for (const l of g.lookups) {
       if (!reads.some((v) => columnLookup(g, v, sources) === l)) continue
       if (handlesNotFound(g, n, l.name) || before.some((b) => handlesNotFound(g, b, l.name))) continue
-      report('warning', 'not-found-unhandled', n, `Chưa xử lý trường hợp không tìm thấy dữ liệu "${l.name}" trước bước "${nameOf(n)}"`,
+      report('warning', 'not-found-unhandled', n, `Chưa xử lý trường hợp không tìm thấy dữ liệu "${sourceLabel(lc, l.view)}" trước bước "${nameOf(n)}"`,
         { var: `${l.name}_found` })
     }
   }

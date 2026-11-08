@@ -32,16 +32,16 @@ test('lookup, branch, rule, end', () => {
   const start = node('start', { fields: [field('so', 'Số tiền', 'long')] })
   const g = G([start], {
     lookups: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }, { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'so' }],
-    tables: [{ key: 't', name: 'T', role: 'value', inputs: [{ var: 'so', type: 'number', label: '' }], outputs: [{ name: 'cap', type: 'string', label: '' }], rows: [{ id: 'r1', cells: ['> 100'], out: ['"GĐ"'], note: '' }] }],
+    tables: [{ key: 't', name: 'T', role: 'value', inputs: [{ var: 'so', type: 'number', label: '' }], outputs: [{ name: 'cap', type: 'string', label: 'Cấp' }], rows: [{ id: 'r1', cells: ['> 100'], out: ['"GĐ"'], note: '' }] }],
   })
   assert.deepEqual(summaryOf(node('lookup', {}), g, CATALOG).lines.map((l) => l.text), ['Hồ sơ nhân viên, theo người gửi', 'Định mức, theo Số tiền'])
   assert.equal(summaryOf(node('lookup', {}), G(), CATALOG).lines[0].text, 'Chưa chọn nguồn dữ liệu')
   assert.equal(summaryOf(node('branch', { rows: [], otherwise: true }), g, CATALOG).lines[0].text, 'Chưa có điều kiện')
   assert.equal(summaryOf(node('branch', { rows: [{ id: 'r1', when: [{ var: 'so', op: '>', value: 1000 }] }], otherwise: true }), g, CATALOG).lines[0].text, 'Số tiền lớn hơn 1.000')
-  assert.equal(summaryOf(node('rule', { table: 't' }), g, CATALOG).lines[0].text, 'Nếu Số tiền lớn hơn 100 → GĐ')
+  assert.equal(summaryOf(node('rule', { table: 't' }), g, CATALOG).lines[0].text, 'Nếu Số tiền lớn hơn 100 → Cấp = GĐ')
   // an unquoted literal in a text column shows as typed, not as an object
   const lit = G([start], { tables: [{ key: 'u', name: 'U', role: 'value', inputs: [], outputs: [{ name: 'cap', type: 'string', label: '' }], rows: [{ id: 'r1', cells: [], out: ['3'], note: '' }] }] })
-  assert.equal(summaryOf(node('rule', { table: 'u' }), lit, CATALOG).lines[0].text, 'Mọi trường hợp → 3')
+  assert.equal(summaryOf(node('rule', { table: 'u' }), lit, CATALOG).lines[0].text, 'Mọi trường hợp → Kết quả chưa đặt tên = 3')
   // a branch on a lookup result names the source, not the internal id
   const viaHs = G([start], { lookups: [{ order: 1, name: 'cb', view: 'ho_so', column: 'ma', from: 'initiator' }] })
   const found = summaryOf(node('branch', { rows: [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: false }] }], otherwise: true }), viaHs, CATALOG).lines[0].text
@@ -96,11 +96,11 @@ test('rule-table outputs read by their label and role codes by the role name', (
   const g = G([node('start', { fields: [] })], { tables: [t] })
   const br = node('branch', { rows: [{ id: 'r1', when: [{ var: 'capDuyet', op: '==', value: 'ban-giam-doc' }] }], otherwise: true })
   assert.equal(summaryOf(br, g, CATALOG).lines[0].text, 'Cấp duyệt bằng Ban Giám đốc')
-  assert.equal(summaryOf(node('rule', { table: 't' }), g, CATALOG).lines[0].text, 'Mọi trường hợp → Ban Giám đốc')
+  assert.equal(summaryOf(node('rule', { table: 't' }), g, CATALOG).lines[0].text, 'Mọi trường hợp → Cấp duyệt = Ban Giám đốc')
 })
 
-test('approvalSentence keeps an ISO fallback as typed', () => {
-  assert.ok(approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG).includes('hạn PT30S'))
+test('approvalSentence reads an ISO duration it cannot say in words as a custom deadline, never as typed', () => {
+  assert.ok(approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG).includes('hạn tùy chỉnh') && !approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG).includes('PT30S'))
 })
 
 test('builder-written outputs without a label still read as words', () => {
@@ -108,9 +108,41 @@ test('builder-written outputs without a label still read as words', () => {
   assert.equal(variablesOf(G([node('start', { fields: [] })], { tables: [t] }), CATALOG).find((v) => v.id === 'capDuyet').label, 'Cấp duyệt')
 })
 
+test('variablesOf offers staff and revise fields and the approval results, all labelled', () => {
+  const g = G([node('start', { fields: [{ id: 'muc1', name: 'Số tiền', type: 'long' }] }), { ...node('staff', { fields: [{ id: 'muc7', name: 'Ý kiến phòng', type: 'string' }, { id: 'tep', name: 'Tệp', type: 'file' }] }), id: 's1' },
+    { ...node('revise', { fields: [{ id: 'muc1', name: 'Số tiền', type: 'long' }] }), id: 'v1' }, { ...node('approval', { groups: [], groupFrom: null, decisions: ['duyet'] }), id: 'a1' }])
+  const vars = variablesOf(g, CATALOG)
+  const by = Object.fromEntries(vars.map((v) => [v.id, v]))
+  assert.equal(vars.filter((v) => v.id === 'muc1').length, 1)
+  assert.deepEqual(by.muc7, { id: 'muc7', label: 'Ý kiến phòng', kind: 'string' })
+  assert.equal(by.tep, undefined)
+  assert.equal(by.decision.label, 'Kết quả duyệt')
+  assert.equal(by.initiator.label, 'Người gửi')
+})
+
 test('cards name a role the org lacks as a missing group', () => {
   const t = summaryOf(node('approval', { groups: ['truong-phong'], groupFrom: null, decisions: ['duyet'] }), G(), CATALOG)
-  assert.ok(t.lines.some((l) => l.text === 'nhóm "truong-phong" (chưa có trong đơn vị)'))
+  assert.ok(t.lines.some((l) => l.text === 'Nhóm không còn trong đơn vị'))
   const b = summaryOf(node('branch', { rows: [{ id: 'r', when: [{ var: 'capDuyet', op: '==', value: 'truong-phong' }] }] }), G(), CATALOG)
-  assert.equal(b.lines[0].text, 'capDuyet bằng nhóm "truong-phong" (chưa có trong đơn vị)')
+  assert.equal(b.lines[0].text, 'Cấp duyệt bằng Nhóm không còn trong đơn vị')
+})
+
+test('cards never show a raw view, template code or ISO duration', () => {
+  const gone = G([node('start', { fields: [] })], { lookups: [{ order: 1, name: 'zz', view: 'nguon_cu', column: 'ma', from: 'initiator' }], document: { template: 'mau-cu', ledger: null } })
+  assert.equal(summaryOf(node('lookup', {}), gone, CATALOG).lines[0].text, 'Nguồn không còn trong hệ thống, theo người gửi')
+  assert.equal(summaryOf(node('issue', {}), gone, CATALOG).lines[0].text, 'Mẫu không còn trong hệ thống')
+  const t = summaryOf(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG)
+  assert.ok(t.lines.some((l) => l.text === 'Hạn tùy chỉnh'))
+})
+
+test('cards use the org terms, not hard-coded business words', async () => {
+  const { applyConfig } = await import('../../../core/terms.js')
+  applyConfig({ terms: { nguoiGui: 'phụ huynh', vanBan: 'quyết định' } })
+  try {
+    const g = G([node('start', { fields: [] })], { lookups: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }] })
+    assert.equal(summaryOf(node('lookup', {}), g, CATALOG).lines[0].text, 'Hồ sơ nhân viên, theo phụ huynh')
+    assert.equal(summaryOf(node('issue', {}), g, CATALOG).lines[0].text, 'Chưa chọn mẫu quyết định')
+  } finally {
+    applyConfig({})
+  }
 })

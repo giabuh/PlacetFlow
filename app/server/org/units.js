@@ -7,7 +7,7 @@ import { CODE, isProtected, slug, uniqueCode, lockOf, managedRoles } from './mod
 
 const enc = encodeURIComponent
 const SERVICE = 'service-account-'
-const FALLBACK_ROLE = 'ban-giam-doc'
+export const FALLBACK_ROLE = 'ban-giam-doc'
 const PARTIAL = 'Mới lưu được một phần, hãy bấm Lưu lại'
 const MAX_APPROVERS = 10
 // shortcut: reads at most 50 holders, so a role held by more than 50 users keeps the extra holders on save; page through them if units get that large

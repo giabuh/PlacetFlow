@@ -25,7 +25,7 @@ const edge = (g, id, source, port, target) => g.edges.push({ id, source, port, t
 
 // [code, label, mutate(graph) -> graph, extra check on the finding]
 const CASES = [
-  ['start-count', 'Xoá khối Người gửi nộp hồ sơ thừa', (g) => { g.nodes.push(blank('start2', 'start', { fields: [] })); edge(g, 'fs', 'start2', 'out', 'approval1') }],
+  ['start-count', 'Xoá khối "Người gửi nộp hồ sơ" thừa', (g) => { g.nodes.push(blank('start2', 'start', { fields: [] })); edge(g, 'fs', 'start2', 'out', 'approval1') }],
   ['port-open', 'Nối tới Kết quả · Từ chối', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }],
   ['port-open', 'Nối tới Kết quả · Từ chối', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7'); g.nodes = g.nodes.filter((n) => n.id !== 'end-rejected') }],
   ['unreachable', 'Xoá bước này', (g) => { g.nodes.push(blank('revise1', 'revise', { fields: [] })); edge(g, 'fr', 'revise1', 'out', 'end-approved') }],
@@ -45,19 +45,19 @@ const CASES = [
     g.nodes.push({ ...blank('staff1', 'staff', { groups: ['phong-a'], groupFrom: null, fields: [] }), name: 'Phòng A duyệt' }); edge(g, 'fs', 'staff1', 'out', 'end-approved'); edge(g, 'fs0', 'approval1', 'bo-sung', 'staff1')
     node(g, 'approval1').props.decisions = ['duyet', 'tu-choi', 'bo-sung']
   }],
-  ['staff-field-start', 'Đổi mã mục thành "title2"', (g) => {
+  ['staff-field-start', 'Tạo lại mã riêng cho mục "X"', (g) => {
     g.nodes.push(blank('staff1', 'staff', { groups: ['phong-a'], groupFrom: null, fields: [{ id: 'title', name: 'X', type: 'string', required: false }] })); edge(g, 'fs', 'staff1', 'out', 'end-approved')
     node(g, 'approval1').props.decisions = ['duyet', 'tu-choi', 'bo-sung']; edge(g, 'fs0', 'approval1', 'bo-sung', 'staff1')
   }],
-  ['revise-field', 'Bỏ mục không có ở bước Người gửi nộp hồ sơ', (g) => {
+  ['revise-field', 'Bỏ mục không có ở bước "Người gửi nộp hồ sơ"', (g) => {
     g.nodes.push(blank('revise1', 'revise', { fields: [{ id: 'zzz', name: 'Z', type: 'string', required: false }, { id: 'title', name: 'N', type: 'string', required: true }] })); edge(g, 'fs', 'revise1', 'out', 'approval1')
     node(g, 'approval1').props.decisions = ['duyet', 'tu-choi', 'bo-sung']; edge(g, 'fs0', 'approval1', 'bo-sung', 'revise1')
   }],
-  ['reserved-field', 'Bỏ mục "decision"', (g) => {
+  ['reserved-field', 'Bỏ mục "D"', (g) => {
     g.nodes.push(blank('staff1', 'staff', { groups: ['phong-a'], groupFrom: null, fields: [{ id: 'decision', name: 'D', type: 'string', required: false }, { id: 'ok', name: 'O', type: 'string', required: false }] })); edge(g, 'fs', 'staff1', 'out', 'end-approved')
     node(g, 'approval1').props.decisions = ['duyet', 'tu-choi', 'bo-sung']; edge(g, 'fs0', 'approval1', 'bo-sung', 'staff1')
   }],
-  ['no-screening', 'Chèn bước Sàng lọc', (g) => {
+  ['no-screening', 'Chèn bước "Sàng lọc AI"', (g) => {
     g.nodes = g.nodes.filter((n) => n.id !== 'screen1'); g.screening = null
     g.edges = g.edges.filter((e) => e.source !== 'screen1' && e.target !== 'screen1'); edge(g, 'f3', 'rule1', 'out', 'approval1')
   }],

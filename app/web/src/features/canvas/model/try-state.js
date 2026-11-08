@@ -2,13 +2,14 @@
 // The canvas dry-run: what the person types (spec §8.3), the request body (§10.1 plus baseVersion) and the path to draw.
 import { columnsIn } from '../forms/lookup-columns.js'
 import { parseValue } from './values.js'
-import { PORT_LABEL } from './blocks.js'
+import { PORT_LABEL, titleOf } from './blocks.js'
+import { UNNAMED_COLUMN, UNNAMED_FIELD } from './labels.js'
 
 export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false })
 
 // The graph says string / long / enum; the form and parseValue say text / number / enum.
 const KIND = { string: 'text', long: 'number', enum: 'enum' }
-const fieldOf = (f) => ({ id: f.id, label: f.name, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }) })
+const fieldOf = (f) => ({ id: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }) })
 
 export function tryInputs(graph, catalog) {
   const start = graph.nodes.find((n) => n.kind === 'start')
@@ -20,16 +21,18 @@ export function tryInputs(graph, catalog) {
       label: source.nhan,
       ownRecord: l.from === 'initiator',
       keyable: source.ca_nhan === false,
-      columns: columnsIn(source).map((c) => ({ id: c.id, label: c.nhan, kind: c.kieu })),
+      columns: columnsIn(source).map((c) => ({ id: c.id, label: c.nhan || UNNAMED_COLUMN, kind: c.kieu })),
     }]
   })
+  // A nameless step reads as its kind's title, never its id.
+  const nameOf = (n) => (n.name?.trim() ? n.name : titleOf(n.kind))
   const of = (...kinds) => graph.nodes.filter((n) => kinds.includes(n.kind))
   return {
     fields: (start?.props.fields ?? []).filter((f) => f.type !== 'file').map(fieldOf),
     lookups,
-    approvals: of('approval', 'approvalTask').map((n) => ({ id: n.id, name: n.name, decisions: n.props.decisions })),
-    staff: of('staff').map((n) => ({ id: n.id, name: n.name, fields: n.props.fields.filter((f) => f.required === true).map(fieldOf) })),
-    timed: graph.nodes.filter((n) => n.timer).map((n) => ({ id: n.id, name: n.name })),
+    approvals: of('approval', 'approvalTask').map((n) => ({ id: n.id, name: nameOf(n), decisions: n.props.decisions })),
+    staff: of('staff').map((n) => ({ id: n.id, name: nameOf(n), fields: n.props.fields.filter((f) => f.required === true).map(fieldOf) })),
+    timed: graph.nodes.filter((n) => n.timer).map((n) => ({ id: n.id, name: nameOf(n) })),
     hasIssue: of('issue', 'issueTask').length > 0,
   }
 }

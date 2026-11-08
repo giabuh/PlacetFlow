@@ -22,6 +22,12 @@ const kids = (el, ns, name) => all(el?.childNodes).filter((c) => c.nodeType === 
 const attr = (el, name) => el?.getAttribute(name) || ''
 const fattr = (el, name) => el?.getAttributeNS(NS.flowable, name) || ''
 const docOf = (el) => kids(el, NS.bpmn, 'documentation')[0]?.textContent.trim() ?? ''
+// Reasons name an element by its own name when it has one, else by its kind: never by a BPMN id.
+const quoted = (kind, name) => (name ? `${kind} "${name}"` : `một ${kind}`)
+const cap = (t) => t[0].toUpperCase() + t.slice(1)
+const flowRef = (f) => quoted('luồng nối', f.name)
+const stepRef = (el) => quoted('bước', attr(el, 'name'))
+const gatewayRef = (el) => quoted('rẽ nhánh', attr(el, 'name'))
 const dtext = (el) => kids(el, NS.dmn, 'text')[0]?.textContent.trim() ?? ''
 
 function parse(name, xml) {
@@ -103,7 +109,7 @@ function comments(doc, dropped) {
     if (n.nodeType === 8 && !lead.has(n)) {
       const chars = [...n.data.replace(/\s+/g, ' ').trim()]
       dropped.add(`Chú thích: ${chars.slice(0, 80).join('')}${chars.length > 80 ? '…' : ''}`)
-    } else if (n.nodeType === 1 && n.namespaceURI === NS.spec && n.localName === 'spec') dropped.add('Bản đặc tả nhúng (dxos:spec)')
+    } else if (n.nodeType === 1 && n.namespaceURI === NS.spec && n.localName === 'spec') dropped.add('Bản đặc tả nhúng')
   }
   if (!licence.length) return null
   return { id: licence.find((m) => m[1] === 'License-Identifier')?.[2].trim() ?? '', copyright: licence.filter((m) => m[1] === 'FileCopyrightText').map((m) => m[2].trim()) }
@@ -151,24 +157,24 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
 
   for (const f of flows) {
     const src = byId.get(f.from)
-    if (!src || !byId.has(f.to) || is(byId.get(f.to), 'boundaryEvent')) reasons.add(`Luồng ${f.id} nối tới phần tử không có`)
-    else if (f.cond !== null && !is(src, 'exclusiveGateway')) reasons.add(`Luồng ${f.id} có điều kiện nhưng không đi ra từ một rẽ nhánh`)
-    else if (f.cond !== null && !condOf(f.cond)) reasons.add(`Luồng ${f.id} có điều kiện khung vẽ chưa đọc được`)
+    if (!src || !byId.has(f.to) || is(byId.get(f.to), 'boundaryEvent')) reasons.add(`${cap(flowRef(f))} tới phần tử không có`)
+    else if (f.cond !== null && !is(src, 'exclusiveGateway')) reasons.add(`${cap(flowRef(f))} có điều kiện nhưng không đi ra từ một rẽ nhánh`)
+    else if (f.cond !== null && !condOf(f.cond)) reasons.add(`${cap(flowRef(f))} có điều kiện khung vẽ chưa đọc được`)
   }
   for (const [id, el] of byId) {
     const plain = out(id).filter((f) => f.cond === null)
     if (is(el, 'exclusiveGateway')) {
       const def = attr(el, 'default')
       const owned = out(id).some((f) => f.id === def)
-      if (def && !owned) reasons.add(`Rẽ nhánh ${id} có luồng mặc định không thuộc về nó`)
+      if (def && !owned) reasons.add(`${cap(gatewayRef(el))} có luồng mặc định không thuộc về nó`)
       // Flowable takes an unconditioned flow as soon as it reaches it, so next to a default it is not an Otherwise.
-      if (plain.filter((f) => f.id !== def).length + (owned ? 1 : 0) > 1) reasons.add(`Rẽ nhánh ${id} có nhiều luồng ra không điều kiện`)
+      if (plain.filter((f) => f.id !== def).length + (owned ? 1 : 0) > 1) reasons.add(`${cap(gatewayRef(el))} có nhiều luồng ra không điều kiện`)
       // Written back it becomes the default, which Flowable takes last: the flows after it would come alive.
-      else if (plain.some((f) => f.id !== def && f !== out(id).at(-1))) reasons.add(`Rẽ nhánh ${id} có luồng không điều kiện đứng trước luồng có điều kiện`)
-    } else if (!is(el, 'boundaryEvent') && plain.length > 1) reasons.add(`Bước ${id} có nhiều luồng ra không điều kiện`)
+      else if (plain.some((f) => f.id !== def && f !== out(id).at(-1))) reasons.add(`${cap(gatewayRef(el))} có luồng không điều kiện đứng trước luồng có điều kiện`)
+    } else if (!is(el, 'boundaryEvent') && plain.length > 1) reasons.add(`${cap(stepRef(el))} có nhiều luồng ra không điều kiện`)
     // The writer never writes readable/writable: a field the form hides or locks would come back open.
     if (byTag(el, NS.flowable, 'formProperty').some((p) => ['readable', 'writable'].some((a) => p.hasAttribute(a) && attr(p, a) !== 'true'))) {
-      reasons.add(`Bước ${id} có biểu mẫu khung vẽ chưa biểu diễn được`)
+      reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
     }
   }
 
@@ -197,15 +203,15 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
     else if (is(el, 'userTask')) {
       const fields = fieldsOf(el)
       // The writer gives a requester's step no candidate groups.
-      if (fattr(el, 'assignee') && fattr(el, 'candidateGroups')) reasons.add(`Bước ${id} chưa có loại khối tương ứng`)
+      if (fattr(el, 'assignee') && fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fattr(el, 'assignee')) {
         if (fields.every((f) => start.some((s) => s.id === f.id && s.type === f.type))) add(el, 'revise', { fields: canvasFields(fields) })
-        else reasons.add(`Bước ${id} có biểu mẫu khung vẽ chưa biểu diễn được`)
-      } else if (!fattr(el, 'candidateGroups')) reasons.add(`Bước ${id} chưa có loại khối tương ứng`)
+        else reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
+      } else if (!fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fields.some((f) => f.id === 'decision')) {
         const form = approvalForm(fields)
-        if (!form) { reasons.add(`Bước ${id} có biểu mẫu khung vẽ chưa biểu diễn được`); continue }
-        if (form.relabelled) relabelled.push(id)
+        if (!form) { reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`); continue }
+        if (form.relabelled) relabelled.push(el)
         const props = { ...groupsOf(el), decisions: form.decisions, exceptionNote: form.exceptionNote }
         const [done] = out(id)
         const gw = out(id).length === 1 && done.cond === null ? byId.get(done.to) : null
@@ -221,7 +227,7 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
         for (const [fid, c] of want) ports.set(fid, c.value)
       } else {
         const staff = canvasFields(fields)
-        if (staff.some((f) => f.type === 'file')) reasons.add(`Bước ${id} có biểu mẫu khung vẽ chưa biểu diễn được`)
+        if (staff.some((f) => f.type === 'file')) reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
         else add(el, 'staff', { ...groupsOf(el), fields: staff })
       }
     } else if (is(el, 'serviceTask')) {
@@ -303,8 +309,8 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
     const on = nodes.get(attr(el, 'attachedToRef'))
     const leave = out(id)
     if (attr(el, 'cancelActivity') !== 'true' || timer.length !== 1 || !is(timer[0], 'timeDuration') || leave.length !== 1 || !TIMER_KINDS.has(on?.kind)) {
-      reasons.add(`Sự kiện biên ${id} không phải hẹn giờ ngắt được hỗ trợ`)
-    } else if (on.timer) reasons.add(`Bước ${on.id} có hai hẹn giờ`)
+      reasons.add(`${cap(quoted('sự kiện kèm theo bước', attr(el, 'name')))} không phải hẹn giờ ngắt được hỗ trợ`)
+    } else if (on.timer) reasons.add(`${cap(quoted('bước', on.name))} có hai hẹn giờ`)
     else {
       on.timer = { id, duration: timer[0].textContent.trim(), edge: leave[0].id }
       claim(id, on.id)
@@ -325,7 +331,7 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
   })
   if (reasons.size) return { reasons: [...reasons], nodes: [], edges: [], notes: [], owner: new Map() }
   for (const t of branchTables) t.role = 'branch'
-  for (const id of relabelled) dropped.add(`Nhãn biểu mẫu của bước ${id} được thay bằng nhãn chuẩn`)
+  for (const el of relabelled) dropped.add(`Nhãn biểu mẫu của ${stepRef(el)} được thay bằng nhãn chuẩn`)
   return { reasons: [], nodes: [...nodes.values()], edges, notes, owner }
 }
 

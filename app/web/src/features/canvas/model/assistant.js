@@ -178,6 +178,6 @@ export function notesByStep(notes) {
 }
 export const PART_LABELS = () => ['Thông tin chung và mục cần điền', 'Nguồn dữ liệu và luật', 'Cấp duyệt, rẽ nhánh và tiêu chí AI']
 export const STATE_LABEL = { todo: 'Chưa làm', doing: 'Đang làm', done: 'Xong', failed: 'Chưa gợi ý được' }
-export const waitingText = (seconds) => `Đã chờ ${seconds} giây. Máy không có GPU có thể mất vài phút.`
+export const waitingText = (seconds) => `Đã chờ ${seconds} giây. Lần đầu có thể mất vài phút.`
 // Whole periods only, so a screen reader is not flooded.
 export const waitedSeconds = (ms) => Math.floor(ms / 5000) * 5

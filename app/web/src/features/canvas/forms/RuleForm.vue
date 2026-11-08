@@ -7,6 +7,7 @@ import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { availableVars } from '../model/sentences.js'
+import { labelsFor } from '../model/label-ctx.js'
 import RuleSentences from './RuleSentences.vue'
 import TableEditor from './TableEditor.vue'
 import { formProps } from './form-props.js'
@@ -17,6 +18,7 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const asTable = ref(false)
 const vars = computed(() => availableVars(props.graph, props.catalog, props.dataMap, props.node.id))
+const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const table = computed(() => props.graph.tables.find((t) => t.key === props.node.props.table))
 const put = (next) => emit('ops', [{ op: 'setTable', key: next.key, path: '', value: next }])
 // Reasons tables have the one fixed output; a value table starts with none. Each row's `out` follows in the same value.
@@ -41,7 +43,7 @@ function kind(role) {
     </UiField>
     <div><UiButton id="i-r-view" @click="asTable = !asTable">{{ asTable ? 'Xem dạng câu' : 'Xem dạng bảng' }}</UiButton></div>
     <TableEditor v-if="asTable" :graph="graph" :table="table" :catalog="catalog" @ops="emit('ops', $event)" />
-    <RuleSentences v-else :table="table" :vars="vars" @ops="emit('ops', $event)" />
+    <RuleSentences v-else :table="table" :vars="vars" :label-of="labelOf" @ops="emit('ops', $event)" />
   </div>
   <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
 </template>

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { toFlowNodes, toFlowEdges, revealOrder } from '../model/flow-view.js'
 import { portsOf } from '../model/contract.js'
-import { KIND_TITLE } from '../model/blocks.js'
+import { titleOf } from '../model/blocks.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -22,7 +22,7 @@ test('maps every node and edge of a bundled graph', () => {
   nodes.forEach((v, i) => {
     const n = graph.nodes[i]
     assert.deepEqual([v.id, v.type, v.width, v.height], [n.id, 'block', n.size.w, n.size.h])
-    assert.equal(v.data.title, KIND_TITLE[n.kind])
+    assert.equal(v.data.title, titleOf(n.kind))
     assert.equal(v.data.hasInput, n.kind !== 'start')
     assert.deepEqual(v.data.rows.map((r) => r.port), portsOf(n))
     assert.equal(v.selected, i === 0)
@@ -147,8 +147,8 @@ test('assistant badges and open reference ids', () => {
 test('a blank or whitespace-only block name shows the kind title on the board, the graph is untouched', () => {
   const g = { ...graph, nodes: graph.nodes.map((n, i) => ({ ...n, name: i === 0 ? '' : i === 1 ? '  ' : n.name })) }
   const nodes = toFlowNodes(g, {})
-  assert.equal(nodes[0].data.name, KIND_TITLE[g.nodes[0].kind])
-  assert.equal(nodes[1].data.name, KIND_TITLE[g.nodes[1].kind])
+  assert.equal(nodes[0].data.name, titleOf(g.nodes[0].kind))
+  assert.equal(nodes[1].data.name, titleOf(g.nodes[1].kind))
   assert.equal(g.nodes[0].name, '')
 })
 
@@ -200,6 +200,6 @@ test('every flow edge has a Vietnamese aria label with block names, not ids', ()
   const edges = toFlowEdges(graph).filter((x) => !x.id.startsWith('note-link-'))
   edges.forEach((x) => assert.match(x.ariaLabel, /^Dây .*từ .+ tới .+/))
   const e = graph.edges[0]
-  const name = (id) => { const n = graph.nodes.find((x) => x.id === id); return n.name?.trim() ? n.name : KIND_TITLE[n.kind] }
+  const name = (id) => { const n = graph.nodes.find((x) => x.id === id); return n.name?.trim() ? n.name : titleOf(n.kind) }
   assert.ok(toFlowEdges(graph).find((x) => x.id === e.id).ariaLabel.endsWith(`từ ${name(e.source)} tới ${name(e.target)}`))
 })

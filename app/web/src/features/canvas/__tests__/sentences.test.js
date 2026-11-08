@@ -86,9 +86,9 @@ test('a lookup found flag reads as having data or not', () => {
 test('a role code not in the org reads as a missing group', () => {
   const roleOf = roleNamer([{ ma: 'nv', ten: 'Nhân viên' }, { ma: 'admin', ten: 'Quản trị' }])
   assert.equal(roleOf('nv'), 'Nhân viên')
-  assert.equal(roleOf('truong-phong'), 'nhóm "truong-phong" (chưa có trong đơn vị)')
-  assert.equal(roleOf('admin'), 'admin')
-  assert.equal(sentenceOf({ var: 'capDuyet', op: '==', value: 'truong-phong' }, (v) => v, roleOf), 'capDuyet bằng nhóm "truong-phong" (chưa có trong đơn vị)')
+  assert.equal(roleOf('truong-phong'), 'Nhóm không còn trong đơn vị')
+  assert.equal(roleOf('admin'), 'Quản trị')
+  assert.equal(sentenceOf({ var: 'capDuyet', op: '==', value: 'truong-phong' }, (v) => v, roleOf), 'capDuyet bằng Nhóm không còn trong đơn vị')
   assert.equal(sentenceOf({ var: 'x', op: '==', value: 'HN' }, (v) => v, roleOf), 'x bằng HN')
 })
 
@@ -103,7 +103,7 @@ test('a ref condition takes the referenced variable kind; two conditions on one 
   rules[0].when.push({ var: 'n', op: '>', ref: 'a' })
   assert.equal(tableFromRules(T, rules, { a: 'number' }).inputs.at(-1).type, 'number')
   rules[0].when.push({ var: 'a', op: '<', value: 5 })
-  assert.throws(() => tableFromRules(T, rules), /mỗi biến một lần/)
+  assert.throws(() => tableFromRules(T, rules), /mỗi dữ liệu một lần/)
 })
 
 test('availableVars: must-available on every path, plus staff fields', () => {

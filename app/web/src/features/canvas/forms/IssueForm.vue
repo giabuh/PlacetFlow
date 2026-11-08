@@ -10,17 +10,23 @@ import { docPreviewOf } from '../model/doc-preview.js'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { formProps } from './form-props.js'
+import { MISSING_TEMPLATE } from '../model/labels.js'
+import { labelsFor } from '../model/label-ctx.js'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const doc = computed(() => props.graph.document ?? { template: null, ledger: null })
 const templateOptions = computed(() => [
   ...(doc.value.template === null ? [{ value: '', label: 'Chọn mẫu…' }] : []),
-  ...(known.value ? [] : [{ value: doc.value.template, label: doc.value.template }]),
+  ...(known.value ? [] : [{ value: doc.value.template, label: MISSING_TEMPLATE }]),
   ...(props.catalog.templates ?? []).map((x) => ({ value: x.code, label: x.label })),
 ])
 const known = computed(() => doc.value.template === null || props.catalog.templates?.some((x) => x.code === doc.value.template))
-const ledger = computed(() => (doc.value.ledger ? `Sổ định mức: ${doc.value.ledger.amount} theo ${doc.value.ledger.unit}` : 'Không dùng sổ định mức'))
+const ledger = computed(() => {
+  if (!doc.value.ledger) return 'Không dùng sổ định mức'
+  const labelOf = labelsFor(props.graph, props.catalog)
+  return `Sổ định mức: ${labelOf(doc.value.ledger.amount)} theo ${labelOf(doc.value.ledger.unit)}`
+})
 const open = ref(false)
 const preview = computed(() => docPreviewOf(props.graph, props.catalog))
 // Whole-object write: graph.document may be null on an imported graph.
@@ -34,7 +40,7 @@ const setTemplate = (template) => emit('ops', [{ op: 'setProcess', path: 'docume
     </UiField>
     <p id="i-doc-ledger" class="text-body text-charcoal">{{ ledger }}</p>
     <UiButton v-if="preview.title" id="i-doc-preview" @click="open = true">Xem trước {{ t('vanBan') }}</UiButton>
-    <p v-else-if="!known" id="i-doc-nopreview" class="text-small text-fog">{{ `Mẫu ${t('vanBan')} "${doc.template}" không còn dùng được, hãy chọn mẫu khác` }}</p>
+    <p v-else-if="!known" id="i-doc-nopreview" class="text-small text-fog">{{ `${MISSING_TEMPLATE}, hãy chọn mẫu khác` }}</p>
     <p v-else id="i-doc-nopreview" class="text-small text-fog">Chưa chọn mẫu {{ t('vanBan') }}</p>
     <UiDialog info wide :open="open" :title="preview.title ?? ''" @close="open = false"><DocPreview :preview="preview" /></UiDialog>
   </div>

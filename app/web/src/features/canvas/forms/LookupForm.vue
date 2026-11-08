@@ -12,21 +12,30 @@ import { newLookupName } from '../model/blocks.js'
 import { LOOKUP_LIMIT } from '../model/contract.js'
 import { byOrder, columnsIn } from './lookup-columns.js'
 import { formProps } from './form-props.js'
+import { STALE, UNNAMED_FIELD, columnLabel, sourceColumnLabel, sourceLabel } from '../model/labels.js'
+import { labelCtx, labelsFor } from '../model/label-ctx.js'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
+const ctx = computed(() => labelCtx(props.catalog))
 const sourceOf = (view) => props.catalog.sources.find((s) => s.view === view)
 const sorted = computed(() => byOrder(props.graph.lookups))
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 
-const viewOptions = (cur) => [...props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })), ...(sourceOf(cur) ? [] : [{ value: cur, label: cur }])]
+const viewOptions = (cur) => [...props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })), ...(sourceOf(cur) ? [] : [{ value: cur, label: sourceLabel(ctx.value, cur) }])]
 const addOptions = computed(() => props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })))
-const fromChoices = (i, cur) => { const o = fromOptions(i); return o.some((x) => x.value === cur) ? o : [...o, { value: cur, label: cur }] }
+// A "Tra theo" value that is no longer offered reads by its label if that still resolves, else as old data.
+const fromChoices = (i, cur) => {
+  const o = fromOptions(i)
+  if (o.some((x) => x.value === cur)) return o
+  const known = labelsFor(props.graph, props.catalog)(cur)
+  return [...o, { value: cur, label: known === STALE ? STALE : `${known} (không còn dùng được)` }]
+}
 // A personal source is read only for the sender, or by a column that came from the sender.
 function fromOptions(i) {
   const personal = sourceOf(sorted.value[i].view)?.ca_nhan !== false
   const options = [{ value: 'initiator', label: T('nguoiGui') }]
-  if (!personal) for (const f of startFields.value) if (f.required && f.type !== 'file') options.push({ value: f.id, label: f.name })
+  if (!personal) for (const f of startFields.value) if (f.required && f.type !== 'file') options.push({ value: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD })
   const fromSender = new Set(['initiator'])
   for (const l of sorted.value.slice(0, i)) {
     const source = sourceOf(l.view)
@@ -34,7 +43,7 @@ function fromOptions(i) {
     for (const c of columnsIn(source)) {
       const value = `${l.name}_${c.id}`
       if (traced) fromSender.add(value)
-      if (traced || !personal) options.push({ value, label: `${source.nhan}: ${c.nhan}` })
+      if (traced || !personal) options.push({ value, label: sourceColumnLabel(ctx.value, l.view, c.id) })
     }
   }
   return options
@@ -50,7 +59,7 @@ function defaultFrom(view) {
   return field ? field.id : 'initiator'
 }
 const full = computed(() => props.graph.lookups.length >= LOOKUP_LIMIT)
-const label = (l) => `${sourceOf(l.view)?.nhan ?? l.view} (${l.name})`
+const label = (l) => sourceLabel(ctx.value, l.view)
 
 const save = (lookups, extra = []) => emit('ops', [{ op: 'setProcess', path: 'lookups', value: lookups }, ...extra])
 function add(view) {
@@ -84,9 +93,9 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
         <UiSelect :id="`i-lk${i}-from`" compact :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
       </UiField>
       <UiField :id="`i-lk${i}-col`" label="Tra theo cột">
-        <input :id="`i-lk${i}-col`" :class="control" readonly :value="sourceOf(l.view)?.cot?.[l.column]?.nhan ?? l.column" />
+        <input :id="`i-lk${i}-col`" :class="control" readonly :value="columnLabel(ctx, l.view, l.column)" />
       </UiField>
-      <p v-if="sourceOf(l.view)" :id="`i-lk-${i}-adds`" class="text-small text-fog">Sau bước này có thêm: {{ [...columnsIn(sourceOf(l.view)).map((c) => c.nhan), `${sourceOf(l.view).nhan}: có dữ liệu`].join(', ') }}</p>
+      <p v-if="sourceOf(l.view)" :id="`i-lk-${i}-adds`" class="text-small text-fog">Sau bước này có thêm: {{ [...columnsIn(sourceOf(l.view)).map((c) => c.nhan), `${sourceLabel(ctx, l.view)}: có dữ liệu`].join(', ') }}</p>
       <div><UiButton :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">

@@ -41,7 +41,7 @@ test('an optional field read right after the start is undefined, with a witness'
   retarget(g, 'f1', 'gw1')
   g.edges.push(edge('f20', 'gw1', 'a', 'lookup1'), edge('f21', 'gw1', 'otherwise', 'lookup1'))
   assert.deepEqual(codes(g, 'undefined-var'), [{ severity: 'error', code: 'undefined-var', node: 'gw1', var: 'note', path: ['start', 'gw1'],
-    message: '"note" có thể chưa có giá trị khi tới bước "gw1"' }])
+    message: '"Ghi chú" có thể chưa có giá trị khi tới bước "gw1"' }])
 })
 
 test('a loop from revise back to the lookup terminates and keeps cb_found defined', () => {
@@ -91,7 +91,7 @@ test('stale-screening: revise straight back to the approval', () => {
   const f = codes(g, 'stale-screening')
   assert.deepEqual(f.map((x) => [x.node, x.path]), [['approval1', ['revise1', 'approval1']], ['issue1', ['revise1', 'approval1', 'issue1']]])
   assert.equal(f[0].severity, 'error')
-  assert.equal(f[0].message, 'Sau bước Trả lại người gửi sửa, "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc')
+  assert.equal(f[0].message, 'Sau bước "Trả lại người gửi sửa", "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc')
 })
 
 test('stale-screening: a screening without the reasons rule after revise still fails, with a path', () => {
@@ -107,7 +107,7 @@ test('issue-stale-note: a staff step between the approval and the issue', () => 
   retarget(g, 'f6', 'staff1')
   g.edges.push(edge('f20', 'staff1', 'out', 'issue1'))
   assert.deepEqual(codes(g, 'issue-stale-note'), [{ severity: 'error', code: 'issue-stale-note', node: 'issue1',
-    message: 'Bước duyệt cuối cùng trước "Cấp phiếu" phải có ô "Lý do duyệt ngoại lệ"' }])
+    message: 'Bước duyệt cuối cùng trước "Cấp phiếu" phải có ô "Ghi lý do khi duyệt ngoại lệ"' }])
   assert.deepEqual(codes(minimal(), 'issue-stale-note'), [])
 })
 
@@ -148,7 +148,7 @@ test('not-found-unhandled: a reasons table on a column needs a not-found row', (
   t.inputs = [{ var: 'cb_found', type: 'boolean', label: '' }, { var: 'cb_don_vi', type: 'string', label: '' }]
   t.rows = [{ id: 'r1', cells: ['== true', '== "X"'], out: ['"Sai đơn vị"'], note: '' }]
   assert.deepEqual(codes(g, 'not-found-unhandled'), [{ severity: 'warning', code: 'not-found-unhandled', node: 'rule1', var: 'cb_found',
-    message: 'Chưa xử lý trường hợp không tìm thấy dữ liệu "cb" trước bước "Điều kiện"' }])
+    message: 'Chưa xử lý trường hợp không tìm thấy dữ liệu "Hồ sơ cán bộ" trước bước "Điều kiện"' }])
   t.rows.push({ id: 'r2', cells: ['== false', '-'], out: ['"Không tìm thấy"'], note: '' })
   assert.deepEqual(codes(g, 'not-found-unhandled'), [])
 })

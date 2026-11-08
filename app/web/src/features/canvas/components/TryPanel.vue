@@ -12,7 +12,7 @@ import UiPanel from '../../../ui/UiPanel.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { sameGraph } from '../model/graph-equal.js'
-import { KIND_TITLE } from '../model/blocks.js'
+import { titleOf } from '../model/blocks.js'
 import { toFormFields } from '../model/form-fields.js'
 import { defaultedLabels, emptyTry, lookedOf, missingValues, pathView, playPath, tryBody, tryInputs } from '../model/try-state.js'
 
@@ -53,7 +53,7 @@ const outcomeLine = computed(() => {
 // A nameless block shows its kind's title; the stored graph is untouched.
 const nameOf = (id) => {
   const n = asked.value?.nodes.find((x) => x.id === id)
-  return n ? (n.name?.trim() ? n.name : KIND_TITLE[n.kind] ?? '') : ''
+  return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : ''
 }
 const foundOf = (l) => lookedOf(state.value, l.name).found
 const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
@@ -124,7 +124,7 @@ async function readReal(name) {
   const key = String(typedKeys.value[name] ?? '').trim()
   if (!key) {
     findings.value = []
-    failure.value = 'Hãy điền: Mã để tra'
+    failure.value = 'Hãy điền: Mã cần tra'
     return
   }
   state.value.readKeys[name] = key
@@ -158,7 +158,7 @@ async function readReal(name) {
           </template>
         </template>
         <template v-if="l.keyable">
-          <UiField :id="`try-key-${l.name}`" label="Mã để tra">
+          <UiField :id="`try-key-${l.name}`" label="Mã cần tra">
             <input :id="`try-key-${l.name}`" type="text" :class="control" :value="typedKeys[l.name] ?? ''" @input="typedKeys[l.name] = $event.target.value" />
           </UiField>
           <div><UiButton :id="`try-read-${l.name}`" size="sm" :disabled="blocked" @click="readReal(l.name)">Đọc dữ liệu thật</UiButton></div>
@@ -174,7 +174,7 @@ async function readReal(name) {
       </div>
 
       <UiField v-for="a in inputs.approvals" :id="`try-choice-${a.id}`" :key="a.id" :label="a.name">
-        <UiSelect :id="`try-choice-${a.id}`" compact :options="a.decisions.map((d) => ({ value: d, label: DECISION[d] ?? d }))" :model-value="state.choices[a.id] ?? 'duyet'" @update:model-value="state.choices[a.id] = $event" />
+        <UiSelect :id="`try-choice-${a.id}`" compact :options="a.decisions.map((d) => ({ value: d, label: DECISION[d] ?? 'Một lựa chọn khác' }))" :model-value="state.choices[a.id] ?? 'duyet'" @update:model-value="state.choices[a.id] = $event" />
       </UiField>
 
       <section v-for="s in inputs.staff" :key="s.id" class="flex flex-col gap-3" :aria-label="s.name">
@@ -191,7 +191,7 @@ async function readReal(name) {
       </label>
       <label v-if="inputs.hasIssue" class="flex items-center gap-2 text-body">
         <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = $event.target.checked" />
-        Giả lập cấp lỗi
+        {{ `Giả lập cấp ${t('vanBan')} thất bại` }}
       </label>
 
       <div class="flex flex-wrap items-center gap-3">

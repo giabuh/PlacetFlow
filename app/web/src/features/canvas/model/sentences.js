@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // A decision table as plain-language rules (and back), and the variables available upstream of a block.
 import { variablesOf } from '../forms/table-vars.js'
+import { labelCtx } from './label-ctx.js'
+import { columnLabel, sourceLabel } from './labels.js'
 
 export const OP_WORDS = { '==': 'bằng', '!=': 'khác', '>': 'lớn hơn', '<': 'nhỏ hơn', '>=': 'từ … trở lên', '<=': 'từ … trở xuống' }
 
@@ -48,7 +50,7 @@ const kindOf = (c, kinds) => (c.ref ? kinds?.[c.ref] : undefined) ?? (typeof c.v
 
 // shortcut: a table input holds one cell, so a rule may compare each variable once; upgrade when a cell can hold "and" ranges.
 export function tableFromRules(table, rules, kinds) {
-  for (const r of rules) if (new Set(r.when.map((c) => c.var)).size !== r.when.length) throw new Error('Một quy tắc chỉ so sánh mỗi biến một lần')
+  for (const r of rules) if (new Set(r.when.map((c) => c.var)).size !== r.when.length) throw new Error('Một quy tắc chỉ so sánh mỗi dữ liệu một lần')
   const used = new Set(rules.flatMap((r) => r.when.map((c) => c.var)))
   const inputs = table.inputs.filter((i) => used.has(i.var))
   for (const c of rules.flatMap((r) => r.when)) if (!inputs.some((i) => i.var === c.var)) inputs.push({ var: c.var, type: kindOf(c, kinds), label: '' })
@@ -83,21 +85,23 @@ export function availableVars(graph, catalog, dataMap, nodeId) {
   const out = []
   const add = (id, label, kind, group, fallback) => { if (at(id, fallback)) out.push({ id, label, kind, group }) }
   const unnamed = new Set((start.props.fields ?? []).filter((f) => !f.name).map((f) => f.id))
+  const startIds = new Set((start.props.fields ?? []).map((f) => f.id))
+  const ctx = labelCtx(catalog)
   const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
   for (const v of variablesOf(graph, catalog)) {
     if (v.id === 'initiator') { out.push({ id: v.id, label: v.label, kind: v.kind, group: 'Từ biểu mẫu' }); continue }
     if (v.id.endsWith('_found')) continue
     const l = lookups.find((x) => v.id.startsWith(`${x.name}_`))
     if (l) {
-      const source = catalog.sources.find((s) => s.view === l.view)
       const c = v.id.slice(l.name.length + 1)
       const lookupNode = graph.nodes.find((n) => n.kind === 'lookup')
-      add(v.id, source?.cot?.[c]?.nhan ?? c, v.kind, `Từ Tra dữ liệu: ${source?.nhan ?? l.name}`, lookupNode?.id)
+      add(v.id, columnLabel(ctx, l.view, c), v.kind, `Từ Tra dữ liệu: ${sourceLabel(ctx, l.view)}`, lookupNode?.id)
       continue
     }
     const t = graph.tables.find((x) => x.role === 'value' && x.outputs.some((o) => o.name === v.id))
-    if (t) { add(v.id, t.outputs.find((o) => o.name === v.id).label || v.id, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule')?.id); continue }
-    if (!unnamed.has(v.id)) add(v.id, v.label, v.kind, 'Từ biểu mẫu', start.id)
+    if (t) { add(v.id, v.label, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule')?.id); continue }
+    // Staff fields follow below; approval results are not offered here.
+    if (startIds.has(v.id) && !unnamed.has(v.id)) add(v.id, v.label, v.kind, 'Từ biểu mẫu', start.id)
   }
   for (const n of graph.nodes) {
     if (n.kind !== 'staff') continue

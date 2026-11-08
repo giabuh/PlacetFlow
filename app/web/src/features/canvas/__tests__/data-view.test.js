@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dataMapOf } from '../../../../../server/canvas/flow.js'
+import { applyConfig } from '../../../core/terms.js'
 import { blockData, isSystem, labelOf, reviewerSees, variablesOf } from '../model/data-view.js'
 
 const graph = JSON.parse(readFileSync(new URL('../../../../../server/canvas/__tests__/fixtures/minimal.json', import.meta.url), 'utf8'))
@@ -32,12 +33,13 @@ test('reviewerSees: variables written before the block, without the internal one
   assert.deepEqual(reviewerSees(graph, map, 'start'), [])
 })
 
-test('labelOf: field name, source · column, else the name itself', () => {
+test('labelOf: field name, source · column, never the raw name', () => {
   assert.equal(labelOf(graph, catalog, 'soTien'), 'Số tiền')
   const bare = { sources: [{ view: 'can_bo', nhan: 'Cán bộ', cot: { ho_ten: { thu_tu: 2 } } }] }
-  assert.equal(labelOf(graph, bare, 'cb_ho_ten'), 'Cán bộ · ho_ten')
+  assert.equal(labelOf(graph, bare, 'cb_ho_ten'), 'Cán bộ · Cột chưa đặt tên')
+  assert.equal(labelOf(graph, { sources: [] }, 'cb_ho_ten'), 'Nguồn không còn trong hệ thống')
   assert.equal(labelOf(graph, catalog, 'cb_ho_ten'), 'Cán bộ · Họ tên')
-  assert.equal(labelOf(graph, catalog, 'totally_unknown'), 'totally_unknown')
+  assert.equal(labelOf(graph, catalog, 'totally_unknown'), 'Dữ liệu cũ (không còn dùng được)')
 })
 
 test('labelOf: system variables read as plain Vietnamese', () => {
@@ -50,7 +52,7 @@ test('labelOf: system variables read as plain Vietnamese', () => {
 test('labelOf: <node>_by, <lookup>_found and lookup_N_<name> patterns', () => {
   const node = graph.nodes.find((n) => n.kind === 'approval' || n.kind === 'approvalTask')
   assert.equal(labelOf(graph, catalog, `${node.id}_by`), `Người xử lý: ${node.name || node.id}`)
-  assert.equal(labelOf(graph, catalog, 'ghost_by'), 'ghost_by')
+  assert.equal(labelOf(graph, catalog, 'ghost_by'), 'Người xử lý')
   const l = graph.lookups[0]
   assert.equal(labelOf(graph, catalog, `${l.name}_found`), `${catalog.sources.find((s) => s.view === l.view)?.nhan ?? l.name}: có dữ liệu`)
   assert.equal(labelOf(graph, catalog, `lookup_1_${l.name}`), `Cấu hình tra cứu: ${catalog.sources.find((s) => s.view === l.view)?.nhan ?? l.name}`)
@@ -63,4 +65,16 @@ test('isSystem: engine-filled variables only', () => {
   for (const n of ['decision', 'initiator', 'x_by', `${l.name}_found`, `lookup_1_${l.name}`]) assert.equal(isSystem(graph, n), true, n)
   for (const n of ['soTien', 'cb_ho_ten', 'unknown']) assert.equal(isSystem(graph, n), false, n)
   assert.equal(isSystem({ ...graph, tables: [{ outputs: [{ name: 'decision' }] }] }, 'decision'), false)
+})
+
+test('labelOf follows the current org words (a school)', () => {
+  applyConfig({ terms: { nguoiGui: 'phụ huynh', vanBan: 'quyết định', phongBan: 'tổ bộ môn' } })
+  try {
+    assert.equal(labelOf(graph, catalog, 'initiator'), 'Phụ huynh')
+    assert.equal(labelOf(graph, catalog, 'documentTemplate'), 'Mẫu quyết định')
+    assert.equal(labelOf(graph, catalog, 'phongBan'), 'Tổ bộ môn phụ trách')
+  } finally {
+    applyConfig({})
+  }
+  assert.equal(labelOf(graph, catalog, 'initiator'), 'Người gửi')
 })

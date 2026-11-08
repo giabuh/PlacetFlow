@@ -3,7 +3,10 @@
 import { DECISION_ORDER, portsOf } from './contract.js'
 import { sentenceOf, rulesOf } from './sentences.js'
 import { roleNamer } from './managers.js'
-import { ALWAYS, variablesOf } from '../forms/table-vars.js'
+import { ALWAYS } from '../forms/table-vars.js'
+import { labelCtx } from './label-ctx.js'
+import { MISSING_TEMPLATE, labelsOf, sourceLabel } from './labels.js'
+import { t } from '../../../core/terms.js'
 import { byOrder } from '../forms/lookup-columns.js'
 
 const MAX = 4
@@ -11,29 +14,29 @@ const ICON = { string: 'Aa', long: '#', enum: '◉', file: '📎' }
 const line = (text, icon = '') => ({ icon, text, muted: false })
 const prompt = (text) => ({ icon: '', text, muted: true })
 const UNIT = { D: 'ngày', H: 'giờ', M: 'phút' }
-// shortcut: only P<n>D, PT<n>H and PT<n>M read as words, anything else shows its ISO text.
+// shortcut: only P<n>D, PT<n>H and PT<n>M read as words, anything else reads "Hạn tùy chỉnh" (never the ISO text).
 const hanOf = (d) => {
   const m = /^P(?:(\d+)D|T(\d+)([HM]))$/.exec(d ?? '')
-  return m ? `Hạn ${m[1] ?? m[2]} ${UNIT[m[1] ? 'D' : m[3]]}` : `Hạn ${d}`
+  return m ? `Hạn ${m[1] ?? m[2]} ${UNIT[m[1] ? 'D' : m[3]]}` : 'Hạn tùy chỉnh'
 }
 const DECISION = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 const fieldLines = (fields) => (fields.length ? fields.map((f) => line(f.name + (f.required ? ' *' : ''), ICON[f.type] ?? 'Aa')) : [prompt('Chưa có mục nào')])
 
 export function linesOf(node, graph, catalog) {
   const { props } = node
-  const label = new Map(variablesOf(graph, catalog).map((v) => [v.id, v.label]))
-  const labelOf = (v) => label.get(v) ?? v
+  const ctx = labelCtx(catalog)
+  const labelOf = labelsOf(graph, ctx)
   const roleOf = roleNamer(catalog.roles)
   switch (node.kind) {
     case 'start': case 'revise':
       return fieldLines(props.fields)
     case 'lookup':
       if (!graph.lookups.length) return [prompt('Chưa chọn nguồn dữ liệu')]
-      return byOrder(graph.lookups).map((l) => line(`${catalog.sources.find((s) => s.view === l.view)?.nhan ?? l.view}, theo ${l.from === 'initiator' ? 'người gửi' : labelOf(l.from)}`))
+      return byOrder(graph.lookups).map((l) => line(`${sourceLabel(ctx, l.view)}, theo ${l.from === 'initiator' ? t('nguoiGui') : labelOf(l.from)}`))
     case 'rule': {
       const table = graph.tables.find((t) => t.key === props.table)
       if (!table?.rows.length) return [prompt('Chưa có quy tắc')]
-      return rulesOf(table).map((r) => line(`${r.when.length ? `Nếu ${r.when.map((c) => (c.raw ? `${labelOf(c.var)} ${c.raw}` : sentenceOf(c, labelOf, roleOf))).join(' và ')}` : ALWAYS} → ${Object.entries(r.then).map(([k, v]) => (k === 'capDuyet' ? roleOf(v?.raw ?? v) : (v?.raw ?? v))).join(', ')}`))
+      return rulesOf(table).map((r) => line(`${r.when.length ? `Nếu ${r.when.map((c) => (c.raw ? `${labelOf(c.var)} ${c.raw}` : sentenceOf(c, labelOf, roleOf))).join(' và ')}` : ALWAYS} → ${Object.entries(r.then).map(([k, v]) => `${labelOf(k)} = ${k === 'capDuyet' ? roleOf(v?.raw ?? v) : (v?.raw ?? v)}`).join(', ')}`))
     }
     case 'branch':
       if (!props.rows.length) return [prompt('Chưa có điều kiện')]
@@ -51,7 +54,7 @@ export function linesOf(node, graph, catalog) {
       return [line(`${graph.screening?.criteria.length ?? 0} tiêu chí`)]
     case 'issue': case 'issueTask': {
       const code = graph.document?.template
-      return [code ? line(catalog.templates.find((t) => t.code === code)?.label ?? code) : prompt('Chưa chọn mẫu văn bản')]
+      return [code ? line(catalog.templates.find((x) => x.code === code)?.label ?? MISSING_TEMPLATE) : prompt(`Chưa chọn mẫu ${t('vanBan')}`)]
     }
     case 'end': // the outcome shows as the card's fill and header, so no line
       return []
@@ -83,7 +86,7 @@ export function cardSize(node, graph, catalog) {
 // §13.5: who approves, by when, and which decisions they may take, in one sentence.
 export function approvalSentence(node, graph, catalog) {
   const { props } = node
-  const who = props.groupFrom ? `Người theo ${variablesOf(graph, catalog).find((v) => v.id === props.groupFrom)?.label ?? props.groupFrom}`
+  const who = props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
     : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', ')
   const han = node.timer ? `, ${hanOf(node.timer.duration).replace(/^Hạn/, 'hạn')}` : ''
   const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')

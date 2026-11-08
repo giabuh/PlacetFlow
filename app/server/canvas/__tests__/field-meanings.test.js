@@ -19,7 +19,7 @@ const meant = (g, pairs) => {
   for (const [id, m] of pairs) fields.find((f) => f.id === id).meaning = m
   return g
 }
-const messages = (g) => checkGraphShape(g).findings.map((f) => f.message)
+const messages = (g) => checkGraphShape(g).findings.map((f) => `${f.jsonPath}: ${f.message.split(': ').at(-1)}`)
 
 test('only a start field holds a meaning, and only one of the four', () => {
   assert.deepEqual(checkGraphShape(meant(minimal(), [['soTien', 'amount'], ['title', 'category']])).findings, [])
