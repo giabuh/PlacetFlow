@@ -8,6 +8,8 @@ import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 import { canvasRoutes, blockOf } from '../routes.js'
 import { clearOrgCache } from '../org.js'
+import { clearConfigCache } from '../../org/config.js'
+import { configFrom } from '../../org/terms.js'
 import { canonGraph, packageToGraph, graphToPackage } from '../codec.js'
 import { build, packageFiles } from '../../builder/build.js'
 import { pinDecisions } from '../../workflow/deploy.js'
@@ -722,4 +724,13 @@ test('blockOf: a no_template note lands on an issueTask block when the graph has
   assert.equal(blockOf(g('start', 'issueTask'), note), 'n1')
   assert.equal(blockOf(g('issueTask', 'issue'), note), 'n0', 'the first of either kind')
   assert.equal(blockOf(g('start', 'screening'), note), null)
+})
+
+test('open: the refusals say the org word for a process', async (t) => {
+  const { call } = await harness(t, {})
+  clearConfigCache({ ...configFrom(null, ''), terms: { quyTrinh: 'thủ tục' } })
+  t.after(() => clearConfigCache())
+  const gone = await call('/api/admin/canvas/process/khong-co', undefined, 'GET')
+  assert.equal(gone.statusCode, 404)
+  assert.equal(gone.json().message, 'Không tìm thấy thủ tục')
 })
