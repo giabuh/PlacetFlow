@@ -2,7 +2,7 @@
 <!-- The twin as a dagre-laid SVG (spec 10, C4). Shared by the explorer and the showcase. `readonly` (showcase): fitted, no
      pan, zoom or selection. `pulsing` is a Set of node keys that glow for a moment. Token classes only. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { layoutGraph } from './layout.js'
 import { nodeClasses, kindLabel } from './ban-sao.js'
 import { createDrag } from './drag.js'
@@ -28,18 +28,34 @@ const k = ref(1)
 const pan = ref({ x: 0, y: 0 })
 const W = computed(() => Math.max(laid.value.width, 1))
 const H = computed(() => Math.max(laid.value.height, 1))
+watch(H, (h, prev) => {
+  if (!props.readonly && (!prev || prev <= 1) && h > 900) k.value = Math.min(3.2, h / 850)
+}, { immediate: true })
+watch(() => props.selected, (key) => {
+  if (props.readonly || !key) return
+  const n = laid.value.nodes.find((p) => p.key === key)
+  if (!n) return
+  const w = W.value / k.value
+  const h = H.value / k.value
+  const cx = n.x + n.w / 2
+  const cy = n.y + n.h / 2
+  const vx = W.value / 2 - pan.value.x
+  const vy = H.value / 2 - pan.value.y
+  if (Math.abs(cx - vx) > w * 0.35 || Math.abs(cy - vy) > h * 0.35) {
+    pan.value = { x: W.value / 2 - cx, y: H.value / 2 - cy }
+  }
+})
 const box = computed(() => {
   const w = W.value / k.value
   const h = H.value / k.value
   return `${(W.value - w) / 2 - pan.value.x} ${(H.value - h) / 2 - pan.value.y} ${w} ${h}`
 })
-const zoom = (f) => { k.value = Math.min(4, Math.max(0.25, k.value * f)) }
+const zoom = (f) => { k.value = Math.min(32, Math.max(0.25, k.value * f)) }
 const fit = () => { k.value = 1; pan.value = { x: 0, y: 0 } }
-// A plain wheel scrolls the page; only Ctrl or Meta (a trackpad pinch sends ctrlKey) zooms.
 function onWheel(e) {
-  if (props.readonly || !(e.ctrlKey || e.metaKey) || e.deltaY === 0) return
+  if (props.readonly || e.deltaY === 0) return
   e.preventDefault()
-  zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15)
+  zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2)
 }
 const drag = createDrag()
 function down(e) {
@@ -74,8 +90,8 @@ const label = (n) => `${kindLabel(n.kind)}: ${n.label}`
       </g>
     </svg>
     <div v-if="!readonly" class="absolute right-2 bottom-2 flex gap-1.5">
-      <UiButton size="sm" aria-label="Phóng to" @click="zoom(1.25)">+</UiButton>
-      <UiButton size="sm" aria-label="Thu nhỏ" @click="zoom(0.8)">−</UiButton>
+      <UiButton size="sm" aria-label="Phóng to" @click="zoom(1.35)">+</UiButton>
+      <UiButton size="sm" aria-label="Thu nhỏ" @click="zoom(1 / 1.35)">−</UiButton>
       <UiButton size="sm" @click="fit">Vừa khung</UiButton>
     </div>
   </div>
