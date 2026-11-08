@@ -95,6 +95,7 @@
 - Trợ lý suy luận trước mắt và tóm tắt tác động trên model nhỏ tại chỗ: khi model lập kế hoạch bỏ trống `chi` ở câu hỏi có được chi hay phải làm gì, mã tự đọc món chi, số tiền và đơn vị/loại chi duy nhất từ câu hỏi để chạy đủ ba bước đọc cố định và soạn nháp đề nghị; bước kiểm số của tóm tắt tác động coi cách viết tiền có đơn vị (`12 triệu`, `12 tr`, `12 triệu đồng`) bằng đúng `12.000.000` khi đối chiếu với dữ kiện.
 - `scripts/reset-demo.sh` xoá cả volume tệp của Chat (`mmdata`): cơ sở dữ liệu Chat đã bị xoá cùng `pgdata`, nên tệp đính kèm cũ thành tệp mồ côi.
 - Bấm duyệt hai lần: lần thừa báo việc đã được xử lý thay vì lỗi nền tảng.
+- Dữ liệu mẫu doanh nghiệp: bản quyền TS-003 của Kho hết hạn 24 ngày sau ngày cài (trước đây cố định 25/11/2026), nên yếu tố "Kho đang giữ tài sản này, nhiều khả năng là gia hạn" và mục bản tin của nó hiện trên mọi bản cài mới; `scripts/e2e-doanh-nghiep.sh` kiểm yếu tố này khi TS-003 còn hạn trong cơ sở dữ liệu.
 - Tải lên quy trình có nhóm duyệt chưa tồn tại bị từ chối ngay, thay vì hồ sơ kẹt về sau; tải lại đúng gói đang chạy không sinh phiên bản mới.
 - Gửi hồ sơ với mã tệp không do hệ thống cấp bị từ chối ngay, thay vì hồ sơ quay lại người duyệt mãi ở bước cấp văn bản.
 - Gói công ty thương mại: số tiền phải lớn hơn 0, Ban Giám đốc có định mức; `smoke.sh` chạy được trên bản sạch.

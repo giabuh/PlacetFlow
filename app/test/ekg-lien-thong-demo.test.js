@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The demo guard of spec 2 (C10) on the committed enterprise seed: registering Kho's assets proposes the three vendor matches
 // the demo shows, the planted bank account is one conflict for Kế toán, and once the head of Kho confirms Vân Khê the staged
-// request names the licence Kho already holds. Today is the seed's NOW (01/11/2026): after 25/11/2026 the licence has expired.
+// request names the licence Kho already holds. Today is the seed's NOW (01/11/2026); in the database the licence's dates follow
+// the install day at the same distance (seed.mjs, fromInstall).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NOW, ORG_NAME, UNITS, STAFF, ACCOUNTS, ROLES, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, EKG_SOURCES,

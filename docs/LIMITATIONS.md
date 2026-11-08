@@ -24,7 +24,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Bảng tác động gọi nguồn của một hồ sơ liên hệ dùng chung là "Phòng Nhân sự", vì lát đồ thị không mang đơn vị của hồ sơ đó.
   - Trưởng đơn vị không sửa bảng nghĩa ngay trong việc xác nhận, chỉ duyệt hoặc trả lại kèm ý kiến. Quản trị hệ thống sửa rồi gửi lại.
   - Bản đồ liên thông xếp các nguồn trên một vòng: khoảng 8 nguồn thì các khối còn không chồng lên nhau.
-  - Dữ liệu mẫu: tài sản TS-003 hết hạn ngày 25/11/2026. Sau ngày đó, yếu tố "đang giữ tài sản" không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra yếu tố này.
+  - Dữ liệu mẫu: tài sản TS-003 hết hạn 24 ngày sau ngày cài dữ liệu mẫu, để yếu tố "đang giữ tài sản, nhiều khả năng là gia hạn" hiện trên mọi bản cài mới. Bản cài đã dùng quá 24 ngày thì yếu tố này không còn hiện và `scripts/e2e-doanh-nghiep.sh` bỏ qua bước kiểm tra nó; `./scripts/reset-demo.sh` đặt lại ngày.
   - Ở doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`), một nguồn mẫu mà quản trị viên đã gỡ sẽ có lại ở lần khởi động sau, ở trạng thái hoạt động và không cần xác nhận, vì mỗi lần khởi động đều chạy lại dữ liệu mẫu (`app/sql/demo/doanh-nghiep/003_ekg.sql`, `ON CONFLICT (view) DO NOTHING`) và dữ liệu mẫu chỉ bỏ qua các dòng đang có.
   - Bản cài doanh nghiệp có từ trước phần liên thông giữ dữ liệu mẫu cũ, vì dữ liệu mẫu chỉ được thêm khi chưa có. Dữ liệu lệch của Ánh Dương và vai trò Kế toán trưởng của `ketoan` chỉ có sau khi đặt lại dữ liệu demo. Keycloak chỉ nhập realm một lần, nên vai trò `tp-ktoan` mới của `ketoan` cũng chỉ tới bản cài có sẵn sau cùng lần đặt lại dữ liệu demo đó.
 - Tác động thay đổi:
