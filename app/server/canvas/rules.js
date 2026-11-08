@@ -52,11 +52,11 @@ export function ruleFindings(graph, ctx) {
 
   rule(() => { if (!proc.managers.length) add('managers-empty', 'Hãy chọn nhóm quản lý') })
   rule(() => { if (proc.managers.includes(ADMIN_ROLE)) add('managers-admin', 'Nhóm quản lý phải là một đơn vị, không phải vai trò quản trị quy trình') })
-  rule(() => { for (const g of proc.managers) if (ctx.roles !== null && !ctx.roles.includes(g)) add('managers-unknown', 'Mã nhóm không hợp lệ') })
+  rule(() => { for (const g of proc.managers) if (ctx.roles !== null && !ctx.roles.includes(g)) add('managers-unknown', `Nhóm quản lý "${g}" không có trong đơn vị này`) })
   rule(() => { if (ctx.isNewKey && !proc.managers.some((g) => ctx.callerGroups.includes(g))) add('managers-not-mine', 'Nhóm quản lý phải có ít nhất một nhóm của bạn') })
   rule(() => {
-    for (const g of proc.starters ?? []) if (unknownGroup(g)) add('group-unknown', 'Mã nhóm không hợp lệ')
-    for (const n of grouped) for (const g of n.props.groups ?? []) if (unknownGroup(g)) add('group-unknown', 'Mã nhóm không hợp lệ', { node: n.id })
+    for (const g of proc.starters ?? []) if (unknownGroup(g)) add('group-unknown', `Nhóm được gửi "${g}" không có trong đơn vị này`)
+    for (const n of grouped) for (const g of n.props.groups ?? []) if (unknownGroup(g)) add('group-unknown', `Nhóm duyệt "${g}" của "${n.name || n.id}" không có trong đơn vị này`, { node: n.id })
   })
   rule(() => { if (proc.keySource === 'name' && !KEY.test(deriveKey(graph))) add('process-name', 'Hãy đặt tên quy trình') })
   rule(() => { if (proc.starters?.length === 0) add('starters-empty', 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi') })

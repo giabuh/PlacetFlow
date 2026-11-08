@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PALETTE, KIND_TITLE, KIND_ICON, PORT_LABEL, newBlockOps, newGraph, newFieldId, newEnumId, newLookupName } from '../model/blocks.js'
+import { PALETTE, END_ITEM, KIND_TITLE, KIND_ICON, PORT_LABEL, newBlockOps, newGraph, newFieldId, newEnumId, newLookupName } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
 import { KINDS, portsOf } from '../model/contract.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
@@ -12,14 +12,15 @@ const SINGLE = KINDS.filter((k) => k !== 'start' && k !== 'approvalTask' && k !=
 test('newGraph passes the shape check and has the Decision 6 blocks', () => {
   const g = newGraph({ managers: ['a'] })
   ok(g)
-  assert.deepEqual(g.nodes.map((n) => [n.id, n.position.x]), [['start', 0], ['end1', 560]])
+  assert.deepEqual(g.nodes.map((n) => [n.id, n.kind, n.name, n.props.outcome]).slice(1), [['end-approved', 'end', 'Được duyệt', 'approved'], ['end-rejected', 'end', 'Bị từ chối', 'rejected']])
+  assert.deepEqual(g.nodes[0].props.fields, [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }])
   assert.deepEqual(g.process.managers, ['a'])
   ok(newGraph({ managers: [] }))
 })
 
 test('palette order, titles and icons', () => {
   assert.deepEqual(PALETTE().map((g) => g.group), ['Dữ liệu & luật', 'Con người', 'Hệ thống', 'Sắp có'])
-  assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', 'end', null])
+  assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', null])
   assert.equal(PALETTE()[3].disabled, true)
   for (const k of KINDS) assert.ok(KIND_TITLE[k] && KIND_ICON[k], k)
 })
@@ -32,10 +33,10 @@ test('every kind adds a shape-valid block with ids, parts and defaults', () => {
     ok(out)
     const n = out.nodes.find((x) => x.id === id)
     assert.equal(n.kind, kind)
-    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, kind === 'end' ? 'Kết thúc 2' : KIND_TITLE[kind]])
+    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, KIND_TITLE[kind]])
   }
   const g = newGraph({ managers: [] })
-  assert.equal(newBlockOps(g, 'end', { x: 0, y: 0 }).id, 'end2')
+  assert.equal(newBlockOps(g, 'end', { x: 0, y: 0 }).id, 'end1')
   assert.equal(newBlockOps(g, 'branch', { x: 0, y: 0 }).id, 'gw1')
   assert.equal(newBlockOps(g, 'screening', { x: 0, y: 0 }).id, 'screen1')
   assert.throws(() => newBlockOps(g, 'start', { x: 0, y: 0 }), /unknown kind/)
@@ -65,9 +66,9 @@ test('rule adds a table; screening and issue add process side ops only when null
   assert.equal(rule.ops[1].op, 'setTable')
   g = applyOps(g, rule.ops)
   assert.equal(g.nodes.at(-1).props.table, 'xinNghi_t1')
-  assert.deepEqual(g.tables[0], { key: 'xinNghi_t1', file: 't1', fileId: 'xinNghiT1', fileName: 'Luật', name: 'Luật', hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] })
+  assert.deepEqual(g.tables[0], { key: 'xinNghi_t1', file: 't1', fileId: 'xinNghiT1', fileName: 'Quy tắc tính', name: 'Quy tắc tính', hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] })
   g = applyOps(g, newBlockOps(g, 'rule', { x: 0, y: 0 }).ops)
-  assert.deepEqual([g.tables[1].key, g.tables[1].file, g.tables[1].name], ['xinNghi_t2', 't2', 'Luật 2'])
+  assert.deepEqual([g.tables[1].key, g.tables[1].file, g.tables[1].name], ['xinNghi_t2', 't2', 'Quy tắc tính 2'])
   ok(g)
   assert.equal(newBlockOps(newGraph({ managers: [] }), 'rule', { x: 0, y: 0 }).ops[1].key, 'moi_t1')
   const s = newBlockOps(g, 'screening', { x: 0, y: 0 })
@@ -107,4 +108,9 @@ test('lookup names keep letter initials only', () => {
   assert.equal(newLookupName(g, '1_2'), 'x')
   g.lookups = [{ order: 1, name: 'x', view: 'v', column: 'c', from: 'initiator' }]
   assert.equal(newLookupName(g, '1_2'), 'xx')
+})
+
+test('renamed titles and the end picker item', () => {
+  assert.deepEqual([KIND_TITLE.start, KIND_TITLE.rule, KIND_TITLE.revise, KIND_TITLE.end], ['Người gửi nộp hồ sơ', 'Quy tắc tính', 'Trả lại người gửi sửa', 'Kết quả'])
+  assert.deepEqual(END_ITEM, { kind: 'end', title: 'Kết quả', desc: 'Một kết quả cuối của hồ sơ' })
 })

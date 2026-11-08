@@ -11,7 +11,12 @@ import { CONTROL as SERVER_CONTROL } from '../../../../../server/builder/spec.js
 import { GUIDE_URL } from '../model/guide.js'
 import { CONTROL, cleanOps, cleanText } from '../model/text.js'
 
-const base = () => newGraph({ managers: [] })
+const base = () => { const g = newGraph({ managers: [] }); g.nodes.pop(); g.nodes[0].props.fields = []; return g }
+// Puts a lookup block between the start block and `nodeId`, so the lookup's columns reach it on every path.
+function viaLookup(g, nodeId) {
+  const lk = newBlockOps(g, 'lookup', { x: 100, y: 0 })
+  return applyOps(g, [...lk.ops, { op: 'addEdge', edge: { id: 'e-a', source: 'start', port: 'out', target: lk.id, label: '' } }, { op: 'addEdge', edge: { id: 'e-b', source: lk.id, port: 'out', target: nodeId, label: '' } }])
+}
 function withBlock(kind, tweak = (g) => g) {
   let g = tweak(base())
   const { id, ops } = newBlockOps(g, kind, { x: 300, y: 0 })
@@ -78,32 +83,29 @@ test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind
   const { g: withRevise, node: revise } = withBlock('revise', () => m)
   const [copied] = await emitted(`${F}ReviseForm.vue`, { g: withRevise, node: revise }, (p) => p.check('i-rf-soTien'))
   assert.deepEqual(copied[0].value, [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }])
-  const { g: withStaff, node: staff } = withBlock('staff')
-  const s = applyOps(withStaff, [setProps(staff.id, 'props.fields', [{ id: 'ghiChu', name: 'Ghi chú', type: 'string', required: false }])])
-  const page = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: s, node: s.nodes.find((n) => n.id === staff.id), catalog: CATALOG })
-  assert.equal(page.el('i-f0-meaning') === null, true, 'only the start form has meanings')
 })
 
-test('FieldsEditor: enum values are added, renamed and removed, and a staff block offers no file kind', async () => {
+test('FieldsEditor: enum values are added, renamed and removed', async () => {
   const fields = [{ id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: 'x' }, { id: 'gt2', name: 'y' }] }]
-  const { g, node } = withBlock('staff')
-  const g2 = applyOps(g, [setProps(node.id, 'props.fields', fields)])
-  const lists = await emitted(`${F}ApprovalForm.vue`, { g: g2, node: g2.nodes.find((n) => n.id === node.id) }, async (p) => {
-    await p.click('i-f0-v-add')
-    await p.change('i-f0-v1', 'z')
-    await p.click('i-f0-v0-del')
-    await pick(p, 'i-f0-type', 'Chữ')
+  const g = base()
+  const g2 = applyOps(g, [setProps('start', 'props.fields', [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, ...fields])])
+  const lists = await emitted(`${F}StartForm.vue`, { g: g2, node: g2.nodes[0] }, async (p) => {
+    await p.click('i-f1-v-add')
+    await p.change('i-f1-v1', 'z')
+    await p.click('i-f1-v0-del')
+    await pick(p, 'i-f1-type', 'Chữ')
   })
-  assert.deepEqual(lists[0][0].value[0].values.map((v) => v.id), ['gt1', 'gt2', 'gt3'])
-  assert.equal(lists[1][0].value[0].values[1].name, 'z')
-  assert.deepEqual(lists[2][0].value[0].values.map((v) => v.id), ['gt2'])
-  assert.equal('values' in lists[3][0].value[0], false)
-  const again = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: g2, node: g2.nodes.find((n) => n.id === node.id), catalog: CATALOG })
-  assert.deepEqual(await labels(again, 'i-f0-type'), ['Chữ', 'Số', 'Chọn một'])
+  assert.deepEqual(lists[0][0].value[1].values.map((v) => v.id), ['gt1', 'gt2', 'gt3'])
+  assert.equal(lists[1][0].value[1].values[1].name, 'z')
+  assert.deepEqual(lists[2][0].value[1].values.map((v) => v.id), ['gt2'])
+  assert.equal('values' in lists[3][0].value[1], false)
+  assert.deepEqual(await labels(await mountSfc(`${F}StartForm.vue`, { spec: null, graph: g2, node: g2.nodes[0], catalog: CATALOG }), 'i-f1-type'), ['Chữ', 'Số', 'Chọn một', 'Tệp'])
 })
 
 test('ApprovalForm: fixed groups, a data column, decisions and the exception note', async () => {
-  const { g, node } = withBlock('approval', (h) => applyOps(h, [{ op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }] }]))
+  const made = withBlock('approval', (h) => applyOps(h, [{ op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }] }]))
+  const g = viaLookup(made.g, made.node.id)
+  const node = g.nodes.find((n) => n.id === made.node.id)
   const id = node.id
   const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
     await p.check('i-grp-hanh-chinh')
@@ -122,11 +124,11 @@ test('ApprovalForm: the column choice needs a lookup whose source marks a group 
   const none = withBlock('approval')
   const page = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
   assert.equal(page.need('i-who-from').props.disabled, true)
-  const g = applyOps(none.g, [{ op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }, { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }] },
+  const g = applyOps(viaLookup(none.g, none.node.id), [{ op: 'setProcess', path: 'lookups', value: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }, { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }] },
     setProps(none.node.id, 'props.groups', null), setProps(none.node.id, 'props.groupFrom', 'hs_nhom_truong')])
   const node = g.nodes.find((n) => n.id === none.node.id)
   const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
-    assert.deepEqual(await labels(p, 'i-from'), ['Hồ sơ nhân viên: Nhóm duyệt'])
+    assert.deepEqual(await labels(p, 'i-from'), ['Từ Tra dữ liệu: Hồ sơ nhân viên', 'Nhóm duyệt'])
     await p.check('i-who-fixed')
   })
   assert.deepEqual(lists[0], [setProps(node.id, 'props.groupFrom', null)])
@@ -134,7 +136,7 @@ test('ApprovalForm: the column choice needs a lookup whose source marks a group 
 
 test('ApprovalForm: turning a decision off removes the edge on its port in the same list', async () => {
   let { g, node } = withBlock('approval')
-  g = applyOps(g, [setProps(node.id, 'props.decisions', ['duyet', 'tu-choi', 'bo-sung']), { op: 'addEdge', edge: { id: 'f1', source: node.id, port: 'tu-choi', target: 'end1', label: '' } }])
+  g = applyOps(g, [setProps(node.id, 'props.decisions', ['duyet', 'tu-choi', 'bo-sung']), { op: 'addEdge', edge: { id: 'f1', source: node.id, port: 'tu-choi', target: 'end-approved', label: '' } }])
   node = g.nodes.find((n) => n.id === node.id)
   const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, (p) => p.check('i-dec-tu-choi', false))
   assert.deepEqual(lists, [[{ op: 'removeEdge', id: 'f1' }, setProps(node.id, 'props.decisions', ['duyet', 'bo-sung'])]])
@@ -160,7 +162,7 @@ test('TimerEditor: on adds a timer, a number and unit rewrite the ISO duration, 
 
 test('TimerEditor: turning the timer off also removes the edge on the timer port', async () => {
   let { g, node } = withBlock('approval')
-  g = applyOps(g, [setProps(node.id, 'timer', { id: 'aTimer', duration: 'PT5M', edge: null }), { op: 'addEdge', edge: { id: 'f9', source: node.id, port: 'timer', target: 'end1', label: '' } }])
+  g = applyOps(g, [setProps(node.id, 'timer', { id: 'aTimer', duration: 'PT5M', edge: null }), { op: 'addEdge', edge: { id: 'f9', source: node.id, port: 'timer', target: 'end-approved', label: '' } }])
   node = g.nodes.find((n) => n.id === node.id)
   const lists = await emitted(`${F}TimerEditor.vue`, { g, node }, (p) => p.check('i-timer-on', false))
   assert.equal(applyOps(g, lists[0]).edges.length, 0)
@@ -177,7 +179,7 @@ test('ReviseForm copies the chosen start fields', async () => {
 
 test('EndForm sets the outcome', async () => {
   const lists = await emitted(`${F}EndForm.vue`, { g: base(), node: base().nodes[1] }, (p) => p.check('i-out-rejected'))
-  assert.deepEqual(lists, [[setProps('end1', 'props.outcome', 'rejected')]])
+  assert.deepEqual(lists, [[setProps('end-approved', 'props.outcome', 'rejected')]])
 })
 
 test('Inspector: name and note change, tabs and counts, data marks personal variables, close', async () => {
@@ -210,7 +212,7 @@ test('Inspector: the kind picks the form, and only some kinds have a time limit'
   const mount = (kind) => { const x = withBlock(kind); return mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: x.g, node: x.node, catalog: CATALOG }) }
   assert.ok((await mount('approval')).el('i-timer-on'))
   assert.ok(!(await mount('end')).el('i-timer-on'))
-  const FORM_ID = { start: 'i-f-add', approval: 'i-who-fixed', approvalTask: 'i-who-fixed', staff: 'i-f-add', revise: 'i-rf-none', end: 'i-out-approved',
+  const FORM_ID = { start: 'i-f-add', approval: 'i-who-fixed', approvalTask: 'i-who-fixed', staff: 'i-open-staff-builder', revise: 'i-rf-none', end: 'i-out-approved',
     lookup: 'i-lk-add', screening: 'i-sc-criteria', issue: 'i-doc-template', rule: 'i-r-role', branch: 'i-b-add' }
   for (const [kind, id] of Object.entries(FORM_ID)) {
     if (['revise', 'start', 'approvalTask'].includes(kind)) continue // not made by newBlockOps, or no ids of their own
@@ -259,4 +261,46 @@ test('LookupForm: the data-source hint links to the guide', async () => {
   const page = await mountSfc(`${F}LookupForm.vue`, { spec: null, graph: none.g, node: none.node, catalog: CATALOG })
   assert.equal(page.need('i-lk-guide').props.href, GUIDE_URL)
   assert.match(page.text, /Muốn thêm nguồn của riêng .* thì làm theo /)
+})
+
+test('Inspector: a block nothing leads to opens with the hint above its settings; a connected one does not', async () => {
+  const { g, node } = withBlock('end')
+  const mount = (graph) => mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph, node, catalog: CATALOG })
+  const lone = await mount(g)
+  assert.match(lone.need('i-unconnected').text.trim(), /^Khối này chưa nối vào luồng\. Kéo từ một cổng ⊕ tới khối này, hoặc kéo khối thả lên một dây\.$/)
+  const linked = await mount(applyOps(g, [{ op: 'addEdge', edge: { id: 'e-a', source: 'start', port: 'out', target: node.id, label: '' } }]))
+  assert.ok(!linked.el('i-unconnected'))
+})
+
+test('ApprovalForm: a staff block opens the form builder from a button, and an approval block states its sentence', async () => {
+  const { g, node } = withBlock('staff')
+  const page = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: g, node, catalog: CATALOG })
+  assert.equal(page.el('i-f0-name'), null)
+  assert.equal(page.el('fb-add-string'), null)
+  await page.click('i-open-staff-builder')
+  assert.ok(page.el('fb-add-string'))
+  assert.equal(page.el('fb-add-file'), null)
+  const made = withBlock('approval')
+  const ap = await mountSfc(`${F}ApprovalForm.vue`, { spec: null, graph: made.g, node: made.node, catalog: CATALOG })
+  assert.match(ap.need('i-appr-sentence').text, /^Chưa chọn ai duyệt\. Được chọn: Duyệt/)
+  assert.equal(ap.el('i-open-staff-builder'), null)
+})
+
+test('branch, rule and screening blocks expand into a dialog with the same form; the panel copy is hidden meanwhile', async () => {
+  const INSPECTOR = 'features/canvas/components/Inspector.vue'
+  for (const kind of ['branch', 'rule', 'screening']) {
+    const { g, node } = withBlock(kind)
+    const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })
+    const dupes = () => { const seen = []; page.find((p) => { if (p.id) seen.push(p.id); return false }); return seen.length - new Set(seen).size }
+    assert.ok(page.el('i-expand'), kind)
+    assert.equal(dupes(), 0)
+    await page.click('i-expand')
+    assert.equal(dupes(), 0, `${kind}: no duplicate ids while expanded`)
+    assert.ok(page.text.includes('Đóng'), 'dialog is open')
+    await page.press('Đóng')
+    assert.equal(page.text.includes('Đóng'), false)
+    assert.ok(page.el('i-expand'))
+  }
+  const { g, node } = withBlock('lookup')
+  assert.equal((await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })).el('i-expand'), null)
 })

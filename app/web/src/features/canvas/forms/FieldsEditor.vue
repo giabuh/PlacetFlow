@@ -6,28 +6,17 @@ import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { newFieldId, newEnumId } from '../model/blocks.js'
-import { MEANINGS, MEANING_LABEL } from '../model/contract.js'
+import { MEANING_LABEL } from '../model/contract.js'
+import { KINDS, meaningsOf, retypeField } from '../model/form-fields.js'
 
 const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true }, noFile: Boolean })
 const emit = defineEmits(['ops'])
 
-const KINDS = [{ value: 'string', label: 'Chữ' }, { value: 'long', label: 'Số' }, { value: 'enum', label: 'Chọn một' }, { value: 'file', label: 'Tệp' }]
 const kinds = () => KINDS.filter((k) => !(props.noFile && k.value === 'file'))
 const put = (fields) => emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value: fields }])
 const patch = (i, change) => put(props.node.props.fields.map((f, k) => (k === i ? { ...f, ...change } : f)))
-// The amount is a number; the unit, category and vendor's tax code are text or a choice.
-const fits = (meaning, type) => (meaning === 'amount' ? type === 'long' : type === 'string' || type === 'enum')
-const meanings = (f) => MEANINGS.filter((m) => fits(m, f.type))
-// `values` exists exactly on a choice (shape check), so leaving the kind drops it and a choice starts with one value; a
-// meaning the new kind cannot hold is dropped too.
-function retype(i, type) {
-  put(props.node.props.fields.map((f, k) => {
-    if (k !== i) return f
-    const { values, meaning, ...rest } = f
-    const kept = meaning && fits(meaning, type) ? { meaning } : {}
-    return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: '' }], ...kept } : { ...rest, type, ...kept }
-  }))
-}
+const meanings = meaningsOf
+const retype = (i, type) => put(props.node.props.fields.map((f, k) => (k === i ? retypeField(f, type) : f)))
 function mean(i, meaning) {
   put(props.node.props.fields.map((f, k) => {
     if (k !== i) return f

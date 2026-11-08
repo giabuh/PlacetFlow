@@ -29,7 +29,9 @@ test('maps every node and edge of a bundled graph', () => {
   })
   const edges = toFlowEdges(graph)
   assert.equal(edges.length, graph.edges.length)
-  assert.deepEqual(edges[0], { id: graph.edges[0].id, source: graph.edges[0].source, sourceHandle: graph.edges[0].port, target: graph.edges[0].target, targetHandle: 'in', label: graph.edges[0].label, type: 'smoothstep', data: { error: false } })
+  assert.deepEqual(edges[0], { id: graph.edges[0].id, source: graph.edges[0].source, sourceHandle: graph.edges[0].port, target: graph.edges[0].target, targetHandle: 'in', label: graph.edges[0].label, ariaLabel: edges[0].ariaLabel, type: 'flow', markerEnd: edges[0].markerEnd, data: edges[0].data })
+  assert.equal(edges[0].data.error, false)
+  assert.equal(edges[0].data.insert, true)
 })
 
 test('error findings mark rows, edges and counts', () => {
@@ -87,9 +89,9 @@ test('try overlay: visited, dim, chips, the current block and the edge into it',
   assert.deepEqual([n[e.source].data.tried, n[e.target].data.chip, n[e.target].data.current, n[e.source].data.current], ['visited', 'Đạt', true, false])
   assert.equal(Object.values(n).find((x) => x.data.tried === 'dim') !== undefined, true)
   const edges = byId(toFlowEdges(graph, { overlay }))
-  assert.deepEqual([edges[e.id].type, edges[e.id].data.tried], ['try', 'visited'])
+  assert.deepEqual([edges[e.id].type, edges[e.id].data.tried, edges[e.id].data.running], ['flow', 'visited', true])
   assert.equal(toFlowEdges(graph, { overlay }).filter((x) => x.data.tried === 'dim').length, graph.edges.length - 1)
-  assert.equal(toFlowEdges(graph, { overlay: { ...overlay, current: 'other' } })[0].type, 'smoothstep')
+  assert.equal(toFlowEdges(graph, { overlay: { ...overlay, current: 'other' } })[0].data.running, false)
 })
 
 test('path overlay marks the nodes and the edges between consecutive nodes', () => {
@@ -148,4 +150,56 @@ test('a blank or whitespace-only block name shows the kind title on the board, t
   assert.equal(nodes[0].data.name, KIND_TITLE[g.nodes[0].kind])
   assert.equal(nodes[1].data.name, KIND_TITLE[g.nodes[1].kind])
   assert.equal(g.nodes[0].name, '')
+})
+
+test('cards carry milestone, unconnected, summary and port tones; edges carry label, tone and insert', () => {
+  const catalog = { roles: [], sources: [], templates: [] }
+  const n = (kind, id, props = {}, extra = {}) => ({ id, kind, name: '', props, timer: null, position: { x: 0, y: 0 }, size: { w: 240, h: 120 }, ...extra })
+  const approval = n('approval', 'a1', { groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'] })
+  const g = { nodes: [n('start', 's', { fields: [] }), approval, n('rule', 'floating', { table: 'x' }), n('end', 'e1', { outcome: 'approved' }), n('end', 'e2', { outcome: 'rejected' }), n('end', 'e3', { outcome: 'rejected' })],
+    edges: [{ id: 'f1', source: 's', port: 'out', target: 'a1', label: '' }, { id: 'f2', source: 'a1', port: 'duyet', target: 'e1', label: '' }], notes: [], lookups: [], tables: [] }
+  const v = Object.fromEntries(toFlowNodes(g, { catalog }).map((x) => [x.id, x.data]))
+  assert.deepEqual([v.s.milestone, v.s.hasInput, v.s.unconnected], ['start', false, false])
+  assert.equal(v.floating.unconnected, true)
+  assert.equal(v.a1.milestone, null)
+  assert.deepEqual(v.a1.rows.map((r) => [r.tone, r.free]), [['ok', false], ['bad', true]])
+  assert.equal(v.a1.summary.lines[0].text, 'Chưa chọn nhóm duyệt')
+  assert.deepEqual(['e1', 'e2', 'e3'].map((id) => v[id].milestone), ['end', 'end', 'end'])
+  const e = toFlowEdges(g).find((x) => x.id === 'f2')
+  assert.deepEqual([e.data.label, e.data.tone, e.data.insert], ['', 'ok', true])
+  assert.match(e.ariaLabel, /^Dây Duyệt từ /)
+  assert.equal(toFlowEdges({ ...g, edges: [{ ...g.edges[1], label: 'Tự đặt' }] }).find((x) => x.id === 'f2').data.label, 'Tự đặt')
+  assert.equal(toFlowEdges(g, { overlay: { mode: 'path', path: [] } })[0].data.insert, false)
+})
+
+test('a branch edge names its port by the same sentence as its card row, but shows no label of its own', () => {
+  const catalog = { roles: [], sources: [], templates: [] }
+  const base = { timer: null, position: { x: 0, y: 0 }, size: { w: 240, h: 120 }, name: '' }
+  const start = { ...base, id: 's', kind: 'start', props: { fields: [{ id: 'so', name: 'Số tiền', type: 'long', required: false }] } }
+  const br = { ...base, id: 'b', kind: 'branch', props: { rows: [{ id: 'r1', when: [{ var: 'so', op: '>', value: 1000 }] }], otherwise: true } }
+  const g = { nodes: [start, br, { ...base, id: 'e', kind: 'end', props: { outcome: 'approved' } }], edges: [{ id: 'f', source: 'b', port: 'r1', target: 'e', label: '' }], notes: [], lookups: [], tables: [] }
+  const row = toFlowNodes(g, { catalog }).find((x) => x.id === 'b').data.rows[0].label
+  assert.equal(row, 'Số tiền lớn hơn 1.000')
+  const edge = toFlowEdges(g, { catalog })[0]
+  assert.equal(edge.data.label, '')
+  assert.ok(edge.ariaLabel.includes(row))
+})
+
+test('a branch with six rows labels every port with its sentence, past the four summary lines', () => {
+  const catalog = { roles: [], sources: [], templates: [] }
+  const base = { timer: null, position: { x: 0, y: 0 }, size: { w: 240, h: 120 }, name: '' }
+  const start = { ...base, id: 's', kind: 'start', props: { fields: [{ id: 'so', name: 'Số tiền', type: 'long', required: false }] } }
+  const rows = [1, 2, 3, 4, 5, 6].map((i) => ({ id: `r${i}`, when: [{ var: 'so', op: '>', value: i * 1000 }] }))
+  const g = { nodes: [start, { ...base, id: 'b', kind: 'branch', props: { rows, otherwise: true } }], edges: [], notes: [], lookups: [], tables: [] }
+  const labels = toFlowNodes(g, { catalog }).find((x) => x.id === 'b').data.rows.map((r) => r.label)
+  assert.equal(labels[5], 'Số tiền lớn hơn 6.000')
+  assert.ok(labels.slice(0, 6).every((l) => l.startsWith('Số tiền')))
+})
+
+test('every flow edge has a Vietnamese aria label with block names, not ids', () => {
+  const edges = toFlowEdges(graph).filter((x) => !x.id.startsWith('note-link-'))
+  edges.forEach((x) => assert.match(x.ariaLabel, /^Dây .*từ .+ tới .+/))
+  const e = graph.edges[0]
+  const name = (id) => { const n = graph.nodes.find((x) => x.id === id); return n.name?.trim() ? n.name : KIND_TITLE[n.kind] }
+  assert.ok(toFlowEdges(graph).find((x) => x.id === e.id).ariaLabel.endsWith(`từ ${name(e.source)} tới ${name(e.target)}`))
 })

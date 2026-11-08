@@ -306,6 +306,15 @@ main > [data-theme-legacy] {
   border-radius: var(--radius-pill);
   background: var(--color-steel);
 }
+.vue-flow .vue-flow__handle.handle-ok {
+  background: var(--color-green);
+}
+.vue-flow .vue-flow__handle.handle-bad {
+  background: var(--color-red);
+}
+.vue-flow .vue-flow__handle.handle-warn {
+  background: var(--color-amber);
+}
 .vue-flow .vue-flow__handle.handle-error {
   background: var(--color-red);
 }

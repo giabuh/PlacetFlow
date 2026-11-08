@@ -154,3 +154,8 @@ test('an unresolved source excuses the whole chain, and only the lookup it names
   })
   assert.deepEqual(codes(g), ['lookup-from'])
 })
+
+test('group-unknown messages name the block, never a bare code error', () => {
+  const m = ruleFindings(cases['group-unknown'], ctx)[0].message
+  assert.ok(m.includes('"la"') && m.includes('không có trong đơn vị này') && !m.includes('Mã nhóm'), m)
+})

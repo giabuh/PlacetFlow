@@ -1,8 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The issuing step: the document template, and the quota ledger it reads (shown only). -->
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '../../../core/terms.js'
+import UiButton from '../../../ui/UiButton.vue'
+import UiDialog from '../../../ui/UiDialog.vue'
+import DocPreview from '../components/DocPreview.vue'
+import { docPreviewOf } from '../model/doc-preview.js'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { formProps } from './form-props.js'
@@ -17,6 +21,8 @@ const templateOptions = computed(() => [
 ])
 const known = computed(() => doc.value.template === null || props.catalog.templates?.some((x) => x.code === doc.value.template))
 const ledger = computed(() => (doc.value.ledger ? `Sổ định mức: ${doc.value.ledger.amount} theo ${doc.value.ledger.unit}` : 'Không dùng sổ định mức'))
+const open = ref(false)
+const preview = computed(() => docPreviewOf(props.graph, props.catalog))
 // Whole-object write: graph.document may be null on an imported graph.
 const setTemplate = (template) => emit('ops', [{ op: 'setProcess', path: 'document', value: { ...doc.value, template } }])
 </script>
@@ -27,5 +33,9 @@ const setTemplate = (template) => emit('ops', [{ op: 'setProcess', path: 'docume
       <UiSelect id="i-doc-template" compact :model-value="doc.template ?? ''" :options="templateOptions" @update:model-value="setTemplate" />
     </UiField>
     <p id="i-doc-ledger" class="text-body text-charcoal">{{ ledger }}</p>
+    <UiButton v-if="preview.title" id="i-doc-preview" @click="open = true">Xem trước {{ t('vanBan') }}</UiButton>
+    <p v-else-if="!known" id="i-doc-nopreview" class="text-small text-fog">{{ `Mẫu ${t('vanBan')} "${doc.template}" không còn dùng được, hãy chọn mẫu khác` }}</p>
+    <p v-else id="i-doc-nopreview" class="text-small text-fog">Chưa chọn mẫu {{ t('vanBan') }}</p>
+    <UiDialog info wide :open="open" :title="preview.title ?? ''" @close="open = false"><DocPreview :preview="preview" /></UiDialog>
   </div>
 </template>

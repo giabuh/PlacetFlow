@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
-  <AppShell v-else :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
+  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />
@@ -256,8 +256,8 @@ onBeforeUnmount(() => {
     <VangMat v-if="route.name === 'vangMat' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" />
-    <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :draft="route.query.nhap" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />

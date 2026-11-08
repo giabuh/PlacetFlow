@@ -70,3 +70,15 @@ test('the start card emits its three ways, the describe button needs 20 to 4000 
   await page.input('start-describe', 'x'.repeat(4001))
   assert.equal(page.need('start-describe-go').props.disabled, true)
 })
+
+test('the start card lists the bundled templates and emits the chosen id', async () => {
+  const seen = []
+  const templates = [{ id: 'mua-sam', name: 'Mua sắm', description: 'Đề nghị mua hàng' }, { id: 'nghi-phep', name: 'Nghỉ phép', description: '' }]
+  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, templates, onTemplate: (id) => seen.push(id) })
+  assert.ok(page.text.includes('Bắt đầu từ mẫu') && page.text.includes('Đề nghị mua hàng'))
+  await page.click('start-template-nghi-phep')
+  await page.click('start-template-mua-sam')
+  assert.deepEqual(seen, ['nghi-phep', 'mua-sam'])
+  const none = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, templates: [] })
+  assert.ok(!none.text.includes('Bắt đầu từ mẫu'))
+})

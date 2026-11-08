@@ -70,7 +70,7 @@ test('catalog: sources with flags, roles without markers, templates', async (t) 
   assert.equal(can.ca_nhan, true)
   assert.deepEqual(can.cot_nhom_duyet, ['nhom_truong_don_vi'])
   assert.equal(body.sources.find((s) => s.view === 'hoc_phan').ca_nhan, false)
-  assert.ok(body.templates.every((x) => typeof x.code === 'string' && typeof x.label === 'string'))
+  assert.ok(body.templates.every((x) => typeof x.code === 'string' && typeof x.label === 'string' && typeof x.title === 'string'))
 })
 
 

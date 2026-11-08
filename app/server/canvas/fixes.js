@@ -5,8 +5,8 @@ import { condEq } from './structure.js'
 import { flowFix } from './fixes-flow.js'
 
 const TITLE = {
-  lookup: 'Tra dữ liệu', rule: 'Luật', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Nhập thông tin',
-  revise: 'Bổ sung', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết thúc',
+  lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Nhập thông tin',
+  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết quả',
 }
 const PROPS = {
   lookup: () => ({}), rule: () => ({ table: '' }), branch: () => ({ rows: [], otherwise: true }),
@@ -73,13 +73,13 @@ const BUILDERS = {
   'start-count'(f, g) {
     const starts = sortCanonical(g).nodes.filter((n) => n.kind === 'start')
     if (!starts.slice(1).some((n) => n.id === f.node)) return null
-    return { label: 'Xoá khối Bắt đầu thừa', ops: [{ op: 'removeNode', id: f.node }] }
+    return { label: 'Xoá khối Người gửi nộp hồ sơ thừa', ops: [{ op: 'removeNode', id: f.node }] }
   },
   'port-open'(f, g, ctx, used) {
     const n = g.nodes.find((x) => x.id === f.node)
     if (!n || !f.port) return null
     const end = rejectedEnd(g, used, n.position)
-    return { label: 'Nối tới Kết thúc · Từ chối', ops: [...end.ops, edgeTo(used, n.id, f.port, end.id)] }
+    return { label: 'Nối tới Kết quả · Từ chối', ops: [...end.ops, edgeTo(used, n.id, f.port, end.id)] }
   },
   unreachable(f, g) {
     const n = g.nodes.find((x) => x.id === f.node)
@@ -98,7 +98,7 @@ const BUILDERS = {
     const n = g.nodes.find((x) => x.id === f.node)
     if (n?.kind !== 'branch' || n.props.otherwise) return null
     const end = rejectedEnd(g, used, n.position)
-    return { label: 'Thêm dòng Còn lại → Kết thúc · Từ chối', ops: [{ op: 'setProps', id: n.id, path: 'props.otherwise', value: true }, ...end.ops, edgeTo(used, n.id, 'otherwise', end.id)] }
+    return { label: 'Thêm dòng Còn lại → Kết quả · Từ chối', ops: [{ op: 'setProps', id: n.id, path: 'props.otherwise', value: true }, ...end.ops, edgeTo(used, n.id, 'otherwise', end.id)] }
   },
   'row-shadowed'(f, g) {
     const n = g.nodes.find((x) => x.id === f.node)
@@ -138,7 +138,7 @@ const BUILDERS = {
     if (n?.kind !== 'revise' || !start) return null
     // Same type too, since that is what the check asks for.
     const value = n.props.fields.filter((x) => start.props.fields.some((s) => s.id === x.id && s.type === x.type))
-    return { label: 'Bỏ mục không có ở bước Bắt đầu', ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value }] }
+    return { label: 'Bỏ mục không có ở bước Người gửi nộp hồ sơ', ops: [{ op: 'setProps', id: n.id, path: 'props.fields', value }] }
   },
   'reserved-field'(f, g) {
     const n = g.nodes.find((x) => x.id === f.node)

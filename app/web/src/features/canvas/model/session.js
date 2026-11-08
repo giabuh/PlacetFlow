@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Session rules of the canvas, pure: the autosaved draft, the offer to restore it and the 409 of a deploy. The design sits under `payloadKey` (`spec` or `graph`). Storage and timers are passed in, so a test holds them.
+import { clearGoiY } from './assistant.js'
 
 export const sameWire = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -86,3 +87,14 @@ export function conflictKind({ version }, base) {
   if (base === null) return 'taken'
   return base > version ? 'ahead' : 'newer'
 }
+
+// The canvas draft of a process not yet deployed: read by the canvas and by the management page that offers it before the canvas opens.
+const newDraftKey = (username) => draftKey(username, undefined, 'canvas')
+// The draft, or null; one that is not a canvas graph is dropped, as on opening the canvas.
+export const newDraft = (storage, username) => readDraft(storage, newDraftKey(username), { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
+// The draft and the AI suggestion kept beside it. Blocked storage kept nothing, so a failure is nothing.
+export function dropDraft(storage, key) {
+  try { storage.removeItem(key) } catch { /* the next opening offers it again */ }
+  clearGoiY(storage, key)
+}
+export const dropNewDraft = (storage, username) => dropDraft(storage, newDraftKey(username))

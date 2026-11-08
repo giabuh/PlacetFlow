@@ -69,6 +69,8 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 | `POST /api/admin/canvas/export` | `quan-tri-quy-trinh` | `{ graph, baseVersion }` | Gói `.zip` BPMN và DMN |
 | `POST /api/admin/canvas/try` | `quan-tri-quy-trinh` | Sơ đồ và giá trị thử | Đường đi của một hồ sơ thử qua sơ đồ, không tạo hồ sơ thật |
 | `POST /api/admin/canvas/import` | `quan-tri-quy-trinh` | Gói tệp BPMN và DMN (tối đa 3 MB) | Sơ đồ đọc từ gói và các tham chiếu chưa khớp với tổ chức |
+| `GET /api/admin/canvas/templates` | `quan-tri-quy-trinh` | Không có | Danh sách quy trình mẫu: mã, tên, mô tả |
+| `GET /api/admin/canvas/templates/:id` | `quan-tri-quy-trinh` | Không có | Sơ đồ của một quy trình mẫu, chưa có mã quy trình |
 | `POST /api/admin/canvas/remap` | `quan-tri-quy-trinh` | `{ graph, mapping }` | Sơ đồ sau khi thay các tham chiếu chưa khớp |
 | `POST /api/admin/canvas/from-spec` | `quan-tri-quy-trinh` | `{ spec, notes, aiCriteria }` | Sơ đồ dựng từ đặc tả (kết quả của trợ lý gợi ý) |
 | `GET /api/admin/canvas-readiness` | `quan-tri-quy-trinh` | | Tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng, vai trò có người giữ chưa |

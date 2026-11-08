@@ -19,6 +19,8 @@ defineProps({
   unit: String,
   canStart: Boolean,
   error: String,
+  // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
+  bleed: Boolean,
 })
 const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout'])
 
@@ -69,15 +71,16 @@ onBeforeUnmount(() => {
     <div class="min-w-0 md:ml-58 md:min-h-screen">
       <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
       <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
-      <main class="mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-        <header class="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <main :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
+        <h1 v-if="bleed" class="sr-only">{{ heading || title }}</h1>
+        <header v-else class="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div class="min-w-0 flex-1">
             <h1 class="font-display text-page font-extrabold tracking-page text-charcoal wrap-anywhere">{{ heading || title }}</h1>
             <p v-if="desc" class="mt-1 text-body text-fog wrap-anywhere">{{ desc }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2"><slot name="page-actions" /></div>
         </header>
-        <UiAlert v-if="error" tone="error" class="mb-5">{{ error }}</UiAlert>
+        <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>
         <slot />
       </main>
     </div>

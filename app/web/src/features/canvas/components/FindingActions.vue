@@ -11,6 +11,8 @@ const props = defineProps({
   userRoles: { type: Array, default: () => [] },
   catalog: { type: Object, default: () => ({ roles: [] }) },
   idPrefix: { type: String, default: 'fx' },
+  // Replaces the fix's own label on the button; the label then moves to the tooltip.
+  fixLabel: { type: String, default: '' },
 })
 const emit = defineEmits(['fix', 'ack'])
 const fix = computed(() => props.finding.fix ?? browserFix(props.finding, props.graph, { userRoles: props.userRoles, catalogRoles: props.catalog?.roles ?? [] }))
@@ -19,7 +21,7 @@ const ackable = computed(() => props.finding.severity === 'warning' && ACK_CODES
 
 <template>
   <span v-if="fix || ackable" class="flex flex-wrap gap-1">
-    <UiButton v-if="fix" :id="`${idPrefix}-fix`" size="sm" @click="emit('fix', fix.ops)">{{ fix.label }}</UiButton>
+    <UiButton v-if="fix" :id="`${idPrefix}-fix`" size="sm" :title="fixLabel ? fix.label : undefined" :aria-label="fixLabel ? `${fixLabel}: ${fix.label}` : undefined" @click="emit('fix', fix.ops)">{{ fixLabel || fix.label }}</UiButton>
     <UiButton v-if="ackable" :id="`${idPrefix}-ack`" size="sm" @click="emit('ack', ackKey(finding))">Đã hiểu</UiButton>
   </span>
 </template>

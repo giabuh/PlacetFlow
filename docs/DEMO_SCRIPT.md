@@ -45,9 +45,19 @@ Sau buổi demo: `DEMO=1 scripts/demo-sua-so.sh hoan-tac`; ở **Quản trị �
 Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài `--sach` (`./scripts/init-env.sh --sach "<Tên đơn vị>"` trên volume trống, rồi `./scripts/up.sh`).
 
 1. Đăng nhập `quan.tri`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.
-2. Quay lại khung vẽ, bấm **Nạp gói có sẵn**, thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
+2. Quay lại khung vẽ, bấm **Nạp gói có sẵn** (hoặc, để xem nhanh, **Bắt đầu từ mẫu** mở một quy trình mẫu thành bản nháp mới: Đề nghị mua sắm, Đề nghị tạm ứng, Đề nghị thanh toán), thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
+
+## Kịch bản phụ: vẽ một quy trình chỉ bằng ⊕
+
+Khi được hỏi "người không biết kỹ thuật tự vẽ được không". Đăng nhập `qt.quytrinh`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**, **▷ Tự vẽ từ đầu**.
+
+1. Khung vẽ toàn màn hình, chỉ có mốc **Người gửi nộp hồ sơ** và hai kết quả **Được duyệt**, **Bị từ chối**. Bấm mốc đầu: trình dựng **Biểu mẫu người gửi** ba cột; thêm trường Số tiền từ cột loại trường, xem bản xem trước ở giữa, đặt thiết lập ở cột phải (**Tiêu đề** luôn có).
+2. Bấm ⊕ trên đường nối đầu tiên để chèn khối **Duyệt**; ⊕ ở cổng "Chưa nối" để thêm nhánh. Thẻ khối hiện luôn nhóm duyệt, hạn xử lý; ô chưa điền hiện dòng nhắc xám.
+3. Khối rẽ nhánh đọc như một câu: "Nếu Số tiền lớn hơn 50.000.000 thì …". Ô chọn biến chỉ liệt kê dữ liệu có sẵn tại khối đó; **Xem dạng bảng** hiện bảng luật; dòng **Còn lại** luôn nằm cuối.
+4. Chip ở thanh trạng thái ghi **Còn N việc trước khi triển khai**: mở danh sách, bấm **Đi tới** hay **Sửa giúp tôi** cho đến khi chip ghi **Sẵn sàng triển khai**.
+5. **▶ Chạy thử**: điền biểu mẫu với Số tiền 80.000.000; lần chạy diễn ra trên khung vẽ từng khối một, nhánh Giám đốc sáng lên kèm lý do chọn nhánh. **Chạy lại** để chạy lại. Rồi **Triển khai bản mới**.
 
 ## Kịch bản phụ: công ty mới tải tệp lên
 

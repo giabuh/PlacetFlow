@@ -5,25 +5,26 @@ import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } f
 export const PALETTE = () => [
   { group: 'Dữ liệu & luật', blocks: [
     { kind: 'lookup', title: 'Tra dữ liệu', desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
-    { kind: 'rule', title: 'Luật', desc: 'Bảng luật cho ra giá trị hoặc lý do' },
+    { kind: 'rule', title: 'Quy tắc tính', desc: 'Bảng luật cho ra giá trị hoặc lý do' },
     { kind: 'branch', title: 'Rẽ nhánh', desc: 'Chọn đường đi theo điều kiện' },
   ] },
   { group: 'Con người', blocks: [
     { kind: 'approval', title: 'Duyệt', desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung' },
     { kind: 'staff', title: 'Nhập thông tin', desc: 'Người phụ trách điền thêm thông tin' },
-    { kind: 'revise', title: 'Bổ sung', desc: 'Người gửi sửa lại hồ sơ' },
+    { kind: 'revise', title: 'Trả lại người gửi sửa', desc: 'Người gửi sửa lại hồ sơ' },
   ] },
   { group: 'Hệ thống', blocks: [
     { kind: 'screening', title: 'Sàng lọc AI', desc: 'AI đọc hồ sơ theo tiêu chí' },
     { kind: 'issue', title: 'Cấp văn bản', desc: 'Tạo và ký văn bản' },
-    { kind: 'end', title: 'Kết thúc', desc: 'Kết quả cuối của hồ sơ' },
   ] },
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
+export const END_ITEM = { kind: 'end', title: 'Kết quả', desc: 'Một kết quả cuối của hồ sơ' }
+
 export const KIND_TITLE = {
-  start: 'Bắt đầu', lookup: 'Tra dữ liệu', rule: 'Luật', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)',
-  staff: 'Nhập thông tin', revise: 'Bổ sung', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết thúc',
+  start: 'Người gửi nộp hồ sơ', lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)',
+  staff: 'Nhập thông tin', revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết quả',
 }
 export const KIND_ICON = {
   start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', end: '■',
@@ -94,12 +95,17 @@ export function newBlockOps(graph, kind, position) {
 }
 
 export function newGraph({ managers }) {
-  const node = (id, kind, name, x, props) => ({ id, kind, name, position: { x, y: 0 }, size: { ...NODE_SIZE }, doc: '', props, parts: {}, timer: null })
+  const node = (id, kind, name, x, props, y = 0) => ({ id, kind, name, position: { x, y }, size: { ...NODE_SIZE }, doc: '', props, parts: {}, timer: null })
   return {
     format: FORMAT,
     process: { key: '', keySource: 'name', name: '', description: '', department: '', managers, starters: null, licence: null, doc: '' },
     layout: 'di', viewOnly: null, lookups: [], tables: [], screening: null, document: null,
-    nodes: [node('start', 'start', KIND_TITLE.start, 0, { fields: [] }), node('end1', 'end', KIND_TITLE.end, 560, { outcome: 'approved' })],
+    nodes: [
+      node('start', 'start', KIND_TITLE.start, 0, { fields: [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }] }),
+      // Ids match the server's endRenames, so saving renames nothing.
+      node('end-approved', 'end', 'Được duyệt', 560, { outcome: 'approved' }),
+      node('end-rejected', 'end', 'Bị từ chối', 560, { outcome: 'rejected' }, 140),
+    ],
     edges: [], notes: [], imports: null, dropped: [],
   }
 }

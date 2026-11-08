@@ -12,6 +12,7 @@ import { validateConfig, configFrom } from '../../server/org/terms.js'
 import { DAYS } from '../../server/insights/overview.js'
 import { build, packageFiles } from '../../server/builder/build.js'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.js'
+import { portText } from '../../server/canvas/structure.js'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.js'
 import { prepareGraph } from '../../server/canvas/model.js'
 import { remapGraph } from '../../server/canvas/import.js'
@@ -299,6 +300,15 @@ function canvasRoute(route, method, body) {
     if (!shape.ok) throw apiError(400, { message: 'Quy trình này vượt giới hạn của khung vẽ', findings: shape.findings })
     return { graph, notes: (body.notes ?? []).map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: body.aiCriteria ?? [] }
   }
+  // As the server: a template opens as a new draft, so its process key is empty.
+  if (method === 'GET' && route === '/admin/canvas/templates') return [{ id: 'de-nghi-mua-sam', name: 'Mua sắm', description: 'Đề nghị mua hàng, trưởng nhóm duyệt rồi mới đặt.' }]
+  if (method === 'GET' && route.startsWith('/admin/canvas/templates/')) {
+    if (decodeURIComponent(route.split('/')[4]) !== 'de-nghi-mua-sam') throw apiError(404, { message: 'Không tìm thấy mẫu' })
+    const out = canvasRoute('/admin/canvas/process/de-nghi-mua-sam', 'GET')
+    out.graph.process.key = ''
+    out.graph.process.keySource = 'name'
+    return { graph: out.graph, diagram: out.diagram }
+  }
   if (route === '/admin/canvas/import') return importRoute(body.files)
   if (route === '/admin/canvas/remap') return { graph: remapGraph(body.graph, body.mapping) }
   const p = prepareCanvas(body.graph, body.baseVersion ?? null)
@@ -402,7 +412,7 @@ function tryWalk(graph) {
     const port = portsOf(node)[0]
     const edge = graph.edges.find((e) => e.source === node.id && e.port === port)
     path.push({ node: node.id, port, edge: edge?.id ?? null, why: '' })
-    if (!edge) return answer('stopped', { node: node.id, message: `Cổng "${port}" chưa nối tới bước nào` })
+    if (!edge) return answer('stopped', { node: node.id, message: portText(node, port, 'chưa nối tới bước nào') })
     node = graph.nodes.find((n) => n.id === edge.target)
   }
   return answer('stopped', { node: path.at(-1)?.node ?? null, message: 'Quy trình sẽ lặp lại ở bước này' })

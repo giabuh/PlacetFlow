@@ -4,7 +4,7 @@
 import { computed } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import { area } from '../../../ui/classes.js'
-import { lookupColumns } from './lookup-columns.js'
+import { availableVars } from '../model/sentences.js'
 import { formProps } from './form-props.js'
 import { cleanOps } from '../model/text.js'
 import UiButton from '../../../ui/UiButton.vue'
@@ -13,7 +13,12 @@ const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: ()
 const emit = defineEmits(['ops'])
 const sc = computed(() => props.graph.screening ?? { criteria: [], normal: [], fields: [], context: [], attachment: false })
 const fields = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).filter((f) => f.type !== 'file'))
-const columns = computed(() => lookupColumns(props.graph, props.catalog))
+// Lookup columns that reach this block on every path, by their source; stored entries that no longer do stay listed so nothing is dropped.
+const columns = computed(() => {
+  const here = availableVars(props.graph, props.catalog, props.dataMap, props.node.id).filter((v) => v.group.startsWith('Từ Tra dữ liệu'))
+  const gone = sc.value.context.filter((id) => !here.some((v) => v.id === id)).map((id) => ({ id, label: id, group: '', gone: true }))
+  return [...here, ...gone]
+})
 const hasFile = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).some((f) => f.type === 'file' && f.required))
 // Whole-object write: graph.screening may be null on an imported graph.
 const set = (key, value) => emit('ops', [{ op: 'setProcess', path: 'screening', value: { ...sc.value, [key]: value } }])
@@ -54,7 +59,7 @@ const toggled = (key, id, on, all) => set(key, all.map((x) => x.id).filter((x) =
       <legend class="text-small font-medium">Dữ liệu kèm theo</legend>
       <label v-for="c in columns" :key="c.id" class="flex items-center gap-2 text-body">
         <input :id="`i-sc-c-${c.id}`" type="checkbox" :checked="sc.context.includes(c.id)" @change="toggled('context', c.id, $event.target.checked, columns)" />
-        {{ c.label }}
+        {{ c.gone ? `${c.id} (không còn dùng được)` : `${c.group.replace('Từ Tra dữ liệu: ', '')}: ${c.label}` }}
       </label>
     </fieldset>
     <label class="flex items-center gap-2 text-body">
