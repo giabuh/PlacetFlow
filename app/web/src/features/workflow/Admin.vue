@@ -15,6 +15,7 @@ import UiFilePicker from '../../ui/UiFilePicker.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UploadPreview from './UploadPreview.vue'
+import TacDong from '../thay-doi/TacDong.vue'
 import { processTitle, roleName } from '../../layout/nav.js'
 import { processHealth } from './admin-health.js'
 
@@ -38,6 +39,18 @@ const managersOf = (row) => {
 }
 
 const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
+
+// "Tác động" of a row: the running version against the one before (GET /api/thay-doi/:key), in a dialog on this page.
+// A process with one version answers 400 with the sentence to show.
+const impact = ref(null) // { name, result, error }
+const openImpact = (row) => run('Đang tải…', async () => {
+  impact.value = { name: processTitle(row), result: null, error: '' }
+  try {
+    impact.value = { ...impact.value, result: await api(`/thay-doi/${encodeURIComponent(row.key)}`) }
+  } catch (e) {
+    impact.value = { ...impact.value, error: e?.message || 'Chưa tính được tác động.' }
+  }
+})
 
 let chosen = 0
 // why: payload empties at once and only the latest choice may fill it, so what is previewed is what is deployed.
@@ -108,7 +121,7 @@ watch(inject(RELOAD), load)
         <template #cell-open="{ row }">
           <span class="flex gap-3">
             <UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton variant="link" @click="navigate('thayDoi', {}, { quyTrinh: row.key })">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
           </span>
         </template>
       </UiTable>
@@ -126,6 +139,11 @@ watch(inject(RELOAD), load)
         <UiFilePicker id="process-files" :key="inputKey" multiple accept=".xml,.dmn" :label="`Chọn tệp ${t('quyTrinh')}`" :review="reviewFiles" @files="choose" />
         <small class="text-micro text-fog">Hệ thống kiểm tra tệp trước khi triển khai: không nhận script, lớp Java hay biểu thức tùy ý. {{ T('hoSo') }} đang chạy giữ luật cũ.</small>
       </div>
+    </UiDialog>
+    <UiDialog :open="!!impact" wide info :title="impact ? `Tác động: ${impact.name}` : ''" description="Phiên bản đang chạy so với phiên bản trước." @close="impact = null">
+      <UiAlert v-if="impact?.error" tone="wait">{{ impact.error }}</UiAlert>
+      <TacDong v-else-if="impact?.result" :result="impact.result" canvas-link />
+      <p v-else class="text-fog" role="status">Đang tính…</p>
     </UiDialog>
   </div>
 </template>

@@ -34,7 +34,6 @@ import HopDen from './features/ekg/HopDen.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
 import VangMat from './features/vang-mat/VangMat.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
-import ThayDoi from './features/thay-doi/ThayDoi.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
@@ -174,7 +173,7 @@ const allowed = computed(() => {
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (['banSao', 'trinhDien', 'quyChe', 'vangMat', 'thayDoi'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['banSao', 'trinhDien', 'quyChe', 'vangMat'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
   if (route.value.name === 'docs') return !loaded.value || issuing.value.capPhat
@@ -182,8 +181,8 @@ const allowed = computed(() => {
 })
 watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
 // Pages folded into others keep their old addresses: Bài học is the Vướng mắc tab, Theo ngày the past-day block of Toàn
-// cảnh (the day kept), Hỏi đáp the box on Tổng quan.
-const MOVED = { baiHoc: () => routeOf('insights'), theoNgay: (q) => routeOf('banSao', {}, q.ngay ? { ngay: q.ngay } : {}), hoiDap: () => routeOf('overview') }
+// cảnh (the day kept), Hỏi đáp the box on Tổng quan, Tác động thay đổi the deploy confirm and the process list's dialog.
+const MOVED = { thayDoi: () => routeOf('admin'), baiHoc: () => routeOf('insights'), theoNgay: (q) => routeOf('banSao', {}, q.ngay ? { ngay: q.ngay } : {}), hoiDap: () => routeOf('overview') }
 watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVED[name](route.value.query ?? {})) }, { immediate: true })
 
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
@@ -256,7 +255,6 @@ onBeforeUnmount(() => {
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <VangMat v-if="route.name === 'vangMat' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
-    <ThayDoi v-if="route.name === 'thayDoi' && allowed" :key="route.query.quyTrinh ?? ''" :user-roles="roles" :username="user.username" :start-key="route.query.quyTrinh" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" />
     <Admin v-if="route.name === 'admin' && allowed" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :user-roles="roles" :username="user.username" :busy="busy" />

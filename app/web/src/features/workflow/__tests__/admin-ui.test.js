@@ -38,7 +38,9 @@ test('the management page lists processes first and opens the file upload in a d
 test('every process opens on the canvas from one button, and a new one starts there', () => {
   const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
   assert.match(admin, /navigate\('canvasOpen', \{ key: row\.key \}\)">Mở<span class="sr-only">/)
-  assert.match(admin, /navigate\('thayDoi', \{\}, \{ quyTrinh: row\.key \}\)">Tác động<span class="sr-only">/)
+  // Tác động opens the impact of the running version in a dialog on this page (the Tác động thay đổi tab is gone).
+  assert.match(admin, /@click="openImpact\(row\)">Tác động<span class="sr-only">/)
+  assert.match(admin, /<TacDong v-else-if="impact\?\.result" :result="impact\.result" canvas-link \/>/)
   assert.match(admin, /label: 'Thao tác', actions: true/)
   assert.match(admin, /navigate\('canvas'\)">Tạo \{\{ t\('quyTrinh'\) \}\}</)
   assert.doesNotMatch(admin, /designer|Chỉ xem|hasSpec|>Khung vẽ<|Vẽ \{\{ t\('quyTrinh'\) \}\} mới/)

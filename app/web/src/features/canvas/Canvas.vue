@@ -73,6 +73,10 @@ const openNewerError = ref('')
 const overwrites = ref(null)
 const confirming = ref(false)
 const deployError = ref('')
+// What the draft changes for a process already deployed (POST /api/thay-doi/:key/nhap), shown in the deploy confirm. A failure
+// is said there and does not block the deploy.
+const impact = shallowRef(null)
+const impactError = ref('')
 const listOpen = ref(false)
 const infoOpen = ref(false)
 const saved = ref(false)
@@ -531,6 +535,16 @@ async function askDeploy() {
     return
   }
   deployError.value = ''
+  impact.value = null
+  impactError.value = ''
+  if (baseVersion.value !== null) {
+    const key = props.processKey ?? graph.value.process.key
+    try {
+      impact.value = await api(`/thay-doi/${encodeURIComponent(key)}/nhap`, { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
+    } catch (e) {
+      impactError.value = e?.message || 'Lỗi không rõ'
+    }
+  }
   confirming.value = true
 }
 function closeDeploy() {
@@ -752,7 +766,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer"
         @open="onImportOpen" @close="closeImport" />
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" @ops="dispatch" @close="infoOpen = false" />
-      <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
+      <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
     </template>
 
     <UiPanel v-else>

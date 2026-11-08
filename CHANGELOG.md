@@ -84,6 +84,10 @@
   - **Vướng mắc** giờ là trang bài học (luật cố định, đếm mọi đề nghị trong 12 tháng). Người duyệt của quy trình chỉ xem; quản trị quy trình ẩn được bài học và đưa vào luật. Địa chỉ `#/bai-hoc` cũ mở thẻ này.
   - **Hồ sơ đang chạy** có nút **Đường đi thực tế** cho lãnh đạo và quản trị quy trình.
   - Trang **Thử vắng mặt** có một tên: **Người then chốt**; tìm nhanh "vắng mặt" vẫn ra.
+- **Tác động thay đổi** không còn là thẻ riêng:
+  - Triển khai bản mới cho một quy trình đã có thì hộp xác nhận hiện thay đổi chạm bao nhiêu bước, dòng luật, Điều quy chế và đề nghị đang chạy, chi tiết thu gọn bên dưới. Không tính được thì báo và vẫn cho triển khai.
+  - Link **Tác động** ở danh sách quy trình mở hộp thoại so phiên bản đang chạy với phiên bản trước. `#/thay-doi` mở danh sách quy trình.
+  - Hub **Quản lý quy trình** còn 2 thẻ: Quy trình, Quy chế.
 - **Theo ngày** và **Hỏi đáp** không còn là trang riêng:
   - Chọn một ngày đã qua ở **Toàn cảnh** thì có thêm khối đơn vị, người đứng đầu, hạn mức tại ngày đó cạnh hôm nay, và các thay đổi từ ngày đó. `#/theo-ngay` mở Toàn cảnh, giữ ngày nếu có.
   - Ô **Hỏi về số liệu** nằm trên **Tổng quan**. `#/hoi-dap` mở Tổng quan. API không đổi.

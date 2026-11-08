@@ -18,7 +18,6 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Văn bản | `#/van-ban` | Nhóm đã cấp văn bản; thấy văn bản nhóm mình cấp. Người nhận mở văn bản của mình bằng **Xem văn bản** trên trang theo dõi hồ sơ |
 | Quản lý quy trình › Quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc` (thấy hết), `quan-tri-quy-trinh` (quy trình mình quản lý) |
-| Quản lý quy trình › Tác động thay đổi | `#/thay-doi` | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị chỉ thấy quy trình nhóm mình quản lý, chỉ quản trị so được bản nháp |
 | Vận hành › Người then chốt | `#/vang-mat` | `ban-giam-doc`, `quan-tri-quy-trinh`; chỉ dữ liệu của các quy trình mình theo dõi |
 | Đồ thị tổ chức › Toàn cảnh (kèm khối tổ chức tại một ngày), màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` (địa chỉ cũ `#/theo-ngay` mở Toàn cảnh) | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
 | Vận hành › Hồ sơ đang chạy | `#/van-hanh` | `ban-giam-doc`, `quan-tri-quy-trinh`, hoặc người duyệt ở một bước của ít nhất một quy trình |
@@ -79,12 +78,12 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
 Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình quản lý.
 
-1. **Quản lý quy trình › Quy trình** liệt kê quy trình của nhóm bạn: phiên bản, số hồ sơ đang chạy, tình trạng. Cột **Thao tác** có **Mở** và **Tác động** (xem phần Tác động thay đổi).
+1. **Quản lý quy trình › Quy trình** liệt kê quy trình của nhóm bạn: phiên bản, số hồ sơ đang chạy, tình trạng. Cột **Thao tác** có **Mở** và **Tác động** (hộp thoại so phiên bản đang chạy với phiên bản trước, xem phần Tác động thay đổi).
 2. **Tạo quy trình** (nút trên trang Quy trình) mở khung vẽ. Thẻ **Tổ chức đã sẵn sàng chưa?** cho biết tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng và vai trò có người giữ chưa.
 3. Vẽ bằng các khối, hoặc mô tả bằng lời rồi bấm **Vẽ giúp tôi** để AI vẽ. Chỗ trợ lý muốn nhắc nằm ở thẻ **Trợ lý ghi chú**. Trợ lý không tự chọn ai được gửi và không triển khai.
 4. Sửa theo **Lỗi và cảnh báo**; mở **Bản đồ dữ liệu** để xem mỗi trường đi từ khối nào tới khối nào.
 5. **▶ Chạy thử** với giá trị mẫu để xem hồ sơ đi nhánh nào (bấm **Từng bước** để đi chậm). Chạy thử không tạo hồ sơ thật.
-6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
+6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Với quy trình đã có, hộp xác nhận cho biết thay đổi chạm vào đâu trước khi bạn bấm **Triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
 7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
 8. **Vận hành › Vướng mắc:** thẻ này gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc.
 9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Vận hành › Hồ sơ đang chạy** của chúng.
@@ -101,12 +100,18 @@ Thẻ **Quản lý quy trình › Quy chế** cho `quan-tri-quy-trinh` và `ban-
 
 ## Tác động thay đổi
 
-Thẻ **Quản lý quy trình › Tác động thay đổi** cho `quan-tri-quy-trinh` (quy trình nhóm mình quản lý) và `ban-giam-doc` (mọi quy trình, chỉ so hai phiên bản). Dùng trước khi triển khai để biết thay đổi chạm vào đâu. Ở **Quản lý quy trình › Quy trình**, link **Tác động** trên mỗi dòng mở thẳng thẻ này cho quy trình đó.
+Không còn thẻ riêng; địa chỉ cũ `#/thay-doi` mở **Quản lý quy trình › Quy trình**.
 
-1. Chọn quy trình, rồi chọn **Bản nháp trên khung vẽ** (chỉ hiện khi trình duyệt này đang giữ bản nháp của bạn cho quy trình đó) hoặc **So hai phiên bản**. Bấm **Xem tác động**.
-2. Đọc câu tóm tắt, rồi các bảng **Bước** (Mới, Bỏ, Đổi, Giữ; kèm số đề nghị đang chờ ở bước đó), **Luật** (dòng luật đổi, thêm, bỏ; dòng chỉ dời chỗ ghi **Dời chỗ**), **Quy chế** (Điều nối với bước hoặc dòng luật: **Khớp**, **Cần xem lại**, **Mất chỗ thực thi**; kèm dòng luật mới chưa có Điều) và **Đang chạy** (số đề nghị mở theo phiên bản, theo đơn vị, và số đang chờ ở bước đổi). Đề nghị đang chạy giữ phiên bản lúc gửi, không tự chuyển sang bản mới.
-3. Bản nháp dựa trên phiên bản cũ hơn bản mới nhất thì có cảnh báo; kết quả vẫn so với bản mới nhất. Nếu thay đổi nằm ngoài bước và dòng luật (ví dụ điều kiện của đường đi), trang chỉ báo là có thay đổi khác.
-4. **Đường đi thực tế:** chọn phiên bản, bấm **Xem đường đi**. Bảng cho biết mỗi bước chuyển đã được đi bao nhiêu lần, nằm trong hay ngoài thiết kế; kèm các bước chưa ai đi qua, các bước bị lặp (ví dụ vòng bổ sung) và giờ trung bình ở từng bước.
+1. **Khi triển khai:** bấm **Triển khai bản mới** cho một quy trình đã có. Hộp xác nhận cho biết bản nháp chạm bao nhiêu bước, dòng luật, Điều quy chế và đề nghị đang chạy. Mở **Xem tác động chi tiết** để xem các bảng:
+   - **Bước:** Mới, Bỏ, Đổi, Giữ; kèm số đề nghị đang chờ ở bước đó.
+   - **Luật:** dòng luật đổi, thêm, bỏ; dòng chỉ dời chỗ ghi **Dời chỗ**.
+   - **Quy chế:** Điều nối với bước hoặc dòng luật, ghi **Khớp**, **Cần xem lại** hay **Mất chỗ thực thi**; kèm dòng luật mới chưa có Điều.
+   - **Đang chạy:** số đề nghị mở theo phiên bản, theo đơn vị, và số đang chờ ở bước đổi.
+
+   Quy trình mới thì không có phần này. Nếu không tính được tác động, hộp xác nhận báo lý do và bạn vẫn triển khai được. Đề nghị đang chạy giữ phiên bản lúc gửi, không tự chuyển sang bản mới.
+2. **Sau khi triển khai:** ở **Quản lý quy trình › Quy trình**, link **Tác động** trên mỗi dòng mở hộp thoại so phiên bản đang chạy với phiên bản trước. Quy trình mới có một phiên bản thì hộp thoại báo chưa có gì để so.
+3. Nếu thay đổi nằm ngoài bước và dòng luật (ví dụ điều kiện của đường đi), chỉ có dòng báo là còn thay đổi khác.
+4. **Đường đi thực tế** nằm ở **Vận hành › Hồ sơ đang chạy** (xem phần Lãnh đạo).
 
 ## Lãnh đạo
 

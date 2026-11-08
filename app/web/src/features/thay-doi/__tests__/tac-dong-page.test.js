@@ -1,27 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// The page as a viewer sees it (server-rendered strings, never fake DOM nodes), fed with the mock's own answers.
+// The impact view (shown in the canvas deploy confirm and from the process list) and the actual paths, as a viewer sees them
+// (server-rendered strings, never fake DOM nodes), fed with the mock's own answers.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import * as F from '../../../../dev/fixtures.js'
 
-const page = (who, over = {}, props = {}) => {
-  const { processes } = F.thayDoiList(who)
-  return renderSfc('features/thay-doi/ThayDoi.vue', { userRoles: F.USERS[who].realm_access.roles, username: 'qt', start: { processes, key: 'mua-sam', ...over }, ...props })
-}
-
-test('before a query: the form with one primary button, no result', async () => {
-  const html = await page('admin')
-  assert.match(html, /Đề nghị mua sắm/)
-  assert.match(html, />Xem tác động</)
-  assert.equal(html.match(/border-blue bg-blue /g).length, 1)
-  assert.doesNotMatch(html, /Bước<\/h3>/)
-})
+const impact = (result, props = {}) => renderSfc('features/thay-doi/TacDong.vue', { result, ...props })
 
 test('a version comparison: steps, rules, clauses, running work and units', async () => {
-  const result = F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' })
-  const html = await page('admin', { result })
+  const html = await impact(F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' }), { canvasLink: true })
   assert.match(html, /aria-live="polite">Thay đổi chạm/)
+  assert.equal(html.match(/aria-live/g).length, 1)
   assert.match(html, />Đổi</)
   assert.match(html, /Tên: Trưởng phòng xem xét → Trưởng phòng duyệt/)
   assert.match(html, /Theo dữ liệu: cb_nhom_truong_don_vi/)
@@ -33,35 +23,25 @@ test('a version comparison: steps, rules, clauses, running work and units', asyn
   assert.match(html, /Mở Quy chế/)
 })
 
-test('a stale draft and a cut-short answer show their alerts; a director sees no canvas link', async () => {
-  const result = F.thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'dxos-canvas/1' } }, limited: true })
-  const html = await page('admin', { result })
+test('a stale draft and a cut-short answer show their alerts; no canvas link unless asked', async () => {
+  const html = await impact(F.thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'dxos-canvas/1' } }, limited: true }))
   assert.match(html, /Bản nháp dựa trên phiên bản 1, đã có phiên bản 2/)
   assert.match(html, /chỉ tính một phần/)
-  const lead = await page('lead', { result: F.thayDoiCompare('lead', 'mua-sam', {}) })
-  assert.doesNotMatch(lead, /Mở khung vẽ/)
+  assert.doesNotMatch(html, /Mở khung vẽ/)
+})
+
+test('no result: only the empty announcing region', async () => {
+  assert.match(await impact(null), /<p class="sr-only" aria-live="polite"><\/p>/)
 })
 
 test('actual paths: designed and off-design edges, the loop, the unused edges and the hours', async () => {
-  const html = await page('admin', { paths: F.thayDoiPaths('admin', 'mua-sam', '1') })
+  const html = await renderSfc('features/thay-doi/DuongDi.vue', { paths: F.thayDoiPaths('admin', 'mua-sam', '1') })
+  assert.match(html, /Phiên bản 1: 5 /)
   assert.match(html, />Theo thiết kế</)
   assert.match(html, />Ngoài thiết kế</)
   assert.match(html, /Chưa ai đi qua/)
   assert.match(html, /Lặp lại/)
   assert.match(html, /22 giờ/)
-})
-
-test('the announcing region is there before any result and holds only the sentence; paths name their version', async () => {
-  const before = await page('admin')
-  assert.match(before, /<p class="sr-only" aria-live="polite"><\/p>/)
-  const shown = await page('admin', { result: F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' }), paths: F.thayDoiPaths('admin', 'mua-sam', '1') })
-  assert.equal(shown.match(/aria-live/g).length, 1)
-  assert.match(shown, /Phiên bản 1: 5 /)
-})
-
-test('a process with one version says there is nothing to compare', async () => {
-  const html = await page('admin', { key: 'tam-ung' })
-  assert.match(html, /Chỉ có một phiên bản, chưa có gì để so/)
 })
 
 test('the mock answers as the routes do', () => {

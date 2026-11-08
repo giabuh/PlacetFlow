@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summary, pathSummary, changeBadge, linkBadge, draftOf, stepDetail, reloadQuery } from '../thay-doi.js'
-import { draftKey } from '../../canvas/model/session.js'
+import { summary, pathSummary, changeBadge, linkBadge, stepDetail } from '../thay-doi.js'
 
 const RESULT = {
   buoc: [{ id: 'a', trangThai: 'giu' }, { id: 'b', trangThai: 'doi' }, { id: 'c', trangThai: 'them' }],
@@ -57,28 +56,3 @@ test('stepDetail lists what differs, names not codes', () => {
 
 const store = (value) => ({ getItem: (k) => (k === draftKey('qt', 'mua-sam', 'canvas') ? value : null) })
 const GRAPH = { format: 'dxos-canvas/1', nodes: [] }
-
-test('draftOf reads the canvas draft of this user and process only when it is whole', () => {
-  assert.deepEqual(draftOf(store(JSON.stringify({ graph: GRAPH, baseVersion: 2 })), 'qt', 'mua-sam'), { graph: GRAPH, baseVersion: 2 })
-  assert.equal(draftOf(store(null), 'qt', 'mua-sam'), null)
-  assert.equal(draftOf(store('{not json'), 'qt', 'mua-sam'), null)
-  assert.equal(draftOf(store(JSON.stringify({ graph: { format: 'x' }, baseVersion: 2 })), 'qt', 'mua-sam'), null)
-  assert.equal(draftOf(store(JSON.stringify({ graph: GRAPH, baseVersion: '2' })), 'qt', 'mua-sam'), null)
-  assert.equal(draftOf(store(JSON.stringify({ graph: GRAPH, baseVersion: 1.5 })), 'qt', 'mua-sam'), null)
-  assert.equal(draftOf(store(JSON.stringify(null)), 'qt', 'mua-sam'), null)
-  assert.equal(draftOf(store(JSON.stringify({ graph: GRAPH, baseVersion: 2 })), 'qt', 'tam-ung'), null)
-  assert.equal(draftOf(null, 'qt', 'mua-sam'), null)
-  assert.equal(draftOf({ getItem: () => { throw new Error('blocked') } }, 'qt', 'mua-sam'), null)
-})
-
-test('reloadQuery: a comparison repeats; a draft query reads the new draft, or falls back to the comparison submit uses', () => {
-  const cmp = { key: 'mua-sam', mode: 'phien-ban', tu: '1', den: '2' }
-  assert.equal(reloadQuery(cmp, { graph: {}, baseVersion: 1 }, null), cmp)
-  const old = { key: 'mua-sam', mode: 'nhap', body: { baseVersion: 1 } }
-  const fresh = { graph: {}, baseVersion: 2 }
-  assert.deepEqual(reloadQuery(old, fresh, null), { key: 'mua-sam', mode: 'nhap', body: fresh })
-  const p = { phienBan: 3, phienBanCu: [2, 1] }
-  assert.deepEqual(reloadQuery(old, null, p), { key: 'mua-sam', mode: 'phien-ban', tu: '2', den: '3' })
-  assert.equal(reloadQuery(old, null, { phienBan: 1, phienBanCu: [] }), null)
-  assert.equal(reloadQuery(old, null, undefined), null)
-})
