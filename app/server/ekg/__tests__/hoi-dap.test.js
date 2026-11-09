@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../../errors.js'
-import { createHoiDap, tokensOf, phrasesOf, keywordLine } from '../hoi-dap.js'
+import { createHoiDap, tokensOf, phrasesOf, keywordLine, periodOf } from '../hoi-dap.js'
 
 const USER = { username: 'tp.mkt', token: 'user-token' }
 const CATALOG = {
@@ -16,7 +16,7 @@ const REQ = { key: 'Request:pi:p1', label: 'Quảng cáo mạng xã hội', scor
   amount: 12_000_000, unit: 'mkt', category: 'qc', vendor: null, vendorName: 'Báo Tuổi Trẻ', submitter: 'nv.mkt', status: 'approved',
   submittedAt: '2026-03-05', decidedAt: '2026-03-07', title: 'Quảng cáo mạng xã hội', reasons: ['Thiếu báo giá', 'Bổ sung hợp đồng'], process: 'mua-sam', year: 2026 } }
 
-function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, now = new Date('2026-12-31T18:00:00Z') } = {}) {
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, lyDo, now = new Date('2026-12-31T18:00:00Z') } = {}) {
   const calls = []
   const prompts = []
   const warns = []
@@ -30,6 +30,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     if (name === 'ekg_hoi_ngan_sach') return [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000, ...budget }]
     if (name === 'ekg_hoi_nut') return nut
     if (name === 'ekg_hoi_tuong_tu') return similar
+    if (name === 'ekg_hoi_ly_do') return lyDo ?? { count: 0, groups: [] }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const call = (name, args) => ({ tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] })
@@ -340,4 +341,64 @@ test('a keyword with no usable word (stop words, other script) filters nothing a
     const { facts } = JSON.parse(h.prompts[1][1].content)
     assert.doesNotMatch(facts[0].chiTiet.join(' '), /Từ khóa/)
   }
+})
+
+test('a period: year, month, quarter to a range of sending dates; anything else refused', () => {
+  assert.deepEqual(periodOf('2026'), { from: '2026-01-01', to: '2026-12-31', label: 'năm 2026' })
+  assert.deepEqual(periodOf('2026-10'), { from: '2026-10-01', to: '2026-10-31', label: 'tháng 10/2026' })
+  assert.deepEqual(periodOf('2028-02'), { from: '2028-02-01', to: '2028-02-29', label: 'tháng 2/2028' }, 'a leap year')
+  assert.deepEqual(periodOf('2026-Q4'), { from: '2026-10-01', to: '2026-12-31', label: 'quý 4/2026' })
+  assert.deepEqual(periodOf('2026-Q1'), { from: '2026-01-01', to: '2026-03-31', label: 'quý 1/2026' })
+  assert.deepEqual(periodOf(' 2026-06 '), { from: '2026-06-01', to: '2026-06-30', label: 'tháng 6/2026' })
+  for (const bad of ['2026-13', '2026-Q5', '26-10', 'tháng 10', '', null, 2026, '1999']) assert.equal(periodOf(bad), null, String(bad))
+})
+
+test('thoi_gian becomes from/to on every tool that reads requests; a bad one is noted, not sent; month and quarter groupings', async () => {
+  const h = harness({ plan: { buoc: [
+    { cong_cu: 'tong_hop', nhom_theo: 'quy', thoi_gian: '2026', trang_thai: 'da-duyet' },
+    { cong_cu: 'tim_ho_so', thoi_gian: '2026-10' },
+    { cong_cu: 'tong_hop', nhom_theo: 'thang', thoi_gian: 'tháng mười' },
+  ] }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Quý nào chi nhiều nhất?')
+  const [t1, t2] = h.rpcs('ekg_hoi_tong_hop').map((c) => c.p)
+  assert.deepEqual([t1.by, t1.from, t1.to, t1.status], ['quarter', '2026-01-01', '2026-12-31', 'approved'])
+  assert.equal(t2.by, 'month')
+  assert.equal('from' in t2, false)
+  assert.deepEqual([h.rpcs('ekg_hoi_ho_so')[0].p.from, h.rpcs('ekg_hoi_ho_so')[0].p.to], ['2026-10-01', '2026-10-31'])
+  assert.match(out.steps[0].label, /Tổng hợp theo quý.*năm 2026 \(theo ngày gửi\)/)
+  assert.match(out.steps[2].label, /thời gian không hợp lệ/)
+})
+
+test('the plan knows today, and the prompts say what spent means and how to compare', async () => {
+  const h = harness({ plan: FIND, answer: GOOD, now: new Date('2026-11-09T03:00:00Z') })
+  await h.hoiDap.ask(USER, 'Quý này thế nào?')
+  assert.equal(JSON.parse(h.prompts[0][1].content).homNay, '2026-11-09')
+  assert.match(h.prompts[0][0].content, /thoi_gian/)
+  assert.match(h.prompts[0][0].content, /da-duyet/)
+  assert.match(h.prompts[0][0].content, /ly_do/)
+  assert.match(h.prompts[1][0].content, /so sánh/i)
+})
+
+test('a period label in a total lets its numbers through the number check', async () => {
+  const tongHop = { count: 2, amount: 3_000_000, groups: [{ group: '2026-Q1', label: 'Quý 1/2026', count: 2, amount: 3_000_000 }] }
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tong_hop', nhom_theo: 'quy' }] }, tongHop,
+    answer: (c) => ({ cau_tra_loi: 'Quý 1/2026 có 2 đề nghị, tổng 3.000.000 đ.', trich_dan: [c.facts[1].id], du_du_lieu: true }) })
+  const out = await h.hoiDap.ask(USER, 'Theo quý?')
+  assert.equal(out.answer.by, 'ai')
+})
+
+test('ly_do: each reason a fact with its count and money, examples as request facts, reason chips do not open', async () => {
+  const ex = { key: 'Request:pi:x1', label: 'Thiết bị · 01/03/2026', props: { amount: 5_000_000, unit: 'mkt', status: 'rejected', submittedAt: '2026-03-01', submitter: 'nv.mkt' } }
+  const lyDo = { count: 3, groups: [{ reason: 'Thiếu báo giá', count: 2, amount: 7_000_000, examples: [ex] }, { reason: 'Bổ sung hợp đồng', count: 1, amount: 1_000_000, examples: [] }] }
+  let seen = null
+  const h = harness({ lyDo, plan: { buoc: [{ cong_cu: 'ly_do', trang_thai: 'tu-choi', don_vi: 'mkt', thoi_gian: '2026-Q1' }] },
+    answer: (c) => { seen = c.facts; return { cau_tra_loi: 'Hay gặp nhất là Thiếu báo giá, 2 đề nghị.', trich_dan: [c.facts[0].id, c.facts[2].id], du_du_lieu: true } } })
+  const out = await h.hoiDap.ask(USER, 'Vì sao bị từ chối?')
+  assert.deepEqual(h.rpcs('ekg_hoi_ly_do')[0].p, { unit: 'mkt', status: 'rejected', from: '2026-01-01', to: '2026-03-31' })
+  assert.deepEqual(seen.map((f) => f.loai), ['Lý do', 'Lý do', 'Đề nghị'], 'reasons first, examples after')
+  assert.deepEqual(seen[0].chiTiet.slice(0, 2), ['Số đề nghị: 2', 'Tổng tiền: 7.000.000 đ'])
+  assert.ok(!JSON.stringify(seen).includes('nv.mkt'), 'never the submitter')
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(out.citations.map((c) => c.open), [false, true])
+  assert.match(out.steps[0].label, /^Lý do hay gặp/)
 })
