@@ -6,6 +6,7 @@ import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { config, t, T } from '../../core/terms.js'
 import { routeOf } from '../../core/router.js'
+import { BOT_TEXT } from './chat-bot.js'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -64,6 +65,15 @@ const domainTools = computed(() => [
     displayUrl: '#/hop-den · /v/:id',
     icon: 'ledger',
     badge: 'Sổ cái SHA-256',
+  },
+  {
+    id: 'chatbot',
+    name: 'Trợ lý Chat @dxos & Kiểm toán',
+    description: BOT_TEXT.portalDesc,
+    url: `${routeOf('overview')}?chat=1`,
+    displayUrl: '#/tong-quan · @dxos · /lệnh',
+    icon: 'chat',
+    badge: BOT_TEXT.portalBadge,
   },
 ])
 

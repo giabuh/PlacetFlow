@@ -28,6 +28,7 @@ import { definitions, managersOf } from './workflow/definitions.js'
 import { userRoutes } from './org/users.js'
 import { unitRoutes } from './org/units.js'
 import { chatRoutes } from './integrations/chat.js'
+import { chatBotRoutes } from './integrations/chat-bot.js'
 import { appRoutes } from './integrations/apps.js'
 import { startChatNotifier } from './integrations/chat-notify.js'
 import { startWebhook } from './integrations/webhook.js'
@@ -141,6 +142,7 @@ insightRoutes(app, ctx)
 processRoutes(app, ctx)
 systemRoutes(app, ctx)
 chatRoutes(app, ctx)
+chatBotRoutes(app, ctx)
 appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)

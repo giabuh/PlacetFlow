@@ -19,7 +19,10 @@ import { remapGraph } from '../../server/canvas/import.js'
 import { normalizeSpec } from '../../server/builder/spec-normalize.js'
 import { portsOf } from '../src/features/canvas/model/contract.js'
 import { availableTemplates } from '../../server/workflow/templates.js'
+import { createChatBot } from '../../server/integrations/chat-bot.js'
 import { SOURCES } from '../../test/support/test-sources.js'
+
+const mockChatBot = createChatBot()
 
 const params = new URLSearchParams(location.search)
 const who = F.USERS[params.get('as')] ? params.get('as') : 'ctsv'
@@ -89,6 +92,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   }
   if (get && route === '/roles') return F.roles()
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
+  if (get && route === '/chat-bot/state') return mockChatBot.state({ user: { username: user.preferred_username, name: user.name } })
+  if (method === 'POST' && route === '/chat-bot/ask') return mockChatBot.ask({ username: body?.asUser || user.preferred_username, question: body?.question, channel: body?.channel })
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
     if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')
