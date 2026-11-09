@@ -16,9 +16,13 @@ export function figureOf(res, lay) {
     return { kind: 'money', value: lay === 'limit' ? Number(b.limit) : Number(b.limit) - Number(b.approved) - Number(b.pending) }
   }
   const groups = Array.isArray(res?.groups) ? res.groups : []
+  const by = lay === 'max-label' ? 'amount' : groups[0]?.reason !== undefined ? 'count' : 'amount'
   const g = lay === 'max-label' ? largest(groups, 'amount') : groups[0]
   const value = g?.reason ?? g?.label
-  return typeof value === 'string' && value ? { kind: 'label', value } : null
+  if (typeof value !== 'string' || !value) return null
+  // A tie has no single top: any of the tied labels is right.
+  const tied = groups.filter((x) => x !== g && Number(x[by]) === Number(g[by])).map((x) => x.reason ?? x.label).filter(Boolean)
+  return tied.length ? { kind: 'label', value, any: tied } : { kind: 'label', value }
 }
 
 const fold = (s) => String(s).normalize('NFC').toLowerCase()
@@ -29,6 +33,7 @@ export function says(text, f) {
   if (f.kind === 'money') return numbersOf(t).includes(vnd(f.value).replace(/ đ$/, ''))
   if (f.kind === 'count') return numbersOf(t).includes(String(f.value))
   // "Tháng 10/2026" also reads "tháng 10 năm 2026".
+  if (f.any) return [f.value, ...f.any].some((value) => says(t, { kind: 'label', value }))
   const p = PERIOD.exec(f.value)
   if (p) return new RegExp(`${fold(p[1])}\\s+${p[2]}(?!\\d)`, 'u').test(fold(t))
   return fold(t).includes(fold(f.value))

@@ -14,6 +14,10 @@ test('the figure a case expects, read from the answer of the SQL function', () =
   assert.deepEqual(figureOf(ns, 'left'), { kind: 'money', value: 347.7e6 })
   assert.deepEqual(figureOf(ns, 'limit'), { kind: 'money', value: 800e6 })
   assert.equal(figureOf({ groups: [] }, 'top-label'), null, 'nothing to expect')
+  const tie = figureOf({ groups: [{ reason: 'Thiếu báo giá', count: 4 }, { reason: 'Sai mã', count: 4 }, { reason: 'Quá hạn', count: 2 }] }, 'top-label')
+  assert.deepEqual(tie, { kind: 'label', value: 'Thiếu báo giá', any: ['Sai mã'] }, 'a tie on count')
+  assert.ok(says('Hay gặp nhất là sai mã.', tie) && !says('Hay gặp nhất là quá hạn.', tie))
+  assert.deepEqual(figureOf({ groups: [{ label: 'X', amount: 9 }, { label: 'Y', amount: 9 }] }, 'top-label'), { kind: 'label', value: 'X', any: ['Y'] }, 'a tie on amount')
   assert.equal(figureOf([], 'left'), null, 'no budget')
 })
 
