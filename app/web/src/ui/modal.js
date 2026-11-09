@@ -11,6 +11,8 @@ export function useModal(open, { box, close }) {
 
   function onKey(event) {
     if (event.key !== 'Escape') return
+    // An open dropdown/popup inside the dialog gets this Esc first (its own handler closes it); the next one closes the dialog.
+    if (document.querySelector?.('[aria-haspopup][aria-expanded="true"]')) return
     event.stopPropagation()
     event.preventDefault()
     close()
