@@ -824,7 +824,7 @@ async function realQuyChe() {
         budgets: [{ unit: 'mkt', label: 'Phòng Marketing', limit: 600e6, headThreshold: 5e6 }, { unit: 'kho', label: 'Kho vận', limit: 300e6, headThreshold: 3e6 }] }
     }
     if (path === '/workflow-dmn/dmn-rule/execute') {
-      const v = opts.body.inputVariables
+      const v = Object.fromEntries(opts.body.inputVariables.map((x) => [x.name, x.value]))
       const up = v.dm_nguong_truong_phong < v.soTien
       return { resultVariables: [[{ name: 'capDuyet', value: up ? 'ban-giam-doc' : 'truong-phong' }, { name: 'lyDoChuyenCap', value: up ? 'Vượt ngưỡng Trưởng phòng được duyệt' : '' }]] }
     }

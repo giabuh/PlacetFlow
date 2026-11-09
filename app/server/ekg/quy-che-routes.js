@@ -15,6 +15,7 @@ import { dmnXml } from './dmn-cache.js'
 import { splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState, unpin } from './quy-che.js'
 import { leversOf, tableOf, variablesOf, resultOf, casesOf, summarize, moneyChange, formOf, pool } from './mo-phong.js'
 import { executeDecision } from '../workflow/rules.js'
+import { typed } from '../sources/lookup.js'
 import { vnToday } from './dates.js'
 
 const enc = encodeURIComponent
@@ -336,7 +337,9 @@ app.post('/api/quy-che/:ma/mo-phong', async (req) => {
     if (!tables.size) throw new HttpError(400, NO_SIM)
     const cases = casesOf({ requests, budgets, changes: thayDoi, processes: [...tables.keys()], today })
     if (cases.length > MAX_CASES) throw new HttpError(422, SIM_TOO_MANY)
-    const decide = async (t, c, values) => resultOf((await executeDecision(gw, svc, t.key, variablesOf(t.inputs, { amount: c.amount, ...values })))[0], t.outputs)
+    // Flowable's REST execute takes typed variables: [{ name, type, value }].
+    const asRest = (vars) => Object.entries(vars).map(([name, v]) => typed(name, v, typeof v === 'boolean' ? 'boolean' : 'number'))
+    const decide = async (t, c, values) => resultOf((await executeDecision(gw, svc, t.key, asRest(variablesOf(t.inputs, { amount: c.amount, ...values }))))[0], t.outputs)
     let pairs
     try {
       pairs = await pool(cases, SIM_PARALLEL, async (c) => {

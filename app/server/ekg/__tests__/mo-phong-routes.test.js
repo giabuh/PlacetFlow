@@ -50,9 +50,12 @@ async function harness(t, user = ADMIN, db = {}) {
     }
     if (path === '/workflow-dmn/dmn-rule/execute') {
       if (db.flowableDown) throw Object.assign(new Error('Flowable 503'), { status: 503 })
-      calls.execute.push(opts.body)
+      // As Flowable: a list of typed variables, never an object.
+      assert.ok(Array.isArray(opts.body.inputVariables) && opts.body.inputVariables.every((v) => v.name && ['boolean', 'long', 'double'].includes(v.type)))
+      const vars = Object.fromEntries(opts.body.inputVariables.map((v) => [v.name, v.value]))
+      calls.execute.push({ decisionKey: opts.body.decisionKey, inputVariables: vars })
       if (db.hold) { db.entered(); await db.hold }
-      const [level, reason] = capDuyet(opts.body.inputVariables)
+      const [level, reason] = capDuyet(vars)
       return { resultVariables: [[{ name: 'capDuyet', value: level }, { name: 'lyDoChuyenCap', value: reason }]] }
     }
     throw new Error(`Unexpected gateway request: ${path}`)
