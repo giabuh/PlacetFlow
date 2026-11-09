@@ -80,6 +80,12 @@ test('money in a clause, and the one amount a new version changed', () => {
   assert.deepEqual(moneyIn('Trưởng phòng duyệt đến 50 triệu; trên 1,5 tỷ thì họp; tạm ứng 50.000.000 đồng hoặc 200.000đ'), [50e6, 1.5e9, 50e6, 200e3])
   assert.deepEqual(moneyIn('Điều 4 có 3 khoản và 3 điều kiện, năm 2026'), [], 'numbers without money; "3 điều" is not 3 đ')
   assert.deepEqual(moneyChange('duyệt đến 50 triệu đồng, quỹ 2 tỷ', 'duyệt đến 30 triệu đồng, quỹ 2 tỷ'), { cu: 50e6, moi: 30e6 })
+  // The demo's Điều 4: version 2 lowers the example and adds a sentence with an amount of its own.
+  assert.deepEqual(moneyChange('của đơn vị mình, ví dụ 50 triệu đồng đối với Phòng Marketing. Đề nghị vượt ngưỡng thì Ban Giám đốc duyệt.',
+    'của đơn vị mình, ví dụ 30 triệu đồng đối với Phòng Marketing. Đề nghị vượt ngưỡng thì Ban Giám đốc duyệt. Đề nghị từ 200 triệu đồng trở lên phải có ý kiến của Kế toán trưởng.'),
+  { cu: 50e6, moi: 30e6 }, 'an added amount is not a change')
+  assert.equal(moneyChange('đến 50 triệu', 'đến 50 triệu; từ 200 triệu thì họp'), null, 'only an amount added')
+  assert.deepEqual(moneyChange('quỹ 5 triệu, quỹ 7 triệu', 'quỹ 5 triệu, quỹ 9 triệu'), { cu: 7e6, moi: 9e6 }, 'the same words twice pair in order')
   assert.equal(moneyChange('50 triệu và 2 tỷ', '30 triệu và 1 tỷ'), null, 'two amounts changed')
   assert.equal(moneyChange('50 triệu', 'năm mươi triệu'), null, 'a different number of amounts')
   assert.equal(moneyChange('50 triệu', 'đến 50 triệu đồng'), null, 'only words changed')

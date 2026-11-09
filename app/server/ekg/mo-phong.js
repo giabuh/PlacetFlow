@@ -108,17 +108,28 @@ export function summarize(pairs, units = new Map()) {
 // Amounts of money written in a clause, in order: "50 triệu", "1,5 tỷ", "50.000.000 đồng", "200.000đ".
 const UNIT = { 'tỷ': 1e9, 'triệu': 1e6, 'nghìn': 1e3, 'ngàn': 1e3, 'vnđ': 1, 'đồng': 1, 'đ': 1 }
 const MONEY = /(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(tỷ|triệu|nghìn|ngàn|vnđ|đồng|đ)(?!\p{L})/giu
-export function moneyIn(text) {
-  return [...String(text ?? '').normalize('NFC').matchAll(MONEY)]
-    .map((m) => Math.round(Number(m[1].replace(/\./g, '').replace(',', '.')) * UNIT[m[2].toLowerCase()]))
+// Each with the (up to) three words written just before it, numbers left out: what the amount is about.
+function amounts(text) {
+  const s = String(text ?? '').normalize('NFC')
+  return [...s.matchAll(MONEY)].map((m) => ({
+    value: Math.round(Number(m[1].replace(/\./g, '').replace(',', '.')) * UNIT[m[2].toLowerCase()]),
+    about: (s.slice(0, m.index).toLowerCase().match(/\p{L}+/gu) ?? []).slice(-3).join(' '),
+  }))
 }
-// The one amount a new version of a clause changed; null when none, several, or a different number of amounts.
+export const moneyIn = (text) => amounts(text).map((a) => a.value)
+// The one amount a new version of a clause changed: amounts are paired by the words before them (in order, when the same
+// words come twice); an amount with no pair was added or removed and is not a change. null when no pair or several pairs
+// changed value.
 export function moneyChange(before, after) {
-  const a = moneyIn(before)
-  const b = moneyIn(after)
-  if (a.length !== b.length) return null
-  const diff = a.map((x, i) => [x, b[i]]).filter(([x, y]) => x !== y)
-  return diff.length === 1 ? { cu: diff[0][0], moi: diff[0][1] } : null
+  const left = amounts(after)
+  const diff = []
+  for (const a of amounts(before)) {
+    const i = left.findIndex((b) => b.about === a.about)
+    if (i < 0) continue
+    const [b] = left.splice(i, 1)
+    if (b.value !== a.value) diff.push({ cu: a.value, moi: b.value })
+  }
+  return diff.length === 1 ? diff[0] : null
 }
 
 // The form the page opens with: each unit's values today, and the clause's changed amount suggested in the one field its
