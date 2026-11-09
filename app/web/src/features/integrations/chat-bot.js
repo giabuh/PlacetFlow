@@ -1,105 +1,82 @@
 // SPDX-License-Identifier: Apache-2.0
-// Labels, quick-prompt chips, RBAC badges, and engine metadata for the Mattermost & Web Departmental Assistant (@dxos).
-// Keeping domain strings in this helper module keeps Vue templates free of hardcoded dictionary words.
+// Labels, scenario buttons, markdown cleaner, and route helpers for the Mattermost @dxos Department Assistant panel.
 
 export const BOT_TEXT = {
-  panelTitle: 'Trợ lý Hỏi đáp Kênh Chat (@dxos) & Nhật ký Kiểm toán Phân quyền',
-  panelSubtitle: 'Hỏi trực tiếp bằng @dxos hoặc gõ lệnh / giống Telegram ngay trong kênh làm việc · Xử lý đa luồng tức thời bằng Luật DMN & Đồ thị EKG (< 10ms) · Phân quyền 3 cấp & ghi log kiểm toán từng câu hỏi',
-  portalBadge: 'Bot @dxos · Lệnh / · Kiểm toán RBAC',
-  portalDesc: 'Nhắn @dxos hoặc gõ lệnh /quy-che, /han-muc, /ngan-sach trong kênh phòng ban; tự động kiểm tra quyền hạn và ghi nhật ký kiểm toán.',
-  kpiTotal: 'Tổng lượt hỏi bot @dxos',
-  kpiRuleEkg: 'Xử lý bằng Luật DMN & EKG',
-  kpiRuleEkgNote: 'Không nghẽn cổ chai khi hỏi đồng thời',
-  kpiCache: 'Phản hồi từ Bộ nhớ đệm 60s',
-  kpiBlocked: 'Đã chặn vượt quyền (RBAC)',
-  kpiBlockedNote: 'Tự động từ chối & ghi log kiểm toán',
-  chatHeader: 'Kênh Chat Mattermost · Trợ lý @dxos',
-  auditHeader: 'Nhật ký Kiểm toán Hỏi đáp (Ai · Phòng nào · Hỏi gì)',
-  selectChannel: 'Kênh làm việc',
-  selectPersona: 'Đóng vai nhân sự (Test phân quyền 3 cấp)',
-  filterUnitLabel: 'Lọc theo bộ phận',
+  panelTitle: 'Trợ lý Hỏi đáp Kênh Chat @dxos (Mattermost) & Nhật ký Phân quyền',
+  panelSubtitle: 'Nhân sự hỏi quy chế, hạn mức, ngân sách ngay trong Mattermost · Tự động kiểm tra quyền theo bộ phận và ghi nhật ký kiểm toán.',
+  openMattermost: 'Mở Mattermost (/chat) ↗',
+  portalBadge: 'Bot @dxos · Mattermost',
+  portalDesc: 'Hỏi quy chế, hạn mức, ngân sách ngay trong kênh Mattermost bằng @dxos hoặc lệnh /; tự động phân quyền theo bộ phận và lưu nhật ký kiểm toán.',
+  step1Title: '1. Hỏi trực tiếp trong Mattermost',
+  step1Desc: 'Tag @dxos kèm câu hỏi hoặc gõ /han-muc, /quy-che, /ngan-sach, /viec-cho trong kênh bộ phận.',
+  step2Title: '2. Phân quyền 3 cấp rõ ràng',
+  step2Desc: 'Nhân viên: hỏi quy chế, hạn mức · Trưởng bộ phận: xem ngân sách & việc chờ bộ phận mình · Ban Giám đốc: xem toàn công ty.',
+  step3Title: '3. Chống nghẽn & ghi nhật ký',
+  step3Desc: 'Trả lời tức thời (< 10ms) từ bảng luật DMN & đồ thị EKG; tự động chặn và ghi log nếu hỏi sang bộ phận khác.',
+  kpiTotal: 'Tổng câu hỏi đã nhận',
+  kpiAllowed: 'Câu hỏi đúng thẩm quyền',
+  kpiBlocked: 'Truy vấn vượt quyền đã chặn',
+  leftTitle: 'Hỏi thử trợ lý @dxos & kiểm tra phân quyền',
+  selectPersona: 'Chọn tư cách người hỏi để thử quyền hạn:',
+  scenarioLabel: 'Hoặc bấm chọn nhanh 1 tình huống mẫu:',
+  inputPlaceholder: 'Nhập câu hỏi (VD: @dxos mua thiết bị 45 triệu cần ai duyệt?) hoặc lệnh /han-muc, /ngan-sach...',
+  sendBtn: 'Hỏi @dxos',
+  sendingBtn: 'Đang trả lời…',
+  latestReplyLabel: 'Phản hồi từ trợ lý @dxos',
+  rightTitle: 'Nhật ký Kiểm toán Hỏi đáp (Ai · Bộ phận nào · Hỏi gì)',
+  filterUnitLabel: 'Bộ phận',
   filterStatusLabel: 'Trạng thái quyền',
   allUnits: 'Tất cả bộ phận',
   allStatuses: 'Tất cả trạng thái',
-  statusAllowed: 'Hợp lệ (Cho phép)',
+  statusAllowed: 'Được phép',
   statusBlocked: 'Bị chặn vượt quyền',
-  inputPlaceholder: 'Gõ @dxos câu hỏi hoặc lệnh /han-muc 45tr, /ngan-sach, /quy-che...',
-  sendBtn: 'Gửi vào kênh',
-  sendingBtn: 'Đang xử lý…',
-  architectureNote: 'Kiến trúc chống nghẽn 3 tầng: Tầng 1 (Luật DMN & Đồ thị EKG < 10ms) xử lý 85% câu hỏi · Tầng 2 (Cache theo bộ phận 60s < 2ms) triệt tiêu câu hỏi trùng · Tầng 3 (Kiểm soát RBAC) chặn truy cập chéo bộ phận.',
-  emptyAudit: 'Chưa có bản ghi kiểm toán nào khớp bộ lọc.',
+  emptyAudit: 'Chưa có câu hỏi nào khớp bộ lọc.',
 }
 
-export const QUICK_PROMPTS = [
+export const QUICK_SCENARIOS = [
   {
     id: 'han-muc-45',
-    label: '/han-muc 45tr',
-    desc: 'Tra cứu ai duyệt & cần mấy báo giá',
-    question: '/han-muc 45tr mua thiết bị sự kiện',
-    badge: 'Tất cả nhân sự',
-  },
-  {
-    id: 'mention-80',
-    label: '@dxos mua phần mềm 80tr cần ai duyệt?',
-    desc: 'Hỏi tự nhiên bằng @dxos',
-    question: '@dxos mua phần mềm 80 triệu cần ai duyệt và giấy tờ gì?',
-    badge: '@dxos',
+    title: 'Hỏi hạn mức duyệt 45 triệu',
+    scope: 'Mọi nhân sự',
+    question: '@dxos mua thiết bị sự kiện 45 triệu cần cấp nào duyệt và mấy báo giá?',
   },
   {
     id: 'quy-che',
-    label: '/quy-che công tác phí',
-    desc: 'Định mức khách sạn & phụ cấp',
-    question: '/quy-che công tác phí',
-    badge: 'Quy chế',
+    title: 'Hỏi định mức công tác phí',
+    scope: 'Mọi nhân sự',
+    question: '/quy-che công tác phí và khách sạn',
   },
   {
     id: 'ngan-sach-own',
-    label: '/ngan-sach',
-    desc: 'Xem số dư ngân sách bộ phận mình',
+    title: 'Xem ngân sách bộ phận mình',
+    scope: 'Trưởng bộ phận+',
     question: '/ngan-sach',
-    badge: 'Trưởng bộ phận+',
   },
   {
     id: 'ngan-sach-cross',
-    label: '/ngan-sach kho (Test chặn chéo)',
-    desc: 'Thử hỏi ngân sách bộ phận khác',
+    title: 'Thử xem ngân sách Kho vận (Chặn chéo)',
+    scope: 'Test chặn vượt quyền',
     question: '/ngan-sach kho',
-    badge: 'Test chặn RBAC',
-  },
-  {
-    id: 'viec-cho',
-    label: '/viec-cho',
-    desc: 'Các mục đang chờ duyệt của bộ phận',
-    question: '/viec-cho',
-    badge: 'Trưởng bộ phận+',
-  },
-  {
-    id: 'ncc',
-    label: '/ncc',
-    desc: 'Tra cứu đối tác nhà cung cấp chuẩn',
-    question: '/ncc',
-    badge: 'EKG',
   },
   {
     id: 'toan-canh',
-    label: '/toan-canh',
-    desc: 'Điểm nghẽn & ngân sách toàn công ty',
+    title: 'Xem điểm nghẽn toàn công ty',
+    scope: 'Chỉ Ban Giám đốc',
     question: '/toan-canh',
-    badge: 'Chỉ Giám đốc',
   },
 ]
 
 export const ENGINE_META = {
-  rule_dmn: { label: 'Tầng 1 · Luật DMN & Quy chế', tone: 'info' },
-  ekg_graph: { label: 'Tầng 1 · Đồ thị tri thức EKG', tone: 'good' },
-  cache: { label: 'Tầng 2 · Cache bộ phận (60s)', tone: 'current' },
-  llm_ai: { label: 'Tầng 3 · AI Tổng hợp', tone: 'wait' },
+  rule_dmn: { label: 'Bảng luật DMN & Quy chế', tone: 'info' },
+  ekg_graph: { label: 'Đồ thị tri thức EKG', tone: 'good' },
+  cache: { label: 'Bộ nhớ đệm bộ phận (60s)', tone: 'current' },
+  llm_ai: { label: 'AI Tổng hợp', tone: 'wait' },
 }
 
 export const ACCESS_META = {
-  allowed: { label: 'Đúng thẩm quyền', tone: 'good' },
-  denied_role: { label: 'Chặn: Vượt cấp vai trò', tone: 'bad' },
-  denied_unit: { label: 'Chặn: Khác bộ phận', tone: 'bad' },
+  allowed: { label: 'Được phép', tone: 'good' },
+  denied_role: { label: 'Bị chặn: Vượt cấp chức vụ', tone: 'bad' },
+  denied_unit: { label: 'Bị chặn: Khác bộ phận', tone: 'bad' },
 }
 
 export const TIER_LABELS = {
@@ -109,7 +86,7 @@ export const TIER_LABELS = {
 }
 
 export function engineLabel(engine) {
-  return ENGINE_META[engine]?.label || 'Tầng 1 · Luật DMN'
+  return ENGINE_META[engine]?.label || 'Bảng luật DMN'
 }
 
 export function engineTone(engine) {
@@ -126,4 +103,80 @@ export function accessTone(status) {
 
 export function tierLabel(tier) {
   return TIER_LABELS[tier] || tier
+}
+
+// Strip raw Markdown markers (**bold**, *italic*, `code`) so Vue text blocks look clean and readable.
+export function cleanMarkdownLine(line) {
+  return String(line || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim()
+}
+
+export function parseAnswerLines(answer) {
+  const rawLines = String(answer || '')
+    .split('\n')
+    .map((l) => cleanMarkdownLine(l))
+    .filter(Boolean)
+  const headline = rawLines[0] || ''
+  const bullets = rawLines.slice(1).map((l) => l.replace(/^[-•]\s*/, ''))
+  return { headline, bullets }
+}
+
+// Fix any legacy route hash so every action button lands on an existing screen in router.js.
+export function normalizeActionHref(href) {
+  const h = String(href || '').trim()
+  if (!h) return '#/quy-trinh'
+  if (h.startsWith('#/danh-muc')) return '#/quy-trinh'
+  if (h.startsWith('#/cua-toi')) return '#/de-nghi'
+  if (h.startsWith('#/van-ban')) return '#/quy-che'
+  return h
+}
+
+export function actionsForRecord(record) {
+  if (record?.access_status && record.access_status !== 'allowed' && record?.accessStatus && record.accessStatus !== 'allowed') {
+    return []
+  }
+  const status = record?.access_status || record?.accessStatus || 'allowed'
+  if (status !== 'allowed') return []
+
+  const rawActions = Array.isArray(record?.actions) && record.actions.length ? record.actions : defaultActionsByIntent(record?.intent)
+  return rawActions.map((a) => ({
+    label: a.label === 'Tạo nháp với số tiền này' ? 'Tạo đề nghị mới' : a.label,
+    href: normalizeActionHref(a.href),
+  }))
+}
+
+function defaultActionsByIntent(intent) {
+  switch (intent) {
+    case 'han_muc':
+    case 'tao_nhap':
+      return [
+        { label: 'Tạo đề nghị mới', href: '#/quy-trinh' },
+        { label: 'Xem trang Quy chế', href: '#/quy-che' },
+      ]
+    case 'ngan_sach':
+    case 'toan_canh':
+    case 'ncc':
+      return [
+        { label: 'Mở Đồ thị tổ chức', href: '#/ban-sao' },
+        { label: 'Xem trang Quy chế', href: '#/quy-che' },
+      ]
+    case 'viec_cho':
+    case 'tom_tat':
+      return [
+        { label: 'Mở Hộp việc cần xử lý', href: '#/viec' },
+        { label: 'Mở Hộp đen quyết định', href: '#/hop-den' },
+      ]
+    case 'de_nghi':
+      return [
+        { label: 'Mở Đề nghị của tôi', href: '#/de-nghi' },
+      ]
+    default:
+      return [
+        { label: 'Xem trang Quy chế', href: '#/quy-che' },
+        { label: 'Tạo đề nghị mới', href: '#/quy-trinh' },
+      ]
+  }
 }

@@ -60,7 +60,7 @@ SELECT * FROM (VALUES
   ('nv.mkt', 'Vũ Đức Long', 'mkt', 'Phòng Marketing', 'Nhân viên Marketing', 'nhan-vien', 'phong-marketing', 'mention',
    '@dxos mua thiết bị sự kiện 45 triệu cần cấp nào duyệt và mấy báo giá?', 'han_muc', 'mkt', 'rule_dmn', 'allowed',
    '⚖️ Kết quả tra cứu Luật DMN & Quy chế cho khoản chi 45.000.000 ₫: Lộ trình Trưởng bộ phận → Kế toán thẩm định → Ban Giám đốc phê duyệt cuối. Bắt buộc tối thiểu 03 báo giá độc lập.',
-   '["Bảng quyết định DMN dmn_han_muc_duyet · Điều 5.1"]'::jsonb, '[{"label":"Tạo nháp với số tiền này","href":"#/danh-muc?amount=45000000"}]'::jsonb, 3, now() - interval '18 minutes'),
+   '["Bảng quyết định DMN dmn_han_muc_duyet · Điều 5.1"]'::jsonb, '[{"label":"Tạo đề nghị mới","href":"#/quy-trinh"},{"label":"Xem Quy chế","href":"#/quy-che"}]'::jsonb, 3, now() - interval '18 minutes'),
   ('nv.mkt', 'Vũ Đức Long', 'mkt', 'Phòng Marketing', 'Nhân viên Marketing', 'nhan-vien', 'phong-marketing', 'slash',
    '/han-muc 45tr', 'han_muc', 'mkt', 'cache', 'allowed',
    '⚖️ Kết quả tra cứu Luật DMN & Quy chế cho khoản chi 45.000.000 ₫ (Phản hồi tức thời từ Bộ nhớ đệm phòng Marketing 60s).',

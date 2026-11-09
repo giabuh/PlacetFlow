@@ -375,8 +375,8 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: [rule.ruleRef, 'Đồ thị tri thức EKG · Nút Policy: Quy chế Mua sắm & Thanh toán 2026'],
         actions: [
-          { label: 'Tạo nháp với số tiền này', href: `#/danh-muc?amount=${amt}` },
-          { label: 'Xem trên Đồ thị tổ chức', href: '#/ban-sao' },
+          { label: 'Tạo đề nghị mới', href: '#/quy-trinh' },
+          { label: 'Xem Quy chế & Định mức', href: '#/quy-che' },
         ],
       }
     }
@@ -396,8 +396,8 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: [`EKG Node: budget:${unitCode}_2026`, `Vai trò truy vấn: ${actor.chucVu} (${actor.tenDonVi})`],
         actions: [
-          { label: 'Mở nút Ngân sách trên Đồ thị', href: '#/ban-sao' },
-          { label: 'Xem báo cáo Tổng quan', href: '#/tong-quan' },
+          { label: 'Mở Đồ thị tổ chức', href: '#/ban-sao' },
+          { label: 'Xem Quy chế ngân sách', href: '#/quy-che' },
         ],
       }
     }
@@ -417,7 +417,7 @@ function buildTier1Response(actor, parsed) {
         citations: [`Flowable Runtime Tasks · Bộ phận ${unitName}`, 'Đồ thị EKG · Nút Case & Decision'],
         actions: [
           { label: 'Mở Hộp việc để xử lý', href: '#/viec' },
-          { label: 'Xem Hộp đen quyết định', href: '#/hop-den' },
+          { label: 'Xem Vận hành', href: '#/van-hanh' },
         ],
       }
     }
@@ -437,7 +437,7 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: ['EKG Graph Snapshot · 98 thực thể & 94 liên kết', 'Bảng tổng hợp rủi ro điều hành 2026'],
         actions: [
-          { label: 'Mở Đồ thị tổ chức Toàn cảnh', href: '#/ban-sao' },
+          { label: 'Mở Đồ thị tổ chức', href: '#/ban-sao' },
           { label: 'Mở Hộp việc Ban Giám đốc', href: '#/viec' },
         ],
       }
@@ -454,7 +454,8 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: ['EKG Node Type: Vendor (Nhà cung cấp)', 'Danh mục đối tác chuẩn hóa 2026'],
         actions: [
-          { label: 'Xem mạng lưới Nhà cung cấp trên Đồ thị', href: '#/ban-sao' },
+          { label: 'Xem trên Đồ thị tổ chức', href: '#/ban-sao' },
+          { label: 'Tạo đề nghị mua sắm', href: '#/quy-trinh' },
         ],
       }
     }
@@ -466,7 +467,7 @@ function buildTier1Response(actor, parsed) {
         engine: 'rule_dmn',
         latencyMs: 4,
         answer: [
-          `✨ **Đã chuẩn bị sẵn biểu mẫu khởi tạo nhanh cho ${actor.hoTen} (${actor.tenDonVi}):**`,
+          `✨ **Đã chuẩn bị thông tin khởi tạo nhanh cho ${actor.hoTen} (${actor.tenDonVi}):**`,
           `- **Nội dung trích xuất:** *"${parsed.cleanText || 'Tạm ứng / Mua sắm phục vụ công việc'}"*`,
           `- **Số tiền dự kiến:** **${fmtVnd(amt)}**`,
           `- **Luồng quy trình tự động chọn:** ${rule.tierLabel}`,
@@ -474,7 +475,8 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: [rule.ruleRef],
         actions: [
-          { label: 'Mở biểu mẫu khởi tạo ngay', href: '#/danh-muc' },
+          { label: 'Chọn quy trình để tạo ngay', href: '#/quy-trinh' },
+          { label: 'Xem Đề nghị của tôi', href: '#/de-nghi' },
         ],
       }
     }
@@ -492,7 +494,7 @@ function buildTier1Response(actor, parsed) {
         citations: ['Bộ máy thẩm định tác động EKG Impact Service', 'Hộp đen quyết định DMN'],
         actions: [
           { label: 'Mở Hộp đen quyết định', href: '#/hop-den' },
-          { label: 'Đi tới Hộp việc phê duyệt', href: '#/viec' },
+          { label: 'Mở Hộp việc phê duyệt', href: '#/viec' },
         ],
       }
     }
@@ -512,7 +514,8 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: [`Flowable Process Instance · ${first.code}`],
         actions: [
-          { label: 'Xem danh sách của tôi', href: '#/cua-toi' },
+          { label: 'Mở Đề nghị của tôi', href: '#/de-nghi' },
+          { label: 'Mở Hộp việc', href: '#/viec' },
         ],
       }
     }
@@ -526,13 +529,16 @@ function buildTier1Response(actor, parsed) {
           `- \`/han-muc 45tr\` hoặc \`@dxos mua thiết bị 45 triệu cần ai duyệt?\` — Tra cứu hạn mức & chứng từ (Tất cả nhân sự)`,
           `- \`/quy-che công tác phí\` — Tra cứu điều khoản quy chế nội bộ (Tất cả nhân sự)`,
           `- \`/ncc\` — Tra cứu nhà cung cấp đã xác thực trên Đồ thị EKG (Tất cả nhân sự)`,
-          `- \`/tao-nhap tạm ứng công tác 8tr\` — Tạo link biểu mẫu điền sẵn (Tất cả nhân sự)`,
+          `- \`/tao-nhap tạm ứng công tác 8tr\` — Chuẩn bị thông tin tạo đề nghị nhanh (Tất cả nhân sự)`,
           `- \`/ngan-sach\` — Kiểm tra số dư ngân sách năm 2026 của bộ phận *(Chỉ Trưởng bộ phận & Ban Giám đốc)*`,
           `- \`/viec-cho\` — Danh sách việc đang chờ duyệt của bộ phận *(Chỉ Trưởng bộ phận & Ban Giám đốc)*`,
           `- \`/toan-canh\` — Điểm nghẽn & ngân sách toàn công ty *(Chỉ Ban Giám đốc)*`,
         ].join('\n'),
         citations: ['Cơ chế Phân quyền 3 cấp (RBAC) · Ghi nhận Nhật ký Kiểm toán tự động'],
-        actions: [],
+        actions: [
+          { label: 'Tạo đề nghị mới', href: '#/quy-trinh' },
+          { label: 'Xem Quy chế', href: '#/quy-che' },
+        ],
       }
     }
 
@@ -550,8 +556,8 @@ function buildTier1Response(actor, parsed) {
         ].join('\n'),
         citations: ['Điều 3.2 & Điều 4.1 Quy chế Tài chính Nội bộ 2026', 'Bảng luật DMN `dmn_han_muc_duyet`'],
         actions: [
-          { label: 'Xem Văn bản & Quy chế', href: '#/van-ban' },
-          { label: 'Tạo mới trên Danh mục', href: '#/danh-muc' },
+          { label: 'Xem trang Quy chế', href: '#/quy-che' },
+          { label: 'Tạo đề nghị mới', href: '#/quy-trinh' },
         ],
       }
     }
