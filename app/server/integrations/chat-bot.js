@@ -782,6 +782,60 @@ export function formatMattermostReply(reply, publicUrl = 'http://localhost:9080'
   return `${header}\n\n${reply.answer}${cites}${links}`
 }
 
+const WEB_TO_MM_CHANNEL = {
+  'ban-giam-doc': 'ban-giam-doc',
+  'phong-marketing': 'tp-mkt',
+  'tp-mkt': 'tp-mkt',
+  'kho-van': 'tp-kho',
+  'tp-kho': 'tp-kho',
+  'phong-ke-toan': 'ke-toan',
+  'ke-toan': 'ke-toan',
+  'phong-kinh-doanh': 'tp-kd',
+  'tp-kd': 'tp-kd',
+  'phong-mua-hang': 'tp-mh',
+  'tp-mh': 'tp-mh',
+}
+
+async function mirrorWebAskToMattermost({ channel, question, reply, env = process.env, log = console }) {
+  if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return
+  const mmUrl = String(env.MATTERMOST_URL).replace(/\/+$/, '')
+  const token = env.MATTERMOST_BOT_TOKEN
+  const publicUrl = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
+  const mmChName = WEB_TO_MM_CHANNEL[channel] || channel || 'tp-mkt'
+  try {
+    const teamRes = await fetch(`${mmUrl}/api/v4/teams/name/dxos`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!teamRes.ok) return
+    const team = await teamRes.json()
+    const chRes = await fetch(`${mmUrl}/api/v4/teams/${team.id}/channels/name/${mmChName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!chRes.ok) return
+    const ch = await chRes.json()
+    const msg = [
+      `💬 **Hỏi từ Cổng Web DX-OS** · Người hỏi: **${reply.actor?.hoTen}** (*${reply.actor?.chucVu} · ${reply.actor?.tenDonVi}*)`,
+      `> \`${question}\``,
+      '',
+      formatMattermostReply(reply, publicUrl),
+    ].join('\n')
+    await fetch(`${mmUrl}/api/v4/posts`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel_id: ch.id,
+        props: { from_web: true },
+        message: msg,
+      }),
+      signal: AbortSignal.timeout(4000),
+    })
+  } catch (e) {
+    log.warn?.({ err: e.message }, 'mirrorWebAskToMattermost skipped')
+  }
+}
+
 export function chatBotRoutes(app, { gw, bffToken, log, env = process.env }) {
   const bot = createChatBot({ gw, bffToken, log })
   const publicUrl = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
@@ -794,12 +848,20 @@ export function chatBotRoutes(app, { gw, bffToken, log, env = process.env }) {
 
   app.post('/api/chat-bot/ask', async (req) => {
     const { question = '', asUser = '', channel = '' } = req.body || {}
-    return bot.ask({
+    const out = await bot.ask({
       username: asUser || req.user?.username || 'nv.mkt',
       user: req.user,
       question,
       channel,
     })
+    mirrorWebAskToMattermost({
+      channel: out.log?.channel || channel,
+      question: out.log?.question || question,
+      reply: out.reply,
+      env,
+      log,
+    })
+    return out
   })
 
   // Mattermost Outgoing Webhook / Slash Command handler

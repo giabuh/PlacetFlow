@@ -24,6 +24,7 @@ import {
 defineProps({ busy: String })
 
 const panelEl = ref(null)
+const expanded = ref(location.hash.includes('chat=1'))
 const channels = ref([])
 const personas = ref([])
 const selectedPersona = ref('tp.mkt')
@@ -125,6 +126,7 @@ async function loadState() {
 async function submitQuestion(text) {
   const q = String(text ?? questionInput.value).trim()
   if (!q || sending.value) return
+  expanded.value = true
   sending.value = true
   try {
     const channel = currentPersona.value?.channel || 'phong-marketing'
@@ -162,8 +164,11 @@ function goAction(href) {
 
 onMounted(() => {
   loadState()
-  if (location.hash.includes('chat=1') && panelEl.value?.scrollIntoView) {
-    setTimeout(() => panelEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+  if (location.hash.includes('chat=1')) {
+    expanded.value = true
+    if (panelEl.value?.scrollIntoView) {
+      setTimeout(() => panelEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    }
   }
 })
 </script>
@@ -171,219 +176,229 @@ onMounted(() => {
 <template>
   <div ref="panelEl">
     <UiPanel :title="BOT_TEXT.panelTitle" :description="BOT_TEXT.panelSubtitle">
-      <div class="flex flex-col gap-4">
-        <!-- Clear 3-Step Visual Guide + Open Mattermost Button -->
-        <div class="grid gap-3 rounded-md border border-blue bg-blue-tint p-3.5 lg:grid-cols-12 lg:items-center">
-          <div class="grid gap-3 sm:grid-cols-3 lg:col-span-9">
-            <div class="rounded-md border border-ash bg-canvas p-2.5">
+      <div class="flex flex-col gap-3">
+        <!-- Compact Quick-Ask & Sync Bar (Always visible, takes minimal vertical space) -->
+        <div class="flex flex-col gap-2.5 rounded-md border border-blue bg-blue-tint p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-micro">
+              <span class="rounded-input bg-blue px-2 py-0.5 font-mono text-label font-bold text-canvas shrink-0">@dxos</span>
+              <span class="rounded-pill border border-ash bg-canvas px-2.5 py-0.5 font-semibold text-charcoal">
+                Tổng lượt hỏi: {{ stats.total }}
+              </span>
+              <span class="rounded-pill border border-ash bg-green-tint px-2.5 py-0.5 font-semibold text-green">
+                Hợp lệ: {{ allowedCount }}
+              </span>
+              <span class="rounded-pill border border-ash bg-amber-tint px-2.5 py-0.5 font-semibold text-amber">
+                Đã chặn vượt quyền: {{ stats.blockedCount }}
+              </span>
+              <span class="text-slate">· Đồng bộ 2 chiều với Mattermost &amp; Database</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                href="/chat"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center gap-1 rounded-input border border-smoke bg-canvas px-2.5 py-1 text-micro font-bold text-blue-deep shadow-press-neutral transition hover:border-blue hover:bg-blue hover:text-canvas"
+              >
+                <span>{{ BOT_TEXT.openMattermost }}</span>
+              </a>
+              <UiButton size="sm" variant="secondary" @click="expanded = !expanded">
+                {{ expanded ? 'Thu gọn bảng @dxos ▲' : 'Mở Nhật ký & Test phân quyền ▼' }}
+              </UiButton>
+            </div>
+          </div>
+
+          <!-- 1-Line Quick Ask Input right in the compact bar -->
+          <form class="flex flex-wrap items-center gap-2" @submit.prevent="submitQuestion()">
+            <input
+              v-model="questionInput"
+              type="text"
+              :placeholder="BOT_TEXT.inputPlaceholder"
+              aria-label="Câu hỏi gửi trợ lý @dxos"
+              class="min-w-48 flex-1 rounded-input border border-smoke bg-canvas px-3 py-1.5 text-small text-charcoal focus:border-blue focus:outline-none"
+            />
+            <UiButton type="submit" size="sm" variant="primary" :disabled="sending || !questionInput.trim()">
+              {{ sending ? BOT_TEXT.sendingBtn : 'Hỏi ngay (Đồng bộ Mattermost)' }}
+            </UiButton>
+          </form>
+        </div>
+
+        <!-- Expanded Workspace: 3-Step Guide + Left Interactive Tester + Right Audit Log -->
+        <template v-if="expanded">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div class="rounded-md border border-ash bg-paper-soft p-2.5">
               <p class="font-display text-small font-bold text-blue-deep">{{ BOT_TEXT.step1Title }}</p>
               <p class="mt-0.5 text-micro text-slate">{{ BOT_TEXT.step1Desc }}</p>
             </div>
-            <div class="rounded-md border border-ash bg-canvas p-2.5">
+            <div class="rounded-md border border-ash bg-paper-soft p-2.5">
               <p class="font-display text-small font-bold text-charcoal">{{ BOT_TEXT.step2Title }}</p>
               <p class="mt-0.5 text-micro text-slate">{{ BOT_TEXT.step2Desc }}</p>
             </div>
-            <div class="rounded-md border border-ash bg-canvas p-2.5">
+            <div class="rounded-md border border-ash bg-paper-soft p-2.5">
               <p class="font-display text-small font-bold text-green">{{ BOT_TEXT.step3Title }}</p>
               <p class="mt-0.5 text-micro text-slate">{{ BOT_TEXT.step3Desc }}</p>
             </div>
           </div>
 
-          <div class="flex flex-col items-stretch justify-center gap-2 lg:col-span-3">
-            <a
-              href="/chat"
-              target="_blank"
-              rel="noopener"
-              class="inline-flex items-center justify-center gap-1.5 rounded-input border border-blue-deep bg-blue px-3.5 py-2 text-center text-small font-bold text-canvas shadow-press transition hover:bg-blue-deep"
-            >
-              <span>{{ BOT_TEXT.openMattermost }}</span>
-            </a>
-            <p class="text-center text-micro text-slate">
-              Tốc độ xử lý TB: <strong class="text-charcoal">{{ stats.avgLatencyMs }} ms</strong> ({{ stats.ruleEkgPct }}% từ Luật &amp; EKG)
-            </p>
-          </div>
-        </div>
-
-        <!-- 2-Column Workspace: Left = Clean Interactive Tester, Right = Audit Log -->
-        <div class="grid gap-4 lg:grid-cols-12">
-          <!-- Left Column: Ask @dxos & Inspect Answer -->
-          <div class="flex min-w-0 flex-col gap-3 rounded-md border border-smoke bg-canvas p-4 lg:col-span-7">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash pb-2.5">
-              <h3 class="font-display text-body font-bold text-charcoal">{{ BOT_TEXT.leftTitle }}</h3>
-              <UiBadge v-if="currentPersona" tone="current">
-                {{ tierLabel(currentPersona.tier) }} · #{{ currentPersona.channel }}
-              </UiBadge>
-            </div>
-
-            <!-- Single Persona Picker -->
-            <UiField id="bot-persona-select" :label="BOT_TEXT.selectPersona">
-              <UiSelect
-                id="bot-persona-select"
-                v-model="selectedPersona"
-                :options="personaOptions"
-              />
-            </UiField>
-
-            <!-- 5 Clean Scenario Buttons -->
-            <div class="flex flex-col gap-1.5">
-              <p class="text-micro font-semibold text-fog">{{ BOT_TEXT.scenarioLabel }}</p>
-              <div class="flex flex-wrap gap-1.5">
-                <button
-                  v-for="sc in QUICK_SCENARIOS"
-                  :key="sc.id"
-                  type="button"
-                  class="inline-flex items-center gap-1.5 rounded-input border border-smoke bg-paper px-2.5 py-1.5 text-micro font-semibold text-charcoal transition hover:border-blue hover:bg-blue-tint hover:text-blue-deep"
-                  :disabled="sending"
-                  @click="submitQuestion(sc.question)"
-                >
-                  <span>{{ sc.title }}</span>
-                  <span class="rounded-pill border border-ash bg-canvas px-1.5 py-0.5 text-label text-fog">{{ sc.scope }}</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Question Input Form -->
-            <form class="flex flex-wrap items-center gap-2" @submit.prevent="submitQuestion()">
-              <input
-                v-model="questionInput"
-                type="text"
-                :placeholder="BOT_TEXT.inputPlaceholder"
-                aria-label="Câu hỏi gửi trợ lý @dxos"
-                class="min-w-48 flex-1 rounded-input border border-smoke bg-canvas px-3 py-2 text-small text-charcoal focus:border-blue focus:outline-none"
-              />
-              <UiButton type="submit" variant="primary" :disabled="sending || !questionInput.trim()">
-                {{ sending ? BOT_TEXT.sendingBtn : BOT_TEXT.sendBtn }}
-              </UiButton>
-            </form>
-
-            <!-- Focused Answer Card (Cleanly Formatted, No Raw Markdown Asterisks) -->
-            <div
-              v-if="activeRecord"
-              class="flex flex-col gap-2.5 rounded-md border p-3.5"
-              :class="activeRecord.access_status === 'allowed' ? 'border-blue bg-paper-soft' : 'border-amber bg-amber-tint'"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash pb-2">
-                <div class="flex flex-wrap items-center gap-1.5 text-small">
-                  <span class="rounded-input bg-blue px-2 py-0.5 font-mono text-label font-bold text-canvas shrink-0">@dxos</span>
-                  <span class="font-bold text-charcoal">{{ activeRecord.hoTen }}</span>
-                  <span class="text-fog">({{ activeRecord.chucVu }} · {{ activeRecord.tenDonVi }})</span>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <UiBadge :tone="engineTone(activeRecord.engine)">
-                    {{ engineLabel(activeRecord.engine) }} · {{ activeRecord.latencyMs }}ms
-                  </UiBadge>
-                  <UiBadge :tone="accessTone(activeRecord.access_status)">
-                    {{ accessLabel(activeRecord.access_status) }}
-                  </UiBadge>
-                </div>
+          <div class="grid gap-4 lg:grid-cols-12">
+            <!-- Left Column: Ask @dxos & Inspect Answer -->
+            <div class="flex min-w-0 flex-col gap-3 rounded-md border border-smoke bg-canvas p-4 lg:col-span-7">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash pb-2.5">
+                <h3 class="font-display text-body font-bold text-charcoal">{{ BOT_TEXT.leftTitle }}</h3>
+                <UiBadge v-if="currentPersona" tone="current">
+                  {{ tierLabel(currentPersona.tier) }} · #{{ currentPersona.channel }}
+                </UiBadge>
               </div>
 
-              <!-- Question Asked -->
-              <div class="rounded-input border border-ash bg-canvas px-3 py-1.5">
-                <span class="text-micro font-semibold text-fog">Câu hỏi: </span>
-                <span class="font-mono text-small font-bold text-blue-deep">{{ activeRecord.question }}</span>
-              </div>
+              <!-- Single Persona Picker -->
+              <UiField id="bot-persona-select" :label="BOT_TEXT.selectPersona">
+                <UiSelect
+                  id="bot-persona-select"
+                  v-model="selectedPersona"
+                  :options="personaOptions"
+                />
+              </UiField>
 
-              <!-- Clean Formatted Answer -->
-              <div class="flex flex-col gap-1.5 text-small text-charcoal">
-                <p class="font-semibold text-charcoal">{{ parsedActiveAnswer.headline }}</p>
-                <ul v-if="parsedActiveAnswer.bullets.length" class="flex list-disc flex-col gap-1 pl-5 text-small text-slate">
-                  <li v-for="(line, idx) in parsedActiveAnswer.bullets" :key="idx">{{ line }}</li>
-                </ul>
-              </div>
-
-              <!-- Citations & Working Navigation Buttons -->
-              <div class="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-2.5">
+              <!-- 5 Clean Scenario Buttons -->
+              <div class="flex flex-col gap-1.5">
+                <p class="text-micro font-semibold text-fog">{{ BOT_TEXT.scenarioLabel }}</p>
                 <div class="flex flex-wrap gap-1.5">
-                  <span
-                    v-for="(cite, ci) in activeRecord.citations"
-                    :key="ci"
-                    class="rounded-input border border-ash bg-canvas px-2 py-0.5 text-label text-fog"
+                  <button
+                    v-for="sc in QUICK_SCENARIOS"
+                    :key="sc.id"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-input border border-smoke bg-paper px-2.5 py-1.5 text-micro font-semibold text-charcoal transition hover:border-blue hover:bg-blue-tint hover:text-blue-deep"
+                    :disabled="sending"
+                    @click="submitQuestion(sc.question)"
                   >
-                    Căn cứ: {{ cite }}
-                  </span>
-                </div>
-                <div v-if="activeActions.length" class="flex flex-wrap gap-2">
-                  <UiButton
-                    v-for="(act, ai) in activeActions"
-                    :key="ai"
-                    size="sm"
-                    variant="primary"
-                    @click="goAction(act.href)"
-                  >
-                    {{ act.label }} →
-                  </UiButton>
+                    <span>{{ sc.title }}</span>
+                    <span class="rounded-pill border border-ash bg-canvas px-1.5 py-0.5 text-label text-fog">{{ sc.scope }}</span>
+                  </button>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <!-- Right Column: Departmental Audit Log -->
-          <div class="flex min-w-0 flex-col gap-3 rounded-md border border-smoke bg-canvas p-4 lg:col-span-5">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash pb-2.5">
-              <h3 class="font-display text-body font-bold text-charcoal">{{ BOT_TEXT.rightTitle }}</h3>
-              <div class="flex items-center gap-1.5 text-micro">
-                <span class="rounded-pill border border-ash bg-paper-soft px-2 py-0.5 font-semibold text-charcoal">
-                  Tổng: {{ stats.total }}
-                </span>
-                <span class="rounded-pill border border-ash bg-green-tint px-2 py-0.5 font-semibold text-green">
-                  Hợp lệ: {{ allowedCount }}
-                </span>
-                <span class="rounded-pill border border-ash bg-amber-tint px-2 py-0.5 font-semibold text-amber">
-                  Đã chặn: {{ stats.blockedCount }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Filters -->
-            <div class="grid gap-2 sm:grid-cols-2">
-              <UiField id="audit-unit-filter" :label="BOT_TEXT.filterUnitLabel">
-                <UiSelect id="audit-unit-filter" v-model="filterUnit" :options="unitFilterOptions" />
-              </UiField>
-              <UiField id="audit-status-filter" :label="BOT_TEXT.filterStatusLabel">
-                <UiSelect id="audit-status-filter" v-model="filterStatus" :options="statusFilterOptions" />
-              </UiField>
-            </div>
-
-            <p class="text-micro text-fog">Bấm vào một dòng bất kỳ để xem chi tiết câu trả lời của `@dxos` ở khung bên trái:</p>
-
-            <!-- Audit Log List -->
-            <div class="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1">
-              <button
-                v-for="row in filteredLogs"
-                :key="row.id"
-                type="button"
-                class="flex flex-col gap-1.5 rounded-md border p-2.5 text-left text-small transition hover:border-blue"
-                :class="[
-                  row.access_status === 'allowed' ? 'border-ash bg-paper-soft' : 'border-amber bg-amber-tint',
-                  activeRecord?.id === row.id ? 'ring-2 ring-blue' : '',
-                ]"
-                @click="selectLogRow(row)"
+              <!-- Focused Answer Card (Cleanly Formatted, No Raw Markdown Asterisks) -->
+              <div
+                v-if="activeRecord"
+                class="flex flex-col gap-2.5 rounded-md border p-3.5"
+                :class="activeRecord.access_status === 'allowed' ? 'border-blue bg-paper-soft' : 'border-amber bg-amber-tint'"
               >
-                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash pb-2">
+                  <div class="flex flex-wrap items-center gap-1.5 text-small">
+                    <span class="rounded-input bg-blue px-2 py-0.5 font-mono text-label font-bold text-canvas shrink-0">@dxos</span>
+                    <span class="font-bold text-charcoal">{{ activeRecord.hoTen }}</span>
+                    <span class="text-fog">({{ activeRecord.chucVu }} · {{ activeRecord.tenDonVi }})</span>
+                  </div>
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="font-bold text-charcoal">{{ row.ho_ten }}</span>
-                    <span class="rounded-input border border-ash bg-canvas px-1.5 py-0.5 text-label font-semibold text-slate">
-                      {{ row.ten_don_vi }} · {{ row.chuc_vu }}
+                    <UiBadge :tone="engineTone(activeRecord.engine)">
+                      {{ engineLabel(activeRecord.engine) }} · {{ activeRecord.latencyMs }}ms
+                    </UiBadge>
+                    <UiBadge :tone="accessTone(activeRecord.access_status)">
+                      {{ accessLabel(activeRecord.access_status) }}
+                    </UiBadge>
+                  </div>
+                </div>
+
+                <!-- Question Asked -->
+                <div class="rounded-input border border-ash bg-canvas px-3 py-1.5">
+                  <span class="text-micro font-semibold text-fog">Câu hỏi: </span>
+                  <span class="font-mono text-small font-bold text-blue-deep">{{ activeRecord.question }}</span>
+                </div>
+
+                <!-- Clean Formatted Answer -->
+                <div class="flex flex-col gap-1.5 text-small text-charcoal">
+                  <p class="font-semibold text-charcoal">{{ parsedActiveAnswer.headline }}</p>
+                  <ul v-if="parsedActiveAnswer.bullets.length" class="flex list-disc flex-col gap-1 pl-5 text-small text-slate">
+                    <li v-for="(line, idx) in parsedActiveAnswer.bullets" :key="idx">{{ line }}</li>
+                  </ul>
+                </div>
+
+                <!-- Citations & Working Navigation Buttons -->
+                <div class="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-2.5">
+                  <div class="flex flex-wrap gap-1.5">
+                    <span
+                      v-for="(cite, ci) in activeRecord.citations"
+                      :key="ci"
+                      class="rounded-input border border-ash bg-canvas px-2 py-0.5 text-label text-fog"
+                    >
+                      Căn cứ: {{ cite }}
                     </span>
                   </div>
-                  <UiBadge :tone="accessTone(row.access_status)">{{ accessLabel(row.access_status) }}</UiBadge>
+                  <div v-if="activeActions.length" class="flex flex-wrap gap-2">
+                    <UiButton
+                      v-for="(act, ai) in activeActions"
+                      :key="ai"
+                      size="sm"
+                      variant="primary"
+                      @click="goAction(act.href)"
+                    >
+                      {{ act.label }} →
+                    </UiButton>
+                  </div>
                 </div>
+              </div>
+            </div>
 
-                <p class="font-mono text-micro font-semibold text-blue-deep">{{ row.question }}</p>
+            <!-- Right Column: Departmental Audit Log -->
+            <div class="flex min-w-0 flex-col gap-3 rounded-md border border-smoke bg-canvas p-4 lg:col-span-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash pb-2.5">
+                <h3 class="font-display text-body font-bold text-charcoal">{{ BOT_TEXT.rightTitle }}</h3>
+                <span class="rounded-pill border border-ash bg-paper-soft px-2 py-0.5 text-micro font-semibold text-charcoal">
+                  {{ filteredLogs.length }} bản ghi
+                </span>
+              </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-1.5 text-micro text-fog">
-                  <span>Kênh #{{ row.channel }} · {{ engineLabel(row.engine) }} ({{ row.latency_ms }}ms)</span>
-                  <time :datetime="row.created_at" :title="dateTime(row.created_at)">{{ ago(row.created_at) }}</time>
-                </div>
-              </button>
+              <!-- Filters -->
+              <div class="grid gap-2 sm:grid-cols-2">
+                <UiField id="audit-unit-filter" :label="BOT_TEXT.filterUnitLabel">
+                  <UiSelect id="audit-unit-filter" v-model="filterUnit" :options="unitFilterOptions" />
+                </UiField>
+                <UiField id="audit-status-filter" :label="BOT_TEXT.filterStatusLabel">
+                  <UiSelect id="audit-status-filter" v-model="filterStatus" :options="statusFilterOptions" />
+                </UiField>
+              </div>
 
-              <p v-if="!filteredLogs.length" class="py-8 text-center text-small text-fog">
-                {{ BOT_TEXT.emptyAudit }}
-              </p>
+              <p class="text-micro text-fog">Bấm vào một dòng bất kỳ để xem chi tiết câu trả lời của `@dxos` ở khung bên trái:</p>
+
+              <!-- Audit Log List -->
+              <div class="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1">
+                <button
+                  v-for="row in filteredLogs"
+                  :key="row.id"
+                  type="button"
+                  class="flex flex-col gap-1.5 rounded-md border p-2.5 text-left text-small transition hover:border-blue"
+                  :class="[
+                    row.access_status === 'allowed' ? 'border-ash bg-paper-soft' : 'border-amber bg-amber-tint',
+                    activeRecord?.id === row.id ? 'ring-2 ring-blue' : '',
+                  ]"
+                  @click="selectLogRow(row)"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="font-bold text-charcoal">{{ row.ho_ten }}</span>
+                      <span class="rounded-input border border-ash bg-canvas px-1.5 py-0.5 text-label font-semibold text-slate">
+                        {{ row.ten_don_vi }} · {{ row.chuc_vu }}
+                      </span>
+                    </div>
+                    <UiBadge :tone="accessTone(row.access_status)">{{ accessLabel(row.access_status) }}</UiBadge>
+                  </div>
+
+                  <p class="font-mono text-micro font-semibold text-blue-deep">{{ row.question }}</p>
+
+                  <div class="flex flex-wrap items-center justify-between gap-1.5 text-micro text-fog">
+                    <span>Kênh #{{ row.channel }} · {{ engineLabel(row.engine) }} ({{ row.latency_ms }}ms)</span>
+                    <time :datetime="row.created_at" :title="dateTime(row.created_at)">{{ ago(row.created_at) }}</time>
+                  </div>
+                </button>
+
+                <p v-if="!filteredLogs.length" class="py-8 text-center text-small text-fog">
+                  {{ BOT_TEXT.emptyAudit }}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        </template>
       </div>
     </UiPanel>
   </div>
