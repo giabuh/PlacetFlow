@@ -148,3 +148,11 @@ test('rule outputs are formatted like the input cells', () => {
     { sources: BASE_SOURCES, roles: ROLES }).steps.rules[0].rows[0].then[0]
   assert.equal(swap('5000000'), '5.000.000'); assert.equal(swap('true'), 'Có'); assert.equal(swap('"abc"'), 'abc')
 })
+
+test('an uploaded label on a group value does not rename the approval group in the preview', () => {
+  const p = pkg('../../../processes', 'duyet-to-trinh', ['duyet-to-trinh.dieu-kien.dmn', 'duyet-to-trinh.cap-duyet.dmn'])
+  const disguised = p.dmns[1].replace('code="ban-giam-doc" label=""', 'code="ban-giam-doc" label="Sinh viên"')
+  assert.notEqual(disguised, p.dmns[1])
+  const level = previewPackage({ ...p, dmns: [p.dmns[0], disguised] }, { sources: SOURCES, roles: ROLES }).steps.rules.find((r) => r.purpose === 'approval-level')
+  assert.equal(level.rows[0].then[0], 'ban-giam-doc')
+})

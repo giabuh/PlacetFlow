@@ -59,7 +59,7 @@ test('CondEditor: an enum var gets a select of its choices, a text var an input;
   // switching to the other enum-less var gives an empty value, back to an enum var gives its first choice
   const stale = withRules(w, [{ id: 'r1', cells: ['== "cu"'], out: ['"a"'], note: '' }, { id: 'r2', cells: ['-'], out: ['"b"'], note: '' }], [{ var: 'muc4', type: 'string', label: '' }])
   const p2 = await mount(stale, w.b)
-  assert.deepEqual(await labels(p2, 'i-q0-c0-value'), ['Mua sắm', 'Đi lại', 'cu'])
+  assert.deepEqual(await labels(p2, 'i-q0-c0-value'), ['Mua sắm', 'Đi lại', 'Giá trị đã bị xoá'])
   const sw = []
   const p3 = await mount(withRules(w, [{ id: 'r1', cells: ['== "x"'], out: ['"a"'], note: '' }, { id: 'r2', cells: ['-'], out: ['"b"'], note: '' }], [{ var: 'muc2', type: 'string', label: '' }]), w.b, sw)
   await pick(p3, 'i-q0-c0-var', 'Loại hồ sơ')

@@ -57,7 +57,11 @@ const DMN = {
   table: { attrs: { id: true, hitPolicy: true }, kids: { input: 'input', output: 'output', rule: 'rule' } },
   input: { attrs: { id: true, label: true }, kids: { inputExpression: 'inExpr' }, once: ['inputExpression'] },
   inExpr: { attrs: { id: true, typeRef: true }, kids: { text: 'str' }, once: ['text'] },
-  output: { attrs: { id: true, name: true, typeRef: true, label: true }, kids: {} },
+  output: { attrs: { id: true, name: true, typeRef: true, label: true }, kids: { extensionElements: 'ext', outputValues: 'outVals' }, once: ['extensionElements', 'outputValues'] },
+  ext: { attrs: {}, kids: { 'dxv:values': 'vals' }, once: ['dxv:values'] },
+  vals: { attrs: {}, kids: { 'dxv:value': 'val' } },
+  val: { attrs: { from: true, code: true, label: true, field: true, var: true }, kids: {} },
+  outVals: { attrs: { id: true }, kids: { text: 'str' }, once: ['text'] },
   rule: { attrs: { id: true }, kids: { description: 'str', inputEntry: 'entry', outputEntry: 'entry' }, once: ['description'] },
   entry: { attrs: { id: true }, kids: { text: 'str' }, once: ['text'] },
   str: TEXT,
@@ -66,7 +70,7 @@ const refuse = (where, what) => { throw new Error(`meaningOf: ${where}: ${what}`
 const attrKey = (a) => (a.namespaceURI === NS.flowable ? `flowable:${a.localName}` : a.namespaceURI === NS.xsi ? `xsi:${a.localName}`
   : a.namespaceURI ? `{${a.namespaceURI}}${a.localName}` : a.name)
 const kidKey = (n, own) => (n.namespaceURI === own ? n.localName : n.namespaceURI === NS.flowable ? `flowable:${n.localName}`
-  : n.namespaceURI === NS.spec ? `dxos:${n.localName}` : `{${n.namespaceURI}}${n.localName}`)
+  : n.namespaceURI === NS.spec ? `dxos:${n.localName}` : n.namespaceURI === NS.values ? `dxv:${n.localName}` : `{${n.namespaceURI}}${n.localName}`)
 
 function validate(node, schemas, name, own, path) {
   const s = schemas[name]
@@ -115,7 +119,8 @@ function decision(d, where) {
   const text = (n) => child(n, NS.dmn, 'text')?.textContent ?? ''
   return { key: unpin(d.getAttribute('id')), hit: t?.getAttribute('hitPolicy') ?? '',
     inputs: byTag(t, NS.dmn, 'input').map((i) => { const x = child(i, NS.dmn, 'inputExpression'); return { label: attr(i, 'label') ?? '', typeRef: x?.getAttribute('typeRef') ?? '', text: x ? text(x) : '' } }),
-    outputs: byTag(t, NS.dmn, 'output').map((o) => ({ name: attr(o, 'name') ?? '', typeRef: attr(o, 'typeRef') ?? '', label: attr(o, 'label') ?? '' })),
+    outputs: byTag(t, NS.dmn, 'output').map((o) => ({ name: attr(o, 'name') ?? '', typeRef: attr(o, 'typeRef') ?? '', label: attr(o, 'label') ?? '',
+      values: byTag(o, NS.values, 'value').map((v) => Object.fromEntries(all(v.attributes).map((a) => [a.name, a.value]))), outputValues: child(o, NS.dmn, 'outputValues') ? text(child(o, NS.dmn, 'outputValues')) : null })),
     rows: byTag(t, NS.dmn, 'rule').map((r) => ({ cells: children(r).filter((c) => c.localName === 'inputEntry').map(text),
       out: children(r).filter((c) => c.localName === 'outputEntry').map(text), description: child(r, NS.dmn, 'description')?.textContent.trim() ?? '' })) }
 }

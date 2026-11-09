@@ -11,7 +11,7 @@ import { DEFAULT_LABELS, withGuards } from '../builder/build.js'
 import { isSimpleRow } from './model.js'
 import { portText } from './structure.js'
 import { HttpError } from '../errors.js'
-import { labelsOf, roleLabel, sourceLabel, UNNAMED_FIELD } from './labels.js'
+import { labelsOf, valueNamer, sourceLabel, UNNAMED_FIELD } from './labels.js'
 import { wordsFrom } from '../org/terms.js'
 
 export { OUTPUT_WORDS } from './labels.js'
@@ -60,22 +60,19 @@ const show = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === t
 // The label ctx of a run: run.roles is the org's { ma, ten } list (null when unknown), run.terms its words (absent: the defaults).
 const labelCtxOf = (run) => ({ sources: run.sources ?? {}, roles: run.roles ?? null, words: wordsFrom(run.terms) })
 const labelsFor = (graph, run) => labelsOf(graph, labelCtxOf(run))
-// A role code reads as the group's name, never the code.
-const roleNamer = (run) => (code) => roleLabel(labelCtxOf(run), code)
-export function sentenceOf(c, labelOf, roleOf = (x) => x) {
+export function sentenceOf(c, labelOf, valueOf = (v, x) => x) {
   const label = labelOf(c.var)
   // A lookup's found flag: its label is "<source>: có dữ liệu", so the sentence names the source and says whether data exists.
   if (c.var.endsWith('_found') && typeof c.value === 'boolean' && (c.op === '==' || c.op === '!=')) {
     return `${(c.op === '==') === c.value ? 'Có' : 'Không có'} dữ liệu ${label.replace(/: có dữ liệu$/, '')}`
   }
-  const isRole = c.var === 'capDuyet' && typeof c.value === 'string'
-  const v = c.ref ? labelOf(c.ref) : show(isRole ? roleOf(c.value) : c.value)
+  const v = c.ref ? labelOf(c.ref) : show(typeof c.value === 'string' ? valueOf(c.var, c.value) : c.value)
   if (!c.ref && c.op === '==' && typeof c.value === 'boolean') return `${label} là ${v}`
   const [head, tail] = OP_WORDS[c.op].split('…')
   return tail === undefined ? `${label} ${head} ${v}` : `${label} ${head.trim()} ${v}${tail}`
 }
 
-const sides = (c, vars, labelOf, roleOf) => `${sentenceOf(c, labelOf, roleOf)} (${fmt(vars.get(c.var).value)})`
+const sides = (c, vars, labelOf, valueOf) => `${sentenceOf(c, labelOf, valueOf)} (${fmt(vars.get(c.var).value)})`
 
 // One step of the walk: the port a block leaves by and why, or a stop message. May write `set` variables.
 async function step(graph, node, run, vars, set, reasons, runTable) {
@@ -96,16 +93,18 @@ async function step(graph, node, run, vars, set, reasons, runTable) {
     const out = table.outputs.filter((o) => Object.hasOwn(rows[0], o.name)).map((o) => typed(o.name, rows[0][o.name], o.type))
     for (const v of out) set(v)
     const labelOf = labelsFor(graph, run)
-    const roleOf = roleNamer(run)
-    return { port: 'out', why: out.map((v) => `${labelOf(v.name)} = ${typeof v.value === 'string' && v.name === 'capDuyet' ? roleOf(v.value) : fmt(v.value)}`).join(', ') }
+    const valueOf = valueNamer(graph, labelCtxOf(run))
+    // A value with a name reads bare; anything else keeps fmt.
+    const shown = (v) => { const n = typeof v.value === 'string' ? valueOf(v.name, v.value) : v.value; return n !== v.value ? n : fmt(v.value) }
+    return { port: 'out', why: out.map((v) => `${labelOf(v.name)} = ${shown(v)}`).join(', ') }
   }
   if (kind === 'branch') {
     // A branch with a hidden table runs its rows guarded, as the generated table does.
     const labelOf = labelsFor(graph, run)
-    const roleOf = roleNamer(run)
+    const valueOf = valueNamer(graph, labelCtxOf(run))
     const guarded = !props.rows.every(isSimpleRow)
     const row = props.rows.find((r) => (guarded ? withGuards({ lookups: graph.lookups }, r.when) : r.when).every((c) => holds(c, vars)))
-    if (row) return { port: row.id, why: row.when.map((c) => sides(c, vars, labelOf, roleOf)).join(' và ') }
+    if (row) return { port: row.id, why: row.when.map((c) => sides(c, vars, labelOf, valueOf)).join(' và ') }
     if (props.otherwise) return { port: 'otherwise', why: 'Không điều kiện nào đúng' }
     return { stop: 'Không có nhánh nào khớp với dữ liệu thử' }
   }

@@ -82,14 +82,18 @@ function ruleSteps(dmnDocs, vocab, conditionKey) {
     const key = decision.getAttribute('id')
     const table = byTag(decision, NS.dmn, 'decisionTable')[0]
     const idents = byTag(table, NS.dmn, 'inputExpression').map((e) => text(e, 'text')[0])
-    const outputs = byTag(table, NS.dmn, 'output').map((o) => o.getAttribute('name'))
+    const outputEls = byTag(table, NS.dmn, 'output')
+    const outputs = outputEls.map((o) => o.getAttribute('name'))
+    // An output with named values (dxos:value code -> label) shows its cells by name, never the code.
+    const names = outputEls.map((o) => new Map(byTag(o, NS.values, 'value').filter((v) => v.getAttribute('from') !== 'group' && v.getAttribute('code') && v.getAttribute('label')).map((v) => [v.getAttribute('code'), v.getAttribute('label')])))
     return { key, name: decision.getAttribute('name') || key,
       purpose: key === conditionKey ? 'condition' : outputs.includes('capDuyet') ? 'approval-level' : 'other',
       picks: PICKS[table.getAttribute('hitPolicy')] ?? 'đúng một dòng khớp',
       inputs: idents.map(inputLabel), outputs: outputs.map((o) => vocab.outputs.get(o) ?? o),
       rows: byTag(table, NS.dmn, 'rule').map((r) => ({
         when: text(r, 'inputEntry').map((c, i) => cell(c, idents[i])),
-        then: text(r, 'outputEntry').map((c) => { const v = literalOf(c)
+        then: text(r, 'outputEntry').map((c, i) => { const v = literalOf(c)
+          if (names[i]?.has(String(v))) return names[i].get(String(v))
           return typeof v === 'number' ? shownValue({ type: 'long' }, v) : typeof v === 'boolean' ? (v ? 'Có' : 'Không') : String(v) }) })) }
   }))
 }

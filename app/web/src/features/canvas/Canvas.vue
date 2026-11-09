@@ -689,7 +689,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
       <div class="flex max-w-dialog min-w-0 items-center gap-2 px-1 py-1">
         <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
-        <button id="c-name" type="button" class="min-w-0 cursor-pointer truncate rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true">{{ processName }}</button>
+        <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
         <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -739,7 +739,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="side || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-16 z-20 flex w-80 flex-col gap-3 overflow-auto">
+        <div v-if="side || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>

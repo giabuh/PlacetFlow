@@ -155,3 +155,13 @@ test('a step after an escalation pair still runs when the first approver does no
     assert.equal(target(g, 'escalateTp'), 'gwEntryBgd', how)
   }
 })
+
+test('the approval-level table declares its values: groups of a step, else custom named after the step', () => {
+  const spec = load('../../../processes/doanh-nghiep/specs/mua-sam.json')
+  const want = [{ from: 'group', code: 'ban-giam-doc', label: '' }, { from: 'custom', code: 'truong-phong', label: 'Trưởng phòng duyệt' }]
+  const route = (g) => g.tables.find((t) => t.file === 'cap-duyet').outputs.find((o) => o.name === 'capDuyet')
+  assert.deepEqual(route(specToGraph(spec, { sources: SOURCES })).values, want)
+  const dmn = packageFiles(spec.key, build(spec, SOURCES)).find((f) => f.name.endsWith('.cap-duyet.dmn')).xml
+  assert.match(dmn, /<outputValues><text>&quot;ban-giam-doc&quot;,&quot;truong-phong&quot;<\/text><\/outputValues>/)
+  assert.deepEqual(route(readBuilt(spec)).values, want)
+})

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // specToGraph (spec §5.7): the assistant's ProcessSpec as a canvas graph with builder's ids and flows, so the hand-off
 // opens what build() would write. Lenient: a part that is missing or cannot be drawn is left out with a note.
-import { withGuards, labelOf, kindsOf, litDmn } from '../builder/build.js'
+import { withGuards, labelOf, kindsOf, litDmn, routeValues } from '../builder/build.js'
 import { camel, canonical } from '../builder/spec-normalize.js'
 import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, sortCanonical, fillIds } from './model.js'
 
@@ -29,7 +29,7 @@ function table(spec, kinds, { key, file, fileId, name, hit, role, rows, outputs 
   return {
     key, file, fileId, fileName: name, name, hit, role,
     inputs: cols.map((v) => ({ var: v, type: kinds.get(v) ?? 'string', label: labelOf(spec, v) })),
-    outputs: outputs.map((o) => ({ name: o.name, type: 'string', label: '' })),
+    outputs: outputs.map((o) => ({ name: o.name, type: 'string', label: '', ...(o.values && { values: o.values }) })),
     rows: guarded.map((r, n) => ({
       id: `r${n + 1}`,
       cells: cols.map((v) => { const c = r.when.find((x) => x.var === v); return c ? `${c.op} ${c.ref ?? litDmn(c.value)}` : '-' }),
@@ -61,7 +61,7 @@ export function specToGraph(input, { sources, skip = [] }) {
     name: `${spec.name}: điều kiện`, hit: 'COLLECT', role: 'reasons', rows: spec.rules, outputs: [{ name: 'reason', from: 'reason' }] }))
   const routing = part('routing', spec.routing, () => table(spec, kinds, { key: `${base}_capDuyet`, file: 'cap-duyet', fileId: `${base}Cd`,
     name: `${spec.name}: cấp duyệt`, hit: 'FIRST', role: 'value', rows: [...spec.routing.cases, { when: [], value: spec.routing.default, reason: '' }],
-    outputs: [{ name: 'capDuyet', from: 'value' }, { name: 'lyDoChuyenCap', from: 'reason' }] }))
+    outputs: [{ name: 'capDuyet', from: 'value', values: routeValues(spec) }, { name: 'lyDoChuyenCap', from: 'reason' }] }))
   const ruleKey = rules?.key ?? null
   const routeKey = routing?.key ?? null
 

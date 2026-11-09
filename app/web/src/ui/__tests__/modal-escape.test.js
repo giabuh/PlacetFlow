@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+// Esc in an open dropdown closes only the dropdown; a second Esc closes the dialog. Real Event objects go through
+// the document's capture listeners (as in a browser) before reaching the focused control's own keydown handler.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ref } from 'vue'
+import { mountSfc } from '../../../dev/mount-sfc.mjs'
+import { useModal } from '../modal.js'
+
+const options = [{ value: 'a', label: 'Một' }, { value: 'b', label: 'Hai' }]
+const ROLES = [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
+const OUT = { name: 'cap', type: 'string', label: 'Cấp duyệt', values: [] }
+
+async function scenario(file, props, trigger, focusId) {
+  const page = await mountSfc(file, props)
+  const capture = []
+  globalThis.document = {
+    ...globalThis.document,
+    addEventListener: (t, fn, cap) => { if (t === 'keydown' && cap) capture.push(fn) },
+    removeEventListener: (t, fn) => { const i = capture.indexOf(fn); if (i >= 0) capture.splice(i, 1) },
+    querySelector: (sel) => (page.find((p) => p['aria-haspopup'] && p['aria-expanded'] === true) ? {} : null),
+  }
+  let closed = 0
+  const open = ref(true)
+  useModal(open, { box: ref(null), close: () => { closed++; open.value = false } })
+  await page.settle()
+  const esc = async () => {
+    const e = new Event('keydown', { cancelable: true }); e.key = 'Escape'
+    for (const fn of [...capture]) { fn(e); if (e.cancelBubble) break }
+    if (!e.cancelBubble) page.need(focusId).props.onKeydown(e)
+    await page.settle()
+  }
+  await page.click(trigger); await page.settle()
+  return { page, esc, closed: () => closed }
+}
+
+test('UiSelect: Esc closes the popup, not the dialog; a second Esc closes the dialog', async () => {
+  const { page, esc, closed } = await scenario('ui/UiSelect.vue', { spec: null, id: 's', options, modelValue: 'a' }, 's', 's')
+  assert.equal(page.need('s').props['aria-expanded'], true)
+  await esc()
+  assert.equal(page.need('s').props['aria-expanded'], false)
+  assert.equal(closed(), 0)
+  await esc()
+  assert.equal(closed(), 1)
+})
+
+test('ValuePicker: Esc closes the popup, not the dialog; a second Esc closes the dialog', async () => {
+  const { page, esc, closed } = await scenario('features/canvas/forms/ValuePicker.vue', { id: 'p', output: OUT, roles: ROLES, fieldChoices: [], dataVars: [], modelValue: '' }, 'p', 'p-q')
+  assert.ok(page.el('p-q'))
+  await esc()
+  assert.equal(page.el('p-q'), null)
+  assert.equal(closed(), 0)
+  await esc()
+  assert.equal(closed(), 1)
+})

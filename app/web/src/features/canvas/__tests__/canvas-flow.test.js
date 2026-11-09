@@ -638,7 +638,7 @@ test('selecting a block opens the inspector beside the board', async () => {
   assert.equal(screen.board.props.editing, false)
   await screen.emit('select', 'tbmReview')
   assert.equal(screen.board.props.editing, true)
-  assert.ok(screen.named('i-name'))
+  assert.ok(screen.named('i-name-edit'))
   screen.named('i-close').props.onClick()
   await settle()
   assert.equal(screen.board.props.selection, null)
@@ -650,7 +650,7 @@ test('selecting an edge keeps the inspector closed and passes the selection back
   await screen.emit('select', edge)
   assert.equal(screen.board.props.selection, edge)
   assert.equal(screen.board.props.editing, false)
-  assert.ok(!screen.named('i-name'))
+  assert.ok(!screen.named('i-name-edit'))
 })
 
 test('the canvas screen is loaded lazily', () => {

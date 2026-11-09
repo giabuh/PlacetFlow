@@ -4,18 +4,24 @@
 import { computed, ref } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
+import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { comparable, rulesOf, tableFromRules } from '../model/sentences.js'
 import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.js'
+import { roleChoices } from '../model/managers.js'
+import { cellOf, choicesFromCells, isChoiceOutput, usage, valueKey, valueLabel } from '../model/output-values.js'
 import CondEditor from './CondEditor.vue'
 import FreeTextTip from './FreeTextTip.vue'
 import RemoveButton from './RemoveButton.vue'
-import { KIND_LABEL, TYPES, renumber } from './table-vars.js'
+import ValueListDialog from './ValueListDialog.vue'
+import ValuePicker from './ValuePicker.vue'
+import { renumber } from './table-vars.js'
 
-const props = defineProps({ table: { type: Object, required: true }, vars: { type: Array, required: true }, labelOf: { type: Function, default: null } })
+const props = defineProps({ table: { type: Object, required: true }, vars: { type: Array, required: true }, labelOf: { type: Function, default: null }, graph: { type: Object, default: null }, catalog: { type: Object, default: null } })
 const emit = defineEmits(['ops'])
-const TYPE_OPTIONS = TYPES.map((k) => ({ value: k, label: KIND_LABEL[k] }))
+const TYPE_OPTIONS = [{ value: 'choice', label: 'Lựa chọn' }, { value: 'string', label: 'Chữ tự do' }, { value: 'number', label: 'Số' }, { value: 'boolean', label: 'Đúng/Sai' }]
+const BOOL_OPTIONS = [{ value: '', label: 'Chọn…' }, { value: 'true', label: 'Có' }, { value: 'false', label: 'Không' }]
 const BLANK = { string: '', number: 0, boolean: true }
 const pick = computed(() => props.vars.filter(comparable))
 const fixedOut = computed(() => props.table.role === 'reasons')
@@ -39,17 +45,17 @@ const at = (list, i, change) => list.map((x, k) => (k === i ? { ...x, ...change 
 const text = (v) => v?.raw ?? v ?? ''
 
 // One rule edit. A rule naming a variable twice is refused here, in words, instead of reaching the table.
-function save(next) {
+function save(next, base = props.table) {
   try {
     const kinds = Object.fromEntries(props.vars.map((v) => [v.id, v.kind]))
-    const t = tableFromRules(props.table, next, kinds)
+    const t = tableFromRules(base, next, kinds)
     bad.value = ''
     put({ ...t, rows: renumber(t.rows) })
   } catch (e) {
     bad.value = e.message
   }
 }
-const edit = (r, fn) => save(rules.value.map((x, k) => (k === r ? fn(x) : x)))
+const edit = (r, fn, base) => save(rules.value.map((x, k) => (k === r ? fn(x) : x)), base)
 const free = (rule) => pick.value.find((v) => !rule.when.some((c) => c.var === v.id))
 const addCond = (r) => edit(r, (x) => { const v = free(x); return { ...x, when: [...x.when, { var: v.id, op: '==', value: BLANK[v.kind] }] } })
 const setCond = (r, k, next) => edit(r, (x) => ({ ...x, when: x.when.map((c, j) => (j === k ? next : c)) }))
@@ -66,10 +72,10 @@ function move(r, step) {
   save(rest.value ? [...list, rest.value] : list)
 }
 // Typing in the "Còn lại" card makes the last rule; emptying every output removes it.
-function setRest(o, raw) {
+function setRest(o, raw, base) {
   const then = { ...(rest.value?.then ?? blanks()), [o.name]: raw }
   const empty = Object.values(then).every((v) => ['', '""'].includes(text(v)))
-  if (empty) { if (rest.value) save(main.value) } else save(rest.value ? [...main.value, { ...rest.value, then }] : [...rules.value, { id: 'new', when: [], then }])
+  if (empty) { if (rest.value) save(main.value, base) } else save(rest.value ? [...main.value, { ...rest.value, then }] : [...rules.value, { id: 'new', when: [], then }], base)
 }
 
 function addOutput() {
@@ -79,6 +85,114 @@ function addOutput() {
   // The name is made up; the designer reads and edits the label.
   patch({ outputs: [...props.table.outputs, { name: `kq${n}`, type: 'string', label: `Kết quả ${props.table.outputs.length + 1}` }], rows: props.table.rows.map((r) => ({ ...r, out: [...r.out, ''] })) })
 }
+// ---- kinds and allowed values ----
+const kindOf = (o) => (isChoiceOutput(o) ? 'choice' : o.type)
+const listed = (o) => Array.isArray(o.values)
+const roles = computed(() => roleChoices(props.catalog?.roles ?? []))
+const fieldChoices = computed(() => (props.graph?.nodes ?? []).filter((n) => n.kind === 'start' || n.kind === 'staff').flatMap((n) => (n.props.fields ?? []).filter((f) => f.type === 'enum').flatMap((f) => (f.values ?? []).map((v) => ({ field: f.id, fieldLabel: f.name, code: v.id, label: v.name })))))
+// Lookup columns the source lists in cot_nhom_duyet (the same test as the approver column picker).
+const dataVars = computed(() => {
+  const ok = new Set((props.graph?.lookups ?? []).flatMap((l) => (props.catalog?.sources.find((s) => s.view === l.view)?.cot_nhom_duyet ?? []).map((c) => `${l.name}_${c}`)))
+  return props.vars.filter((v) => ok.has(v.id)).map((v) => ({ var: v.id, label: props.labelOf?.(v.id) ?? v.label }))
+})
+const pickerOf = (o) => ({ roles: o.type === 'string' ? roles.value : [], fieldChoices: o.type === 'string' ? fieldChoices.value : [], dataVars: o.type === 'string' ? dataVars.value : [] })
+const cellAt = (r) => props.table.rows[r]?.out ?? []
+const restCells = computed(() => (rest.value ? cellAt(rules.value.length - 1) : []))
+const setOutput = (i, change, drop = []) => patch({ outputs: props.table.outputs.map((o, k) => (k === i ? Object.fromEntries(Object.entries({ ...o, ...change }).filter(([key]) => !drop.includes(key))) : o)) })
+const leaving = ref(null)
+const retype = (i, kind) => setOutput(i, { type: kind }, ['values'])
+// One edit: set the output's list and rewrite its cells (and, for a text list, branch conditions) so they still match.
+function rewriteColumn(i, outputPatch, rows, branchMap, drop = []) {
+  const outputs = props.table.outputs.map((o, k) => (k === i ? Object.fromEntries(Object.entries({ ...o, ...outputPatch }).filter(([key]) => !drop.includes(key))) : o))
+  const ops = [{ op: 'setTable', key: props.table.key, path: '', value: { ...props.table, outputs, rows: props.table.rows.map((r, n) => ({ ...r, out: r.out.map((c, k) => (k === i ? rows[n] : c)) })) } }]
+  const name = props.table.outputs[i].name
+  for (const n of props.graph?.nodes ?? []) {
+    if (n.kind !== 'branch') continue
+    let hit = false
+    const next = n.props.rows.map((row) => ({ ...row, when: row.when.map((c) => {
+      const to = c.var === name && (c.op === '==' || c.op === '!=') ? branchMap.get(c.value) : undefined
+      if (to === undefined || to === c.value) return c
+      hit = true
+      return { ...c, value: to }
+    }) }))
+    if (hit) ops.push({ op: 'setProps', id: n.id, path: 'props.rows', value: next })
+  }
+  emit('ops', ops)
+}
+const NUM = /^-?\d+(\.\d+)?$/
+// Lựa chọn from existing cells: the list is built from them and each cell is rewritten to its value.
+// Numbers and Đúng/Sai cells are first read as text ("2", "Có"); a bare approval-group column becomes a data value (the cell stays).
+function toChoice(i) {
+  const o = props.table.outputs[i]
+  const asText = (c) => (o.type === 'number' && NUM.test(c) ? JSON.stringify(String(Number(c))) : o.type === 'boolean' && (c === 'true' || c === 'false') ? JSON.stringify(c === 'true' ? 'Có' : 'Không') : c)
+  const cells = props.table.rows.map((r) => r.out[i] ?? '')
+  const conv = cells.map(asText)
+  const probe = { ...props.table, rows: props.table.rows.map((r, n) => ({ ...r, out: r.out.map((c, k) => (k === i ? conv[n] : c)) })) }
+  const { values, cellMap } = choicesFromCells(probe, i, roles.value)
+  if (o.type === 'string') for (const c of cells) { const d = dataVars.value.find((x) => x.var === c); if (d && !values.some((v) => v.from === 'data' && v.var === d.var)) values.push({ from: 'data', var: d.var, label: d.label }) }
+  const plain = new Map()
+  cells.forEach((c, n) => { const to = cellMap.get(conv[n]); if (to) plain.set(o.type === 'number' ? Number(c) : o.type === 'boolean' ? c === 'true' : conv[n].slice(1, -1), JSON.parse(to)) })
+  rewriteColumn(i, { type: 'string', values }, cells.map((c, n) => cellMap.get(conv[n]) ?? c), plain)
+}
+function setKind(i, kind) {
+  const o = props.table.outputs[i]
+  if (kindOf(o) === kind) return
+  if (kind === 'choice') toChoice(i)
+  else if (listed(o) && (isChoiceOutput(o) || o.values.length)) leaving.value = { i, kind }
+  else retype(i, kind)
+}
+function leave() {
+  const { i, kind } = leaving.value
+  leaving.value = null
+  const o = props.table.outputs[i]
+  if (kind !== 'string' || !isChoiceOutput(o)) return retype(i, kind)
+  // Cells and branch conditions that held a listed value now read its visible name; data cells stay bare.
+  const cell = new Map(), name = new Map()
+  for (const v of o.values) if (v.from !== 'data') { const label = valueLabel(v, roles.value); cell.set(cellOf(v), JSON.stringify(label)); name.set(v.code, label) }
+  rewriteColumn(i, { type: kind }, props.table.rows.map((r) => cell.get(r.out[i]) ?? r.out[i]), name, ['values'])
+}
+const editing = ref(null)
+const editOut = computed(() => (editing.value === null ? null : props.table.outputs[editing.value]))
+const editUse = computed(() => (editOut.value && listed(editOut.value) && props.graph ? usage(props.graph, props.table, editOut.value) : new Map()))
+const names = (o) => o.values.map((v) => (typeof v.code === 'boolean' && !v.label ? (v.code ? 'Có' : 'Không') : valueLabel(v, roles.value))).join(o.type === 'boolean' ? ' / ' : ', ')
+// A free-text column whose cells repeat a few short quoted values can become a Lựa chọn column.
+const repeated = computed(() => props.table.outputs.map((_, i) => {
+  const cells = new Set(props.table.rows.map((r) => /^"(.+)"$/.exec(r.out[i] ?? '')?.[1]).filter(Boolean))
+  return cells.size >= 1 && cells.size <= 10 && [...cells].every((c) => c.length <= 40) ? cells.size : 0
+}))
+// Removing a data value also drops the input column it added, unless a condition or another data value still uses it.
+function setValues(i, values) {
+  const keep = new Set(props.table.outputs.flatMap((o, k) => (k === i ? values : o.values ?? []).filter((v) => v.from === 'data').map((v) => v.var)))
+  const gone = props.table.inputs.map((x, c) => (!keep.has(x.var) && props.table.rows.every((r) => r.cells[c] === '-') && (props.table.outputs[i].values ?? []).some((v) => v.from === 'data' && v.var === x.var) ? c : -1)).filter((c) => c >= 0)
+  const outputs = props.table.outputs.map((o, k) => (k === i ? { ...o, values } : o))
+  patch({ outputs, inputs: props.table.inputs.filter((_, c) => !gone.includes(c)), rows: props.table.rows.map((r) => ({ ...r, cells: r.cells.filter((_, c) => !gone.includes(c)) })) })
+}
+function toggleFixed(i, on) {
+  if (!on) return setOutput(i, {}, ['values'])
+  const num = (c) => /^-?\d+(\.\d+)?$/.test(c ?? '')
+  const codes = [...new Set(props.table.rows.map((r) => r.out[i]).filter(num).map(Number))]
+  if (codes.length > 50) { bad.value = 'Cột này có hơn 50 số khác nhau: không đổi được sang mức cố định.'; return }
+  bad.value = ''
+  rewriteColumn(i, { values: codes.map((code) => ({ from: 'custom', code, label: '' })) }, props.table.rows.map((r) => (num(r.out[i]) ? String(Number(r.out[i])) : r.out[i])), new Map())
+}
+const nameBoolean = (i) => { setOutput(i, { values: [{ from: 'custom', code: true, label: 'Có' }, { from: 'custom', code: false, label: 'Không' }] }); editing.value = i }
+// Picking adds a new value to the column's list and writes the cell; a data value also adds its input column.
+function pickCell(k, entry, r) {
+  const o = props.table.outputs[k]
+  if (o.type === 'boolean' && typeof entry.code !== 'boolean') return
+  if (o.type === 'number' && typeof entry.code !== 'number') {
+    if (!/^-?\d+([.,]\d+)?$/.test(entry.label.trim())) { bad.value = 'Gõ một con số, ví dụ 2 hoặc 1,5.'; return }
+    entry = { from: 'custom', code: Number(entry.label.trim().replace(',', '.')), label: '' }
+  }
+  const have = o.values.some((v) => valueKey(v) === valueKey(entry))
+  if (!have && o.values.length >= 50) { bad.value = 'Mỗi cột chỉ có tối đa 50 giá trị.'; return }
+  let base = { ...props.table, outputs: at(props.table.outputs, k, { values: have ? o.values : [...o.values, entry] }) }
+  if (entry.from === 'data' && !base.inputs.some((x) => x.var === entry.var)) base = { ...base, inputs: [...base.inputs, { var: entry.var, type: 'string', label: entry.label }] }
+  const raw = entry.from === 'data' ? { raw: entry.var } : String(entry.code) // a data value stays the bare variable name
+  if (r < 0) setRest(o, raw, base)
+  else edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: raw } }), base)
+}
+
 const dropOutput = (i) => patch({ outputs: props.table.outputs.filter((_, k) => k !== i), rows: props.table.rows.map((r) => ({ ...r, out: r.out.filter((_, k) => k !== i) })) })
 
 // Scrolls to a rule's card and puts the cursor in its first control (the overview calls this).
@@ -97,10 +211,21 @@ defineExpose({ focusRule })
     <section v-if="!fixedOut" class="flex flex-col gap-2">
       <h3 class="text-small font-semibold">Bảng này tính ra gì?</h3>
       <p class="text-small text-fog">Ví dụ: Cấp duyệt, Mức phụ cấp. Khối Rẽ nhánh hoặc Duyệt phía sau sẽ đọc giá trị này.</p>
-      <div v-for="(o, i) in table.outputs" :key="i" class="flex min-w-0 flex-nowrap items-center gap-2">
+      <div v-for="(o, i) in table.outputs" :key="i" class="flex min-w-0 flex-col gap-1">
+       <div class="flex min-w-0 flex-nowrap items-center gap-2">
         <input :id="`i-qo${i}-label`" maxlength="200" :aria-label="`Tên kết quả ${i + 1}`" :class="[control, 'min-w-0 flex-1']" :value="outLabel(o)" @change="patch({ outputs: at(table.outputs, i, { label: $event.target.value }) })" />
-        <UiSelect :id="`i-qo${i}-type`" compact class="w-32 shrink-0" :aria-label="`Kiểu kết quả ${i + 1}`" :options="TYPE_OPTIONS" :model-value="o.type" @update:model-value="patch({ outputs: at(table.outputs, i, { type: $event }) })" />
+        <UiSelect :id="`i-qo${i}-type`" compact class="w-32 shrink-0" :aria-label="`Kiểu kết quả ${i + 1}`" :options="TYPE_OPTIONS" :model-value="kindOf(o)" @update:model-value="setKind(i, $event)" />
         <RemoveButton :id="`i-qo${i}-del`" :title="`Bỏ kết quả ${i + 1}`" :aria-label="`Bỏ kết quả ${i + 1}`" @click="dropOutput(i)" />
+       </div>
+       <p v-if="listed(o) && o.type !== 'boolean'" :id="`i-qo${i}-vals`" class="text-small text-fog">
+         <template v-if="o.values.length">{{ o.values.length }} giá trị: {{ names(o) }} · <button :id="`i-qo${i}-edit`" type="button" class="text-blue hover:underline" @click="editing = i">Sửa</button></template>
+         <template v-else>Chưa có giá trị nào. Chọn hoặc gõ tên ở ô kết quả bên dưới, danh sách tự có.</template>
+       </p>
+       <p v-else-if="o.type === 'boolean'" :id="`i-qo${i}-vals`" class="text-small text-fog">
+         Hiện là: {{ listed(o) ? names(o) : 'Có / Không' }} · <button :id="listed(o) ? `i-qo${i}-edit` : `i-qo${i}-names`" type="button" class="text-blue hover:underline" @click="listed(o) ? (editing = i) : nameBoolean(i)">{{ listed(o) ? 'Sửa' : 'Đặt tên khác' }}</button>
+       </p>
+       <label v-if="o.type === 'number'" class="flex items-center gap-2 text-small"><input :id="`i-qo${i}-fixed`" type="checkbox" :checked="listed(o)" @change="toggleFixed(i, $event.target.checked)" />Chỉ cho chọn một số mức cố định</label>
+       <p v-if="o.type === 'string' && !listed(o) && repeated[i]" class="text-small text-fog">Cột này chỉ có {{ repeated[i] }} giá trị lặp lại. <button :id="`i-qo${i}-convert`" type="button" class="text-blue hover:underline" @click="toChoice(i)">Đổi sang Lựa chọn</button> để không gõ sai?</p>
       </div>
       <div><UiButton id="i-qo-add" :disabled="table.outputs.length >= 50" @click="addOutput">Thêm kết quả</UiButton></div>
     </section>
@@ -129,7 +254,9 @@ defineExpose({ focusRule })
         <div v-for="(o, k) in outs" :key="k" class="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
           <span class="w-8 shrink-0 text-small font-semibold">{{ k === 0 ? 'thì' : '' }}</span>
           <label :for="`i-q${r}-o${k}`" class="shrink-0 whitespace-nowrap text-small">{{ outLabel(o) || UNNAMED_OUTPUT }} =</label>
-          <input :id="`i-q${r}-o${k}`" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rule.then[o.name])" @change="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event.target.value } }))" />
+          <ValuePicker v-if="listed(o)" :id="`i-q${r}-o${k}`" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="cellAt(r)[k] ?? ''" @pick="pickCell(k, $event, r)" />
+          <UiSelect v-else-if="o.type === 'boolean'" :id="`i-q${r}-o${k}`" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="cellAt(r)[k] ?? ''" @update:model-value="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event } }))" />
+          <input v-else :id="`i-q${r}-o${k}`" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rule.then[o.name])" @change="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event.target.value } }))" />
         </div>
         <p v-if="outs.length && outs.every((o) => empty(rule.then[o.name]))" :id="`i-q${r}-nores`" class="text-small text-amber">Chưa điền kết quả cho quy tắc này.</p>
       </div>
@@ -139,12 +266,16 @@ defineExpose({ focusRule })
         <div v-for="(o, k) in outs" :key="k" class="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
           <span class="w-8 shrink-0 text-small font-semibold">{{ k === 0 ? 'thì' : '' }}</span>
           <label :for="`i-q-rest-o${k}`" class="shrink-0 whitespace-nowrap text-small">{{ outLabel(o) || UNNAMED_OUTPUT }} =</label>
-          <input :id="`i-q-rest-o${k}`" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rest?.then[o.name])" @change="setRest(o, $event.target.value)" />
+          <ValuePicker v-if="listed(o)" :id="`i-q-rest-o${k}`" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="restCells[k] ?? ''" @pick="pickCell(k, $event, -1)" />
+          <UiSelect v-else-if="o.type === 'boolean'" :id="`i-q-rest-o${k}`" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="restCells[k] ?? ''" @update:model-value="setRest(o, $event)" />
+          <input v-else :id="`i-q-rest-o${k}`" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rest?.then[o.name])" @change="setRest(o, $event.target.value)" />
         </div>
         <p v-if="restEmpty" id="i-q-rest-warn" class="text-small text-amber">{{ sentence(t('hoSo')) }} không khớp quy tắc nào sẽ không có kết quả.</p>
       </div>
       <datalist v-for="(o, k) in outs" :id="`i-q-dl${k}`" :key="o.name"><option v-for="v in used[o.name]" :key="v" :value="v" /></datalist>
       <p v-if="bad" id="i-q-error" role="alert" class="text-small text-red-deep">{{ bad }}</p>
+      <ValueListDialog :open="editOut !== null" :output="editOut ?? { name: '', type: 'string', values: [] }" :usage="editUse" :roles="roles" @update="setValues(editing, $event)" @close="editing = null" />
+      <UiDialog :open="leaving !== null" title="Bỏ danh sách giá trị?" description="Các ô đã điền giữ nguyên chữ, nhưng không còn chọn từ danh sách." confirm-label="Bỏ danh sách" @close="leaving = null" @confirm="leave" />
       <div><UiButton id="i-q-add" :disabled="table.rows.length >= 200 || (hasRest && !pick.length)" @click="addRule">+ Thêm quy tắc</UiButton></div>
     </section>
   </div>

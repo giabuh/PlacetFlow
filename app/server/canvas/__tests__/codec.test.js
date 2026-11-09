@@ -139,3 +139,90 @@ for (const path of [...BUNDLED.map((key) => `../../../processes/specs/${key}.jso
     assert.equal(meaningOfPkg(write(read(asInput(built)))), meaningOfPkg(built))
   })
 }
+
+// Output values (spec 2026-11-09-output-values): written to dxos:values + outputValues, read back, and valid at deploy.
+const withValues = (type, cells, values) => {
+  const g = fixture('fold-hidden.json')
+  // A copy under its own key, used by no block, so it stays a table of its own (a table of one branch folds into it).
+  const t = structuredClone(g.tables.find((x) => x.role === 'value'))
+  Object.assign(t, { key: 'mauThu_cap', file: 't9', fileId: 'mauThuT9', outputs: [{ name: 'cap', type, label: '', ...(values && { values }) }] })
+  t.rows.forEach((r, i) => { r.out = [cells[i]] })
+  g.tables.push(t)
+  return g
+}
+const LABEL = 'Tên "A" & <B> \'c\' – đ'
+const VALUE_CASES = {
+  'group and custom string list': withValues('string', ['"cap-cao"', '"khac"'], [{ from: 'group', code: 'cap-cao', label: 'Cấp cao' }, { from: 'custom', code: 'khac', label: LABEL }]),
+  'choice entry with field': withValues('string', ['"cap-cao"', '"khac"'], [{ from: 'choice', code: 'cap-cao', field: 'loaiChi', label: 'Thiết bị' }, { from: 'custom', code: 'khac', label: 'Khác' }]),
+  'data entry': withValues('string', ['"cap-cao"', 'cb_chuc_vu'], [{ from: 'group', code: 'cap-cao', label: '' }, { from: 'data', var: 'cb_chuc_vu', label: 'Chức vụ' }]),
+  'number list': withValues('number', ['1', '2'], [{ from: 'custom', code: 1, label: 'Một' }, { from: 'custom', code: 2, label: 'Hai' }]),
+  'boolean names': withValues('boolean', ['true', 'false'], [{ from: 'custom', code: true, label: 'Có' }, { from: 'custom', code: false, label: 'Không' }]),
+  'empty list': withValues('string', ['""', '""'], []),
+  'no values': withValues('string', ['"cap-cao"', '"khac"'], null),
+}
+for (const [name, g] of Object.entries(VALUE_CASES)) {
+  test(`output values round-trip: ${name}`, () => {
+    const W = write(g)
+    assert.doesNotThrow(() => validatePackage({ bpmn: W.bpmn, dmns: Object.values(W.dmns) }, SOURCES))
+    const back = read(asInput(W))
+    assert.equal(back.viewOnly, null)
+    assert.deepEqual(back, canonGraph(g, ctx))
+    assert.deepEqual(back.tables.find((t) => t.key === 'mauThu_cap').outputs, g.tables.find((t) => t.key === 'mauThu_cap').outputs)
+    assert.deepEqual(write(back).dmns, W.dmns)
+    assert.match(meaningOfPkg(W), /"cap"/) // meaning.js reads the new children
+  })
+}
+
+test('output values are written extension first, then the list, with the namespace only when needed', () => {
+  const xml = (g) => Object.values(write(g).dmns).find((x) => x.includes('name="cap"'))
+  const a = xml(VALUE_CASES['group and custom string list'])
+  assert.match(a, /xmlns:dxos="https:\/\/dxos\.local\/values"/)
+  assert.ok(a.indexOf('<extensionElements>') < a.indexOf('<outputValues>'))
+  assert.ok(a.includes('<outputValues><text>&quot;cap-cao&quot;,&quot;khac&quot;</text></outputValues>'))
+  assert.ok(!xml(VALUE_CASES['data entry']).includes('<outputValues>'))
+  assert.ok(!xml(VALUE_CASES['empty list']).includes('<outputValues>'))
+  assert.ok(xml(VALUE_CASES['empty list']).includes('<dxos:values></dxos:values>'))
+  const none = xml(VALUE_CASES['no values'])
+  assert.ok(!none.includes('xmlns:dxos') && none.includes('name="cap" typeRef="string"/>'))
+})
+
+test('a foreign outputValues list without dxos:values reads as custom entries', () => {
+  const W = write(VALUE_CASES['no values'])
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
+  const dmn = W.dmns[file].replace('name="cap" typeRef="string"/>', 'name="cap" typeRef="string"><outputValues><text>"cap-cao","khac"</text></outputValues></output>')
+  const g = read({ bpmn: W.bpmn, dmns: packageFiles(JSON.parse(JSON.stringify(fixture('fold-hidden.json'))).process.key, { ...W, dmns: { ...W.dmns, [file]: dmn } }).filter((f) => f.name.endsWith('.dmn')) })
+  assert.deepEqual(g.tables.find((t) => t.key === 'mauThu_cap').outputs[0].values, [{ from: 'custom', code: 'cap-cao', label: 'cap-cao' }, { from: 'custom', code: 'khac', label: 'khac' }])
+})
+
+test('a foreign outputValues list reads as plain text unless every entry is already a code', () => {
+  const W = write(VALUE_CASES['no values'])
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
+  const withList = (list, cells) => {
+    let dmn = W.dmns[file].replace('name="cap" typeRef="string"/>', `name="cap" typeRef="string"><outputValues><text>${list}</text></outputValues></output>`)
+    cells.forEach((c, i) => { dmn = dmn.replace(new RegExp(`(<rule id="r${i + 1}">[^]*?<outputEntry id="r${i + 1}o1"><text>)[^<]*`), `$1${c}`) })
+    return read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: dmn } }).filter((f) => f.name.endsWith('.dmn')) })
+  }
+  const col = (g) => g.tables.find((t) => t.key === 'mauThu_cap').outputs[0]
+  assert.deepEqual(col(withList('"cap-cao","khac"', ['"cap-cao"', '"khac"'])).values, [{ from: 'custom', code: 'cap-cao', label: 'cap-cao' }, { from: 'custom', code: 'khac', label: 'khac' }])
+  const g = withList('"Foo Bar","khac"', ['"Foo Bar"', '"khac"'])
+  assert.ok(!('values' in col(g)))
+  const again = write(g)
+  assert.doesNotThrow(() => validatePackage({ bpmn: again.bpmn, dmns: Object.values(again.dmns) }, SOURCES))
+})
+
+test('a dxos value without a label is not opened for editing (it would fail the shape check)', () => {
+  const W = write(VALUE_CASES['group and custom string list'])
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
+  const dmn = W.dmns[file].replace(/ label="Cấp cao"/, '')
+  const g = read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: dmn } }).filter((f) => f.name.endsWith('.dmn')) })
+  assert.ok(g.viewOnly?.reasons?.some((r) => /tên giá trị của kết quả "cap" không hợp lệ/.test(r)))
+})
+
+test('a foreign outputValues list with duplicates or a long code stays plain text', () => {
+  const W = write(VALUE_CASES['no values'])
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
+  const col = (list) => read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: W.dmns[file].replace('name="cap" typeRef="string"/>', `name="cap" typeRef="string"><outputValues><text>${list}</text></outputValues></output>`) } }).filter((f) => f.name.endsWith('.dmn')) })
+    .tables.find((t) => t.key === 'mauThu_cap')?.outputs[0]
+  assert.ok(!col('"a","a"')?.values)
+  assert.ok(!col(`"${'a'.repeat(65)}"`)?.values)
+})

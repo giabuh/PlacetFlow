@@ -2,13 +2,14 @@
 // The flow rules of the graph checks (spec §6.2, §6.3) and the data map (§6.5): must-analyses over the edges, solved
 // to a fixpoint, with witness paths for what may be undefined or stale.
 import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, sortCanonical } from './model.js'
-import { labelCtx } from './structure.js'
+import { labelCtx, tableLabel } from './structure.js'
+import { hasCatchAll } from './output-values.js'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel } from './labels.js'
 
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const REVISE_GEN = ['revisionHistory', 'supplementChanges', 'decision', 'exceptionNote', 'aiVerdict', 'aiReview', 'ruleReasons',
   'issueError', 'workerError', 'ruleOk']
-const CODES = ['undefined-var', 'stale-screening', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled']
+const CODES = ['undefined-var', 'table-no-otherwise', 'stale-screening', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled']
 // Freshness facts share the variable lattice; '#' never appears in a variable name.
 const R = '#R', F = '#F', L = '#L', LK = '#LK', RK = '#RK', G = (l) => `#G:${l}`
 
@@ -51,7 +52,7 @@ export function genOf(graph, node, port, ctx) {
     case 'rule': {
       const t = tableOf(graph, node)
       if (t?.hit === 'COLLECT') add(t.key)
-      else if (t?.rows.some((r) => r.cells.every((c) => c.trim() === '-'))) add(...t.outputs.map((o) => o.name))
+      else if (t && hasCatchAll(t)) add(...t.outputs.map((o) => o.name))
       break
     }
     case 'branch': {
@@ -219,6 +220,7 @@ export function flowFindings(graph, ctx) {
   const nameOf = (n) => nodeLabel(g, lc, n.id)
 
   const defined = solve(g, (IN, n, port) => new Set([...IN, ...genOf(g, n, port, ctx)]))
+  const noOtherwise = new Set()
   const optional = new Set((start?.props.fields ?? []).map((f) => f.id))
   for (const n of g.nodes) {
     const IN = defined.get(n.id)
@@ -234,6 +236,15 @@ export function flowFindings(graph, ctx) {
       for (const u of usesOf(g, n, ctx)) if (!IN.has(u.var) && !(u.optionalOk && optional.has(u.var))) missing.add(u.var)
     }
     for (const v of missing) {
+      // A value table that can fall through without a "Còn lại" row: say that, not just that the output is missing.
+      const t = g.tables.find((x) => x.role === 'value' && x.hit !== 'COLLECT' && !hasCatchAll(x) && x.outputs.some((o) => o.name === v) && g.nodes.some((r) => r.kind === 'rule' && r.props.table === x.key))
+      if (t) {
+        if (!noOtherwise.has(`${t.key}:${v}`)) {
+          noOtherwise.add(`${t.key}:${v}`)
+          report('error', 'table-no-otherwise', n, `Bảng "${tableLabel(t)}" chưa có dòng Còn lại: ${lc.words.t('hoSo')} không khớp quy tắc nào sẽ không có "${label(v)}".`, { var: v, table: t.key })
+        }
+        continue
+      }
       const path = witness(g, [start.id], n.id, (e) => byId.has(e.source) && !genOf(g, byId.get(e.source), e.port, ctx).has(v))
       report('error', 'undefined-var', n, `"${label(v)}" có thể chưa có giá trị khi tới bước "${nameOf(n)}"`, { var: v, ...(path ? { path } : {}) })
     }

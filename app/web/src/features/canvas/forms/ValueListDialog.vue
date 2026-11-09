@@ -1,0 +1,48 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The "Sửa" dialog of a Lựa chọn column: rename the values the designer typed, remove values, see where each is used. A rename changes the label only, so no rule or branch breaks. -->
+<script setup>
+import { ref } from 'vue'
+import { control } from '../../../ui/classes.js'
+import UiDialog from '../../../ui/UiDialog.vue'
+import RemoveButton from './RemoveButton.vue'
+import ValueIcon from './ValueIcon.vue'
+import { sameName, valueKey, valueLabel } from '../model/output-values.js'
+
+const props = defineProps({ open: Boolean, output: { type: Object, required: true }, usage: { type: Map, default: () => new Map() }, roles: { type: Array, default: () => [] } })
+const emit = defineEmits(['update', 'close'])
+const values = () => props.output.values ?? []
+// An unnamed Đúng/Sai value reads Có/Không, never true/false.
+const nameOf = (v, roles) => (typeof v.code === 'boolean' && !v.label ? (v.code ? 'Có' : 'Không') : valueLabel(v, roles))
+const editable = (v) => v.from === 'custom'
+// The row whose typed name already belongs to another value.
+const dupe = ref(-1)
+// A name a person typed is never emptied (the slug code would show instead) and never repeats another value's name.
+function rename(i, label) {
+  const v = values()[i]
+  dupe.value = -1
+  if (typeof v.code === 'string' && !label.trim()) return
+  if (label.trim() && values().some((o, k) => k !== i && sameName(nameOf(o, props.roles), label))) { dupe.value = i; return }
+  emit('update', values().map((x, k) => (k === i ? { ...x, label } : x)))
+}
+const settle = (i, e) => { dupe.value = -1; e.target.value = values()[i].label }
+const remove = (i) => emit('update', values().filter((_, k) => k !== i))
+const blank = (v) => (typeof v.code === 'boolean' ? (v.code ? 'Có' : 'Không') : typeof v.code === 'number' ? String(v.code) : 'Tên giá trị')
+</script>
+
+<template>
+  <UiDialog info close-label="Xong" close-id="vl-done" :open="open" :title="`Giá trị của ${output.label || 'cột này'}`" @close="emit('close')">
+    <ul class="flex flex-col gap-2">
+      <li v-for="(v, n) in values()" :key="valueKey(v)" class="flex flex-wrap items-center gap-2">
+        <ValueIcon v-if="v.from === 'group'" kind="group" class="size-4 shrink-0 text-fog" />
+        <span v-else class="w-4 shrink-0"></span>
+        <input v-if="editable(v)" :id="`vl-${n}-label`" :class="[control, 'min-w-0 grow']" type="text" aria-label="Tên giá trị" :value="v.label" :placeholder="blank(v)" :aria-describedby="dupe === n ? `vl-${n}-dupe` : undefined" @input="rename(n, $event.target.value)" @blur="settle(n, $event)" />
+        <span v-else :id="`vl-${n}-label`" class="min-w-0 grow wrap-anywhere">{{ nameOf(v, roles) }}</span>
+        <span :id="`vl-${n}-use`" class="shrink-0 text-small text-fog">{{ `${usage.get(valueKey(v)) ?? 0} chỗ dùng` }}</span>
+        <RemoveButton v-if="typeof v.code !== 'boolean'" :id="`vl-${n}-del`" :title="`Bỏ ${nameOf(v, roles)}`" :aria-label="`Bỏ ${nameOf(v, roles)}`" @click="remove(n)" />
+        <span v-else class="size-9 shrink-0"></span>
+        <p v-if="dupe === n" :id="`vl-${n}-dupe`" class="basis-full pl-6 text-small text-red">Đã có giá trị này.</p>
+      </li>
+    </ul>
+    <p class="text-small text-fog">Tên nhóm theo tổ chức nên không sửa ở đây. Đổi tên giá trị tự đặt không làm hỏng quy tắc hay nhánh nào.</p>
+  </UiDialog>
+</template>

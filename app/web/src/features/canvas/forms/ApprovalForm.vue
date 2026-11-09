@@ -2,8 +2,10 @@
 <!-- Approval, single-gate approval and staff blocks: who acts, then the decisions (approval) or the fields to fill (staff). -->
 <script setup>
 import { computed, ref } from 'vue'
+import { t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { availableVars } from '../model/sentences.js'
 import { roleChoices } from '../model/managers.js'
 import { DECISION_ORDER } from '../model/contract.js'
@@ -12,6 +14,9 @@ import { KINDS } from '../model/form-fields.js'
 import { titleOf } from '../model/blocks.js'
 import { approvalSentence } from '../model/summary.js'
 import { UNNAMED_FIELD } from '../model/labels.js'
+import ApprovalValues from './ApprovalValues.vue'
+import { labelsFor } from '../model/label-ctx.js'
+import { eligibleOutputs, resultOutput } from './approval-result.js'
 import GroupPicker from './GroupPicker.vue'
 import VariablePicker from './VariablePicker.vue'
 import { formProps } from './form-props.js'
@@ -21,7 +26,14 @@ const emit = defineEmits(['ops'])
 const builder = ref(false)
 const sentence = computed(() => approvalSentence(props.node, props.graph, props.catalog))
 const id = computed(() => props.node.id)
-const fromColumn = computed(() => props.node.props.groupFrom !== null)
+const eligible = computed(() => eligibleOutputs(props.graph, props.catalog, props.dataMap, props.node.id))
+// groupFrom naming an output of a value table means "by rule result"; any other name is a lookup column.
+const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom))
+const usable = computed(() => eligible.value.some((e) => e.name === props.node.props.groupFrom))
+// A stored result that is no longer eligible stays listed under its own label.
+const resultOptions = computed(() => (usable.value ? eligible.value : [...eligible.value, { name: props.node.props.groupFrom, label: labelsFor(props.graph, props.catalog)(props.node.props.groupFrom) }]).map((e) => ({ value: e.name, label: e.label })))
+const byResult = computed(() => !!resultOut.value)
+const fromColumn = computed(() => props.node.props.groupFrom !== null && !byResult.value)
 const set = (path, value) => ({ op: 'setProps', id: id.value, path: `props.${path}`, value })
 // Columns a lookup can name approvers from (<lookup>_<column>, listed in the source's cot_nhom_duyet) that every path to this block has filled.
 const names = computed(() => new Set(props.graph.lookups.flatMap((l) => (props.catalog.sources.find((s) => s.view === l.view)?.cot_nhom_duyet ?? []).map((c) => `${l.name}_${c}`))))
@@ -40,7 +52,7 @@ function decide(d, on) {
     <fieldset class="flex flex-col gap-2">
       <legend class="text-small font-medium">Ai duyệt</legend>
       <label class="flex items-center gap-2 text-body">
-        <input id="i-who-fixed" type="radio" name="i-who" :checked="!fromColumn" @change="emit('ops', [set('groupFrom', null)])" />
+        <input id="i-who-fixed" type="radio" name="i-who" :checked="!fromColumn && !byResult" @change="emit('ops', [set('groupFrom', null)])" />
         Nhóm cố định
       </label>
       <label class="flex items-center gap-2 text-body">
@@ -48,7 +60,18 @@ function decide(d, on) {
           @change="emit('ops', [set('groupFrom', columns[0].id), set('groups', null)])" />
         Theo cột dữ liệu
       </label>
-      <GroupPicker v-if="!fromColumn" id-prefix="i-grp" legend="Nhóm" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
+      <label v-if="eligible.length || byResult" class="flex items-center gap-2 text-body">
+        <input id="i-who-result" type="radio" name="i-who" :checked="byResult" @change="emit('ops', [set('groupFrom', eligible[0].name), set('groups', null)])" />
+        Theo kết quả Quy tắc tính
+      </label>
+      <template v-if="byResult">
+        <UiField id="i-who-result-out" label="Kết quả Quy tắc tính">
+          <UiSelect id="i-who-result-out" compact aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
+        </UiField>
+        <p v-if="!usable" id="i-who-result-bad" class="text-small text-red-deep">{{ `Kết quả này không còn dùng được để chọn ${t('nguoiDuyet')}.` }}</p>
+        <ApprovalValues :output="resultOut" :graph="graph" :catalog="catalog" />
+      </template>
+      <GroupPicker v-else-if="!fromColumn" id-prefix="i-grp" legend="Nhóm" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
         @change="emit('ops', [set('groups', $event.length ? $event : null)])" />
       <UiField v-else id="i-from" label="Cột dữ liệu">
         <VariablePicker id="i-from" label="Cột dữ liệu" :vars="columns" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />

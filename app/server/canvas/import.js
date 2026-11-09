@@ -28,6 +28,7 @@ export function importUnresolved(graph, { roles, callerRoles, keyStatus, sources
     scan(p.starters, null, 'process.starters')
     scan(p.managers, null, 'process.managers')
     for (const n of g.nodes) if (HUMAN_GROUPS.has(n.kind)) scan(n.props.groups, n.id, 'props.groups')
+    for (const t of g.tables) t.outputs.forEach((o, i) => scan((o.values ?? []).filter((v) => v.from === 'group').map((v) => v.code), null, `tables[${t.key}].outputs[${i}].values`))
   }
 
   for (const t of g.tables) {
@@ -92,6 +93,8 @@ export function remapGraph(graph, mapping) {
     const from = u.value, to = mapping[u.id]
     if (u.kind === 'group') {
       for (const use of u.uses) {
+        const tv = /^tables\[(.+)\]\.outputs\[(\d+)\]\.values$/.exec(use.path)
+        if (tv) { remapValueGroup(g, g.tables.find((t) => t.key === tv[1]), Number(tv[2]), from, to); continue }
         const holder = use.node === null ? g.process : g.nodes.find((n) => n.id === use.node)?.props
         const field = use.path.split('.').pop()
         if (Array.isArray(holder?.[field])) holder[field] = swap(holder[field], from, to)
@@ -116,6 +119,27 @@ export function remapGraph(graph, mapping) {
   const left = g.imports.unresolved.filter((u) => !done.has(u.id))
   g.imports = left.length ? { unresolved: left } : null
   return g
+}
+
+// A value-group code swapped for another: its cells follow, and a code the list already has (any kind of value) is not listed twice;
+// then branch conditions and other tables' input cells that tested the old code test the kept one.
+function remapValueGroup(g, t, i, from, to) {
+  const o = t?.outputs[i]
+  if (!Array.isArray(o?.values)) return
+  const has = o.values.some((v) => v.from !== 'data' && v.code === to)
+  o.values = o.values.flatMap((v) => (v.from === 'group' && v.code === from ? (has ? [] : [{ ...v, code: to }]) : [v]))
+  for (const r of t.rows) if (r.out[i] === `"${from}"`) r.out[i] = `"${to}"`
+  for (const n of g.nodes) {
+    if (n.kind !== 'branch') continue
+    for (const row of n.props.rows) for (const c of row.when) if (c.var === o.name && (c.op === '==' || c.op === '!=') && c.value === from) c.value = to
+  }
+  for (const x of g.tables) {
+    if (x.role === 'branch') continue
+    x.inputs.forEach((inp, col) => {
+      if (inp.var !== o.name) return
+      for (const r of x.rows) for (const op of ['==', '!=']) if (r.cells[col] === `${op} "${from}"`) r.cells[col] = `${op} "${to}"`
+    })
+  }
 }
 
 function renameVars(g, rename) {

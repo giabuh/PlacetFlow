@@ -16,7 +16,7 @@ const sc = computed(() => props.graph.screening ?? { criteria: [], normal: [], f
 const fields = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).filter((f) => f.type !== 'file'))
 // Lookup columns that reach this block on every path, by their source; stored entries that no longer do stay listed so nothing is dropped.
 const columns = computed(() => {
-  const here = availableVars(props.graph, props.catalog, props.dataMap, props.node.id).filter((v) => v.group.startsWith('Từ Tra dữ liệu'))
+  const here = availableVars(props.graph, props.catalog, props.dataMap, props.node.id).filter((v) => v.group.startsWith('Từ Tra dữ liệu') && !v.id.endsWith('_found'))
   const gone = sc.value.context.filter((id) => !here.some((v) => v.id === id)).map((id) => ({ id, label: STALE, group: '', gone: true }))
   return [...here, ...gone]
 })

@@ -3,6 +3,7 @@
 import { variablesOf } from '../forms/table-vars.js'
 import { labelCtx } from './label-ctx.js'
 import { columnLabel, sourceLabel } from './labels.js'
+import { branchChoices, isChoiceOutput } from './output-values.js'
 
 export const OP_WORDS = { '==': 'bằng', '!=': 'khác', '>': 'lớn hơn', '<': 'nhỏ hơn', '>=': 'từ … trở lên', '<=': 'từ … trở xuống' }
 
@@ -13,14 +14,13 @@ const lit = (s) => (s[0] === '"' ? s.slice(1, -1) : s === 'true' ? true : s === 
 const enc = (v) => (typeof v === 'string' ? `"${v}"` : String(v))
 const show = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'đúng' : v === false ? 'sai' : v)
 
-export function sentenceOf(c, labelOf, roleOf = (x) => x) {
+export function sentenceOf(c, labelOf, valueOf = (v, x) => x) {
   const label = labelOf(c.var)
   // A lookup's found flag: its label is "<source>: có dữ liệu", so the sentence names the source and says whether data exists.
   if (c.var.endsWith('_found') && typeof c.value === 'boolean' && (c.op === '==' || c.op === '!=')) {
     return `${(c.op === '==') === c.value ? 'Có' : 'Không có'} dữ liệu ${label.replace(/: có dữ liệu$/, '')}`
   }
-  const isRole = c.var === 'capDuyet' && typeof c.value === 'string'
-  const v = c.ref ? labelOf(c.ref) : show(isRole ? roleOf(c.value) : c.value)
+  const v = c.ref ? labelOf(c.ref) : show(typeof c.value === 'string' ? valueOf(c.var, c.value) : c.value)
   if (!c.ref && c.op === '==' && typeof c.value === 'boolean') return `${label} là ${v}`
   const [head, tail] = OP_WORDS[c.op].split('…')
   return tail === undefined ? `${label} ${head} ${v}` : `${label} ${head.trim()} ${v}${tail}`
@@ -52,7 +52,9 @@ const kindOf = (c, kinds) => (c.ref ? kinds?.[c.ref] : undefined) ?? (typeof c.v
 export function tableFromRules(table, rules, kinds) {
   for (const r of rules) if (new Set(r.when.map((c) => c.var)).size !== r.when.length) throw new Error('Một quy tắc chỉ so sánh mỗi dữ liệu một lần')
   const used = new Set(rules.flatMap((r) => r.when.map((c) => c.var)))
-  const inputs = table.inputs.filter((i) => used.has(i.var))
+  // An input named by a data value of an output stays even when no condition uses it.
+  const dataVars = new Set(table.outputs.flatMap((o) => (o.values ?? []).filter((v) => v.from === 'data').map((v) => v.var)))
+  const inputs = table.inputs.filter((i) => used.has(i.var) || dataVars.has(i.var))
   for (const c of rules.flatMap((r) => r.when)) if (!inputs.some((i) => i.var === c.var)) inputs.push({ var: c.var, type: kindOf(c, kinds), label: '' })
   const rows = rules.map((r) => ({
     id: r.id,
@@ -64,7 +66,8 @@ export function tableFromRules(table, rules, kinds) {
 }
 
 // A variable is available at a block when the block cannot be reached from the start once every block that writes it is removed.
-export function availableVars(graph, catalog, dataMap, nodeId) {
+// `withDataOnly` keeps outputs whose values all come from data (no set to compare with): only the approver lookup wants them.
+export function availableVars(graph, catalog, dataMap, nodeId, { withDataOnly = false } = {}) {
   const start = graph.nodes.find((n) => n.kind === 'start')
   const reach = (skip) => {
     const seen = new Set()
@@ -99,16 +102,22 @@ export function availableVars(graph, catalog, dataMap, nodeId) {
   const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
   for (const v of variablesOf(graph, catalog)) {
     if (v.id === 'initiator') { out.push({ id: v.id, label: v.label, kind: v.kind, group: 'Từ biểu mẫu' }); continue }
-    if (v.id.endsWith('_found')) continue
     const l = lookups.find((x) => v.id.startsWith(`${x.name}_`))
     if (l) {
       const c = v.id.slice(l.name.length + 1)
       const lookupNode = graph.nodes.find((n) => n.kind === 'lookup')
-      add(v.id, columnLabel(ctx, l.view, c), v.kind, `Từ Tra dữ liệu: ${sourceLabel(ctx, l.view)}`, lookupNode?.id)
+      // The found flag reads "<source>: có dữ liệu" (its own label), a column reads by its column name.
+      add(v.id, c === 'found' ? v.label : columnLabel(ctx, l.view, c), v.kind, `Từ Tra dữ liệu: ${sourceLabel(ctx, l.view)}`, lookupNode?.id)
       continue
     }
     const t = graph.tables.find((x) => x.role === 'value' && x.outputs.some((o) => o.name === v.id))
-    if (t) { add(v.id, v.label, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule')?.id, resultChoices(t, v.id)); continue }
+    if (t) {
+      const o = t.outputs.find((x) => x.name === v.id)
+      const named = isChoiceOutput(o) ? branchChoices(o, catalog.roles) : null
+      if (named && o.values.length && !named.length && !withDataOnly) continue // only values read from data: no known set to compare with
+      add(v.id, v.label, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule' && n.props.table === t.key)?.id, named ?? resultChoices(t, v.id))
+      continue
+    }
     // Staff fields follow below; approval results are not offered here.
     if (startIds.has(v.id) && !unnamed.has(v.id)) add(v.id, v.label, v.kind, 'Từ biểu mẫu', start.id, enumChoices(startField(v.id)))
   }
