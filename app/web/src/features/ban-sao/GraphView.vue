@@ -218,13 +218,16 @@ const hover = (key) => { if (!props.readonly) hovered.value = key }
 const focusKey = computed(() => [hovered.value, props.selected].find((key) => key && byKey.value.has(key)) ?? null)
 const focus = computed(() => focusSet(laid.value.edges, focusKey.value))
 const faded = (key) => !!focus.value && !focus.value.has(key)
+const edgeActive = (e) => !!focusKey.value && (e.src === focusKey.value || e.dst === focusKey.value)
+const edgeFaded = (e) => !!focus.value && !edgeActive(e)
 const edgeClass = (e) => {
-  if (!focus.value) return 'stroke-steel stroke-1'
-  return e.src === focusKey.value || e.dst === focusKey.value ? 'stroke-blue stroke-2' : 'stroke-smoke stroke-1 opacity-30'
+  if (!focus.value) return 'stroke-smoke stroke-1'
+  return edgeActive(e) ? 'stroke-blue stroke-2' : 'stroke-smoke stroke-1 opacity-30'
 }
+const edgeFlowClass = (e) => (edgeActive(e) ? 'stroke-blue stroke-2' : 'stroke-steel stroke-1.5')
 const arrowClass = (e) => {
   if (!focus.value) return 'fill-steel'
-  return e.src === focusKey.value || e.dst === focusKey.value ? 'fill-blue' : 'fill-smoke opacity-30'
+  return edgeActive(e) ? 'fill-blue' : 'fill-smoke opacity-30'
 }
 const edgeLabelShown = (e) => {
   if (!e.relLabel) return false
@@ -239,6 +242,12 @@ const edgeLabelShown = (e) => {
       :aria-label="`Bản sao số: ${nodes.length} mục`" @wheel="onWheel" @pointerdown="downCanvas" @pointermove="move" @pointerup="up" @pointerleave="up" @pointercancel="up">
       <g v-for="e in liveEdges" :key="`${e.src}|${e.dst}`">
         <path :d="e.d" fill="none" :class="edgeClass(e)" />
+        <path v-if="!readonly && !edgeFaded(e)" :d="e.d" fill="none" stroke-dasharray="7 5" :class="edgeFlowClass(e)">
+          <animate attributeName="stroke-dashoffset" from="24" to="0" :dur="edgeActive(e) ? '0.6s' : '1.35s'" repeatCount="indefinite" />
+        </path>
+        <polygon v-if="!readonly && !edgeFaded(e)" :points="edgeActive(e) ? '-6,-4.5 6,0 -6,4.5' : '-4.5,-3 4.5,0 -4.5,3'" :class="edgeActive(e) ? 'fill-blue' : 'fill-steel'">
+          <animateMotion :path="e.d" :dur="edgeActive(e) ? '1.05s' : '2.1s'" rotate="auto" repeatCount="indefinite" />
+        </polygon>
         <polygon :points="e.arrow" :class="arrowClass(e)" />
         <g v-if="edgeLabelShown(e)" :transform="`translate(${e.mx}, ${e.my}) rotate(${e.angle ?? 0})`">
           <rect x="-38" y="-9" width="76" height="18" rx="9" stroke-width="1" class="fill-canvas stroke-ash" />

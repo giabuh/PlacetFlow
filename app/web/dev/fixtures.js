@@ -1234,10 +1234,13 @@ export const banSaoNut = (who, key = '', ngay) => {
   const n = key.length >= 1 && key.length <= 300 ? nodes.find((x) => x.key === key) : undefined
   if (!n) throw apiError(key.length >= 1 && key.length <= 300 ? 404 : 400, { message: key.length >= 1 && key.length <= 300 ? NO_NODE : NO_PARAM })
   const label = (k) => nodes.find((x) => x.key === k)
+  const prio = (k) => (['Decision', 'Request', 'Document'].includes(k) ? 1 : 0)
   const all = edges.filter((e) => e.src === key || e.dst === key).map((e) => {
     const other = label(e.src === key ? e.dst : e.src)
-    return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: other.label }
-  }).filter((l) => keys.has(l.key)).sort((a, b) => a.canh.localeCompare(b.canh) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+    const reqEdge = other.kind === 'Decision' ? edges.find((re) => re.src === other.key && re.kind === 'on' && keys.has(re.dst)) : null
+    const reqNode = reqEdge ? label(reqEdge.dst) : null
+    return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: reqNode ? `${other.label} — ${reqNode.label}` : other.label }
+  }).filter((l) => keys.has(l.key)).sort((a, b) => prio(a.kind) - prio(b.kind) || a.canh.localeCompare(b.canh) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
   const links = all.slice(0, 60)
   return { node: { key: n.key, kind: n.kind, label: n.label, props: n.props, nguon: n.source, tu: n.tu }, links, total: all.length, limited: all.length > links.length }
 }

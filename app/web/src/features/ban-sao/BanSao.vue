@@ -15,7 +15,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
 import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
-import { DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts } from './ban-sao.js'
+import { GROUPS, DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, propLabel, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts } from './ban-sao.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -63,16 +63,30 @@ function load() {
 const compact = ref(true)
 const expanded = ref(new Set())
 const offKinds = ref(new Set())
+const openGroups = ref(new Set())
 
 function reset() {
   seenNode++
   added.value = { nodes: [], edges: [] }
   expanded.value = new Set()
   offKinds.value = new Set()
+  openGroups.value = new Set()
+  on.value = new Set(DEFAULT_GROUPS)
   compact.value = true
   selected.value = null
   panel.value = null
   notice.value = ''
+}
+
+function expandAllGraph() {
+  compact.value = false
+  offKinds.value = new Set()
+  on.value = new Set(GROUPS.map((g) => g.name))
+  expanded.value = new Set(shown.value.nodes.map((n) => n.key))
+}
+
+function collapseGraph() {
+  reset()
 }
 // A bulletin item opens here with ?nut=<node key>: its card opens with the skeleton.
 const linked = route?.value.query?.nut
@@ -88,6 +102,7 @@ function open(key) {
     return
   }
   selected.value = key
+  openGroups.value = new Set()
   expanded.value = new Set([...expanded.value, key])
   notice.value = ''
   const mine = ++seenNode
@@ -165,12 +180,18 @@ const rows = computed(() => shown.value.nodes.map((n) => ({ ...n, kindText: kind
 const grouped = computed(() => {
   const by = new Map()
   for (const l of panel.value?.links ?? []) {
-    const name = edgeLabel(l.canh)
-    const label = l.huong === 'vao' ? `${name} (từ)` : name
+    const label = linkGroupTitle(l.canh, l.huong)
     by.set(label, [...(by.get(label) ?? []), l])
   }
   return [...by]
 })
+const insights = computed(() => nodeInsights(panel.value, shown.value))
+function toggleGroup(name) {
+  const next = new Set(openGroups.value)
+  if (next.has(name)) next.delete(name)
+  else next.add(name)
+  openGroups.value = next
+}
 const summary = computed(() => summaryLine(shown.value.nodes.length, shown.value.edges.length, skeleton.value.limited))
 const hasAdded = computed(() => added.value.nodes.length > 0 || expanded.value.size > 0 || offKinds.value.size > 0 || !compact.value)
 // The group filter: what the drawing shows. What the user opened (added nodes, the selected one) stays drawn whatever its group.
@@ -217,7 +238,8 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
           <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = $event.target.value === today ? '' : $event.target.value" />
         </label>
         <UiButton class="hidden md:inline-flex" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
-        <UiButton class="hidden md:inline-flex" @click="compact = !compact">{{ compact ? 'Mở toàn bộ' : 'Gọn theo tâm' }}</UiButton>
+        <UiButton class="hidden md:inline-flex" :disabled="!compact && on.size === GROUPS.length" @click="expandAllGraph">Thấy tổng quan</UiButton>
+        <UiButton class="hidden md:inline-flex" :disabled="compact && !hasAdded && !selected" @click="collapseGraph">Thu gọn đồ thị</UiButton>
         <UiButton :disabled="!ngay" @click="ngay = ''">Hôm nay</UiButton>
         <UiButton :disabled="!hasAdded && !selected" @click="reset">Thu gọn</UiButton>
         <UiButton :disabled="!valid || !!busy" @click="download('jsonld')">Tải JSON-LD</UiButton>
@@ -250,7 +272,10 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
               {{ k.label }} ({{ k.count }})
             </button>
           </div>
-          <span class="text-micro text-fog">Bấm nút tròn để xổ nhánh · Kéo thả nút để đặt vị trí</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton size="sm" :disabled="!compact && on.size === GROUPS.length" @click="expandAllGraph">Thấy tổng quan</UiButton>
+            <UiButton size="sm" :disabled="compact && !hasAdded && !selected" @click="collapseGraph">Thu gọn đồ thị</UiButton>
+          </div>
         </div>
         <div :class="showList ? 'hidden' : 'hidden md:block'" :style="GRAPH_HEIGHT">
           <GraphView :nodes="drawn.nodes" :edges="drawn.edges" :selected="selected" @select="open" />
@@ -274,25 +299,60 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
 
       <UiPanel v-if="panel" :title="panel.node.label">
         <template #actions><UiButton variant="link" aria-label="Đóng chi tiết" @click="closePanel"><span aria-hidden="true">✕</span> Đóng</UiButton></template>
-        <UiBadge>{{ kindLabel(panel.node.kind) }}</UiBadge>
-        <dl v-if="Object.keys(panel.node.props).length" class="mt-3 flex flex-col gap-1 text-small">
-          <div v-for="(v, name) in panel.node.props" :key="name" class="flex gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <UiBadge>{{ kindLabel(panel.node.kind) }}</UiBadge>
+          <span v-if="panel.node.props?.position" class="rounded-full border border-ash bg-paper-soft px-2.5 py-0.5 text-micro font-medium text-charcoal">{{ panel.node.props.position }}</span>
+        </div>
+
+        <div v-if="insights.kpis.length" class="mt-3 grid grid-cols-2 gap-2">
+          <div v-for="k in insights.kpis" :key="k.label" class="rounded-card border border-ash bg-paper-soft px-3 py-2">
+            <p class="text-micro text-fog">{{ k.label }}</p>
+            <p class="mt-0.5 text-heading font-semibold text-charcoal">{{ k.value }}</p>
+            <p v-if="k.sub" class="mt-0.5 text-micro text-fog">{{ k.sub }}</p>
+          </div>
+        </div>
+
+        <div v-if="insights.highlights.length" class="mt-3 flex flex-col gap-2">
+          <div v-for="h in insights.highlights" :key="h.title"
+            class="rounded-card border px-3 py-2 text-small"
+            :class="h.tone === 'warn' ? 'border-amber bg-amber-tint text-charcoal' : 'border-ash bg-paper-soft text-charcoal'">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-micro font-semibold" :class="h.tone === 'warn' ? 'text-amber' : 'text-fog'">{{ h.title }}</span>
+              <UiButton v-if="h.targetKey" variant="link" class="text-micro" @click="open(h.targetKey)">Mở mục này →</UiButton>
+            </div>
+            <p class="mt-0.5 text-small">{{ h.text }}</p>
+          </div>
+        </div>
+
+        <dl v-if="Object.keys(panel.node.props).length" class="mt-3 flex flex-col gap-1.5 border-t border-ash pt-3 text-small">
+          <div v-for="(v, name) in panel.node.props" :key="name" class="flex justify-between gap-3">
             <dt class="shrink-0 text-fog">{{ propLabel(name) }}</dt>
-            <dd class="min-w-0 wrap-anywhere">{{ propValue(name, v) }}</dd>
+            <dd class="min-w-0 text-right font-medium text-charcoal wrap-anywhere">{{ formatPropValue(name, v, shown.nodes) }}</dd>
           </div>
         </dl>
-        <p class="mt-3 text-small text-fog">Nguồn: {{ panel.node.nguon.kind }}<template v-if="panel.node.nguon.ref"> · {{ panel.node.nguon.ref }}</template></p>
-        <p v-if="panel.node.tu" class="text-small text-fog">Có từ: {{ date(panel.node.tu) }}</p>
-        <section v-for="[name, links] in grouped" :key="name" class="mt-3">
-          <h4 class="text-small font-medium">{{ name }}</h4>
-          <ul class="flex flex-col gap-1">
-            <li v-for="l in links" :key="`${l.key}|${l.canh}|${l.huong}`" class="text-small">
-              <UiButton variant="link" @click="open(l.key)">{{ l.label }}</UiButton> <span class="text-fog">· {{ kindLabel(l.kind) }}</span>
+        <div class="mt-2.5 flex flex-col gap-0.5 text-micro text-fog">
+          <p><span class="font-medium text-charcoal">{{ sourceLabel(panel.node.nguon) }}</span> · Nguồn: {{ panel.node.nguon.kind }}<template v-if="panel.node.nguon.ref"> · {{ panel.node.nguon.ref }}</template></p>
+          <p v-if="panel.node.tu">Có từ: {{ date(panel.node.tu) }}</p>
+        </div>
+
+        <section v-for="[name, links] in grouped" :key="name" class="mt-3.5 border-t border-ash pt-3">
+          <div class="mb-1.5 flex items-center justify-between gap-2">
+            <h4 class="text-small font-semibold text-charcoal">{{ name }}</h4>
+            <span class="rounded-full bg-paper px-2 py-0.5 text-micro font-medium text-fog">{{ links.length }}</span>
+          </div>
+          <ul class="flex flex-col gap-1.5">
+            <li v-for="l in (openGroups.has(name) ? links : links.slice(0, 6))" :key="`${l.key}|${l.canh}|${l.huong}`"
+              class="flex items-baseline justify-between gap-2 rounded-input bg-paper-soft px-2.5 py-1.5 text-small">
+              <UiButton variant="link" class="text-left font-medium" @click="open(l.key)">{{ l.label }}</UiButton>
+              <span class="shrink-0 text-micro text-fog">{{ kindLabel(l.kind) }}</span>
             </li>
           </ul>
+          <UiButton v-if="links.length > 6" variant="link" class="mt-1.5 text-micro" @click="toggleGroup(name)">
+            {{ openGroups.has(name) ? 'Thu gọn danh sách' : `Xem thêm ${links.length - 6} mục nữa` }}
+          </UiButton>
         </section>
-        <p v-if="panel.limited" class="mt-2 text-small text-fog">+ {{ panel.total - panel.links.length }} mục khác</p>
-        <UiButton v-if="panel.links.length" class="mt-3" @click="addRelated">Thêm các mục liên quan vào hình</UiButton>
+        <p v-if="panel.limited" class="mt-2 text-micro text-fog">+ Còn {{ panel.total - panel.links.length }} liên kết lịch sử khác ngoài 60 mục gần nhất.</p>
+        <UiButton v-if="panel.links.length" class="mt-3 w-full justify-center" @click="addRelated">Thêm các mục liên quan vào hình</UiButton>
       </UiPanel>
     </div>
 

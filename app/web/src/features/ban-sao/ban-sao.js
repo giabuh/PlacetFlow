@@ -123,6 +123,223 @@ export function propValue(name, value) {
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
 
+export function formatPropValue(name, value, nodes = []) {
+  if ((name === 'unit' || name === 'department') && typeof value === 'string' && value) {
+    const u = nodes.find((n) => n.kind === 'Unit' && (n.key === `Unit:${value}` || n.props?.code === value))
+    if (u) return `${u.label} (${value})`
+  }
+  return propValue(name, value)
+}
+
+const SOURCE_REFS = {
+  ns_can_bo: 'Danh sách nhân sự nội bộ',
+  ns_lien_he: 'Danh bạ liên hệ nhân sự',
+  ns_don_vi: 'Danh mục cơ cấu tổ chức',
+  ns_ngan_sach: 'Bảng phân bổ ngân sách',
+  dm_don_vi: 'Danh mục cơ cấu tổ chức',
+  dm_ncc: 'Danh mục nhà cung cấp',
+  dm_loai_chi: 'Danh mục khoản mục chi',
+  ts_tai_san: 'Sổ quản lý tài sản',
+  cntt_tai_khoan: 'Hệ thống tài khoản CNTT',
+}
+
+export function sourceLabel(nguon) {
+  if (!nguon?.kind && !nguon?.ref) return 'Hệ thống nội bộ'
+  if (nguon.ref && SOURCE_REFS[nguon.ref]) return SOURCE_REFS[nguon.ref]
+  if (nguon.kind === 'view') return 'Bảng dữ liệu nội bộ'
+  if (nguon.kind === 'bpmn') return `Sơ đồ ${t('quyTrinh')} BPMN`
+  if (nguon.kind === 'dmn') return 'Bảng luật quyết định DMN'
+  if (nguon.kind === 'engine') return 'Nhật ký vận hành tự động'
+  if (nguon.kind === 'keycloak') return 'Hệ thống định danh tập trung (SSO)'
+  return 'Dữ liệu hệ thống'
+}
+
+export function linkGroupTitle(canh, huong) {
+  const dir = huong === 'vao' ? 'vao' : 'ra'
+  const map = {
+    'memberOf:ra': `${T('donVi')} công tác`,
+    'memberOf:vao': `Nhân sự thuộc ${t('donVi')}`,
+    'subOrganizationOf:ra': 'Trực thuộc tổ chức',
+    'subOrganizationOf:vao': `${T('donVi')} trực thuộc`,
+    'hasRole:ra': 'Vai trò & quyền hạn đảm nhiệm',
+    'hasRole:vao': 'Nhân sự giữ vai trò này',
+    'by:vao': 'Lịch sử ra quyết định phê duyệt',
+    'by:ra': T('nguoiDuyet'),
+    'submittedBy:vao': `${T('deNghi')} đã khởi tạo`,
+    'submittedBy:ra': T('nguoiGui'),
+    'ofUnit:vao': `Ngân sách & ${t('deNghi')} của ${t('donVi')}`,
+    'ofUnit:ra': `${T('donVi')} chủ quản`,
+    'chargedTo:vao': 'Khoản chi tính vào ngân sách này',
+    'chargedTo:ra': 'Tính vào ngân sách',
+    'pays:vao': `${T('deNghi')} thanh toán cho nhà cung cấp`,
+    'pays:ra': 'Thanh toán cho nhà cung cấp',
+    'inCategory:vao': `${T('deNghi')} thuộc loại chi này`,
+    'inCategory:ra': 'Thuộc loại chi',
+    'ofProcess:vao': `${T('deNghi')} theo ${t('quyTrinh')} này`,
+    'ofProcess:ra': `Chạy theo ${t('quyTrinh')}`,
+    'hasStep:ra': `Các bước trong ${t('quyTrinh')}`,
+    'hasStep:vao': `Thuộc ${t('quyTrinh')}`,
+    'reviewedBy:ra': 'Vai trò phụ trách duyệt bước này',
+    'reviewedBy:vao': `Bước ${t('quyTrinh')} được giao duyệt`,
+    'usesRule:ra': 'Bảng luật áp dụng',
+    'usesRule:vao': 'Bước sử dụng luật này',
+    'readsSource:ra': 'Nguồn dữ liệu tham chiếu',
+    'readsSource:vao': 'Được đọc bởi',
+    'on:ra': `Áp dụng cho ${t('deNghi')}`,
+    'on:vao': `Quyết định trên ${t('deNghi')} này`,
+    'issuedFor:ra': `Cấp cho ${t('deNghi')}`,
+    'issuedFor:vao': `${T('vanBan')} chứng nhận đã cấp`,
+    'sameAs:ra': 'Bản ghi liên thông (cùng thực thể)',
+    'sameAs:vao': 'Bản ghi liên thông (cùng thực thể)',
+    'hasClause:ra': 'Các điều khoản quy chế',
+    'hasClause:vao': 'Thuộc quy chế',
+    'enforcedBy:ra': 'Thực thi tự động bởi',
+    'enforcedBy:vao': 'Thực thi điều khoản quy chế',
+  }
+  if (map[`${canh}:${dir}`]) return map[`${canh}:${dir}`]
+  const name = edgeLabel(canh)
+  return dir === 'vao' ? `${name} (từ)` : name
+}
+
+// Executive summary & cross-graph reference insights for the selected node card.
+export function nodeInsights(panel, shown = { nodes: [], edges: [] }) {
+  if (!panel?.node) return { kpis: [], highlights: [] }
+  const { node, links = [], total = 0, limited = false } = panel
+  const nodesByKey = new Map(shown.nodes.map((n) => [n.key, n]))
+  const kpis = []
+  const highlights = []
+
+  const decisions = links.filter((l) => l.kind === 'Decision')
+  const requests = links.filter((l) => l.kind === 'Request')
+  const roles = links.filter((l) => l.kind === 'Role' && l.canh === 'hasRole')
+  const people = links.filter((l) => l.kind === 'Person')
+  const records = links.filter((l) => l.kind === 'Record' && l.canh === 'sameAs')
+
+  if (decisions.length) {
+    const approved = decisions.filter((l) => l.label.startsWith('Duyệt')).length
+    const returned = decisions.filter((l) => l.label.startsWith('Yêu cầu') || l.label.startsWith('Trả')).length
+    const rejected = decisions.filter((l) => l.label.startsWith('Từ chối')).length
+    const estTotal = limited && node.kind === 'Person' && requests.length === 0 ? Math.max(decisions.length, total - (links.length - decisions.length)) : decisions.length
+    const parts = [`Duyệt: ${approved}`]
+    if (returned) parts.push(`Yêu cầu bổ sung: ${returned}`)
+    if (rejected) parts.push(`Từ chối: ${rejected}`)
+    kpis.push({
+      label: 'Quyết định đã xử lý',
+      value: String(estTotal),
+      sub: estTotal > decisions.length ? `${parts.join(' · ')} (trong ${decisions.length} mục gần nhất)` : parts.join(' · '),
+    })
+  }
+
+  if (requests.length) {
+    const estReq = limited && decisions.length === 0 ? Math.max(requests.length, total - (links.length - requests.length)) : requests.length
+    kpis.push({
+      label: node.kind === 'Person' ? `${T('deNghi')} đã gửi` : `${T('deNghi')} liên quan`,
+      value: String(estReq),
+      sub: estReq > requests.length ? `Hiển thị ${requests.length} mục mới nhất` : 'Đang lưu vết trên đồ thị',
+    })
+  }
+
+  if (node.kind === 'Person') {
+    const unitLink = links.find((l) => l.kind === 'Unit' && l.canh === 'memberOf')
+    const unitCode = node.props?.unit
+    const unitNode = (unitLink && nodesByKey.get(unitLink.key)) || shown.nodes.find((n) => n.kind === 'Unit' && (n.key === `Unit:${unitCode}` || n.props?.code === unitCode))
+    if (roles.length) {
+      kpis.push({
+        label: 'Vai trò đảm nhiệm',
+        value: String(roles.length),
+        sub: roles.map((r) => r.label).join(', '),
+      })
+    }
+    if (unitNode || unitLink) {
+      const uLabel = unitNode?.label ?? unitLink?.label
+      const uKey = unitNode?.key ?? unitLink?.key
+      const pos = node.props?.position ? `${node.props.position} tại ${uLabel}` : uLabel
+      highlights.push({ title: `Vị trí tại ${t('donVi')}`, text: pos, targetKey: uKey, targetLabel: uLabel })
+      const budgets = shown.edges
+        .filter((e) => e.kind === 'ofUnit' && e.dst === uKey)
+        .map((e) => nodesByKey.get(e.src))
+        .filter((n) => n?.kind === 'Budget')
+      if (budgets.length) {
+        const bText = budgets.map((b) => `${b.label}${b.props?.limit ? ` (Hạn mức: ${money(b.props.limit)})` : ''}`).join(' · ')
+        highlights.push({ title: `Ngân sách ${t('donVi')} liên quan`, text: bText, targetKey: budgets[0].key, targetLabel: budgets[0].label })
+      }
+    }
+    const roleKeys = new Set(roles.map((r) => r.key))
+    for (const e of shown.edges) if (e.kind === 'hasRole' && e.src === node.key) roleKeys.add(e.dst)
+    if (roleKeys.size) {
+      const stepEdges = shown.edges.filter((e) => e.kind === 'reviewedBy' && roleKeys.has(e.dst))
+      const stepItems = []
+      for (const se of stepEdges) {
+        const stepNode = nodesByKey.get(se.src)
+        if (!stepNode) continue
+        const procEdge = shown.edges.find((pe) => pe.kind === 'hasStep' && pe.dst === stepNode.key)
+        const procNode = procEdge ? nodesByKey.get(procEdge.src) : null
+        stepItems.push({ step: stepNode, proc: procNode })
+      }
+      if (stepItems.length) {
+        const byStep = new Map()
+        for (const { step, proc } of stepItems) {
+          const list = byStep.get(step.label) ?? []
+          if (proc && !list.includes(proc.label)) list.push(proc.label)
+          byStep.set(step.label, list)
+        }
+        const summary = [...byStep.entries()].map(([sName, procs]) => (procs.length ? `${sName} (${procs.join(', ')})` : sName)).join(' · ')
+        highlights.push({
+          title: `Thẩm quyền trong ${t('quyTrinh')}`,
+          text: summary,
+          targetKey: stepItems[0].proc?.key ?? stepItems[0].step.key,
+          targetLabel: stepItems[0].proc?.label ?? stepItems[0].step.label,
+        })
+      }
+      for (const rKey of roleKeys) {
+        const rNode = nodesByKey.get(rKey) ?? roles.find((r) => r.key === rKey)
+        if (!rNode || rKey === 'Role:nhan-vien') continue
+        const holders = shown.edges.filter((e) => e.kind === 'hasRole' && e.dst === rKey).length
+        const reviewsStep = shown.edges.some((e) => e.kind === 'reviewedBy' && e.dst === rKey)
+        if (holders === 1 && reviewsStep) {
+          highlights.push({
+            title: 'Cảnh báo nhân sự trọng yếu (Key-person)',
+            text: `Là người duy nhất giữ vai trò “${rNode.label}” trên đồ thị — nếu vắng mặt sẽ chặn bước duyệt của vai trò này.`,
+            tone: 'warn',
+            targetKey: rKey,
+            targetLabel: rNode.label,
+          })
+        }
+      }
+    }
+    if (!highlights.some((h) => h.title.startsWith('Thẩm quyền')) && requests.length) {
+      highlights.push({
+        title: 'Vai trò vận hành',
+        text: `Nhân sự trực tiếp khởi tạo ${t('deNghi')} nghiệp vụ (${requests.length}${limited ? '+' : ''} ${t('deNghi')} đã ghi nhận).`,
+      })
+    }
+    if (records.length) {
+      highlights.push({
+        title: 'Liên thông danh tính tự động',
+        text: `Đã đối sánh trùng khớp với ${records.map((r) => r.label).join(', ')}.`,
+        targetKey: records[0].key,
+        targetLabel: records[0].label,
+      })
+    }
+  } else if (node.kind === 'Unit') {
+    const budgets = links.filter((l) => l.kind === 'Budget')
+    if (people.length) kpis.push({ label: 'Nhân sự trực thuộc', value: String(people.length), sub: 'Nhân sự trong biên chế' })
+    if (budgets.length) {
+      const bNodes = budgets.map((b) => nodesByKey.get(b.key)).filter(Boolean)
+      const totalLimit = bNodes.reduce((s, b) => s + (Number(b.props?.limit) || 0), 0)
+      kpis.push({ label: 'Ngân sách phân bổ', value: String(budgets.length), sub: totalLimit ? `Tổng hạn mức: ${money(totalLimit)}` : budgets.map((b) => b.label).join(', ') })
+    }
+  } else if (node.kind === 'Role') {
+    const steps = links.filter((l) => l.kind === 'Step' && l.canh === 'reviewedBy')
+    kpis.push({ label: 'Nhân sự nắm giữ', value: String(people.length), sub: people.length === 0 ? 'Đang khuyết nhân sự!' : people.length === 1 ? 'Chỉ có 1 người nắm giữ' : people.map((p) => p.label).join(', ') })
+    if (steps.length) {
+      kpis.push({ label: 'Bước phụ trách duyệt', value: String(steps.length), sub: steps.map((s) => s.label).join(', ') })
+    }
+  }
+
+  return { kpis, highlights }
+}
+
 // The visible set: what the skeleton drew plus what the user added. Adding the links of a node is all or nothing: past
 // the cap nothing is added and `refused` says so.
 export function addLinks(shown, centre, links, max = MAX_DRAWN) {

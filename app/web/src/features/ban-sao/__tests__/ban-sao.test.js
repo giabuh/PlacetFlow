@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createDrag } from '../drag.js'
-import { GROUPS, DEFAULT_GROUPS, nodeClasses, groupOf, groupCounts, visibleGraph, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, MAX_DRAWN } from '../ban-sao.js'
+import { GROUPS, DEFAULT_GROUPS, nodeClasses, groupOf, groupCounts, visibleGraph, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, MAX_DRAWN } from '../ban-sao.js'
 import * as F from '../../../../dev/fixtures.js'
 import { UNITS, STAFF, CATEGORIES, VENDORS, BUDGETS } from '../../../../../data/doanh-nghiep/seed.mjs'
 
@@ -150,4 +150,38 @@ test('what is drawn: groups that are on, pinned nodes always, an edge only betwe
   assert.deepEqual(groupCounts(nodes).map(({ name, count }) => [name, count]),
     [['tổ chức', 1], ['quy trình', 1], ['tiền', 1], ['bên ngoài', 0], ['dữ liệu', 1]])
   assert.equal(groupCounts(nodes)[0].classes, 'fill-blue-tint stroke-blue')
+})
+
+test('node panel helpers: human-friendly unit resolution, source labels, directional group titles and person insights', () => {
+  const nodes = [
+    { key: 'Unit:bgd', kind: 'Unit', label: 'Ban Giám đốc', props: { code: 'bgd' } },
+    { key: 'Role:ban-giam-doc', kind: 'Role', label: 'Ban Giám đốc', props: { code: 'ban-giam-doc' } },
+    { key: 'Step:mua-sam:bgd', kind: 'Step', label: 'Ban Giám đốc duyệt', props: {} },
+    { key: 'Process:mua-sam', kind: 'Process', label: 'Đề nghị mua sắm', props: {} },
+    { key: 'Person:cb:giamdoc', kind: 'Person', label: 'Đỗ Minh Quân', props: { unit: 'bgd', position: 'Giám đốc' } },
+  ]
+  const edges = [
+    { src: 'Person:cb:giamdoc', dst: 'Unit:bgd', kind: 'memberOf' },
+    { src: 'Person:cb:giamdoc', dst: 'Role:ban-giam-doc', kind: 'hasRole' },
+    { src: 'Step:mua-sam:bgd', dst: 'Role:ban-giam-doc', kind: 'reviewedBy' },
+    { src: 'Process:mua-sam', dst: 'Step:mua-sam:bgd', kind: 'hasStep' },
+  ]
+  assert.equal(formatPropValue('unit', 'bgd', nodes), 'Ban Giám đốc (bgd)')
+  assert.equal(sourceLabel({ kind: 'view', ref: 'ns_can_bo' }), 'Danh sách nhân sự nội bộ')
+  assert.equal(linkGroupTitle('by', 'vao'), 'Lịch sử ra quyết định phê duyệt')
+  assert.equal(linkGroupTitle('memberOf', 'ra'), 'Đơn vị công tác')
+  const panel = {
+    node: nodes[4],
+    links: [
+      { canh: 'hasRole', huong: 'ra', key: 'Role:ban-giam-doc', kind: 'Role', label: 'Ban Giám đốc' },
+      { canh: 'memberOf', huong: 'ra', key: 'Unit:bgd', kind: 'Unit', label: 'Ban Giám đốc' },
+      { canh: 'by', huong: 'vao', key: 'Decision:1', kind: 'Decision', label: 'Duyệt — Quảng cáo · 02/11/2025' },
+    ],
+    total: 393,
+    limited: true,
+  }
+  const ins = nodeInsights(panel, { nodes, edges })
+  assert.ok(ins.kpis.some((k) => k.label === 'Quyết định đã xử lý' && k.value === '391'))
+  assert.ok(ins.highlights.some((h) => h.title.includes('Thẩm quyền') && h.text.includes('Đề nghị mua sắm')))
+  assert.ok(ins.highlights.some((h) => h.tone === 'warn'))
 })
