@@ -10,18 +10,35 @@ export const PERMISSION_LINE = 'Bạn thấy những gì quyền của bạn cho
 export const NOTHING_NEW = 'Mọi mục liên quan đã có trên hình'
 export const FULL_MESSAGE = `Hình đã có ${MAX_DRAWN} mục, hãy thu gọn trước khi thêm`
 
-// Token classes only (design.test.js bans colour literals).
+// Token classes only (design.test.js bans colour literals). `bar` paints the strip on the left of a drawn node.
 export const GROUPS = [
-  { name: 'tổ chức', fill: 'fill-blue-tint', stroke: 'stroke-blue', classes: 'fill-blue-tint stroke-blue', kinds: ['Organization', 'Unit', 'Person', 'Role'] },
-  { name: 'quy trình', fill: 'fill-paper', stroke: 'stroke-violet', classes: 'fill-paper stroke-violet', kinds: ['Process', 'Step', 'Rule', 'Policy', 'Clause'] },
-  { name: 'tiền', fill: 'fill-amber-tint', stroke: 'stroke-amber', classes: 'fill-amber-tint stroke-amber', kinds: ['Budget', 'Request', 'Decision', 'Document'] },
-  { name: 'bên ngoài', fill: 'fill-green-tint', stroke: 'stroke-green', classes: 'fill-green-tint stroke-green', kinds: ['Vendor', 'Category'] },
-  { name: 'dữ liệu', fill: 'fill-paper', stroke: 'stroke-steel', classes: 'fill-paper stroke-steel', kinds: ['DataSource', 'Record'] },
+  { name: 'tổ chức', fill: 'fill-blue-tint', stroke: 'stroke-blue', bar: 'fill-blue', classes: 'fill-blue-tint stroke-blue', kinds: ['Organization', 'Unit', 'Person', 'Role'] },
+  { name: 'quy trình', fill: 'fill-paper', stroke: 'stroke-violet', bar: 'fill-violet', classes: 'fill-paper stroke-violet', kinds: ['Process', 'Step', 'Rule', 'Policy', 'Clause'] },
+  { name: 'tiền', fill: 'fill-amber-tint', stroke: 'stroke-amber', bar: 'fill-amber', classes: 'fill-amber-tint stroke-amber', kinds: ['Budget', 'Request', 'Decision', 'Document'] },
+  { name: 'bên ngoài', fill: 'fill-green-tint', stroke: 'stroke-green', bar: 'fill-green', classes: 'fill-green-tint stroke-green', kinds: ['Vendor', 'Category'] },
+  { name: 'dữ liệu', fill: 'fill-paper', stroke: 'stroke-steel', bar: 'fill-steel', classes: 'fill-paper stroke-steel', kinds: ['DataSource', 'Record'] },
 ]
 const DATA = GROUPS[4]
 export const groupOf = (kind) => {
   const g = GROUPS.find((x) => x.kinds.includes(kind)) ?? DATA
-  return { name: g.name, classes: g.classes, fill: g.fill, stroke: g.stroke }
+  return { name: g.name, classes: g.classes, fill: g.fill, stroke: g.stroke, bar: g.bar }
+}
+// The groups drawn when the page opens: what a reader takes in at once. Processes and data sources are a click away.
+export const DEFAULT_GROUPS = ['tổ chức', 'tiền', 'bên ngoài']
+
+// How many nodes of each group there are, in GROUPS order, with the group's classes for its filter button.
+export function groupCounts(nodes) {
+  const by = new Map(GROUPS.map((g) => [g.name, 0]))
+  for (const n of nodes) { const name = groupOf(n.kind).name; by.set(name, by.get(name) + 1) }
+  return GROUPS.map((g) => ({ name: g.name, classes: g.classes, count: by.get(g.name) }))
+}
+
+// What is drawn: the nodes of a group that is on, and every pinned node (opened by the user) whatever its group; an edge
+// only when both its ends are drawn. on: a Set of group names.
+export function visibleGraph({ nodes, edges }, on, pinned = new Set()) {
+  const keep = nodes.filter((n) => on.has(groupOf(n.kind).name) || pinned.has(n.key))
+  const keys = new Set(keep.map((n) => n.key))
+  return { nodes: keep, edges: edges.filter((e) => keys.has(e.src) && keys.has(e.dst)) }
 }
 
 // The classes of a drawn node: exactly one stroke colour (Tailwind orders same-property utilities by name, not by class
