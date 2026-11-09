@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from '../quy-che.js'
+import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap,
+  simForm, simChanges, simHeadline, levelLabel, monthLabel, SIM_NOTE } from '../quy-che.js'
 
 test('chip per link state', () => {
   assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'ok' }), { text: 'Đã xác nhận', tone: 'good' })
@@ -121,4 +122,27 @@ test('QuyChe.vue detail view as a leader is read-only; as a process admin it has
   assert.ok(lead.includes('aria-live="polite"'))
   const admin = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['quan-tri-quy-trinh'], start: F.quyCheDetail('admin', s, s.ma) }, {}, provide)
   for (const w of ['Đăng phiên bản mới', 'Đề xuất liên kết', 'Thêm liên kết']) assert.ok(admin.includes(w), w)
+})
+
+test('simulation: the form in millions with the suggestion, only real changes sent in VND', () => {
+  const info = { donVi: [{ donVi: 'mkt', ten: 'Phòng Marketing', nguong: 50e6, hanMuc: 600e6, goiY: { nguong: 30e6 } }, { donVi: 'kd', ten: 'Phòng Kinh doanh', nguong: 20e6, hanMuc: 200e6, goiY: {} }] }
+  const rows = simForm(info)
+  assert.deepEqual(rows.map((r) => [r.donVi, r.nguongTrieu, r.hanMucTrieu, r.goiY]), [['mkt', 30, 600, true], ['kd', 20, 200, false]])
+  assert.deepEqual(simChanges(rows), [{ donVi: 'mkt', nguong: 30e6 }])
+  rows[1].hanMucTrieu = 150.5
+  assert.deepEqual(simChanges(rows), [{ donVi: 'mkt', nguong: 30e6 }, { donVi: 'kd', hanMuc: 150_500_000 }])
+  rows[0].nguongTrieu = ''
+  assert.deepEqual(simChanges(rows), [{ donVi: 'kd', hanMuc: 150_500_000 }], 'an empty box is no change')
+  rows[1].hanMucTrieu = -1
+  assert.equal(simChanges(rows), null, 'a negative value blocks the run')
+  rows[1].hanMucTrieu = 'abc'
+  assert.equal(simChanges(rows), null)
+})
+
+test('simulation: the headline, the level names, the month, the honest note', () => {
+  assert.equal(simHeadline({ doiCap: 9, len: 9, ve: 0, tien: 340_600_000, soDeNghi: 38 }), '9/38 đề nghị đổi cấp duyệt: Ban Giám đốc thêm 9, bớt 0; tổng 340.600.000 đ.')
+  assert.equal(simHeadline({ doiCap: 0, len: 0, ve: 0, tien: 0, soDeNghi: 38 }), 'Không đề nghị nào trong 38 đề nghị đổi cấp duyệt.')
+  assert.deepEqual(['ban-giam-doc', 'truong-phong', 'ke-toan', null].map(levelLabel), ['Ban Giám đốc', 'Trưởng phòng', 'ke-toan', 'Không dòng luật nào khớp'])
+  assert.equal(monthLabel('2026-03'), 'Tháng 3/2026')
+  assert.match(SIM_NOTE, /không đoán người đó có duyệt hay không/)
 })

@@ -1234,10 +1234,13 @@ export const banSaoNut = (who, key = '', ngay) => {
   const n = key.length >= 1 && key.length <= 300 ? nodes.find((x) => x.key === key) : undefined
   if (!n) throw apiError(key.length >= 1 && key.length <= 300 ? 404 : 400, { message: key.length >= 1 && key.length <= 300 ? NO_NODE : NO_PARAM })
   const label = (k) => nodes.find((x) => x.key === k)
+  const prio = (k) => (['Decision', 'Request', 'Document'].includes(k) ? 1 : 0)
   const all = edges.filter((e) => e.src === key || e.dst === key).map((e) => {
     const other = label(e.src === key ? e.dst : e.src)
-    return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: other.label }
-  }).filter((l) => keys.has(l.key)).sort((a, b) => a.canh.localeCompare(b.canh) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
+    const reqEdge = other.kind === 'Decision' ? edges.find((re) => re.src === other.key && re.kind === 'on' && keys.has(re.dst)) : null
+    const reqNode = reqEdge ? label(reqEdge.dst) : null
+    return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: reqNode ? `${other.label} — ${reqNode.label}` : other.label }
+  }).filter((l) => keys.has(l.key)).sort((a, b) => prio(a.kind) - prio(b.kind) || a.canh.localeCompare(b.canh) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
   const links = all.slice(0, 60)
   return { node: { key: n.key, kind: n.kind, label: n.label, props: n.props, nguon: n.source, tu: n.tu }, links, total: all.length, limited: all.length > links.length }
 }
@@ -1409,6 +1412,41 @@ export const quyCheList = (who, store) => {
   const v = latest(store)
   return { items: [{ ma: store.ma, ten: store.ten, phienBan: v, soDieu: store.versions[v].length, chuaThucThi: unenforced(store, v).length, at: store.at }] }
 }
+// The policy simulation. The seed links Điều 2 (định mức) and Điều 4 (thẩm quyền) to approval-level rows, so those two can
+// be simulated; the answer is fixed sample numbers, moved only by Marketing's threshold.
+const SIMULABLE = { 'Điều 2': ['hanMuc'], 'Điều 4': ['nguong'] }
+const SIM_UNITS = [
+  { donVi: 'mkt', ten: 'Phòng Marketing', nguong: 5e6, hanMuc: 600e6 }, { donVi: 'kd', ten: 'Phòng Kinh doanh', nguong: 5e6, hanMuc: 200e6 },
+  { donVi: 'kho', ten: 'Kho vận', nguong: 3e6, hanMuc: 300e6 },
+]
+const NO_SIM = 'Điều này chưa nối với dòng luật nào mô phỏng được'
+const amountIn = (text) => (text.match(/(\d{1,3}(?:\.\d{3})+)\s*đồng/) ?? [])[1]?.replace(/\./g, '')
+const simNeed = (who, store, ma, ref) => {
+  need(who, store, ma, false)
+  if (!SIMULABLE[ref]) throw apiError(400, { message: NO_SIM })
+}
+export const quyCheMoPhongForm = (who, store, ma, ref) => {
+  simNeed(who, store, ma, ref)
+  const v = latest(store)
+  const textOf = (n) => store.versions[n]?.find((c) => c.ref === ref)?.noi_dung ?? ''
+  const [cu, moi] = [amountIn(textOf(v - 1)), amountIn(textOf(v))].map(Number)
+  const goiY = v > 1 && cu && moi && cu !== moi ? { cu, moi, tuPhienBan: v - 1 } : null
+  const levers = SIMULABLE[ref]
+  return { ref, nam: 2026, phienBan: v, levers, goiY,
+    donVi: SIM_UNITS.map((u) => ({ ...u, goiY: goiY && u[levers[0]] === goiY.cu ? { [levers[0]]: goiY.moi } : {} })) }
+}
+const SIM_MOVES = [
+  { key: 'Request:import:TC-0412', ngay: '2026-03-12', donVi: 'Phòng Marketing', noiDung: 'Quảng cáo · 12/03/2026', soTien: 4_500_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' },
+  { key: 'Request:import:TC-0518', ngay: '2026-05-18', donVi: 'Phòng Marketing', noiDung: 'Sự kiện · 18/05/2026', soTien: 3_800_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' },
+]
+export const quyCheMoPhong = (who, store, ma, body) => {
+  simNeed(who, store, ma, body?.ref)
+  if (!Array.isArray(body.thayDoi) || !body.thayDoi.every((c) => SIM_UNITS.some((u) => u.donVi === c.donVi))) throw apiError(400, { message: BAD_POLICY })
+  const head = body.thayDoi.find((c) => c.donVi === 'mkt')?.nguong ?? 5e6
+  const danhSach = SIM_MOVES.filter((x) => x.soTien > head)
+  return { ref: body.ref, nam: 2026, soDeNghi: 38, doiCap: danhSach.length, len: danhSach.length, ve: 0, tien: danhSach.reduce((n, x) => n + x.soTien, 0), vuotDinhMuc: 0,
+    theoThang: danhSach.map((x) => ({ thang: x.ngay.slice(0, 7), len: 1, ve: 0 })), danhSach }
+}
 export const quyCheDetail = (who, store, ma, phienBan) => {
   need(who, store, ma, false)
   const n = phienBan == null ? latest(store) : Number(phienBan)
@@ -1417,7 +1455,7 @@ export const quyCheDetail = (who, store, ma, phienBan) => {
   const phienBans = Object.keys(store.versions).map(Number).sort((a, b) => a - b)
   return {
     ma, ten: store.ten, phienBan: n, phienBans,
-    dieu: store.versions[n].map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung, lienKet: seen(who, store, c.ref) })),
+    dieu: store.versions[n].map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung, lienKet: seen(who, store, c.ref), moPhong: n === latest(store) && !!SIMULABLE[c.ref] })),
     chuaThucThi: unenforced(store, n),
   }
 }

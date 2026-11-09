@@ -175,7 +175,7 @@ export function labelOf(graph, ctx, name) {
     return `Cấu hình tra cứu: ${l ? sourceLabel(ctx, l.view) : MISSING_SOURCE}`
   }
   const out = outputOf(graph, name)
-  if (out) return out.label?.trim() ? out.label : OUTPUT_WORDS[name] ?? UNNAMED_OUTPUT
+  if (out && (out.label?.trim() || OUTPUT_WORDS[name] || !HIDDEN_BRANCH.test(name))) return out.label?.trim() ? out.label : OUTPUT_WORDS[name] ?? UNNAMED_OUTPUT
   const collect = collectOf(graph, name)
   if (collect) return collect.name?.trim() ? `Các lý do của "${collect.name}"` : 'Các lý do của quy tắc'
   if (isBranchOutput(graph, name)) {

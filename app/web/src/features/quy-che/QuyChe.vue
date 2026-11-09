@@ -18,6 +18,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import MoPhong from './MoPhong.vue'
 import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.js'
 
 // `start` opens the page on a regulation at once (the page's tests; a screen opens one with a click).
@@ -30,6 +31,7 @@ onBeforeUnmount(() => { alive = false })
 const items = ref(null)
 const policy = ref(props.start ?? null) // the answer of GET /api/quy-che/:ma
 const compare = ref(null) // { tu, den, dieu } of GET .../so-sanh
+const simulating = ref(null) // the ref of the clause whose simulation frame is open
 const error = ref('')
 
 // One persistent polite region says what an action did; the heading of the new view takes the focus (as HoiDap.vue does).
@@ -63,6 +65,7 @@ const open = (ma, phienBan, focus = true) => run('Đang tải…', async () => {
     if (!alive) return
     policy.value = found
     compare.value = null
+    simulating.value = null
   } catch (e) { error.value = e.message; return }
   if (focus) { say.value = `Đã mở ${policy.value.ten}, phiên bản ${policy.value.phienBan}`; await focusHead() }
 })
@@ -282,6 +285,10 @@ const titleOf = (d) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
         <div v-if="canEdit && latest" class="mt-3 flex flex-wrap gap-2">
           <UiButton :disabled="!!busy" :aria-label="`Đề xuất liên kết cho ${d.ref}`" @click="propose(d.ref)">Đề xuất liên kết</UiButton>
           <UiButton variant="link" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
+        </div>
+        <div v-if="latest && d.moPhong" class="mt-3">
+          <UiButton v-if="simulating !== d.ref" :disabled="!!busy" :aria-label="`Mô phỏng thay đổi ${d.ref}`" @click="simulating = d.ref">Mô phỏng thay đổi</UiButton>
+          <MoPhong v-else :ma="policy.ma" :dieu-ref="d.ref" @close="simulating = null" />
         </div>
       </UiPanel>
     </template>

@@ -33,7 +33,7 @@ const KEY_TAKEN = (w) => `Tên này trùng một ${w.t('quyTrinh')} đã có`
 const isError = (f) => f.severity === 'error'
 const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const SHAPE = 'Bản thiết kế không đúng định dạng khung vẽ'
-const TOO_BIG = 'Quy trình này vượt giới hạn của khung vẽ'
+const TOO_BIG = (terms) => `${wordsFrom(terms).T('quyTrinh')} này vượt giới hạn của khung vẽ`
 const BAD_RUN = 'Lựa chọn không hợp lệ'
 const BAD_SPEC = 'Bản đặc tả không đọc được'
 const BAD_CRITERIA = 'Gợi ý tiêu chí không hợp lệ'
@@ -159,12 +159,14 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.get('/api/admin/canvas/process/:key', guarded(async (req) => {
     requireAdmin(req.user)
-    if (isSystemProcess(req.params.key)) throw new HttpError(404, 'Không tìm thấy quy trình')
     const svc = await bffToken()
+    const { terms } = await loadConfig(gw, svc, req.log)
+    const words = wordsFrom(terms)
+    if (isSystemProcess(req.params.key)) throw new HttpError(404, `Không tìm thấy ${words.t('quyTrinh')}`)
     const current = await latestOf(gw, svc, req.params.key)
-    if (!current) throw new HttpError(404, 'Không tìm thấy quy trình')
+    if (!current) throw new HttpError(404, `Không tìm thấy ${words.t('quyTrinh')}`)
     const doc = await definitionXml(svc, current.id)
-    if (!manages(req.user.roles, managersOf(doc))) throw new HttpError(403, 'Quy trình này do nhóm khác quản lý')
+    if (!manages(req.user.roles, managersOf(doc))) throw new HttpError(403, `${words.T('quyTrinh')} này do nhóm khác quản lý`)
     const sources = await loadSources(gw, svc)
     const templates = availableTemplates()
     const keys = [...new Set(byTag(doc, NS.flowable, 'string').filter((s) => s.parentNode.getAttribute('name') === 'decisionTableReferenceKey')
@@ -194,7 +196,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quyết định "${k.replace(PIN, '')}" trên nền tảng`), ...(graph.viewOnly?.reasons ?? [])] }
     }
     const shape = checkGraphShape(graph)
-    if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)
+    if (!shape.ok) throw refusal(400, TOO_BIG(terms), shape.findings)
     return { graph, diagram, version: current.version, running: await running(svc, current.key), bundled: bundledKeys.has(req.params.key) }
   }))
 
@@ -295,17 +297,17 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     }
   }))
 
-  const fits = (graph) => {
+  const fits = (graph, terms) => {
     const shape = checkGraphShape(graph)
-    if (!shape.ok) throw refusal(400, TOO_BIG, shape.findings)
+    if (!shape.ok) throw refusal(400, TOO_BIG(terms), shape.findings)
   }
 
   // Import and templates share this: a package (bpmn xml + dmn files) becomes a graph with its diagram, unresolved links marked.
   // asNew: the graph is a starting point, not the bundled process, so it carries no key and inherits no ownership state.
   async function openPackage(req, { bpmn, dmns }, { asNew = false } = {}) {
-    const { svc, sources, templates, roles } = await platform(req)
+    const { svc, sources, templates, roles, terms } = await platform(req)
     const read = packageToGraph({ bpmn, dmns }, { sources, templates })
-    fits(read.graph)
+    fits(read.graph, terms)
     // Regenerates hidden tables from this install's sources first, so stored table contents cannot add column entries.
     let prepared = prepareGraph(read.graph, { sources })
     if (asNew) prepared = { ...prepared, process: { ...prepared.process, key: '', keySource: 'name' } }
@@ -317,7 +319,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       edges: read.diagram.edges.map((e) => ({ ...e, from: to(e.from), to: to(e.to) })) }
     const { status } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, prepared.process.key)
     const graph = importUnresolved(prepared, { roles, callerRoles: req.user.roles, keyStatus: status, sources })
-    fits(graph)
+    fits(graph, terms)
     return { graph, diagram }
   }
 
@@ -364,10 +366,12 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     if (aiCriteria != null && !goodCriteria(aiCriteria)) throw new HttpError(400, BAD_CRITERIA)
     const kept = (notes ?? []).filter(keptNote)
     const skip = [...new Set(kept.filter((n) => n.code === 'part_failed' && (n.params.part === 2 || n.params.part === 3)).flatMap((n) => SKIPS[n.params.part]))]
-    const sources = await loadSources(gw, await bffToken())
+    const svc = await bffToken()
+    const sources = await loadSources(gw, svc)
+    const { terms } = await loadConfig(gw, svc, req.log)
     let graph
     try { graph = specToGraph(normalizeSpec(spec), { sources, skip }) } catch (err) { throw codecBug(req, err) }
-    fits(graph)
+    fits(graph, terms)
     return { graph, notes: kept.map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: aiCriteria ?? [] }
   }))
 

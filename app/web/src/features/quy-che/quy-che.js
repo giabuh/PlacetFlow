@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the internal-regulations screen shows, as plain functions of the BFF answers (GET /api/quy-che, /api/quy-che/:ma,
-// /api/quy-che/:ma/so-sanh, POST /api/quy-che).
+// /api/quy-che/:ma/so-sanh, POST /api/quy-che, GET/POST /api/quy-che/:ma/mo-phong).
+import { t } from '../../core/terms.js'
+import { money } from '../../core/format.js'
 
 // A link's chip: the person's confirmation, or what the clause or the rule did since.
 export function linkChip(link) {
@@ -47,3 +49,38 @@ export function registerBody({ ten, ma, text, fileKey }) {
   return body
 }
 export const registerGap = ({ ten, text, hasFile }) => (!String(ten ?? '').trim() ? 'Hãy nhập tên quy chế' : !hasFile && !String(text ?? '').trim() ? 'Hãy dán nội dung hoặc chọn tệp PDF' : '')
+
+// --- policy simulation (GET/POST /api/quy-che/:ma/mo-phong) ---
+// The form holds millions (what people say); the suggested value, when the server found one, replaces today's.
+export function simForm(info) {
+  return info.donVi.map((d) => ({
+    donVi: d.donVi, ten: d.ten, nguong: d.nguong, hanMuc: d.hanMuc,
+    nguongTrieu: (d.goiY.nguong ?? d.nguong) / 1e6, hanMucTrieu: (d.goiY.hanMuc ?? d.hanMuc) / 1e6,
+    goiY: d.goiY.nguong !== undefined || d.goiY.hanMuc !== undefined,
+  }))
+}
+// What to send: the units whose value differs from today's, in VND; an empty box is no change; null when a box is not a
+// number of zero or more (the run stays locked).
+export function simChanges(rows) {
+  const out = []
+  for (const r of rows) {
+    const c = { donVi: r.donVi }
+    for (const [box, field] of [['nguongTrieu', 'nguong'], ['hanMucTrieu', 'hanMuc']]) {
+      if (r[box] === '' || r[box] === null || r[box] === undefined) continue
+      const vnd = Math.round(Number(r[box]) * 1e6)
+      if (!Number.isFinite(vnd) || vnd < 0 || vnd > 1e13) return null
+      if (vnd !== r[field]) c[field] = vnd
+    }
+    if (Object.keys(c).length > 1) out.push(c)
+  }
+  return out
+}
+export const LEVEL_LABEL = { 'ban-giam-doc': 'Ban Giám đốc', 'truong-phong': 'Trưởng phòng' }
+export const levelLabel = (x) => (x ? LEVEL_LABEL[x] ?? x : 'Không dòng luật nào khớp')
+export const monthLabel = (m) => `Tháng ${Number(m.slice(5, 7))}/${m.slice(0, 4)}`
+export function simHeadline(s) {
+  const word = t('deNghi')
+  if (!s.doiCap) return `Không ${word} nào trong ${s.soDeNghi} ${word} đổi cấp duyệt.`
+  return `${s.doiCap}/${s.soDeNghi} ${word} đổi cấp duyệt: Ban Giám đốc thêm ${s.len}, bớt ${s.ve}; tổng ${money(s.tien)}.`
+}
+export const SIM_NOTE = 'Mô phỏng chỉ cho biết ai sẽ duyệt theo luật mới, không đoán người đó có duyệt hay không. Không có gì được ghi lại hay thay đổi.'

@@ -113,7 +113,16 @@ BEGIN
   RETURN (
     WITH n AS (SELECT * FROM ekg.node n WHERE n.key = k AND n.valid_from < e AND (n.valid_to IS NULL OR n.valid_to >= e)),
     links AS (
-      SELECT x.kind AS canh, CASE WHEN x.src = k THEN 'ra' ELSE 'vao' END AS huong, o.key, o.kind, o.label
+      SELECT x.kind AS canh, CASE WHEN x.src = k THEN 'ra' ELSE 'vao' END AS huong, o.key, o.kind,
+        CASE WHEN o.kind = 'Decision' THEN coalesce((
+          SELECT o.label || ' — ' || req.label
+          FROM ekg.edge re
+          JOIN ekg.node req ON req.key = re.dst AND req.valid_from < e AND (req.valid_to IS NULL OR req.valid_to >= e)
+          WHERE re.src = o.key AND re.kind = 'on' AND re.valid_from < e AND (re.valid_to IS NULL OR re.valid_to >= e)
+          LIMIT 1
+        ), o.label) ELSE o.label END AS label,
+        CASE WHEN o.kind IN ('Decision', 'Request', 'Document') THEN 1 ELSE 0 END AS prio,
+        coalesce(o.props ->> 'at', o.props ->> 'submittedAt', o.valid_from::text) AS o_tu
       FROM n JOIN ekg.edge x ON (x.src = n.key OR x.dst = n.key)
         AND x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)
       JOIN ekg.node o ON o.key = CASE WHEN x.src = k THEN x.dst ELSE x.src END
@@ -121,8 +130,8 @@ BEGIN
     SELECT jsonb_build_object('key', n.key, 'kind', n.kind, 'label', n.label, 'props', n.props, 'source', n.source,
       'tu', n.valid_from,
       'links', coalesce((SELECT jsonb_agg(jsonb_build_object('canh', l.canh, 'huong', l.huong, 'key', l.key, 'kind', l.kind,
-                           'label', l.label) ORDER BY l.canh, l.kind, l.label, l.key)
-                         FROM (SELECT * FROM links ORDER BY canh, kind, label, key LIMIT 60) l), '[]'),
+                           'label', l.label) ORDER BY l.prio, l.canh, l.kind, l.o_tu DESC, l.label, l.key)
+                         FROM (SELECT * FROM links ORDER BY prio, canh, kind, o_tu DESC, label, key LIMIT 60) l), '[]'),
       'total', (SELECT count(*) FROM links))
     FROM n);
 END $$;

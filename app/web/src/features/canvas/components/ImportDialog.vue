@@ -131,7 +131,7 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
 
       <section v-if="!entryId" class="flex flex-col gap-2">
         <h3 class="text-body font-medium">Xuất gói</h3>
-        <div class="flex"><UiButton id="imp-export" :disabled="exporting" @click="download">Tải gói .zip</UiButton></div>
+        <div class="flex"><UiButton id="imp-export" :disabled="exporting" @click="download">{{ `Tải gói ${t('quyTrinh')} về máy` }}</UiButton></div>
         <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
       </section>
     </div>
