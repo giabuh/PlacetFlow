@@ -225,3 +225,12 @@ test('a limit of 0 keeps the head\'s threshold: split, first vendor and near-thr
     assert.deepEqual(i.graph.nodes.filter((n) => n.id !== REQUEST.key && !linked.has(n.id)).map((n) => n.id), [], 'every node has an edge')
   }
 })
+
+test('price: the median of the same kind approved for the unit in 12 months, and how far this amount is from it', () => {
+  const past = [['2026-02-01', 38e6], ['2026-05-01', 40e6], ['2026-08-01', 42e6]]
+    .map(([submittedAt, amount]) => peer({ submittedAt, amount, category: 'phan-mem' }))
+  const i = run({ peers: [...past, peer({ submittedAt: '2026-09-01', amount: 99e6, category: 'quang-cao' }),
+    peer({ submittedAt: '2026-09-02', amount: 41e6, category: 'phan-mem', status: 'rejected' })] })
+  assert.deepEqual(i.price, { amounts: [38e6, 40e6, 42e6], median: 40e6, amount: 45e6, diff: 0.125 })
+  assert.equal(run({ peers: past.slice(0, 2) }).price, null, 'fewer than 3 approved: no price signal')
+})
