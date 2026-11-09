@@ -12,7 +12,10 @@ import { parseXml } from '../workflow/bpmn.js'
 import { readAttachment, QueueFullError, extractInWorker } from '../infra/pdftext.js'
 import { processOf } from './sources.js'
 import { dmnXml } from './dmn-cache.js'
-import { splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState } from './quy-che.js'
+import { splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState, unpin } from './quy-che.js'
+import { leversOf, tableOf, variablesOf, resultOf, casesOf, summarize, moneyChange, formOf, pool } from './mo-phong.js'
+import { executeDecision } from '../workflow/rules.js'
+import { vnToday } from './dates.js'
 
 const enc = encodeURIComponent
 const BAD = 'Thiếu hoặc sai thông tin'
@@ -22,10 +25,16 @@ const BUSY = 'Đang bận đọc tệp, hãy thử lại sau ít phút'
 const TOO_MANY = 'Văn bản có quá nhiều dòng bắt đầu bằng "Điều", hãy kiểm tra lại tệp'
 const MA = /^[a-z0-9-]{2,60}$/
 // Path words under /api/quy-che/ that a regulation code must not take.
-const RESERVED = new Set(['ung-vien', 'so-sanh', 'de-xuat', 'lien-ket'])
+const RESERVED = new Set(['ung-vien', 'so-sanh', 'de-xuat', 'lien-ket', 'mo-phong'])
 const MAX_TEXT = 200_000
 const MAX_CLAUSES = 500
 const MAX_CLAUSE = 20_000
+const NO_SIM = 'Điều này chưa nối với dòng luật nào mô phỏng được'
+const SIM_BUSY = 'Một lần mô phỏng của bạn đang chạy, hãy chờ nó xong'
+const SIM_FAILED = 'Không chạy được bảng luật lúc này, hãy thử lại sau'
+const SIM_TOO_MANY = 'Quá nhiều đề nghị để mô phỏng'
+const MAX_CASES = 2000
+const SIM_PARALLEL = 8
 // PostgREST takes an eq. value literally (quotes would be matched too); only in.() and or=() lists need double quotes.
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '')
 const candId = (l) => `${l.loai}:${l.quy_trinh}:${l.dich}`
@@ -219,7 +228,10 @@ app.get('/api/quy-che/:ma', async (req) => {
   const ok = await enforcedRefs(w, dieu, links)
   const chua = dieu.filter((d) => !ok.has(d.ref)).map((d) => d.ref)
   const out = []
-  for (const d of dieu) out.push({ ref: d.ref, tieuDe: d.tieu_de, noiDung: d.noi_dung, lienKet: await linkViews(w, req.user, links.filter((l) => l.ref === d.ref), d) })
+  for (const d of dieu) {
+    out.push({ ref: d.ref, tieuDe: d.tieu_de, noiDung: d.noi_dung, lienKet: await linkViews(w, req.user, links.filter((l) => l.ref === d.ref), d),
+      moPhong: v === p.phien_ban && (await leversIn(w, req.user, links, d.ref)).length > 0 })
+  }
   return { ma: p.ma, ten: p.ten, phienBan: v, phienBans: Array.from({ length: p.phien_ban }, (_, i) => i + 1), dieu: out, chuaThucThi: chua }
 })
 
@@ -250,6 +262,94 @@ app.get('/api/quy-che/:ma/so-sanh', async (req) => {
     dieu.push({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc).tieu_de, anhHuong })
   }
   return { tu, den, dieu }
+})
+
+// --- policy simulation: the deployed approval-level table run again on this year's requests with other values ---
+// The clause's confirmed rule links whose row compares the amount with a threshold or what is left, in the processes the
+// caller may see (a leader sees all): [{ quyTrinh, decision, levers }].
+async function leversIn(w, user, links, ref) {
+  const out = []
+  for (const l of links.filter((x) => x.ref === ref && x.loai === 'luat' && x.trang_thai === 'dong-y')) {
+    if (!isLeader(user) && !(await w.manages(user, l.quy_trinh))) continue
+    const levers = leversOf((await w.cands(l.quy_trinh)).get(candId(l))?.text)
+    if (levers.length) out.push({ quyTrinh: l.quy_trinh, decision: unpin(l.dich.split('#')[0]), levers })
+  }
+  return out
+}
+const yearOf = () => {
+  const today = ctx.deps?.today?.() ?? vnToday()
+  return { today, nam: Number(today.slice(0, 4)) }
+}
+async function simulable(svc, user, ma, ref) {
+  if (typeof ref !== 'string' || !ref || ref.length > 100) throw new HttpError(400, BAD)
+  const p = await policyOf(svc, ma)
+  const [dieu, links, w] = await Promise.all([dieuOf(svc, p.ma, p.phien_ban), linksOf(svc, p.ma), world(svc)])
+  const clause = dieu.find((d) => d.ref === ref)
+  if (!clause) throw new HttpError(400, BAD)
+  const rows = await leversIn(w, user, links, ref)
+  if (!rows.length) throw new HttpError(400, NO_SIM)
+  return { p, clause, rows, w }
+}
+const yearData = (svc, nam) => gw(svc, '/data/rpc/ekg_mo_phong', { method: 'POST', body: { p: { year: nam } } })
+
+// The form: each unit's values this year, and the amount the latest version of the clause changed, suggested.
+app.get('/api/quy-che/:ma/mo-phong', async (req) => {
+  reader(req.user)
+  const svc = await bffToken()
+  const { p, clause, rows } = await simulable(svc, req.user, req.params.ma, req.query.ref)
+  const { nam } = yearOf()
+  const [{ budgets }, before] = await Promise.all([yearData(svc, nam),
+    p.phien_ban > 1 ? dieuOf(svc, p.ma, p.phien_ban - 1).then((d) => d.find((x) => x.ref === clause.ref)) : null])
+  const change = before && before.bam !== clause.bam ? moneyChange(before.noi_dung, clause.noi_dung) : null
+  const levers = [...new Set(rows.flatMap((r) => r.levers))].sort()
+  return { ref: clause.ref, nam, phienBan: p.phien_ban, levers, goiY: change ? { ...change, tuPhienBan: p.phien_ban - 1 } : null,
+    donVi: formOf(budgets, levers, change) }
+})
+
+// One run per person at a time: a run is up to 2 × MAX_CASES calls to Flowable. Nothing is written.
+const running = new Set()
+const amountOk = (v) => v === undefined || (Number.isSafeInteger(v) && v >= 0 && v <= 1e13)
+app.post('/api/quy-che/:ma/mo-phong', async (req) => {
+  reader(req.user)
+  const { ref, thayDoi } = req.body ?? {}
+  if (!Array.isArray(thayDoi) || thayDoi.length > 50 || !thayDoi.every((c) => c && typeof c.donVi === 'string' && amountOk(c.nguong) && amountOk(c.hanMuc))) {
+    throw new HttpError(400, BAD)
+  }
+  if (running.has(req.user.username)) throw new HttpError(429, SIM_BUSY)
+  running.add(req.user.username)
+  try {
+    const svc = await bffToken()
+    const { rows, w } = await simulable(svc, req.user, req.params.ma, ref)
+    const { today, nam } = yearOf()
+    const { requests, budgets } = await yearData(svc, nam)
+    const units = new Map(budgets.map((b) => [b.unit, b.label]))
+    if (!thayDoi.every((c) => units.has(c.donVi))) throw new HttpError(400, BAD)
+    // Each process's deployed table: the (pinned) key Flowable knows it by, its inputs and outputs.
+    const tables = new Map()
+    for (const r of rows) {
+      if (tables.has(r.quyTrinh)) continue
+      const key = (await w.info(r.quyTrinh))?.rules.find((k) => unpin(k) === r.decision)
+      const shape = key ? tableOf(await dmnXml(gw, svc, key)) : null
+      if (!shape || !variablesOf(shape.inputs, { amount: 0, hasBudget: true, left: 0, head: 0 })) throw new HttpError(400, NO_SIM)
+      tables.set(r.quyTrinh, { key, ...shape })
+    }
+    const cases = casesOf({ requests, budgets, changes: thayDoi, processes: [...tables.keys()], today })
+    if (cases.length > MAX_CASES) throw new HttpError(422, SIM_TOO_MANY)
+    const decide = async (t, c, values) => resultOf((await executeDecision(gw, svc, t.key, variablesOf(t.inputs, { amount: c.amount, ...values })))[0], t.outputs)
+    let pairs
+    try {
+      pairs = await pool(cases, SIM_PARALLEL, async (c) => {
+        const t = tables.get(c.process)
+        return { case: c, now: await decide(t, c, c.now), then: await decide(t, c, c.then) }
+      })
+    } catch (err) {
+      ctx.log?.warn?.({ err, detail: err.detail }, 'quy che: simulation call failed')
+      throw new HttpError(502, SIM_FAILED)
+    }
+    return { ref, nam, ...summarize(pairs, units) }
+  } finally {
+    running.delete(req.user.username)
+  }
 })
 
 // The latest version's clause, and the caller's view of its links.
