@@ -66,23 +66,24 @@ const columns = [
     <p v-if="info?.goiY" class="text-small text-fog">
       Điền từ {{ dieuRef }} bản {{ info.goiY.tuPhienBan }}: {{ money(info.goiY.cu) }} thành {{ money(info.goiY.moi) }}. Bạn sửa được mọi ô.
     </p>
-    <div v-if="rows.length" class="overflow-x-auto">
-      <table class="w-full text-small">
-        <thead>
-          <tr class="text-left text-fog">
-            <th scope="col" class="py-1.5 pr-3 font-medium">{{ T('donVi') }}</th>
-            <th scope="col" class="py-1.5 pr-3 font-medium">Ngưỡng trưởng phòng (triệu đồng)</th>
-            <th scope="col" class="py-1.5 font-medium">Hạn mức năm (triệu đồng)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in rows" :key="r.donVi" class="border-t border-smoke">
-            <th scope="row" class="py-1.5 pr-3 text-left font-normal">{{ r.ten }}<span v-if="r.goiY" class="text-fog"> · đã điền sẵn</span></th>
-            <td class="py-1.5 pr-3"><input v-model="r.nguongTrieu" type="number" min="0" step="any" :class="input" class="min-w-28" :aria-label="`Ngưỡng trưởng phòng của ${r.ten} (triệu đồng)`" /></td>
-            <td class="py-1.5"><input v-model="r.hanMucTrieu" type="number" min="0" step="any" :class="input" class="min-w-28" :aria-label="`Hạn mức năm của ${r.ten} (triệu đồng)`" /></td>
-          </tr>
-        </tbody>
-      </table>
+    <!-- A row per unit on a wide screen; on a phone the name above its two boxes, each box with its own caption. -->
+    <div v-if="rows.length" class="text-small">
+      <div class="hidden gap-3 pb-1.5 font-medium text-fog sm:grid sm:grid-cols-4" aria-hidden="true">
+        <span class="sm:col-span-2">{{ T('donVi') }}</span><span>Ngưỡng trưởng phòng (triệu đồng)</span><span>Hạn mức năm (triệu đồng)</span>
+      </div>
+      <ul class="flex flex-col">
+        <li v-for="r in rows" :key="r.donVi" class="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-smoke py-2 sm:grid-cols-4 sm:items-center">
+          <span class="col-span-2 wrap-anywhere">{{ r.ten }}<span v-if="r.goiY" class="text-fog"> · đã điền sẵn</span></span>
+          <label class="flex flex-col gap-1">
+            <span class="text-fog sm:hidden">Ngưỡng trưởng phòng (triệu)</span>
+            <input v-model="r.nguongTrieu" type="number" min="0" step="any" :class="input" :aria-label="`Ngưỡng trưởng phòng của ${r.ten} (triệu đồng)`" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-fog sm:hidden">Hạn mức năm (triệu)</span>
+            <input v-model="r.hanMucTrieu" type="number" min="0" step="any" :class="input" :aria-label="`Hạn mức năm của ${r.ten} (triệu đồng)`" />
+          </label>
+        </li>
+      </ul>
     </div>
     <p class="text-small text-fog">{{ SIM_NOTE }}</p>
     <div class="flex flex-wrap items-center gap-2">
