@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One open task: a review step (decision field), a staff step (a group member fills in data, no decision) or the
-     initiator's supplement step. A review step shows the case, then
-     the department data (impact of approving, rule result, linked cards, AI opinion), then the decision: in that order in the DOM and on a
-     phone; from lg the data floats into a right column. -->
+     initiator's supplement step. For a review step, the assistant's suggestion ("Gợi ý của trợ lý") sits at the top,
+      the case and department data collapse into "▸ Chi tiết hồ sơ" by default, and the decision panel stays visible. -->
 <script setup>
 import { ref, computed, watch, inject, h, onMounted } from 'vue'
 import { api } from '../../core/api.js'
@@ -12,18 +11,22 @@ import { VERDICT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
 import Fields from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
-import { fetchImpact, fetchSimilar } from '../ekg/impact.js'
+import { budgetBar, fetchImpact, fetchSimilar } from '../ekg/impact.js'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
 import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.js'
+import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
+import GiaDiem from '../tro-ly/GiaDiem.vue'
+import { gon } from '../tro-ly/gon.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 
-const props = defineProps({ task: { type: Object, required: true }, busy: String })
+const props = defineProps({ task: { type: Object, required: true }, busy: String, initialImpact: Object, impact: Object, callApi: { type: Function, default: api } })
 const emit = defineEmits(['back', 'done'])
 const run = inject(RUN, null)
 const refresh = inject(REFRESH, null)
+const runTask = (label, fn) => (run ? run(label, fn) : fn())
 
 const taskValues = ref({})
 watch(() => props.task, (t) => {
@@ -41,6 +44,10 @@ const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
+const collapsible = computed(() => !isSupplement.value && !lienThong.value)
+const showDetails = ref(false)
+watch(() => props.task.id, () => { showDetails.value = false })
+
 const proposal = ref(null)
 const proposalError = ref('')
 const proposalLoading = ref(lienThong.value)
@@ -50,7 +57,7 @@ async function loadProposal() {
   proposalError.value = ''
   proposalLoading.value = lienThong.value
   if (!proposalLoading.value) return
-  const found = await fetchProposal(api, { id })
+  const found = await fetchProposal(props.callApi, { id })
   if (props.task.id !== id) return
   proposal.value = found.proposal
   proposalError.value = found.error
@@ -58,32 +65,58 @@ async function loadProposal() {
 }
 onMounted(loadProposal)
 watch(() => props.task.id, loadProposal)
+
 // The impact of approving, first beside the case of a review or staff step. Loaded after the task itself; an answer for a
 // task the reviewer has left meanwhile is dropped.
-const impact = ref(null)
+const seededImpact = () => props.impact ?? props.initialImpact ?? props.task.impact ?? null
+const impact = ref(seededImpact())
 const impactError = ref('')
 const impactLoading = ref(false)
 const similar = ref(null)
 async function loadImpact() {
   const id = props.task.id
+  const seeded = seededImpact()
+  if (seeded) {
+    impact.value = seeded
+    similar.value = null
+    impactError.value = ''
+    impactLoading.value = false
+    return
+  }
   impact.value = null
   similar.value = null
   impactError.value = ''
   impactLoading.value = !lienThong.value && (mode.value === 'review' || mode.value === 'staff')
   if (!impactLoading.value) return
-  const found = await fetchImpact(api, { id, mode: mode.value })
+  const found = await fetchImpact(props.callApi, { id, mode: mode.value })
   if (props.task.id !== id) return
   impact.value = found.impact
   impactError.value = found.error
   impactLoading.value = false
   if (!found.impact) return
-  const near = await fetchSimilar(api, id)
+  const near = await fetchSimilar(props.callApi, id)
   if (props.task.id === id) similar.value = near
 }
 onMounted(loadImpact)
-watch(() => props.task.id, loadImpact)
+watch(() => [props.task.id, props.impact, props.initialImpact], loadImpact)
 const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
 const hasAside = computed(() => (isReview.value || isStaff.value) && !!(lienThong.value || verdict.value || linked.value.length || props.task.ai || showImpact.value))
+
+const budgetSource = computed(() => impact.value?.budget ?? (impact.value?.goiY?.nganSach ? {
+  limit: impact.value.goiY.nganSach.han,
+  approved: impact.value.goiY.nganSach.daDung,
+  pending: 0,
+  amount: impact.value.goiY.nganSach.khoanNay,
+  remaining: impact.value.goiY.nganSach.con,
+} : null))
+const bar = computed(() => budgetBar(budgetSource.value))
+const nganSach = computed(() => impact.value?.goiY?.nganSach ?? (impact.value?.budget ? {
+  han: impact.value.budget.limit,
+  daDung: impact.value.budget.approved + impact.value.budget.pending,
+  khoanNay: impact.value.budget.amount,
+  con: impact.value.budget.remaining,
+} : null))
+
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const isLong = (field) => String(field.value).length > 60
 
@@ -105,107 +138,158 @@ const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-
 const stripe = (tone) => `border-l-3 ${STRIPE[tone] ?? STRIPE.neutral}`
 const canAskBack = computed(() => isReview.value && props.task.form.some((f) => f.id === 'decision' && f.enumValues?.some((v) => v.id === 'bo-sung')))
 
-const clarify = () => run('Đang soạn câu hỏi…', async () => {
+const decisionBox = ref(null)
+const scrollToDecision = () => {
+  decisionBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  globalThis.document?.getElementById?.('f-decision')?.focus?.()
+}
+
+const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
   const id = props.task.id
   const snapshot = JSON.stringify(taskValues.value)
-  const { comment } = await api(`/tasks/${id}/clarification`, { method: 'POST', body: {} })
+  const { comment } = await props.callApi(`/tasks/${id}/clarification`, { method: 'POST', body: {} })
   if (props.task.id !== id) return
   if (JSON.stringify(taskValues.value) !== snapshot) throw new Error('Bạn vừa sửa biểu mẫu. Hãy bấm soạn lại nếu vẫn cần câu hỏi gợi ý.')
   taskValues.value = { ...taskValues.value, decision: 'bo-sung', comment }
 })
 
-const decide = () => run('Đang lưu…', async () => {
-  await api(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(taskValues.value, lienThong.value) } })
-  await refresh()
+const pickApprove = () => {
+  taskValues.value = { ...taskValues.value, decision: 'duyet' }
+  scrollToDecision()
+}
+
+const pickReturn = async () => {
+  await clarify()
+  scrollToDecision()
+}
+
+const goiYButtons = computed(() => {
+  const approve = { key: 'duyet', label: 'Duyệt', act: pickApprove }
+  const askBack = { key: 'tra-lai', label: 'Trả lại kèm câu hỏi đã soạn', act: pickReturn }
+  const ordered = impact.value?.goiY?.nut === 'tra-lai' ? [askBack, approve] : [approve, askBack]
+  return ordered.map((b, i) => ({ ...b, variant: i === 0 ? 'primary' : 'secondary' }))
+})
+
+const decide = () => runTask('Đang lưu…', async () => {
+  await props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(taskValues.value, lienThong.value) } })
+  await refresh?.()
   emit('done')
 })
 
-const download = (key) => run('Đang tải…', async () => {
-  const blob = await api(`/files/${key}`)
+const download = (key) => runTask('Đang tải…', async () => {
+  const blob = await props.callApi(`/files/${key}`)
   window.open(URL.createObjectURL(blob), '_blank', 'noopener')
 })
 </script>
 
 <template>
-  <!-- From lg the case and the decision float left (two thirds) and the data floats right: a grid would stretch the
-       case row to the data column's height (grid-rows auto/1fr needs an arbitrary value) and open a gap above the decision. -->
-  <form class="flex flex-col gap-4 max-md:pb-20" :class="hasAside ? 'lg:flow-root' : ''" @submit.prevent="decide">
+  <form class="flex flex-col gap-4 max-md:pb-20" @submit.prevent="decide">
     <UiAlert v-if="isSupplement && task.lastComment" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
     </UiAlert>
-    <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
-      <div class="flex flex-col gap-4">
-        <dl v-if="isReview || isStaff" class="grid gap-2.5 sm:grid-cols-2">
-          <div v-for="d in task.details" :key="d.id" class="min-w-0 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5"
-            :class="isLong(d) && 'sm:col-span-2'">
-            <dt class="text-small text-fog">{{ d.name }}</dt>
-            <dd class="mt-0.5 font-medium wrap-anywhere">
-              <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
-              <template v-else>{{ d.value }}</template>
-            </dd>
+
+    <GoiYTroLy v-if="impactLoading || impact?.goiY" :goi-y="impact?.goiY" :loading="impactLoading">
+      <template v-if="bar || impact?.goiY?.gia" #hinh>
+        <div v-if="bar && nganSach" class="flex flex-col gap-1">
+          <div class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img"
+            :aria-label="`Đã dùng ${gon(nganSach.daDung)} · khoản này ${gon(nganSach.khoanNay)} · còn ${gon(nganSach.con)}`">
+            <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
+            <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
+            <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
+            <span v-if="bar.over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
           </div>
-        </dl>
+          <p class="text-micro text-fog">Đã dùng {{ gon(nganSach.daDung) }} · khoản này {{ gon(nganSach.khoanNay) }} · còn {{ gon(nganSach.con) }}</p>
+        </div>
+        <GiaDiem v-if="impact?.goiY?.gia" :gia="impact.goiY.gia" />
+      </template>
+      <template v-if="isReview" #nut>
+        <UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton>
+      </template>
+    </GoiYTroLy>
 
-        <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="rounded-card border border-ash p-4" :aria-labelledby="`h-staff-${index}`">
-          <h4 :id="`h-staff-${index}`" class="text-title font-semibold">Thông tin đã nhập ở bước “{{ entry.step }}”</h4>
-          <dl class="mt-2 grid gap-2 sm:grid-cols-2">
-            <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere">{{ f.value }}</dd></div>
-          </dl>
-        </section>
+    <div v-if="collapsible">
+      <UiButton :aria-expanded="showDetails" aria-controls="case-details" @click="showDetails = !showDetails">
+        {{ `${showDetails ? '▾' : '▸'} Chi tiết ${t('hoSo')}` }}
+      </UiButton>
+    </div>
 
-        <AiOpinion v-if="!isSupplement && task.ai && !hasAside" :ai="task.ai" inset />
-        <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
-        <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
-        <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
-        <p v-if="!isSupplement && task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
-
-        <section v-if="isReview && task.changes?.length" class="rounded-card border border-amber-tint bg-amber-tint p-4" aria-labelledby="h-changes">
-          <h4 id="h-changes" class="text-title font-semibold text-amber">{{ T('nguoiGui') }} đã bổ sung</h4>
-          <dl class="mt-2 flex flex-col gap-2">
-            <div v-for="change in task.changes" :key="change.id">
-              <dt class="font-medium">{{ change.name }}</dt>
-              <dd class="wrap-anywhere"><span class="text-fog">Trước: {{ change.before || '(trống)' }}</span><br />Sau: {{ change.after || '(trống)' }}</dd>
+    <!-- From lg, when expanded, the case floats left (two thirds) and the department data floats right. -->
+    <div id="case-details" :hidden="collapsible && !showDetails"
+      :class="[collapsible && !showDetails ? 'hidden' : 'flex flex-col gap-4', hasAside && 'lg:flow-root']">
+      <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
+        <div class="flex flex-col gap-4">
+          <dl v-if="isReview || isStaff" class="grid gap-2.5 sm:grid-cols-2">
+            <div v-for="d in task.details" :key="d.id" class="min-w-0 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5"
+              :class="isLong(d) && 'sm:col-span-2'">
+              <dt class="text-small text-fog">{{ d.name }}</dt>
+              <dd class="mt-0.5 font-medium wrap-anywhere">
+                <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
+                <template v-else>{{ d.value }}</template>
+              </dd>
             </div>
           </dl>
-        </section>
-        <details v-if="task.revisions?.length" class="rounded-card border border-ash p-4">
-          <summary class="cursor-pointer font-medium">Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
-          <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-l-2 border-ash pl-3 wrap-anywhere">
-            <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ dateTime(revision.at) }}</span></p>
-            <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
-            <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
-          </article>
-        </details>
-      </div>
-    </UiPanel>
 
-    <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
-      <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
-      <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
-      <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
-        <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
-        <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
-          <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
-        </ul>
-        <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
-        <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
-      </UiPanel>
-      <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
-        <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
-        <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
-        <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
-        <dl v-else class="grid grid-cols-2 gap-x-3 gap-y-2">
-          <template v-for="(field, index) in card.fields" :key="index">
-            <dt class="text-small text-fog" :class="isLong(field) && 'col-span-2'">{{ field.label }}</dt>
-            <dd class="font-medium wrap-anywhere" :class="isLong(field) && 'col-span-2'">{{ field.value }}</dd>
-          </template>
-        </dl>
-      </UiPanel>
-      <AiOpinion v-if="task.ai" :ai="task.ai" />
-    </aside>
+          <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="rounded-card border border-ash p-4" :aria-labelledby="`h-staff-${index}`">
+            <h4 :id="`h-staff-${index}`" class="text-title font-semibold">Thông tin đã nhập ở bước “{{ entry.step }}”</h4>
+            <dl class="mt-2 grid gap-2 sm:grid-cols-2">
+              <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere">{{ f.value }}</dd></div>
+            </dl>
+          </section>
 
-    <div :class="hasAside ? 'lg:float-left lg:clear-left lg:w-2/3 lg:pt-4' : ''">
+          <AiOpinion v-if="!isSupplement && task.ai && !hasAside" :ai="task.ai" inset />
+          <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
+          <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
+          <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
+          <p v-if="!isSupplement && task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
+
+          <section v-if="isReview && task.changes?.length" class="rounded-card border border-amber-tint bg-amber-tint p-4" aria-labelledby="h-changes">
+            <h4 id="h-changes" class="text-title font-semibold text-amber">{{ T('nguoiGui') }} đã bổ sung</h4>
+            <dl class="mt-2 flex flex-col gap-2">
+              <div v-for="change in task.changes" :key="change.id">
+                <dt class="font-medium">{{ change.name }}</dt>
+                <dd class="wrap-anywhere"><span class="text-fog">Trước: {{ change.before || '(trống)' }}</span><br />Sau: {{ change.after || '(trống)' }}</dd>
+              </div>
+            </dl>
+          </section>
+          <details v-if="task.revisions?.length" class="rounded-card border border-ash p-4">
+            <summary class="cursor-pointer font-medium">Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
+            <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-l-2 border-ash pl-3 wrap-anywhere">
+              <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ dateTime(revision.at) }}</span></p>
+              <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
+              <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
+            </article>
+          </details>
+        </div>
+      </UiPanel>
+
+      <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
+        <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
+        <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
+        <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
+          <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
+          <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
+            <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
+          </ul>
+          <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
+          <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
+        </UiPanel>
+        <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
+          <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
+          <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
+          <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
+          <dl v-else class="grid grid-cols-2 gap-x-3 gap-y-2">
+            <template v-for="(field, index) in card.fields" :key="index">
+              <dt class="text-small text-fog" :class="isLong(field) && 'col-span-2'">{{ field.label }}</dt>
+              <dd class="font-medium wrap-anywhere" :class="isLong(field) && 'col-span-2'">{{ field.value }}</dd>
+            </template>
+          </dl>
+        </UiPanel>
+        <AiOpinion v-if="task.ai" :ai="task.ai" />
+      </aside>
+    </div>
+
+    <div ref="decisionBox" :class="hasAside && (!collapsible || showDetails) ? 'lg:w-2/3' : ''">
       <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
         <div class="flex flex-col gap-4">
           <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">

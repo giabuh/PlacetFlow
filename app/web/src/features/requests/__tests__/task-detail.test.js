@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mjs'
-import { labels } from '../../canvas/__tests__/pick.js'
+import { labels, shown } from '../../canvas/__tests__/pick.js'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
-import { taskDetail } from '../../../../dev/fixtures.js'
+import { impact, taskDetail } from '../../../../dev/fixtures.js'
 
 test('supplement task leads with an amber alert showing what the reviewer asked, without old "Ý kiến trước:" or AI block', async () => {
   const supplement = taskDetail('task-supp')
@@ -40,4 +40,47 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
   assert.doesNotMatch(html, /Nhà cung cấp được chọn/, 'the panel offers the candidates, not a text box')
   const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '' })
   assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
+})
+
+test('when impact.goiY is present, GoiYTroLy sits at the top with budget bar, GiaDiem, ordered buttons and collapsed details', async () => {
+  const task = taskDetail('task-tp1')
+  const imp = impact('task-tp1')
+  const warnImpact = { ...imp, goiY: { ...imp.goiY, muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', nut: 'duyet' } }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: warnImpact, busy: '' })
+  assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('▸ Chi tiết hồ sơ'))
+  assert.ok(html.indexOf('▸ Chi tiết hồ sơ') < html.indexOf('Quyết định'))
+  assert.match(html, /Nên duyệt, nhưng xem lại ngân sách/)
+  assert.match(html, /Đã dùng 18,5 tr · khoản này 12,5 tr · còn 19 tr/)
+  assert.ok(html.indexOf('>Duyệt<') < html.indexOf('>Trả lại kèm câu hỏi đã soạn<'))
+
+  const blockImpact = { ...imp, goiY: { ...imp.goiY, muc: 'chan', ketLuan: 'Nên trả lại: vượt ngân sách', nut: 'tra-lai' } }
+  const blockHtml = await renderSfc('features/requests/TaskDetail.vue', { task, impact: blockImpact, busy: '' })
+  assert.ok(blockHtml.indexOf('>Trả lại kèm câu hỏi đã soạn<') < blockHtml.indexOf('>Duyệt<'))
+})
+
+test('pressing "Duyệt" pre-selects approve and focuses the decision field without calling POST /tasks/:id', async () => {
+  const task = taskDetail('task-tp1')
+  const imp = impact('task-tp1')
+  const calls = []
+  const callApi = async (path, init = {}) => {
+    calls.push([init.method ?? 'GET', path])
+    return { comment: 'Bạn bổ sung báo giá chi tiết.' }
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: imp, busy: '', callApi })
+  assert.equal(shown(page, 'f-decision'), 'Chọn…')
+  await page.press('Duyệt')
+  assert.equal(page.focused, 'f-decision')
+  assert.equal(shown(page, 'f-decision'), 'Duyệt')
+  assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}`), false)
+
+  await page.press('Trả lại kèm câu hỏi đã soạn')
+  assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}/clarification`), true)
+  assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}`), false)
+  assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
+  assert.equal(page.el('f-comment').value, 'Bạn bổ sung báo giá chi tiết.')
+
+  assert.equal(page.find((p) => p['aria-controls'] === 'case-details')?.props['aria-expanded'], false)
+  await page.press('▸ Chi tiết hồ sơ')
+  assert.equal(page.find((p) => p['aria-controls'] === 'case-details')?.props['aria-expanded'], true)
+  page.unmount()
 })
