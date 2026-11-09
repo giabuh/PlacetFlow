@@ -39,8 +39,10 @@ const graph = {
 }
 const label = (name, c = BASE) => L.labelOf(graph, c, name)
 
-test('the module imports nothing (web holds a byte-identical copy, see labels-copy.test.js)', () => {
-  assert.doesNotMatch(readFileSync(new URL('../labels.js', import.meta.url), 'utf8'), /^\s*import\b/m)
+test('the module imports only the identical output-values.js (web holds byte-identical copies, see labels-copy.test.js)', () => {
+  const imports = readFileSync(new URL('../labels.js', import.meta.url), 'utf8').match(/^\s*import\b.*$/gm)
+  assert.equal(imports.length, 1)
+  assert.match(imports[0], /from '\.\/output-values\.js'/)
 })
 
 test('form fields: start, staff and revise, by the designer\'s name', () => {
@@ -185,4 +187,17 @@ test('every variable a real graph produces has a label that is not its raw name'
     assert.notEqual(l, name, name)
     assert.notEqual(l, L.STALE, name)
   }
+})
+
+test('valueNamer: number and boolean outputs by cell, a gone choice reads giá trị đã bị xoá', () => {
+  const g = { tables: [{ role: 'value', outputs: [
+    { name: 'diem', type: 'number', values: [{ from: 'custom', code: 2, label: 'Hai' }] },
+    { name: 'ok', type: 'boolean', values: [{ from: 'custom', code: true, label: '' }] },
+    { name: 'cap', type: 'string', values: [{ from: 'custom', code: 'a', label: 'Loại A' }] }] }], nodes: [], lookups: [] }
+  const name = L.valueNamer(g, { roles: null })
+  assert.equal(name('diem', 2), 'Hai')
+  assert.equal(name('ok', true), 'Có')
+  assert.equal(name('cap', 'a'), 'Loại A')
+  assert.equal(name('cap', 'zzz'), 'giá trị đã bị xoá')
+  assert.equal(name('cap', ''), '')
 })

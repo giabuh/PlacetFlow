@@ -8,8 +8,11 @@ import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { ISSUE, deriveKey } from './model.js'
 import { keyColumn, fieldFitsKey, columnFitsKey } from './lookup-key.js'
 import { labelCtx, tableLabel } from './structure.js'
+import { isChoiceOutput, valueOfCell, valueLabel, approverEligible, hasCatchAll } from './output-values.js'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel, rowWord, UNNAMED_FIELD } from './labels.js'
 
+// A canvas branch value is written into a quoted flow expression, where a single quote ends the string.
+const UNSAFE_VALUE = /["'\\$#{}]/
 const GROUPED = new Set(['approval', 'approvalTask', 'staff'])
 const finding = (code, message, extra = {}) => ({ severity: 'error', code, message, ...extra })
 
@@ -105,21 +108,58 @@ export function ruleFindings(graph, ctx) {
       if (earlier(l).some((o) => o.view === l.view && o.from === l.from) || (via && via.view === l.view)) add('lookup-duplicate', `Nguồn "${sourceLabel(lc, l.view)}" đã được tra theo cùng giá trị ở trên: bỏ bớt một lần tra`, { var: l.name, severity: 'warning' })
     }
   })
+  // Value tables: each choice output is [table, output]; a table's block is where the person goes to fix it.
+  const valueOuts = tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs.filter(isChoiceOutput).map((o) => [t, o]))
+  const tableAt = (t) => { const n = nodes.find((x) => x.kind === 'rule' && x.props.table === t.key); return n ? { node: n.id } : {} }
+  const outName = (o) => o.label?.trim() || o.name
   rule(() => {
     for (const n of grouped) {
       if (typeof n.props.groupFrom !== 'string') continue
       const l = columnOf(n.props.groupFrom, lookups)
       const col = l && n.props.groupFrom.slice(l.name.length + 1)
-      if (!l || !(sourceOf(l.view).cot_nhom_duyet ?? []).includes(col)) add('group-column', `Cột "${label(n.props.groupFrom)}" không được đánh dấu là nhóm duyệt`, { node: n.id })
+      if (l && (sourceOf(l.view).cot_nhom_duyet ?? []).includes(col)) continue
+      const [t, o] = valueOuts.find(([, x]) => x.name === n.props.groupFrom) ?? []
+      if (!o) { add('group-column', `Cột "${label(n.props.groupFrom)}" không được đánh dấu là nhóm duyệt`, { node: n.id }); continue }
+      if (approverEligible(t, o)) continue
+      const bad = o.values.find((v) => v.from !== 'group' && v.from !== 'data')
+      add('approver-result-invalid', bad ? `Khối "${nameOf(n)}" lấy người duyệt từ "${outName(o)}", nhưng giá trị "${valueLabel(bad, lc.roles)}" không phải nhóm.`
+        : hasCatchAll(t) ? `Khối "${nameOf(n)}" lấy người duyệt từ "${outName(o)}", nhưng dòng Còn lại của bảng "${tableLabel(t)}" chưa chọn giá trị.`
+          : `Khối "${nameOf(n)}" lấy người duyệt từ "${outName(o)}", nhưng bảng "${tableLabel(t)}" chưa có dòng Còn lại.`, { node: n.id })
     }
   })
   rule(() => {
-    const bad = (text) => !text.trim() || UNSAFE_LITERAL.test(text) || text.includes('; ')
-    const flag = (text, extra) => { if (bad(text)) add('text-unsafe', `Nội dung "${text}" không được để trống hay chứa " \\ $ # { } hoặc "; "`, extra) }
+    for (const t of tables.filter((x) => x.role === 'value')) t.outputs.forEach((o, i) => {
+      if (!Array.isArray(o.values)) return
+      t.rows.forEach((r, k) => { if (r.out[i] !== '' && r.out[i] !== '""' && valueOfCell(o, r.out[i]) === null) add('cell-value-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" dùng một giá trị đã bị xoá khỏi "${outName(o)}".`, { ...tableAt(t), row: r.id }) })
+    })
+    for (const [t, o] of valueOuts) {
+      for (const v of o.values) {
+        if (v.from === 'group' && unknownGroup(v.code)) add('value-group-gone', `Nhóm "${valueLabel(v, lc.roles)}" không còn trong ${word('donVi')} này, nhưng "${outName(o)}" vẫn dùng.`, tableAt(t))
+        if (v.from === 'choice' && !fields.some((f) => f.id === v.field && f.type === 'enum' && f.values.some((x) => x.id === v.code))) add('value-choice-gone', `"${outName(o)}" dùng lựa chọn "${valueLabel(v)}" không còn trong biểu mẫu.`, tableAt(t))
+        if (v.from !== 'data') continue
+        const l = columnOf(v.var, lookups)
+        const ok = l && (sourceOf(l.view).cot_nhom_duyet ?? []).includes(v.var.slice(l.name.length + 1))
+        // A lookup whose source is unmapped cannot be judged yet.
+        if ((!ok || !t.inputs.some((x) => x.var === v.var)) && !lookups.some((x) => v.var.startsWith(`${x.name}_`) && !sourceOf(x.view))) {
+          add('value-data-gone', `"${outName(o)}" lấy theo "${valueLabel(v)}" nhưng ${word('quyTrinh')} không còn đọc được dữ liệu này.`, { ...tableAt(t), table: t.key, var: v.var })
+        }
+      }
+    }
+  })
+  rule(() => {
+    const seen = new Map()
+    for (const t of tables.filter((x) => x.role === 'value' && nodes.some((n) => n.kind === 'rule' && n.props.table === x.key))) for (const o of t.outputs) {
+      if (seen.has(o.name) && seen.get(o.name) !== t) add('output-twice', `Hai bảng cùng tính ra "${outName(o)}": khi chạy, bảng sau ghi đè bảng trước.`, tableAt(t))
+      else seen.set(o.name, t)
+    }
+  })
+  rule(() => {
+    const bad = (text, re) => !text.trim() || re.test(text) || text.includes('; ')
+    const flag = (text, extra, re = UNSAFE_LITERAL) => { if (bad(text, re)) add('text-unsafe', `Nội dung "${text}" không được để trống hay chứa " ${re === UNSAFE_VALUE ? "' " : ''}\\ $ # { } hoặc "; "`, extra) }
     for (const t of tables.filter((x) => x.role === 'reasons')) for (const r of t.rows) for (const o of r.out) flag(o.replace(/^"|"$/g, ''), { row: r.id })
     for (const n of nodes.filter((x) => x.kind === 'branch')) {
       for (const r of n.props.rows) {
-        for (const c of r.when) if (typeof c.value === 'string') flag(c.value, { node: n.id, row: r.id })
+        for (const c of r.when) if (typeof c.value === 'string') flag(c.value, { node: n.id, row: r.id }, UNSAFE_VALUE)
         if (r.reason !== '') flag(r.reason, { node: n.id, row: r.id })
       }
     }

@@ -13,12 +13,15 @@ import { UNNAMED_FIELD } from '../model/labels.js'
 import { KINDS } from '../model/form-fields.js'
 import { formProps } from './form-props.js'
 import ApprovalForm from './ApprovalForm.vue'
+import ApprovalValues from './ApprovalValues.vue'
+import { resultOutput } from './approval-result.js'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const open = ref(false)
 const staff = computed(() => props.node.kind === 'staff')
 const sentence = computed(() => approvalSentence(props.node, props.graph, props.catalog))
+const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom))
 const who = computed(() => {
   const { groupFrom, groups } = props.node.props
   if (groupFrom) return `Theo ${labelsFor(props.graph, props.catalog)(groupFrom)}`
@@ -35,6 +38,7 @@ const who = computed(() => {
       </ul>
     </template>
     <p v-else id="i-apps-sentence" class="rounded-card bg-canvas p-3 text-body">{{ sentence }}</p>
+    <ApprovalValues v-if="resultOut?.values" id="i-apps-values" :output="resultOut" :graph="graph" :catalog="catalog" />
     <div><UiButton id="i-open-approval" variant="primary" @click="open = true">{{ staff ? 'Sửa người xử lý' : `Sửa ${t('nguoiDuyet')}` }}</UiButton></div>
     <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="open = false">
       <ApprovalForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />

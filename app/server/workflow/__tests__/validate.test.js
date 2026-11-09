@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { validateDraftDmn, validateBpmn, validateDmn, validatePackage, checkLanguage, checkReferences } from '../validate.js'
+import { approverOutputs, validateDraftDmn, validateBpmn, validateDmn, validatePackage, checkLanguage, checkReferences } from '../validate.js'
 import { parseXml, dataObjects, processMeta } from '../bpmn.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
 
@@ -203,8 +203,16 @@ test('deep nesting is refused before any per-level work', () => {
   rejects(() => validateDmn(goodDmn.replace('<text>sv_found</text>', `${'<description>'.repeat(40)}${'</description>'.repeat(40)}<text>sv_found</text>`), validateBpmn(bpmn(''), SOURCES)), /lồng quá sâu/)
 })
 
-test('candidate groups come only from looked-up columns', () => {
-  validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${sv_faculty}"/>'), SOURCES)
+const CB = '<dataObject id="lookup_2_cb" name="lookup_2_cb"><extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements></dataObject>'
+
+test('candidate groups come only from looked-up columns that the source marks as approval groups', () => {
+  rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${sv_faculty}"/>'), SOURCES), /cột "faculty" của nguồn "students" không được đánh dấu là nhóm duyệt/)
+  const cb = (col) => bpmn(`<userTask id="u" flowable:candidateGroups="\${cb_${col}}"/>`, { objects: CB })
+  validateBpmn(cb('nhom_truong_don_vi'), SOURCES)
+  rejects(() => validateBpmn(cb('ho_ten'), SOURCES), /cột "ho_ten" của nguồn "can_bo" không được đánh dấu là nhóm duyệt/)
+  // a source registered without cot_nhom_duyet names no approvers
+  const bare = { ...SOURCES, can_bo: { ...SOURCES.can_bo, cot_nhom_duyet: undefined } }
+  rejects(() => validateBpmn(cb('nhom_truong_don_vi'), bare), /không được đánh dấu/)
   rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${title}"/>'), SOURCES), /candidateGroups của <userTask id="u">/)
   rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${sv_found}"/>'), SOURCES), /candidateGroups của <userTask id="u">/)
   rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="ctsv"><extensionElements><flowable:formProperty id="sv_faculty" name="x" type="string"/></extensionElements></userTask>'), SOURCES), /Trường "sv_faculty"/)
@@ -618,4 +626,138 @@ test('a sender chain through an unresolved link stays rooted three deep', () => 
 
 test('an uploaded process may not take the key of a system process', () => {
   rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', 'id="xac-nhan-lien-thong"'), SOURCES), /dành cho quy trình hệ thống/)
+})
+
+// Output values (spec 2026-11-09-output-values)
+const vctx = validateBpmn(bpmn(''), SOURCES)
+const DX = 'https://dxos.local/values'
+const valuesDmn = ({ values, list = '', entries = ['"a"', '"b"'], inputs = ['sv_found'], type = 'string', open = '' }) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dxos="${DX}" id="d" name="d" namespace="https://dxos.local/dmn">
+  <decision id="thu_dieuKien" name="x"><decisionTable id="t" hitPolicy="FIRST">
+    ${inputs.map((v, i) => `<input id="i${i}"><inputExpression id="e${i}" typeRef="string"><text>${v}</text></inputExpression></input>`).join('')}
+    <output id="o" name="cap" typeRef="${type}"${open}>${values ? `<extensionElements><dxos:values>${values}</dxos:values></extensionElements>` : ''}${list ? `<outputValues><text>${list}</text></outputValues>` : ''}</output>
+    ${entries.map((e, k) => `<rule id="r${k}">${inputs.map((_, i) => `<inputEntry id="r${k}i${i}"><text>${k === entries.length - 1 ? '-' : '== true'}</text></inputEntry>`).join('')}<outputEntry id="r${k}o"><text>${e}</text></outputEntry></rule>`).join('')}
+  </decisionTable></decision>
+</definitions>`
+const ab = '<dxos:value from="custom" code="a" label="A"/><dxos:value from="group" code="b" label="B"/>'
+
+test('a DMN with output values passes; an entry outside the list, a bad attribute or from, or a stray bare name does not', () => {
+  const ok = valuesDmn({ values: ab, list: '"a","b"' })
+  assert.doesNotThrow(() => validateDmn(ok, vctx))
+  assert.doesNotThrow(() => validateDmn(valuesDmn({ values: '', entries: ['""', '"b"'], list: '"a","b"' }), vctx))
+  rejects(() => validateDmn(valuesDmn({ values: ab, list: '"a","b"', entries: ['"x"', '"b"'] }), vctx), /danh sách giá trị/)
+  rejects(() => validateDmn(ok.replace('label="A"', 'label="A" extra="1"'), vctx), /extra/)
+  rejects(() => validateDmn(ok.replace('from="custom"', 'from="foo"'), vctx), /không hợp lệ/)
+  rejects(() => validateDmn(valuesDmn({ values: ab, entries: ['sv_found', '"b"'] }), vctx), /kết quả/)
+  rejects(() => validateDmn(valuesDmn({ values: '<dxos:value from="data" var="nope" label="D"/>', entries: ['nope', '"b"'] }), vctx), /kết quả/)
+  rejects(() => validateDmn(valuesDmn({ values: ab, list: '"${x}"' }), vctx), /Biểu thức/)
+  rejects(() => validateDmn(ok.replace('<outputValues>', '<outputValues><outputValues/>'), vctx), /Phần tử DMN/)
+})
+
+test('an output list longer than 4096 characters is refused without being split', () => {
+  rejects(() => validateDmn(valuesDmn({ values: ab, list: ','.repeat(5000) }), vctx), /danh sách giá trị của "cap" quá dài/)
+})
+
+test('a data value names a bare variable only when the table reads it, and only a lookup column', () => {
+  const inputs = ['sv_found', 'sv_status']
+  const data = '<dxos:value from="data" var="sv_status" label="D"/><dxos:value from="custom" code="b" label="B"/>'
+  assert.doesNotThrow(() => validateDmn(valuesDmn({ values: data, inputs, entries: ['sv_status', '"b"'] }), vctx))
+  rejects(() => validateDmn(valuesDmn({ values: data, inputs, entries: ['sv_other', '"b"'] }), vctx), /kết quả/)
+  // a form field is not a lookup column: the submitter would choose the value
+  rejects(() => validateDmn(valuesDmn({ values: '<dxos:value from="data" var="title" label="D"/>', inputs: ['sv_found', 'title'], entries: ['title', '"b"'] }), vctx), /không hợp lệ/)
+})
+
+test('value codes follow the grammar of their source, and rows return only listed values', () => {
+  const one = (from, code, extra = '') => valuesDmn({ values: `<dxos:value from="${from}" code="${code}" label="x"${extra}/>`, entries: [`"${code}"`, '""'] })
+  assert.doesNotThrow(() => validateDmn(one('custom', 'truong-phong'), vctx))
+  rejects(() => validateDmn(one('custom', 'A.B'), vctx), /không hợp lệ/)
+  rejects(() => validateDmn(one('custom', 'a--b'), vctx), /không hợp lệ/)
+  rejects(() => validateDmn(one('group', 'Ban_GD'), vctx), /không hợp lệ/)
+  assert.doesNotThrow(() => validateDmn(one('choice', 'Thiet_bi', ' field="loaiChi"'), vctx))
+  rejects(() => validateDmn(one('choice', 'a', ` field="_x"`), vctx), /không hợp lệ/)
+  rejects(() => validateDmn(one('choice', 'a', ` field="f${'x'.repeat(2100)}"`), vctx), /không hợp lệ/)
+  rejects(() => validateDmn(one('choice', 'a.b', ' field="loaiChi"'), vctx), /không hợp lệ/)
+  rejects(() => validateDmn(valuesDmn({ type: 'number', values: '<dxos:value from="custom" code="x" label="x"/>', entries: ['1', '2'] }), vctx), /không hợp lệ/)
+  // undeclared constant, with a list and without one (a data value forbids the list)
+  rejects(() => validateDmn(valuesDmn({ values: ab, entries: ['"zzz"', '"b"'] }), vctx), /danh sách giá trị/)
+  rejects(() => validateDmn(valuesDmn({ values: '<dxos:value from="data" var="sv_status" label="D"/><dxos:value from="custom" code="b" label="B"/>', inputs: ['sv_found', 'sv_status'], entries: ['"zzz"', '"b"'] }), vctx), /danh sách giá trị/)
+})
+
+test('an approval group ${name} may name an eligible output and nothing else', () => {
+  const good = '<dxos:value from="group" code="ban-giam-doc" label="BGD"/><dxos:value from="group" code="truong-khoa" label="TK"/>'
+  const body = '<userTask id="u2" flowable:candidateGroups="${cap}"/>'
+  const ctxOf = (dmnXml) => ({ bpmn: bpmn(body, { objects: CB }), dmns: [goodDmn, dmnXml.replace('thu_dieuKien', 'thu_cap')] })
+  const eligible = valuesDmn({ values: good, list: '"ban-giam-doc","truong-khoa"', entries: ['"ban-giam-doc"', '"truong-khoa"'] })
+  assert.ok(approverOutputs([eligible]).has('cap'))
+  // thu_cap is not used by any step; only the group source is under test.
+  assert.doesNotThrow(() => validatePackage(ctxOf(eligible), SOURCES))
+  const custom = valuesDmn({ values: ab, list: '"a","b"', entries: ['"a"', '"b"'] })
+  assert.equal(approverOutputs([custom]).size, 0)
+  rejects(() => validatePackage(ctxOf(custom), SOURCES), /candidateGroups/)
+  // an approver output must list its data variable among the lookup columns, and no row may return "" or an unlisted value
+  const dataGood = valuesDmn({ values: '<dxos:value from="data" var="cb_nhom_truong_don_vi" label="D"/><dxos:value from="group" code="bgd" label="B"/>', inputs: ['sv_found', 'cb_found', 'cb_nhom_truong_don_vi'], entries: ['cb_nhom_truong_don_vi', '"bgd"'] })
+  assert.ok(approverOutputs([dataGood]).has('cap'))
+  assert.doesNotThrow(() => validatePackage(ctxOf(dataGood), SOURCES))
+  // a data value that is a lookup column but not an approval group is refused
+  const unmarked = valuesDmn({ values: '<dxos:value from="data" var="cb_ho_ten" label="D"/><dxos:value from="group" code="bgd" label="B"/>', inputs: ['sv_found', 'cb_found', 'cb_ho_ten'], entries: ['cb_ho_ten', '"bgd"'] })
+  rejects(() => validatePackage(ctxOf(unmarked), SOURCES), /cột "ho_ten" của nguồn "can_bo" không được đánh dấu là nhóm duyệt/)
+  const formVar = valuesDmn({ values: '<dxos:value from="data" var="title" label="D"/><dxos:value from="group" code="bgd" label="B"/>', inputs: ['sv_found', 'title'], entries: ['title', '"bgd"'] })
+  rejects(() => validatePackage(ctxOf(formVar), SOURCES), /không hợp lệ|candidateGroups/)
+  assert.equal(approverOutputs([valuesDmn({ values: good, entries: ['"ban-giam-doc"', '""'] })]).size, 0)
+  assert.equal(approverOutputs([valuesDmn({ values: good, entries: ['"zzz"', '"ban-giam-doc"'] })]).size, 0)
+  const noCatchAll = eligible.replace('<text>-</text>', '<text>== false</text>')
+  assert.equal(approverOutputs([noCatchAll]).size, 0)
+})
+
+test('an approver output name declared twice, in one table or across files, or in a COLLECT table, is never eligible', () => {
+  const good = '<dxos:value from="group" code="ban-giam-doc" label="BGD"/>'
+  const eligible = valuesDmn({ values: good, entries: ['"ban-giam-doc"', '"ban-giam-doc"'] })
+  assert.ok(approverOutputs([eligible]).has('cap'))
+  const other = valuesDmn({ values: '', entries: ['""', '""'] }).replace('thu_dieuKien', 'thu_cap2')
+  assert.equal(approverOutputs([eligible, other]).size, 0)
+  const twice = eligible.replace('</output>', '</output><output id="o2" name="cap" typeRef="string"/>')
+  assert.equal(approverOutputs([twice]).size, 0)
+  assert.equal(approverOutputs([eligible.replace('hitPolicy="FIRST"', 'hitPolicy="COLLECT"')]).size, 0)
+  // UNIQUE (also the default) with several rows would match a catch-all twice; a single row is fine
+  assert.equal(approverOutputs([eligible.replace('hitPolicy="FIRST"', 'hitPolicy="UNIQUE"')]).size, 0)
+  assert.equal(approverOutputs([eligible.replace(' hitPolicy="FIRST"', '')]).size, 0)
+  assert.ok(approverOutputs([valuesDmn({ values: good, entries: ['"ban-giam-doc"'] }).replace('hitPolicy="FIRST"', 'hitPolicy="UNIQUE"')]).has('cap'))
+})
+
+test('value names, codes and counts follow the canvas shape limits', () => {
+  const one = (extra, type = 'string', cells = ['"a"', '"a"']) => valuesDmn({ type, values: `<dxos:value from="custom" code="${type === 'string' ? 'a' : '1'}"${extra}/>`, entries: cells })
+  assert.doesNotThrow(() => validateDmn(one(' label="A"'), vctx))
+  for (const bad of [' label="${x}"', ' label="e&#769;"', ' label="a&#1;b"', ` label="${'x'.repeat(201)}"`, '']) rejects(() => validateDmn(one(bad), vctx), /tên giá trị của kết quả "cap" không hợp lệ/)
+  assert.doesNotThrow(() => validateDmn(one('', 'number', ['1', '1']), vctx))
+  rejects(() => validateDmn(valuesDmn({ values: '<dxos:value from="custom" code="a" label="A"/><dxos:value from="custom" code="a" label="B"/>' }), vctx), /có giá trị trùng mã/)
+  const many = Array.from({ length: 51 }, (_, i) => `<dxos:value from="custom" code="c${i}" label="C"/>`).join('')
+  rejects(() => validateDmn(valuesDmn({ values: many, entries: ['"c1"', '"c1"'] }), vctx), /có quá 50 giá trị/)
+  const tf = (c) => c.map((x) => `<dxos:value from="custom" code="${x}"/>`).join('')
+  assert.doesNotThrow(() => validateDmn(valuesDmn({ type: 'boolean', values: tf(['true', 'false']), entries: ['true', 'false'] }), vctx))
+  rejects(() => validateDmn(valuesDmn({ type: 'boolean', values: tf(['true']), entries: ['true', 'true'] }), vctx), /đúng\/sai "cap" phải có đúng hai giá trị/)
+})
+
+test('number codes and list items are canonical', () => {
+  for (const code of ['1.0', '01', '0x1F', '3e0', ' 5']) {
+    rejects(() => validateDmn(valuesDmn({ type: 'number', values: `<dxos:value from="custom" code="${code}"/>`, entries: ['1', '1'] }), vctx), /không hợp lệ/)
+  }
+  assert.doesNotThrow(() => validateDmn(valuesDmn({ type: 'number', values: '<dxos:value from="custom" code="-1.5"/>', entries: ['-1.5', '-1.5'] }), vctx))
+  rejects(() => validateDmn(valuesDmn({ type: 'number', list: '1.0,2', entries: ['2', '2'] }), vctx), /phải là hằng/)
+})
+
+test('a huge comma list is split in linear time', () => {
+  const text = `"${','.repeat(4094)}"`
+  const dmn = valuesDmn({ values: ab, list: text })
+  const t = Date.now()
+  for (let i = 0; i < 62; i++) { try { validateDmn(dmn, vctx) } catch { /* refused: only the time matters */ } }
+  assert.ok(Date.now() - t < 500, 'validation took too long')
+})
+
+test('extensionElements and outputValues take no attribute but id, and a list must match the dxos values', () => {
+  const ok = valuesDmn({ values: ab, list: '"a","b"' })
+  assert.doesNotThrow(() => validateDmn(ok.replace('<outputValues>', '<outputValues id="v1">').replace('<extensionElements>', '<extensionElements id="x1">'), vctx))
+  rejects(() => validateDmn(ok.replace('<outputValues>', '<outputValues typeRef="number">'), vctx), /Thuộc tính DMN/)
+  rejects(() => validateDmn(ok.replace('<extensionElements>', '<extensionElements name="z">'), vctx), /Thuộc tính DMN/)
+  rejects(() => validateDmn(valuesDmn({ values: ab, list: '"b","a"' }), vctx), /không khớp với dxos:values/)
+  rejects(() => validateDmn(valuesDmn({ values: ab, list: '"a"' }), vctx), /không khớp với dxos:values/)
 })

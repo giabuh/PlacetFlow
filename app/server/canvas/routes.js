@@ -20,7 +20,7 @@ import { CONTROL } from '../builder/spec.js'
 import { zipStore } from './zip.js'
 import { listTemplates, readTemplate } from './templates.js'
 import { packageFiles } from '../builder/build.js'
-import { validatePackage, validateBpmn } from '../workflow/validate.js'
+import { validatePackage, validateBpmn, approverOutputs } from '../workflow/validate.js'
 import { loadSources, readLookupRow } from '../sources/lookup.js'
 import { availableTemplates } from '../workflow/templates.js'
 import { manages } from '../workflow/ownership.js'
@@ -279,7 +279,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     if (errors.length) {
       throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
     }
-    const context = validateBpmn(pkg.bpmn, sources, templates)
+    const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)))
     const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, roles: org?.roles ?? null, terms } })
     audit.outcome = 'ok'
     return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }

@@ -3,6 +3,7 @@
 // read the clock, the registry's labels or the order of an object's keys. Only a column's kind comes from `sources`,
 // because an edited label (§4.2) must not change the output.
 import { camel, canonical } from './spec-normalize.js'
+import { cellOf, CODE } from '../canvas/output-values.js'
 
 const REF_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\t': '&#9;', '\n': '&#10;', '\r': '&#13;' }
 // The one escaper for text and attributes alike. Tab and line ends are written as references because a parser turns a
@@ -56,10 +57,18 @@ export function labelOf(spec, v) {
   return v
 }
 
+const DXOS_VALUES = 'https://dxos.local/values'
 const decisionXml = (d, k) => {
   const p = k === 1 ? '' : `d${k}`
   const ins = d.inputs.map((c, i) => `      <input id="${p}i${i + 1}" label="${esc(c.label)}"><inputExpression id="${p}e${i + 1}" typeRef="${esc(c.typeRef)}"><text>${esc(c.text)}</text></inputExpression></input>`)
-  const outs = d.outputs.map((o, i) => `      <output id="${p}o${i + 1}"${o.label ? ` label="${esc(o.label)}"` : ''} name="${esc(o.name)}" typeRef="${esc(o.typeRef)}"/>`)
+  const outs = d.outputs.map((o, i) => {
+    const head = `      <output id="${p}o${i + 1}"${o.label ? ` label="${esc(o.label)}"` : ''} name="${esc(o.name)}" typeRef="${esc(o.typeRef)}"`
+    if (!o.values) return `${head}/>`
+    const one = (v) => `<dxos:value from="${v.from}"${v.from === 'data' ? '' : ` code="${esc(v.code)}"`}${'label' in v ? ` label="${esc(v.label)}"` : ''}${v.field ? ` field="${esc(v.field)}"` : ''}${v.var ? ` var="${esc(v.var)}"` : ''}/>`
+    // A data value is dynamic, so a list of the others would wrongly forbid it; an empty list has nothing to list.
+    const list = o.values.length && !o.values.some((v) => v.from === 'data') ? `\n        <outputValues><text>${esc(o.values.map((v) => cellOf(v)).join(','))}</text></outputValues>` : ''
+    return `${head}>\n        <extensionElements><dxos:values>${o.values.map(one).join('')}</dxos:values></extensionElements>${list}\n      </output>`
+  })
   const body = d.rows.map((r, n) => {
     const cells = r.cells.map((c, i) => `<inputEntry id="${p}r${n + 1}i${i + 1}"><text>${esc(c)}</text></inputEntry>`).join('')
     const res = r.out.map((o, i) => `<outputEntry id="${p}r${n + 1}o${i + 1}"><text>${esc(o)}</text></outputEntry>`).join('')
@@ -76,7 +85,7 @@ ${[...ins, ...outs, ...body].join('\n')}
 // Callers own decision ids: they must not collide with the generated inner ids (i<n>, e<n>, o<n>, r<n>, r<n>i<m>, r<n>o<m>, each optionally prefixed d<k>).
 export function dmnFile({ id, name, licence = ['SPDX-License-Identifier: Apache-2.0'], decisions }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
-${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://dxos.local/dmn">
+${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://dxos.local/dmn"${decisions.some((d) => d.outputs.some((o) => o.values)) ? ` xmlns:dxos="${DXOS_VALUES}"` : ''}>
 ${decisions.map((d, i) => decisionXml(d, i + 1)).join('')}</definitions>
 `
 }
@@ -84,13 +93,25 @@ ${decisions.map((d, i) => decisionXml(d, i + 1)).join('')}</definitions>
 export const dmnTable = (a) => dmnFile({ id: a.id, name: a.name, decisions: [{ decisionId: a.decisionId, name: a.name, hit: a.hit, inputs: a.inputs, outputs: a.outputs, rows: a.rows }] })
 
 // A spec's rules or routing as a table: lookup guards added, one column per variable in first-use order.
+// The values the approval-level table declares: its codes in order of first appearance, a group of an approval step or else
+// custom, named after the step that runs for it.
+export function routeValues(spec) {
+  const R = spec.routing
+  const groups = new Set((spec.approvals ?? []).flatMap((a) => (Array.isArray(a?.group) ? a.group : [])))
+  const codes = [...new Set([...R.cases.map((c) => c.value), R.default])]
+  // A code that is neither a group nor a valid custom code leaves the output free text, as before named values existed.
+  if (!codes.every((code) => groups.has(code) || CODE.test(code))) return undefined
+  return codes.map((code) => groups.has(code) ? { from: 'group', code, label: '' }
+    : { from: 'custom', code, label: (spec.approvals ?? []).find((a) => a?.onlyIf?.value === code)?.name ?? String(code) })
+}
+
 function table({ id, decisionId, name, hit, rows, outputs, spec, kinds }) {
   const guarded = rows.map((r) => ({ ...r, when: withGuards(spec, r.when) }))
   const cols = []
   for (const r of guarded) for (const c of r.when) if (!cols.includes(c.var)) cols.push(c.var)
   return dmnTable({ id, name, decisionId, hit,
     inputs: cols.map((v) => ({ label: labelOf(spec, v), typeRef: kinds.get(v), text: v })),
-    outputs: outputs.map((o) => ({ name: o.name, typeRef: 'string' })),
+    outputs: outputs.map((o) => ({ name: o.name, typeRef: 'string', ...(o.values && { values: o.values }) })),
     rows: guarded.map((r) => ({
       cells: cols.map((v) => {
         const c = r.when.find((x) => x.var === v)
@@ -222,7 +243,7 @@ export function build(input, sources) {
   if (routeKey) {
     dmns['cap-duyet'] = table({ id: `${base}Cd`, decisionId: routeKey, name: `${spec.name}: cấp duyệt`, hit: 'FIRST', spec, kinds,
       rows: [...spec.routing.cases, { when: [], value: spec.routing.default, reason: '' }],
-      outputs: [{ name: 'capDuyet', from: 'value' }, { name: 'lyDoChuyenCap', from: 'reason' }] })
+      outputs: [{ name: 'capDuyet', from: 'value', values: routeValues(spec) }, { name: 'lyDoChuyenCap', from: 'reason' }] })
   }
   const starters = spec.openToAll ? '' : ` flowable:candidateStarterGroups="${esc(spec.starterGroups.join(','))}"`
   const bpmn = `<?xml version="1.0" encoding="UTF-8"?>

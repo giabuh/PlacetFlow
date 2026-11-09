@@ -22,6 +22,9 @@ const props = defineProps({
   full: Boolean,
   // Read-only dialog: one "Đóng" button instead of cancel and confirm.
   info: Boolean,
+  // The info button's label and id, for a dialog whose one button reads "Xong".
+  closeLabel: { type: String, default: 'Đóng' },
+  closeId: String,
 })
 const emit = defineEmits(['close', 'confirm', 'extra'])
 // While the action runs, nothing closes the dialog: its answer, a refusal included, shows here, and closing would not stop it anyway.
@@ -49,7 +52,7 @@ useModal(() => props.open, { box, close })
           <slot />
         </div>
         <div class="flex shrink-0 justify-end gap-2 border-t border-ash px-5.5 py-3.5">
-          <UiButton v-if="info" variant="primary" data-confirm @click="close">Đóng</UiButton>
+          <UiButton v-if="info" :id="closeId" variant="primary" data-confirm @click="close">{{ closeLabel }}</UiButton>
           <template v-else>
             <UiButton v-if="extraLabel" variant="link-danger" :disabled="busy" @click="emit('extra')">{{ extraLabel }}</UiButton>
             <UiButton v-else :disabled="busy" @click="close">{{ cancelLabel }}</UiButton>

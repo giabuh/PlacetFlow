@@ -53,3 +53,17 @@ test('RuleOverview: reasons table header, empty table, clickable rows', async ()
   await still.click('i-ov-row1')
   assert.deepEqual(picks, [2])
 })
+
+test('RuleOverview: a result reads by its value name when nameOf is given', async () => {
+  const p = await mount(table(), { nameOf: (n, v) => (v === 'Giám đốc' ? 'Ban Giám đốc' : v) })
+  assert.match(rowText(p, 1), /Ban Giám đốc$/)
+  assert.match(rowText(p, 0), /Trưởng phòng$/)
+})
+
+test('RuleOverview: a data-valued result reads by the data label, not the variable id', async () => {
+  const t = table({ outputs: [{ name: 'cap', type: 'string', label: 'Cấp duyệt', values: [{ from: 'data', var: 'muc3' }] }],
+    rows: [{ id: 'r1', cells: ['-', '-', '-'], out: ['muc3'], note: '' }] })
+  const p = await mount(t, { labelOf: (id) => ({ muc3: 'Nhóm của người gửi' }[id] ?? id) })
+  assert.match(rowText(p, 0), /Nhóm của người gửi$/)
+  assert.ok(!rowText(p, 0).includes('muc3'))
+})

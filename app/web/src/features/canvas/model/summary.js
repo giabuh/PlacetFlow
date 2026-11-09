@@ -3,9 +3,10 @@
 import { DECISION_ORDER, portsOf } from './contract.js'
 import { sentenceOf, rulesOf } from './sentences.js'
 import { roleNamer } from './managers.js'
+import { valueOfCell } from './output-values.js'
 import { ALWAYS } from '../forms/table-vars.js'
 import { labelCtx } from './label-ctx.js'
-import { MISSING_TEMPLATE, labelsOf, sourceLabel } from './labels.js'
+import { MISSING_TEMPLATE, labelsOf, sourceLabel, valueNamer } from './labels.js'
 import { t } from '../../../core/terms.js'
 import { byOrder } from '../forms/lookup-columns.js'
 
@@ -27,6 +28,7 @@ export function linesOf(node, graph, catalog) {
   const ctx = labelCtx(catalog)
   const labelOf = labelsOf(graph, ctx)
   const roleOf = roleNamer(catalog.roles)
+  const valueOf = valueNamer(graph, ctx)
   switch (node.kind) {
     case 'start': case 'revise':
       return fieldLines(props.fields)
@@ -36,11 +38,17 @@ export function linesOf(node, graph, catalog) {
     case 'rule': {
       const table = graph.tables.find((t) => t.key === props.table)
       if (!table?.rows.length) return [prompt('Chưa có quy tắc')]
-      return rulesOf(table).map((r) => line(`${r.when.length ? `Nếu ${r.when.map((c) => (c.raw ? `${labelOf(c.var)} ${c.raw}` : sentenceOf(c, labelOf, roleOf))).join(' và ')}` : ALWAYS} → ${Object.entries(r.then).map(([k, v]) => `${labelOf(k)} = ${k === 'capDuyet' ? roleOf(v?.raw ?? v) : (v?.raw ?? v)}`).join(', ')}`))
+      // A value-table result reads by name; a raw cell naming a data value reads by that data's label.
+      const thenOf = (t, k, v) => {
+        if (typeof v === 'string') return valueOf(k, v)
+        const d = valueOfCell(t.outputs.find((o) => o.name === k) ?? {}, v?.raw)
+        return d?.from === 'data' ? labelOf(d.var) : (v?.raw ?? v)
+      }
+      return rulesOf(table).map((r) => line(`${r.when.length ? `Nếu ${r.when.map((c) => (c.raw ? `${labelOf(c.var)} ${c.raw}` : sentenceOf(c, labelOf, valueOf))).join(' và ')}` : ALWAYS} → ${Object.entries(r.then).map(([k, v]) => `${labelOf(k)} = ${thenOf(table, k, v)}`).join(', ')}`))
     }
     case 'branch':
       if (!props.rows.length) return [prompt('Chưa có điều kiện')]
-      return props.rows.map((r) => line(r.when.map((c) => sentenceOf(c, labelOf, roleOf)).join(' và ') || 'Không điều kiện'))
+      return props.rows.map((r) => line(r.when.map((c) => sentenceOf(c, labelOf, valueOf)).join(' và ') || 'Không điều kiện'))
     case 'approval': case 'approvalTask': case 'staff': {
       const out = []
       if (node.timer) out.push(line(hanOf(node.timer.duration))) // first, so "+ N mục nữa" never hides it

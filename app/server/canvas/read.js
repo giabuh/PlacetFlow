@@ -7,6 +7,7 @@ import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta,
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.js'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.js'
 import { DEFAULT_LABELS } from '../builder/build.js'
+import { CODE } from './output-values.js'
 import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable } from './model.js'
 
 const PIN = /__[0-9a-f]{32}$/
@@ -67,6 +68,27 @@ const groupsOf = (el) => {
   return v ? { groups: null, groupFrom: v[1] } : { groups: list.length ? list : null, groupFrom: null }
 }
 
+// Allowed values of one output: dxos:values when present, else a foreign file's outputValues list (strings, numbers or booleans).
+function outputValues(o, type) {
+  const ext = kids(o, NS.dmn, 'extensionElements')[0]
+  const list = ext && kids(ext, NS.values, 'values')[0]
+  if (list) {
+    return kids(list, NS.values, 'value').map((v) => {
+      const code = attr(v, 'code')
+      return { from: attr(v, 'from'), ...(attr(v, 'from') !== 'data' && { code: type === 'number' ? Number(code) : type === 'boolean' ? code === 'true' : code }),
+        ...(v.hasAttribute('label') && { label: attr(v, 'label') }), ...(v.hasAttribute('field') && { field: attr(v, 'field') }), ...(v.hasAttribute('var') && { var: attr(v, 'var') }) }
+    })
+  }
+  const text = kids(o, NS.dmn, 'outputValues')[0]
+  if (!text) return undefined
+  let items
+  try { items = JSON.parse(`[${dtext(text)}]`) } catch { return undefined }
+  if (items.length > 50 || new Set(items).size !== items.length || !items.every((x) => typeof x === type)) return undefined
+  if (type === 'boolean') return items.length === 2 && items[0] !== items[1] ? items.map((code) => ({ from: 'custom', code, label: String(code) })) : undefined
+  // Codes are never rewritten away from the cells: a list that is not already codes stays plain text.
+  return items.every((x) => type === 'number' ? Number.isFinite(x) && String(x) === String(Number(x)) : CODE.test(x) && x.length <= 64) ? items.map((x) => ({ from: 'custom', code: x, label: String(x) })) : undefined
+}
+
 function readTables(dmnDocs, dmns, key) {
   const parts = dmns.map(({ name }) => {
     const p = name.startsWith(`${key}.`) && name.endsWith('.dmn') ? name.slice(key.length + 1, -4) : ''
@@ -89,7 +111,11 @@ function readTables(dmnDocs, dmns, key) {
         const e = kids(inp, NS.dmn, 'inputExpression')[0]
         return { var: dtext(e), type: attr(e, 'typeRef') || 'string', label: attr(inp, 'label') }
       }),
-      outputs: kids(table, NS.dmn, 'output').map((o) => ({ name: attr(o, 'name'), type: attr(o, 'typeRef') || 'string', label: attr(o, 'label') })),
+      outputs: kids(table, NS.dmn, 'output').map((o) => {
+        const type = attr(o, 'typeRef') || 'string'
+        const values = outputValues(o, type)
+        return { name: attr(o, 'name'), type, label: attr(o, 'label'), ...(values && { values }) }
+      }),
       rows: kids(table, NS.dmn, 'rule').map((r, n) => ({ id: `r${n + 1}`, cells: kids(r, NS.dmn, 'inputEntry').map(dtext),
         out: kids(r, NS.dmn, 'outputEntry').map(dtext), note: kids(r, NS.dmn, 'description')[0]?.textContent.trim() ?? '' })),
     }
@@ -362,6 +388,8 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
 
   const flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
     : readFlow(proc, tables, lookups, objects.screeningRule, dropped)
+  // Named values belong to a value table only (the shape check refuses them elsewhere); the role is known once the flow is read.
+  for (const t of tables) if (t.role !== 'value') for (const o of t.outputs) delete o.values
   const hints = fieldHints(objects)
   for (const n of flow.nodes) for (const f of n.props.fields ?? []) if (hints.has(f.id)) f.hint = hints.get(f.id)
   const imports = language.length ? null : unresolvedOf(checkReferences(pkg, sources, templates), lookups, flow.owner)

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dataMapOf } from '../../../../../server/canvas/flow.js'
 import { roleNamer } from '../model/managers.js'
+import { valueNamer } from '../model/labels.js'
 import { OP_WORDS, availableVars, rulesOf, sentenceOf, tableFromRules } from '../model/sentences.js'
 
 const T = {
@@ -83,13 +84,47 @@ test('a lookup found flag reads as having data or not', () => {
   assert.equal(s('!=', true), 'Không có dữ liệu Hồ sơ nhân viên')
 })
 
-test('a role code not in the org reads as a missing group', () => {
+test('a role code not in the org reads as itself, never as a missing group', () => {
   const roleOf = roleNamer([{ ma: 'nv', ten: 'Nhân viên' }, { ma: 'admin', ten: 'Quản trị' }])
   assert.equal(roleOf('nv'), 'Nhân viên')
   assert.equal(roleOf('truong-phong'), 'Nhóm không còn trong đơn vị')
-  assert.equal(roleOf('admin'), 'Quản trị')
-  assert.equal(sentenceOf({ var: 'capDuyet', op: '==', value: 'truong-phong' }, (v) => v, roleOf), 'capDuyet bằng Nhóm không còn trong đơn vị')
-  assert.equal(sentenceOf({ var: 'x', op: '==', value: 'HN' }, (v) => v, roleOf), 'x bằng HN')
+  const valueOf = valueNamer({ nodes: [], tables: [] }, { roles: [{ ma: 'nv', ten: 'Nhân viên' }] })
+  assert.equal(sentenceOf({ var: 'capDuyet', op: '==', value: 'truong-phong' }, (v) => v, valueOf), 'capDuyet bằng truong-phong')
+  assert.equal(sentenceOf({ var: 'capDuyet', op: '==', value: 'nv' }, (v) => v, valueOf), 'capDuyet bằng Nhân viên')
+  assert.equal(sentenceOf({ var: 'x', op: '==', value: 'HN' }, (v) => v, valueOf), 'x bằng HN')
+})
+
+const VALUES = [{ from: 'custom', code: 'truong-don-vi', label: 'Trưởng đơn vị của người gửi' }, { from: 'group', code: 'ban-giam-doc', label: 'cũ' }, { from: 'data', var: 'cb_ho_ten' }]
+const withValues = (g) => {
+  const out = structuredClone(g)
+  out.tables.push({ key: 'ta', name: 'A', role: 'value', hit: 'FIRST', inputs: [], outputs: [{ name: 'capDuyet', type: 'string', label: 'Cấp duyệt', values: VALUES }], rows: [] })
+  return out
+}
+
+test('valueNamer: output value names, group names from roles, enum choice names, else the raw text', () => {
+  const g = withValues(graph)
+  g.nodes.find((n) => n.kind === 'start').props.fields.push({ id: 'loai', name: 'Loại', type: 'enum', values: [{ id: 'a1', name: 'Loại A' }] })
+  const nameOf = valueNamer(g, { roles: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }] })
+  assert.equal(nameOf('capDuyet', 'truong-don-vi'), 'Trưởng đơn vị của người gửi')
+  assert.equal(nameOf('capDuyet', 'ban-giam-doc'), 'Ban Giám đốc')
+  assert.equal(nameOf('loai', 'a1'), 'Loại A')
+  assert.equal(nameOf('khac', 'ban-giam-doc'), 'Ban Giám đốc')
+  assert.equal(nameOf('khac', 'truong-phong'), 'truong-phong')
+})
+
+test('availableVars: choices come from the declared values, a data-only output is skipped, the producer is the table\'s own node', () => {
+  const g = structuredClone(graph)
+  const rule = g.nodes.find((n) => n.kind === 'rule')
+  const other = { ...structuredClone(rule), id: 'rule2', props: { table: 'tb' } }
+  g.nodes.push(other)
+  for (const e of g.edges.filter((x) => x.source === rule.id)) g.edges.push({ ...e, id: `${e.id}x`, source: 'rule2' })
+  g.edges.push({ id: 'in2', source: rule.id, target: 'rule2' })
+  g.tables.push(
+    { key: rule.props.table, name: 'A', role: 'value', hit: 'FIRST', inputs: [], outputs: [{ name: 'capDuyet', type: 'string', label: '', values: VALUES }], rows: [] },
+    { key: 'tb', name: 'B', role: 'value', hit: 'FIRST', inputs: [], outputs: [{ name: 'chiData', type: 'string', label: 'Chỉ data', values: [{ from: 'data', var: 'cb_ho_ten' }] }], rows: [] })
+  const v = availableVars(g, { ...catalog, roles: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }] }, mapOf(g), 'rule2')
+  assert.deepEqual(v.find((x) => x.id === 'capDuyet')?.choices, [{ value: 'truong-don-vi', label: 'Trưởng đơn vị của người gửi' }, { value: 'ban-giam-doc', label: 'Ban Giám đốc' }])
+  assert.ok(!v.some((x) => x.id === 'chiData'))
 })
 
 test('a cell outside the simple grammar survives the round trip', () => {

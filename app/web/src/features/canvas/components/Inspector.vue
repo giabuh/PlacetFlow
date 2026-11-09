@@ -9,7 +9,7 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import { control, area } from '../../../ui/classes.js'
 import { titleOf } from '../model/blocks.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
+import { UNNAMED_FIELD, valueNamer } from '../model/labels.js'
 import { KINDS } from '../model/form-fields.js'
 import { cleanOps } from '../model/text.js'
 import { TIMER_KINDS } from '../model/contract.js'
@@ -27,7 +27,7 @@ import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
 import FormBuilder from './FormBuilder.vue'
 import { ackKey } from '../model/fixes.js'
-import { labelsFor } from '../model/label-ctx.js'
+import { labelsFor, labelCtx } from '../model/label-ctx.js'
 import { blockData, isSystem, labelOf, reviewerSees } from '../model/data-view.js'
 
 const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] }, openForm: { type: String, default: null } })
@@ -46,6 +46,7 @@ const tab = ref('set')
 // A rule block is edited in the popup only; the panel shows its table to read.
 const ruleTable = computed(() => (props.node.kind === 'rule' ? props.graph.tables.find((x) => x.key === props.node.props.table) : null))
 const labelFor = computed(() => labelsFor(props.graph, props.catalog))
+const valueFor = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 // The builder opens only when the screen asks for it (a click on the start block), never on a drag or keyboard selection.
 const builder = ref(false)
 watch(() => props.openForm, (id) => { if (id && id === props.node.id && props.node.kind === 'start') { builder.value = true; emit('form-used') } }, { immediate: true })
@@ -104,7 +105,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </div>
       <template v-else-if="node.kind === 'rule'">
         <template v-if="!expanded">
-          <RuleOverview v-if="ruleTable" :table="ruleTable" :label-of="labelFor" />
+          <RuleOverview v-if="ruleTable" :table="ruleTable" :label-of="labelFor" :name-of="valueFor" />
           <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
           <div><UiButton id="i-edit-rule" variant="primary" @click="expanded = true">Sửa quy tắc</UiButton></div>
         </template>

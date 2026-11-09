@@ -201,7 +201,7 @@ ${diXml(g, flows, key)}
     dmns[file] = dmnFile({ id: own[0].fileId, name: own[0].fileName, licence: lines, decisions: own.map((t) => ({
       decisionId: t.key, name: t.name, hit: t.hit,
       inputs: t.inputs.map((i) => ({ label: i.label, typeRef: i.type, text: i.var })),
-      outputs: t.outputs.map((o) => ({ name: o.name, typeRef: o.type, label: o.label })),
+      outputs: t.outputs.map((o) => ({ name: o.name, typeRef: o.type, label: o.label, values: o.values })),
       rows: t.rows.map((row) => ({ cells: row.cells, out: row.out, note: row.note })),
     })) })
   }

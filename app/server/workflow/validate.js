@@ -5,6 +5,8 @@ import { HttpError } from '../errors.js'
 import { availableTemplates } from './templates.js'
 import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig, hintLines, HINT_MAX } from './bpmn.js'
 import { isSystemProcess } from './system.js'
+import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.js'
+import { CODE } from '../canvas/output-values.js'
 
 export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document'])
 export const MAX_FILE = 256 * 1024
@@ -19,7 +21,10 @@ const FLOWABLE_TAGS = new Set(['formProperty', 'value', 'field', 'string'])
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI'
 const DI_TAGS = new Set(['BPMNDiagram', 'BPMNPlane', 'BPMNShape', 'BPMNEdge', 'BPMNLabel', 'BPMNLabelStyle', 'Bounds', 'waypoint', 'Font'])
 const DMN_TAGS = new Set(['definitions', 'decision', 'decisionTable', 'input', 'inputExpression', 'output', 'rule',
-  'inputEntry', 'outputEntry', 'text', 'description'])
+  'inputEntry', 'outputEntry', 'text', 'description', 'extensionElements', 'outputValues'])
+// Our own list of an output's allowed values (spec 2026-11-09-output-values); Flowable keeps it and ignores it at run time.
+const DX_FROM = new Set(['group', 'choice', 'custom', 'data'])
+const DX_ATTRS = new Set(['from', 'code', 'label', 'field', 'var'])
 const PLAIN_ATTRS = new Set(['id', 'name', 'sourceRef', 'targetRef', 'attachedToRef', 'cancelActivity', 'isExecutable',
   'default', 'itemSubjectRef', 'targetNamespace', 'type', 'required', 'readable', 'writable', 'exporter', 'exporterVersion'])
 const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateStarterGroups', 'assignee'])
@@ -80,10 +85,11 @@ const FLOWABLE_PLACE = {
 const DMN_PARENT = {
   definitions: [], decision: ['definitions'], decisionTable: ['decision'], input: ['decisionTable'], output: ['decisionTable'],
   rule: ['decisionTable'], inputExpression: ['input'], inputEntry: ['rule'], outputEntry: ['rule'],
-  text: ['inputExpression', 'inputEntry', 'outputEntry'],
+  text: ['inputExpression', 'inputEntry', 'outputEntry', 'outputValues'],
+  extensionElements: ['output'], outputValues: ['output'],
   description: ['definitions', 'decision', 'decisionTable', 'input', 'output', 'rule', 'inputExpression', 'inputEntry', 'outputEntry'],
 }
-const DMN_ONE = { decision: 'decisionTable', input: 'inputExpression', inputExpression: 'text', inputEntry: 'text', outputEntry: 'text' }
+const DMN_ONE = { decision: 'decisionTable', input: 'inputExpression', inputExpression: 'text', inputEntry: 'text', outputEntry: 'text', outputValues: 'text' }
 
 function readDoc(xml, problems) {
   if (Buffer.byteLength(String(xml)) > MAX_FILE) fail(['Tệp vượt quá 256 KB'])
@@ -212,7 +218,7 @@ function screeningProblems(objects, formIds, lookupNames, hasScreenStep) {
 
 // Reads a BPMN into its problems; refs are the problems that are only a use of something this install lacks (index: their
 // place in problems). Only the size, depth and one-process rules throw.
-function readBpmn(xml, sources, templates) {
+function readBpmn(xml, sources, templates, approvers = new Map()) {
   const problems = []
   const refs = []
   const unresolved = (entry, message) => { refs.push({ ...entry, message, index: problems.length }); problems.push(message) }
@@ -301,7 +307,9 @@ function readBpmn(xml, sources, templates) {
   const form = startForm(doc)
   const known = new Set(['initiator', ...form.map((f) => f.id)])
   const inputs = new Set(['initiator', ...form.filter((f) => f.required).map((f) => f.id)])
+  // Columns a source marks cot_nhom_duyet: the only ones that may name approvers (canvas rules.js, builder spec.js).
   const columns = new Set()
+  const allCols = new Map() // every lookup column -> [column, view], for messages
   let lookups = []
   try { lookups = parseLookups(objects) } catch (e) { problems.push(e.message) }
   // <l>_<c> of a declared lookup l (only the first `before` lookups) that this install cannot resolve: l's view is not
@@ -333,7 +341,10 @@ function readBpmn(xml, sources, templates) {
     // A chain from the sender through a source or column this install lacks is an unresolved reference, not a language problem.
     if (source.ca_nhan !== false && !fromSender.has(l.from) && !rooted.has(refOf(l.from, i)?.lookup)) problems.push(`Tra cứu "${l.name}": nguồn "${l.view}" chứa dữ liệu cá nhân, chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi`)
     if (rooted.has(l.name)) for (const c of Object.keys(source.cot)) fromSender.add(`${l.name}_${c}`)
-    for (const c of Object.keys(source.cot)) columns.add(`${l.name}_${c}`)
+    for (const c of Array.isArray(source.cot_nhom_duyet) ? source.cot_nhom_duyet : []) {
+      if (Object.hasOwn(source.cot, c)) columns.add(`${l.name}_${c}`)
+    }
+    for (const c of Object.keys(source.cot)) allCols.set(`${l.name}_${c}`, [c, l.view])
     for (const v of [`${l.name}_found`, ...Object.keys(source.cot).map((c) => `${l.name}_${c}`)]) { known.add(v); inputs.add(v) }
   }
   const lookupNames = lookups.map((l) => l.name)
@@ -346,11 +357,16 @@ function readBpmn(xml, sources, templates) {
   // choose who approves.
   for (const t of byTag(doc, NS.bpmn, 'userTask')) {
     const groups = t.getAttributeNS(NS.flowable, 'candidateGroups')
-    if (groups && !GROUPS.test(groups) && !(VARIABLE.test(groups) && columns.has(groups.slice(2, -1)))) {
-      const message = `candidateGroups của ${where(t)}: danh sách nhóm cố định hoặc đúng một \${<tra cứu>_<cột>}`
-      const r = VARIABLE.test(groups) ? refOf(groups.slice(2, -1)) : null
-      r ? unresolved({ ...r, at: 'group', element: t.getAttribute('id') }, message) : problems.push(message)
-    }
+    if (!groups || GROUPS.test(groups)) continue
+    const name = VARIABLE.test(groups) ? groups.slice(2, -1) : null
+    const vars = name === null ? null : columns.has(name) ? [name] : approvers.get(name)
+    if (vars?.every((v) => columns.has(v))) continue
+    // A lookup column (or approver output over one) that the source does not mark as an approval group.
+    const bad = vars?.find((v) => !columns.has(v) && allCols.has(v)) ?? (allCols.has(name) ? name : null)
+    if (bad) { problems.push(`candidateGroups của ${where(t)}: cột "${allCols.get(bad)[0]}" của nguồn "${allCols.get(bad)[1]}" không được đánh dấu là nhóm duyệt`); continue }
+    const message = `candidateGroups của ${where(t)}: danh sách nhóm cố định hoặc đúng một \${<tra cứu>_<cột>}`
+    const r = name === null ? null : refOf(name)
+    r ? unresolved({ ...r, at: 'group', element: t.getAttribute('id') }, message) : problems.push(message)
   }
   if (objects.screeningRule !== undefined && !decisions.includes(objects.screeningRule)) problems.push('screeningRule phải là khóa của một bước DMN trong quy trình')
   if (objects.documentTemplate !== undefined && !templates.includes(objects.documentTemplate)) {
@@ -381,14 +397,57 @@ function readBpmn(xml, sources, templates) {
   return { problems, refs, context }
 }
 
-export function validateBpmn(xml, sources, templates = availableTemplates()) {
-  const { problems, context } = readBpmn(xml, sources, templates)
+export function validateBpmn(xml, sources, templates = availableTemplates(), approvers = new Map()) {
+  const { problems, context } = readBpmn(xml, sources, templates, approvers)
   if (problems.length) fail(problems)
   return context
 }
 
 const kids = (el, name) => all(el.childNodes).filter((c) => c.nodeType === 1 && c.namespaceURI === NS.dmn && c.localName === name)
 const textOf = (el) => (el && kids(el, 'text')[0]?.textContent.trim()) ?? ''
+
+// Names of the outputs a ${name} approval group may read: group/data values only, and a catch-all row whose cell is one of
+// them, so the group is always set (the same rule as canvas/output-values.js approverEligible, read from the file).
+export function approverOutputs(dmns) {
+  const names = new Map() // output name -> its data variables, which the caller must find among the lookup columns
+  const declared = new Map() // output name -> how many outputs, in any table or file, declare it: a repeat is never eligible
+  for (const xml of dmns) {
+    let doc
+    try { doc = Buffer.byteLength(String(xml)) > MAX_FILE ? null : parseXml(xml) } catch { doc = null }
+    for (const table of doc ? byTag(doc, NS.dmn, 'decisionTable') : []) {
+      const rules = kids(table, 'rule').filter((r) => kids(r, 'inputEntry').every((e) => textOf(e) === '-'))
+      kids(table, 'output').forEach((o, i) => {
+        declared.set(o.getAttribute('name'), (declared.get(o.getAttribute('name')) ?? 0) + 1)
+        const vs = kids(o, 'extensionElements').flatMap((e) => all(e.childNodes).filter((c) => isEl(c, NS.values, 'values')))
+          .flatMap((v) => all(v.childNodes).filter((c) => isEl(c, NS.values, 'value')))
+        const cells = vs.map((v) => (v.getAttribute('from') === 'data' ? v.getAttribute('var') : JSON.stringify(v.getAttribute('code'))))
+        // Every row must give a listed value ("" is refused): a row without an approver would leave the task to anyone.
+        if ((o.getAttribute('typeRef') || 'string') === 'string' && (table.getAttribute('hitPolicy') === 'FIRST' || kids(table, 'rule').length === 1) && vs.length && vs.every((v) => ['group', 'data'].includes(v.getAttribute('from')))
+          && rules.some((r) => cells.includes(textOf(kids(r, 'outputEntry')[i])))
+          && kids(table, 'rule').every((r) => cells.includes(textOf(kids(r, 'outputEntry')[i])))) {
+          names.set(o.getAttribute('name'), vs.filter((v) => v.getAttribute('from') === 'data').map((v) => v.getAttribute('var')))
+        }
+      })
+    }
+  }
+  for (const [name, n] of declared) if (n > 1) names.delete(name)
+  return names
+}
+
+// A comma list split in one left-to-right pass; a comma inside double quotes does not split.
+function splitList(text) {
+  const items = []
+  let quoted = false
+  let from = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') quoted = !quoted
+    else if (text[i] === ',' && !quoted) { items.push(text.slice(from, i).trim()); from = i + 1 }
+  }
+  items.push(text.slice(from).trim())
+  return items
+}
+// A number as the canvas writes it: the one spelling String(Number(x)) gives.
+const canonical = (x) => /^-?\d+(\.\d+)?$/.test(x) && x === String(Number(x))
 
 export function validateDmn(xml, context) {
   if (!(context.taken instanceof Set)) throw new TypeError('validateDmn needs the validateBpmn result (taken)')
@@ -405,17 +464,24 @@ function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
   if (!isEl(doc.documentElement, NS.dmn, 'definitions')) problems.push('Phần tử gốc phải là <definitions> của DMN')
   for (const node of walk(doc)) {
     if (node.nodeType === 1) {
-      if (node.namespaceURI !== NS.dmn || !DMN_TAGS.has(node.localName)) problems.push(`Phần tử DMN không được phép: ${where(node)}`)
+      if (node.namespaceURI === NS.values) {
+        const ok = node.localName === 'values' ? isEl(node.parentNode, NS.dmn, 'extensionElements') : node.localName === 'value' && isEl(node.parentNode, NS.values, 'values')
+        if (!ok) problems.push(`Phần tử DMN không được phép: ${where(node)}`)
+      } else if (node.namespaceURI !== NS.dmn || !DMN_TAGS.has(node.localName)) problems.push(`Phần tử DMN không được phép: ${where(node)}`)
       else {
         const parents = DMN_PARENT[node.localName]
         const parent = node.parentNode
         if (parents.length ? !parents.some((p) => isEl(parent, NS.dmn, p)) : parent !== doc) problems.push(`Phần tử DMN không được phép ở vị trí này: ${where(node)}`)
         const one = DMN_ONE[node.localName]
         if (one && kids(node, one).length > 1) problems.push(`DMN: ${where(node)} chỉ được có một <${one}>`)
+        if (node.localName === 'output') for (const x of ['extensionElements', 'outputValues']) if (kids(node, x).length > 1) problems.push(`DMN: ${where(node)} chỉ được có một <${x}>`)
+        if (node.localName === 'extensionElements' && all(node.childNodes).filter((c) => c.nodeType === 1).length > 1) problems.push(`DMN: ${where(node)} chỉ được có một <values>`)
       }
       for (const a of all(node.attributes)) {
         if (isNamespaceDecl(a)) continue
-        if (a.namespaceURI || !DMN_ATTRS.has(a.localName)) problems.push(`Thuộc tính DMN không được phép: ${a.name} trên ${where(node)}`)
+        const allowed = node.namespaceURI === NS.values ? (node.localName === 'value' ? DX_ATTRS : new Set())
+          : ['extensionElements', 'outputValues'].includes(node.localName) ? new Set(['id']) : DMN_ATTRS
+        if (a.namespaceURI || !allowed.has(a.localName)) problems.push(`Thuộc tính DMN không được phép: ${a.name} trên ${where(node)}`)
       }
       const hit = node.getAttribute('hitPolicy')
       if (hit && !['COLLECT', 'FIRST', 'UNIQUE'].includes(hit)) problems.push(`hitPolicy "${hit}" chưa hỗ trợ`)
@@ -457,6 +523,50 @@ function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
         problems.push(`DMN ${key}: tên kết quả "${name}" phải là tên biến mới (không trùng biến của quy trình hay tên dành riêng)`)
       }
     }
+    // Per output: the dxos:value entries, the data variables among them, and the outputValues list (null when absent).
+    const dxValues = (o) => kids(o, 'extensionElements').flatMap((e) => all(e.childNodes).filter((c) => isEl(c, NS.values, 'values')))
+      .flatMap((v) => all(v.childNodes).filter((c) => isEl(c, NS.values, 'value')))
+    const cols = outputs.map((o) => {
+      const type = o.getAttribute('typeRef')
+      const values = dxValues(o)
+      for (const v of values) {
+        const from = v.getAttribute('from')
+        const code = v.getAttribute('code')
+        const grammar = from === 'group' ? GROUP : from === 'choice' ? ENUM_ID : CODE
+        const bad = !DX_FROM.has(from) || (from !== 'custom' && type !== 'string')
+          || (from === 'data' ? v.hasAttribute('code') || !NAME.test(v.getAttribute('var')) || !lookupOf(v.getAttribute('var')) : !v.hasAttribute('code') || v.hasAttribute('var')
+            || (type === 'number' ? !canonical(code) : type === 'boolean' ? !['true', 'false'].includes(code) : !grammar.test(code) || code.length > 64))
+          || (from !== 'choice' && v.hasAttribute('field')) || (from === 'choice' && !(ID.test(v.getAttribute('field')) && v.getAttribute('field').length <= 2000)) // as canvas/shape.js: ID, MAX_STRING
+        if (bad) problems.push(`DMN ${key}: giá trị của kết quả "${o.getAttribute('name')}" không hợp lệ (${v.getAttribute('from')}/${code})`)
+      }
+      // The same limits as the canvas shape check, so what validates also opens: names, unique codes, at most 50 values.
+      const oname = o.getAttribute('name')
+      const seen = new Set()
+      for (const v of values) {
+        const label = v.getAttribute('label')
+        if (v.hasAttribute('label') ? label.length > 200 || label !== label.normalize('NFC') || !label.isWellFormed() || CONTROL.test(label) || /[$#]\{/.test(label) : type === 'string' || !type) {
+          problems.push(`DMN ${key}: tên giá trị của kết quả "${oname}" không hợp lệ`)
+        }
+        const id = v.getAttribute('from') === 'data' ? `data:${v.getAttribute('var')}` : v.getAttribute('code')
+        if (seen.has(id)) problems.push(`DMN ${key}: kết quả "${oname}" có giá trị trùng mã`)
+        seen.add(id)
+      }
+      if (type === 'boolean' && values.length && !(values.length === 2 && seen.has('true') && seen.has('false'))) problems.push(`DMN ${key}: kết quả đúng/sai "${oname}" phải có đúng hai giá trị true và false`)
+      else if (values.length > 50) problems.push(`DMN ${key}: kết quả "${oname}" có quá 50 giá trị`)
+      const ov = kids(o, 'outputValues')[0]
+      const listText = ov ? textOf(ov) : null
+      if (listText && listText.length > 4096) problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" quá dài`)
+      const list = listText === null ? null : listText.length > 4096 ? [] : splitList(listText)
+      if (list && list.some((x) => !OUTPUT.test(x) || (type === 'number' && !canonical(x)))) problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" phải là hằng ("chuỗi", số, true/false)`)
+      // With both, the list must be the dxos values' codes in order, so the file says one thing.
+      if (list && values.length && !values.some((v) => v.getAttribute('from') === 'data')
+        && values.map((v) => (type === 'string' ? JSON.stringify(v.getAttribute('code')) : v.getAttribute('code'))).join('\n') !== list.join('\n')) {
+        problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" không khớp với dxos:values`)
+      }
+      // Rows may return only a listed value (or an unfilled ""), with or without an outputValues list (a data value forbids the list).
+      const declared = kids(o, 'extensionElements').length ? new Set(values.map((v) => (v.getAttribute('from') === 'data' ? v.getAttribute('var') : type === 'string' ? JSON.stringify(v.getAttribute('code')) : v.getAttribute('code')))) : null
+      return { list, declared, data: new Set(values.filter((v) => v.getAttribute('from') === 'data').map((v) => v.getAttribute('var'))) }
+    })
     for (const rule of kids(table, 'rule')) {
       const entries = kids(rule, 'inputEntry').map(textOf)
       if (entries.length !== names.length) { problems.push(`DMN ${key}: dòng ${where(rule)} thiếu ô điều kiện`); continue }
@@ -478,7 +588,11 @@ function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
         if (g < 0 || entries[g] !== '== true') problems.push(`DMN ${key}: dòng ${where(rule)} đọc cột tra cứu "${l}_…" phải có ô ${l}_found == true`)
       }
       const outs = kids(rule, 'outputEntry').map(textOf)
-      if (outs.length !== outputs.length || outs.some((o) => !OUTPUT.test(o))) problems.push(`DMN ${key}: kết quả của ${where(rule)} phải là hằng ("chuỗi", số, true/false)`)
+      // A bare name is a data value: declared on the column and read by the table itself.
+      const named = (o, i) => cols[i]?.data.has(o) && names.includes(o)
+      const listed = (o, i) => named(o, i) || o === '""' || (cols[i]?.declared ? cols[i].declared.has(o) : !cols[i]?.list || cols[i].list.includes(o))
+      if (outs.length !== outputs.length || outs.some((o, i) => !OUTPUT.test(o) && !named(o, i))) problems.push(`DMN ${key}: kết quả của ${where(rule)} phải là hằng ("chuỗi", số, true/false)`)
+      else if (outs.some((o, i) => !listed(o, i))) problems.push(`DMN ${key}: kết quả của ${where(rule)} không nằm trong danh sách giá trị của cột`)
     }
   }
   if (!keys.length) problems.push('Tệp DMN không có <decision>')
@@ -498,7 +612,7 @@ export function validateDraftDmn(xml, context) {
 function checkPackage({ bpmn, dmns }, sources, templates) {
   const language = []
   if (dmns.length > 9) language.push('Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)')
-  const b = readBpmn(bpmn, sources, templates)
+  const b = readBpmn(bpmn, sources, templates, approverOutputs(dmns))
   const read = dmns.map((xml) => readDmn(xml, b.context))
   for (const r of [b, ...read]) {
     const taken = new Set(r.refs.map((x) => x.index))
@@ -516,7 +630,7 @@ export const checkReferences = (pkg, sources, templates = availableTemplates()) 
 
 export function validatePackage({ bpmn, dmns }, sources, templates = availableTemplates()) {
   if (dmns.length > 9) fail(['Tối đa 10 tệp mỗi lần tải (1 BPMN + 9 DMN)'])
-  const process = validateBpmn(bpmn, sources, templates)
+  const process = validateBpmn(bpmn, sources, templates, approverOutputs(dmns))
   const keys = dmns.flatMap((xml) => validateDmn(xml, process).keys)
   if (keys.some((k) => /^nhap_/i.test(k))) fail(['Khóa DMN không được bắt đầu bằng "nhap_": tên này dành cho bản chạy thử'])
   if (new Set(keys).size !== keys.length) fail(['Khóa DMN bị trùng giữa các tệp'])

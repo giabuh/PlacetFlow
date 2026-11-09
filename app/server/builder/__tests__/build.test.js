@@ -361,3 +361,13 @@ test('shared grammars and writers are exported', () => {
   for (const n of ['DECISIONS', 'NOT_FIELD_IDS', 'FIELD_TYPES']) assert.ok(S[n] instanceof Set, n)
   assert.equal(typeof S.isLedgerUnit, 'function')
 })
+
+test('routing values that are not valid custom codes leave capDuyet free text, and the package still validates', () => {
+  const s = load('../../../processes/specs/duyet-to-trinh.json')
+  const old = s.routing.default
+  s.routing.default = 'cap--x'
+  for (const a of s.approvals ?? []) if (a?.onlyIf?.value === old) a.onlyIf.value = 'cap--x'
+  const out = build(normalizeSpec(s), SOURCES)
+  assert.ok(!Object.values(out.dmns).some((x) => x.includes('dxos:value')))
+  assert.doesNotThrow(() => valid(out))
+})

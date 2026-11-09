@@ -6,6 +6,7 @@ import { HINT_MAX } from '../workflow/bpmn.js'
 import { MEANINGS } from '../workflow/meanings.js'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
 import { LIMITS } from '../builder/spec-normalize.js'
+import { CODE as CODE_RE } from './output-values.js'
 
 const MAX_FINDINGS = 20
 const MAX_DEPTH = 8
@@ -107,6 +108,38 @@ function walk(g, findings) {
   const each = (v, path, max, fn, min) => { if (list(v, path, max, min)) v.forEach((x, i) => fn(x, `${path}[${i}]`, i)) }
   const groupCodes = (v, path, min) => each(v, path, 20, (c, p) => code(c, p, GROUP), min)
   const dupCheck = (seen, id, path) => { if (seen.has(id)) bad(path, `trùng mã "${id}"`); seen.add(id) }
+  // An output's declared values (spec output-values): only on a value table; the entry shape depends on the output type.
+  const outputValues = (c, role, vp) => {
+    if (role !== 'value') { bad(vp, 'chỉ dùng cho bảng quy tắc kiểu giá trị'); return }
+    const seen = new Set()
+    const dup = (k, p) => { if (seen.has(k)) bad(p, `trùng mã "${k}"`); seen.add(k) }
+    const max = c.type === 'boolean' ? 2 : 50
+    if (!list(c.values, vp, max)) return
+    if (c.type === 'boolean') {
+      const codes = c.values.map((v) => v?.code)
+      if (c.values.length !== 2 || !codes.includes(true) || !codes.includes(false)) { bad(vp, 'phải có đúng hai giá trị đúng và sai'); return }
+    }
+    c.values.forEach((v, i) => {
+      const p = `${vp}[${i}]`
+      if (!isObj(v)) { bad(p, 'sai kiểu dữ liệu'); return }
+      if (c.type === 'number' || c.type === 'boolean') {
+        if (!object(v, p, ['from', 'code', ...(has(v, 'label') ? ['label'] : [])])) return
+        if (v.from !== 'custom') bad(`${p}.from`, 'giá trị không được hỗ trợ')
+        if (c.type === 'number') { if (typeof v.code !== 'number' || !Number.isFinite(v.code)) bad(`${p}.code`, 'sai kiểu dữ liệu'); else dup(v.code, `${p}.code`) }
+        else if (typeof v.code !== 'boolean') bad(`${p}.code`, 'sai kiểu dữ liệu')
+        if (has(v, 'label')) name(v.label, `${p}.label`)
+        return
+      }
+      oneOf(v.from, `${p}.from`, ['group', 'choice', 'custom', 'data'])
+      if (v.from === 'data') {
+        if (object(v, p, ['from', 'var', 'label'])) { if (code(v.var, `${p}.var`, NAME)) dup(`data:${v.var}`, `${p}.var`); name(v.label, `${p}.label`) }
+      } else if (v.from === 'choice') {
+        if (object(v, p, ['from', 'code', 'field', 'label'])) { if (code(v.code, `${p}.code`, ENUM_ID, 64)) dup(v.code, `${p}.code`); code(v.field, `${p}.field`, ID); name(v.label, `${p}.label`) }
+      } else if (v.from === 'group' || v.from === 'custom') {
+        if (object(v, p, ['from', 'code', 'label'])) { if (code(v.code, `${p}.code`, v.from === 'group' ? GROUP : CODE_RE, 64)) dup(v.code, `${p}.code`); name(v.label, `${p}.label`) }
+      }
+    })
+  }
 
   // Element ids with their paths, in contract order, for the global uniqueness pass.
   const elements = []
@@ -169,8 +202,9 @@ function walk(g, findings) {
       code(c.var, `${cp}.var`, NAME); outType(c.type, `${cp}.type`); str(c.label, `${cp}.label`)
     })
     each(t.outputs, `${tp}.outputs`, 50, (c, cp) => {
-      if (!object(c, cp, ['name', 'type', 'label'])) return
+      if (!object(c, cp, ['name', 'type', 'label', ...(isObj(c) && has(c, 'values') ? ['values'] : [])])) return
       code(c.name, `${cp}.name`, NAME); outType(c.type, `${cp}.type`); str(c.label, `${cp}.label`)
+      if (has(c, 'values')) outputValues(c, t.role, `${cp}.values`)
     })
     each(t.rows, `${tp}.rows`, 200, (r, rp) => {
       if (!object(r, rp, ['id', 'cells', 'out', 'note'])) return

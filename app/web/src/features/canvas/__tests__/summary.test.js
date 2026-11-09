@@ -123,8 +123,25 @@ test('variablesOf offers staff and revise fields and the approval results, all l
 test('cards name a role the org lacks as a missing group', () => {
   const t = summaryOf(node('approval', { groups: ['truong-phong'], groupFrom: null, decisions: ['duyet'] }), G(), CATALOG)
   assert.ok(t.lines.some((l) => l.text === 'Nhóm không còn trong đơn vị'))
+  // a legacy output without values keeps the raw code; it never reads as a missing group
   const b = summaryOf(node('branch', { rows: [{ id: 'r', when: [{ var: 'capDuyet', op: '==', value: 'truong-phong' }] }] }), G(), CATALOG)
-  assert.equal(b.lines[0].text, 'Cấp duyệt bằng Nhóm không còn trong đơn vị')
+  assert.equal(b.lines[0].text, 'Cấp duyệt bằng truong-phong')
+})
+
+const VALUES = [{ from: 'custom', code: 'truong-don-vi', label: 'Trưởng đơn vị của người gửi' }, { from: 'group', code: 'hanh-chinh', label: 'nhãn cũ' }]
+const ruleG = (values) => G([], { tables: [{ key: 't', name: 'T', role: 'value', hit: 'FIRST', inputs: [{ var: 'x', type: 'number', label: '' }],
+  outputs: [{ name: 'capDuyet', type: 'string', label: 'Cấp duyệt', ...(values ? { values } : {}) }],
+  rows: [{ id: 'a', cells: ['> 1'], out: ['"truong-don-vi"'], note: '' }, { id: 'b', cells: ['-'], out: ['"hanh-chinh"'], note: '' }] }] })
+
+test('rule and branch lines show value names: custom label, group name from roles, legacy group fallback', () => {
+  const r = summaryOf(node('rule', { table: 't' }), ruleG(VALUES), CATALOG)
+  assert.match(r.lines[0].text, /→ Cấp duyệt = Trưởng đơn vị của người gửi$/)
+  assert.match(r.lines[1].text, /= Hành chính$/)
+  const legacy = summaryOf(node('rule', { table: 't' }), ruleG(null), CATALOG)
+  assert.match(legacy.lines[0].text, /= truong-don-vi$/)
+  assert.match(legacy.lines[1].text, /= Hành chính$/)
+  const b = summaryOf(node('branch', { rows: [{ id: 'r', when: [{ var: 'capDuyet', op: '==', value: 'truong-don-vi' }] }] }), ruleG(VALUES), CATALOG)
+  assert.equal(b.lines[0].text, 'Cấp duyệt bằng Trưởng đơn vị của người gửi')
 })
 
 test('cards never show a raw view, template code or ISO duration', () => {

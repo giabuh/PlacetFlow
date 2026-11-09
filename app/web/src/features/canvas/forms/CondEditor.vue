@@ -20,8 +20,9 @@ const other = computed(() => props.vars.find((v) => v.id !== props.cond.var && v
 const row = computed(() => (props.inline ? 'flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto [&>*]:shrink-0' : 'flex min-w-0 flex-wrap items-center gap-2'))
 const grow = computed(() => (props.inline ? 'min-w-32 flex-1 basis-32 shrink!' : ''))
 const choices = computed(() => props.vars.find((v) => v.id === props.cond.var)?.choices)
-// A stored value outside the known set stays selectable as its own text.
-const valueOptions = computed(() => (choices.value && props.cond.value && !choices.value.some((c) => c.value === props.cond.value) ? [...choices.value, { value: props.cond.value, label: String(props.cond.value) }] : choices.value))
+// A stored value outside the known set (e.g. removed from the list) stays selectable, marked as deleted.
+const gone = computed(() => !!choices.value && !!props.cond.value && !('raw' in props.cond) && !('ref' in props.cond) && !choices.value.some((c) => c.value === props.cond.value))
+const valueOptions = computed(() => (gone.value ? [...choices.value, { value: props.cond.value, label: 'Giá trị đã bị xoá' }] : choices.value))
 const start = (id) => { const v = props.vars.find((x) => x.id === id); return v?.choices ? v.choices[0].value : BLANK[kindOf(id)] }
 // The data picker offers `pick` (default all); the current data stays listed so an old condition can be read and switched.
 const current = computed(() => props.vars.find((v) => v.id === props.cond.var))
@@ -31,6 +32,7 @@ const warn = computed(() => {
   const c = props.cond
   if (stale.value) return `“${current.value.label}” là chữ tự do: quy tắc này gần như không bao giờ khớp. Hãy chọn dữ liệu khác.`
   if ('raw' in c || 'ref' in c) return ''
+  if (gone.value) return 'Giá trị này đã bị xoá khỏi danh sách: hãy chọn lại.'
   return kind.value === 'string' && c.value === '' ? 'Chưa điền giá trị — quy tắc này sẽ không bao giờ khớp.' : ''
 })
 const KIND_WORD = { number: 'số', string: 'chữ', boolean: 'đúng/sai' }
@@ -68,6 +70,6 @@ function setValue(raw) {
     </label>
     <slot name="after" />
   </div>
-  <p v-if="warn" :id="`${id}-warn`" class="text-small" :class="stale ? 'text-red-deep' : 'text-amber'">{{ warn }}</p>
+  <p v-if="warn" :id="`${id}-warn`" class="text-small" :class="stale || gone ? 'text-red-deep' : 'text-amber'">{{ warn }}</p>
   </div>
 </template>

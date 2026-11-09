@@ -4,8 +4,9 @@
 import { computed } from 'vue'
 import { rulesOf } from '../model/sentences.js'
 import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.js'
+import { valueOfCell } from '../model/output-values.js'
 
-const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, default: null }, clickable: { type: Boolean, default: false } })
+const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, default: null }, clickable: { type: Boolean, default: false }, nameOf: { type: Function, default: null } })
 const emit = defineEmits(['pick'])
 const SYMBOL = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' }
 const reasons = computed(() => props.table.role === 'reasons')
@@ -21,9 +22,15 @@ function cell(rule, id) {
   const c = rule.when.find((x) => x.var === id)
   if (!c) return ''
   if ('raw' in c) return c.raw
-  return `${SYMBOL[c.op]} ${'ref' in c ? label(c.ref) : value(c.value)}`
+  return `${SYMBOL[c.op]} ${'ref' in c ? label(c.ref) : value(typeof c.value === 'string' && props.nameOf ? props.nameOf(c.var, c.value) : c.value)}`
 }
-const result = (rule, o) => rule.then[o.name]?.raw ?? rule.then[o.name] ?? ''
+// A value-table result reads by its name (valueOf = valueNamer), never the stored code.
+const result = (rule, o) => {
+  const v = rule.then[o.name]
+  if (typeof v === 'string') return props.nameOf ? props.nameOf(o.name, v) : v
+  const d = v?.raw !== undefined ? valueOfCell(o, v.raw) : null // a data value reads by its data's label
+  return d?.from === 'data' ? label(d.var) : v?.raw ?? v ?? ''
+}
 // With no condition column at all, one column still says "any" / "the rest".
 const bare = computed(() => !vars.value.length)
 </script>

@@ -4,12 +4,14 @@
 // that says "phụ huynh" for "người gửi" reads its own words.
 // Two identical files: app/server/canvas/labels.js and app/web/src/features/canvas/model/labels.js (the production image has
 // no web/ folder and web does not import from server/); web/src/features/canvas/__tests__/labels-copy.test.js asserts they are
-// byte-identical. So this file imports nothing.
+// byte-identical. So this file imports only ./output-values.js (also identical in both).
 //
 // ctx = { sources, roles, words }
 //   sources: map view → { nhan, cot: { col: { nhan, kieu } } } (web: sourceMap(catalog.sources))
 //   roles:   array { ma, ten } of the org, or null when unknown
 //   words:   { t(key), T(key) } giving the org word for a term key (hoSo, vanBan, nguoiGui, phongBan…), mid-sentence / capitalized
+
+import { valueOfCell, valueLabel, isChoiceOutput } from './output-values.js'
 
 export const UNNAMED_FIELD = 'Mục chưa đặt tên'
 export const UNNAMED_COLUMN = 'Cột chưa đặt tên'
@@ -190,3 +192,19 @@ export function labelOf(graph, ctx, name) {
 
 // labelOf bound to one graph and ctx: (name) => string.
 export const labelsOf = (graph, ctx) => (name) => labelOf(graph, ctx, name)
+
+// (varName, raw) => the name a stored value is shown by: a table output's value name, an enum field's choice name, an org group's
+// name for a raw group code, else the raw text. Never a code that has a name.
+export function valueNamer(graph, ctx) {
+  return (name, raw) => {
+    const o = outputOf(graph, name)
+    if (Array.isArray(o?.values)) {
+      const v = valueOfCell(o, typeof raw === 'string' ? JSON.stringify(raw) : String(raw))
+      if (v && v.from !== 'data') return valueLabel(v, ctx.roles)
+      if (!v && isChoiceOutput(o) && raw !== '' && !o.values.some((x) => x.from === 'data')) return 'giá trị đã bị xoá'
+    }
+    const choice = fieldOf(graph, name)?.type === 'enum' ? fieldOf(graph, name).values?.find((x) => x.id === raw) : null
+    if (choice) return choice.name
+    return Array.isArray(ctx.roles) ? ctx.roles.find((r) => r.ma === raw && r.ten?.trim())?.ten ?? String(raw) : String(raw)
+  }
+}

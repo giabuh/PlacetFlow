@@ -87,7 +87,8 @@ test('duyet-to-trinh folds approvals, issue, branches, timer and revise', () => 
   assert.deepEqual(g.tables.map((t) => [t.key, t.role, t.hit, t.file]),
     [['duyetToTrinh_capDuyet', 'value', 'FIRST', 'cap-duyet'], ['duyetToTrinh_dieuKien', 'reasons', 'COLLECT', 'dieu-kien']])
   assert.deepEqual(g.tables[0].rows[0], { id: 'r1', cells: ['== false', '-', '-', '-'], out: ['"ban-giam-doc"', '"Không xác định được đơn vị của người gửi"'], note: '' })
-  assert.deepEqual(g.tables[0].outputs[0], { name: 'capDuyet', type: 'string', label: '' })
+  assert.deepEqual(g.tables[0].outputs[0], { name: 'capDuyet', type: 'string', label: '',
+    values: [{ from: 'group', code: 'ban-giam-doc', label: '' }, { from: 'custom', code: 'truong-phong', label: 'Trưởng phòng duyệt' }] })
   assert.equal(node(g, 'route').props.table, 'duyetToTrinh_capDuyet')
   assert.deepEqual(g.document, { template: 'phieu-phe-duyet', ledger: { amount: 'soTien', unit: 'cb_don_vi' } })
   assert.deepEqual(g.screening.fields, ['title', 'hangMuc', 'soTien', 'note'])

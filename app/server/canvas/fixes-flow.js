@@ -202,6 +202,26 @@ function notFoundUnhandled(f, g, ctx) {
   return { label: 'Thêm luật: không tìm thấy → báo lý do', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
 }
 
+// The "Còn lại" row a value table needs so every case gets an output.
+function tableNoOtherwise(f, g) {
+  const t = structuredClone(g.tables.find((x) => x.key === f.table && x.role === 'value') ?? null)
+  if (!t) return null
+  if (t.hit === 'UNIQUE') t.hit = 'FIRST' // the catch-all overlaps every row
+  t.rows.push({ id: nextId(new Set(t.rows.map((r) => r.id)), 'r'), cells: t.inputs.map(() => '-'), out: t.outputs.map(() => '""'), note: '' })
+  return { label: 'Thêm dòng Còn lại', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
+}
+
+// A data value whose column still exists but is missing from the table's inputs: add it, any row matching.
+function valueDataGone(f, g, ctx) {
+  const t = structuredClone(g.tables.find((x) => x.key === f.table && x.role === 'value') ?? null)
+  const v = t?.outputs.flatMap((o) => o.values ?? []).find((x) => x.from === 'data' && x.var === f.var)
+  const l = g.lookups.find((x) => f.var.startsWith(`${x.name}_`) && (ctx?.sources?.[x.view]?.cot_nhom_duyet ?? []).includes(f.var.slice(x.name.length + 1)))
+  if (!v || !l || t.inputs.some((i) => i.var === f.var)) return null
+  t.inputs.push({ var: f.var, type: 'string', label: v.label ?? '' })
+  for (const r of t.rows) r.cells.push('-')
+  return { label: 'Thêm cột dữ liệu này vào bảng', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
+}
+
 function idCollision(f, g, ctx) {
   const n = g.nodes.find((x) => x.id === f.node)
   // No op writes `imports`, so a rename would leave its uses pointing at the old id.
@@ -271,6 +291,8 @@ const FIXES = {
   'no-recheck': noRecheck,
   'group-may-be-empty': groupMayBeEmpty,
   'not-found-unhandled': notFoundUnhandled,
+  'table-no-otherwise': tableNoOtherwise,
+  'value-data-gone': valueDataGone,
   'id-collision': idCollision,
   'branch-not-compilable': branchNotCompilable,
 }

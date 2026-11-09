@@ -294,3 +294,30 @@ test('depth 8 really nests to 8', () => {
   assert.equal(r.findings[0].jsonPath, 'nodes[8].props.rows[0].when[0].value')
   assert.ok(r.findings[0].message.endsWith(': sai kiểu dữ liệu'))
 })
+
+test('output values: valid lists pass, bad ones fail at outputs[i].values', () => {
+  const withValues = (type, values, role = 'value') => {
+    const g = minimal()
+    g.tables[0].role = role
+    g.tables[0].outputs[0] = { name: 'reason', type, label: '', values }
+    return g
+  }
+  const fails = (g, path) => {
+    const r = checkGraphShape(g)
+    assert.equal(r.ok, false)
+    assert.ok(r.findings.some((f) => f.jsonPath.startsWith(path)), JSON.stringify(r.findings.map((f) => f.jsonPath)))
+  }
+  const P = 'tables[0].outputs[0].values'
+  const ok = [{ from: 'group', code: 'ban-giam-doc', label: 'BGĐ' }, { from: 'choice', code: 'thiet-bi', field: 'loaiChi', label: 'Thiết bị' },
+    { from: 'custom', code: 'truong-phong', label: 'T' }, { from: 'data', var: 'cb_nhom', label: 'N' }]
+  assert.deepEqual(checkGraphShape(withValues('string', ok)), { ok: true, findings: [] })
+  assert.deepEqual(checkGraphShape(withValues('string', [])), { ok: true, findings: [] })
+  assert.deepEqual(checkGraphShape(withValues('number', [{ from: 'custom', code: 2 }])), { ok: true, findings: [] })
+  assert.deepEqual(checkGraphShape(withValues('boolean', [{ from: 'custom', code: true, label: 'Có' }, { from: 'custom', code: false, label: 'Không' }])), { ok: true, findings: [] })
+  fails(withValues('string', ok, 'reasons'), P)
+  fails(withValues('string', [ok[0], ok[0]]), P)
+  fails(withValues('string', [{ from: 'custom', code: 'Ban GD', label: '' }]), P)
+  fails(withValues('number', [{ from: 'custom', code: 'x', label: '' }]), P)
+  fails(withValues('boolean', [{ from: 'custom', code: true }, { from: 'custom', code: false }, { from: 'custom', code: true }]), P)
+  fails(withValues('number', [{ from: 'data', var: 'cb_nhom', label: '' }]), P)
+})

@@ -4,6 +4,7 @@ import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnRead
 import { DURATION, RESERVED } from '../workflow/validate.js'
 import { NOT_FIELD_IDS } from '../builder/spec.js'
 import { wordsFrom } from '../org/terms.js'
+import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.js'
 import { labelsOf, nodeLabel, kindTitle, kindWord, branchWord, UNNAMED_FIELD } from './labels.js'
 
 // The label ctx labels.js reads, from a check ctx: sources, the org's role objects (roleList, null when unknown) and its terms.
@@ -109,6 +110,12 @@ export function structureFindings(graph, ctx) {
   const branches = of('branch')
   const startFields = start?.props.fields ?? []
   const requiredEnum = (f) => f.type === 'enum' && f.required
+  // Every row of the producing table picks a listed value and a catch-all exists, so no other value can come out.
+  const closedCells = (o) => {
+    const t = g.tables.find((x) => x.role === 'value' && x.outputs.includes(o))
+    const i = t.outputs.indexOf(o)
+    return hasCatchAll(t) && t.rows.every((r) => valueOfCell(o, r.out[i]) !== null)
+  }
   const domainOf = (branch, x) => {
     const sf = startFields.find((f) => f.id === x)
     if (sf) return requiredEnum(sf) ? sf.values.map((v) => v.id) : null
@@ -116,6 +123,9 @@ export function structureFindings(graph, ctx) {
       const from = [...new Set(edges.filter((e) => e.target === branch.id).map((e) => e.source))].map((id) => byId.get(id))
       return from.length && from.every((n) => n?.kind === 'approvalTask') ? from.flatMap((n) => n.props.decisions) : null
     }
+    // A Lựa chọn output with only fixed values; a data value can be any group, so it has no closed list.
+    const out = g.tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs).find((o) => o.name === x && isChoiceOutput(o))
+    if (out) return out.values.length && out.values.every((v) => v.from !== 'data') && closedCells(out) ? out.values.map((v) => v.code) : null
     const decl = of('staff').flatMap((n) => n.props.fields).filter((f) => f.id === x)
     return decl.length && decl.every(requiredEnum) ? decl.flatMap((f) => f.values.map((v) => v.id)) : null
   }
@@ -145,6 +155,26 @@ export function structureFindings(graph, ctx) {
     }
     for (const v of bad) err('kind-mismatch', `So sánh "${label(v)}" với giá trị sai kiểu`, { node: n.id, row: r.id, var: v })
   }
+  // The choices a variable can hold, when closed: an enum field's, or a Lựa chọn output's fixed values.
+  const choicesOf = (v) => {
+    const sets = [...startFields, ...of('staff').flatMap((n) => n.props.fields)].filter((f) => f.id === v && f.type === 'enum').map((f) => f.values.map((x) => x.id))
+    for (const o of g.tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs)) if (o.name === v && isChoiceOutput(o)) sets.push(o.values.some((x) => x.from === 'data') ? null : o.values.map((x) => x.code))
+    return sets.length && !sets.includes(null) ? new Set(sets.flat()) : null
+  }
+  for (const n of branches) n.props.rows.forEach((r) => {
+    for (const c of r.when) {
+      const known = (c.op === '==' || c.op === '!=') && typeof c.value === 'string' && c.value !== '' ? choicesOf(c.var) : null
+      if (known && !known.has(c.value)) err('choice-gone', `Nhánh "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
+    }
+  })
+  for (const t of g.tables.filter((x) => x.role !== 'branch')) t.inputs.forEach((i, col) => {
+    const known = choicesOf(i.var)
+    if (!known) return
+    t.rows.forEach((r, k) => {
+      const m = /^(?:==|!=)\s*"(.*)"$/.exec(r.cells[col] ?? '')
+      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { row: r.id, var: i.var })
+    })
+  })
   for (const t of g.tables) for (const i of t.inputs) {
     const k = kind(i.var)
     if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { var: i.var })

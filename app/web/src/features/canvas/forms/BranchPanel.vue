@@ -4,10 +4,9 @@
 import { computed, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { branchWord } from '../model/labels.js'
-import { labelsFor } from '../model/label-ctx.js'
+import { branchWord, valueNamer } from '../model/labels.js'
+import { labelsFor, labelCtx } from '../model/label-ctx.js'
 import { sentenceOf } from '../model/sentences.js'
-import { roleNamer } from '../model/managers.js'
 import { formProps } from './form-props.js'
 import BranchForm from './BranchForm.vue'
 
@@ -16,9 +15,9 @@ const emit = defineEmits(['ops'])
 // Opens only from the button, never on selecting the block.
 const open = ref(false)
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
-const roleOf = computed(() => roleNamer(props.catalog.roles))
+const valueOf = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 const rows = computed(() => props.node.props.rows)
-const sentence = (r) => r.when.map((c) => sentenceOf(c, labelOf.value, roleOf.value)).join(' và ')
+const sentence = (r) => r.when.map((c) => sentenceOf(c, labelOf.value, valueOf.value)).join(' và ')
 </script>
 
 <template>
