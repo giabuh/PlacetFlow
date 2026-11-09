@@ -51,7 +51,7 @@ export function linesOf(node, graph, catalog) {
       return out
     }
     case 'screening':
-      return [line(`${graph.screening?.criteria.length ?? 0} tiêu chí`)]
+      return graph.screening?.criteria.length ? graph.screening.criteria.map((c) => line(c)) : [prompt('Chưa có tiêu chí')]
     case 'issue': case 'issueTask': {
       const code = graph.document?.template
       return [code ? line(catalog.templates.find((x) => x.code === code)?.label ?? MISSING_TEMPLATE) : prompt(`Chưa chọn mẫu ${t('vanBan')}`)]

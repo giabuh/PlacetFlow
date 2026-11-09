@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The selected block's panel: its name and note, then Thiết lập (the kind's form), Dữ liệu and Lỗi. Changes leave as graph ops. -->
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import { canvasNoteText } from '../model/assistant.js'
 import UiButton from '../../../ui/UiButton.vue'
@@ -13,15 +13,15 @@ import { UNNAMED_FIELD } from '../model/labels.js'
 import { KINDS } from '../model/form-fields.js'
 import { cleanOps } from '../model/text.js'
 import { TIMER_KINDS } from '../model/contract.js'
-import ApprovalForm from '../forms/ApprovalForm.vue'
-import BranchForm from '../forms/BranchForm.vue'
+import ApprovalPanel from '../forms/ApprovalPanel.vue'
+import BranchPanel from '../forms/BranchPanel.vue'
 import EndForm from '../forms/EndForm.vue'
-import IssueForm from '../forms/IssueForm.vue'
+import IssuePanel from '../forms/IssuePanel.vue'
 import LookupPanel from '../forms/LookupPanel.vue'
-import ReviseForm from '../forms/ReviseForm.vue'
+import RevisePanel from '../forms/RevisePanel.vue'
 import RuleOverview from '../forms/RuleOverview.vue'
 import RuleForm from '../forms/RuleForm.vue'
-import ScreeningForm from '../forms/ScreeningForm.vue'
+import ScreeningPanel from '../forms/ScreeningPanel.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
 import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
@@ -33,11 +33,15 @@ import { blockData, isSystem, labelOf, reviewerSees } from '../model/data-view.j
 const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] }, openForm: { type: String, default: null } })
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable', 'form-used'])
 const FORM = {
-  approval: ApprovalForm, approvalTask: ApprovalForm, staff: ApprovalForm, revise: ReviseForm, end: EndForm,
-  lookup: LookupPanel, screening: ScreeningForm, issue: IssueForm, issueTask: IssueForm, rule: RuleForm, branch: BranchForm,
+  approval: ApprovalPanel, approvalTask: ApprovalPanel, staff: ApprovalPanel, revise: RevisePanel, end: EndForm,
+  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel,
 }
-const EXPANDABLE = new Set(['branch', 'screening'])
+// The rule block's popup (its table is read in the panel).
 const expanded = ref(false)
+// The name reads as text until the pencil is pressed.
+const naming = ref(false)
+const nameBox = ref(null)
+const editName = async () => { naming.value = true; await nextTick(); nameBox.value?.focus?.() }
 const tab = ref('set')
 // A rule block is edited in the popup only; the panel shows its table to read.
 const ruleTable = computed(() => (props.node.kind === 'rule' ? props.graph.tables.find((x) => x.key === props.node.props.table) : null))
@@ -68,9 +72,17 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
     <p v-if="unconnected" id="i-unconnected" role="note" class="rounded-card border border-amber bg-amber-tint p-2 text-body text-amber">
       Khối này chưa nối vào luồng. Kéo từ một cổng ⊕ tới khối này, hoặc kéo khối thả lên một dây.
     </p>
-    <UiField id="i-name" label="Tên bước">
-      <input id="i-name" :class="control" maxlength="200" :value="node.name" @change="setProps('name', $event.target.value)" />
+    <UiField v-if="naming" id="i-name" label="Tên bước">
+      <input id="i-name" ref="nameBox" :class="control" maxlength="200" :value="node.name" @change="setProps('name', $event.target.value)"
+        @keydown.enter="$event.target.blur()" @keydown.esc.stop="($event.target.value = node.name, naming = false)" @blur="naming = false" />
     </UiField>
+    <div v-else class="flex min-w-0 flex-col gap-1.5">
+      <span class="text-small font-semibold">Tên bước</span>
+      <div class="flex items-center gap-2">
+        <p id="i-name-text" class="min-w-0 text-body wrap-anywhere" :class="node.name ? '' : 'text-fog'">{{ node.name || titleOf(node.kind) }}</p>
+        <UiButton id="i-name-edit" size="sm" aria-label="Sửa tên bước" @click="editName">✎</UiButton>
+      </div>
+    </div>
     <UiField id="i-doc" label="Ghi chú">
       <textarea id="i-doc" :class="area" rows="2" maxlength="2000" :value="node.doc" @change="setProps('doc', $event.target.value)"></textarea>
     </UiField>
@@ -98,8 +110,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         </template>
       </template>
       <template v-else>
-        <div v-if="EXPANDABLE.has(node.kind)"><UiButton id="i-expand" size="sm" @click="expanded = true">⤢ Mở rộng</UiButton></div>
-        <component :is="FORM[node.kind]" v-if="!expanded" v-bind="bodyProps" @ops="out($event)" />
+        <component :is="FORM[node.kind]" v-bind="bodyProps" @ops="out($event)" />
       </template>
       <TimerEditor v-if="TIMER_KINDS.has(node.kind)" :graph="graph" :node="node" @ops="out($event)" />
     </div>
@@ -149,7 +160,7 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </section>
     </div>
     <UiDialog full info :open="expanded" :title="node.name || titleOf(node.kind)" @close="expanded = false">
-      <component :is="FORM[node.kind]" v-if="expanded" v-bind="bodyProps" @ops="out($event)" />
+      <RuleForm v-if="expanded" v-bind="bodyProps" @ops="out($event)" />
     </UiDialog>
   </aside>
 </template>
