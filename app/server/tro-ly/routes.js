@@ -10,7 +10,15 @@ const BAD = 'Bộ lọc không hợp lệ'
 // The AI queue limits AI questions per person; this bounds everything else per client, including the log rows each call writes.
 const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 
-export function troLyRoutes(app, { troLy, nhatKy, log }) {
+export function troLyRoutes(app, { troLy, troLyChat, nhatKy, log }) {
+  // Mattermost's slash command call (server/tro-ly/chat.js). Outside /api: Mattermost has no Keycloak token; the command token
+  // it sends is the check, and the public gateway never forwards /noi-bo.
+  app.post('/noi-bo/chat/lenh', async (req, reply) => {
+    const out = await troLyChat.lenh(req.body ?? {})
+    if (out.status) return reply.code(out.status).send({ message: 'Lệnh không hợp lệ' })
+    return out.body
+  })
+
   app.post('/api/tro-ly', ROUTE_LIMIT, async (req) => {
     const q = req.body?.cauHoi
     if (typeof q !== 'string') throw new HttpError(400, TEXT.ngan)

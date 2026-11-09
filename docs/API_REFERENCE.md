@@ -6,7 +6,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 ## Quy ước chung
 
 - **Địa chỉ:** mọi lời gọi đi qua cổng APISIX `http://<máy chủ>:9080`. Cổng của ứng dụng không mở ra ngoài.
-- **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `dxos` cấp (client `dxos-web`). Thiếu hoặc sai token: `401`. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập.
+- **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `dxos` cấp (client `dxos-web`). Thiếu hoặc sai token: `401`. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Khung vẽ trả thêm `findings` khi sơ đồ có lỗi.
 - **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Cài đặt**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
 - **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
@@ -186,3 +186,4 @@ Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 
 | `POST /api/admin/ekg/sync` | `quan-tri-he-thong` | | `{ nodes, edges, inserted, closed, version, at }`: đồng bộ đồ thị tri thức ngay (sau khi nhập CSV). `403`, `502` chưa đồng bộ được |
 | `GET /api/apps` | Người đăng nhập | | Các ứng dụng trên trang **Ứng dụng** theo vai trò; Chat chỉ hiện khi đang chạy |
 | `GET /api/chat/user` | Mattermost gọi (máy chủ tới máy chủ) bằng token Keycloak của client `dxos-chat` | | Thông tin người dùng theo định dạng Mattermost đọc được khi đăng nhập |
+| `POST /noi-bo/chat/lenh` | Mattermost gọi trong mạng Docker khi có người gõ lệnh `/` của trợ lý (cổng công khai trả `404` cho `/noi-bo/*`); kiểm bằng token của lệnh mà Mattermost gửi kèm | form `token, user_id, channel_id, channel_name, command, text` | `{ response_type: 'ephemeral', text }`: trợ lý chỉ trả lời người gõ lệnh, bằng quyền của tài khoản công ty liên kết với tài khoản chat; lệnh AI (`/hoi`) trả `Đang tra cứu…` ngay rồi gửi câu trả lời sau. `401 Lệnh không hợp lệ` khi sai token |

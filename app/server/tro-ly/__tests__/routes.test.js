@@ -80,3 +80,17 @@ test('the log is refused to someone who may not read it', async (t) => {
   assert.deepEqual((await call('GET', '/api/tro-ly/nhat-ky/quyen')).json(), { xem: false })
   assert.equal((await call('GET', '/api/tro-ly/nhat-ky')).statusCode, 403)
 })
+
+test('the slash command door: Mattermost form posts reach the chat bot; without its token nothing happens', async (t) => {
+  const seen = []
+  const troLyChat = { lenh: async (b) => { seen.push(b); return b.token === 'ok' ? { body: { response_type: 'ephemeral', text: 'xin chào' } } : { status: 401 } } }
+  const app = await buildApp({ logger: false, gw: async () => [], bffToken: async () => 'service', hoiDap: {},
+    ekgSync: { run: async () => ({}), touch() {}, start() {} }, verifyUser: async () => { throw new HttpError(401, 'Chưa đăng nhập') }, troLyChat })
+  t.after(() => app.close())
+  const form = (body) => app.inject({ method: 'POST', url: '/noi-bo/chat/lenh', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams(body).toString() })
+  const ok = await form({ token: 'ok', user_id: 'u1', command: '/tro-giup', text: '' })
+  assert.equal(ok.statusCode, 200)
+  assert.deepEqual(ok.json(), { response_type: 'ephemeral', text: 'xin chào' })
+  assert.equal(seen[0].command, '/tro-giup')
+  assert.equal((await form({ token: 'bad' })).statusCode, 401)
+})
