@@ -143,3 +143,18 @@ test('the socket signs in with the bot token and hands posted events over', asyn
   await tick(); await tick(); await tick()
   assert.equal(h.asked.length, 1)
 })
+
+test('commands the app no longer serves are removed; commands of other integrations are kept', async () => {
+  const h = harness({ commands: [{ id: 'x1', trigger: 'ngan-sach', url: 'http://app:8000/chat-bot/webhook' },
+    { id: 'x2', trigger: 'jira', url: 'https://jira.example/hook' }] })
+  await h.bot.dangKyLenh()
+  assert.deepEqual(h.calls.filter((c) => c[0] === 'DELETE').map((c) => c[1]), ['/commands/x1'])
+})
+
+test('a command whose writer cannot be looked up says only that it failed', async () => {
+  const h = harness()
+  h.bot = createTroLyChat({ mm: async (m, p, b) => (p.startsWith('/commands?') ? [] : p === '/teams/name/dxos' ? { id: 't' } : { ...b, token: 'tk' }),
+    troLy: { hoi: async () => ({}) }, danhTinh: { nguoi: async () => { throw new Error('keycloak down') }, ten: () => '' }, nhatKy: { ghi() {} }, log: { warn() {} } })
+  await h.bot.dangKyLenh()
+  assert.deepEqual(await h.bot.lenh({ token: 'tk', user_id: 'u1', command: '/hoi', text: 'x y z' }), { body: { response_type: 'ephemeral', text: LOI } })
+})

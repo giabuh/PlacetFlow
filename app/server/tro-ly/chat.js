@@ -13,6 +13,7 @@ import { noiDung, choDang, DA_NHAN_RIENG, CHUA_LIEN_KET, DANG_TRA_CUU, LOI } fro
 export const TEAM = 'dxos'
 // Mattermost reaches the app inside the Docker network; the public gateway refuses /noi-bo (platform/apisix/apisix.yaml).
 export const COMMAND_URL = process.env.CHAT_COMMAND_URL ?? 'http://app:8000/noi-bo/chat/lenh'
+const APP_ORIGIN = new URL(COMMAND_URL).origin + '/'
 const MENTION = /(^|\s)@dxos(?![\p{L}\p{N}_.-])/iu
 const SEEN_MAX = 2000
 const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
@@ -85,6 +86,10 @@ export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log }) {
       if (saved?.token) next.push(saved.token)
     }
     tokens = next
+    // Commands the app once served and no longer does (an older bot's, or one dropped from COMMANDS) would only fail.
+    for (const [trigger, c] of have) {
+      if (!COMMANDS[trigger] && String(c.url).startsWith(APP_ORIGIN)) await mm('DELETE', `/commands/${c.id}`).catch(quiet('old command not removed'))
+    }
   }
 
   async function lenh(b) {
@@ -92,7 +97,8 @@ export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log }) {
     const text = `${b.command ?? ''} ${b.text ?? ''}`.trim()
     const kenhTen = b.channel_name ?? ''
     const ephemeral = (t) => ({ body: { response_type: 'ephemeral', text: t } })
-    const user = await danhTinh.nguoi(b.user_id)
+    let user
+    try { user = await danhTinh.nguoi(b.user_id) } catch (err) { quiet('command writer not known')(err); return ephemeral(LOI) }
     if (!user) {
       unlinked(b.user_id, 'lenh', kenhTen, text)
       return ephemeral(CHUA_LIEN_KET)
