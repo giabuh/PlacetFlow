@@ -107,11 +107,13 @@
 - Lưu ý: định nghĩa dùng tính năng mới (nhiều điểm kết thúc, bước nhập liệu) cần BFF từ bản này trở đi.
 - Tài liệu đặt tên theo chuẩn: `docs/ARCHITECTURE.md`, `PROBLEM.md`, `AI_EVALUATION.md`, `LIMITATIONS.md`, `design/DESIGN_SYSTEM.md`, `guides/JUDGING_GUIDE.md`, `CONFIGURATION.md`, `DEPLOY_FOR_ORGANIZATION.md`, `ADD_A_PROCESS.md`, `SSO_GOOGLE.md`, `UPGRADING.md`. Hai kịch bản demo gộp thành `docs/DEMO_SCRIPT.md` theo đúng màn hình hiện tại. README và bài toán viết theo hướng doanh nghiệp, quy trình của trường là ví dụ cài sẵn. Bỏ 16 ảnh chụp màn hình cũ không tài liệu nào dùng.
 - Server Tầng 2 chia theo miền (`app/server/requests`, `documents`, `workflow`, `org`, `insights`, `system`, `integrations`); `index.js` chỉ còn lắp ráp. Không đổi API.
+- Ô hỏi trên Tổng quan đi qua trợ lý: có giới hạn theo người, hàng đợi AI và nhật ký câu hỏi theo quyền (`/api/tro-ly`).
 
 ### Removed
 
 - `GET /api/insights` và lời gọi AI `summarizeObstacles` (nhóm vướng mắc từ tối đa 12 hồ sơ). Thẻ Vướng mắc dùng bài học theo luật cố định.
 - Biểu mẫu sáu bước của trình thiết kế (`Designer.vue` và các tệp chỉ phục vụ nó) và bốn route `/api/admin/builder/{spec,preview,deploy,try}`; khung vẽ thay thế. `/api/admin/builder/{catalog,suggest}` giữ lại. Địa chỉ `#/thiet-ke` và `#/thiet-ke/<khóa>` vẫn mở được, chuyển sang `#/khung-ve`. Không quay lại được BFF cũ hơn bản này nếu đã triển khai định nghĩa dùng nhiều điểm kết thúc hoặc bước nhập liệu của phòng ban (xem Changed).
+- Bot @dxos trả lời bằng số liệu viết cứng cùng khung kiểm toán trên Tổng quan; `POST /api/hoi-dap` (thay bằng `/api/tro-ly`).
 
 ### Security
 

@@ -66,6 +66,7 @@ flowchart TB
 | `integrations/` | Chat nội bộ, bot thông báo, webhook ra (`webhook.js`), cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
 | `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), nguồn từ link CSV (`nguon-ngoai.js`), hỏi đáp (`hoi-dap.js`, `hoi-dap-routes.js`), vector hóa đề nghị (`embed.js`), route (`routes.js`) |
+| `tro-ly/` | Trợ lý hỏi đáp cho web và chat: tách lệnh (`lenh.js`), hàng đợi AI (`hang-doi.js`), nhật ký (`nhat-ky.js`), nối Hỏi đáp (`tro-ly.js`), route (`routes.js`) |
 
 Gốc `app/server/` nay chỉ còn `index.js` (lắp ráp) và `errors.js` (lỗi trả cho người dùng, `HttpError`). Bộ so khớp từ ngữ của trường nằm ở `app/eval/school-words.js`, sổ nguồn dùng cho kiểm thử ở `app/test/support/test-sources.js` (không vào ảnh chạy). `FROZEN_FILES` trong `app/eval/proposal.js` khóa bằng mã băm các tệp của bộ đo AI (kể cả `builder/`, `ai/`, `workflow/bpmn.js`, `workflow/forms.js`, `workflow/validate.js`, `workflow/templates.js`, `requests/screening.js`, `errors.js`, `eval/school-words.js`), nên mỗi lần dời các tệp này phải ghi lại `app/eval/proposal-freeze.json`.
 
@@ -193,7 +194,7 @@ Mỗi phòng giữ hồ sơ của mình; đồ thị nối chúng lại bằng k
 
 **Hỏi đáp và tìm đề nghị tương tự.**
 
-- `POST /api/hoi-dap`: model chỉ chọn tối đa 3 bước trong 4 công cụ cố định (`tim_ho_so`, `tong_hop`, `ngan_sach`, `xem`); mã kiểm tra lại kế hoạch theo danh mục, rồi gọi các hàm SQL `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) bằng token của người hỏi, nên quyền xem do row-level security của đồ thị quyết định, không do prompt. Model không viết truy vấn. Ngoại lệ duy nhất là `api.ekg_hoi_ngan_sach`, hàm SECURITY DEFINER đọc cho người dùng: nó kiểm tra quyền đọc ngân sách bằng claims của người gọi và chỉ trả tổng.
+- Câu hỏi đến qua `POST /api/tro-ly` (trợ lý: hàng đợi, giới hạn theo người, nhật ký, xem mục Trợ lý); model chỉ chọn tối đa 3 bước trong 4 công cụ cố định (`tim_ho_so`, `tong_hop`, `ngan_sach`, `xem`); mã kiểm tra lại kế hoạch theo danh mục, rồi gọi các hàm SQL `api.ekg_hoi_*` (`app/sql/011_ekg_hoi_dap.sql`) bằng token của người hỏi, nên quyền xem do row-level security của đồ thị quyết định, không do prompt. Model không viết truy vấn. Ngoại lệ duy nhất là `api.ekg_hoi_ngan_sach`, hàm SECURITY DEFINER đọc cho người dùng: nó kiểm tra quyền đọc ngân sách bằng claims của người gọi và chỉ trả tổng.
 - Model nhận một danh sách dữ kiện cho phép (không có người gửi, không có khóa nhà cung cấp) và trả lời kèm trích dẫn; câu trả lời chỉ được giữ khi mỗi trích dẫn là một dữ kiện đã đưa và mọi con số có trong dữ kiện. Nếu không, hiện câu trả lời mẫu dựng từ kết quả tìm.
 - Thẻ một nút (`GET /api/hoi-dap/nut/:key`) đọc cũng bằng token người dùng; nút Người (Person) không được mở.
 - Tìm theo nghĩa: `embed.js` vector hóa nội dung từng đề nghị mở bằng model nhúng chạy trên máy chủ (Ollama, `EMBED_MODEL`), lưu ở `ekg.van_ban` (pgvector) sau mỗi lần đồng bộ; vector được dựng lại khi nội dung (mã băm) hoặc model đổi. Khi `EMBED_MODEL` trống, bảng tác động không hiện mục đề nghị tương tự và việc tìm theo từ khóa; khi model lỗi, dòng giữ vector cũ hoặc chưa có vector và được thử lại ở lần đồng bộ sau.
@@ -266,6 +267,15 @@ Những điều cần chú ý hôm nay, đọc từ đồ thị mà không cần
 | `overdue`: hồ sơ chờ duyệt quá 3 ngày, gộp theo bước | hàng việc Flowable | Trung bình, Cao khi chờ từ 7 ngày | Ban giám đốc và nhóm đang giữ việc |
 
 **Bản tin qua Chat.** Khi Chat bật, bot (`server/integrations/chat-notify.js`) gửi bản tin lúc 7:30 giờ Việt Nam: kênh `ban-giam-doc` nhận mọi mục, kênh của vai trò trưởng mỗi đơn vị (`ns_don_vi.nhom_truong`) nhận mục của đơn vị đó. Chỉ gửi mục kênh chưa được báo trong 7 ngày (`api.ban_tin_da_gui`, SQL 019); mục còn mở được nhắc lại sau 7 ngày. Không có mục mới thì không gửi. Tin đi qua `chat_outbox` như mọi tin khác, với khóa `ban-tin:<ngày>:<kênh>`, nên máy chủ khởi động lại trong buổi sáng không gửi lần hai. Tin bản tin không dùng AI. Quản trị hệ thống gửi ngay bằng `POST /api/admin/ban-tin/gui`. Tin "Việc mới" của đề nghị chi ghi thêm mức tác động (tính cho kênh, không cho riêng ai); Chat không có nút Duyệt, người duyệt mở việc để xem bảng tác động trước khi quyết định.
+
+## Trợ lý
+
+Một bộ máy cho mọi cửa hỏi (ô "Hỏi" trên web; Mattermost ở bản sau). Người hỏi luôn là người đã đăng nhập: không trường nào trong yêu cầu chỉ định người khác.
+
+- Lệnh `/` dạng luật trả lời ngay, không gọi AI (`/tro-giup`; các lệnh tra hạn mức, quy chế, việc, đề nghị đến ở bản sau).
+- Câu tự do và `/hoi` qua hàng đợi AI (`server/tro-ly/hang-doi.js`): tối đa 2 câu chạy cùng lúc, 20 câu chờ, mỗi người 5 câu một phút; quá giới hạn trả 429 kèm số giây chờ, hàng đợi đầy trả 503. Lệnh luật không qua hàng đợi nên lúc đông vẫn trả lời được.
+- Câu hỏi đến Hỏi đáp bằng token người hỏi, nên row-level security của đồ thị quyết định dữ liệu.
+- Nhật ký `api.tro_ly_nhat_ky` (`app/sql/024_tro_ly.sql`): mỗi câu một dòng (người, phòng ban theo hồ sơ và vai trò trưởng đơn vị lúc hỏi, cửa hỏi, cách trả lời, kết quả, thời gian đo thật). Quyền đọc nằm trong view `api.tro_ly_nhat_ky_xem`: Ban Giám đốc và quản trị hệ thống đọc mọi dòng cùng câu trả lời, trưởng đơn vị đọc câu hỏi của đơn vị mình không kèm câu trả lời, người khác không đọc được. Dòng quá 180 ngày bị xóa.
 
 ## Trợ lý gợi ý quy trình
 
