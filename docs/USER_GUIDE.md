@@ -72,7 +72,7 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
 ## Hỏi đáp
 
-Ô **Hỏi về số liệu** nằm trên **Tổng quan**, ngay dưới bản tin, khi đồ thị có quy trình chi tiền (địa chỉ cũ `#/hoi-dap` mở Tổng quan). Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
+Ô **Hỏi về số liệu** nằm trên **Tổng quan**, ngay dưới bản tin, khi đồ thị có quy trình chi tiền (địa chỉ cũ `#/hoi-dap` mở Tổng quan). Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp; hỏi được theo năm, tháng hoặc quý (tính theo ngày gửi, ví dụ "Quý 3 so với quý 2 đã chi bao nhiêu?") và hỏi lý do bị từ chối hoặc phải bổ sung hay gặp ("Vì sao đề nghị mua sắm hay bị trả lại?"). "Đã chi" là các đề nghị đã duyệt. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
 
 Hỏi trong Chat nội bộ (khi bật):
 
