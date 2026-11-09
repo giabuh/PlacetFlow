@@ -65,6 +65,8 @@ function quyCheRoute(route, method, body, query) {
   if (method === 'GET' && tail === 'so-sanh') return F.quyCheCompare(who, s, decodeURIComponent(ma), q.get('tu'))
   if (method === 'POST' && tail === 'de-xuat') return F.quyCheDeXuat(who, s, decodeURIComponent(ma), body)
   if (method === 'POST' && tail === 'lien-ket') return F.quyCheLink(who, s, decodeURIComponent(ma), body)
+  if (method === 'GET' && tail === 'mo-phong') return F.quyCheMoPhongForm(who, s, decodeURIComponent(ma), q.get('ref'))
+  if (method === 'POST' && tail === 'mo-phong') return F.quyCheMoPhong(who, s, decodeURIComponent(ma), body)
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }
 

@@ -819,6 +819,15 @@ async function realQuyChe() {
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Đề nghị mua sắm' }, { id: 'tam-ung:1:1', key: 'tam-ung', name: 'Tạm ứng' }] }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
+    if (path === '/data/rpc/ekg_mo_phong') {
+      return { requests: [{ key: 'Request:import:1', label: 'Quảng cáo · 02/03/2026', unit: 'mkt', process: 'mua-sam', amount: 4.5e6, status: 'approved', submittedAt: '2026-03-02', decidedAt: '2026-03-02' }],
+        budgets: [{ unit: 'mkt', label: 'Phòng Marketing', limit: 600e6, headThreshold: 5e6 }, { unit: 'kho', label: 'Kho vận', limit: 300e6, headThreshold: 3e6 }] }
+    }
+    if (path === '/workflow-dmn/dmn-rule/execute') {
+      const v = opts.body.inputVariables
+      const up = v.dm_nguong_truong_phong < v.soTien
+      return { resultVariables: [[{ name: 'capDuyet', value: up ? 'ban-giam-doc' : 'truong-phong' }, { name: 'lyDoChuyenCap', value: up ? 'Vượt ngưỡng Trưởng phòng được duyệt' : '' }]] }
+    }
     const by = (r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'ref') || r.ref === val(url, 'ref'))
     if (url.pathname === '/data/quy_che') return db.quy_che.filter(by)
     if (url.pathname === '/data/quy_che_dieu') return db.dieu.filter((r) => by(r) && (!val(url, 'phien_ban') || r.phien_ban === +val(url, 'phien_ban'))).map(({ ma, phien_ban, ...c }) => c)
@@ -882,6 +891,40 @@ test('mock quy chế answers have the BFF shape: all seven routes, a new version
     assert.equal(mockStatus(() => F.quyCheLink('admin', s, s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'khong-co#r9', trangThai: 'dong-y' })), 400)
     // The mock's errors carry the BFF's words.
     assert.throws(() => F.quyCheDetail('admin', s, 'khong-co'), { status: 404, body: { message: 'Không tìm thấy quy chế này' } })
+  } finally { await app.close() }
+})
+
+test('mock simulation answers have the BFF shape: the detail flag, the form with a suggestion, a run with a move, the same refusals', async () => {
+  const { app, call } = await realQuyChe()
+  try {
+    const text = (n) => `Điều 4. Thẩm quyền phê duyệt\nTrưởng phòng được duyệt khoản chi đến ${n} đồng.`
+    await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: text('5.000.000') })
+    const base = '/api/quy-che/quy-che-chi-tieu'
+    await call('POST', `${base}/lien-ket`, { ref: 'Điều 4', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'dong-y' })
+    await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: text('3.000.000') })
+    const detail = await call('GET', base)
+    const form = await call('GET', `${base}/mo-phong?ref=${encodeURIComponent('Điều 4')}`)
+    const run = await call('POST', `${base}/mo-phong`, { ref: 'Điều 4', thayDoi: [{ donVi: 'mkt', nguong: 3e6 }] })
+    assert.equal(detail.dieu[0].moPhong, true)
+    assert.deepEqual(form.goiY, { cu: 5e6, moi: 3e6, tuPhienBan: 1 })
+    assert.equal(run.doiCap, 1)
+
+    const s = F.quyCheSeed()
+    const t = F.quyCheDetail('admin', s, s.ma).dieu.map((d) => `${d.ref}. ${d.tieuDe}\n${d.noiDung}`).join('\n').replace('5.000.000', '3.000.000')
+    F.quyCheRegister('admin', s, { ten: 'Quy chế chi tiêu', text: t })
+    const mForm = F.quyCheMoPhongForm('admin', s, s.ma, 'Điều 4')
+    assert.deepEqual(mForm.goiY, form.goiY)
+    // The rest of the detail is compared by the test above; here only the new flag, on every clause of both sides.
+    assert.ok([detail, F.quyCheDetail('admin', s, s.ma)].every((d) => d.dieu.every((c) => typeof c.moPhong === 'boolean')))
+    assert.deepEqual(F.quyCheDetail('admin', s, s.ma, 1).dieu.map((c) => c.moPhong).filter(Boolean), [], 'an old version is never simulated')
+    sameShape([form], [mForm])
+    sameShape([run], [F.quyCheMoPhong('admin', s, s.ma, { ref: 'Điều 4', thayDoi: [{ donVi: 'mkt', nguong: 3e6 }] })])
+    const status = async (method, url, payload) => (await app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })).statusCode
+    const mockStatus = (fn) => { try { fn(); return 200 } catch (e) { return e.status } }
+    assert.equal(await status('GET', `${base}/mo-phong?ref=${encodeURIComponent('Điều 9')}`), 400)
+    assert.equal(mockStatus(() => F.quyCheMoPhongForm('admin', s, s.ma, 'Điều 9')), 400)
+    assert.equal(await status('POST', `${base}/mo-phong`, { ref: 'Điều 4', thayDoi: [{ donVi: 'khong-co', nguong: 1 }] }), 400)
+    assert.equal(mockStatus(() => F.quyCheMoPhong('admin', s, s.ma, { ref: 'Điều 4', thayDoi: [{ donVi: 'khong-co', nguong: 1 }] })), 400)
   } finally { await app.close() }
 })
 
