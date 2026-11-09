@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { goiYOf, gon } from '../goi-y.js'
+
+const f = (code, dimension, level, facts = {}) => ({ code, dimension, level, text: code, facts, path: [{ node: 'Request:x', label: 'Hồ sơ này' }], related: [] })
+const BUDGET = { limit: 600e6, approved: 430e6, pending: 0, amount: 80e6, remaining: 90e6, runOut: null, yearEnd: '2026-12-31' }
+const words = (s) => s.trim().split(/\s+/).length
+
+test('short money: tỷ, tr, nghìn', () => {
+  assert.equal(gon(9_900_000), '9,9 tr')
+  assert.equal(gon(80_000_000), '80 tr')
+  assert.equal(gon(1_135_600_186), '1,1 tỷ')
+  assert.equal(gon(850_000), '850 nghìn')
+  assert.equal(gon(-5_000_000), '-5 tr')
+})
+
+test('everything fine: "Có thể duyệt", approve first, one chip per dimension', () => {
+  const g = goiYOf({ budget: BUDGET, price: null, factors: [f('budget.usage', 'budget', 'thap', { used: 85 }),
+    f('precedent.similar', 'precedent', 'thap', { similar: 4, bad: 0 })] })
+  assert.equal(g.muc, 'ok')
+  assert.equal(g.ketLuan, 'Có thể duyệt')
+  assert.equal(g.nut, 'duyet')
+  assert.deepEqual(g.chips.map((c) => [c.ma, c.muc, c.nhan]), [
+    ['budget.usage', 'ok', 'Ngân sách 85% sau khoản này'], ['precedent.similar', 'ok', '4/4 khoản tương tự duyệt ngay']])
+  assert.deepEqual(g.nganSach, { han: 600e6, daDung: 430e6, khoanNay: 80e6, con: 90e6 })
+})
+
+test('a warning: "Nên duyệt, nhưng xem lại <topic>", the worst chip first, at most 4 chips', () => {
+  const g = goiYOf({ budget: BUDGET, price: { amounts: [69e6, 70e6, 72e6], median: 70e6, amount: 80e6, diff: 0.143 }, factors: [
+    f('budget.usage', 'budget', 'thap', { used: 85 }), f('precedent.similar', 'precedent', 'thap', { similar: 4, bad: 0 }),
+    f('anomaly.newVendor', 'anomaly', 'trung-binh'), f('knockon.recurring', 'knockon', 'thap')] })
+  assert.equal(g.muc, 'luu-y')
+  assert.equal(g.ketLuan, 'Nên duyệt, nhưng xem lại giá')
+  assert.equal(g.nut, 'duyet')
+  assert.deepEqual(g.chips.map((c) => [c.ma, c.muc]), [['gia', 'luu-y'], ['anomaly.newVendor', 'luu-y'], ['budget.usage', 'ok'], ['knockon.recurring', 'ok']])
+  assert.equal(g.chips[0].nhan, 'Giá +14% so với thường lệ')
+  assert.deepEqual(g.gia, { diem: [69e6, 70e6, 72e6], trungVi: 70e6, khoanNay: 80e6, chenh: 0.143 })
+})
+
+test('a blocking signal: "Nên trả lại: …", the send-back button first', () => {
+  const g = goiYOf({ budget: { ...BUDGET, remaining: -30e6 }, price: null, factors: [f('budget.usage', 'budget', 'nghiem-trong', { used: 105 }),
+    f('anomaly.selfReview', 'anomaly', 'nghiem-trong')] })
+  assert.equal(g.muc, 'chan')
+  assert.equal(g.ketLuan, 'Nên trả lại: ngân sách 105% sau khoản này')
+  assert.equal(g.nut, 'tra-lai')
+})
+
+test('a price 30% above the median blocks', () => {
+  const g = goiYOf({ budget: null, price: { amounts: [10e6, 10e6, 10e6], median: 10e6, amount: 13e6, diff: 0.3 }, factors: [] })
+  assert.equal(g.muc, 'chan')
+  assert.equal(g.ketLuan, 'Nên trả lại: giá +30% so với thường lệ')
+})
+
+test('nothing known: grey, "Chưa đủ dữ liệu để gợi ý"', () => {
+  for (const impact of [{ budget: null, price: null, factors: [] }, { budget: null, price: null, factors: [f('budget.none', 'budget', null), f('precedent.insufficient', 'precedent', null, { similar: 1 })] }]) {
+    const g = goiYOf(impact)
+    assert.equal(g.muc, 'chua-kiem-tra')
+    assert.equal(g.ketLuan, 'Chưa đủ dữ liệu để gợi ý')
+    assert.equal(g.nut, 'duyet')
+  }
+})
+
+test('every verdict is at most 12 words and every chip names its proof', () => {
+  const codes = [['budget.usage', 'budget', { used: 105 }], ['budget.runOut', 'budget'], ['budget.nearThreshold', 'budget', { headThreshold: 50e6 }],
+    ['knockon.pendingShortfall', 'knockon', { count: 2 }], ['knockon.recurring', 'knockon'], ['precedent.similar', 'precedent', { similar: 5, bad: 3 }],
+    ['precedent.highAmount', 'precedent'], ['anomaly.split', 'anomaly', { total: 120e6 }], ['anomaly.sharedContact', 'anomaly'],
+    ['anomaly.selfReview', 'anomaly'], ['anomaly.newVendor', 'anomaly'], ['anomaly.assetHeld', 'anomaly'], ['anomaly.dataConflict', 'anomaly'], ['khac.moi', 'anomaly']]
+  for (const level of ['trung-binh', 'cao', 'nghiem-trong']) {
+    for (const [code, dim, facts] of codes) {
+      const g = goiYOf({ budget: null, price: null, factors: [f(code, dim, level, facts)] })
+      assert.ok(words(g.ketLuan) <= 12, `${code} ${level}: ${g.ketLuan}`)
+      assert.ok(g.chips[0].nhan.length <= 40, `${code}: ${g.chips[0].nhan}`)
+      assert.ok(Array.isArray(g.chips[0].canCu) && g.chips[0].canCu.length, code)
+    }
+  }
+})
