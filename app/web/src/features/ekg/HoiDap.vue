@@ -39,7 +39,7 @@ async function ask() {
   error.value = ''
   close()
   try {
-    answer.value = await api('/hoi-dap', { method: 'POST', body: { cauHoi: question.value.trim() } })
+    answer.value = await api('/tro-ly', { method: 'POST', body: { cauHoi: question.value.trim() } })
   } catch (e) {
     answer.value = null
     error.value = errorText(e)
