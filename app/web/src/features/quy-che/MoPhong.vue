@@ -74,11 +74,11 @@ const columns = [
       <ul class="flex flex-col">
         <li v-for="r in rows" :key="r.donVi" class="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-smoke py-2 sm:grid-cols-4 sm:items-center">
           <span class="col-span-2 wrap-anywhere">{{ r.ten }}<span v-if="r.goiY" class="text-fog"> · đã điền sẵn</span></span>
-          <label class="flex flex-col gap-1">
+          <label class="flex flex-col justify-end gap-1">
             <span class="text-fog sm:hidden">Ngưỡng trưởng phòng (triệu)</span>
             <input v-model="r.nguongTrieu" type="number" min="0" step="any" :class="input" :aria-label="`Ngưỡng trưởng phòng của ${r.ten} (triệu đồng)`" />
           </label>
-          <label class="flex flex-col gap-1">
+          <label class="flex flex-col justify-end gap-1">
             <span class="text-fog sm:hidden">Hạn mức năm (triệu)</span>
             <input v-model="r.hanMucTrieu" type="number" min="0" step="any" :class="input" :aria-label="`Hạn mức năm của ${r.ten} (triệu đồng)`" />
           </label>
