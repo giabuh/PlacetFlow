@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// The assistant's routes through the real app, with a fake gateway and a fake Hỏi đáp.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../../index.js'
+import { HttpError } from '../../errors.js'
+
+async function harness(t, { leader = true } = {}) {
+  const seen = []
+  const gw = async (token, path, opts = {}) => {
+    seen.push([token, opts.method ?? 'GET', path])
+    if (path === '/data/rpc/tro_ly_ghi') return null
+    if (path.startsWith('/data/tro_ly_nhat_ky?at=lt.')) return null
+    if (path === '/data/rpc/tro_ly_xem_duoc') return leader
+    if (path.startsWith('/data/tro_ly_nhat_ky_xem?select=cach')) return [{ cach: 'ai', ket_qua: 'tra-loi', ms: 900 }]
+    if (path.startsWith('/data/tro_ly_nhat_ky_xem?')) return [{ id: 7, cau_hoi: 'x' }]
+    if (path.startsWith('/data/cau_hinh?')) return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const hoiDap = { ask: async (user, q) => ({ answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null }) }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap,
+    ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
+  t.after(() => app.close())
+  const call = (method, url, payload, auth = true) => app.inject({ method, url, headers: auth ? { authorization: 'Bearer test' } : {}, ...(payload && { payload }) })
+  return { seen, call }
+}
+
+test('POST /api/tro-ly answers as the signed-in person and writes the log with the service token', async (t) => {
+  const { seen, call } = await harness(t)
+  const res = await call('POST', '/api/tro-ly', { cauHoi: '  ngân sách còn bao nhiêu?  ' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().answer.text, 'đáp: ngân sách còn bao nhiêu?')
+  assert.equal(res.json().cach, 'ai')
+  assert.deepEqual(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi').slice(0, 2), ['service', 'POST'])
+})
+
+test('no way to ask as someone else, and no sign-in no answer', async (t) => {
+  const { call } = await harness(t)
+  const res = await call('POST', '/api/tro-ly', { cauHoi: 'việc của tôi', asUser: 'giamdoc', username: 'giamdoc' })
+  assert.equal(res.statusCode, 200)
+  assert.equal((await call('POST', '/api/tro-ly', { cauHoi: 'việc của tôi' }, false)).statusCode, 401)
+})
+
+test('a question must be text', async (t) => {
+  const { call } = await harness(t)
+  for (const cauHoi of [42, null, undefined, ['a']]) assert.equal((await call('POST', '/api/tro-ly', { cauHoi })).statusCode, 400)
+})
+
+test('the old unlogged route is gone', async (t) => {
+  const { call } = await harness(t)
+  assert.equal((await call('POST', '/api/hoi-dap', { cauHoi: 'ngân sách' })).statusCode, 404)
+})
+
+test('the log: who may read it, filters checked, figures of the week', async (t) => {
+  const { seen, call } = await harness(t)
+  assert.deepEqual((await call('GET', '/api/tro-ly/nhat-ky/quyen')).json(), { xem: true })
+  const res = await call('GET', '/api/tro-ly/nhat-ky?donVi=mkt&kenh=web&ketQua=khong-du')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().items, [{ id: 7, cau_hoi: 'x' }])
+  assert.equal(res.json().thongKe.tong, 1)
+  assert.ok(seen.filter((s) => s[2].startsWith('/data/tro_ly_nhat_ky_xem')).every((s) => s[0] === 'user'), 'read with the reader token')
+  for (const q of ['donVi=mkt%27', 'kenh=email', 'ketQua=x', `donVi=${'a'.repeat(41)}`, 'donVi=a&donVi=b']) {
+    assert.equal((await call('GET', `/api/tro-ly/nhat-ky?${q}`)).statusCode, 400, q)
+  }
+})
+
+test('the log is refused to someone who may not read it', async (t) => {
+  const { call } = await harness(t, { leader: false })
+  assert.deepEqual((await call('GET', '/api/tro-ly/nhat-ky/quyen')).json(), { xem: false })
+  assert.equal((await call('GET', '/api/tro-ly/nhat-ky')).statusCode, 403)
+})

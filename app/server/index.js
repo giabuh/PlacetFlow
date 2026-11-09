@@ -58,6 +58,11 @@ import { createNguonNgoai } from './ekg/nguon-ngoai.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
+import { createHoiDap } from './ekg/hoi-dap.js'
+import { createTroLy } from './tro-ly/tro-ly.js'
+import { createQueue } from './tro-ly/hang-doi.js'
+import { createNhatKy } from './tro-ly/nhat-ky.js'
+import { troLyRoutes } from './tro-ly/routes.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
@@ -128,11 +133,15 @@ const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, re
 const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
+// One Hỏi đáp for its own routes and for the assistant, which is the only way to ask it a question.
+const hoiDap = deps.hoiDap ?? createHoiDap({ gw, embedder, log: app.log })
+const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
+const troLy = createTroLy({ hoiDap, queue: createQueue(), nhatKy })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, nhatKy }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -152,6 +161,7 @@ goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
+troLyRoutes(app, ctx)
 quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 thayDoiRoutes(app, ctx)
@@ -163,6 +173,7 @@ app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 app.decorate('nguonNgoai', nguonNgoai)
 app.decorate('ekg', ekg)
+app.decorate('troLy', troLy)
 // The chat bot, set by the main block when chat is on: "Gửi bản tin ngay" posts through it.
 app.decorate('chat', null)
 

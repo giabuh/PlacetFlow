@@ -353,7 +353,7 @@ export function impactSlice(id) {
   }
 }
 
-// Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/hoi-dap, GET /api/hoi-dap/nut/:key and
+// Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/tro-ly, GET /api/hoi-dap/nut/:key and
 // GET /api/tasks/:id/tuong-tu.
 export const hoiDapQuyen = () => ({ xem: true })
 
@@ -369,6 +369,8 @@ export const hoiDapAnswer = () => ({
     { tool: 'ngan_sach', label: 'Xem ngân sách năm nay', count: 1 },
   ],
   search: 'semantic',
+  cach: 'ai',
+  rieng: true,
 })
 
 export const hoiDapNode = (key) => ({

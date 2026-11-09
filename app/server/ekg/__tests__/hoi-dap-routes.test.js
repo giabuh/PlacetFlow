@@ -38,19 +38,6 @@ async function harness(t) {
   return { state, call }
 }
 
-test('a question is 3 to 500 characters after trimming', async (t) => {
-  const { state, call } = await harness(t)
-  for (const cauHoi of ['ab', '  ab  ', 'a'.repeat(501), 42]) {
-    const res = await call('POST', '/api/hoi-dap', { cauHoi })
-    assert.equal(res.statusCode, 400)
-    assert.equal(res.json().message, 'Hãy nhập câu hỏi từ 3 đến 500 ký tự')
-  }
-  const ok = await call('POST', '/api/hoi-dap', { cauHoi: '  Chi bao nhiêu?  ' })
-  assert.equal(ok.statusCode, 200, ok.body)
-  assert.equal(ok.json().answer.by, 'ai')
-  assert.deepEqual(state.seen, [['ask', 'Chi bao nhiêu?']])
-})
-
 test('the page shows when the graph has an expense process; a failure hides it', async (t) => {
   const { state, call } = await harness(t)
   assert.deepEqual((await call('GET', '/api/hoi-dap/quyen')).json(), { xem: true })

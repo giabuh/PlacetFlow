@@ -710,7 +710,7 @@ test('mock impact answers have the BFF shape; a process without amount and unit 
 test('mock Hỏi đáp answers have the BFF shape: permission, question with its three kinds of citation, node card, similar requests', async () => {
   const [quyen] = await realAll('tp', ['/api/hoi-dap/quyen'])
   sameShape([quyen], [F.hoiDapQuyen()])
-  const [answer, node, similar] = await realAll('tp', [['/api/hoi-dap', { cauHoi: 'Năm nay chi bao nhiêu cho in ấn?' }], '/api/hoi-dap/nut/Request%3Api%3Ahd-001', '/api/tasks/t6/tuong-tu'])
+  const [answer, node, similar] = await realAll('tp', [['/api/tro-ly', { cauHoi: 'Năm nay chi bao nhiêu cho in ấn?' }], '/api/hoi-dap/nut/Request%3Api%3Ahd-001', '/api/tasks/t6/tuong-tu'])
   assert.equal(answer.answer.by, 'ai')
   assert.ok(answer.citations.some((c) => !c.open), 'an aggregate citation')
   sameShape([answer], [F.hoiDapAnswer()])
