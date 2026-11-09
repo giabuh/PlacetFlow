@@ -91,3 +91,21 @@ test('every item opens the place where it is handled', () => {
     { now: Date.parse('2026-11-07T00:00:00Z'), names: new Map() })
   assert.deepEqual(od.link, { route: 'operations', query: { 'quy-trinh': 'mua-sam' } })
 })
+
+test('every item carries the facts its card needs', () => {
+  const today = '2026-11-10'
+  const items = bulletinOf({ today, data: {
+    contacts: [{ vendor: { key: 'Vendor:mst:1', label: 'Ánh Dương' }, record: 'r1', via: 'phone', tail: '123', person: null }],
+    conflicts: [{ id: 7, concept: 'bankAccount', vendor: { key: 'Vendor:mst:1', label: 'Ánh Dương' }, master: 'Mua hàng', deviating: 'Kế toán', unit: 'mh', openedAt: '2026-11-08T03:00:00Z' }],
+    budgets: [{ unit: 'mkt', unitLabel: 'Phòng Marketing', limit: 600e6, approved: 500e6, burnPerMonth: 60e6, daysLeft: 20 }],
+    assets: [{ key: 'Record:ts:1', label: 'Bản quyền', name: 'Bản quyền thiết kế', department: 'Kho vận', unit: 'kho', expiresAt: '2026-11-28' }],
+  } })
+  const by = Object.fromEntries(items.map((i) => [i.code, i.facts]))
+  assert.deepEqual(by.sharedContact, { vendor: 'Ánh Dương' })
+  assert.deepEqual(by.dataConflict, { concept: by.dataConflict.concept, vendor: 'Ánh Dương', days: 2 })
+  assert.deepEqual(by.budgetRunOut, { unitName: 'Phòng Marketing', daysLeft: 20, left: 100e6 })
+  assert.deepEqual(by.warrantySoon, { name: 'Bản quyền thiết kế', days: 18 })
+  const [late] = overdueItems([{ processDefinitionId: 'mua-sam:3:x', taskDefinitionKey: 'tp-duyet', name: 'Trưởng phòng duyệt', createTime: '2026-11-01T00:00:00Z' }],
+    { now: Date.parse('2026-11-10T00:00:00Z'), names: new Map([['mua-sam', 'Mua sắm']]) })
+  assert.deepEqual(late.facts, { count: 1, process: 'Mua sắm', step: 'Trưởng phòng duyệt', processKey: 'mua-sam', stepKey: 'tp-duyet', days: 9 })
+})
