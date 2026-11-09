@@ -24,11 +24,12 @@ export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
     const p = parse(text)
     const row = { username: user.username, ho_ten: user.name ?? '', roles: user.roles ?? [], kenh, kenh_ten: kenhTen, lenh: p.lenh,
       cau_hoi: String(text ?? '').slice(0, 2000) }
-    const log = (extra) => nhatKy.ghi({ ...row, ...extra, ms: now() - start })
+    // Not awaited, so the answer never waits for the log: ghi catches its own errors and never rejects.
+    const log = (extra) => { nhatKy.ghi({ ...row, ...extra, ms: now() - start }) }
 
     if (p.lenh === 'tro-giup') {
       const out = fixed(helpText(p.unknown))
-      await log({ cach: 'luat', ket_qua: 'tra-loi', tra_loi: out.answer.text, so_can_cu: 0 })
+      log({ cach: 'luat', ket_qua: 'tra-loi', tra_loi: out.answer.text, so_can_cu: 0 })
       return out
     }
     if (p.text.length < MIN || p.text.length > MAX) throw new HttpError(400, TEXT.ngan)
@@ -38,16 +39,16 @@ export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
       a = await queue.run(user.username, () => orDown(GRAPH_DOWN, () => hoiDap.ask(user, p.text)))
     } catch (err) {
       if (err instanceof Busy) {
-        await log({ cach: 'ai', ket_qua: err.code, tra_loi: '', so_can_cu: 0 })
+        log({ cach: 'ai', ket_qua: err.code, tra_loi: '', so_can_cu: 0 })
         throw err.code === 'gioi-han' ? new HttpError(429, TEXT.gioiHan(err.retrySec)) : new HttpError(503, TEXT.ban)
       }
-      await log({ cach: 'ai', ket_qua: 'loi', tra_loi: '', so_can_cu: 0 })
+      log({ cach: 'ai', ket_qua: 'loi', tra_loi: '', so_can_cu: 0 })
       throw err
     }
     const cach = a.answer.by === 'ai' ? 'ai' : 'dung-san'
     // shortcut: "no source" stands for "not enough data" (Hỏi đáp does not return its du_du_lieu flag); return the flag if
     // the log's unanswered list fills with answers that were in fact fine.
-    await log({ cach, ket_qua: a.citations.length ? 'tra-loi' : 'khong-du', tra_loi: a.answer.text, so_can_cu: a.citations.length })
+    log({ cach, ket_qua: a.citations.length ? 'tra-loi' : 'khong-du', tra_loi: a.answer.text, so_can_cu: a.citations.length })
     // Every Hỏi đáp tool reads data scoped to the asker (plan 2 marks the shared ones, quy chế).
     return { ...a, cach, rieng: true }
   }

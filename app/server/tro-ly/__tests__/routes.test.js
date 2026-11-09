@@ -7,23 +7,24 @@ import { HttpError } from '../../errors.js'
 
 async function harness(t, { leader = true } = {}) {
   const seen = []
+  const asked = []
   const gw = async (token, path, opts = {}) => {
-    seen.push([token, opts.method ?? 'GET', path])
+    seen.push([token, opts.method ?? 'GET', path, opts.body])
     if (path === '/data/rpc/tro_ly_ghi') return null
     if (path.startsWith('/data/tro_ly_nhat_ky?at=lt.')) return null
     if (path === '/data/rpc/tro_ly_xem_duoc') return leader
-    if (path.startsWith('/data/tro_ly_nhat_ky_xem?select=cach')) return [{ cach: 'ai', ket_qua: 'tra-loi', ms: 900 }]
+    if (path.startsWith('/data/tro_ly_nhat_ky_xem?select=lenh')) return [{ cach: 'ai', ket_qua: 'tra-loi', ms: 900 }]
     if (path.startsWith('/data/tro_ly_nhat_ky_xem?')) return [{ id: 7, cau_hoi: 'x' }]
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const hoiDap = { ask: async (user, q) => ({ answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null }) }
+  const hoiDap = { ask: async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null }) }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap,
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
   t.after(() => app.close())
   const call = (method, url, payload, auth = true) => app.inject({ method, url, headers: auth ? { authorization: 'Bearer test' } : {}, ...(payload && { payload }) })
-  return { seen, call }
+  return { seen, asked, call }
 }
 
 test('POST /api/tro-ly answers as the signed-in person and writes the log with the service token', async (t) => {
@@ -36,10 +37,19 @@ test('POST /api/tro-ly answers as the signed-in person and writes the log with t
 })
 
 test('no way to ask as someone else, and no sign-in no answer', async (t) => {
-  const { call } = await harness(t)
+  const { seen, asked, call } = await harness(t)
   const res = await call('POST', '/api/tro-ly', { cauHoi: 'việc của tôi', asUser: 'giamdoc', username: 'giamdoc' })
   assert.equal(res.statusCode, 200)
+  assert.deepEqual(asked.map((u) => [u.token, u.username]), [['user', 'nv.mkt']])
+  assert.equal(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi')[3].p.username, 'nv.mkt')
   assert.equal((await call('POST', '/api/tro-ly', { cauHoi: 'việc của tôi' }, false)).statusCode, 401)
+})
+
+test('the route takes 60 requests a minute from one client, help and refusals included', async (t) => {
+  const { call } = await harness(t)
+  // /tro-giup never reaches the AI queue, so its own per-person limit cannot be what answers 429 here.
+  for (let i = 0; i < 60; i++) assert.equal((await call('POST', '/api/tro-ly', { cauHoi: '/tro-giup' })).statusCode, 200, `call ${i + 1}`)
+  assert.equal((await call('POST', '/api/tro-ly', { cauHoi: '/tro-giup' })).statusCode, 429)
 })
 
 test('a question must be text', async (t) => {

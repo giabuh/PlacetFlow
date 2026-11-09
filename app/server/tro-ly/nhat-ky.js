@@ -12,15 +12,20 @@ export function createNhatKy({ gw, bffToken, log, now = Date.now }) {
   let prunedAt = -Infinity
 
   async function ghi(row) {
+    let svc
     try {
-      const svc = await bffToken()
+      svc = await bffToken()
       await gw(svc, '/data/rpc/tro_ly_ghi', { method: 'POST', body: { p: row } })
-      if (now() - prunedAt > DAY) {
-        prunedAt = now()
-        await gw(svc, `/data/tro_ly_nhat_ky?at=lt.${new Date(now() - KEEP_DAYS * DAY).toISOString()}`, { method: 'DELETE' })
-      }
     } catch (err) {
       log?.warn({ err, detail: err.detail }, 'tro ly: log row not written')
+      return
+    }
+    if (now() - prunedAt <= DAY) return
+    prunedAt = now()
+    try {
+      await gw(svc, `/data/tro_ly_nhat_ky?at=lt.${new Date(now() - KEEP_DAYS * DAY).toISOString()}`, { method: 'DELETE' })
+    } catch (err) {
+      log?.warn({ err, detail: err.detail }, 'tro ly: old log rows not deleted')
     }
   }
 
@@ -35,7 +40,7 @@ export function createNhatKy({ gw, bffToken, log, now = Date.now }) {
 
   // shortcut: the week's figures come from at most WEEK_ROWS rows; compute them in SQL if an organization asks more than that.
   function tuan(user) {
-    const q = new URLSearchParams({ select: 'cach,ket_qua,ms', at: `gte.${new Date(now() - 7 * DAY).toISOString()}`, limit: String(WEEK_ROWS) })
+    const q = new URLSearchParams({ select: 'lenh,cach,ket_qua,ms', at: `gte.${new Date(now() - 7 * DAY).toISOString()}`, limit: String(WEEK_ROWS) })
     return gw(user.token, `/data/tro_ly_nhat_ky_xem?${q}`)
   }
 
@@ -47,8 +52,9 @@ export function createNhatKy({ gw, bffToken, log, now = Date.now }) {
 const nth = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]
 
 // The figures at the top of the log page: questions this week, share answered by a rule, answer time, unanswered questions.
+// A help request (/tro-giup) counts in the total but is not an answered question: it would inflate the rule share.
 export function thongKe(rows) {
-  const answered = rows.filter((r) => r.ket_qua === 'tra-loi' || r.ket_qua === 'khong-du')
+  const answered = rows.filter((r) => r.lenh !== 'tro-giup' && (r.ket_qua === 'tra-loi' || r.ket_qua === 'khong-du'))
   const ms = answered.map((r) => r.ms).sort((a, b) => a - b)
   const mid = ms.length % 2 ? ms[(ms.length - 1) / 2] : (ms[ms.length / 2 - 1] + ms[ms.length / 2]) / 2
   return {

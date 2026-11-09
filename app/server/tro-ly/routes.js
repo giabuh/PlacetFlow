@@ -7,9 +7,11 @@ import { thongKe, KENH, KET_QUA } from './nhat-ky.js'
 const CODE = /^[a-z0-9_-]{1,40}$/
 const NO_VIEW = 'Bạn không có quyền xem nhật ký trợ lý'
 const BAD = 'Bộ lọc không hợp lệ'
+// The AI queue limits AI questions per person; this bounds everything else per client, including the log rows each call writes.
+const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 
 export function troLyRoutes(app, { troLy, nhatKy, log }) {
-  app.post('/api/tro-ly', async (req) => {
+  app.post('/api/tro-ly', ROUTE_LIMIT, async (req) => {
     const q = req.body?.cauHoi
     if (typeof q !== 'string') throw new HttpError(400, TEXT.ngan)
     return troLy.hoi({ user: req.user, text: q.trim(), kenh: 'web' })

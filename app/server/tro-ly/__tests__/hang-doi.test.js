@@ -8,21 +8,32 @@ const gate = () => { let open; const p = new Promise((r) => { open = r }); retur
 const tick = () => new Promise((r) => setImmediate(r))
 
 test('at most `running` jobs at once; the rest wait in order', async () => {
-  const q = createQueue({ limits: { running: 2, waiting: 5, perMinute: 99 } })
+  const q = createQueue({ limits: { running: 2, waiting: 20, perMinute: 99 } })
   const gates = [gate(), gate(), gate()]
+  const late = gate()
   const started = []
-  const jobs = gates.map((g, i) => q.run(`u${i}`, async () => { started.push(i); await g.p; return i }))
+  let active = 0
+  let most = 0
+  const job = (name, p) => async () => { started.push(name); most = Math.max(most, ++active); await p; active--; return name }
+  const jobs = gates.map((g, i) => q.run(`u${i}`, job(i, g.p)))
   await tick()
   assert.deepEqual(started, [0, 1])
   assert.deepEqual(q.size(), { running: 2, waiting: 1 })
   gates[0].open()
+  // A newcomer on each of the next microtask turns, so one lands between job 0 freeing its slot and job 2 starting (awaiting
+  // jobs[0] first is too late: job 2 has started by then). The slot already belongs to job 2, so every newcomer must wait.
+  const newcomers = []
+  let turn = Promise.resolve()
+  for (let i = 0; i < 8; i++) turn = turn.then(() => { newcomers.push(q.run(`late${i}`, job(`late${i}`, late.p))) })
   assert.equal(await jobs[0], 0)
+  await turn
   await tick()
-  assert.deepEqual(started, [0, 1, 2], 'the freed slot goes to the waiting job')
-  // A newcomer arriving while the slot is handed over must not make three run at once.
-  assert.deepEqual(q.size(), { running: 2, waiting: 0 })
-  gates[1].open(); gates[2].open()
+  assert.deepEqual(started, [0, 1, 2], 'the freed slot goes to the waiting job, not a newcomer')
+  assert.deepEqual(q.size(), { running: 2, waiting: 8 })
+  late.open(); gates[1].open(); gates[2].open()
   assert.deepEqual(await Promise.all(jobs.slice(1)), [1, 2])
+  assert.equal((await Promise.all(newcomers)).length, 8)
+  assert.equal(most, 2, 'never three at once')
   assert.deepEqual(q.size(), { running: 0, waiting: 0 })
 })
 

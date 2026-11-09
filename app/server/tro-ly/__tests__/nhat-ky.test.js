@@ -44,6 +44,26 @@ test('a failed write is logged, never thrown: the answer still reaches the perso
   assert.deepEqual(warned, ['tro ly: log row not written'])
 })
 
+test('a failed prune is reported as such: the row itself was written', async () => {
+  const warned = []
+  const calls = []
+  const gw = async (token, path, opts = {}) => {
+    calls.push(opts.method)
+    if (opts.method === 'DELETE') throw new Error('down')
+    return null
+  }
+  const nk = createNhatKy({ gw, bffToken: async () => 'svc', log: { warn: (o, m) => warned.push(m) } })
+  await nk.ghi({ username: 'a' })
+  assert.deepEqual(calls, ['POST', 'DELETE'])
+  assert.deepEqual(warned, ['tro ly: old log rows not deleted'])
+})
+
+test('the week reads the command too, so help can be left out of the figures', async () => {
+  const { gw, calls } = fakeGw()
+  await createNhatKy({ gw, bffToken: async () => 'svc' }).tuan({ token: 'leader' })
+  assert.equal(new URL(`http://x${calls[0].path}`).searchParams.get('select'), 'lenh,cach,ket_qua,ms')
+})
+
 test('reading uses the reader own token and only known filters', async () => {
   const { gw, calls } = fakeGw()
   const nk = createNhatKy({ gw, bffToken: async () => 'svc' })
@@ -62,10 +82,11 @@ test('reading uses the reader own token and only known filters', async () => {
 test('the week figures', () => {
   assert.deepEqual(thongKe([]), { tong: 0, theoLuat: null, trungViMs: null, p95Ms: null, chuaTraLoi: 0 })
   const rows = [
-    { cach: 'luat', ket_qua: 'tra-loi', ms: 10 }, { cach: 'ai', ket_qua: 'tra-loi', ms: 1000 },
+    { lenh: 'han-muc', cach: 'luat', ket_qua: 'tra-loi', ms: 10 }, { cach: 'ai', ket_qua: 'tra-loi', ms: 1000 },
     { cach: 'ai', ket_qua: 'khong-du', ms: 2000 }, { cach: 'ai', ket_qua: 'gioi-han', ms: 1 },
     { cach: 'dung-san', ket_qua: 'tra-loi', ms: 3000 },
+    { lenh: 'tro-giup', cach: 'luat', ket_qua: 'tra-loi', ms: 0 },
   ]
-  // Rule share and times count only questions that got an answer (tra-loi or khong-du), not refusals.
-  assert.deepEqual(thongKe(rows), { tong: 5, theoLuat: 25, trungViMs: 1500, p95Ms: 3000, chuaTraLoi: 1 })
+  // Rule share and times count only questions that got an answer (tra-loi or khong-du), not refusals and not help requests.
+  assert.deepEqual(thongKe(rows), { tong: 6, theoLuat: 25, trungViMs: 1500, p95Ms: 3000, chuaTraLoi: 1 })
 })
