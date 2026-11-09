@@ -8,10 +8,10 @@
 //  - a task still open OVERDUE_HOURS after it was created: a reminder in the same places as the task (once per task).
 // It reads the candidate groups each process declares, so a process made in the designer is announced with no setting.
 // Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
-// with that role, puts everyone who signed in to chat in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
+// with that role, makes the chat account of every company account and puts it in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
 // At 7:30 Vietnam time it posts the risk bulletin (docs/ARCHITECTURE.md "Bản tin rủi ro"): the leaders' channel gets every
 // item, the channel of each unit head's role that unit's items; only items the channel was not told about in REMIND_DAYS.
-import { mmUsername } from './chat.js'
+import { mmUsername, gitlabUser } from './chat.js'
 import { loadConfig } from '../org/config.js'
 import { outcomeOf } from '../workflow/progress.js'
 import { SYSTEM_ADMIN } from '../org/users.js'
@@ -199,8 +199,25 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const bot = await botId()
     for (const id of have) if (!want.has(id) && id !== bot) await mm('DELETE', `/channels/${chId}/members/${id}`)
   }
+  // Every enabled company account gets its chat account now, as its first sign-in through Keycloak would make it (same
+  // username, email and SSO id, integrations/chat.js gitlabUser): people are in their unit channels and can be mentioned
+  // before they ever open the chat. One that Mattermost refuses (a clashing name or email) is skipped and told in the log.
+  async function syncAccounts() {
+    const res = await idp(`/users?first=0&max=${PAGE}&briefRepresentation=false`)
+    if (res.status !== 200) throw new Error(`company accounts: HTTP ${res.status}`)
+    const people = res.body.filter((u) => u.enabled !== false).map(gitlabUser)
+    if (!people.length) return
+    const have = new Set(((await mm('POST', '/users/usernames', people.map((u) => u.username))) ?? []).map((u) => u.username))
+    for (const u of people.filter((p) => !have.has(p.username))) {
+      const [first, ...last] = u.name.split(' ')
+      await mm('POST', '/users', { username: u.username, email: u.email, first_name: first, last_name: last.join(' '), auth_service: 'gitlab', auth_data: String(u.id) })
+        .catch((err) => log.warn({ err, username: u.username }, 'chat account not created'))
+    }
+  }
   async function syncTeam() {
     const tid = await team()
+    // The channels still follow the roles when the company accounts cannot be read.
+    await syncAccounts().catch((err) => log.warn({ err }, 'chat accounts not made'))
     const inTeam = new Set(((await mm('GET', `/teams/${tid}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id))
     const people = ((await mm('GET', `/users?per_page=${PAGE}&active=true`)) ?? []).filter((u) => !u.is_bot && u.username !== 'chat-admin')
     const admins = new Set(await accounts(await holders(SYSTEM_ADMIN)))

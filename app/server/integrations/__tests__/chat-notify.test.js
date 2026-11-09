@@ -291,3 +291,21 @@ test('sync names a role channel "<department> · <role>" and renames one made un
   await n.sync()
   assert.equal(renamed().length, 1, 'a second sync renames nothing')
 })
+
+test('sync makes the chat account of every enabled company account that has none, as its first sign-in would', async () => {
+  const f = fakes()
+  const made = []
+  const mm = async (method, path, body) => {
+    if (method === 'POST' && path === '/users/usernames') return [{ id: 'm1', username: 'giamdoc' }]
+    if (method === 'POST' && path === '/users') { made.push(body); if (body.username === 'trung') throw new Error('email taken') ; return { id: 'new' } }
+    return f.mm(method, path, body)
+  }
+  const kc = [{ id: 'beec5d8f-14e6-4fb4-a94d-155d3ea1938b', username: 'giamdoc' },
+    { id: '07156ad2-27bf-44b8-be4c-9740eff6e6ec', username: 'nv.mkt', firstName: 'An', lastName: 'Nguyễn Văn', email: 'an@x.vn' },
+    { id: '11111111-2222-3333-4444-555555555555', username: 'trung' },
+    { id: '22222222-2222-3333-4444-555555555555', username: 'nghi.viec', enabled: false }]
+  const idp = async (path) => ({ status: 200, body: path.startsWith('/users?') ? kc : [] })
+  await createNotifier({ mm, gw: f.gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
+  assert.deepEqual(made.map((u) => u.username), ['nv.mkt', 'trung'], 'only the missing, enabled ones; a refusal does not stop the rest')
+  assert.deepEqual(made[0], { username: 'nv.mkt', email: 'an@x.vn', first_name: 'Nguyễn', last_name: 'Văn An', auth_service: 'gitlab', auth_data: String(parseInt('07156ad227bf4', 16)) })
+})
