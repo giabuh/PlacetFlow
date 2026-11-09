@@ -330,9 +330,10 @@ app.post('/api/quy-che/:ma/mo-phong', async (req) => {
       if (tables.has(r.quyTrinh)) continue
       const key = (await w.info(r.quyTrinh))?.rules.find((k) => unpin(k) === r.decision)
       const shape = key ? tableOf(await dmnXml(gw, svc, key)) : null
-      if (!shape || !variablesOf(shape.inputs, { amount: 0, hasBudget: true, left: 0, head: 0 })) throw new HttpError(400, NO_SIM)
-      tables.set(r.quyTrinh, { key, ...shape })
+      // A table reading inputs a threshold change says nothing about is left out; the others still run.
+      if (shape && variablesOf(shape.inputs, { amount: 0, hasBudget: true, left: 0, head: 0 })) tables.set(r.quyTrinh, { key, ...shape })
     }
+    if (!tables.size) throw new HttpError(400, NO_SIM)
     const cases = casesOf({ requests, budgets, changes: thayDoi, processes: [...tables.keys()], today })
     if (cases.length > MAX_CASES) throw new HttpError(422, SIM_TOO_MANY)
     const decide = async (t, c, values) => resultOf((await executeDecision(gw, svc, t.key, variablesOf(t.inputs, { amount: c.amount, ...values })))[0], t.outputs)

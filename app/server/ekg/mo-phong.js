@@ -80,20 +80,23 @@ export function casesOf({ requests, budgets, changes, processes, today }) {
 
 export const MAX_LIST = 200
 const TOP = 'ban-giam-doc'
-// pairs: [{ case, now: { level, reason }, then: { level, reason } }]. "len": the new level is the board's; "ve": any other move.
+// pairs: [{ case, now: { level, reason }, then: { level, reason } }]. "len": moves onto the board's desk; "ve": moves off
+// it (a move between two other levels counts only in doiCap).
 export function summarize(pairs, units = new Map()) {
   const moved = pairs.filter((p) => p.now.level !== p.then.level)
     .sort((a, b) => a.case.day.localeCompare(b.case.day) || a.case.key.localeCompare(b.case.key))
   const up = moved.filter((p) => p.then.level === TOP).length
+  const down = moved.filter((p) => p.now.level === TOP).length
   const months = new Map()
   for (const p of moved) {
     const m = p.case.day.slice(0, 7)
     const row = months.get(m) ?? { thang: m, len: 0, ve: 0 }
-    row[p.then.level === TOP ? 'len' : 've']++
+    if (p.then.level === TOP) row.len++
+    if (p.now.level === TOP) row.ve++
     months.set(m, row)
   }
   return {
-    soDeNghi: pairs.length, doiCap: moved.length, len: up, ve: moved.length - up,
+    soDeNghi: pairs.length, doiCap: moved.length, len: up, ve: down,
     tien: moved.reduce((s, p) => s + p.case.amount, 0),
     vuotDinhMuc: pairs.filter((p) => p.case.then.left < p.case.amount && p.case.now.left >= p.case.amount).length,
     theoThang: [...months.values()].sort((a, b) => a.thang.localeCompare(b.thang)),
