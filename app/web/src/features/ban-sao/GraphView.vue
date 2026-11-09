@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The twin as a Neo4j-style circular graph (spec 10, C4). Shared by the explorer and the showcase. `readonly` (showcase):
-     fitted, no pan, zoom, hover, drag or selection. `pulsing` is a Set of node keys that glow for a moment. Token classes only. -->
+<!-- The twin as a Neo4j-style circular graph with spring motion (spec 10, C4). Shared by the explorer and the showcase.
+     `readonly` (showcase): fitted, no pan, zoom, hover, drag or selection. `pulsing` is a Set of node keys that glow. -->
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { layoutRadial, circleEdge } from './layout.js'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { layoutRadial, circleEdge, LINK_DIST } from './layout.js'
 import { nodeClasses, kindLabel, edgeLabel, groupOf } from './ban-sao.js'
 import { focusSet } from '../../ui/graph-draw.js'
 import { createDrag } from './drag.js'
@@ -20,11 +20,91 @@ const emit = defineEmits(['select'])
 
 const laid = computed(() => layoutRadial(props.nodes, props.edges))
 const byKey = computed(() => new Map(props.nodes.map((n) => [n.key, n])))
-// User-dragged node positions: { [key]: { cx, cy } }. Cleared on "Vừa khung" or when the node set resets.
-const customPos = ref({})
+
+// Live animated/dragged positions: { [key]: { cx, cy, vx, vy, pinned } }.
+const livePos = ref({})
+let rafId = 0
+
+function stopMotion() {
+  if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
+  rafId = 0
+}
+onBeforeUnmount(stopMotion)
+
+// Spring-physics animation tick: smoothly pulls nodes toward their target spring equilibrium and keeps LINK_DIST between neighbours.
+function startSpring() {
+  if (props.readonly || typeof requestAnimationFrame !== 'function' || rafId) return
+  const step = () => {
+    rafId = 0
+    const targets = new Map(laid.value.nodes.map((n) => [n.key, n]))
+    const next = { ...livePos.value }
+    let moving = false
+
+    // If a node is being dragged or pinned, pull its non-pinned neighbours toward LINK_DIST around it.
+    for (const e of laid.value.edges) {
+      const a = next[e.src]
+      const b = next[e.dst]
+      if (!a || !b) continue
+      const dx = b.cx - a.cx
+      const dy = b.cy - a.cy
+      const dist = Math.hypot(dx, dy) || 1
+      const force = ((dist - LINK_DIST) / dist) * 0.08
+      if (a.pinned && !b.pinned) {
+        b.vx = (b.vx ?? 0) - dx * force
+        b.vy = (b.vy ?? 0) - dy * force
+      } else if (b.pinned && !a.pinned) {
+        a.vx = (a.vx ?? 0) + dx * force
+        a.vy = (a.vy ?? 0) + dy * force
+      }
+    }
+
+    for (const [key, t] of targets) {
+      const cur = next[key]
+      if (!cur || cur.pinned) continue
+      const tx = t.cx
+      const ty = t.cy
+      const dx = tx - cur.cx
+      const dy = ty - cur.cy
+      const vx = ((cur.vx ?? 0) + dx * 0.16) * 0.72
+      const vy = ((cur.vy ?? 0) + dy * 0.16) * 0.72
+      if (Math.hypot(dx, dy) > 0.4 || Math.hypot(vx, vy) > 0.25) {
+        next[key] = { ...cur, cx: Math.round((cur.cx + vx) * 10) / 10, cy: Math.round((cur.cy + vy) * 10) / 10, vx, vy }
+        moving = true
+      } else {
+        next[key] = { ...cur, cx: tx, cy: ty, vx: 0, vy: 0 }
+      }
+    }
+    livePos.value = next
+    if (moving) rafId = requestAnimationFrame(step)
+  }
+  rafId = requestAnimationFrame(step)
+}
+
+// When nodes are added/expanded on the client, spawn new nodes from their parent's current position and bloom outward with spring motion.
+watch(() => laid.value.nodes, (nodes, prev) => {
+  if (typeof window === 'undefined' || props.readonly) return
+  const prevKeys = new Set((prev ?? []).map((n) => n.key))
+  const cur = { ...livePos.value }
+  let hasNew = false
+  for (const n of nodes) {
+    if (!cur[n.key]) {
+      const parentPos = n.parentKey ? (cur[n.parentKey] ?? nodes.find((p) => p.key === n.parentKey)) : null
+      if (prevKeys.size > 0 && parentPos) {
+        cur[n.key] = { cx: parentPos.cx, cy: parentPos.cy, vx: (n.cx - parentPos.cx) * 0.12, vy: (n.cy - parentPos.cy) * 0.12, pinned: false }
+        hasNew = true
+      } else {
+        cur[n.key] = { cx: n.cx, cy: n.cy, vx: 0, vy: 0, pinned: false }
+      }
+    } else if (!cur[n.key].pinned && (Math.abs(cur[n.key].cx - n.cx) > 1 || Math.abs(cur[n.key].cy - n.cy) > 1)) {
+      hasNew = true
+    }
+  }
+  livePos.value = cur
+  if (hasNew) startSpring()
+}, { immediate: true })
 
 const items = computed(() => laid.value.nodes.map((p) => {
-  const moved = customPos.value[p.key]
+  const moved = livePos.value[p.key]
   const cx = moved ? moved.cx : p.cx
   const cy = moved ? moved.cy : p.cy
   const node = byKey.value.get(p.key)
@@ -42,7 +122,7 @@ const itemByKey = computed(() => new Map(items.value.map((i) => [i.key, i])))
 const liveEdges = computed(() => laid.value.edges.map((e) => {
   const s = itemByKey.value.get(e.src)
   const d = itemByKey.value.get(e.dst)
-  if (!s || !d) return e
+  if (!s || !d) return { ...e, relLabel: e.kind ? edgeLabel(e.kind) : '' }
   const ce = circleEdge(s, d, e.kind)
   return { ...ce, relLabel: e.kind ? edgeLabel(e.kind) : '' }
 }))
@@ -58,7 +138,7 @@ const W = computed(() => Math.max(laid.value.width, 1))
 const H = computed(() => Math.max(laid.value.height, 1))
 const shape = computed(() => `${laid.value.width}x${laid.value.height}|${laid.value.nodes.map((n) => n.key).join(',')}`)
 watch([shape, () => props.selected], ([s, key], [before]) => {
-  if (s !== before) { k.value = 1; pan.value = { x: 0, y: 0 }; return }
+  if (s !== before && !before) { k.value = 1; pan.value = { x: 0, y: 0 }; return }
   if (props.readonly || !key || k.value <= 1) return
   const n = itemByKey.value.get(key)
   if (!n) return
@@ -74,7 +154,14 @@ const box = computed(() => {
   return `${(W.value - w) / 2 - pan.value.x} ${(H.value - h) / 2 - pan.value.y} ${w} ${h}`
 })
 const zoom = (f) => { k.value = Math.min(32, Math.max(0.25, k.value * f)) }
-const fit = () => { k.value = 1; pan.value = { x: 0, y: 0 }; customPos.value = {} }
+const fit = () => {
+  k.value = 1
+  pan.value = { x: 0, y: 0 }
+  const resetPos = {}
+  for (const n of laid.value.nodes) resetPos[n.key] = { ...(livePos.value[n.key] ?? n), pinned: false }
+  livePos.value = resetPos
+  startSpring()
+}
 function onWheel(e) {
   if (props.readonly || e.deltaY === 0) return
   e.preventDefault()
@@ -99,13 +186,18 @@ function move(e) {
   const rect = e.currentTarget.getBoundingClientRect()
   const unit = Math.max(W.value / k.value / Math.max(rect.width, 1), H.value / k.value / Math.max(rect.height, 1))
   if (draggingNodeKey.value) {
-    customPos.value = {
-      ...customPos.value,
-      [draggingNodeKey.value]: {
+    const key = draggingNodeKey.value
+    livePos.value = {
+      ...livePos.value,
+      [key]: {
         cx: Math.round((d.pan.cx + d.dx * unit) * 10) / 10,
         cy: Math.round((d.pan.cy + d.dy * unit) * 10) / 10,
+        vx: 0,
+        vy: 0,
+        pinned: true,
       },
     }
+    startSpring()
   } else {
     pan.value = { x: d.pan.x + d.dx * unit, y: d.pan.y + d.dy * unit }
   }
@@ -127,17 +219,17 @@ const focusKey = computed(() => [hovered.value, props.selected].find((key) => ke
 const focus = computed(() => focusSet(laid.value.edges, focusKey.value))
 const faded = (key) => !!focus.value && !focus.value.has(key)
 const edgeClass = (e) => {
-  if (!focus.value) return 'stroke-smoke stroke-1'
+  if (!focus.value) return 'stroke-steel stroke-1'
   return e.src === focusKey.value || e.dst === focusKey.value ? 'stroke-blue stroke-2' : 'stroke-smoke stroke-1 opacity-30'
 }
 const arrowClass = (e) => {
-  if (!focus.value) return 'fill-smoke'
+  if (!focus.value) return 'fill-steel'
   return e.src === focusKey.value || e.dst === focusKey.value ? 'fill-blue' : 'fill-smoke opacity-30'
 }
 const edgeLabelShown = (e) => {
   if (!e.relLabel) return false
   if (focusKey.value) return e.src === focusKey.value || e.dst === focusKey.value
-  return items.value.length <= 24
+  return items.value.length <= 36
 }
 </script>
 
@@ -148,9 +240,9 @@ const edgeLabelShown = (e) => {
       <g v-for="e in liveEdges" :key="`${e.src}|${e.dst}`">
         <path :d="e.d" fill="none" :class="edgeClass(e)" />
         <polygon :points="e.arrow" :class="arrowClass(e)" />
-        <g v-if="edgeLabelShown(e)">
-          <rect :x="e.mx - 34" :y="e.my - 9" width="68" height="17" rx="8" stroke-width="1" class="fill-canvas stroke-ash" />
-          <text :x="e.mx" :y="e.my + 3" text-anchor="middle" font-size="10" class="fill-fog">{{ e.relLabel }}</text>
+        <g v-if="edgeLabelShown(e)" :transform="`translate(${e.mx}, ${e.my}) rotate(${e.angle ?? 0})`">
+          <rect x="-38" y="-9" width="76" height="18" rx="9" stroke-width="1" class="fill-canvas stroke-ash" />
+          <text x="0" y="3.5" text-anchor="middle" font-size="10.5" font-weight="600" class="fill-charcoal">{{ e.relLabel }}</text>
         </g>
       </g>
       <g v-for="i in items" :key="i.key" :class="[readonly ? '' : 'cursor-pointer', faded(i.key) ? 'opacity-30 focus-visible:opacity-100' : '']"
@@ -158,14 +250,14 @@ const edgeLabelShown = (e) => {
         @pointerdown.stop="downNode(i, $event)" @click="click(i.key)" @keydown.enter.prevent="press(i.key)" @keydown.space.prevent="press(i.key)"
         @pointerenter="hover(i.key)" @pointerleave="hover(null)">
         <title>{{ i.node.label }}</title>
-        <circle :cx="i.cx" :cy="i.cy" :r="i.r" :class="nodeClasses(i.node.kind, { selected: selected === i.key, pulsing: pulsing.has(i.key) })" />
-        <circle :cx="i.cx" :cy="i.cy - 11" r="4.5" :class="i.group.bar" />
-        <text :x="i.cx" :y="i.cy + 6" text-anchor="middle" font-size="11" font-weight="600" class="fill-steel">{{ kindLabel(i.node.kind) }}</text>
-        <rect :x="i.cx - 84" :y="i.cy + i.r + 5" width="168" height="22" rx="11" stroke-width="1" class="fill-canvas stroke-ash" />
-        <text :x="i.cx" :y="i.cy + i.r + 20" text-anchor="middle" font-size="12" font-weight="500" class="fill-charcoal">{{ short(i.node.label) }}</text>
+        <circle :cx="i.cx" :cy="i.cy" :r="i.r + 4" :class="nodeClasses(i.node.kind, { selected: selected === i.key, pulsing: pulsing.has(i.key) })" />
+        <circle :cx="i.cx" :cy="i.cy" :r="i.r" :class="i.group.bar" />
+        <text :x="i.cx" :y="i.cy + 4" text-anchor="middle" font-size="11" font-weight="700" class="fill-canvas">{{ kindLabel(i.node.kind) }}</text>
+        <rect :x="i.cx - 84" :y="i.cy + i.r + 7" width="168" height="22" rx="11" stroke-width="1" class="fill-canvas stroke-ash" />
+        <text :x="i.cx" :y="i.cy + i.r + 22" text-anchor="middle" font-size="12" font-weight="600" class="fill-charcoal">{{ short(i.node.label) }}</text>
         <template v-if="i.node.an > 0">
-          <circle :cx="Math.round(i.cx + i.r * 0.72)" :cy="Math.round(i.cy - i.r * 0.72)" r="12" stroke-width="1.5" class="fill-canvas stroke-smoke" />
-          <text :x="Math.round(i.cx + i.r * 0.72)" :y="Math.round(i.cy - i.r * 0.72) + 4" text-anchor="middle" font-size="11" font-weight="600" class="fill-steel">+{{ i.node.an }}</text>
+          <circle :cx="Math.round(i.cx + i.r * 0.78)" :cy="Math.round(i.cy - i.r * 0.78)" r="12" stroke-width="1.5" class="fill-canvas stroke-charcoal" />
+          <text :x="Math.round(i.cx + i.r * 0.78)" :y="Math.round(i.cy - i.r * 0.78) + 4" text-anchor="middle" font-size="11" font-weight="700" class="fill-charcoal">+{{ i.node.an }}</text>
         </template>
       </g>
     </svg>

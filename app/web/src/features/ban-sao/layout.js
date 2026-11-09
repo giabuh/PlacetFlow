@@ -85,17 +85,18 @@ export function layoutFitting(nodes, edges, aspect = 16 / 9) {
   }
 }
 
-export const CIRCLE_R = 32
+export const CIRCLE_R = 28
 const HUB_KINDS = new Set(['Organization', 'Unit', 'Process', 'Policy'])
 const round1 = (n) => Math.round(n * 10) / 10
+export const LINK_DIST = 185
 
 export function radiusOf(kind) {
-  if (kind === 'Organization') return 40
-  if (HUB_KINDS.has(kind)) return 35
+  if (kind === 'Organization') return 36
+  if (HUB_KINDS.has(kind)) return 32
   return CIRCLE_R
 }
 
-// Straight Neo4j relationship line from source circle rim to target circle rim, with arrowhead polygon and midpoint.
+// Straight Neo4j relationship line from source circle halo to target circle halo, with arrowhead, midpoint and text angle.
 export function circleEdge(srcNode, dstNode, kind = '') {
   const dx = dstNode.cx - srcNode.cx
   const dy = dstNode.cy - srcNode.cy
@@ -104,18 +105,21 @@ export function circleEdge(srcNode, dstNode, kind = '') {
   const uy = dy / dist
   const nx = -uy
   const ny = ux
-  const r1 = srcNode.r ?? CIRCLE_R
-  const r2 = dstNode.r ?? CIRCLE_R
-  const sx = srcNode.cx + ux * (r1 + 2)
-  const sy = srcNode.cy + uy * (r1 + 2)
-  const tx = dstNode.cx - ux * (r2 + 5)
-  const ty = dstNode.cy - uy * (r2 + 5)
-  const tipX = dstNode.cx - ux * (r2 + 2)
-  const tipY = dstNode.cy - uy * (r2 + 2)
-  const w1x = tipX - ux * 9 + nx * 4.5
-  const w1y = tipY - uy * 9 + ny * 4.5
-  const w2x = tipX - ux * 9 - nx * 4.5
-  const w2y = tipY - uy * 9 - ny * 4.5
+  const r1 = (srcNode.r ?? CIRCLE_R) + 5
+  const r2 = (dstNode.r ?? CIRCLE_R) + 5
+  const sx = srcNode.cx + ux * r1
+  const sy = srcNode.cy + uy * r1
+  const tx = dstNode.cx - ux * (r2 + 6)
+  const ty = dstNode.cy - uy * (r2 + 6)
+  const tipX = dstNode.cx - ux * r2
+  const tipY = dstNode.cy - uy * r2
+  const w1x = tipX - ux * 11 + nx * 5
+  const w1y = tipY - uy * 11 + ny * 5
+  const w2x = tipX - ux * 11 - nx * 5
+  const w2y = tipY - uy * 11 - ny * 5
+  let deg = (Math.atan2(dy, dx) * 180) / Math.PI
+  if (deg > 90) deg -= 180
+  if (deg < -90) deg += 180
   const points = [{ x: round1(sx), y: round1(sy) }, { x: round1(tx), y: round1(ty) }]
   return {
     src: srcNode.key,
@@ -126,6 +130,7 @@ export function circleEdge(srcNode, dstNode, kind = '') {
     arrow: `${round1(tipX)},${round1(tipY)} ${round1(w1x)},${round1(w1y)} ${round1(w2x)},${round1(w2y)}`,
     mx: round1((sx + tx) / 2),
     my: round1((sy + ty) / 2),
+    angle: round1(deg),
   }
 }
 
@@ -261,12 +266,24 @@ export function layoutRadial(nodes, edges) {
     })
   }
 
-  // Deterministic collision-separation pass so circles and their bottom labels never overlap.
+  // Deterministic spring + repulsion pass so connected nodes keep a uniform distance and circles never overlap.
   const keys = unique.map((n) => n.key)
-  const MIN_X = 156
+  const MIN_X = 148
   const MIN_Y = 104
-  for (let iter = 0; iter < 28; iter++) {
-    let moved = false
+  for (let iter = 0; iter < 36; iter++) {
+    for (const e of validEdges) {
+      const a = pos.get(e.src)
+      const b = pos.get(e.dst)
+      const dx = b.cx - a.cx
+      const dy = b.cy - a.cy
+      const dist = Math.hypot(dx, dy) || 1
+      const target = e.src === root.key || e.dst === root.key ? Math.max(LINK_DIST, R1) : LINK_DIST
+      const f = ((dist - target) / dist) * 0.18
+      const fx = dx * f
+      const fy = dy * f
+      if (e.src !== root.key) { a.cx += fx; a.cy += fy }
+      if (e.dst !== root.key) { b.cx -= fx; b.cy -= fy }
+    }
     for (let i = 0; i < keys.length; i++) {
       for (let j = i + 1; j < keys.length; j++) {
         const a = pos.get(keys[i])
@@ -276,17 +293,15 @@ export function layoutRadial(nodes, edges) {
         if (Math.abs(dx) >= MIN_X || Math.abs(dy) >= MIN_Y) continue
         const norm = Math.hypot(dx / MIN_X, dy / MIN_Y) || 0.001
         if (norm >= 1) continue
-        const push = (1 - norm) * 0.38
+        const push = (1 - norm) * 0.42
         const ux = (dx || (i % 2 ? 1 : -1)) / (Math.hypot(dx, dy) || 1)
         const uy = (dy || (j % 2 ? 1 : -1)) / (Math.hypot(dx, dy) || 1)
         const px = ux * MIN_X * push
         const py = uy * MIN_Y * push
         if (keys[i] !== root.key) { a.cx -= px; a.cy -= py }
         if (keys[j] !== root.key) { b.cx += px; b.cy += py }
-        moved = true
       }
     }
-    if (!moved) break
   }
 
   const PAD_X = 110
@@ -310,7 +325,7 @@ export function layoutRadial(nodes, edges) {
     const r = radiusOf(n.kind)
     const cx = round1(p.cx + shiftX)
     const cy = round1(p.cy + shiftY)
-    return { key: n.key, cx, cy, r, x: round1(cx - r), y: round1(cy - r), w: r * 2, h: r * 2 }
+    return { key: n.key, parentKey: parent.get(n.key) ?? null, cx, cy, r, x: round1(cx - r), y: round1(cy - r), w: r * 2, h: r * 2 }
   })
   const nodeMap = new Map(outNodes.map((n) => [n.key, n]))
   const outEdges = validEdges.map((e) => circleEdge(nodeMap.get(e.src), nodeMap.get(e.dst), e.kind))
