@@ -191,3 +191,42 @@ test('the dialog shows Có / Không for unnamed booleans and an emptied name sto
   await page.input('vl-0-label', '')
   assert.equal(page.spec[0].label, '')
 })
+
+test('the popup is teleported out of the (overflow-clipped) row, fixed from the button, flips above, and focus does not scroll', async () => {
+  const { page } = await mount()
+  const listeners = {}
+  globalThis.innerHeight = 600; globalThis.innerWidth = 1000
+  globalThis.addEventListener = (n, f) => { listeners[n] = f }
+  globalThis.removeEventListener = (n) => { delete listeners[n] }
+  const getById = globalThis.document.getElementById
+  let focusOpts
+  globalThis.document.getElementById = (id) => { const el = getById(id); return el && { focus: (o) => { focusOpts = o; el.focus() } } }
+  try {
+    const root = page.need('p').parent
+    let rect = { left: 40, top: 100, bottom: 130, width: 200 }
+    root.getBoundingClientRect = () => rect
+    await page.click('p')
+    const popup = () => page.need('p-q').parent
+    const within = (n, top) => { for (; n; n = n.parent) if (n === top) return true; return false }
+    assert.equal(within(popup(), root), false, 'not inside the component root (nor its overflow-x-auto row)')
+    assert.match(popup().props.class, /\bfixed\b/)
+    assert.doesNotMatch(popup().props.class, /\babsolute\b/)
+    assert.deepEqual([popup().props.style.top, popup().props.style.left], ['134px', '40px'])
+    assert.deepEqual(focusOpts, { preventScroll: true })
+    // Scrolling the dialog moves the button: the popup follows, above it when there is no room below.
+    rect = { left: 40, top: 500, bottom: 530, width: 200 }
+    listeners.scroll({ target: { parent: null } }); await page.settle()
+    assert.equal(popup().props.style.bottom, '104px')
+    assert.equal(popup().props.style.top, undefined)
+    // Focus moving from the search box into the popup's own buttons keeps it open; leaving both closes it.
+    for (const n of [root, popup()]) n.contains = (t) => within(t, n)
+    popup().props.onFocusout({ relatedTarget: popup() }); await page.settle()
+    assert.ok(page.el('p-q'))
+    page.need('p-q').parent.props.onFocusout({ relatedTarget: null }); await page.settle()
+    assert.equal(page.el('p-q'), null)
+    assert.equal(listeners.scroll, undefined, 'listeners removed on close')
+  } finally {
+    globalThis.document.getElementById = getById
+    delete globalThis.innerHeight; delete globalThis.innerWidth; delete globalThis.addEventListener; delete globalThis.removeEventListener
+  }
+})

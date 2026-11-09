@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The cell of a Lựa chọn column: a search combobox over the column's own values, org groups and other sources. Typing a new name offers "Tạo"; the parent adds the picked entry to the column's list. No code is ever shown. -->
+<!-- The cell of a Lựa chọn column: a search combobox over the column's own values, org groups and other sources. Typing a new name offers "Tạo"; the parent adds the picked entry to the column's list. No code is ever shown.
+     The popup is teleported to body as position:fixed from the button's rect (as UiSelect does), so an overflow-x-auto row or a dialog never clips it; flipped above when there is no room below. -->
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../../core/terms.js'
 import { control } from '../../../ui/classes.js'
 import ValueIcon from './ValueIcon.vue'
@@ -23,6 +24,9 @@ const more = ref(false)
 const all = ref(false)
 const active = ref(0)
 const moved = ref(false) // the arrow keys have moved the highlight since the last typing
+const root = ref(null)
+const pop = ref(null)
+const pos = ref({})
 
 const values = computed(() => props.output.values ?? [])
 const current = computed(() => valueOfCell(props.output, props.modelValue))
@@ -83,11 +87,32 @@ function close() {
   more.value = false
   all.value = false
 }
+function place() {
+  const r = root.value?.getBoundingClientRect?.()
+  if (!r) return
+  const h = globalThis.innerHeight || 0, w = globalThis.innerWidth || 0
+  const below = h - r.bottom, flip = below < 360 && r.top > below
+  pos.value = {
+    left: `${Math.max(8, w ? Math.min(r.left, w - 272) : r.left)}px`, minWidth: `${r.width}px`,
+    maxHeight: `${Math.max(160, (flip ? r.top : below) - 8)}px`,
+    ...(flip ? { bottom: `${h - r.top + 4}px` } : { top: `${r.bottom + 4}px` }),
+  }
+}
+// A scroll inside the popup's own list leaves it where it is.
+const scrolled = (e) => { if (!pop.value?.contains?.(e.target)) place() }
+function listen(on) {
+  const m = on ? 'addEventListener' : 'removeEventListener'
+  globalThis[m]?.('scroll', scrolled, true)
+  globalThis[m]?.('resize', place)
+}
+watch(open, listen)
+onBeforeUnmount(() => listen(false))
 async function show() {
+  place()
   open.value = true
   active.value = Math.max(0, values.value.findIndex((v) => v === current.value))
   await nextTick()
-  document.getElementById(`${props.id}-q`)?.focus()
+  document.getElementById(`${props.id}-q`)?.focus({ preventScroll: true })
 }
 function key(e) {
   if (e.key === 'Escape') { e.preventDefault?.(); e.stopPropagation?.(); close(); document.getElementById(props.id)?.focus(); return }
@@ -106,22 +131,23 @@ function key(e) {
   active.value = (active.value + step + rows.value.length) % rows.value.length
 }
 const typedNow = (e) => { q.value = e.target.value; active.value = 0; moved.value = false }
-const away = (e) => { if (!e.currentTarget?.contains?.(e.relatedTarget)) close() }
+// The popup lives in body, so focus leaving the button or the popup closes only when it lands outside both.
+const away = (e) => { if (!root.value?.contains?.(e.relatedTarget) && !pop.value?.contains?.(e.relatedTarget)) close() }
 const optionClass = (i) => ['flex w-full cursor-pointer items-center gap-2 rounded-input px-2.5 py-1.5 text-left text-body', i === active.value ? 'bg-blue-tint text-blue' : 'hover:bg-paper']
 </script>
 
 <template>
-  <div class="relative" @focusout="away">
+  <div ref="root" class="relative" @focusout="away">
     <button :id="id" type="button" :class="[control, 'flex items-center justify-between gap-2 text-left', gone && 'border-red text-red']" aria-haspopup="listbox" :aria-expanded="open" @click="open ? close() : show()">
       <span class="truncate">{{ shown }}</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0 text-fog"><path d="m6 9 6 6 6-6" /></svg>
     </button>
-    <div v-if="open" class="absolute top-full left-0 z-30 mt-1 flex min-w-64 flex-col gap-0.5 rounded-card border border-ash bg-canvas p-1.5 shadow-pop">
+    <Teleport to="body"><div v-if="open" ref="pop" class="fixed z-50 flex min-w-64 flex-col gap-0.5 rounded-card border border-ash bg-canvas p-1.5 shadow-pop" :style="pos" @focusout="away">
       <button v-if="more" :id="`${id}-back`" type="button" class="flex items-center gap-1.5 rounded-input px-2.5 py-1.5 text-small text-fog hover:bg-paper" @click="more = false; active = 0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4"><path d="m15 18-6-6 6-6" /></svg>Quay lại
       </button>
       <input :id="`${id}-q`" :value="q" :class="control" type="text" role="combobox" aria-label="Tìm hoặc gõ tên mới" autocomplete="off" aria-autocomplete="list" aria-expanded="true" :aria-controls="`${id}-list`" :aria-activedescendant="rows.length ? `${id}-${rows[active]?.id ? rows[active].id : `o${active}`}` : undefined" @input="typedNow" @keydown="key" />
-      <div :id="`${id}-list`" role="listbox" :aria-label="shown" class="flex max-h-72 flex-col gap-0.5 overflow-y-auto" @mousedown.prevent>
+      <div :id="`${id}-list`" role="listbox" :aria-label="shown" class="flex max-h-72 min-h-0 flex-col gap-0.5 overflow-y-auto" @mousedown.prevent>
         <template v-for="s in sections" :key="s.title">
           <div class="px-2.5 pt-2 text-small font-semibold tracking-wide text-fog">{{ s.title }}</div>
           <div v-for="it in s.items" :id="`${id}-o${rowAt.get(it.entry)}`" :key="it.label + (it.entry.code ?? it.entry.var)" role="option" tabindex="-1" :aria-selected="it.entry === current" :class="optionClass(rowAt.get(it.entry))" @click="choose(it.entry)">
@@ -136,6 +162,6 @@ const optionClass = (i) => ['flex w-full cursor-pointer items-center gap-2 round
           <span aria-hidden="true">↵</span><span>{{ `Tạo “${typed}”` }}</span>
         </div>
       </div>
-    </div>
+    </div></Teleport>
   </div>
 </template>

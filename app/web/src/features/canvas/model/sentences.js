@@ -102,12 +102,12 @@ export function availableVars(graph, catalog, dataMap, nodeId, { withDataOnly = 
   const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
   for (const v of variablesOf(graph, catalog)) {
     if (v.id === 'initiator') { out.push({ id: v.id, label: v.label, kind: v.kind, group: 'Từ biểu mẫu' }); continue }
-    if (v.id.endsWith('_found')) continue
     const l = lookups.find((x) => v.id.startsWith(`${x.name}_`))
     if (l) {
       const c = v.id.slice(l.name.length + 1)
       const lookupNode = graph.nodes.find((n) => n.kind === 'lookup')
-      add(v.id, columnLabel(ctx, l.view, c), v.kind, `Từ Tra dữ liệu: ${sourceLabel(ctx, l.view)}`, lookupNode?.id)
+      // The found flag reads "<source>: có dữ liệu" (its own label), a column reads by its column name.
+      add(v.id, c === 'found' ? v.label : columnLabel(ctx, l.view, c), v.kind, `Từ Tra dữ liệu: ${sourceLabel(ctx, l.view)}`, lookupNode?.id)
       continue
     }
     const t = graph.tables.find((x) => x.role === 'value' && x.outputs.some((o) => o.name === v.id))

@@ -153,7 +153,25 @@ test('availableVars: must-available on every path, plus staff fields', () => {
   const dm = { f1: { producers: ['s'] }, cb_ho_ten: { producers: ['lk'] }, g1: { producers: ['st'] } }
   const ids = (n) => availableVars(g, catalog, dm, n).map((v) => v.id)
   assert.deepEqual(ids('j'), ['initiator', 'f1'])
-  assert.deepEqual(ids('after'), ['initiator', 'f1', 'cb_ho_ten'])
+  assert.deepEqual(ids('after'), ['initiator', 'f1', 'cb_found', 'cb_ho_ten'])
   assert.deepEqual(ids('x'), ['initiator', 'f1', 'g1'])
   assert.equal(availableVars(g, catalog, dm, 'x').at(-1).group, 'Từ người duyệt')
+})
+
+test('lookup found flags are available at the rule blocks after the lookups of the bundled mua-sam template', async () => {
+  const { readTemplate } = await import('../../../../../server/canvas/templates.js')
+  const { packageToGraph } = await import('../../../../../server/canvas/codec.js')
+  const { SOURCES } = await import('../../../../../test/support/test-sources.js')
+  const { CATALOG } = await import('./test-catalog.js')
+  const { graph: g } = packageToGraph(readTemplate(new URL('../../../../../processes/doanh-nghiep', import.meta.url).pathname, 'mua-sam'), { sources: SOURCES, templates: [] })
+  for (const node of ['rule', 'route']) {
+    const v = availableVars(g, CATALOG, dataMapOf(g, CATALOG), node)
+    for (const id of ['cb_found', 'dm_found']) {
+      const found = v.find((x) => x.id === id)
+      assert.ok(found, `${id} at ${node}`)
+      assert.equal(found.kind, 'boolean')
+      assert.match(found.label, /: có dữ liệu$/)
+      assert.match(found.group, /^Từ Tra dữ liệu: /)
+    }
+  }
 })
