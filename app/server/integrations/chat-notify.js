@@ -8,7 +8,9 @@
 //  - a task still open OVERDUE_HOURS after it was created: a reminder in the same places as the task (once per task).
 // It reads the candidate groups each process declares, so a process made in the designer is announced with no setting.
 // Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
-// with that role, makes the chat account of every company account and puts it in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
+// with that role, and each unit with people a private channel "don-vi-<unit>" holding its staff and its head (as
+// api.tro_ly_ghi counts them), where they ask the assistant with @dxos. It makes the chat account of every company account
+// and puts it in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
 // At 7:30 Vietnam time it posts the risk bulletin (docs/ARCHITECTURE.md "Bản tin rủi ro"): the leaders' channel gets every
 // item, the channel of each unit head's role that unit's items; only items the channel was not told about in REMIND_DAYS.
 import { mmUsername, gitlabUser } from './chat.js'
@@ -25,6 +27,8 @@ import { LEVEL_LABEL, day } from '../ekg/format.js'
 const TEAM = 'dxos'
 // Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
 const FULL_ADMIN = 'admin'
+// Prefix of a unit channel's key and name; a role code starting with it would be taken for a unit.
+const UNIT = 'don-vi-'
 const TICK_MS = 20_000
 // Someone who just opened the chat lands in the team and their channels within a minute.
 const SYNC_MS = 60_000
@@ -169,7 +173,8 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     let ch = await mm('GET', `/teams/${tid}/channels/name/${name}`)
     if (!ch) {
       const label = (labels.get(role) || role).slice(0, 64)
-      ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose: `Việc chờ ${label} duyệt, do bot DX-OS báo` })
+      const purpose = role.startsWith(UNIT) ? `Kênh chung của ${label}: hỏi trợ lý bằng @dxos` : `Việc chờ ${label} duyệt, do bot DX-OS báo`
+      ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose })
     }
     channels.set(role, ch.id)
     shown.set(role, ch.display_name)
@@ -186,10 +191,10 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     if (res.status !== 200) throw new Error(`holders of ${role}: HTTP ${res.status}`)
     return res.body.map((u) => u.username)
   }
-  async function syncChannel(role, chId) {
+  async function syncChannel(chId, people) {
     const tid = await team()
     // The full administrator may decide every task, so it reads every department channel.
-    const want = new Set(await accounts([...await holders(role), ...await holders(FULL_ADMIN)]))
+    const want = new Set(await accounts([...people, ...await holders(FULL_ADMIN)]))
     const have = ((await mm('GET', `/channels/${chId}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id)
     for (const id of want) {
       if (have.includes(id)) continue
@@ -234,16 +239,34 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const labelOf = (r) => (r.phong_ban && r.ten && r.phong_ban !== r.ten ? `${r.phong_ban} · ${r.ten}` : r.phong_ban || r.ten || r.ma)
     labels = new Map(roles.map((r) => [r.ma, labelOf(r).slice(0, 64)]))
     await syncTeam()
-    for (const r of roles) {
-      if (!r.phong_ban) continue
-      const id = await channel(r.ma)
-      // A channel made under an older name (or before a role was renamed) takes the current one.
-      if (shown.get(r.ma) !== labels.get(r.ma)) {
-        await mm('PUT', `/channels/${id}/patch`, { display_name: labels.get(r.ma) })
-        shown.set(r.ma, labels.get(r.ma))
+    // The role channels still follow the roles when the units cannot be read.
+    const units = await unitPeople().catch((err) => { log.warn({ err }, 'unit channels not synced'); return new Map() })
+    for (const [key, { label }] of units) labels.set(key, label)
+    for (const key of [...roles.filter((r) => r.phong_ban).map((r) => r.ma), ...units.keys()]) {
+      const id = await channel(key)
+      // A channel made under an older name (or before a role or unit was renamed) takes the current one.
+      if (shown.get(key) !== labels.get(key)) {
+        await mm('PUT', `/channels/${id}/patch`, { display_name: labels.get(key) })
+        shown.set(key, labels.get(key))
       }
     }
-    for (const [role, id] of channels) await syncChannel(role, id)
+    for (const [key, id] of channels) {
+      // A unit not read this time (or emptied) keeps its members until the next sync that reads it.
+      const people = key.startsWith(UNIT) ? units.get(key)?.people : await holders(key)
+      if (people) await syncChannel(id, people)
+    }
+  }
+  // Unit channel key → its name and people: the staff of the unit (nhan_su.can_bo) and the holders of its head role.
+  async function unitPeople() {
+    const svc = await bffToken()
+    const units = await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong')
+    const staff = await gw(svc, '/data/ns_can_bo?select=ma_cb,don_vi')
+    const out = new Map()
+    for (const u of units) {
+      const people = [...staff.filter((s) => s.don_vi === u.ma_dv).map((s) => s.ma_cb), ...(u.nhom_truong ? await holders(u.nhom_truong) : [])]
+      if (people.length) out.set(`${UNIT}${u.ma_dv}`, { label: String(u.ten || u.ma_dv).slice(0, 64), people })
+    }
+    return out
   }
 
   async function collect() {
