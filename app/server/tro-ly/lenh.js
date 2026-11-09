@@ -6,8 +6,8 @@ export const MIN = 3
 export const MAX = 500
 
 export const COMMANDS = {
-  hoi: { ai: true, mo: 'Hỏi tự do, chỉ bạn thấy câu trả lời', vd: '/hoi Ngân sách năm nay của phòng mình còn bao nhiêu?' },
-  'tro-giup': { ai: false, mo: 'Danh sách lệnh và ví dụ', vd: '/tro-giup' },
+  hoi: { ai: true, mo: 'Hỏi tự do, chỉ bạn thấy câu trả lời', vd: '/hoi Ngân sách năm nay của phòng mình còn bao nhiêu?', goiY: '[câu hỏi]' },
+  'tro-giup': { ai: false, mo: 'Danh sách lệnh và ví dụ', vd: '/tro-giup', goiY: '' },
 }
 
 const MENTION = /(^|\s)@dxos(?![\p{L}\p{N}_.-])[:,]?/giu
