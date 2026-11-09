@@ -139,6 +139,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 node ./scripts/e2e-ui.mjs
 ./scripts/e2e-sach.sh
 ./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (mặc định)
+./scripts/e2e-tro-ly-chat.sh    # trợ lý trong Chat (cần COMPOSE_PROFILES=chat; chạy cách nhau ít nhất 1 phút)
 ```
 
 ## Font của giấy PDF khi chạy test ngoài Docker

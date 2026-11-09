@@ -74,6 +74,13 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
 Ô **Hỏi về số liệu** nằm trên **Tổng quan**, ngay dưới bản tin, khi đồ thị có quy trình chi tiền (địa chỉ cũ `#/hoi-dap` mở Tổng quan). Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
 
+Hỏi trong Chat nội bộ (khi bật):
+
+- Nhắn riêng cho **DX-OS** (`dxos`) để hỏi như hỏi ChatGPT.
+- Gõ `@dxos` kèm câu hỏi trong kênh đơn vị; câu trả lời có dữ liệu riêng được gửi bằng tin nhắn riêng.
+- Gõ `/` để xem các lệnh (`/hoi`, `/tro-giup`).
+- Tài khoản Chat phải đăng nhập bằng tài khoản công ty thì trợ lý mới trả lời.
+
 ## Người vận hành quy trình
 
 Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình quản lý.

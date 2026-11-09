@@ -270,12 +270,14 @@ Những điều cần chú ý hôm nay, đọc từ đồ thị mà không cần
 
 ## Trợ lý
 
-Một bộ máy cho mọi cửa hỏi (ô "Hỏi" trên web; Mattermost ở bản sau). Người hỏi luôn là người đã đăng nhập: không trường nào trong yêu cầu chỉ định người khác.
+Một bộ máy cho mọi cửa hỏi (ô "Hỏi" trên web và Chat nội bộ). Người hỏi luôn là người đã đăng nhập: không trường nào trong yêu cầu chỉ định người khác.
 
 - Lệnh `/` dạng luật trả lời ngay, không gọi AI (`/tro-giup`; các lệnh tra hạn mức, quy chế, việc, đề nghị đến ở bản sau).
 - Câu tự do và `/hoi` qua hàng đợi AI (`server/tro-ly/hang-doi.js`): tối đa 2 câu chạy cùng lúc, 20 câu chờ, mỗi người 5 câu một phút; quá giới hạn trả 429 kèm số giây chờ, hàng đợi đầy trả 503. Lệnh luật không qua hàng đợi nên lúc đông vẫn trả lời được.
 - Câu hỏi đến Hỏi đáp bằng token người hỏi, nên row-level security của đồ thị quyết định dữ liệu.
 - Nhật ký `api.tro_ly_nhat_ky` (`app/sql/024_tro_ly.sql`): mỗi câu một dòng (người, phòng ban theo hồ sơ và vai trò trưởng đơn vị lúc hỏi, cửa hỏi, cách trả lời, kết quả, thời gian đo thật). Quyền đọc nằm trong view `api.tro_ly_nhat_ky_xem`: Ban Giám đốc và quản trị hệ thống đọc mọi dòng cùng câu trả lời, trưởng đơn vị đọc câu hỏi của đơn vị mình không kèm câu trả lời, người khác không đọc được. Dòng quá 180 ngày bị xóa.
+
+**Trợ lý trong Chat.** Bot `dxos` (`server/tro-ly/chat.js`) đọc tin mới qua WebSocket của Mattermost. Có ba cách hỏi: nhắn riêng cho bot, gõ `@dxos` trong một kênh, hoặc dùng lệnh `/` (`/hoi`, `/tro-giup`; Mattermost tự gợi ý lệnh khi gõ `/`). Bot nhận ra người viết (tên trong Chat cùng mã SSO của Keycloak, `server/tro-ly/danh-tinh.js`) rồi lấy token của chính người đó bằng token exchange của Keycloak (`audience=dxos-web`; chỉ `dxos-bff` được cấp quyền này, do `scripts/setup-chat.sh` cấp; tính năng preview của Keycloak 26.0), nên người hỏi thấy đúng những gì họ thấy trên web. Câu trả lời có dữ liệu riêng chỉ đi bằng tin nhắn riêng; trong kênh, luồng chỉ nhận dòng báo đã trả lời riêng. Câu hỏi được gắn ⏳ khi đang tra, ✅ khi xong, ⚠️ khi không trả lời được. Mattermost gọi lệnh `/` vào `/noi-bo/chat/lenh`: route này chỉ mở trong mạng Docker (cổng công khai trả 404) và kiểm token của lệnh. Cấu hình `service-only` của APISIX (`/workflow`, `/identity`) giờ chỉ nhận token của tài khoản dịch vụ. Kiểm đầu-cuối: `scripts/e2e-tro-ly-chat.sh`.
 
 ## Trợ lý gợi ý quy trình
 
