@@ -6,6 +6,7 @@ import { expenseConfig, requestFacts } from './expense.js'
 import { impactOf } from './impact.js'
 import { vnToday } from './dates.js'
 import { varsOf } from '../requests/instances.js'
+import { goiYOf } from '../tro-ly/goi-y.js'
 
 const enc = encodeURIComponent
 const CACHE = 500
@@ -64,7 +65,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
     return { level: impact.level, summary: await narrate(impact), budget: impact.budget, factors: impact.factors, graph: impact.graph,
-      syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+      goiY: goiYOf(impact), syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
 
   // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the

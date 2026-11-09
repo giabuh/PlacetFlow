@@ -13,6 +13,7 @@ import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
 import { impactOf } from '../../server/ekg/impact.js'
+import { goiYOf } from '../../server/tro-ly/goi-y.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
 import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.js'
@@ -411,7 +412,7 @@ export function impact(id, viewer = 'tp.hcth') {
   // The BFF's fixed sentence (server/ekg/narrate.js templateSummary, which the parity test holds this to); importing
   // narrate.js here would pull the Anthropic SDK into the browser bundle.
   const text = top ? `Mức ${LEVEL_LABEL[i.level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
-  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, syncedAt: slice.state.syncedAt, syncError: false }
+  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, goiY: goiYOf(i), syncedAt: slice.state.syncedAt, syncError: false }
 }
 // GET /api/ban-tin: the risk bulletin, worked out by the BFF's own rules (server/ekg/ban-tin.js) over a fixed read of the
 // graph and two waiting reviews, so the mock cannot drift from them. Dates follow today. The leader sees every item, the

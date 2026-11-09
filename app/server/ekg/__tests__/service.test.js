@@ -39,7 +39,9 @@ const count = (calls, prefix) => calls.filter((p) => p.startsWith(prefix)).lengt
 test('the impact of a task: level, summary, budget, factors, graph and the sync time', async () => {
   const { service } = harness()
   const res = await service.impactFor(REVIEWER, TASK, VARS)
-  assert.deepEqual(Object.keys(res), ['level', 'summary', 'budget', 'factors', 'graph', 'syncedAt', 'syncError'])
+  assert.deepEqual(Object.keys(res), ['level', 'summary', 'budget', 'factors', 'graph', 'goiY', 'syncedAt', 'syncError'])
+  assert.equal(typeof res.goiY.ketLuan, 'string')
+  assert.ok(['ok', 'luu-y', 'chan', 'chua-kiem-tra'].includes(res.goiY.muc))
   assert.equal(res.level, 'trung-binh', '45.000.000 đ is within 90% of the head\'s threshold')
   assert.deepEqual(res.summary, { text: 'Mức trung-binh', by: 'template' })
   assert.equal(res.budget.remaining, 555_000_000)
