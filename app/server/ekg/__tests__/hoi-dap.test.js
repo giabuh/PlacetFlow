@@ -180,6 +180,19 @@ test('a valid answer keeps the citations in its order; an aggregate opens the ca
   assert.deepEqual(out.steps, [{ tool: 'tim_ho_so', label: 'Tìm hồ sơ', count: 1 }, { tool: 'tong_hop', label: 'Tổng hợp theo đơn vị', count: 3 }])
 })
 
+test('an empty plan is outside the data: plain answer, no rows, no citations; only invalid steps keep the old fallback', async () => {
+  const h = harness({ plan: { buoc: [] }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'phòng marketing doanh thu tháng này bao nhiêu')
+  assert.match(out.answer.text, /^Câu này nằm ngoài dữ liệu mình có\./)
+  assert.equal(out.answer.by, 'mau')
+  assert.deepEqual(out.citations, [])
+  assert.deepEqual(out.steps, [])
+  assert.equal(out.search, null)
+  assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
+  const bad = await harness({ plan: { buoc: [{ cong_cu: 'xoa' }] }, answer: GOOD }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.match(bad.answer.text, /^Chưa có câu trả lời của AI/)
+  assert.equal(bad.citations.length, 1)
+})
 test('the model failing falls back with one warning, never a throw; a graph failure is a 502', async () => {
   for (const [plan, answer] of [[new Error('down'), GOOD], [FIND, new Error('down')], [{ nope: 1 }, GOOD]]) {
     const h = harness({ plan, answer })

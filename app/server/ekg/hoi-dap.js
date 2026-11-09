@@ -27,6 +27,7 @@ const TOOLS = ['tim_ho_so', 'tong_hop', 'ly_do', 'ngan_sach', 'xem']
 const MAX_FACTS = 30
 const MAX_ANSWER = 1200
 const ROWS_TEXT = 'Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.'
+const OUT_TEXT = 'Câu này nằm ngoài dữ liệu mình có. Mình tra được đề nghị chi, ngân sách và hạn mức, nhà cung cấp, loại chi và quy trình của tổ chức. Ví dụ: “Năm nay phòng mình đã chi bao nhiêu?”, “Ngân sách phòng mình còn bao nhiêu?”.'
 const NONE_TEXT = 'Không tìm thấy dữ liệu bạn được xem khớp với câu hỏi.'
 
 const STOP = new Set(('nam nay cua va cho cac nhung la co khong nao bao nhieu gi the mot duoc da trong voi ve phong minh toi ban hay nhat bang '
@@ -301,15 +302,21 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const cauHoi = String(question).trim()
       const cat = await catalogOf(user)
       let plan
+      let asked = 0
       try {
         const danhMuc = Object.fromEntries(Object.entries(cat.lists).map(([field, m]) => [field, [...m].map(([ma, e]) => ({ ma, ten: e.name }))]))
         const content = JSON.stringify({ cauHoi, namHienTai: yearNow(), homNay: vnToday(now()), danhMuc: { ...danhMuc, nam: cat.years } })
         const buoc = toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach').buoc
         if (!Array.isArray(buoc)) throw new Error('plan without steps')
+        asked = buoc.length
         plan = buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
         return fallback(user, cauHoi, cat, [])
+      }
+      if (!asked) {
+        log?.info?.('hoi dap: the question is outside the data')
+        return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null }
       }
       if (!plan.length) {
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
