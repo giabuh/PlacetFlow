@@ -5,6 +5,8 @@
 #     the realm is imported only once, so this also reaches installations made before the chat existed.
 #  2. A Mattermost system administrator nobody signs in as (sign-in by password is off), created first so that the
 #     first person to sign in does not become administrator.
+#  1b. Keycloak lets the client dxos-bff get an access token for a person (token exchange, audience dxos-web), so the chat
+#     assistant reads data as the person who asked. Only dxos-bff gets the grant.
 #  3. The bot "dxos" (system administrator: it creates the channels and adds people to them) and its token in .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,6 +39,23 @@ else
   printf '%s' "$client" | curl -sf -X PUT -H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json' \
     --data-binary @- "$kc/admin/realms/dxos/clients/$id" >/dev/null
 fi
+
+# 1b. Token exchange for the chat assistant (preview feature, enabled in docker-compose.yml). Safe to run again.
+A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
+R=$kc/admin/realms/dxos
+cid() { curl -sf "${A[@]}" "$R/clients?clientId=$1" | jq -r '.[0].id'; }
+rm_id=$(cid realm-management); bff_id=$(cid dxos-bff); web_id=$(cid dxos-web)
+AZ=$R/clients/$rm_id/authz/resource-server
+pol=$(curl -sf "${A[@]}" "$AZ/policy?name=tro-ly-bff" | jq -r '.[0].id // empty')
+if [ -z "$pol" ]; then
+  pol=$(curl -sf -X POST "${A[@]}" -d "{\"name\":\"tro-ly-bff\",\"clients\":[\"$bff_id\"],\"logic\":\"POSITIVE\"}" "$AZ/policy/client" | jq -r .id)
+fi
+grant() { # the scope permission id: only the policy tro-ly-bff decides it
+  local body; body=$(curl -sf "${A[@]}" "$AZ/permission/scope/$1" | jq --arg p "$pol" '. + {policies: [$p], decisionStrategy: "UNANIMOUS"}')
+  printf '%s' "$body" | curl -sf -X PUT "${A[@]}" --data-binary @- "$AZ/permission/scope/$1" >/dev/null
+}
+grant "$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/users-management-permissions" | jq -r '.scopePermissions.impersonate')"
+grant "$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/clients/$web_id/management/permissions" | jq -r '.scopePermissions["token-exchange"]')"
 
 # 2 and 3. Mattermost, through its local socket inside the container (no password or token needed)
 mm() { docker compose exec -T mattermost mmctl --local "$@"; }

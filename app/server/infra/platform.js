@@ -39,6 +39,22 @@ export async function serviceToken(clientId, secret) {
 export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
 export const usersToken = () => serviceToken('dxos-users', process.env.USERS_CLIENT_SECRET)
 
+// An access token for a person, issued to dxos-bff by Keycloak's token exchange (scripts/setup-chat.sh grants it) so the chat
+// assistant reads as the person who asked. audience dxos-web: the token gets dxos-web's mappers (database role app_user)
+// like a sign-in token; without it the token would carry dxos-bff's app_service role. The gateway's service-only routes
+// refuse it (they want the service account itself). Not cached here: the caller keeps it until near expiry.
+export async function tokenFor(userId) {
+  const res = await fetch(`${REALM}/protocol/openid-connect/token`, {
+    method: 'POST',
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', client_id: 'dxos-bff',
+      client_secret: process.env.BFF_CLIENT_SECRET, requested_subject: userId, audience: 'dxos-web',
+      requested_token_type: 'urn:ietf:params:oauth:token-type:access_token' }),
+    signal: AbortSignal.timeout(5000),
+  })
+  if (!res.ok) throw new Error(`token exchange: HTTP ${res.status}`)
+  return res.json()
+}
+
 // Keycloak admin API through the gateway. Unlike gw(), it hands back every HTTP status for the caller to map.
 export async function idp(path, { method = 'GET', body } = {}) {
   const headers = { Authorization: `Bearer ${await usersToken()}` }
