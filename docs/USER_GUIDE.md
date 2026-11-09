@@ -50,7 +50,7 @@ Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõ
 Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ trách).
 
 1. **Hộp việc** liệt kê hồ sơ đang chờ nhóm của bạn; lọc theo quy trình và theo nhãn AI.
-2. Mở một hồ sơ để xem:
+2. Mở một hồ sơ: dòng đầu là hồ sơ gì, bao nhiêu tiền, của ai, đơn vị nào. Ngay dưới là **Gợi ý của trợ lý** (quy trình có số tiền và đơn vị chịu chi): một câu kết luận ("Có thể duyệt", "Nên duyệt, nhưng xem lại …", "Nên trả lại: …"), các chip lý do (bấm để xem căn cứ), thanh ngân sách và các lần mua cùng loại trước đây. Kết luận do luật đọc từ dữ liệu, không do AI đoán. Nút **Duyệt** và **Trả lại kèm câu hỏi đã soạn** chỉ chọn sẵn quyết định ở khung **Quyết định**; trợ lý không tự duyệt, bạn vẫn bấm **Xác nhận**. Phần còn lại nằm trong **▸ Chi tiết hồ sơ**:
    - nội dung và tệp đính kèm người gửi nộp;
    - **Dữ liệu liên thông** tra từ các phòng ban (ví dụ tình trạng học tập, định mức còn lại);
    - kết quả luật điều kiện (bảng DMN): đạt, hoặc lý do chưa đạt;
