@@ -11,7 +11,6 @@ import { ago, dateTime, hours, number, personName, vietnamHour } from '../../cor
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
 import HoiDap from '../ekg/HoiDap.vue'
-import ChatBotPanel from '../integrations/ChatBotPanel.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -177,7 +176,6 @@ const closeSource = () => { sourceToken++; source.value = null }
 
     <BanTinPanel :ban-tin="banTin" />
     <HoiDap v-if="hoiDap" compact :busy="busy" />
-    <ChatBotPanel :busy="busy" />
 
     <template v-if="data">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

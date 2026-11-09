@@ -28,7 +28,6 @@ import { definitions, managersOf } from './workflow/definitions.js'
 import { userRoutes } from './org/users.js'
 import { unitRoutes } from './org/units.js'
 import { chatRoutes } from './integrations/chat.js'
-import { chatBotRoutes, startMattermostBot } from './integrations/chat-bot.js'
 import { appRoutes } from './integrations/apps.js'
 import { startChatNotifier } from './integrations/chat-notify.js'
 import { startWebhook } from './integrations/webhook.js'
@@ -145,7 +144,6 @@ insightRoutes(app, ctx)
 processRoutes(app, ctx)
 systemRoutes(app, ctx)
 chatRoutes(app, ctx)
-chatBotRoutes(app, ctx)
 appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
@@ -209,6 +207,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
-  startMattermostBot({ bot: app.chatBot, log: app.log })
   startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
 }
