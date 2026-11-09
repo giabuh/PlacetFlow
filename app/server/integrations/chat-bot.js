@@ -42,6 +42,36 @@ export const PERSONAS = [
 
 const PERSONA_BY_USER = new Map(PERSONAS.map((p) => [p.username, p]))
 
+const CHANNEL_PERSONA_MAP = {
+  'ban-giam-doc': 'giamdoc',
+  'town-square': 'giamdoc',
+  'off-topic': 'giamdoc',
+  'tp-mkt': 'tp.mkt',
+  'phong-marketing': 'tp.mkt',
+  'tp-kho': 'tp.kho',
+  'kho-van': 'tp.kho',
+  'ke-toan': 'ketoan',
+  'qt-tai-chinh': 'ketoan',
+  'phong-ke-toan': 'ketoan',
+  'tp-kd': 'nv.kd',
+  'phong-kinh-doanh': 'nv.kd',
+  'tp-mh': 'nv.mh',
+  'phong-mua-hang': 'nv.mh',
+}
+
+export const SLASH_COMMANDS_SPEC = [
+  { trigger: 'han-muc', desc: 'Tra cứu hạn mức phê duyệt & chứng từ cần thiết (Luật DMN)', hint: '[số tiền & nội dung, VD: 45tr mua thiết bị]' },
+  { trigger: 'quy-che', desc: 'Tra cứu quy chế chi tiêu & công tác phí nội bộ', hint: '[từ khóa, VD: công tác phí]' },
+  { trigger: 'ngan-sach', desc: 'Kiểm tra số dư ngân sách năm 2026 của bộ phận (Trưởng bộ phận & BGĐ)', hint: '[mã phòng tùy chọn: mkt | kho | ktoan]' },
+  { trigger: 'viec-cho', desc: 'Danh sách hồ sơ đang chờ duyệt của bộ phận (Trưởng bộ phận & BGĐ)', hint: '' },
+  { trigger: 'ncc', desc: 'Tra cứu nhà cung cấp đã xác thực trên Đồ thị EKG', hint: '' },
+  { trigger: 'tao-nhap', desc: 'Tạo đường dẫn biểu mẫu đề nghị điền sẵn thông tin', hint: '[nội dung & số tiền, VD: tạm ứng công tác 8tr]' },
+  { trigger: 'tom-tat', desc: 'Tóm tắt thẩm định rủi ro & tác động ngân sách', hint: '' },
+  { trigger: 'de-nghi', desc: 'Tra cứu tiến độ xử lý hồ sơ gần nhất của bộ phận', hint: '' },
+  { trigger: 'toan-canh', desc: 'Báo cáo điểm nghẽn & ngân sách toàn công ty (Chỉ Ban Giám đốc)', hint: '' },
+  { trigger: 'tro-giup', desc: 'Xem danh sách lệnh / và cách hỏi trợ lý @dxos', hint: '' },
+]
+
 const BUDGET_SNAPSHOT = {
   mkt: { capPhat: 1_200_000_000, daDung: 780_000_000, dangCho: 145_000_000, conLai: 275_000_000, warning: 'Đã sử dụng 77% hạn mức năm 2026' },
   kho: { capPhat: 950_000_000, daDung: 520_000_000, dangCho: 85_000_000, conLai: 345_000_000, warning: 'An toàn (63.6% hạn mức năm 2026)' },
@@ -90,8 +120,18 @@ export function fmtVnd(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')} ₫`
 }
 
-export function resolveActor(username, userObj = null) {
-  const clean = String(username || userObj?.username || 'nv.mkt').trim().toLowerCase()
+export function resolveActor(username, userObj = null, channelName = '') {
+  const rawClean = String(username || userObj?.username || 'nv.mkt').trim().toLowerCase()
+  const clean = rawClean === 'uadmin' ? 'admin' : rawClean
+  const ch = String(channelName || '').trim().toLowerCase()
+
+  // When an administrator (admin / uadmin) posts inside a specific department channel in Mattermost,
+  // adopt that channel's department persona so they can test department-scoped queries & RBAC directly in that channel.
+  if (clean === 'admin' && ch && CHANNEL_PERSONA_MAP[ch] && CHANNEL_PERSONA_MAP[ch] !== 'giamdoc') {
+    const channelPersona = PERSONA_BY_USER.get(CHANNEL_PERSONA_MAP[ch])
+    if (channelPersona) return channelPersona
+  }
+
   if (PERSONA_BY_USER.has(clean)) return PERSONA_BY_USER.get(clean)
   const groups = userObj?.groups || []
   if (groups.includes('ban-giam-doc') || groups.includes('quan-tri-he-thong') || clean === 'admin') {
@@ -212,7 +252,7 @@ export function parseBotInput(rawText) {
     intent = 'tom_tat'
   } else if (/\b(đề nghị của tôi|hồ sơ của tôi|đang ở bước nào|tra cứu)\b/.test(lower)) {
     intent = 'de_nghi'
-  } else if (/\b(trợ giúp|hướng dẫn|lệnh gì|hỏi gì)\b/.test(lower)) {
+  } else if (/\b(trợ giúp|hướng dẫn|lệnh gì|hỏi gì|xin chào|chào|hello|hi|alo)\b/.test(lower) || !lower) {
     intent = 'tro_giup'
   }
 
@@ -600,7 +640,7 @@ export function createChatBot({ gw, bffToken, log = console } = {}) {
   }
 
   async function ask({ username, user, question, channel, now = Date.now() }) {
-    const actor = resolveActor(username, user)
+    const actor = resolveActor(username, user, channel)
     const parsed = parseBotInput(question)
     const ch = channel || actor.channel || 'phong-marketing'
 
@@ -720,8 +760,26 @@ export function createChatBot({ gw, bffToken, log = console } = {}) {
   return { ask, state, resolveActor }
 }
 
-export function chatBotRoutes(app, { gw, bffToken, log }) {
+export function formatMattermostReply(reply, publicUrl = 'http://localhost:9080') {
+  const engineMap = {
+    rule_dmn: 'Luật DMN & Quy chế',
+    ekg_graph: 'Đồ thị tri thức EKG',
+    cache: 'Bộ nhớ đệm phòng ban (60s)',
+    llm_ai: 'AI Tổng hợp',
+  }
+  const statusBadge = reply.accessStatus === 'allowed' ? '✅ Đúng thẩm quyền' : '⛔ Chặn vượt quyền (RBAC)'
+  const header = `🤖 **Trợ lý @dxos** · 🏷️ **${reply.actor?.tenDonVi || 'Phòng ban'}** (*${reply.actor?.hoTen} · ${reply.actor?.chucVu}*) · ⚡ **${engineMap[reply.engine] || reply.engine}** (\`${reply.latencyMs}ms\`) · ${statusBadge}`
+  const cites = reply.citations?.length ? `\n> 📌 **Căn cứ:** ${reply.citations.join(' · ')}` : ''
+  const links = reply.actions?.length
+    ? `\n🔗 **Thao tác nhanh:** ${reply.actions.map((a) => `[${a.label}](${publicUrl}/${a.href.replace(/^\/+/, '')})`).join(' · ')}`
+    : ''
+  return `${header}\n\n${reply.answer}${cites}${links}`
+}
+
+export function chatBotRoutes(app, { gw, bffToken, log, env = process.env }) {
   const bot = createChatBot({ gw, bffToken, log })
+  const publicUrl = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
+  app.decorate('chatBot', bot)
 
   app.get('/api/chat-bot/state', async (req) => {
     const { unit = '', status = '' } = req.query || {}
@@ -751,11 +809,165 @@ export function chatBotRoutes(app, { gw, bffToken, log }) {
     const { reply } = await bot.ask({ username: userName || 'nv.mkt', question, channel })
     return {
       response_type: 'in_channel',
-      username: 'dxos',
-      text: reply.answer,
+      username: 'DX-OS',
+      text: formatMattermostReply(reply, publicUrl),
     }
   }
 
   app.post('/api/chat-bot/webhook', handleMattermostWebhook)
   app.post('/chat-bot/webhook', handleMattermostWebhook)
+}
+
+// Active Mattermost listener: registers /slash commands in team dxos AND polls channels every 2s for @dxos mentions.
+export function startMattermostBot({ bot, env = process.env, log = console } = {}) {
+  if (!bot || !env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return null
+  const mmUrl = String(env.MATTERMOST_URL).replace(/\/+$/, '')
+  const token = env.MATTERMOST_BOT_TOKEN
+  const publicUrl = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
+  const webhookUrl = 'http://app:8000/chat-bot/webhook'
+
+  const mm = async (method, path, body) => {
+    const res = await fetch(`${mmUrl}/api/v4${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    })
+    if (res.status === 404) return null
+    const text = await res.text()
+    if (!res.ok) throw new Error(`Mattermost ${method} ${path} -> ${res.status}`)
+    return text ? JSON.parse(text) : null
+  }
+
+  let botUserId = null
+  let teamId = null
+  let commandsRegistered = false
+  let polling = false
+  const processedPosts = new Set()
+  const userCache = new Map()
+
+  async function ensureSetup() {
+    if (!botUserId) {
+      const me = await mm('GET', '/users/me')
+      botUserId = me?.id || null
+    }
+    if (!teamId) {
+      const t = await mm('GET', '/teams/name/dxos')
+      teamId = t?.id || null
+    }
+    if (!botUserId || !teamId) return false
+
+    if (!commandsRegistered) {
+      commandsRegistered = true
+      try {
+        // Ensure bot is also a member of town-square and off-topic so @dxos works in public channels too
+        for (const pubName of ['town-square', 'off-topic']) {
+          const pubCh = await mm('GET', `/teams/${teamId}/channels/name/${pubName}`)
+          if (pubCh?.id) {
+            await mm('POST', `/channels/${pubCh.id}/members`, { user_id: botUserId }).catch(() => {})
+          }
+        }
+        // Register slash commands (/han-muc, /quy-che, /ngan-sach, etc.) if not already present
+        const existing = (await mm('GET', `/commands?team_id=${teamId}&custom_only=true`)) || []
+        const byTrigger = new Map(existing.map((c) => [c.trigger, c]))
+        for (const spec of SLASH_COMMANDS_SPEC) {
+          if (!byTrigger.has(spec.trigger)) {
+            await mm('POST', '/commands', {
+              team_id: teamId,
+              trigger: spec.trigger,
+              method: 'P',
+              username: 'dxos',
+              auto_complete: true,
+              auto_complete_desc: spec.desc,
+              auto_complete_hint: spec.hint,
+              display_name: `DX-OS · /${spec.trigger}`,
+              description: spec.desc,
+              url: webhookUrl,
+            })
+          }
+        }
+      } catch (e) {
+        log.warn?.({ err: e.message }, 'chat-bot slash command registration warning')
+      }
+    }
+    return true
+  }
+
+  async function resolveMmUsername(userId) {
+    if (userCache.has(userId)) return userCache.get(userId)
+    const u = await mm('GET', `/users/${userId}`)
+    const uname = u?.username || 'nv.mkt'
+    userCache.set(userId, uname)
+    return uname
+  }
+
+  async function pollOnce() {
+    if (polling) return
+    polling = true
+    try {
+      if (!(await ensureSetup())) return
+      const channels = (await mm('GET', `/users/${botUserId}/channels`)) || []
+      const cutoffMs = Date.now() - 24 * 3600_000
+
+      for (const ch of channels) {
+        if (!ch?.id) continue
+        const data = await mm('GET', `/channels/${ch.id}/posts?per_page=10`)
+        if (!data?.posts) continue
+        const posts = Object.values(data.posts)
+        // Find posts already replied to by botUserId in this batch (either via root_id or props.reply_to)
+        const repliedIds = new Set()
+        for (const p of posts) {
+          if (p.user_id === botUserId) {
+            if (p.root_id) repliedIds.add(p.root_id)
+            if (p.props?.reply_to) repliedIds.add(p.props.reply_to)
+          }
+        }
+
+        const candidates = posts
+          .filter((p) => {
+            if (!p?.id || processedPosts.has(p.id)) return false
+            if (p.user_id === botUserId || p.type) return false
+            if (p.create_at < cutoffMs) return false
+            if (repliedIds.has(p.id)) {
+              processedPosts.add(p.id)
+              return false
+            }
+            const msg = String(p.message || '').trim()
+            if (!msg) return false
+            const isDirect = ch.type === 'D'
+            const isMention = /(?:^|\s)@(?:dxos|bot)\b/i.test(msg)
+            const isSlashText = msg.startsWith('/')
+            return isDirect || isMention || isSlashText
+          })
+          .sort((a, b) => a.create_at - b.create_at)
+
+        for (const post of candidates) {
+          processedPosts.add(post.id)
+          const mmUser = await resolveMmUsername(post.user_id)
+          const { reply } = await bot.ask({
+            username: mmUser,
+            question: post.message,
+            channel: ch.name || 'phong-marketing',
+          })
+          await mm('POST', '/posts', {
+            channel_id: ch.id,
+            ...(post.root_id ? { root_id: post.root_id } : {}),
+            props: { reply_to: post.id },
+            message: formatMattermostReply(reply, publicUrl),
+          })
+        }
+      }
+    } catch (e) {
+      log.warn?.({ err: e.message }, 'chat-bot mattermost poll warning')
+    } finally {
+      polling = false
+    }
+  }
+
+  setInterval(pollOnce, 2000).unref?.()
+  pollOnce()
+  return { pollOnce }
 }

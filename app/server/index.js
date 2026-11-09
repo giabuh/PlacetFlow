@@ -28,7 +28,7 @@ import { definitions, managersOf } from './workflow/definitions.js'
 import { userRoutes } from './org/users.js'
 import { unitRoutes } from './org/units.js'
 import { chatRoutes } from './integrations/chat.js'
-import { chatBotRoutes } from './integrations/chat-bot.js'
+import { chatBotRoutes, startMattermostBot } from './integrations/chat-bot.js'
 import { appRoutes } from './integrations/apps.js'
 import { startChatNotifier } from './integrations/chat-notify.js'
 import { startWebhook } from './integrations/webhook.js'
@@ -97,6 +97,9 @@ const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 await app.register(rateLimit, { global: false })
 
 app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
+app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
+  done(null, Object.fromEntries(new URLSearchParams(String(body ?? ''))))
+})
 
 app.setErrorHandler((err, req, reply) => {
   const status = err.status ?? err.statusCode ?? 500
@@ -206,5 +209,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
+  startMattermostBot({ bot: app.chatBot, log: app.log })
   startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
 }
