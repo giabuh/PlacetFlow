@@ -15,7 +15,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
 import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
-import { DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName, groupCounts, visibleGraph } from './ban-sao.js'
+import { DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, edgeLabel, propLabel, propValue, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts } from './ban-sao.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -60,7 +60,20 @@ function load() {
     }
   })
 }
-function reset() { seenNode++; added.value = { nodes: [], edges: [] }; selected.value = null; panel.value = null; notice.value = '' }
+const compact = ref(true)
+const expanded = ref(new Set())
+const offKinds = ref(new Set())
+
+function reset() {
+  seenNode++
+  added.value = { nodes: [], edges: [] }
+  expanded.value = new Set()
+  offKinds.value = new Set()
+  compact.value = true
+  selected.value = null
+  panel.value = null
+  notice.value = ''
+}
 // A bulletin item opens here with ?nut=<node key>: its card opens with the skeleton.
 const linked = route?.value.query?.nut
 onMounted(() => { load(); if (linked) open(linked) })
@@ -68,13 +81,29 @@ watch(ngay, () => { reset(); load() })
 watch(inject(RELOAD), load)
 
 function open(key) {
+  if (selected.value === key && expanded.value.has(key)) {
+    const next = new Set(expanded.value)
+    next.delete(key)
+    expanded.value = next
+    return
+  }
   selected.value = key
+  expanded.value = new Set([...expanded.value, key])
   notice.value = ''
   const mine = ++seenNode
   run('Đang tải…', async () => {
     try {
       const a = await api(`/ban-sao/nut?key=${encodeURIComponent(key)}${asOf() && `&${asOf()}`}`)
-      if (mine === seenNode) panel.value = a
+      if (mine !== seenNode) return
+      panel.value = a
+      const hasLocalLinks = shown.value.edges.some((e) => e.src === key || e.dst === key)
+      if (!hasLocalLinks && a.links?.length) {
+        const r = addLinks(shown.value, a.node.key, a.links.slice(0, 10))
+        if (!r.refused) {
+          const have = new Set(skeleton.value.nodes.map((n) => n.key))
+          added.value = { nodes: r.nodes.filter((n) => !have.has(n.key)), edges: r.edges.slice(skeleton.value.edges.length) }
+        }
+      }
     } catch (e) {
       if (alive && mine === seenNode) { panel.value = null; throw e }
     }
@@ -143,7 +172,7 @@ const grouped = computed(() => {
   return [...by]
 })
 const summary = computed(() => summaryLine(shown.value.nodes.length, shown.value.edges.length, skeleton.value.limited))
-const hasAdded = computed(() => added.value.nodes.length > 0)
+const hasAdded = computed(() => added.value.nodes.length > 0 || expanded.value.size > 0 || offKinds.value.size > 0 || !compact.value)
 // The group filter: what the drawing shows. What the user opened (added nodes, the selected one) stays drawn whatever its group.
 const on = ref(new Set(DEFAULT_GROUPS))
 function toggle(name) {
@@ -152,8 +181,22 @@ function toggle(name) {
   else next.add(name)
   on.value = next
 }
+function toggleKind(kind) {
+  const next = new Set(offKinds.value)
+  if (next.has(kind)) next.delete(kind)
+  else next.add(kind)
+  offKinds.value = next
+}
 const pinned = computed(() => new Set([...added.value.nodes.map((n) => n.key), ...(selected.value ? [selected.value] : [])]))
-const drawn = computed(() => visibleGraph(shown.value, on.value, pinned.value))
+const groupFiltered = computed(() => visibleGraph(shown.value, on.value, pinned.value))
+const kinds = computed(() => kindCounts(groupFiltered.value.nodes))
+const kindFiltered = computed(() => {
+  if (!offKinds.value.size) return groupFiltered.value
+  const keep = groupFiltered.value.nodes.filter((n) => !offKinds.value.has(n.kind) || pinned.value.has(n.key))
+  const keys = new Set(keep.map((n) => n.key))
+  return { nodes: keep, edges: groupFiltered.value.edges.filter((e) => keys.has(e.src) && keys.has(e.dst)) }
+})
+const drawn = computed(() => (compact.value ? compactGraph(kindFiltered.value, expanded.value, pinned.value) : kindFiltered.value))
 const counts = computed(() => groupCounts(shown.value.nodes))
 // Closing the card gives the drawing the whole width again; an answer still on its way for it is dropped.
 function closePanel() { seenNode++; selected.value = null; panel.value = null }
@@ -174,6 +217,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
           <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = $event.target.value === today ? '' : $event.target.value" />
         </label>
         <UiButton class="hidden md:inline-flex" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
+        <UiButton class="hidden md:inline-flex" @click="compact = !compact">{{ compact ? 'Mở toàn bộ' : 'Gọn theo tâm' }}</UiButton>
         <UiButton :disabled="!ngay" @click="ngay = ''">Hôm nay</UiButton>
         <UiButton :disabled="!hasAdded && !selected" @click="reset">Thu gọn</UiButton>
         <UiButton :disabled="!valid || !!busy" @click="download('jsonld')">Tải JSON-LD</UiButton>
@@ -196,6 +240,18 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
 
     <div class="grid gap-4" :class="panel ? 'lg:grid-cols-3' : ''">
       <UiPanel flush :class="panel ? 'lg:col-span-2' : ''">
+        <div v-if="kinds.length" class="flex flex-wrap items-center justify-between gap-2 border-b border-ash px-4.5 py-2.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="mr-1 text-micro font-medium text-fog">Loại thực thể:</span>
+            <button v-for="k in kinds" :key="k.kind" type="button"
+              class="flex items-center gap-1.5 rounded-full border border-ash px-2.5 py-0.5 text-micro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+              :class="offKinds.has(k.kind) ? 'text-fog opacity-50' : 'bg-paper-soft text-charcoal'" @click="toggleKind(k.kind)">
+              <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.5" :class="offKinds.has(k.kind) ? 'fill-silver' : k.group.bar" /></svg>
+              {{ k.label }} ({{ k.count }})
+            </button>
+          </div>
+          <span class="text-micro text-fog">Bấm nút tròn để xổ nhánh · Kéo thả nút để đặt vị trí</span>
+        </div>
         <div :class="showList ? 'hidden' : 'hidden md:block'" :style="GRAPH_HEIGHT">
           <GraphView :nodes="drawn.nodes" :edges="drawn.edges" :selected="selected" @select="open" />
         </div>

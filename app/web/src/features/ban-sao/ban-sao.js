@@ -41,6 +41,47 @@ export function visibleGraph({ nodes, edges }, on, pinned = new Set()) {
   return { nodes: keep, edges: edges.filter((e) => keys.has(e.src) && keys.has(e.dst)) }
 }
 
+export const CORE_KINDS = new Set(['Organization', 'Unit', 'Process', 'Policy'])
+
+// Neo4j progressive view: starts with the core hubs (Organization, Unit, Process, Policy) plus any node the user has
+// expanded (and its direct neighbours). Unexpanded neighbours are folded into their hub's `+N` count until clicked.
+export function compactGraph({ nodes, edges }, expanded = new Set(), pinned = new Set()) {
+  const hasCore = nodes.some((n) => CORE_KINDS.has(n.kind))
+  if (!hasCore || nodes.length <= 14) return { nodes, edges }
+  const open = new Set(expanded)
+  const shownKeys = new Set()
+  for (const n of nodes) {
+    if (CORE_KINDS.has(n.kind) || open.has(n.key) || pinned.has(n.key)) shownKeys.add(n.key)
+  }
+  for (const e of edges) {
+    if (open.has(e.src)) shownKeys.add(e.dst)
+    if (open.has(e.dst)) shownKeys.add(e.src)
+  }
+  const hiddenByKey = new Map()
+  for (const e of edges) {
+    if (shownKeys.has(e.src) && !shownKeys.has(e.dst)) hiddenByKey.set(e.src, (hiddenByKey.get(e.src) ?? 0) + 1)
+    if (shownKeys.has(e.dst) && !shownKeys.has(e.src)) hiddenByKey.set(e.dst, (hiddenByKey.get(e.dst) ?? 0) + 1)
+  }
+  const outNodes = nodes.filter((n) => shownKeys.has(n.key)).map((n) => ({
+    ...n,
+    an: (n.an ?? 0) + (hiddenByKey.get(n.key) ?? 0),
+  }))
+  const outEdges = edges.filter((e) => shownKeys.has(e.src) && shownKeys.has(e.dst))
+  return { nodes: outNodes, edges: outEdges }
+}
+
+// Per-kind filter counts for the active groups.
+export function kindCounts(nodes) {
+  const counts = new Map()
+  for (const n of nodes) counts.set(n.kind, (counts.get(n.kind) ?? 0) + 1)
+  return [...counts.entries()].map(([kind, count]) => ({
+    kind,
+    label: kindLabel(kind),
+    group: groupOf(kind),
+    count,
+  }))
+}
+
 // The classes of a drawn node: exactly one stroke colour (Tailwind orders same-property utilities by name, not by class
 // order, so a state colour next to the group colour would lose). Selection and pulse also thicken the line, which
 // stays visible without animation.

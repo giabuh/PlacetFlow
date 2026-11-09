@@ -84,3 +84,235 @@ export function layoutFitting(nodes, edges, aspect = 16 / 9) {
     width, height,
   }
 }
+
+export const CIRCLE_R = 32
+const HUB_KINDS = new Set(['Organization', 'Unit', 'Process', 'Policy'])
+const round1 = (n) => Math.round(n * 10) / 10
+
+export function radiusOf(kind) {
+  if (kind === 'Organization') return 40
+  if (HUB_KINDS.has(kind)) return 35
+  return CIRCLE_R
+}
+
+// Straight Neo4j relationship line from source circle rim to target circle rim, with arrowhead polygon and midpoint.
+export function circleEdge(srcNode, dstNode, kind = '') {
+  const dx = dstNode.cx - srcNode.cx
+  const dy = dstNode.cy - srcNode.cy
+  const dist = Math.hypot(dx, dy) || 1
+  const ux = dx / dist
+  const uy = dy / dist
+  const nx = -uy
+  const ny = ux
+  const r1 = srcNode.r ?? CIRCLE_R
+  const r2 = dstNode.r ?? CIRCLE_R
+  const sx = srcNode.cx + ux * (r1 + 2)
+  const sy = srcNode.cy + uy * (r1 + 2)
+  const tx = dstNode.cx - ux * (r2 + 5)
+  const ty = dstNode.cy - uy * (r2 + 5)
+  const tipX = dstNode.cx - ux * (r2 + 2)
+  const tipY = dstNode.cy - uy * (r2 + 2)
+  const w1x = tipX - ux * 9 + nx * 4.5
+  const w1y = tipY - uy * 9 + ny * 4.5
+  const w2x = tipX - ux * 9 - nx * 4.5
+  const w2y = tipY - uy * 9 - ny * 4.5
+  const points = [{ x: round1(sx), y: round1(sy) }, { x: round1(tx), y: round1(ty) }]
+  return {
+    src: srcNode.key,
+    dst: dstNode.key,
+    kind,
+    points,
+    d: `M${round1(sx)} ${round1(sy)} L${round1(tx)} ${round1(ty)}`,
+    arrow: `${round1(tipX)},${round1(tipY)} ${round1(w1x)},${round1(w1y)} ${round1(w2x)},${round1(w2y)}`,
+    mx: round1((sx + tx) / 2),
+    my: round1((sy + ty) / 2),
+  }
+}
+
+// Neo4j-style radial constellation layout: Organization at centre, core hubs in Ring 1, and expanded satellites fanning out
+// around their parent hub, followed by a deterministic non-overlap separation pass.
+export function layoutRadial(nodes, edges) {
+  const unique = []
+  const byKey = new Map()
+  for (const n of nodes) {
+    if (!byKey.has(n.key)) {
+      byKey.set(n.key, n)
+      unique.push(n)
+    }
+  }
+  if (!unique.length) return { nodes: [], edges: [], width: 0, height: 0 }
+  if (unique.length === 1) {
+    const n = unique[0]
+    const r = radiusOf(n.kind)
+    return {
+      nodes: [{ key: n.key, cx: 140, cy: 110, r, x: 140 - r, y: 110 - r, w: r * 2, h: r * 2 }],
+      edges: [],
+      width: 280,
+      height: 220,
+    }
+  }
+
+  const adj = new Map(unique.map((n) => [n.key, []]))
+  const seenEdge = new Set()
+  const validEdges = []
+  for (const e of edges) {
+    const id = `${e.src}|${e.dst}`
+    if (e.src === e.dst || !byKey.has(e.src) || !byKey.has(e.dst) || seenEdge.has(id)) continue
+    seenEdge.add(id)
+    validEdges.push(e)
+    adj.get(e.src).push(e.dst)
+    adj.get(e.dst).push(e.src)
+  }
+
+  const root = unique.find((n) => n.kind === 'Organization')
+    ?? [...unique].sort((a, b) => (adj.get(b.key).length - adj.get(a.key).length))[0]
+
+  const depth = new Map([[root.key, 0]])
+  const parent = new Map()
+  const children = new Map(unique.map((n) => [n.key, []]))
+  const queue = [root.key]
+
+  // Seed Ring 1 with direct neighbours of root AND any top-level hub (Unit, Process, Policy) so hubs always orbit the centre.
+  for (const nb of adj.get(root.key)) {
+    if (!depth.has(nb)) {
+      depth.set(nb, 1)
+      parent.set(nb, root.key)
+      children.get(root.key).push(nb)
+      queue.push(nb)
+    }
+  }
+  for (const n of unique) {
+    if (!depth.has(n.key) && HUB_KINDS.has(n.kind)) {
+      depth.set(n.key, 1)
+      parent.set(n.key, root.key)
+      children.get(root.key).push(n.key)
+      queue.push(n.key)
+    }
+  }
+
+  while (queue.length) {
+    const cur = queue.shift()
+    const d = depth.get(cur)
+    if (cur === root.key) continue
+    for (const nb of adj.get(cur)) {
+      if (!depth.has(nb)) {
+        depth.set(nb, d + 1)
+        parent.set(nb, cur)
+        children.get(cur).push(nb)
+        queue.push(nb)
+      }
+    }
+  }
+
+  // Any remaining disconnected nodes orbit in Ring 1 if there are no hubs, or attach to the outer ring.
+  const unplaced = unique.filter((n) => !depth.has(n.key)).map((n) => n.key)
+  for (const k of unplaced) {
+    depth.set(k, 1)
+    parent.set(k, root.key)
+    children.get(root.key).push(k)
+  }
+
+  const subCount = (key) => {
+    const ch = children.get(key) ?? []
+    let total = ch.length
+    for (const c of ch) total += subCount(c)
+    return total
+  }
+
+  const pos = new Map([[root.key, { cx: 0, cy: 0, angle: 0 }]])
+  const ring1 = children.get(root.key) ?? []
+  const weights = ring1.map((k) => 1 + Math.sqrt(subCount(k)) * 0.85)
+  const totalWeight = weights.reduce((a, b) => a + b, 0) || 1
+  const totalSatellites = ring1.reduce((acc, k) => acc + subCount(k), 0)
+  const R1 = Math.max(210, ring1.length * 32 + Math.min(260, totalSatellites * 7))
+
+  let cursor = -Math.PI / 2
+  ring1.forEach((key, idx) => {
+    const span = (weights[idx] / totalWeight) * Math.PI * 2
+    const theta = cursor + span / 2
+    cursor += span
+    pos.set(key, { cx: Math.cos(theta) * R1, cy: Math.sin(theta) * R1, angle: theta })
+  })
+
+  // Place deeper levels as outward satellite arcs around their parent.
+  const byDepth = [...unique.map((n) => n.key)].filter((k) => (depth.get(k) ?? 0) >= 2)
+    .sort((a, b) => depth.get(a) - depth.get(b))
+  const placedParent = new Set()
+  for (const key of byDepth) {
+    const pKey = parent.get(key)
+    if (!pKey || placedParent.has(pKey)) continue
+    placedParent.add(pKey)
+    const pPos = pos.get(pKey) ?? { cx: 0, cy: 0, angle: 0 }
+    const sibs = children.get(pKey) ?? []
+    const baseAngle = pPos.angle ?? Math.atan2(pPos.cy, pPos.cx)
+    const ringCap = 7
+    sibs.forEach((sKey, idx) => {
+      const tier = Math.floor(idx / ringCap)
+      const inTier = idx % ringCap
+      const tierCount = Math.min(ringCap, sibs.length - tier * ringCap)
+      const dist = 185 + tier * 125
+      const spread = tierCount === 1 ? 0 : Math.min(Math.PI * 1.15, Math.max(0.48, (tierCount - 1) * 0.44))
+      const theta = tierCount === 1 ? baseAngle : baseAngle - spread / 2 + (spread * inTier) / (tierCount - 1)
+      pos.set(sKey, {
+        cx: pPos.cx + Math.cos(theta) * dist,
+        cy: pPos.cy + Math.sin(theta) * dist,
+        angle: theta,
+      })
+    })
+  }
+
+  // Deterministic collision-separation pass so circles and their bottom labels never overlap.
+  const keys = unique.map((n) => n.key)
+  const MIN_X = 156
+  const MIN_Y = 104
+  for (let iter = 0; iter < 28; iter++) {
+    let moved = false
+    for (let i = 0; i < keys.length; i++) {
+      for (let j = i + 1; j < keys.length; j++) {
+        const a = pos.get(keys[i])
+        const b = pos.get(keys[j])
+        const dx = b.cx - a.cx
+        const dy = b.cy - a.cy
+        if (Math.abs(dx) >= MIN_X || Math.abs(dy) >= MIN_Y) continue
+        const norm = Math.hypot(dx / MIN_X, dy / MIN_Y) || 0.001
+        if (norm >= 1) continue
+        const push = (1 - norm) * 0.38
+        const ux = (dx || (i % 2 ? 1 : -1)) / (Math.hypot(dx, dy) || 1)
+        const uy = (dy || (j % 2 ? 1 : -1)) / (Math.hypot(dx, dy) || 1)
+        const px = ux * MIN_X * push
+        const py = uy * MIN_Y * push
+        if (keys[i] !== root.key) { a.cx -= px; a.cy -= py }
+        if (keys[j] !== root.key) { b.cx += px; b.cy += py }
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+
+  const PAD_X = 110
+  const PAD_TOP = 64
+  const PAD_BOTTOM = 84
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const k of keys) {
+    const p = pos.get(k)
+    if (p.cx < minX) minX = p.cx
+    if (p.cx > maxX) maxX = p.cx
+    if (p.cy < minY) minY = p.cy
+    if (p.cy > maxY) maxY = p.cy
+  }
+  const shiftX = -minX + PAD_X
+  const shiftY = -minY + PAD_TOP
+  const width = Math.round(maxX - minX + PAD_X * 2)
+  const height = Math.round(maxY - minY + PAD_TOP + PAD_BOTTOM)
+
+  const outNodes = unique.map((n) => {
+    const p = pos.get(n.key)
+    const r = radiusOf(n.kind)
+    const cx = round1(p.cx + shiftX)
+    const cy = round1(p.cy + shiftY)
+    return { key: n.key, cx, cy, r, x: round1(cx - r), y: round1(cy - r), w: r * 2, h: r * 2 }
+  })
+  const nodeMap = new Map(outNodes.map((n) => [n.key, n]))
+  const outEdges = validEdges.map((e) => circleEdge(nodeMap.get(e.src), nodeMap.get(e.dst), e.kind))
+  return { nodes: outNodes, edges: outEdges, width, height }
+}
