@@ -5,7 +5,7 @@
 <script setup>
 import { ref, computed, watch, inject, h, onMounted } from 'vue'
 import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
+import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.js'
 import { RUN, REFRESH } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
 import { dateTime } from '../../core/format.js'
@@ -136,7 +136,44 @@ AiOpinion.props = { ai: { type: Object, required: true }, inset: Boolean }
 // V2: each card beside the case carries a left stripe in the colour of its result.
 const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', current: 'border-l-blue', system: 'border-l-smoke', neutral: 'border-l-smoke' }
 const stripe = (tone) => `border-l-3 ${STRIPE[tone] ?? STRIPE.neutral}`
-const canAskBack = computed(() => isReview.value && props.task.form.some((f) => f.id === 'decision' && f.enumValues?.some((v) => v.id === 'bo-sung')))
+const decisionField = computed(() => props.task.form.find((f) => f.id === 'decision' && f.writable))
+const canAskBack = computed(() => isReview.value && Boolean(decisionField.value?.enumValues?.some((v) => v.id === 'bo-sung')))
+const approveChoice = computed(() => {
+  const ids = (decisionField.value?.enumValues ?? []).map((v) => v.id)
+  if (ids.includes('duyet')) return 'duyet'
+  if (ids.includes('dong-y')) return 'dong-y'
+  return ''
+})
+
+const detailOf = (id) => {
+  const val = props.task.details?.find((d) => d.id === id)?.value
+  return val != null && String(val).trim() && val !== '—' ? String(val).trim() : ''
+}
+const linkedOf = (labels, preferName = '') => {
+  const cards = props.task.linked ?? []
+  const ordered = preferName ? [...cards.filter((c) => c.name === preferName), ...cards.filter((c) => c.name !== preferName)] : cards
+  for (const card of ordered) {
+    const f = card.fields?.find((x) => labels.includes(x.label))
+    if (f?.value != null && String(f.value).trim() && f.value !== '—') return String(f.value).trim()
+  }
+  return ''
+}
+function parseMoney(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  if (typeof raw !== 'string') return null
+  const clean = raw.replace(/\./g, '').replace(',', '.').trim()
+  if (!clean) return null
+  const n = Number(clean)
+  return Number.isFinite(n) ? n : null
+}
+const caseSummary = computed(() => {
+  const title = detailOf('title') || (props.task.title ? String(props.task.title).trim() : '')
+  const money = parseMoney(detailOf('soTien'))
+  const amount = money != null ? gon(money) : ''
+  const sender = linkedOf(['Họ tên', 'Họ và tên']) || (props.task.initiator ? String(props.task.initiator).trim() : '')
+  const unit = linkedOf([capitalize(DEFAULT_TERMS.donVi), T('donVi')], 'dm') || detailOf('donVi')
+  return [title, amount, sender, unit].filter(Boolean).join(' · ')
+})
 
 const decisionBox = ref(null)
 const scrollToDecision = () => {
@@ -154,7 +191,7 @@ const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
 })
 
 const pickApprove = () => {
-  taskValues.value = { ...taskValues.value, decision: 'duyet' }
+  if (approveChoice.value) taskValues.value = { ...taskValues.value, decision: approveChoice.value }
   scrollToDecision()
 }
 
@@ -165,9 +202,18 @@ const pickReturn = async () => {
 
 const goiYButtons = computed(() => {
   const approve = { key: 'duyet', label: 'Duyệt', act: pickApprove }
-  const askBack = { key: 'tra-lai', label: 'Trả lại kèm câu hỏi đã soạn', act: pickReturn }
-  const ordered = impact.value?.goiY?.nut === 'tra-lai' ? [askBack, approve] : [approve, askBack]
-  return ordered.map((b, i) => ({ ...b, variant: i === 0 ? 'primary' : 'secondary' }))
+  if (impact.value?.goiY?.nut === 'tra-lai') {
+    const first = canAskBack.value
+      ? { key: 'tra-lai', label: 'Trả lại kèm câu hỏi đã soạn', act: pickReturn }
+      : { key: 'xem-quyet-dinh', label: 'Xem khung quyết định', act: scrollToDecision }
+    return [
+      { ...first, variant: 'primary' },
+      { ...approve, variant: 'secondary' },
+    ]
+  }
+  const list = [{ ...approve, variant: 'primary' }]
+  if (canAskBack.value) list.push({ key: 'tra-lai', label: 'Trả lại kèm câu hỏi đã soạn', act: pickReturn, variant: 'secondary' })
+  return list
 })
 
 const decide = () => runTask('Đang lưu…', async () => {
@@ -188,6 +234,8 @@ const download = (key) => runTask('Đang tải…', async () => {
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
     </UiAlert>
+
+    <p v-if="collapsible && caseSummary" class="text-title font-medium text-charcoal wrap-anywhere">{{ caseSummary }}</p>
 
     <GoiYTroLy v-if="impactLoading || impact?.goiY" :goi-y="impact?.goiY" :loading="impactLoading">
       <template v-if="bar || impact?.goiY?.gia" #hinh>

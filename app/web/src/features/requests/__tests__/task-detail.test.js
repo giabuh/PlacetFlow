@@ -42,11 +42,13 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
   assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
 })
 
-test('when impact.goiY is present, GoiYTroLy sits at the top with budget bar, GiaDiem, ordered buttons and collapsed details', async () => {
+test('when impact.goiY is present, the case summary line sits above GoiYTroLy with budget bar, GiaDiem, ordered buttons and collapsed details', async () => {
   const task = taskDetail('task-tp1')
   const imp = impact('task-tp1')
   const warnImpact = { ...imp, goiY: { ...imp.goiY, muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', nut: 'duyet' } }
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: warnImpact, busy: '' })
+  assert.match(html, /Tờ trình mua máy chiếu phòng B2\.04 · 12,5 tr · Đỗ Minh Hải · Phòng Hành chính - Tổng hợp/)
+  assert.ok(html.indexOf('Tờ trình mua máy chiếu phòng B2.04 · 12,5 tr') < html.indexOf('GỢI Ý CỦA TRỢ LÝ'))
   assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('▸ Chi tiết hồ sơ'))
   assert.ok(html.indexOf('▸ Chi tiết hồ sơ') < html.indexOf('Quyết định'))
   assert.match(html, /Nên duyệt, nhưng xem lại ngân sách/)
@@ -83,4 +85,42 @@ test('pressing "Duyệt" pre-selects approve and focuses the decision field with
   await page.press('▸ Chi tiết hồ sơ')
   assert.equal(page.find((p) => p['aria-controls'] === 'case-details')?.props['aria-expanded'], true)
   page.unmount()
+})
+
+test('when canAskBack is false, the return button is omitted; tra-lai uses "Xem khung quyết định"; a dong-y form selects dong-y on "Duyệt"', async () => {
+  const baseTask = taskDetail('task-tp1')
+  const imp = impact('task-tp1')
+  const noAskForm = baseTask.form.map((f) => (f.id === 'decision'
+    ? { ...f, enumValues: [{ id: 'dong-y', name: 'Đồng ý' }, { id: 'tu-choi', name: 'Từ chối' }] }
+    : f))
+  const task = { ...baseTask, form: noAskForm }
+
+  const approveImpact = { ...imp, goiY: { ...imp.goiY, muc: 'ok', ketLuan: 'Đủ điều kiện duyệt ngay', nut: 'duyet' } }
+  const approveHtml = await renderSfc('features/requests/TaskDetail.vue', { task, impact: approveImpact, busy: '' })
+  assert.doesNotMatch(approveHtml, /Trả lại kèm câu hỏi đã soạn/)
+  assert.doesNotMatch(approveHtml, /Xem khung quyết định/)
+  assert.match(approveHtml, />Duyệt</)
+
+  const blockImpact = { ...imp, goiY: { ...imp.goiY, muc: 'chan', ketLuan: 'Nên trả lại: giá cao', nut: 'tra-lai' } }
+  const blockHtml = await renderSfc('features/requests/TaskDetail.vue', { task, impact: blockImpact, busy: '' })
+  assert.doesNotMatch(blockHtml, /Trả lại kèm câu hỏi đã soạn/)
+  assert.ok(blockHtml.indexOf('>Xem khung quyết định<') < blockHtml.indexOf('>Duyệt<'))
+
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: blockImpact, busy: '' })
+  await page.press('Xem khung quyết định')
+  assert.equal(page.focused, 'f-decision')
+  assert.equal(shown(page, 'f-decision'), 'Chọn…')
+
+  await page.press('Duyệt')
+  assert.equal(shown(page, 'f-decision'), 'Đồng ý')
+  page.unmount()
+
+  const customForm = baseTask.form.map((f) => (f.id === 'decision'
+    ? { ...f, enumValues: [{ id: 'chap-thuan', name: 'Chấp thuận' }, { id: 'tu-choi', name: 'Từ chối' }] }
+    : f))
+  const customPage = await mountSfc('features/requests/TaskDetail.vue', { task: { ...baseTask, form: customForm }, impact: approveImpact, busy: '' })
+  await customPage.press('Duyệt')
+  assert.equal(customPage.focused, 'f-decision')
+  assert.equal(shown(customPage, 'f-decision'), 'Chọn…')
+  customPage.unmount()
 })

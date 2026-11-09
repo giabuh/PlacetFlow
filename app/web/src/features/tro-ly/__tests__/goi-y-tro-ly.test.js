@@ -49,17 +49,23 @@ test('clicking a chip toggles its popover with evidence formatted as "A › B �
   page.unmount()
 })
 
-test('GiaDiem renders spoken aria-label, endpoint short money labels and dot colour by diff', async () => {
+test('GiaDiem renders spoken aria-label, endpoint short money labels, separate median/current labels and dot colour by diff', async () => {
   const warn = await renderSfc('features/tro-ly/GiaDiem.vue', { gia: GOI_Y.gia })
   assert.match(warn, /aria-label="Khoản này 80 tr, cao hơn trung vị 70 tr 14%"/)
   assert.match(warn, />69 tr</)
   assert.match(warn, />80 tr</)
   assert.match(warn, /bg-amber/)
+  assert.match(warn, /text-amber[^>]*>khoản này 80 tr</)
+  assert.match(warn, /data-median-pos="below"[^>]*>trung vị 70 tr</)
+  assert.doesNotMatch(warn, /trung vị 70 tr · khoản này 80 tr/)
 
   const block = await renderSfc('features/tro-ly/GiaDiem.vue', { gia: { ...GOI_Y.gia, chenh: 0.3 } })
   assert.match(block, /bg-red/)
+  assert.match(block, /text-red[^>]*>khoản này 80 tr</)
 
   const ok = await renderSfc('features/tro-ly/GiaDiem.vue', { gia: { diem: [68e6, 70e6, 72e6], trungVi: 70e6, khoanNay: 70e6, chenh: 0 } })
   assert.match(ok, /aria-label="Khoản này 70 tr, bằng trung vị 70 tr"/)
   assert.match(ok, /bg-green/)
+  assert.match(ok, /text-green[^>]*>khoản này 70 tr</)
+  assert.match(ok, /data-median-pos="above"[^>]*>trung vị 70 tr</)
 })
