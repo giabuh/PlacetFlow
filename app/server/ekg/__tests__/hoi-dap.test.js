@@ -392,11 +392,13 @@ test('ly_do: each reason a fact with its count and money, examples as request fa
   const lyDo = { count: 3, groups: [{ reason: 'Thiếu báo giá', count: 2, amount: 7_000_000, examples: [ex] }, { reason: 'Bổ sung hợp đồng', count: 1, amount: 1_000_000, examples: [] }] }
   let seen = null
   const h = harness({ lyDo, plan: { buoc: [{ cong_cu: 'ly_do', trang_thai: 'tu-choi', don_vi: 'mkt', thoi_gian: '2026-Q1' }] },
-    answer: (c) => { seen = c.facts; return { cau_tra_loi: 'Hay gặp nhất là Thiếu báo giá, 2 đề nghị.', trich_dan: [c.facts[0].id, c.facts[2].id], du_du_lieu: true } } })
+    answer: (c) => { seen = c.facts; return { cau_tra_loi: 'Hay gặp nhất là Thiếu báo giá, 2 đề nghị.', trich_dan: [c.facts[1].id, c.facts[3].id], du_du_lieu: true } } })
   const out = await h.hoiDap.ask(USER, 'Vì sao bị từ chối?')
   assert.deepEqual(h.rpcs('ekg_hoi_ly_do')[0].p, { unit: 'mkt', status: 'rejected', from: '2026-01-01', to: '2026-03-31' })
-  assert.deepEqual(seen.map((f) => f.loai), ['Lý do', 'Lý do', 'Đề nghị'], 'reasons first, examples after')
-  assert.deepEqual(seen[0].chiTiet.slice(0, 2), ['Số đề nghị: 2', 'Tổng tiền: 7.000.000 đ'])
+  assert.deepEqual(seen.map((f) => f.ten).slice(0, 3), ['Tất cả', 'Thiếu báo giá', 'Bổ sung hợp đồng'], 'the total, the reasons, then examples')
+  assert.equal(seen[3].loai, 'Đề nghị')
+  assert.equal(seen[0].chiTiet[0], 'Số đề nghị có ghi lý do: 3')
+  assert.deepEqual(seen[1].chiTiet.slice(0, 2), ['Số đề nghị: 2', 'Tổng tiền: 7.000.000 đ'])
   assert.ok(!JSON.stringify(seen).includes('nv.mkt'), 'never the submitter')
   assert.equal(out.answer.by, 'ai')
   assert.deepEqual(out.citations.map((c) => c.open), [false, true])

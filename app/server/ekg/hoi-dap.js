@@ -69,6 +69,7 @@ const PLAN_SYSTEM = 'Bạn giúp người dùng tra cứu đề nghị chi, ngâ
   + 'thoi_gian giới hạn theo ngày gửi: "YYYY" (một năm), "YYYY-MM" (một tháng), "YYYY-Qn" (quý n); "tháng này", "quý trước" tính từ homNay. '
   + '"Đã chi", "chi tiêu", "tiêu" là các đề nghị đã duyệt (trang_thai da-duyet); đếm số đề nghị thì không lọc trạng thái trừ khi câu hỏi nói rõ. '
   + 'Hỏi để so sánh hai kỳ: mỗi kỳ một bước. '
+  + 'Hỏi bao nhiêu đề nghị (kể cả bao nhiêu đề nghị bị từ chối hay phải bổ sung) dùng tong_hop; ly_do chỉ khi câu hỏi hỏi vì sao hay lý do. '
   + 'namHienTai là năm hiện tại ("năm nay"), homNay là ngày hôm nay. Câu hỏi về một người cụ thể hoặc ngoài dữ liệu này: gọi lap_ke_hoach với buoc rỗng.'
 const ANSWER_SYSTEM = 'Bạn trả lời câu hỏi của người dùng bằng tối đa 4 câu tiếng Việt ngắn, chỉ từ các dữ kiện (facts) được cho. '
   + 'Mỗi câu nêu một dữ kiện phải có id của dữ kiện đó trong trich_dan; không viết id vào câu trả lời. '
@@ -257,7 +258,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const reasons = groups.map((g, j) => ({ key: `ly-do:${i}:${j + 1}`, id: `ly-do:${i}:${j + 1}`, kind: 'LyDo', loai: kindLabel('LyDo'), ten: short(g.reason) ?? '',
         chiTiet: [`Số đề nghị: ${Number(g.count) || 0}`, `Tổng tiền: ${vnd(Number(g.amount) || 0)}`, ...line('Phạm vi', step.scope)] }))
       const examples = groups.flatMap((g) => (Array.isArray(g.examples) ? g.examples : []).filter((e) => e?.key).map((e) => requestFact(cat, e)))
-      return { count: Number(res.count) || 0, facts: [...reasons, ...examples] }
+      const all = { key: `ly-do:${i}:0`, id: `ly-do:${i}:0`, kind: 'LyDo', loai: kindLabel('LyDo'), ten: 'Tất cả',
+        chiTiet: [`Số đề nghị có ghi lý do: ${Number(res.count) || 0}`, ...line('Phạm vi', step.scope)] }
+      return { count: Number(res.count) || 0, facts: [all, ...reasons, ...examples] }
     }
     if (step.tool === 'ngan_sach') {
       const rows = (await rpc(user, 'ekg_hoi_ngan_sach', step.params)) ?? []
