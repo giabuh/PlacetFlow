@@ -199,3 +199,37 @@ test('the pack routes answer an outage of the AI in words', async (t) => {
   assert.equal(res.statusCode, 503)
   assert.equal(res.json().message, 'Trợ lý AI đang không khả dụng')
 })
+
+const SOURCES = '{"orgName":"Công ty A","nguon":[{"tep":"nguon-qua-tang.csv","ten":"Quà tặng khách hàng","don_vi":"kho"}]}'
+
+test('a pack carries department files declared in goi.json; a wrong unit, a missing or undeclared file, a broken CSV are problems', () => {
+  const pack = parse([...good(), file('goi.json', SOURCES), file('nguon-qua-tang.csv', 'Mã,Tên\nQ1,Bình giữ nhiệt\nQ2,Ô\n')])
+  assert.deepEqual(pack.problems, [])
+  assert.deepEqual(pack.sources, [{ tep: 'nguon-qua-tang.csv', ten: 'Quà tặng khách hàng', donVi: 'kho', soDong: 2, csv: 'Mã,Tên\nQ1,Bình giữ nhiệt\nQ2,Ô\n' }])
+  const bad = parse([...good(), file('goi.json', '{"orgName":"A","nguon":[{"tep":"nguon-x.csv","ten":"X","don_vi":"khong-co"},{"tep":"nguon-y.csv","ten":"","don_vi":"kho"}]}'),
+    file('nguon-x.csv', ''), file('nguon-z.csv', 'a\n1\n')])
+  assert.deepEqual(bad.problems, [
+    'Không dùng được tệp "nguon-z.csv"',
+    'goi.json nguồn 1: đơn vị "khong-co" không có trong don-vi.csv',
+    'nguon-x.csv: Tệp CSV rỗng',
+    'goi.json nguồn 2: tên nguồn phải có, tối đa 100 ký tự',
+    'goi.json nguồn 2: thiếu tệp nguon-y.csv',
+  ])
+})
+
+test('install uploads each department file after the people, as a new version when the source already exists', async () => {
+  const pack = parse([...good(), file('goi.json', SOURCES), file('nguon-qua-tang.csv', 'Mã,Tên\nQ1,Bình\n')])
+  const { call, calls } = fakeRoutes()
+  const result = await installPack(pack, { call, writeBudgets: async () => {}, password: () => 'x' })
+  assert.equal(result.ok, true, result.message)
+  const up = calls.find((c) => c.url === '/api/lien-thong/tep')
+  assert.deepEqual(up.body, { ten: 'Quà tặng khách hàng', don_vi: 'kho', csv: 'Mã,Tên\nQ1,Bình\n' })
+  assert.ok(calls.indexOf(up) > calls.findLastIndex((c) => c.url.startsWith('/api/units/')), 'files come after the heads are set')
+  assert.ok(result.done.includes('Nguồn dữ liệu Quà tặng khách hàng: 1 dòng, chờ trưởng phòng đăng ký'))
+
+  const again = fakeRoutes()
+  const call409 = async (method, url, body) => (url === '/api/lien-thong/tep' && !body.slug ? (again.calls.push({ method, url, body }), { status: 409, body: {} }) : again.call(method, url, body))
+  const second = await installPack(pack, { call: call409, writeBudgets: async () => {}, password: () => 'x' })
+  assert.equal(second.ok, true, second.message)
+  assert.deepEqual(again.calls.filter((c) => c.url === '/api/lien-thong/tep').map((c) => c.body.slug ?? null), [null, 'qua_tang_khach_hang'])
+})

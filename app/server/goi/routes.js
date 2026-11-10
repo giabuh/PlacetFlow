@@ -64,6 +64,7 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
       units: pack.units.map((u) => ({ ma: u.ma, ten: u.ten, truong: u.truong, status: units.has(u.ma) ? 'update' : 'new' })),
       people: pack.people.map((p) => ({ ma: p.ma, hoTen: p.hoTen, donVi: p.donVi, chucVu: p.chucVu, roles: p.roles, status: staff.has(p.ma) ? 'update' : 'new' })),
       budgets: pack.budgets.map((b) => ({ donVi: b.donVi, hanMuc: b.hanMuc, nguong: b.nguong })),
+      sources: pack.sources.map((s) => ({ ten: s.ten, donVi: s.donVi, soDong: s.soDong })),
       processes, hasDescription: !!pack.description }
   })
 

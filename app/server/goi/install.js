@@ -3,6 +3,7 @@
 // head must exist as a person before a unit can name them. Every step creates or updates, so a failed install is fixed
 // by installing again; nothing is deleted and nobody loses a role.
 import { randomBytes } from 'node:crypto'
+import { slugOf } from '../ekg/nguon-ngoai.js'
 
 class Stop extends Error {}
 
@@ -52,6 +53,12 @@ export async function installPack(pack, { call, writeBudgets, password = newPass
     if (pack.budgets.length) {
       await writeBudgets(pack.budgets)
       done.push(`Định mức năm nay: ${pack.budgets.length} đơn vị`)
+    }
+    // A department's file waits for its head to register it; installed again, it becomes the next version.
+    for (const s of pack.sources ?? []) {
+      const r = await must(`Nạp nguồn dữ liệu ${s.ten}`, 'POST', '/api/lien-thong/tep', { ten: s.ten, don_vi: s.donVi, csv: s.csv }, [409])
+      if (r.status === 409) await must(`Nạp nguồn dữ liệu ${s.ten}`, 'POST', '/api/lien-thong/tep', { slug: slugOf(s.ten), csv: s.csv })
+      done.push(`Nguồn dữ liệu ${s.ten}: ${s.soDong} dòng, chờ trưởng phòng đăng ký`)
     }
     for (const p of pack.packages) {
       const r = await must(`Triển khai quy trình ${p.key}`, 'POST', '/api/admin/processes', { files: p.files })
