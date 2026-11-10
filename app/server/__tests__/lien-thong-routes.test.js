@@ -34,6 +34,8 @@ async function fixture(t, over = {}) {
     },
     gw: async (_token, path, opts = {}) => {
       state.paths.push({ path, body: opts.body })
+      const extra = state.extra?.(path, opts)
+      if (extra !== undefined) return extra
       if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
       if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=view,nhan,phong_ban,cot,ca_nhan') return [KHO]
       if (path.startsWith('/data/nguon_du_lieu?view=eq.')) return []
@@ -210,4 +212,39 @@ test('a confirmation task is checked against its proposal before it completes; a
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
   assert.ok(state.completed)
   assert.equal(state.checked.length, 2, 'only the system process is checked')
+})
+
+// A file source of Kho vận (mức 1): its head registers it like the administrator; another head may not.
+const QUA = { view: 'ngoai_qua', nhan: 'Quà tặng', phong_ban: 'Kho vận', ca_nhan: true, cot: { ma: col('Mã', 1), ten: col('Tên', 2) } }
+const fileExtra = (path) => {
+  if (path === '/data/nguon_ngoai?slug=eq.qua&kieu=eq.tep&select=don_vi') return [{ don_vi: 'kho' }]
+  if (path === '/data/nguon_du_lieu?view=eq.ngoai_qua&select=view,nhan,phong_ban,cot,ca_nhan') return [QUA]
+  if (path === '/data/ekg_nguon?view=eq.ngoai_qua&select=trang_thai') return []
+  if (path === '/data/ngoai_qua?limit=50') return [{ ma: 'Q1', ten: 'Bình giữ nhiệt' }]
+  return undefined
+}
+
+test('a unit head registers a file source of their own unit, owned by that unit whatever the form says; another head may not', async (t) => {
+  const { state, call } = await fixture(t, { extra: fileExtra, user: { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] } })
+  assert.equal((await call('/api/admin/lien-thong/goi-y', { view: 'ngoai_qua' })).statusCode, 200)
+  const sent = await call('/api/admin/lien-thong/nguon', { view: 'ngoai_qua', thuc_the: 'Category', khoa: 'ma', khai_niem: { ma: 'Category.code', ten: 'Category.name' }, don_vi: 'mh' })
+  assert.equal(sent.statusCode, 200, sent.body)
+  assert.deepEqual([state.registered[0].entry.don_vi, state.registered[0].group], ['kho', 'tp-kho'])
+  state.user = { username: 'tp.mh', roles: ['nhan-vien', 'tp-mh'] }
+  assert.equal((await call('/api/admin/lien-thong/goi-y', { view: 'ngoai_qua' })).statusCode, 403)
+  assert.equal((await call('/api/admin/lien-thong/goi-y', { view: 'kho_tai_san' })).statusCode, 403)
+})
+
+test('file routes: a person with no unit to answer for previews nothing; a bad name is refused before any read', async (t) => {
+  const { call, state } = await fixture(t, { user: { username: 'nv.kho', roles: ['nhan-vien'] }, extra: (path) => (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like') || path.startsWith('/data/nguon_ngoai_ban?') ? [] : undefined) })
+  assert.deepEqual((await call('/api/lien-thong/cua-toi', undefined, 'GET')).json(), { nguon: [] })
+  assert.equal((await call('/api/lien-thong/tep/xem-truoc', { csv: 'a\n1\n' })).statusCode, 403)
+  assert.equal((await call('/api/lien-thong/tep/xem-truoc', { slug: 'qua', csv: 'a\n1\n' })).statusCode, 403)
+  const before = state.paths.length
+  assert.equal((await call('/api/lien-thong/tep/..%2Fx/mau', undefined, 'GET')).statusCode, 400)
+  assert.equal(state.paths.length, before)
+  state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
+  const p = await call('/api/lien-thong/tep/xem-truoc', { csv: 'Mã,Tên\nQ1,Bình\n' })
+  assert.equal(p.statusCode, 200, p.body)
+  assert.deepEqual([p.json().soDong, p.json().problems, p.json().parsed], [1, [], undefined])
 })
