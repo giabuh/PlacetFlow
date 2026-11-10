@@ -9,8 +9,9 @@ ALTER TABLE api.nguon_ngoai ADD COLUMN IF NOT EXISTS phu_trach text;
 ALTER TABLE api.nguon_ngoai ALTER COLUMN url DROP NOT NULL;
 ALTER TABLE api.nguon_ngoai DROP CONSTRAINT IF EXISTS nguon_ngoai_url_check;
 ALTER TABLE api.nguon_ngoai DROP CONSTRAINT IF EXISTS nguon_ngoai_kieu_check;
+-- The Node-RED demo's link (http://nodered:1880, docker compose --profile noi) is allowed here; the BFF reads it only with DEMO=1.
 ALTER TABLE api.nguon_ngoai ADD CONSTRAINT nguon_ngoai_kieu_check CHECK (
-  (kieu = 'link' AND url ~ '^https://') OR (kieu = 'tep' AND url IS NULL AND don_vi IS NOT NULL));
+  (kieu = 'link' AND (url ~ '^https://' OR url ~ '^http://nodered:1880/')) OR (kieu = 'tep' AND url IS NULL AND don_vi IS NOT NULL));
 
 CREATE TABLE IF NOT EXISTS api.nguon_ngoai_ban (
   slug text NOT NULL REFERENCES api.nguon_ngoai (slug) ON DELETE CASCADE,
