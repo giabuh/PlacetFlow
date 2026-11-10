@@ -87,6 +87,13 @@ export function structureFindings(graph, ctx) {
     }
     return parent
   }
+  // The end steps a step leads to, whatever the way.
+  const endsFrom = (id) => {
+    const seen = new Set([id])
+    const queue = [id]
+    while (queue.length) for (const t of next(queue.shift())) if (!seen.has(t)) { seen.add(t); queue.push(t) }
+    return [...seen].map((x) => byId.get(x)).filter((n) => n.kind === 'end')
+  }
   if (start) {
     const seen = bfs()
     for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước "${startTitle}"`, { node: n.id })
@@ -246,6 +253,12 @@ export function structureFindings(graph, ctx) {
       const path = []
       for (let id = n.id; id !== null; id = parent.get(id)) path.unshift(id)
       err('issue-path', `Có đường tới bước "${kindTitle(lc, 'issue')}" mà không qua bước duyệt nào`, { node: n.id, path })
+    }
+    // A write block changes a department's data: after an approval, and leading only to "Được duyệt" (spec luồng ghi §4).
+    for (const n of of('write')) {
+      if (parent.has(n.id) || endsFrom(n.id).some((e) => e.props.outcome !== 'approved')) {
+        err('write-path', `Bước "${nameOf(n)}" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt`, { node: n.id })
+      }
     }
   }
 

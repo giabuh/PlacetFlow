@@ -3,12 +3,13 @@
 // arbitrary process could run code on the engine; only the elements and expressions DX-OS uses get through.
 import { HttpError } from '../errors.js'
 import { availableTemplates } from './templates.js'
-import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, screeningConfig, hintLines, HINT_MAX } from './bpmn.js'
+import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, parseWrite, screeningConfig, hintLines, HINT_MAX } from './bpmn.js'
+import { flowGraph, outcomeOf } from './progress.js'
 import { isSystemProcess } from './system.js'
 import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.js'
 import { CODE } from '../canvas/output-values.js'
 
-export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document'])
+export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document', 'ghi-du-lieu'])
 export const MAX_FILE = 256 * 1024
 
 const BPMN_TAGS = new Set(['definitions', 'process', 'documentation', 'extensionElements', 'startEvent', 'endEvent', 'userTask',
@@ -31,12 +32,12 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
 // le, ne, not and the rest: a DMN input is evaluated as #{<input> <entry>}, where a JUEL word is an operator, not a variable.
-export const RESERVED = /^(lookup_|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|fieldMeanings$|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement|(?:le|ne|eq|lt|gt|ge|div|mod|and|or|not|empty|null|true|false|instanceof)$)/
+export const RESERVED = /^(lookup_|ghi_write|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|fieldMeanings$|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement|(?:le|ne|eq|lt|gt|ge|div|mod|and|or|not|empty|null|true|false|instanceof)$)/
 // The platform's own approval fields: a start form or the requester's supplement step must not write them (decision
 // would turn the step into a review, exceptionNote would unlock issuing). A task with candidate groups may declare them.
 const APPROVAL_FIELDS = new Set(['decision', 'comment', 'exceptionNote'])
@@ -347,6 +348,7 @@ function readBpmn(xml, sources, templates, approvers = new Map()) {
     for (const c of Object.keys(source.cot)) allCols.set(`${l.name}_${c}`, [c, l.view])
     for (const v of [`${l.name}_found`, ...Object.keys(source.cot).map((c) => `${l.name}_${c}`)]) { known.add(v); inputs.add(v) }
   }
+  writeProblems(doc, objects, { sources, known: new Set([...known, ...fieldIds]), problems, unresolved })
   const lookupNames = lookups.map((l) => l.name)
   // The lookup worker writes <name>_found and <name>_<column>: a form field there would shadow a looked-up value.
   for (const id of fieldIds) {
@@ -395,6 +397,40 @@ function readBpmn(xml, sources, templates, approvers = new Map()) {
   // taken: every variable the process already has (data objects included), which a DMN output must not overwrite.
   const context = { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)]), refOf }
   return { problems, refs, context }
+}
+
+const WRITE_PLACE = 'Bước "Ghi vào dữ liệu phòng ban" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt'
+
+// A write block (Liên thông, luồng ghi): its ghi_<id> declaration, a registered source with those columns, values from the forms
+// or looked-up data, and a place after the last approval, leading only to an approved end.
+function writeProblems(doc, objects, { sources, known, problems, unresolved }) {
+  const tasks = byTag(doc, NS.bpmn, 'serviceTask').filter((t) => t.getAttributeNS(NS.flowable, 'topic') === 'ghi-du-lieu').map((t) => t.getAttribute('id'))
+  for (const id of Object.keys(objects)) if (id.startsWith('ghi_') && !tasks.includes(id.slice(4))) problems.push(`dataObject "${id}" không thuộc bước ghi dữ liệu nào`)
+  if (!tasks.length) return
+  const g = flowGraph(doc)
+  // Reachable from the start without passing a review: the walk stops at each review step.
+  const early = new Set([g.start])
+  for (const queue = [g.start]; queue.length;) {
+    const id = queue.shift()
+    if (id !== g.start && g.nodes.get(id)?.review) continue
+    for (const t of g.next.get(id) ?? []) if (!early.has(t)) { early.add(t); queue.push(t) }
+  }
+  const endsFrom = (id) => {
+    const seen = new Set([id])
+    for (const queue = [id]; queue.length;) for (const t of g.next.get(queue.shift()) ?? []) if (!seen.has(t)) { seen.add(t); queue.push(t) }
+    return [...seen].filter((x) => g.nodes.get(x)?.kind === 'endEvent')
+  }
+  for (const id of tasks) {
+    let w
+    try { w = parseWrite(objects[`ghi_${id}`]) } catch (e) { problems.push(`ghi_${id}: ${e.message}`); continue }
+    if (early.has(id) || endsFrom(id).some((e) => outcomeOf(e) !== 'approved')) problems.push(WRITE_PLACE)
+    for (const v of [w.key.from, ...w.fields.filter((f) => f.from).map((f) => f.from)]) {
+      if (!known.has(v)) problems.push(`ghi_${id}: biến "${v}" không phải mục biểu mẫu hay dữ liệu tra cứu của quy trình`)
+    }
+    const source = Object.hasOwn(sources, w.view) ? sources[w.view] : null
+    if (!source) { unresolved({ kind: 'source', value: w.view, at: 'ghi', element: id }, `Nguồn dữ liệu "${w.view}" chưa đăng ký trong api.nguon_du_lieu`); continue }
+    for (const c of [w.key.column, ...w.fields.map((f) => f.column)]) if (!Object.hasOwn(source.cot, c)) problems.push(`ghi_${id}: nguồn "${w.view}" không có cột "${c}"`)
+  }
 }
 
 export function validateBpmn(xml, sources, templates = availableTemplates(), approvers = new Map()) {

@@ -7,12 +7,13 @@ import { flowFix } from './fixes-flow.js'
 
 const TITLE = {
   lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Nhập thông tin',
-  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', end: 'Kết quả',
+  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', write: 'Ghi vào dữ liệu phòng ban', end: 'Kết quả',
 }
 const PROPS = {
   lookup: () => ({}), rule: () => ({ table: '' }), branch: () => ({ rows: [], otherwise: true }),
   approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false }),
   staff: () => ({ groups: null, groupFrom: null, fields: [] }), revise: () => ({ fields: [] }), screening: () => ({}),
+  write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
   end: () => ({ outcome: 'approved' }),
 }
 PROPS.approvalTask = PROPS.approval

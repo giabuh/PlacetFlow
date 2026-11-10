@@ -101,6 +101,11 @@ export function remapGraph(graph, mapping) {
       }
     } else if (u.kind === 'source') {
       for (const use of u.uses) { const i = /^lookups\[(\d+)\]\.view$/.exec(use.path)?.[1]; if (i !== undefined) g.lookups[i].view = to }
+      // A write block naming the source (Liên thông, luồng ghi) follows it too.
+      for (const use of u.uses) {
+        const n = use.path === 'props.view' ? g.nodes.find((x) => x.id === use.node && x.kind === 'write') : null
+        if (n?.props.view === from) n.props.view = to
+      }
     } else if (u.kind === 'column') {
       for (const use of u.uses) {
         const i = /^lookups\[(\d+)\]\.column$/.exec(use.path)?.[1]

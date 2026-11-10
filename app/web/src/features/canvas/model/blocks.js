@@ -29,7 +29,7 @@ export const PALETTE = (w = words) => [
 export const END_ITEM = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
 
 export const KIND_ICON = {
-  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', end: '■',
+  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', end: '■',
 }
 
 const FIXED_LABEL = {
@@ -55,6 +55,7 @@ const PROPS = {
   revise: () => ({ fields: [] }),
   screening: () => ({}),
   issue: () => ({}),
+  write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
   end: () => ({ outcome: 'approved' }),
 }
 
