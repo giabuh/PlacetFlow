@@ -517,7 +517,7 @@ test('asking back: a short question with choices from the asker\'s catalog, each
   assert.equal(out.answer.by, 'hoi-lai')
   assert.equal(out.answer.text, 'Anh/chị hỏi đơn vị nào?')
   assert.deepEqual(out.hoiLai, { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' })
-  assert.ok(out.luaChon.length >= 2 && out.luaChon.length <= 4)
+  assert.ok(out.luaChon.length >= 2 && out.luaChon.length <= 6)
   for (const c of out.luaChon) assert.equal(c.cau, `Ngân sách còn bao nhiêu? (đơn vị: ${c.nhan})`)
   const again = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }], hoi_lai: { cau: 'Năm nào?', can: 'nam' } }, answer: GOOD })
   const out2 = await again.hoiDap.ask(USER, 'Phòng Kinh doanh', { truoc: { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } })
@@ -546,4 +546,9 @@ test('viec_cho reads the asker\'s waiting tasks through the given reader; withou
   const out = await h.hoiDap.ask(USER, 'Việc nào nên duyệt trước?', { nguon: { viecCho: async () => ({ facts, viec: [{ id: 'c', title: 'Quảng cáo Tết' }] }) } })
   assert.equal(out.answer.by, 'ai')
   assert.deepEqual(out.citations.map((c) => [c.key, c.open, c.href]), [['viec-cho:thu-tu', false, undefined], ['Task:c', false, '#/viec/c']])
+})
+
+test('a question asked back that is too long is replaced by a short one, never cut', async () => {
+  const h = harness({ plan: { buoc: [], hoi_lai: { cau: 'Bạn muốn xem ngân sách còn lại của đơn vị nào năm 2026: '.repeat(4), can: 'don_vi' } }, answer: GOOD })
+  assert.equal((await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')).answer.text, 'Anh/chị hỏi đơn vị nào?')
 })

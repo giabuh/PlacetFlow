@@ -170,7 +170,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         : can === 'nam' ? [...cat.years].sort((a, b) => b - a).slice(0, 3).map(String)
           : can === 'viec' && nguon?.viecCho ? ((await nguon.viecCho().catch(() => null))?.viec ?? []).map((v) => v.title)
             : []
-    return names.filter(Boolean).slice(0, 4).map((nhan) => ({ nhan, cau: `${question} (${HOI_LAI_WORD[can]}: ${nhan})` }))
+    return names.filter(Boolean).slice(0, 6).map((nhan) => ({ nhan, cau: `${question} (${HOI_LAI_WORD[can]}: ${nhan})` }))
   }
   function catalogFrom(c) {
     c = c ?? {}
@@ -398,7 +398,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         const rewrite = typeof args.cau_day_du === 'string' ? args.cau_day_du.trim().slice(0, 200) : ''
         if (['hoi-tiep', 'tra-loi'].includes(args.loai_tin) && rewrite) { cauHoi = rewrite; hieuLa = rewrite }
         const h = args.hoi_lai
-        if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can)) hoiLai = { cau: h.cau.trim().slice(0, 120), can: h.can }
+        if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can)) hoiLai = { cau: h.cau.trim().length <= 120 ? h.cau.trim() : `Anh/chị hỏi ${HOI_LAI_WORD[h.can]} nào?`, can: h.can } // a long question is never cut mid-word
         chi = chiOf(args.chi, cat, cauHoi)
         // A spending question always reads the same three things, whatever the model planned.
         plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
