@@ -102,6 +102,8 @@ test('sealFor: the body of what the reviewer saw, without the narration; a graph
   assert.deepEqual(body.graph, { version: 1, syncedAt: '2026-11-01T01:00:00Z', syncError: false })
   assert.ok(body.impact.factors.every((f) => Object.keys(f).every((k) => ['code', 'dimension', 'level', 'text', 'facts'].includes(k))))
   assert.ok(!JSON.stringify(body).includes('"summary"'))
+  assert.deepEqual(Object.keys(body.impact.goiY), ['muc', 'ketLuan', 'chips'], 'the suggestion the reviewer saw')
+  assert.ok(body.impact.goiY.chips.every((c) => Object.keys(c).join() === 'ma,muc,nhan'))
   assert.equal(narrated.length, 0)
   assert.equal(await service.sealFor(user, TASK, { initiator: 'sv1' }), null, 'not an expense process')
   const down = await mk({ sliceDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)

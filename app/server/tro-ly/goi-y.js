@@ -71,3 +71,10 @@ export function goiYOf(impact) {
     nganSach: b ? { han: b.limit, daDung: b.approved + b.pending, khoanNay: b.amount, con: b.remaining } : null,
     gia: p ? { diem: p.amounts, trungVi: p.median, khoanNay: p.amount, chenh: p.diff } : null }
 }
+
+// Did the reviewer follow the suggestion? null when there was none to follow (grey, or a decision sealed before suggestions).
+export function theoGoiY(muc, quyetDinh) {
+  if (muc === 'ok' || muc === 'luu-y') return quyetDinh === 'duyet'
+  if (muc === 'chan') return quyetDinh === 'bo-sung' || quyetDinh === 'tu-choi'
+  return null
+}

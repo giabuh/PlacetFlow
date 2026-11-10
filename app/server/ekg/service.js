@@ -7,6 +7,8 @@ import { impactOf } from './impact.js'
 import { vnToday } from './dates.js'
 import { varsOf } from '../requests/instances.js'
 import { goiYOf } from '../tro-ly/goi-y.js'
+// The suggestion as the reviewer saw it, kept with the decision (Hộp đen counts how often it was followed).
+const sealedGoiY = ({ muc, ketLuan, chips }) => ({ muc, ketLuan, chips: chips.map(({ ma, muc: m, nhan }) => ({ ma, muc: m, nhan })) })
 
 const enc = encodeURIComponent
 const CACHE = 500
@@ -82,7 +84,8 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       return { v: 1, request: { pid: task.processInstanceId, key: request.key, title: request.label, amount: request.amount, unit: request.unit, category: request.category },
         decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) },
         impact: { level: impact.level, budget: impact.budget,
-          factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })) } }
+          factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
+          goiY: sealedGoiY(goiYOf(impact)) } }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
       return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' }

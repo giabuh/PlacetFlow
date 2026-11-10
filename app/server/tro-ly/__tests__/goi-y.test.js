@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { goiYOf, gon } from '../goi-y.js'
+import { goiYOf, gon, theoGoiY } from '../goi-y.js'
 
 const f = (code, dimension, level, facts = {}) => ({ code, dimension, level, text: code, facts, path: [{ node: 'Request:x', label: 'Hồ sơ này' }], related: [] })
 const BUDGET = { limit: 600e6, approved: 430e6, pending: 0, amount: 80e6, remaining: 90e6, runOut: null, yearEnd: '2026-12-31' }
@@ -74,4 +74,15 @@ test('every verdict is at most 12 words and every chip names its proof', () => {
       assert.ok(Array.isArray(g.chips[0].canCu) && g.chips[0].canCu.length, code)
     }
   }
+})
+
+test('following the suggestion: ok and luu-y mean approve, chan means send back or refuse, grey is not counted', () => {
+  assert.equal(theoGoiY('ok', 'duyet'), true)
+  assert.equal(theoGoiY('luu-y', 'duyet'), true)
+  assert.equal(theoGoiY('luu-y', 'bo-sung'), false)
+  assert.equal(theoGoiY('chan', 'bo-sung'), true)
+  assert.equal(theoGoiY('chan', 'tu-choi'), true)
+  assert.equal(theoGoiY('chan', 'duyet'), false)
+  assert.equal(theoGoiY('chua-kiem-tra', 'duyet'), null)
+  assert.equal(theoGoiY(undefined, 'duyet'), null)
 })
