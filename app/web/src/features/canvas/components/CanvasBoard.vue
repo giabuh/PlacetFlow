@@ -192,6 +192,8 @@ defineExpose({
     setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
   },
   fit: () => fit(true),
+  // The opening view again: the start of the graph at a readable zoom.
+  start: () => fit(),
 })
 </script>
 

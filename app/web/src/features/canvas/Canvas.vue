@@ -121,10 +121,15 @@ const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail:
 let autosave = makeAutosave()
 // The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
 const describedKey = `${DESCRIBE_KEY}${props.describe}`
-const described = (() => {
+const describedRaw = (() => {
   if (!wide || props.processKey || !props.describe) return ''
-  try { return cleanText(storage?.getItem(describedKey) ?? '').trim() } catch { return '' }
+  try { return storage?.getItem(describedKey) ?? '' } catch { return '' }
 })()
+// What the pack page's small canvas already drew (the assistant's answer): drawn the same again, with no new AI call.
+const handed = (() => {
+  try { const v = JSON.parse(describedRaw); return v && typeof v === 'object' && v.spec && typeof v.spec === 'object' ? v : null } catch { return null }
+})()
+const described = handed ? '' : cleanText(describedRaw).trim()
 const forgetGoiY = () => { clearGoiY(storage, draftStoreKey); goiY.value = null }
 const dropDraft = () => { dropStored(storage, draftStoreKey); goiY.value = null }
 let mounted = true
@@ -340,7 +345,7 @@ function discard() {
 // A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
 let describedDone = false
 // Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
-const back = described ? { to: 'settings', name: 'Cài đặt', label: 'Về Cài đặt' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
+const back = described || handed ? { to: 'settings', name: 'Cài đặt', label: 'Về Cài đặt' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
 // Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
 function tellPack(state, process, todo) {
   if (!describedDone) return
@@ -351,11 +356,13 @@ function tellPack(state, process, todo) {
   } catch { /* an old browser: the card just keeps its state */ }
 }
 function startDescribed() {
-  if (!described || describedDone) return
+  if ((!described && !handed) || describedDone) return
   describedDone = true
   try { storage?.removeItem(describedKey) } catch { /* it is only read once per page anyway */ }
   history.replaceState(null, '', routeOf('canvas'))
-  openAssistant(described)
+  if (!handed) return openAssistant(described)
+  started.value = true
+  handoff(handed)
 }
 
 // The modes that colour the board: opening one closes the others.
