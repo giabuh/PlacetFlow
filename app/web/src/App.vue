@@ -236,8 +236,8 @@ onBeforeUnmount(() => {
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
-    <!-- The assistant on every other page; Tổng quan has the box already, the canvas needs the whole screen. -->
-    <TroLyNoi v-if="hoiDap.xem && !['overview', 'canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
+    <!-- The assistant on every page; the canvas needs the whole screen. -->
+    <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>

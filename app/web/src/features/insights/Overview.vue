@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Overview: the figures of the one view the BFF picked for the user (admin, leader, reviewer or requester) over the
      chosen period. The screen loads /overview itself, again on "Làm mới" and when the period changes; what is shown
-     follows the shape of the answer (chart kind, progress, table, quotas), never a figure the answer does not hold. -->
+     follows the shape of the answer (chart kind, progress, table, quotas), never a figure the answer does not hold.
+     Laid out as the V2 sketch: the figures, today's bulletin, the flow and the quotas, then each process and what just
+     happened. Questions go to the floating assistant (TroLyNoi), not a box on this page. -->
 <script setup>
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { kc, api } from '../../core/api.js'
@@ -10,20 +12,17 @@ import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
 import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
-import HoiDap from '../ekg/HoiDap.vue'
+import { askAssistant } from '../tro-ly/ask.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
-import UiBarList from '../../ui/UiBarList.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
-import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
-import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
-// hoiDap: GET /api/hoi-dap/quyen lets the user ask about the figures (the graph has an expense process).
+// hoiDap: GET /api/hoi-dap/quyen lets the user ask the assistant (the graph has an expense process).
 defineProps({ busy: String, hoiDap: Boolean })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
@@ -32,7 +31,6 @@ const me = kc.tokenParsed ?? {}
 const banTin = ref(null)
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
-const PERIOD_OPTIONS = PERIODS.map((n) => ({ value: n, label: `${n} ngày` }))
 const STORE = 'dxos.overview.days'
 function readDays() {
   try {
@@ -51,27 +49,8 @@ function keepDays(n) {
 }
 const days = ref(readDays())
 
-// "Số liệu chi tiết": folded by default for a reader who has today's cards, open for anyone else. The reader's own choice is
-// remembered on this browser; storage may be blocked, then the default holds.
-const FIGURES = 'dxos.overview.figures'
-function readFigures() {
-  try {
-    const v = localStorage.getItem(FIGURES)
-    return v === null ? null : v === '1'
-  } catch {
-    return null
-  }
-}
-const figuresChoice = ref(readFigures())
-const figuresOpen = computed(() => figuresChoice.value ?? !banTin.value?.the?.length)
-function toggleFigures() {
-  figuresChoice.value = !figuresOpen.value
-  try { localStorage.setItem(FIGURES, figuresChoice.value ? '1' : '0') } catch { /* not kept */ }
-}
-
-// A card's "Hỏi trợ lý" fills the question below; the reader still presses "Hỏi".
-const cauHoi = ref(null)
-const askFromCard = (cau) => { cauHoi.value = { text: cau, at: Date.now() } }
+// A card's "Hỏi trợ lý" opens the floating assistant with the question filled in; the reader still presses "Hỏi".
+const askFromCard = (cau) => askAssistant(cau)
 
 const data = ref(null)
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
@@ -80,7 +59,7 @@ const loadBanTin = () => {
   api('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
 }
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
-// period fails, the select goes back to the period of the figures on screen, so it never names figures it does not show.
+// period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
 let latest = 0
 let reverting = false
 const load = () => run('Đang tải…', async () => {
@@ -133,15 +112,8 @@ const lineLabel = computed(() => {
 })
 // Counts of a process: approved and rejected ended in the period, running is the number now.
 const LABEL = { approved: 'Đã duyệt', rejected: 'Từ chối', running: 'Đang chạy' }
-const barRows = computed(() => (chart.value?.kind === 'bars' ? chart.value.rows : []).map((r) => ({
-  key: r.key,
-  label: r.name,
-  segments: [
-    { label: LABEL.approved, value: r.approved, tone: 'good' },
-    { label: LABEL.rejected, value: r.rejected, tone: 'bad' },
-    { label: LABEL.running, value: r.running, tone: 'info' },
-  ],
-})))
+// The share approved among the decided ones; none decided gives no rate rather than 0%.
+const rateOf = (r) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
 
 // Requester: the step is null while an automated step runs, and a step count is shown only when the answer has one.
 const progressColumns = [
@@ -155,6 +127,7 @@ const openTrack = (id) => { if (id) navigate('track', { id }) }
 const processColumns = [
   { key: 'name', label: T('quyTrinh'), primary: true },
   { key: 'running', label: `${LABEL.running} (hiện tại)` },
+  { key: 'rate', label: 'Tỷ lệ duyệt' },
   { key: 'approved', label: `${LABEL.approved} trong kỳ` },
   { key: 'rejected', label: `${LABEL.rejected} trong kỳ` },
   { key: 'avgHours', label: 'Xử lý trung bình trong kỳ' },
@@ -191,34 +164,28 @@ const closeSource = () => { sourceToken++; source.value = null }
         <h2 class="font-display text-heading font-bold">{{ greeting }}</h2>
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
-      <UiField id="overview-days" label="Khoảng thời gian">
-        <UiSelect id="overview-days" v-model="days" :options="PERIOD_OPTIONS" :disabled="!!busy" class="sm:w-40" />
-      </UiField>
-    </div>
-
-    <BanTinPanel :ban-tin="banTin" @hoi="askFromCard" />
-    <HoiDap v-if="hoiDap" compact :busy="busy" :cau="cauHoi" />
-
-    <div v-if="data">
-      <button type="button" class="cursor-pointer text-small font-semibold text-steel underline" :aria-expanded="figuresOpen" aria-controls="so-lieu-chi-tiet" @click="toggleFigures">
-        {{ figuresOpen ? '▾' : '▸' }} Số liệu chi tiết
-      </button>
-    </div>
-    <div v-if="data && figuresOpen" id="so-lieu-chi-tiet" class="flex flex-col gap-4">
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
-          :trend="trendOf(c.trend)" :compare-label="compareLabel">
-          <UiButton variant="link" size="sm" :aria-label="`Nguồn của ${c.label}`" @click="openSource({ so: c.id }, c.label)">Nguồn</UiButton>
-        </UiStatCard>
+      <div id="overview-days" role="radiogroup" aria-label="Khoảng thời gian" class="inline-flex rounded-button border border-ash bg-paper p-0.5">
+        <button v-for="n in PERIODS" :id="`overview-days-${n}`" :key="n" type="button" role="radio" :aria-checked="days === n" :disabled="!!busy"
+          class="h-8 cursor-pointer rounded-button px-3 text-small font-medium disabled:cursor-default"
+          :class="days === n ? 'bg-canvas text-charcoal shadow-subtle' : 'text-steel hover:text-charcoal'" @click="days = n">{{ n }} ngày</button>
       </div>
+    </div>
 
-      <div class="grid gap-3 lg:grid-cols-3">
-        <div class="min-w-0 lg:col-span-2">
-          <UiPanel v-if="chart?.kind === 'lines'" :title="`${T('hoSo')} đến và đã xử lý`" :description="`${data.days} ngày gần nhất`">
+    <div v-if="data" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
+        :trend="trendOf(c.trend)" :compare-label="compareLabel">
+        <UiButton variant="link" size="sm" :aria-label="`Nguồn của ${c.label}`" @click="openSource({ so: c.id }, c.label)">Nguồn</UiButton>
+      </UiStatCard>
+    </div>
+
+    <BanTinPanel :ban-tin="banTin" :can-ask="hoiDap" @hoi="askFromCard" />
+
+    <template v-if="data">
+      <!-- One grid: with the leader's quotas, what just happened sits under the flow; else beside it. -->
+      <div class="grid gap-3 lg:grid-cols-5">
+        <div class="min-w-0 lg:col-span-3">
+          <UiPanel v-if="chart?.kind === 'lines'" :title="`Lưu lượng ${t('hoSo')} (${data.days} ngày)`" :description="chart.series.map((s) => `${s.label}: ${number(sum(s.values))}`).join(' · ')">
             <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
-          </UiPanel>
-          <UiPanel v-else-if="chart?.kind === 'bars'" :title="`${T('hoSo')} theo ${t('quyTrinh')}`" :description="`${LABEL.approved}, ${LABEL.rejected.toLowerCase()}: kết thúc trong ${data.days} ngày gần nhất; ${LABEL.running.toLowerCase()}: số hiện tại`">
-            <UiBarList :rows="barRows" :empty="`Chưa có ${t('hoSo')} nào trong kỳ.`" />
           </UiPanel>
           <UiPanel v-else-if="Array.isArray(data.progress)" :title="`${T('deNghi')} đang chạy`" flush>
             <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
@@ -233,38 +200,42 @@ const closeSource = () => { sourceToken++; source.value = null }
             </UiTable>
           </UiPanel>
         </div>
-
-        <div class="flex min-w-0 flex-col gap-3">
-          <!-- Leader: the units' limits beside the figures, as in the V2 sketch; only when the answer holds them. -->
-          <UiPanel v-if="Array.isArray(data.quotas)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức">
-            <UiQuotaList :quotas="data.quotas">
-              <template #action="{ quota }">
-                <UiButton variant="link" size="sm" :aria-label="`Nguồn của định mức ${quota.unit}`" @click="openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)">Nguồn</UiButton>
-              </template>
-            </UiQuotaList>
-          </UiPanel>
-          <UiPanel title="Hoạt động gần đây">
-            <ul v-if="data.activity?.length" class="flex flex-col gap-3">
-              <li v-for="(a, i) in data.activity" :key="i" class="flex flex-col gap-0.5 text-small">
-                <span>{{ a.text }}</span>
-                <time :datetime="a.at" :title="dateTime(a.at)" class="text-micro text-fog">{{ ago(a.at) }}</time>
-              </li>
-            </ul>
-            <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
-          </UiPanel>
-        </div>
+        <!-- Leader: the units' limits beside the flow, as in the V2 sketch; only when the answer holds them. -->
+        <UiPanel v-if="Array.isArray(data.quotas)" class="min-w-0 lg:col-span-2 lg:row-span-2" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức năm">
+          <UiQuotaList :quotas="data.quotas">
+            <template #action="{ quota }">
+              <UiButton variant="link" size="sm" :aria-label="`Nguồn của định mức ${quota.unit}`" @click="openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)">Nguồn</UiButton>
+            </template>
+          </UiQuotaList>
+        </UiPanel>
+        <UiPanel class="min-w-0" :class="Array.isArray(data.quotas) ? 'lg:col-span-3' : 'lg:col-span-2'" title="Vừa diễn ra">
+          <ul v-if="data.activity?.length" class="flex flex-col gap-3">
+            <li v-for="(a, i) in data.activity" :key="i" class="flex items-baseline justify-between gap-3 text-small">
+              <span class="min-w-0 wrap-anywhere">{{ a.text }}</span>
+              <time :datetime="a.at" :title="dateTime(a.at)" class="shrink-0 text-micro text-fog">{{ ago(a.at) }}</time>
+            </li>
+          </ul>
+          <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
+        </UiPanel>
       </div>
 
-      <UiPanel v-if="Array.isArray(data.table)" :title="`Theo ${t('quyTrinh')}`" flush>
-        <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
-          <template v-for="key in SOURCE_COLUMNS" :key="key" #[`cell-${key}`]="{ row }">
-            <UiButton v-if="Number.isFinite(row[key])" variant="link" :aria-label="`Nguồn của ${columnLabel(key)}, ${row.name}: ${cellText[key](row[key])}`"
-              @click="openSource({ so: `process.${key}`, quyTrinh: row.key }, `${columnLabel(key)}, ${row.name}`)">{{ cellText[key](row[key]) }}</UiButton>
-            <template v-else>—</template>
-          </template>
-        </UiTable>
-      </UiPanel>
-    </div>
+        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0" :title="`Theo ${t('quyTrinh')}`" description="Bấm vào số để xem nguồn" flush>
+          <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
+            <template #cell-rate="{ row }">
+              <span v-if="rateOf(row) !== null" class="flex items-center gap-2">
+                <span class="h-1.5 w-16 overflow-hidden rounded-pill bg-red-tint" aria-hidden="true"><span class="block h-full bg-green" :style="{ width: `${rateOf(row)}%` }" /></span>
+                <span class="tabular-nums">{{ rateOf(row) }}%</span>
+              </span>
+              <template v-else>—</template>
+            </template>
+            <template v-for="key in SOURCE_COLUMNS" :key="key" #[`cell-${key}`]="{ row }">
+              <UiButton v-if="Number.isFinite(row[key])" variant="link" :aria-label="`Nguồn của ${columnLabel(key)}, ${row.name}: ${cellText[key](row[key])}`"
+                @click="openSource({ so: `process.${key}`, quyTrinh: row.key }, `${columnLabel(key)}, ${row.name}`)">{{ cellText[key](row[key]) }}</UiButton>
+              <template v-else>—</template>
+            </template>
+          </UiTable>
+        </UiPanel>
+    </template>
 
     <UiDialog :open="!!source" info title="Nguồn của số liệu" @close="closeSource">
       <div v-if="source" class="flex min-w-0 flex-col gap-3 text-body wrap-anywhere">

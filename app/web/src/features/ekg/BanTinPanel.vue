@@ -16,12 +16,13 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ banTin: Object, callApi: { type: Function, default: api } })
+// canAsk: the reader may ask the assistant; without it a card's "Hỏi trợ lý" would lead nowhere, so it is left out.
+const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true } })
 const emit = defineEmits(['open', 'hoi'])
 const navigate = inject(NAVIGATE, null)
 
 const MAX_CARDS = 5
-const NUMBER = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
+const TAG = { chan: 'bg-red-tint text-red-deep', 'luu-y': 'bg-amber-tint text-charcoal', ok: 'bg-green-tint text-green' }
 const STRIPE = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
 const clock = (at) => {
   const s = dateTime(at)
@@ -41,6 +42,7 @@ watch(() => props.banTin, () => {
 
 const cards = computed(() => (props.banTin?.the ?? []).filter((c) => !gone.value.has(c.key)))
 const shown = computed(() => (expanded.value ? cards.value : cards.value.slice(0, MAX_CARDS)))
+const buttonsOf = (c) => (props.canAsk ? c.nut : c.nut.filter((n) => n.ma !== 'hoi'))
 const extraCount = computed(() => Math.max(0, cards.value.length - MAX_CARDS))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
 
@@ -144,20 +146,21 @@ const close = () => {
     <p v-if="note" role="status" class="text-small font-semibold text-green">{{ note }}</p>
 
     <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <li v-for="c in shown" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2.5 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
-        <p v-if="c.so != null" class="flex flex-wrap items-baseline gap-x-2">
-          <span class="font-display text-stat font-extrabold leading-none tabular-nums" :class="NUMBER[c.muc] ?? 'text-steel'">{{ c.so }}</span>
-          <span class="text-small text-fog">{{ c.nhanSo }}</span>
+      <li v-for="c in shown" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
+        <p v-if="c.so != null || c.nhanSo" class="self-start rounded-pill px-2.5 py-0.5 text-micro font-semibold wrap-anywhere" :class="TAG[c.muc] ?? 'bg-paper text-steel'">
+          {{ c.so != null ? `${c.so} ${c.nhanSo ?? ''}` : c.nhanSo }}
         </p>
         <p class="font-semibold wrap-anywhere">{{ c.ketLuan }}</p>
-        <div class="mt-auto flex flex-wrap gap-2">
-          <UiButton v-for="(n, i) in c.nut" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="i === 0 ? 'primary' : 'secondary'" @click="press(c, n)">{{ n.nhan }}</UiButton>
-        </div>
-        <button type="button" class="cursor-pointer self-start text-micro text-fog underline" :aria-expanded="detail === c.key"
-          @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? '▾' : '▸' }} Chi tiết</button>
         <div v-if="detail === c.key" class="flex flex-col gap-1 text-micro text-steel wrap-anywhere">
           <p>{{ c.chiTiet }}</p>
           <p v-if="c.canCu?.length">Căn cứ: {{ pathText(c.canCu) }}</p>
+        </div>
+        <div class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" class="cursor-pointer text-micro text-fog underline" :aria-expanded="detail === c.key"
+            @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? '▾' : '▸' }} Chi tiết</button>
+          <span class="flex flex-wrap justify-end gap-2">
+            <UiButton v-for="(n, i) in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="i === 0 ? 'primary' : 'secondary'" @click="press(c, n)">{{ n.nhan }}</UiButton>
+          </span>
         </div>
       </li>
     </ul>
