@@ -804,7 +804,15 @@ function requesterActivity() {
   return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).slice(0, 8)
 }
 
+// The BFF's `explain`: one sentence per figure on that view (server/insights/overview.js summarize).
 export function overview(who, days, empty = false) {
+  const o = overviewBody(who, days, empty)
+  const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
+    ...(o.view === 'leader' ? ['quota.used'] : [])]
+  return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
+}
+
+function overviewBody(who, days, empty) {
   const view = chooseView(USERS[who].realm_access.roles, REVIEWER_SCOPE[who]?.length ?? 0)
   const k = days / 30
   const period = (n) => (empty ? 0 : Math.round(n * k))
