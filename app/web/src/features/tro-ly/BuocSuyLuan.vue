@@ -17,7 +17,7 @@ const TONE = {
   amber: { fill: 'bg-amber border-amber text-canvas', ring: 'border-amber text-amber', halo: 'bg-amber', chip: 'border-amber text-amber' },
   gold: { fill: 'bg-accent-500 border-accent-500 text-charcoal', ring: 'border-accent-500 text-charcoal', halo: 'bg-accent-500', chip: 'border-accent-500 text-charcoal' },
 }
-const ICON = { hieu: '✦', ngan_sach: '₫', tim_ho_so: '▤', xem: '▤', tong_hop: 'Σ', ly_do: '↺', viet: '✎', 'de-nghi': '✉', 'ket-qua': '★', khac: '•' }
+const ICON = { trang: '◧', viec_cho: '☰', hieu: '✦', ngan_sach: '₫', tim_ho_so: '▤', xem: '▤', tong_hop: 'Σ', ly_do: '↺', viet: '✎', 'de-nghi': '✉', 'ket-qua': '★', khac: '•' }
 const loai = (s) => LOAI[s.loai] ?? LOAI.khac
 const tone = (s) => TONE[loai(s).mau]
 const circle = (s) => (s.trangThai === 'loi' ? 'bg-red border-red text-canvas'

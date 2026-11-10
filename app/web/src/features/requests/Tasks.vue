@@ -2,7 +2,8 @@
 <!-- Tasks waiting for the user, filtered by process, AI label and impact level (kept in the route query), bulk approval of the AI-valid
      ones shown, and requests they already passed on. -->
 <script setup>
-import { computed, inject, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
@@ -18,6 +19,9 @@ import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
 const props = defineProps({ tasks: { type: Array, required: true }, handled: { type: Array, required: true }, busy: String })
+// The assistant reads this list as "this page" while it is open.
+onMounted(() => datTrang({ loai: 'hop-viec' }))
+onBeforeUnmount(() => roiTrang({ loai: 'hop-viec' }))
 const emit = defineEmits(['open-task'])
 const run = inject(RUN)
 const refresh = inject(REFRESH)
@@ -89,7 +93,7 @@ const handledColumns = [
           </UiField>
         </template>
         <template #cell-task="{ row: t }">
-          <div class="flex min-w-0 flex-col gap-1">
+          <div :id="`viec-${t.id}`" class="flex min-w-0 flex-col gap-1">
             <span class="wrap-anywhere font-medium">{{ t.title }}</span>
             <span class="text-micro text-fog">{{ t.name }}<template v-if="t.initiator"> · từ {{ t.initiator }}</template></span>
             <p v-if="t.escalation" class="text-amber">Tự động chuyển cấp: {{ t.escalation }}</p>

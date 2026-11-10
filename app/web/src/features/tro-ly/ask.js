@@ -5,3 +5,5 @@ import { ref } from 'vue'
 
 export const asked = ref(null)
 export const askAssistant = (text) => { asked.value = { text, at: Date.now() } }
+// Opens the assistant on the page being viewed, with nothing typed ("Hỏi thêm về hồ sơ này").
+export const openAssistant = () => { asked.value = { text: '', at: Date.now() } }

@@ -27,7 +27,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
 </script>
 
 <template>
-  <UiPanel title="Tác động nếu duyệt" :class="`border-l-3 ${STRIPE[levelTone(impact?.level)]}`">
+  <UiPanel id="tac-dong" title="Tác động nếu duyệt" :class="`border-l-3 ${STRIPE[levelTone(impact?.level)]}`">
     <template v-if="impact && !loading" #actions><UiBadge :tone="levelTone(impact.level)">{{ levelText(impact.level) }}</UiBadge></template>
     <p v-if="loading" class="text-steel">Đang tính tác động…</p>
     <p v-else-if="error" class="text-steel">{{ error }}</p>
@@ -40,7 +40,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
           Mức tác động chỉ để tham khảo, quyết định thuộc về bạn.
         </small>
       </div>
-      <section v-if="bar" aria-labelledby="h-impact-budget">
+      <section v-if="bar" id="tac-dong-ngan-sach" aria-labelledby="h-impact-budget">
         <h4 id="h-impact-budget" class="text-small font-medium">Ngân sách nếu duyệt</h4>
         <div class="relative mt-1.5 flex h-3 overflow-hidden rounded-full bg-paper" role="img"
           :aria-label="`Đã duyệt ${money(impact.budget.approved)}, đang chờ ${money(impact.budget.pending)}, ${t('hoSo')} này ${money(impact.budget.amount)}, hạn mức ${money(impact.budget.limit)}`">
@@ -71,7 +71,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
       <section v-if="similar?.search === 'semantic' && similar.items?.length" aria-labelledby="h-impact-similar">
         <h4 id="h-impact-similar" class="text-small font-medium">{{ T('deNghi') }} có nội dung gần giống</h4>
         <ul class="mt-1.5 flex flex-col gap-2">
-          <li v-for="s in similar.items" :key="s.key" class="flex flex-col gap-1 rounded-button border border-ash px-3 py-2">
+          <li v-for="s in similar.items" :id="`tien-le-${s.key}`" :key="s.key" class="flex flex-col gap-1 rounded-button border border-ash px-3 py-2">
             <span class="wrap-anywhere">{{ s.label }}</span>
             <span class="flex flex-wrap items-center gap-2 text-micro text-fog">
               <UiBadge :tone="SIMILAR_TONE[s.status] ?? 'neutral'">{{ s.statusLabel }}</UiBadge>

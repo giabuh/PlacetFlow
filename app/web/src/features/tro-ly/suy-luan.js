@@ -33,7 +33,9 @@ export function apBuoc(list, e) {
 
 // What each kind of step is called on its card, and its colour (BuocSuyLuan.vue maps the colour to theme tokens).
 export const LOAI = {
+  trang: { nhan: 'Trang đang mở', mau: 'green' },
   hieu: { nhan: 'AI đọc câu hỏi', mau: 'violet' },
+  viec_cho: { nhan: 'Việc đang chờ', mau: 'blue' },
   ngan_sach: { nhan: 'Ngân sách', mau: 'green' },
   tim_ho_so: { nhan: 'Hồ sơ đã có', mau: 'blue' },
   xem: { nhan: 'Hồ sơ đã có', mau: 'blue' },

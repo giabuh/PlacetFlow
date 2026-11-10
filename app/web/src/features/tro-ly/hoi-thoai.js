@@ -25,3 +25,11 @@ export const clampSpot = ({ right, bottom }, w, h, size = 56, gap = 8) => ({
 
 // The suggestion bubbles: examples not asked yet in this talk.
 export const suggestionsFor = (examples, tin, n = 3) => examples.filter((e) => !tin.some((m) => !m.ai && m.text === e)).slice(0, n)
+
+// The previous turn for the server: the last answer in the talk (the whole question it answered, its text cut short, the question it asked back).
+export function truocTu(tin) {
+  const m = tin.at(-1)
+  if (!m?.ai || !m.answer?.answer?.text) return ''
+  const t = { cau: (m.answer.hieuLa ?? m.cau ?? '').slice(0, 300), traLoi: m.answer.answer.text.slice(0, 600), ...(m.answer.hoiLai && { hoiLai: m.answer.hoiLai }) }
+  return `&truoc=${encodeURIComponent(JSON.stringify(t))}`
+}

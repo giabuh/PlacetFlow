@@ -25,3 +25,16 @@ test('the launcher never leaves the screen', () => {
 test('suggestions skip what was already asked', () => {
   assert.deepEqual(suggestionsFor(['a', 'b', 'c', 'd'], [{ ai: false, text: 'b' }, { ai: true, text: 'c' }]), ['a', 'c', 'd'])
 })
+
+test('the previous turn sent with a question is the last answer of the talk, short, with the question it asked back', async () => {
+  const { truocTu } = await import('../hoi-thoai.js')
+  const parse = (s) => JSON.parse(decodeURIComponent(s.slice('&truoc='.length)))
+  assert.equal(truocTu([]), '')
+  assert.equal(truocTu([{ ai: false, text: 'x' }]), '')
+  assert.equal(truocTu([{ ai: true, error: 'x' }]), '')
+  const tin = [{ ai: false, text: 'Ngân sách?' }, { ai: true, cau: 'Ngân sách?', answer: { answer: { text: 'Anh/chị hỏi đơn vị nào?', by: 'hoi-lai' }, hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } }]
+  assert.deepEqual(parse(truocTu(tin)), { cau: 'Ngân sách?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
+  const t = parse(truocTu([{ ai: true, cau: 'q', answer: { hieuLa: 'Câu đầy đủ?', answer: { text: 'a'.repeat(900), by: 'ai' } } }]))
+  assert.equal(t.cau, 'Câu đầy đủ?')
+  assert.equal(t.traLoi.length, 600)
+})

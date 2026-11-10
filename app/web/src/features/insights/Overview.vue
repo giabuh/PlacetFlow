@@ -5,7 +5,7 @@
      Laid out as the V2 sketch: the figures, today's bulletin, the flow and the quotas, then each process and what just
      happened. Questions go to the floating assistant (TroLyNoi), not a box on this page. -->
 <script setup>
-import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, inject, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { showTarget } from '../../core/target.js'
 import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
@@ -14,8 +14,10 @@ import { ago, dateTime, hours, number, personName, vietnamHour } from '../../cor
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.js'
+import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
+import { vReveal } from '../../ui/reveal.js'
 import UiLineChart from '../../ui/UiLineChart.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -49,6 +51,10 @@ function keepDays(n) {
   }
 }
 const days = ref(readDays())
+// The assistant answers about this overview and period while it is open.
+const pageCtx = computed(() => ({ loai: 'tong-quan', ky: days.value }))
+watch(pageCtx, (now, before) => { if (before) roiTrang(before); datTrang(now) }, { immediate: true })
+onBeforeUnmount(() => roiTrang(pageCtx.value))
 
 // A card's "Hỏi trợ lý" opens the floating assistant with the question filled in; the reader still presses "Hỏi".
 const askFromCard = (cau) => askAssistant(cau)
@@ -99,6 +105,13 @@ watch(inject(RELOAD), load)
 
 const hour = vietnamHour()
 const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me) || 'bạn'}`
+const today = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+// Each figure's coloured mark; a figure of things waiting too long turns calm when there is none.
+const LOOK = { running: ['blue', 'activity'], waiting: ['blue', 'inbox'], stale: ['amber', 'clock'], supplement: ['amber', 'edit'], finished: ['green', 'check'],
+  handled: ['green', 'check'], quick: ['green', 'check'], issued: ['violet', 'doc'], validDocs: ['violet', 'doc'] }
+const lookOf = (c) => (c.id === 'stale' && c.value === 0 ? ['green', 'clock'] : LOOK[c.id] ?? ['blue', ''])
+// The page arrives in turn: header, figures one after another, then the rest.
+const delay = (ms) => ({ animationDelay: `${ms}ms` })
 const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ` · tính trên 1000 ${t('hoSo')} gần nhất` : ''}`)
 const compareLabel = computed(() => `so với ${data.value.days} ngày trước`)
 
@@ -156,10 +169,11 @@ const closeSource = () => { sourceToken++; source.value = null }
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
+  <div class="vao-rieng flex flex-col gap-4">
+    <div class="rise-in flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0 wrap-anywhere">
-        <h2 class="font-display text-heading font-bold">{{ greeting }}</h2>
+        <p class="text-micro font-semibold tracking-wide text-blue uppercase">{{ today }}</p>
+        <h2 class="mt-0.5 font-display text-heading font-bold">{{ greeting }}</h2>
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <div id="overview-days" role="radiogroup" aria-label="Khoảng thời gian" class="inline-flex rounded-button border border-ash bg-paper p-0.5">
@@ -170,19 +184,21 @@ const closeSource = () => { sourceToken++; source.value = null }
     </div>
 
     <div v-if="data" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
-        :trend="trendOf(c.trend)" :compare-label="compareLabel">
+      <UiStatCard v-for="(c, i) in data.cards" :id="`so-lieu-${c.id}`" :key="c.id" class="rise-in" :style="delay(80 + i * 70)" :label="c.label" :value="c.value" :format="number"
+        :note="c.note ?? undefined" :trend="trendOf(c.trend)" :compare-label="compareLabel" :tone="lookOf(c)[0]" :icon="lookOf(c)[1]">
         <UiButton variant="link" size="sm" :aria-label="`Nguồn của ${c.label}`" @click="openSource({ so: c.id }, c.label)">Nguồn</UiButton>
       </UiStatCard>
     </div>
 
+    <div v-reveal class="rise-in" :style="delay(380)">
     <BanTinPanel :ban-tin="banTin" :can-ask="hoiDap" @hoi="askFromCard" @open="(l) => l.query?.['dinh-muc'] && nextTick(() => showTarget(`dinh-muc-${l.query['dinh-muc']}`))" />
+    </div>
 
     <template v-if="data">
       <!-- One grid: with the leader's quotas, what just happened sits under the flow; else beside it. -->
       <div class="grid gap-3 lg:grid-cols-5">
-        <div class="min-w-0 lg:col-span-3">
-          <UiPanel v-if="chart?.kind === 'lines'" :title="`Lưu lượng ${t('hoSo')} (${data.days} ngày)`" :description="chart.series.map((s) => `${s.label}: ${number(sum(s.values))}`).join(' · ')">
+        <div v-reveal class="rise-in min-w-0 lg:col-span-3" :style="delay(480)">
+          <UiPanel v-if="chart?.kind === 'lines'" id="luu-luong" :title="`Lưu lượng ${t('hoSo')} (${data.days} ngày)`" :description="chart.series.map((s) => `${s.label}: ${number(sum(s.values))}`).join(' · ')">
             <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
           </UiPanel>
           <UiPanel v-else-if="Array.isArray(data.progress)" :title="`${T('deNghi')} đang chạy`" flush>
@@ -199,14 +215,14 @@ const closeSource = () => { sourceToken++; source.value = null }
           </UiPanel>
         </div>
         <!-- Leader: the units' limits beside the flow, as in the V2 sketch; only when the answer holds them. -->
-        <UiPanel v-if="Array.isArray(data.quotas)" class="min-w-0 lg:col-span-2 lg:row-span-2" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức năm">
+        <UiPanel v-if="Array.isArray(data.quotas)" v-reveal class="rise-in min-w-0 lg:col-span-2 lg:row-span-2" :style="delay(560)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức năm">
           <UiQuotaList :quotas="data.quotas">
             <template #action="{ quota }">
               <UiButton variant="link" size="sm" :aria-label="`Nguồn của định mức ${quota.unit}`" @click="openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)">Nguồn</UiButton>
             </template>
           </UiQuotaList>
         </UiPanel>
-        <UiPanel class="min-w-0" :class="Array.isArray(data.quotas) ? 'lg:col-span-3' : 'lg:col-span-2'" title="Vừa diễn ra">
+        <UiPanel v-reveal class="rise-in min-w-0" :class="Array.isArray(data.quotas) ? 'lg:col-span-3' : 'lg:col-span-2'" :style="delay(160)" title="Vừa diễn ra">
           <ul v-if="data.activity?.length" class="flex flex-col gap-3">
             <li v-for="(a, i) in data.activity" :key="i" class="flex items-baseline justify-between gap-3 text-small">
               <span class="min-w-0 wrap-anywhere">{{ a.text }}</span>
@@ -217,8 +233,9 @@ const closeSource = () => { sourceToken++; source.value = null }
         </UiPanel>
       </div>
 
-        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
+        <UiPanel v-if="Array.isArray(data.table)" v-reveal class="rise-in min-w-0" :style="delay(160)" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
           <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
+            <template #cell-name="{ row }"><span :id="`quy-trinh-${row.key}`">{{ row.name }}</span></template>
             <template #cell-rate="{ row }">
               <span v-if="rateOf(row) !== null" class="flex items-center gap-2">
                 <span class="h-1.5 w-16 overflow-hidden rounded-pill bg-red-tint" aria-hidden="true"><span class="block h-full bg-green" :style="{ width: `${rateOf(row)}%` }" /></span>

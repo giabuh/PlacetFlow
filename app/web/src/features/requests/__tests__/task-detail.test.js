@@ -124,3 +124,10 @@ test('when canAskBack is false, the return button is omitted; tra-lai uses "Xem 
   assert.equal(shown(customPage, 'f-decision'), 'Chọn…')
   customPage.unmount()
 })
+
+test('the review page marks the elements the assistant can point at and offers to ask about this case', async () => {
+  const task = taskDetail('task-tp1')
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi: async () => ({}) })
+  for (const id of ['case-details', 'goi-y-tro-ly', 'tac-dong']) assert.match(html, new RegExp(`id="${id}"`), id)
+  assert.match(html, /Hỏi thêm về hồ sơ này/)
+})

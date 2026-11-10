@@ -171,6 +171,13 @@ export function summarize(input) {
   const { days, now } = input
   const cards = f.cards.map((c) => ({ id: c.id, label: c.label, value: c.members.length, note: c.note, trend: c.trend }))
   const table = f.perProcess.map((p) => ({ key: p.key, name: p.name, ...p.values }))
+  // The sentence the "Nguồn" dialog shows for each figure, for the assistant to explain the page.
+  const q = (key) => t(terms, key)
+  const explain = Object.fromEntries([
+    ...cards.map((c) => c.id),
+    ...(view === 'requester' ? [] : ['process.running', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
+    ...(view === 'leader' ? ['quota.used'] : []),
+  ].filter((id) => RULES[id]).map((id) => [id, RULES[id](view, q)]))
 
   // Requests arriving per day against those handled: a reviewer's own decisions, or for the whole scope the requests that ended.
   let chart = null
@@ -196,7 +203,7 @@ export function summarize(input) {
 
   // unitLabels: the registry's labels of the quota view's don_vi codes; a unit without one shows its code.
   return {
-    view, days, limited: f.limited, cards, chart,
+    view, days, limited: f.limited, cards, explain, chart,
     progress: view === 'requester' ? input.progress ?? null : null,
     table: view === 'requester' ? null : table,
     quotas: view === 'leader' && Array.isArray(input.quotas)

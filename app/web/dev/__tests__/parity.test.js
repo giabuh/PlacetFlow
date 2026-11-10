@@ -248,7 +248,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => new Response(JSON.stringify(await gw('service', String(url).replace(/^https?:\/\/[^/]+/, ''), { method: init.method }), { status: 200 }))
   // The AI is stubbed as in server/__tests__/workflow.test.js.
-  const hoiDap = createHoiDap({ gw, chat: hoiDapChat, embedder: { enabled: true, model: 'm', embed: async (t) => t.map(() => [0.1]) }, now: () => new Date('2026-11-06T03:00:00Z') })
+  const hoiDap = createHoiDap({ gw, chat: hoiDapChat, embedder: { enabled: true, model: 'm', embed: async (t) => t.map(() => [0.1]) }, now: () => new Date('2026-11-06T03:00:00Z'), duongTat: false })
   const app = await buildApp({ logger: false, gw, hoiDap, narrateImpact: async (i) => ({ text: `Mức ${i.level}`, by: 'template' }), bffToken: async () => 'service', verifyUser: async () => ({ token: 'user', ...user }),
     reviewContent: async () => (flagNote ? { flag: true, reason: 'Gửi người khác' } : { flag: false, reason: '' }), suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể.' }),
     draftForm: async (_name, props) => Object.fromEntries(props.filter((p) => ['docType', 'title'].includes(p.id)).map((p) => [p.id, p.enumValues[0]?.id ?? 'Vay vốn'])),

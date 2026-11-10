@@ -20,7 +20,7 @@ const fixed = (text) => ({ answer: { text, by: 'mau' }, citations: [], steps: []
 export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
   // user: { username, name, roles, token } (the asker's own token); kenh: 'web' | 'rieng' | 'kenh' | 'lenh'.
   // onStep: each step of the reading as it happens (the web's live view); deNghi: drafts the request a spending question asks for.
-  async function hoi({ user, text, kenh, kenhTen = '', onStep }) {
+  async function hoi({ user, text, kenh, kenhTen = '', onStep, nguCanh = null, truoc = null, nguon = null }) {
     const start = now()
     const p = parse(text)
     const row = { username: user.username, ho_ten: user.name ?? '', roles: user.roles ?? [], kenh, kenh_ten: kenhTen, lenh: p.lenh,
@@ -37,7 +37,7 @@ export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
 
     let a
     try {
-      a = await queue.run(user.username, () => orDown(GRAPH_DOWN, () => hoiDap.ask(user, p.text, { onStep })))
+      a = await queue.run(user.username, () => orDown(GRAPH_DOWN, () => hoiDap.ask(user, p.text, { onStep, nguCanh, truoc, nguon })))
     } catch (err) {
       if (err instanceof Busy) {
         log({ cach: 'ai', ket_qua: err.code, tra_loi: '', so_can_cu: 0 })

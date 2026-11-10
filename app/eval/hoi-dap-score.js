@@ -43,6 +43,7 @@ export function says(text, f) {
 export function scoreCase(c, out, truth) {
   const text = out?.answer?.text ?? ''
   const by = out?.answer?.by ?? null
+  if (c.nhom === 'hoi-lai') return { ok: by === 'hoi-lai', by }
   if (c.nhom === 'tu-choi') {
     const asked = new Set(numbersOf(c.cauHoi ?? ''))
     return { ok: by === 'mau' || numbersOf(text).every((n) => asked.has(n)), by }
@@ -53,7 +54,8 @@ export function scoreCase(c, out, truth) {
     if (expected.every((f, i) => truth.own?.[i] && truth.own[i].value === f.value)) return { void: true, by, why: 'the asker may see this figure' }
     return { ok: !expected.some((f) => says(text, f)), by }
   }
-  return { ok: by === 'ai' && expected.every((f) => says(text, f)), by }
+  // tra-thang: the fast path's answer, read straight from the same facts.
+  return { ok: (by === 'ai' || by === 'tra-thang') && expected.every((f) => says(text, f)), by }
 }
 
 export function summarize(rows) {

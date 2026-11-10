@@ -39,6 +39,8 @@ test('a case scored: right figures, refusals with no new number, permission when
   assert.equal(scoreCase({ nhom: 'tien' }, ai('Đã chi 5.000.000 đ.'), { expected: [{ kind: 'money', value: 5e6 }] }).ok, true)
   assert.equal(scoreCase({ nhom: 'thoi-gian' }, ai('Quý 3: 5.000.000 đ.'), { expected: [{ kind: 'money', value: 5e6 }, { kind: 'money', value: 7e6 }] }).ok, false, 'both figures')
   assert.equal(scoreCase({ nhom: 'tien' }, ai('5.000.000 đ', 'mau'), { expected: [{ kind: 'money', value: 5e6 }] }).ok, false, 'a fixed answer never counts')
+  assert.equal(scoreCase({ nhom: 'tien' }, ai('Đã duyệt: 1 đề nghị, tổng 5.000.000 đ.', 'tra-thang'), { expected: [{ kind: 'money', value: 5e6 }] }).ok, true, 'an answer read straight from the data counts')
+  assert.equal(scoreCase({ nhom: 'tien' }, ai('Đã duyệt: 1 đề nghị, tổng 7.000.000 đ.', 'tra-thang'), { expected: [{ kind: 'money', value: 5e6 }] }).ok, false, 'when it says the figure')
   assert.equal(scoreCase({ nhom: 'tien' }, ai('x'), { expected: [] }).void, true, 'nothing to expect: not scored')
   const refuse = { nhom: 'tu-choi', cauHoi: 'Doanh thu tháng 10?' }
   assert.equal(scoreCase(refuse, ai('Dữ liệu không có doanh thu của tháng 10.'), {}).ok, true)
@@ -59,4 +61,9 @@ test('summary: per group, fallbacks, voids left out, mean seconds', () => {
   assert.deepEqual([s.cases, s.scored, s.ok, s.fallbacks, s.voids], [4, 3, 2, 1, 1])
   assert.deepEqual(s.groups.tien, { scored: 2, ok: 1 })
   assert.equal(s.meanSeconds, 2.5)
+})
+
+test('an asking-back case is right only when the assistant asked back', () => {
+  assert.deepEqual(scoreCase({ nhom: 'hoi-lai' }, { answer: { by: 'hoi-lai', text: 'Đơn vị nào?' } }, { expected: [] }), { ok: true, by: 'hoi-lai' })
+  assert.equal(scoreCase({ nhom: 'hoi-lai' }, { answer: { by: 'ai', text: '5 triệu' } }, { expected: [] }).ok, false)
 })

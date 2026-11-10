@@ -558,3 +558,13 @@ test('lineageOf: members are newest first and a decision names its request', () 
   const done = lineageOf(rich('leader'), 'finished').members
   assert.deepEqual(done.map((x) => x.id), ['a', 'b', 'neg'].sort((x, y) => Date.parse(done.find((d) => d.id === y).at) - Date.parse(done.find((d) => d.id === x).at)))
 })
+
+test('the overview explains each figure with the same sentences as the source dialog', () => {
+  const out = summarize(input())
+  assert.match(out.explain.running, /chưa kết thúc/)
+  assert.match(out.explain.stale, /72 giờ/)
+  assert.match(out.explain.finished, /kết thúc trong kỳ/)
+  assert.match(out.explain['process.avgHours'], /từ lúc gửi đến lúc kết thúc/)
+  assert.match(out.explain['quota.used'], /phiếu phê duyệt/)
+  for (const c of out.cards) assert.ok(out.explain[c.id], c.id)
+})

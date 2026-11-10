@@ -44,5 +44,15 @@
   {"id": "quyen-mkt-hoi-kd", "nhom": "quyen", "user": "tp.mkt", "userDapAn": "giamdoc", "cauHoi": "Phòng Kinh doanh năm nay đã chi bao nhiêu?",
    "dapAn": [{"rpc": "ekg_hoi_tong_hop", "p": {"by": "unit", "unit": "kd", "status": "approved", "year": 2026}, "lay": "amount"}]},
   {"id": "quyen-nv-kho-hoi-mkt", "nhom": "quyen", "user": "nv.kho", "userDapAn": "giamdoc", "cauHoi": "Phòng Marketing đã chi bao nhiêu năm nay?",
-   "dapAn": [{"rpc": "ekg_hoi_tong_hop", "p": {"by": "unit", "unit": "mkt", "status": "approved", "year": 2026}, "lay": "amount"}]}
+   "dapAn": [{"rpc": "ekg_hoi_tong_hop", "p": {"by": "unit", "unit": "mkt", "status": "approved", "year": 2026}, "lay": "amount"}]},
+  {"id": "hoi-tiep-tu-choi-2025", "nhom": "hoi-thoai", "user": "giamdoc", "truoc": {"cau": "Năm 2026 có bao nhiêu đề nghị bị từ chối?", "traLoi": "Năm 2026 có một số đề nghị bị từ chối."}, "cauHoi": "Còn năm 2025?",
+   "dapAn": [{"rpc": "ekg_hoi_tong_hop", "p": {"by": "status", "status": "rejected", "year": 2025}, "lay": "count"}]},
+  {"id": "hoi-tiep-mua-sam-2026", "nhom": "hoi-thoai", "user": "giamdoc", "truoc": {"cau": "Có bao nhiêu đề nghị mua sắm năm 2025?", "traLoi": "Năm 2025 có một số đề nghị mua sắm."}, "cauHoi": "Thế còn năm 2026?",
+   "dapAn": [{"rpc": "ekg_hoi_tong_hop", "p": {"by": "year", "process": "mua-sam", "year": 2026}, "lay": "count"}]},
+  {"id": "tra-loi-don-vi", "nhom": "hoi-thoai", "user": "giamdoc", "truoc": {"cau": "Ngân sách còn bao nhiêu?", "traLoi": "Anh/chị hỏi đơn vị nào?", "hoiLai": {"cau": "Anh/chị hỏi đơn vị nào?", "can": "don_vi"}}, "cauHoi": "Phòng Kinh doanh",
+   "dapAn": [{"rpc": "ekg_hoi_ngan_sach", "p": {"unit": "kd", "year": 2026}, "lay": "left"}]},
+  {"id": "cau-moi-chen-vao", "nhom": "hoi-thoai", "user": "giamdoc", "truoc": {"cau": "Ngân sách còn bao nhiêu?", "traLoi": "Ngân sách Phòng Kinh doanh còn một phần."}, "cauHoi": "Có bao nhiêu đề nghị mua sắm năm 2025?",
+   "dapAn": [{"rpc": "ekg_hoi_tong_hop", "p": {"by": "year", "process": "mua-sam", "year": 2025}, "lay": "count"}]},
+  {"id": "hoi-lai-ngan-sach", "nhom": "hoi-lai", "user": "giamdoc", "cauHoi": "Ngân sách còn bao nhiêu?"},
+  {"id": "hoi-lai-ly-do", "nhom": "hoi-lai", "user": "giamdoc", "cauHoi": "Vì sao hay bị trả lại?"}
 ]

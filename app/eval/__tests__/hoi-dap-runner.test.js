@@ -39,3 +39,12 @@ test('the holdout refuses without HOIDAP_HOLDOUT=once, without a freeze, or on o
   assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'a', llm: { ...llm, model: 'x' } }), /model/)
   assert.equal(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'a', llm }), null)
 })
+
+test('a talk case carries the previous turn as { cau, traLoi }; asking-back cases need no dapAn', () => {
+  const dapAn = [{ rpc: 'ekg_hoi_tong_hop', p: {}, lay: 'count' }]
+  const base = { id: 't', nhom: 'hoi-thoai', user: 'giamdoc', cauHoi: 'Còn năm 2025?', dapAn }
+  assert.deepEqual(checkCases([{ ...base, truoc: { cau: 'a?', traLoi: 'b' } }]), [])
+  assert.equal(checkCases([{ ...base, truoc: 'a?' }]).length, 1)
+  assert.equal(checkCases([{ ...base, truoc: { cau: 'a?' } }]).length, 1)
+  assert.deepEqual(checkCases([{ id: 'h', nhom: 'hoi-lai', user: 'giamdoc', cauHoi: 'Ngân sách còn bao nhiêu?' }]), [])
+})

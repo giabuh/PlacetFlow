@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 
-async function harness(t, { leader = true, ask, deNghi } = {}) {
+async function harness(t, { leader = true, ask, deNghi, docTrang } = {}) {
   const seen = []
   const asked = []
   const gw = async (token, path, opts = {}) => {
@@ -19,7 +19,7 @@ async function harness(t, { leader = true, ask, deNghi } = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const hoiDap = { ask: ask ?? (async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null })) }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }),
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }), ...(docTrang && { docTrang }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
   t.after(() => app.close())
@@ -130,4 +130,30 @@ test('the live reading: a short question is a 400 before the stream; a failure i
   const ev = events((await plain.call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body)
   assert.deepEqual(ev.map(([e]) => e), ['ket-qua'])
   assert.equal(ev[0][1].deNghi, null)
+})
+
+test('the live reading takes the page: it is read first, given to Hỏi đáp, and named on the answer; an unreadable page says so', async (t) => {
+  let given
+  const { call } = await harness(t, { ask: async (_u, _q, { nguCanh }) => { given = nguCanh; return { answer: { text: 'Đúng 48.', by: 'ai' }, citations: [], steps: [], search: null } },
+    docTrang: async (p) => ({ moTa: `Trang Tổng quan, kỳ ${p.ky} ngày`, facts: [{ key: 'trang:x', id: 'trang:x', kind: 'Trang', loai: 'Thẻ', ten: 'x', chiTiet: [], cho: 'so-lieu-x' }] }) })
+  const ev = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('con số này tính thế nào?')}&trang=tong-quan&ky=30`)).body)
+  assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}:${d.trangThai ?? ''}`), ['buoc:trang:dang', 'buoc:trang:xong', 'ket-qua::'])
+  assert.equal(given.moTa, 'Trang Tổng quan, kỳ 30 ngày')
+  assert.deepEqual(ev.at(-1)[1].trang, { loai: 'tong-quan', ky: 30 })
+  assert.equal(ev.at(-1)[1].nguCanhLoi, false)
+
+  const down = await harness(t, { ask: async (_u, _q, { nguCanh }) => { given = nguCanh; return { answer: { text: 'a', by: 'mau' }, citations: [], steps: [], search: null } }, docTrang: async () => null })
+  const ev2 = events((await down.call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('hồ sơ này ổn không?')}&trang=ho-so&id=07a34093-dcfa-11f1-9bfd-4276d83d2a5f`)).body)
+  assert.equal(given, null)
+  assert.equal(ev2.at(-1)[1].nguCanhLoi, true)
+  assert.equal(ev2.at(-1)[1].trang, null)
+})
+
+test('the live reading passes the previous turn and the asker\'s task reader to Hỏi đáp', async (t) => {
+  let opts
+  const { call } = await harness(t, { ask: async (_u, _q, o) => { opts = o; return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } } })
+  const truoc = { cau: 'Năm 2026 có bao nhiêu đề nghị bị từ chối?', traLoi: 'Có 3.' }
+  await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Còn 2025?')}&truoc=${encodeURIComponent(JSON.stringify(truoc))}`)
+  assert.deepEqual(opts.truoc, truoc)
+  assert.equal(typeof opts.nguon.viecCho, 'function')
 })
