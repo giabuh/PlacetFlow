@@ -345,6 +345,26 @@ test('a review records who approved, for which group, in the trail and the appro
   assert.deepEqual(JSON.parse(state.vars.approvalTrail).map((x) => [x.step, x.by, x.group, x.decision]), [['Phòng CTSV duyệt', 'officer', 'ctsv', 'duyet']])
 })
 
+const handedTo = (state) => {
+  state.route = (path) => { if (path.endsWith('/identitylinks') && path.includes('/runtime/tasks/')) return [{ type: 'candidate', group: 'tp-kho' }, { type: 'candidate', user: 'nv.kho2' }] }
+}
+
+test('a person a task was handed to decides it with the authority of the first group; nobody else can', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'nv.kho2', roles: [] } })
+  handedTo(state)
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 200)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
+  assert.equal(state.vars.lastApproverGroup, 'tp-kho')
+  state.user = { username: 'nv.khac', roles: [] }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).statusCode, 403)
+})
+
+test('the inbox also asks for tasks handed to the user', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'nv.kho2', roles: [] } })
+  await call('/api/tasks', undefined, 'GET')
+  assert.ok(state.paths.some((p) => p.path === '/workflow/query/tasks' && p.body.candidateUser === 'nv.kho2'))
+})
+
 test('handled list asks Flowable for unfinished processes this user approved', async (t) => {
   const { state, call } = await fixture(t, {
     user: { username: 'tp.hcth', roles: ['tp-hcth'] },
