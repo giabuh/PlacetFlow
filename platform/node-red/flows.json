@@ -107,5 +107,126 @@
     "x": 520,
     "y": 120,
     "wires": []
+  },
+  {
+    "id": "mua-hang-tab",
+    "type": "tab",
+    "label": "Phần mềm Phòng Mua hàng",
+    "disabled": false,
+    "info": "Đóng vai phần mềm của Phòng Mua hàng trong demo Liên thông dữ liệu.\nGET /mua-hang/nha-cung-cap.csv: danh sách nhà cung cấp (DX-OS đọc như một nguồn link CSV).\nPOST /mua-hang/thay-doi: nhận phiếu thay đổi dữ liệu mức 3 của DX-OS, kiểm chữ ký bằng WEBHOOK_SECRET rồi ghi vào /data/du-lieu/nha-cung-cap.csv; 401 sai chữ ký, 409 khi sửa một nhà cung cấp không có."
+  },
+  {
+    "id": "mua-hang-list-in",
+    "type": "http in",
+    "z": "mua-hang-tab",
+    "name": "GET danh sách",
+    "url": "/mua-hang/nha-cung-cap.csv",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "mua-hang-list"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-list",
+    "type": "function",
+    "z": "mua-hang-tab",
+    "name": "Danh sách nhà cung cấp",
+    "func": "// Phòng Mua hàng's own list (sample data); DX-OS reads it as a CSV link source and never writes it.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst HEAD = 'Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng'\nif (!fs.existsSync(FILE)) {\n  fs.mkdirSync('/data/du-lieu', { recursive: true })\n  fs.writeFileSync(FILE, `${HEAD}\\n0310000001,Công ty TNHH Ánh Dương (DỮ LIỆU MẪU),0071000000001,Vietcombank\\n0310000002,Công ty CP Minh Phát (DỮ LIỆU MẪU),1903000000002,Techcombank\\n`)\n}\nmsg.statusCode = 200\nmsg.headers = { 'Content-Type': 'text/csv; charset=utf-8' }\nmsg.payload = fs.readFileSync(FILE, 'utf8')\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      },
+      {
+        "var": "fs",
+        "module": "fs"
+      }
+    ],
+    "x": 350,
+    "y": 80,
+    "wires": [
+      [
+        "mua-hang-list-out"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-list-out",
+    "type": "http response",
+    "z": "mua-hang-tab",
+    "name": "Trả CSV",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "mua-hang-change-in",
+    "type": "http in",
+    "z": "mua-hang-tab",
+    "name": "POST thay đổi",
+    "url": "/mua-hang/thay-doi",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 160,
+    "wires": [
+      [
+        "mua-hang-change"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-change",
+    "type": "function",
+    "z": "mua-hang-tab",
+    "name": "Nhận thay đổi",
+    "func": "// Checks DX-OS's signature, then writes the change as Phòng Mua hàng's software would; 409 when a change finds no row.\n// The body was read as JSON; JSON.stringify gives back the exact string DX-OS signed.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst COLS = ['ma_so_thue', 'ten_nha_cung_cap', 'so_tai_khoan', 'ngan_hang']\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nconst got = String(msg.req.headers['x-dxos-signature'] || '')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.headers['x-dxos-delivery'] || ''))\n  msg.statusCode = 401\n  msg.payload = 'Sai chữ ký'\n  return msg\n}\n// The list is made by its first read; until then DX-OS should try again later.\nif (!fs.existsSync(FILE)) { msg.statusCode = 503; msg.payload = 'Chưa có danh sách nhà cung cấp'; return msg }\nconst id = msg.payload.id\nconst d = msg.payload.data\nconst lines = fs.readFileSync(FILE, 'utf8').trim().split('\\n')\nconst rows = lines.slice(1).map((l) => l.split(','))\nconst at = rows.findIndex((r) => r[0] === d.khoa.giaTri)\nif (d.thaoTac === 'sua' && at < 0) {\n  msg.statusCode = 409\n  msg.payload = `Không thấy nhà cung cấp có ${d.khoa.cot} = ${d.khoa.giaTri}`\n  return msg\n}\nconst row = at >= 0 ? rows[at] : [String(d.khoa.giaTri).replace(/[,\\n]/g, ' '), '', '', '']\n// A comma or line break in a value would break this simple CSV.\nfor (const f of d.truong) { const i = COLS.indexOf(f.cot); if (i > 0) row[i] = String(f.moi ?? '').replace(/[,\\n]/g, ' ') }\nif (at < 0) rows.push(row)\nfs.writeFileSync(FILE, [lines[0], ...rows.map((r) => r.join(','))].join('\\n') + '\\n')\nnode.status({ fill: 'green', shape: 'dot', text: id + ' ' + new Date().toLocaleTimeString('vi-VN') })\nmsg.statusCode = 200\nmsg.payload = { ok: true, phieu: id }\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      },
+      {
+        "var": "fs",
+        "module": "fs"
+      }
+    ],
+    "x": 350,
+    "y": 160,
+    "wires": [
+      [
+        "mua-hang-change-out"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-change-out",
+    "type": "http response",
+    "z": "mua-hang-tab",
+    "name": "Trả kết quả",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 160,
+    "wires": []
   }
 ]

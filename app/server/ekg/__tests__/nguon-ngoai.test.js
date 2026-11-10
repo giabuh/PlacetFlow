@@ -71,6 +71,26 @@ test('fetchCsv: HTTPS only, no internal address in the link, the token as Bearer
   await rejects(fetchCsv('https://a.example/x.csv', { request: server(200, 'x'.repeat(LIMITS.bytes + 1)).request }), /2 MB/)
 })
 
+test('the Node-RED demo link is read over HTTP only with DEMO=1, and only that host and port, without the internal-address guard', async () => {
+  const ok = server(200, 'Mã số thuế,Tên nhà cung cấp\n0310000001,Ánh Dương\n')
+  const url = 'http://nodered:1880/mua-hang/nha-cung-cap.csv'
+  assert.match(await fetchCsv(url, { request: ok.request, env: { DEMO: '1' } }), /0310000001/)
+  assert.equal(ok.seen[0].opts.lookup, undefined)
+  const refused = (p) => assert.rejects(p, (e) => e instanceof HttpError && e.status === 400)
+  await refused(fetchCsv(url, { request: ok.request, env: {} }))
+  await refused(fetchCsv('http://nodered:8080/x.csv', { request: ok.request, env: { DEMO: '1' } }))
+  await refused(fetchCsv('http://evil.example/x.csv', { request: ok.request, env: { DEMO: '1' } }))
+  assert.equal(ok.seen.length, 1)
+})
+
+test('adding the Node-RED link: the service passes its env to the reader, so it works with DEMO=1 and is refused without', async () => {
+  const url = 'http://nodered:1880/mua-hang/nha-cung-cap.csv'
+  const make = (env) => createNguonNgoai({ gw: platform().gw, bffToken: async () => 'svc', env, log: { warn() {} } })
+  await assert.rejects(make({}).add({ ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url }, user), /HTTPS/)
+  // With DEMO=1 the read goes out (no Node-RED here), so the refusal is no longer about HTTPS.
+  await assert.rejects(make({ DEMO: '1' }).add({ ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url }, user), (e) => !/HTTPS/.test(e.message))
+})
+
 // A fake gateway with the config table and the load function.
 function platform() {
   const db = { configs: [], loads: [], patches: [] }
