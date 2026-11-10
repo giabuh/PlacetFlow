@@ -10,6 +10,7 @@ export const titleOf = (kind, w = words) => kindTitle({ words: w }, kind)
 export const PALETTE = (w = words) => [
   { group: 'Dữ liệu & luật', blocks: [
     { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
+    { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng` },
     { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do' },
     { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện' },
   ] },
