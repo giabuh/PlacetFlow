@@ -12,7 +12,7 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
 </script>
 
 <template>
-  <header class="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-ash bg-canvas px-4 sm:px-6">
+  <header class="print:hidden sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-ash bg-canvas px-4 sm:px-6">
     <div class="flex min-w-0 items-center gap-3">
       <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-input border border-ash bg-canvas md:hidden"
         aria-label="Mở menu" aria-controls="sidebar" :aria-expanded="menuOpen" @click="emit('menu', $event)">☰</button>

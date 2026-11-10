@@ -25,7 +25,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
 </script>
 
 <template>
-  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 sidebar-focus flex w-68 flex-col border-r-2 border-sidebar-border bg-sidebar-bg text-sidebar-text shadow-subtle transition-transform md:translate-x-0"
+  <aside id="sidebar" class="print:hidden fixed inset-y-0 left-0 z-40 sidebar-focus flex w-68 flex-col border-r-2 border-sidebar-border bg-sidebar-bg text-sidebar-text shadow-subtle transition-transform md:translate-x-0"
     :class="open ? 'translate-x-0 shadow-pop' : '-translate-x-full'">
     <div class="m-3 mb-1 shrink-0 rounded-md border border-sidebar-border bg-canvas p-2.5 shadow-subtle">
       <div class="flex items-center justify-between gap-2">

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Decision black box (spec 3, C4): list and check the sealed decisions the viewer may read, and the organization as of a date.
+import QRCode from 'qrcode'
 import { HttpError } from '../errors.js'
 import { orDown } from './gateway-errors.js'
 import { processName } from '../workflow/forms.js'
@@ -12,6 +13,8 @@ import { theoGoiY } from '../tro-ly/goi-y.js'
 const enc = encodeURIComponent
 const PAGE = 30
 const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
+// Where the QR leads: the record page inside the app, which asks for sign-in.
+export const canCuUrl = (seq, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080') => `${publicUrl.replace(/\/+$/, '')}/#/hop-den/${seq}`
 const BAD_DATE = 'Ngày không hợp lệ'
 const DOWN_DATE = 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau'
 const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
@@ -113,7 +116,7 @@ app.get('/api/hop-den/:seq', async (req) => {
   const body = row.noi_dung ?? {}
   return { seq: row.seq, at: row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
     title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
-    step: body.step ?? null, body,
+    step: body.step ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),
     check: { bamKhop: check.bam_khop, soKhop: check.so_khop, chuoiKhop: check.chuoi_khop, dauSo: check.dau_so } }
 })
 

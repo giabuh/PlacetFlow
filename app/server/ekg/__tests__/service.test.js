@@ -31,7 +31,7 @@ function harness(over = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const service = createImpactService({ gw, bffToken: async () => 'service', narrate: async (i) => { over.narrated?.push(1); return ({ text: `Mức ${i.level}`, by: 'template' }) },
-    log: { warn() {}, error() {} }, today: () => '2026-11-01' })
+    log: { warn() {}, error() {} }, today: () => '2026-11-01', canCu: over.canCu })
   return { service, calls, bump: () => { version++ } }
 }
 const count = (calls, prefix) => calls.filter((p) => p.startsWith(prefix)).length
@@ -110,4 +110,26 @@ test('sealFor: the body of what the reviewer saw, without the narration; a graph
   const stateDown = await mk({ stateDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
   assert.equal(stateDown.loi, 'Không đọc được đồ thị lúc quyết định')
   assert.deepEqual(down, { v: 1, request: { pid: 'p1' }, decider: user, step: 'S', graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' })
+})
+
+const USER = { username: 'tp.mkt', name: 'Trần Phương' }
+test('sealFor adds the clauses when canCu is given', async () => {
+  const seal = await harness({ canCu: async () => [{ ref: 'Điều 4' }] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  assert.deepEqual(seal.quyChe, [{ ref: 'Điều 4' }])
+  assert.equal('quyCheLoi' in seal, false)
+})
+test('sealFor records a failed clause read and keeps the impact', async () => {
+  const seal = await harness({ canCu: async () => { throw new Error('down') } }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  assert.equal(seal.quyChe, null)
+  assert.equal(seal.quyCheLoi, true)
+  assert.ok(seal.impact)
+})
+test('sealFor keeps the clauses when the impact is unreadable', async () => {
+  const seal = await harness({ sliceDown: true, canCu: async () => [] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  assert.equal(seal.impact, null)
+  assert.deepEqual(seal.quyChe, [])
+})
+test('sealFor without canCu seals no quyChe field', async () => {
+  const seal = await harness().service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  assert.equal('quyChe' in seal, false)
 })

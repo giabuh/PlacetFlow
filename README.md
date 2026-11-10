@@ -2,7 +2,7 @@
 <h1 align="center">DX-OS Open-Core</h1>
 
 <p align="center">
-  Nền tảng chuyển đổi số cho doanh nghiệp trên lõi nguồn mở: mỗi thủ tục nội bộ là một quy trình vẽ được, duyệt theo luật, kết thúc bằng văn bản có mã QR mà bên ngoài tự kiểm chứng.
+  Mỗi chữ ký đều có căn cứ: nền tảng duyệt chi cho doanh nghiệp nhỏ trên lõi nguồn mở, mỗi quyết định có một tờ ghi ai duyệt, theo Điều nào của quy chế, trên số liệu nào, niêm phong trong sổ ghi chỉ thêm.
 </p>
 
 <p align="center">
@@ -28,19 +28,22 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 ## Điểm nổi bật
 
+- **Tờ căn cứ cho mỗi quyết định:** duyệt xong, hồ sơ quyết định ghi ai duyệt, lúc nào, số liệu người duyệt đã thấy và các Điều khoản quy chế mà quy trình thực thi; in được thành một tờ có mã QR mở lại hồ sơ trong hệ thống (cần đăng nhập). Sổ ghi nối chuỗi băm SHA-256: sửa sổ là bị phát hiện. Sổ cho biết hồ sơ không bị sửa, không cho biết quyết định đúng.
+- **Quy chế nối với luật chạy được:** quy chế tách thành từng Điều, mỗi Điều nối với dòng luật DMN hoặc bước duyệt thực thi nó; đăng phiên bản mới thì liên kết bị ảnh hưởng báo *Cần xem lại* và có thể **Mô phỏng thay đổi** trên các đề nghị năm nay trước khi triển khai.
 - **AI làm giúp, người quyết định:**
   - **Trợ lý suy luận trước mắt:** gõ một câu như "Mua 5 laptop khoảng 80 triệu được không?". Trợ lý đọc từng bước trên dữ liệu (ngân sách, các lần mua trước, lý do hay bị trả), mỗi bước hiện thành một chấm trên dây chuyền, rồi soạn sẵn đề nghị. Người gửi tự bấm Gửi.
   - **Gợi ý cho người duyệt:** kết luận một câu kèm căn cứ (giá so với lịch sử, ngân sách sau khoản này, ai có thẩm quyền). Người duyệt vẫn bấm Xác nhận, và Hộp đen ghi lại họ có làm theo gợi ý hay không.
   - **Hôm nay anh/chị cần biết:** lãnh đạo thấy hồ sơ đang kẹt, ngân sách sắp cạn, liên hệ trùng. Mỗi thẻ có nút nhắc qua Chat hoặc giao tạm cho người khác, luôn hỏi xác nhận trước.
   - **Quy trình tự cải tiến:** lý do bị trả lặp lại thành đề xuất sửa biểu mẫu. Người quản trị mở bản nháp trên khung vẽ và tự triển khai.
-- **AI là một lớp, không phải nền:** dữ liệu có đơn vị sở hữu, quy trình có luật và phân quyền, còn AI chỉ gọi được vài công cụ cố định bằng quyền của chính người dùng. Đổi model (Claude qua API hoặc model chạy trên máy) không đổi dữ liệu hay quy trình. Nhật ký trợ lý ghi ai hỏi gì, AI hay luật trả lời. AI không bao giờ tự duyệt, từ chối hay triển khai.
+- **AI là một lớp, không phải nền:** dữ liệu có đơn vị sở hữu, quy trình có luật và phân quyền, còn AI chỉ gọi được vài công cụ cố định bằng quyền của chính người dùng. Mô hình mặc định chạy trên máy chủ (Ollama), Claude là lựa chọn bật thêm; đổi model không đổi dữ liệu hay quy trình. Nhật ký trợ lý ghi ai hỏi gì, AI hay luật trả lời. AI không bao giờ tự duyệt, từ chối hay triển khai.
 - **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
-- **Văn bản kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*. Sổ ghi nối chuỗi băm SHA-256, sửa sổ là bị phát hiện.
+- **Giấy tờ phát ra kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*.
 - **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
-- **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
-- **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
-- **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng.
-- **Một lõi cho mọi tổ chức:** một ngành chỉ là dữ liệu: phòng ban, nhân sự, định mức, từ ngữ và quy trình gói trong một thư mục, cài bằng một lệnh hoặc tải lên ở màn Cài đặt, không thêm SQL hay mã nguồn. AI đọc mô tả của tổ chức và đề xuất nên vẽ quy trình nào trước. Repo kèm gói công ty thương mại và bộ mẫu trường đại học.
+- **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình. Một lần đăng nhập cho mọi ứng dụng, kể cả Chat nội bộ (Mattermost) tùy chọn.
+- **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng, mặc định với doanh nghiệp mẫu.
+- **Một lõi cho mọi tổ chức:** một ngành chỉ là dữ liệu (phòng ban, nhân sự, định mức, từ ngữ, quy trình) gói trong một thư mục, không thêm SQL hay mã nguồn. Repo kèm doanh nghiệp mẫu, gói công ty thương mại và bộ mẫu trường đại học.
+
+Bốn nguyên lý kỹ thuật của đề và nơi từng nguyên lý được thể hiện: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề).
 
 <details>
 <summary><b>Mục lục</b></summary>
@@ -61,9 +64,9 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 ## DX-OS là gì?
 
-Trong doanh nghiệp, mỗi thủ tục nội bộ (tạm ứng, mua sắm, nghỉ phép, xác nhận công tác) đi qua nhiều phòng ban; dữ liệu để duyệt nằm rải rác, người gửi không biết hồ sơ đang ở đâu, và giấy tờ phát ra thì bên ngoài không tự kiểm tra được. DX-OS đưa các thủ tục đó lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban và cấp văn bản PDF có mã QR.
+Một khoản chi được duyệt; vài tháng sau không ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên những số liệu nào. DX-OS đưa thủ tục chi lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban, niêm phong từng quyết định cùng các Điều khoản quy chế và số liệu lúc đó, và cấp văn bản PDF có mã QR.
 
-Gói [`app/goi/doanh-nghiep/`](app/goi/doanh-nghiep/) dựng một công ty thương mại với ba quy trình: đề nghị mua sắm, đề nghị tạm ứng và đơn xin nghỉ phép. Bộ mẫu trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) là ví dụ thứ hai. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn; quy trình của ngành khác vẽ trên khung vẽ hoặc tải lên như bình thường.
+Bản cài mặc định là một công ty thương mại mẫu: bảy phòng ban, một năm chi tiêu, quy chế chi tiêu 6 Điều đã nối với luật, và ba quy trình chi (tạm ứng, mua sắm, thanh toán). Gói [`app/goi/doanh-nghiep/`](app/goi/doanh-nghiep/) là một công ty thương mại khác, cài được lên hệ thống trống. Bộ mẫu trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) là ví dụ thứ hai. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn; quy trình của ngành khác vẽ trên khung vẽ hoặc tải lên như bình thường.
 
 <table>
   <tr>
@@ -78,7 +81,7 @@ Gói [`app/goi/doanh-nghiep/`](app/goi/doanh-nghiep/) dựng một công ty thư
 - **Tầng 1, nền tảng dịch vụ lõi (không có giao diện):** định danh/SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
 - **Tầng 2, ứng dụng quy trình:** giao diện web, BFF, khung vẽ quy trình, worker AI và trang kiểm chứng công khai.
 
-Bài toán, điểm mới và nguồn trích dẫn: [docs/PROBLEM.md](docs/PROBLEM.md).
+Bài toán, điểm mới và nguồn trích dẫn (số liệu khảo sát trích qua báo): [docs/PROBLEM.md](docs/PROBLEM.md).
 
 ## Chạy nhanh
 
@@ -90,9 +93,29 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 ./scripts/reset-demo.sh --goi doanh-nghiep   # chuyển sang gói công ty thương mại (xóa dữ liệu demo hiện có)
 ```
 
-`up.sh` trên máy mới dựng bộ mẫu trường đại học; bảng dưới là tài khoản của bộ mẫu đó.
+`up.sh` trên máy mới dựng **doanh nghiệp mẫu** (`DEMO_ORG` mặc định là `doanh-nghiep`); bảng dưới là tài khoản của bản cài đó. Muốn bộ mẫu trường đại học thay vào, chạy `./scripts/init-env.sh --truong` trước `./scripts/up.sh` (tài khoản ở mục [Bộ mẫu trường đại học](#bộ-mẫu-trường-đại-học)). Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Mở **http://localhost:9080**.
 
-Để bật AI, điền `ANTHROPIC_API_KEY` vào `.env` rồi chạy `docker compose up -d` (hoặc dùng model tại chỗ, xem [Mô hình AI](#mô-hình-ai)). Mở **http://localhost:9080**, mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`:
+AI: mô hình mặc định chạy trên máy chủ và cần profile `ollama`; không có nó, các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env`, xem [Mô hình AI](#mô-hình-ai).
+
+| Tài khoản | Vai trò | Thử gì |
+|---|---|---|
+| `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi đề nghị tạm ứng, mua sắm, thanh toán |
+| `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình; xem bảng **Tác động nếu duyệt** |
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng; mở **Hộp đen quyết định** và Tờ căn cứ; bản đồ vận hành, đồ thị tri thức |
+| `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
+| `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
+| `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Quy chế (**Quản lý quy trình › Quy chế**), khung vẽ, triển khai, chạy thử ba quy trình chi; trang **Bài học** |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
+| `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
+
+Từ đó: `nv.mkt` gửi một đề nghị mua sắm, `tp.mkt` duyệt, `giamdoc` mở **Hộp đen quyết định** và bấm **In tờ căn cứ**. Từng bước: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/CONFIGURATION.md#chat-nội-bộ-mattermost).
+
+### Bộ mẫu trường đại học
+
+`./scripts/init-env.sh --truong` rồi `./scripts/up.sh` (trên volume trống) chạy bộ mẫu trường thay cho doanh nghiệp. Gói công ty thương mại trong `app/goi/doanh-nghiep/` là một bản cài khác, có tài khoản riêng: `./scripts/reset-demo.sh --goi doanh-nghiep` (xóa dữ liệu demo hiện có).
 
 | Tài khoản | Thử gì |
 |---|---|
@@ -102,24 +125,6 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 | `bgd.hieutruong` | Lãnh đạo: tổng quan, bản đồ vận hành, cài đặt tên và từ ngữ của tổ chức |
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
-
-Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`, sau đó mở trang **Ứng dụng** → **Chat**. Chi tiết: [Chat nội bộ](docs/guides/CONFIGURATION.md#chat-nội-bộ-mattermost).
-
-### Doanh nghiệp mẫu
-
-`./scripts/init-env.sh --doanh-nghiep` rồi `./scripts/up.sh` chạy doanh nghiệp mẫu thay cho trường: bảy phòng ban, dữ liệu rời rạc theo cách đặt tên riêng của từng phòng, một năm chi tiêu và ba quy trình chi (tạm ứng, mua sắm, thanh toán). Trường vẫn là mặc định. Mật khẩu: `DEMO_USER_PASSWORD` trong `.env`.
-
-| Tài khoản | Vai trò | Thử gì |
-|---|---|---|
-| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem bản đồ vận hành và đồ thị tri thức |
-| `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình |
-| `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi tạm ứng, mua sắm, thanh toán |
-| `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
-| `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
-| `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Khung vẽ, triển khai, chạy thử ba quy trình chi; trang **Bài học** |
-| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
-| `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
 
 Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md). Mẫu cấu hình (chỉ để đọc, `up.sh` tự sinh `.env`): [.env.example](.env.example).
 
@@ -142,7 +147,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 |---|---|
 | Vue 3, Tailwind CSS 4, keycloak-js | Giao diện web |
 | Node.js, Fastify | BFF: kiểm quyền từng việc, gọi Tầng 1, sinh PDF và QR (pdf-lib, qrcode) |
-| Claude Haiku hoặc Ollama `qwen3:4b-instruct` | Điền giúp, sàng lọc, AI vẽ quy trình |
+| Ollama `qwen3:4b-instruct` (mặc định, tại chỗ) hoặc Claude Haiku (bật thêm) | Điền giúp, sàng lọc, AI vẽ quy trình |
 
 ## Kiến trúc
 
@@ -156,7 +161,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 | Trụ cột kiến trúc | Cơ chế bảo chứng kỹ thuật | Quyết định thiết kế (ADR) |
 |---|---|---|
-| **1. Biên Zero-Trust & 3 Danh tính Token (`:9080`)** | Mọi truy cập đi qua cổng duy nhất **Apache APISIX `:9080`**; cổng nội bộ của BFF (`:8000`), Keycloak, Flowable và CSDL không mở ra ngoài. Tách biệt 3 danh tính JWT: người dùng (`app_user` ép **Row-Level Security** tại PostgREST), dịch vụ điều phối (`dxos-bff` độc quyền gọi `/workflow*`) và dịch vụ định danh (`dxos-users`). | [ADR 0001](docs/adr/0001-keycloak.md) · [ADR 0002](docs/adr/0002-apisix.md) · [ADR 0003](docs/adr/0003-postgrest.md) |
+| **1. Biên Zero-Trust & 3 Danh tính Token (`:9080`)** | Mọi truy cập đi qua một cổng là **Apache APISIX `:9080`**; cổng nội bộ của BFF (`:8000`), Keycloak, Flowable và CSDL không mở ra ngoài. Tách biệt 3 danh tính JWT: người dùng (`app_user` ép **Row-Level Security** tại PostgREST), dịch vụ điều phối (`dxos-bff` độc quyền gọi `/workflow*`) và dịch vụ định danh (`dxos-users`). | [ADR 0001](docs/adr/0001-keycloak.md) · [ADR 0002](docs/adr/0002-apisix.md) · [ADR 0003](docs/adr/0003-postgrest.md) |
 | **2. Lõi Đa Quy trình Ghim SHA-256 & AI Chịu Quản trị** | Một gói **BPMN 2.0 + DMN 1.3** là một dịch vụ hoàn chỉnh (tự sinh biểu mẫu, danh mục, công cụ AI). Bộ kiểm duyệt tĩnh (`validate.js`) chặn mã thực thi tùy ý; mỗi bảng luật DMN được ghim theo mã băm `<key>__<sha256>` để hồ sơ đang chạy giữ nguyên luật cũ. **Luật DMN quyết định đủ điều kiện**; AI (`qwen3:4b-instruct` / Claude) chạy trong luồng cô lập 512 MB RAM chỉ nâng cảnh báo (`can-luu-y`), kèm `boundaryTimer` tự chuyển tiếp nếu AI tắt. | [ADR 0005](docs/adr/0005-flowable.md) · [ADR 0006](docs/adr/0006-ollama-qwen3.md) |
 | **3. Đồ thị Tri thức Doanh nghiệp (EKG) & Bản sao số** | Hợp nhất các silo phòng ban vào `schema ekg` có hiệu lực thời gian (`valid_from/to`), chỉ tự nối theo khóa chính xác (MST, STK, Mã NV) và bắt buộc qua quy trình `xac-nhan-lien-thong` khi dữ liệu lệch. Tính **Bảng tác động 4 chiều** tức thời cho người duyệt, đối chiếu Quy chế ↔ dòng luật DMN, và xuất chuẩn **JSON-LD / NGSI-LD** kèm luồng trực tiếp SSE. | [ADR 0009](docs/adr/0009-hop-den-quyet-dinh.md) · [ADR 0010](docs/adr/0010-ban-sao-so.md) |
 | **4. Sổ cái Bất biến SHA-256, Mốc Kép & Hộp đen Quyết định** | Bảng `api.documents`, `api.document_events` và `api.hop_den` chặn `UPDATE/DELETE/TRUNCATE`, nối chuỗi băm `SHA-256`. Ngay lúc bấm duyệt, **Hộp đen (`api.ghi_hop_den`)** niêm phong toàn bộ bối cảnh đồ thị mà người duyệt thấy. Mỗi PDF nhúng mã QR chứa **Mốc sổ ghi (`<seq>.<hash32>`)** đối chiếu kép với mốc nhớ trên trình duyệt (`api.check_anchors`), phát hiện ngay cả khi DBA tắt trigger viết lại CSDL. | [ADR 0004](docs/adr/0004-seaweedfs.md) · [ADR 0007](docs/adr/0007-so-ghi-postgresql.md) · [ADR 0008](docs/adr/0008-moc-so-ghi.md) |
@@ -187,8 +192,9 @@ CORE-DX/
 ```bash
 ./scripts/up.sh                 # dựng cả hệ thống
 ./scripts/smoke.sh              # kiểm tra dịch vụ lõi và quy tắc chặn của cổng
-./scripts/e2e.sh                # chạy trọn luồng qua API (bộ mẫu trường)
+./scripts/e2e.sh                # chạy trọn luồng qua API (bộ mẫu trường; cần bản cài --truong)
 ./scripts/e2e-goi.sh            # chạy trọn luồng của gói công ty thương mại
+./scripts/e2e-doanh-nghiep.sh   # chạy trọn luồng của doanh nghiệp mẫu (bản cài mặc định)
 node scripts/e2e-ui.mjs         # mở mọi màn ở 1440 và 390 px, kèm kiểm tra trợ năng axe (cần Playwright)
 ./scripts/reset-demo.sh         # đưa dữ liệu demo về như mới cài (xóa mọi hồ sơ; giữ model AI); --goi truong|doanh-nghiep để đổi bộ mẫu
 ./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv   # nạp danh sách sinh viên
@@ -207,6 +213,7 @@ docker compose down             # dừng
 - Hộp việc lọc theo quy trình và nhãn AI; duyệt hàng loạt chỉ áp cho hồ sơ "Hợp lệ".
 - Thấy dữ liệu tra từ các phòng ban và kết quả luật ngay trong hồ sơ.
 - Thu hồi văn bản kèm lý do.
+- Lãnh đạo và quản trị quy trình mở **Hộp đen quyết định**: Tờ căn cứ của từng quyết định, in được.
 - Xem những điểm hồ sơ hay phải bổ sung hoặc bị từ chối ở quy trình mình duyệt.
 
 **Người vận hành quy trình**
@@ -226,11 +233,13 @@ Chi tiết từng vai trò và ai thấy màn hình nào: [docs/USER_GUIDE.md](d
 
 ## Mô hình AI
 
-Mặc định là **Claude Haiku 5.5** qua API của Anthropic. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được và chữ trong tệp PDF được gửi tới Anthropic. Muốn mọi thứ ở lại máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (nên có GPU NVIDIA từ 4 GB VRAM).
+Mặc định là **mô hình chạy trên máy chủ** (Ollama, `qwen3:4b-instruct`): không có gì rời khỏi máy chủ. Container Ollama nằm sau profile compose `ollama` nên `./scripts/up.sh` trên máy mới không nặng thêm; bật bằng cách thêm `COMPOSE_PROFILES=ollama` vào `.env` rồi chạy lại `./scripts/up.sh` (lần đầu tải model khoảng 2,5 GB; nên có GPU NVIDIA từ 4 GB VRAM, nối bằng dấu phẩy với profile khác, ví dụ `chat,ollama`). Chưa bật profile thì các tính năng AI báo "không khả dụng", luật DMN vẫn quyết định cấp duyệt và người duyệt tự đọc hồ sơ.
 
-Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đặt `EMBED_MODEL` (ví dụ `embeddinggemma`) và `COMPOSE_PROFILES=embed` (nối bằng dấu phẩy với profile khác, ví dụ `chat,embed`) để model nhúng chạy trên máy chủ cùng Ollama; để trống thì chỉ tìm theo từ khóa. Việc vector hóa không đưa dữ liệu ra ngoài; chỉ model chat nhận câu hỏi và các dữ kiện được trích. Xem [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
+**Claude là lựa chọn bật thêm:** đặt `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY` trong `.env` rồi chạy `docker compose up -d`. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được, chữ trong tệp PDF và chữ của các yếu tố tác động được gửi tới Anthropic. Chỉ đặt `ANTHROPIC_API_KEY` mà không đặt `LLM_PROVIDER` thì máy chủ vẫn dùng mô hình tại chỗ và ghi một cảnh báo vào log.
 
-Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
+Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đặt `EMBED_MODEL` (ví dụ `embeddinggemma`) và `COMPOSE_PROFILES=embed` (nối bằng dấu phẩy với profile khác, ví dụ `chat,embed`) để model nhúng chạy trên máy chủ cùng Ollama; để trống thì chỉ tìm theo từ khóa. Việc vector hóa không đưa dữ liệu ra ngoài; chỉ model chat nhận câu hỏi và các dữ kiện được trích.
+
+**Về số đo:** các số đo công bố được đo bằng Claude Haiku 5.5 (`claude-haiku-5-5`): trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Mô hình tại chỗ mặc định **chưa được đo trên mọi bộ** như vậy. Cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
 ## Tài liệu
 

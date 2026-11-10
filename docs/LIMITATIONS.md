@@ -19,7 +19,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Chỉ quy trình có số tiền và đơn vị chịu chi mới có bảng tác động.
   - Chỉ đăng ký được view đã có trong danh mục `api.nguon_du_lieu`. Ứng dụng không tạo hay sửa view của phòng ban, và không ghi ngược vào hệ thống của phòng ban. Dữ liệu lệch chỉ xét mã số thuế và số tài khoản của nhà cung cấp.
   - Một mục dữ liệu lệch được nhận ra qua các lần đồng bộ bằng dấu vân tay gồm cả các giá trị lệch. Khi giá trị của một mục đang mở đổi mà vẫn lệch (ví dụ một phòng sửa sang giá trị thứ ba), mục cũ tự đóng và việc của nó bị hủy, rồi một mục mới mở với việc mới, không mang ghi chú của mục cũ; mục cũ giữ lịch sử của nó. Mục đã "chấp nhận khác biệt" cũng thành mục mới cần xử lý khi giá trị đổi.
-  - Khi hai nguồn gốc của cùng một khóa ghi khác nhau, hoặc một nguồn gốc tự ghi khác nhau, dữ liệu lệch chỉ hiện trên bản đồ và không giao cho ai. Quản trị hệ thống đặt một nguồn gốc duy nhất (`PATCH /api/admin/lien-thong/nguon/:view`, `goc`). Bản đồ hiện các mục này, và mọi việc xác nhận nhà cung cấp hay dữ liệu lệch, bằng tiêu đề cố định, không nêu loại khóa, tên hồ sơ hay giá trị nào.
+  - Khi hai nguồn gốc của cùng một khóa ghi khác nhau, hoặc một nguồn gốc tự ghi khác nhau, dữ liệu lệch chỉ hiện trên bản đồ và không giao cho ai. Quản trị hệ thống đặt một nguồn gốc chủ (`PATCH /api/admin/lien-thong/nguon/:view`, `goc`). Bản đồ hiện các mục này, và mọi việc xác nhận nhà cung cấp hay dữ liệu lệch, bằng tiêu đề cố định, không nêu loại khóa, tên hồ sơ hay giá trị nào.
   - Đề xuất đăng ký (`POST /api/admin/lien-thong/goi-y`) có thể chọn cột khóa mà bước đăng ký sẽ từ chối (cột số điện thoại, email hay số tài khoản); quản trị viên chọn cột khóa khác.
   - Bảng tác động gọi nguồn của một hồ sơ liên hệ dùng chung là "Phòng Nhân sự", vì lát đồ thị không mang đơn vị của hồ sơ đó.
   - Trưởng đơn vị không sửa bảng nghĩa ngay trong việc xác nhận, chỉ duyệt hoặc trả lại kèm ý kiến. Quản trị hệ thống sửa rồi gửi lại.
@@ -49,10 +49,23 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Không có OCR: PDF quét ảnh không ra Điều nào (báo "Không tìm thấy Điều nào trong văn bản"), hãy dán nội dung.
   - Văn bản dài hơn 200 000 ký tự bị từ chối; tối đa 500 Điều/khoản, mỗi Điều tối đa 20 000 ký tự.
   - Đề xuất theo từ khóa thô (cần chung ít nhất hai từ có nghĩa); AI chỉ chọn trong danh sách ứng viên và có thể chọn sai, nên mọi liên kết cần người xác nhận.
-  - Đề xuất liên kết chỉ xét 100 quy trình đầu tiên.
+  - Đề xuất liên kết chỉ xét 100 quy trình đầu danh sách.
   - Liên kết theo mã dòng luật, mà mã này theo thứ tự (`r1`, `r2`, …): chèn một dòng lên trên làm các mã sau dịch chuyển. Liên kết khi đó hiện **Cần xem lại** (`xem-lai`) hoặc **Dòng luật không còn** (`mat`); người xác nhận lại.
   - Liên kết tới quy trình đã gỡ chỉ người đã xác nhận nó mới từ chối được; nếu tài khoản đó bị xóa, liên kết vẫn ở trạng thái "mất" cho đến khi được xóa trong cơ sở dữ liệu.
   - Chỉ nối được tới dòng luật và bước duyệt của quy trình đã triển khai; chưa nối tới điều kiện ngoài bảng luật.
+- Bốn nguyên lý kỹ thuật của đề ([bảng đối chiếu](ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề)), phần chưa có:
+  - Không có kho dữ liệu lớn (data lake), tầng lưu trữ lạnh hay lịch xóa/lưu trữ: lịch sử nằm cùng PostgreSQL. Luồng sự kiện trực tiếp ở trong bộ nhớ và mất khi máy chủ khởi động lại.
+  - Không có dữ liệu OT: không đọc cảm biến hay máy móc, không có MQTT, OPC UA, Modbus hay cơ sở dữ liệu chuỗi thời gian. Dữ liệu vào là bảng của phòng ban, tệp CSV và link CSV.
+  - Dòng dõi dữ liệu chỉ ở mức bản ghi và nút đồ thị, chưa tới từng cột qua từng bước biến đổi, và chưa xuất theo chuẩn dòng dõi như OpenLineage. Kiểm chất lượng chỉ gồm gợi ý nối nhà cung cấp và phát hiện giá trị khóa lệch.
+  - Chưa có GitOps theo nghĩa bộ điều phối kéo cấu hình từ git và đối chiếu với hệ thống đang chạy; cấu hình nằm trong git nhưng người chạy lệnh triển khai.
+  - Việc chặn mã độc nằm ở BFF (bộ kiểm duyệt BPMN/DMN, luồng trích chữ PDF), không ở cổng: APISIX không soi nội dung tải lên, không có WAF hay quét mã độc trong tệp.
+  - Tự phục hồi hẹp: ngoài hai container tải model một lần (`ollama-pull`, `ollama-pull-embed`, `on-failure`), chỉ container `app` có chính sách khởi động lại (`on-failure:5`); dịch vụ Tầng 1 có healthcheck nhưng không có chính sách khởi động lại, và Docker Compose không tự khởi động lại container báo unhealthy.
+- Tờ căn cứ ([ADR 0009](adr/0009-hop-den-quyet-dinh.md)):
+  - Liệt kê các Điều quy chế mà quy trình thực thi lúc quyết định (theo liên kết đã xác nhận), không ghi dòng bảng luật nào đã khớp cho đề nghị đó, vì hệ thống chạy bảng luật qua `dmn-rule/execute` và không giữ lịch sử khớp.
+  - Mã QR trên tờ mở bản ghi trong hệ thống và cần đăng nhập, nên bên ngoài hay người chưa có tài khoản không kiểm được bằng cách quét; trang kiểm chứng công khai `/v/<mã>` chỉ dành cho giấy đã cấp.
+  - Người quyết định mở được bản ghi của mình (kể cả bằng QR, sau khi đăng nhập) vì máy chủ lọc theo quyền (`GET /api/hop-den/:seq`); trang danh sách và mục trên thanh bên vẫn chỉ dành cho `ban-giam-doc` và `quan-tri-quy-trinh`, nên người quyết định không có hai vai trò đó phải đi bằng QR hoặc địa chỉ trực tiếp.
+  - Mỗi bản ghi mang tối đa 30 Điều và mỗi Điều tối đa 2000 ký tự (phần dài hơn bị cắt, mã băm vẫn trỏ về toàn văn). Bản ghi niêm phong trước khi có mục này không có phần căn cứ quy chế.
+- Mô hình AI mặc định là model chạy trên máy chủ (`qwen3:4b-instruct`), và model này chưa được đo trên mọi bộ đo của AI ([AI_EVALUATION.md](AI_EVALUATION.md)); chạy nó cần profile `ollama`, không có thì các việc AI báo "không khả dụng" và luật vẫn quyết định. Claude chỉ chạy khi đặt `LLM_PROVIDER=anthropic`.
 - SeaweedFS chưa bật xác thực S3, chỉ truy cập được trong mạng Docker và từ máy chủ. Cần bật trước khi đưa lên Internet.
 - Ai đăng nhập mà biết khóa ngẫu nhiên của tệp đính kèm thì tải được tệp đó.
 - Keycloak chạy chế độ `start-dev` (HTTP).

@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
+import { canCuUrl } from '../hop-den-routes.js'
 import { vnToday } from '../dates.js'
 
 const bpmn = (managers) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true">${managers ? `<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject>` : ''}<startEvent id="s"/></process></definitions>`
@@ -79,6 +80,8 @@ test('the record comes with its check; one the viewer may not read, an unknown o
   assert.deepEqual(res.json().check, { bamKhop: true, soKhop: true, chuoiKhop: true, dauSo: { seq: 9, hash: 'h' } })
   assert.equal(res.json().step, 'Duyệt')
   assert.equal(res.json().title, 'Mua')
+  assert.match(res.json().qr, /^data:image\/png;base64,/)
+  assert.equal(canCuUrl(7, 'http://h:9080/'), 'http://h:9080/#/hop-den/7')
   assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*')).path.endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
   state.detail = []
   for (const seq of ['5', '1x']) {
