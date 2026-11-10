@@ -24,7 +24,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Quản trị › Cài đặt | `#/cai-dat` | `ban-giam-doc` |
 | Quản trị › Người dùng, Đơn vị, Vai trò, Trạng thái hệ thống | `#/nguoi-dung`, `#/don-vi`, `#/vai-tro`, `#/he-thong` | `quan-tri-he-thong` |
 | Quản lý quy trình › Quy chế | `#/quy-che` | `ban-giam-doc`, `quan-tri-quy-trinh` |
-| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị) |
+| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị); người được giao tải tệp của đơn vị chỉ thấy phần **Dữ liệu của phòng tôi** |
 | Trang kiểm chứng | `/v/<mã văn bản>` | Bất kỳ ai, không cần đăng nhập |
 
 Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
@@ -162,3 +162,13 @@ Ngân hàng, cơ quan, đối tác nhận văn bản không cần tài khoản.
 ## Tài khoản thử
 
 Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
+
+## Đưa dữ liệu của phòng vào (trưởng đơn vị)
+
+Ở **Đồ thị tổ chức › Liên thông dữ liệu**, phần **Dữ liệu của phòng tôi**:
+
+1. Bấm **Tải tệp lên**, thả tệp CSV (trong Excel: Tệp › Lưu thành › CSV UTF-8). Màn hình hiện 5 dòng đầu và số dòng; tệp Excel `.xlsx` được nhắc lưu lại thành CSV. Đặt tên nguồn rồi bấm **Thêm nguồn**.
+2. Bấm **Đăng ký** trên thẻ của nguồn. AI gợi ý mỗi cột nghĩa là gì; kiểm tra rồi **Gửi xác nhận**. Việc xác nhận vào **Hộp việc** của trưởng đơn vị; xác nhận xong, người duyệt dùng được dữ liệu này làm căn cứ.
+3. Chọn **Người tải bản mới** là một nhân viên của đơn vị. Người đó mở cùng trang, bấm **Tải bản mới** và thấy trước số dòng thêm, bớt, sửa so với bản trước; dòng lỗi (khóa trống, trùng, mã số thuế sai) hiện từng dòng và chặn nút **Cập nhật dữ liệu**. **Tải tệp mẫu** cho tệp chỉ có dòng tiêu đề đúng các cột.
+
+Mỗi thẻ ghi **Tính đến ngày** của bản đang dùng và năm lần tải gần nhất. Quá 30 ngày chưa có bản mới thì ngày chuyển màu đỏ và bản tin trên **Tổng quan** nhắc trưởng đơn vị.
