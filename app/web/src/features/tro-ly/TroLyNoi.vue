@@ -15,6 +15,8 @@ import { gon } from './gon.js'
 import { budgetBar } from '../ekg/impact.js'
 import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.js'
 import { readTalk, writeTalk, clampSpot, suggestionsFor } from './hoi-thoai.js'
+import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from './ngu-canh.js'
+import { revealTarget } from '../../core/target.js'
 import BuocSuyLuan from './BuocSuyLuan.vue'
 import GoiYTroLy from './GoiYTroLy.vue'
 import GiaDiem from './GiaDiem.vue'
@@ -39,7 +41,8 @@ const box = ref(null)
 const navigate = inject(NAVIGATE, null)
 
 // A question a page handed over (see ask.js) opens the window with it typed in; the person still sends it.
-watch(asked, (a) => { if (a?.text) { question.value = String(a.text).slice(0, MAX); show() } }, { immediate: true })
+// No text ("Hỏi thêm về hồ sơ này") only opens it.
+watch(asked, (a) => { if (!a) return; if (a.text) question.value = String(a.text).slice(0, MAX); show() }, { immediate: true })
 
 async function show() {
   open.value = true
@@ -54,6 +57,7 @@ onBeforeUnmount(() => abort?.abort())
 async function send(text = question.value) {
   if (!canAsk(text, loading.value)) return
   const cau = text.trim().slice(0, MAX)
+  const page = trang.value ? { ...trang.value } : null
   question.value = ''
   tin.value = [...tin.value, { ai: false, text: cau }]
   loading.value = true
@@ -62,9 +66,10 @@ async function send(text = question.value) {
   await nextTick(); scrollDown()
   abort = new AbortController()
   try {
-    const answer = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}`, { signal }),
+    const answer = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}`, { signal }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e); nextTick(scrollDown) }, signal: abort.signal })
-    tin.value = [...tin.value, { ai: true, cau, answer }]
+    // The page it was asked on, so its ↗ shows only while the person is still there.
+    tin.value = [...tin.value, { ai: true, cau, answer, trang: answer.trang ? page : null }]
   } catch (e) {
     if (e?.name !== 'AbortError') tin.value = [...tin.value, { ai: true, error: errorText(e) }]
   } finally {
@@ -78,7 +83,15 @@ function onEnter(e) {
   send()
 }
 const fresh = () => { abort?.abort(); tin.value = []; buoc.value = []; question.value = '' }
-const suggestions = computed(() => (loading.value ? [] : suggestionsFor(EXAMPLES, tin.value)))
+const suggestions = computed(() => (loading.value ? [] : suggestionsFor(trang.value ? GOI_Y_TRANG[trang.value.loai] : EXAMPLES, tin.value)))
+// ↗: the window gets out of the way and the page lands on the item; an item no longer there is said so in the talk.
+const missing = ref(new Set())
+async function point(i, c) {
+  open.value = false
+  if (await revealTarget(c.cho)) return
+  missing.value = new Set([...missing.value, `${i}:${c.key}`])
+  show()
+}
 const lastAi = computed(() => tin.value.findLastIndex((m) => m.ai))
 
 const goiYOf = (m) => m.answer?.chi?.goiY ?? null
@@ -164,7 +177,8 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
         </span>
         <div class="min-w-0 flex-1">
           <h2 class="text-title font-semibold text-charcoal">Trợ lý</h2>
-          <p class="truncate text-micro text-fog">Trả lời từ dữ liệu bạn được xem, kèm nguồn</p>
+          <p v-if="trang" class="truncate text-micro text-blue">Đang xem: {{ moTaTrang(trang) }}</p>
+          <p v-else class="truncate text-micro text-fog">Trả lời từ dữ liệu bạn được xem, kèm nguồn</p>
         </div>
         <button v-if="tin.length" type="button" class="cursor-pointer rounded-pill px-2 py-1 text-micro text-steel hover:bg-paper" @click="fresh">Trò chuyện mới</button>
         <button type="button" aria-label="Đóng trợ lý" class="flex size-8 cursor-pointer items-center justify-center rounded-pill text-steel hover:bg-paper" @click="open = false">
@@ -188,12 +202,16 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
             <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
             <p v-if="m.error" class="max-w-4/5 rounded-lg rounded-bl-input bg-red-tint px-3.5 py-2.5 text-small text-red-deep" role="alert">{{ m.error }}</p>
             <div v-else class="flex min-w-0 max-w-4/5 flex-col gap-2 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
+              <p v-if="m.answer.nguCanhLoi" class="text-micro text-amber">Không đọc được trang đang mở, câu trả lời dựa trên dữ liệu chung.</p>
               <p class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
               <ul v-if="m.answer.citations?.length" class="flex flex-wrap gap-1.5" aria-label="Nguồn">
-                <li v-for="c in m.answer.citations" :key="c.key" class="min-w-0 max-w-full">
-                  <button v-if="c.open" type="button" class="block max-w-full cursor-pointer truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
+                <li v-for="c in m.answer.citations" :key="c.key" class="flex min-w-0 max-w-full items-center gap-1">
+                  <button v-if="c.open" type="button" class="block min-w-0 max-w-full cursor-pointer truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
                     :disabled="nut?.busy" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
-                  <span v-else class="block max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-steel" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</span>
+                  <span v-else class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-steel" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</span>
+                  <button v-if="chiDuoc(m, c, trang) && !missing.has(`${i}:${c.key}`)" type="button" :aria-label="`Xem trên trang: ${c.label}`" title="Xem trên trang"
+                    class="shrink-0 cursor-pointer rounded-pill border border-blue bg-canvas px-1.5 py-0.5 text-micro font-semibold text-blue hover:bg-blue-tint" @click="point(i, c)">↗</button>
+                  <span v-else-if="missing.has(`${i}:${c.key}`)" class="shrink-0 text-micro text-fog">Mục này không còn trên trang</span>
                 </li>
               </ul>
               <GoiYTroLy v-if="i === lastAi && goiYOf(m)?.chips.length" :goi-y="goiYOf(m)">
