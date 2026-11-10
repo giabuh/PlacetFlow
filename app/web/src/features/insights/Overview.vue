@@ -104,6 +104,13 @@ watch(inject(RELOAD), load)
 
 const hour = vietnamHour()
 const greeting = `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me) || 'bạn'}`
+const today = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+// Each figure's coloured mark; a figure of things waiting too long turns calm when there is none.
+const LOOK = { running: ['blue', 'activity'], waiting: ['blue', 'inbox'], stale: ['amber', 'clock'], supplement: ['amber', 'edit'], finished: ['green', 'check'],
+  handled: ['green', 'check'], quick: ['green', 'check'], issued: ['violet', 'doc'], validDocs: ['violet', 'doc'] }
+const lookOf = (c) => (c.id === 'stale' && c.value === 0 ? ['green', 'clock'] : LOOK[c.id] ?? ['blue', ''])
+// The page arrives in turn: header, figures one after another, then the rest.
+const delay = (ms) => ({ animationDelay: `${ms}ms` })
 const subtitle = computed(() => `Số liệu ${data.value.days} ngày gần nhất${data.value.limited ? ` · tính trên 1000 ${t('hoSo')} gần nhất` : ''}`)
 const compareLabel = computed(() => `so với ${data.value.days} ngày trước`)
 
@@ -162,9 +169,10 @@ const closeSource = () => { sourceToken++; source.value = null }
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="rise-in flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0 wrap-anywhere">
-        <h2 class="font-display text-heading font-bold">{{ greeting }}</h2>
+        <p class="text-micro font-semibold tracking-wide text-blue uppercase">{{ today }}</p>
+        <h2 class="mt-0.5 font-display text-heading font-bold">{{ greeting }}</h2>
         <p v-if="data" class="mt-1 text-small text-fog">{{ subtitle }}</p>
       </div>
       <div id="overview-days" role="radiogroup" aria-label="Khoảng thời gian" class="inline-flex rounded-button border border-ash bg-paper p-0.5">
@@ -175,17 +183,19 @@ const closeSource = () => { sourceToken++; source.value = null }
     </div>
 
     <div v-if="data" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <UiStatCard v-for="c in data.cards" :id="`so-lieu-${c.id}`" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
-        :trend="trendOf(c.trend)" :compare-label="compareLabel">
+      <UiStatCard v-for="(c, i) in data.cards" :id="`so-lieu-${c.id}`" :key="c.id" class="rise-in" :style="delay(80 + i * 70)" :label="c.label" :value="c.value" :format="number"
+        :note="c.note ?? undefined" :trend="trendOf(c.trend)" :compare-label="compareLabel" :tone="lookOf(c)[0]" :icon="lookOf(c)[1]">
         <UiButton variant="link" size="sm" :aria-label="`Nguồn của ${c.label}`" @click="openSource({ so: c.id }, c.label)">Nguồn</UiButton>
       </UiStatCard>
     </div>
 
+    <div class="rise-in" :style="delay(380)">
     <BanTinPanel :ban-tin="banTin" :can-ask="hoiDap" @hoi="askFromCard" @open="(l) => l.query?.['dinh-muc'] && nextTick(() => showTarget(`dinh-muc-${l.query['dinh-muc']}`))" />
+    </div>
 
     <template v-if="data">
       <!-- One grid: with the leader's quotas, what just happened sits under the flow; else beside it. -->
-      <div class="grid gap-3 lg:grid-cols-5">
+      <div class="rise-in grid gap-3 lg:grid-cols-5" :style="delay(480)">
         <div class="min-w-0 lg:col-span-3">
           <UiPanel v-if="chart?.kind === 'lines'" id="luu-luong" :title="`Lưu lượng ${t('hoSo')} (${data.days} ngày)`" :description="chart.series.map((s) => `${s.label}: ${number(sum(s.values))}`).join(' · ')">
             <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
@@ -222,7 +232,7 @@ const closeSource = () => { sourceToken++; source.value = null }
         </UiPanel>
       </div>
 
-        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
+        <UiPanel v-if="Array.isArray(data.table)" class="rise-in min-w-0" :style="delay(580)" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
           <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
             <template #cell-name="{ row }"><span :id="`quy-trinh-${row.key}`">{{ row.name }}</span></template>
             <template #cell-rate="{ row }">

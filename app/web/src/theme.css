@@ -372,3 +372,28 @@ main > [data-theme-legacy] {
     }
   }
 }
+
+/* Entrance motion (Tổng quan): blocks rise in turn, chart lines draw left to right, quota bars grow. None with reduced motion. */
+@utility rise-in {
+  animation: rise-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility reveal-x {
+  animation: reveal-x 1100ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@utility grow-x {
+  transform-origin: left;
+  animation: grow-x 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes reveal-x {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise-in, .reveal-x, .grow-x { animation: none; }
+}

@@ -107,9 +107,12 @@ const fullDay = (iso) => date(iso) || String(iso)
             @keydown="step" @blur="hover = null">
             <svg role="img" :aria-label="ariaLabel" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="block h-60 w-full">
               <line v-for="g in grid" :key="g.v" x1="0" :x2="W" :y1="g.y" :y2="g.y" class="stroke-grid-line" stroke-width="1" vector-effect="non-scaling-stroke" />
-              <path v-if="paths[0]" :d="paths[0].area" class="fill-blue-tint stroke-none" />
-              <path v-for="(p, i) in paths" :key="lines[i].id" :d="p.line" fill="none" :class="STROKE[i]" stroke-width="2"
-                stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+              <!-- Keyed by the period, so the lines draw again from the left when it changes. -->
+              <g :key="labels.length" class="reveal-x">
+                <path v-if="paths[0]" :d="paths[0].area" class="fill-blue-tint stroke-none" />
+                <path v-for="(p, i) in paths" :key="lines[i].id" :d="p.line" fill="none" :class="STROKE[i]" stroke-width="2"
+                  stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+              </g>
             </svg>
             <span v-if="hover !== null" class="pointer-events-none absolute inset-y-0 w-px bg-smoke" :style="{ left: pct(xOf(hover), W) }" aria-hidden="true"></span>
             <!-- Points are HTML: inside the stretched SVG a circle would turn into an oval. -->

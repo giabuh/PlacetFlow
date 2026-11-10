@@ -28,7 +28,7 @@ const rows = computed(() => props.quotas.map((q) => {
         <span class="shrink-0 tabular-nums"><span class="sr-only">Đã dùng </span>{{ money(q.used) }} / {{ money(q.limit) }}</span>
       </div>
       <div class="mt-1.5 h-1.5 rounded-pill bg-paper" aria-hidden="true">
-        <div class="h-full rounded-pill" :class="BAR[q.tone]" :style="{ width: `${q.width}%` }"></div>
+        <div class="grow-x h-full rounded-pill" :class="BAR[q.tone]" :style="{ width: `${q.width}%` }"></div>
       </div>
       <p v-if="q.note" class="mt-1 text-small" :class="NOTE[q.tone]">{{ q.note }}</p>
     </li>
