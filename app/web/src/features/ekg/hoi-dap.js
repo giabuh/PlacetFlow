@@ -10,7 +10,7 @@ export const EXAMPLES = [
   'Vì sao đề nghị của đơn vị mình hay bị từ chối?',
   'Có đề nghị nào giống in ấn tài liệu sự kiện không?',
 ]
-export const BADGE = { ai: 'AI trả lời, đã đối chiếu số liệu', mau: 'Câu trả lời mẫu' }
+export const BADGE = { ai: 'AI trả lời, đã đối chiếu số liệu', mau: 'Câu trả lời mẫu', 'tra-thang': 'Trả lời thẳng từ dữ liệu, không qua AI' }
 export const SEARCH_NOTE = { semantic: 'Tìm theo nghĩa', keyword: 'Tìm theo chữ' }
 export const TOO_FAST = 'Bạn hỏi hơi nhanh, hãy đợi một phút rồi hỏi tiếp.'
 

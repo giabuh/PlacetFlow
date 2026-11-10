@@ -14,7 +14,7 @@ import { figureOf, scoreCase, summarize } from './hoi-dap-score.js'
 const here = (name) => new URL(`./${name}`, import.meta.url)
 // Everything that can move a figure: the tools and prompts, what they import for words and numbers, the model call, the
 // runner, the scorer and both case files.
-const FROZEN_FILES = ['../server/ekg/hoi-dap.js', '../server/ekg/format.js', '../server/ekg/narrate.js', '../server/ekg/concepts.js',
+const FROZEN_FILES = ['../server/ekg/hoi-dap.js', '../server/ekg/duong-tat.js', '../server/ekg/format.js', '../server/ekg/narrate.js', '../server/ekg/concepts.js',
   '../server/ekg/dates.js', '../server/ai/agent.js', '../server/ai/llm.js', './hoi-dap.js', './hoi-dap-score.js', './hoi-dap-cases.json',
   './hoi-dap-holdout.json']
 const KNOWN = ['hoi-dap-cases.json', 'hoi-dap-holdout.json']

@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+// The fast path: common questions read into the model's raw steps in code, anything unsure left to the model, answers from facts only.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { ketHoach, vietTraLoi } from '../duong-tat.js'
+
+const list = (pairs) => new Map(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
+const CAT = { lists: {
+  don_vi: list([['kd', 'Phòng Kinh doanh'], ['mkt', 'Phòng Marketing'], ['kho', 'Phòng Kho vận'], ['ns', 'Phòng Nhân sự']]),
+  quy_trinh: list([['mua-sam', 'Mua sắm']]), loai_chi: list([['quang-cao', 'Quảng cáo'], ['van-phong-pham', 'Văn phòng phẩm']]),
+  nha_cung_cap: list([['ncc-1', 'Công ty Quảng Cáo Sao']]) } }
+const ONE_UNIT = { lists: { ...CAT.lists, don_vi: list([['mkt', 'Phòng Marketing']]) } }
+const OPTS = { yearNow: 2026, coViecCho: true }
+const plan = (q, cat = CAT, opts = OPTS) => ketHoach(q, cat, opts)
+const DA = { cong_cu: 'tong_hop', trang_thai: 'da-duyet' }
+
+test('each shape maps to the plan the model should have made', () => {
+  const cases = [
+    ['Năm 2026 có bao nhiêu đề nghị bị từ chối?', [{ cong_cu: 'tong_hop', trang_thai: 'tu-choi', nam: 2026 }]],
+    ['Có bao nhiêu đề nghị mua sắm năm 2025?', [{ cong_cu: 'tong_hop', quy_trinh: 'mua-sam', nam: 2025 }]],
+    ['Phòng Kinh doanh gửi bao nhiêu đề nghị năm nay?', [{ cong_cu: 'tong_hop', don_vi: 'kd', nam: 2026 }]],
+    ['Hiện có bao nhiêu đề nghị đang chờ duyệt?', [{ cong_cu: 'tong_hop', trang_thai: 'dang-cho' }]],
+    ['Năm ngoái có bao nhiêu hồ sơ phải bổ sung?', [{ cong_cu: 'tong_hop', trang_thai: 'bo-sung', nam: 2025 }]],
+    ['Năm nay Phòng Marketing đã chi bao nhiêu?', [{ ...DA, don_vi: 'mkt', nam: 2026 }]],
+    ['Tổng tiền các đề nghị quảng cáo đã duyệt năm 2026 là bao nhiêu?', [{ ...DA, loai_chi: 'quang-cao', nam: 2026 }]],
+    ['Năm nay loại chi nào đã tiêu nhiều tiền nhất?', [{ ...DA, nhom_theo: 'loai_chi', nam: 2026 }]],
+    ['Phòng nào chi nhiều nhất năm ngoái?', [{ ...DA, nhom_theo: 'don_vi', nam: 2025 }]],
+    ['Năm nay Kho vận đã chi bao nhiêu cho văn phòng phẩm?', [{ ...DA, loai_chi: 'van-phong-pham', don_vi: 'kho', nam: 2026 }]],
+    ['Tháng 10 năm 2026 có bao nhiêu đề nghị bị từ chối?', [{ cong_cu: 'tong_hop', trang_thai: 'tu-choi', thoi_gian: '2026-10' }]],
+    ['Quý 2 năm 2026 công ty đã chi bao nhiêu?', [{ ...DA, thoi_gian: '2026-Q2' }]],
+    ['So sánh tiền đã chi quý 3 với quý 2 năm nay', [{ ...DA, thoi_gian: '2026-Q3' }, { ...DA, thoi_gian: '2026-Q2' }]],
+    ['Tháng nào năm 2026 Phòng Marketing chi nhiều tiền nhất?', [{ ...DA, don_vi: 'mkt', nhom_theo: 'thang', nam: 2026 }]],
+    ['Vì sao các đề nghị bị từ chối?', [{ cong_cu: 'ly_do', trang_thai: 'tu-choi' }]],
+    ['Lý do phổ biến nhất khiến đề nghị mua sắm phải bổ sung là gì?', [{ cong_cu: 'ly_do', quy_trinh: 'mua-sam', trang_thai: 'bo-sung' }]],
+    ['Vì sao Mua sắm hay bị trả lại?', [{ cong_cu: 'ly_do', quy_trinh: 'mua-sam' }]],
+    ['Ngân sách năm nay của Phòng Kinh doanh còn bao nhiêu?', [{ cong_cu: 'ngan_sach', don_vi: 'kd', nam: 2026 }]],
+    ['Kho vận còn bao nhiêu ngân sách năm 2026?', [{ cong_cu: 'ngan_sach', don_vi: 'kho', nam: 2026 }]],
+    ['Hạn mức năm nay của Phòng Nhân sự là bao nhiêu?', [{ cong_cu: 'ngan_sach', don_vi: 'ns', nam: 2026 }]],
+    ['Viec nao nen duyet truoc?', [{ cong_cu: 'viec_cho' }]],
+    ['Việc nào vượt ngân sách?', [{ cong_cu: 'viec_cho' }]],
+    ['Hộp việc của tôi', [{ cong_cu: 'viec_cho' }]],
+  ]
+  for (const [q, want] of cases) assert.deepEqual(plan(q), want, q)
+})
+
+test('"phòng mình" is the asker\'s unit only when they see one unit, and never for a budget', () => {
+  assert.deepEqual(plan('Tháng 9 năm 2026 phòng mình gửi bao nhiêu đề nghị?', ONE_UNIT), [{ cong_cu: 'tong_hop', thoi_gian: '2026-09' }])
+  assert.deepEqual(plan('Đề nghị của phòng mình bị từ chối hoặc phải bổ sung thường vì lý do gì?', ONE_UNIT), [{ cong_cu: 'ly_do' }])
+  assert.equal(plan('Tháng 9 năm 2026 phòng mình gửi bao nhiêu đề nghị?'), null, 'several units: the model decides')
+  assert.equal(plan('Ngân sách phòng mình còn bao nhiêu?', ONE_UNIT), null)
+  assert.deepEqual(plan('Ngân sách còn bao nhiêu?', ONE_UNIT), [{ cong_cu: 'ngan_sach' }], 'one unit: no need to name it')
+})
+
+test('anything unsure is left to the model', () => {
+  for (const q of [
+    'Anh Nguyễn Văn An đã gửi bao nhiêu đề nghị?', 'Doanh thu tháng 10 của công ty là bao nhiêu?', 'Giá vàng hôm nay bao nhiêu?',
+    'Ngân sách còn bao nhiêu?', 'Vì sao hay bị trả lại?', 'Tháng này đã chi bao nhiêu?', 'Năm nay đã chi bao nhiêu cho in ấn?',
+    'Đã chi bao nhiêu cho Công ty Quảng Cáo Sao?', 'Có bao nhiêu đề nghị trên 5 triệu?', 'Có bao nhiêu đề nghị bị từ chối hoặc phải bổ sung?',
+    'Còn năm 2025?', 'Phòng Kinh doanh', 'Có bao nhiêu đề nghị vượt ngân sách?', 'Phòng Marketing và Phòng Kinh doanh đã chi bao nhiêu?',
+    'Có nên in 500 tờ rơi không?', '',
+  ]) assert.equal(plan(q), null, q)
+  assert.equal(plan('Việc nào nên duyệt trước?', CAT, { yearNow: 2026 }), null, 'no task reader')
+})
+
+test('every eval question with an answer and no previous turn maps to the plan its answer implies', () => {
+  const cases = JSON.parse(readFileSync(new URL('../../../eval/hoi-dap-cases.json', import.meta.url), 'utf8'))
+  const BY = { unit: 'don_vi', process: 'quy_trinh', category: 'loai_chi' }
+  const STATUS = { approved: 'da-duyet', rejected: 'tu-choi', pending: 'dang-cho', returned: 'bo-sung' }
+  let checked = 0
+  for (const c of cases.filter((x) => ['dem', 'tien', 'thoi-gian', 'ly-do', 'ngan-sach'].includes(x.nhom) && x.dapAn)) {
+    const got = plan(c.cauHoi)
+    if (got === null) { assert.match(c.cauHoi, /phòng mình/, `${c.id}: only "phòng mình" with several units is left to the model`); continue }
+    assert.equal(got.length, c.dapAn.length, c.id)
+    c.dapAn.forEach(({ rpc, p }, i) => {
+      const s = got[i]
+      assert.equal(s.cong_cu, { ekg_hoi_tong_hop: 'tong_hop', ekg_hoi_ly_do: 'ly_do', ekg_hoi_ngan_sach: 'ngan_sach' }[rpc], c.id)
+      for (const [k, field] of Object.entries(BY)) assert.equal(s[field], p[k], `${c.id} ${field}`)
+      if (rpc !== 'ekg_hoi_ngan_sach') assert.equal(s.trang_thai, STATUS[p.status], `${c.id} status`)
+      if (p.year) assert.equal(s.nam, p.year, `${c.id} year`)
+      if (p.from) assert.ok(s.thoi_gian && p.from.startsWith(s.thoi_gian.replace(/-Q(\d)/, (_, q) => `-${String(3 * q - 2).padStart(2, '0')}`)), `${c.id} period`)
+      checked++
+    })
+  }
+  assert.ok(checked >= 15)
+})
+
+// Facts as run() in hoi-dap.js builds them.
+const agg = (i, group, ten, count, amount, scope) => ({ key: `tong-hop:${i}:${group}`, id: `tong-hop:${i}:${group}`, kind: 'TongHop', loai: 'Tổng hợp', ten,
+  chiTiet: [`Số đề nghị: ${count}`, `Tổng tiền: ${amount}`, ...(scope ? [`Phạm vi: ${scope}`] : [])] })
+
+test('a sum answered from its facts, the largest group chosen by amount, two periods one sentence each', () => {
+  const scope = 'đã duyệt, năm 2026'
+  const facts = [agg(1, 'tat-ca', 'Tất cả', 5, '93.000.000 đ', scope), agg(1, '2026-03', 'Tháng 3/2026', 2, '9.000.000 đ', scope),
+    agg(1, '2026-04', 'Tháng 4/2026', 2, '80.000.000 đ', scope), agg(1, 'khong-ro', 'Không rõ', 1, '100.000.000 đ', scope)]
+  assert.deepEqual(vietTraLoi([{ ...DA, nhom_theo: 'thang' }], [{ facts }]), {
+    text: 'Đã duyệt, năm 2026: 5 đề nghị, tổng 93.000.000 đ. Nhiều nhất: Tháng 4/2026 (80.000.000 đ).', trichDan: ['tong-hop:1:tat-ca', 'tong-hop:1:2026-04'] })
+  assert.deepEqual(vietTraLoi([DA], [{ facts }]).trichDan, ['tong-hop:1:tat-ca'], 'no group asked: the total only')
+  const two = vietTraLoi([{ ...DA, thoi_gian: '2026-Q3' }, { ...DA, thoi_gian: '2026-Q2' }],
+    [{ facts: [agg(1, 'tat-ca', 'Tất cả', 3, '30.000.000 đ', 'đã duyệt, quý 3/2026 (theo ngày gửi)')] }, { facts: [agg(2, 'tat-ca', 'Tất cả', 0, '0 đ', 'đã duyệt, quý 2/2026 (theo ngày gửi)')] }])
+  assert.equal(two.text, 'Đã duyệt, quý 3/2026 (theo ngày gửi): 3 đề nghị, tổng 30.000.000 đ. Đã duyệt, quý 2/2026 (theo ngày gửi): 0 đề nghị, tổng 0 đ.')
+  assert.equal(vietTraLoi([DA], [{ failed: true, facts: [] }]), null, 'a failed step')
+  assert.equal(vietTraLoi([DA], [{ facts: [] }]), null, 'no total fact')
+})
+
+test('a budget, the reasons and the waiting tasks answered from their facts', () => {
+  const budget = { key: 'Budget:kd:2026', id: 'Budget:kd:2026', kind: 'Budget', loai: 'Ngân sách', ten: 'Ngân sách Phòng Kinh doanh 2026',
+    chiTiet: ['Năm: 2026', 'Đơn vị: Phòng Kinh doanh', 'Hạn mức: 800.000.000 đ', 'Đã duyệt: 452.300.000 đ', 'Đang chờ: 0 đ', 'Còn lại: 347.700.000 đ'] }
+  assert.deepEqual(vietTraLoi([{ cong_cu: 'ngan_sach', don_vi: 'kd' }], [{ facts: [budget] }]), {
+    text: 'Ngân sách Phòng Kinh doanh 2026: hạn mức 800.000.000 đ, đã duyệt 452.300.000 đ, đang chờ 0 đ, còn lại 347.700.000 đ.', trichDan: ['Budget:kd:2026'] })
+  assert.equal(vietTraLoi([{ cong_cu: 'ngan_sach' }], [{ facts: [] }]), null, 'no budget')
+
+  const lyDo = (j, ten, n) => ({ key: `ly-do:1:${j}`, id: `ly-do:1:${j}`, kind: 'LyDo', loai: 'Lý do', ten, chiTiet: [`Số đề nghị: ${n}`, 'Tổng tiền: 5.000.000 đ', 'Phạm vi: bị từ chối'] })
+  const facts = [{ key: 'ly-do:1:0', id: 'ly-do:1:0', kind: 'LyDo', loai: 'Lý do', ten: 'Tất cả', chiTiet: ['Số đề nghị có ghi lý do: 9', 'Phạm vi: bị từ chối'] },
+    lyDo(1, 'Thiếu báo giá', 4), lyDo(2, 'Sai mã', 3), lyDo(3, 'Quá hạn', 1), lyDo(4, 'Khác', 1),
+    { key: 'Request:pi:p1', id: 'Request:pi:p1', kind: 'Request', loai: 'Đề nghị', ten: 'Quảng cáo', chiTiet: ['Số tiền: 1 đ'] }]
+  const out = vietTraLoi([{ cong_cu: 'ly_do', trang_thai: 'tu-choi' }], [{ facts }])
+  assert.equal(out.text, 'Bị từ chối: 9 đề nghị có ghi lý do. Hay gặp nhất: Thiếu báo giá (4 đề nghị); Sai mã (3 đề nghị); Quá hạn (1 đề nghị).')
+  assert.deepEqual(out.trichDan, ['ly-do:1:0', 'ly-do:1:1', 'ly-do:1:2', 'ly-do:1:3'])
+
+  const viec = [{ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: ['Số việc: 4', 'Chờ quá 3 ngày: 1'] },
+    { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ', '2. Thuê xe: đã chờ 4 ngày', '3. Mua mực: đã chờ 1 ngày', '4. Bút: duyệt nhanh được'] }]
+  assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho' }], [{ facts: viec }]), {
+    text: 'Hộp việc của bạn có 4 việc. Thứ tự gợi ý: 1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ; 2. Thuê xe: đã chờ 4 ngày; 3. Mua mực: đã chờ 1 ngày.',
+    trichDan: ['viec-cho:tong', 'viec-cho:thu-tu'] })
+})

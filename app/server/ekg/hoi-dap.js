@@ -3,10 +3,12 @@
 // asking user (their token, so row-level security decides every row the model sees), one more call words the answer from
 // whitelisted facts; citations and numbers are checked against those facts, else a deterministic answer is shown.
 import { chat as llmChat, toolArgs } from '../ai/agent.js'
+import { providerOf } from '../ai/llm.js'
 import { withToolRetry } from '../ai/tool-retry.js'
 import { HttpError } from '../errors.js'
 import { orDown } from './gateway-errors.js'
 import { foldName } from './concepts.js'
+import { ketHoach, vietTraLoi } from './duong-tat.js'
 import { vnToday } from './dates.js'
 import { day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
@@ -156,7 +158,8 @@ const visibleLinks = (links) => (Array.isArray(links) ? links : []).filter((l) =
 const capped = (n) => Array.isArray(n.links) && n.links.length >= LINK_CAP
 const labelOf = (n) => (n.kind === 'Vendor' ? vendorLabel(n.label, n.key) : n.label)
 
-export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { enabled: false, model: '' }, log, now = () => new Date() }) {
+// duongTat: common questions skip the plan and answer calls (duong-tat.js); on by default for the small local model.
+export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = providerOf() === 'ollama' }) {
   const semantic = Boolean(embedder?.enabled)
   // Every read runs as the asking user; a platform failure is a graph failure, not a model failure.
   const rpc = (user, name, p) => orDown(GRAPH_DOWN, () => gw(user.token, `/data/rpc/${name}`, { method: 'POST', body: { p } }))
@@ -390,10 +393,13 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
       let chi = null
       let hieuLa = null
       let hoiLai = null
+      const tatOf = () => ketHoach(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho) })
+      // A follow-up or a page question needs the context the model reads, so only a fresh question takes the fast path.
+      let tat = duongTat && !truoc && !page ? tatOf() : null
       try {
         const danhMuc = Object.fromEntries(Object.entries(cat.lists).map(([field, m]) => [field, [...m].map(([ma, e]) => ({ ma, ten: e.name }))]))
         const content = JSON.stringify({ cauHoi, ...(truoc && { truoc }), ...(page && { dangXem: page.moTa }), namHienTai: yearNow(), homNay: vnToday(now()), danhMuc: { ...danhMuc, nam: cat.years } })
-        const args = toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach')
+        const args = tat ? { buoc: tat } : toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach')
         const buoc = args.buoc
         if (!Array.isArray(buoc)) throw new Error('plan without steps')
         const rewrite = typeof args.cau_day_du === 'string' ? args.cau_day_du.trim().slice(0, 200) : ''
@@ -405,9 +411,15 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
         plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
         asked = chi ? plan.length : buoc.length
       } catch (err) {
-        log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
-        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
-        return { ...(await fallback(user, cauHoi, cat, [], nguon)), ...(hieuLa && { hieuLa }) }
+        tat = tatOf()
+        if (!tat) {
+          log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
+          emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
+          return { ...(await fallback(user, cauHoi, cat, [], nguon)), ...(hieuLa && { hieuLa }) }
+        }
+        log?.warn({ err }, 'hoi dap: no plan from the AI, the fast path answers')
+        plan = tat.map((s) => stepOf(s, cat)).filter(Boolean)
+        asked = plan.length
       }
       if (hoiLai) {
         const luaChon = await choicesOf(hoiLai.can, cat, cauHoi, nguon)
@@ -416,7 +428,7 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
           return { answer: { text: hoiLai.cau, by: 'hoi-lai' }, hoiLai, luaChon, citations: [], steps: [], search: null }
         }
       }
-      emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : 'Đã hiểu câu hỏi',
+      emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : tat ? 'Đã hiểu câu hỏi (đường tắt)' : 'Đã hiểu câu hỏi',
         chiTiet: chi ? [chi.moTa, chi.soTien !== null && vnd(chi.soTien), chi.donViTen].filter(Boolean).join(' · ') : `Lập ${plan.length} bước tra cứu`,
         nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen }].filter(Boolean) : [] })
       if (!asked && !page) {
@@ -459,6 +471,12 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
       const byId = new Map()
       for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS + (page?.facts.length ?? 0)) byId.set(f.id, f)
       const facts = [...byId.values()]
+      // Every step of the fast plan ran as written: its answer is the facts' own words, no model call.
+      const thang = tat && plan.length === tat.length ? vietTraLoi(tat, ran) : null
+      if (thang) {
+        log?.info?.('hoi dap: answered from the data on the fast path')
+        return done({ answer: { text: thang.text, by: 'tra-thang' }, citations: thang.trichDan.map((id) => byId.get(id)).filter(Boolean).map(citation), steps, search })
+      }
       let a
       emit({ ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
       try {

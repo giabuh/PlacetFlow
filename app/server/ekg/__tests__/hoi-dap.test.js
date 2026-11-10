@@ -16,7 +16,7 @@ const REQ = { key: 'Request:pi:p1', label: 'Quảng cáo mạng xã hội', scor
   amount: 12_000_000, unit: 'mkt', category: 'qc', vendor: null, vendorName: 'Báo Tuổi Trẻ', submitter: 'nv.mkt', status: 'approved',
   submittedAt: '2026-03-05', decidedAt: '2026-03-07', title: 'Quảng cáo mạng xã hội', reasons: ['Thiếu báo giá', 'Bổ sung hợp đồng'], process: 'mua-sam', year: 2026 } }
 
-function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, lyDo, now = new Date('2026-12-31T18:00:00Z') } = {}) {
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, lyDo, now = new Date('2026-12-31T18:00:00Z'), duongTat = false } = {}) {
   const calls = []
   const prompts = []
   const warns = []
@@ -42,7 +42,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     return call(name, typeof given === 'function' ? given(JSON.parse(messages[1].content)) : given)
   }
   const log = { warn: (...a) => warns.push(a), info() {}, error() {} }
-  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => now })
+  const hoiDap = createHoiDap({ gw, chat, embedder, log, now: () => now, duongTat })
   const rpcs = (name) => calls.filter((c) => c.path === `/data/rpc/${name}`)
   return { hoiDap, calls, prompts, warns, rpcs }
 }
@@ -551,4 +551,39 @@ test('viec_cho reads the asker\'s waiting tasks through the given reader; withou
 test('a question asked back that is too long is replaced by a short one, never cut', async () => {
   const h = harness({ plan: { buoc: [], hoi_lai: { cau: 'Bạn muốn xem ngân sách còn lại của đơn vị nào năm 2026: '.repeat(4), can: 'don_vi' } }, answer: GOOD })
   assert.equal((await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')).answer.text, 'Anh/chị hỏi đơn vị nào?')
+})
+
+test('the fast path: a common question is planned and answered from the data with no model call', async () => {
+  const events = []
+  const h = harness({ plan: new Error('no model'), answer: new Error('no model'), duongTat: true })
+  const out = await h.hoiDap.ask(USER, 'Năm nay Phòng Marketing đã chi bao nhiêu?', { onStep: (e) => events.push(e) })
+  assert.equal(h.prompts.length, 0, 'the model is never called')
+  assert.deepEqual(h.rpcs('ekg_hoi_tong_hop')[0].p, { unit: 'mkt', status: 'approved', year: 2027, by: 'unit' }, 'the current year in Vietnam time')
+  assert.deepEqual(out.answer, { text: 'Phòng Marketing, đã duyệt, năm 2027: 3 đề nghị, tổng 30.000.000 đ.', by: 'tra-thang' })
+  assert.deepEqual(out.citations.map((c) => c.key), ['tong-hop:1:tat-ca'])
+  assert.deepEqual(out.steps.map((s) => s.tool), ['tong_hop'])
+  assert.ok(events.some((e) => e.ma === 'hieu' && e.trangThai === 'xong' && e.nhan === 'Đã hiểu câu hỏi (đường tắt)'))
+
+  const other = harness({ plan: FIND, answer: GOOD, duongTat: true })
+  assert.equal((await other.hoiDap.ask(USER, 'Chi quảng cáo mạng xã hội')).answer.by, 'ai', 'another question takes the model path')
+  const follow = harness({ plan: { buoc: [{ cong_cu: 'tong_hop' }] }, answer: GOOD, duongTat: true })
+  await follow.hoiDap.ask(USER, 'Năm nay Phòng Marketing đã chi bao nhiêu?', { truoc: { cau: 'Ngân sách?', traLoi: 'Còn 80.000.000 đ.' } })
+  assert.equal(follow.prompts.length, 2, 'a follow-up reads the previous turn through the model')
+})
+
+test('when the plan model fails, a common question still takes the fast path on any provider', async () => {
+  const h = harness({ plan: new Error('model down'), answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Ngân sách Phòng Marketing còn bao nhiêu?')
+  assert.equal(h.prompts.length, 1, 'only the failed plan call')
+  assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach')[0].p, { unit: 'mkt', year: 2027 })
+  assert.deepEqual(out.answer, { by: 'tra-thang',
+    text: 'Ngân sách Phòng Marketing 2026: hạn mức 600.000.000 đ, đã duyệt 500.000.000 đ, đang chờ 20.000.000 đ, còn lại 80.000.000 đ.' })
+  assert.deepEqual(out.citations.map((c) => c.key), ['Budget:mkt:2026'])
+
+  // Facts the fast path cannot word (no task count): the answer model words them as before.
+  const facts = [{ key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Thứ tự gợi ý', chiTiet: ['1. Quảng cáo Tết: xem kỹ'] }]
+  const odd = harness({ plan: new Error('not used'), answer: { cau_tra_loi: 'Nên xem Quảng cáo Tết trước.', trich_dan: ['viec-cho:thu-tu'], du_du_lieu: true }, duongTat: true })
+  const out2 = await odd.hoiDap.ask(USER, 'Việc nào nên duyệt trước?', { nguon: { viecCho: async () => ({ facts, viec: [] }) } })
+  assert.equal(odd.prompts.length, 1, 'the answer call only')
+  assert.equal(out2.answer.by, 'ai')
 })
