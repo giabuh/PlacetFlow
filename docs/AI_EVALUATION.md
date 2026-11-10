@@ -92,6 +92,9 @@ Trang **Hỏi đáp** dùng model hai lần (`app/server/ekg/hoi-dap.js`): lập
 - **Khi bị bỏ hoặc model lỗi:** hiện câu trả lời mẫu dựng từ một lần tìm với chính câu hỏi (theo nghĩa khi đã bật vector hóa, nếu không thì theo từ khóa), ghi "Câu trả lời mẫu".
 - **Vector hóa:** nội dung đề nghị được vector hóa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`), nên chữ của đề nghị không rời máy chủ vì việc này. Chỉ model chat nhận câu hỏi và dữ kiện (tới Anthropic nếu `LLM_PROVIDER=anthropic`).
 - **Chưa có đo đạc nào** cho phần này. Bước chặn bảo đảm con số và nguồn, không bảo đảm câu văn đúng ý.
+- **Câu định chi tiền** (trợ lý suy luận trước mắt, `GET /api/tro-ly/suy-luan`): kế hoạch có thêm `chi` (món cần chi, số tiền, đơn vị, loại chi). Đơn vị hay loại chi lạ bị bỏ; số tiền chỉ được nhận khi có trong câu hỏi (`moneyIn`), nếu không thì lấy số tiền duy nhất trong câu hoặc để trống. Khi có `chi`, mã bỏ các bước model lập và tự đặt ba bước cố định (ngân sách của đơn vị, các khoản cùng loại đã duyệt, lý do hay bị trả). Kết luận và các chip do luật tính (`server/tro-ly/chi.js`), không do model; model chỉ viết câu từ dữ kiện, trong đó kết luận của luật là dữ kiện đầu tiên, và câu đó qua cùng bước chặn số liệu.
+- **Soạn đề nghị** (`server/tro-ly/de-nghi.js`): một lời gọi thứ ba chọn quy trình trong danh sách mã người hỏi được gửi (`chon_quy_trinh`, mã ngoài danh sách bị bỏ; không chắc thì so từ trong tên), rồi `draftForm` điền biểu mẫu như nút **Điền giúp**. Model nhận câu hỏi, tên và mô tả các quy trình đó. Không gì được gửi: bản nháp chỉ mở biểu mẫu, người hỏi kiểm tra và bấm Gửi.
+- `hoi-dap.js` đã đổi sau bản đóng băng `eval/hoi-dap-freeze.json` (sourceSha256 `8005489d…`). Câu không định chi đi đúng đường cũ, chỉ thêm sự kiện từng bước; chưa chạy lại bộ dev hay bộ đối chứng trên mã mới. **Chưa có đo đạc nào** cho câu định chi tiền.
 
 ## Đề xuất nghĩa cột (liên thông dữ liệu)
 
