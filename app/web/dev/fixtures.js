@@ -17,6 +17,7 @@ import { goiYOf } from '../../server/tro-ly/goi-y.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
 import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.js'
+import { theOf } from '../../server/tro-ly/the-ban-tin.js'
 import { highest } from '../../server/ekg/format.js'
 import { apiError } from '../src/core/api-error.js'
 import { money } from '../src/core/format.js'
@@ -441,7 +442,7 @@ export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 export function banTin(who) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
-  if (!viewer.leader && !viewer.heads.length) return { level: null, items: [], summary: null, syncedAt: null, syncError: false }
+  if (!viewer.leader && !viewer.heads.length) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
   const today = vnToday()
   const read = bulletinRead(today)
   const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
@@ -455,7 +456,7 @@ export function banTin(who) {
   const summary = who === 'lead'
     ? { text: `Hôm nay có ${items.length} điểm cần chú ý, mức chung ${LEVEL_LABEL[level]}. ${top.text} Ngân sách và hồ sơ chờ duyệt của Phòng Hành chính - Tổng hợp cũng cần xem sớm.`, by: 'ai' }
     : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
-  return { level, items, summary, syncedAt: read.state.syncedAt, syncError: false }
+  return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state.syncedAt, syncError: false }
 }
 
 const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)

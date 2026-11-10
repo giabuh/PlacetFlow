@@ -1036,6 +1036,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
   const gw = async (_t, path, opts = {}) => {
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return F.BULLETIN_UNITS
     if (path === '/data/rpc/ekg_ban_tin') return F.bulletinRead()
+    if (path === '/data/ban_tin_da_xem?select=key') return []
     if (path === '/workflow/query/tasks') {
       const groups = opts.body.candidateGroupIn
       const data = F.bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g))).map(({ groups: _, ...t }) => t)
@@ -1054,10 +1055,11 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
       const real = res.json()
       const mock = F.banTin(who)
       assert.deepEqual(real.items, mock.items, who)
+      assert.deepEqual(real.the, mock.the, who)
       assert.equal(real.level, mock.level, who)
       sameShape([real], [mock])
     } finally { await app.close() }
   }
   assert.ok(F.banTin('lead').items.some((i) => i.code === 'sharedContact') && !F.banTin('tp').items.some((i) => i.code === 'sharedContact'))
-  assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], summary: null, syncedAt: null, syncError: false })
+  assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false })
 })
