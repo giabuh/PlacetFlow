@@ -28,9 +28,14 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 ## Điểm nổi bật
 
+- **AI làm giúp, người quyết định:**
+  - **Trợ lý suy luận trước mắt:** gõ một câu như "Mua 5 laptop khoảng 80 triệu được không?". Trợ lý đọc từng bước trên dữ liệu (ngân sách, các lần mua trước, lý do hay bị trả), mỗi bước hiện thành một chấm trên dây chuyền, rồi soạn sẵn đề nghị. Người gửi tự bấm Gửi.
+  - **Gợi ý cho người duyệt:** kết luận một câu kèm căn cứ (giá so với lịch sử, ngân sách sau khoản này, ai có thẩm quyền). Người duyệt vẫn bấm Xác nhận, và Hộp đen ghi lại họ có làm theo gợi ý hay không.
+  - **Hôm nay anh/chị cần biết:** lãnh đạo thấy hồ sơ đang kẹt, ngân sách sắp cạn, liên hệ trùng. Mỗi thẻ có nút nhắc qua Chat hoặc giao tạm cho người khác, luôn hỏi xác nhận trước.
+  - **Quy trình tự cải tiến:** lý do bị trả lặp lại thành đề xuất sửa biểu mẫu. Người quản trị mở bản nháp trên khung vẽ và tự triển khai.
+- **AI là một lớp, không phải nền:** dữ liệu có đơn vị sở hữu, quy trình có luật và phân quyền, còn AI chỉ gọi được vài công cụ cố định bằng quyền của chính người dùng. Đổi model (Claude qua API hoặc model chạy trên máy) không đổi dữ liệu hay quy trình. Nhật ký trợ lý ghi ai hỏi gì, AI hay luật trả lời. AI không bao giờ tự duyệt, từ chối hay triển khai.
 - **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
 - **Văn bản kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*. Sổ ghi nối chuỗi băm SHA-256, sửa sổ là bị phát hiện.
-- **AI chịu quản trị:** luật DMN quyết định đủ điều kiện; AI chỉ nâng cảnh báo, không bao giờ tự duyệt hay từ chối.
 - **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
 - **Một lần đăng nhập cho mọi ứng dụng:** trang **Ứng dụng** mở DX-OS, Chat nội bộ (Mattermost) và trang tài khoản Keycloak mà không hỏi lại mật khẩu; bot DX-OS báo việc mới vào kênh của phòng duyệt và báo kết quả cho người gửi.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
