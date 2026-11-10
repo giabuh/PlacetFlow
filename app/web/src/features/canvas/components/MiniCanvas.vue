@@ -1,0 +1,71 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The canvas in small, for the pack screen: the same assistant draws a process from a description, and its blocks appear
+     one by one on the same board, read only. `drawn` ({ input, graph }) is what an earlier run left, shown at once.
+     Emits `drawn` with the assistant's answer as sent to from-spec (`input`, so the canvas can draw the same again) and the
+     laid-out graph; `close` when the person closes the assistant before it finished. -->
+<script setup>
+import { computed, onBeforeUnmount, provide, ref, shallowRef } from 'vue'
+import { api } from '../../../core/api.js'
+import UiAlert from '../../../ui/UiAlert.vue'
+import CanvasAssistant from './CanvasAssistant.vue'
+import CanvasBoard from './CanvasBoard.vue'
+import { applyOps, moveOps } from '../model/ops.js'
+import { autoLayout } from '../model/layout.js'
+import { revealOrder } from '../model/flow-view.js'
+
+const props = defineProps({ description: { type: String, required: true }, drawn: { type: Object, default: null } })
+const emit = defineEmits(['drawn', 'close'])
+provide('legacyTheme', true) // the look of the canvas page
+const graph = shallowRef(props.drawn?.graph ?? null)
+const catalog = shallowRef(null)
+const error = ref('')
+const shown = shallowRef(null)
+const count = ref(0)
+const board = ref(null)
+let alive = true
+let timer = null
+onBeforeUnmount(() => { alive = false; clearInterval(timer) })
+api('/admin/builder/catalog').then((c) => { if (alive) catalog.value = c }, () => {})
+const send = (body) => api('/admin/builder/suggest', { method: 'POST', body })
+const overlay = computed(() => (shown.value ? { mode: 'reveal', shown: shown.value } : null))
+
+// As on the canvas (Decision 8): one block every 150 ms breadth-first from Start; reduced motion shows all at once.
+// The small board follows the newest block at a readable zoom, then goes back to the start: a whole fit would be too small to read.
+function reveal(g) {
+  clearInterval(timer)
+  const order = revealOrder(g)
+  const end = () => { clearInterval(timer); shown.value = null; requestAnimationFrame(() => board.value?.start?.()) }
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || order.length < 2) return end()
+  const show = (k) => { count.value = k; shown.value = new Set(order.slice(0, k)); requestAnimationFrame(() => board.value?.revealNode?.(order[k - 1])) }
+  show(1)
+  timer = setInterval(() => (count.value >= order.length ? end() : show(count.value + 1)), 150)
+}
+async function draw(input) {
+  error.value = ''
+  let answer
+  try {
+    answer = await api('/admin/canvas/from-spec', { method: 'POST', body: input })
+  } catch (e) {
+    error.value = e?.message || 'Lỗi không rõ'
+    return
+  }
+  if (!alive) return
+  let next = answer.graph
+  if (next.layout === 'auto') next = applyOps(next, moveOps(autoLayout(next)))
+  graph.value = next
+  emit('drawn', { input, graph: next })
+  reveal(next)
+}
+</script>
+<template>
+  <div class="flex flex-col gap-3">
+    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <CanvasAssistant v-if="!graph" :send="send" :start="description" @handoff="draw" @close="emit('close')" />
+    <div v-else class="relative h-mini-board overflow-hidden rounded-card border border-ash bg-paper">
+      <CanvasBoard ref="board" :graph="graph" :catalog="catalog" :overlay="overlay" />
+      <p v-if="shown" class="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
+        Đang vẽ {{ Math.min(count, graph.nodes.length) }} / {{ graph.nodes.length }} khối
+      </p>
+    </div>
+  </div>
+</template>

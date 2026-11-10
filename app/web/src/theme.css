@@ -115,6 +115,8 @@
   --container-verify: 560px;
   --container-toast: 320px;
   --container-chat: 384px;
+
+  --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */
 }
 
 /* The canvas screen keeps the look it was designed with (spec 2026-11-06-hutech-restyle). Canvas.vue and UiDialog
