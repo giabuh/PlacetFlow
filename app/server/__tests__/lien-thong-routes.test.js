@@ -101,7 +101,7 @@ test('the administrator sees the registrations with a returned note, the catalog
   assert.deepEqual(body.units, [{ code: 'kho', name: 'Kho vận', coTruong: true }, { code: 'mh', name: 'Phòng Mua hàng', coTruong: false }])
   assert.equal(body.concepts.Asset.concepts.find((c) => c.value === 'Asset.expiresAt').label, 'Ngày hết hạn')
   assert.deepEqual(body.links, [{ slug: 'doi_xe', view: 'ngoai_doi_xe', ten: 'Danh sách xe', phong_ban: 'Đội xe', url: 'https://a.example/xe.csv',
-    coToken: true, docLuc: '2026-11-08T03:00:00Z', soDong: 12, loi: null, loiLuc: null }])
+    coToken: true, kieu: 'link', donVi: null, phuTrach: null, docLuc: '2026-11-08T03:00:00Z', soDong: 12, loi: null, loiLuc: null }])
   assert.doesNotMatch(res.body, /bi-mat/, 'the token never leaves the server')
 })
 

@@ -123,3 +123,82 @@ test('refresh loads again and clears the error; a failed read keeps the data and
   assert.equal(db.loads.length, 1, 'nothing loaded: the last data stays')
   await assert.rejects(n.refresh('khong_co'), (e) => e.status === 404)
 })
+
+// A fake gateway for file sources: configs, versions, the catalog, registrations and each source's current rows.
+function filePlatform({ registered = null, catalog = null, rows = [] } = {}) {
+  const db = { configs: [], loads: [], patches: [], versions: [], asked: [] }
+  const gw = async (_svc, path, opts = {}) => {
+    db.asked.push(path)
+    if (path.startsWith('/data/nguon_ngoai?slug=eq.') && opts.method === 'PATCH') { db.patches.push(opts.body); return null }
+    if (path.startsWith('/data/nguon_ngoai?slug=eq.')) {
+      const slug = decodeURIComponent(path.split('slug=eq.')[1].split('&')[0])
+      return db.configs.filter((c) => c.slug === slug && (!path.includes('kieu=eq.tep') || c.kieu === 'tep'))
+    }
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.')) return db.configs.filter((c) => path.includes(`kieu=eq.${c.kieu ?? 'link'}`))
+    if (path === '/data/nguon_ngoai' && opts.method === 'POST') { db.configs.push(opts.body); return null }
+    if (path === '/data/rpc/nguon_ngoai_nap') { db.loads.push(opts.body.p); return opts.body.p.dong.length }
+    if (path.startsWith('/data/nguon_ngoai_ban?')) return db.versions.filter((v) => path.includes(`slug=eq.${v.slug}`)).sort((a, b) => b.so - a.so).slice(0, 1)
+    if (path === '/data/nguon_ngoai_ban') { db.versions.push(opts.body); return null }
+    if (path.startsWith('/data/nguon_du_lieu?')) return catalog ? [{ cot: catalog }] : []
+    if (path.startsWith('/data/ekg_nguon?')) return registered ? [registered] : []
+    if (path.startsWith('/data/ngoai_')) return rows
+    throw new Error(`unexpected ${path}`)
+  }
+  return { db, gw }
+}
+const units = [{ ma_dv: 'mkt', ten: 'Phòng Marketing', nhom_truong: 'tp-mkt' }, { ma_dv: 'kho', ten: 'Kho vận', nhom_truong: 'tp-kho' }]
+const head = { username: 'tp.mkt', roles: ['tp-mkt'] }
+const staff = { username: 'nv.mkt', roles: ['nhan-vien'] }
+const fileService = (gw) => createNguonNgoai({ gw, bffToken: async () => 'svc', now: () => Date.parse('2026-11-10T03:00:00Z'), log: { warn() {} } })
+const CSV = 'Mã số thuế,Tên\n0101234567,An Phát\n0109876543,Bình Minh\n'
+
+test('a unit head adds a file source of their unit: loaded, kept as kieu tep with its owner, version 1', async () => {
+  const { db, gw } = filePlatform()
+  const out = await fileService(gw).upload({ ten: 'Nhà cung cấp quà tặng', don_vi: 'mkt', csv: CSV }, head, units)
+  assert.deepEqual(out, { slug: 'nha_cung_cap_qua_tang', view: 'ngoai_nha_cung_cap_qua_tang', rows: 2, so: 1, khacBiet: { them: 2, bot: 0, sua: 0 } })
+  assert.deepEqual(db.configs[0], { slug: 'nha_cung_cap_qua_tang', ten: 'Nhà cung cấp quà tặng', phong_ban: 'Phòng Marketing', don_vi: 'mkt',
+    phu_trach: 'tp.mkt', kieu: 'tep', url: null, doc_luc: '2026-11-10T03:00:00.000Z', so_dong: 2, tao_boi: 'tp.mkt' })
+  assert.deepEqual(db.versions[0], { slug: 'nha_cung_cap_qua_tang', so: 1, tai_boi: 'tp.mkt', so_dong: 2, them: 2, bot: 0, sua: 0 })
+})
+
+test('only the unit head or the administrator adds a file source of a unit', async () => {
+  const { gw } = filePlatform()
+  await assert.rejects(fileService(gw).upload({ ten: 'X', don_vi: 'mkt', csv: CSV }, staff, units), (e) => e.status === 403)
+  await assert.rejects(fileService(gw).upload({ ten: 'X', don_vi: 'kho', csv: CSV }, head, units), (e) => e.status === 403)
+  await assert.rejects(fileService(gw).upload({ ten: 'X', don_vi: 'khong-co', csv: CSV }, head, units), (e) => e.status === 400)
+})
+
+test('the person in charge uploads a new version: what changed against the current rows, the next version number', async () => {
+  const reg = { khoa: 'ma_so_thue', khai_niem: { ma_so_thue: 'Vendor.taxCode', ten: 'Vendor.name' }, trang_thai: 'hoat-dong' }
+  const catalog = { ma_so_thue: { nhan: 'Mã số thuế', thu_tu: 1 }, ten: { nhan: 'Tên', thu_tu: 2 } }
+  const { db, gw } = filePlatform({ registered: reg, catalog, rows: [{ ma_so_thue: '0101234567', ten: 'An Phát' }, { ma_so_thue: '0105555555', ten: 'Cũ' }] })
+  db.configs.push({ slug: 'qua', ten: 'Quà', phong_ban: 'Phòng Marketing', don_vi: 'mkt', phu_trach: 'nv.mkt', kieu: 'tep' })
+  db.versions.push({ slug: 'qua', so: 3 })
+  const out = await fileService(gw).upload({ slug: 'qua', csv: 'Mã số thuế,Tên\n0101234567,An Phát JSC\n0109876543,Bình Minh\n' }, staff, units)
+  assert.deepEqual([out.so, out.khacBiet], [4, { them: 1, bot: 1, sua: 1 }])
+  assert.equal(db.patches[0].so_dong, 2)
+})
+
+test('a new version is refused, nothing loaded, for changed columns of a registered source or a bad key', async () => {
+  const reg = { khoa: 'ma_so_thue', khai_niem: { ma_so_thue: 'Vendor.taxCode' }, trang_thai: 'hoat-dong' }
+  const catalog = { ma_so_thue: { nhan: 'Mã số thuế', thu_tu: 1 }, ten: { nhan: 'Tên', thu_tu: 2 } }
+  const { db, gw } = filePlatform({ registered: reg, catalog })
+  db.configs.push({ slug: 'qua', ten: 'Quà', phong_ban: 'Phòng Marketing', don_vi: 'mkt', phu_trach: 'nv.mkt', kieu: 'tep' })
+  const n = fileService(gw)
+  const changed = await n.preview({ slug: 'qua', csv: 'Mã số thuế,SĐT\n0101234567,0909\n' })
+  assert.match(changed.problems[0], /^Các cột khác bản trước \(thêm: sdt; thiếu: ten\)/)
+  assert.equal(changed.parsed, undefined, 'the preview sent to the browser carries no parsed copy')
+  await assert.rejects(n.upload({ slug: 'qua', csv: 'Mã số thuế,Tên\n0101234567,A\n0101234567,B\n' }, staff, units),
+    (e) => e.status === 400 && /trùng dòng 2/.test(e.message))
+  await assert.rejects(n.upload({ slug: 'qua', csv: CSV }, { username: 'nv.kho', roles: ['tp-kho'] }, units), (e) => e.status === 403)
+  assert.equal(db.loads.length, 0)
+})
+
+test('the 30-minute reread asks only for links, and a file source cannot be reread', async () => {
+  const { db, gw } = filePlatform()
+  db.configs.push({ slug: 'qua', kieu: 'tep' })
+  const n = fileService(gw)
+  await n.refreshAll()
+  assert.ok(db.asked.includes('/data/nguon_ngoai?kieu=eq.link&select=slug&order=slug'))
+  await assert.rejects(n.refresh('qua'), (e) => e.status === 409)
+})
