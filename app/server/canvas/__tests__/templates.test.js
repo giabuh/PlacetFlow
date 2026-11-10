@@ -16,9 +16,9 @@ const DIR = fileURLToPath(new URL('../../../processes/doanh-nghiep', import.meta
 const ADMIN = { username: 'quan.tri', name: 'Quản Trị Viên', roles: ['quan-tri-quy-trinh', 'ctsv'], token: 'user' }
 const NOT_ADMIN = { username: 'nv', roles: ['nhan-vien'], token: 'u' }
 
-test('listTemplates: the three enterprise samples, each with a name', () => {
+test('listTemplates: the four enterprise samples, each with a name', () => {
   const list = listTemplates(DIR)
-  assert.deepEqual(list.map((t) => t.id).sort(), ['mua-sam', 'tam-ung', 'thanh-toan'])
+  assert.deepEqual(list.map((t) => t.id).sort(), ['dang-ky-nha-cung-cap', 'mua-sam', 'tam-ung', 'thanh-toan'])
   for (const t of list) assert.ok(t.name && typeof t.description === 'string')
 })
 
@@ -50,7 +50,7 @@ async function harness(t, user = ADMIN, { deployed = false } = {}) {
 test('GET templates: admin lists, non-admin is refused', async (t) => {
   const res = await (await harness(t))('/api/admin/canvas/templates')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().map((x) => x.id).sort(), ['mua-sam', 'tam-ung', 'thanh-toan'])
+  assert.deepEqual(res.json().map((x) => x.id).sort(), ['dang-ky-nha-cung-cap', 'mua-sam', 'tam-ung', 'thanh-toan'])
   for (const url of ['/api/admin/canvas/templates', '/api/admin/canvas/templates/mua-sam']) {
     assert.equal((await (await harness(t, NOT_ADMIN))(url)).statusCode, 403, url)
   }
