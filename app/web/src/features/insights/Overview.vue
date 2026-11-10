@@ -126,12 +126,12 @@ const openTrack = (id) => { if (id) navigate('track', { id }) }
 
 const processColumns = [
   { key: 'name', label: T('quyTrinh'), primary: true },
-  { key: 'running', label: `${LABEL.running} (hiện tại)` },
+  { key: 'running', label: LABEL.running },
   { key: 'rate', label: 'Tỷ lệ duyệt' },
-  { key: 'approved', label: `${LABEL.approved} trong kỳ` },
-  { key: 'rejected', label: `${LABEL.rejected} trong kỳ` },
-  { key: 'avgHours', label: 'Xử lý trung bình trong kỳ' },
-  { key: 'aiWarnRate', label: 'AI cảnh báo trong kỳ' },
+  { key: 'approved', label: LABEL.approved },
+  { key: 'rejected', label: LABEL.rejected },
+  { key: 'avgHours', label: 'Xử lý TB' },
+  { key: 'aiWarnRate', label: 'AI cảnh báo' },
 ]
 // Every figure on the screen is grouped the vi-VN way (1.234; 20,5).
 const trendOf = (t) => (t ? { ...t, prev: number(t.prev) } : null)
@@ -219,7 +219,7 @@ const closeSource = () => { sourceToken++; source.value = null }
         </UiPanel>
       </div>
 
-        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0" :title="`Theo ${t('quyTrinh')}`" description="Bấm vào số để xem nguồn" flush>
+        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
           <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
             <template #cell-rate="{ row }">
               <span v-if="rateOf(row) !== null" class="flex items-center gap-2">

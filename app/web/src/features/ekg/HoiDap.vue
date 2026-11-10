@@ -30,7 +30,8 @@ const props = defineProps({ initial: Object, busy: String, initialNodeError: Str
 const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
 const id = useId()
 const question = ref('')
-watch(() => props.cau, (c) => { if (c?.text) question.value = String(c.text).slice(0, MAX) })
+// Immediate: the floating assistant mounts this box only once a card has handed the question over.
+watch(() => props.cau, (c) => { if (c?.text) question.value = String(c.text).slice(0, MAX) }, { immediate: true })
 const answer = ref(props.initial ?? null)
 const loading = ref(false)
 const error = ref('')

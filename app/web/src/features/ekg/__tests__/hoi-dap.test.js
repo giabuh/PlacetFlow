@@ -79,6 +79,11 @@ test('the box on Tổng quan: its own title, the examples, no empty-answer card;
   assert.match(await renderSfc('features/ekg/HoiDap.vue', { compact: true, initial: hoiDapAnswer() }), /Câu trả lời/)
 })
 
+test('a question handed over before the box mounts (a bulletin card opening the floating assistant) is already filled in', async () => {
+  const html = await renderSfc('features/ekg/HoiDap.vue', { compact: true, cau: { text: 'Ngân sách Phòng Marketing còn bao nhiêu?', at: 1 } })
+  assert.match(html, /Ngân sách Phòng Marketing còn bao nhiêu\?/)
+})
+
 test('a spending answer: the suggestion with its chips, the budget bar, the price dots, the draft and the button to open it', async () => {
   const html = await renderSfc('features/ekg/HoiDap.vue', { initial: F.suyLuanKetQua() })
   for (const s of ['Gửi được, nhưng xem lại giá', 'Giá +13% so với 3 lần trước', 'Đã dùng 350 tr', 'trung vị 71 tr', 'Mở biểu mẫu đã điền',
