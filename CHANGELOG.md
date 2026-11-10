@@ -110,6 +110,7 @@
 
 ### Removed
 
+- Trang **Người then chốt / Thử vắng mặt** (`#/vang-mat`), `GET /api/vang-mat`, `GET /api/vang-mat/thu` và SQL 016 (`api.ekg_quyet_dinh_theo_nguoi`); số 016 bỏ trống, các bản di trú khác giữ nguyên.
 - `GET /api/insights` và lời gọi AI `summarizeObstacles` (nhóm vướng mắc từ tối đa 12 hồ sơ). Thẻ Vướng mắc dùng bài học theo luật cố định.
 - Biểu mẫu sáu bước của trình thiết kế (`Designer.vue` và các tệp chỉ phục vụ nó) và bốn route `/api/admin/builder/{spec,preview,deploy,try}`; khung vẽ thay thế. `/api/admin/builder/{catalog,suggest}` giữ lại. Địa chỉ `#/thiet-ke` và `#/thiet-ke/<khóa>` vẫn mở được, chuyển sang `#/khung-ve`. Không quay lại được BFF cũ hơn bản này nếu đã triển khai định nghĩa dùng nhiều điểm kết thúc hoặc bước nhập liệu của phòng ban (xem Changed).
 
