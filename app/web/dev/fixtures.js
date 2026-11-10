@@ -1644,21 +1644,21 @@ export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
 
 // GET /api/tro-ly/suy-luan: the live reading of "Mua 5 laptop cho phòng Marketing khoảng 80 triệu", step by step, then the answer.
 export const suyLuanBuoc = () => [
-  { ma: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' },
-  { ma: 'hieu', trangThai: 'xong', nhan: 'Bạn định chi tiền: kiểm tra trước khi gửi', chiTiet: 'laptop · 80.000.000 đ · Phòng Marketing',
+  { ma: 'hieu', loai: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' },
+  { ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Bạn định chi tiền: kiểm tra trước khi gửi', chiTiet: 'laptop · 80.000.000 đ · Phòng Marketing',
     nut: [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }] },
-  { ma: 'buoc-1', trangThai: 'dang', nhan: 'Ngân sách của Phòng Marketing' },
-  { ma: 'buoc-2', trangThai: 'dang', nhan: 'Các lần chi "laptop" đã duyệt' },
-  { ma: 'buoc-3', trangThai: 'dang', nhan: 'Vì sao đề nghị loại này hay bị trả' },
-  { ma: 'buoc-1', trangThai: 'xong', nhan: 'Ngân sách của Phòng Marketing', chiTiet: '1 kết quả', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách Marketing 2026' }] },
-  { ma: 'buoc-2', trangThai: 'xong', nhan: 'Các lần chi "laptop" đã duyệt', chiTiet: '3 kết quả', nut: [
+  { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'dang', nhan: 'Ngân sách của Phòng Marketing' },
+  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'dang', nhan: 'Các lần chi "laptop" đã duyệt' },
+  { ma: 'buoc-3', loai: 'ly_do', trangThai: 'dang', nhan: 'Vì sao đề nghị loại này hay bị trả' },
+  { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'xong', nhan: 'Ngân sách của Phòng Marketing', chiTiet: '1 kết quả', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách Marketing 2026' }] },
+  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'xong', nhan: 'Các lần chi "laptop" đã duyệt', chiTiet: '3 kết quả', nut: [
     { key: 'Request:pi:lt-1', kind: 'Request', nhan: 'Laptop cho nhóm thiết kế' }, { key: 'Request:pi:lt-2', kind: 'Request', nhan: 'Laptop nhân viên mới' },
     { key: 'Request:pi:lt-3', kind: 'Request', nhan: 'Thay laptop hỏng' }] },
-  { ma: 'buoc-3', trangThai: 'xong', nhan: 'Vì sao đề nghị loại này hay bị trả', chiTiet: '4 kết quả', nut: [{ key: 'ly-do:1', kind: 'TongHop', nhan: 'Thiếu báo giá so sánh' }] },
-  { ma: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' },
-  { ma: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' },
-  { ma: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' },
-  { ma: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', nut: [
+  { ma: 'buoc-3', loai: 'ly_do', trangThai: 'xong', nhan: 'Vì sao đề nghị loại này hay bị trả', chiTiet: '4 kết quả', nut: [{ key: 'ly-do:1', kind: 'TongHop', nhan: 'Thiếu báo giá so sánh' }] },
+  { ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' },
+  { ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' },
+  { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' },
+  { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', nut: [
     { key: 'Process:de-nghi-khac', kind: 'Process', nhan: 'Đề nghị khác' }, { key: 'Clause:quy-che-chi#Điều 5', kind: 'Clause', nhan: 'Điều 5: Thẩm quyền duyệt chi' }] },
 ]
 export const suyLuanKetQua = () => ({

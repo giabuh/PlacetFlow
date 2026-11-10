@@ -11,6 +11,7 @@ import { day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
 import { moneyIn } from './mo-phong.js'
 import { goiYChi } from '../tro-ly/chi.js'
+import { gon } from '../tro-ly/goi-y.js'
 
 export const GRAPH_DOWN = 'Chưa tra cứu được đồ thị, hãy thử lại sau'
 export const NOT_FOUND = 'Không có dữ liệu này hoặc bạn không được xem'
@@ -306,7 +307,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     ].filter(Boolean)
   }
   // The graph nodes a step lit: its first facts, the synthetic ones (sums, reasons) included.
-  const nodesOf = (facts) => facts.slice(0, 4).map((f) => ({ key: f.key, kind: f.kind, nhan: f.ten }))
+  // A request the reader recognises by its amount and day (the old spending book names no item).
+  const requestNode = (r) => ({ key: r.key, kind: 'Request', nhan: [Number.isFinite(r.props?.amount) && gon(r.props.amount),
+    /^\d{4}-\d{2}-\d{2}/.test(r.props?.submittedAt ?? '') && r.props.submittedAt.slice(0, 10).split('-').reverse().join('/')].filter(Boolean).join(' · ') || short(r.label) })
+  const nodesOf = (facts) => facts.filter((f) => f.ten && f.ten !== 'Tất cả').slice(0, 4).map((f) => ({ key: f.key, kind: f.kind, nhan: f.ten }))
 
   const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !/^(tong-hop|ly-do):|^danh-gia$/.test(f.key) })
 
@@ -339,7 +343,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     async ask(user, question, { onStep } = {}) {
       const emit = (e) => { try { onStep?.(e) } catch { /* a closed stream never stops the answer */ } }
       const cauHoi = String(question).trim()
-      emit({ ma: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
+      emit({ ma: 'hieu', loai: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
       const cat = await catalogOf(user)
       let plan
       let asked = 0
@@ -356,11 +360,11 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         asked = chi ? plan.length : buoc.length
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
-        emit({ ma: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
+        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
         return fallback(user, cauHoi, cat, [])
       }
-      emit({ ma: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : 'Đã hiểu câu hỏi',
-        chiTiet: chi ? [chi.moTa, chi.soTien !== null && vnd(chi.soTien), chi.donViTen].filter(Boolean).join(' · ') : plan.map((s) => s.label).join(' · '),
+      emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : 'Đã hiểu câu hỏi',
+        chiTiet: chi ? [chi.moTa, chi.soTien !== null && vnd(chi.soTien), chi.donViTen].filter(Boolean).join(' · ') : `Lập ${plan.length} bước tra cứu`,
         nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen }].filter(Boolean) : [] })
       if (!asked) {
         log?.info?.('hoi dap: the question is outside the data')
@@ -370,13 +374,14 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
         return fallback(user, cauHoi, cat, [])
       }
-      plan.forEach((step, i) => emit({ ma: `buoc-${i + 1}`, trangThai: 'dang', nhan: step.label }))
+      plan.forEach((step, i) => emit({ ma: `buoc-${i + 1}`, loai: step.tool, trangThai: 'dang', nhan: step.label }))
       const ran = await Promise.all(plan.map((step, i) => run(user, step, i + 1, cat, cauHoi).then((r) => {
-        emit({ ma: `buoc-${i + 1}`, trangThai: 'xong', nhan: step.label, chiTiet: `${r.count} kết quả`, nut: nodesOf(r.facts) })
+        emit({ ma: `buoc-${i + 1}`, loai: step.tool, trangThai: 'xong', nhan: step.label, chiTiet: `${r.count} kết quả`,
+          nut: step.tool === 'tim_ho_so' ? r.rows.slice(0, 4).map(requestNode) : nodesOf(r.facts) })
         return r
       }, (err) => {
         log?.warn({ err, detail: err.detail, tool: step.tool }, 'hoi dap: step failed')
-        emit({ ma: `buoc-${i + 1}`, trangThai: 'loi', nhan: step.label, chiTiet: 'Chưa tra được' })
+        emit({ ma: `buoc-${i + 1}`, loai: step.tool, trangThai: 'loi', nhan: step.label, chiTiet: 'Chưa tra được' })
         return { failed: true, count: 0, facts: [] }
       })))
       if (ran.every((r) => r.failed)) throw new HttpError(502, GRAPH_DOWN)
@@ -402,13 +407,13 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS) byId.set(f.id, f)
       const facts = [...byId.values()]
       let a
-      emit({ ma: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
+      emit({ ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
       try {
         const content = JSON.stringify({ cauHoi, facts: facts.map(({ id, loai, ten, chiTiet }) => ({ id, loai, ten, chiTiet })) })
         a = toolArgs(await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL]), 'tra_loi')
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no answer from the AI, fixed answer shown')
-        emit({ ma: 'viet', trangThai: 'loi', nhan: 'AI chưa viết được, dùng câu mẫu' })
+        emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'AI chưa viết được, dùng câu mẫu' })
         return done(await fallback(user, cauHoi, cat, steps))
       }
       // narrate.js's rule (dates split on '/'), plus the absolute value of a negative figure ("vượt 5.000.000 đ").
@@ -422,13 +427,13 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const reason = refusal(a, byId, allowed)
       if (reason) {
         log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
-        emit({ ma: 'viet', trangThai: 'loi', nhan: 'Câu của AI có số không khớp dữ liệu, dùng câu mẫu' })
+        emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'Câu của AI có số không khớp dữ liệu, dùng câu mẫu' })
         return done(await fallback(user, cauHoi, cat, steps))
       }
       // Two facts can cite one node (its aggregate and its card): one chip each.
       const seen = new Set()
       const citations = [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))).filter((c) => !seen.has(c.key) && seen.add(c.key))
-      emit({ ma: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' })
+      emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' })
       return done({ answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations, steps, search })
     },
 

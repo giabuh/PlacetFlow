@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The assistant's live reading on the web (GET /api/tro-ly/suy-luan): the stream read event by event, the steps kept in
-// order, and the small graph each finished step lights. Pure but for the read; the box (HoiDap.vue) shows them.
+// order, and what each step is called and found. Pure but for the read; the box (HoiDap.vue) shows them.
 import { parseSse } from '../ban-sao/stream.js'
 
 export const NO_ANSWER = 'Trợ lý chưa trả lời được, hãy thử lại'
@@ -31,26 +31,21 @@ export function apBuoc(list, e) {
   return i < 0 ? [...list, e] : list.map((s, k) => (k === i ? { ...s, ...e } : s))
 }
 
-// The graph's columns, in the order the steps came: the nodes a finished step read (at most 3), or one waiting dot for a
-// step still running. A node already shown in an earlier column is not drawn twice.
-export function cotDoThi(list) {
-  const seen = new Set()
-  const cols = []
-  for (const s of list) {
-    if (s.trangThai === 'dang') { cols.push({ ma: s.ma, cho: true, nut: [] }); continue }
-    const nut = (s.nut ?? []).filter((n) => n?.key && !seen.has(n.key)).slice(0, 3)
-    nut.forEach((n) => seen.add(n.key))
-    if (nut.length) cols.push({ ma: s.ma, cho: false, nut })
-  }
-  return cols
+// What each kind of step is called on its card, and its colour (BuocSuyLuan.vue maps the colour to theme tokens).
+export const LOAI = {
+  hieu: { nhan: 'AI đọc câu hỏi', mau: 'violet' },
+  ngan_sach: { nhan: 'Ngân sách', mau: 'green' },
+  tim_ho_so: { nhan: 'Hồ sơ đã có', mau: 'blue' },
+  xem: { nhan: 'Hồ sơ đã có', mau: 'blue' },
+  tong_hop: { nhan: 'Cộng số liệu', mau: 'blue' },
+  ly_do: { nhan: 'Lý do bị trả', mau: 'amber' },
+  viet: { nhan: 'AI viết và đối chiếu', mau: 'violet' },
+  'de-nghi': { nhan: 'Soạn đề nghị', mau: 'gold' },
+  khac: { nhan: 'Tra cứu', mau: 'blue' },
 }
 
-// Positions in a 640 × 170 box: columns spread from left to right, the nodes of a column stacked around the middle.
-export function viTri(cols, { w = 640, h = 170, pad = 48 } = {}) {
-  const n = cols.length
-  return cols.map((c, i) => {
-    const x = n === 1 ? w / 2 : pad + (i * (w - 2 * pad)) / (n - 1)
-    const m = Math.max(c.nut.length, 1)
-    return { ...c, x, nut: c.nut.map((nd, j) => ({ ...nd, x, y: h / 2 + (j - (m - 1) / 2) * 46 })), y: h / 2 }
-  })
+// The data a step found, as chips: at most 3 shown, the rest counted.
+export function nutCua(b, max = 3) {
+  const all = (b?.nut ?? []).filter((n) => n?.key && n.nhan)
+  return { hien: all.slice(0, max), them: Math.max(0, all.length - max) }
 }

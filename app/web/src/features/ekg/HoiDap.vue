@@ -12,7 +12,7 @@ import { apBuoc, docSuyLuan } from '../tro-ly/suy-luan.js'
 import { giuNhap } from '../tro-ly/nhap.js'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
-import DoThiSuyLuan from '../tro-ly/DoThiSuyLuan.vue'
+import BuocSuyLuan from '../tro-ly/BuocSuyLuan.vue'
 import { t } from '../../core/terms.js'
 import { textarea } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -67,7 +67,6 @@ async function ask() {
     loading.value = false
   }
 }
-const ICON = { dang: '…', xong: '✓', loi: '!' }
 const goiY = computed(() => answer.value?.chi?.goiY ?? null)
 const ngan = computed(() => goiY.value?.nganSach ?? null)
 const bar = computed(() => ngan.value && budgetBar({ limit: ngan.value.han, approved: ngan.value.daDung, pending: 0, amount: ngan.value.khoanNay }))
@@ -117,13 +116,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
 
     <UiPanel v-if="buoc.length" title="Trợ lý đang suy luận" :description="loading ? 'Từng bước đọc dữ liệu bạn được xem' : 'Các bước đã làm'">
       <div class="flex flex-col gap-3">
-        <DoThiSuyLuan :buoc="buoc" />
-        <ol class="flex flex-col gap-1 text-small" aria-live="polite">
-          <li v-for="b in buoc" :key="b.ma" class="flex gap-2">
-            <span :class="b.trangThai === 'loi' ? 'text-red' : b.trangThai === 'xong' ? 'text-green' : 'text-blue'" aria-hidden="true">{{ ICON[b.trangThai] }}</span>
-            <span class="min-w-0 wrap-anywhere"><span class="font-medium">{{ b.nhan }}</span><span v-if="b.chiTiet" class="text-fog"> · {{ b.chiTiet }}</span></span>
-          </li>
-        </ol>
+        <BuocSuyLuan :buoc="buoc" />
       </div>
     </UiPanel>
 

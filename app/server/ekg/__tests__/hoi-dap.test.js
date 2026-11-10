@@ -448,6 +448,7 @@ test('a spending question: three fixed reads, the reading of the rules first, li
     ['hieu:dang', 'hieu:xong', 'viet:dang', 'viet:xong'])
   assert.equal(steps.filter((e) => e.trangThai === 'xong' && e.ma.startsWith('buoc')).length, 3)
   assert.deepEqual(steps[1].nut, [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }])
+  assert.deepEqual(steps.find((e) => e.loai === 'tim_ho_so' && e.trangThai === 'xong').nut.map((n) => n.nhan), ['69 tr · 05/03/2026', '71 tr · 05/03/2026', '72 tr · 05/03/2026'])
 })
 
 test('an amount the question does not hold is not taken from the model', async () => {

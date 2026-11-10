@@ -45,15 +45,15 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log }) {
       const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e) })
       let draft = null
       if (out.chi && deNghi) {
-        send('buoc', { ma: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
+        send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
         draft = await deNghi.soan(req.user, q).catch((err) => {
           log.warn({ err }, 'tro ly: the request could not be drafted')
           return null
         })
         send('buoc', draft
-          ? { ma: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: draft.name, nut: [{ key: `Process:${draft.key}`, kind: 'Process', nhan: draft.name },
+          ? { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: draft.name, nut: [{ key: `Process:${draft.key}`, kind: 'Process', nhan: draft.name },
             ...draft.dieu.map((d) => ({ key: `Clause:${d.ma}#${d.ref}`, kind: 'Clause', nhan: [d.ref, d.tieuDe].filter(Boolean).join(': ') }))] }
-          : { ma: 'de-nghi', trangThai: 'loi', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Không có quy trình phù hợp mà bạn được gửi' })
+          : { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'loi', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Không có quy trình phù hợp mà bạn được gửi' })
       }
       send('ket-qua', { ...out, deNghi: draft })
     } catch (err) {

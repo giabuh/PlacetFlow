@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { docSuyLuan, apBuoc, cotDoThi, viTri, NO_ANSWER } from '../suy-luan.js'
+import { docSuyLuan, apBuoc, nutCua, LOAI, NO_ANSWER } from '../suy-luan.js'
 import { giuNhap, layNhap } from '../nhap.js'
 
 const body = (...chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close() } })
@@ -22,18 +22,17 @@ test('a loi event rejects with its message; a stream that ends without an answer
   await assert.rejects(docSuyLuan({ open: async () => body('event: buoc\ndata: {"ma":"x"}\n\n'), onBuoc() {} }), new RegExp(NO_ANSWER))
 })
 
-test('a step replaces its earlier state; the graph has one column per step that read something, a waiting dot for one running', () => {
+test('a step replaces its earlier state; a card shows at most three chips of what it found and counts the rest', () => {
   let list = []
-  list = apBuoc(list, { ma: 'hieu', trangThai: 'xong', nut: [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Marketing' }] })
-  list = apBuoc(list, { ma: 'buoc-1', trangThai: 'dang' })
-  list = apBuoc(list, { ma: 'buoc-2', trangThai: 'dang' })
-  list = apBuoc(list, { ma: 'buoc-1', trangThai: 'xong', nut: [{ key: 'Budget:mkt', kind: 'Budget', nhan: 'Ngân sách' }, { key: 'Unit:mkt', kind: 'Unit', nhan: 'Marketing' }] })
-  assert.deepEqual(list.map((s) => `${s.ma}:${s.trangThai}`), ['hieu:xong', 'buoc-1:xong', 'buoc-2:dang'])
-  const cols = cotDoThi(list)
-  assert.deepEqual(cols.map((c) => [c.ma, c.cho, c.nut.map((n) => n.key)]), [['hieu', false, ['Unit:mkt']], ['buoc-1', false, ['Budget:mkt']], ['buoc-2', true, []]])
-  const placed = viTri(cols)
-  assert.deepEqual(placed.map((c) => c.x), [48, 320, 592])
-  assert.deepEqual(viTri([{ ma: 'a', nut: [{ key: 'a' }, { key: 'b' }] }])[0].nut.map((n) => [n.x, n.y]), [[320, 62], [320, 108]])
+  list = apBuoc(list, { ma: 'hieu', loai: 'hieu', trangThai: 'xong' })
+  list = apBuoc(list, { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'dang' })
+  list = apBuoc(list, { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'dang' })
+  list = apBuoc(list, { ma: 'buoc-1', trangThai: 'xong', nut: [{ key: 'Budget:mkt', kind: 'Budget', nhan: 'Ngân sách' }] })
+  assert.deepEqual(list.map((s) => `${s.ma}:${s.loai}:${s.trangThai}`), ['hieu:hieu:xong', 'buoc-1:ngan_sach:xong', 'buoc-2:tim_ho_so:dang'])
+  const nut = ['a', 'b', 'c', 'd', 'e'].map((k) => ({ key: k, nhan: k.toUpperCase() }))
+  assert.deepEqual(nutCua({ nut: [...nut, { key: 'x' }] }), { hien: nut.slice(0, 3), them: 2 })
+  assert.deepEqual(nutCua({}), { hien: [], them: 0 })
+  for (const tool of ['tim_ho_so', 'tong_hop', 'ly_do', 'ngan_sach', 'xem']) assert.ok(LOAI[tool], tool)
 })
 
 test('the draft goes to the new-request page once, for its own process only', () => {
