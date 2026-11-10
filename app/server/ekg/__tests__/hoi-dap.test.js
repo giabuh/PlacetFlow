@@ -486,7 +486,7 @@ test('the page facts come before the tools\' and their numbers are allowed; with
   assert.equal(out.answer.by, 'ai')
   assert.equal(JSON.parse(h.prompts[1][1].content).facts[0].id, 'trang:ngan-sach')
   const plain = harness({ plan: { buoc: [] }, answer: GOOD })
-  const none = await plain.hoiDap.ask(USER, 'Thời tiết hôm nay thế nào?')
+  const none = await plain.hoiDap.ask(USER, 'Hôm nay trời thế nào?')
   assert.equal(none.answer.by, 'mau')
   assert.equal(JSON.parse(plain.prompts[0][1].content).dangXem, undefined)
 })
@@ -567,8 +567,8 @@ test('the fast path: a common question is planned and answered from the data wit
   const other = harness({ plan: FIND, answer: GOOD, duongTat: true })
   assert.equal((await other.hoiDap.ask(USER, 'Chi quảng cáo mạng xã hội')).answer.by, 'ai', 'another question takes the model path')
   const follow = harness({ plan: { buoc: [{ cong_cu: 'tong_hop' }] }, answer: GOOD, duongTat: true })
-  await follow.hoiDap.ask(USER, 'Năm nay Phòng Marketing đã chi bao nhiêu?', { truoc: { cau: 'Ngân sách?', traLoi: 'Còn 80.000.000 đ.' } })
-  assert.equal(follow.prompts.length, 2, 'a follow-up reads the previous turn through the model')
+  await follow.hoiDap.ask(USER, 'Hồ sơ đó thì sao?', { truoc: { cau: 'Năm nay Phòng Marketing đã chi bao nhiêu?', traLoi: 'Đã chi 30.000.000 đ.' } })
+  assert.equal(follow.prompts.length, 2, 'a follow-up that is more than names reads the previous turn through the model')
 })
 
 test('when the plan model fails, a common question still takes the fast path on any provider', async () => {
@@ -586,4 +586,50 @@ test('when the plan model fails, a common question still takes the fast path on 
   const out2 = await odd.hoiDap.ask(USER, 'Việc nào nên duyệt trước?', { nguon: { viecCho: async () => ({ facts, viec: [] }) } })
   assert.equal(odd.prompts.length, 1, 'the answer call only')
   assert.equal(out2.answer.by, 'ai')
+})
+
+const NO_MODEL = { plan: new Error('no model'), answer: new Error('no model'), duongTat: true }
+const ASKED = { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } }
+
+test('the fast path follows up: a new period or a typed answer to a question asked back, said back, with no model call', async () => {
+  const h = harness(NO_MODEL)
+  const out = await h.hoiDap.ask(USER, 'Còn năm 2025?', { truoc: TRUOC })
+  assert.equal(h.prompts.length, 0)
+  assert.deepEqual(h.rpcs('ekg_hoi_tong_hop')[0].p, { status: 'rejected', year: 2025, by: 'unit' })
+  assert.equal(out.hieuLa, 'Năm 2025 có bao nhiêu đề nghị bị từ chối?')
+  assert.equal(out.answer.by, 'tra-thang')
+
+  const back = harness(NO_MODEL)
+  const ans = await back.hoiDap.ask(USER, 'Phòng Marketing', { truoc: ASKED })
+  assert.equal(back.prompts.length, 0)
+  assert.deepEqual(back.rpcs('ekg_hoi_ngan_sach')[0].p, { unit: 'mkt', year: 2027 })
+  assert.equal(ans.hieuLa, 'Ngân sách còn bao nhiêu? (đơn vị: Phòng Marketing)')
+  assert.equal(ans.answer.by, 'tra-thang')
+})
+
+test('the fast path asks back without the model, never twice in a row', async () => {
+  const h = harness(NO_MODEL)
+  const out = await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')
+  assert.equal(h.prompts.length, 0)
+  assert.deepEqual([out.answer, out.hoiLai], [{ text: 'Anh/chị hỏi đơn vị nào?', by: 'hoi-lai' }, { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' }])
+  assert.deepEqual(out.luaChon.map((c) => c.cau), ['Ngân sách còn bao nhiêu? (đơn vị: Phòng Marketing)', 'Ngân sách còn bao nhiêu? (đơn vị: Phòng Kinh doanh)'])
+
+  const procs = { ...CATALOG, processes: [{ key: 'mua-sam', name: 'Mua sắm' }, { key: 'tam-ung', name: 'Tạm ứng' }] }
+  const why = await harness({ ...NO_MODEL, catalog: procs }).hoiDap.ask(USER, 'Vì sao hay bị trả lại?')
+  assert.deepEqual(why.hoiLai, { cau: 'Anh/chị hỏi quy trình nào?', can: 'quy_trinh' })
+
+  const again = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }] }, answer: { ...GOOD, cau_tra_loi: 'Còn 80.000.000 đ.', trich_dan: ['Budget:mkt:2026'] }, duongTat: true })
+  const twice = await again.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?', { truoc: ASKED })
+  assert.notEqual(twice.answer.by, 'hoi-lai')
+  assert.equal(again.prompts.length, 2, 'the model reads it')
+})
+
+test('a question outside the data is turned away before any model call, on any provider', async () => {
+  const h = harness({ plan: FIND, answer: { ...GOOD, cau_tra_loi: 'Doanh thu là 5.000.000 đ.' } })
+  const out = await h.hoiDap.ask(USER, 'Doanh thu tháng 10 của công ty là bao nhiêu?')
+  assert.equal(h.prompts.length, 0)
+  assert.equal(out.answer.by, 'mau')
+  assert.match(out.answer.text, /^Câu này nằm ngoài dữ liệu mình có/)
+  assert.ok(out.goiY.length >= 1)
+  assert.deepEqual(h.calls.map((c) => c.path), ['/data/rpc/ekg_hoi_danh_muc'])
 })
