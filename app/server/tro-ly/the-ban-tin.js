@@ -22,7 +22,7 @@ const XEM = { overdue: 'Xem hồ sơ', budgetRunOut: 'Xem định mức', dataCo
 function body(item, viewer) {
   const f = item.facts ?? {}
   switch (item.code) {
-    case 'overdue': return { so: f.count, nhanSo: 'hồ sơ quá hạn', ketLuan: `${ten(f.step)} · ${ten(f.process, 3)} đang kẹt ${f.days} ngày`,
+    case 'overdue': return { so: f.count, nhanSo: 'hồ sơ quá hạn', ketLuan: `${ten(f.step)} · ${ten(f.process)} đang kẹt ${f.days} ngày`,
       nut: [{ ma: 'nhac', nhan: 'Nhắc người duyệt' }, ...(viewer.leader ? [{ ma: 'giao-tam', nhan: 'Giao tạm cho…' }] : [])] }
     case 'budgetRunOut': return { so: f.daysLeft, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `${ten(f.unitName, 6)} hết ngân sách trước cuối năm`,
       nut: [{ ma: 'hoi', nhan: 'Hỏi trợ lý', cau: `Ngân sách ${f.unitName} còn bao nhiêu, đề nghị nào đang chờ?` }] }
