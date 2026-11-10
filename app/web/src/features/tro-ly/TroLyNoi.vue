@@ -140,13 +140,15 @@ const toggle = () => (open.value ? (open.value = false) : show())
 const PANEL_W = 384
 const panelStyle = computed(() => {
   const { w, h } = view.value
-  if (w < 640) return { left: '12px', right: '12px', top: '12px', bottom: `${spot.value.bottom + SIZE + 8}px` }
+  if (w < 640) return { left: '12px', right: '12px', top: '12px', bottom: `${spot.value.bottom + SIZE + 8}px`, transformOrigin: 'bottom right' }
   const height = Math.min(620, h - 32)
   const btnTop = h - spot.value.bottom - SIZE
   const btnLeft = w - spot.value.right - SIZE
   const clampX = (x) => Math.min(Math.max(16, x), w - PANEL_W - 16)
   const clampY = (y) => Math.min(Math.max(16, y), h - height - 16)
-  const px = (left, top) => ({ left: `${left}px`, top: `${top}px`, height: `${height}px` })
+  // It grows out of the launcher and shrinks back into it, as a messenger bubble does.
+  const px = (left, top) => ({ left: `${left}px`, top: `${top}px`, height: `${height}px`,
+    transformOrigin: `${btnLeft + SIZE / 2 - left}px ${btnTop + SIZE / 2 - top}px` })
   // Above or below when it fits there, else to the side, so the window never covers its own button.
   if (btnTop - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop - 8 - height)
   if (spot.value.bottom - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop + SIZE + 8)
@@ -169,6 +171,8 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
 
 <template>
   <div class="print:hidden">
+    <Transition enter-from-class="opacity-0 scale-50" leave-to-class="opacity-0 scale-75"
+      enter-active-class="transition duration-250 ease-out motion-reduce:transition-none" leave-active-class="transition duration-150 ease-in motion-reduce:transition-none">
     <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :style="panelStyle"
       class="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-ash bg-canvas shadow-overlay sm:w-chat">
       <header class="flex items-center gap-3 border-b border-ash px-4 py-3">
@@ -264,16 +268,20 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
       </form>
       <NutDoThi ref="nut" />
     </section>
+    </Transition>
 
     <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open" :aria-label="open ? 'Đóng trợ lý' : 'Mở trợ lý'"
       :title="open ? 'Đóng trợ lý' : 'Trợ lý (kéo để đổi chỗ)'" :style="{ right: `${spot.right}px`, bottom: `${spot.bottom}px` }"
-      class="fixed z-40 flex size-14 cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition-colors select-none hover:bg-blue-deep"
+      class="fixed z-40 flex size-14 cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition select-none hover:bg-blue-deep active:scale-95 motion-reduce:transition-none"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
-      <svg v-if="!open" viewBox="0 0 24 24" class="size-7" aria-hidden="true">
+      <Transition mode="out-in" enter-from-class="opacity-0 -rotate-90 scale-50" leave-to-class="opacity-0 rotate-90 scale-50"
+        enter-active-class="transition duration-150 ease-out motion-reduce:transition-none" leave-active-class="transition duration-100 ease-in motion-reduce:transition-none">
+      <svg v-if="!open" key="mo" viewBox="0 0 24 24" class="size-7" aria-hidden="true">
         <path fill="currentColor" d="M12 2C6.5 2 2 6.1 2 11.2c0 2.9 1.4 5.4 3.7 7.1V22l3.4-1.9c.9.3 1.9.4 2.9.4 5.5 0 10-4.1 10-9.2S17.5 2 12 2z" />
         <path class="fill-blue" d="M12 6.5l1.1 3.1 3.1 1.1-3.1 1.1L12 15l-1.1-3.2-3.1-1.1 3.1-1.1z" />
       </svg>
-      <svg v-else viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      <svg v-else key="dong" viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </Transition>
       <span v-if="loading && !open" class="absolute top-0 right-0 size-3.5 animate-pulse rounded-pill border-2 border-canvas bg-green" aria-hidden="true"></span>
     </button>
   </div>
