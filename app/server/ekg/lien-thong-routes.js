@@ -45,6 +45,10 @@ export function checkEntry(body, { source, units }) {
   return { thuc_the: kind, khoa: body.khoa, khai_niem, goc, unit }
 }
 
+// What a column may mean, by kind, as the registration form lists it.
+const conceptList = () => Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind,
+  { label: KIND_LABEL[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c] })) }]))
+
 export function lienThongRoutes(app, ctx) {
 const { gw, bffToken, allowedTask, lienThong, nguonNgoai, mapper, aiLimit, ekgSync } = ctx
 
@@ -76,9 +80,13 @@ const slugParam = (slug) => { if (!SLUG.test(String(slug ?? ''))) throw new Http
 const FILE_BODY = { bodyLimit: 3 * 1024 * 1024 }
 
 // Whether the map and the registration are this user's (the sidebar item).
-app.get('/api/lien-thong/quyen', async (req) => ({
-  xem: canViewMap(req.user.roles, await unitsOf(await bffToken())), quanTri: isSystemAdmin(req.user.roles),
-}))
+// The person a head named to upload a unit's file opens the page for that file only, not the map.
+app.get('/api/lien-thong/quyen', async (req) => {
+  const svc = await bffToken()
+  const banDo = canViewMap(req.user.roles, await unitsOf(svc))
+  const phuTrach = !banDo && (await gw(svc, `/data/nguon_ngoai?kieu=eq.tep&phu_trach=eq.${encodeURIComponent(req.user.username)}&select=slug&limit=1`)).length > 0
+  return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles) }
+})
 
 app.get('/api/lien-thong/ban-do', async (req) => {
   const svc = await bffToken()
@@ -111,8 +119,7 @@ app.get('/api/admin/lien-thong/nguon', async (req) => {
       .map((c) => ({ view: c.view, nhan: c.nhan, phong_ban: c.phong_ban, ca_nhan: c.ca_nhan, columns: columnsOf(c.cot) })),
     units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: Boolean(u.nhom_truong) })),
     links,
-    concepts: Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind,
-      { label: KIND_LABEL[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c] })) }])),
+    concepts: conceptList(),
   }
 })
 
@@ -155,7 +162,24 @@ app.post('/api/admin/lien-thong/nguon', async (req) => {
 })
 
 // --- Files a department uploads (mức 1 "Tải tệp"): its head or the person in charge, never only a role on the map ---
-app.get('/api/lien-thong/cua-toi', async (req) => ({ nguon: await nguonNgoai.mine(req.user, await unitsOf(await bffToken())) }))
+// The files a person answers for, with what the registration form needs (columns, meanings), and the units they may add to.
+app.get('/api/lien-thong/cua-toi', async (req) => {
+  const svc = await bffToken()
+  const units = await unitsOf(svc)
+  const nguon = await nguonNgoai.mine(req.user, units)
+  const admin = isSystemAdmin(req.user.roles)
+  const catalog = nguon.length ? await gw(svc, `/data/nguon_du_lieu?view=in.(${nguon.map((n) => n.view).join(',')})&select=view,cot`) : []
+  const columns = new Map(catalog.map((c) => [c.view, columnsOf(c.cot)]))
+  const donVi = units.filter((u) => u.nhom_truong && (admin || req.user.roles.includes(u.nhom_truong))).map((u) => ({ code: u.ma_dv, name: u.ten }))
+  // Who a head may name to upload: the staff of the units they head.
+  const nhanSu = donVi.length ? await gw(svc, `/data/ns_can_bo?don_vi=in.(${donVi.map((u) => encodeURIComponent(u.code)).join(',')})&select=ma_cb,ho_ten,don_vi&order=ho_ten`) : []
+  return {
+    nguon: nguon.map((n) => ({ ...n, columns: columns.get(n.view) ?? [] })),
+    donVi,
+    nhanSu: nhanSu.map((s) => ({ ma: s.ma_cb, ten: s.ho_ten, donVi: s.don_vi })),
+    concepts: conceptList(),
+  }
+})
 
 app.post('/api/lien-thong/tep/xem-truoc', FILE_BODY, async (req) => {
   const units = await unitsOf(await bffToken())

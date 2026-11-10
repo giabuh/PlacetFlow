@@ -35,6 +35,7 @@ async function fixture(t, over = {}) {
     gw: async (_token, path, opts = {}) => {
       state.paths.push({ path, body: opts.body })
       const extra = state.extra?.(path, opts)
+      if (extra === undefined && path.includes('&phu_trach=eq.')) return []
       if (extra !== undefined) return extra
       if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
       if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=view,nhan,phong_ban,cot,ca_nhan') return [KHO]
@@ -67,9 +68,9 @@ async function fixture(t, over = {}) {
 
 test('the map is for administrators, the board and unit heads; registration is for the system administrator only', async (t) => {
   const { state, call } = await fixture(t)
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, quanTri: true })
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: true, quanTri: true })
   state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, quanTri: false })
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: true, quanTri: false })
   const map = await call('/api/lien-thong/ban-do', undefined, 'GET')
   assert.equal(map.statusCode, 200, map.body)
   assert.equal(map.json().open[0].unitName, 'Kho vận')
@@ -80,8 +81,12 @@ test('the map is for administrators, the board and unit heads; registration is f
     assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 200, roles[0])
   }
   state.user = { username: 'nv.kho', roles: ['nhan-vien'] }
-  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: false, quanTri: false })
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: false, banDo: false, quanTri: false })
   assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 403)
+  state.extra = (path) => (path.includes('&phu_trach=eq.nv.kho') ? [{ slug: 'qua' }] : undefined)
+  assert.deepEqual((await call('/api/lien-thong/quyen', undefined, 'GET')).json(), { xem: true, banDo: false, quanTri: false }, 'the person named for a file opens the page')
+  assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 403, 'but not the map')
+  state.extra = undefined
   state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
   for (const [url, method, body] of [['/api/admin/lien-thong/nguon', 'GET'], ['/api/admin/lien-thong/goi-y', 'POST', { view: 'kho_tai_san' }],
     ['/api/admin/lien-thong/nguon', 'POST', { view: 'kho_tai_san' }], ['/api/admin/lien-thong/nguon/kho_tai_san', 'PATCH', { goc: [] }],
@@ -237,7 +242,8 @@ test('a unit head registers a file source of their own unit, owned by that unit 
 
 test('file routes: a person with no unit to answer for previews nothing; a bad name is refused before any read', async (t) => {
   const { call, state } = await fixture(t, { user: { username: 'nv.kho', roles: ['nhan-vien'] }, extra: (path) => (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like') || path.startsWith('/data/nguon_ngoai_ban?') ? [] : undefined) })
-  assert.deepEqual((await call('/api/lien-thong/cua-toi', undefined, 'GET')).json(), { nguon: [] })
+  const mine = (await call('/api/lien-thong/cua-toi', undefined, 'GET')).json()
+  assert.deepEqual([mine.nguon, mine.donVi, mine.nhanSu, Object.keys(mine.concepts)], [[], [], [], ['Person', 'Vendor', 'Category', 'Asset']])
   assert.equal((await call('/api/lien-thong/tep/xem-truoc', { csv: 'a\n1\n' })).statusCode, 403)
   assert.equal((await call('/api/lien-thong/tep/xem-truoc', { slug: 'qua', csv: 'a\n1\n' })).statusCode, 403)
   const before = state.paths.length
