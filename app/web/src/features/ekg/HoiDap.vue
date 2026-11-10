@@ -3,8 +3,8 @@
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty).
      `compact`: the box on Tổng quan, with no empty-answer card. -->
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { api, stream } from '../../core/api.js'
+import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { stream } from '../../core/api.js'
 import { NAVIGATE } from '../../core/run.js'
 import { gon } from '../tro-ly/gon.js'
 import { budgetBar } from './impact.js'
@@ -20,7 +20,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
-import UiDialog from '../../ui/UiDialog.vue'
+import NutDoThi from './NutDoThi.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
 import DauAi from '../../ui/DauAi.vue'
 
@@ -35,15 +35,7 @@ watch(() => props.cau, (c) => { if (c?.text) question.value = String(c.text).sli
 const answer = ref(props.initial ?? null)
 const loading = ref(false)
 const error = ref('')
-// The nodes opened in the dialog, the last one shown; "Quay lại" pops it.
-const stack = ref([])
-const nodeError = ref(props.initialNodeError ?? '')
-const node = computed(() => stack.value.at(-1))
-// The dialog opens only in a browser (its modal helper needs `document`; the render tests run without one).
-const mounted = ref(false)
-onMounted(() => { mounted.value = true })
-const nodeLoading = ref(false)
-const top = ref(null)
+const nut = ref(null)
 
 // The reading streams (GET /tro-ly/suy-luan): each step shows as it runs, and the graph lights the data it read.
 const buoc = ref([])
@@ -55,7 +47,7 @@ async function ask() {
   loading.value = true
   error.value = ''
   buoc.value = []
-  close()
+  nut.value?.close()
   abort = new AbortController()
   const cau = question.value.trim()
   try {
@@ -80,25 +72,6 @@ function moBieuMau() {
   navigate?.('start', { key: d.key })
 }
 
-// Loads a node into the dialog on top of the ones already opened.
-async function open(key) {
-  if (nodeLoading.value) return
-  nodeLoading.value = true
-  nodeError.value = ''
-  const first = !stack.value.length
-  try {
-    const card = await api(`/hoi-dap/nut/${encodeURIComponent(key)}`)
-    stack.value = [...stack.value, card]
-    if (!first) { await nextTick(); top.value?.focus() }
-  } catch (e) {
-    // The answer card stays; the message shows in the dialog.
-    nodeError.value = errorText(e)
-  } finally {
-    nodeLoading.value = false
-  }
-}
-const back = async () => { nodeError.value = ''; stack.value = stack.value.slice(0, -1); await nextTick(); top.value?.focus() }
-const close = () => { stack.value = []; nodeError.value = '' }
 </script>
 
 <template>
@@ -165,7 +138,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
           <h4 id="h-hd-cite" class="text-small font-medium">Căn cứ</h4>
           <ul class="mt-1.5 flex flex-wrap gap-2">
             <li v-for="c in answer.citations" :key="c.key" class="min-w-0 max-w-full">
-              <button v-if="c.open" type="button" :class="WRAP" :disabled="nodeLoading" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
+              <button v-if="c.open" type="button" :class="WRAP" :disabled="nut?.busy" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
               <UiBadge v-else tone="neutral" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</UiBadge>
             </li>
           </ul>
@@ -180,26 +153,6 @@ const close = () => { stack.value = []; nodeError.value = '' }
     </UiPanel>
     <UiPanel v-else-if="!loading && !error && !compact"><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
 
-    <UiDialog :open="mounted && (stack.length > 0 || !!nodeError)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" info @close="close">
-      <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>
-      <template v-if="node">
-        <div ref="top" tabindex="-1" class="sr-only">{{ node.kindLabel }}: {{ node.label }}</div>
-        <dl class="flex flex-col gap-1 text-small">
-          <div v-for="f in node.facts" :key="f.name" class="flex gap-3">
-            <dt class="w-2/5 shrink-0 text-fog wrap-anywhere">{{ f.name }}</dt>
-            <dd class="min-w-0 wrap-anywhere">{{ f.value }}</dd>
-          </div>
-        </dl>
-        <section v-if="node.links.length" aria-labelledby="h-hd-links">
-          <h4 id="h-hd-links" class="text-small font-medium">Liên quan</h4>
-          <ul class="mt-1.5 flex flex-col gap-1.5">
-            <li v-for="(l, k) in node.links" :key="`${l.edge}-${l.key}-${k}`">
-              <button type="button" :class="WRAP" :disabled="nodeLoading" :title="`${l.edgeLabel}: ${l.kindLabel} ${l.label}`" @click="open(l.key)">{{ l.edgeLabel }}: {{ l.kindLabel }} {{ l.label }}</button>
-            </li>
-          </ul>
-        </section>
-        <div v-if="stack.length > 1"><UiButton size="sm" @click="back">Quay lại</UiButton></div>
-      </template>
-    </UiDialog>
+    <NutDoThi ref="nut" :initial-error="initialNodeError" />
   </div>
 </template>
