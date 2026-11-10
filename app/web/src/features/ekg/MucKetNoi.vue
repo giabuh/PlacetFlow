@@ -6,13 +6,14 @@
 import { computed } from 'vue'
 import { t, T } from '../../core/terms.js'
 
-const props = defineProps({ tep: Number, tuDoc: Number })
+// ghi: null while the tickets are not loaded (a viewer without the map), so the card says nothing rather than none.
+const props = defineProps({ tep: Number, tuDoc: Number, ghi: { type: Number, default: null } })
 const levels = computed(() => [
   { key: 'tep', name: 'Tải tệp', who: `${T('phongBan')} làm trên Excel`, how: 'Trưởng phòng hoặc người được giao tải tệp CSV; mỗi lần tải là một bản, có so sánh với bản trước.', count: props.tep,
     icon: 'M12 15V4m0 0-4 4m4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4' },
   { key: 'doc', name: 'Tự đọc', who: `${T('phongBan')} có phần mềm riêng`, how: 'IT kết nối một lần (link CSV hoặc cơ sở dữ liệu); DX-OS tự đọc lại theo lịch, không chép tay.', count: props.tuDoc,
     icon: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z' },
-  { key: 'ghi', name: 'Tự đọc và ghi', who: 'Phần mềm có API ghi', how: `Kết quả đã duyệt được gửi sang phần mềm của ${t('phongBan')}; phần mềm đó tự ghi, ${t('phongBan')} vẫn giữ quyền.`, count: null,
+  { key: 'ghi', name: 'Tự đọc và ghi', who: 'Phần mềm có API ghi', how: `Kết quả đã duyệt được gửi sang phần mềm của ${t('phongBan')}; phần mềm đó tự ghi, ${t('phongBan')} vẫn giữ quyền.`, count: props.ghi,
     icon: 'M7 7h11l-3-3m3 13H6l3 3' },
 ])
 </script>

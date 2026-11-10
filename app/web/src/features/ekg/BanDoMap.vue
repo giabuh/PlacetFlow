@@ -7,6 +7,8 @@ import { computed, ref } from 'vue'
 import { t, T } from '../../core/terms.js'
 import { dateTime } from '../../core/format.js'
 import { focusSet } from '../../ui/graph-draw.js'
+import { routeOf } from '../../core/router.js'
+import { stateOf } from './phieu.js'
 import { CARD, OPEN_STATE, linkedShare, departmentLayout, openCounts, openTotal, openText, openRows } from './ban-do.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -108,7 +110,13 @@ const openColumns = computed(() => [
         <template #cell-title="{ row }"><span :id="`xung-dot-${row.id}`" class="whitespace-normal">{{ row.title }}</span></template>
         <template #cell-owner="{ row }"><span :class="row.unit ? '' : 'text-fog'">{{ row.owner }}</span></template>
         <template #cell-state="{ row }">
-          <UiBadge :tone="OPEN_STATE[row.state]?.tone ?? 'neutral'">{{ OPEN_STATE[row.state]?.label ?? row.state }}</UiBadge>
+          <span class="flex flex-wrap gap-1.5">
+            <UiBadge :tone="OPEN_STATE[row.state]?.tone ?? 'neutral'">{{ OPEN_STATE[row.state]?.label ?? row.state }}</UiBadge>
+            <!-- The conflict's newest data change ticket, opened on the tickets panel above. -->
+            <a v-if="row.phieu" :href="routeOf('lienThong', {}, { phieu: row.phieu.id })" class="rounded-pill">
+              <UiBadge :tone="stateOf(row.phieu).tone">{{ row.phieu.ma }} · {{ stateOf(row.phieu).label }}</UiBadge>
+            </a>
+          </span>
         </template>
       </UiTable>
     </UiPanel>

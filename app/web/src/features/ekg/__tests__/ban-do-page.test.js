@@ -78,6 +78,18 @@ test('the map: the drawing hides below md; the pair counts are a table at every 
   assert.doesNotMatch(none, />Nguồn dùng chung thực thể</)
 })
 
+test('a conflict with a ticket shows its code and state, linked to the ticket; the third level counts the sources it is given', async () => {
+  const open = [...MAP.open, { id: 8, loai: 'xung-dot', state: 'mo', unit: 'ktoan', unitName: 'Phòng Kế toán', title: 'Dữ liệu lệch: Số tài khoản', view: 'kt_doi_tuong',
+    phieu: { id: 42, ma: 'PT-000042', trangThai: 'dang-ap-dung' } }]
+  const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, open } })
+  assert.match(html, /href="#\/lien-thong\?phieu=42"/)
+  assert.match(html, /PT-000042 · Đang áp dụng/)
+  const levels = await renderSfc('features/ekg/MucKetNoi.vue', { tep: 1, tuDoc: 2, ghi: 3 })
+  assert.match(levels, /3 nguồn/)
+  assert.doesNotMatch(await renderSfc('features/ekg/MucKetNoi.vue', { tep: 1, tuDoc: 2 }), /Chưa có[\s\S]*Chưa có[\s\S]*Chưa có/, 'unknown is not none')
+  assert.equal((await renderSfc('features/ekg/MucKetNoi.vue', { tep: 0, tuDoc: 0, ghi: 0 })).match(/Chưa có/g).length, 3)
+})
+
 test('an empty map says so; a failed sync shows its error', async () => {
   const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { sources: [], links: [], open: [], state: { syncedAt: null, error: 'Không đọc được nguồn mh_ncc' } } })
   assert.match(html, /Chưa có nguồn nào được đưa vào đồ thị tri thức\./)

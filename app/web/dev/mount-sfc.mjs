@@ -120,7 +120,10 @@ export async function mountSfc(file, { spec, errors = [], provide = {}, ...props
     },
   }
   // no-op listeners: UiDialog adds a key handler while open
-  globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id } } } }
+  // core/target.js lands on an element by id: here it scrolls nowhere and records the id it reached, as focus does.
+  globalThis.CSS ??= { escape: String }
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
+    closest: () => null, scrollIntoView: () => { page.focused = id }, classList: { add() {}, remove() {} } } } }
   const app = createApp({
     render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next) => { state.value = next }, onPreview: () => { page.previews++ } }),
   })

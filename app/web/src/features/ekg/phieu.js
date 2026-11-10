@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// Data change tickets (Liên thông, luồng ghi) on the page: the words and badge tone of each state, each change as one line,
+// and the connection levels in words. A late ticket is one the BFF marks quaHan (open past T.phieuQuaHanDays).
+import { KEY } from './ban-do.js'
+
+export const STATE = {
+  'cho-xac-nhan': { label: 'Chờ xác nhận', tone: 'wait' }, 'dang-ap-dung': { label: 'Đang áp dụng', tone: 'current' },
+  'da-gui': { label: 'Đã gửi', tone: 'current' }, 'da-khop': { label: 'Đã khớp', tone: 'good' }, 'tu-choi': { label: 'Bị từ chối', tone: 'neutral' },
+  'gui-loi': { label: 'Gửi lỗi', tone: 'bad' },
+}
+const LATE = { label: 'Quá hạn', tone: 'bad' }
+export const stateOf = (p) => (p.quaHan ? LATE : STATE[p.trangThai] ?? { label: p.trangThai, tone: 'neutral' })
+export const changeLines = (p) => p.truong.map((f) => (p.thaoTac === 'sua' && f.cu != null ? `${f.nhan}: ${f.cu} → ${f.moi}` : `${f.nhan}: ${f.moi}`))
+// The row a ticket finds, "column = value"; KEY spells the API's key field apart (ban-do.js).
+export const rowOf = (p) => `${p[KEY].cot} = ${p[KEY].giaTri}`
+export const levelCount = (sources, muc) => sources.filter((s) => s.muc === muc).length
+export const LEVEL = { tep: 'Mức 1 · Tải tệp', 'tu-doc': 'Mức 2 · Tự đọc', ghi: 'Mức 3 · Tự đọc và ghi' }
