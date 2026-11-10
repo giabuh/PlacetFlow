@@ -1641,3 +1641,53 @@ export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
     limited: !!limited,
   }
 }
+
+// GET /api/tro-ly/suy-luan: the live reading of "Mua 5 laptop cho phòng Marketing khoảng 80 triệu", step by step, then the answer.
+export const suyLuanBuoc = () => [
+  { ma: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' },
+  { ma: 'hieu', trangThai: 'xong', nhan: 'Bạn định chi tiền: kiểm tra trước khi gửi', chiTiet: 'laptop · 80.000.000 đ · Phòng Marketing',
+    nut: [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }] },
+  { ma: 'buoc-1', trangThai: 'dang', nhan: 'Ngân sách của Phòng Marketing' },
+  { ma: 'buoc-2', trangThai: 'dang', nhan: 'Các lần chi "laptop" đã duyệt' },
+  { ma: 'buoc-3', trangThai: 'dang', nhan: 'Vì sao đề nghị loại này hay bị trả' },
+  { ma: 'buoc-1', trangThai: 'xong', nhan: 'Ngân sách của Phòng Marketing', chiTiet: '1 kết quả', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách Marketing 2026' }] },
+  { ma: 'buoc-2', trangThai: 'xong', nhan: 'Các lần chi "laptop" đã duyệt', chiTiet: '3 kết quả', nut: [
+    { key: 'Request:pi:lt-1', kind: 'Request', nhan: 'Laptop cho nhóm thiết kế' }, { key: 'Request:pi:lt-2', kind: 'Request', nhan: 'Laptop nhân viên mới' },
+    { key: 'Request:pi:lt-3', kind: 'Request', nhan: 'Thay laptop hỏng' }] },
+  { ma: 'buoc-3', trangThai: 'xong', nhan: 'Vì sao đề nghị loại này hay bị trả', chiTiet: '4 kết quả', nut: [{ key: 'ly-do:1', kind: 'TongHop', nhan: 'Thiếu báo giá so sánh' }] },
+  { ma: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' },
+  { ma: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' },
+  { ma: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' },
+  { ma: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', nut: [
+    { key: 'Process:de-nghi-khac', kind: 'Process', nhan: 'Đề nghị khác' }, { key: 'Clause:quy-che-chi#Điều 5', kind: 'Clause', nhan: 'Điều 5: Thẩm quyền duyệt chi' }] },
+]
+export const suyLuanKetQua = () => ({
+  answer: { text: 'Gửi được, nhưng giá cao hơn 13% so với 3 lần mua laptop trước (trung vị 71 tr). Sau khoản này Phòng Marketing dùng 72% ngân sách năm; Trưởng phòng duyệt được vì dưới 100 tr. Đề nghị loại này hay bị trả vì thiếu báo giá so sánh, nên kèm sẵn.', by: 'ai' },
+  citations: [
+    { key: 'Budget:mkt:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Marketing 2026', line: 'Hạn mức 600.000.000 đ', open: true },
+    { key: 'Request:pi:lt-1', kind: 'Request', kindLabel: 'Đề nghị', label: 'Laptop cho nhóm thiết kế', line: 'Đã duyệt, 71.000.000 đ', open: true },
+  ],
+  steps: [
+    { tool: 'ngan_sach', label: 'Ngân sách của Phòng Marketing', count: 1 },
+    { tool: 'tim_ho_so', label: 'Các lần chi "laptop" đã duyệt', count: 3 },
+    { tool: 'ly_do', label: 'Vì sao đề nghị loại này hay bị trả', count: 4 },
+  ],
+  search: 'semantic',
+  chi: { moTa: 'laptop', soTien: 80000000, donVi: 'mkt', loaiChi: null, donViTen: 'Phòng Marketing', loaiChiTen: null, goiY: {
+    muc: 'luu-y', ketLuan: 'Gửi được, nhưng xem lại giá',
+    chips: [
+      { ma: 'gia', muc: 'luu-y', nhan: 'Giá +13% so với 3 lần trước', canCu: [{ fact: 'trung vị 71 tr của 3 khoản cùng loại đã duyệt' }] },
+      { ma: 'ngan-sach', muc: 'luu-y', nhan: 'Ngân sách 72% sau khoản này', canCu: [{ fact: 'hạn mức 600 tr, đã dùng 350 tr' }] },
+      { ma: 'ly-do', muc: 'luu-y', nhan: 'Hay bị trả vì: Thiếu báo giá so sánh', canCu: [{ fact: '4 đề nghị cùng loại' }] },
+      { ma: 'tham-quyen', muc: 'ok', nhan: 'Trưởng phòng duyệt (≤ 100 tr)', canCu: [] },
+    ],
+    nganSach: { han: 600000000, daDung: 350000000, khoanNay: 80000000, con: 170000000 },
+    gia: { diem: [69000000, 71000000, 72000000], trungVi: 71000000, khoanNay: 80000000, chenh: 0.127 },
+  } },
+  cach: 'ai',
+  rieng: true,
+  deNghi: { processId: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp',
+    values: { title: 'Mua 5 laptop cho phòng Marketing, khoảng 80.000.000 đ', note: 'Kèm báo giá của ít nhất 3 nhà cung cấp' },
+    conThieu: [], buocDuyet: ['Phòng Hành chính - Tổng hợp duyệt'],
+    dieu: [{ ma: 'quy-che-chi', ref: 'Điều 5', tieuDe: 'Thẩm quyền duyệt chi' }], boi: 'ai' },
+})

@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
+import * as F from '../../../../dev/fixtures.js'
 import { hoiDapAnswer, similarRequests, impact } from '../../../../dev/fixtures.js'
 import { errorText } from '../hoi-dap.js'
 
@@ -76,4 +77,10 @@ test('the box on Tổng quan: its own title, the examples, no empty-answer card;
   assert.match(html, /Ngân sách năm nay của đơn vị mình còn bao nhiêu\?/)
   assert.doesNotMatch(html, /Chưa có câu hỏi nào/)
   assert.match(await renderSfc('features/ekg/HoiDap.vue', { compact: true, initial: hoiDapAnswer() }), /Câu trả lời/)
+})
+
+test('a spending answer: the suggestion with its chips, the budget bar, the price dots, the draft and the button to open it', async () => {
+  const html = await renderSfc('features/ekg/HoiDap.vue', { initial: F.suyLuanKetQua() })
+  for (const s of ['Gửi được, nhưng xem lại giá', 'Giá +13% so với 3 lần trước', 'Đã dùng 350 tr', 'trung vị 71 tr', 'Mở biểu mẫu đã điền',
+    'Bản nháp: Đề nghị khác gửi Phòng Hành chính - Tổng hợp', 'Theo Điều 5:', 'Bạn kiểm tra rồi tự bấm Gửi']) assert.ok(html.includes(s), s)
 })

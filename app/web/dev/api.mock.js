@@ -624,6 +624,7 @@ for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && use
 // The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
 export async function stream(path, { signal } = {}) {
+  if (path.startsWith('/tro-ly/suy-luan?')) return suyLuan(signal)
   if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
   const { nodes } = F.banSaoKhung(who)
   const processes = nodes.filter((n) => n.kind === 'Process')
@@ -656,5 +657,26 @@ export async function stream(path, { signal } = {}) {
       signal?.addEventListener('abort', () => { clearTimeout(first); clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
     },
     cancel() { clearTimeout(first); clearInterval(timer) },
+  })
+}
+
+// The assistant's live reading, one step every 450 ms, then the answer.
+function suyLuan(signal) {
+  const enc = new TextEncoder()
+  const events = [...F.suyLuanBuoc().map((e) => ['buoc', e]), ['ket-qua', F.suyLuanKetQua()]]
+  let timer
+  return new ReadableStream({
+    start(c) {
+      let i = 0
+      const next = () => {
+        if (i === events.length) { try { c.close() } catch { /* closed */ } return }
+        const [event, data] = events[i++]
+        try { c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)) } catch { return }
+        timer = setTimeout(next, 450)
+      }
+      next()
+      signal?.addEventListener('abort', () => { clearTimeout(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearTimeout(timer) },
   })
 }

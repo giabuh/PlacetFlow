@@ -3,8 +3,16 @@
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty).
      `compact`: the box on Tổng quan, with no empty-answer card. -->
 <script setup>
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
-import { api } from '../../core/api.js'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { api, stream } from '../../core/api.js'
+import { NAVIGATE } from '../../core/run.js'
+import { gon } from '../tro-ly/gon.js'
+import { budgetBar } from './impact.js'
+import { apBuoc, docSuyLuan } from '../tro-ly/suy-luan.js'
+import { giuNhap } from '../tro-ly/nhap.js'
+import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
+import GiaDiem from '../tro-ly/GiaDiem.vue'
+import DoThiSuyLuan from '../tro-ly/DoThiSuyLuan.vue'
 import { t } from '../../core/terms.js'
 import { textarea } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -35,19 +43,40 @@ onMounted(() => { mounted.value = true })
 const nodeLoading = ref(false)
 const top = ref(null)
 
+// The reading streams (GET /tro-ly/suy-luan): each step shows as it runs, and the graph lights the data it read.
+const buoc = ref([])
+const navigate = inject(NAVIGATE, null)
+let abort = null
+onBeforeUnmount(() => abort?.abort())
 async function ask() {
   if (!canAsk(question.value, loading.value)) return
   loading.value = true
   error.value = ''
+  buoc.value = []
   close()
+  abort = new AbortController()
+  const cau = question.value.trim()
   try {
-    answer.value = await api('/tro-ly', { method: 'POST', body: { cauHoi: question.value.trim() } })
+    answer.value = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}`, { signal }),
+      onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e) }, signal: abort.signal })
+    answer.value.cau = cau
   } catch (e) {
     answer.value = null
-    error.value = errorText(e)
+    if (e?.name !== 'AbortError') error.value = errorText(e)
   } finally {
     loading.value = false
   }
+}
+const ICON = { dang: '…', xong: '✓', loi: '!' }
+const goiY = computed(() => answer.value?.chi?.goiY ?? null)
+const ngan = computed(() => goiY.value?.nganSach ?? null)
+const bar = computed(() => ngan.value && budgetBar({ limit: ngan.value.han, approved: ngan.value.daDung, pending: 0, amount: ngan.value.khoanNay }))
+// "Mở biểu mẫu đã điền": the draft goes to the form of this process; the person checks it and presses Gửi there.
+function moBieuMau() {
+  const d = answer.value?.deNghi
+  if (!d) return
+  giuNhap(d, answer.value.cau)
+  navigate?.('start', { key: d.key })
 }
 
 // Loads a node into the dialog on top of the ones already opened.
@@ -86,10 +115,50 @@ const close = () => { stack.value = []; nodeError.value = '' }
       </form>
     </UiPanel>
 
-    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
-    <p v-else-if="loading" class="text-body text-fog" role="status">Đang tra cứu và soạn câu trả lời…</p>
+    <UiPanel v-if="buoc.length" title="Trợ lý đang suy luận" :description="loading ? 'Từng bước đọc dữ liệu bạn được xem' : 'Các bước đã làm'">
+      <div class="flex flex-col gap-3">
+        <DoThiSuyLuan :buoc="buoc" />
+        <ol class="flex flex-col gap-1 text-small" aria-live="polite">
+          <li v-for="b in buoc" :key="b.ma" class="flex gap-2">
+            <span :class="b.trangThai === 'loi' ? 'text-red' : b.trangThai === 'xong' ? 'text-green' : 'text-blue'" aria-hidden="true">{{ ICON[b.trangThai] }}</span>
+            <span class="min-w-0 wrap-anywhere"><span class="font-medium">{{ b.nhan }}</span><span v-if="b.chiTiet" class="text-fog"> · {{ b.chiTiet }}</span></span>
+          </li>
+        </ol>
+      </div>
+    </UiPanel>
 
-    <UiPanel v-else-if="answer" title="Câu trả lời">
+    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <p v-else-if="loading && !buoc.length" class="text-body text-fog" role="status">Đang tra cứu và soạn câu trả lời…</p>
+
+    <GoiYTroLy v-if="!loading && goiY?.chips.length" :goi-y="goiY">
+      <template v-if="bar || goiY.gia" #hinh>
+        <div v-if="bar" class="flex flex-col gap-1">
+          <div class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img"
+            :aria-label="`Đã dùng ${gon(ngan.daDung)} · khoản này ${gon(ngan.khoanNay)} · còn ${gon(ngan.con)}`">
+            <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
+            <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
+            <span v-if="bar.over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
+          </div>
+          <p class="text-micro text-fog">Đã dùng {{ gon(ngan.daDung) }} · khoản này {{ gon(ngan.khoanNay) }} · còn {{ gon(ngan.con) }}</p>
+        </div>
+        <GiaDiem v-if="goiY.gia" :gia="goiY.gia" />
+      </template>
+      <template v-if="answer.deNghi" #nut>
+        <UiButton id="tro-ly-mo-bieu-mau" variant="primary" @click="moBieuMau">Mở biểu mẫu đã điền</UiButton>
+        <span class="text-small text-fog">Bạn kiểm tra rồi tự bấm Gửi</span>
+      </template>
+    </GoiYTroLy>
+
+    <UiPanel v-if="!loading && answer?.deNghi" :title="`Bản nháp: ${answer.deNghi.name}`" description="Chưa gửi đi. Trợ lý chỉ điền sẵn.">
+      <div class="flex flex-col gap-2 text-small">
+        <p v-if="answer.deNghi.conThieu.length"><span class="font-medium">Còn thiếu:</span> {{ answer.deNghi.conThieu.join(', ') }}</p>
+        <p v-if="answer.deNghi.buocDuyet.length"><span class="font-medium">Sẽ qua:</span> {{ answer.deNghi.buocDuyet.join(' → ') }}</p>
+        <p v-for="d in answer.deNghi.dieu" :key="`${d.ma}-${d.ref}`" class="wrap-anywhere"><span class="font-medium">Theo {{ d.ref }}:</span> {{ d.tieuDe }}</p>
+        <div v-if="!goiY?.chips.length"><UiButton variant="primary" @click="moBieuMau">Mở biểu mẫu đã điền</UiButton></div>
+      </div>
+    </UiPanel>
+
+    <UiPanel v-if="!loading && !error && answer" title="Câu trả lời">
       <template #actions>
         <UiBadge :tone="answer.answer.by === 'ai' ? 'current' : 'system'">{{ BADGE[answer.answer.by] }}</UiBadge>
         <UiBadge v-if="SEARCH_NOTE[answer.search]" tone="neutral">{{ SEARCH_NOTE[answer.search] }}</UiBadge>
@@ -105,7 +174,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
             </li>
           </ul>
         </section>
-        <section v-if="answer.steps.length" aria-labelledby="h-hd-steps">
+        <section v-if="answer.steps.length && !buoc.length" aria-labelledby="h-hd-steps">
           <h4 id="h-hd-steps" class="text-small font-medium">Đã tra cứu</h4>
           <ul class="mt-1.5 list-disc pl-5 text-small text-steel">
             <li v-for="(s, k) in answer.steps" :key="k" class="wrap-anywhere">{{ stepText(s) }}</li>
@@ -113,7 +182,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
         </section>
       </div>
     </UiPanel>
-    <UiPanel v-else-if="!compact"><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
+    <UiPanel v-else-if="!loading && !error && !compact"><p class="text-body text-fog">Chưa có câu hỏi nào. Hãy gõ câu hỏi ở trên hoặc chọn một câu hỏi mẫu.</p></UiPanel>
 
     <UiDialog :open="mounted && (stack.length > 0 || !!nodeError)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" info @close="close">
       <UiAlert v-if="nodeError" tone="error">{{ nodeError }}</UiAlert>
