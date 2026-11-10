@@ -417,3 +417,39 @@ test('ly_do: each reason a fact with its count and money, examples as request fa
   assert.deepEqual(out.citations.map((c) => c.open), [false, true])
   assert.match(out.steps[0].label, /^Lý do hay gặp/)
 })
+
+// AI làm giúp (K3+K4): an intent to spend reads the budget, the same thing approved before and the reasons, whatever was
+// planned; the rules' reading is the first fact; each step is told as it starts and ends.
+test('a spending question: three fixed reads, the reading of the rules first, live steps', async () => {
+  const laptops = [69e6, 71e6, 72e6].map((amount, i) => ({ ...REQ, key: `Request:pi:l${i}`, label: `Laptop đợt ${i + 1}`,
+    props: { ...REQ.props, amount, title: `Laptop đợt ${i + 1}` } }))
+  const h = harness({
+    plan: { buoc: [{ cong_cu: 'tong_hop' }], chi: { mo_ta: 'laptop', so_tien: 80_000_000, don_vi: 'mkt', loai_chi: 'khong-co' } },
+    rows: laptops,
+    lyDo: { count: 4, groups: [{ reason: 'Thiếu báo giá', count: 4, amount: 1, examples: [] }] },
+    answer: (c) => {
+      const first = c.facts[0]
+      assert.equal(first.id, 'danh-gia')
+      return { cau_tra_loi: `${first.ten}.`, trich_dan: ['danh-gia'], du_du_lieu: true }
+    },
+  })
+  const steps = []
+  const out = await h.hoiDap.ask(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?', { onStep: (e) => steps.push(e) })
+  assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach').map((c) => c.p), [{ unit: 'mkt', year: 2027 }], 'this year in Vietnam (the harness clock is 1 January 2027 there)')
+  assert.equal(h.rpcs('ekg_hoi_ho_so')[0].p.status, 'approved')
+  assert.equal(h.rpcs('ekg_hoi_tong_hop').length, 0, 'the planned step is replaced')
+  assert.equal(out.chi.soTien, 80_000_000)
+  assert.equal(out.chi.loaiChi, null, 'a category not in the catalog is dropped')
+  assert.equal(out.chi.goiY.ketLuan, out.answer.text.replace(/\.$/, ''))
+  assert.ok(out.chi.goiY.chips.some((c) => c.ma === 'gia'))
+  assert.deepEqual(steps.map((e) => `${e.ma}:${e.trangThai}`).filter((x) => !x.startsWith('buoc')),
+    ['hieu:dang', 'hieu:xong', 'viet:dang', 'viet:xong'])
+  assert.equal(steps.filter((e) => e.trangThai === 'xong' && e.ma.startsWith('buoc')).length, 3)
+  assert.deepEqual(steps[1].nut, [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }])
+})
+
+test('an amount the question does not hold is not taken from the model', async () => {
+  const h = harness({ plan: { buoc: [], chi: { mo_ta: 'máy chiếu', so_tien: 99_000_000 } }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Mua máy chiếu 30 triệu được không?')
+  assert.equal(out.chi.soTien, 30_000_000)
+})

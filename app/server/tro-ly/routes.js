@@ -2,6 +2,7 @@
 // The assistant's web door and its log. The asker is always the signed-in person: no field of the body names anyone.
 import { HttpError } from '../errors.js'
 import { TEXT } from './tro-ly.js'
+import { MIN, MAX } from './lenh.js'
 import { thongKe, KENH, KET_QUA } from './nhat-ky.js'
 
 const CODE = /^[a-z0-9_-]{1,40}$/
@@ -10,7 +11,7 @@ const BAD = 'Bộ lọc không hợp lệ'
 // The AI queue limits AI questions per person; this bounds everything else per client, including the log rows each call writes.
 const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 
-export function troLyRoutes(app, { troLy, troLyChat, nhatKy, log }) {
+export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log }) {
   // Mattermost's slash command call (server/tro-ly/chat.js). Outside /api: Mattermost has no Keycloak token; the command token
   // it sends is the check, and the public gateway never forwards /noi-bo.
   app.post('/noi-bo/chat/lenh', async (req, reply) => {
@@ -23,6 +24,43 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, log }) {
     const q = req.body?.cauHoi
     if (typeof q !== 'string') throw new HttpError(400, TEXT.ngan)
     return troLy.hoi({ user: req.user, text: q.trim(), kenh: 'web' })
+  })
+
+  // The assistant's reading, live (spec AI làm giúp, K3+K4): each step as an event `buoc` while it runs, then `ket-qua` with the
+  // answer (and, for a spending question, the drafted request), or `loi`. The asker's own token reads every row, as on POST.
+  app.get('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
+    const q = typeof req.query?.cau === 'string' ? req.query.cau.trim() : ''
+    if (q.length < MIN || q.length > MAX) throw new HttpError(400, TEXT.ngan)
+    const raw = reply.raw
+    let closed = false
+    raw.on('close', () => { closed = true })
+    const send = (event, data) => {
+      if (closed) return
+      try { raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) } catch { closed = true }
+    }
+    reply.hijack()
+    raw.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+    raw.flushHeaders()
+    try {
+      const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e) })
+      let draft = null
+      if (out.chi && deNghi) {
+        send('buoc', { ma: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
+        draft = await deNghi.soan(req.user, q).catch((err) => {
+          log.warn({ err }, 'tro ly: the request could not be drafted')
+          return null
+        })
+        send('buoc', draft
+          ? { ma: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: draft.name, nut: [{ key: `Process:${draft.key}`, kind: 'Process', nhan: draft.name },
+            ...draft.dieu.map((d) => ({ key: `Clause:${d.ma}#${d.ref}`, kind: 'Clause', nhan: [d.ref, d.tieuDe].filter(Boolean).join(': ') }))] }
+          : { ma: 'de-nghi', trangThai: 'loi', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Không có quy trình phù hợp mà bạn được gửi' })
+      }
+      send('ket-qua', { ...out, deNghi: draft })
+    } catch (err) {
+      if (!(err instanceof HttpError)) log.error({ err }, 'tro ly stream failed')
+      send('loi', { message: err instanceof HttpError ? err.message : 'Trợ lý chưa trả lời được, hãy thử lại' })
+    }
+    if (!closed) raw.end()
   })
 
   app.get('/api/tro-ly/nhat-ky/quyen', async (req) => {

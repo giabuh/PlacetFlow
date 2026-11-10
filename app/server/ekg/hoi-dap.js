@@ -9,6 +9,8 @@ import { foldName } from './concepts.js'
 import { vnToday } from './dates.js'
 import { day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
+import { moneyIn } from './mo-phong.js'
+import { goiYChi } from '../tro-ly/chi.js'
 
 export const GRAPH_DOWN = 'Chưa tra cứu được đồ thị, hãy thử lại sau'
 export const NOT_FOUND = 'Không có dữ liệu này hoặc bạn không được xem'
@@ -71,7 +73,9 @@ const PLAN_SYSTEM = 'Bạn giúp người dùng tra cứu đề nghị chi, ngâ
   + '"Đã chi", "chi tiêu", "tiêu" là các đề nghị đã duyệt (trang_thai da-duyet); đếm số đề nghị thì không lọc trạng thái trừ khi câu hỏi nói rõ. '
   + 'Hỏi để so sánh hai kỳ: mỗi kỳ một bước. '
   + 'Hỏi bao nhiêu đề nghị (kể cả bao nhiêu đề nghị bị từ chối hay phải bổ sung) dùng tong_hop; ly_do chỉ khi câu hỏi hỏi vì sao hay lý do. '
-  + 'namHienTai là năm hiện tại ("năm nay"), homNay là ngày hôm nay. Câu hỏi về một người cụ thể hoặc ngoài dữ liệu này: gọi lap_ke_hoach với buoc rỗng.'
+  + 'namHienTai là năm hiện tại ("năm nay"), homNay là ngày hôm nay. Câu hỏi về một người cụ thể hoặc ngoài dữ liệu này: gọi lap_ke_hoach với buoc rỗng. '
+  + 'Nếu người dùng định chi tiền (mua, thuê, đặt, sửa, in, tổ chức một món hay dịch vụ cụ thể) và hỏi có nên, có được hay phải làm gì: điền thêm chi '
+  + '(mo_ta là món cần chi trong vài từ, so_tien là số tiền đúng như trong câu nếu có, don_vi và loai_chi chỉ bằng mã trong danh mục).'
 const ANSWER_SYSTEM = 'Bạn trả lời câu hỏi của người dùng bằng tối đa 4 câu tiếng Việt ngắn, chỉ từ các dữ kiện (facts) được cho. '
   + 'Mỗi câu nêu một dữ kiện phải có id của dữ kiện đó trong trich_dan; không viết id vào câu trả lời. '
   + 'Giữ nguyên mọi con số, số tiền và ngày như được viết, không tự tính ra số mới. '
@@ -81,7 +85,9 @@ const ANSWER_SYSTEM = 'Bạn trả lời câu hỏi của người dùng bằng 
 
 const CODE = { type: 'string' }
 const PLAN_TOOL = { type: 'function', function: { name: 'lap_ke_hoach', description: 'Các bước tra cứu để trả lời câu hỏi', parameters: {
-  type: 'object', required: ['buoc'], properties: { buoc: { type: 'array', maxItems: 3, items: { type: 'object', required: ['cong_cu'], properties: {
+  type: 'object', required: ['buoc'], properties: {
+    chi: { type: 'object', properties: { mo_ta: { type: 'string', maxLength: 120 }, so_tien: { type: 'integer', minimum: 0 }, don_vi: CODE, loai_chi: CODE } },
+    buoc: { type: 'array', maxItems: 3, items: { type: 'object', required: ['cong_cu'], properties: {
     cong_cu: { type: 'string', enum: TOOLS }, tu_khoa: { type: 'string', maxLength: 200 },
     don_vi: CODE, quy_trinh: CODE, loai_chi: CODE, nha_cung_cap: CODE,
     trang_thai: { type: 'string', enum: Object.keys(STATUS_IN) }, nam: { type: 'integer' }, thoi_gian: { type: 'string', maxLength: 10 },
@@ -237,7 +243,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   async function run(user, step, i, cat, question) {
     if (step.tool === 'tim_ho_so') {
       const { rows, search } = await findRequests(user, step.filters, step.tuKhoa || question)
-      return { count: rows.length, search, facts: rows.map((r) => requestFact(cat, r)) }
+      return { count: rows.length, search, facts: rows.map((r) => requestFact(cat, r)), rows }
     }
     if (step.tool === 'tong_hop') {
       const res = (await rpc(user, 'ekg_hoi_tong_hop', { ...step.filters, by: step.by, ...(step.phrases.length && { phrases: step.phrases }) })) ?? {}
@@ -261,18 +267,44 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const examples = groups.flatMap((g) => (Array.isArray(g.examples) ? g.examples : []).filter((e) => e?.key).map((e) => requestFact(cat, e)))
       const all = { key: `ly-do:${i}:0`, id: `ly-do:${i}:0`, kind: 'LyDo', loai: kindLabel('LyDo'), ten: 'Tất cả',
         chiTiet: [`Số đề nghị có ghi lý do: ${Number(res.count) || 0}`, ...line('Phạm vi', step.scope)] }
-      return { count: Number(res.count) || 0, facts: [all, ...reasons, ...examples] }
+      return { count: Number(res.count) || 0, facts: [all, ...reasons, ...examples], rows: groups.map((g) => ({ text: short(g.reason) ?? '', count: Number(g.count) || 0 })) }
     }
     if (step.tool === 'ngan_sach') {
       const rows = (await rpc(user, 'ekg_hoi_ngan_sach', step.params)) ?? []
-      return { count: rows.length, facts: rows.map((b) => fact(cat, b.key, 'Budget', b.label, linesOf('Budget', b.label, b, [], cat))) }
+      return { count: rows.length, facts: rows.map((b) => fact(cat, b.key, 'Budget', b.label, linesOf('Budget', b.label, b, [], cat))), rows }
     }
     const n = await rpc(user, 'ekg_hoi_nut', { key: step.key })
     if (!n) return { count: 0, facts: [] }
     return { count: 1, facts: [fact(cat, n.key, n.kind, labelOf(n), linesOf(n.kind, labelOf(n), n.props, visibleLinks(n.links), cat, capped(n)))] }
   }
 
-  const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !/^(tong-hop|ly-do):/.test(f.key) })
+  // The spending intent the plan read, checked against the catalog and the question: an amount the question does not hold
+  // is dropped (the one amount it holds is taken instead), a unit or category not in the catalog is dropped.
+  function chiOf(raw, cat, question) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const moTa = typeof raw.mo_ta === 'string' ? raw.mo_ta.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+    const inText = moneyIn(question)
+    const soTien = Number.isSafeInteger(raw.so_tien) && inText.includes(raw.so_tien) ? raw.so_tien : inText.length === 1 ? inText[0] : null
+    const donVi = cat.lists.don_vi.has(raw.don_vi) ? raw.don_vi : null
+    const loaiChi = cat.lists.loai_chi.has(raw.loai_chi) ? raw.loai_chi : null
+    if (!moTa && soTien === null) return null
+    return { moTa: moTa || question.slice(0, 120), soTien, donVi, loaiChi,
+      donViTen: donVi && cat.lists.don_vi.get(donVi).name, loaiChiTen: loaiChi && cat.lists.loai_chi.get(loaiChi).name }
+  }
+  // What is always read before spending: the unit's budget, the same thing bought before, why such requests come back.
+  function chiSteps(chi, cat) {
+    const named = (step, label) => step && { ...step, label }
+    return [
+      chi.donVi && named(stepOf({ cong_cu: 'ngan_sach', don_vi: chi.donVi }, cat), `Ngân sách của ${chi.donViTen}`),
+      named(stepOf({ cong_cu: 'tim_ho_so', tu_khoa: chi.moTa, ...(chi.loaiChi && { loai_chi: chi.loaiChi }), trang_thai: 'da-duyet' }, cat),
+        `Các lần chi "${keywordLine(chi.moTa) || chi.moTa}" đã duyệt`),
+      named(stepOf({ cong_cu: 'ly_do', ...(chi.loaiChi ? { loai_chi: chi.loaiChi } : { tu_khoa: chi.moTa }) }, cat), 'Vì sao đề nghị loại này hay bị trả'),
+    ].filter(Boolean)
+  }
+  // The graph nodes a step lit: its first facts, the synthetic ones (sums, reasons) included.
+  const nodesOf = (facts) => facts.slice(0, 4).map((f) => ({ key: f.key, kind: f.kind, nhan: f.ten }))
+
+  const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !/^(tong-hop|ly-do):|^danh-gia$/.test(f.key) })
 
   async function fallback(user, question, cat, steps) {
     const { rows, search } = await findRequests(user, {}, question)
@@ -298,22 +330,34 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   return {
     catalog: (user) => rpc(user, 'ekg_hoi_danh_muc', {}),
 
-    async ask(user, question) {
+    // onStep receives each step as it starts and ends ({ ma, trangThai: 'dang' | 'xong' | 'loi', nhan, chiTiet?, nut? }), for
+    // the assistant's live view; it never changes the answer.
+    async ask(user, question, { onStep } = {}) {
+      const emit = (e) => { try { onStep?.(e) } catch { /* a closed stream never stops the answer */ } }
       const cauHoi = String(question).trim()
+      emit({ ma: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
       const cat = await catalogOf(user)
       let plan
       let asked = 0
+      let chi = null
       try {
         const danhMuc = Object.fromEntries(Object.entries(cat.lists).map(([field, m]) => [field, [...m].map(([ma, e]) => ({ ma, ten: e.name }))]))
         const content = JSON.stringify({ cauHoi, namHienTai: yearNow(), homNay: vnToday(now()), danhMuc: { ...danhMuc, nam: cat.years } })
-        const buoc = toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach').buoc
+        const args = toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach')
+        const buoc = args.buoc
         if (!Array.isArray(buoc)) throw new Error('plan without steps')
-        asked = buoc.length
-        plan = buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
+        chi = chiOf(args.chi, cat, cauHoi)
+        // A spending question always reads the same three things, whatever the model planned.
+        plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
+        asked = chi ? plan.length : buoc.length
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
+        emit({ ma: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
         return fallback(user, cauHoi, cat, [])
       }
+      emit({ ma: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : 'Đã hiểu câu hỏi',
+        chiTiet: chi ? [chi.moTa, chi.soTien !== null && vnd(chi.soTien), chi.donViTen].filter(Boolean).join(' · ') : plan.map((s) => s.label).join(' · '),
+        nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen }].filter(Boolean) : [] })
       if (!asked) {
         log?.info?.('hoi dap: the question is outside the data')
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null }
@@ -322,24 +366,46 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
         return fallback(user, cauHoi, cat, [])
       }
-      const ran = await Promise.all(plan.map((step, i) => run(user, step, i + 1, cat, cauHoi).catch((err) => {
+      plan.forEach((step, i) => emit({ ma: `buoc-${i + 1}`, trangThai: 'dang', nhan: step.label }))
+      const ran = await Promise.all(plan.map((step, i) => run(user, step, i + 1, cat, cauHoi).then((r) => {
+        emit({ ma: `buoc-${i + 1}`, trangThai: 'xong', nhan: step.label, chiTiet: `${r.count} kết quả`, nut: nodesOf(r.facts) })
+        return r
+      }, (err) => {
         log?.warn({ err, detail: err.detail, tool: step.tool }, 'hoi dap: step failed')
+        emit({ ma: `buoc-${i + 1}`, trangThai: 'loi', nhan: step.label, chiTiet: 'Chưa tra được' })
         return { failed: true, count: 0, facts: [] }
       })))
       if (ran.every((r) => r.failed)) throw new HttpError(502, GRAPH_DOWN)
       const steps = plan.map((s, i) => ({ tool: s.tool, label: s.label, count: ran[i].count }))
       const searches = ran.map((r) => r.search)
       const search = searches.includes('semantic') ? 'semantic' : searches.includes('keyword') ? 'keyword' : null
+      // A spending question: the rules read the budget, the prices and the reasons first, and that reading is the first fact.
+      let chiOut = null
+      const extra = []
+      if (chi) {
+        const rowsOf = (tool) => ran.find((r, i) => plan[i].tool === tool && !r.failed)?.rows ?? []
+        const budget = rowsOf('ngan_sach')[0] ?? null
+        const gia = rowsOf('tim_ho_so').filter((r) => r.props?.status === 'approved' && Number.isFinite(r.props?.amount)).map((r) => r.props.amount)
+        const goiY = goiYChi({ soTien: chi.soTien, budget, gia, lyDo: rowsOf('ly_do') })
+        chiOut = { ...chi, goiY }
+        if (goiY.chips.length) {
+          extra.push({ key: 'danh-gia', id: 'danh-gia', kind: 'TongHop', loai: 'Đánh giá của trợ lý', ten: goiY.ketLuan,
+            chiTiet: goiY.chips.map((c) => `${c.nhan}${c.canCu[0]?.fact ? ` (${c.canCu[0].fact})` : ''}`) })
+        }
+      }
+      const done = (out) => ({ ...out, chi: chiOut })
       const byId = new Map()
-      for (const f of ran.flatMap((r) => r.facts)) if (!byId.has(f.id) && byId.size < MAX_FACTS) byId.set(f.id, f)
+      for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS) byId.set(f.id, f)
       const facts = [...byId.values()]
       let a
+      emit({ ma: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
       try {
         const content = JSON.stringify({ cauHoi, facts: facts.map(({ id, loai, ten, chiTiet }) => ({ id, loai, ten, chiTiet })) })
         a = toolArgs(await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL]), 'tra_loi')
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no answer from the AI, fixed answer shown')
-        return fallback(user, cauHoi, cat, steps)
+        emit({ ma: 'viet', trangThai: 'loi', nhan: 'AI chưa viết được, dùng câu mẫu' })
+        return done(await fallback(user, cauHoi, cat, steps))
       }
       // narrate.js's rule (dates split on '/'), plus the absolute value of a negative figure ("vượt 5.000.000 đ").
       const allowed = new Set([cauHoi, ...facts.flatMap((f) => [f.ten, ...f.chiTiet])].flatMap((t) => numbersOf(t))
@@ -352,12 +418,14 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const reason = refusal(a, byId, allowed)
       if (reason) {
         log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
-        return fallback(user, cauHoi, cat, steps)
+        emit({ ma: 'viet', trangThai: 'loi', nhan: 'Câu của AI có số không khớp dữ liệu, dùng câu mẫu' })
+        return done(await fallback(user, cauHoi, cat, steps))
       }
       // Two facts can cite one node (its aggregate and its card): one chip each.
       const seen = new Set()
       const citations = [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))).filter((c) => !seen.has(c.key) && seen.add(c.key))
-      return { answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations, steps, search }
+      emit({ ma: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' })
+      return done({ answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations, steps, search })
     },
 
     async node(user, key) {

@@ -32,7 +32,8 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
-app.get('/api/processes', async (req) => {
+// The processes a person may start, as the catalog lists them. The assistant picks among the same (server/tro-ly/de-nghi.js).
+async function processCatalog(user, log) {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
@@ -40,7 +41,7 @@ app.get('/api/processes', async (req) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-    if (!canStart(links, req.user.roles)) return null
+    if (!canStart(links, user.roles)) return null
     const [fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
     try {
       const doc = parseXml(xml)
@@ -51,12 +52,14 @@ app.get('/api/processes', async (req) => {
       return { id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
-      req.log.warn({ err, definition: d.id }, 'process skipped in the catalog')
+      log.warn({ err, definition: d.id }, 'process skipped in the catalog')
       return null
     }
   }))
   return rows.filter(Boolean)
-})
+}
+app.processCatalog = processCatalog
+app.get('/api/processes', async (req) => processCatalog(req.user, req.log))
 
 app.post('/api/agent/draft', aiLimit, async (req) => {
   const { processId, text } = req.body ?? {}

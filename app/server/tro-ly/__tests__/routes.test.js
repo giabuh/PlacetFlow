@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 
-async function harness(t, { leader = true } = {}) {
+async function harness(t, { leader = true, ask, deNghi } = {}) {
   const seen = []
   const asked = []
   const gw = async (token, path, opts = {}) => {
@@ -18,8 +18,8 @@ async function harness(t, { leader = true } = {}) {
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const hoiDap = { ask: async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null }) }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap,
+  const hoiDap = { ask: ask ?? (async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null })) }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
   t.after(() => app.close())
@@ -93,4 +93,41 @@ test('the slash command door: Mattermost form posts reach the chat bot; without 
   assert.deepEqual(ok.json(), { response_type: 'ephemeral', text: 'xin chào' })
   assert.equal(seen[0].command, '/tro-giup')
   assert.equal((await form({ token: 'bad' })).statusCode, 401)
+})
+
+// The live reading: the steps as events, then the answer with the drafted request.
+const events = (body) => body.trim().split(String.fromCharCode(10, 10)).map((b) => {
+  const [e, d] = b.split(String.fromCharCode(10))
+  return [e.slice('event: '.length), JSON.parse(d.slice('data: '.length))]
+})
+
+test('GET /api/tro-ly/suy-luan streams each step, then the answer and the request drafted for a spending question', async (t) => {
+  const drafted = []
+  const { call } = await harness(t, {
+    ask: async (_user, q, { onStep }) => {
+      onStep({ ma: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
+      onStep({ ma: 'buoc-1', trangThai: 'xong', nhan: 'Ngân sách', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách' }] })
+      return { answer: { text: 'Gửi được.', by: 'ai' }, citations: [], steps: [], search: null, chi: { moTa: q, soTien: 80e6, goiY: { muc: 'ok' } } }
+    },
+    deNghi: { soan: async (user, q) => (drafted.push([user.username, q]), { processId: 'mua-sam:1:a', key: 'mua-sam', name: 'Mua sắm', values: {}, conThieu: [], buocDuyet: [], dieu: [{ ma: 'qc', ref: 'Điều 5', tieuDe: 'Thẩm quyền' }], boi: 'ai' }) },
+  })
+  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua laptop 80 triệu được không?')}`)
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /text\/event-stream/)
+  const ev = events(res.body)
+  assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}:${d.trangThai ?? ''}`), ['buoc:hieu:dang', 'buoc:buoc-1:xong', 'buoc:de-nghi:dang', 'buoc:de-nghi:xong', 'ket-qua::'])
+  assert.deepEqual(ev[3][1].nut.map((n) => n.key), ['Process:mua-sam', 'Clause:qc#Điều 5'])
+  assert.equal(ev.at(-1)[1].deNghi.key, 'mua-sam')
+  assert.deepEqual(drafted, [['nv.mkt', 'Mua laptop 80 triệu được không?']])
+})
+
+test('the live reading: a short question is a 400 before the stream; a failure is a loi event; no spending, no draft', async (t) => {
+  const { call } = await harness(t, { ask: async () => { throw new HttpError(502, 'Chưa tra cứu được đồ thị, hãy thử lại sau') } })
+  assert.equal((await call('GET', '/api/tro-ly/suy-luan?cau=a')).statusCode, 400)
+  assert.deepEqual(events((await call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body),
+    [['loi', { message: 'Chưa tra cứu được đồ thị, hãy thử lại sau' }]])
+  const plain = await harness(t)
+  const ev = events((await plain.call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body)
+  assert.deepEqual(ev.map(([e]) => e), ['ket-qua'])
+  assert.equal(ev[0][1].deNghi, null)
 })

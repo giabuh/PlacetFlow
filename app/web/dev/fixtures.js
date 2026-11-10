@@ -372,6 +372,7 @@ export const hoiDapAnswer = () => ({
     { tool: 'ngan_sach', label: 'Xem ngân sách năm nay', count: 1 },
   ],
   search: 'semantic',
+  chi: null,
   cach: 'ai',
   rieng: true,
 })

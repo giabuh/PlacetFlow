@@ -19,7 +19,8 @@ const fixed = (text) => ({ answer: { text, by: 'mau' }, citations: [], steps: []
 
 export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
   // user: { username, name, roles, token } (the asker's own token); kenh: 'web' | 'rieng' | 'kenh' | 'lenh'.
-  async function hoi({ user, text, kenh, kenhTen = '' }) {
+  // onStep: each step of the reading as it happens (the web's live view); deNghi: drafts the request a spending question asks for.
+  async function hoi({ user, text, kenh, kenhTen = '', onStep }) {
     const start = now()
     const p = parse(text)
     const row = { username: user.username, ho_ten: user.name ?? '', roles: user.roles ?? [], kenh, kenh_ten: kenhTen, lenh: p.lenh,
@@ -36,7 +37,7 @@ export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
 
     let a
     try {
-      a = await queue.run(user.username, () => orDown(GRAPH_DOWN, () => hoiDap.ask(user, p.text)))
+      a = await queue.run(user.username, () => orDown(GRAPH_DOWN, () => hoiDap.ask(user, p.text, { onStep })))
     } catch (err) {
       if (err instanceof Busy) {
         log({ cach: 'ai', ket_qua: err.code, tra_loi: '', so_can_cu: 0 })
@@ -50,7 +51,7 @@ export function createTroLy({ hoiDap, queue, nhatKy, now = Date.now }) {
     // the log's unanswered list fills with answers that were in fact fine.
     log({ cach, ket_qua: a.citations.length ? 'tra-loi' : 'khong-du', tra_loi: a.answer.text, so_can_cu: a.citations.length })
     // Every Hỏi đáp tool reads data scoped to the asker (plan 2 marks the shared ones, quy chế).
-    return { ...a, cach, rieng: true }
+    return { ...a, chi: a.chi ?? null, cach, rieng: true }
   }
 
   return { hoi }
