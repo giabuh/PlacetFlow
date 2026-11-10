@@ -512,3 +512,19 @@ test('only_if_not_found that cannot be read stays off, so both steps run, and th
   }
   for (const flag of [true, false, 'true', 'không', null, '', undefined]) assert.equal(note(three({ approvals: steps(flag) }, withCb), 'not_found_unread'), undefined, String(flag))
 })
+
+test('part 3 keeps at most three writes to known sources and columns, from the form\'s fields or a fixed value; the rest is a note', () => {
+  const ncc = { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
+    cot: { ma_ncc: { nhan: 'Mã', kieu: 'text', thu_tu: 1 }, ten: { nhan: 'Tên', kieu: 'text', thu_tu: 2 }, stk: { nhan: 'STK', kieu: 'text', thu_tu: 3 } } }
+  const catalog = { ...CATALOG, sources: [...CATALOG.sources, ncc] }
+  const ask = (writes) => repairPart(3, { template: 'phieu-phe-duyet', approvals: [], writes }, { catalog, base: sanitizePartial(first, 3) })
+  const good = { view: 'mh_ncc', op: 'them', key: { column: 'ma_ncc', from: 'muc1' }, fields: [{ column: 'ten', from: 'title' }, { column: 'stk', value: 'chưa có' }] }
+  const r = ask([good, { ...good, view: 'khong_co' }, { ...good, key: { column: 'ma_ncc', from: 'khongCo' } }, { ...good, fields: [{ column: 'ma_ncc', from: 'title' }] }])
+  assert.deepEqual(r.ghi, [{ view: 'mh_ncc', op: 'them', key: { column: 'ma_ncc', from: 'muc1' },
+    fields: [{ column: 'ten', from: 'title', value: null }, { column: 'stk', from: null, value: 'chưa có' }] }])
+  assert.deepEqual(r.notes.filter((n) => n.code === 'write_dropped'), [{ step: 6, kind: 'dropped', code: 'write_dropped', params: {} }])
+  assert.deepEqual(ask([good, good, good, good]).ghi.length, 3)
+  assert.ok(ask([good, good, good, good]).notes.some((n) => n.code === 'cut' && n.params.what === 'writes'))
+  assert.equal('ghi' in ask([]), false)
+  assert.equal('ghi' in ask('x'), false)
+})

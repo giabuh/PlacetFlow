@@ -23,7 +23,7 @@ const NO = new Set(['false', 'khong', 'sai'])
 export const NOTE_CODES = ['description_used', 'description_blanked', 'field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated', 'field_dropped', 'name_blanked', 'title_made_required', 'title_added',
   'cut', 'source_unknown', 'source_repeated', 'source_cycle', 'source_from_fixed', 'source_no_key', 'source_order', 'source_personal', 'source_from_sender', 'rule_dropped', 'not_found_row',
   'routing_unread', 'level_unknown', 'approver_missing', 'approver_partial', 'approver_column_dropped', 'approver_group_unused', 'approval_dropped', 'not_found_no_column', 'not_found_unread', 'level_single_step', 'routing_all_run', 'approver_reads', 'no_approvals', 'no_template', 'both_run', 'fallback_added', 'escalate_fixed', 'routing_all_levels',
-  'criteria_dropped', 'catalog_cut', 'part_failed']
+  'criteria_dropped', 'write_dropped', 'catalog_cut', 'part_failed']
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const list = (v) => (Array.isArray(v) ? v : [])
 const present = (v) => v !== undefined && v !== null && v !== ''
@@ -485,6 +485,25 @@ function readCriteria(raw, notes) {
   return lines
 }
 
+// A proposed write survives only when its source, columns and form fields exist; it rides beside the spec (spec.js cannot hold it).
+function readWrites(raw, spec, sources, notes) {
+  const fields = new Set(spec.fields.map((f) => f.id))
+  const isField = (f) => typeof f === 'string' && fields.has(f)
+  const ok = (w) => {
+    const cot = isObject(w) ? sources[w.view]?.cot : null
+    const col = (c) => typeof c === 'string' && Object.hasOwn(cot ?? {}, c)
+    const columns = Array.isArray(w?.fields) ? [w.key?.column, ...w.fields.map((f) => f?.column)] : []
+    return Boolean(cot) && Object.hasOwn(sources, w.view) && ['them', 'sua'].includes(w.op) && isObject(w.key) && col(w.key.column) && isField(w.key.from)
+      && w.fields.length > 0 && w.fields.every((f) => isObject(f) && col(f.column) && (isField(f.from) || (typeof f.value === 'string' && f.value.length <= 200 && !steers(f.value) && !/[$#]\{/.test(f.value))))
+      && new Set(columns).size === columns.length
+  }
+  const all = list(raw)
+  const good = all.filter(ok)
+  if (good.length < all.length) notes.push({ step: 6, kind: 'dropped', code: 'write_dropped', params: {} })
+  return capped(good, 3, 'writes', 6, notes).map((w) => ({ view: w.view, op: w.op, key: { column: w.key.column, from: w.key.from },
+    fields: w.fields.map((f) => (isField(f.from) ? { column: f.column, from: f.from, value: null } : { column: f.column, from: null, value: cleanText(f.value, 200) })) }))
+}
+
 function repairPart3(args, spec, sources, catalog, notes) {
   if (present(args.approvals) && !Array.isArray(args.approvals)) return null
   const routing = readRouting(args.routing, spec, sources, notes)
@@ -504,6 +523,7 @@ function repairPart3(args, spec, sources, catalog, notes) {
   return {
     part: { ...(routing && { routing }), approvals, document: { template, ...(stepName && { stepName }) } },
     aiCriteria: readCriteria(args.ai_criteria, notes),
+    ghi: readWrites(args.writes, spec, sources, notes),
   }
 }
 
@@ -575,7 +595,7 @@ export function repairPart(part, given, { catalog, base }) {
   const notes = []
   const start = finishSpec(base)
   let spec
-  let aiCriteria
+  let aiCriteria, ghi
   if (part === 1) {
     const own = repairPart1(args, notes)
     if (!own) return null
@@ -588,7 +608,8 @@ export function repairPart(part, given, { catalog, base }) {
     const own = repairPart3(args, start, sources, catalog, notes)
     if (!own) return null
     aiCriteria = own.aiCriteria
+    ghi = own.ghi
     spec = finishSpec({ ...base, ...own.part })
   }
-  return { spec, notes, ...(aiCriteria?.length && { aiCriteria }), triedNeverSet: neverSetKeys(args) }
+  return { spec, notes, ...(aiCriteria?.length && { aiCriteria }), ...(ghi?.length && { ghi }), triedNeverSet: neverSetKeys(args) }
 }

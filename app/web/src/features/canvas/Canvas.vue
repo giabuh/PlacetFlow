@@ -445,11 +445,11 @@ function openAssistant(text = '') {
   side.value = 'assistant'
   store.select(null)
 }
-async function handoff({ spec, notes, aiCriteria }) {
+async function handoff({ spec, notes, aiCriteria, ghi }) {
   assistantError.value = ''
   let answer
   try {
-    answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria } })
+    answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
   } catch (e) {
     assistantError.value = e?.message || 'Lỗi không rõ'
     return

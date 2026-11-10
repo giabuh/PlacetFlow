@@ -11,7 +11,7 @@ export const emptyParts = () => PARTS.map(() => 'todo')
 export const formHasContent = (spec) => Boolean(spec && (spec.name?.trim() || spec.description?.trim() || spec.department?.trim() || spec.fields?.length || spec.lookups?.length || spec.rules?.length || spec.approvals?.length || spec.document?.template))
 // status: idle | running | busy | finished | stopped | part1-failed | unavailable | limited | busy-timeout | failed-other
 export function createRun({ description, send, wait = sleep, now = Date.now, onChange = () => {} }) {
-  const state = { status: 'idle', parts: emptyParts(), spec: null, notes: {}, aiCriteria: [], failedAt: null, message: '' }
+  const state = { status: 'idle', parts: emptyParts(), spec: null, notes: {}, aiCriteria: [], ghi: [], failedAt: null, message: '' }
   const inputs = {}
   let generation = 0
   const change = () => onChange(state)
@@ -44,7 +44,7 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
       // A retry reruns the later parts, since they reference the one retried.
       state.parts = state.parts.map((s, i) => (i + 1 === part ? 'doing' : i + 1 > part ? 'todo' : s))
       for (let p = part; p <= 3; p++) delete state.notes[p]
-      if (part === 3) state.aiCriteria = []
+      if (part === 3) { state.aiCriteria = []; state.ghi = [] }
       inputs[part] = state.spec ?? undefined
       if (part === 1) delete inputs[1]
       set({ status: 'running', failedAt: null })
@@ -60,6 +60,7 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
       state.spec = answer.spec
       state.notes[part] = answer.notes
       if (answer.aiCriteria) state.aiCriteria = answer.aiCriteria
+      if (answer.ghi) state.ghi = answer.ghi
       state.parts[part - 1] = answer.status === 'ok' ? 'done' : 'failed'
       // With no fields most rules would be dropped, so two more calls buy an almost empty draft.
       if (part === 1 && answer.status !== 'ok') { set({ status: 'part1-failed', failedAt: 1 }); return }
@@ -99,7 +100,7 @@ export function clearGoiY(storage, draftKey) {
 }
 const quoted = (text) => `"${text}"`
 // What a cut note counts, by the list the repair capped.
-const CUT_WHAT = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI' }
+const CUT_WHAT = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
 const STEPS_OF = (steps) => steps.join(' và ')
 // Through t() at render time: the note texts follow the organization's words, and the server holds none of them.
 const TEXT = {
@@ -143,6 +144,7 @@ const TEXT = {
   escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các bước trước và chỉ xem được; muốn đổi thì xóa bước đó rồi thêm lại ở bước 5.`,
   routing_all_levels: () => `Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở bước 5.`,
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
+  write_dropped: () => 'Đã bỏ khối ghi dữ liệu trỏ tới nguồn, cột hoặc mục không có.',
   catalog_cut: () => 'Danh mục quá dài nên trợ lý chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
   part_failed: ({ steps }) => `Trợ lý chưa gợi ý được phần này. Hãy tự điền bước ${STEPS_OF(steps)}.`,
 }
