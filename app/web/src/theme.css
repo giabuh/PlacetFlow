@@ -397,3 +397,7 @@ main > [data-theme-legacy] {
 @media (prefers-reduced-motion: reduce) {
   .rise-in, .reveal-x, .grow-x { animation: none; }
 }
+/* v-reveal (ui/reveal.js): a block not yet scrolled to holds its entrance at the first frame. */
+.reveal-wait, .reveal-wait * {
+  animation-play-state: paused;
+}

@@ -17,6 +17,7 @@ import { askAssistant } from '../tro-ly/ask.js'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
+import { vReveal } from '../../ui/reveal.js'
 import UiLineChart from '../../ui/UiLineChart.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -189,14 +190,14 @@ const closeSource = () => { sourceToken++; source.value = null }
       </UiStatCard>
     </div>
 
-    <div class="rise-in" :style="delay(380)">
+    <div v-reveal class="rise-in" :style="delay(380)">
     <BanTinPanel :ban-tin="banTin" :can-ask="hoiDap" @hoi="askFromCard" @open="(l) => l.query?.['dinh-muc'] && nextTick(() => showTarget(`dinh-muc-${l.query['dinh-muc']}`))" />
     </div>
 
     <template v-if="data">
       <!-- One grid: with the leader's quotas, what just happened sits under the flow; else beside it. -->
-      <div class="rise-in grid gap-3 lg:grid-cols-5" :style="delay(480)">
-        <div class="min-w-0 lg:col-span-3">
+      <div class="grid gap-3 lg:grid-cols-5">
+        <div v-reveal class="rise-in min-w-0 lg:col-span-3" :style="delay(480)">
           <UiPanel v-if="chart?.kind === 'lines'" id="luu-luong" :title="`Lưu lượng ${t('hoSo')} (${data.days} ngày)`" :description="chart.series.map((s) => `${s.label}: ${number(sum(s.values))}`).join(' · ')">
             <UiLineChart :labels="chart.labels" :series="chart.series" :aria-label="lineLabel" />
           </UiPanel>
@@ -214,14 +215,14 @@ const closeSource = () => { sourceToken++; source.value = null }
           </UiPanel>
         </div>
         <!-- Leader: the units' limits beside the flow, as in the V2 sketch; only when the answer holds them. -->
-        <UiPanel v-if="Array.isArray(data.quotas)" class="min-w-0 lg:col-span-2 lg:row-span-2" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức năm">
+        <UiPanel v-if="Array.isArray(data.quotas)" v-reveal class="rise-in min-w-0 lg:col-span-2 lg:row-span-2" :style="delay(560)" :title="`Định mức theo ${t('donVi')}`" description="Đã dùng so với hạn mức năm">
           <UiQuotaList :quotas="data.quotas">
             <template #action="{ quota }">
               <UiButton variant="link" size="sm" :aria-label="`Nguồn của định mức ${quota.unit}`" @click="openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)">Nguồn</UiButton>
             </template>
           </UiQuotaList>
         </UiPanel>
-        <UiPanel class="min-w-0" :class="Array.isArray(data.quotas) ? 'lg:col-span-3' : 'lg:col-span-2'" title="Vừa diễn ra">
+        <UiPanel v-reveal class="rise-in min-w-0" :class="Array.isArray(data.quotas) ? 'lg:col-span-3' : 'lg:col-span-2'" :style="delay(160)" title="Vừa diễn ra">
           <ul v-if="data.activity?.length" class="flex flex-col gap-3">
             <li v-for="(a, i) in data.activity" :key="i" class="flex items-baseline justify-between gap-3 text-small">
               <span class="min-w-0 wrap-anywhere">{{ a.text }}</span>
@@ -232,7 +233,7 @@ const closeSource = () => { sourceToken++; source.value = null }
         </UiPanel>
       </div>
 
-        <UiPanel v-if="Array.isArray(data.table)" class="rise-in min-w-0" :style="delay(580)" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
+        <UiPanel v-if="Array.isArray(data.table)" v-reveal class="rise-in min-w-0" :style="delay(160)" :title="`Theo ${t('quyTrinh')}`" description="Đang chạy là số hiện tại; các cột khác tính trong kỳ. Bấm vào số để xem nguồn." flush>
           <UiTable :columns="processColumns" :rows="data.table" row-key="key" :empty="`Chưa có ${t('quyTrinh')} nào trong phạm vi.`">
             <template #cell-name="{ row }"><span :id="`quy-trinh-${row.key}`">{{ row.name }}</span></template>
             <template #cell-rate="{ row }">
