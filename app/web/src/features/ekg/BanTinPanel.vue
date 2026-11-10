@@ -162,7 +162,7 @@ const close = () => {
     <p v-if="note" role="status" class="text-small font-semibold text-green">{{ note }}</p>
 
     <ul class="grid gap-3" :class="columns">
-      <li v-for="c in shown" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
+      <li v-for="c in shown" :id="`the-${c.key}`" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
         <div class="flex items-start justify-between gap-3">
           <span class="shrink-0 rounded-pill px-2.5 py-0.5 text-micro font-semibold" :class="TAG[c.muc] ?? 'bg-paper text-steel'">{{ MUC[c.muc] ?? 'Cần biết' }}</span>
           <span v-if="c.so != null || c.nhanSo" class="min-w-0 text-right text-micro text-fog wrap-anywhere">

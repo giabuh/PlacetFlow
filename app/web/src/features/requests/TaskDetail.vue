@@ -3,7 +3,7 @@
      initiator's supplement step. For a review step, the assistant's suggestion ("Gợi ý của trợ lý") sits at the top,
       the case and department data collapse into "▸ Chi tiết hồ sơ" by default, and the decision panel stays visible. -->
 <script setup>
-import { ref, computed, watch, inject, h, onMounted } from 'vue'
+import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
 import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.js'
 import { RUN, REFRESH } from '../../core/run.js'
@@ -17,6 +17,8 @@ import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.js
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
 import { gon } from '../tro-ly/gon.js'
+import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
+import { openAssistant } from '../tro-ly/ask.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -101,6 +103,11 @@ onMounted(loadImpact)
 watch(() => [props.task.id, props.impact, props.initialImpact], loadImpact)
 const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
 const hasAside = computed(() => (isReview.value || isStaff.value) && !!(lienThong.value || verdict.value || linked.value.length || props.task.ai || showImpact.value))
+// The assistant answers about this case while it is open (spec trợ lý theo trang): review and staff steps only.
+const pageCtx = computed(() => ((isReview.value || isStaff.value) && !lienThong.value
+  ? { loai: 'ho-so', id: props.task.id, ten: props.task.details?.find((d) => d.id === 'title')?.value ?? props.task.name } : null))
+watch(pageCtx, (now, before) => { if (before) roiTrang(before); if (now) datTrang(now) }, { immediate: true })
+onBeforeUnmount(() => { if (pageCtx.value) roiTrang(pageCtx.value) })
 const twoColumns = computed(() => hasAside.value && (!collapsible.value || showDetails.value))
 
 const budgetSource = computed(() => impact.value?.budget ?? (impact.value?.goiY?.nganSach ? {
@@ -238,9 +245,10 @@ const download = (key) => runTask('Đang tải…', async () => {
 
     <p v-if="collapsible && caseSummary" class="text-title font-medium text-charcoal wrap-anywhere">{{ caseSummary }}</p>
 
-    <GoiYTroLy v-if="impactLoading || impact?.goiY" :goi-y="impact?.goiY" :loading="impactLoading">
+    <div v-if="impactLoading || impact?.goiY" id="goi-y-tro-ly">
+    <GoiYTroLy :goi-y="impact?.goiY" :loading="impactLoading">
       <template v-if="bar || impact?.goiY?.gia" #hinh>
-        <div v-if="bar && nganSach" class="flex flex-col gap-1">
+        <div v-if="bar && nganSach" id="goi-y-ngan-sach" class="flex flex-col gap-1">
           <div class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img"
             :aria-label="`Đã dùng ${gon(nganSach.daDung)} · khoản này ${gon(nganSach.khoanNay)} · còn ${gon(nganSach.con)}`">
             <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
@@ -254,8 +262,10 @@ const download = (key) => runTask('Đang tải…', async () => {
       </template>
       <template v-if="isReview" #nut>
         <UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton>
+        <UiButton variant="link" @click="openAssistant">Hỏi thêm về {{ t('hoSo') }} này</UiButton>
       </template>
     </GoiYTroLy>
+    </div>
 
     <div v-if="collapsible">
       <UiButton :aria-expanded="showDetails" :aria-controls="hasAside ? 'case-details case-aside' : 'case-details'" @click="showDetails = !showDetails">
@@ -288,7 +298,7 @@ const download = (key) => runTask('Đang tải…', async () => {
             </dl>
           </section>
 
-          <AiOpinion v-if="!isSupplement && task.ai && !hasAside" :ai="task.ai" inset />
+          <AiOpinion v-if="!isSupplement && task.ai && !hasAside" id="ai-tham-dinh" :ai="task.ai" inset />
           <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
           <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
           <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
@@ -338,7 +348,7 @@ const download = (key) => runTask('Đang tải…', async () => {
       <aside v-if="hasAside" id="case-aside" :hidden="collapsible && !showDetails" class="min-w-0 flex-col gap-4" :class="collapsible && !showDetails ? 'hidden' : 'flex'" aria-label="Dữ liệu liên thông">
         <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
         <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
-        <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
+        <UiPanel v-if="verdict" id="kiem-tra-luat" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
           <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
           <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
             <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
@@ -346,7 +356,7 @@ const download = (key) => runTask('Đang tải…', async () => {
           <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
           <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
         </UiPanel>
-        <UiPanel v-for="card in linked" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
+        <UiPanel v-for="card in linked" :id="`doi-chieu-${card.name}`" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
           <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
           <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
           <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
@@ -357,7 +367,7 @@ const download = (key) => runTask('Đang tải…', async () => {
             </template>
           </dl>
         </UiPanel>
-        <AiOpinion v-if="task.ai" :ai="task.ai" />
+        <AiOpinion v-if="task.ai" id="ai-tham-dinh" :ai="task.ai" />
       </aside>
     </div>
 
