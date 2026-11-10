@@ -3,6 +3,8 @@
 -- api.phieu_chuyen (each move logged with who), a receive address only with its secret, and a reported fix of a conflict left
 -- alone while its ticket is still open. Everything is undone by the ROLLBACK.
 BEGIN;
+-- The Node-RED demo (DEMO=1) sets this source's address at startup; the test starts from none.
+DELETE FROM api.nguon_ghi WHERE view = 'ngoai_nha_cung_cap';
 DO $$ DECLARE dx bigint; BEGIN
   INSERT INTO ekg.de_xuat (loai, khoa_van_tay, doi_tuong, noi_dung, don_vi, trang_thai)
   VALUES ('xung-dot', 'xung-dot:test:027', 'Vendor:test027', '{"title": "Dữ liệu lệch thử"}', 'mh', 'cho-kiem-tra') RETURNING id INTO dx;
