@@ -4,15 +4,26 @@
 // own sentence stays as the card's detail.
 const MUC = { 'nghiem-trong': 'chan', cao: 'chan', 'trung-binh': 'luu-y' }
 // A name in a verdict: at most n words, so the verdict stays at most 12.
-const ten = (s, n = 4) => { const w = String(s ?? '').trim().split(/\s+/); return w.length > n ? `${w.slice(0, n).join(' ')}…` : w.join(' ') }
+// Only words count: a separator such as "-" or "·" is not one, and a cut never ends on a separator.
+const isWord = (w) => /[\p{L}\d]/u.test(w)
+const ten = (s, n = 4) => {
+  const all = String(s ?? '').trim().split(/\s+/)
+  const kept = []
+  for (const w of all) {
+    if (isWord(w) && kept.filter(isWord).length === n) break
+    kept.push(w)
+  }
+  while (kept.length && !isWord(kept.at(-1))) kept.pop()
+  return kept.length < all.length ? `${kept.join(' ')}…` : kept.join(' ')
+}
 const XEM = { overdue: 'Xem hồ sơ', budgetRunOut: 'Xem định mức', dataConflict: 'Xem đề xuất sửa', sharedContact: 'Mở nhà cung cấp', warrantySoon: 'Xem tài sản' }
 
 function body(item, viewer) {
   const f = item.facts ?? {}
   switch (item.code) {
-    case 'overdue': return { so: f.count, nhanSo: 'hồ sơ quá hạn', ketLuan: `${ten(f.step, 3)} · ${ten(f.process, 3)} đang kẹt ${f.days} ngày`,
+    case 'overdue': return { so: f.count, nhanSo: 'hồ sơ quá hạn', ketLuan: `${ten(f.step)} · ${ten(f.process, 3)} đang kẹt ${f.days} ngày`,
       nut: [{ ma: 'nhac', nhan: 'Nhắc người duyệt' }, ...(viewer.leader ? [{ ma: 'giao-tam', nhan: 'Giao tạm cho…' }] : [])] }
-    case 'budgetRunOut': return { so: f.daysLeft, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `${ten(f.unitName)} hết ngân sách trước cuối năm`,
+    case 'budgetRunOut': return { so: f.daysLeft, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `${ten(f.unitName, 6)} hết ngân sách trước cuối năm`,
       nut: [{ ma: 'hoi', nhan: 'Hỏi trợ lý', cau: `Ngân sách ${f.unitName} còn bao nhiêu, đề nghị nào đang chờ?` }] }
     case 'dataConflict': return { so: f.days > 0 ? f.days : 'Mới', nhanSo: f.days > 0 ? 'ngày chưa sửa' : 'phát hiện hôm nay',
       ketLuan: `${ten(f.concept)} ${ten(f.vendor)} lệch giữa hai phòng`, nut: [] }

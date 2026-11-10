@@ -7,7 +7,8 @@ const item = (code, level, facts, extra = {}) => ({ key: `${code}:1`, code, leve
   path: [{ fact: 'căn cứ' }], link: { route: 'operations', query: {} }, ...extra })
 const LEADER = { leader: true, heads: [] }
 const HEAD = { leader: false, heads: ['kho'] }
-const words = (s) => s.trim().split(/\s+/).length
+// Words only: separators like "-" and "·" are not counted.
+const words = (s) => s.trim().split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)).length
 
 test('overdue: the count, who to nudge, and hand-over for leaders only', () => {
   const i = item('overdue', 'cao', { count: 3, process: 'Mua sắm', step: 'Trưởng phòng duyệt', processKey: 'mua-sam', stepKey: 'tp-duyet', days: 9 })
@@ -47,4 +48,14 @@ test('an unknown kind still makes a card from its sentence', () => {
   const t = theOf(item('moi', 'thap', {}), LEADER)
   assert.equal(t.muc, 'ok')
   assert.deepEqual(t.nut.map((n) => n.ma), ['xem'])
+})
+
+test('a unit name with a dash is kept whole when it fits, and a cut never ends on the dash', () => {
+  const b = (unitName) => theOf(item('budgetRunOut', 'cao', { unitName, daysLeft: 9, left: 1 }), LEADER).ketLuan
+  assert.equal(b('Phòng Hành chính - Tổng hợp'), 'Phòng Hành chính - Tổng hợp hết ngân sách trước cuối năm')
+  assert.equal(b('Phòng Hành chính - Tổng hợp và Quản trị'), 'Phòng Hành chính - Tổng hợp và… hết ngân sách trước cuối năm')
+  const s = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In - Mẫu Việt' }), LEADER).ketLuan
+  assert.equal(s, 'Công ty In - Mẫu… trùng liên hệ với nội bộ')
+  const d = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In Mẫu - Việt' }), LEADER).ketLuan
+  assert.equal(d, 'Công ty In Mẫu… trùng liên hệ với nội bộ')
 })
