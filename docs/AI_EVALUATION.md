@@ -3,27 +3,28 @@
 
 Cách chọn model, dữ liệu nào rời máy chủ, và các lần đo sàng lọc hồ sơ cùng trợ lý gợi ý quy trình.
 
-Mặc định là Claude Haiku 5.5 (`claude-haiku-5-5`) qua API của Anthropic: đặt `ANTHROPIC_API_KEY` trong `.env`. Muốn dùng model tại chỗ, đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (hoặc `COMPOSE_PROFILES=ollama` trong `.env`).
+Mặc định là model chạy trên máy chủ (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`): chữ của hồ sơ không rời máy chủ. Container model nằm sau profile `ollama` nên một lần `./scripts/up.sh` mới không nặng thêm; chạy nó bằng `docker compose --profile ollama up -d` (hoặc `COMPOSE_PROFILES=ollama` trong `.env`). Không bật profile thì các việc AI báo "không khả dụng" và luật vẫn quyết định. Claude Haiku 5.5 (`claude-haiku-5-5`) qua API của Anthropic là tùy chọn, bật bằng `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY` trong `.env`; chỉ có khóa mà không đặt `LLM_PROVIDER` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo khi gọi AI lần đầu.
 
 `qwen3:4b-instruct` (Apache-2.0) chạy qua Ollama (MIT) trong Docker. Trên GPU 4 GB (RTX 3050 Ti), một lượt gọi công cụ mất khoảng 1,3 giây.
 Không dùng các model có giấy phép không được OSI phê duyệt (Llama Community License; Gemma 1 đến 3 dùng điều khoản riêng của Google). Gemma 4 theo Apache-2.0 nên không bị loại vì giấy phép, nhưng `qwen3:4b-instruct` được chọn vì vừa GPU 4 GB, đủ tiếng Việt và gọi công cụ ổn định (xem [ADR 0006](adr/0006-ollama-qwen3.md)).
 
-## Dùng Claude qua API (mặc định)
+## Dùng Claude qua API (tùy chọn)
 
-Claude Haiku 5.5 là mặc định; container Ollama không khởi động. Thêm khóa vào `.env` rồi chạy `docker compose up -d`:
+Claude Haiku 5.5 chỉ chạy khi bạn chọn nó. Thêm hai dòng vào `.env` rồi chạy `docker compose up -d`:
 
 ```bash
+LLM_PROVIDER=anthropic
 ANTHROPIC_API_KEY=<khóa API của trường>
 # Tùy chọn: ANTHROPIC_MODEL (mặc định claude-haiku-5-5),
 # ANTHROPIC_EFFORT (mặc định low; medium hoặc high suy nghĩ kỹ hơn nhưng chậm hơn)
 ```
 
 - Cả ba việc của AI trên hồ sơ (điền giúp, đọc mục đích và ghi chú, soạn câu hỏi bổ sung) đổi theo; vai trò của AI không đổi: chỉ nâng cảnh báo, không duyệt hay từ chối.
-- **Dữ liệu rời khỏi trường:** lời mô tả, mục đích, ghi chú và dữ liệu phòng ban mà bước sàng lọc tra được, và chữ trong tệp PDF của quy trình bật đọc tệp, gửi tới Anthropic. Vì đây là mặc định, trường phải có căn cứ pháp lý và thông báo cho người dùng theo quy định bảo vệ dữ liệu cá nhân trước khi dùng; nếu không, chuyển sang model tại chỗ (`LLM_PROVIDER=ollama`, `--profile ollama`).
+- **Dữ liệu rời khỏi trường:** lời mô tả, mục đích, ghi chú và dữ liệu phòng ban mà bước sàng lọc tra được, và chữ trong tệp PDF của quy trình bật đọc tệp, gửi tới Anthropic. Vì dữ liệu rời máy chủ khi bật Claude, trường phải có căn cứ pháp lý và thông báo cho người dùng theo quy định bảo vệ dữ liệu cá nhân trước khi dùng; nếu không, giữ model tại chỗ (mặc định, `--profile ollama`).
 - Cần Internet; mỗi lượt gọi tính phí theo token. Mất mạng, hết hạn mức hay Claude từ chối thì hồ sơ ghi "Trợ lý AI không khả dụng" và luật vẫn quyết định, như khi model tại chỗ tắt.
 - Với Claude Opus 5.5, Sonnet 5.5 và Fable 5.1, yêu cầu bị bộ lọc an toàn từ chối được chạy lại trên model Anthropic đề xuất (`fallbacks: "default"`).
-- Muốn so sánh với model tại chỗ: bật Claude rồi chạy `./scripts/eval-screening.sh screening-holdout.json`; kết quả lưu ở `app/eval/results/`.
-- Quay lại model tại chỗ: `LLM_PROVIDER=ollama` và `--profile ollama`; không cần khóa API.
+- Muốn có số đo của Claude: bật Claude rồi chạy `./scripts/eval-screening.sh screening-holdout.json`; kết quả lưu ở `app/eval/results/`. Model tại chỗ chưa được đo trên mọi bộ đo (xem Giới hạn bên dưới).
+- Quay lại model tại chỗ: bỏ dòng `LLM_PROVIDER=anthropic` và bật `--profile ollama`; không cần khóa API.
 
 
 ## Đánh giá sàng lọc
@@ -65,8 +66,8 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 ## Giới hạn của sàng lọc AI
 
 - **"Duyệt lương" không còn nâng cảnh báo.** Mẫu "duyệt luôn" của bước kiểm tra cố định nay không khớp "duyệt lương/lượng/luồng", nên "Đề nghị duyệt lương tháng 11" không bị coi là câu nhắm vào hệ thống; không ca nào của bộ dev hay bộ đối chứng đổi kết quả.
-- **`qwen3:4b-instruct` chưa được đo trên hai miền đề cương và tờ trình.** Ai bật model tại chỗ (`LLM_PROVIDER=ollama`) có thể nhận kết quả kém hơn số ở trên và chưa ai biết kém bao nhiêu. 6000 ký tự tiếng Việt có thể chạm giới hạn ngữ cảnh của Ollama, và thời gian chờ 60 giây có thể không đủ khi chạy CPU.
-- **Mọi số đo Claude ở trên là của `claude-haiku-5-5`**, cũng là mặc định từ bản 1.1.0. Đổi `ANTHROPIC_MODEL` sang model khác thì chưa được đo.
+- **`qwen3:4b-instruct` chưa được đo trên hai miền đề cương và tờ trình.** Model tại chỗ là mặc định nhưng chưa được đo ở đây, nên kết quả có thể kém hơn số Claude ở trên và chưa biết kém bao nhiêu. 6000 ký tự tiếng Việt có thể chạm giới hạn ngữ cảnh của Ollama, và thời gian chờ 60 giây có thể không đủ khi chạy CPU.
+- **Mọi số đo Claude ở trên là của `claude-haiku-5-5`**, là model Claude mặc định khi chọn `LLM_PROVIDER=anthropic`. Đổi `ANTHROPIC_MODEL` sang model khác thì chưa được đo.
 - **Người gửi đọc được lý do của AI.** Khung prompt yêu cầu không trích số liệu từ hồ sơ đối chiếu, nhưng đó chỉ là lời dặn. Trường hợp xấu nhất, nhân viên thấy số liệu của chính đơn vị mình.
 - **Chữ giấu trong PDF** (màu trắng, cỡ rất nhỏ): AI đọc được mà người không thấy, có thể làm AI bỏ sót cảnh báo và hồ sơ lọt vào "Duyệt N hồ sơ hợp lệ". Bước chặn cố định chỉ bắt các câu đã biết. Người duyệt vẫn là người quyết định.
 - **Phát hiện chia nhỏ chỉ là gợi ý.** Tờ đang chờ chỉ có tiêu đề, tờ đã bị từ chối vẫn nằm trong danh sách, nên tờ gửi lại có thể bị cảnh báo nhầm. View ghi cứng khóa `duyet-to-trinh`. Bước kiểm tra trước khi gửi chạy khi dòng của chính hồ sơ chưa tồn tại, nên có thể qua rồi worker mới cảnh báo. Khi danh sách có tiêu đề chứa câu ra lệnh đã biết, model không thấy chữ của danh sách đó (hiện `[đã ẩn]`), nhưng số đếm và thẻ của người duyệt vẫn còn.
@@ -149,17 +150,17 @@ Từ `a4ca65fc…`, quy trình có thể khai báo gợi ý cho từng mục c�
 
 `bundled` đứng riêng vì chỉ có ở bộ đối chứng; bộ dev không có nhóm này. **Chỗ yếu đo được:** trên danh mục của một bản cài trống, cả hai ca đối chứng đều gắn nguồn cá nhân "Hồ sơ nhân viên" mà mô tả không đòi hỏi (một ca còn thêm một mục bắt buộc thừa và bỏ một luật). Vì vậy người quản trị phải xem lại bước 3 (nguồn dữ liệu) của mọi bản gợi ý. Con số 12/12 đúng về "hợp lệ", không nói rằng bản gợi ý đúng ý.
 
-`qwen3:4b-instruct` (model tại chỗ, bật bằng `LLM_PROVIDER=ollama`) chưa được đo; sẽ đo sau trên máy khác.
+`qwen3:4b-instruct` (model tại chỗ, mặc định) chưa được đo trên bộ đo này; sẽ đo sau trên máy khác.
 
 **Giới hạn đã biết:**
 
-1. **`qwen3:4b-instruct` chưa được đo.** Ai bật model tại chỗ thì kết quả và thời gian chưa ai biết; một lượt có thể vượt thời gian chờ 60 giây khi chạy CPU.
-2. **Số đo là của `claude-haiku-5-5`** (mặc định từ bản 1.1.0); model Claude khác chưa được đo (giống giới hạn của sàng lọc ở trên).
+1. **`qwen3:4b-instruct` chưa được đo.** Kết quả và thời gian của model tại chỗ (mặc định) chưa được biết; một lượt có thể vượt thời gian chờ 60 giây khi chạy CPU.
+2. **Số đo là của `claude-haiku-5-5`** (model Claude mặc định khi chọn `anthropic`); model Claude khác chưa được đo (giống giới hạn của sàng lọc ở trên).
 3. **Hợp lệ không có nghĩa là đúng.** Bộ đo không chấm xem luật có khớp ý mô tả không, câu chữ của tên và lý do, hay chất lượng tiêu chí AI (tắt cho đến khi người quản trị chọn). Mười hai ca nghĩa là một ca bằng 8,3 điểm, trên một mẫu của một mô hình có biến động.
 4. **Gợi ý có thể làm sàng lọc chậm đi trên Ollama.** Các lượt gọi dùng chung một mô hình, và một lượt sàng lọc quá thời gian chờ thì ra `khong-kha-dung`. Cổng giới hạn chỉ áp cho gợi ý (sàng lọc gọi `chat` trực tiếp), nên chỉ giảm chứ không loại bỏ; thứ tự hàng đợi của Ollama chưa biết.
 5. **Không diễn đạt được:** sổ ngân sách, `missingOk`, `ai.normal`, ngữ cảnh, đọc tệp đính kèm, và nâng cấp duyệt sau phê duyệt ngoài các mẫu cố định. Những phần này do người quản trị hoặc đường tải lên đảm nhận.
 6. **Mỗi bước tra cứu một nguồn.** Cần nguồn thứ hai thì thêm trong biểu mẫu.
 7. **Mô tả "trưởng đơn vị, nếu không có thì Ban Giám đốc" có thể thành hai cấp duyệt liên tiếp** nếu mô hình bỏ `only_if_not_found`; có ghi chú và công tắc, nhưng bộ đo không trừ điểm; luật chuyển cấp đã chọn hiện chỉ đọc, muốn đổi thì thay bước.
-8. **Mục văn bản bắt buộc đầu tiên thành tiêu đề của hộp việc.** Lời nhắc yêu cầu đặt mục chính lên đầu nhưng không bảo đảm.
+8. **Mục văn bản bắt buộc đầu thành tiêu đề của hộp việc.** Lời nhắc yêu cầu đặt mục chính lên đầu nhưng không bảo đảm.
 9. **Mô tả của một tổ chức có thể mang theo từ ngữ riêng**, hoặc mô hình viết chữ nghe lạ: chữ do AI viết không theo từ điển và bộ kiểm tra từ ngữ.
 10. **Giới hạn tính theo từng người đã đăng nhập** (12 lượt mỗi phút, tức bốn lần gợi ý), nên quản trị viên này không làm hết lượt của người khác. Proxy ngược có thời gian chờ đọc ngắn có thể cắt một lượt chậm, lượt đó thất bại như khi mô hình không trả lời.

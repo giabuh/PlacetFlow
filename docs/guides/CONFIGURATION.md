@@ -5,8 +5,8 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh s
 
 | Tệp | Nội dung |
 |---|---|
-| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển sang Claude ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
-| `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/dxos`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
+| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER` mặc định là `ollama` (model chạy trên máy chủ, bật bằng profile `ollama`, dữ liệu ở lại máy chủ); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển sang Claude và gửi chữ của hồ sơ tới Anthropic. Chỉ có khóa mà không có `LLM_PROVIDER` thì vẫn dùng model tại chỗ ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
+| `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/dxos`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy nào, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
 | `.env`: `DEMO_ORG` | `doanh-nghiep` (doanh nghiệp mẫu) là mặc định; `truong` chạy demo trường học (dữ liệu và tài khoản riêng), do `scripts/init-env.sh --truong` đặt. Chỉ được đọc khi có dữ liệu demo (xem [Nâng cấp](UPGRADING.md)) |
 | `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của doanh nghiệp mẫu (dữ liệu mẫu, realm `realm-doanh-nghiep.json`); demo trường học dùng `realm-dxos.json`. Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](../guides/DEPLOY_FOR_ORGANIZATION.md) |
 | `platform/keycloak/realm-doanh-nghiep.json`, `realm-dxos.json` | Realm `dxos` của doanh nghiệp mẫu và của demo trường học: client, vai trò, user thử |
@@ -74,10 +74,10 @@ Chat tắt mặc định. Để bật:
 1. Thêm dòng `COMPOSE_PROFILES=chat` vào `.env`.
 2. Chạy `./scripts/up.sh`. Lệnh dựng Mattermost sau `/chat` rồi chạy `scripts/setup-chat.sh` (chạy lại bao nhiêu lần cũng được, không in bí mật nào):
    - thêm client `dxos-chat` vào Keycloak;
-   - tạo `chat-admin`, quản trị Mattermost không ai đăng nhập vào, để người đăng nhập đầu tiên không thành quản trị;
+   - tạo `chat-admin`, quản trị Mattermost không ai đăng nhập vào, để người đăng nhập đầu không thành quản trị;
    - tạo bot `dxos` và ghi token của bot vào `.env` (`MATTERMOST_BOT_TOKEN`).
 
-Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập DX-OS. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên DX-OS trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu tiên. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
+Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập DX-OS. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên DX-OS trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
 
 Bot `dxos`:
 
@@ -126,7 +126,7 @@ Gói tin, ví dụ một việc duyệt:
 
 Tiêu đề HTTP: `X-DXOS-Event` (tên sự kiện), `X-DXOS-Delivery` (bằng `id`, không đổi khi gửi lại: bên nhận dùng nó để bỏ tin trùng) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET, dạng hex>`. Bên nhận tính lại HMAC trên đúng các byte nhận được và so sánh trước khi tin gói tin.
 
-Mỗi sự kiện được ghi vào `api.webhook_outbox` (SQL 020) đúng một lần trước khi gửi. Bên nhận trả mã 2xx là xong; mã khác, quá 5 giây hay chuyển hướng thì gửi lại sau 10 giây, 30 giây, 2 phút, 10 phút, rồi 30 phút một lần, tối đa 8 lần. Lần bật đầu tiên không gửi lại việc đã có từ trước.
+Mỗi sự kiện được ghi vào `api.webhook_outbox` (SQL 020) đúng một lần trước khi gửi. Bên nhận trả mã 2xx là xong; mã khác, quá 5 giây hay chuyển hướng thì gửi lại sau 10 giây, 30 giây, 2 phút, 10 phút, rồi 30 phút một lần, tối đa 8 lần. Lần bật đầu không gửi lại việc đã có từ trước.
 
 **Thử trên máy với Node-RED.** Profile `noi` chạy Node-RED với một flow mẫu (`platform/node-red/flows.json`): nhận sự kiện tại `/dxos`, kiểm chữ ký, ghi mỗi sự kiện một dòng vào `/data/du-lieu/nhat-ky.csv`. Thêm vào `.env`:
 

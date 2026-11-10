@@ -3,6 +3,17 @@
 
 Các bước cho máy đã cài bản trước. Bản cài mới không cần đọc trang này.
 
+## Model AI mặc định đổi về model chạy trên máy chủ (11/2026)
+
+Mặc định của `LLM_PROVIDER` nay là `ollama` (model tại chỗ), không còn là `anthropic` (Claude). Bản cài từng dựa vào mặc định cũ, tức `.env` có `ANTHROPIC_API_KEY` mà không có `LLM_PROVIDER`, phải thêm `LLM_PROVIDER=anthropic` vào `.env` để tiếp tục dùng Claude:
+
+```bash
+echo 'LLM_PROVIDER=anthropic' >> .env
+docker compose up -d --wait app
+```
+
+Không thêm thì máy chủ dùng model tại chỗ và ghi một cảnh báo ở lần gọi AI đầu (`ANTHROPIC_API_KEY is set but LLM_PROVIDER is not`). Khi container model chưa chạy (profile `ollama` chưa bật), các việc AI báo "không khả dụng", luật vẫn quyết định và không có gì bị hỏng. Muốn dùng model tại chỗ thì thêm `COMPOSE_PROFILES=ollama` vào `.env` (nối bằng dấu phẩy với profile khác); lần đầu tải khoảng 2,5 GB. Không có dữ liệu nào bị đổi.
+
 ## Doanh nghiệp mẫu thành bản demo mặc định (11/2026)
 
 Bản demo mặc định nay là doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`). Máy đang chạy demo trường học mà `.env` chưa có `DEMO_ORG` thì thêm hai dòng, rồi chạy lại như thường:

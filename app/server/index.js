@@ -59,6 +59,7 @@ import { createNguonNgoai } from './ekg/nguon-ngoai.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
+import { createCanCu } from './ekg/can-cu.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
@@ -126,7 +127,9 @@ const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, re
   onSynced: publishSynced(live),
   index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
-const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
+// ctx.rawXml exists once the definitions are built below; it is only called at decision time.
+const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log,
+  canCu: createCanCu({ gw, rawXml: (...a) => ctx.rawXml(...a), log: app.log }) })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.

@@ -15,6 +15,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.js'
+import CanCu from './CanCu.vue'
 import { decisionLabel, checkLines, checkOk, anchor, deciderNote } from './hop-den.js'
 
 const props = defineProps({ seq: String, busy: String, username: String })
@@ -71,7 +72,7 @@ watch(inject(RELOAD), () => load())
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-4 print:gap-2">
     <UiPanel v-if="!seq" flush title="Hộp đen quyết định">
       <UiAlert v-if="listError" tone="error" class="m-4.5">{{ listError }}</UiAlert>
       <UiTable :columns="columns" :rows="items" row-key="seq" :search="search" search-label="Tìm theo nội dung, người quyết định…" :empty="listError ? 'Không tải được danh sách.' : listed ? 'Chưa có quyết định nào được niêm phong.' : 'Đang tải…'">
@@ -88,7 +89,7 @@ watch(inject(RELOAD), () => load())
       <UiPanel :title="record.title || record.process" :description="`${record.process} · ${decisionLabel(record.decision)} bởi ${record.by?.name || record.by?.username} lúc ${dateTime(record.at)}`">
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
-        <div v-if="record.body?.impact" class="flex flex-col gap-4">
+        <div v-if="record.body?.impact" class="flex flex-col gap-4 print:gap-1.5 print:text-micro">
           <div v-if="record.body.impact.budget" class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img" aria-label="Ngân sách lúc quyết định">
             <span class="bg-steel" :style="{ width: `${budgetBar(record.body.impact.budget).approved}%` }"></span>
             <span class="bg-silver" :style="{ width: `${budgetBar(record.body.impact.budget).pending}%` }"></span>
@@ -102,29 +103,31 @@ watch(inject(RELOAD), () => load())
           <p v-if="record.body.impact.factors?.length && deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
           <section v-for="g in groupFactors(record.body.impact.factors ?? [])" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
             <h4 :id="`h-hd-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
-            <ul class="mt-1.5 flex flex-col gap-2">
-              <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 rounded-button border border-ash px-3 py-2">
-                <UiBadge class="w-36! shrink-0 justify-center whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+            <ul class="mt-1.5 flex flex-col gap-2 print:mt-0.5 print:gap-1">
+              <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 rounded-button border border-ash px-3 py-2 print:px-2 print:py-0.5">
+                <UiBadge class="w-36! shrink-0 print:w-28! justify-center whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
                 <span class="wrap-anywhere">{{ f.text }}</span>
               </li>
             </ul>
           </section>
         </div>
-        <p v-if="record.body?.graph" class="mt-4 text-small text-fog">
+        <p v-if="record.body?.graph" class="mt-4 text-small text-fog print:mt-1.5">
           Đồ thị phiên bản {{ record.body.graph.version }}<template v-if="record.body.graph.syncedAt">, đồng bộ lúc {{ dateTime(record.body.graph.syncedAt) }}</template>.
           <span v-if="record.body.graph.syncError" class="text-amber"> Lần đồng bộ gần nhất bị lỗi.</span>
         </p>
       </UiPanel>
 
+      <CanCu :record="record" />
+
       <UiPanel title="Kiểm tra với sổ ghi">
         <UiAlert v-if="!checkOk(record.check)" tone="error">{{ T('hoSo') }} này không khớp sổ ghi</UiAlert>
-        <ul class="mt-3 flex flex-col gap-2">
+        <ul class="mt-3 flex flex-col gap-2 print:mt-1.5 print:gap-1">
           <li v-for="l in checkLines(record.check)" :key="l.text" class="flex items-center gap-2">
             <UiBadge :tone="l.ok ? 'good' : 'bad'">{{ l.ok ? 'Đạt' : 'Không đạt' }}</UiBadge><span>{{ l.text }}</span>
           </li>
         </ul>
-        <p class="mt-3 text-small text-fog">Mã ghi nhớ: <span class="font-mono break-all">{{ anchor(record.check) }}</span></p>
-        <template #footer><UiButton :disabled="!!busy" @click="navigate('hopDen')">Quay lại</UiButton></template>
+        <p class="mt-3 text-small text-fog print:mt-1.5">Mã ghi nhớ: <span class="font-mono break-all">{{ anchor(record.check) }}</span></p>
+        <template #footer><UiButton class="print:hidden" :disabled="!!busy" @click="navigate('hopDen')">Quay lại</UiButton></template>
       </UiPanel>
     </template>
 

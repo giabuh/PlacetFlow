@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine } from '../hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine, canCuView } from '../hop-den.js'
 
 test('decisions are worded', () => {
   assert.deepEqual(['duyet', 'tu-choi', 'bo-sung'].map(decisionLabel), ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
@@ -75,4 +75,11 @@ test('a change prints only the fields that changed', () => {
   assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: { label: 'Y', version: 4 } }), 'Tên: X → Y; Phiên bản: 3 → 4')
   assert.equal(changeText({ kind: 'Unit', truoc: null, sau: { label: 'B', head: 'h' } }), 'Mới ghi nhận: Tên B; Trưởng h')
   assert.equal(changeText({ kind: 'Process', truoc: { label: 'X', version: 3 }, sau: null }), 'Đã gỡ')
+})
+
+test('the grounds section has four states', () => {
+  assert.deepEqual(canCuView({}), { state: 'cu', clauses: [] })
+  assert.deepEqual(canCuView({ quyChe: null, quyCheLoi: true }), { state: 'loi', clauses: [] })
+  assert.deepEqual(canCuView({ quyChe: [] }), { state: 'trong', clauses: [] })
+  assert.equal(canCuView({ quyChe: [{ ref: 'Điều 4', mucTieu: [] }] }).state, 'ok')
 })

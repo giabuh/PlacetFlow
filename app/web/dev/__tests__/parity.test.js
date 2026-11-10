@@ -128,13 +128,15 @@ const hoiDapChat = async (messages, tools) => {
 const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   .split(',').map((group) => ({ type: 'candidate', group: group.trim(), user: null }))
 // Spec 3: sealed decisions as PostgREST gives them (api.hop_den) and api.ekg_tai_ngay answers, in the SQL's shape.
-const SEAL_BODY = { v: 1, request: { pid: 'p1', key: 'Request:pi:p1', title: 'In ấn', amount: 21000000, unit: 'hcth', category: 'van-phong-pham' }, decider: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng' }, step: 'Trưởng phòng duyệt',
+const QUY_CHE = [{ ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, ref: 'Điều 4', tieuDe: 'Thẩm quyền', noiDung: 'Trên 20 triệu cần trưởng phòng duyệt.', bam: 'a1b2c3d4',
+  mucTieu: [{ loai: 'buoc', dich: 'tpReview', nhan: 'Trưởng phòng duyệt', buocNay: true, tinhTrang: 'ok' }] }]
+const SEAL_BODY = { v: 1, quyChe: QUY_CHE, request: { pid: 'p1', key: 'Request:pi:p1', title: 'In ấn', amount: 21000000, unit: 'hcth', category: 'van-phong-pham' }, decider: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng' }, step: 'Trưởng phòng duyệt',
   graph: { version: 7, syncedAt: ago(5), syncError: false },
   impact: { level: 'trung-binh', budget: { limit: 50000000, approved: 18500000, pending: 9000000, amount: 21000000, remaining: 1500000, runOut: null, yearEnd: '2026-12-31' },
     factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }] } }
 const SEALS = [
   { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: SEAL_BODY },
-  { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
+  { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, quyChe: null, quyCheLoi: true, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
 ]
 function hopDenRows(path, q) {
   const pid = /process_instance_id=eq\.([^&]+)/.exec(path)?.[1]
