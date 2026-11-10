@@ -55,6 +55,7 @@ import { createEmbedder, indexRequests } from './ekg/embed.js'
 import { ekgRoutes } from './ekg/routes.js'
 import { createLienThong } from './ekg/lien-thong.js'
 import { createPhieu } from './ekg/phieu.js'
+import { startPhieuGui } from './ekg/phieu-gui.js'
 import { createNguonNgoai } from './ekg/nguon-ngoai.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
@@ -244,4 +245,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       .catch((err) => app.log.warn({ err }, 'tro ly chat did not start'))
   }
   startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
+  // Mức 3: agreed tickets go to their source's receive address; a link source is read again at once, a database view at the next sync.
+  startPhieuGui({ gw: platform.gw, bffToken: platform.bffToken, log: app.log,
+    reread: (view) => (view.startsWith('ngoai_') ? app.nguonNgoai.refresh(view.slice('ngoai_'.length)).catch(() => app.ekgSync.touch()) : app.ekgSync.touch()) })
 }
