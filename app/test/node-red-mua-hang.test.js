@@ -3,11 +3,13 @@
 // serves, a signed change added, a bad signature refused, a change to a missing row answered 409.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import * as crypto from 'node:crypto'
 import vm from 'node:vm'
 
-const flows = JSON.parse(readFileSync(new URL('../../platform/node-red/flows.json', import.meta.url), 'utf8'))
+const FLOWS = new URL('../../platform/node-red/flows.json', import.meta.url)
+const skip = existsSync(FLOWS) ? false : 'platform/ is outside the Docker build context'
+const flows = skip ? [] : JSON.parse(readFileSync(FLOWS, 'utf8'))
 const fn = (name) => flows.find((n) => n.type === 'function' && n.name === name)
 function run(name, msg, files) {
   const fs = { existsSync: (p) => p in files, readFileSync: (p) => files[p], writeFileSync: (p, s) => { files[p] = s }, mkdirSync() {} }
@@ -20,17 +22,17 @@ const change = (thaoTac, giaTri) => JSON.stringify({ id: 'PT-000001', event: 'ph
   khoa: { cot: 'ma_so_thue', giaTri }, truong: [{ cot: 'ten_nha_cung_cap', cu: null, moi: 'An Phát' }, { cot: 'so_tai_khoan', cu: null, moi: '0071000123456' }] } })
 const post = (body, sig, files) => run('Nhận thay đổi', { req: { headers: { 'x-dxos-signature': sig } }, payload: JSON.parse(body) }, files)
 
-test('both function nodes load crypto and fs the way Node-RED gives modules to a function', () => {
+test('both function nodes load crypto and fs the way Node-RED gives modules to a function', { skip }, () => {
   for (const name of ['Danh sách nhà cung cấp', 'Nhận thay đổi']) assert.deepEqual(fn(name).libs.map((l) => l.var).sort(), ['crypto', 'fs'])
 })
 
-test('the list starts with two sample suppliers and is served as CSV', () => {
+test('the list starts with two sample suppliers and is served as CSV', { skip }, () => {
   const out = run('Danh sách nhà cung cấp', { req: {} }, {})
   assert.equal(out.statusCode, 200)
   assert.match(out.payload, /^Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng\n0310000001,/)
 })
 
-test('a signed change adds the row, then edits it; a bad signature is 401; changing a missing row is 409 with a message', () => {
+test('a signed change adds the row, then edits it; a bad signature is 401; changing a missing row is 409 with a message', { skip }, () => {
   const files = {}
   const body = change('them', '0310000003')
   assert.equal(post(body, sign(body), files).statusCode, 503, 'no list yet: try again later')
