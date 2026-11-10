@@ -15,7 +15,7 @@ const READ = {
 }
 const OLD = new Date(Date.now() - 4 * 24 * 3_600_000).toISOString()
 
-async function harness(t, user) {
+async function harness(t, user, { tickets = [] } = {}) {
   const asked = []
   const gw = async (_token, path, opts = {}) => {
     asked.push({ path, body: opts.body })
@@ -23,6 +23,7 @@ async function harness(t, user) {
     if (path === '/data/rpc/ekg_ban_tin') return READ
     if (path === '/data/ban_tin_da_xem?select=key') return []
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
+    if (path.startsWith('/data/phieu_du_lieu?')) return tickets
     if (path === '/workflow/query/tasks') return { data: [
       { id: 't1', name: 'Đội trưởng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: null },
       { id: 't2', name: 'Bổ sung', taskDefinitionKey: 'sup', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: 'lx.son' },
@@ -84,4 +85,14 @@ test('Gửi bản tin ngay: system administrators only, 409 while chat is off, t
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json(), { posts: 2 })
   assert.ok(Date.parse(runs[0].run) > Date.now() - 60_000, 'its own post, not the morning one')
+})
+
+test('a system administrator gets the tickets that never reached the receiving software, and no reviews are read', async (t) => {
+  const { asked, get } = await harness(t, { username: 'qt', roles: ['quan-tri-he-thong'], token: 'u' }, { tickets: [
+    { id: 3, nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', trang_thai: 'gui-loi', tao_luc: '2026-11-09T01:00:00Z', doi_luc: '2026-11-09T05:00:00Z', gui_loi: 'HTTP 503', ly_do: { loai: 'ho-so' } }] })
+  const res = await get()
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().items.map((i) => i.code), ['phieuGuiLoi'])
+  assert.equal(asked.some((a) => a.path === '/workflow/query/tasks'), false)
+  assert.match(asked.find((a) => a.path.startsWith('/data/phieu_du_lieu?')).path, /gui-loi/)
 })
