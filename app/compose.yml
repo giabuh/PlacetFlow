@@ -54,8 +54,8 @@ services:
       KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
-      # AI: Claude Haiku with ANTHROPIC_API_KEY (default) or, if the organization opts in, the local model (LLM_PROVIDER=ollama, --profile ollama; README, "Mô hình AI").
-      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      # AI: the local model is the default (the `ollama` profile runs it); Claude is opt-in with LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY (README, "Mô hình AI").
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       # Semantic search of requests on the local Ollama; empty = keyword search only.

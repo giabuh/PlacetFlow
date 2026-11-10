@@ -11,7 +11,9 @@ Tài liệu phục vụ Ban giám khảo Hội đồng Chấm thi Olympic Tin h�
 - **Giấy phép:** Apache-2.0 (OSI-approved).
 - **Kiến trúc:**
   - **Tầng 1 (Core Platform):** Keycloak (SSO/IAM), Apache APISIX (API Gateway), PostgreSQL + PostgREST (Dữ liệu & Auto API), SeaweedFS (S3 Blob Storage), Flowable Engine (Động cơ BPMN/DMN).
-  - **Tầng 2 (Ứng dụng quy trình):** vẽ, chạy và duyệt quy trình nội bộ trên giao diện web; văn bản PDF có mã QR kiểm chứng, sổ ghi nối chuỗi băm, AI sàng lọc chịu quản trị. Bản demo cài sẵn bộ quy trình của một trường đại học làm ví dụ.
+  - **Tầng 2 (Ứng dụng quy trình):** vẽ, chạy và duyệt quy trình nội bộ trên giao diện web; văn bản PDF có mã QR kiểm chứng, sổ ghi nối chuỗi băm, AI sàng lọc chịu quản trị (mô hình mặc định chạy trên máy chủ, Claude là lựa chọn bật thêm). Bản demo cài sẵn một doanh nghiệp mẫu; bộ mẫu trường đại học là ví dụ thứ hai. Điểm cốt lõi: mỗi quyết định duyệt có một **Tờ căn cứ** (ai duyệt, theo Điều nào của quy chế, trên số liệu nào), niêm phong trong sổ ghi chỉ thêm. Sổ cho biết hồ sơ không bị sửa, không cho biết quyết định đúng.
+
+- **Bốn nguyên lý kỹ thuật của đề:** [bảng nguyên lý, nơi thể hiện, phần còn thiếu](../ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề).
 
 ---
 
@@ -28,7 +30,7 @@ Tài liệu phục vụ Ban giám khảo Hội đồng Chấm thi Olympic Tin h�
 Thực thi các lệnh sau tại thư mục gốc của repository:
 
 ```bash
-# 1. Khởi tạo cấu hình môi trường và sinh mật khẩu ngẫu nhiên
+# 1. Khởi tạo cấu hình môi trường và sinh mật khẩu ngẫu nhiên (mặc định: doanh nghiệp mẫu)
 ./scripts/init-env.sh
 
 # 2. Khởi chạy toàn bộ nền tảng Tầng 1 và Ứng dụng Tầng 2
@@ -38,48 +40,50 @@ docker compose up -d --wait
 ./scripts/smoke.sh
 ```
 
+Muốn mô hình AI chạy trên máy chủ, thêm `COMPOSE_PROFILES=ollama` vào `.env` trước bước 2; không có nó, tính năng AI báo "không khả dụng" và luật DMN vẫn chạy.
+
 Hệ thống sẽ sẵn sàng phục vụ tại:
-- **Điểm vào duy nhất (Ứng dụng Web, Cổng API APISIX & Đăng nhập Keycloak `/auth`):** [http://localhost:9080](http://localhost:9080)
+- **Một điểm vào chung (Ứng dụng Web, Cổng API APISIX & Đăng nhập Keycloak `/auth`):** [http://localhost:9080](http://localhost:9080)
 - **Trang quản trị Keycloak (chỉ mở được trên máy chủ):** [http://127.0.0.1:8081/auth/admin](http://127.0.0.1:8081/auth/admin)
 
 ---
 
 ## 4. Kịch bản Trình diễn & Chấm thi (Showcase Scenario)
 
-### Bước 1: Sinh viên nộp yêu cầu cấp Giấy xác nhận
-1. Truy cập [http://localhost:9080](http://localhost:9080).
-2. Đăng nhập bằng tài khoản Sinh viên:
-   - **Tài khoản:** `2280600001`
-   - **Mật khẩu:** Xem biến `DEMO_USER_PASSWORD` trong file `.env` (hoặc mật khẩu mặc định cấu hình).
-3. Vào **Tạo đề nghị**, chọn **Giấy xác nhận sinh viên**, chọn loại giấy (ví dụ *Vay vốn ngân hàng chính sách xã hội*) và nhập mục đích, hoặc mô tả bằng lời rồi bấm **Điền giúp**.
-4. Bấm **Kiểm tra trước khi gửi**, rồi **Gửi đề nghị**. Mở hồ sơ ở **Đề nghị của tôi** để theo dõi các bước: đã qua, đang chờ ai, bước còn lại.
+Bản cài mặc định là doanh nghiệp mẫu. Mật khẩu mọi tài khoản: biến `DEMO_USER_PASSWORD` trong `.env`. Một sợi chỉ qua ba hồi: đề nghị mua sắm 25 triệu đồng của Phòng Marketing. Kịch bản đủ lời thoại, thời gian và đường lui: [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
 
-### Bước 2: AI sàng lọc và Cán bộ CTSV phê duyệt
-1. Đăng xuất và đăng nhập bằng tài khoản Cán bộ CTSV (`canbo.ctsv`).
-2. Vào mục **Hộp việc**, mở hồ sơ vừa gửi:
-   - dữ liệu tra từ Phòng Đào tạo và Phòng CTSV (tình trạng học tập, lượt giấy đã cấp);
-   - kết quả luật điều kiện (bảng DMN);
-   - nhãn AI và lý do. AI chỉ nâng mức cảnh báo, không tự duyệt hay từ chối.
-3. Chọn **Duyệt**, ghi ý kiến nếu cần, bấm **Xác nhận**. Hệ thống cấp giấy ngay sau bước duyệt.
+### Hồi 1: Tờ căn cứ của một quyết định
+1. Đăng nhập `nv.mkt`, **Tạo đề nghị** › **Đề nghị mua sắm**: Loại chi **Thiết bị**, Số tiền `25000000`, Mã số thuế nhà cung cấp `9900100003`; **Kiểm tra trước khi gửi**, **Gửi đề nghị**.
+2. Đăng nhập `tp.mkt`, **Hộp việc**, mở đề nghị: đọc bảng **Tác động nếu duyệt**, chọn **Duyệt**, **Xác nhận**.
+3. Đăng nhập `giamdoc`, **Thiết kế & vận hành › Hộp đen quyết định**, mở dòng vừa có: mục **Căn cứ quy chế** liệt kê các Điều khoản mà quy trình thực thi (bước vừa quyết định mang nhãn **Bước này**); mục **Kiểm tra với sổ ghi** có ba dòng **Đạt**. Bấm **In tờ căn cứ**: bản in **Tờ căn cứ quyết định** có mã QR mở hồ sơ trong hệ thống (cần đăng nhập).
+4. Đăng nhập `nv.mkt`, **Văn bản**, **Tải PDF** phiếu phê duyệt; quét QR hoặc mở `http://localhost:9080/v/<mã phiếu>`: **Hợp lệ**.
 
-### Bước 3: Kiểm chứng Giấy tờ có mã QR công khai
-1. Đăng nhập lại `2280600001`, vào **Văn bản**, bấm **Tải PDF**: giấy xác nhận có mã QR và mốc sổ ghi. Giấy chưa có chữ ký số ([LIMITATIONS.md](../LIMITATIONS.md)).
-2. Dùng camera điện thoại hoặc mở trang kiểm chứng công khai tại:
-   `http://localhost:9080/v/<mã-giấy>`
-3. Quét mã QR hoặc tải tệp PDF lên:
-   - Hệ thống đối chiếu mã băm SHA-256 trên sổ cái liên hoàn (append-only ledger).
-   - Hiển thị kết quả: **Hợp lệ**, thời điểm cấp và trạng thái giấy tờ.
+### Hồi 2: Quy chế đổi, hệ thống báo trước
+Đăng nhập `qt.quytrinh`, **Quản lý quy trình › Quy chế**, mở "Quy chế chi tiêu nội bộ", **Đăng phiên bản mới** với nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`, **So sánh với bản trước** (Điều 4 đổi, các quy trình bị ảnh hưởng), các liên kết hiện **Cần xem lại**; ở Điều 4 bấm **Mô phỏng thay đổi**, **Chạy mô phỏng**: bao nhiêu đề nghị năm nay đổi người duyệt. Không có gì được ghi lại hay triển khai.
 
-### Bước 4: Đồ thị tri thức doanh nghiệp (tùy chọn)
-Cần bản cài doanh nghiệp mẫu trên volume trống: `./scripts/init-env.sh --doanh-nghiep`, rồi `./scripts/up.sh`.
-1. Đăng nhập `nv.mkt`, gửi "Mua bản quyền phần mềm thiết kế": loại chi "Phần mềm, bản quyền", 45.000.000 đ, mã số thuế 9900100001.
-2. Đăng xuất, đăng nhập `tp.mkt`, mở hồ sơ đó từ **Hộp việc**. Cần thấy ở bảng **Tác động nếu duyệt**: mức **Cao**; ngân sách đã dùng 92% và hết trước cuối năm; số điện thoại của nhà cung cấp trùng một nhân viên (ghi là cần kiểm tra, chưa phải kết luận); khoản gia hạn hằng năm tăng khoảng 20%.
-3. Bấm một yếu tố để xem căn cứ sáng lên trong đồ thị. Trong **Hộp việc**, cột "Tác động" và bộ lọc "Mức tác động" hiện mức; duyệt hàng loạt bỏ qua hồ sơ này.
-4. Đăng nhập lại `nv.mkt`: người gửi không thấy mức tác động.
+### Hồi 3: Thủ tục mới, nói bằng lời
+`qt.quytrinh`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**, mô tả thủ tục ở ô **Mô tả bằng lời, AI vẽ giúp**, **Vẽ giúp tôi**, bấm chip "Còn N việc trước khi triển khai" để mở **Việc cần làm** và sửa bằng **Đi tới** hoặc **Sửa giúp tôi** (nhóm được gửi: **Để mọi người cùng gửi**), **▶ Chạy thử**, **Triển khai bản mới**; rồi `nv.mkt` gửi một đề nghị và xem **Đề nghị của tôi** để thấy nó chờ nhóm duyệt nào (do khối **Duyệt** khai báo). Không viết mã.
 
-Số liệu tính tại ngày 01/11/2026; ngày hết ngân sách dời theo ngày hiện tại. Từng bước và lệnh `psql` cho dữ liệu rời rạc: [DEMO_SCRIPT.md](../DEMO_SCRIPT.md#kịch-bản-phụ-đồ-thị-tri-thức-trên-doanh-nghiệp-mẫu).
+### Kịch bản phụ
+Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoản `2280600001`, `canbo.ctsv`), đồ thị tri thức, liên thông dữ liệu, bài học, tác động thay đổi, bản sao số: các mục "Kịch bản phụ" trong [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
 
-Kịch bản đầy đủ 15 phút (thêm khung vẽ quy trình doanh nghiệp, thu hồi, phát hiện sửa sổ ghi): [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
+### Bảng chấm 100 điểm: xem ở đâu
+
+| Hạng mục (điểm) | Xem ở | Lệnh hoặc tệp kiểm tra |
+|---|---|---|
+| Vòng bán kết: kho mã nguồn công khai (5) | Kho GitHub `giabuh/CORE-DX` | `git log --oneline`; [README.md](../../README.md) |
+| Giấy phép OSI (10) | [LICENSE](../../LICENSE) (Apache-2.0), [NOTICE](../../NOTICE), [REUSE.toml](../../REUSE.toml), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | `node scripts/third-party.mjs --check` |
+| Bản phát hành (5) | [CHANGELOG.md](../../CHANGELOG.md), thẻ phát hành trên GitHub | `git tag` |
+| Dựng từ mã nguồn (10) | Mục 3 của tài liệu này | `./scripts/up.sh`, rồi `./scripts/smoke.sh` |
+| Thư viện nguồn mở (10) | [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md), bảng Công nghệ trong [README.md](../../README.md) | `app/package.json`, `docker-compose.yml` |
+| Tài liệu (10) | [Mục lục tài liệu](../README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [ADR](../adr/) | `npm --prefix app test`: `app/test/governance.test.js` kiểm tra các tệp quản trị và SPDX, liên kết tương đối và tiêu đề trong tài liệu còn tồn tại, và `docs/API_REFERENCE.md` liệt kê đúng các route máy chủ đăng ký |
+| Chung kết: độc đáo (10) | [PROBLEM.md](../PROBLEM.md), hồi 1 và 2 ở trên | Hộp đen quyết định, Quy chế |
+| Chung kết: hoàn thiện (10) | Mục 5 của tài liệu này, [LIMITATIONS.md](../LIMITATIONS.md) | `npm --prefix app test`, `./scripts/e2e-doanh-nghiep.sh` |
+| Chung kết: thân thiện (10) | [USER_GUIDE.md](../USER_GUIDE.md), hồi 3 ở trên | `node scripts/e2e-ui.mjs` (mọi màn ở 1440 và 390 px, kiểm tra trợ năng) |
+| Chung kết: bền vững (10) | [CONFIGURATION.md](CONFIGURATION.md), [UPGRADING.md](UPGRADING.md), [DEPLOY_FOR_ORGANIZATION.md](DEPLOY_FOR_ORGANIZATION.md) | `./scripts/init-env.sh --sach "<Tên đơn vị>"` |
+| Chung kết: trình diễn và cộng đồng (10) | [DEMO_SCRIPT.md](../DEMO_SCRIPT.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), [.github/](../../.github/) | Mẫu Issues; đóng góp gói ngành |
+
+Bảng chỉ trỏ tới nơi bằng chứng nằm; điểm do Ban giám khảo quyết định.
 
 ---
 
@@ -93,10 +97,10 @@ npm --prefix app test
 # Chạy kiểm thử tính hợp lệ của cơ sở dữ liệu và sổ cái SQL
 ./scripts/test-sql.sh
 
-# Chạy kiểm thử toàn trình End-to-End
+# Chạy kiểm thử toàn trình End-to-End của bộ mẫu trường (cần bản cài --truong)
 ./scripts/e2e.sh
 
-# Đồ thị tri thức: chốt số liệu demo (chạy từ app/), và e2e trên bản cài doanh nghiệp mẫu
+# Đồ thị tri thức: chốt số liệu demo (chạy từ app/), và e2e trên bản cài doanh nghiệp mẫu (bản mặc định)
 node --test test/ekg-demo.test.js
 ./scripts/e2e-doanh-nghiep.sh
 ```

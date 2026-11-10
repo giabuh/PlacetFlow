@@ -68,12 +68,12 @@ onBeforeUnmount(() => {
     <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/45 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
-    <div class="min-w-0 md:ml-68 md:min-h-screen">
+    <div class="min-w-0 md:ml-68 md:min-h-screen print:ml-0">
       <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
       <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
       <main :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed" class="sr-only">{{ heading || title }}</h1>
-        <header v-else class="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <header v-else class="mb-5 flex print:hidden flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div class="min-w-0 flex-1">
             <h1 class="font-display text-page font-extrabold tracking-page text-charcoal wrap-anywhere">{{ heading || title }}</h1>
             <p v-if="desc" class="mt-1 text-body text-fog wrap-anywhere">{{ desc }}</p>

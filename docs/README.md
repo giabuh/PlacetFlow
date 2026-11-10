@@ -7,10 +7,10 @@ Chọn theo vai trò của bạn.
 
 | Tài liệu | Nội dung |
 |---|---|
-| [Hướng dẫn chấm thi](guides/JUDGING_GUIDE.md) | Chạy hệ thống, trình diễn, kiểm thử |
-| [Bài toán và điểm mới](PROBLEM.md) | Vấn đề của doanh nghiệp, điểm mới, nguồn trích dẫn |
-| [Kiến trúc](ARCHITECTURE.md), [ADR](adr/) | Hai tầng, luồng token, đường đi của một văn bản; lý do chọn công nghệ |
-| [Kịch bản demo 15 phút](DEMO_SCRIPT.md) | Thuyết trình và đứng máy, kèm đường lui |
+| [Hướng dẫn chấm thi](guides/JUDGING_GUIDE.md) | Chạy hệ thống, trình diễn, kiểm thử; bảng 100 điểm trỏ tới bằng chứng |
+| [Bài toán và điểm mới](PROBLEM.md) | Mỗi chữ ký đều có căn cứ: nỗi đau, Tờ căn cứ, nguồn trích dẫn |
+| [Kiến trúc](ARCHITECTURE.md), [ADR](adr/) | Hai tầng, luồng token, đường đi của một văn bản; [bốn nguyên lý kỹ thuật của đề](ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề); lý do chọn công nghệ |
+| [Kịch bản demo 15 phút](DEMO_SCRIPT.md) | Ba hồi trên doanh nghiệp mẫu (Tờ căn cứ, quy chế đổi, thủ tục mới), kịch bản phụ, đường lui |
 
 ## Người dùng
 
