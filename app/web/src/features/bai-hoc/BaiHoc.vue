@@ -4,8 +4,9 @@
      requesters, or turns a lesson that tracks the category and amount fields into a row of the reasons table through the
      canvas check and deploy routes. `initial` is a loaded answer to show first (the render tests feed it). -->
 <script setup>
-import { computed, markRaw, onMounted, ref, useId } from 'vue'
+import { computed, inject, markRaw, onMounted, ref, useId } from 'vue'
 import { api } from '../../core/api.js'
+import { NAVIGATE } from '../../core/run.js'
 import { date } from '../../core/format.js'
 import { t, T } from '../../core/terms.js'
 import { input } from '../../ui/classes.js'
@@ -19,8 +20,11 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { countLine, evidenceLine, ruleState, topLine } from './lessons.js'
 import { addReasonRow, fieldNames, parseMin, ruleWords } from './rule.js'
+import { apDeXuat, deXuatChu, deLaiNhapKhung } from './de-xuat.js'
+import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ busy: String, initial: Object })
+const props = defineProps({ busy: String, initial: Object, username: String })
+const navigate = inject(NAVIGATE, null)
 const id = useId()
 const data = ref(props.initial ?? null)
 const error = ref('')
@@ -61,6 +65,47 @@ async function hide(l, an) {
   try {
     const { item } = await api('/bai-hoc/an', { method: 'POST', body: { quyTrinh: data.value.quyTrinh, ma: l.ma, an } })
     data.value = { ...data.value, items: data.value.items.map((x) => (x.ma === item.ma ? item : x)) }
+  } catch (e) {
+    error.value = message(e)
+  } finally {
+    working.value = false
+  }
+}
+
+// The assistant's change for a lesson (K5): asked, shown with its reason, and opened on the canvas as a draft (or, for a rule
+// line, in the rule dialog below). Nothing is deployed here.
+const deXuat = ref(null)
+async function askChange(l) {
+  working.value = true
+  error.value = ''
+  try {
+    const answer = await api('/bai-hoc/de-xuat', { method: 'POST', body: { quyTrinh: data.value.quyTrinh, ma: l.ma } })
+    if (!answer.deXuat) error.value = 'Trợ lý chưa đề xuất được thay đổi nào cho lý do này.'
+    else deXuat.value = { l, d: answer.deXuat }
+  } catch (e) {
+    error.value = message(e)
+  } finally {
+    working.value = false
+  }
+}
+const closeChange = () => { if (!working.value) deXuat.value = null }
+async function openChange() {
+  const { l, d } = deXuat.value
+  if (d.loai === 'luat') { deXuat.value = null; await openRule(l); return }
+  working.value = true
+  try {
+    const key = data.value.quyTrinh
+    const { graph, version } = await api(`/admin/canvas/process/${encodeURIComponent(key)}`)
+    const next = apDeXuat(graph, d)
+    if (!next) { error.value = 'Biểu mẫu vừa thay đổi, đề xuất không còn khớp. Hãy hỏi lại trợ lý.'; deXuat.value = null; return }
+    let storage = null
+    try { storage = localStorage } catch { /* blocked: said below */ }
+    if (!storage || !deLaiNhapKhung(storage, { username: props.username, key, graph: next, version })) {
+      error.value = 'Trình duyệt không cho lưu bản nháp, hãy sửa trực tiếp trên khung vẽ.'
+      return
+    }
+    deXuat.value = null
+    navigate?.('canvasOpen', { key })
   } catch (e) {
     error.value = message(e)
   } finally {
@@ -179,12 +224,23 @@ async function deploy() {
         </template>
         <template #cell-act="{ row }">
           <div class="flex flex-col items-start gap-1">
+            <UiButton v-if="!row.rule" size="sm" variant="primary" :disabled="working || !!busy" @click="askChange(row)">✦ Trợ lý đề xuất sửa</UiButton>
             <UiButton v-if="canRule(row)" size="sm" :disabled="working || !!busy" @click="openRule(row)">Đưa vào luật</UiButton>
             <UiButton variant="link" :disabled="working || !!busy" @click="hide(row, !row.hidden)">{{ row.hidden ? 'Hiện lại' : `Ẩn với ${t('nguoiGui')}` }}</UiButton>
           </div>
         </template>
       </UiTable>
     </UiPanel>
+
+    <UiDialog :open="mounted && !!deXuat" :title="`Đề xuất sửa ${t('quyTrinh')}`" :busy="working" :confirm-label="deXuat?.d.loai === 'luat' ? 'Mở hộp thêm luật' : 'Mở trên khung vẽ'"
+      description="Trợ lý chỉ đề xuất. Bạn xem bản nháp trên khung vẽ, kiểm tra rồi tự triển khai." @close="closeChange" @confirm="openChange">
+      <div v-if="deXuat" class="flex flex-col gap-3">
+        <div><DauAi v-if="deXuat.d.boi === 'ai'" nhan="AI đề xuất" /><UiBadge v-else tone="neutral">Đề xuất theo luật (AI không dùng được)</UiBadge></div>
+        <p class="text-small text-steel wrap-anywhere">Lý do bị trả: "{{ deXuat.l.text }}"</p>
+        <p class="font-semibold wrap-anywhere">{{ deXuatChu(deXuat.d) }}</p>
+        <p class="text-small wrap-anywhere">{{ deXuat.d.lyDo }}</p>
+      </div>
+    </UiDialog>
 
     <UiDialog :open="mounted && !!dlg" title="Đưa bài học vào luật" confirm-label="Triển khai phiên bản mới" :busy="working" :confirm-disabled="checked !== true"
       description="Luật thành một dòng của bảng lý do; từ phiên bản mới, kiểm tra trước khi gửi và sàng lọc sẽ nêu lý do này." @close="closeRule" @confirm="deploy">

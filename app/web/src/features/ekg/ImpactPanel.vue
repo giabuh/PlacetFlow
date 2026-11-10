@@ -11,6 +11,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import MiniGraph from './MiniGraph.vue'
+import DauAi from '../../ui/DauAi.vue'
 
 const props = defineProps({ impact: Object, error: String, loading: Boolean, similar: Object })
 const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
@@ -32,6 +33,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
     <p v-else-if="error" class="text-steel">{{ error }}</p>
     <div v-else-if="impact" class="flex flex-col gap-4">
       <div>
+        <DauAi v-if="impact.summary.by === 'ai'" nhan="AI tóm tắt" />
         <p class="wrap-anywhere">{{ impact.summary.text }}</p>
         <small class="mt-1 block text-micro text-fog">
           {{ impact.summary.by === 'ai' ? 'AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu.' : 'Câu mẫu từ yếu tố cao nhất.' }}

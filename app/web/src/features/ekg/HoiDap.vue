@@ -22,6 +22,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
+import DauAi from '../../ui/DauAi.vue'
 
 // cau: a question handed in by a bulletin card ({ text, at }); it fills the box, the reader still presses "Hỏi".
 const props = defineProps({ initial: Object, busy: String, initialNodeError: String, compact: Boolean, cau: Object })
@@ -153,7 +154,8 @@ const close = () => { stack.value = []; nodeError.value = '' }
 
     <UiPanel v-if="!loading && !error && answer" title="Câu trả lời">
       <template #actions>
-        <UiBadge :tone="answer.answer.by === 'ai' ? 'current' : 'system'">{{ BADGE[answer.answer.by] }}</UiBadge>
+        <DauAi v-if="answer.answer.by === 'ai'" :nhan="BADGE.ai" />
+        <UiBadge v-else tone="system">{{ BADGE[answer.answer.by] }}</UiBadge>
         <UiBadge v-if="SEARCH_NOTE[answer.search]" tone="neutral">{{ SEARCH_NOTE[answer.search] }}</UiBadge>
       </template>
       <div class="flex flex-col gap-4">

@@ -9,6 +9,7 @@ import { KIND_TITLE, shapeText } from './lien-thong.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import DauAi from '../../ui/DauAi.vue'
 
 const props = defineProps({ proposal: Object, error: String, loading: Boolean, choice: String })
 const emit = defineEmits(['update:choice'])
@@ -42,6 +43,7 @@ const head = 'py-2 pr-3 text-left text-micro font-semibold text-fog'
             </tr>
           </tbody>
         </table>
+        <DauAi v-if="proposal.nguon === 'ai'" nhan="AI đề xuất nghĩa cột" />
         <small class="text-micro text-fog">{{ proposal.nguon === 'ai' ? 'AI đề xuất từ tên cột và dạng giá trị, không thấy giá trị nào' : 'Đề xuất theo tên cột' }}; quản trị hệ thống đã xem lại trước khi gửi.</small>
       </template>
 

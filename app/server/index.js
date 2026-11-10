@@ -64,6 +64,7 @@ import { createQueue } from './tro-ly/hang-doi.js'
 import { createNhatKy } from './tro-ly/nhat-ky.js'
 import { troLyRoutes } from './tro-ly/routes.js'
 import { createDeNghi } from './tro-ly/de-nghi.js'
+import { createDeXuat } from './ekg/bai-hoc-de-xuat.js'
 import { createDanhTinh } from './tro-ly/danh-tinh.js'
 import { createTroLyChat } from './tro-ly/chat.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
@@ -141,6 +142,8 @@ const hoiDap = deps.hoiDap ?? createHoiDap({ gw, embedder, log: app.log })
 const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
 const troLy = createTroLy({ hoiDap, queue: createQueue(), nhatKy })
 // The request a spending question asks for, drafted from the catalog the person may start (requests/routes.js sets processCatalog).
+// A lesson's change of the start form (K5), proposed by the model, kept to what the form allows.
+const deXuatBaiHoc = deps.deXuatBaiHoc ?? createDeXuat({ log: app.log })
 const deNghi = deps.deNghi ?? createDeNghi({ gw, bffToken, draftForm, log: app.log, catalog: (user, log) => app.processCatalog(user, log) })
 // The assistant in the team chat, when the chat is on (scripts/setup-chat.sh wrote the bot token). Its socket opens in the main block.
 const chatOn = Boolean(process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL)
@@ -151,7 +154,7 @@ const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy,
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, nhatKy, deNghi }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, nhatKy, deNghi, deXuatBaiHoc }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)

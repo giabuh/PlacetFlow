@@ -308,6 +308,10 @@ function baiHocRoute(route, method, query, body) {
   }
   const item = view(body?.quyTrinh).items.find((l) => l.ma === body?.ma)
   if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  // K5: the assistant's change; the attachment made required, since every sample start form has one or may add one.
+  if (route === '/bai-hoc/de-xuat') return { deXuat: { loai: 'sua_muc', muc: 'attachment', ten: 'Tệp đính kèm', batBuoc: true,
+    goiY: 'Kèm báo giá của ít nhất hai nhà cung cấp', lyDo: `${item.requests} đề nghị trong 12 tháng bị trả lại vì "${item.text}". Bắt buộc kèm báo giá ngay từ lúc gửi thì người duyệt không phải trả lại.`, boi: 'ai' },
+    version: state.versions[body.quyTrinh] ?? 1 }
   const mine = (state.baiHoc[body.quyTrinh] ??= {})
   if (route === '/bai-hoc/an') mine[body.ma] = { ...mine[body.ma], hidden: body.an === true }
   else if (route === '/bai-hoc/luat') {

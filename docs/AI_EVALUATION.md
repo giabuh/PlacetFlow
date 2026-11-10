@@ -96,6 +96,15 @@ Trang **Hỏi đáp** dùng model hai lần (`app/server/ekg/hoi-dap.js`): lập
 - **Soạn đề nghị** (`server/tro-ly/de-nghi.js`): một lời gọi thứ ba chọn quy trình trong danh sách mã người hỏi được gửi (`chon_quy_trinh`, mã ngoài danh sách bị bỏ; không chắc thì so từ trong tên), rồi `draftForm` điền biểu mẫu như nút **Điền giúp**. Model nhận câu hỏi, tên và mô tả các quy trình đó. Không gì được gửi: bản nháp chỉ mở biểu mẫu, người hỏi kiểm tra và bấm Gửi.
 - `hoi-dap.js` đã đổi sau bản đóng băng `eval/hoi-dap-freeze.json` (sourceSha256 `8005489d…`). Câu không định chi đi đúng đường cũ, chỉ thêm sự kiện từng bước; chưa chạy lại bộ dev hay bộ đối chứng trên mã mới. **Chưa có đo đạc nào** cho câu định chi tiền.
 
+## Đề xuất sửa quy trình (Vướng mắc)
+
+Nút **✦ Trợ lý đề xuất sửa** gọi model một lần (`app/server/ekg/bai-hoc-de-xuat.js`, công cụ `de_xuat_sua`).
+
+- **Model nhận gì:** tên quy trình, lý do bị trả và số lần (tổng, từ chối, bổ sung), các loại chi liên quan, đề xuất luật đã soạn sẵn nếu có, và các mục của biểu mẫu gửi (mã, tên, kiểu, bắt buộc). Không có đề nghị, người, đơn vị hay số tiền của hồ sơ nào.
+- **Bước chặn:** mục phải có trong biểu mẫu; mục mới không trùng tên, kiểu chỉ là chữ, số hoặc tệp (tệp chỉ khi chưa có mục tệp đính kèm, nếu có thì thành sửa mục đó); `luat` chỉ khi bài học có đề xuất luật. Lý do có số không thuộc bài học, hoặc đọc số lần thành mã ("đề nghị số 37"), được thay bằng câu đếm của luật.
+- **Không gì được ghi hay triển khai:** đề xuất chỉ thành bản nháp trên khung vẽ của người quản trị; triển khai qua bộ kiểm tra của khung vẽ. AI không dùng được thì chỉ còn đề xuất luật cố định.
+- **Chưa có đo đạc nào** cho phần này.
+
 ## Đề xuất nghĩa cột (liên thông dữ liệu)
 
 Khi quản trị hệ thống đăng ký một nguồn, model đề xuất loại thực thể, cột khóa, nghĩa của từng cột và đơn vị sở hữu (`app/server/ekg/mapping.js`, một lời gọi công cụ `propose_mapping`).

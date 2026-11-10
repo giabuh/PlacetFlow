@@ -14,6 +14,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
+import DauAi from '../../ui/DauAi.vue'
 
 const props = defineProps({ banTin: Object, callApi: { type: Function, default: api } })
 const emit = defineEmits(['open', 'hoi'])
@@ -169,6 +170,7 @@ const close = () => {
         {{ showSummary ? '▾' : '▸' }} Tóm tắt của trợ lý
       </button>
       <div v-if="showSummary" class="mt-1.5">
+        <DauAi v-if="banTin.summary.by === 'ai'" nhan="AI tóm tắt" />
         <p class="wrap-anywhere">{{ banTin.summary.text }}</p>
         <small class="mt-1 block text-micro text-fog">
           {{ banTin.summary.by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
