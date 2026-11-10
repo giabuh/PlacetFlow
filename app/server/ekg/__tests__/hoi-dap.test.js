@@ -528,3 +528,13 @@ test('asking back with fewer than two choices, or an unknown kind, does not ask'
   const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'q' }], hoi_lai: { cau: 'Gì?', can: 'la' } }, answer: GOOD })
   assert.notEqual((await h.hoiDap.ask(USER, 'Quảng cáo?')).answer.by, 'hoi-lai')
 })
+
+test('when the AI fails or the question is outside the data, up to three questions it can answer are offered, filled from the catalog', async () => {
+  const down = harness({ plan: new Error('down'), answer: GOOD })
+  const out = await down.hoiDap.ask(USER, 'ngân sách phòng mình thế nào')
+  assert.equal(out.answer.by, 'mau')
+  assert.ok(out.goiY.length >= 1 && out.goiY.length <= 3)
+  assert.match(out.goiY[0], /[Nn]gân sách/)
+  const outside = harness({ plan: { buoc: [] }, answer: GOOD })
+  assert.ok((await outside.hoiDap.ask(USER, 'Thời tiết hôm nay?')).goiY.length >= 1)
+})
