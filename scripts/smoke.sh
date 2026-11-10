@@ -13,8 +13,10 @@ check() { # name expected actual
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-# A clean install has one account.
-if [ "${DEMO_DATA:-true}" = false ]; then DEMO_LOGIN=quan.tri; else DEMO_LOGIN=2280600001; fi
+# A clean install has one account; the sample data has a requester and a reviewer of its own (the enterprise is the default).
+if [ "${DEMO_DATA:-true}" = false ]; then DEMO_LOGIN=quan.tri
+elif [ "${DEMO_ORG:-doanh-nghiep}" = truong ]; then DEMO_LOGIN=2280600001; REVIEWER=canbo.ctsv
+else DEMO_LOGIN=nv.mkt; REVIEWER=tp.mkt; fi
 user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d username=$DEMO_LOGIN \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=dxos-bff \
@@ -36,12 +38,15 @@ check "gateway: forged token is rejected" 401 "$(code -H "Authorization: Bearer 
 check "gateway: user token cannot call /workflow" 403 "$(code -H "Authorization: Bearer $user" "$GW/workflow/repository/deployments")"
 b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
 claims=$(cut -d. -f2 <<<"$user" | tr '_-' '/+'); claims="$claims$(printf '%*s' $(( (4 - ${#claims} % 4) % 4 )) '' | tr ' ' '=')"
-fake_azp=$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c '.azp="dxos-bff"' | b64url).$(cut -d. -f3 <<<"$user")
-check "gateway: user token with forged azp cannot call /workflow" 401 "$(code -H "Authorization: Bearer $fake_azp" "$GW/workflow/repository/deployments")"
+forge() { echo "$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c "$1" | b64url).$(cut -d. -f3 <<<"$user")"; }
+# The claim gate refuses a person's token first (403); a token forged to look like the service account passes the gate,
+# and only the signature check stops it (401).
+check "gateway: user token with forged azp cannot call /workflow" 403 "$(code -H "Authorization: Bearer $(forge '.azp="dxos-bff"')" "$GW/workflow/repository/deployments")"
+check "gateway: token forged as the service account fails its signature" 401 "$(code -H "Authorization: Bearer $(forge '.azp="dxos-bff" | .preferred_username="service-account-dxos-bff"')" "$GW/workflow/repository/deployments")"
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
-[ "${DEMO_DATA:-true}" = false ] || check "identity: CTSV officer gets a token" true "$(t=$(token_of canbo.ctsv); [ -n "$t" ] && [ "$t" != null ] && echo true)"
+[ "${DEMO_DATA:-true}" = false ] || check "identity: a reviewer ($REVIEWER) gets a token" true "$(t=$(token_of "$REVIEWER"); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
 bucket="smoke-$RANDOM"
