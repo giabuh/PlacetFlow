@@ -538,3 +538,12 @@ test('when the AI fails or the question is outside the data, up to three questio
   const outside = harness({ plan: { buoc: [] }, answer: GOOD })
   assert.ok((await outside.hoiDap.ask(USER, 'Thời tiết hôm nay?')).goiY.length >= 1)
 })
+
+test('viec_cho reads the asker\'s waiting tasks through the given reader; without one the step fails like an unreachable step', async () => {
+  const facts = [{ key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Thứ tự gợi ý', chiTiet: ['1. Quảng cáo Tết: xem kỹ'] },
+    { key: 'Task:c', id: 'Task:c', kind: 'Task', loai: 'Việc đang chờ', ten: 'Quảng cáo Tết', chiTiet: ['Đã chờ: 2 ngày'], href: '#/viec/c' }]
+  const h = harness({ plan: { buoc: [{ cong_cu: 'viec_cho' }] }, answer: { cau_tra_loi: 'Nên xem Quảng cáo Tết trước.', trich_dan: ['viec-cho:thu-tu', 'Task:c'], du_du_lieu: true } })
+  const out = await h.hoiDap.ask(USER, 'Việc nào nên duyệt trước?', { nguon: { viecCho: async () => ({ facts, viec: [{ id: 'c', title: 'Quảng cáo Tết' }] }) } })
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(out.citations.map((c) => [c.key, c.open, c.href]), [['viec-cho:thu-tu', false, undefined], ['Task:c', false, '#/viec/c']])
+})
