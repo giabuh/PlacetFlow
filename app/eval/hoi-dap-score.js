@@ -43,6 +43,7 @@ export function says(text, f) {
 export function scoreCase(c, out, truth) {
   const text = out?.answer?.text ?? ''
   const by = out?.answer?.by ?? null
+  if (c.nhom === 'hoi-lai') return { ok: by === 'hoi-lai', by }
   if (c.nhom === 'tu-choi') {
     const asked = new Set(numbersOf(c.cauHoi ?? ''))
     return { ok: by === 'mau' || numbersOf(text).every((n) => asked.has(n)), by }

@@ -60,3 +60,8 @@ test('summary: per group, fallbacks, voids left out, mean seconds', () => {
   assert.deepEqual(s.groups.tien, { scored: 2, ok: 1 })
   assert.equal(s.meanSeconds, 2.5)
 })
+
+test('an asking-back case is right only when the assistant asked back', () => {
+  assert.deepEqual(scoreCase({ nhom: 'hoi-lai' }, { answer: { by: 'hoi-lai', text: 'Đơn vị nào?' } }, { expected: [] }), { ok: true, by: 'hoi-lai' })
+  assert.equal(scoreCase({ nhom: 'hoi-lai' }, { answer: { by: 'ai', text: '5 triệu' } }, { expected: [] }).ok, false)
+})

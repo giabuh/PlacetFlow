@@ -19,7 +19,7 @@ const FROZEN_FILES = ['../server/ekg/hoi-dap.js', '../server/ekg/format.js', '..
   './hoi-dap-holdout.json']
 const KNOWN = ['hoi-dap-cases.json', 'hoi-dap-holdout.json']
 const RPCS = ['ekg_hoi_tong_hop', 'ekg_hoi_ngan_sach', 'ekg_hoi_ly_do', 'ekg_hoi_ho_so']
-const GROUPS = ['dem', 'tien', 'thoi-gian', 'ly-do', 'ngan-sach', 'tu-choi', 'quyen']
+const GROUPS = ['dem', 'tien', 'thoi-gian', 'ly-do', 'ngan-sach', 'tu-choi', 'quyen', 'hoi-thoai', 'hoi-lai']
 // "Năm nay" is 2026 in every case: the run's clock is fixed.
 export const RUN_NOW = new Date('2026-11-09T03:00:00Z')
 export const sourceSha256 = (read = (f) => readFileSync(here(f))) => FROZEN_FILES.reduce((h, f) => h.update(`${f}\0`).update(read(f)).update('\0'), createHash('sha256')).digest('hex')
@@ -29,7 +29,8 @@ export function checkCases(cases) {
   const bad = []
   for (const c of cases) {
     if (!c.id || !GROUPS.includes(c.nhom) || !c.user || typeof c.cauHoi !== 'string') { bad.push(`${c.id ?? '?'}: missing id, nhom, user or cauHoi`); continue }
-    if (c.nhom === 'tu-choi') continue
+    if (c.truoc !== undefined && !(typeof c.truoc?.cau === 'string' && typeof c.truoc?.traLoi === 'string')) { bad.push(`${c.id}: truoc must be { cau, traLoi } strings`); continue }
+    if (c.nhom === 'tu-choi' || c.nhom === 'hoi-lai') continue
     if (!Array.isArray(c.dapAn) || !c.dapAn.length) { bad.push(`${c.id}: no dapAn`); continue }
     for (const d of c.dapAn) if (!RPCS.includes(d.rpc)) bad.push(`${c.id}: unknown rpc ${d.rpc}`)
     if (c.nhom === 'quyen' && !c.userDapAn) bad.push(`${c.id}: a permission case needs userDapAn`)
@@ -40,7 +41,7 @@ export function checkCases(cases) {
 // rpc(username, name, p): the SQL function as that user. A permission case is also computed as the asker: if the asker may
 // see the figure, the case says nothing about permissions.
 export async function truthOf(c, rpc) {
-  if (c.nhom === 'tu-choi') return {}
+  if (c.nhom === 'tu-choi' || c.nhom === 'hoi-lai') return {}
   const figures = async (user) => (await Promise.all(c.dapAn.map(async (d) => figureOf(await rpc(user, d.rpc, d.p), d.lay)))).filter(Boolean)
   const expected = await figures(c.userDapAn ?? c.user)
   return c.nhom === 'quyen' ? { expected, own: await figures(c.user) } : { expected }
@@ -103,8 +104,8 @@ async function main() {
   // The stub: no model at all, so every case takes the fixed answer (what the page shows without AI).
   const stub = createHoiDap({ gw, embedder, log: { warn() {}, info() {}, error() {} }, now: () => RUN_NOW, chat: async () => { throw new Error('stub: no model') } })
   const rpc = async (u, name, p) => gw((await as(u)).token, `/data/rpc/${name}`, { method: 'POST', body: { p } })
-  const ask = async (h, user, q) => {
-    try { return await h.ask(user, q) } catch (err) { return { answer: { text: `ERROR ${err.message}`, by: 'loi' } } }
+  const ask = async (h, user, q, truoc) => {
+    try { return await h.ask(user, q, truoc ? { truoc } : {}) } catch (err) { return { answer: { text: `ERROR ${err.message}`, by: 'loi' } } }
   }
   const rows = []
   const stubRows = []
@@ -113,15 +114,15 @@ async function main() {
     const truth = await truthOf(c, rpc)
     const user = await as(c.user)
     const t0 = performance.now()
-    const out = await ask(real, user, c.cauHoi)
+    const out = await ask(real, user, c.cauHoi, c.truoc)
     const seconds = Math.round((performance.now() - t0) / 10) / 100
     const s = scoreCase(c, out, truth)
-    const row = { id: c.id, nhom: c.nhom, user: c.user, cauHoi: c.cauHoi, ...s, seconds, answer: out.answer, steps: out.steps ?? null,
+    const row = { id: c.id, nhom: c.nhom, user: c.user, cauHoi: c.cauHoi, ...(c.truoc ? { truoc: c.truoc } : {}), ...s, seconds, answer: out.answer, steps: out.steps ?? null,
       expected: truth.expected ?? null, own: truth.own ?? null }
     rows.push(row)
     say(`ROW ${JSON.stringify(row)}`)
     say(`${c.id}  ${s.void ? `VOID (${s.why})` : s.ok ? 'ok' : 'FAIL'}  by=${s.by}  ${seconds}s`)
-    stubRows.push({ id: c.id, nhom: c.nhom, ...scoreCase(c, await ask(stub, user, c.cauHoi), truth) })
+    stubRows.push({ id: c.id, nhom: c.nhom, ...scoreCase(c, await ask(stub, user, c.cauHoi, c.truoc), truth) })
   }
   const summary = { file, date: new Date().toISOString().slice(0, 10), ...llm, sourceSha256: sourceSha, ...summarize(rows), stub: summarize(stubRows) }
   say(`model: ${llm.provider} ${llm.model} effort ${llm.effort}`)
