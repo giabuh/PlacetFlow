@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mergeFiles, missingFiles, isInstalled, stepStates } from '../pack.js'
+import { mergeFiles, missingFiles, isInstalled, stepStates, reach } from '../pack.js'
 
 const f = (name, content = '') => ({ name, content })
 const both = [f('don-vi.csv'), f('nhan-vien.csv')]
@@ -22,32 +22,37 @@ test('a process can be drawn once the units exist, also when the files are picke
   assert.equal(isInstalled({ units: [{ status: 'new' }] }, { ok: false }), false)
 })
 
-test('the steps say how far the person has come and where the errors are', () => {
+test('the steps say how far the person has come and where the errors are; the AI draws only once installed', () => {
+  const clean = { files: both, preview: { ok: true, units: [{ status: 'new' }] } }
   assert.deepEqual(stepStates({ files: [] }), ['current', 'next', 'next', 'next'])
-  assert.deepEqual(stepStates({ files: both, preview: { ok: false } }), ['done', 'bad', 'next', 'next'])
-  assert.deepEqual(stepStates({ files: both, preview: { ok: true } }), ['done', 'done', 'current', 'next'])
-  assert.deepEqual(stepStates({ files: both, preview: { ok: true }, result: { ok: false } }), ['done', 'done', 'bad', 'next'])
-  assert.deepEqual(stepStates({ files: both, preview: { ok: true }, result: { ok: true } }), ['done', 'done', 'done', 'current'])
+  assert.deepEqual(stepStates({ at: 1, files: both, preview: { ok: false } }), ['done', 'bad', 'next', 'next'])
+  assert.deepEqual(stepStates({ at: 2, ...clean }), ['done', 'done', 'current', 'next'])
+  assert.deepEqual(stepStates({ at: 2, ...clean, result: { ok: false } }), ['done', 'done', 'bad', 'next'])
+  assert.deepEqual(stepStates({ at: 3, ...clean, result: { ok: true } }), ['done', 'done', 'done', 'current'])
+  assert.deepEqual(stepStates({ at: 1, ...clean, result: { ok: true }, suggestion: {} }), ['done', 'current', 'done', 'done'], 'going back keeps later steps done')
+  assert.deepEqual([reach({ files: [] }), reach({ files: both }), reach({ files: both, preview: { ok: false } }), reach(clean), reach({ ...clean, result: { ok: true } })], [0, 1, 1, 2, 3])
+  assert.equal(reach({ files: both, preview: { ok: true, units: [{ status: 'update' }] } }), 3, 'files picked again after an install')
 })
 
-test('the AI can be asked as soon as the files read clean, before the install: it writes nothing', () => {
+test('the summary step installs with no second question, and the AI step opens only after the install', () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
-  const button = screen.match(/<UiButton id="pack-ai"[^>]*>/)[0]
-  assert.match(button, /:disabled="!!busy \|\| !preview\.ok"/)
-  assert.doesNotMatch(button, /result/)
+  assert.match(screen, /<UiButton id="pack-install"[^>]*@click="install"/)
+  assert.match(screen, /<UiButton id="pack-next-3"[^>]*:disabled="!!busy \|\| !installed"/)
+  assert.doesNotMatch(screen, /UiDialog/)
 })
 
-test('a suggestion is never a dead end: before the install its button offers the install', () => {
+test('a suggestion is drawn on the small canvas, then the same drawing is opened on the canvas', () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
-  assert.doesNotMatch(screen, /:disabled="!installed"/)
-  assert.match(screen, /<UiButton v-else-if="installed"[^>]*@click="draw\(p\)"/)
-  assert.match(screen, /<UiButton v-else[^>]*@click="confirming = true">Cài gói để vẽ</)
+  assert.match(screen, /<MiniCanvas [^>]*:description="proposal\.moTaVe" :drawn="drawn\[proposal\.ten\] \?\? null"/)
+  assert.ok(screen.includes('drawn.value[p.ten] ? JSON.stringify(drawn.value[p.ten].input) : p.moTaVe'))
+  const canvas = readFileSync(new URL('../../canvas/Canvas.vue', import.meta.url), 'utf8')
+  assert.match(canvas, /if \(!handed\) return openAssistant\(described\)/)
 })
 
 test('the work is kept in the browser per user and shared by its tabs, never with the first-time passwords', async () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
   const settings = readFileSync(new URL('../Settings.vue', import.meta.url), 'utf8')
-  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, drawing \} = kept/)
+  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, drawing, at, drawn \} = kept/)
   assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
   assert.match(settings, /const \{ tab \} = kept/)
   const { kept, keepInBrowser, restore } = await import('../pack.js')
