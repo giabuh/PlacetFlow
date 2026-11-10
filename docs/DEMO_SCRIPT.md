@@ -127,11 +127,11 @@ Khi được hỏi "người không biết kỹ thuật tự vẽ được khôn
 
 Khi được hỏi "công ty mới vào hệ thống thế nào". Cần một bản cài `--sach` trên volume trống và tài khoản `quan.tri`.
 
-1. **Quản trị › Cài đặt**, thẻ **Cài gói ngành**, bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
-2. Bước 2: màn hình báo xưởng chưa có trưởng và chưa có định mức; xem từng bảng phòng ban, nhân sự, định mức. Chưa ghi gì.
-3. Bước 3, **Cài vào hệ thống**: tên công ty, phòng ban, người dùng, định mức vào hệ thống; bảng mật khẩu lần đầu chỉ hiện một lần.
-4. Bước 4, **✦ AI đề xuất quy trình**: AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí. Nút này bấm được ngay khi tệp không có lỗi, kể cả trước khi cài; riêng việc vẽ phải chờ cài xong.
-5. **Vẽ trên khung vẽ** mở khung vẽ và AI vẽ luôn. Vẽ xong, danh sách lỗi tự mở với việc còn lại: AI không tự quyết ai được gửi, nên bấm **Để mọi người cùng gửi** hoặc bấm vào dòng lỗi để chọn nhóm, rồi **Triển khai bản mới**. Triển khai xong, màn hình về lại Cài đặt: thẻ đề xuất đã đổi thành **Đã triển khai** và bước 4 đếm số quy trình đã triển khai.
+1. **Quản trị › Cài đặt**, thẻ **Cài gói ngành**. Mỗi bước một màn, có nút **Tiếp theo** và **Quay lại**. Bước 1: chọn cả năm tệp trong `app/examples/cong-ty-moi/`.
+2. Bước 2, **Kiểm tra dữ liệu**: màn hình báo xưởng chưa có trưởng và chưa có định mức; xem từng bảng phòng ban, nhân sự, định mức. Chưa ghi gì.
+3. Bước 3, **Xem lại và cài**: tóm tắt những gì sẽ đổi (tên công ty, số phòng ban, người, định mức thêm mới hay cập nhật), rồi **Cài vào hệ thống**. Bảng mật khẩu lần đầu chỉ hiện một lần. Cài trước vì AI chỉ chọn người duyệt trong các nhóm đã có trong hệ thống.
+4. Bước 4, **✦ AI đề xuất quy trình**: AI đọc `mo-ta.txt`, đề xuất quy trình nên làm trước và nhận xét cách bố trí. Chọn một đề xuất, bấm **✦ AI vẽ quy trình này**: ngay trong Cài đặt, một khung vẽ thu nhỏ chạy đúng trình dựng AI của khung vẽ (ba phần), rồi các khối hiện ra lần lượt và nối vào nhau.
+5. **Mở trên khung vẽ để triển khai** mở đúng bản vừa vẽ, không vẽ lại. Danh sách lỗi tự mở với việc còn lại: AI không tự quyết ai được gửi, nên bấm **Để mọi người cùng gửi** hoặc bấm vào dòng lỗi để chọn nhóm, rồi **Triển khai bản mới**. Triển khai xong, màn hình về lại Cài đặt: đề xuất đã đổi thành **Đã triển khai** và bước 4 đếm số quy trình đã triển khai.
 6. Đăng nhập `lx.son` bằng mật khẩu lần đầu, đổi mật khẩu, gửi đề nghị để thấy nó chạy.
 
 ## Kịch bản phụ: đồ thị tri thức trên doanh nghiệp mẫu

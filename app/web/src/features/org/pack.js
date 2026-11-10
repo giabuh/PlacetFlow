@@ -4,7 +4,7 @@ import { ref, watch } from 'vue'
 import { DRAW_CHANNEL } from '../../core/router.js'
 
 // The screen's work outlives the screen: leaving Settings, another tab or a reload loses nothing (see keepInBrowser).
-export const kept = { files: ref([]), preview: ref(null), result: ref(null), suggestion: ref(null), failure: ref(null), asking: ref(false), table: ref('units'), tab: ref('org'), picks: 0, drawing: ref({}) }
+export const kept = { files: ref([]), preview: ref(null), result: ref(null), suggestion: ref(null), failure: ref(null), asking: ref(false), table: ref('units'), tab: ref('org'), picks: 0, drawing: ref({}), at: ref(0), drawn: ref({}) }
 
 // How far each suggestion has come, by its name, and what its canvas says is left to do before the deploy.
 // Never back, so a late message cannot undo a deploy; the same state again updates what is left.
@@ -22,7 +22,7 @@ export function noteDrawing(drawing, { id, state, name, key, todo } = {}) {
 }
 // Kept in the browser, per user, so another tab or a reload finds the work where it was left.
 // Never the first-time passwords: they are shown once, in the tab that installed, and only ever held in its memory.
-const SAVED = ['files', 'preview', 'result', 'suggestion', 'table', 'tab', 'drawing']
+const SAVED = ['files', 'preview', 'result', 'suggestion', 'table', 'tab', 'drawing', 'at', 'drawn']
 export const snapshot = () => JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, k === 'result' && kept.result.value ? { ...kept.result.value, accounts: [] } : kept[k].value])))
 export function restore(text) {
   let data
@@ -85,13 +85,15 @@ export const missingFiles = (files) => REQUIRED_FILES.filter((n) => !hasFile(fil
 // True when what the files describe is already in the system, so a process can be drawn on it: the head roles exist.
 export const isInstalled = (preview, result) => Boolean(result?.ok) || Boolean(preview?.units?.length && preview.units.every((u) => u.status === 'update'))
 
-// done / current / bad (errors to fix) / next, for the four steps of the screen.
-export function stepStates({ files, preview, result, suggestion }) {
-  const done = [missingFiles(files).length === 0, Boolean(preview?.ok), Boolean(result?.ok), Boolean(suggestion)]
-  const current = done.indexOf(false)
+// The furthest step the person may open: the check needs both required files, the install a clean check, and the AI
+// draws only on what is installed, since it picks approvers among the groups the system has.
+export const reach = ({ files, preview, result }) => (missingFiles(files).length ? 0 : !preview?.ok ? 1 : isInstalled(preview, result) ? 3 : 2)
+
+// done / current / bad (errors to fix) / next, for the four steps; `at` is the step on screen.
+export function stepStates({ at = 0, files, preview, result, suggestion }) {
+  const done = [!missingFiles(files).length, Boolean(preview?.ok), isInstalled(preview, result), Boolean(suggestion)]
   return done.map((d, i) => {
-    if (d) return 'done'
-    if (i !== current) return 'next'
-    return (i === 1 && preview && !preview.ok) || (i === 2 && result && !result.ok) ? 'bad' : 'current'
+    if (i === at) return (i === 1 && preview && !preview.ok) || (i === 2 && result && !result.ok) ? 'bad' : 'current'
+    return d && i <= reach({ files, preview, result }) ? 'done' : 'next'
   })
 }
