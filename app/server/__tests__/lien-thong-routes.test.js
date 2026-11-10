@@ -282,9 +282,9 @@ test('the administrator sets the receive address; the secret is never logged or 
   assert.equal(state.dich.body.khoaBiMat, 'khoa-bi-mat-16-ky-tu')
 })
 
-test('an open conflict on the map carries its ticket\'s code and state', async (t) => {
-  const { call } = await fixture(t, { tickets: [{ id: 4, de_xuat_id: 2, trang_thai: 'dang-ap-dung' }] })
+test('an open conflict on the map carries its ticket\'s code, state and whether it is late, as the ticket list does', async (t) => {
+  const { call } = await fixture(t, { tickets: [{ id: 4, de_xuat_id: 2, trang_thai: 'dang-ap-dung', tao_luc: '2020-01-01T00:00:00Z' }] })
   const open = (await call('/api/lien-thong/ban-do', undefined, 'GET')).json().open
-  assert.deepEqual(open.find((o) => o.id === 2).phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung' })
+  assert.deepEqual(open.find((o) => o.id === 2).phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung', quaHan: true })
   assert.equal(open.find((o) => o.id === 1).phieu, null)
 })

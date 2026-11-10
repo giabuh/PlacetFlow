@@ -80,11 +80,14 @@ export const thanGui = (r, { org, url, at }) => JSON.stringify({ id: maPhieu(r.i
   lyDo: { loai: r.ly_do.loai, tieuDe: r.ly_do.tieuDe ?? '',
     link: r.ho_so ? `${url}/#/de-nghi/${encodeURIComponent(r.ho_so)}` : `${url}/#/lien-thong?phieu=${r.id}` } } })
 
+// Late is derived, never stored: a ticket still open T.phieuQuaHanDays after it was made.
+export const quaHan = (r, now = Date.now()) => OPEN.has(r.trang_thai) && now - Date.parse(r.tao_luc) >= T.phieuQuaHanDays * DAY
+
 export const viewOf = (r, now = Date.now(), nhatKy = []) => ({
   id: r.id, ma: maPhieu(r.id), view: r.view, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, thaoTac: r.thao_tac,
   khoa: { cot: r.khoa_cot, giaTri: r.khoa_gia_tri }, truong: r.truong, lyDo: r.ly_do, hoSo: r.ho_so, trangThai: r.trang_thai, muc: r.muc,
   taoLuc: r.tao_luc, doiLuc: r.doi_luc, khopLuc: r.khop_luc, khopBan: r.khop_ban, loiNhan: r.loi_nhan, guiLoi: r.gui_loi,
-  quaHan: OPEN.has(r.trang_thai) && now - Date.parse(r.tao_luc) >= T.phieuQuaHanDays * DAY,
+  quaHan: quaHan(r, now),
   nhatKy: nhatKy.map((h) => ({ trangThai: h.trang_thai, boi: h.boi, luc: h.luc, ghiChu: h.ghi_chu })),
 })
 

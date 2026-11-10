@@ -11,7 +11,7 @@ import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './co
 import { columnsOf, shapesOf } from './mapping.js'
 import { viewerOf } from './ban-tin.js'
 import { ADMIN_UNIT } from './quality.js'
-import { maPhieu } from './phieu.js'
+import { maPhieu, quaHan } from './phieu.js'
 
 const enc = encodeURIComponent
 // A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
@@ -96,13 +96,13 @@ app.get('/api/lien-thong/ban-do', async (req) => {
   const units = await unitsOf(svc)
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
   const [map, files, tickets] = await Promise.all([gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }), gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
-    gw(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai&order=id.desc')])
+    gw(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai,tao_luc&order=id.desc')])
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
   // The connection level of each source, as the page's three cards name them: a file a unit uploads (tep) or read by DX-OS.
   const tep = new Set(files.map((f) => `ngoai_${f.slug}`))
   // A conflict's newest ticket: each round of handling it makes a new one.
   const ticketOf = new Map()
-  for (const p of tickets) if (!ticketOf.has(p.de_xuat_id)) ticketOf.set(p.de_xuat_id, { id: p.id, ma: maPhieu(p.id), trangThai: p.trang_thai })
+  for (const p of tickets) if (!ticketOf.has(p.de_xuat_id)) ticketOf.set(p.de_xuat_id, { id: p.id, ma: maPhieu(p.id), trangThai: p.trang_thai, quaHan: quaHan(p) })
   return { ...map, sources: (map.sources ?? []).map((s) => ({ ...s, tep: tep.has(s.view) })),
     // A conflict no master settles waits for the administrator; on the map it stays without a unit.
     open: (map.open ?? []).map((o) => ({ ...o, unit: o.unit === ADMIN_UNIT ? '' : o.unit, title: MAP_TITLE[o.loai] ?? o.title,

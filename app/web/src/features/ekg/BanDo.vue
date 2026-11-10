@@ -12,7 +12,7 @@ import DangKyNguon from './DangKyNguon.vue'
 import MucKetNoi from './MucKetNoi.vue'
 import DuLieuPhong from './DuLieuPhong.vue'
 import PhieuDuLieu from './PhieuDuLieu.vue'
-import { levelCount } from './phieu.js'
+import { levelCount, readCount } from './phieu.js'
 import { isCsv } from './ban-do.js'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -47,7 +47,8 @@ const mine = ref(null)
 // Files count from the files this viewer answers for (all of them for the administrator); read sources from the map.
 const tickets = ref(null)
 const counts = computed(() => ({ tep: mine.value?.nguon.length ?? 0,
-  tuDoc: (map.value?.sources.filter((s) => !isCsv(s.view)).length ?? 0) + (registry.value?.links?.length ?? 0),
+  tuDoc: readCount([...(map.value?.sources ?? []).filter((s) => !isCsv(s.view)).map((s) => s.view),
+    ...(registry.value?.links ?? []).filter((l) => l.kieu !== 'tep').map((l) => l.view)], tickets.value ?? []),
   ghi: tickets.value ? levelCount(tickets.value, 'ghi') : null }))
 watch(inject(RELOAD), load)
 </script>

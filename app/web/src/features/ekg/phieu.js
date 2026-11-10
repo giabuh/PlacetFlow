@@ -14,4 +14,9 @@ export const changeLines = (p) => p.truong.map((f) => (p.thaoTac === 'sua' && f.
 // The row a ticket finds, "column = value"; KEY spells the API's key field apart (ban-do.js).
 export const rowOf = (p) => `${p[KEY].cot} = ${p[KEY].giaTri}`
 export const levelCount = (sources, muc) => sources.filter((s) => s.muc === muc).length
+// Mức 2's count: each read source once, without those that also take writes, since a source sits at its highest level.
+export const readCount = (views, sources) => {
+  const ghi = new Set(sources.filter((s) => s.muc === 'ghi').map((s) => s.view))
+  return new Set(views.filter((v) => !ghi.has(v))).size
+}
 export const LEVEL = { tep: 'Mức 1 · Tải tệp', 'tu-doc': 'Mức 2 · Tự đọc', ghi: 'Mức 3 · Tự đọc và ghi' }

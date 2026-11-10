@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STATE, stateOf, changeLines, levelCount, LEVEL, rowOf } from '../phieu.js'
+import { STATE, stateOf, changeLines, levelCount, readCount, LEVEL, rowOf } from '../phieu.js'
 
 test('a ticket reads its state in words, late wins over waiting, and each column as old → new', () => {
   assert.deepEqual(stateOf({ trangThai: 'dang-ap-dung', quaHan: false }), STATE['dang-ap-dung'])
@@ -17,4 +17,10 @@ test('mức 3 counts the sources that have a receive address; each level has its
   assert.equal(levelCount([{ muc: 'ghi' }, { muc: 'tu-doc' }, { muc: 'ghi' }], 'ghi'), 2)
   assert.equal(levelCount([], 'ghi'), 0)
   assert.deepEqual(Object.keys(LEVEL), ['tep', 'tu-doc', 'ghi'])
+})
+
+test('mức 2 counts each read source once and leaves out the ones at mức 3', () => {
+  const tickets = [{ view: 'ngoai_ncc', muc: 'ghi' }, { view: 'mh_ncc', muc: 'tu-doc' }]
+  assert.equal(readCount(['mh_ncc', 'kt_doi_tuong', 'ngoai_ncc', 'mh_ncc'], tickets), 2)
+  assert.equal(readCount(['mh_ncc'], []), 1)
 })
