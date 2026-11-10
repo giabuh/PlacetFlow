@@ -8,7 +8,7 @@ import { createHoiDap, tokensOf, phrasesOf, keywordLine, periodOf } from '../hoi
 
 const USER = { username: 'tp.mkt', token: 'user-token' }
 const CATALOG = {
-  units: [{ code: 'mkt', name: 'Phòng Marketing' }], processes: [{ key: 'mua-sam', name: 'Mua sắm' }],
+  units: [{ code: 'mkt', name: 'Phòng Marketing' }, { code: 'kd', name: 'Phòng Kinh doanh' }], processes: [{ key: 'mua-sam', name: 'Mua sắm' }],
   categories: [{ code: 'qc', name: 'Quảng cáo' }], vendors: [{ key: 'Vendor:stk:0123456789', name: 'Công ty Quảng Cáo Sao' }],
   years: [2025, 2026], expense: true,
 }
@@ -489,4 +489,42 @@ test('the page facts come before the tools\' and their numbers are allowed; with
   const none = await plain.hoiDap.ask(USER, 'Thời tiết hôm nay thế nào?')
   assert.equal(none.answer.by, 'mau')
   assert.equal(JSON.parse(plain.prompts[0][1].content).dangXem, undefined)
+})
+
+const TRUOC = { cau: 'Năm 2026 có bao nhiêu đề nghị bị từ chối?', traLoi: 'Năm 2026 có 3 đề nghị bị từ chối.' }
+
+test('a follow-up is rewritten into a whole question, planned and answered as that question, and said back', async () => {
+  const h = harness({ plan: { loai_tin: 'hoi-tiep', cau_day_du: 'Năm 2025 có bao nhiêu đề nghị bị từ chối?', buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'từ chối', nam: 2025 }] }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Còn năm 2025?', { truoc: TRUOC })
+  assert.equal(out.hieuLa, 'Năm 2025 có bao nhiêu đề nghị bị từ chối?')
+  assert.deepEqual(JSON.parse(h.prompts[0][1].content).truoc, TRUOC)
+  assert.equal(JSON.parse(h.prompts[1][1].content).cauHoi, 'Năm 2025 có bao nhiêu đề nghị bị từ chối?')
+})
+
+test('a new question, an unknown kind or an empty rewrite keeps the words as typed and says nothing back', async () => {
+  for (const plan of [{ loai_tin: 'cau-moi', cau_day_du: 'x', buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'q' }] },
+    { loai_tin: 'la', cau_day_du: 'x', buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'q' }] }, { loai_tin: 'hoi-tiep', cau_day_du: ' ', buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'q' }] }]) {
+    const h = harness({ plan, answer: GOOD })
+    const out = await h.hoiDap.ask(USER, 'Quảng cáo năm nay?', { truoc: TRUOC })
+    assert.equal(out.hieuLa, undefined)
+    assert.equal(JSON.parse(h.prompts[1][1].content).cauHoi, 'Quảng cáo năm nay?')
+  }
+})
+
+test('asking back: a short question with choices from the asker\'s catalog, each choice a whole question; never twice in a row', async () => {
+  const h = harness({ plan: { buoc: [], hoi_lai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')
+  assert.equal(out.answer.by, 'hoi-lai')
+  assert.equal(out.answer.text, 'Anh/chị hỏi đơn vị nào?')
+  assert.deepEqual(out.hoiLai, { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' })
+  assert.ok(out.luaChon.length >= 2 && out.luaChon.length <= 4)
+  for (const c of out.luaChon) assert.equal(c.cau, `Ngân sách còn bao nhiêu? (đơn vị: ${c.nhan})`)
+  const again = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }], hoi_lai: { cau: 'Năm nào?', can: 'nam' } }, answer: GOOD })
+  const out2 = await again.hoiDap.ask(USER, 'Phòng Kinh doanh', { truoc: { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } })
+  assert.notEqual(out2.answer.by, 'hoi-lai')
+})
+
+test('asking back with fewer than two choices, or an unknown kind, does not ask', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'q' }], hoi_lai: { cau: 'Gì?', can: 'la' } }, answer: GOOD })
+  assert.notEqual((await h.hoiDap.ask(USER, 'Quảng cáo?')).answer.by, 'hoi-lai')
 })
