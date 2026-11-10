@@ -188,6 +188,12 @@ const LESSON = [
   ['2026-10-20', 'NV-MH-01', 22_500_000, 'tu-choi', 1],
 ].map(([ngay, who, amount, result, reason]) => row(ngay, 'mh', who, 'thiet-bi', '9900100003', amount, result, QUOTE[reason]))
 
+// The assistant demo (AI làm giúp, K3+K4): Marketing bought laptops three times at the end of 2025, so "Mua 5 laptop khoảng 80 triệu"
+// has prices to be compared with. 2025 only (Marketing's 2026 budget story stays as it is); above its 50M threshold, so the
+// director approved them. Appended after the lessons with no random draws, so no existing row or code changes.
+const LAPTOP = [['2025-11-06', 66_000_000], ['2025-11-20', 70_000_000], ['2025-12-16', 72_000_000]]
+  .map(([ngay, amount]) => row(ngay, 'mkt', 'tp.mkt', 'thiet-bi', '9900100003', amount, 'duyet', '', 'giamdoc'))
+
 // Marketing's approved spending per month of 2026 (millions), faster each month: 510 of its 600 by the end of October.
 const MKT_2026 = { '01': 25, '02': 28, '03': 31, '04': 35, '05': 40, '06': 45, '07': 52, '08': 60, '09': 86, '10': 108 }
 const POOL = {
@@ -247,7 +253,7 @@ export function history(seed = 2026) {
   // Keep the split purchase the only Kho order to that vendor in early June, whatever the random part drew.
   for (let i = out.length - 1; i >= 0; i--) if (!PLANTED.includes(out[i]) && out[i].don_vi === 'kho' && out[i].nha_cung_cap === '9900100003' && out[i].ngay >= '2026-06-01' && out[i].ngay <= '2026-06-14') out.splice(i, 1)
   out.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.don_vi.localeCompare(b.don_vi) || a.so_tien - b.so_tien)
-  return [...out, ...LESSON].map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
+  return [...out, ...LESSON, ...LAPTOP].map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
 }
 
 const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)

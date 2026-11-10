@@ -242,7 +242,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
 
   async function run(user, step, i, cat, question) {
     if (step.tool === 'tim_ho_so') {
-      const { rows, search } = await findRequests(user, step.filters, step.tuKhoa || question)
+      const { rows, search } = step.moiNhat
+        ? { rows: (await rpc(user, 'ekg_hoi_ho_so', { ...step.filters, limit: 8 }))?.rows ?? [], search: null }
+        : await findRequests(user, step.filters, step.tuKhoa || question)
       return { count: rows.length, search, facts: rows.map((r) => requestFact(cat, r)), rows }
     }
     if (step.tool === 'tong_hop') {
@@ -296,8 +298,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     const named = (step, label) => step && { ...step, label }
     return [
       chi.donVi && named(stepOf({ cong_cu: 'ngan_sach', don_vi: chi.donVi }, cat), `Ngân sách của ${chi.donViTen}`),
-      named(stepOf({ cong_cu: 'tim_ho_so', tu_khoa: chi.moTa, ...(chi.loaiChi && { loai_chi: chi.loaiChi }), trang_thai: 'da-duyet' }, cat),
-        `Các lần chi "${keywordLine(chi.moTa) || chi.moTa}" đã duyệt`),
+      // With a category, the latest approved ones of it whatever their wording (the old spending book names no item); else by words.
+      chi.loaiChi
+        ? { ...named(stepOf({ cong_cu: 'tim_ho_so', loai_chi: chi.loaiChi, trang_thai: 'da-duyet' }, cat), `Các lần chi ${chi.loaiChiTen} đã duyệt`), moiNhat: true }
+        : named(stepOf({ cong_cu: 'tim_ho_so', tu_khoa: chi.moTa, trang_thai: 'da-duyet' }, cat), `Các lần chi "${keywordLine(chi.moTa) || chi.moTa}" đã duyệt`),
       named(stepOf({ cong_cu: 'ly_do', ...(chi.loaiChi ? { loai_chi: chi.loaiChi } : { tu_khoa: chi.moTa }) }, cat), 'Vì sao đề nghị loại này hay bị trả'),
     ].filter(Boolean)
   }

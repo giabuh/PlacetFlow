@@ -425,6 +425,7 @@ test('a spending question: three fixed reads, the reading of the rules first, li
     props: { ...REQ.props, amount, title: `Laptop đợt ${i + 1}` } }))
   const h = harness({
     plan: { buoc: [{ cong_cu: 'tong_hop' }], chi: { mo_ta: 'laptop', so_tien: 80_000_000, don_vi: 'mkt', loai_chi: 'khong-co' } },
+    embedder: { enabled: true, model: 'm', embed: async () => [[0.1]] },
     rows: laptops,
     lyDo: { count: 4, groups: [{ reason: 'Thiếu báo giá', count: 4, amount: 1, examples: [] }] },
     answer: (c) => {
@@ -437,6 +438,7 @@ test('a spending question: three fixed reads, the reading of the rules first, li
   const out = await h.hoiDap.ask(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?', { onStep: (e) => steps.push(e) })
   assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach').map((c) => c.p), [{ unit: 'mkt', year: 2027 }], 'this year in Vietnam (the harness clock is 1 January 2027 there)')
   assert.equal(h.rpcs('ekg_hoi_ho_so')[0].p.status, 'approved')
+  assert.ok(h.rpcs('ekg_hoi_ho_so')[0].p.vec, 'no category: found by meaning')
   assert.equal(h.rpcs('ekg_hoi_tong_hop').length, 0, 'the planned step is replaced')
   assert.equal(out.chi.soTien, 80_000_000)
   assert.equal(out.chi.loaiChi, null, 'a category not in the catalog is dropped')
@@ -452,4 +454,14 @@ test('an amount the question does not hold is not taken from the model', async (
   const h = harness({ plan: { buoc: [], chi: { mo_ta: 'máy chiếu', so_tien: 99_000_000 } }, answer: GOOD })
   const out = await h.hoiDap.ask(USER, 'Mua máy chiếu 30 triệu được không?')
   assert.equal(out.chi.soTien, 30_000_000)
+})
+
+test('a spending question with a category compares with the latest approved ones of it, whatever their words', async () => {
+  const h = harness({ plan: { buoc: [], chi: { mo_ta: '5 laptop', so_tien: 80_000_000, don_vi: 'mkt', loai_chi: 'qc' } }, answer: GOOD,
+    embedder: { enabled: true, model: 'm', embed: async () => [[0.1]] } })
+  const steps = []
+  await h.hoiDap.ask(USER, 'Mua 5 laptop 80 triệu được không?', { onStep: (e) => steps.push(e) })
+  const p = h.rpcs('ekg_hoi_ho_so')[0].p
+  assert.deepEqual([p.category, p.status, p.vec, p.tokens, p.limit], ['qc', 'approved', undefined, undefined, 8])
+  assert.ok(steps.some((e) => e.nhan === 'Các lần chi Quảng cáo đã duyệt'))
 })
