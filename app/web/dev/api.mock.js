@@ -160,15 +160,6 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
-  if (get && (route === '/vang-mat' || route === '/vang-mat/thu')) {
-    if (!F.vangMatReads(who)) throw apiError(403, { message: F.NO_VANG_MAT })
-    const opts = { empty, limited: params.has('limited') }
-    if (route === '/vang-mat') return F.vangMat(who, opts)
-    const q = new URLSearchParams(query)
-    const answer = F.vangMatThu(q.get('nguoi'), q.get('soNgay'), who, opts)
-    if (!answer) throw apiError(400, { message: F.BAD_VANG_MAT })
-    return answer
-  }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body, query)
   if (get && route === '/requests') return state.requests
   if (get && route === '/tasks') return state.tasks
