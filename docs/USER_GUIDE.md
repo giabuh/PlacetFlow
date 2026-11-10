@@ -154,7 +154,8 @@ Vai trò `quan-tri-he-thong`.
 3. **Vai trò:** tên hiển thị và đơn vị của vai trò; vai trò có đơn vị là một nhóm duyệt.
 4. **Trạng thái hệ thống:** các dịch vụ lõi còn hoạt động không và thời gian phản hồi, đo lúc mở trang.
 5. **Quản trị › Cài đặt**, thẻ **Cài gói ngành** (cần đủ `quan-tri-he-thong`, `ban-giam-doc`, `quan-tri-quy-trinh`): dựng phòng ban, nhân sự, định mức từ tệp CSV theo bốn bước, mỗi bước một màn: chọn tệp, kiểm tra dữ liệu, xem lại bản tóm tắt rồi cài, và cuối cùng AI đề xuất quy trình rồi vẽ từng quy trình trên một khung vẽ thu nhỏ ngay tại chỗ (mở trên khung vẽ là đúng bản đó, để chọn ai được gửi rồi triển khai); tải cùng tệp lại chỉ thêm hoặc cập nhật. Mẫu: `app/examples/cong-ty-moi/`. CSV lưu dạng UTF-8; số tiền viết liền, không dấu chấm. Tiến độ được giữ trong trình duyệt của từng người, nên sang trang khác, mở thẻ khác hay tải lại trang vẫn ở đúng bước; riêng mật khẩu lần đầu không được lưu, chỉ hiện ở thẻ vừa cài, hãy tải danh sách ngay. Mỗi đề xuất của AI hiện trạng thái theo khung vẽ: đang vẽ, đã vẽ và còn việc gì, đã triển khai.
-6. **Đồ thị tri thức:** sau khi nhập CSV vào view của một phòng, gọi `POST /api/admin/ekg/sync` để cập nhật đồ thị ngay, không chờ lần đồng bộ 5 phút ([API_REFERENCE.md](API_REFERENCE.md)).
+6. **Từ điển dữ liệu:** ở `#/lien-thong`, dưới phần Đăng ký nguồn. Mỗi khái niệm dùng chung cho biết nguồn nào mang nó (cột nào, trạng thái, lần đọc gần nhất), nguồn nào là gốc và quy trình nào đọc nó; khái niệm chưa có nguồn gốc hay có nhiều nguồn gốc được gắn nhãn. Khối **Ngân sách đã dùng** đặt số của sổ ghi cạnh số của đồ thị theo từng đơn vị (**Khớp** hay **Lệch**); lệch khi đồ thị chưa đồng bộ sau quyết định gần nhất, hoặc khi một quy trình duyệt khoản chi mà không cấp phiếu phê duyệt.
+7. **Đồ thị tri thức:** sau khi nhập CSV vào view của một phòng, gọi `POST /api/admin/ekg/sync` để cập nhật đồ thị ngay, không chờ lần đồng bộ 5 phút ([API_REFERENCE.md](API_REFERENCE.md)).
 
 ## Bên nhận văn bản
 

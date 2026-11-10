@@ -106,7 +106,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     return F.lienThongBanDo()
   }
   if (get && route === '/lien-thong/cua-toi') return F.lienThongCuaToi()
-  if (get && route === '/admin/lien-thong/nguon') return F.lienThongRegistry()
+  if (get && route === '/admin/lien-thong/nguon') return F.lienThongNguon()
   if (get && route === '/lien-thong/phieu') return F.lienThongPhieu(who)
   if (method === 'PUT' && /^\/lien-thong\/nguon\/\w+\/ap-ngay$/.test(route)) return { view: route.split('/')[3], apNgay: body?.apNgay === true }
   if (method === 'PUT' && /^\/admin\/lien-thong\/nguon\/\w+\/dich$/.test(route)) return { view: route.split('/')[4], coDiaChi: Boolean(String(body?.diaChi ?? '').trim()) }

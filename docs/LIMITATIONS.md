@@ -53,6 +53,12 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Liên kết theo mã dòng luật, mà mã này theo thứ tự (`r1`, `r2`, …): chèn một dòng lên trên làm các mã sau dịch chuyển. Liên kết khi đó hiện **Cần xem lại** (`xem-lai`) hoặc **Dòng luật không còn** (`mat`); người xác nhận lại.
   - Liên kết tới quy trình đã gỡ chỉ người đã xác nhận nó mới từ chối được; nếu tài khoản đó bị xóa, liên kết vẫn ở trạng thái "mất" cho đến khi được xóa trong cơ sở dữ liệu.
   - Chỉ nối được tới dòng luật và bước duyệt của quy trình đã triển khai; chưa nối tới điều kiện ngoài bảng luật.
+- Từ điển dữ liệu (`#/lien-thong`, quản trị hệ thống):
+  - Hai danh mục mô tả cột của một view riêng rẽ (`api.nguon_du_lieu` và nghĩa cột đăng ký ở `api.ekg_nguon`); từ điển đọc cả hai, chưa gộp.
+  - Bộ khái niệm nằm cố định trong mã (4 loại), không sửa được trong cơ sở dữ liệu.
+  - Kiểm nguồn gốc và giá trị lệch chỉ cho mã số thuế và số tài khoản nhà cung cấp; khái niệm khác không có cảnh báo.
+  - Độ mới chỉ có theo từng nguồn CSV hay tệp (lần đọc tốt gần nhất) và một mốc đồng bộ đồ thị; view của phòng ban không có mốc.
+  - Khối Ngân sách đã dùng so hai con số theo từng đơn vị; nó không nói đề nghị nào gây lệch.
 - Bốn nguyên lý kỹ thuật của đề ([bảng đối chiếu](ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề)), phần chưa có:
   - Không có kho dữ liệu lớn (data lake), tầng lưu trữ lạnh hay lịch xóa/lưu trữ: lịch sử nằm cùng PostgreSQL. Luồng sự kiện trực tiếp ở trong bộ nhớ và mất khi máy chủ khởi động lại.
   - Không có dữ liệu OT: không đọc cảm biến hay máy móc, không có MQTT, OPC UA, Modbus hay cơ sở dữ liệu chuỗi thời gian. Dữ liệu vào là bảng của phòng ban, tệp CSV và link CSV.

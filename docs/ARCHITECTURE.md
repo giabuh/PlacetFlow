@@ -372,6 +372,17 @@ Biến `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ đi
 
 Tên tổ chức, 10 từ ngữ và công tắc quốc hiệu nằm trong một dòng của `api.cau_hinh`, chỉ BFF đọc và ghi; `PUT /api/admin/config` dành cho `ban-giam-doc`. `loadConfig` giữ 30 giây và không bao giờ làm hỏng một route. Riêng bước `issue` đọc mới, và thêm `org_name` vào `metadata` của văn bản: chuỗi băm phủ `metadata`, nên giấy và trang kiểm chứng luôn cùng một tên, và các dòng cũ không đổi băm. Vai trò và nguồn của trường nằm trong `app/sql/demo/`; nguồn riêng của tổ chức nằm trong `app/sql/to-chuc/`, được git bỏ qua. Nếu đọc cấu hình lỗi ở bước `issue`, `issue` bị từ chối và đề nghị quay về người duyệt, không thử lại.
 
+## Nền dữ liệu
+
+Bốn yêu cầu của trụ cột nền dữ liệu, ghi những gì kho mã nguồn có. Ba mức kết nối nói ở mục [Liên thông dữ liệu](#liên-thông-dữ-liệu).
+
+| Yêu cầu | Đang chạy | Xem ở đâu | Chưa có |
+|---|---|---|---|
+| Có cấu trúc | Dữ liệu mỗi phòng nằm trong schema riêng, công bố qua view `api` (`app/sql/004_lien_thong.sql`); nguồn CSV thành view `ngoai_<slug>` (`app/server/ekg/nguon-ngoai.js`) | `#/lien-thong` | Ứng dụng không tạo hay sửa view của phòng ban |
+| Định nghĩa thống nhất | Bộ khái niệm dùng chung (`app/server/ekg/concepts.js`); cột của nguồn gắn với khái niệm, trưởng đơn vị sở hữu xác nhận; từ điển liệt kê từng khái niệm kèm nguồn và quy trình đọc nó (`app/server/ekg/tu-dien.js`, `app/web/src/features/ekg/TuDien.vue`) | `#/lien-thong`, phần Từ điển dữ liệu (quản trị hệ thống) | Bộ khái niệm cố định trong mã; hai danh mục mô tả cột của một view riêng rẽ |
+| Nguồn có thẩm quyền | Mỗi khóa có thể được quản trị hệ thống đặt nguồn gốc (`goc`); khi đã có nguồn gốc, giá trị lệch giữa phòng ban giao cho đơn vị lệch xử lý (`app/server/ekg/quality.js`); từ điển cảnh báo khi mã số thuế hay số tài khoản nhà cung cấp chưa có hoặc có nhiều nguồn gốc; khối Ngân sách đã dùng đặt hai cách tính cạnh nhau | `#/lien-thong` | Kiểm nguồn gốc và giá trị lệch chỉ cho mã số thuế và số tài khoản nhà cung cấp; khối ngân sách so số, không chỉ ra đề nghị gây lệch |
+| Quản trị tập trung, không gom một cơ sở dữ liệu | Dữ liệu ở lại phòng ban; PlacetFlow giữ đăng ký nguồn, nghĩa cột và nguồn gốc (`api.ekg_nguon`, `app/sql/009_ekg.sql`); đồ thị chỉ đọc view, ba mức kết nối | `#/lien-thong`, `#/ban-sao` | Độ mới chỉ có theo từng nguồn CSV hay tệp và một mốc đồng bộ đồ thị |
+
 ## Bốn nguyên lý kỹ thuật của đề
 
 Bảng này ghi những gì kho mã nguồn có, không thêm tính năng nào. Mỗi ô "Đang chạy" nêu tệp có thật; ô "Chưa có" nêu phần chưa làm, và cũng nằm ở [LIMITATIONS.md](LIMITATIONS.md).

@@ -14,6 +14,9 @@ import { LIMITS } from './nguon-ngoai.js'
 import { viewerOf } from './ban-tin.js'
 import { ADMIN_UNIT } from './quality.js'
 import { maPhieu, quaHan } from './phieu.js'
+import { latestDefinitions } from './hop-den-routes.js'
+import { processOf } from './sources.js'
+import { khaiNiemOf, soSanhNganSach } from './tu-dien.js'
 
 const enc = encodeURIComponent
 // A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
@@ -146,7 +149,21 @@ app.get('/api/admin/lien-thong/nguon', async (req) => {
   const last = new Map(decided.map((d) => [d.khoa_van_tay.slice('nguon:'.length), d.ket_qua]))
   // A pending or returned registration stays a candidate: the administrator edits it and sends it again.
   const active = new Set(registry.filter((r) => r.trang_thai === 'hoat-dong').map((r) => r.view))
+  let tuDien = null
+  try {
+    // ctx.rawXml is assigned after the routes are registered, so it is read here, at request time.
+    const processes = await Promise.all((await latestDefinitions(gw, svc)).map(async (d) => processOf(d, await ctx.rawXml(svc, d.id))))
+    const [nganSach, dongBoLuc] = await Promise.all([
+      Promise.all([gw(svc, '/data/dinh_muc_con_lai?select=don_vi,da_duyet'), gw(svc, '/data/ekg_ngan_sach?select=don_vi,da_duyet')])
+        .then(([soGhi, doThi]) => soSanhNganSach(soGhi, doThi, units), () => null),
+      gw(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} }).then((state) => state?.syncedAt ?? null, () => null),
+    ])
+    tuDien = { khaiNiem: khaiNiemOf({ registry, catalog, links, processes }), nganSach, dongBoLuc }
+  } catch (err) {
+    app.log.warn({ err }, 'data dictionary could not be built')
+  }
   return {
+    tuDien,
     sources: registry.map((r) => {
       const k = last.get(r.view)
       return { ...r, returned: k?.decision === 'tra-lai' ? { by: k.by, note: k.note, at: k.at } : null }

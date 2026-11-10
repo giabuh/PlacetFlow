@@ -85,6 +85,8 @@ Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoả
 | Chung kết: bền vững (10) | [CONFIGURATION.md](CONFIGURATION.md), [UPGRADING.md](UPGRADING.md), [DEPLOY_FOR_ORGANIZATION.md](DEPLOY_FOR_ORGANIZATION.md) | `./scripts/init-env.sh --sach "<Tên đơn vị>"` |
 | Chung kết: trình diễn và cộng đồng (10) | [DEMO_SCRIPT.md](../DEMO_SCRIPT.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), [.github/](../../.github/) | Mẫu Issues; đóng góp gói ngành |
 
+Nền dữ liệu (cấu trúc, định nghĩa thống nhất, nguồn có thẩm quyền, quản trị tập trung): [bảng Nền dữ liệu](../ARCHITECTURE.md#nền-dữ-liệu).
+
 Bảng chỉ trỏ tới nơi bằng chứng nằm; điểm do Ban giám khảo quyết định.
 
 ---
