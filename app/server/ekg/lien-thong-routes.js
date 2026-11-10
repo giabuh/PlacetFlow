@@ -92,9 +92,11 @@ app.get('/api/lien-thong/ban-do', async (req) => {
   const svc = await bffToken()
   const units = await unitsOf(svc)
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
-  const map = await gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} })
+  const [map, files] = await Promise.all([gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }), gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug')])
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
-  return { ...map, open: (map.open ?? []).map((o) => ({ ...o, title: MAP_TITLE[o.loai] ?? o.title, unitName: name.get(o.unit) ?? null })) }
+  // The connection level of each source, as the page's three cards name them: a file a unit uploads (tep) or read by DX-OS.
+  const tep = new Set(files.map((f) => `ngoai_${f.slug}`))
+  return { ...map, sources: (map.sources ?? []).map((s) => ({ ...s, tep: tep.has(s.view) })), open: (map.open ?? []).map((o) => ({ ...o, title: MAP_TITLE[o.loai] ?? o.title, unitName: name.get(o.unit) ?? null })) }
 })
 
 app.get('/api/admin/lien-thong/nguon', async (req) => {

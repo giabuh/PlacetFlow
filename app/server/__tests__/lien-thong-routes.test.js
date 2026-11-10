@@ -35,7 +35,7 @@ async function fixture(t, over = {}) {
     gw: async (_token, path, opts = {}) => {
       state.paths.push({ path, body: opts.body })
       const extra = state.extra?.(path, opts)
-      if (extra === undefined && path.includes('&phu_trach=eq.')) return []
+      if (extra === undefined && path.startsWith('/data/nguon_ngoai?kieu=eq.tep&')) return []
       if (extra !== undefined) return extra
       if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
       if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=view,nhan,phong_ban,cot,ca_nhan') return [KHO]
