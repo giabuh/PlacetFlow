@@ -6,6 +6,9 @@ import { expenseConfig, requestFacts } from './expense.js'
 import { impactOf } from './impact.js'
 import { vnToday } from './dates.js'
 import { varsOf } from '../requests/instances.js'
+import { goiYOf } from '../tro-ly/goi-y.js'
+// The suggestion as the reviewer saw it, kept with the decision (Hộp đen counts how often it was followed).
+const sealedGoiY = ({ muc, ketLuan, chips }) => ({ muc, ketLuan, chips: chips.map(({ ma, muc: m, nhan }) => ({ ma, muc: m, nhan })) })
 
 const enc = encodeURIComponent
 const CACHE = 500
@@ -64,7 +67,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
     return { level: impact.level, summary: await narrate(impact), budget: impact.budget, factors: impact.factors, graph: impact.graph,
-      syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+      goiY: goiYOf(impact), syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
 
   // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the
@@ -91,7 +94,8 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       return { v: 1, request: { pid: task.processInstanceId, key: request.key, title: request.label, amount: request.amount, unit: request.unit, category: request.category },
         decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) },
         impact: { level: impact.level, budget: impact.budget,
-          factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })) },
+          factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
+          goiY: sealedGoiY(goiYOf(impact)) },
         ...clauses }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')

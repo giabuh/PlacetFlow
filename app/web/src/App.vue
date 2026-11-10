@@ -37,6 +37,7 @@ import QuyChe from './features/quy-che/QuyChe.vue'
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
 import TrinhDien from './features/ban-sao/TrinhDien.vue'
+import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
 const me = kc.tokenParsed
 const roles = me.realm_access?.roles ?? []
@@ -235,6 +236,8 @@ onBeforeUnmount(() => {
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
+    <!-- The assistant on every other page; Tổng quan has the box already, the canvas needs the whole screen. -->
+    <TroLyNoi v-if="hoiDap.xem && !['overview', 'canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
@@ -250,11 +253,11 @@ onBeforeUnmount(() => {
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
-    <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :busy="busy" />
+    <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
-    <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" />
+    <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :draft="route.query.nhap" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />

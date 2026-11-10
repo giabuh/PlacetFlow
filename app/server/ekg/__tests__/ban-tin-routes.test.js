@@ -21,6 +21,8 @@ async function harness(t, user) {
     asked.push({ path, body: opts.body })
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
+    if (path === '/data/ban_tin_da_xem?select=key') return []
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path === '/workflow/query/tasks') return { data: [
       { id: 't1', name: 'Đội trưởng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: null },
       { id: 't2', name: 'Bổ sung', taskDefinitionKey: 'sup', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: 'lx.son' },
@@ -65,7 +67,7 @@ test('anyone else gets nothing and the graph is not read', async (t) => {
   const { asked, get } = await harness(t, { username: 'lx.son', roles: ['lai-xe'], token: 'u' })
   const res = await get()
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json(), { level: null, items: [], summary: null, syncedAt: null, syncError: false })
+  assert.deepEqual(res.json(), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false })
   assert.equal(asked.some((a) => a.path === '/data/rpc/ekg_ban_tin'), false)
 })
 

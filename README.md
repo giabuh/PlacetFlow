@@ -30,9 +30,14 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
 
 - **Tờ căn cứ cho mỗi quyết định:** duyệt xong, hồ sơ quyết định ghi ai duyệt, lúc nào, số liệu người duyệt đã thấy và các Điều khoản quy chế mà quy trình thực thi; in được thành một tờ có mã QR mở lại hồ sơ trong hệ thống (cần đăng nhập). Sổ ghi nối chuỗi băm SHA-256: sửa sổ là bị phát hiện. Sổ cho biết hồ sơ không bị sửa, không cho biết quyết định đúng.
 - **Quy chế nối với luật chạy được:** quy chế tách thành từng Điều, mỗi Điều nối với dòng luật DMN hoặc bước duyệt thực thi nó; đăng phiên bản mới thì liên kết bị ảnh hưởng báo *Cần xem lại* và có thể **Mô phỏng thay đổi** trên các đề nghị năm nay trước khi triển khai.
+- **AI làm giúp, người quyết định:**
+  - **Trợ lý suy luận trước mắt:** gõ một câu như "Mua 5 laptop khoảng 80 triệu được không?". Trợ lý đọc từng bước trên dữ liệu (ngân sách, các lần mua trước, lý do hay bị trả), mỗi bước hiện thành một chấm trên dây chuyền, rồi soạn sẵn đề nghị. Người gửi tự bấm Gửi.
+  - **Gợi ý cho người duyệt:** kết luận một câu kèm căn cứ (giá so với lịch sử, ngân sách sau khoản này, ai có thẩm quyền). Người duyệt vẫn bấm Xác nhận, và Hộp đen ghi lại họ có làm theo gợi ý hay không.
+  - **Hôm nay anh/chị cần biết:** lãnh đạo thấy hồ sơ đang kẹt, ngân sách sắp cạn, liên hệ trùng. Mỗi thẻ có nút nhắc qua Chat hoặc giao tạm cho người khác, luôn hỏi xác nhận trước.
+  - **Quy trình tự cải tiến:** lý do bị trả lặp lại thành đề xuất sửa biểu mẫu. Người quản trị mở bản nháp trên khung vẽ và tự triển khai.
+- **AI là một lớp, không phải nền:** dữ liệu có đơn vị sở hữu, quy trình có luật và phân quyền, còn AI chỉ gọi được vài công cụ cố định bằng quyền của chính người dùng. Mô hình mặc định chạy trên máy chủ (Ollama), Claude là lựa chọn bật thêm; đổi model không đổi dữ liệu hay quy trình. Nhật ký trợ lý ghi ai hỏi gì, AI hay luật trả lời. AI không bao giờ tự duyệt, từ chối hay triển khai.
 - **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
 - **Giấy tờ phát ra kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*.
-- **AI chịu quản trị, mặc định ở lại máy chủ:** luật DMN quyết định cấp duyệt; AI chỉ nâng cảnh báo, không tự duyệt hay từ chối. Mô hình mặc định chạy trên máy chủ (Ollama), Claude là lựa chọn bật thêm.
 - **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
 - **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình. Một lần đăng nhập cho mọi ứng dụng, kể cả Chat nội bộ (Mattermost) tùy chọn.
 - **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng, mặc định với doanh nghiệp mẫu.

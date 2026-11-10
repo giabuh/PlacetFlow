@@ -19,7 +19,7 @@ function checkAttachment(values) {
 export function requestAccess(ctx) {
 const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log } = ctx
 
-// A task is visible to its assignee or to members of its candidate groups. task.groups feeds lastApproverGroup.
+// A task is visible to its assignee, to members of its candidate groups and to a person it was handed to. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
   const [task, links] = await Promise.all([
     gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch((e) => {
@@ -28,7 +28,9 @@ async function allowedTask(svc, user, taskId) {
     gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`),
   ])
   task.groups = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
-  if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g))) return task
+  // A person a leader handed the task to for a while (bản tin "Giao tạm", api.giao_tam).
+  task.users = links.filter((l) => l.type === 'candidate' && l.user).map((l) => l.user)
+  if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g)) || task.users.includes(user.username)) return task
   throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
 }
 
@@ -62,7 +64,7 @@ async function completeTask(svc, user, task, values) {
       // The requester's own supplement step: only they complete it.
       if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
       variables = revisionVariables(props, previous, draft.values, user.username, await words())
-    } else if (!(task.groups ?? []).some((g) => user.roles.includes(g))) {
+    } else if (!(task.groups ?? []).some((g) => user.roles.includes(g)) && !(task.users ?? []).includes(user.username)) {
       // A staff step belongs to its candidate groups (allowedTask checked it too; this keeps the rule next to the write).
       throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
     }
@@ -79,7 +81,8 @@ async function completeTask(svc, user, task, values) {
     for (const name of ['comment', 'exceptionNote']) {
       if (props.some((p) => p.id === name && p.writable) && !variables.some((v) => v.name === name)) variables = [...variables, { name, type: 'string', value: '' }]
     }
-    const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ''
+    // A stand-in decides with the authority of the task's group.
+    const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ((task.users ?? []).includes(user.username) ? task.groups?.[0] ?? '' : '')
     const trail = [...parseTrail(previous.approvalTrail), {
       step: task.name, by: user.username, byName: user.name, group, at: new Date().toISOString(), decision: draft.values.decision, comment: draft.values.comment ?? '',
     }].slice(-50)

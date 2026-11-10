@@ -103,4 +103,7 @@ npm --prefix app test
 # Đồ thị tri thức: chốt số liệu demo (chạy từ app/), và e2e trên bản cài doanh nghiệp mẫu (bản mặc định)
 node --test test/ekg-demo.test.js
 ./scripts/e2e-doanh-nghiep.sh
+
+# Trợ lý trong Chat nội bộ (cần COMPOSE_PROFILES=chat)
+./scripts/e2e-tro-ly-chat.sh
 ```

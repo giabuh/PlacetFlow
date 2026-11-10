@@ -22,7 +22,7 @@ const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
 const isText = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max
 
 export function baiHocRoutes(app, ctx) {
-const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, analyzable, w } = ctx
+const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, analyzable, w, deXuatBaiHoc } = ctx
 
 // The processes whose lessons the user reads (Vướng mắc): the ones a process administrator manages, which they may also
 // act on (`quanTri`), and the ones whose fixed review group the user holds, read only.
@@ -121,6 +121,23 @@ app.post('/api/bai-hoc/luat', async (req) => {
     const row = await save(svc, { quy_trinh: def.key, khoa: writeKhoa(lesson), nguoi: req.user.username,
       luat: { text, category, min, field_category: fields.category, field_amount: fields.amount }, phien_ban: version })
     return { item: now.build([...now.states.filter((s) => s.khoa !== row.khoa), row]).find((l) => hasVariant(l, ma)) }
+  })
+})
+
+// The process that learns (spec AI làm giúp, K5): one change of the start form for a lesson, proposed, never written. The
+// process administrator opens it on the canvas (web) and deploys there, through the same check as any drawing.
+app.post('/api/bai-hoc/de-xuat', async (req) => {
+  requireAdmin(req.user)
+  const { quyTrinh, ma } = req.body ?? {}
+  if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX)) throw new HttpError(400, BAD)
+  return orDown(DOWN, async () => {
+    const svc = await bffToken()
+    const def = await managedDefinition(svc, req, quyTrinh)
+    const [now, props] = await Promise.all([read(svc, def), startForm(svc, def.id)])
+    const lesson = now.items.find((l) => hasVariant(l, ma))
+    if (!lesson) throw new HttpError(404, NO_LESSON)
+    const fields = props.filter((p) => p.writable !== false).map(({ id, name, type, required }) => ({ id, name: name ?? id, type, required: !!required }))
+    return { deXuat: await deXuatBaiHoc.deXuat({ processName: processName(def), lesson, fields }), version: def.version }
   })
 })
 

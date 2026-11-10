@@ -13,6 +13,8 @@ export const T = {
   badShare: 0.5,            // at least half refused or sent back: cao
   topSimilar: 5,            // precedents shown
   p90Min: 5,                // approved requests needed before "above 90% of them" means anything
+  priceWarn: 0.1,           // this amount at least 10% above the median of the same kind approved for the unit: "Giá ⚠"
+  priceBlock: 0.3,          // at least 30% above it: the suggestion says to send it back and ask
   splitDays: 14,            // a split purchase falls within two weeks
   newVendorShare: 0.5,      // a first payment of at least half the head's threshold
   recurring: { minAgeDays: 270, gapMin: 270, gapMax: 450, minPast: 3, minShare: 0.5, low: 0.05, high: 0.15 },
@@ -21,5 +23,6 @@ export const T = {
   assetTitleShare: 0.5,     // an asset is "the same thing" when it has half of the request title's words
   graphNodes: 25,           // the small graph of the panel
   conflictStaleDays: 7,     // the bulletin: a data conflict open a week or more is cao
+  staleFileDays: 30,        // the bulletin: an uploaded department file not renewed for a month is likely out of date
   overdueHighDays: 7,       // the bulletin: a review waiting a week or more is cao
 }

@@ -56,6 +56,11 @@ plugin_configs:
               if type(claims) ~= "table" or claims.azp ~= rule[1] then
                 return 403, { message = rule[2] }
               end
+              -- A person's token issued to the client by token exchange (the chat assistant) carries the same azp: only the
+              -- client's own service account passes.
+              if claims.preferred_username ~= "service-account-" .. rule[1] then
+                return 403, { message = rule[2] }
+              end
               if ctx.var.route_id == "identity" then
                 local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
                 local uuid = "^/users/([0-9a-f%-]+)"
@@ -189,6 +194,17 @@ routes:
     priority: 10
     enable_websocket: true
     upstream: { type: roundrobin, nodes: { "mattermost:8065": 1 } }
+
+  # The app's internal routes (Mattermost calls /noi-bo/* inside the Docker network, server/tro-ly/chat.js); never public.
+  - id: noi-bo-blocked
+    uris: ["/noi-bo", "/noi-bo/*"]
+    priority: 10
+    plugins:
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - "return function() return 404 end"
+    upstream: { type: roundrobin, nodes: { "app:8000": 1 } }
 
   # Web, /api and the public verification page. No token check here: the BFF checks /api itself and /v/<id> is public.
   - id: app

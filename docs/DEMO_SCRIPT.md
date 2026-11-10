@@ -49,6 +49,37 @@ echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trê
 
 Sau buổi demo: ở **Quản trị › Cài đặt** bấm **Khôi phục mặc định** (hoặc chạy lại `./scripts/reset-demo.sh --yes`, cách này cũng đưa quy chế về bản 1 và quy trình về bản gốc).
 
+## Kịch bản phụ: AI làm giúp, người quyết định
+
+Khi muốn cho thấy AI làm giúp ở từng chỗ mà con người vẫn quyết định: trợ lý suy luận trước mắt, gợi ý cho người duyệt, thẻ Hôm nay anh/chị cần biết, quy trình tự cải tiến. Cùng bản cài doanh nghiệp mẫu và cùng phần chuẩn bị mạng ở trên; trợ lý dùng key Claude khi `.env` có `LLM_PROVIDER=anthropic`, nếu không thì dùng model trên máy.
+
+### Chuẩn bị
+
+- Mở sẵn ba cửa sổ trình duyệt ẩn danh (hoặc ba profile) tại `http://localhost:9080`:
+  - **Cửa sổ 1, người gửi:** `tp.mkt` (Hoàng Thu Hà, Trưởng phòng Marketing).
+  - **Cửa sổ 2, lãnh đạo:** `giamdoc` (Ban Giám đốc).
+  - **Cửa sổ 3, quản trị quy trình:** `qt.quytrinh` (Phan Văn Khoa).
+- Một hồ sơ quá hạn cho thẻ **Giao tạm**: đăng nhập `nv.mkt`, gửi một đề nghị mua sắm nhỏ (ví dụ "In tờ rơi cho hội chợ", Văn phòng phẩm, 6.500.000 đ), rồi chạy `DEMO=1 scripts/demo-qua-han.sh lui`. Việc đó trông như đã chờ 4 ngày.
+- Khởi động model: đăng nhập `nv.kho`, bấm **Hỏi trợ lý** và hỏi "Ngân sách năm nay còn bao nhiêu?". Đừng hỏi câu laptop trước, để người xem thấy lần chạy đầu.
+- Mở sẵn Chat (`http://localhost:9080/chat`) bằng `tp.mkt` ở một tab để thấy tin **Nhắc** tới.
+
+### Các bước
+
+Câu chuyện: một công ty thương mại, việc đi qua nhiều phòng ban. AI làm giúp ở từng chỗ, con người vẫn là người quyết định, và quy trình tự tốt lên từ dữ liệu.
+
+| Phút | Việc làm | Người xem thấy |
+|---|---|---|
+| 0:00–1:30 | Nêu bài toán ([PROBLEM.md](PROBLEM.md)): việc liên phòng ban, dữ liệu rải rác, người duyệt thiếu căn cứ, quy trình đổi thì phải viết phần mềm. Chiếu `docs/design/so-do-kien-truc-dxos.png`: dữ liệu có đơn vị sở hữu → quy trình có luật và phân quyền → công cụ giới hạn → AI. Chạy `./scripts/smoke.sh`. | Cổng APISIX chặn lời gọi không token (401) và token người dùng gọi thẳng vào `/workflow` (403). AI chỉ là lớp trên cùng. |
+| 1:30–4:00 | **Cửa sổ 1** (`tp.mkt`), ở trang bất kỳ bấm **Hỏi trợ lý**, gõ "Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?", bấm **Hỏi**. Bấm vào vài chấm trên dây chuyền. | Dây chuyền chấm tròn chạy tới bước đang làm: AI đọc câu hỏi → Ngân sách → Hồ sơ đã có (3 lần mua thiết bị cuối 2025) → Lý do bị trả → AI viết và đối chiếu → Soạn đề nghị → Câu trả lời. **Gợi ý của trợ lý**: "Gửi được, nhưng xem lại giá": giá +14% so với 3 lần trước, ngân sách Marketing lên 98%, cần Ban Giám đốc duyệt. Bản nháp Mua sắm: còn thiếu mã số thuế, sẽ qua các bước duyệt, theo Điều 2–4 của quy chế. |
+| 4:00–5:00 | **Mở biểu mẫu đã điền**. Điền **Mã số thuế nhà cung cấp** `9900100003`, bấm **Kiểm tra trước khi gửi**, rồi **Gửi đề nghị**. | Biểu mẫu có dấu **✦ AI điền sẵn**; người gửi kiểm tra từng ô và tự bấm Gửi. Trợ lý không gửi thay. |
+| 5:00–7:00 | **Cửa sổ 2** (`giamdoc`), **Hộp việc**, mở đề nghị laptop. Chỉ khối **Gợi ý của trợ lý** và các chip, bấm một chip để xem căn cứ. Bấm **Trả lại kèm câu hỏi đã soạn**, đọc câu hỏi, rồi **Xác nhận**. | Người duyệt thấy một câu kết luận và căn cứ trên đồ thị. Nút chỉ chọn sẵn quyết định; người duyệt bấm **Xác nhận**. |
+| 7:00–8:30 | **Cửa sổ 2**, **Tổng quan**. Ở thẻ hồ sơ quá hạn bấm **Giao tạm cho…**, chọn người trợ lý gợi ý, ghi lý do, xác nhận. Ở cùng thẻ bấm **Nhắc**, xác nhận. | **Hôm nay anh/chị cần biết**: mỗi thẻ một con số và một kết luận ngắn. Người được giao thấy hồ sơ trong **Hộp việc**. Tab Chat của `tp.mkt` nhận tin nhắc. |
+| 8:30–11:00 | **Cửa sổ 3** (`qt.quytrinh`), **Vận hành › Vướng mắc**, chọn Đề nghị mua sắm. Ở "Thiếu báo giá" bấm **✦ Trợ lý đề xuất sửa**, đọc đề xuất, bấm **Mở trên khung vẽ**, **Vẽ tiếp bản nháp**, mở **Người gửi nộp hồ sơ**, rồi **Triển khai bản mới**. **Cửa sổ 1** mở **Tạo đề nghị › Đề nghị mua sắm**. | Quy trình học từ chính những lần bị trả: mục **Báo giá** thành bắt buộc kèm câu gợi ý. Người quản trị là người triển khai; từ phiên bản mới, người gửi thấy mục bắt buộc. |
+| 11:00–13:00 | **Cửa sổ 2**, **Hộp đen quyết định**, mở bản ghi của quyết định vừa trả lại. | Bảng tác động và **Gợi ý của trợ lý** lúc đó được niêm phong cạnh quyết định, ba dòng kiểm (khớp mã băm, khớp sổ ghi, chuỗi nguyên vẹn), dòng "Người duyệt theo gợi ý của trợ lý n/m lần". |
+| 13:00–15:00 | **Cửa sổ 2**: **Đồ thị tổ chức › Liên thông dữ liệu** (các phòng ban nối dữ liệu, mỗi nguồn có đơn vị sở hữu), rồi **Trạng thái hệ thống**. Kết: cùng lõi này, đổi model AI (Claude qua API hoặc model chạy trên máy, [AI_EVALUATION.md](AI_EVALUATION.md)) không đổi dữ liệu hay quy trình. | Dữ liệu sạch và quy trình có luật là nền; AI làm giúp trên nền đó và quan sát được. |
+
+Sau buổi demo: `DEMO=1 scripts/demo-qua-han.sh hoan-tac`, rồi chạy lại `./scripts/reset-demo.sh --yes` (bản triển khai mới của Mua sắm và các hồ sơ vừa tạo sẽ mất).
+
 ## Kịch bản phụ: bộ mẫu trường đại học
 
 Khi được hỏi "ngành khác dùng ra sao" hoặc muốn trình diễn giấy xác nhận sinh viên với AI sàng lọc. Cần bản cài trường: `./scripts/init-env.sh --truong` trên volume trống, rồi `./scripts/up.sh`; hoặc `DEMO_ORG=truong` trong `.env` rồi `./scripts/reset-demo.sh --yes`. Chuẩn bị (bản cài trường, không tính vào 15 phút):

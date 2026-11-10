@@ -28,9 +28,8 @@ import { definitions, managersOf } from './workflow/definitions.js'
 import { userRoutes } from './org/users.js'
 import { unitRoutes } from './org/units.js'
 import { chatRoutes } from './integrations/chat.js'
-import { chatBotRoutes, startMattermostBot } from './integrations/chat-bot.js'
 import { appRoutes } from './integrations/apps.js'
-import { startChatNotifier } from './integrations/chat-notify.js'
+import { startChatNotifier, mattermost } from './integrations/chat-notify.js'
 import { startWebhook } from './integrations/webhook.js'
 import { builderRoutes } from './builder/routes.js'
 import { cleanupDraftsLater } from './builder/try.js'
@@ -59,6 +58,15 @@ import { createNguonNgoai } from './ekg/nguon-ngoai.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
 import { hoiDapRoutes } from './ekg/hoi-dap-routes.js'
+import { createHoiDap } from './ekg/hoi-dap.js'
+import { createTroLy } from './tro-ly/tro-ly.js'
+import { createQueue } from './tro-ly/hang-doi.js'
+import { createNhatKy } from './tro-ly/nhat-ky.js'
+import { troLyRoutes } from './tro-ly/routes.js'
+import { createDeNghi } from './tro-ly/de-nghi.js'
+import { createDeXuat } from './ekg/bai-hoc-de-xuat.js'
+import { createDanhTinh } from './tro-ly/danh-tinh.js'
+import { createTroLyChat } from './tro-ly/chat.js'
 import { createCanCu } from './ekg/can-cu.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
@@ -72,7 +80,7 @@ const MAX_UPLOAD = 10 * 1024 * 1024
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
 export async function buildApp(deps = {}) {
-const { verifyUser, bffToken, gw, idp, putFile, getFile } = { ...platform, ...deps }
+const { verifyUser, bffToken, gw, idp, putFile, getFile, tokenFor } = { ...platform, ...deps }
 // Seams so a test can make the canvas read or check fail.
 // The packages deployBundled puts back at startup (only with DEMO_DATA): editing one is overwritten when the bundle changes.
 const bundledStems = () => (DEMO_DATA ? readdirSync(bundledDir(ROOT)).filter((f) => f.endsWith('.bpmn20.xml')).map((f) => f.slice(0, -'.bpmn20.xml'.length)) : [])
@@ -131,11 +139,24 @@ const mapper = deps.mapper ?? createMapper({ log: app.log })
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log,
   canCu: createCanCu({ gw, rawXml: (...a) => ctx.rawXml(...a), log: app.log }) })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
+// One Hỏi đáp for its own routes and for the assistant, which is the only way to ask it a question.
+const hoiDap = deps.hoiDap ?? createHoiDap({ gw, embedder, log: app.log })
+const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
+const troLy = createTroLy({ hoiDap, queue: createQueue(), nhatKy })
+// The request a spending question asks for, drafted from the catalog the person may start (requests/routes.js sets processCatalog).
+// A lesson's change of the start form (K5), proposed by the model, kept to what the form allows.
+const deXuatBaiHoc = deps.deXuatBaiHoc ?? createDeXuat({ log: app.log })
+const deNghi = deps.deNghi ?? createDeNghi({ gw, bffToken, draftForm, log: app.log, catalog: (user, log) => app.processCatalog(user, log) })
+// The assistant in the team chat, when the chat is on (scripts/setup-chat.sh wrote the bot token). Its socket opens in the main block.
+const chatOn = Boolean(process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL)
+const mmChat = chatOn ? mattermost({ url: process.env.MATTERMOST_URL, token: process.env.MATTERMOST_BOT_TOKEN }) : null
+const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy, log: app.log,
+  danhTinh: mmChat && createDanhTinh({ mm: mmChat, idp, exchange: tokenFor, verifyUser }) })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, nhatKy, deNghi, deXuatBaiHoc }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -147,7 +168,6 @@ insightRoutes(app, ctx)
 processRoutes(app, ctx)
 systemRoutes(app, ctx)
 chatRoutes(app, ctx)
-chatBotRoutes(app, ctx)
 appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
@@ -156,6 +176,7 @@ goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
+troLyRoutes(app, ctx)
 quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 thayDoiRoutes(app, ctx)
@@ -166,6 +187,8 @@ app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 app.decorate('nguonNgoai', nguonNgoai)
 app.decorate('ekg', ekg)
+app.decorate('troLy', troLy)
+app.decorate('troLyChat', troLyChat)
 // The chat bot, set by the main block when chat is on: "Gửi bản tin ngay" posts through it.
 app.decorate('chat', null)
 
@@ -210,6 +233,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
-  startMattermostBot({ bot: app.chatBot, log: app.log })
+  if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {
+    app.troLyChat.start({ wsUrl: `${process.env.MATTERMOST_URL.replace(/^http/, 'ws')}/api/v4/websocket`, token: process.env.MATTERMOST_BOT_TOKEN })
+      .catch((err) => app.log.warn({ err }, 'tro ly chat did not start'))
+  }
   startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
 }

@@ -11,7 +11,6 @@ import { ago, dateTime, hours, number, personName, vietnamHour } from '../../cor
 import { itemTime, sourceQuery, sourceText } from './source.js'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
 import HoiDap from '../ekg/HoiDap.vue'
-import ChatBotPanel from '../integrations/ChatBotPanel.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiLineChart from '../../ui/UiLineChart.vue'
@@ -30,6 +29,7 @@ const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const me = kc.tokenParsed ?? {}
 
+const banTin = ref(null)
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
 const PERIOD_OPTIONS = PERIODS.map((n) => ({ value: n, label: `${n} ngày` }))
@@ -51,8 +51,29 @@ function keepDays(n) {
 }
 const days = ref(readDays())
 
+// "Số liệu chi tiết": folded by default for a reader who has today's cards, open for anyone else. The reader's own choice is
+// remembered on this browser; storage may be blocked, then the default holds.
+const FIGURES = 'dxos.overview.figures'
+function readFigures() {
+  try {
+    const v = localStorage.getItem(FIGURES)
+    return v === null ? null : v === '1'
+  } catch {
+    return null
+  }
+}
+const figuresChoice = ref(readFigures())
+const figuresOpen = computed(() => figuresChoice.value ?? !banTin.value?.the?.length)
+function toggleFigures() {
+  figuresChoice.value = !figuresOpen.value
+  try { localStorage.setItem(FIGURES, figuresChoice.value ? '1' : '0') } catch { /* not kept */ }
+}
+
+// A card's "Hỏi trợ lý" fills the question below; the reader still presses "Hỏi".
+const cauHoi = ref(null)
+const askFromCard = (cau) => { cauHoi.value = { text: cau, at: Date.now() } }
+
 const data = ref(null)
-const banTin = ref(null)
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
 // it, and a failure hides the block without interrupting the overview figures.
 const loadBanTin = () => {
@@ -175,11 +196,15 @@ const closeSource = () => { sourceToken++; source.value = null }
       </UiField>
     </div>
 
-    <BanTinPanel :ban-tin="banTin" />
-    <HoiDap v-if="hoiDap" compact :busy="busy" />
-    <ChatBotPanel :busy="busy" />
+    <BanTinPanel :ban-tin="banTin" @hoi="askFromCard" />
+    <HoiDap v-if="hoiDap" compact :busy="busy" :cau="cauHoi" />
 
-    <template v-if="data">
+    <div v-if="data">
+      <button type="button" class="cursor-pointer text-small font-semibold text-steel underline" :aria-expanded="figuresOpen" aria-controls="so-lieu-chi-tiet" @click="toggleFigures">
+        {{ figuresOpen ? '▾' : '▸' }} Số liệu chi tiết
+      </button>
+    </div>
+    <div v-if="data && figuresOpen" id="so-lieu-chi-tiet" class="flex flex-col gap-4">
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <UiStatCard v-for="c in data.cards" :key="c.id" :label="c.label" :value="number(c.value)" :note="c.note ?? undefined"
           :trend="trendOf(c.trend)" :compare-label="compareLabel">
@@ -239,7 +264,7 @@ const closeSource = () => { sourceToken++; source.value = null }
           </template>
         </UiTable>
       </UiPanel>
-    </template>
+    </div>
 
     <UiDialog :open="!!source" info title="Nguồn của số liệu" @close="closeSource">
       <div v-if="source" class="flex min-w-0 flex-col gap-3 text-body wrap-anywhere">

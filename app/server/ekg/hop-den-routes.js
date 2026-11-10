@@ -8,6 +8,7 @@ import { manages } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { managersOf } from '../workflow/definitions.js'
 import { vnToday } from './dates.js'
+import { theoGoiY } from '../tro-ly/goi-y.js'
 
 const enc = encodeURIComponent
 const PAGE = 30
@@ -94,6 +95,15 @@ app.get('/api/hop-den', async (req) => {
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
   next: rows.length > PAGE ? page[PAGE - 1].seq : null }
+})
+
+// How often the reviewers followed the assistant's suggestion, over the records this viewer may read.
+app.get('/api/hop-den/theo-goi-y', async (req) => {
+  const svc = await bffToken()
+  const { filter } = await readable(svc, req.user)
+  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc${filter ? `&${filter}` : ''}`)
+  const followed = rows.map((r) => theoGoiY(r.muc, r.quyet_dinh)).filter((x) => x !== null)
+  return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 })
 
 app.get('/api/hop-den/:seq', async (req) => {

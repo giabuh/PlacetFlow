@@ -56,12 +56,15 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, /Xác nhận nhà cung cấp: “An Phat” \(Kho vận\)/)
 })
 
-test('the map: a source read from a CSV link is marked', async () => {
+test('the map: each source names its connection level, a file a unit uploads apart from what DX-OS reads', async () => {
   const csv = { key: 'DataSource:ngoai_doi_xe', view: 'ngoai_doi_xe', label: 'Danh sách xe', department: 'Đội xe', unit: '', records: 12, linked: 0 }
-  const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, sources: [...MAP.sources, csv] } })
-  assert.match(html, />Link CSV</)
+  const file = { key: 'DataSource:ngoai_qua', view: 'ngoai_qua', label: 'Quà tặng', department: 'Phòng Marketing', unit: 'mkt', records: 3, linked: 0, tep: true }
+  const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, sources: [...MAP.sources, csv, file] } })
+  assert.match(html, />Tự đọc · link</)
+  assert.match(html, />Tải tệp</)
+  assert.equal((html.match(/>Tự đọc</g) ?? []).length, 3, 'the three catalog views')
   assert.match(html, />Đội xe</)
-  assert.match(html, /aria-label="Bản đồ liên thông: 4 nguồn, 2 cặp nguồn có thực thể chung"/)
+  assert.match(html, /aria-label="Bản đồ liên thông: 5 nguồn, 2 cặp nguồn có thực thể chung"/)
 })
 
 test('the map: the drawing hides below md; the pair counts are a table at every width', async () => {

@@ -641,7 +641,7 @@
         <li>Chạy mô hình nguồn mở <code>qwen3:4b-instruct</code> (Apache-2.0) và mô hình nhúng <code>EMBED_MODEL</code> ngay trên máy chủ đơn vị.</li>
         <li>Nhận dữ liệu có cấu trúc (JSON Schema) từ AI Workers; trả về nhận xét sàng lọc, bản nháp biểu mẫu và bản đặc tả quy trình.</li>
         <li>Tự động vector hóa đề nghị vào <code>ekg.van_ban</code> (<code>pgvector</code>) sau mỗi lần đồng bộ để tìm đề nghị tương tự theo ngữ nghĩa.</li>
-        <li>Hỏi đáp đồ thị (<code>POST /api/hoi-dap</code>): LLM chỉ chọn tối đa 3 công cụ cố định (<code>tim_ho_so</code>, <code>tong_hop</code>, <code>ngan_sach</code>, <code>xem</code>) chạy bằng JWT người hỏi dưới RLS; <span class="hl-rule">LLM tuyệt đối không tự viết câu truy vấn SQL và mọi con số trong câu trả lời đều bị đối chiếu với dữ kiện gốc.</span></li>
+        <li>Hỏi đáp đồ thị (câu hỏi đi qua trợ lý <code>POST /api/tro-ly</code>: hàng đợi, giới hạn theo người, nhật ký): LLM chỉ chọn tối đa 3 công cụ cố định (<code>tim_ho_so</code>, <code>tong_hop</code>, <code>ngan_sach</code>, <code>xem</code>) chạy bằng JWT người hỏi dưới RLS; <span class="hl-rule">LLM tuyệt đối không tự viết câu truy vấn SQL và mọi con số trong câu trả lời đều bị đối chiếu với dữ kiện gốc.</span></li>
       </ul>
     </div>
 

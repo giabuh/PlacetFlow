@@ -19,10 +19,7 @@ import { remapGraph } from '../../server/canvas/import.js'
 import { normalizeSpec } from '../../server/builder/spec-normalize.js'
 import { portsOf } from '../src/features/canvas/model/contract.js'
 import { availableTemplates } from '../../server/workflow/templates.js'
-import { createChatBot } from '../../server/integrations/chat-bot.js'
 import { SOURCES } from '../../test/support/test-sources.js'
-
-const mockChatBot = createChatBot()
 
 const params = new URLSearchParams(location.search)
 const who = F.USERS[params.get('as')] ? params.get('as') : 'ctsv'
@@ -92,8 +89,6 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   }
   if (get && route === '/roles') return F.roles()
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
-  if (get && route === '/chat-bot/state') return mockChatBot.state({ user: { username: user.preferred_username, name: user.name } })
-  if (method === 'POST' && route === '/chat-bot/ask') return mockChatBot.ask({ username: body?.asUser || user.preferred_username, question: body?.question, channel: body?.channel })
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
     if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')
@@ -102,6 +97,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     return state.config
   }
   if (get && route === '/ban-tin') return F.banTin(who)
+  // The bulletin's buttons, as the BFF answers them (server/ekg/ban-tin-routes.js); the mock keeps nothing.
+  if (route.startsWith('/ban-tin/')) return banTinRoute(route, method, query, body)
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
@@ -128,6 +125,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })
     return F.hopDenList(who, cursor)
   }
+  if (get && route === '/hop-den/theo-goi-y') return F.hopDenTheoGoiY(who)
   if (get && /^\/hop-den\/\d+$/.test(route)) {
     const record = F.hopDenRecord(who, route.split('/')[2])
     if (!record) throw apiError(404, { message: F.NO_RECORD })
@@ -182,7 +180,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
-  if (route === '/hoi-dap' && !get) return F.hoiDapAnswer()
+  if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
   if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body)
   if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
@@ -251,6 +249,41 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
 
 // As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`. A
 // reviewer of a process reads its lessons (Vướng mắc); only an administrator acts on them.
+// The bulletin's buttons as the BFF checks them: the item must be in the reader's bulletin, hand-over and "đã kiểm tra" are
+// for the leaders, a reason is 3 to 500 characters, the person handed to is one of the suggested.
+function banTinRoute(route, method, query, body) {
+  const key = method === 'GET' ? new URLSearchParams(query).get('key') : body?.key
+  const item = F.banTin(who).items.find((i) => i.key === key)
+  if (!item) throw apiError(404, { message: 'Mục này không còn trong bản tin của bạn' })
+  const leader = F.USERS[who].realm_access.roles.includes('ban-giam-doc')
+  const reason = () => {
+    const n = String(body?.lyDo ?? '').trim().length
+    if (n < 3 || n > 500) throw apiError(422, { message: 'Hãy ghi lý do (3 đến 500 ký tự)' })
+  }
+  if (route === '/ban-tin/nhac' && method === 'POST') {
+    if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    return { daGui: 2 }
+  }
+  if (route === '/ban-tin/giao-tam') {
+    if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
+    if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    const found = F.banTinGiaoTam()
+    if (method === 'GET') return found
+    reason()
+    if (!found.goiY.some((p) => p.username === body.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
+    const ids = new Set(body.viec ?? [])
+    if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    return { daGiao: ids.size }
+  }
+  if (route === '/ban-tin/da-kiem-tra' && method === 'POST') {
+    if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được đánh dấu đã kiểm tra' })
+    reason()
+    if (!item.leadersOnly) throw apiError(422, { message: 'Chỉ đánh dấu được mục dành riêng cho Ban Giám đốc' })
+    return { ok: true }
+  }
+  throw apiError(404, { message: 'Không tìm thấy' })
+}
+
 function baiHocRoute(route, method, query, body) {
   if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
   if (!F.isAdmin(who) && (method !== 'GET' || !F.insightProcesses(who).length)) throw apiError(403, { message: F.NOT_ADMIN })
@@ -266,6 +299,10 @@ function baiHocRoute(route, method, query, body) {
   }
   const item = view(body?.quyTrinh).items.find((l) => l.ma === body?.ma)
   if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  // K5: the assistant's change; the attachment made required, since every sample start form has one or may add one.
+  if (route === '/bai-hoc/de-xuat') return { deXuat: { loai: 'sua_muc', muc: 'attachment', ten: 'Tệp đính kèm', batBuoc: true,
+    goiY: 'Kèm báo giá của ít nhất hai nhà cung cấp', lyDo: `${item.requests} đề nghị trong 12 tháng bị trả lại vì "${item.text}". Bắt buộc kèm báo giá ngay từ lúc gửi thì người duyệt không phải trả lại.`, boi: 'ai' },
+    version: state.versions[body.quyTrinh] ?? 1 }
   const mine = (state.baiHoc[body.quyTrinh] ??= {})
   if (route === '/bai-hoc/an') mine[body.ma] = { ...mine[body.ma], hidden: body.an === true }
   else if (route === '/bai-hoc/luat') {
@@ -582,6 +619,7 @@ for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && use
 // The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
 export async function stream(path, { signal } = {}) {
+  if (path.startsWith('/tro-ly/suy-luan?')) return suyLuan(signal)
   if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
   const { nodes } = F.banSaoKhung(who)
   const processes = nodes.filter((n) => n.kind === 'Process')
@@ -614,5 +652,26 @@ export async function stream(path, { signal } = {}) {
       signal?.addEventListener('abort', () => { clearTimeout(first); clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
     },
     cancel() { clearTimeout(first); clearInterval(timer) },
+  })
+}
+
+// The assistant's live reading, one step every 450 ms, then the answer.
+function suyLuan(signal) {
+  const enc = new TextEncoder()
+  const events = [...F.suyLuanBuoc().map((e) => ['buoc', e]), ['ket-qua', F.suyLuanKetQua()]]
+  let timer
+  return new ReadableStream({
+    start(c) {
+      let i = 0
+      const next = () => {
+        if (i === events.length) { try { c.close() } catch { /* closed */ } return }
+        const [event, data] = events[i++]
+        try { c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)) } catch { return }
+        timer = setTimeout(next, 450)
+      }
+      next()
+      signal?.addEventListener('abort', () => { clearTimeout(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearTimeout(timer) },
   })
 }

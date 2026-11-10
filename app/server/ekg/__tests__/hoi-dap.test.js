@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../../errors.js'
-import { createHoiDap, tokensOf, phrasesOf, keywordLine } from '../hoi-dap.js'
+import { createHoiDap, tokensOf, phrasesOf, keywordLine, periodOf } from '../hoi-dap.js'
 
 const USER = { username: 'tp.mkt', token: 'user-token' }
 const CATALOG = {
@@ -16,7 +16,7 @@ const REQ = { key: 'Request:pi:p1', label: 'Quảng cáo mạng xã hội', scor
   amount: 12_000_000, unit: 'mkt', category: 'qc', vendor: null, vendorName: 'Báo Tuổi Trẻ', submitter: 'nv.mkt', status: 'approved',
   submittedAt: '2026-03-05', decidedAt: '2026-03-07', title: 'Quảng cáo mạng xã hội', reasons: ['Thiếu báo giá', 'Bổ sung hợp đồng'], process: 'mua-sam', year: 2026 } }
 
-function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, now = new Date('2026-12-31T18:00:00Z') } = {}) {
+function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, nut = null, similar = [], tongHop, catalog = CATALOG, catalogFail = false, budget = {}, lyDo, now = new Date('2026-12-31T18:00:00Z') } = {}) {
   const calls = []
   const prompts = []
   const warns = []
@@ -30,6 +30,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     if (name === 'ekg_hoi_ngan_sach') return [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000, ...budget }]
     if (name === 'ekg_hoi_nut') return nut
     if (name === 'ekg_hoi_tuong_tu') return similar
+    if (name === 'ekg_hoi_ly_do') return lyDo ?? { count: 0, groups: [] }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const call = (name, args) => ({ tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] })
@@ -179,6 +180,19 @@ test('a valid answer keeps the citations in its order; an aggregate opens the ca
   assert.deepEqual(out.steps, [{ tool: 'tim_ho_so', label: 'Tìm hồ sơ', count: 1 }, { tool: 'tong_hop', label: 'Tổng hợp theo đơn vị', count: 3 }])
 })
 
+test('an empty plan is outside the data: plain answer, no rows, no citations; only invalid steps keep the old fallback', async () => {
+  const h = harness({ plan: { buoc: [] }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'phòng marketing doanh thu tháng này bao nhiêu')
+  assert.match(out.answer.text, /^Câu này nằm ngoài dữ liệu mình có\./)
+  assert.equal(out.answer.by, 'mau')
+  assert.deepEqual(out.citations, [])
+  assert.deepEqual(out.steps, [])
+  assert.equal(out.search, null)
+  assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
+  const bad = await harness({ plan: { buoc: [{ cong_cu: 'xoa' }] }, answer: GOOD }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.match(bad.answer.text, /^Chưa có câu trả lời của AI/)
+  assert.equal(bad.citations.length, 1)
+})
 test('the model failing falls back with one warning, never a throw; a graph failure is a 502', async () => {
   for (const [plan, answer] of [[new Error('down'), GOOD], [FIND, new Error('down')], [{ nope: 1 }, GOOD]]) {
     const h = harness({ plan, answer })
@@ -340,4 +354,115 @@ test('a keyword with no usable word (stop words, other script) filters nothing a
     const { facts } = JSON.parse(h.prompts[1][1].content)
     assert.doesNotMatch(facts[0].chiTiet.join(' '), /Từ khóa/)
   }
+})
+
+test('a period: year, month, quarter to a range of sending dates; anything else refused', () => {
+  assert.deepEqual(periodOf('2026'), { from: '2026-01-01', to: '2026-12-31', label: 'năm 2026' })
+  assert.deepEqual(periodOf('2026-10'), { from: '2026-10-01', to: '2026-10-31', label: 'tháng 10/2026' })
+  assert.deepEqual(periodOf('2028-02'), { from: '2028-02-01', to: '2028-02-29', label: 'tháng 2/2028' }, 'a leap year')
+  assert.deepEqual(periodOf('2026-Q4'), { from: '2026-10-01', to: '2026-12-31', label: 'quý 4/2026' })
+  assert.deepEqual(periodOf('2026-Q1'), { from: '2026-01-01', to: '2026-03-31', label: 'quý 1/2026' })
+  assert.deepEqual(periodOf(' 2026-06 '), { from: '2026-06-01', to: '2026-06-30', label: 'tháng 6/2026' })
+  for (const bad of ['2026-13', '2026-Q5', '26-10', 'tháng 10', '', null, 2026, '1999']) assert.equal(periodOf(bad), null, String(bad))
+})
+
+test('thoi_gian becomes from/to on every tool that reads requests; a bad one is noted, not sent; month and quarter groupings', async () => {
+  const h = harness({ plan: { buoc: [
+    { cong_cu: 'tong_hop', nhom_theo: 'quy', thoi_gian: '2026', trang_thai: 'da-duyet' },
+    { cong_cu: 'tim_ho_so', thoi_gian: '2026-10' },
+    { cong_cu: 'tong_hop', nhom_theo: 'thang', thoi_gian: 'tháng mười' },
+  ] }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Quý nào chi nhiều nhất?')
+  const [t1, t2] = h.rpcs('ekg_hoi_tong_hop').map((c) => c.p)
+  assert.deepEqual([t1.by, t1.from, t1.to, t1.status], ['quarter', '2026-01-01', '2026-12-31', 'approved'])
+  assert.equal(t2.by, 'month')
+  assert.equal('from' in t2, false)
+  assert.deepEqual([h.rpcs('ekg_hoi_ho_so')[0].p.from, h.rpcs('ekg_hoi_ho_so')[0].p.to], ['2026-10-01', '2026-10-31'])
+  assert.match(out.steps[0].label, /Tổng hợp theo quý.*năm 2026 \(theo ngày gửi\)/)
+  assert.match(out.steps[2].label, /thời gian không hợp lệ/)
+})
+
+test('the plan knows today, and the prompts say what spent means and how to compare', async () => {
+  const h = harness({ plan: FIND, answer: GOOD, now: new Date('2026-11-09T03:00:00Z') })
+  await h.hoiDap.ask(USER, 'Quý này thế nào?')
+  assert.equal(JSON.parse(h.prompts[0][1].content).homNay, '2026-11-09')
+  assert.match(h.prompts[0][0].content, /thoi_gian/)
+  assert.match(h.prompts[0][0].content, /da-duyet/)
+  assert.match(h.prompts[0][0].content, /ly_do/)
+  assert.match(h.prompts[1][0].content, /so sánh/i)
+})
+
+test('a period label in a total lets its numbers through the number check', async () => {
+  const tongHop = { count: 2, amount: 3_000_000, groups: [{ group: '2026-Q1', label: 'Quý 1/2026', count: 2, amount: 3_000_000 }] }
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tong_hop', nhom_theo: 'quy' }] }, tongHop,
+    answer: (c) => ({ cau_tra_loi: 'Quý 1/2026 có 2 đề nghị, tổng 3.000.000 đ.', trich_dan: [c.facts[1].id], du_du_lieu: true }) })
+  const out = await h.hoiDap.ask(USER, 'Theo quý?')
+  assert.equal(out.answer.by, 'ai')
+})
+
+test('ly_do: each reason a fact with its count and money, examples as request facts, reason chips do not open', async () => {
+  const ex = { key: 'Request:pi:x1', label: 'Thiết bị · 01/03/2026', props: { amount: 5_000_000, unit: 'mkt', status: 'rejected', submittedAt: '2026-03-01', submitter: 'nv.mkt' } }
+  const lyDo = { count: 3, groups: [{ reason: 'Thiếu báo giá', count: 2, amount: 7_000_000, examples: [ex] }, { reason: 'Bổ sung hợp đồng', count: 1, amount: 1_000_000, examples: [] }] }
+  let seen = null
+  const h = harness({ lyDo, plan: { buoc: [{ cong_cu: 'ly_do', trang_thai: 'tu-choi', don_vi: 'mkt', thoi_gian: '2026-Q1' }] },
+    answer: (c) => { seen = c.facts; return { cau_tra_loi: 'Hay gặp nhất là Thiếu báo giá, 2 đề nghị.', trich_dan: [c.facts[1].id, c.facts[3].id], du_du_lieu: true } } })
+  const out = await h.hoiDap.ask(USER, 'Vì sao bị từ chối?')
+  assert.deepEqual(h.rpcs('ekg_hoi_ly_do')[0].p, { unit: 'mkt', status: 'rejected', from: '2026-01-01', to: '2026-03-31' })
+  assert.deepEqual(seen.map((f) => f.ten).slice(0, 3), ['Tất cả', 'Thiếu báo giá', 'Bổ sung hợp đồng'], 'the total, the reasons, then examples')
+  assert.equal(seen[3].loai, 'Đề nghị')
+  assert.equal(seen[0].chiTiet[0], 'Số đề nghị có ghi lý do: 3')
+  assert.deepEqual(seen[1].chiTiet.slice(0, 2), ['Số đề nghị: 2', 'Tổng tiền: 7.000.000 đ'])
+  assert.ok(!JSON.stringify(seen).includes('nv.mkt'), 'never the submitter')
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(out.citations.map((c) => c.open), [false, true])
+  assert.match(out.steps[0].label, /^Lý do hay gặp/)
+})
+
+// AI làm giúp (K3+K4): an intent to spend reads the budget, the same thing approved before and the reasons, whatever was
+// planned; the rules' reading is the first fact; each step is told as it starts and ends.
+test('a spending question: three fixed reads, the reading of the rules first, live steps', async () => {
+  const laptops = [69e6, 71e6, 72e6].map((amount, i) => ({ ...REQ, key: `Request:pi:l${i}`, label: `Laptop đợt ${i + 1}`,
+    props: { ...REQ.props, amount, title: `Laptop đợt ${i + 1}` } }))
+  const h = harness({
+    plan: { buoc: [{ cong_cu: 'tong_hop' }], chi: { mo_ta: 'laptop', so_tien: 80_000_000, don_vi: 'mkt', loai_chi: 'khong-co' } },
+    embedder: { enabled: true, model: 'm', embed: async () => [[0.1]] },
+    rows: laptops,
+    lyDo: { count: 4, groups: [{ reason: 'Thiếu báo giá', count: 4, amount: 1, examples: [] }] },
+    answer: (c) => {
+      const first = c.facts[0]
+      assert.equal(first.id, 'danh-gia')
+      return { cau_tra_loi: `${first.ten}.`, trich_dan: ['danh-gia'], du_du_lieu: true }
+    },
+  })
+  const steps = []
+  const out = await h.hoiDap.ask(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?', { onStep: (e) => steps.push(e) })
+  assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach').map((c) => c.p), [{ unit: 'mkt', year: 2027 }], 'this year in Vietnam (the harness clock is 1 January 2027 there)')
+  assert.equal(h.rpcs('ekg_hoi_ho_so')[0].p.status, 'approved')
+  assert.ok(h.rpcs('ekg_hoi_ho_so')[0].p.vec, 'no category: found by meaning')
+  assert.equal(h.rpcs('ekg_hoi_tong_hop').length, 0, 'the planned step is replaced')
+  assert.equal(out.chi.soTien, 80_000_000)
+  assert.equal(out.chi.loaiChi, null, 'a category not in the catalog is dropped')
+  assert.equal(out.chi.goiY.ketLuan, out.answer.text.replace(/\.$/, ''))
+  assert.ok(out.chi.goiY.chips.some((c) => c.ma === 'gia'))
+  assert.deepEqual(steps.map((e) => `${e.ma}:${e.trangThai}`).filter((x) => !x.startsWith('buoc')),
+    ['hieu:dang', 'hieu:xong', 'viet:dang', 'viet:xong'])
+  assert.equal(steps.filter((e) => e.trangThai === 'xong' && e.ma.startsWith('buoc')).length, 3)
+  assert.deepEqual(steps[1].nut, [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }])
+  assert.deepEqual(steps.find((e) => e.loai === 'tim_ho_so' && e.trangThai === 'xong').nut.map((n) => n.nhan), ['69 tr · 05/03/2026', '71 tr · 05/03/2026', '72 tr · 05/03/2026'])
+})
+
+test('an amount the question does not hold is not taken from the model', async () => {
+  const h = harness({ plan: { buoc: [], chi: { mo_ta: 'máy chiếu', so_tien: 99_000_000 } }, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Mua máy chiếu 30 triệu được không?')
+  assert.equal(out.chi.soTien, 30_000_000)
+})
+
+test('a spending question with a category compares with the latest approved ones of it, whatever their words', async () => {
+  const h = harness({ plan: { buoc: [], chi: { mo_ta: '5 laptop', so_tien: 80_000_000, don_vi: 'mkt', loai_chi: 'qc' } }, answer: GOOD,
+    embedder: { enabled: true, model: 'm', embed: async () => [[0.1]] } })
+  const steps = []
+  await h.hoiDap.ask(USER, 'Mua 5 laptop 80 triệu được không?', { onStep: (e) => steps.push(e) })
+  const p = h.rpcs('ekg_hoi_ho_so')[0].p
+  assert.deepEqual([p.category, p.status, p.vec, p.tokens, p.limit], ['qc', 'approved', undefined, undefined, 8])
+  assert.ok(steps.some((e) => e.nhan === 'Các lần chi Quảng cáo đã duyệt'))
 })

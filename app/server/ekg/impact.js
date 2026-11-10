@@ -126,6 +126,10 @@ export function impactOf({ request: r, slice, viewer, today }) {
         { p90, count: approvedSame.length }, atKind(`cao hơn ${vnd(p90)}`))
     }
   }
+  // The price signal of the reviewer's suggestion (tro-ly/goi-y.js): the same approved amounts, oldest first, and the median.
+  const sameAmounts = [...approvedSame].sort((a, c) => cmp(a.props.submittedAt, c.props.submittedAt)).map((p) => p.props.amount)
+  const mid = sameAmounts.length >= T.minSimilar ? median(sameAmounts) : null
+  const price = mid ? { amounts: sameAmounts.slice(-12), median: mid, amount: r.amount, diff: Math.round(((r.amount - mid) / mid) * 1000) / 1000 } : null
 
   // Anomaly: a split purchase, a shared contact, self-review, a first vendor.
   if (head && r.amount < head) {
@@ -209,7 +213,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
   }
 
   factors.sort((a, c) => (RANK[c.level] ?? -1) - (RANK[a.level] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
-  return { level: highest(factors.map((f) => f.level)), factors, budget, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
+  return { level: highest(factors.map((f) => f.level)), factors, budget, price, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
 }
 
 // The panel's small graph: the request in the middle, what it touches around it, then the records and precedents behind

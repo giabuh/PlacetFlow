@@ -13,9 +13,12 @@ import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
 import { impactOf } from '../../server/ekg/impact.js'
+import { goiYOf } from '../../server/tro-ly/goi-y.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
 import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.js'
+import { theOf } from '../../server/tro-ly/the-ban-tin.js'
+import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.js'
 import { highest } from '../../server/ekg/format.js'
 import { apiError } from '../src/core/api-error.js'
 import { money } from '../src/core/format.js'
@@ -353,7 +356,7 @@ export function impactSlice(id) {
   }
 }
 
-// Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/hoi-dap, GET /api/hoi-dap/nut/:key and
+// Spec 9 (Hỏi đáp), in the shapes of the BFF: GET /api/hoi-dap/quyen, POST /api/tro-ly, GET /api/hoi-dap/nut/:key and
 // GET /api/tasks/:id/tuong-tu.
 export const hoiDapQuyen = () => ({ xem: true })
 
@@ -369,6 +372,9 @@ export const hoiDapAnswer = () => ({
     { tool: 'ngan_sach', label: 'Xem ngân sách năm nay', count: 1 },
   ],
   search: 'semantic',
+  chi: null,
+  cach: 'ai',
+  rieng: true,
 })
 
 export const hoiDapNode = (key) => ({
@@ -409,7 +415,7 @@ export function impact(id, viewer = 'tp.hcth') {
   // The BFF's fixed sentence (server/ekg/narrate.js templateSummary, which the parity test holds this to); importing
   // narrate.js here would pull the Anthropic SDK into the browser bundle.
   const text = top ? `Mức ${LEVEL_LABEL[i.level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
-  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, syncedAt: slice.state.syncedAt, syncError: false }
+  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, goiY: goiYOf(i), syncedAt: slice.state.syncedAt, syncError: false }
 }
 // GET /api/ban-tin: the risk bulletin, worked out by the BFF's own rules (server/ekg/ban-tin.js) over a fixed read of the
 // graph and two waiting reviews, so the mock cannot drift from them. Dates follow today. The leader sees every item, the
@@ -435,10 +441,15 @@ export function bulletinRead(today = vnToday()) {
 // One hour past the whole day, so a route that reads its clock before the fake gateway answers still counts the same days.
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
   processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
+// GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
+export const banTinGiaoTam = () => ({
+  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i] })),
+  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
+})
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 export function banTin(who) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
-  if (!viewer.leader && !viewer.heads.length) return { level: null, items: [], summary: null, syncedAt: null, syncError: false }
+  if (!viewer.leader && !viewer.heads.length) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
   const today = vnToday()
   const read = bulletinRead(today)
   const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
@@ -452,7 +463,7 @@ export function banTin(who) {
   const summary = who === 'lead'
     ? { text: `Hôm nay có ${items.length} điểm cần chú ý, mức chung ${LEVEL_LABEL[level]}. ${top.text} Ngân sách và hồ sơ chờ duyệt của Phòng Hành chính - Tổng hợp cũng cần xem sớm.`, by: 'ai' }
     : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
-  return { level, items, summary, syncedAt: read.state.syncedAt, syncError: false }
+  return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state.syncedAt, syncError: false }
 }
 
 const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
@@ -1072,9 +1083,12 @@ export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:
 
 // Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
 const BLACK_BOX = [
-  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true },
-  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true },
-  { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false },
+  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true,
+    goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
+  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true,
+    goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
+  { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
+    goiY: { muc: 'chan', ketLuan: 'Nên trả lại: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
   ...Array.from({ length: 33 }, (_, k) => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
 ]
 const boxWho = (w) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
@@ -1089,6 +1103,13 @@ export const hopDenList = (who, cursor) => {
   const after = rows[Math.max(from, 0) + 30]
   return { items: page.map(boxRow), next: after?.seq ?? null }
 }
+// GET /api/hop-den/theo-goi-y: over the records the reader may read, as the BFF counts them.
+export const hopDenTheoGoiY = (who) => {
+  const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
+  const followed = rows.map((b) => theoGoiY(b.goiY?.muc, b.decision)).filter((x) => x !== null)
+  return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
+}
+
 // A 1x1 PNG standing for the QR of `<PUBLIC_URL>/#/hop-den/<seq>`.
 const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const QUY_CHE = [
@@ -1116,6 +1137,7 @@ export const hopDenRecord = (who, seq) => {
           { code: 'budget.share', dimension: 'budget', level: b.level ?? 'thap', text: `Khoản này chiếm ${Math.round((b.amount / limit) * 100)}% hạn mức năm`, facts: {} },
           { code: 'precedent.price', dimension: 'precedent', level: 'thap', text: 'Giá nằm trong khoảng các khoản tương tự', facts: {} },
         ],
+        ...(b.goiY && { goiY: b.goiY }),
       },
       ...(b.seq === 116 ? { graph: null, impact: null, quyChe: null, quyCheLoi: true, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
     },
@@ -1538,3 +1560,53 @@ export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
     limited: !!limited,
   }
 }
+
+// GET /api/tro-ly/suy-luan: the live reading of "Mua 5 laptop cho phòng Marketing khoảng 80 triệu", step by step, then the answer.
+export const suyLuanBuoc = () => [
+  { ma: 'hieu', loai: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' },
+  { ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Bạn định chi tiền: kiểm tra trước khi gửi', chiTiet: 'laptop · 80.000.000 đ · Phòng Marketing',
+    nut: [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }] },
+  { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'dang', nhan: 'Ngân sách của Phòng Marketing' },
+  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'dang', nhan: 'Các lần chi "laptop" đã duyệt' },
+  { ma: 'buoc-3', loai: 'ly_do', trangThai: 'dang', nhan: 'Vì sao đề nghị loại này hay bị trả' },
+  { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'xong', nhan: 'Ngân sách của Phòng Marketing', chiTiet: '1 kết quả', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách Marketing 2026' }] },
+  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'xong', nhan: 'Các lần chi "laptop" đã duyệt', chiTiet: '3 kết quả', nut: [
+    { key: 'Request:pi:lt-1', kind: 'Request', nhan: 'Laptop cho nhóm thiết kế' }, { key: 'Request:pi:lt-2', kind: 'Request', nhan: 'Laptop nhân viên mới' },
+    { key: 'Request:pi:lt-3', kind: 'Request', nhan: 'Thay laptop hỏng' }] },
+  { ma: 'buoc-3', loai: 'ly_do', trangThai: 'xong', nhan: 'Vì sao đề nghị loại này hay bị trả', chiTiet: '4 kết quả', nut: [{ key: 'ly-do:1', kind: 'TongHop', nhan: 'Thiếu báo giá so sánh' }] },
+  { ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' },
+  { ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' },
+  { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' },
+  { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'xong', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', nut: [
+    { key: 'Process:de-nghi-khac', kind: 'Process', nhan: 'Đề nghị khác' }, { key: 'Clause:quy-che-chi#Điều 5', kind: 'Clause', nhan: 'Điều 5: Thẩm quyền duyệt chi' }] },
+]
+export const suyLuanKetQua = () => ({
+  answer: { text: 'Gửi được, nhưng giá cao hơn 13% so với 3 lần mua laptop trước (trung vị 71 tr). Sau khoản này Phòng Marketing dùng 72% ngân sách năm; Trưởng phòng duyệt được vì dưới 100 tr. Đề nghị loại này hay bị trả vì thiếu báo giá so sánh, nên kèm sẵn.', by: 'ai' },
+  citations: [
+    { key: 'Budget:mkt:2026', kind: 'Budget', kindLabel: 'Ngân sách', label: 'Ngân sách Phòng Marketing 2026', line: 'Hạn mức 600.000.000 đ', open: true },
+    { key: 'Request:pi:lt-1', kind: 'Request', kindLabel: 'Đề nghị', label: 'Laptop cho nhóm thiết kế', line: 'Đã duyệt, 71.000.000 đ', open: true },
+  ],
+  steps: [
+    { tool: 'ngan_sach', label: 'Ngân sách của Phòng Marketing', count: 1 },
+    { tool: 'tim_ho_so', label: 'Các lần chi "laptop" đã duyệt', count: 3 },
+    { tool: 'ly_do', label: 'Vì sao đề nghị loại này hay bị trả', count: 4 },
+  ],
+  search: 'semantic',
+  chi: { moTa: 'laptop', soTien: 80000000, donVi: 'mkt', loaiChi: null, donViTen: 'Phòng Marketing', loaiChiTen: null, goiY: {
+    muc: 'luu-y', ketLuan: 'Gửi được, nhưng xem lại giá',
+    chips: [
+      { ma: 'gia', muc: 'luu-y', nhan: 'Giá +13% so với 3 lần trước', canCu: [{ fact: 'trung vị 71 tr của 3 khoản cùng loại đã duyệt' }] },
+      { ma: 'ngan-sach', muc: 'luu-y', nhan: 'Ngân sách 72% sau khoản này', canCu: [{ fact: 'hạn mức 600 tr, đã dùng 350 tr' }] },
+      { ma: 'ly-do', muc: 'luu-y', nhan: 'Hay bị trả vì: Thiếu báo giá so sánh', canCu: [{ fact: '4 đề nghị cùng loại' }] },
+      { ma: 'tham-quyen', muc: 'ok', nhan: 'Trưởng phòng duyệt (≤ 100 tr)', canCu: [] },
+    ],
+    nganSach: { han: 600000000, daDung: 350000000, khoanNay: 80000000, con: 170000000 },
+    gia: { diem: [69000000, 71000000, 72000000], trungVi: 71000000, khoanNay: 80000000, chenh: 0.127 },
+  } },
+  cach: 'ai',
+  rieng: true,
+  deNghi: { processId: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp',
+    values: { title: 'Mua 5 laptop cho phòng Marketing, khoảng 80.000.000 đ', note: 'Kèm báo giá của ít nhất 3 nhà cung cấp' },
+    conThieu: [], buocDuyet: ['Phòng Hành chính - Tổng hợp duyệt'],
+    dieu: [{ ma: 'quy-che-chi', ref: 'Điều 5', tieuDe: 'Thẩm quyền duyệt chi' }], boi: 'ai' },
+})

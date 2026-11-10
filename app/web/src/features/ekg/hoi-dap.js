@@ -6,6 +6,8 @@ export const MIN = 3
 export const EXAMPLES = [
   'Năm nay đơn vị mình đã chi bao nhiêu, cho nhà cung cấp nào nhiều nhất?',
   'Ngân sách năm nay của đơn vị mình còn bao nhiêu?',
+  'Quý này so với quý trước, đơn vị mình chi thế nào?',
+  'Vì sao đề nghị của đơn vị mình hay bị từ chối?',
   'Có đề nghị nào giống in ấn tài liệu sự kiện không?',
 ]
 export const BADGE = { ai: 'AI trả lời, đã đối chiếu số liệu', mau: 'Câu trả lời mẫu' }

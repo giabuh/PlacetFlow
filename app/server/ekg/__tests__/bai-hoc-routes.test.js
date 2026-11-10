@@ -25,7 +25,7 @@ const REASON = 'Thiết bị cần báo giá'
 const req = (key, extra = {}) => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: REASON }], ...extra })
 const ROWS = [req('Request:1'), req('Request:2'), req('Request:3'), req('Request:4', { amount: 26_000_000, reasons: [] }), req('Request:5', { amount: 30_000_000, reasons: [] })]
 
-async function harness(t) {
+async function harness(t, { deXuatBaiHoc } = {}) {
   const state = { rows: ROWS, states: [], dmn: dmn(''), saved: [], links: [], dmnFound: true, down: false }
   const gw = async (_token, path, opts = {}) => {
     if (state.down && path.startsWith('/data/rpc/ekg_bai_hoc_nguon')) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
@@ -57,7 +57,7 @@ async function harness(t) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const users = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'] }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ...(deXuatBaiHoc && { deXuatBaiHoc }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => {
       const who = /^Bearer (\w+)$/.exec(header ?? '')?.[1]
@@ -267,4 +267,22 @@ test('with two state rows a write goes to the newest, so hiding and the rule bot
   assert.equal(state.saved[0].khoa, 'thiet bi can bao gia ncc')
   assert.equal(hide.json().item.hidden, true)
   assert.equal(hide.json().item.rule.version, 4)
+})
+
+// K5: the change a lesson asks for is proposed for a process the administrator manages, with the form it may touch; nothing is written.
+test('de-xuat: the proposal gets the lesson and the writable start form; others 403 or 404; nothing is saved', async (t) => {
+  const asked = []
+  const deXuatBaiHoc = { deXuat: async (x) => (asked.push(x), { loai: 'sua_muc', muc: 'soTien', ten: 'Số tiền', batBuoc: false, goiY: 'Ghi đủ VAT', lyDo: 'x', boi: 'ai' }) }
+  const { state, call } = await harness(t, { deXuatBaiHoc })
+  const res = await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam', ma: GOOD.ma })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { deXuat: { loai: 'sua_muc', muc: 'soTien', ten: 'Số tiền', batBuoc: false, goiY: 'Ghi đủ VAT', lyDo: 'x', boi: 'ai' }, version: 3 })
+  assert.equal(asked[0].processName, 'Mua sắm')
+  assert.equal(asked[0].lesson.text, REASON)
+  assert.deepEqual(asked[0].fields.map((f) => f.id), ['soTien', 'loaiChi'])
+  assert.deepEqual(state.saved, [])
+  assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam', ma: 'khong co' })).statusCode, 404)
+  assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'tam-ung', ma: GOOD.ma })).statusCode, 404)
+  assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam' })).statusCode, 400)
+  assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam', ma: GOOD.ma }, 'staff')).statusCode, 403)
 })

@@ -32,7 +32,8 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
-app.get('/api/processes', async (req) => {
+// The processes a person may start, as the catalog lists them. The assistant picks among the same (server/tro-ly/de-nghi.js).
+async function processCatalog(user, log) {
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
@@ -40,7 +41,7 @@ app.get('/api/processes', async (req) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
-    if (!canStart(links, req.user.roles)) return null
+    if (!canStart(links, user.roles)) return null
     const [fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
     try {
       const doc = parseXml(xml)
@@ -51,12 +52,14 @@ app.get('/api/processes', async (req) => {
       return { id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
-      req.log.warn({ err, definition: d.id }, 'process skipped in the catalog')
+      log.warn({ err, definition: d.id }, 'process skipped in the catalog')
       return null
     }
   }))
   return rows.filter(Boolean)
-})
+}
+app.processCatalog = processCatalog
+app.get('/api/processes', async (req) => processCatalog(req.user, req.log))
 
 app.post('/api/agent/draft', aiLimit, async (req) => {
   const { processId, text } = req.body ?? {}
@@ -214,12 +217,13 @@ app.get('/api/requests/:pid/timeline', async (req) => {
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
   const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
-  const [byGroup, mine, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
+  const [byGroup, mine, standIn, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
+    query({ candidateUser: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
   // A task of an older version is named after the latest version of its process.
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // Newest first, like the requests list: the two queries overlap and come back in no shared order.
-  const tasks = [...new Map([...byGroup.data, ...mine.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
+  const tasks = [...new Map([...byGroup.data, ...mine.data, ...standIn.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
   // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
   // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
   const levels = await ekg.levelsFor(req.user, tasks)

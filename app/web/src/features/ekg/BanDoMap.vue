@@ -69,8 +69,8 @@ const openColumns = computed(() => [
           <path v-for="l in layout.lines" :key="l.key" :d="l.d" fill="none" :stroke-width="lit(l) ? 2.5 : 2" :class="[lit(l) ? 'stroke-blue' : 'stroke-smoke', lineFaded(l)]" />
           <g v-for="c in layout.cards" :key="c.key" :class="faded(c.key)" @pointerenter="hovered = c.key" @pointerleave="hovered = null">
             <rect :x="c.x" :y="c.y" :width="c.w" :height="c.h" rx="8" stroke-width="1.5" :class="pending(c) ? 'fill-canvas stroke-amber' : 'fill-canvas stroke-smoke'" />
-            <text :x="c.x + 12" :y="c.y + 22" font-size="14" font-weight="500" class="fill-charcoal">{{ short(c.label, c.csv ? 22 : 30) }}</text>
-            <text v-if="c.csv" :x="c.x + c.w - 12" :y="c.y + 22" text-anchor="end" font-size="11" class="fill-steel">Link CSV</text>
+            <text :x="c.x + 12" :y="c.y + 22" font-size="14" font-weight="500" class="fill-charcoal">{{ short(c.label, 20) }}</text>
+            <text :x="c.x + c.w - 12" :y="c.y + 22" text-anchor="end" font-size="11" font-weight="600" :class="c.tep ? 'fill-amber' : 'fill-blue'">{{ c.tep ? 'Tải tệp' : c.csv ? 'Tự đọc · link' : 'Tự đọc' }}</text>
             <rect :x="c.x + 12" :y="c.y + 32" :width="BAR" height="6" rx="3" class="fill-ash" />
             <rect v-if="filled(c)" :x="c.x + 12" :y="c.y + 32" :width="filled(c)" height="6" rx="3" class="fill-blue" />
             <text :x="c.x + 12" :y="c.y + 60" font-size="12" class="fill-steel">{{ c.linked }}/{{ c.records }} liên kết · {{ linkedShare(c) }}%</text>
@@ -85,7 +85,7 @@ const openColumns = computed(() => [
           </g>
         </svg>
         <figcaption class="text-micro text-fog">
-          Mỗi khung là một {{ t('phongBan') }}, mỗi thẻ trong khung là một nguồn dữ liệu của nó: số bản ghi đã liên kết trên tổng số, và số việc đang chờ
+          Mỗi khung là một {{ t('phongBan') }}, mỗi thẻ trong khung là một nguồn dữ liệu của nó, góc phải ghi mức kết nối (Tải tệp: {{ t('phongBan') }} tự tải lên; Tự đọc: DX-OS đọc từ phần mềm của {{ t('phongBan') }}); số bản ghi đã liên kết trên tổng số, và số việc đang chờ
           xác nhận nếu có; số trên đường nối là số thực thể (nhà cung cấp, người, loại chi) hai nguồn cùng nói tới; các số này cũng có trong bảng
           "Nguồn dùng chung thực thể" bên dưới. Rê chuột vào một thẻ để làm rõ các đường nối của nó.
         </figcaption>

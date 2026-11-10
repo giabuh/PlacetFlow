@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// The request the assistant drafted, handed to the new-request page of this tab once (sessionStorage); storage may be
+// blocked, then the form opens empty and nothing breaks.
+const KEY = 'dxos.nhap'
+
+export function giuNhap(deNghi, cau) {
+  try { sessionStorage.setItem(KEY, JSON.stringify({ key: deNghi.key, values: deNghi.values ?? {}, cau })) } catch { /* not kept */ }
+}
+
+// The draft for this process, taken once; null when none, another process's, or unreadable.
+export function layNhap(key) {
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    if (!raw) return null
+    const nhap = JSON.parse(raw)
+    if (nhap?.key !== key) return null
+    sessionStorage.removeItem(KEY)
+    return nhap.values && typeof nhap.values === 'object' ? nhap : null
+  } catch {
+    return null
+  }
+}

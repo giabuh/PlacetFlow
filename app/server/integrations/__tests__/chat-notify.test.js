@@ -291,3 +291,63 @@ test('sync names a role channel "<department> · <role>" and renames one made un
   await n.sync()
   assert.equal(renamed().length, 1, 'a second sync renames nothing')
 })
+
+test('sync makes the chat account of every enabled company account that has none, as its first sign-in would', async () => {
+  const f = fakes()
+  const made = []
+  const mm = async (method, path, body) => {
+    if (method === 'POST' && path === '/users/usernames') return [{ id: 'm1', username: 'giamdoc' }]
+    if (method === 'POST' && path === '/users') { made.push(body); if (body.username === 'trung') throw new Error('email taken') ; return { id: 'new' } }
+    return f.mm(method, path, body)
+  }
+  const kc = [{ id: 'beec5d8f-14e6-4fb4-a94d-155d3ea1938b', username: 'giamdoc' },
+    { id: '07156ad2-27bf-44b8-be4c-9740eff6e6ec', username: 'nv.mkt', firstName: 'An', lastName: 'Nguyễn Văn', email: 'an@x.vn' },
+    { id: '11111111-2222-3333-4444-555555555555', username: 'trung' },
+    { id: '22222222-2222-3333-4444-555555555555', username: 'nghi.viec', enabled: false }]
+  const idp = async (path) => ({ status: 200, body: path.startsWith('/users?') ? kc : [] })
+  await createNotifier({ mm, gw: f.gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
+  assert.deepEqual(made.map((u) => u.username), ['nv.mkt', 'trung'], 'only the missing, enabled ones; a refusal does not stop the rest')
+  assert.deepEqual(made[0], { username: 'nv.mkt', email: 'an@x.vn', first_name: 'Nguyễn', last_name: 'Văn An', auth_service: 'gitlab', auth_data: String(parseInt('07156ad227bf4', 16)) })
+})
+
+test('sync gives each unit with people a channel holding its staff, its head and the full administrator', async () => {
+  const f = fakes()
+  const ids = { 'nv.mkt': 'S1', 'tp.mkt': 'H1', uadmin: 'A1' }
+  const mm = async (method, path, body) => {
+    if (path === '/users/usernames') return body.filter((u) => ids[u]).map((u) => ({ id: ids[u] }))
+    if (path.startsWith('/channels/CH-don-vi-mkt/members?')) return [{ user_id: 'BOT' }, { user_id: 'LEFT' }, { user_id: 'S1' }]
+    return f.mm(method, path, body)
+  }
+  const gw = async (svc, path, opts) => {
+    if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', phong_ban: 'Phòng Marketing' }]
+    if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', ten: 'Phòng Marketing', nhom_truong: 'tp-mkt' }, { ma_dv: 'kd', ten: 'Phòng Kinh doanh', nhom_truong: 'tp-kd' }]
+    if (path.startsWith('/data/ns_can_bo')) return [{ ma_cb: 'nv.mkt', don_vi: 'mkt' }]
+    return f.gw(svc, path, opts)
+  }
+  const holders = { 'tp-mkt': ['tp.mkt'], admin: ['admin'] }
+  const idp = async (path) => {
+    const role = path.split('/')[2]
+    return role in holders ? { status: 200, body: holders[role].map((username) => ({ username })) } : { status: 404, body: null }
+  }
+  await createNotifier({ mm, gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
+  const made = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels').map(([, , b]) => [b.name, b.display_name, b.purpose])
+  assert.deepEqual(made.find(([n]) => n === 'don-vi-mkt'), ['don-vi-mkt', 'Phòng Marketing', 'Kênh chung của Phòng Marketing: hỏi trợ lý bằng @dxos'])
+  assert.ok(!made.some(([n]) => n === 'don-vi-kd'), 'a unit with no one gets no channel')
+  const added = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels/CH-don-vi-mkt/members').map(([, , b]) => b.user_id)
+  assert.deepEqual(added.sort(), ['A1', 'H1'])
+  const removed = f.calls.filter(([m, p]) => m === 'DELETE' && p.startsWith('/channels/CH-don-vi-mkt/')).map(([, p]) => p.split('/').pop())
+  assert.deepEqual(removed, ['LEFT'])
+})
+
+test('sync keeps the role channels when the units cannot be read', async () => {
+  const f = fakes()
+  const warned = []
+  const gw = async (svc, path, opts) => {
+    if (path.startsWith('/data/vai_tro')) return [{ ma: 'ctsv', ten: 'Cán bộ CTSV', phong_ban: 'Phòng CTSV' }]
+    if (path.startsWith('/data/ns_')) throw new Error('403')
+    return f.gw(svc, path, opts)
+  }
+  await createNotifier({ mm: f.mm, gw, bffToken: async () => 'svc', idp: async () => ({ status: 200, body: [] }), url, log: { warn: (_o, m) => warned.push(m) } }).sync()
+  assert.ok(f.calls.some(([m, p, b]) => m === 'POST' && p === '/channels' && b.name === 'ctsv'))
+  assert.deepEqual(warned, ['unit channels not synced'])
+})

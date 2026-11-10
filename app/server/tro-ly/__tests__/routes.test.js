@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+// The assistant's routes through the real app, with a fake gateway and a fake Hỏi đáp.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../../index.js'
+import { HttpError } from '../../errors.js'
+
+async function harness(t, { leader = true, ask, deNghi } = {}) {
+  const seen = []
+  const asked = []
+  const gw = async (token, path, opts = {}) => {
+    seen.push([token, opts.method ?? 'GET', path, opts.body])
+    if (path === '/data/rpc/tro_ly_ghi') return null
+    if (path.startsWith('/data/tro_ly_nhat_ky?at=lt.')) return null
+    if (path === '/data/rpc/tro_ly_xem_duoc') return leader
+    if (path.startsWith('/data/tro_ly_nhat_ky_xem?select=lenh')) return [{ cach: 'ai', ket_qua: 'tra-loi', ms: 900 }]
+    if (path.startsWith('/data/tro_ly_nhat_ky_xem?')) return [{ id: 7, cau_hoi: 'x' }]
+    if (path.startsWith('/data/cau_hinh?')) return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const hoiDap = { ask: ask ?? (async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null })) }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }),
+    ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
+  t.after(() => app.close())
+  const call = (method, url, payload, auth = true) => app.inject({ method, url, headers: auth ? { authorization: 'Bearer test' } : {}, ...(payload && { payload }) })
+  return { seen, asked, call }
+}
+
+test('POST /api/tro-ly answers as the signed-in person and writes the log with the service token', async (t) => {
+  const { seen, call } = await harness(t)
+  const res = await call('POST', '/api/tro-ly', { cauHoi: '  ngân sách còn bao nhiêu?  ' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().answer.text, 'đáp: ngân sách còn bao nhiêu?')
+  assert.equal(res.json().cach, 'ai')
+  assert.deepEqual(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi').slice(0, 2), ['service', 'POST'])
+})
+
+test('no way to ask as someone else, and no sign-in no answer', async (t) => {
+  const { seen, asked, call } = await harness(t)
+  const res = await call('POST', '/api/tro-ly', { cauHoi: 'việc của tôi', asUser: 'giamdoc', username: 'giamdoc' })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(asked.map((u) => [u.token, u.username]), [['user', 'nv.mkt']])
+  assert.equal(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi')[3].p.username, 'nv.mkt')
+  assert.equal((await call('POST', '/api/tro-ly', { cauHoi: 'việc của tôi' }, false)).statusCode, 401)
+})
+
+test('the route takes 60 requests a minute from one client, help and refusals included', async (t) => {
+  const { call } = await harness(t)
+  // /tro-giup never reaches the AI queue, so its own per-person limit cannot be what answers 429 here.
+  for (let i = 0; i < 60; i++) assert.equal((await call('POST', '/api/tro-ly', { cauHoi: '/tro-giup' })).statusCode, 200, `call ${i + 1}`)
+  assert.equal((await call('POST', '/api/tro-ly', { cauHoi: '/tro-giup' })).statusCode, 429)
+})
+
+test('a question must be text', async (t) => {
+  const { call } = await harness(t)
+  for (const cauHoi of [42, null, undefined, ['a']]) assert.equal((await call('POST', '/api/tro-ly', { cauHoi })).statusCode, 400)
+})
+
+test('the old unlogged route is gone', async (t) => {
+  const { call } = await harness(t)
+  assert.equal((await call('POST', '/api/hoi-dap', { cauHoi: 'ngân sách' })).statusCode, 404)
+})
+
+test('the log: who may read it, filters checked, figures of the week', async (t) => {
+  const { seen, call } = await harness(t)
+  assert.deepEqual((await call('GET', '/api/tro-ly/nhat-ky/quyen')).json(), { xem: true })
+  const res = await call('GET', '/api/tro-ly/nhat-ky?donVi=mkt&kenh=web&ketQua=khong-du')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().items, [{ id: 7, cau_hoi: 'x' }])
+  assert.equal(res.json().thongKe.tong, 1)
+  assert.ok(seen.filter((s) => s[2].startsWith('/data/tro_ly_nhat_ky_xem')).every((s) => s[0] === 'user'), 'read with the reader token')
+  for (const q of ['donVi=mkt%27', 'kenh=email', 'ketQua=x', `donVi=${'a'.repeat(41)}`, 'donVi=a&donVi=b']) {
+    assert.equal((await call('GET', `/api/tro-ly/nhat-ky?${q}`)).statusCode, 400, q)
+  }
+})
+
+test('the log is refused to someone who may not read it', async (t) => {
+  const { call } = await harness(t, { leader: false })
+  assert.deepEqual((await call('GET', '/api/tro-ly/nhat-ky/quyen')).json(), { xem: false })
+  assert.equal((await call('GET', '/api/tro-ly/nhat-ky')).statusCode, 403)
+})
+
+test('the slash command door: Mattermost form posts reach the chat bot; without its token nothing happens', async (t) => {
+  const seen = []
+  const troLyChat = { lenh: async (b) => { seen.push(b); return b.token === 'ok' ? { body: { response_type: 'ephemeral', text: 'xin chào' } } : { status: 401 } } }
+  const app = await buildApp({ logger: false, gw: async () => [], bffToken: async () => 'service', hoiDap: {},
+    ekgSync: { run: async () => ({}), touch() {}, start() {} }, verifyUser: async () => { throw new HttpError(401, 'Chưa đăng nhập') }, troLyChat })
+  t.after(() => app.close())
+  const form = (body) => app.inject({ method: 'POST', url: '/noi-bo/chat/lenh', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams(body).toString() })
+  const ok = await form({ token: 'ok', user_id: 'u1', command: '/tro-giup', text: '' })
+  assert.equal(ok.statusCode, 200)
+  assert.deepEqual(ok.json(), { response_type: 'ephemeral', text: 'xin chào' })
+  assert.equal(seen[0].command, '/tro-giup')
+  assert.equal((await form({ token: 'bad' })).statusCode, 401)
+})
+
+// The live reading: the steps as events, then the answer with the drafted request.
+const events = (body) => body.trim().split(String.fromCharCode(10, 10)).map((b) => {
+  const [e, d] = b.split(String.fromCharCode(10))
+  return [e.slice('event: '.length), JSON.parse(d.slice('data: '.length))]
+})
+
+test('GET /api/tro-ly/suy-luan streams each step, then the answer and the request drafted for a spending question', async (t) => {
+  const drafted = []
+  const { call } = await harness(t, {
+    ask: async (_user, q, { onStep }) => {
+      onStep({ ma: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
+      onStep({ ma: 'buoc-1', trangThai: 'xong', nhan: 'Ngân sách', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách' }] })
+      return { answer: { text: 'Gửi được.', by: 'ai' }, citations: [], steps: [], search: null, chi: { moTa: q, soTien: 80e6, goiY: { muc: 'ok' } } }
+    },
+    deNghi: { soan: async (user, q) => (drafted.push([user.username, q]), { processId: 'mua-sam:1:a', key: 'mua-sam', name: 'Mua sắm', values: {}, conThieu: [], buocDuyet: [], dieu: [{ ma: 'qc', ref: 'Điều 5', tieuDe: 'Thẩm quyền' }], boi: 'ai' }) },
+  })
+  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua laptop 80 triệu được không?')}`)
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /text\/event-stream/)
+  const ev = events(res.body)
+  assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}:${d.trangThai ?? ''}`), ['buoc:hieu:dang', 'buoc:buoc-1:xong', 'buoc:de-nghi:dang', 'buoc:de-nghi:xong', 'ket-qua::'])
+  assert.deepEqual(ev[3][1].nut.map((n) => n.key), ['Process:mua-sam', 'Clause:qc#Điều 5'])
+  assert.equal(ev.at(-1)[1].deNghi.key, 'mua-sam')
+  assert.deepEqual(drafted, [['nv.mkt', 'Mua laptop 80 triệu được không?']])
+})
+
+test('the live reading: a short question is a 400 before the stream; a failure is a loi event; no spending, no draft', async (t) => {
+  const { call } = await harness(t, { ask: async () => { throw new HttpError(502, 'Chưa tra cứu được đồ thị, hãy thử lại sau') } })
+  assert.equal((await call('GET', '/api/tro-ly/suy-luan?cau=a')).statusCode, 400)
+  assert.deepEqual(events((await call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body),
+    [['loi', { message: 'Chưa tra cứu được đồ thị, hãy thử lại sau' }]])
+  const plain = await harness(t)
+  const ev = events((await plain.call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body)
+  assert.deepEqual(ev.map(([e]) => e), ['ket-qua'])
+  assert.equal(ev[0][1].deNghi, null)
+})

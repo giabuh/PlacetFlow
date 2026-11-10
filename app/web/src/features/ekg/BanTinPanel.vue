@@ -1,94 +1,213 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- "Cần chú ý hôm nay" at the top of the overview: the highest risk level, the summary (AI or template, labelled so),
-     up to 5 items with collapsible evidence trails and route links, or a quiet line when nothing needs attention today. -->
+<!-- "Hôm nay anh/chị cần biết" at the top of the overview (spec AI làm giúp, K2): up to 5 cards, each one big number, a short
+     verdict and the buttons the reader presses. Nothing is sent before the reader confirms in a dialog; "Giao tạm" and
+     "Đã kiểm tra" need a reason. The assistant's summary sits folded below; a quiet line when nothing needs attention. -->
 <script setup>
 import { computed, inject, ref, watch } from 'vue'
+import { api } from '../../core/api.js'
 import { NAVIGATE } from '../../core/run.js'
 import { dateTime } from '../../core/format.js'
-import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
+import { t, T } from '../../core/terms.js'
+import { card, textarea } from '../../ui/classes.js'
 import { pathText } from './impact.js'
 import UiAlert from '../../ui/UiAlert.vue'
-import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
-import UiPanel from '../../ui/UiPanel.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import UiField from '../../ui/UiField.vue'
+import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ banTin: Object })
-const emit = defineEmits(['open'])
+const props = defineProps({ banTin: Object, callApi: { type: Function, default: api } })
+const emit = defineEmits(['open', 'hoi'])
 const navigate = inject(NAVIGATE, null)
 
-const MAX_ITEMS = 5
-const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
-const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
-const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+const MAX_CARDS = 5
+const NUMBER = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
+const STRIPE = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
 const clock = (at) => {
   const s = dateTime(at)
   return s === '—' ? '—' : s.slice(-5)
 }
 
-const chosen = ref(null)
+// A card marked as checked leaves at once; the next load leaves it out too.
+const gone = ref(new Set())
 const expanded = ref(false)
+const detail = ref(null)
+const showSummary = ref(false)
+const note = ref('')
 watch(() => props.banTin, () => {
-  chosen.value = null
   expanded.value = false
+  detail.value = null
 })
 
-const items = computed(() => props.banTin?.items ?? [])
-const extraCount = computed(() => Math.max(0, items.value.length - MAX_ITEMS))
-const shownItems = computed(() => (expanded.value ? items.value : items.value.slice(0, MAX_ITEMS)))
+const cards = computed(() => (props.banTin?.the ?? []).filter((c) => !gone.value.has(c.key)))
+const shown = computed(() => (expanded.value ? cards.value : cards.value.slice(0, MAX_CARDS)))
+const extraCount = computed(() => Math.max(0, cards.value.length - MAX_CARDS))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
 
-// The link names the page and what to open there (a node, a unit's quota, the confirmations, a process).
 function openLink(link) {
   if (!link?.route) return
   emit('open', link)
   navigate?.(link.route, {}, link.query ?? {})
 }
+
+// The dialog of the button pressed: { kind, card, ... }. Only its confirm calls the server.
+const dialog = ref(null)
+const working = ref(false)
+const dialogError = ref('')
+const TITLE = { nhac: `Nhắc ${t('nguoiDuyet')}?`, 'giao-tam': `Giao tạm ${t('hoSo')}`, 'da-kiem-tra': 'Đánh dấu đã kiểm tra' }
+const CONFIRM = { nhac: 'Gửi nhắc', 'giao-tam': 'Giao tạm', 'da-kiem-tra': 'Đánh dấu' }
+const DESCRIBE = {
+  nhac: `Gửi tin nhắn Chat cho những ${t('nguoiDuyet')} bước này. Mỗi người chỉ được nhắc tối đa một lần mỗi ngày.`,
+  'giao-tam': `Người được chọn sẽ thấy các ${t('hoSo')} này trong ${T('hopViec')} và quyết định thay. Trợ lý chỉ gợi ý người, anh/chị chọn.`,
+  'da-kiem-tra': 'Mục này sẽ rời bản tin. Lý do được ghi lại.',
+}
+
+async function openHandOver(c) {
+  dialog.value = { kind: 'giao-tam', card: c, loading: true, viec: [], goiY: [], chon: [], nguoi: '', lyDo: '' }
+  try {
+    const r = await props.callApi(`/ban-tin/giao-tam?key=${encodeURIComponent(c.key)}`)
+    if (dialog.value?.card.key === c.key) Object.assign(dialog.value, { loading: false, viec: r.viec, goiY: r.goiY, chon: r.viec.map((v) => v.id) })
+  } catch (e) {
+    if (dialog.value?.card.key === c.key) {
+      dialog.value.loading = false
+      dialogError.value = e.message
+    }
+  }
+}
+
+function press(c, n) {
+  note.value = ''
+  dialogError.value = ''
+  if (n.ma === 'xem') openLink(n.link)
+  else if (n.ma === 'hoi') emit('hoi', n.cau)
+  else if (n.ma === 'nhac') dialog.value = { kind: 'nhac', card: c }
+  else if (n.ma === 'da-kiem-tra') dialog.value = { kind: 'da-kiem-tra', card: c, lyDo: '' }
+  else if (n.ma === 'giao-tam') openHandOver(c)
+}
+
+const pick = (id, on) => { dialog.value.chon = on ? [...new Set([...dialog.value.chon, id])] : dialog.value.chon.filter((x) => x !== id) }
+const reasonOk = (s) => String(s ?? '').trim().length >= 3
+const canConfirm = computed(() => {
+  const d = dialog.value
+  if (!d) return false
+  if (d.kind === 'nhac') return true
+  if (d.kind === 'da-kiem-tra') return reasonOk(d.lyDo)
+  return !d.loading && !!d.nguoi && d.chon.length > 0 && reasonOk(d.lyDo)
+})
+
+async function confirm() {
+  const d = dialog.value
+  if (!canConfirm.value || working.value) return
+  working.value = true
+  dialogError.value = ''
+  try {
+    if (d.kind === 'nhac') {
+      const r = await props.callApi('/ban-tin/nhac', { method: 'POST', body: { key: d.card.key } })
+      note.value = r.daGui ? `Đã nhắc ${r.daGui} người.` : 'Hôm nay những người này đã được nhắc rồi.'
+    } else if (d.kind === 'giao-tam') {
+      const r = await props.callApi('/ban-tin/giao-tam', { method: 'POST', body: { key: d.card.key, viec: d.chon, username: d.nguoi, lyDo: d.lyDo.trim() } })
+      note.value = `Đã giao ${r.daGiao} ${t('hoSo')} cho ${d.goiY.find((p) => p.username === d.nguoi)?.ten ?? d.nguoi}.`
+    } else {
+      await props.callApi('/ban-tin/da-kiem-tra', { method: 'POST', body: { key: d.card.key, lyDo: d.lyDo.trim() } })
+      gone.value = new Set([...gone.value, d.card.key])
+      note.value = 'Đã ghi nhận, mục này rời bản tin.'
+    }
+    dialog.value = null
+  } catch (e) {
+    dialogError.value = e.message
+  } finally {
+    working.value = false
+  }
+}
+const close = () => {
+  if (working.value) return
+  dialog.value = null
+  dialogError.value = ''
+}
 </script>
 
 <template>
-  <div v-if="banTin?.syncedAt && !items.length" class="flex flex-col gap-2">
+  <div v-if="banTin?.syncedAt && !cards.length" class="flex flex-col gap-2">
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
+    <p v-if="note" role="status" class="text-small text-green">{{ note }}</p>
     <p class="flex flex-wrap items-center justify-between gap-2 rounded-card border border-ash bg-canvas px-4.5 py-3 text-small text-fog">
       <span>Hôm nay chưa có điều gì cần chú ý.</span>
       <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
     </p>
   </div>
-  <UiPanel v-else-if="banTin?.syncedAt" title="Cần chú ý hôm nay" :class="`border-l-3 ${STRIPE[levelTone(banTin.level)]}`">
-    <template #actions><UiBadge :tone="levelTone(banTin.level)">{{ levelText(banTin.level) }}</UiBadge></template>
-    <div class="flex flex-col gap-4">
-      <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
-      <div v-if="banTin.summary">
+  <section v-else-if="banTin?.syncedAt" aria-labelledby="ban-tin-tieu-de" class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h3 id="ban-tin-tieu-de" class="font-display text-heading font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
+      <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
+    </div>
+    <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
+    <p v-if="note" role="status" class="text-small font-semibold text-green">{{ note }}</p>
+
+    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <li v-for="c in shown" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2.5 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
+        <p v-if="c.so != null" class="flex flex-wrap items-baseline gap-x-2">
+          <span class="font-display text-stat font-extrabold leading-none tabular-nums" :class="NUMBER[c.muc] ?? 'text-steel'">{{ c.so }}</span>
+          <span class="text-small text-fog">{{ c.nhanSo }}</span>
+        </p>
+        <p class="font-semibold wrap-anywhere">{{ c.ketLuan }}</p>
+        <div class="mt-auto flex flex-wrap gap-2">
+          <UiButton v-for="(n, i) in c.nut" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="i === 0 ? 'primary' : 'secondary'" @click="press(c, n)">{{ n.nhan }}</UiButton>
+        </div>
+        <button type="button" class="cursor-pointer self-start text-micro text-fog underline" :aria-expanded="detail === c.key"
+          @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? '▾' : '▸' }} Chi tiết</button>
+        <div v-if="detail === c.key" class="flex flex-col gap-1 text-micro text-steel wrap-anywhere">
+          <p>{{ c.chiTiet }}</p>
+          <p v-if="c.canCu?.length">Căn cứ: {{ pathText(c.canCu) }}</p>
+        </div>
+      </li>
+    </ul>
+    <div v-if="extraCount > 0">
+      <UiButton size="sm" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Thu gọn' : `Xem thêm ${extraCount} việc` }}</UiButton>
+    </div>
+
+    <div v-if="banTin.summary">
+      <button type="button" class="cursor-pointer text-small text-fog underline" :aria-expanded="showSummary" @click="showSummary = !showSummary">
+        {{ showSummary ? '▾' : '▸' }} Tóm tắt của trợ lý
+      </button>
+      <div v-if="showSummary" class="mt-1.5">
+        <DauAi v-if="banTin.summary.by === 'ai'" nhan="AI tóm tắt" />
         <p class="wrap-anywhere">{{ banTin.summary.text }}</p>
         <small class="mt-1 block text-micro text-fog">
-          {{ banTin.summary.by === 'ai' ? 'AI viết từ các mục bên dưới; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
-          Mức chỉ để tham khảo.
+          {{ banTin.summary.by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
         </small>
       </div>
-      <ul class="flex flex-col gap-2">
-        <li v-for="item in shownItems" :key="item.key">
-          <div class="flex items-start gap-2 rounded-button border px-3 py-2"
-            :class="chosen === item.key ? 'border-blue bg-blue-tint' : 'border-ash'">
-            <button :id="`ban-tin-${item.key}`" type="button"
-              class="flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left"
-              :aria-expanded="chosen === item.key"
-              @click="chosen = chosen === item.key ? null : item.key">
-              <UiBadge class="w-36! shrink-0 justify-center whitespace-nowrap" :tone="levelTone(item.level)">{{ levelText(item.level) }}</UiBadge>
-              <span class="min-w-0 flex-1 wrap-anywhere">
-                <span>{{ item.text }}</span>
-                <small v-if="item.leadersOnly" class="mt-0.5 block text-micro text-fog">Chỉ Ban giám đốc thấy</small>
-              </span>
-            </button>
-            <UiButton v-if="item.link?.route" variant="link" size="sm" @click="openLink(item.link)">Mở</UiButton>
-          </div>
-          <p v-if="chosen === item.key" class="mt-1 pl-3 text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(item.path) }}</p>
-        </li>
-      </ul>
-      <div v-if="extraCount > 0">
-        <UiButton size="sm" :aria-expanded="expanded" @click="expanded = !expanded">
-          {{ expanded ? 'Thu gọn' : `Xem thêm ${extraCount} mục` }}
-        </UiButton>
-      </div>
-      <p class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</p>
     </div>
-  </UiPanel>
+
+    <UiDialog :open="!!dialog" :title="dialog ? TITLE[dialog.kind] : 'Bản tin'" :description="dialog ? DESCRIBE[dialog.kind] : undefined"
+      :confirm-label="dialog ? CONFIRM[dialog.kind] : 'Xác nhận'" :confirm-disabled="!canConfirm" :busy="working" @close="close" @confirm="confirm">
+      <template v-if="dialog">
+        <p class="font-semibold wrap-anywhere">{{ dialog.card.ketLuan }}</p>
+        <template v-if="dialog.kind === 'giao-tam'">
+          <p v-if="dialog.loading" role="status" class="text-fog">Trợ lý đang tìm người phù hợp…</p>
+          <template v-else-if="dialog.viec.length">
+            <fieldset class="flex flex-col gap-1.5">
+              <legend class="mb-1 text-small font-semibold">{{ T('hoSo') }}</legend>
+              <label v-for="v in dialog.viec" :key="v.id" class="flex items-start gap-2 text-small">
+                <input :id="`giao-tam-viec-${v.id}`" type="checkbox" :checked="dialog.chon.includes(v.id)" class="mt-0.5" @change="pick(v.id, $event.target.checked)" />
+                <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày</span>
+              </label>
+            </fieldset>
+            <fieldset class="flex flex-col gap-1.5">
+              <legend class="mb-1 text-small font-semibold">Giao cho (trợ lý gợi ý)</legend>
+              <p v-if="!dialog.goiY.length" class="text-small text-fog">Không có ai phù hợp để gợi ý.</p>
+              <label v-for="p in dialog.goiY" :key="p.username" class="flex items-start gap-2 text-small">
+                <input :id="`giao-tam-nguoi-${p.username}`" type="radio" name="giao-tam-nguoi" :checked="dialog.nguoi === p.username" class="mt-0.5" @change="dialog.nguoi = p.username" />
+                <span class="wrap-anywhere"><span class="font-semibold">{{ p.ten }}</span> · {{ p.ly }}</span>
+              </label>
+            </fieldset>
+          </template>
+        </template>
+        <UiField v-if="dialog.kind !== 'nhac' && !dialog.loading" id="ban-tin-ly-do" label="Lý do" required>
+          <textarea id="ban-tin-ly-do" :value="dialog.lyDo" :class="textarea" rows="2" maxlength="500"
+            :placeholder="dialog.kind === 'giao-tam' ? 'Ví dụ: Chị Lan nghỉ phép đến thứ Sáu' : 'Ví dụ: Đã gọi xác minh, là người thân đã khai báo'" @input="dialog.lyDo = $event.target.value"></textarea>
+        </UiField>
+        <UiAlert v-if="dialogError" tone="error">{{ dialogError }}</UiAlert>
+      </template>
+    </UiDialog>
+  </section>
 </template>

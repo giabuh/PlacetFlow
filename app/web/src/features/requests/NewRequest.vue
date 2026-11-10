@@ -6,6 +6,7 @@ import { ref, computed, watch, inject, nextTick } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { mergeDraft, keepValues } from './assistance.js'
+import { layNhap } from '../tro-ly/nhap.js'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
 import { textarea } from '../../ui/classes.js'
@@ -16,6 +17,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import DauAi from '../../ui/DauAi.vue'
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String })
@@ -34,6 +36,8 @@ const values = ref({})
 const prompt = ref('')
 const preflight = ref(null)
 const notice = ref('')
+// The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
+const tuTroLy = ref(false)
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -51,10 +55,13 @@ async function loadLessons(processId, key) {
 function pick(p) {
   selected.value = p
   loadLessons(p.id, p.key)
-  values.value = {}
-  prompt.value = ''
+  // A draft the assistant made for this process opens filled once; the person checks it before Gửi.
+  const nhap = layNhap(p.key)
+  values.value = nhap ? mergeDraft({}, nhap.values) : {}
+  prompt.value = nhap?.cau ?? ''
   preflight.value = null
-  notice.value = ''
+  notice.value = nhap ? 'Trợ lý đã điền sẵn từ câu bạn hỏi. Hãy kiểm tra từng ô trước khi gửi.' : ''
+  tuTroLy.value = !!nhap
 }
 
 // Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
@@ -72,6 +79,7 @@ function adopt(fresh) {
   const { values: kept, dropped } = keepValues(values.value, selected.value.fields, fresh.fields)
   selected.value = fresh
   values.value = kept
+  tuTroLy.value = false
   notice.value = dropped.length ? `Biểu mẫu vừa được cập nhật, các mục sau đã thay đổi nên cần điền lại: ${dropped.join(', ')}` : 'Biểu mẫu vừa được cập nhật. Những gì bạn đã điền vẫn còn.'
 }
 
@@ -148,7 +156,7 @@ const submit = () => run('Đang gửi…', async () => {
     </UiPanel>
 
     <form v-else-if="selected" @submit.prevent="submit">
-      <UiAlert v-if="notice" class="mb-4">{{ notice }}</UiAlert>
+      <UiAlert v-if="notice" class="mb-4"><DauAi v-if="tuTroLy" nhan="AI điền sẵn" class="mr-2" />{{ notice }}</UiAlert>
       <UiPanel :title="processTitle(selected)" :description="`Mẫu ${t('deNghi')}`">
         <div class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>

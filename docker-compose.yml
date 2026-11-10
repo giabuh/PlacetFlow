@@ -21,7 +21,8 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    command: start-dev --import-realm
+    # token-exchange: the chat assistant asks as the person who wrote (scripts/setup-chat.sh grants only dxos-bff; preview in 26.0).
+    command: start-dev --import-realm --features=token-exchange,admin-fine-grained-authz:v1
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak

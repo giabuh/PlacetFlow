@@ -142,3 +142,9 @@ Chạy `./scripts/up.sh`, gửi một đề nghị, rồi mở `http://localhost
 ## Trang Ứng dụng
 
 Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.json`. Mỗi ô gồm `id`, `name`, `description`, `url` và `roles` (`["*"]` là mọi người, hoặc danh sách mã vai trò). Thêm `"external": true` cho ứng dụng mở ở thẻ mới, và `"needs": "chat"` để ô chỉ hiện khi Chat đang chạy. `url` phải là đường dẫn sau cổng `:9080` (bắt đầu bằng `/` hoặc `#/`), để mọi ứng dụng dùng chung một lần đăng nhập. Sửa xong thì dựng lại ứng dụng: `docker compose up -d --build app`.
+
+## Liên thông dữ liệu: mức 2 và mức 3
+
+**Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), DX-OS đọc lại mỗi 30 phút.
+
+**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Bật webhook (mục Webhook ở trên) để mỗi kết quả đã duyệt được gửi sang phần mềm của phòng (hoặc n8n, Node-RED đứng giữa); phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó.

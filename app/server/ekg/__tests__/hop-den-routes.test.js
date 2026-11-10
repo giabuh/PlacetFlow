@@ -21,6 +21,8 @@ async function harness(t, user) {
     if (opts.raw) return state.xml[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
     if (path.startsWith('/data/hop_den?select=seq,at,quyet_dinh')) return state.seals ?? []
+    if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
+      { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }]
     if (path.startsWith('/data/hop_den?select=seq,')) return state.rows
     if (path.startsWith('/data/hop_den?select=*')) return state.detail === undefined ? [{ ...ROWS[0], noi_dung: { request: { title: 'Mua' }, decider: { name: 'Trưởng phòng' }, step: 'Duyệt' } }] : state.detail
     if (path === '/data/rpc/kiem_hop_den') return typeof state.kiem === 'function' ? state.kiem(opts.body.p) : state.kiem
@@ -151,4 +153,13 @@ test('time travel: a platform failure other than bad input is the house 502, not
   const res = await call('/api/theo-ngay?ngay=2026-06-01')
   assert.equal(res.statusCode, 502)
   assert.equal(res.json().message, 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau')
+})
+
+test('how often reviewers followed the suggestion, over the records the viewer may read', async (t) => {
+  const { state, call } = await harness(t, U('tp.kho', ['tp-kho']))
+  const res = await call('/api/hop-den/theo-goi-y')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { coGoiY: 3, theo: 2 })
+  const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:')).path
+  assert.ok(path.includes('muc:noi_dung->impact->goiY->>muc') && path.includes('or=(nguoi.eq.'))
 })

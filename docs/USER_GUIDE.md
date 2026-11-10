@@ -24,7 +24,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Quản trị › Cài đặt | `#/cai-dat` | `ban-giam-doc` |
 | Quản trị › Người dùng, Đơn vị, Vai trò, Trạng thái hệ thống | `#/nguoi-dung`, `#/don-vi`, `#/vai-tro`, `#/he-thong` | `quan-tri-he-thong` |
 | Quản lý quy trình › Quy chế | `#/quy-che` | `ban-giam-doc`, `quan-tri-quy-trinh` |
-| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị) |
+| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị); người được giao tải tệp của đơn vị chỉ thấy phần **Dữ liệu của phòng tôi** |
 | Trang kiểm chứng | `/v/<mã văn bản>` | Bất kỳ ai, không cần đăng nhập |
 
 Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
@@ -49,7 +49,7 @@ Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõ
 Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ trách).
 
 1. **Hộp việc** liệt kê hồ sơ đang chờ nhóm của bạn; lọc theo quy trình và theo nhãn AI.
-2. Mở một hồ sơ để xem:
+2. Mở một hồ sơ: dòng đầu là hồ sơ gì, bao nhiêu tiền, của ai, đơn vị nào. Ngay dưới là **Gợi ý của trợ lý** (quy trình có số tiền và đơn vị chịu chi): một câu kết luận ("Có thể duyệt", "Nên duyệt, nhưng xem lại …", "Nên trả lại: …"), các chip lý do (bấm để xem căn cứ), thanh ngân sách và các lần mua cùng loại trước đây. Kết luận do luật đọc từ dữ liệu, không do AI đoán. Nút **Duyệt** và **Trả lại kèm câu hỏi đã soạn** chỉ chọn sẵn quyết định ở khung **Quyết định**; trợ lý không tự duyệt, bạn vẫn bấm **Xác nhận**. Phần còn lại nằm trong **▸ Chi tiết hồ sơ**:
    - nội dung và tệp đính kèm người gửi nộp;
    - **Dữ liệu liên thông** tra từ các phòng ban (ví dụ tình trạng học tập, định mức còn lại);
    - kết quả luật điều kiện (bảng DMN): đạt, hoặc lý do chưa đạt;
@@ -65,7 +65,7 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
    Mức chỉ để tham khảo và không đổi đường đi của hồ sơ; bạn quyết định. Người gửi không thấy mức này.
    Khi máy chủ có model nhúng, bảng còn liệt kê tối đa 3 **đề nghị có nội dung gần giống** trước đây, kèm số tiền, trạng thái và độ giống.
-   **Hộp đen quyết định:** với đề nghị chi, mỗi lần bạn quyết định, hệ thống niêm phong bảng tác động bạn vừa thấy. Mở **Hộp đen quyết định** để xem lại: mức, ngân sách, từng yếu tố, phiên bản đồ thị và mục **Căn cứ quy chế** (các Điều quy chế mà quy trình thực thi lúc quyết định, đã niêm phong cùng hồ sơ) và ba dòng kiểm (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ nguyên vẹn). Không khớp thì hiện cảnh báo đỏ. Ba dòng kiểm cho thấy hồ sơ không bị sửa sau khi niêm phong, không cho thấy quyết định đúng hay sai.
+   **Hộp đen quyết định:** với đề nghị chi, mỗi lần bạn quyết định, hệ thống niêm phong bảng tác động bạn vừa thấy. Mở **Hộp đen quyết định** để xem lại: mức, ngân sách, từng yếu tố, phiên bản đồ thị và mục **Căn cứ quy chế** (các Điều quy chế mà quy trình thực thi lúc quyết định, đã niêm phong cùng hồ sơ) và ba dòng kiểm (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ nguyên vẹn). Không khớp thì hiện cảnh báo đỏ. Ba dòng kiểm cho thấy hồ sơ không bị sửa sau khi niêm phong, không cho thấy quyết định đúng hay sai. Bản ghi có **Gợi ý của trợ lý** lúc đó thì hiện kết luận, các chip và dòng "Người duyệt theo gợi ý" hoặc "không theo gợi ý"; đầu danh sách có dòng "Người duyệt theo gợi ý của trợ lý n/m lần".
 
    **In tờ căn cứ:** trên trang một bản ghi, bấm **In tờ căn cứ** để in thành một tờ có tiêu đề **Tờ căn cứ quyết định**, mã QR và dòng kiểm. Máy chủ chỉ trả bản ghi cho chính người quyết định, `ban-giam-doc` và `quan-tri-quy-trinh` của quy trình đó (người khác nhận "không tìm thấy"). Người quyết định mở được bản ghi của chính mình, kể cả khi quét QR (sau khi đăng nhập); người không được đọc sẽ thấy thông báo lỗi của máy chủ. Trang danh sách **Hộp đen quyết định** vẫn chỉ hiện cho `ban-giam-doc` và `quan-tri-quy-trinh`. Người ngoài quét QR không xem được vì còn phải đăng nhập. Tờ liệt kê các Điều quy trình thực thi, không nói dòng bảng luật nào đã khớp cho đề nghị đó. Bản ghi niêm phong trước khi có mục này ghi "Hồ sơ này được niêm phong trước khi có mục căn cứ quy chế".
 6. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
@@ -73,7 +73,18 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
 ## Hỏi đáp
 
-Ô **Hỏi về số liệu** nằm trên **Tổng quan**, ngay dưới bản tin, khi đồ thị có quy trình chi tiền (địa chỉ cũ `#/hoi-dap` mở Tổng quan). Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
+Ô **Hỏi về số liệu** nằm trên **Tổng quan**, ngay dưới bản tin, khi đồ thị có quy trình chi tiền (địa chỉ cũ `#/hoi-dap` mở Tổng quan). Gõ câu hỏi bằng lời thường về chi tiêu, ngân sách, nhà cung cấp; hỏi được theo năm, tháng hoặc quý (tính theo ngày gửi, ví dụ "Quý 3 so với quý 2 đã chi bao nhiêu?") và hỏi lý do bị từ chối hoặc phải bổ sung hay gặp ("Vì sao đề nghị mua sắm hay bị trả lại?"). "Đã chi" là các đề nghị đã duyệt. Câu trả lời ngắn, kèm các nút nguồn: bấm một nút để xem dữ liệu gốc và các nút liên quan. Chỉ thấy dữ liệu bạn được xem; ghi "Câu trả lời mẫu" nghĩa là AI không dùng được và đây là kết quả tìm thẳng.
+
+Ở các trang khác, nút **Hỏi trợ lý** góc dưới bên phải mở cùng ô hỏi bên cạnh trang (Esc hoặc **Đóng trợ lý** để đóng). Khi hỏi, khung **Trợ lý đang suy luận** hiện các bước thành một dây chuyền chấm tròn: đường màu chạy tới bước đang làm, chấm đang làm nhấp nháy, chấm xong được tô màu, chấm cuối là câu trả lời. Mỗi loại bước có một màu riêng: tím là AI đọc câu hỏi hoặc viết câu trả lời, xanh lá là ngân sách, xanh dương là hồ sơ và số liệu, cam là lý do bị trả, vàng là soạn đề nghị, đỏ là bước chưa tra được. Bấm một chấm để xem bước đó làm gì và các dữ liệu nó tìm thấy.
+
+Hỏi trước khi chi tiền, ví dụ "Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?": trợ lý luôn đọc ngân sách của đơn vị, các khoản cùng loại đã duyệt và lý do đề nghị loại đó hay bị trả. Sau đó trợ lý đưa ra **Gợi ý của trợ lý**: kết luận, các chip (ngân sách sau khoản này, giá so với các lần trước, ai duyệt, lý do hay bị trả), thanh ngân sách và các chấm giá. Kết luận do luật tính, câu trả lời do AI viết và mọi con số đã được đối chiếu với dữ liệu. Nếu có quy trình bạn được gửi phù hợp, khung **Bản nháp** cho biết còn thiếu gì, hồ sơ sẽ qua những bước nào và theo điều quy chế nào. Bấm **Mở biểu mẫu đã điền** để mở biểu mẫu đã điền sẵn; bạn kiểm tra từng ô rồi tự bấm **Gửi đề nghị**. Trợ lý không gửi thay bạn.
+
+Hỏi trong Chat nội bộ (khi bật):
+
+- Nhắn riêng cho **DX-OS** (`dxos`) để hỏi như hỏi ChatGPT.
+- Gõ `@dxos` kèm câu hỏi trong kênh đơn vị; câu trả lời có dữ liệu riêng được gửi bằng tin nhắn riêng.
+- Gõ `/` để xem các lệnh (`/hoi`, `/tro-giup`).
+- Tài khoản Chat phải đăng nhập bằng tài khoản công ty thì trợ lý mới trả lời.
 
 ## Người vận hành quy trình
 
@@ -86,7 +97,7 @@ Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình qu�
 5. **▶ Chạy thử**: điền bản xem trước biểu mẫu người gửi bằng dữ liệu mẫu, lần chạy diễn ra trên khung vẽ từng khối một và chỗ rẽ nhánh nêu lý do chọn nhánh (bấm **Từng bước** để đi chậm, **Chạy lại** để chạy lại). Chạy thử không tạo hồ sơ thật.
 6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Với quy trình đã có, hộp xác nhận cho biết thay đổi chạm vào đâu trước khi bạn bấm **Triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
 7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
-8. **Vận hành › Vướng mắc:** thẻ này gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc.
+8. **Vận hành › Vướng mắc:** thẻ này gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc. **✦ Trợ lý đề xuất sửa** (mọi bài học chưa thành luật): trợ lý đề xuất đúng một thay đổi cho biểu mẫu gửi để lý do đó không lặp lại (một mục đã có thành bắt buộc hoặc có câu gợi ý, thêm một mục mới, hay dòng luật ở trên), kèm lý do bằng số lần bị trả. **Mở trên khung vẽ** mở khung vẽ của quy trình với bản nháp đã sửa sẵn: bấm **Vẽ tiếp bản nháp**, xem lại, rồi tự **Triển khai bản mới** như mọi lần sửa. Trợ lý không triển khai; khi AI không dùng được, chỉ còn đề xuất dòng luật.
 9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Vận hành › Hồ sơ đang chạy** của chúng.
 10. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
 
@@ -118,11 +129,16 @@ Không còn thẻ riêng; địa chỉ cũ `#/thay-doi` mở **Quản lý quy tr
 
 Vai trò `ban-giam-doc`.
 
-1. **Tổng quan:** số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
-2. **Hộp đen quyết định** và **tổ chức tại một ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày đã qua ở ô **Xem tại ngày** của **Đồ thị tổ chức › Toàn cảnh** để xem thêm từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
-3. **Đồ thị tổ chức › Toàn cảnh:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
-4. **Vận hành › Hồ sơ đang chạy:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu. Nút **Đường đi thực tế** so lối thiết kế của phiên bản đang chạy với lối các hồ sơ đã đi: cạnh ngoài thiết kế, cạnh chưa ai đi, bước lặp lại và giờ trung bình mỗi bước.
-5. **Quản trị › Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
+1. **Hôm nay anh/chị cần biết:** đầu **Tổng quan** là tối đa 5 thẻ, mỗi thẻ một con số lớn, một câu kết luận và các nút. Không nút nào tự chạy: nút gửi hay ghi gì đều mở hộp xác nhận trước.
+   - **Nhắc người duyệt** (thẻ hồ sơ quá hạn): gửi tin Chat cho những người đang giữ bước đó; mỗi người được nhắc tối đa một lần mỗi ngày. Trưởng đơn vị cũng dùng được.
+   - **Giao tạm cho…** (chỉ Ban Giám đốc): trợ lý gợi ý người cùng đơn vị với nhóm duyệt và người của Ban Giám đốc; bạn chọn người, chọn hồ sơ và ghi lý do. Người được giao thấy hồ sơ trong **Hộp việc**, quyết định thay nhóm, và nhận tin Chat. Lần giao được ghi lại.
+   - **Đã kiểm tra** (chỉ Ban Giám đốc, với mục chỉ Ban Giám đốc thấy như nhà cung cấp trùng liên hệ với nhân viên): ghi lý do, mục rời bản tin.
+   - **Hỏi trợ lý** điền sẵn câu hỏi vào ô **Hỏi về số liệu** bên dưới, bạn bấm **Hỏi**; **Xem…** mở đúng chỗ xử lý. **▸ Chi tiết** hiện câu đầy đủ và căn cứ; **▸ Tóm tắt của trợ lý** hiện câu tóm tắt.
+2. **Số liệu chi tiết** (thu gọn khi có thẻ, bấm để mở; trình duyệt nhớ lựa chọn): số hồ sơ, thời gian xử lý, so với kỳ trước (7, 30 hoặc 90 ngày). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
+3. **Hộp đen quyết định** và **tổ chức tại một ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày đã qua ở ô **Xem tại ngày** của **Đồ thị tổ chức › Toàn cảnh** để xem thêm từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
+4. **Đồ thị tổ chức › Toàn cảnh:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
+5. **Vận hành › Hồ sơ đang chạy:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu. Nút **Đường đi thực tế** so lối thiết kế của phiên bản đang chạy với lối các hồ sơ đã đi: cạnh ngoài thiết kế, cạnh chưa ai đi, bước lặp lại và giờ trung bình mỗi bước.
+6. **Quản trị › Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
 
 ## Quản trị
 
@@ -146,3 +162,13 @@ Ngân hàng, cơ quan, đối tác nhận văn bản không cần tài khoản.
 ## Tài khoản thử
 
 Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
+
+## Đưa dữ liệu của phòng vào (trưởng đơn vị)
+
+Ở **Đồ thị tổ chức › Liên thông dữ liệu**, phần **Dữ liệu của phòng tôi**:
+
+1. Bấm **Tải tệp lên**, thả tệp CSV (trong Excel: Tệp › Lưu thành › CSV UTF-8). Màn hình hiện 5 dòng đầu và số dòng; tệp Excel `.xlsx` được nhắc lưu lại thành CSV. Đặt tên nguồn rồi bấm **Thêm nguồn**.
+2. Bấm **Đăng ký** trên thẻ của nguồn. AI gợi ý mỗi cột nghĩa là gì; kiểm tra rồi **Gửi xác nhận**. Việc xác nhận vào **Hộp việc** của trưởng đơn vị; xác nhận xong, người duyệt dùng được dữ liệu này làm căn cứ.
+3. Chọn **Người tải bản mới** là một nhân viên của đơn vị. Người đó mở cùng trang, bấm **Tải bản mới** và thấy trước số dòng thêm, bớt, sửa so với bản trước; dòng lỗi (khóa trống, trùng, mã số thuế sai) hiện từng dòng và chặn nút **Cập nhật dữ liệu**. **Tải tệp mẫu** cho tệp chỉ có dòng tiêu đề đúng các cột.
+
+Mỗi thẻ ghi **Tính đến ngày** của bản đang dùng và năm lần tải gần nhất. Quá 30 ngày chưa có bản mới thì ngày chuyển màu đỏ và bản tin trên **Tổng quan** nhắc trưởng đơn vị.

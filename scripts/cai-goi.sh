@@ -20,6 +20,9 @@ demo_password=0
 if [ "${1:-}" = --mat-khau-demo ]; then demo_password=1; shift; fi
 pack=${1:?"usage: scripts/cai-goi.sh [--mat-khau-demo] <pack directory, e.g. app/goi/doanh-nghiep>"}
 for f in goi.json don-vi.csv nhan-vien.csv; do [ -f "$pack/$f" ] || { echo "Gói thiếu tệp $f: $pack" >&2; exit 1; }; done
+# shortcut: department files (goi.json "nguon") are installed by the web install only; add them here if a pack needs them from the shell.
+n_nguon=$(jq '(.nguon // []) | length' "$pack/goi.json")
+[ "$n_nguon" = 0 ] || echo "Gói có $n_nguon nguồn dữ liệu phòng ban; lệnh này không nạp chúng. Hãy cài gói ở Quản trị › Cài đặt, hoặc tải từng tệp ở Liên thông dữ liệu." >&2
 
 PUB=${DXOS_URL:-http://localhost:9080}
 APP=$PUB/api

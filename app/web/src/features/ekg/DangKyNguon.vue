@@ -23,8 +23,9 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
-const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: [Object, Boolean] })
-const emit = defineEmits(['changed'])
+// `onlyForm`: the form alone, for a unit's head registering their own file (DuLieuPhong.vue).
+const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: [Object, Boolean], onlyForm: Boolean })
+const emit = defineEmits(['changed', 'huy'])
 const run = inject(RUN)
 
 const unitName = (code) => props.registry.units.find((u) => u.code === code)?.name ?? code
@@ -88,7 +89,7 @@ const mappingColumns = [
 ]
 
 function openForm(source = null) {
-  resend.value = !!source
+  resend.value = !!source?.trang_thai
   form.value = formOf(source?.view ?? '', source)
   shapes.value = {}
   formError.value = ''
@@ -160,6 +161,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
 </script>
 
 <template>
+  <template v-if="!onlyForm">
   <UiPanel flush title="Nguồn đã đăng ký" :description="`Chỉ nguồn được trưởng ${t('donVi')} sở hữu xác nhận mới vào đồ thị tri thức.`">
     <template v-if="!form" #actions>
       <UiButton variant="primary" :disabled="!!busy || !registry.candidates.length" @click="openForm()">Đăng ký nguồn</UiButton>
@@ -206,6 +208,8 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       </template>
     </UiTable>
   </UiPanel>
+
+  </template>
 
   <UiPanel v-if="form" :title="resend ? `Sửa và gửi lại: ${candidate?.nhan ?? form.view}` : 'Đăng ký nguồn'"
     :description="`Trưởng ${t('donVi')} sở hữu đọc bảng này rồi xác nhận hoặc trả lại; chỉ tên cột và dạng dữ liệu được gửi, không có giá trị nào.`">
@@ -254,7 +258,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
     <template #footer>
       <small class="text-micro text-fog">{{ gap }}</small>
       <div class="flex flex-wrap gap-2">
-        <UiButton :disabled="!!busy" @click="form = null">Hủy</UiButton>
+        <UiButton :disabled="!!busy" @click="form = null; emit('huy')">Hủy</UiButton>
         <UiButton variant="primary" :disabled="!!gap || !!busy" @click="send">Gửi xác nhận</UiButton>
       </div>
     </template>

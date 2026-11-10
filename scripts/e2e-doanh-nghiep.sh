@@ -179,14 +179,14 @@ check "impact: the sender cannot see it" 403 "$(status nv.mkt GET "/tasks/$ekg_t
 hd_q='Năm nay phòng mình đã chi bao nhiêu cho quảng cáo, nhà cung cấp nào nhiều nhất?'
 hd_body=$(jq -nc --arg q "$hd_q" '{cauHoi:$q}')
 check "hoi-dap: the head of Marketing may ask" true "$(call tp.mkt GET /hoi-dap/quyen | jq .xem)"
-hd=$(call tp.mkt POST /hoi-dap "$hd_body")
+hd=$(call tp.mkt POST /tro-ly "$hd_body")
 check "hoi-dap: an answer comes back" true "$(echo "$hd" | jq '(.answer.text | length) > 0')"
 check "hoi-dap: no vendor key or long number in the answer" false "$(echo "$hd" | jq '.answer.text | test("Vendor:(stk|mst):|[0-9]{9,}")')"
 check "hoi-dap: the answer cites at least one open node" true "$(echo "$hd" | jq '[.citations[] | select(.open)] | length > 0')"
 for k in $(echo "$hd" | jq -r '.citations[] | select(.open) | .key'); do
   check "hoi-dap: tp.mkt opens $k" 200 "$(status tp.mkt GET "/hoi-dap/nut/$(jq -rn --arg k "$k" '$k|@uri')")"
 done
-hd=$(call nv.kho POST /hoi-dap "$hd_body")
+hd=$(call nv.kho POST /tro-ly "$hd_body")
 check "hoi-dap: Kho's employee gets an answer" true "$(echo "$hd" | jq '(.answer.text | length) > 0')"
 check "hoi-dap: no vendor key or long number in Kho's answer" false "$(echo "$hd" | jq '.answer.text | test("Vendor:(stk|mst):|[0-9]{9,}")')"
 check "hoi-dap: Kho's employee is cited no Budget of another unit" 0 "$(echo "$hd" | jq '[.citations[] | select(.key | startswith("Budget:") and (startswith("Budget:kho:") | not))] | length')"

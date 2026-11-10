@@ -7,7 +7,13 @@ cd "$(dirname "$0")/.."
 if [ "${SKIP_DOCTOR:-}" != 1 ]; then ./scripts/doctor.sh || { echo "Sửa các mục trên rồi chạy lại (bỏ qua: SKIP_DOCTOR=1)."; exit 1; }; fi
 set -a; . ./.env; set +a
 export COMPOSE_PATH_SEPARATOR=:
-docker compose up -d --build --wait
+# --wait also fails on a one-shot container that finished its job (ollama-pull-embed exits 0): only a container that
+# exited with an error or is unhealthy stops the start here. Only the services of the active profiles count: an old container
+# of a profile turned off may still be listed.
+if ! docker compose up -d --build --wait; then
+  bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting"')
+  if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi
+fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
 realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}"

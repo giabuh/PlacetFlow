@@ -1,0 +1,8 @@
+{
+  "sourceSha256": "8005489d9041ff559f093a318ab21cb5ab93f9c94a4011be8d5a351b45c6eae7",
+  "llm": {
+    "provider": "anthropic",
+    "model": "claude-haiku-5-5",
+    "effort": "low"
+  }
+}

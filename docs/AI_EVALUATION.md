@@ -93,6 +93,18 @@ Trang **Hỏi đáp** dùng model hai lần (`app/server/ekg/hoi-dap.js`): lập
 - **Khi bị bỏ hoặc model lỗi:** hiện câu trả lời mẫu dựng từ một lần tìm với chính câu hỏi (theo nghĩa khi đã bật vector hóa, nếu không thì theo từ khóa), ghi "Câu trả lời mẫu".
 - **Vector hóa:** nội dung đề nghị được vector hóa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`), nên chữ của đề nghị không rời máy chủ vì việc này. Chỉ model chat nhận câu hỏi và dữ kiện (tới Anthropic nếu `LLM_PROVIDER=anthropic`).
 - **Chưa có đo đạc nào** cho phần này. Bước chặn bảo đảm con số và nguồn, không bảo đảm câu văn đúng ý.
+- **Câu định chi tiền** (trợ lý suy luận trước mắt, `GET /api/tro-ly/suy-luan`): kế hoạch có thêm `chi` (món cần chi, số tiền, đơn vị, loại chi). Đơn vị hay loại chi lạ bị bỏ; số tiền chỉ được nhận khi có trong câu hỏi (`moneyIn`), nếu không thì lấy số tiền duy nhất trong câu hoặc để trống. Khi có `chi`, mã bỏ các bước model lập và tự đặt ba bước cố định (ngân sách của đơn vị, các khoản cùng loại đã duyệt, lý do hay bị trả). Kết luận và các chip do luật tính (`server/tro-ly/chi.js`), không do model; model chỉ viết câu từ dữ kiện, trong đó kết luận của luật là dữ kiện đầu tiên, và câu đó qua cùng bước chặn số liệu.
+- **Soạn đề nghị** (`server/tro-ly/de-nghi.js`): một lời gọi thứ ba chọn quy trình trong danh sách mã người hỏi được gửi (`chon_quy_trinh`, mã ngoài danh sách bị bỏ; không chắc thì so từ trong tên), rồi `draftForm` điền biểu mẫu như nút **Điền giúp**. Model nhận câu hỏi, tên và mô tả các quy trình đó. Không gì được gửi: bản nháp chỉ mở biểu mẫu, người hỏi kiểm tra và bấm Gửi.
+- `hoi-dap.js` đã đổi sau bản đóng băng `eval/hoi-dap-freeze.json` (sourceSha256 `8005489d…`). Câu không định chi đi đúng đường cũ, chỉ thêm sự kiện từng bước; chưa chạy lại bộ dev hay bộ đối chứng trên mã mới. **Chưa có đo đạc nào** cho câu định chi tiền.
+
+## Đề xuất sửa quy trình (Vướng mắc)
+
+Nút **✦ Trợ lý đề xuất sửa** gọi model một lần (`app/server/ekg/bai-hoc-de-xuat.js`, công cụ `de_xuat_sua`).
+
+- **Model nhận gì:** tên quy trình, lý do bị trả và số lần (tổng, từ chối, bổ sung), các loại chi liên quan, đề xuất luật đã soạn sẵn nếu có, và các mục của biểu mẫu gửi (mã, tên, kiểu, bắt buộc). Không có đề nghị, người, đơn vị hay số tiền của hồ sơ nào.
+- **Bước chặn:** mục phải có trong biểu mẫu; mục mới không trùng tên, kiểu chỉ là chữ, số hoặc tệp (tệp chỉ khi chưa có mục tệp đính kèm, nếu có thì thành sửa mục đó); `luat` chỉ khi bài học có đề xuất luật. Lý do có số không thuộc bài học, hoặc đọc số lần thành mã ("đề nghị số 37"), được thay bằng câu đếm của luật.
+- **Không gì được ghi hay triển khai:** đề xuất chỉ thành bản nháp trên khung vẽ của người quản trị; triển khai qua bộ kiểm tra của khung vẽ. AI không dùng được thì chỉ còn đề xuất luật cố định.
+- **Chưa có đo đạc nào** cho phần này.
 
 ## Đề xuất nghĩa cột (liên thông dữ liệu)
 

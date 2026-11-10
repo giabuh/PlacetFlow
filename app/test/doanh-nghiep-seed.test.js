@@ -111,7 +111,7 @@ test('fictional names only', () => {
 const OLD_CSV_SHA256 = '5ab62c517d5afa90303d7438794929e7e049987bb8314fee4f0d1377a73bae55'
 const tokens = (t) => new Set(foldText(t).split(' '))
 const jaccard = (a, b) => { const x = tokens(a); const y = tokens(b); return [...x].filter((w) => y.has(w)).length / new Set([...x, ...y]).size }
-const planted = rows.slice(570)
+const planted = rows.slice(570, 580)
 
 test('the 570 coded rows are byte-identical to the old CSV; the planted lesson rows are appended after them', () => {
   assert.equal(createHash('sha256').update(historyCsv().split('\n').slice(0, 571).join('\n') + '\n').digest('hex'), OLD_CSV_SHA256)
@@ -173,4 +173,11 @@ test('the sample regulation has six Điều, links Điều 2, 3, 4 and 6, and le
 test('the second version changes Điều 4 and adds Điều 7, nothing else', () => {
   const d = diffVersions(splitClauses(quyCheText()), splitClauses(quyCheText('quy-che-chi-tieu-v2.txt')))
   assert.deepEqual(d.filter((x) => x.status !== 'giu').map((x) => [x.ref, x.status]), [['Điều 4', 'doi'], ['Điều 7', 'them']])
+})
+
+// The assistant demo (AI làm giúp, K3+K4): three approved laptop purchases of Marketing after the lessons, before 2026.
+test('the three laptop purchases of Marketing are appended last, approved by the director, outside its 2026 budget', () => {
+  const laptops = rows.slice(580)
+  assert.deepEqual(laptops.map((r) => [r.ma, r.don_vi, r.loai_chi, r.ket_qua, r.nguoi_duyet]), [580, 581, 582].map((n) => [`SC-0${n + 1}`, 'mkt', 'thiet-bi', 'duyet', 'giamdoc']))
+  assert.ok(laptops.every((r) => r.ngay < '2026-01-01' && r.so_tien > 50_000_000))
 })
