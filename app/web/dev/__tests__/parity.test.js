@@ -131,7 +131,8 @@ const starterLinks = (key) => byTag(parseXml(XML[key]), NS.bpmn, 'process')[0].g
 const SEAL_BODY = { v: 1, request: { pid: 'p1', key: 'Request:pi:p1', title: 'In ấn', amount: 21000000, unit: 'hcth', category: 'van-phong-pham' }, decider: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng' }, step: 'Trưởng phòng duyệt',
   graph: { version: 7, syncedAt: ago(5), syncError: false },
   impact: { level: 'trung-binh', budget: { limit: 50000000, approved: 18500000, pending: 9000000, amount: 21000000, remaining: 1500000, runOut: null, yearEnd: '2026-12-31' },
-    factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }] } }
+    factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }],
+    goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.usage', muc: 'luu-y', nhan: 'Ngân sách 99% sau khoản này' }] } } }
 const SEALS = [
   { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: SEAL_BODY },
   { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
@@ -141,6 +142,7 @@ function hopDenRows(path, q) {
   const seq = /[?&]seq=eq\.(\d+)/.exec(path)?.[1]
   const rows = SEALS.filter((r) => (!pid || r.process_instance_id === pid) && (!seq || r.seq === Number(seq)))
   if (path.includes('select=*')) return rows
+  if (path.includes('muc:noi_dung->impact->goiY->>muc')) return rows.map((r) => ({ quyet_dinh: r.quyet_dinh, muc: r.noi_dung.impact?.goiY?.muc ?? null }))
   if (path.includes('title:')) {
     const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, name: n.decider.name }))
     // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
@@ -719,7 +721,9 @@ test('mock Hỏi đáp answers have the BFF shape: permission, question with its
 })
 
 test('mock black box routes have the BFF shape: list, a record (sound and not), time travel, and bad requests', async () => {
-  const [list, last, rec, rec2, theo] = await realAll('lead', ['/api/hop-den', '/api/hop-den?cursor=100', '/api/hop-den/128', '/api/hop-den/121', '/api/theo-ngay?ngay=2026-06-01'])
+  const [list, last, rec, rec2, theo, followed] = await realAll('lead', ['/api/hop-den', '/api/hop-den?cursor=100', '/api/hop-den/128', '/api/hop-den/121', '/api/theo-ngay?ngay=2026-06-01', '/api/hop-den/theo-goi-y'])
+  assert.deepEqual(followed, { coGoiY: 1, theo: 1 })
+  sameShape([followed], [F.hopDenTheoGoiY('lead')])
   assert.equal(list.items.length, 30)
   sameShape([list, last], [F.hopDenList('lead'), F.hopDenList('lead', 116)])
   sameShape([rec, rec2], [F.hopDenRecord('lead', 128), F.hopDenRecord('lead', 117), F.hopDenRecord('lead', 116)])

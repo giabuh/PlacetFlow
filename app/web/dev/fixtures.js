@@ -18,6 +18,7 @@ import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
 import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.js'
 import { theOf } from '../../server/tro-ly/the-ban-tin.js'
+import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.js'
 import { highest } from '../../server/ekg/format.js'
 import { apiError } from '../src/core/api-error.js'
 import { money } from '../src/core/format.js'
@@ -439,6 +440,11 @@ export function bulletinRead(today = vnToday()) {
 // One hour past the whole day, so a route that reads its clock before the fake gateway answers still counts the same days.
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
   processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
+// GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
+export const banTinGiaoTam = () => ({
+  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i] })),
+  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
+})
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 export function banTin(who) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
@@ -1076,9 +1082,12 @@ export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:
 
 // Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
 const BLACK_BOX = [
-  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true },
-  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true },
-  { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false },
+  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true,
+    goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
+  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true,
+    goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
+  { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
+    goiY: { muc: 'chan', ketLuan: 'Nên trả lại: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
   ...Array.from({ length: 33 }, (_, k) => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
 ]
 const boxWho = (w) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
@@ -1092,6 +1101,12 @@ export const hopDenList = (who, cursor) => {
   const page = rows.slice(Math.max(from, 0), Math.max(from, 0) + 30)
   const after = rows[Math.max(from, 0) + 30]
   return { items: page.map(boxRow), next: after?.seq ?? null }
+}
+// GET /api/hop-den/theo-goi-y: over the records the reader may read, as the BFF counts them.
+export const hopDenTheoGoiY = (who) => {
+  const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
+  const followed = rows.map((b) => theoGoiY(b.goiY?.muc, b.decision)).filter((x) => x !== null)
+  return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 }
 export const NO_RECORD = 'Không tìm thấy hồ sơ quyết định này'
 export const hopDenRecord = (who, seq) => {
@@ -1110,6 +1125,7 @@ export const hopDenRecord = (who, seq) => {
           { code: 'budget.share', dimension: 'budget', level: b.level ?? 'thap', text: `Khoản này chiếm ${Math.round((b.amount / limit) * 100)}% hạn mức năm`, facts: {} },
           { code: 'precedent.price', dimension: 'precedent', level: 'thap', text: 'Giá nằm trong khoảng các khoản tương tự', facts: {} },
         ],
+        ...(b.goiY && { goiY: b.goiY }),
       },
       ...(b.seq === 116 ? { graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
     },

@@ -3,7 +3,7 @@
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty).
      `compact`: the box on Tổng quan, with no empty-answer card. -->
 <script setup>
-import { computed, nextTick, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { api } from '../../core/api.js'
 import { t } from '../../core/terms.js'
 import { textarea } from '../../ui/classes.js'
@@ -15,11 +15,13 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
 
-const props = defineProps({ initial: Object, busy: String, initialNodeError: String, compact: Boolean })
+// cau: a question handed in by a bulletin card ({ text, at }); it fills the box, the reader still presses "Hỏi".
+const props = defineProps({ initial: Object, busy: String, initialNodeError: String, compact: Boolean, cau: Object })
 // Buttons that wrap their text (UiButton cuts it with an ellipsis): examples and chips can be long at 390 px.
 const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
 const id = useId()
 const question = ref('')
+watch(() => props.cau, (c) => { if (c?.text) question.value = String(c.text).slice(0, MAX) })
 const answer = ref(props.initial ?? null)
 const loading = ref(false)
 const error = ref('')

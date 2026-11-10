@@ -16,6 +16,8 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.js'
 import { decisionLabel, checkLines, checkOk, anchor, deciderNote } from './hop-den.js'
+import { theoGoiY } from '../tro-ly/theo-goi-y.js'
+import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
 const props = defineProps({ seq: String, busy: String, username: String })
 const run = inject(RUN)
@@ -26,6 +28,8 @@ const next = ref(null)
 const listed = ref(false)
 const record = ref(null)
 const listError = ref('')
+// How often the reviewers followed the assistant, over the records this person may read; nothing shown when it fails.
+const followed = ref(null)
 let alive = true
 onBeforeUnmount(() => { alive = false })
 
@@ -54,6 +58,7 @@ function load(more = false) {
       } else {
         const page = await api(`/hop-den${more && next.value ? `?cursor=${encodeURIComponent(next.value)}` : ''}`)
         if (props.seq) return
+        if (!more) api('/hop-den/theo-goi-y').then((r) => { followed.value = r }, () => { followed.value = null })
         items.value = more ? [...items.value, ...page.items] : page.items
         next.value = page.next
         listed.value = true
@@ -74,6 +79,9 @@ watch(inject(RELOAD), () => load())
   <div class="flex flex-col gap-4">
     <UiPanel v-if="!seq" flush title="Hộp đen quyết định">
       <UiAlert v-if="listError" tone="error" class="m-4.5">{{ listError }}</UiAlert>
+      <p v-if="followed?.coGoiY" class="border-b border-ash px-4.5 py-3 text-body">
+        {{ T('nguoiDuyet') }} theo gợi ý của trợ lý <span class="font-semibold tabular-nums">{{ followed.theo }}/{{ followed.coGoiY }}</span> lần
+      </p>
       <UiTable :columns="columns" :rows="items" row-key="seq" :search="search" search-label="Tìm theo nội dung, người quyết định…" :empty="listError ? 'Không tải được danh sách.' : listed ? 'Chưa có quyết định nào được niêm phong.' : 'Đang tải…'">
         <template #cell-title="{ row }"><a class="font-medium text-blue-deep underline wrap-anywhere" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a></template>
         <template #cell-decision="{ row }">{{ decisionLabel(row.decision) }}</template>
@@ -88,6 +96,13 @@ watch(inject(RELOAD), () => load())
       <UiPanel :title="record.title || record.process" :description="`${record.process} · ${decisionLabel(record.decision)} bởi ${record.by?.name || record.by?.username} lúc ${dateTime(record.at)}`">
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
+        <div v-if="record.body?.impact?.goiY" class="mb-4 flex flex-col gap-2">
+          <GoiYTroLy :goi-y="record.body.impact.goiY" />
+          <p v-if="theoGoiY(record.body.impact.goiY.muc, record.decision) !== null" class="text-small font-semibold"
+            :class="theoGoiY(record.body.impact.goiY.muc, record.decision) ? 'text-green' : 'text-amber'">
+            {{ theoGoiY(record.body.impact.goiY.muc, record.decision) ? `${T('nguoiDuyet')} theo gợi ý` : `${T('nguoiDuyet')} không theo gợi ý` }}
+          </p>
+        </div>
         <div v-if="record.body?.impact" class="flex flex-col gap-4">
           <div v-if="record.body.impact.budget" class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img" aria-label="Ngân sách lúc quyết định">
             <span class="bg-steel" :style="{ width: `${budgetBar(record.body.impact.budget).approved}%` }"></span>

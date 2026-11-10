@@ -97,6 +97,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     return state.config
   }
   if (get && route === '/ban-tin') return F.banTin(who)
+  // The bulletin's buttons, as the BFF answers them (server/ekg/ban-tin-routes.js); the mock keeps nothing.
+  if (route.startsWith('/ban-tin/')) return banTinRoute(route, method, query, body)
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
@@ -123,6 +125,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })
     return F.hopDenList(who, cursor)
   }
+  if (get && route === '/hop-den/theo-goi-y') return F.hopDenTheoGoiY(who)
   if (get && /^\/hop-den\/\d+$/.test(route)) {
     const record = F.hopDenRecord(who, route.split('/')[2])
     if (!record) throw apiError(404, { message: F.NO_RECORD })
@@ -255,6 +258,41 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
 
 // As server/ekg/bai-hoc-routes.js: the administrator's choices (hide, applied rule) are kept per process in `state`. A
 // reviewer of a process reads its lessons (Vướng mắc); only an administrator acts on them.
+// The bulletin's buttons as the BFF checks them: the item must be in the reader's bulletin, hand-over and "đã kiểm tra" are
+// for the leaders, a reason is 3 to 500 characters, the person handed to is one of the suggested.
+function banTinRoute(route, method, query, body) {
+  const key = method === 'GET' ? new URLSearchParams(query).get('key') : body?.key
+  const item = F.banTin(who).items.find((i) => i.key === key)
+  if (!item) throw apiError(404, { message: 'Mục này không còn trong bản tin của bạn' })
+  const leader = F.USERS[who].realm_access.roles.includes('ban-giam-doc')
+  const reason = () => {
+    const n = String(body?.lyDo ?? '').trim().length
+    if (n < 3 || n > 500) throw apiError(422, { message: 'Hãy ghi lý do (3 đến 500 ký tự)' })
+  }
+  if (route === '/ban-tin/nhac' && method === 'POST') {
+    if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    return { daGui: 2 }
+  }
+  if (route === '/ban-tin/giao-tam') {
+    if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
+    if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    const found = F.banTinGiaoTam()
+    if (method === 'GET') return found
+    reason()
+    if (!found.goiY.some((p) => p.username === body.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
+    const ids = new Set(body.viec ?? [])
+    if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    return { daGiao: ids.size }
+  }
+  if (route === '/ban-tin/da-kiem-tra' && method === 'POST') {
+    if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được đánh dấu đã kiểm tra' })
+    reason()
+    if (!item.leadersOnly) throw apiError(422, { message: 'Chỉ đánh dấu được mục dành riêng cho Ban Giám đốc' })
+    return { ok: true }
+  }
+  throw apiError(404, { message: 'Không tìm thấy' })
+}
+
 function baiHocRoute(route, method, query, body) {
   if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
   if (!F.isAdmin(who) && (method !== 'GET' || !F.insightProcesses(who).length)) throw apiError(403, { message: F.NOT_ADMIN })
