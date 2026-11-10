@@ -49,6 +49,11 @@ function db(over = {}) {
     if (path.startsWith('/data/nguon_du_lieu?view=eq.')) return q(path, 'view') === 'ngoai_nha_cung_cap' ? [NCC] : []
     if (path.startsWith('/data/nguon_ngoai?slug=eq.')) return s.files.filter((f) => f.slug === q(path, 'slug'))
     if (path.startsWith('/data/nguon_ngoai?select=')) return s.files
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep&')) return s.files.filter((f) => f.kieu === 'tep')
+    if (path.startsWith('/data/nguon_ghi?select=')) return s.dich
+    if (path.startsWith('/data/ekg_nguon?trang_thai=eq.hoat-dong&')) return s.reg
+    if (path.startsWith('/data/phieu_du_lieu?select=*&order=id.desc')) return [...s.tickets].reverse()
+    if (path.startsWith('/data/phieu_du_lieu_nhat_ky?phieu_id=in.')) return s.history ?? []
     if (path.startsWith('/data/nguon_ngoai_ban?')) return s.versions
     if (path.startsWith('/data/nguon_ghi?view=eq.')) return s.dich.filter((d) => d.view === q(path, 'view'))
     if (path.startsWith('/data/nguon_ghi?on_conflict=view')) { s.upserts.push(opts.body); return null }
@@ -173,4 +178,26 @@ test('the owner\'s head switches "áp ngay"; only the administrator sets the rec
   assert.deepEqual(await phieu.setDich('ngoai_nha_cung_cap', { diaChi: '' }, admin), { view: 'ngoai_nha_cung_cap', coDiaChi: false })
   s.files.push({ slug: 'nha_cung_cap', kieu: 'tep' })
   await assert.rejects(phieu.setDich('ngoai_nha_cung_cap', { diaChi: 'https://x.example', khoaBiMat: 'khoa-bi-mat-16-ky-tu' }, admin), /tải tệp/)
+})
+
+test('the list shows a head only the sources of their unit, the board every one, how each takes changes, never the address or secret', async () => {
+  const { s, phieu } = db({
+    reg: [{ view: 'kt_dt', nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan' }, { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh' }],
+    files: [{ slug: 'nha_cung_cap', kieu: 'tep' }],
+    dich: [{ view: 'kt_dt', ap_ngay: true, dia_chi: 'https://kt.example/nhan', khoa_bi_mat: 'khoa-bi-mat-16-ky-tu' }],
+  })
+  s.tickets.push({ id: 7, view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', thao_tac: 'them', khoa_cot: 'ma_so_thue',
+    khoa_gia_tri: '0310000003', truong: [], ly_do: { loai: 'ho-so' }, ho_so: 'pi-req', trang_thai: 'dang-ap-dung', muc: 'tep', tao_luc: '2026-11-01T01:00:00Z' },
+  { id: 8, view: 'mh_cu', nguon_nhan: 'Danh mục cũ', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', thao_tac: 'sua', khoa_cot: 'ma', khoa_gia_tri: 'A',
+    truong: [], ly_do: { loai: 'xung-dot' }, ho_so: null, trang_thai: 'da-khop', muc: 'tu-doc', tao_luc: '2026-11-09T01:00:00Z' })
+  s.history = [{ phieu_id: 7, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T01:00:00Z', ghi_chu: null }]
+  const head = await phieu.list({ leader: false, heads: ['mh'], admin: false })
+  assert.deepEqual(head.map((n) => [n.view, n.muc, n.laChu, n.phieu.map((p) => p.ma)]), [['ngoai_nha_cung_cap', 'tep', true, ['PT-000007']], ['mh_cu', 'tu-doc', true, ['PT-000008']]],
+    'a source no longer registered still shows the tickets it had')
+  assert.equal(head[0].phieu[0].quaHan, true)
+  assert.deepEqual(head[0].phieu[0].nhatKy, [{ trangThai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T01:00:00Z', ghiChu: null }])
+  const board = await phieu.list({ leader: true, heads: [], admin: false })
+  assert.deepEqual(board.find((n) => n.view === 'kt_dt'), { view: 'kt_dt', nhan: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', muc: 'ghi', apNgay: true,
+    coDiaChi: true, laChu: false, phieu: [] })
+  assert.doesNotMatch(JSON.stringify(board), /kt\.example|khoa-bi-mat/)
 })

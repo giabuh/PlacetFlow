@@ -20,6 +20,7 @@ import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
 import { sealsOf } from '../ekg/hop-den-routes.js'
+import { phieuEvents } from '../ekg/phieu.js'
 
 // The hint the process gives under a field (goiYMuc), for whoever fills it in.
 const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
@@ -194,9 +195,12 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
   if (v.initiator !== req.user.username) throw new HttpError(403, `Bạn không có quyền xem ${t(terms, 'hoSo')} này`)
   const done = Boolean(hist.endTime)
-  const [task, doc] = await Promise.all([
+  const [task, doc, tickets] = await Promise.all([
     done ? null : gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`).then((r) => r.data[0] ?? null),
     definitionXml(svc, hist.processDefinitionId),
+    // The request's own history still reads when the ticket table cannot.
+    gw(svc, `/data/phieu_du_lieu?ho_so=eq.${pid}&select=phong_ban,trang_thai,tao_luc,doi_luc,khop_luc&order=id`)
+      .catch((err) => { req.log.warn({ err, pid: req.params.pid }, 'tickets unreadable for the timeline'); return [] }),
   ])
   const trail = parseTrail(v.approvalTrail)
   const graph = flowGraph(doc)
@@ -208,6 +212,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at, text: trailLine(r) })),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
+    ...phieuEvents(tickets),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,

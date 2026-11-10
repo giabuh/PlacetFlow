@@ -9,6 +9,9 @@ import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './concepts.js'
 import { columnsOf, shapesOf } from './mapping.js'
+import { viewerOf } from './ban-tin.js'
+import { ADMIN_UNIT } from './quality.js'
+import { maPhieu } from './phieu.js'
 
 const enc = encodeURIComponent
 // A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
@@ -50,7 +53,7 @@ const conceptList = () => Object.fromEntries(Object.entries(CONCEPTS).map(([kind
   { label: KIND_LABEL[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c] })) }]))
 
 export function lienThongRoutes(app, ctx) {
-const { gw, bffToken, allowedTask, lienThong, nguonNgoai, mapper, aiLimit, ekgSync } = ctx
+const { gw, bffToken, allowedTask, lienThong, phieu, nguonNgoai, mapper, aiLimit, ekgSync } = ctx
 
 const unitsOf = (svc) => gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
 const requireSystemAdmin = (user) => { if (!isSystemAdmin(user.roles)) throw new HttpError(403, NOT_ADMIN) }
@@ -92,11 +95,40 @@ app.get('/api/lien-thong/ban-do', async (req) => {
   const svc = await bffToken()
   const units = await unitsOf(svc)
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
-  const [map, files] = await Promise.all([gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }), gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug')])
+  const [map, files, tickets] = await Promise.all([gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }), gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
+    gw(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai&order=id.desc')])
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
   // The connection level of each source, as the page's three cards name them: a file a unit uploads (tep) or read by DX-OS.
   const tep = new Set(files.map((f) => `ngoai_${f.slug}`))
-  return { ...map, sources: (map.sources ?? []).map((s) => ({ ...s, tep: tep.has(s.view) })), open: (map.open ?? []).map((o) => ({ ...o, title: MAP_TITLE[o.loai] ?? o.title, unitName: name.get(o.unit) ?? null })) }
+  // A conflict's newest ticket: each round of handling it makes a new one.
+  const ticketOf = new Map()
+  for (const p of tickets) if (!ticketOf.has(p.de_xuat_id)) ticketOf.set(p.de_xuat_id, { id: p.id, ma: maPhieu(p.id), trangThai: p.trang_thai })
+  return { ...map, sources: (map.sources ?? []).map((s) => ({ ...s, tep: tep.has(s.view) })),
+    // A conflict no master settles waits for the administrator; on the map it stays without a unit.
+    open: (map.open ?? []).map((o) => ({ ...o, unit: o.unit === ADMIN_UNIT ? '' : o.unit, title: MAP_TITLE[o.loai] ?? o.title,
+      unitName: name.get(o.unit) ?? null, phieu: ticketOf.get(o.id) ?? null })) }
+})
+
+const viewParam = (view) => { if (!VIEW.test(String(view ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return view }
+
+// Data change tickets (Liên thông, luồng ghi): per source the viewer answers for, with how it takes changes.
+app.get('/api/lien-thong/phieu', async (req) => {
+  const units = await unitsOf(await bffToken())
+  if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem phiếu thay đổi dữ liệu')
+  return { nguon: await phieu.list(viewerOf(req.user.roles, units)) }
+})
+
+app.put('/api/lien-thong/nguon/:view/ap-ngay', async (req) => {
+  const out = await phieu.setApNgay(viewParam(req.params.view), req.body?.apNgay === true, req.user, await unitsOf(await bffToken()))
+  req.log.info({ view: out.view, apNgay: out.apNgay, by: req.user.username }, 'source takes tickets at once or asks')
+  return out
+})
+
+app.put('/api/admin/lien-thong/nguon/:view/dich', async (req) => {
+  requireSystemAdmin(req.user)
+  const out = await phieu.setDich(viewParam(req.params.view), req.body ?? {}, req.user)
+  req.log.info({ view: out.view, on: out.coDiaChi, by: req.user.username }, 'source receive address set')
+  return out
 })
 
 app.get('/api/admin/lien-thong/nguon', async (req) => {

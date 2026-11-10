@@ -10,6 +10,7 @@ import { CONCEPT_LABEL } from './concepts.js'
 import { VIA } from './impact.js'
 import { OVERDUE_HOURS } from '../insights/operations.js'
 import { keyOf } from '../requests/instances.js'
+import { SYSTEM_ADMIN } from '../org/users.js'
 
 export const LEADERS = 'ban-giam-doc'
 export const BULLETIN_SYSTEM = 'Bạn tóm tắt cho lãnh đạo những điều cần chú ý hôm nay, bằng 2-3 câu tiếng Việt, chỉ từ các ý được cho. Giữ nguyên mọi con số, '
@@ -96,6 +97,6 @@ export function overdueItems(tasks, { now, names }) {
 
 // roles: the user's; units: ns_don_vi rows ({ ma_dv, nhom_truong }).
 export const viewerOf = (roles, units) => ({ leader: roles.includes(LEADERS),
-  heads: units.filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv) })
+  heads: units.filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv), admin: roles.includes(SYSTEM_ADMIN) })
 export const forViewer = (items, viewer) => (viewer.leader ? items : items.filter((i) => !i.leadersOnly && i.units.some((u) => viewer.heads.includes(u))))
 export const sortItems = (items) => items.sort((a, b) => rank(b.level) - rank(a.level) || a.code.localeCompare(b.code) || a.key.localeCompare(b.key))

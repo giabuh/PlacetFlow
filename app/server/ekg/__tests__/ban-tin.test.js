@@ -54,10 +54,10 @@ test('an asset whose term ends soon goes to the unit that owns its source', () =
 test('the leaders see everything; a head sees the items of their units, never a contact match', () => {
   const units = [{ ma_dv: 'doi-xe', nhom_truong: 'truong-doi-xe' }, { ma_dv: 'ke-toan', nhom_truong: 'truong-ke-toan' }, { ma_dv: 'xuong', nhom_truong: null }]
   const items = bulletinOf({ data: DATA, today: TODAY })
-  assert.deepEqual(viewerOf(['ban-giam-doc'], units), { leader: true, heads: [] })
+  assert.deepEqual(viewerOf(['ban-giam-doc'], units), { leader: true, heads: [], admin: false })
   assert.equal(forViewer(items, viewerOf(['ban-giam-doc'], units)).length, items.length)
   const head = viewerOf(['truong-doi-xe'], units)
-  assert.deepEqual(head, { leader: false, heads: ['doi-xe'] })
+  assert.deepEqual(head, { leader: false, heads: ['doi-xe'], admin: false })
   assert.deepEqual(forViewer(items, head).map((i) => i.code), ['warrantySoon'])
   assert.deepEqual(forViewer(items, viewerOf(['lai-xe'], units)), [])
 })

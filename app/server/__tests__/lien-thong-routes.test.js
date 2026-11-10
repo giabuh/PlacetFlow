@@ -32,12 +32,19 @@ async function fixture(t, over = {}) {
       reconcile: async () => {},
       decide: async () => [],
     },
+    phieu: {
+      list: async (viewer) => { state.viewer = viewer; return [{ view: 'mh_ncc', nhan: 'Nhà cung cấp', phieu: [] }] },
+      setApNgay: async (view, on, user) => { state.apNgay = { view, on, by: user.username }; return { view, apNgay: on } },
+      setDich: async (view, body) => { state.dich = { view, body }; return { view, coDiaChi: true } },
+      verify: async () => 0, fromRequest: async () => [], fromConflict: async () => null, decide: async () => null,
+    },
     gw: async (_token, path, opts = {}) => {
       state.paths.push({ path, body: opts.body })
       const extra = state.extra?.(path, opts)
       if (extra === undefined && path.startsWith('/data/nguon_ngoai?kieu=eq.tep&')) return []
       if (extra !== undefined) return extra
       if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
+      if (path.startsWith('/data/phieu_du_lieu?de_xuat_id=')) return state.tickets ?? []
       if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=view,nhan,phong_ban,cot,ca_nhan') return [KHO]
       if (path.startsWith('/data/nguon_du_lieu?view=eq.')) return []
       if (path === '/data/nguon_du_lieu?select=view,nhan,phong_ban,cot,ca_nhan&order=view') return [KHO, { ...KHO, view: 'ekg_ngan_sach' }, { ...KHO, view: 'mh_ncc' }]
@@ -253,4 +260,31 @@ test('file routes: a person with no unit to answer for previews nothing; a bad n
   const p = await call('/api/lien-thong/tep/xem-truoc', { csv: 'Mã,Tên\nQ1,Bình\n' })
   assert.equal(p.statusCode, 200, p.body)
   assert.deepEqual([p.json().soDong, p.json().problems, p.json().parsed], [1, [], undefined])
+})
+
+test('tickets are for whoever sees the map, scoped by the viewer; "áp ngay" goes to the service with the caller; the address is the administrator\'s', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.kho', roles: ['tp-kho'], token: 'user' } })
+  const list = await call('/api/lien-thong/phieu', undefined, 'GET')
+  assert.equal(list.statusCode, 200, list.body)
+  assert.deepEqual(state.viewer, { leader: false, heads: ['kho'], admin: false })
+  assert.equal((await call('/api/lien-thong/nguon/mh_ncc/ap-ngay', { apNgay: true }, 'PUT')).statusCode, 200)
+  assert.deepEqual(state.apNgay, { view: 'mh_ncc', on: true, by: 'tp.kho' })
+  assert.equal((await call('/api/lien-thong/nguon/Bad%20View/ap-ngay', { apNgay: true }, 'PUT')).statusCode, 400)
+  assert.equal((await call('/api/admin/lien-thong/nguon/mh_ncc/dich', { diaChi: 'https://x', khoaBiMat: 'k' }, 'PUT')).statusCode, 403)
+  state.user = { username: 'nv.kho', roles: ['nhan-vien'] }
+  assert.equal((await call('/api/lien-thong/phieu', undefined, 'GET')).statusCode, 403)
+})
+
+test('the administrator sets the receive address; the secret is never logged or returned', async (t) => {
+  const { state, call } = await fixture(t)
+  const res = await call('/api/admin/lien-thong/nguon/mh_ncc/dich', { diaChi: 'https://mh.example/nhan', khoaBiMat: 'khoa-bi-mat-16-ky-tu' }, 'PUT')
+  assert.deepEqual(res.json(), { view: 'mh_ncc', coDiaChi: true })
+  assert.equal(state.dich.body.khoaBiMat, 'khoa-bi-mat-16-ky-tu')
+})
+
+test('an open conflict on the map carries its ticket\'s code and state', async (t) => {
+  const { call } = await fixture(t, { tickets: [{ id: 4, de_xuat_id: 2, trang_thai: 'dang-ap-dung' }] })
+  const open = (await call('/api/lien-thong/ban-do', undefined, 'GET')).json().open
+  assert.deepEqual(open.find((o) => o.id === 2).phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung' })
+  assert.equal(open.find((o) => o.id === 1).phieu, null)
 })
