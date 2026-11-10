@@ -169,7 +169,7 @@ const closeSource = () => { sourceToken++; source.value = null }
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="vao-rieng flex flex-col gap-4">
     <div class="rise-in flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0 wrap-anywhere">
         <p class="text-micro font-semibold tracking-wide text-blue uppercase">{{ today }}</p>

@@ -179,7 +179,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
 </script>
 
 <template>
-  <div class="print:hidden">
+  <div class="vao-rieng print:hidden">
     <Transition enter-from-class="opacity-0 scale-50" leave-to-class="opacity-0 scale-75"
       enter-active-class="transition duration-250 ease-out motion-reduce:transition-none" leave-active-class="transition duration-150 ease-in motion-reduce:transition-none">
     <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :style="panelStyle"
