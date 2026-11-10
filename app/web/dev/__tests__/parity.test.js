@@ -732,46 +732,6 @@ test('mock black box routes have the BFF shape: list, a record (sound and not), 
   assert.deepEqual([F.validNgay('2026-02-30'), F.validNgay('2026-13-01'), F.validNgay('1999-12-31'), F.validNgay('2099-01-01'), F.validNgay('2026-06-01')], [false, false, false, false, true])
 })
 
-// Spec 8 (thử vắng mặt): the real routes over a fake gateway and a fake Keycloak, seeded with the enterprise purchase BPMN.
-test('mock thử vắng mặt routes have the BFF shape', async () => {
-  const xml = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8')
-  const pv = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
-  const task = (id, key, assignee) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: key, assignee, createTime: '2026-11-01T00:00:00Z' })
-  const hist = [{ id: 'a', variables: pv({ title: 'Quảng cáo', initiator: 'nv.mkt', cb_nhom_truong_don_vi: 'tp-mkt' }) },
-    { id: 'b', variables: pv({ title: 'Vật tư', initiator: 'nv.kho', cb_nhom_truong_don_vi: 'tp-kho' }) }, { id: 'c', variables: pv({ title: 'Phần mềm', initiator: 'tp.mkt' }) }]
-  const tasks = [task('a', 'tpReview', null), task('b', 'tpReview', null), task('c', 'bgdReview', 'giamdoc')]
-  const user = (username, firstName, lastName) => ({ username, firstName, lastName, enabled: true })
-  const USERS = { 'ban-giam-doc': [user('giamdoc', 'Quân', 'Đỗ Minh')], 'tp-mkt': [user('tp.mkt', 'Hà', 'Hoàng Thu')],
-    'tp-kho': [user('tp.kho', 'Lan', 'Ngô Thị'), user('nv.kho', 'Tài', 'Bùi Văn')] }
-  const gw = async (_t, path, opts = {}) => {
-    if (path.startsWith('/data/cau_hinh')) return []
-    if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: [{ id: 'mua-sam:1', key: 'mua-sam', name: 'Đề nghị mua sắm' }] }
-    if (path.includes('/resourcedata')) return xml
-    if (path === '/workflow/query/historic-process-instances') return { total: hist.length, data: hist }
-    if (path === '/workflow/query/tasks') return { total: tasks.length, data: tasks }
-    if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
-    if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', nhom_truong: 'tp-mkt' }, { ma_dv: 'kho', nhom_truong: 'tp-kho' }, { ma_dv: 'kd', nhom_truong: 'tp-kd' }]
-    if (path === '/data/rpc/ekg_quyet_dinh_theo_nguoi') return [{ username: 'giamdoc', quy_trinh: 'mua-sam', so: 9 }, { username: 'tp.mkt', quy_trinh: 'mua-sam', so: 3 }]
-    throw new Error(`Unexpected gateway request: ${path}`)
-  }
-  const idp = async (path) => {
-    const m = /^\/roles\/([^/]+)\/users/.exec(path)
-    return m && USERS[m[1]] ? { status: 200, body: USERS[m[1]] } : { status: 404, body: {} }
-  }
-  const app = await buildApp({ logger: false, gw, idp, bffToken: async () => 'svc', ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async () => ({ username: 'giamdoc', roles: ['ban-giam-doc'], token: 'user' }) })
-  try {
-    const get = async (url) => JSON.parse((await app.inject({ url, headers: { authorization: 'Bearer x' } })).body)
-    const list = await get('/api/vang-mat')
-    const thu = await get('/api/vang-mat/thu?nguoi=tp.mkt,tp.kho&soNgay=5')
-    assert.ok(list.vaiTro.some((r) => r.muc === 'khong-ai') && list.vaiTro.some((r) => r.muc === 'mot-nguoi') && list.vaiTro.some((r) => r.muc === 'du'))
-    assert.ok(thu.tac.length && thu.coNguoiThay.length && thu.duBao.some((d) => d.motMinh.length))
-    sameShape([list], [F.vangMat('lead'), F.vangMat('qtdt'), F.vangMat('lead', { limited: true })])
-    sameShape([thu], [F.vangMatThu('tp.mkt,tp.kho', 5), F.vangMatThu('giamdoc', 30, 'lead', { limited: true })])
-    sameShape([await get('/api/vang-mat/thu?nguoi=x&soNgay=5')], [{ message: F.BAD_VANG_MAT }])
-  } finally { await app.close() }
-})
-
 // Spec 5 (bài học): the reasons are the graph's (C1 shape); the tờ trình gets the category and amount meanings so a proposal can exist.
 const BH_REASON = 'Chưa có biên bản nghiệm thu'
 const bhRow = (n, extra) => ({ key: `Request:bh${n}`, unit: 'hcth', unit_label: 'Phòng Hành chính - Tổng hợp', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: BH_REASON }], ...extra })

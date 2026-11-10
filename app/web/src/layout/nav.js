@@ -21,7 +21,6 @@ export const pages = (reviewer = true) => ({
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
   banSao: { title: 'Bản sao số', desc: 'Toàn cảnh tổ chức như đồ thị tri thức đang giữ: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.' },
   // alias: the page's older name, still found by the quick search.
-  vangMat: { title: 'Người then chốt', alias: 'Thử vắng mặt', desc: `Ai đang giữ một mình vai trò duyệt, và nếu người đó vắng thì bao nhiêu ${t('hoSo')} phải chờ.` },
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
   insights: { title: 'Vướng mắc', desc: `Lý do ${t('hoSo')} bị trả về hoặc từ chối lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
@@ -55,7 +54,7 @@ export function canReview(roles, catalog) {
 export const tasksTitle = (reviewer = true) => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
-const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', vangMat: 'user-x', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
 const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
@@ -63,7 +62,7 @@ const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, revie
 // A function, like pages(): the dictionary words are known only after main.js has read /api/config.
 export const hubs = () => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
-  operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc'], ['vangMat', 'Người then chốt']] },
+  operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc']] },
   banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu']] },
   users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
@@ -86,7 +85,7 @@ export function shown(id, { roles, reviewer, hasInsights, lienThong = false, cap
     case 'docs': return capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.js).
     case 'hopDen': return leaders
-    case 'banSao': case 'quyChe': case 'vangMat': return leaders
+    case 'banSao': case 'quyChe': return leaders
     case 'lienThong': return !!lienThong
     case 'settings': return board
     case 'users': case 'units': case 'roles': case 'system': return roles.includes('quan-tri-he-thong')
@@ -117,7 +116,6 @@ export function navGroups(ctx) {
 }
 
 // Quick search lists a hub by its tabs ("Hub · Tab"), so no id appears twice and a hub never opens a tab the user lacks.
-// `sub` keeps the page's own name searchable ("vắng mặt" still finds Người then chốt).
 export function searchItems(ctx) {
   const map = pages(ctx.reviewer)
   return navGroups(ctx).flatMap((g) => g.items).flatMap((i) => (hubs()[i.id]

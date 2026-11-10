@@ -70,7 +70,6 @@ import { createTroLyChat } from './tro-ly/chat.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
-import { vangMatRoutes } from './ekg/vang-mat-routes.js'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.js'
 import { banTinRoutes } from './ekg/ban-tin-routes.js'
 import { BULLETIN_SYSTEM } from './ekg/ban-tin.js'
@@ -178,7 +177,6 @@ troLyRoutes(app, ctx)
 quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 thayDoiRoutes(app, ctx)
-vangMatRoutes(app, ctx)
 baiHocRoutes(app, ctx)
 banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
