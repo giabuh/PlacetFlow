@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, modelOf, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
+import { providerOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
 import { toolArgs } from '../agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -35,17 +35,24 @@ function recordingClient(answer = ANSWER) {
   return { client, seen }
 }
 
-test('anthropic is the default; the local model is opt-in and anything else is refused', () => {
-  assert.equal(providerOf({}), 'anthropic')
+test('the local model is the default; Claude is opt-in and anything else is refused', () => {
+  assert.equal(providerOf({}), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'ollama' }), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'anthropic' }), 'anthropic')
   assert.throws(() => providerOf({ LLM_PROVIDER: 'openai' }), /LLM_PROVIDER/)
 })
 
+test('a key without LLM_PROVIDER is noted, not silently used', () => {
+  assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k' }), 'ANTHROPIC_API_KEY is set but LLM_PROVIDER is not: the local model is used. Set LLM_PROVIDER=anthropic to use Claude.')
+  assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k', LLM_PROVIDER: 'anthropic' }), null)
+  assert.equal(providerNote({}), null)
+})
+
 test('the model named for a run is the one that answers: the provider decides which setting counts', () => {
   assert.equal(modelOf({ LLM_PROVIDER: 'ollama' }), 'qwen3:4b-instruct')
   assert.equal(modelOf({ LLM_PROVIDER: 'ollama', LLM_MODEL: 'x' }), 'x')
-  assert.equal(modelOf({}), 'claude-haiku-5-5')
+  assert.equal(modelOf({}), 'qwen3:4b-instruct')
+  assert.equal(modelOf({ LLM_PROVIDER: 'anthropic' }), 'claude-haiku-5-5')
   assert.equal(modelOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-opus-5-5', LLM_MODEL: 'x' }), 'claude-opus-5-5')
 })
 

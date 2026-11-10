@@ -10,6 +10,7 @@ Cảm ơn bạn đã quan tâm đóng góp cho **DX-OS Open-Core** (`https://git
 - [Quy trình làm việc nhóm](#quy-trình-làm-việc-nhóm)
 - [Đặt tên nhánh và commit](#đặt-tên-nhánh-và-commit)
 - [Quy ước mã nguồn & Kiến trúc](#quy-ước-mã-nguồn--kiến-trúc)
+- [Đóng góp một gói ngành](#đóng-góp-một-gói-ngành)
 - [Kiểm thử trước khi gửi PR](#kiểm-thử-trước-khi-gửi-pr)
 - [Phát hành (Release)](#phát-hành-release)
 - [Báo lỗi và bảo mật](#báo-lỗi-và-bảo-mật)
@@ -63,6 +64,29 @@ Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các 
 - **Giấy phép REUSE/SPDX:** Mỗi tệp mới phải có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0` ở đầu tệp<!-- REUSE-IgnoreEnd --> (`<!-- -->` trong `.md`/`.vue`, `#` trong `.yml`/`.sh`, `--` trong `.sql`, `//` trong `.js`) và dùng ký tự xuống dòng **LF (`\n`)**.
 - **SQL Migration:** Các tệp trong `app/sql/NNN_*.sql` phải chạy lại được nhiều lần (idempotent) và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
 - **Ràng buộc an toàn:** AI chỉ nâng mức cảnh báo, tuyệt đối không tự duyệt hay từ chối; trang kiểm chứng công khai (`/v/:id`) chỉ hiển thị tên viết tắt và 4 ký tự cuối của mã định danh.
+
+## Đóng góp một gói ngành
+
+Đơn vị đóng góp dễ nhất là **gói ngành**: một thư mục dữ liệu mô tả một loại tổ chức, không có mã nguồn và không có SQL. Gói nằm ở `app/goi/<tên>/` (mẫu có sẵn: `app/goi/doanh-nghiep/`):
+
+| Tệp | Nội dung |
+|---|---|
+| `goi.json` | `orgName`, `terms` (từ ngữ của tổ chức), `printNationalHeader` |
+| `don-vi.csv` | `ma_dv,ten,truong` (đơn vị và tên đăng nhập của người đứng đầu, có thể để trống) |
+| `nhan-vien.csv` | `ma,ho_ten,don_vi,chuc_vu,vai_tro` (vai trò cách nhau bằng dấu cách) |
+| `dinh-muc.csv` | `don_vi,han_muc,nguong_truong_phong` (hạn mức của năm hiện tại; không bắt buộc) |
+| `mo-ta.txt` | tổ chức bằng lời của bạn, để AI gợi ý quy trình nên vẽ trước (không bắt buộc) |
+| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`; `processes/specs/` giữ bản đặc tả để `scripts/build-bundled.mjs` dựng lại (không bắt buộc) |
+
+Các cột và quy tắc chi tiết nằm ở đầu `scripts/cai-goi.sh` và `app/server/goi/parse.js`. Không đưa mật khẩu hay khóa vào gói; test bắt chữ của trường học lẫn vào gói.
+
+Kiểm gói trước khi gửi PR:
+
+1. `cd app && npm test`: `app/test/goi.test.js` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả, không lẫn chữ của trường học).
+2. Cài thử trên bản sạch: `./scripts/reset-demo.sh --goi <tên>` dựng bản cài sạch (xóa hồ sơ và tài khoản thêm sau khi cài) rồi cài gói bằng `scripts/cai-goi.sh app/goi/<tên>` (cần Docker đang chạy; `cai-goi.sh` chạy lại an toàn).
+3. `./scripts/e2e-goi.sh` kiểm gói doanh nghiệp từ đầu đến cuối; kịch bản này đang trỏ cố định tới `app/goi/doanh-nghiep`, nên gói mới được kiểm bằng hai bước trên.
+
+Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, vai trò hay bảng dữ liệu mới là dấu hiệu cần mở Issue thay vì sửa trong gói.
 
 ## Kiểm thử trước khi gửi PR
 

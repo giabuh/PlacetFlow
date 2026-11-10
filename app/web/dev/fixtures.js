@@ -1109,6 +1109,17 @@ export const hopDenTheoGoiY = (who) => {
   const followed = rows.map((b) => theoGoiY(b.goiY?.muc, b.decision)).filter((x) => x !== null)
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 }
+
+// A 1x1 PNG standing for the QR of `<PUBLIC_URL>/#/hop-den/<seq>`.
+const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const QUY_CHE = [
+  { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, ref: 'Điều 4', tieuDe: 'Thẩm quyền duyệt chi', bam: 'a1b2c3d4',
+    noiDung: 'Khoản chi trên 20 triệu đồng phải được trưởng phòng duyệt trước khi thực hiện.',
+    mucTieu: [{ loai: 'buoc', dich: 'tpReview', nhan: 'Trưởng phòng duyệt', buocNay: true, tinhTrang: 'ok' }] },
+  { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, ref: 'Điều 7', tieuDe: 'Mua sắm trên hạn mức', bam: 'e5f6a7b8',
+    noiDung: 'Khoản mua sắm vượt hạn mức năm của đơn vị phải có ý kiến của ban giám đốc.',
+    mucTieu: [{ loai: 'luat', dich: 'duyetToTrinh_dieuKien', nhan: 'Điều kiện duyệt tờ trình', buocNay: false, tinhTrang: 'xem-lai' }] },
+]
 export const NO_RECORD = 'Không tìm thấy hồ sơ quyết định này'
 export const hopDenRecord = (who, seq) => {
   const b = BLACK_BOX.find((x) => x.seq === Number(seq))
@@ -1116,9 +1127,9 @@ export const hopDenRecord = (who, seq) => {
   const limit = 50_000_000
   const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
   return {
-    ...row, step: 'tpReview',
+    ...row, step: 'tpReview', qr: QR_PNG,
     body: {
-      v: 1, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
+      v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
       decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
       impact: {
         level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 27_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
@@ -1128,7 +1139,7 @@ export const hopDenRecord = (who, seq) => {
         ],
         ...(b.goiY && { goiY: b.goiY }),
       },
-      ...(b.seq === 116 ? { graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
+      ...(b.seq === 116 ? { graph: null, impact: null, quyChe: null, quyCheLoi: true, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
     },
     check: { bamKhop: true, soKhop: b.ok, chuoiKhop: b.ok, dauSo: { seq: b.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } },
   }

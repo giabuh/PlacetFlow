@@ -34,3 +34,7 @@ Qwen3-4B-Instruct: Apache-2.0. Ollama: MIT.
 - Lần chạy đầu phải tải khoảng 2,5 GB; volume `dxos_ollama` giữ model qua các lần xóa dữ liệu khác.
 - Model 4B có thể bỏ sót ghi chú diễn đạt lạ (lần chạy gần nhất: 2 ca sai trên 22 ca đối chứng), nên cán bộ CTSV duyệt từng hồ sơ là chốt chặn cuối.
 - Không có GPU thì chạy CPU, chậm hơn nhiều. Hai đường lui: (a) model tắt hoặc chậm: worker vẫn chạy, mỗi lượt gọi bị hủy sau 60 giây, luật SQL quyết định và hồ sơ ghi "Trợ lý AI không khả dụng"; (b) worker không chạy: sau 2 phút bộ hẹn giờ trong BPMN đẩy hồ sơ sang cán bộ mà không có kết quả luật và nhãn AI.
+
+## Bổ sung 10/11/2026: model tại chỗ lại là mặc định
+
+Ghi chú 01/11/2026 ở trên nói model tại chỗ là mặc định, nhưng mã và `app/compose.yml` đã đặt `LLM_PROVIDER` mặc định là `anthropic`. Từ nay mã khớp lại với quyết định gốc: `providerOf` (`app/server/ai/llm.js`) và `app/compose.yml` mặc định `ollama`; Claude chỉ chạy khi `.env` có `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY`. Container model vẫn nằm sau profile `ollama`, nên `./scripts/up.sh` mới không nặng thêm; không bật profile thì các việc AI báo "không khả dụng" và luật vẫn quyết định. Chỉ có khóa mà không có `LLM_PROVIDER` thì máy chủ ghi một cảnh báo (một lần mỗi tiến trình, ở lần gọi AI đầu) rồi dùng model tại chỗ. Bản cài cũ muốn giữ Claude xem [UPGRADING.md](../guides/UPGRADING.md). Model tại chỗ chưa được đo trên mọi bộ đo ([AI_EVALUATION.md](../AI_EVALUATION.md)).

@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one place the BFF talks to a language model. Callers send chat-style messages and tools and read back a
 // chat-style message ({ content, tool_calls }), whichever provider answers:
-// - "anthropic" (default): Claude Haiku 5.5 through the Messages API with ANTHROPIC_API_KEY. The prompts, and the
-//   department data the screening step reads, are sent to Anthropic;
-// - "ollama": opt-in with LLM_PROVIDER=ollama and `--profile ollama`: the local model in Docker (qwen3:4b-instruct),
-//   nothing leaves the server, no key.
+// - "ollama" (default): the local model in Docker (qwen3:4b-instruct), started by the `ollama` compose profile;
+//   nothing leaves the server, no key. Without the container the AI features report "not available";
+// - "anthropic": opt-in with LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY: Claude Haiku 5.5 through the Messages API.
+//   The prompts, and the department data the screening step reads, are sent to Anthropic.
 import Anthropic from '@anthropic-ai/sdk'
 
 const PROVIDERS = ['ollama', 'anthropic']
 const TIMEOUT_MS = 60_000
 
 export function providerOf(env = process.env) {
-  const name = env.LLM_PROVIDER || 'anthropic'
+  const name = env.LLM_PROVIDER || 'ollama'
   if (!PROVIDERS.includes(name)) throw new Error(`LLM_PROVIDER must be one of ${PROVIDERS.join(', ')}; got "${name}"`)
   return name
 }
+
+// A key alone does not switch provider: say so once so a school that expects Claude is not surprised.
+export const providerNote = (env = process.env) => env.ANTHROPIC_API_KEY && !env.LLM_PROVIDER
+  ? 'ANTHROPIC_API_KEY is set but LLM_PROVIDER is not: the local model is used. Set LLM_PROVIDER=anthropic to use Claude.'
+  : null
 
 // The model each provider uses unless .env names one; the eval result is labelled with the same answer.
 const localModel = (env) => env.LLM_MODEL ?? 'qwen3:4b-instruct'
@@ -89,6 +94,12 @@ export async function claudeChat(messages, tools, {
   return fromClaudeResponse(response)
 }
 
+let noted = false
 export function chat(messages, tools) {
+  if (!noted) {
+    noted = true
+    const note = providerNote()
+    if (note) console.warn(note)
+  }
   return providerOf() === 'anthropic' ? claudeChat(messages, tools) : ollamaChat(messages, tools)
 }

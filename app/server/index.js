@@ -67,6 +67,7 @@ import { createDeNghi } from './tro-ly/de-nghi.js'
 import { createDeXuat } from './ekg/bai-hoc-de-xuat.js'
 import { createDanhTinh } from './tro-ly/danh-tinh.js'
 import { createTroLyChat } from './tro-ly/chat.js'
+import { createCanCu } from './ekg/can-cu.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
@@ -134,7 +135,9 @@ const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, re
   onSynced: publishSynced(live),
   index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
-const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log })
+// ctx.rawXml exists once the definitions are built below; it is only called at decision time.
+const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ log: app.log }), log: app.log,
+  canCu: createCanCu({ gw, rawXml: (...a) => ctx.rawXml(...a), log: app.log }) })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, system: BULLETIN_SYSTEM })
 // One Hỏi đáp for its own routes and for the assistant, which is the only way to ask it a question.
 const hoiDap = deps.hoiDap ?? createHoiDap({ gw, embedder, log: app.log })

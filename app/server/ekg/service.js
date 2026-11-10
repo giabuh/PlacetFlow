@@ -13,7 +13,7 @@ const sealedGoiY = ({ muc, ketLuan, chips }) => ({ muc, ketLuan, chips: chips.ma
 const enc = encodeURIComponent
 const CACHE = 500
 
-export function createImpactService({ gw, bffToken, narrate, log, today = vnToday }) {
+export function createImpactService({ gw, bffToken, narrate, log, today = vnToday, canCu }) {
   const starts = new Map()
   const slices = new Map()
   let version = null
@@ -75,6 +75,16 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
   async function sealFor(user, task, vars) {
     if (!expenseConfig(vars)) return null
     const decider = { username: user.username, name: user.name ?? user.username }
+    // Its own read, independent of the impact: a failure here only marks the clauses as unreadable.
+    let clauses = {}
+    if (canCu) {
+      try {
+        clauses = { quyChe: await canCu(await bffToken(), task) }
+      } catch (e) {
+        log.warn({ err: e, task: task.id }, 'decision seal: regulation clauses unreadable')
+        clauses = { quyChe: null, quyCheLoi: true }
+      }
+    }
     try {
       const svc = await bffToken()
       const state = await stateOf(svc)
@@ -85,10 +95,11 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
         decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) },
         impact: { level: impact.level, budget: impact.budget,
           factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
-          goiY: sealedGoiY(goiYOf(impact)) } }
+          goiY: sealedGoiY(goiYOf(impact)) },
+        ...clauses }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
-      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' }
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định', ...clauses }
     }
   }
 

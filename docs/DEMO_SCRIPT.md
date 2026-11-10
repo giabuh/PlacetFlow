@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Kịch bản demo 15 phút
 
-Kịch bản cho buổi thuyết trình chung kết: người đứng máy làm theo bảng, mỗi dòng ghi việc làm và điều người xem thấy. Đường lui khi có sự cố ở cuối tài liệu.
+Kịch bản cho buổi thuyết trình chung kết, trên bản cài mặc định (doanh nghiệp mẫu). Người đứng máy làm theo bảng; mỗi dòng ghi việc làm và điều người xem thấy. Câu chốt xuyên suốt: **mỗi chữ ký đều có căn cứ**. Bộ mẫu trường đại học và các câu hỏi thêm là kịch bản phụ ở sau; đường lui ở cuối tài liệu.
+
+Một sợi chỉ chạy qua cả ba hồi: một đề nghị mua sắm 25 triệu đồng của Phòng Marketing.
 
 ## Chuẩn bị
 
@@ -9,13 +11,50 @@ Trước giờ demo, không tính vào 15 phút. Laptop và điện thoại củ
 
 ```bash
 hostname -I | awk '{print $1}'                         # IP LAN của laptop, ví dụ 192.168.1.20
-echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm vào chung và in vào mã QR (bỏ dòng cũ nếu đã có)
-./scripts/reset-demo.sh --yes                          # công ty thương mại mẫu như mới cài, giữ .env và model AI
+echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm vào chung, in vào mã QR của giấy và của Tờ căn cứ (bỏ dòng cũ nếu đã có)
+echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trên máy chủ (bỏ qua nếu .env đã có dòng này; nối bằng dấu phẩy với profile khác)
+./scripts/reset-demo.sh --yes                          # dữ liệu demo như mới cài, giữ .env và model AI, áp dụng PUBLIC_URL
 ./scripts/smoke.sh                                     # dịch vụ lõi và quy tắc chặn của cổng
 ```
 
-- Mở cổng 9080 trên tường lửa của laptop (ví dụ `sudo ufw allow 9080/tcp`) và mở thử `http://192.168.1.20:9080/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông. Muốn đăng nhập từ máy khác trong LAN, thêm `http://192.168.1.20:9080/*` vào `redirectUris` và `http://192.168.1.20:9080` vào `webOrigins` của client `dxos-web` ở trang quản trị Keycloak `http://127.0.0.1:8081/auth/admin`.
+- Bản cài phải là doanh nghiệp mẫu (mặc định; `DEMO_ORG` không đặt hoặc là `doanh-nghiep`). Máy đang chạy bộ mẫu trường thì xem kịch bản phụ "Bộ mẫu trường đại học".
+- Mở cổng 9080 trên tường lửa của laptop (ví dụ `sudo ufw allow 9080/tcp`) và mở thử `http://192.168.1.20:9080/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông. Muốn đăng nhập ứng dụng từ máy khác trong LAN, thêm `http://192.168.1.20:9080/*` vào `redirectUris` và `http://192.168.1.20:9080` vào `webOrigins` của client `dxos-web` (trong `platform/keycloak/realm-doanh-nghiep.json` trước khi dựng volume mới, hoặc ở trang quản trị Keycloak `http://127.0.0.1:8081/auth/admin`).
+- `PUBLIC_URL` được ghi vào QR lúc cấp giấy và vào Tờ căn cứ lúc mở hồ sơ; đổi sau thì giấy đã cấp không đổi theo. Mã QR của Tờ căn cứ mở hồ sơ trong ứng dụng và yêu cầu đăng nhập: điện thoại cần đăng nhập được vào địa chỉ này nếu muốn thử.
 - Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Xem ở máy riêng, không mở `.env` trên màn hình chiếu.
+- Mở sẵn bốn cửa sổ trình duyệt ẩn danh (hoặc bốn profile) tại `http://localhost:9080`:
+  - **Cửa sổ 1, người gửi:** `nv.mkt` (Vũ Đức Long, Nhân viên Marketing).
+  - **Cửa sổ 2, người duyệt:** `tp.mkt` (Hoàng Thu Hà, Trưởng phòng Marketing).
+  - **Cửa sổ 3, lãnh đạo:** `giamdoc` (Ban Giám đốc).
+  - **Cửa sổ 4, vận hành quy trình:** `qt.quytrinh` (quản trị quy trình, giữ vai trò `qt-tai-chinh` nên quản lý được ba quy trình chi).
+- Khởi động model AI: ở cửa sổ 4 mở **Quản lý quy trình › Quy trình**, **Tạo quy trình**, bấm **Vẽ giúp tôi** một lần với một câu bất kỳ rồi bỏ bản nháp. Lần đầu sau khi bật profile `ollama` còn phải đợi tải model (khoảng 2,5 GB).
+- Phiếu dự phòng: sau `reset-demo.sh`, cho `nv.mkt` gửi một đề nghị mua sắm nhỏ (ví dụ văn phòng phẩm 2 triệu), `tp.mkt` duyệt, rồi ghi lại mã phiếu (cuối địa chỉ in dưới mã QR). Không thu hồi phiếu này. Làm xong trước giờ demo để nó không nằm trong Hộp việc.
+- Mỗi lần duyệt thật làm giảm định mức còn lại của Phòng Marketing; chỉ diễn tập một lần rồi chạy lại `reset-demo.sh --yes`.
+
+## Kịch bản
+
+| Phút | Việc làm | Người xem thấy |
+|---|---|---|
+| 0:00–1:30 | **Nỗi đau.** Nêu câu hỏi: "Một khoản chi được duyệt. Sáu tháng sau, ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên số liệu nào?" ([PROBLEM.md](PROBLEM.md)). Chiếu `docs/design/so-do-kien-truc-dxos.png`. Chạy `./scripts/smoke.sh`. | Hai tầng: dịch vụ lõi không giao diện và ứng dụng quy trình. Cổng APISIX chặn lời gọi không token (401), chặn token người dùng gọi thẳng vào `/workflow` (403). |
+| **Hồi 1: Tờ căn cứ** | | |
+| 1:30–3:00 | **Cửa sổ 1** (`nv.mkt`): **Tạo đề nghị**, chọn **Đề nghị mua sắm**. Nội dung đề nghị "Mua máy in màu cho phòng Marketing", Loại chi **Thiết bị**, Số tiền `25000000`, Mã số thuế nhà cung cấp `9900100003`. Bấm **Kiểm tra trước khi gửi**, rồi **Gửi đề nghị**. | Biểu mẫu sinh từ quy trình. Số tiền nằm dưới ngưỡng Trưởng phòng của Marketing (50 triệu đồng) nên đề nghị đi tới `tp.mkt`, không tới Ban Giám đốc. Người gửi thấy các bước đã qua, đang chờ ai, bước còn lại; không thấy luồng nội bộ. |
+| 3:00–4:30 | **Cửa sổ 2** (`tp.mkt`), **Hộp việc**, mở đề nghị. Đọc bảng **Tác động nếu duyệt**: mức tác động, ngân sách Marketing đã dùng và đang chờ, các yếu tố kèm căn cứ; bấm một yếu tố để căn cứ sáng lên trong đồ thị. Chọn **Duyệt**, ghi ý kiến, bấm **Xác nhận**. | Người duyệt quyết định với số liệu tra từ các phòng ban trước mặt. Mọi con số là số thật của bản cài này, đọc trên màn hình. Cửa sổ 1: người gửi không thấy bảng tác động. |
+| 4:30–6:30 | **Cửa sổ 3** (`giamdoc`): thanh bên, nhóm **Thiết kế & vận hành**, **Hộp đen quyết định**; mở dòng vừa có. Đọc từ trên xuống: mức tác động, ngân sách lúc đó, mục **Căn cứ quy chế** (các Điều của "Quy chế chi tiêu nội bộ" mà quy trình mua sắm thực thi, mỗi Điều kèm bước hoặc dòng luật; bước vừa quyết định mang nhãn **Bước này**), rồi **Kiểm tra với sổ ghi**. Bấm **In tờ căn cứ**, mở bản xem trước khi in. | Hồ sơ trả lời ba câu: ai duyệt, theo Điều nào, trên số liệu nào. Ba dòng kiểm đều **Đạt** (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ ghi nguyên vẹn). Bản in có tiêu đề **Tờ căn cứ quyết định**, mã QR kèm dòng "Quét để mở hồ sơ này trong hệ thống (cần đăng nhập)" và mã ghi nhớ. Nói rõ: tờ này liệt kê các Điều khoản mà quy trình thực thi, không nói dòng luật nào đã khớp với riêng đề nghị này; sổ ghi cho thấy hồ sơ không bị sửa, không cho thấy quyết định đúng. |
+| 6:30–7:30 | **Cửa sổ 1**, mục **Văn bản**, **Tải PDF** ở phiếu phê duyệt vừa cấp. Mời người xem quét QR trên phiếu bằng điện thoại, hoặc mở `http://localhost:9080/v/<mã phiếu>` trên laptop và thả file PDF vào trang. | Điện thoại: **HỢP LỆ**, ngày cấp, hạn dùng, họ tên viết tắt của người nhận. Laptop: "Khớp với bản gốc". Phiếu chưa có chữ ký số ([LIMITATIONS.md](LIMITATIONS.md)). |
+| **Hồi 2: Quy chế đổi, hệ thống báo trước** | | |
+| 7:30–9:30 | **Cửa sổ 4** (`qt.quytrinh`): **Quản lý quy trình › Quy chế**, mở "Quy chế chi tiêu nội bộ" (bản 1, 6 Điều; Điều 2, 3, 4 và 6 đã nối với dòng luật hoặc bước duyệt). **Đăng phiên bản mới**, dán nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`, bấm **Đăng**. Bấm **So sánh với bản trước**; rồi **Xem quy chế**. | Điều 4 "đổi", Điều 7 "thêm"; dưới Điều 4 là các quy trình bị ảnh hưởng (mua sắm, tạm ứng, thanh toán) kèm số đề nghị đang chạy. Các liên kết của Điều 4 hiện **Cần xem lại**. |
+| 9:30–11:00 | Cùng màn hình, ở Điều 4 bấm **Mô phỏng thay đổi**. Đọc ô đã điền sẵn (ngưỡng Trưởng phòng và hạn mức năm của từng phòng), sửa nếu muốn, bấm **Chạy mô phỏng**. Đọc dòng tóm tắt và bảng các đề nghị đổi cấp duyệt. | Trên các đề nghị năm nay, hệ thống chạy lại bảng luật đang triển khai hai lần và cho biết bao nhiêu đề nghị sẽ đổi người duyệt, theo tháng. Mô phỏng chỉ cho biết ai sẽ duyệt theo luật mới, không đoán họ có duyệt hay không; không có gì được ghi lại hay thay đổi. Chưa triển khai gì. |
+| **Hồi 3: Thủ tục mới, nói bằng lời** | | |
+| 11:00–14:00 | **Cửa sổ 4**: **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** hiện các dòng ✓ và ⚠. Mời khán giả đặt tên một thủ tục; nếu không có, dùng câu: ở ô **Mô tả bằng lời, AI vẽ giúp** nhập "Quy trình đề nghị thuê dịch vụ ngoài: dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt" (đừng đặt tên trùng ba quy trình chi có sẵn), bấm **Vẽ giúp tôi**. Thanh trạng thái báo "Còn N việc trước khi triển khai" (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn): bấm chip đó để mở danh sách **Việc cần làm**, bấm **Đi tới** hoặc **Sửa giúp tôi**; với "ai được gửi" chọn **Để mọi người cùng gửi** (hoặc **Ai được gửi › Các nhóm sau** rồi chọn `nhan-vien`, để `nv.mkt` gửi được). Bấm **▶ Chạy thử**, nhập `25.000.000`, rồi `15.000.000`; bấm **Từng bước** để đi chậm. Bấm **Triển khai bản mới**. Cửa sổ 1: `nv.mkt` gửi một đề nghị mới với `25.000.000` rồi mở **Đề nghị của tôi** xem đang chờ ai. Người nhận là nhóm duyệt mà khối **Duyệt** trên sơ đồ khai báo, do trợ lý vẽ hoặc người trình bày chọn: kiểm tra khối đó trước khi triển khai, chọn nhóm `ban-giam-doc` thì cửa sổ 3 (`giamdoc`) thấy việc trong **Hộp việc**. | Các khối hiện lần lượt, chấm sáng đi đúng nhánh theo số tiền, không viết một dòng mã; nếu khối **Duyệt** khai báo `ban-giam-doc` thì Ban Giám đốc nhận việc ngay sau khi triển khai. Chạy thử không gửi đề nghị thật và không chạy AI. |
+| 14:00–15:00 | **Cửa sổ 3** (`giamdoc`): **Quản trị › Cài đặt**; ở mục **Từ ngữ** đặt "đề nghị" thành "phiếu yêu cầu", lưu, xem thanh bên đổi theo. Kết: cùng lõi này, `./scripts/init-env.sh --sach "<Tên đơn vị>"` dựng hệ thống trống cho tổ chức khác ([DEPLOY_FOR_ORGANIZATION.md](guides/DEPLOY_FOR_ORGANIZATION.md)). Nhắc lại câu chốt: mỗi chữ ký đều có căn cứ. | Tên và từ ngữ của tổ chức đổi được không cần sửa mã. |
+
+Sau buổi demo: ở **Quản trị › Cài đặt** bấm **Khôi phục mặc định** (hoặc chạy lại `./scripts/reset-demo.sh --yes`, cách này cũng đưa quy chế về bản 1 và quy trình về bản gốc).
+
+## Kịch bản phụ: AI làm giúp, người quyết định
+
+Khi muốn cho thấy AI làm giúp ở từng chỗ mà con người vẫn quyết định: trợ lý suy luận trước mắt, gợi ý cho người duyệt, thẻ Hôm nay anh/chị cần biết, quy trình tự cải tiến. Cùng bản cài doanh nghiệp mẫu và cùng phần chuẩn bị mạng ở trên; trợ lý dùng key Claude khi `.env` có `LLM_PROVIDER=anthropic`, nếu không thì dùng model trên máy.
+
+### Chuẩn bị
+
 - Mở sẵn ba cửa sổ trình duyệt ẩn danh (hoặc ba profile) tại `http://localhost:9080`:
   - **Cửa sổ 1, người gửi:** `tp.mkt` (Hoàng Thu Hà, Trưởng phòng Marketing).
   - **Cửa sổ 2, lãnh đạo:** `giamdoc` (Ban Giám đốc).
@@ -24,7 +63,7 @@ echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm và
 - Khởi động model: đăng nhập `nv.kho`, bấm **Hỏi trợ lý** và hỏi "Ngân sách năm nay còn bao nhiêu?". Đừng hỏi câu laptop trước, để người xem thấy lần chạy đầu.
 - Mở sẵn Chat (`http://localhost:9080/chat`) bằng `tp.mkt` ở một tab để thấy tin **Nhắc** tới.
 
-## Kịch bản
+### Các bước
 
 Câu chuyện: một công ty thương mại, việc đi qua nhiều phòng ban. AI làm giúp ở từng chỗ, con người vẫn là người quyết định, và quy trình tự tốt lên từ dữ liệu.
 
@@ -41,33 +80,14 @@ Câu chuyện: một công ty thương mại, việc đi qua nhiều phòng ban.
 
 Sau buổi demo: `DEMO=1 scripts/demo-qua-han.sh hoan-tac`, rồi chạy lại `./scripts/reset-demo.sh --yes` (bản triển khai mới của Mua sắm và các hồ sơ vừa tạo sẽ mất).
 
-## Kịch bản phụ: trường đại học (giấy xác nhận, mã QR, sửa sổ ghi)
+## Kịch bản phụ: bộ mẫu trường đại học
 
-Dùng bản cài trường đại học (`./scripts/reset-demo.sh --yes --goi truong`). Chuẩn bị mạng và QR như phần chính.
+Khi được hỏi "ngành khác dùng ra sao" hoặc muốn trình diễn giấy xác nhận sinh viên với AI sàng lọc. Cần bản cài trường: `./scripts/init-env.sh --truong` trên volume trống, rồi `./scripts/up.sh`; hoặc `DEMO_ORG=truong` trong `.env` rồi `./scripts/reset-demo.sh --yes`. Chuẩn bị (bản cài trường, không tính vào 15 phút):
 
-### Chuẩn bị
-
-Trước giờ demo, không tính vào 15 phút. Laptop và điện thoại của người xem dùng cùng một mạng wifi.
-
-```bash
-hostname -I | awk '{print $1}'                         # IP LAN của laptop, ví dụ 192.168.1.20
-echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm vào chung và in vào mã QR (bỏ dòng cũ nếu đã có)
-./scripts/reset-demo.sh --yes                          # dữ liệu demo như mới cài, giữ .env và model AI, áp dụng PUBLIC_URL
-./scripts/smoke.sh                                     # dịch vụ lõi và quy tắc chặn của cổng
-```
-
-- Mở cổng 9080 trên tường lửa của laptop (ví dụ `sudo ufw allow 9080/tcp`) và mở thử `http://192.168.1.20:9080/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông. Muốn đăng nhập ứng dụng từ máy khác trong LAN, thêm `http://192.168.1.20:9080/*` vào `redirectUris` và `http://192.168.1.20:9080` vào `webOrigins` của client `dxos-web` (trong `platform/keycloak/realm-dxos.json` trước khi dựng volume mới, hoặc ở trang quản trị Keycloak `http://127.0.0.1:8081/auth/admin`).
-- `PUBLIC_URL` được ghi vào QR lúc cấp giấy; đổi sau thì giấy đã cấp không đổi theo.
-- Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Xem ở máy riêng, không mở `.env` trên màn hình chiếu.
-- Mở sẵn ba cửa sổ trình duyệt ẩn danh (hoặc ba profile) tại `http://localhost:9080`:
-  - **Cửa sổ 1, người gửi:** `2280600001` (Nguyễn Văn An).
-  - **Cửa sổ 2, người duyệt:** `canbo.ctsv` (Phạm Hoa, Phòng CTSV).
-  - **Cửa sổ 3, vận hành và quản trị:** `admin` (giữ mọi vai trò: quản trị quy trình, Ban giám đốc, quản trị hệ thống).
+- Dùng cùng các bước `PUBLIC_URL`, `reset-demo.sh --yes`, `smoke.sh` ở mục Chuẩn bị. Mở ba cửa sổ: **Cửa sổ 1** `2280600001` (Nguyễn Văn An), **Cửa sổ 2** `canbo.ctsv` (Phạm Hoa, Phòng CTSV), **Cửa sổ 3** `admin` (giữ mọi vai trò: quản trị quy trình, Ban giám đốc, quản trị hệ thống).
 - Khởi động model: đăng nhập `2280600002` và gửi một đề nghị bất kỳ, hoặc chỉ bấm **Điền giúp** một lần. Đừng gửi bằng `2280600001`, vì sẽ làm nút duyệt hàng loạt ở phút 3:00 đếm thừa.
 - Giấy dự phòng: sau `reset-demo.sh`, cấp sẵn một giấy loại "Đi xe buýt" cho `2280600001` (gửi bằng An, duyệt bằng `canbo.ctsv`) và ghi lại mã giấy. Không thu hồi giấy này. Duyệt xong trước giờ demo để nó không nằm trong Hộp việc.
 - Giấy mẫu có sẵn của `2280600003` (để minh họa hết lượt vay vốn) không có file PDF: **Tải PDF** ở giấy đó báo "Văn bản này không có file PDF", đừng bấm trong demo.
-
-### Các bước
 
 | Phút | Việc làm | Người xem thấy |
 |---|---|---|
@@ -77,10 +97,12 @@ echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm và
 | 5:00–7:00 | **Cửa sổ 1** (đăng nhập lại An), mục **Văn bản**, **Tải PDF** ở giấy vừa cấp (giấy mới nhất, đứng trên giấy dự phòng). Chỉ ra tên đơn vị, hạn dùng, mã QR. Mời người xem quét QR bằng điện thoại của họ. Trên laptop mở `http://localhost:9080/v/<mã giấy>` và thả file PDF vừa tải vào trang. | Điện thoại: **HỢP LỆ**, "Nguyễn V. A.", `******0001`, ngày cấp, hạn dùng. Laptop: "Khớp với bản gốc". Điện thoại mở qua `http://` trong LAN không có hàm băm của trình duyệt nên chỉ laptop đối chiếu file. |
 | 7:00–8:00 | **Cửa sổ 2**, mục **Văn bản**, **Thu hồi** giấy vừa cấp (không phải giấy dự phòng), nhập lý do. Người xem tải lại trang trên điện thoại. | **ĐÃ THU HỒI**, kèm giờ thu hồi. |
 | 8:00–9:30 | Chạy `DEMO=1 scripts/demo-sua-so.sh sua <mã giấy>` (xóa dòng thu hồi và tính lại mọi mã băm sau nó), rồi `docker compose exec postgres psql -U postgres -c "SELECT api.verify_ledger()"`. Người xem tải lại trang trên điện thoại. | `verify_ledger` vẫn trả `{"ok": true, ...}`, nhưng điện thoại đã nhớ mốc sổ ghi từ lần quét trước nên báo **KHÔNG XÁC MINH ĐƯỢC** ([ADR 0008](adr/0008-moc-so-ghi.md)). |
-| 9:30–13:30 | **Cửa sổ 3** (`admin`): **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** hiện các dòng ✓ và ⚠. Ở ô **Mô tả bằng lời, AI vẽ giúp** nhập "Quy trình đề nghị mua sắm thiết bị: dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt", bấm **Vẽ giúp tôi**. Thanh dưới báo lỗi (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn): mở **Lỗi và cảnh báo**, sửa ở ngăn bên phải, chọn nhóm nhân viên được gửi. Mở **Bản đồ dữ liệu**. Bấm **▶ Chạy thử**, nhập `25.000.000`, rồi `15.000.000`; bấm **Từng bước** để đi chậm. Bấm **Triển khai bản mới**. Cửa sổ 1 đăng nhập `nv.qtvt`, gửi một đề nghị mua sắm `25.000.000`; cửa sổ 2 đăng nhập `bgd.hieutruong`, mở **Hộp việc**. | Một thủ tục doanh nghiệp mới chạy được mà không viết mã: các khối hiện lần lượt, ghi chú của trợ lý nằm ở thẻ **Trợ lý ghi chú**, chấm sáng đi đúng nhánh theo số tiền, Ban Giám đốc nhận việc ngay sau khi triển khai. |
+| 9:30–13:30 | **Cửa sổ 3** (`admin`): **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** hiện các dòng ✓ và ⚠. Ở ô **Mô tả bằng lời, AI vẽ giúp** nhập "Quy trình đề nghị mua sắm thiết bị: dưới 20 triệu do Trưởng phòng duyệt, từ 20 triệu trở lên chuyển Ban Giám đốc duyệt", bấm **Vẽ giúp tôi**. Thanh trạng thái báo "Còn N việc trước khi triển khai" (ví dụ chưa chọn ai được gửi, vì trợ lý không tự chọn): bấm chip đó để mở danh sách **Việc cần làm**, bấm **Đi tới** hoặc **Sửa giúp tôi**, chọn nhóm nhân viên được gửi. Mở **Bản đồ dữ liệu**. Bấm **▶ Chạy thử**, nhập `25.000.000`, rồi `15.000.000`; bấm **Từng bước** để đi chậm. Bấm **Triển khai bản mới**. Cửa sổ 1 đăng nhập `nv.qtvt`, gửi một đề nghị mua sắm `25.000.000`; cửa sổ 2 đăng nhập `bgd.hieutruong`, mở **Hộp việc**. | Một thủ tục doanh nghiệp mới chạy được mà không viết mã: các khối hiện lần lượt, ghi chú của trợ lý nằm ở thẻ **Trợ lý ghi chú**, chấm sáng đi đúng nhánh theo số tiền; nếu khối **Duyệt** khai báo nhóm Ban Giám đốc thì họ nhận việc ngay sau khi triển khai. |
 | 13:30–15:00 | **Cửa sổ 3**: **Trạng thái hệ thống** (sáu dịch vụ lõi, thời gian phản hồi). **Quản trị › Cài đặt**: ở mục **Từ ngữ** đặt "đề nghị" thành "phiếu yêu cầu", lưu, xem thanh bên đổi theo. Kết: cùng lõi này, `./scripts/init-env.sh --sach "<Tên đơn vị>"` dựng hệ thống trống cho tổ chức khác ([DEPLOY_FOR_ORGANIZATION.md](guides/DEPLOY_FOR_ORGANIZATION.md)). | Hệ thống tự báo sức khỏe các dịch vụ. Tên và từ ngữ của tổ chức đổi được không cần sửa mã. |
 
 Sau buổi demo: `DEMO=1 scripts/demo-sua-so.sh hoan-tac`; ở **Quản trị › Cài đặt** bấm khôi phục mặc định (hoặc chạy lại `./scripts/reset-demo.sh --yes`).
+
+Đường lui riêng của bộ mẫu trường: điện thoại không vào được LAN thì mở `http://localhost:9080/v/<mã giấy>` trên laptop (mã giấy là phần cuối địa chỉ in dưới mã QR, dòng "Kiểm tra tính xác thực tại"); điện thoại đã diễn tập trước khi đặt lại dữ liệu thì máy còn nhớ mốc của sổ cũ và báo **KHÔNG XÁC MINH ĐƯỢC** ngay lần quét đầu, nên trước giờ demo mở trang kiểm chứng, bấm "Quên mốc đã nhớ trên máy này" rồi "Xóa mốc và kiểm tra lại"; giấy vừa cấp gặp sự cố thì dùng giấy dự phòng cho phút 5:00 và 8:00 nhưng không thu hồi nó, bỏ qua phút 7:00.
 
 ## Kịch bản phụ: nạp gói trên bản sạch
 
@@ -96,7 +118,7 @@ Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài 
 Khi được hỏi "người không biết kỹ thuật tự vẽ được không". Đăng nhập `qt.quytrinh`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**, **▷ Tự vẽ từ đầu**.
 
 1. Khung vẽ toàn màn hình, chỉ có mốc **Người gửi nộp hồ sơ** và hai kết quả **Được duyệt**, **Bị từ chối**. Bấm mốc đầu: trình dựng **Biểu mẫu người gửi** ba cột; thêm trường Số tiền từ cột loại trường, xem bản xem trước ở giữa, đặt thiết lập ở cột phải (**Tiêu đề** luôn có).
-2. Bấm ⊕ trên đường nối đầu tiên để chèn khối **Duyệt**; ⊕ ở cổng "Chưa nối" để thêm nhánh. Thẻ khối hiện luôn nhóm duyệt, hạn xử lý; ô chưa điền hiện dòng nhắc xám.
+2. Bấm ⊕ trên đường nối ngay sau mốc gửi để chèn khối **Duyệt**; ⊕ ở cổng "Chưa nối" để thêm nhánh. Thẻ khối hiện luôn nhóm duyệt, hạn xử lý; ô chưa điền hiện dòng nhắc xám.
 3. Khối rẽ nhánh đọc như một câu: "Nếu Số tiền lớn hơn 50.000.000 thì …". Ô chọn biến chỉ liệt kê dữ liệu có sẵn tại khối đó; **Xem dạng bảng** hiện bảng luật; dòng **Còn lại** luôn nằm cuối.
 4. Chip ở thanh trạng thái ghi **Còn N việc trước khi triển khai**: mở danh sách, bấm **Đi tới** hay **Sửa giúp tôi** cho đến khi chip ghi **Sẵn sàng triển khai**.
 5. **▶ Chạy thử**: điền biểu mẫu với Số tiền 80.000.000; lần chạy diễn ra trên khung vẽ từng khối một, nhánh Giám đốc sáng lên kèm lý do chọn nhánh. **Chạy lại** để chạy lại. Rồi **Triển khai bản mới**.
@@ -223,10 +245,11 @@ Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ th
 
 ## Đường lui
 
-- **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã giấy>`. Mã giấy là phần cuối địa chỉ in dưới mã QR trong PDF (dòng "Kiểm tra tính xác thực tại"). Chiếu màn hình laptop; quét QR bằng điện thoại chỉ để minh họa.
+- **Điện thoại không vào được mạng LAN:** trên laptop mở `http://localhost:9080/v/<mã phiếu>` (phần cuối địa chỉ in dưới mã QR trong PDF, dòng "Kiểm tra tính xác thực tại"); chiếu màn hình laptop, quét QR bằng điện thoại chỉ để minh họa. Mã QR của Tờ căn cứ cần đăng nhập: nếu điện thoại không đăng nhập được thì chỉ cho xem bản xem trước khi in trên laptop.
 - **Điện thoại đã diễn tập trước khi đặt lại dữ liệu:** máy còn nhớ mốc của sổ cũ nên báo **KHÔNG XÁC MINH ĐƯỢC** ngay lần quét đầu. Trước giờ demo, mở trang kiểm chứng trên điện thoại, bấm "Quên mốc đã nhớ trên máy này" rồi "Xóa mốc và kiểm tra lại".
-- **Giấy vừa cấp gặp sự cố:** dùng giấy dự phòng cho phút 5:00 và 8:00, nhưng không thu hồi nó; bỏ qua phút 7:00.
-- **AI tắt hoặc chậm** (mất mạng tới Anthropic, hết hạn mức, Ollama chưa chạy): lượt gọi model bị hủy sau khoảng một phút; luật DMN vẫn quyết định, hồ sơ mang nhãn "AI không khả dụng", người duyệt tự đọc nội dung. Ở phút 9:30, nếu **Vẽ giúp tôi** không trả lời, chuyển sang **Nạp gói có sẵn** như kịch bản phụ.
-- **Worker không chạy (BFF lỗi):** sau 2 phút, bộ hẹn giờ trong BPMN đẩy hồ sơ sang cán bộ nhưng không có kết quả luật và nhãn AI; cán bộ xem và quyết định bằng tay. Kiểm tra `docker compose logs app`.
+- **Phiếu vừa cấp gặp sự cố:** dùng phiếu dự phòng cho phút 6:30, không thu hồi nó.
+- **Hồ sơ vừa duyệt chưa có trong Hộp đen quyết định:** tải lại trang; vẫn chưa có thì mở quyết định của phiếu dự phòng đã duyệt trước giờ demo, trang đọc giống nhau.
+- **AI tắt hoặc chậm** (chưa bật profile `ollama` hoặc model chưa tải xong; hết hạn mức hay mất mạng nếu đã bật Claude): lượt gọi model bị hủy sau khoảng một phút; luật DMN vẫn quyết định, hồ sơ mang nhãn "AI không khả dụng", người duyệt tự đọc nội dung. Ở hồi 3, nếu **Vẽ giúp tôi** không trả lời, chuyển sang **Nạp gói có sẵn** như kịch bản phụ "nạp gói trên bản sạch".
+- **Worker không chạy (BFF lỗi):** sau 2 phút, bộ hẹn giờ trong BPMN đẩy hồ sơ sang người duyệt nhưng không có kết quả luật và nhãn AI; người duyệt xem và quyết định bằng tay. Kiểm tra `docker compose logs app`.
 
-Kết quả đo AI để trả lời câu hỏi: [AI_EVALUATION.md](AI_EVALUATION.md#đánh-giá-sàng-lọc). Thêm quy trình bằng tệp: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
+Kết quả đo AI để trả lời câu hỏi (đo bằng Claude Haiku; mô hình tại chỗ chưa được đo trên mọi bộ): [AI_EVALUATION.md](AI_EVALUATION.md#đánh-giá-sàng-lọc). Thêm quy trình bằng tệp: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).

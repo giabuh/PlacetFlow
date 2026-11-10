@@ -79,3 +79,10 @@ export function changeText(c) {
   const parts = fields.filter(([f]) => (c.truoc?.[f] ?? null) !== (c.sau?.[f] ?? null)).map(([f, name, m]) => `${name}: ${show(c.truoc[f], m)} → ${show(c.sau[f], m)}`)
   return parts.join('; ') || 'Không đổi'
 }
+
+// The clauses sealed with a record: 'cu' = sealed before the field existed, 'loi' = they could not be read then, 'trong' = none linked.
+export const canCuView = (body) => {
+  if (body?.quyCheLoi) return { state: 'loi', clauses: [] }
+  if (!Array.isArray(body?.quyChe)) return { state: 'cu', clauses: [] }
+  return { state: body.quyChe.length ? 'ok' : 'trong', clauses: body.quyChe }
+}

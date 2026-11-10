@@ -29,7 +29,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 
 Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
 
-Cột đầu ghi vị trí trên thanh bên theo dạng **Mục › Thẻ**. Mục là một dòng ở thanh bên; thẻ là các tab trên đầu trang của mục đó, và thanh thẻ chỉ hiện khi bạn thấy từ hai thẻ trở lên. Mỗi người chỉ thấy các thẻ mình được mở; bấm một mục thì mở thẻ đầu tiên bạn thấy. Địa chỉ `#/…` cũ vẫn mở đúng thẻ.
+Cột đầu ghi vị trí trên thanh bên theo dạng **Mục › Thẻ**. Mục là một dòng ở thanh bên; thẻ là các tab trên đầu trang của mục đó, và thanh thẻ chỉ hiện khi bạn thấy từ hai thẻ trở lên. Mỗi người chỉ thấy các thẻ mình được mở; bấm một mục thì mở thẻ đầu bạn thấy. Địa chỉ `#/…` cũ vẫn mở đúng thẻ.
 
 ## Người gửi
 
@@ -65,7 +65,9 @@ Người thuộc một nhóm duyệt (ví dụ trưởng phòng, cán bộ phụ
 
    Mức chỉ để tham khảo và không đổi đường đi của hồ sơ; bạn quyết định. Người gửi không thấy mức này.
    Khi máy chủ có model nhúng, bảng còn liệt kê tối đa 3 **đề nghị có nội dung gần giống** trước đây, kèm số tiền, trạng thái và độ giống.
-   **Hộp đen quyết định:** với đề nghị chi, mỗi lần bạn quyết định, hệ thống niêm phong bảng tác động bạn vừa thấy. Mở **Hộp đen quyết định** để xem lại: mức, ngân sách, từng yếu tố, phiên bản đồ thị và ba dòng kiểm (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ nguyên vẹn). Không khớp thì hiện cảnh báo đỏ. Bản ghi có **Gợi ý của trợ lý** lúc đó thì hiện kết luận, các chip và dòng "Người duyệt theo gợi ý" hoặc "không theo gợi ý"; đầu danh sách có dòng "Người duyệt theo gợi ý của trợ lý n/m lần".
+   **Hộp đen quyết định:** với đề nghị chi, mỗi lần bạn quyết định, hệ thống niêm phong bảng tác động bạn vừa thấy. Mở **Hộp đen quyết định** để xem lại: mức, ngân sách, từng yếu tố, phiên bản đồ thị và mục **Căn cứ quy chế** (các Điều quy chế mà quy trình thực thi lúc quyết định, đã niêm phong cùng hồ sơ) và ba dòng kiểm (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ nguyên vẹn). Không khớp thì hiện cảnh báo đỏ. Ba dòng kiểm cho thấy hồ sơ không bị sửa sau khi niêm phong, không cho thấy quyết định đúng hay sai. Bản ghi có **Gợi ý của trợ lý** lúc đó thì hiện kết luận, các chip và dòng "Người duyệt theo gợi ý" hoặc "không theo gợi ý"; đầu danh sách có dòng "Người duyệt theo gợi ý của trợ lý n/m lần".
+
+   **In tờ căn cứ:** trên trang một bản ghi, bấm **In tờ căn cứ** để in thành một tờ có tiêu đề **Tờ căn cứ quyết định**, mã QR và dòng kiểm. Máy chủ chỉ trả bản ghi cho chính người quyết định, `ban-giam-doc` và `quan-tri-quy-trinh` của quy trình đó (người khác nhận "không tìm thấy"). Người quyết định mở được bản ghi của chính mình, kể cả khi quét QR (sau khi đăng nhập); người không được đọc sẽ thấy thông báo lỗi của máy chủ. Trang danh sách **Hộp đen quyết định** vẫn chỉ hiện cho `ban-giam-doc` và `quan-tri-quy-trinh`. Người ngoài quét QR không xem được vì còn phải đăng nhập. Tờ liệt kê các Điều quy trình thực thi, không nói dòng bảng luật nào đã khớp cho đề nghị đó. Bản ghi niêm phong trước khi có mục này ghi "Hồ sơ này được niêm phong trước khi có mục căn cứ quy chế".
 6. **Thu hồi văn bản:** ở **Văn bản**, bấm **Thu hồi** trên văn bản nhóm bạn đã cấp, nhập lý do. Trang kiểm chứng báo "Đã thu hồi" ngay.
 7. **Vận hành › Vướng mắc:** chọn một quy trình bạn duyệt để xem các lý do trả về hoặc từ chối lặp lại ở từ 3 đề nghị trở lên trong 12 tháng qua, kèm số lần, đơn vị và nhóm chi.
 

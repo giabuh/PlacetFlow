@@ -174,7 +174,8 @@ const allowed = computed(() => {
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
   if (['banSao', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
-  if (['hopDen', 'hopDenChiTiet'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
+  if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
   if (route.value.name === 'docs') return !loaded.value || issuing.value.capPhat
   return true
