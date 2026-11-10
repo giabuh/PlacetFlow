@@ -1,42 +1,61 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The assistant's reading as it happens (spec AI làm giúp, K3+K4): one card per step, left to right with arrows (top to
-     bottom when narrow, the floating panel included), each in the colour of what it reads, with the data it found as chips. -->
+<!-- The assistant's reading as a process line (spec AI làm giúp, K3+K4): one circle per step, joined by a track the colour
+     line runs along to the step being worked on; a running circle pulses, a finished one fills with the colour of what it
+     reads, the answer is the last circle. A circle opens what that step found, under the line. -->
 <script setup>
-import { LOAI, nutCua } from './suy-luan.js'
+import { computed, ref, watch } from 'vue'
+import { LOAI, nutCua, tienDo } from './suy-luan.js'
 
-defineProps({ buoc: { type: Array, required: true } })
-// Theme tokens per colour of LOAI: the card's edge and tint, the tag, the chips.
+const props = defineProps({ buoc: { type: Array, required: true }, xong: Boolean })
+const td = computed(() => tienDo(props.buoc, props.xong))
+const n = computed(() => td.value.steps.length)
+// Theme tokens per colour of LOAI.
 const TONE = {
-  violet: { the: 'border-violet bg-paper-soft', tag: 'bg-violet text-canvas', chip: 'border-violet text-violet' },
-  green: { the: 'border-green bg-green-tint', tag: 'bg-green text-canvas', chip: 'border-green text-green' },
-  blue: { the: 'border-blue bg-blue-tint', tag: 'bg-blue text-canvas', chip: 'border-blue text-blue-deep' },
-  amber: { the: 'border-amber bg-amber-tint', tag: 'bg-amber text-canvas', chip: 'border-amber text-amber' },
-  gold: { the: 'border-accent-500 bg-canvas', tag: 'bg-accent-500 text-charcoal', chip: 'border-accent-500 text-charcoal' },
+  violet: { fill: 'bg-violet border-violet text-canvas', ring: 'border-violet text-violet', halo: 'bg-violet', chip: 'border-violet text-violet' },
+  green: { fill: 'bg-green border-green text-canvas', ring: 'border-green text-green', halo: 'bg-green', chip: 'border-green text-green' },
+  blue: { fill: 'bg-blue border-blue text-canvas', ring: 'border-blue text-blue', halo: 'bg-blue', chip: 'border-blue text-blue-deep' },
+  amber: { fill: 'bg-amber border-amber text-canvas', ring: 'border-amber text-amber', halo: 'bg-amber', chip: 'border-amber text-amber' },
+  gold: { fill: 'bg-accent-500 border-accent-500 text-charcoal', ring: 'border-accent-500 text-charcoal', halo: 'bg-accent-500', chip: 'border-accent-500 text-charcoal' },
 }
-const RED = { the: 'border-red bg-red-tint', tag: 'bg-red text-canvas', chip: 'border-red text-red' }
-const toneOf = (b) => (b.trangThai === 'loi' ? RED : TONE[(LOAI[b.loai] ?? LOAI.khac).mau])
+const ICON = { hieu: '✦', ngan_sach: '₫', tim_ho_so: '▤', xem: '▤', tong_hop: 'Σ', ly_do: '↺', viet: '✎', 'de-nghi': '✉', 'ket-qua': '★', khac: '•' }
+const loai = (s) => LOAI[s.loai] ?? LOAI.khac
+const tone = (s) => TONE[loai(s).mau]
+const circle = (s) => (s.trangThai === 'loi' ? 'bg-red border-red text-canvas'
+  : s.trangThai === 'xong' ? tone(s).fill
+    : s.trangThai === 'dang' ? `bg-canvas ${tone(s).ring}` : 'bg-canvas border-ash text-silver')
+const TRANG_THAI = { xong: 'xong', dang: 'đang làm', loi: 'chưa làm được', cho: 'chưa tới' }
+
+// The step shown under the line: the one the person picked, else the latest that moved.
+const chon = ref(null)
+const latest = computed(() => [...props.buoc].reverse().find((s) => s.trangThai !== 'cho')?.ma ?? null)
+watch(() => props.buoc.length, (len) => { if (!len) chon.value = null })
+const shown = computed(() => td.value.steps.find((s) => s.ma === (chon.value ?? latest.value)) ?? null)
 </script>
 
 <template>
-  <div class="@container">
-    <ol class="flex flex-col gap-1 @3xl:flex-row @3xl:items-stretch" aria-live="polite">
-      <template v-for="(b, k) in buoc" :key="b.ma">
-        <li v-if="k" class="self-center text-title text-silver @3xl:self-center" aria-hidden="true"><span class="@3xl:hidden">↓</span><span class="hidden @3xl:inline">→</span></li>
-        <li class="flex min-w-0 flex-col gap-1.5 rounded-card border-2 p-2.5 @3xl:flex-1" :class="toneOf(b).the">
-          <div class="flex items-center gap-1.5">
-            <span class="rounded-pill px-2 py-0.5 text-micro font-semibold" :class="toneOf(b).tag">{{ k + 1 }}. {{ (LOAI[b.loai] ?? LOAI.khac).nhan }}</span>
-            <span v-if="b.trangThai === 'dang'" class="size-2 animate-pulse rounded-full bg-blue" role="img" aria-label="đang làm"></span>
-            <span v-else-if="b.trangThai === 'xong'" class="text-small font-semibold text-green" role="img" aria-label="xong">✓</span>
-            <span v-else class="text-small font-semibold text-red" role="img" aria-label="lỗi">!</span>
-          </div>
-          <p class="text-small font-medium wrap-anywhere">{{ b.nhan }}</p>
-          <p v-if="b.chiTiet" class="text-micro text-steel wrap-anywhere">{{ b.chiTiet }}</p>
-          <ul v-if="nutCua(b).hien.length" class="flex flex-wrap gap-1">
-            <li v-for="n in nutCua(b).hien" :key="n.key" class="max-w-full truncate rounded-pill border bg-canvas px-2 py-0.5 text-micro font-medium" :class="toneOf(b).chip" :title="n.nhan">{{ n.nhan }}</li>
-            <li v-if="nutCua(b).them" class="px-1 text-micro text-fog">+{{ nutCua(b).them }}</li>
-          </ul>
-        </li>
-      </template>
+  <div class="flex flex-col gap-4">
+    <ol class="relative flex" aria-label="Các bước trợ lý đã làm">
+      <!-- The track and the line, from the centre of the first circle to the centre of the last. -->
+      <li class="absolute top-5 h-1 -translate-y-1/2 rounded-full bg-ash" :style="{ left: `${50 / n}%`, right: `${50 / n}%` }" aria-hidden="true">
+        <span class="block h-full rounded-full bg-violet transition-all duration-700 ease-out" :style="{ width: `${td.fill}%` }"></span>
+      </li>
+      <li v-for="(s, k) in td.steps" :key="s.ma" class="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 px-1 text-center">
+        <button type="button" class="relative flex size-10 cursor-pointer items-center justify-center rounded-full border-2 text-body font-semibold transition-all duration-500"
+          :class="[circle(s), shown?.ma === s.ma ? 'scale-110 shadow-pop' : '']" :aria-pressed="shown?.ma === s.ma"
+          :aria-label="`Bước ${k + 1}: ${loai(s).nhan}, ${TRANG_THAI[s.trangThai] ?? s.trangThai}`" @click="chon = s.ma">
+          <span v-if="s.trangThai === 'dang'" class="absolute inset-0 animate-ping rounded-full opacity-40" :class="tone(s).halo" aria-hidden="true"></span>
+          <span class="relative" aria-hidden="true">{{ s.trangThai === 'loi' ? '!' : ICON[s.loai] ?? ICON.khac }}</span>
+        </button>
+        <span class="max-w-full truncate text-micro font-semibold" :class="s.trangThai === 'cho' ? 'text-silver' : 'text-charcoal'" :title="s.nhan">{{ loai(s).nhan }}</span>
+        <span v-if="s.chiTiet && s.ma !== 'hieu'" class="max-w-full truncate text-micro text-fog" :title="s.chiTiet">{{ s.chiTiet }}</span>
+      </li>
     </ol>
+    <div v-if="shown" class="flex flex-col gap-1.5 rounded-card border border-ash bg-paper-soft p-3" aria-live="polite">
+      <p class="text-small"><span class="font-semibold">{{ loai(shown).nhan }}:</span> {{ shown.nhan }}<span v-if="shown.chiTiet" class="text-fog"> · {{ shown.chiTiet }}</span></p>
+      <ul v-if="nutCua(shown, 6).hien.length" class="flex flex-wrap gap-1">
+        <li v-for="d in nutCua(shown, 6).hien" :key="d.key" class="max-w-full truncate rounded-pill border bg-canvas px-2 py-0.5 text-micro font-medium" :class="tone(shown).chip" :title="d.nhan">{{ d.nhan }}</li>
+        <li v-if="nutCua(shown, 6).them" class="px-1 text-micro text-fog">+{{ nutCua(shown, 6).them }}</li>
+      </ul>
+    </div>
   </div>
 </template>

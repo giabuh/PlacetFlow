@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { docSuyLuan, apBuoc, nutCua, LOAI, NO_ANSWER } from '../suy-luan.js'
+import { docSuyLuan, apBuoc, nutCua, tienDo, LOAI, NO_ANSWER } from '../suy-luan.js'
 import { giuNhap, layNhap } from '../nhap.js'
 
 const body = (...chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close() } })
@@ -49,4 +49,14 @@ test('the draft goes to the new-request page once, for its own process only', ()
   } finally {
     delete globalThis.sessionStorage
   }
+})
+
+test('the line runs to the first circle not done; the answer is the last circle and fills it all', () => {
+  const list = [{ ma: 'hieu', trangThai: 'xong' }, { ma: 'buoc-1', trangThai: 'xong' }, { ma: 'buoc-2', trangThai: 'dang' }, { ma: 'buoc-3', trangThai: 'loi' }]
+  const t = tienDo(list, false)
+  assert.deepEqual(t.steps.map((s) => s.ma), ['hieu', 'buoc-1', 'buoc-2', 'buoc-3', 'ket-qua'])
+  assert.deepEqual([t.reached, t.fill], [2, 50])
+  const done = tienDo(list.map((s) => ({ ...s, trangThai: s.trangThai === 'dang' ? 'xong' : s.trangThai })), true)
+  assert.deepEqual([done.reached, done.fill, done.steps.at(-1).trangThai], [4, 100, 'xong'])
+  assert.deepEqual([tienDo([], false).fill, tienDo([], false).steps.length], [100, 1])
 })

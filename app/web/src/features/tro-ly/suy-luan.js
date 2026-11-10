@@ -41,6 +41,7 @@ export const LOAI = {
   ly_do: { nhan: 'Lý do bị trả', mau: 'amber' },
   viet: { nhan: 'AI viết và đối chiếu', mau: 'violet' },
   'de-nghi': { nhan: 'Soạn đề nghị', mau: 'gold' },
+  'ket-qua': { nhan: 'Câu trả lời', mau: 'gold' },
   khac: { nhan: 'Tra cứu', mau: 'blue' },
 }
 
@@ -48,4 +49,13 @@ export const LOAI = {
 export function nutCua(b, max = 3) {
   const all = (b?.nut ?? []).filter((n) => n?.key && n.nhan)
   return { hien: all.slice(0, max), them: Math.max(0, all.length - max) }
+}
+
+// The track of circles: the steps so far and the answer as the last circle. The line runs to the first circle not done yet
+// (all of it once the answer is in); `fill` is its length in percent of the track.
+export function tienDo(list, xong) {
+  const steps = [...list, { ma: 'ket-qua', loai: 'ket-qua', trangThai: xong ? 'xong' : 'cho', nhan: xong ? 'Đã có câu trả lời' : 'Chờ các bước trên' }]
+  const first = steps.findIndex((s) => s.trangThai !== 'xong' && s.trangThai !== 'loi')
+  const reached = first < 0 ? steps.length - 1 : first
+  return { steps, reached, fill: steps.length > 1 ? Math.round((reached / (steps.length - 1)) * 100) : 100 }
 }

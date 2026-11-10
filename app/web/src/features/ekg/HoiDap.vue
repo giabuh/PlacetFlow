@@ -117,7 +117,7 @@ const close = () => { stack.value = []; nodeError.value = '' }
 
     <UiPanel v-if="buoc.length" title="Trợ lý đang suy luận" :description="loading ? 'Từng bước đọc dữ liệu bạn được xem' : 'Các bước đã làm'">
       <div class="flex flex-col gap-3">
-        <BuocSuyLuan :buoc="buoc" />
+        <BuocSuyLuan :buoc="buoc" :xong="!loading" />
       </div>
     </UiPanel>
 
