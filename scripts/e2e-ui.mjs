@@ -8,7 +8,6 @@
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
-// ONLY=vang-mat (same stack): the director's key people table and a trial of the head of Marketing away for 5 days.
 // ONLY=quy-che (same stack, after scripts/e2e-doanh-nghiep.sh): the seeded regulation's list and page for qt.quytrinh at 1440/390, the
 // comparison with version 1 and the Điều 1 proposals (one confirmed, one refused, all reset); a leader gets no register button.
 // ONLY=ban-sao (same stack): the director's digital twin at 1440/390: search, select, the panel and the list view, with axe.
@@ -1012,42 +1011,6 @@ async function quyCheFlow() {
   }
 }
 
-// Spec 8: the director reads the key people table and tries the head of Marketing away for 5 days, at 1440 and 390 px with axe.
-// The page needs no request to open; the stall line needs an open Marketing request, which scripts/e2e-doanh-nghiep.sh makes and rejects, so only the table and the summary are checked.
-async function vangMatFlow() {
-  for (const width of [1440, 390]) {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
-    const page = await ctx.newPage()
-    const errors = []
-    page.on('pageerror', (e) => errors.push(e.message))
-    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-    try {
-      await signIn(page, 'giamdoc')
-      await page.evaluate(() => { location.hash = '#/vang-mat' })
-      await settle(page)
-      await page.locator('main').getByText('Không ai giữ').filter({ visible: true }).first().waitFor({ timeout: 30_000 })
-      const table = await page.locator('main').innerText()
-      check(`vang-mat ${width}: the table shows "Không ai giữ" and "Một người"`, table.includes('Không ai giữ') && table.includes('Một người'))
-      check(`vang-mat ${width}: Trưởng phòng Marketing is listed`, table.includes('Trưởng phòng Marketing'))
-      check(`vang-mat ${width}: the table shows no undefined or NaN`, !/undefined|NaN/.test(table))
-      check(`vang-mat ${width}: no sideways scroll`, await noSideways())
-      await checkAxe(page, `vang-mat ${width} table`)
-      await page.getByRole('checkbox', { name: /Hoàng Thu Hà/ }).check()
-      await page.getByRole('button', { name: 'Thử', exact: true }).click()
-      await page.getByText('Nếu Hoàng Thu Hà vắng 5 ngày', { exact: false }).first().waitFor({ timeout: 30_000 })
-      const result = await page.locator('main').innerText()
-      check(`vang-mat ${width}: the summary names the person and the days`, result.includes('Nếu Hoàng Thu Hà vắng 5 ngày'))
-      check(`vang-mat ${width}: the result shows no undefined or NaN`, !/undefined|NaN/.test(result))
-      check(`vang-mat ${width}: result no sideways scroll`, await noSideways())
-      await checkAxe(page, `vang-mat ${width} result`)
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/vang-mat-${width}.png`, fullPage: true })
-    } catch (e) {
-      check(`vang-mat ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
-    }
-    check(`vang-mat ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
-    await ctx.close()
-  }
-}
 
 
 // Spec 6: the change-impact page on the enterprise stack (ONLY=thay-doi, after scripts/e2e-doanh-nghiep.sh has deployed a second
@@ -1166,7 +1129,6 @@ if (ONLY?.includes('nguon-goc')) await nguonGocFlow()
 if (ONLY?.includes('hop-den')) await hopDenFlow()
 if (ONLY?.includes('quy-che')) await quyCheFlow()
 if (ONLY?.includes('bai-hoc')) await baiHocFlow()
-if (ONLY?.includes('vang-mat')) await vangMatFlow()
 if (ONLY?.includes('thay-doi')) await thayDoiFlow()
 if (ONLY?.includes('ban-sao')) await banSaoFlow()
 if (ONLY?.includes('trinh-dien')) await trinhDienFlow()

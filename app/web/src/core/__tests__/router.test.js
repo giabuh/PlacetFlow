@@ -95,7 +95,3 @@ test('the operations board lives at #/van-hanh', () => {
   assert.equal(routeOf('operations', {}, { 'quy-trinh': 'xac-nhan-sinh-vien' }), '#/van-hanh?quy-trinh=xac-nhan-sinh-vien')
 })
 
-test('the absence page: #/vang-mat', () => {
-  assert.deepEqual(parseRoute('#/vang-mat'), { name: 'vangMat', params: {}, query: {} })
-  assert.equal(routeOf('vangMat'), '#/vang-mat')
-})

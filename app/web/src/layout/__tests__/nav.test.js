@@ -84,7 +84,7 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(routeOfItem('admin', ctx(['ban-giam-doc'])), { name: 'quyChe', params: {} })
   assert.deepEqual(routeOfItem('admin', ctx(['quan-tri-quy-trinh'])), { name: 'admin', params: {} })
   assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe'])
-  assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights', 'vangMat'])
+  assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights'])
   assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao'])
   // a unit head with insights and the integration map
   const mkt = ctx(['tp-mkt'], { reviewer: true, hasInsights: true, lienThong: true })
@@ -109,11 +109,9 @@ test('quick search lists pages and every shown tab as "Hub · Tab", with no id t
   const list = searchItems(ctx)
   const ids = list.map((i) => i.id)
   assert.equal(new Set(ids).size, ids.length)
-  assert.deepEqual(list.filter((i) => ['quyChe', 'vangMat', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
-    ['quyChe', 'Quản lý quy trình · Quy chế'], ['vangMat', 'Vận hành · Người then chốt']])
+  assert.deepEqual(list.filter((i) => ['quyChe', 'theoNgay', 'thayDoi'].includes(i.id)).map((i) => [i.id, i.title]), [
+    ['quyChe', 'Quản lý quy trình · Quy chế']])
   assert.ok(list.every((i) => i.icon))
-  assert.deepEqual(list.find((i) => i.sub === 'Thử vắng mặt'), { id: 'vangMat', title: 'Vận hành · Người then chốt', icon: 'activity', sub: 'Thử vắng mặt' })
-  assert.equal(pages().vangMat.title, 'Người then chốt', 'one name for the tab, the page and the search')
   assert.ok(list.some((i) => i.id === 'banSao' && i.sub === 'Bản sao số'))
   assert.ok(ids.includes('overview') && ids.includes('settings') && ids.includes('hopDen'))
   assert.ok(!ids.includes('lienThong') && !ids.includes('baiHoc'))
@@ -144,7 +142,6 @@ test('crumbs follow the route', () => {
   assert.equal(crumbOf(route('admin')), 'Quản lý quy trình / Quy trình')
   assert.equal(crumbOf(route('insights')), 'Vận hành / Vướng mắc')
   assert.equal(crumbOf(route('hopDen')), 'Thiết kế & vận hành / Hộp đen quyết định')
-  assert.equal(itemOf(route('vangMat')), 'operations')
   assert.equal(itemOf(route('thayDoi')), 'admin')
   assert.equal(itemOf(route('lienThong')), 'banSao')
 })
@@ -264,7 +261,7 @@ test('home page is in pages() and not listed as a sidebar item', () => {
 })
 
 test('hub member pages: every old route lights its hub, opens through its tab and keeps its own description', () => {
-  const lit = { admin: 'admin', quyChe: 'admin', thayDoi: 'admin', operations: 'operations', insights: 'operations', baiHoc: 'operations', vangMat: 'operations', banSao: 'banSao', theoNgay: 'banSao', lienThong: 'banSao', trinhDien: 'banSao' }
+  const lit = { admin: 'admin', quyChe: 'admin', thayDoi: 'admin', operations: 'operations', insights: 'operations', baiHoc: 'operations', banSao: 'banSao', theoNgay: 'banSao', lienThong: 'banSao', trinhDien: 'banSao' }
   for (const [name, hub] of Object.entries(lit)) assert.equal(itemOf(route(name)), hub, name)
   assert.equal(itemOf(route('canvas')), 'admin')
   assert.equal(itemOf(route('canvasOpen', { key: 'a' })), 'admin')
@@ -274,13 +271,12 @@ test('hub member pages: every old route lights its hub, opens through its tab an
   assert.equal(crumbOf(route('quyChe')), 'Quản lý quy trình / Quy chế')
   assert.equal(crumbOf(route('lienThong')), 'Đồ thị tổ chức / Liên thông dữ liệu')
   assert.equal(tabsOf('trinhDien', { roles: ['ban-giam-doc'] }), null)
-  assert.equal(pages().vangMat.desc, 'Ai đang giữ một mình vai trò duyệt, và nếu người đó vắng thì bao nhiêu hồ sơ phải chờ.')
   assert.deepEqual(routeOfItem('hopDen', { roles: ['ban-giam-doc'] }), { name: 'hopDen', params: {} })
 })
 
 test('visibility rules of every page (the sidebar and tab strips)', () => {
   const on = (id, roles, over = {}) => shown(id, { roles, reviewer: false, hasInsights: false, ...over })
-  for (const id of ['banSao', 'quyChe', 'vangMat']) {
+  for (const id of ['banSao', 'quyChe']) {
     assert.ok(on(id, ['ban-giam-doc']) && on(id, ['quan-tri-quy-trinh']) && !on(id, ['nhan-vien'], { reviewer: true }), id)
   }
   // Vướng mắc (the lessons engine): process admins act on it, reviewers of a process read it; #/bai-hoc is its old address.
