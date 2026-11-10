@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Operations board (K15, #/van-hanh): Kanban columns of open cases per process. -->
 <script setup>
-import { ref, computed, inject, watch, onMounted } from 'vue'
+import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
+import { showTarget } from '../../core/target.js'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
@@ -42,7 +43,11 @@ async function fetchBoard(key) {
   paths.value = null
   if (!key) return
   board.value = await api(`/operations/${encodeURIComponent(key)}`)
+  // A bulletin card about a step opens here with ?buoc=<step>: the page lands on that column once.
+  const step = route.value.query.buoc
+  if (step && !landed) { landed = true; await nextTick(); showTarget(`buoc-${step}`) }
 }
+let landed = false
 
 const loadAll = () => run('Đang tải…', async () => {
   loadError.value = ''
@@ -123,7 +128,7 @@ watch(inject(RELOAD), loadAll)
       <UiAlert v-if="board.limited">Chỉ hiện 1000 {{ t('hoSo') }} đầu tiên.</UiAlert>
 
       <div tabindex="0" role="region" :aria-label="`Các bước của ${t('quyTrinh')}`" class="flex flex-col gap-4 lg:flex-row lg:items-start lg:overflow-x-auto lg:pb-2">
-        <section v-for="col in board.columns" :key="col.id" :aria-labelledby="`col-${col.id}`"
+        <section v-for="col in board.columns" :id="`buoc-${col.id}`" :key="col.id" :aria-labelledby="`col-${col.id}`"
           class="flex min-w-0 flex-col gap-3 rounded-card border p-4 lg:w-72 lg:shrink-0"
           :class="col.id === 'auto' ? 'border-ash border-dashed bg-paper' : 'border-ash bg-paper-soft'">
           <div class="flex items-start justify-between gap-2">

@@ -5,7 +5,8 @@
      Laid out as the V2 sketch: the figures, today's bulletin, the flow and the quotas, then each process and what just
      happened. Questions go to the floating assistant (TroLyNoi), not a box on this page. -->
 <script setup>
-import { ref, computed, inject, watch, onMounted } from 'vue'
+import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
+import { showTarget } from '../../core/target.js'
 import { kc, api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
@@ -75,18 +76,15 @@ const load = () => run('Đang tải…', async () => {
     throw e
   }
   if (token === latest) data.value = answer
-  openLinkedQuota(answer)
+  openLinkedQuota()
 })
-// A bulletin item about a unit's budget opens here with ?dinh-muc=<unit>: show that quota's source once, on the first figures.
+// A bulletin item about a unit's budget opens here with ?dinh-muc=<unit> (the card sits on this page): land on that quota.
 const route = inject(ROUTE, null)
-let linked = false
-function openLinkedQuota(answer) {
-  const code = route?.value.query?.['dinh-muc']
-  if (linked || !code) return
-  linked = true
-  const quota = answer.quotas?.find((x) => x.code === code)
-  if (quota) openSource({ so: 'quota.used', donVi: quota.code }, `Định mức ${quota.unit}`)
+const quotaCode = computed(() => route?.value.query?.['dinh-muc'])
+function openLinkedQuota() {
+  if (quotaCode.value) nextTick(() => showTarget(`dinh-muc-${quotaCode.value}`))
 }
+watch(quotaCode, openLinkedQuota)
 
 watch(days, (n) => {
   keepDays(n)
@@ -178,7 +176,7 @@ const closeSource = () => { sourceToken++; source.value = null }
       </UiStatCard>
     </div>
 
-    <BanTinPanel :ban-tin="banTin" :can-ask="hoiDap" @hoi="askFromCard" />
+    <BanTinPanel :ban-tin="banTin" :can-ask="hoiDap" @hoi="askFromCard" @open="(l) => l.query?.['dinh-muc'] && nextTick(() => showTarget(`dinh-muc-${l.query['dinh-muc']}`))" />
 
     <template v-if="data">
       <!-- One grid: with the leader's quotas, what just happened sits under the flow; else beside it. -->

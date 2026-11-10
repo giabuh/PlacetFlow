@@ -4,6 +4,7 @@
      administrator. -->
 <script setup>
 import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
+import { showTarget } from '../../core/target.js'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import BanDoMap from './BanDoMap.vue'
@@ -28,10 +29,17 @@ const load = () => run('Đang tải…', async () => {
   map.value = m.value
   if (r.status === 'rejected') registryError.value = r.reason?.message || 'Chưa tải được danh sách nguồn dữ liệu.'
   else registry.value = r.value
-  if (toConfirm) { toConfirm = false; await nextTick(); document.getElementById('viec-cho-xac-nhan')?.scrollIntoView({ block: 'start' }) }
+  if (toConfirm) {
+    toConfirm = false
+    await nextTick()
+    // ?xung-dot=<id> names the conflict: land on its row, else on the list.
+    if (!showTarget(`xung-dot-${conflict}`)) document.getElementById('viec-cho-xac-nhan')?.scrollIntoView({ block: 'start' })
+  }
 })
 // A bulletin item about a data conflict opens here with ?muc=xac-nhan: the page scrolls to the confirmations once.
-let toConfirm = inject(ROUTE, null)?.value.query?.muc === 'xac-nhan'
+const linkQuery = inject(ROUTE, null)?.value.query ?? {}
+let toConfirm = linkQuery.muc === 'xac-nhan'
+const conflict = linkQuery['xung-dot']
 onMounted(load)
 const mine = ref(null)
 // Files count from the files this viewer answers for (all of them for the administrator); read sources from the map.

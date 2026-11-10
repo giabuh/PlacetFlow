@@ -80,16 +80,16 @@ test('items are ordered by level, then kind, then key', () => {
   assert.deepEqual(items.map((i) => `${i.code}${i.key}`), ['a1', 'a2', 'b1'])
 })
 
-test('every item opens the place where it is handled', () => {
+test('every item opens the place where it is handled, naming the item to land on', () => {
   const items = bulletinOf({ data: DATA, today: TODAY })
   const link = (code) => of(items, code)[0].link
   assert.deepEqual(link('sharedContact'), { route: 'banSao', query: { nut: VENDOR.key } })
-  assert.deepEqual(link('dataConflict'), { route: 'lienThong', query: { muc: 'xac-nhan' } })
+  assert.deepEqual(link('dataConflict'), { route: 'lienThong', query: { muc: 'xac-nhan', 'xung-dot': String(of(items, 'dataConflict')[0].key.split(':')[1]) } })
   assert.deepEqual(link('budgetRunOut'), { route: 'overview', query: { 'dinh-muc': 'dieu-hanh' } })
   assert.deepEqual(link('warrantySoon'), { route: 'lienThong', query: {} })
   const [od] = overdueItems([{ createTime: '2026-10-30T00:00:00Z', processDefinitionId: 'mua-sam:3:x', taskDefinitionKey: 'tp', name: 'TP duyệt' }],
     { now: Date.parse('2026-11-07T00:00:00Z'), names: new Map() })
-  assert.deepEqual(od.link, { route: 'operations', query: { 'quy-trinh': 'mua-sam' } })
+  assert.deepEqual(od.link, { route: 'operations', query: { 'quy-trinh': 'mua-sam', buoc: 'tp' } })
 })
 
 test('every item carries the facts its card needs', () => {

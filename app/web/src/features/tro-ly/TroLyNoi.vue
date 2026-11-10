@@ -142,13 +142,16 @@ const panelStyle = computed(() => {
 })
 
 const onKey = (e) => { if (e.key === 'Escape' && open.value) open.value = false }
+// Going to another page closes the window (the talk stays), so the page it leads to is not hidden.
+const shut = () => { open.value = false }
 onMounted(() => {
+  addEventListener('hashchange', shut)
   try { const s = JSON.parse(store?.getItem(SPOT_KEY) ?? 'null'); if (s) spot.value = s } catch { /* default spot */ }
   fit()
   addEventListener('keydown', onKey)
   addEventListener('resize', fit)
 })
-onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListener('resize', fit) })
+onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListener('resize', fit); removeEventListener('hashchange', shut) })
 </script>
 
 <template>

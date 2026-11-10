@@ -105,7 +105,7 @@ const openColumns = computed(() => [
     </UiPanel>
     <UiPanel id="viec-cho-xac-nhan" flush title="Việc đang chờ xác nhận" :description="`Theo ${t('donVi')} được giao; dữ liệu lệch chưa có nguồn gốc để đối chiếu nằm cuối.`">
       <UiTable :columns="openColumns" :rows="open" :page-size="20" empty="Không có việc nào đang chờ.">
-        <template #cell-title="{ row }"><span class="whitespace-normal">{{ row.title }}</span></template>
+        <template #cell-title="{ row }"><span :id="`xung-dot-${row.id}`" class="whitespace-normal">{{ row.title }}</span></template>
         <template #cell-owner="{ row }"><span :class="row.unit ? '' : 'text-fog'">{{ row.owner }}</span></template>
         <template #cell-state="{ row }">
           <UiBadge :tone="OPEN_STATE[row.state]?.tone ?? 'neutral'">{{ OPEN_STATE[row.state]?.label ?? row.state }}</UiBadge>
