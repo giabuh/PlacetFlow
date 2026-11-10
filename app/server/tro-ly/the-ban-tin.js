@@ -26,10 +26,10 @@ function body(item, viewer) {
     case 'budgetRunOut': return { so: f.daysLeft, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `${ten(f.unitName, 6)} hết ngân sách trước cuối năm`,
       nut: [{ ma: 'hoi', nhan: 'Hỏi trợ lý', cau: `Ngân sách ${f.unitName} còn bao nhiêu, đề nghị nào đang chờ?` }] }
     case 'dataConflict': return { so: f.days > 0 ? f.days : 'Mới', nhanSo: f.days > 0 ? 'ngày chưa sửa' : 'phát hiện hôm nay',
-      ketLuan: `${ten(f.concept)} ${ten(f.vendor)} lệch giữa hai phòng`, nut: [] }
-    case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${ten(f.vendor)} trùng liên hệ với nội bộ`,
+      ketLuan: `${ten(f.concept, 3)} ${ten(f.vendor, 5)} lệch giữa hai phòng`, nut: [] }
+    case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${ten(f.vendor, 5)} trùng liên hệ với nội bộ`,
       nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }] }
-    case 'warrantySoon': return { so: f.days, nhanSo: 'ngày nữa hết hạn', ketLuan: `${ten(f.name)} sắp hết hạn`, nut: [] }
+    case 'warrantySoon': return { so: f.days, nhanSo: 'ngày nữa hết hạn', ketLuan: `${ten(f.name, 7)} sắp hết hạn`, nut: [] }
     default: return { so: null, nhanSo: '', ketLuan: ten(item.text), nut: [] }
   }
 }

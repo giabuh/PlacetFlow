@@ -54,8 +54,8 @@ test('a unit name with a dash is kept whole when it fits, and a cut never ends o
   const b = (unitName) => theOf(item('budgetRunOut', 'cao', { unitName, daysLeft: 9, left: 1 }), LEADER).ketLuan
   assert.equal(b('Phòng Hành chính - Tổng hợp'), 'Phòng Hành chính - Tổng hợp hết ngân sách trước cuối năm')
   assert.equal(b('Phòng Hành chính - Tổng hợp và Quản trị'), 'Phòng Hành chính - Tổng hợp và… hết ngân sách trước cuối năm')
-  const s = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In - Mẫu Việt' }), LEADER).ketLuan
-  assert.equal(s, 'Công ty In - Mẫu… trùng liên hệ với nội bộ')
-  const d = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In Mẫu - Việt' }), LEADER).ketLuan
-  assert.equal(d, 'Công ty In Mẫu… trùng liên hệ với nội bộ')
+  const s = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In - Mẫu Việt Nam' }), LEADER).ketLuan
+  assert.equal(s, 'Công ty In - Mẫu Việt… trùng liên hệ với nội bộ')
+  const d = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In Mẫu Việt - Nam' }), LEADER).ketLuan
+  assert.equal(d, 'Công ty In Mẫu Việt… trùng liên hệ với nội bộ')
 })
