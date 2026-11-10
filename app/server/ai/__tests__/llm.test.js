@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
+import { providerOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat, ollamaChat } from '../llm.js'
 import { toolArgs } from '../agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -104,4 +104,24 @@ test('a model without server-side fallback gets no fallback parameter; model and
   assert.equal(body.fallbacks, undefined)
   assert.equal(seen[0].headers.get('anthropic-beta'), null)
   assert.deepEqual(body.output_config, { effort: 'medium' })
+})
+
+test('the local model writing text instead of the one tool asked for is asked once more with its schema as the reply format', async () => {
+  const TOOL = { type: 'function', function: { name: 'tra_loi', parameters: { type: 'object', properties: { cau_tra_loi: { type: 'string' } } } } }
+  const sent = []
+  const replies = [{ role: 'assistant', content: 'Phòng Marketing đã chi 5 đ.' }, { role: 'assistant', content: '{"cau_tra_loi":"Đã chi 5 đ."}' }]
+  const fetch = async (_url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, json: async () => ({ choices: [{ message: replies[sent.length - 1] }] }) } }
+  const m = await ollamaChat([{ role: 'user', content: 'q' }], [TOOL], { fetch })
+  assert.deepEqual(toolArgs(m, 'tra_loi'), { cau_tra_loi: 'Đã chi 5 đ.' })
+  assert.equal(sent.length, 2)
+  assert.deepEqual(sent[1].response_format.json_schema.schema, TOOL.function.parameters)
+  assert.equal(sent[1].tools, undefined)
+
+  const once = []
+  const call = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'tra_loi', arguments: '{}' } }] }
+  await ollamaChat([{ role: 'user', content: 'q' }], [TOOL], { fetch: async (_u, init) => { once.push(init); return { ok: true, json: async () => ({ choices: [{ message: call }] }) } } })
+  assert.equal(once.length, 1)
+  const plain = []
+  await ollamaChat([{ role: 'user', content: 'q' }], undefined, { fetch: async (_u, init) => { plain.push(init); return { ok: true, json: async () => ({ choices: [{ message: { content: 'x' } }] }) } } })
+  assert.equal(plain.length, 1)
 })
