@@ -112,7 +112,8 @@ test('summarize: no history in any view gives zeros, null trends and null averag
   const reviewer = summarize(input({ view: 'reviewer' }))
   assert.equal(reviewer.chart.kind, 'lines')
   assert.ok(reviewer.chart.series.every((s) => s.values.length === 30 && s.values.every((v) => v === 0)))
-  assert.deepEqual(summarize(input({ view: 'leader' })).chart, { kind: 'bars', rows: [{ key: 'p', name: 'Quy trình P', approved: 0, rejected: 0, running: 0 }] })
+  const leader = summarize(input({ view: 'leader' })).chart
+  assert.deepEqual([leader.kind, leader.series.map((x) => x.id)], ['lines', ['incoming', 'finished']])
   assert.deepEqual(summarize(input({ view: 'leader', quotas: [] })).quotas, [])
   assert.deepEqual(summarize(input({ view: 'admin' })).table, [{ key: 'p', name: 'Quy trình P', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null }])
 })
@@ -192,7 +193,7 @@ test('summarize reviewer: instances and tasks outside the process scope are left
   assert.ok(o.activity.every((a) => !a.text.includes('Ngoài phạm vi')))
 })
 
-test('summarize leader: approved and rejected by end time, average hours, AI warning rate, bars, quotas', () => {
+test('summarize leader: approved and rejected by end time, average hours, AI warning rate, arrivals and ends per day, quotas', () => {
   const a = ago(3 * DAY)
   const b = ago(5 * DAY)
   const o = summarize(input({
@@ -226,13 +227,8 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
 
   assert.deepEqual(o.table[0], { key: 'p', name: 'Quy trình P', running: 1, approved: 1, rejected: 1, avgHours: 15, aiWarnRate: 50 })
   assert.deepEqual(o.table[1], { key: 'q', name: 'Quy trình Q', running: 4, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null })
-  assert.deepEqual(o.chart, {
-    kind: 'bars',
-    rows: [
-      { key: 'q', name: 'Quy trình Q', approved: 0, rejected: 0, running: 4 },
-      { key: 'p', name: 'Quy trình P', approved: 1, rejected: 1, running: 1 },
-    ],
-  })
+  const per = (id) => o.chart.series.find((x) => x.id === id).values.reduce((x, y) => x + y, 0)
+  assert.deepEqual([o.chart.kind, per('incoming'), per('finished')], ['lines', 2, 2], 'in the period: a and b arrived, a and b ended')
   assert.deepEqual(o.quotas[0], { code: 'Khoa Công nghệ thông tin', unit: 'Khoa Công nghệ thông tin', used: 30000000, limit: 100000000, left: 70000000 })
   assert.equal(o.progress, null)
   assertFinite(o)
@@ -243,7 +239,7 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
 
   const admin = summarize(input({ view: 'admin', quotas: [{ don_vi: 'X', han_muc: 1, da_duyet: 0, con_lai: 1 }] }))
   assert.equal(admin.quotas, null)
-  assert.equal(admin.chart.kind, 'bars')
+  assert.equal(admin.chart.kind, 'lines')
 })
 
 test('summarize: average hours keeps one decimal', () => {

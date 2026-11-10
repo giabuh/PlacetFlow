@@ -37,7 +37,7 @@ export function bulletinOf({ data, today }) {
       units: c.unit ? [c.unit] : [], leadersOnly: false,
       facts: { concept: CONCEPT_LABEL[c.concept] ?? c.concept, vendor: c.vendor?.label ?? 'một nhà cung cấp', days },
       text: `${what} khác nhau giữa ${c.master} và ${c.deviating}, ${days > 0 ? `đã treo ${days} ngày` : 'mới phát hiện hôm nay'}.`,
-      path: [...(c.vendor ? [{ node: c.vendor.key, label: c.vendor.label }] : []), { fact: `${c.master} ≠ ${c.deviating}` }], link: { route: 'lienThong', query: { muc: 'xac-nhan' } } })
+      path: [...(c.vendor ? [{ node: c.vendor.key, label: c.vendor.label }] : []), { fact: `${c.master} ≠ ${c.deviating}` }], link: { route: 'lienThong', query: { muc: 'xac-nhan', 'xung-dot': String(c.id) } } })
   }
   const year = today.slice(0, 4)
   const yearEnd = `${year}-12-31`
@@ -90,7 +90,7 @@ export function overdueItems(tasks, { now, names }) {
     return { key: `overdue:${s.id}`, code: 'overdue', level: days >= T.overdueHighDays ? 'cao' : 'trung-binh', units: [], leadersOnly: false,
       facts: { count: s.count, process: s.process, step: s.step, processKey: s.key, stepKey: s.stepKey, days },
       text: `${s.count} hồ sơ "${s.process}" đang chờ ở bước "${s.step}" quá ${OVERDUE_HOURS / 24} ngày, lâu nhất ${days} ngày.`,
-      path: [{ fact: `${s.process} · ${s.step}` }], link: { route: 'operations', query: { 'quy-trinh': s.key } } }
+      path: [{ fact: `${s.process} · ${s.step}` }], link: { route: 'operations', query: { 'quy-trinh': s.key, buoc: s.stepKey } } }
   }))
 }
 

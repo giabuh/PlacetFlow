@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// A link that names one thing on a page (a bulletin card's button) lands on it: the page scrolls to the element and rings it
+// for a moment, a table cell ringing its whole row. False when the element is not on the page (yet).
+const RING = ['ring-2', 'ring-amber', 'ring-offset-2', 'rounded-card', 'transition-shadow']
+export function showTarget(id, { ms = 3000 } = {}) {
+  const found = typeof document !== 'undefined' && document.getElementById(id)
+  if (!found) return false
+  const el = found.closest('tr') ?? found
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  el.classList.add(...RING)
+  setTimeout(() => el.classList.remove(...RING), ms)
+  return true
+}

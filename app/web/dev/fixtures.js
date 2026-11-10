@@ -821,8 +821,12 @@ export function overview(who, days, empty = false) {
     const [running, approved, rejected, avgHours, aiWarnRate] = PER_PROCESS[key]
     return { key, name: NAME[key], running: now(running), approved: period(approved), rejected: period(rejected), avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
   })
-  const total = (r) => r.approved + r.rejected + r.running
-  const bars = { kind: 'bars', rows: [...table].sort((a, b) => total(b) - total(a)).map(({ key, name, approved, rejected, running }) => ({ key, name, approved, rejected, running })) }
+  // Leader and admin: requests arriving and ending per day, as the BFF answers.
+  const flow = () => {
+    const labels = dayLabels(days)
+    const series = (f) => labels.map((_, i) => (empty ? 0 : f(i)))
+    return { kind: 'lines', labels, series: [{ id: 'incoming', label: 'Hồ sơ đến', values: series((i) => (i * 5 + 2) % 6) }, { id: 'finished', label: 'Kết thúc', values: series((i) => (i * 3 + 1) % 5) }] }
+  }
   const base = { view, days, limited: false, cards: [], chart: null, progress: null, table: null, quotas: null, activity }
 
   if (view === 'requester') {
@@ -874,7 +878,7 @@ export function overview(who, days, empty = false) {
       statCard('finished', 'Hồ sơ kết thúc trong kỳ', finished, { trend: trendOf(finished, view === 'leader' ? period(62) : 0) }),
       statCard('issued', 'Văn bản đã cấp trong kỳ', issued, { trend: trendOf(issued, period(48)) }),
     ],
-    chart: bars,
+    chart: flow(),
     table,
     quotas: view === 'leader'
       ? (empty ? [] : [['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]]

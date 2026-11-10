@@ -3,11 +3,13 @@
 <script setup>
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
-import { input } from '../../ui/classes.js'
+import { input, textarea } from '../../ui/classes.js'
 
 defineProps({ fields: { type: Array, required: true } })
 const values = defineModel({ type: Object, required: true })
 const emit = defineEmits(['upload'])
+// Fields people write sentences in (an opinion, a reason, a note): a box that wraps and grows with the text.
+const PROSE = new Set(['comment', 'exceptionNote', 'lyDo', 'note', 'ghiChuPhong'])
 const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : undefined)
 </script>
 
@@ -19,6 +21,8 @@ const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : un
     <input v-else-if="f.id === 'attachment'" :id="`f-${f.id}`" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt"
       class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper"
       @change="emit('upload', $event, f.id)" />
+    <textarea v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
+      :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
     <input
       v-else
       :id="`f-${f.id}`"

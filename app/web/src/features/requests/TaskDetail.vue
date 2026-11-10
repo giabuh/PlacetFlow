@@ -101,6 +101,7 @@ onMounted(loadImpact)
 watch(() => [props.task.id, props.impact, props.initialImpact], loadImpact)
 const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
 const hasAside = computed(() => (isReview.value || isStaff.value) && !!(lienThong.value || verdict.value || linked.value.length || props.task.ai || showImpact.value))
+const twoColumns = computed(() => hasAside.value && (!collapsible.value || showDetails.value))
 
 const budgetSource = computed(() => impact.value?.budget ?? (impact.value?.goiY?.nganSach ? {
   limit: impact.value.goiY.nganSach.han,
@@ -257,15 +258,17 @@ const download = (key) => runTask('Đang tải…', async () => {
     </GoiYTroLy>
 
     <div v-if="collapsible">
-      <UiButton :aria-expanded="showDetails" aria-controls="case-details" @click="showDetails = !showDetails">
+      <UiButton :aria-expanded="showDetails" :aria-controls="hasAside ? 'case-details case-aside' : 'case-details'" @click="showDetails = !showDetails">
         {{ `${showDetails ? '▾' : '▸'} Chi tiết ${t('hoSo')}` }}
       </UiButton>
     </div>
 
-    <!-- From lg, when expanded, the case floats left (two thirds) and the department data floats right. -->
-    <div id="case-details" :hidden="collapsible && !showDetails"
-      :class="[collapsible && !showDetails ? 'hidden' : 'flex flex-col gap-4', hasAside && 'lg:flow-root']">
-      <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`" :class="hasAside ? 'lg:float-left lg:w-2/3' : ''">
+    <!-- From lg, when expanded: the case with the decision right under it (two thirds), the department data beside them, so
+         a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
+    <div class="flex flex-col gap-4" :class="twoColumns && 'lg:grid lg:grid-cols-3 lg:items-start'">
+    <div class="contents" :class="twoColumns && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
+    <div id="case-details" :hidden="collapsible && !showDetails" :class="collapsible && !showDetails ? 'hidden' : 'flex flex-col gap-4'">
+      <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
         <div class="flex flex-col gap-4">
           <dl v-if="isReview || isStaff" class="grid gap-2.5 sm:grid-cols-2">
             <div v-for="d in task.details" :key="d.id" class="min-w-0 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5"
@@ -310,8 +313,29 @@ const download = (key) => runTask('Đang tải…', async () => {
           </details>
         </div>
       </UiPanel>
+    </div>
 
-      <aside v-if="hasAside" class="flex min-w-0 flex-col gap-4 lg:float-right lg:w-1/3 lg:pl-4" aria-label="Dữ liệu liên thông">
+    <div ref="decisionBox" class="max-lg:order-last">
+      <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
+        <div class="flex flex-col gap-4">
+          <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">
+            <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
+            <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
+          </div>
+          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien') : task.form" /></div>
+          <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
+        </div>
+
+        <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
+        <template #footer>
+          <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
+        </template>
+      </UiPanel>
+    </div>
+    </div>
+
+      <aside v-if="hasAside" id="case-aside" :hidden="collapsible && !showDetails" class="min-w-0 flex-col gap-4" :class="collapsible && !showDetails ? 'hidden' : 'flex'" aria-label="Dữ liệu liên thông">
         <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
         <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
         <UiPanel v-if="verdict" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
@@ -337,23 +361,5 @@ const download = (key) => runTask('Đang tải…', async () => {
       </aside>
     </div>
 
-    <div ref="decisionBox" :class="hasAside && (!collapsible || showDetails) ? 'lg:w-2/3' : ''">
-      <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
-        <div class="flex flex-col gap-4">
-          <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">
-            <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
-            <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
-          </div>
-          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien') : task.form" /></div>
-          <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
-        </div>
-
-        <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
-        <template #footer>
-          <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
-        </template>
-      </UiPanel>
-    </div>
   </form>
 </template>

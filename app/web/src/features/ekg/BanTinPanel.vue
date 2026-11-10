@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- "Hôm nay anh/chị cần biết" at the top of the overview (spec AI làm giúp, K2): up to 5 cards, each one big number, a short
-     verdict and the buttons the reader presses. Nothing is sent before the reader confirms in a dialog; "Giao tạm" and
-     "Đã kiểm tra" need a reason. The assistant's summary sits folded below; a quiet line when nothing needs attention. -->
+<!-- "Hôm nay anh/chị cần biết" on the overview (spec AI làm giúp, K2): up to 5 cards, each a level tag with its number, a
+     short verdict, the detail in two lines and the buttons the reader presses. Nothing is sent before the reader confirms in a dialog; "Giao tạm" and
+     "Đã kiểm tra" need a reason. The assistant's summary opens from the heading; a quiet line when nothing needs attention. -->
 <script setup>
 import { computed, inject, ref, watch } from 'vue'
 import { api } from '../../core/api.js'
@@ -16,11 +16,15 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ banTin: Object, callApi: { type: Function, default: api } })
+// canAsk: the reader may ask the assistant; without it a card's "Hỏi trợ lý" would lead nowhere, so it is left out.
+const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true } })
 const emit = defineEmits(['open', 'hoi'])
 const navigate = inject(NAVIGATE, null)
 
 const MAX_CARDS = 5
+const TAG = { chan: 'bg-red-tint text-red-deep', 'luu-y': 'bg-amber-tint text-charcoal', ok: 'bg-green-tint text-green' }
+const BUTTON = ['primary', 'secondary']
+const MUC = { chan: 'Cần xử lý', 'luu-y': 'Lưu ý', ok: 'Ổn' }
 const NUMBER = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
 const STRIPE = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
 const clock = (at) => {
@@ -41,6 +45,9 @@ watch(() => props.banTin, () => {
 
 const cards = computed(() => (props.banTin?.the ?? []).filter((c) => !gone.value.has(c.key)))
 const shown = computed(() => (expanded.value ? cards.value : cards.value.slice(0, MAX_CARDS)))
+// As many columns as cards up to three, and four as two by two, so a row is never left with one card or a gap.
+const columns = computed(() => ({ 1: '', 2: 'md:grid-cols-2', 4: 'md:grid-cols-2' })[shown.value.length] ?? 'md:grid-cols-2 lg:grid-cols-3')
+const buttonsOf = (c) => (props.canAsk ? c.nut : c.nut.filter((n) => n.ma !== 'hoi'))
 const extraCount = computed(() => Math.max(0, cards.value.length - MAX_CARDS))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
 
@@ -136,46 +143,45 @@ const close = () => {
     </p>
   </div>
   <section v-else-if="banTin?.syncedAt" aria-labelledby="ban-tin-tieu-de" class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h3 id="ban-tin-tieu-de" class="font-display text-heading font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
-      <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h3 id="ban-tin-tieu-de" class="font-display text-title font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
+      <span class="flex flex-wrap items-center gap-3">
+        <button v-if="banTin.summary" type="button" class="cursor-pointer text-small font-medium text-violet hover:underline" :aria-expanded="showSummary"
+          aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">✦ {{ showSummary ? 'Ẩn tóm tắt của trợ lý' : 'Tóm tắt của trợ lý' }}</button>
+        <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
+      </span>
+    </div>
+    <div v-if="banTin.summary && showSummary" id="ban-tin-tom-tat" class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-4 py-3">
+      <DauAi v-if="banTin.summary.by === 'ai'" nhan="AI tóm tắt" />
+      <p class="wrap-anywhere">{{ banTin.summary.text }}</p>
+      <small class="text-micro text-fog">
+        {{ banTin.summary.by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
+      </small>
     </div>
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
     <p v-if="note" role="status" class="text-small font-semibold text-green">{{ note }}</p>
 
-    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <li v-for="c in shown" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2.5 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
-        <p v-if="c.so != null" class="flex flex-wrap items-baseline gap-x-2">
-          <span class="font-display text-stat font-extrabold leading-none tabular-nums" :class="NUMBER[c.muc] ?? 'text-steel'">{{ c.so }}</span>
-          <span class="text-small text-fog">{{ c.nhanSo }}</span>
-        </p>
-        <p class="font-semibold wrap-anywhere">{{ c.ketLuan }}</p>
-        <div class="mt-auto flex flex-wrap gap-2">
-          <UiButton v-for="(n, i) in c.nut" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="i === 0 ? 'primary' : 'secondary'" @click="press(c, n)">{{ n.nhan }}</UiButton>
+    <ul class="grid gap-3" :class="columns">
+      <li v-for="c in shown" :key="c.key" :class="[card, 'flex min-w-0 flex-col gap-2 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
+        <div class="flex items-start justify-between gap-3">
+          <span class="shrink-0 rounded-pill px-2.5 py-0.5 text-micro font-semibold" :class="TAG[c.muc] ?? 'bg-paper text-steel'">{{ MUC[c.muc] ?? 'Cần biết' }}</span>
+          <span v-if="c.so != null || c.nhanSo" class="min-w-0 text-right text-micro text-fog wrap-anywhere">
+            <strong v-if="c.so != null" class="font-semibold tabular-nums" :class="NUMBER[c.muc] ?? 'text-steel'">{{ c.so }}</strong> {{ c.nhanSo }}
+          </span>
         </div>
-        <button type="button" class="cursor-pointer self-start text-micro text-fog underline" :aria-expanded="detail === c.key"
-          @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? '▾' : '▸' }} Chi tiết</button>
-        <div v-if="detail === c.key" class="flex flex-col gap-1 text-micro text-steel wrap-anywhere">
-          <p>{{ c.chiTiet }}</p>
-          <p v-if="c.canCu?.length">Căn cứ: {{ pathText(c.canCu) }}</p>
+        <p class="text-title font-semibold wrap-anywhere">{{ c.ketLuan }}</p>
+        <p class="text-small text-steel wrap-anywhere" :class="detail === c.key ? '' : 'line-clamp-2'">{{ c.chiTiet }}</p>
+        <p v-if="detail === c.key && c.canCu?.length" class="text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(c.canCu) }}</p>
+        <button type="button" class="cursor-pointer self-start text-micro text-fog hover:underline" :aria-expanded="detail === c.key"
+          @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? '▾ Thu gọn' : '▸ Chi tiết' }}</button>
+        <!-- The first button leads; a third reads as a link, so three buttons still fit one row of a card. -->
+        <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ash pt-3">
+          <UiButton v-for="(n, i) in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="BUTTON[i] ?? 'link'" @click="press(c, n)">{{ n.nhan }}</UiButton>
         </div>
       </li>
     </ul>
     <div v-if="extraCount > 0">
       <UiButton size="sm" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Thu gọn' : `Xem thêm ${extraCount} việc` }}</UiButton>
-    </div>
-
-    <div v-if="banTin.summary">
-      <button type="button" class="cursor-pointer text-small text-fog underline" :aria-expanded="showSummary" @click="showSummary = !showSummary">
-        {{ showSummary ? '▾' : '▸' }} Tóm tắt của trợ lý
-      </button>
-      <div v-if="showSummary" class="mt-1.5">
-        <DauAi v-if="banTin.summary.by === 'ai'" nhan="AI tóm tắt" />
-        <p class="wrap-anywhere">{{ banTin.summary.text }}</p>
-        <small class="mt-1 block text-micro text-fog">
-          {{ banTin.summary.by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
-        </small>
-      </div>
     </div>
 
     <UiDialog :open="!!dialog" :title="dialog ? TITLE[dialog.kind] : 'Bản tin'" :description="dialog ? DESCRIBE[dialog.kind] : undefined"

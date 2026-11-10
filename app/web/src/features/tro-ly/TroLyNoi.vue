@@ -1,27 +1,262 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- One assistant on every page (spec AI làm giúp, K3+K4): a button at the bottom right opens the same box as Tổng quan,
-     beside the page (not over it), so what the person was doing stays in view. Esc or the button closes it. -->
+<!-- One assistant on every page but the canvas (spec AI làm giúp, K3+K4), as a chat: a round button that can be dragged
+     anywhere opens a messenger-style window beside it. The person's messages are blue on the right, the assistant's grey
+     on the left with the sources it read; suggestion bubbles float above the box. The talk is kept for this sign-in
+     (hoi-thoai.js): closing the window, a reload or another page keeps it. Esc closes the window. -->
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import HoiDap from '../ekg/HoiDap.vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { kc, stream } from '../../core/api.js'
+import { NAVIGATE } from '../../core/run.js'
+import { t } from '../../core/terms.js'
+import { asked } from './ask.js'
+import { apBuoc, docSuyLuan } from './suy-luan.js'
+import { giuNhap } from './nhap.js'
+import { gon } from './gon.js'
+import { budgetBar } from '../ekg/impact.js'
+import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.js'
+import { readTalk, writeTalk, clampSpot, suggestionsFor } from './hoi-thoai.js'
+import BuocSuyLuan from './BuocSuyLuan.vue'
+import GoiYTroLy from './GoiYTroLy.vue'
+import GiaDiem from './GiaDiem.vue'
+import NutDoThi from '../ekg/NutDoThi.vue'
+import UiButton from '../../ui/UiButton.vue'
 
 defineProps({ busy: String })
+const SIZE = 56
+const store = (() => { try { return localStorage } catch { return null } })()
+const user = kc.tokenParsed?.preferred_username
+const sid = kc.tokenParsed?.sid ?? kc.sessionId
+
 const open = ref(false)
+const tin = ref(readTalk(store, user, sid))
+watch(tin, (v) => writeTalk(store, user, sid, v), { deep: true })
+const question = ref('')
+const loading = ref(false)
+const buoc = ref([])
+const nut = ref(null)
+const list = ref(null)
+const box = ref(null)
+const navigate = inject(NAVIGATE, null)
+
+// A question a page handed over (see ask.js) opens the window with it typed in; the person still sends it.
+watch(asked, (a) => { if (a?.text) { question.value = String(a.text).slice(0, MAX); show() } }, { immediate: true })
+
+async function show() {
+  open.value = true
+  await nextTick()
+  scrollDown()
+  box.value?.focus()
+}
+const scrollDown = () => { if (list.value) list.value.scrollTop = list.value.scrollHeight }
+
+let abort = null
+onBeforeUnmount(() => abort?.abort())
+async function send(text = question.value) {
+  if (!canAsk(text, loading.value)) return
+  const cau = text.trim().slice(0, MAX)
+  question.value = ''
+  tin.value = [...tin.value, { ai: false, text: cau }]
+  loading.value = true
+  buoc.value = []
+  nut.value?.close()
+  await nextTick(); scrollDown()
+  abort = new AbortController()
+  try {
+    const answer = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}`, { signal }),
+      onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e); nextTick(scrollDown) }, signal: abort.signal })
+    tin.value = [...tin.value, { ai: true, cau, answer }]
+  } catch (e) {
+    if (e?.name !== 'AbortError') tin.value = [...tin.value, { ai: true, error: errorText(e) }]
+  } finally {
+    loading.value = false
+    await nextTick(); scrollDown()
+  }
+}
+function onEnter(e) {
+  if (e.shiftKey || e.isComposing) return
+  e.preventDefault()
+  send()
+}
+const fresh = () => { abort?.abort(); tin.value = []; buoc.value = []; question.value = '' }
+const suggestions = computed(() => (loading.value ? [] : suggestionsFor(EXAMPLES, tin.value)))
+const lastAi = computed(() => tin.value.findLastIndex((m) => m.ai))
+
+const goiYOf = (m) => m.answer?.chi?.goiY ?? null
+const barOf = (m) => {
+  const n = goiYOf(m)?.nganSach
+  return n && budgetBar({ limit: n.han, approved: n.daDung, pending: 0, amount: n.khoanNay })
+}
+// "Mở biểu mẫu đã điền": the draft goes to its form; the person checks it and presses Gửi there.
+function moBieuMau(m) {
+  if (!m.answer?.deNghi) return
+  giuNhap(m.answer.deNghi, m.cau)
+  navigate?.('start', { key: m.answer.deNghi.key })
+}
+
+// The launcher: dragged anywhere on screen (kept in this browser), a press without moving opens or closes.
+const SPOT_KEY = 'dxos-tro-ly-vi-tri'
+const spot = ref({ right: 16, bottom: 16 })
+const view = ref({ w: 1440, h: 900 })
+const fit = () => {
+  view.value = { w: innerWidth, h: innerHeight }
+  spot.value = clampSpot(spot.value, innerWidth, innerHeight, SIZE)
+}
+let drag = null
+function down(e) {
+  if (e.button !== 0) return
+  drag = { x: e.clientX, y: e.clientY, from: { ...spot.value }, moved: false }
+  e.currentTarget.setPointerCapture(e.pointerId)
+}
+function move(e) {
+  if (!drag) return
+  const dx = e.clientX - drag.x
+  const dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 6) return
+  drag.moved = true
+  spot.value = clampSpot({ right: drag.from.right - dx, bottom: drag.from.bottom - dy }, innerWidth, innerHeight, SIZE)
+}
+function up() {
+  if (!drag) return
+  const moved = drag.moved
+  drag = null
+  if (moved) { try { store?.setItem(SPOT_KEY, JSON.stringify(spot.value)) } catch { /* the spot is a convenience */ } return }
+  toggle()
+}
+const toggle = () => (open.value ? (open.value = false) : show())
+// The window sits beside the launcher, on the side with room; on a phone it takes the screen.
+const PANEL_W = 384
+const panelStyle = computed(() => {
+  const { w, h } = view.value
+  if (w < 640) return { left: '12px', right: '12px', top: '12px', bottom: `${spot.value.bottom + SIZE + 8}px` }
+  const height = Math.min(620, h - 32)
+  const btnTop = h - spot.value.bottom - SIZE
+  const btnLeft = w - spot.value.right - SIZE
+  const clampX = (x) => Math.min(Math.max(16, x), w - PANEL_W - 16)
+  const clampY = (y) => Math.min(Math.max(16, y), h - height - 16)
+  const px = (left, top) => ({ left: `${left}px`, top: `${top}px`, height: `${height}px` })
+  // Above or below when it fits there, else to the side, so the window never covers its own button.
+  if (btnTop - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop - 8 - height)
+  if (spot.value.bottom - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop + SIZE + 8)
+  const left = btnLeft >= PANEL_W + 24 ? btnLeft - 8 - PANEL_W : btnLeft + SIZE + 8
+  return px(clampX(left), clampY(btnTop + SIZE / 2 - height / 2))
+})
+
 const onKey = (e) => { if (e.key === 'Escape' && open.value) open.value = false }
-// Going to another page ("Mở biểu mẫu đã điền" among them) closes it, so the form is not hidden on a phone.
+// Going to another page closes the window (the talk stays), so the page it leads to is not hidden.
 const shut = () => { open.value = false }
-onMounted(() => { addEventListener('keydown', onKey); addEventListener('hashchange', shut) })
-onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListener('hashchange', shut) })
+onMounted(() => {
+  addEventListener('hashchange', shut)
+  try { const s = JSON.parse(store?.getItem(SPOT_KEY) ?? 'null'); if (s) spot.value = s } catch { /* default spot */ }
+  fit()
+  addEventListener('keydown', onKey)
+  addEventListener('resize', fit)
+})
+onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListener('resize', fit); removeEventListener('hashchange', shut) })
 </script>
 
 <template>
   <div class="print:hidden">
-    <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý"
-      class="fixed inset-x-4 bottom-20 top-20 z-40 overflow-y-auto rounded-card border border-ash bg-paper p-3 shadow-pop sm:left-auto sm:w-full sm:max-w-xl">
-      <HoiDap compact :busy="busy" />
+    <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :style="panelStyle"
+      class="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-ash bg-canvas shadow-overlay sm:w-chat">
+      <header class="flex items-center gap-3 border-b border-ash px-4 py-3">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="size-5" fill="currentColor"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
+        </span>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-title font-semibold text-charcoal">Trợ lý</h2>
+          <p class="truncate text-micro text-fog">Trả lời từ dữ liệu bạn được xem, kèm nguồn</p>
+        </div>
+        <button v-if="tin.length" type="button" class="cursor-pointer rounded-pill px-2 py-1 text-micro text-steel hover:bg-paper" @click="fresh">Trò chuyện mới</button>
+        <button type="button" aria-label="Đóng trợ lý" class="flex size-8 cursor-pointer items-center justify-center rounded-pill text-steel hover:bg-paper" @click="open = false">
+          <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+
+      <div ref="list" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-paper-soft px-3 py-4" aria-live="polite">
+        <div class="flex items-end gap-2">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
+          <p class="max-w-4/5 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
+            Chào anh/chị. Hỏi tôi về chi tiêu, ngân sách hay {{ t('deNghi') }} của {{ t('donVi') }}; tôi chỉ đọc dữ liệu anh/chị được xem và luôn kèm nguồn.
+          </p>
+        </div>
+
+        <template v-for="(m, i) in tin" :key="i">
+          <div v-if="!m.ai" class="flex justify-end">
+            <p class="max-w-4/5 rounded-lg rounded-br-input bg-blue px-3.5 py-2.5 text-small whitespace-pre-line text-canvas wrap-anywhere">{{ m.text }}</p>
+          </div>
+          <div v-else class="flex items-end gap-2">
+            <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
+            <p v-if="m.error" class="max-w-4/5 rounded-lg rounded-bl-input bg-red-tint px-3.5 py-2.5 text-small text-red-deep" role="alert">{{ m.error }}</p>
+            <div v-else class="flex min-w-0 max-w-4/5 flex-col gap-2 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
+              <p class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
+              <ul v-if="m.answer.citations?.length" class="flex flex-wrap gap-1.5" aria-label="Nguồn">
+                <li v-for="c in m.answer.citations" :key="c.key" class="min-w-0 max-w-full">
+                  <button v-if="c.open" type="button" class="block max-w-full cursor-pointer truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
+                    :disabled="nut?.busy" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
+                  <span v-else class="block max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-steel" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</span>
+                </li>
+              </ul>
+              <GoiYTroLy v-if="i === lastAi && goiYOf(m)?.chips.length" :goi-y="goiYOf(m)">
+                <template v-if="barOf(m) || goiYOf(m).gia" #hinh>
+                  <div v-if="barOf(m)" class="relative flex h-3 overflow-hidden rounded-pill bg-paper" role="img"
+                    :aria-label="`Đã dùng ${gon(goiYOf(m).nganSach.daDung)} · khoản này ${gon(goiYOf(m).nganSach.khoanNay)} · còn ${gon(goiYOf(m).nganSach.con)}`">
+                    <span class="bg-steel" :style="{ width: `${barOf(m).approved}%` }"></span>
+                    <span :class="barOf(m).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${barOf(m).amount}%` }"></span>
+                  </div>
+                  <GiaDiem v-if="goiYOf(m).gia" :gia="goiYOf(m).gia" />
+                </template>
+              </GoiYTroLy>
+              <div v-if="m.answer.deNghi" class="flex flex-col items-start gap-1">
+                <UiButton size="sm" variant="primary" @click="moBieuMau(m)">Mở biểu mẫu đã điền</UiButton>
+                <span class="text-micro text-fog">Chưa gửi đi; anh/chị kiểm tra rồi tự bấm Gửi.</span>
+              </div>
+              <span class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="loading" class="flex items-end gap-2" role="status">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
+          <div class="min-w-0 max-w-4/5 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small">
+            <BuocSuyLuan v-if="buoc.length" :buoc="buoc" :xong="false" />
+            <span v-else class="flex gap-1 py-1" aria-label="Trợ lý đang trả lời">
+              <span class="size-2 animate-bounce rounded-pill bg-fog"></span>
+              <span class="size-2 animate-bounce rounded-pill bg-fog"></span>
+              <span class="size-2 animate-bounce rounded-pill bg-fog"></span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Suggestion bubbles float above the box, as quick replies do. -->
+      <div v-if="suggestions.length" class="flex gap-2 overflow-x-auto bg-paper-soft px-3 pt-1 pb-2.5" aria-label="Gợi ý câu hỏi">
+        <button v-for="s in suggestions" :key="s" type="button" :disabled="!!busy"
+          class="shrink-0 cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1.5 text-micro font-medium whitespace-nowrap text-blue shadow-subtle hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55"
+          @click="send(s)">{{ s }}</button>
+      </div>
+      <form class="flex items-end gap-2 border-t border-ash bg-canvas px-3 py-2.5" @submit.prevent="send()">
+        <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>
+        <textarea id="tro-ly-cau" ref="box" v-model="question" rows="1" :maxlength="MAX" placeholder="Nhắn cho trợ lý…"
+          class="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-ash bg-paper px-3.5 py-2 text-small text-charcoal placeholder:text-silver focus:border-blue focus:bg-canvas focus:outline-none"
+          @keydown.enter="onEnter"></textarea>
+        <button type="submit" aria-label="Gửi" :disabled="!canAsk(question, loading || !!busy)"
+          class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-pill bg-blue text-canvas transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:bg-ash disabled:text-fog">
+          <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 001.4 1.1z" /></svg>
+        </button>
+      </form>
+      <NutDoThi ref="nut" />
     </section>
-    <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open"
-      class="fixed bottom-4 right-4 z-40 cursor-pointer rounded-full border-2 border-blue-deep bg-blue px-4 py-2.5 text-small font-semibold text-canvas shadow-pop transition hover:bg-blue-deep"
-      @click="open = !open">{{ open ? 'Đóng trợ lý' : 'Hỏi trợ lý' }}</button>
+
+    <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open" :aria-label="open ? 'Đóng trợ lý' : 'Mở trợ lý'"
+      :title="open ? 'Đóng trợ lý' : 'Trợ lý (kéo để đổi chỗ)'" :style="{ right: `${spot.right}px`, bottom: `${spot.bottom}px` }"
+      class="fixed z-40 flex size-14 cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition-colors select-none hover:bg-blue-deep"
+      @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
+      <svg v-if="!open" viewBox="0 0 24 24" class="size-7" aria-hidden="true">
+        <path fill="currentColor" d="M12 2C6.5 2 2 6.1 2 11.2c0 2.9 1.4 5.4 3.7 7.1V22l3.4-1.9c.9.3 1.9.4 2.9.4 5.5 0 10-4.1 10-9.2S17.5 2 12 2z" />
+        <path class="fill-blue" d="M12 6.5l1.1 3.1 3.1 1.1-3.1 1.1L12 15l-1.1-3.2-3.1-1.1 3.1-1.1z" />
+      </svg>
+      <svg v-else viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      <span v-if="loading && !open" class="absolute top-0 right-0 size-3.5 animate-pulse rounded-pill border-2 border-canvas bg-green" aria-hidden="true"></span>
+    </button>
   </div>
 </template>

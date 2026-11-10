@@ -81,9 +81,9 @@ test('pressing "Duyệt" pre-selects approve and focuses the decision field with
   assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
   assert.equal(page.el('f-comment').value, 'Bạn bổ sung báo giá chi tiết.')
 
-  assert.equal(page.find((p) => p['aria-controls'] === 'case-details')?.props['aria-expanded'], false)
+  assert.equal(page.find((p) => p['aria-controls']?.startsWith('case-details'))?.props['aria-expanded'], false)
   await page.press('▸ Chi tiết hồ sơ')
-  assert.equal(page.find((p) => p['aria-controls'] === 'case-details')?.props['aria-expanded'], true)
+  assert.equal(page.find((p) => p['aria-controls']?.startsWith('case-details'))?.props['aria-expanded'], true)
   page.unmount()
 })
 

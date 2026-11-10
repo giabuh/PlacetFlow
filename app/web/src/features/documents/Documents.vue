@@ -79,6 +79,11 @@ const shown = computed(() => {
   const byStatus = statusFilter.value === 'all' ? docs.value : docs.value.filter((d) => d.status === statusFilter.value)
   return filterRows(byStatus, query.value, searchFields)
 })
+// Two rows of cards at first (three a row on a wide screen); "Xem thêm" adds two rows; a new filter starts over.
+const STEP = 6
+const limit = ref(STEP)
+watch([statusFilter, query], () => { limit.value = STEP })
+const visible = computed(() => shown.value.slice(0, limit.value))
 
 function docCode(d) {
   const year = d.issued_at ? new Date(d.issued_at).getFullYear() : 2026
@@ -152,7 +157,7 @@ watch(inject(RELOAD), load)
     </div>
 
     <ul v-if="shown.length" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      <li v-for="d in shown" :key="d.id" class="flex flex-col justify-between gap-3 p-4" :class="card">
+      <li v-for="d in visible" :key="d.id" class="flex flex-col justify-between gap-3 p-4" :class="card">
         <div class="flex flex-col gap-3">
           <div class="flex items-start justify-between gap-3">
             <div class="flex min-w-0 flex-col gap-1">
@@ -200,7 +205,14 @@ watch(inject(RELOAD), load)
       </li>
     </ul>
 
-    <UiPanel v-else :title="`${T('vanBan')} đã cấp`">
+    <div v-if="shown.length > STEP" class="flex flex-wrap items-center justify-center gap-3">
+      <span class="text-small text-fog">Đang hiện {{ visible.length }} / {{ shown.length }} {{ t('vanBan') }}</span>
+      <UiButton v-if="visible.length < shown.length" size="sm" @click="limit += STEP">Xem thêm {{ Math.min(STEP, shown.length - visible.length) }}</UiButton>
+      <UiButton v-if="visible.length < shown.length" size="sm" variant="link" @click="limit = shown.length">Hiện tất cả</UiButton>
+      <UiButton v-else size="sm" variant="link" @click="limit = STEP">Thu gọn</UiButton>
+    </div>
+
+    <UiPanel v-if="!shown.length" :title="`${T('vanBan')} đã cấp`">
       <p class="text-fog">{{ busy ? 'Đang tải…' : docs.length ? `Không có ${t('vanBan')} nào khớp bộ lọc.` : `Chưa có ${t('vanBan')} nào.` }}</p>
     </UiPanel>
 

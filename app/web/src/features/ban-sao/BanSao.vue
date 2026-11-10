@@ -2,7 +2,8 @@
 <!-- Bản sao số (spec 10, C4): the knowledge graph as the organization's digital twin. A dagre-laid skeleton, search, a panel
      for the selected node, an as-of date, downloads in open formats, and a list (the only view on a phone). -->
 <script setup>
-import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { showTarget } from '../../core/target.js'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import { debounce } from '../../core/debounce.js'
@@ -90,6 +91,7 @@ function collapseGraph() {
 }
 // A bulletin item opens here with ?nut=<node key>: its card opens with the skeleton.
 const linked = route?.value.query?.nut
+let landed = false
 onMounted(() => { load(); if (linked) open(linked) })
 watch(ngay, () => { reset(); load() })
 watch(inject(RELOAD), load)
@@ -111,6 +113,7 @@ function open(key) {
       const a = await api(`/ban-sao/nut?key=${encodeURIComponent(key)}${asOf() && `&${asOf()}`}`)
       if (mine !== seenNode) return
       panel.value = a
+      if (key === linked && !landed) { landed = true; await nextTick(); showTarget('ban-sao-chi-tiet') }
       const hasLocalLinks = shown.value.edges.some((e) => e.src === key || e.dst === key)
       if (!hasLocalLinks && a.links?.length) {
         const r = addLinks(shown.value, a.node.key, a.links.slice(0, 10))
@@ -297,7 +300,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
         </div>
       </UiPanel>
 
-      <UiPanel v-if="panel" :title="panel.node.label">
+      <UiPanel v-if="panel" id="ban-sao-chi-tiet" :title="panel.node.label">
         <template #actions><UiButton variant="link" aria-label="Đóng chi tiết" @click="closePanel"><span aria-hidden="true">✕</span> Đóng</UiButton></template>
         <div class="flex flex-wrap items-center gap-2">
           <UiBadge>{{ kindLabel(panel.node.kind) }}</UiBadge>

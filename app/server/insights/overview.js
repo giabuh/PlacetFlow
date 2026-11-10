@@ -172,8 +172,9 @@ export function summarize(input) {
   const cards = f.cards.map((c) => ({ id: c.id, label: c.label, value: c.members.length, note: c.note, trend: c.trend }))
   const table = f.perProcess.map((p) => ({ key: p.key, name: p.name, ...p.values }))
 
+  // Requests arriving per day against those handled: a reviewer's own decisions, or for the whole scope the requests that ended.
   let chart = null
-  if (view === 'reviewer') {
+  if (view !== 'requester') {
     const labels = dayLabels(now, days)
     const index = new Map(labels.map((day, i) => [day, i]))
     const perDay = (times) => {
@@ -184,19 +185,12 @@ export function summarize(input) {
       }
       return values
     }
+    const handled = view === 'reviewer'
+      ? { id: 'handled', label: 'Đã xử lý', values: perDay(f.ownRows.map(f.rowAt)) }
+      : { id: 'finished', label: 'Kết thúc', values: perDay(f.instances.map((i) => i.endTime).filter(Boolean)) }
     chart = {
       kind: 'lines', labels,
-      series: [
-        { id: 'incoming', label: `${T(terms, 'hoSo')} đến`, values: perDay(f.instances.map((i) => i.startTime)) },
-        { id: 'handled', label: 'Đã xử lý', values: perDay(f.ownRows.map(f.rowAt)) },
-      ],
-    }
-  } else if (view !== 'requester') {
-    const total = (r) => r.approved + r.rejected + r.running
-    chart = {
-      kind: 'bars',
-      rows: [...table].sort((a, b) => total(b) - total(a))
-        .map((r) => ({ key: r.key, name: r.name, approved: r.approved, rejected: r.rejected, running: r.running })),
+      series: [{ id: 'incoming', label: `${T(terms, 'hoSo')} đến`, values: perDay(f.instances.map((i) => i.startTime)) }, handled],
     }
   }
 
