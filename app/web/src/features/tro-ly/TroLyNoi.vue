@@ -14,7 +14,7 @@ import { giuNhap } from './nhap.js'
 import { gon } from './gon.js'
 import { budgetBar } from '../ekg/impact.js'
 import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.js'
-import { readTalk, writeTalk, clampSpot, suggestionsFor } from './hoi-thoai.js'
+import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu } from './hoi-thoai.js'
 import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from './ngu-canh.js'
 import { revealTarget } from '../../core/target.js'
 import BuocSuyLuan from './BuocSuyLuan.vue'
@@ -54,19 +54,21 @@ const scrollDown = () => { if (list.value) list.value.scrollTop = list.value.scr
 
 let abort = null
 onBeforeUnmount(() => abort?.abort())
-async function send(text = question.value) {
+// shown: what the bubble says when a tapped choice sends a longer whole question.
+async function send(text = question.value, shown = null) {
   if (!canAsk(text, loading.value)) return
   const cau = text.trim().slice(0, MAX)
+  const truoc = truocTu(tin.value)
   const page = trang.value ? { ...trang.value } : null
   question.value = ''
-  tin.value = [...tin.value, { ai: false, text: cau }]
+  tin.value = [...tin.value, { ai: false, text: shown ?? cau }]
   loading.value = true
   buoc.value = []
   nut.value?.close()
   await nextTick(); scrollDown()
   abort = new AbortController()
   try {
-    const answer = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}`, { signal }),
+    const answer = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}${truoc}`, { signal }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e); nextTick(scrollDown) }, signal: abort.signal })
     // The page it was asked on, so its ↗ shows only while the person is still there.
     tin.value = [...tin.value, { ai: true, cau, answer, trang: answer.trang ? page : null }]
@@ -83,7 +85,14 @@ function onEnter(e) {
   send()
 }
 const fresh = () => { abort?.abort(); tin.value = []; buoc.value = []; question.value = '' }
-const suggestions = computed(() => (loading.value ? [] : suggestionsFor(trang.value ? GOI_Y_TRANG[trang.value.loai] : EXAMPLES, tin.value)))
+// Quick replies: the choices of a question asked back, else the questions offered by a fixed answer, else those of the page.
+const suggestions = computed(() => {
+  if (loading.value) return []
+  const last = tin.value.at(-1)?.answer
+  if (last?.luaChon?.length) return last.luaChon
+  const list = last?.goiY?.length ? last.goiY : suggestionsFor(trang.value ? GOI_Y_TRANG[trang.value.loai] : EXAMPLES, tin.value)
+  return list.map((s) => ({ nhan: s, cau: s }))
+})
 // ↗: the window gets out of the way and the page lands on the item; an item no longer there is said so in the talk.
 const missing = ref(new Set())
 async function point(i, c) {
@@ -207,10 +216,13 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
             <p v-if="m.error" class="max-w-4/5 rounded-lg rounded-bl-input bg-red-tint px-3.5 py-2.5 text-small text-red-deep" role="alert">{{ m.error }}</p>
             <div v-else class="flex min-w-0 max-w-4/5 flex-col gap-2 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
               <p v-if="m.answer.nguCanhLoi" class="text-micro text-amber">Không đọc được trang đang mở, câu trả lời dựa trên dữ liệu chung.</p>
+              <p v-if="m.answer.hieuLa" class="text-micro text-fog">Hiểu là: {{ m.answer.hieuLa }}</p>
               <p class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
               <ul v-if="m.answer.citations?.length" class="flex flex-wrap gap-1.5" aria-label="Nguồn">
                 <li v-for="c in m.answer.citations" :key="c.key" class="flex min-w-0 max-w-full items-center gap-1">
-                  <button v-if="c.open" type="button" class="block min-w-0 max-w-full cursor-pointer truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
+                  <a v-if="c.href" :href="c.href" class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
+                    :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="open = false">{{ c.kindLabel }}: {{ c.label }}</a>
+                  <button v-else-if="c.open" type="button" class="block min-w-0 max-w-full cursor-pointer truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
                     :disabled="nut?.busy" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
                   <span v-else class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-steel" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</span>
                   <button v-if="chiDuoc(m, c, trang) && !missing.has(`${i}:${c.key}`)" type="button" :aria-label="`Xem trên trang: ${c.label}`" title="Xem trên trang"
@@ -232,7 +244,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
                 <UiButton size="sm" variant="primary" @click="moBieuMau(m)">Mở biểu mẫu đã điền</UiButton>
                 <span class="text-micro text-fog">Chưa gửi đi; anh/chị kiểm tra rồi tự bấm Gửi.</span>
               </div>
-              <span class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
+              <span v-if="BADGE[m.answer.answer.by]" class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
             </div>
           </div>
         </template>
@@ -252,9 +264,9 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
 
       <!-- Suggestion bubbles float above the box, as quick replies do. -->
       <div v-if="suggestions.length" class="flex gap-2 overflow-x-auto bg-paper-soft px-3 pt-1 pb-2.5" aria-label="Gợi ý câu hỏi">
-        <button v-for="s in suggestions" :key="s" type="button" :disabled="!!busy"
+        <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
           class="shrink-0 cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1.5 text-micro font-medium whitespace-nowrap text-blue shadow-subtle hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55"
-          @click="send(s)">{{ s }}</button>
+          @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">{{ s.nhan }}</button>
       </div>
       <form class="flex items-end gap-2 border-t border-ash bg-canvas px-3 py-2.5" @submit.prevent="send()">
         <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>

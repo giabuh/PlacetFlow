@@ -24,3 +24,10 @@ test('the query names the page; the ↗ shows only on the same page and the same
   assert.equal(moTaTrang({ loai: 'tong-quan', ky: 30 }), 'Tổng quan 30 ngày')
   assert.equal(GOI_Y_TRANG['ho-so'].length, 3)
 })
+
+test('the inbox is a page without an id', () => {
+  assert.equal(thamSo({ loai: 'hop-viec' }), '&trang=hop-viec')
+  assert.ok(cungTrang({ loai: 'hop-viec' }, { loai: 'hop-viec' }))
+  assert.equal(moTaTrang({ loai: 'hop-viec' }), 'Hộp việc')
+  assert.equal(GOI_Y_TRANG['hop-viec'].length, 3)
+})
