@@ -21,7 +21,7 @@ function harness(over = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const sync = createSync({ gw, bffToken: async () => 'service', idp: async () => ({ status: 200, body: [] }), log: { warn: over.warn ?? (() => {}) },
-    orgName: 'CÔNG TY MẪU', read: over.read ?? (async () => ROWS), debounceMs: 5, everyMs: 60_000, reconcile: over.reconcile })
+    orgName: 'CÔNG TY MẪU', read: over.read ?? (async () => ROWS), debounceMs: 5, everyMs: 60_000, reconcile: over.reconcile, verify: over.verify })
   return { sync, posts }
 }
 
@@ -114,4 +114,18 @@ test('onSynced hears the written counts after a good sync; its failure never fai
   assert.equal((await mk((w) => seen.push(w)).run()).version, 3)
   assert.deepEqual(seen, [{ inserted: 2, closed: 0, version: 3 }])
   assert.equal((await mk(() => { throw new Error('boom') }).run()).version, 3)
+})
+
+test('after a written graph the tickets are checked against the sources; a failing check never fails the sync', async () => {
+  const seen = []
+  const warned = []
+  const ok = harness({ verify: async (svc) => { seen.push(svc); return 1 } })
+  await ok.sync.run()
+  assert.deepEqual(seen, ['service'])
+  const bad = harness({ verify: async () => { throw new Error('gateway down') }, warn: (_o, m) => warned.push(m) })
+  assert.equal((await bad.sync.run()).inserted, 1)
+  assert.deepEqual(warned, ['phieu verify failed'])
+  const refused = harness({ refuse: true, verify: async () => { seen.push('again') } })
+  await assert.rejects(refused.sync.run())
+  assert.deepEqual(seen, ['service'], 'a refused graph checks nothing')
 })
