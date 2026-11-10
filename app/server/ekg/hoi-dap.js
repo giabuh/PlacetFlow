@@ -77,6 +77,8 @@ const PLAN_SYSTEM = 'Bạn giúp người dùng tra cứu đề nghị chi, ngâ
   + 'namHienTai là năm hiện tại ("năm nay"), homNay là ngày hôm nay. Câu hỏi về một người cụ thể hoặc ngoài dữ liệu này: gọi lap_ke_hoach với buoc rỗng. '
   + 'Nếu người dùng định chi tiền (mua, thuê, đặt, sửa, in, tổ chức một món hay dịch vụ cụ thể) và hỏi có nên, có được hay phải làm gì: điền thêm chi '
   + '(mo_ta là món cần chi trong vài từ, so_tien là số tiền đúng như trong câu nếu có, don_vi và loai_chi chỉ bằng mã trong danh mục).'
+  + ' Nếu có dangXem, người dùng đang mở trang đó và các dữ kiện của trang đã có sẵn: "này", "trang này", "con số này" là nói về nó; '
+  + 'nếu câu hỏi chỉ cần dữ kiện của trang thì gọi lap_ke_hoach với buoc rỗng.'
 const ANSWER_SYSTEM = 'Bạn trả lời câu hỏi của người dùng bằng tối đa 4 câu tiếng Việt ngắn, chỉ từ các dữ kiện (facts) được cho. '
   + 'Mỗi câu nêu một dữ kiện phải có id của dữ kiện đó trong trich_dan; không viết id vào câu trả lời. '
   + 'Giữ nguyên mọi con số, số tiền và ngày như được viết, không tự tính ra số mới. '
@@ -312,7 +314,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     /^\d{4}-\d{2}-\d{2}/.test(r.props?.submittedAt ?? '') && r.props.submittedAt.slice(0, 10).split('-').reverse().join('/')].filter(Boolean).join(' · ') || short(r.label) })
   const nodesOf = (facts) => facts.filter((f) => f.ten && f.ten !== 'Tất cả').slice(0, 4).map((f) => ({ key: f.key, kind: f.kind, nhan: f.ten }))
 
-  const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !/^(tong-hop|ly-do):|^danh-gia$/.test(f.key) })
+  const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !/^(tong-hop|ly-do|trang):|^danh-gia$/.test(f.key), ...(f.cho && { cho: f.cho }) })
 
   async function fallback(user, question, cat, steps) {
     const { rows, search } = await findRequests(user, {}, question)
@@ -339,10 +341,11 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     catalog: (user) => rpc(user, 'ekg_hoi_danh_muc', {}),
 
     // onStep receives each step as it starts and ends ({ ma, trangThai: 'dang' | 'xong' | 'loi', nhan, chiTiet?, nut? }), for
-    // the assistant's live view; it never changes the answer.
-    async ask(user, question, { onStep } = {}) {
+    // the assistant's live view; it never changes the answer. nguCanh is the page being viewed ({ moTa, facts }, server/tro-ly/ngu-canh.js); its facts come first.
+    async ask(user, question, { onStep, nguCanh = null } = {}) {
       const emit = (e) => { try { onStep?.(e) } catch { /* a closed stream never stops the answer */ } }
       const cauHoi = String(question).trim()
+      const page = nguCanh?.facts?.length ? nguCanh : null
       emit({ ma: 'hieu', loai: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
       const cat = await catalogOf(user)
       let plan
@@ -350,7 +353,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       let chi = null
       try {
         const danhMuc = Object.fromEntries(Object.entries(cat.lists).map(([field, m]) => [field, [...m].map(([ma, e]) => ({ ma, ten: e.name }))]))
-        const content = JSON.stringify({ cauHoi, namHienTai: yearNow(), homNay: vnToday(now()), danhMuc: { ...danhMuc, nam: cat.years } })
+        const content = JSON.stringify({ cauHoi, ...(page && { dangXem: page.moTa }), namHienTai: yearNow(), homNay: vnToday(now()), danhMuc: { ...danhMuc, nam: cat.years } })
         const args = toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach')
         const buoc = args.buoc
         if (!Array.isArray(buoc)) throw new Error('plan without steps')
@@ -366,11 +369,11 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : 'Đã hiểu câu hỏi',
         chiTiet: chi ? [chi.moTa, chi.soTien !== null && vnd(chi.soTien), chi.donViTen].filter(Boolean).join(' · ') : `Lập ${plan.length} bước tra cứu`,
         nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen }].filter(Boolean) : [] })
-      if (!asked) {
+      if (!asked && !page) {
         log?.info?.('hoi dap: the question is outside the data')
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null }
       }
-      if (!plan.length) {
+      if (!plan.length && !page) {
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
         return fallback(user, cauHoi, cat, [])
       }
@@ -384,13 +387,13 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         emit({ ma: `buoc-${i + 1}`, loai: step.tool, trangThai: 'loi', nhan: step.label, chiTiet: 'Chưa tra được' })
         return { failed: true, count: 0, facts: [] }
       })))
-      if (ran.every((r) => r.failed)) throw new HttpError(502, GRAPH_DOWN)
+      if (ran.length && ran.every((r) => r.failed)) throw new HttpError(502, GRAPH_DOWN)
       const steps = plan.map((s, i) => ({ tool: s.tool, label: s.label, count: ran[i].count }))
       const searches = ran.map((r) => r.search)
       const search = searches.includes('semantic') ? 'semantic' : searches.includes('keyword') ? 'keyword' : null
       // A spending question: the rules read the budget, the prices and the reasons first, and that reading is the first fact.
       let chiOut = null
-      const extra = []
+      const extra = [...(page?.facts ?? [])]
       if (chi) {
         const rowsOf = (tool) => ran.find((r, i) => plan[i].tool === tool && !r.failed)?.rows ?? []
         const budget = rowsOf('ngan_sach')[0] ?? null
@@ -404,7 +407,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       }
       const done = (out) => ({ ...out, chi: chiOut })
       const byId = new Map()
-      for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS) byId.set(f.id, f)
+      for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS + (page?.facts.length ?? 0)) byId.set(f.id, f)
       const facts = [...byId.values()]
       let a
       emit({ ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })

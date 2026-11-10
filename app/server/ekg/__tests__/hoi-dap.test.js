@@ -466,3 +466,27 @@ test('a spending question with a category compares with the latest approved ones
   assert.deepEqual([p.category, p.status, p.vec, p.tokens, p.limit], ['qc', 'approved', undefined, undefined, 8])
   assert.ok(steps.some((e) => e.nhan === 'Các lần chi Quảng cáo đã duyệt'))
 })
+
+const PAGE = { moTa: 'Hồ sơ "Sửa mái che" (Đề nghị tạm ứng, bước Trưởng phòng duyệt)', facts: [
+  { key: 'trang:ngan-sach', id: 'trang:ngan-sach', kind: 'Trang', loai: 'Ngân sách nếu duyệt', ten: 'Ngân sách của đơn vị chịu chi', chiTiet: ['Còn lại: 52.943.000 đ'], cho: 'tac-dong-ngan-sach' }] }
+
+test('a question about the page being viewed: the plan sees it, no step is needed, the answer cites the page fact with its element', async () => {
+  const h = harness({ plan: { buoc: [] }, answer: { cau_tra_loi: 'Sau khoản này ngân sách còn lại 52.943.000 đ.', trich_dan: ['trang:ngan-sach'], du_du_lieu: true } })
+  const out = await h.hoiDap.ask(USER, 'Hồ sơ này duyệt xong còn bao nhiêu ngân sách?', { nguCanh: PAGE })
+  assert.equal(out.answer.by, 'ai')
+  assert.deepEqual(out.citations.map((c) => [c.key, c.cho, c.open]), [['trang:ngan-sach', 'tac-dong-ngan-sach', false]])
+  assert.equal(JSON.parse(h.prompts[0][1].content).dangXem, PAGE.moTa)
+  assert.ok(JSON.parse(h.prompts[1][1].content).facts.some((f) => f.id === 'trang:ngan-sach'))
+})
+
+test('the page facts come before the tools\' and their numbers are allowed; without a page nothing changes', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'quảng cáo' }] },
+    answer: (c) => ({ cau_tra_loi: 'Còn lại 52.943.000 đ; đề nghị quảng cáo 12.000.000 đ đã duyệt.', trich_dan: [c.facts[0].id, 'Request:pi:p1'], du_du_lieu: true }) })
+  const out = await h.hoiDap.ask(USER, 'So với các lần quảng cáo trước thì sao?', { nguCanh: PAGE })
+  assert.equal(out.answer.by, 'ai')
+  assert.equal(JSON.parse(h.prompts[1][1].content).facts[0].id, 'trang:ngan-sach')
+  const plain = harness({ plan: { buoc: [] }, answer: GOOD })
+  const none = await plain.hoiDap.ask(USER, 'Thời tiết hôm nay thế nào?')
+  assert.equal(none.answer.by, 'mau')
+  assert.equal(JSON.parse(plain.prompts[0][1].content).dangXem, undefined)
+})
