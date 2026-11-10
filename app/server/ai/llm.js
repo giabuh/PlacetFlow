@@ -29,26 +29,16 @@ export const modelOf = (env = process.env) => (providerOf(env) === 'anthropic' ?
 export const effortOf = (env = process.env) => env.ANTHROPIC_EFFORT || 'low'
 
 // --- ollama: an OpenAI-compatible /chat/completions endpoint (Ollama, vLLM). ---
-export async function ollamaChat(messages, tools, { fetch: post = fetch } = {}) {
+async function ollamaChat(messages, tools) {
   const url = process.env.LLM_URL ?? 'http://ollama:11434/v1'
-  const send = async (body) => {
-    const res = await post(`${url}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: localModel(process.env), temperature: 0.2, ...body }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
-    if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
-    return (await res.json()).choices[0].message
-  }
-  const message = await send({ messages, tools })
-  // A small local model sometimes writes its reply as text instead of calling the one tool asked for: ask once more with
-  // that tool's schema as the required reply format (Ollama constrains the output to it) and read the JSON as the call.
-  if (tools?.length !== 1 || message?.tool_calls?.length) return message
-  const f = tools[0].function
-  const again = await send({ messages: [...messages, { role: 'user', content: `Trả lời chỉ bằng JSON đúng lược đồ của ${f.name}.` }],
-    response_format: { type: 'json_schema', json_schema: { name: f.name, schema: f.parameters } } })
-  return { role: 'assistant', content: '', tool_calls: [{ id: 'json-reply', type: 'function', function: { name: f.name, arguments: again?.content ?? '' } }] }
+  const res = await fetch(`${url}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: localModel(process.env), messages, tools, temperature: 0.2 }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
+  return (await res.json()).choices[0].message
 }
 
 // --- anthropic: the Messages API through the official SDK. ---
