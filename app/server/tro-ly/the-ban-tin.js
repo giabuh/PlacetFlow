@@ -7,7 +7,8 @@ const MUC = { 'nghiem-trong': 'chan', cao: 'chan', 'trung-binh': 'luu-y' }
 // Only words count: a separator such as "-" or "·" is not one, and a cut never ends on a separator.
 const isWord = (w) => /[\p{L}\d]/u.test(w)
 const ten = (s, n = 4) => {
-  const all = String(s ?? '').trim().split(/\s+/)
+  // A note in brackets stays in the detail, never in the verdict.
+  const all = String(s ?? '').replace(/\s*\([^)]*\)/g, '').trim().split(/\s+/)
   const kept = []
   for (const w of all) {
     if (isWord(w) && kept.filter(isWord).length === n) break

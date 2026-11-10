@@ -59,3 +59,8 @@ test('a unit name with a dash is kept whole when it fits, and a cut never ends o
   const d = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In Mẫu Việt - Nam' }), LEADER).ketLuan
   assert.equal(d, 'Công ty In Mẫu Việt… trùng liên hệ với nội bộ')
 })
+
+test('a note in brackets is left to the detail', () => {
+  const w = theOf(item('warrantySoon', 'trung-binh', { name: 'Bản quyền phần mềm thiết kế (12 tháng, 3 máy)', days: 15 }), LEADER)
+  assert.equal(w.ketLuan, 'Bản quyền phần mềm thiết kế sắp hết hạn')
+})
