@@ -45,6 +45,10 @@ A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
 R=$kc/admin/realms/dxos
 cid() { curl -sf "${A[@]}" "$R/clients?clientId=$1" | jq -r '.[0].id'; }
 rm_id=$(cid realm-management); bff_id=$(cid dxos-bff); web_id=$(cid dxos-web)
+# Turning the permissions on first creates the authorization server of realm-management: on a fresh realm it does not exist
+# before, and asking it for the policy would be a 404.
+imp=$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/users-management-permissions" | jq -r '.scopePermissions.impersonate')
+tx=$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/clients/$web_id/management/permissions" | jq -r '.scopePermissions["token-exchange"]')
 AZ=$R/clients/$rm_id/authz/resource-server
 pol=$(curl -sf "${A[@]}" "$AZ/policy?name=tro-ly-bff" | jq -r '.[0].id // empty')
 if [ -z "$pol" ]; then
@@ -54,8 +58,8 @@ grant() { # the scope permission id: only the policy tro-ly-bff decides it
   local body; body=$(curl -sf "${A[@]}" "$AZ/permission/scope/$1" | jq --arg p "$pol" '. + {policies: [$p], decisionStrategy: "UNANIMOUS"}')
   printf '%s' "$body" | curl -sf -X PUT "${A[@]}" --data-binary @- "$AZ/permission/scope/$1" >/dev/null
 }
-grant "$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/users-management-permissions" | jq -r '.scopePermissions.impersonate')"
-grant "$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/clients/$web_id/management/permissions" | jq -r '.scopePermissions["token-exchange"]')"
+grant "$imp"
+grant "$tx"
 
 # 2 and 3. Mattermost, through its local socket inside the container (no password or token needed)
 mm() { docker compose exec -T mattermost mmctl --local "$@"; }
