@@ -69,7 +69,8 @@ export async function idp(path, { method = 'GET', body } = {}) {
 export async function gw(token, path, { method = 'GET', body, form, raw = false, prefer } = {}) {
   const headers = { Authorization: `Bearer ${token}` }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (path.startsWith('/data/') && method === 'POST') headers.Prefer = prefer ?? 'return=representation'
+  // A PATCH that needs the changed rows back (or a guard's miss as []) names its Prefer.
+  if (path.startsWith('/data/') && (method === 'POST' || prefer)) headers.Prefer = prefer ?? 'return=representation'
   const res = await fetch(GATEWAY + path, {
     method,
     headers,
