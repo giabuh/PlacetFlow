@@ -15,7 +15,8 @@ import { screenHandler, reviewContent as screenContent } from './requests/screen
 import { issueHandler } from './documents/issuing.js'
 import { DEMO_DATA } from './workflow/templates.js'
 import { ORG_NAME } from './org/config.js'
-import { bundledDir } from './org/demo.js'
+import { bundledDir, DEMO_ORG } from './org/demo.js'
+import { seedMuaHang } from './ekg/demo-mua-hang.js'
 import { documentLabels } from './documents/labels.js'
 import { documentRoutes } from './documents/routes.js'
 import { requestAccess } from './requests/access.js'
@@ -208,6 +209,11 @@ async function waitForPlatform(app) {
       // The platform's own processes, in every mode: the confirmation process of the knowledge graph (spec 2).
       await deploySystem(platform.gw, svc, join(ROOT, 'processes', 'he-thong'), app.log)
       // The bundled demo processes of the sample organization (DEMO_ORG); a clean deployment starts with none.
+      // The Node-RED demo's supplier source first, so the bundled supplier registration that writes into it deploys.
+      if (DEMO_DATA && DEMO_ORG === 'doanh-nghiep' && process.env.DEMO === '1') {
+        await seedMuaHang({ gw: platform.gw, bffToken: platform.bffToken, nguonNgoai: app.nguonNgoai, phieu: app.phieu, log: app.log })
+          .catch((e) => app.log.warn({ err: e.message, detail: e.detail }, 'demo: the Node-RED supplier source is not set up (is the noi profile running?)'))
+      }
       if (DEMO_DATA) await deployBundled(platform.gw, svc, bundledDir(ROOT), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
       return
