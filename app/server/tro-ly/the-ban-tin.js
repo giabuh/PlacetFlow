@@ -17,7 +17,8 @@ const ten = (s, n = 4) => {
   while (kept.length && !isWord(kept.at(-1))) kept.pop()
   return kept.length < all.length ? `${kept.join(' ')}…` : kept.join(' ')
 }
-const XEM = { overdue: 'Xem hồ sơ', budgetRunOut: 'Xem định mức', dataConflict: 'Xem đề xuất sửa', sharedContact: 'Mở nhà cung cấp', warrantySoon: 'Xem tài sản' }
+const XEM = { overdue: 'Xem hồ sơ', budgetRunOut: 'Xem định mức', dataConflict: 'Xem đề xuất sửa', sharedContact: 'Mở nhà cung cấp', warrantySoon: 'Xem tài sản',
+  staleFile: 'Tải bản mới', fileUnregistered: 'Đăng ký nguồn' }
 
 function body(item, viewer) {
   const f = item.facts ?? {}
@@ -30,6 +31,8 @@ function body(item, viewer) {
       ketLuan: `${ten(f.concept, 3)} ${ten(f.vendor, 5)} lệch giữa hai phòng`, nut: [] }
     case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${ten(f.vendor, 5)} trùng liên hệ với nội bộ`,
       nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }] }
+    case 'staleFile': return { so: f.days, nhanSo: 'ngày chưa cập nhật', ketLuan: `${ten(f.ten, 6)} cần tải bản mới`, nut: [] }
+    case 'fileUnregistered': return { so: 1, nhanSo: 'nguồn chưa đăng ký', ketLuan: `${ten(f.ten, 6)} chưa dùng làm căn cứ`, nut: [] }
     case 'warrantySoon': return { so: f.days, nhanSo: 'ngày nữa hết hạn', ketLuan: `${ten(f.name, 7)} sắp hết hạn`, nut: [] }
     default: return { so: null, nhanSo: '', ketLuan: ten(item.text), nut: [] }
   }

@@ -1003,6 +1003,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return F.BULLETIN_UNITS
     if (path === '/data/rpc/ekg_ban_tin') return F.bulletinRead()
     if (path === '/data/ban_tin_da_xem?select=key') return []
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path === '/workflow/query/tasks') {
       const groups = opts.body.candidateGroupIn
       const data = F.bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g))).map(({ groups: _, ...t }) => t)

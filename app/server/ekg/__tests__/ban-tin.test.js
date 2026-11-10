@@ -109,3 +109,17 @@ test('every item carries the facts its card needs', () => {
     { now: Date.parse('2026-11-10T00:00:00Z'), names: new Map([['mua-sam', 'Mua sắm']]) })
   assert.deepEqual(late.facts, { count: 1, process: 'Mua sắm', step: 'Trưởng phòng duyệt', processKey: 'mua-sam', stepKey: 'tp-duyet', days: 9 })
 })
+
+test('a file source left staleFileDays is an item for its unit with the date it is as of; an unregistered one says it is not used yet', () => {
+  const items = bulletinOf({ today: '2026-11-10', data: { files: [
+    { slug: 'xe', ten: 'Danh sách xe', donVi: 'hc', docLuc: '2026-10-01T03:00:00Z', dangKy: 'hoat-dong' },
+    { slug: 'moi', ten: 'Tài sản kho phụ', donVi: 'kho', docLuc: '2026-11-09T03:00:00Z', dangKy: 'chua-dang-ky' },
+    { slug: 'tuoi', ten: 'Quà tặng', donVi: 'mkt', docLuc: '2026-11-01T03:00:00Z', dangKy: 'hoat-dong' },
+  ] } })
+  const stale = items.filter((i) => i.code === 'staleFile')
+  assert.equal(stale.length, 1)
+  assert.deepEqual([stale[0].units, stale[0].facts, stale[0].link.query], [['hc'], { ten: 'Danh sách xe', days: 40 }, { muc: 'cua-toi', nguon: 'xe' }])
+  assert.match(stale[0].text, /tính đến ngày 01\/10\/2026, đã 40 ngày chưa cập nhật/)
+  const [unregistered] = items.filter((i) => i.code === 'fileUnregistered')
+  assert.deepEqual([unregistered.units, unregistered.level], [['kho'], 'trung-binh'])
+})

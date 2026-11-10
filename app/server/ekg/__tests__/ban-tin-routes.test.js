@@ -22,6 +22,7 @@ async function harness(t, user) {
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
     if (path === '/data/ban_tin_da_xem?select=key') return []
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path === '/workflow/query/tasks') return { data: [
       { id: 't1', name: 'Đội trưởng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: null },
       { id: 't2', name: 'Bổ sung', taskDefinitionKey: 'sup', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: 'lx.son' },

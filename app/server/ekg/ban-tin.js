@@ -55,6 +55,20 @@ export function bulletinOf({ data, today }) {
       text: `${a.name ?? a.label} (${a.department}) hết hạn ngày ${day(a.expiresAt)}, còn ${daysBetween(today, a.expiresAt)} ngày.`,
       path: [{ node: a.key, label: a.label }, { fact: `hết hạn ${day(a.expiresAt)}` }], link: { route: 'lienThong', query: {} } })
   }
+  // Files a department uploaded (Liên thông mức 1): one not registered is not used yet; one not renewed is likely out of date.
+  for (const f of data.files ?? []) {
+    const link = { route: 'lienThong', query: { muc: 'cua-toi', nguon: f.slug } }
+    if (f.dangKy === 'chua-dang-ky') {
+      items.push({ key: `fileUnregistered:${f.slug}`, code: 'fileUnregistered', level: 'trung-binh', units: [f.donVi], leadersOnly: false, facts: { ten: f.ten },
+        text: `${f.ten} đã được tải lên nhưng chưa đăng ký, nên người duyệt chưa dùng được làm căn cứ.`, path: [{ fact: f.ten }], link })
+      continue
+    }
+    const asOf = vnDate(f.docLuc)
+    const days = daysBetween(asOf, today)
+    if (days < T.staleFileDays) continue
+    items.push({ key: `staleFile:${f.slug}:${asOf}`, code: 'staleFile', level: 'trung-binh', units: [f.donVi], leadersOnly: false, facts: { ten: f.ten, days },
+      text: `${f.ten} tính đến ngày ${day(asOf)}, đã ${days} ngày chưa cập nhật.`, path: [{ fact: `${f.ten} · ${days} ngày` }], link })
+  }
   return sortItems(items)
 }
 

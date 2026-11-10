@@ -29,6 +29,7 @@ async function harness(t, user, { checked = [], chat = true } = {}) {
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
     if (path === '/data/ban_tin_da_xem?select=key') return checked.map((key) => ({ key }))
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path === '/workflow/query/tasks') return { data: [TASK] }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ id: 'mua-sam:2:x', key: 'mua-sam', name: 'Mua sắm' }] }
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return opts.method === 'POST' ? {} : [{ type: 'candidate', group: 'tp-kho' }]

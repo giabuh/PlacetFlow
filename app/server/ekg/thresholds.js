@@ -23,5 +23,6 @@ export const T = {
   assetTitleShare: 0.5,     // an asset is "the same thing" when it has half of the request title's words
   graphNodes: 25,           // the small graph of the panel
   conflictStaleDays: 7,     // the bulletin: a data conflict open a week or more is cao
+  staleFileDays: 30,        // the bulletin: an uploaded department file not renewed for a month is likely out of date
   overdueHighDays: 7,       // the bulletin: a review waiting a week or more is cao
 }

@@ -22,19 +22,23 @@ const QUERY_LIMIT = 1000
 // The items one reader may see today and the graph's sync state. The chat bot reads the same, once per channel.
 export async function readBulletin({ gw, svc, viewer, units, today, now = Date.now() }) {
   const groups = viewer.leader ? null : units.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
-  const [data, tasks, defs, checked] = await Promise.all([
+  const [data, tasks, defs, checked, files, registered] = await Promise.all([
     gw(svc, '/data/rpc/ekg_ban_tin', { method: 'POST', body: { p: assetWindow(today) } }),
     gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdBefore: new Date(now - OVERDUE_HOURS * 3_600_000).toISOString(),
       size: QUERY_LIMIT, ...(groups && { candidateGroupIn: groups }) } }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100'),
     // Leaders-only items a leader marked as checked (POST /api/ban-tin/da-kiem-tra) leave the bulletin.
     gw(svc, '/data/ban_tin_da_xem?select=key'),
+    gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug,ten,don_vi,doc_luc'),
+    gw(svc, '/data/ekg_nguon?view=like.ngoai_*&select=view,trang_thai'),
   ])
+  const state = new Map(registered.map((r) => [r.view, r.trang_thai]))
+  const fileRows = files.map((f) => ({ slug: f.slug, ten: f.ten, donVi: f.don_vi, docLuc: f.doc_luc, dangKy: state.get(`ngoai_${f.slug}`) ?? 'chua-dang-ky' }))
   const done = new Set(checked.map((r) => r.key))
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // A review waits on a group: an assigned task is a requester's supplement step, a system process is the graph's own.
   const reviews = tasks.data.filter((t) => !t.assignee && !isSystemProcess(t.processDefinitionId))
-  const items = sortItems([...forViewer(bulletinOf({ data, today }), viewer), ...overdueItems(reviews, { now, names })]).filter((i) => !done.has(i.key))
+  const items = sortItems([...forViewer(bulletinOf({ data: { ...data, files: fileRows }, today }), viewer), ...overdueItems(reviews, { now, names })]).filter((i) => !done.has(i.key))
   return { items, state: data.state }
 }
 

@@ -64,3 +64,10 @@ test('a note in brackets is left to the detail', () => {
   const w = theOf(item('warrantySoon', 'trung-binh', { name: 'Bản quyền phần mềm thiết kế (12 tháng, 3 máy)', days: 15 }), LEADER)
   assert.equal(w.ketLuan, 'Bản quyền phần mềm thiết kế sắp hết hạn')
 })
+
+test('a stale file and an unregistered file: one number, a short verdict, and the button that opens the upload', () => {
+  const stale = theOf(item('staleFile', 'trung-binh', { ten: 'Danh sách xe', days: 40 }, { link: { route: 'lienThong', query: { muc: 'cua-toi', nguon: 'xe' } } }), HEAD)
+  assert.deepEqual([stale.so, stale.nhanSo, stale.ketLuan, stale.nut.map((n) => n.nhan)], [40, 'ngày chưa cập nhật', 'Danh sách xe cần tải bản mới', ['Tải bản mới']])
+  const unregistered = theOf(item('fileUnregistered', 'trung-binh', { ten: 'Tài sản kho phụ' }, { link: { route: 'lienThong', query: {} } }), HEAD)
+  assert.deepEqual([unregistered.ketLuan, unregistered.nut.map((n) => n.nhan)], ['Tài sản kho phụ chưa dùng làm căn cứ', ['Đăng ký nguồn']])
+})
