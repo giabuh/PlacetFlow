@@ -80,3 +80,14 @@ test('docTrang reads the page through the given reader and says what is being vi
   assert.equal(await docTrang({ loai: 'tong-quan', ky: 7 }, async () => null), null)
   assert.equal(CHO.the('x'), 'the-x')
 })
+
+test('the inbox is a page; the previous turn is taken only when well formed and short', async () => {
+  const { truocOf } = await import('../ngu-canh.js')
+  assert.deepEqual(trangOf({ trang: 'hop-viec' }), { loai: 'hop-viec' })
+  const ok = { cau: 'a', traLoi: 'b', hoiLai: { cau: 'c', can: 'don_vi' } }
+  assert.deepEqual(truocOf({ truoc: JSON.stringify(ok) }), ok)
+  assert.deepEqual(truocOf({ truoc: JSON.stringify({ cau: 'a', traLoi: 'b', x: 1 }) }), { cau: 'a', traLoi: 'b' })
+  for (const bad of ['{', JSON.stringify({ cau: 1, traLoi: 'b' }), JSON.stringify({ cau: 'a', traLoi: 'b'.repeat(800) }), JSON.stringify({ cau: 'a', traLoi: 'b', hoiLai: { cau: 'c', can: 'la' } }), ['x']])
+    assert.equal(truocOf({ truoc: bad }), null)
+  assert.equal(truocOf({}), null)
+})

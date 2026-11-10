@@ -2,7 +2,8 @@
 // The assistant's web door and its log. The asker is always the signed-in person: no field of the body names anyone.
 import { HttpError } from '../errors.js'
 import { TEXT } from './tro-ly.js'
-import { trangOf, docTrang as readPage } from './ngu-canh.js'
+import { trangOf, truocOf, docTrang as readPage } from './ngu-canh.js'
+import { docViecCho } from './viec-cho.js'
 import { MIN, MAX } from './lenh.js'
 import { thongKe, KENH, KET_QUA } from './nhat-ky.js'
 
@@ -30,10 +31,11 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, deps =
   // The assistant's reading, live (spec AI làm giúp, K3+K4): each step as an event `buoc` while it runs, then `ket-qua` with the
   // answer (and, for a spending question, the drafted request), or `loi`. The asker's own token reads every row, as on POST.
   // The page is read through the app's own routes with the asker's own authorization: the same figures and rights as the screen.
-  const docTrang = deps.docTrang ?? ((page, req) => readPage(page, async (path) => {
+  const getAs = (req) => async (path) => {
     const r = await app.inject({ method: 'GET', url: path, headers: { authorization: req.headers.authorization } })
     return r.statusCode === 200 ? r.json() : null
-  }))
+  }
+  const docTrang = deps.docTrang ?? ((page, req) => readPage(page, getAs(req)))
 
   app.get('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
     const q = typeof req.query?.cau === 'string' ? req.query.cau.trim() : ''
@@ -57,7 +59,9 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, deps =
         send('buoc', nguCanh ? { ma: 'trang', loai: 'trang', trangThai: 'xong', nhan: 'Đọc trang đang mở', chiTiet: nguCanh.moTa }
           : { ma: 'trang', loai: 'trang', trangThai: 'loi', nhan: 'Đọc trang đang mở', chiTiet: 'Không đọc được trang đang mở' })
       }
-      const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh })
+      const truoc = truocOf(req.query)
+      const nguon = { viecCho: () => docViecCho(getAs(req)) }
+      const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
       let draft = null
       if (out.chi && deNghi) {
         send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })

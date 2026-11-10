@@ -3,6 +3,7 @@
 // The browser sends only which page; the facts are read again through the app's own routes as the asker, so they are the
 // screen's figures under the asker's rights. Each fact carries `cho`, the id of its element on that page (the chat's ↗).
 import { vnd, day } from '../ekg/format.js'
+import { docViecCho } from './viec-cho.js'
 
 const TASK_ID = /^[0-9a-f-]{36}$/
 const KY = [7, 30, 90]
@@ -17,6 +18,7 @@ export const CHO = {
 
 // A repeated parameter arrives as an array: only plain strings pass.
 export function trangOf(q) {
+  if (q?.trang === 'hop-viec') return { loai: 'hop-viec' }
   if (q?.trang === 'ho-so' && typeof q.id === 'string' && TASK_ID.test(q.id)) return { loai: 'ho-so', id: q.id }
   if (q?.trang === 'tong-quan' && typeof q.ky === 'string' && KY.includes(Number(q.ky))) return { loai: 'tong-quan', ky: Number(q.ky) }
   return null
@@ -93,6 +95,10 @@ export function factsTongQuan({ overview, banTin, ky }) {
 
 // get(path) → the parsed JSON of a 200 answer, else null.
 export async function docTrang(t, get) {
+  if (t.loai === 'hop-viec') {
+    const r = await docViecCho(get, { cho: true })
+    return r && { moTa: `Hộp việc: ${r.viec.length} việc đang chờ`, facts: r.facts }
+  }
   if (t.loai === 'ho-so') {
     const enc = encodeURIComponent(t.id)
     const task = await get(`/api/tasks/${enc}`)
@@ -103,4 +109,17 @@ export async function docTrang(t, get) {
   const [overview, banTin] = await Promise.all([get(`/api/overview?days=${t.ky}`), get('/api/ban-tin')])
   if (!overview) return null
   return { moTa: `Trang Tổng quan, kỳ ${t.ky} ngày`, facts: factsTongQuan({ overview, banTin, ky: t.ky }) }
+}
+
+const CAN = ['don_vi', 'nam', 'quy_trinh', 'viec']
+const str = (s, max) => typeof s === 'string' && s.length <= max
+// The previous turn of the asker's own talk: data for the plan, so only well-formed short strings pass.
+export function truocOf(q) {
+  if (typeof q?.truoc !== 'string' || q.truoc.length > 1500) return null
+  let t
+  try { t = JSON.parse(q.truoc) } catch { return null }
+  if (!str(t?.cau, 300) || !str(t.traLoi, 700)) return null
+  if (t.hoiLai === undefined) return { cau: t.cau, traLoi: t.traLoi }
+  if (!str(t.hoiLai?.cau, 200) || !CAN.includes(t.hoiLai.can)) return null
+  return { cau: t.cau, traLoi: t.traLoi, hoiLai: { cau: t.hoiLai.cau, can: t.hoiLai.can } }
 }

@@ -148,3 +148,12 @@ test('the live reading takes the page: it is read first, given to Hỏi đáp, a
   assert.equal(ev2.at(-1)[1].nguCanhLoi, true)
   assert.equal(ev2.at(-1)[1].trang, null)
 })
+
+test('the live reading passes the previous turn and the asker\'s task reader to Hỏi đáp', async (t) => {
+  let opts
+  const { call } = await harness(t, { ask: async (_u, _q, o) => { opts = o; return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } } })
+  const truoc = { cau: 'Năm 2026 có bao nhiêu đề nghị bị từ chối?', traLoi: 'Có 3.' }
+  await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Còn 2025?')}&truoc=${encodeURIComponent(JSON.stringify(truoc))}`)
+  assert.deepEqual(opts.truoc, truoc)
+  assert.equal(typeof opts.nguon.viecCho, 'function')
+})
