@@ -3,7 +3,9 @@
 
 Hệ thống chia thành ba lớp. Mọi logic nghiệp vụ nằm ở Tầng 2; Tầng 1 giữ tổng quát (headless) và hoàn toàn độc lập với từng quy trình cụ thể.
 
-![Sơ đồ kiến trúc tổng thể DX-OS Open-Core](design/so-do-kien-truc-dxos.png)
+![Sơ đồ kiến trúc tổng thể DX-OS Open-Core](design/so-do-kien-truc.png)
+
+Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [design/so-do-kien-truc-chi-tiet.png](design/so-do-kien-truc-chi-tiet.png) (nguồn: [design/so-do-kien-truc-chi-tiet.html](design/so-do-kien-truc-chi-tiet.html)). Xuất lại ảnh sơ đồ tổng quan từ [design/so-do-kien-truc.html](design/so-do-kien-truc.html): `node -e "import{pathToFileURL}from'node:url';import{createRequire}from'node:module';import{execSync}from'node:child_process';const{chromium}=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright'),b=await chromium.launch(),p=await(await b.newContext({viewport:{width:880,height:560},deviceScaleFactor:2})).newPage();await p.goto(pathToFileURL('docs/design/so-do-kien-truc.html').href);await p.screenshot({path:'docs/design/so-do-kien-truc.png'});await b.close()"`.
 
 ```mermaid
 flowchart TB
