@@ -9,6 +9,7 @@ import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
+import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
 import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.js'
 
 // `start`: a description typed on the start card (already cleaned there); the run starts with it at once, with no confirm.
@@ -46,7 +47,7 @@ const message = computed(() => ({
 function handOff() {
   if (!run) return
   clearTimer()
-  emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi })
+  emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi, ...(run.state.aiNgoai && { aiNgoai: true }) })
   view.value = null
 }
 async function go(step) {
@@ -62,7 +63,7 @@ async function go(step) {
 }
 function start() {
   confirming.value = false
-  run = createRun({ description: description.value, send: props.send, onChange: (s) => { view.value = { ...s, parts: [...s.parts] } } })
+  run = createRun({ description: description.value, send: props.send, onChange: (s) => { view.value = { ...s, parts: [...s.parts], partsAiNgoai: [...s.partsAiNgoai] } } })
   go(run.start)
 }
 const ask = () => { if (props.hasContent) confirming.value = true; else start() }
@@ -93,7 +94,10 @@ if (props.start) {
     </div>
     <div v-else class="flex flex-col gap-3">
       <ul aria-live="polite" class="flex flex-col gap-1 text-body">
-        <li v-for="(label, i) in PART_LABELS()" :key="label">{{ label }}: <strong>{{ STATE_LABEL[view.parts[i]] }}</strong></li>
+        <li v-for="(label, i) in PART_LABELS()" :key="label" class="flex flex-wrap items-center gap-1.5">
+          <span>{{ label }}: <strong>{{ STATE_LABEL[view.parts[i]] }}</strong></span>
+          <NhanAiNgoai v-if="view.partsAiNgoai?.[i]" />
+        </li>
       </ul>
       <p v-if="waiting" aria-live="polite" class="text-small text-fog">{{ waitingText(waited) }}</p>
       <p v-if="status === 'busy'" aria-live="polite" class="text-small text-fog">Trợ lý đang bận với một yêu cầu khác, đang chờ đến lượt.</p>

@@ -2,8 +2,7 @@
 // What the columns of a department view mean, proposed for the system administrator (spec 2, C3). The AI gets the view's
 // column names, labels, types and value shapes (counts and booleans), never a value; its answer is checked against the
 // vocabulary. When the AI is down or answers wrong, rules on the column names propose instead, and the answer says which.
-import { chat as llmChat } from '../ai/llm.js'
-import { toolArgs } from '../ai/agent.js'
+import { chat as llmChat, toolArgs } from '../ai/agent.js'
 import { CONCEPTS, normalize, parseConcept } from './concepts.js'
 
 const SAMPLE = 50
@@ -86,7 +85,7 @@ export function createMapper({ chat = llmChat, log } = {}) {
       don_vi: units.map((u) => ({ ma: u.ma_dv, ten: u.ten })),
     })
     try {
-      const answer = checkProposal(toolArgs(await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }], [TOOL]), 'propose_mapping'),
+      const answer = checkProposal(toolArgs(await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }], [TOOL], { feature: 'mapping', log }), 'propose_mapping'),
         { columns: columns.map((c) => c.name), units: units.map((u) => u.ma_dv) })
       if (answer) return answer
       log?.warn({ view: source.view }, 'mapping proposal: AI answer outside the vocabulary, column-name rules used')

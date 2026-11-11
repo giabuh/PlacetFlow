@@ -7,6 +7,11 @@
 
 ### Added
 
+- **AI tại chỗ làm chính và dự phòng AI ngoài tùy chọn (`LLM_FALLBACK=anthropic`).**
+  - Mọi chỗ gọi một công cụ trên Ollama đều tự hỏi lại một lần kèm lược đồ JSON khi model trả lời bằng chữ thường (trước đây chỉ Hỏi đáp có bước này).
+  - Tùy chọn `LLM_FALLBACK=anthropic` kèm `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống): model trên máy chủ vẫn làm chính; chỉ khi một lượt gọi lỗi, quá thời gian chờ, vẫn sai định dạng sau lần hỏi lại theo lược đồ, hoặc một phần của **AI vẽ quy trình** bị bước kiểm tra loại bỏ hoàn toàn (`failedParts`), máy chủ mới thử lại đúng lượt đó bằng Claude, ghi log chức năng và lý do (không ghi nội dung) và hiện nhãn **Dùng AI ngoài** trên màn hình (Hỏi đáp, trợ lý nổi, đánh giá hồ sơ, kiểm tra bản nháp, tóm tắt tác động, AI vẽ quy trình). Tắt biến này, thiếu khóa hoặc mất mạng thì chỉ dùng kết quả tại chỗ.
+  - **AI vẽ quy trình** trên model 4B tại chỗ: khai báo đủ kiểu JSON cho lược đồ công cụ phần 2, ẩn danh sách mã vai trò sau cột `[nhóm duyệt]` để model chọn `from_column` thay vì chép cả danh sách vào `group`, tự suy cột khóa duy nhất cho nguồn dùng chung và đọc nhóm duyệt theo tên bước hoặc đơn vị duy nhất; `scripts/eval-proposal.sh` nhận `LLM_PROVIDER` cho tập chỉnh.
+
 - **Liên thông dữ liệu: phiếu thay đổi dữ liệu.** Một thay đổi vào dữ liệu phòng ban là một phiếu (`PT-…`) có vòng đời: Chờ xác nhận, Đang áp dụng, Đã gửi, Đã khớp, Bị từ chối, Gửi lỗi, Quá hạn sau 7 ngày. DX-OS không tự ghi; nó đọc lại nguồn và tự đóng phiếu khi thấy giá trị mới.
   - Khối **Ghi vào dữ liệu phòng ban** trên khung vẽ (chỉ sau bước duyệt cuối, trên nhánh tới "Được duyệt"; **Vẽ giúp tôi** đề xuất được khối này) và mẫu demo **Đăng ký nhà cung cấp mới**.
   - Phiếu từ dữ liệu lệch: **Sửa theo phòng gốc** / **Phòng tôi đúng**; lệch chưa rõ phòng gốc thì quản trị hệ thống chọn giá trị đúng.
@@ -75,6 +80,7 @@
 
 ### Fixed
 
+- Trợ lý suy luận trước mắt và tóm tắt tác động trên model nhỏ tại chỗ: khi model lập kế hoạch bỏ trống `chi` ở câu hỏi có được chi hay phải làm gì, mã tự đọc món chi, số tiền và đơn vị/loại chi duy nhất từ câu hỏi để chạy đủ ba bước đọc cố định và soạn nháp đề nghị; bước kiểm số của tóm tắt tác động coi cách viết tiền có đơn vị (`12 triệu`, `12 tr`, `12 triệu đồng`) bằng đúng `12.000.000` khi đối chiếu với dữ kiện.
 - `scripts/reset-demo.sh` xoá cả volume tệp của Chat (`mmdata`): cơ sở dữ liệu Chat đã bị xoá cùng `pgdata`, nên tệp đính kèm cũ thành tệp mồ côi.
 - Bấm duyệt hai lần: lần thừa báo việc đã được xử lý thay vì lỗi nền tảng.
 - Tải lên quy trình có nhóm duyệt chưa tồn tại bị từ chối ngay, thay vì hồ sơ kẹt về sau; tải lại đúng gói đang chạy không sinh phiên bản mới.

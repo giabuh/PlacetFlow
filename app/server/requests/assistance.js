@@ -81,5 +81,6 @@ export function revisionVariables(props, previous, next, actor, terms = DEFAULT_
     ...fields.map((p) => typed.get(p.id) ?? { name: p.id, type: 'string', value: '' }),
     ...Object.entries(strings).map(([name, value]) => ({ name, type: 'string', value })),
     { name: 'ruleOk', type: 'boolean', value: false },
+    ...(previous.aiNgoai ? [{ name: 'aiNgoai', type: 'boolean', value: false }] : []),
   ]
 }

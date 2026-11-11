@@ -23,6 +23,7 @@ import UiField from '../../ui/UiField.vue'
 import NutDoThi from './NutDoThi.vue'
 import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
 import DauAi from '../../ui/DauAi.vue'
+import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 // cau: a question handed in by a bulletin card ({ text, at }); it fills the box, the reader still presses "Hỏi".
 const props = defineProps({ initial: Object, busy: String, initialNodeError: String, compact: Boolean, cau: Object })
@@ -68,7 +69,7 @@ const bar = computed(() => ngan.value && budgetBar({ limit: ngan.value.han, appr
 function moBieuMau() {
   const d = answer.value?.deNghi
   if (!d) return
-  giuNhap(d, answer.value.cau)
+  giuNhap(d, answer.value.cau, answer.value.aiNgoai)
   navigate?.('start', { key: d.key })
 }
 
@@ -130,6 +131,7 @@ function moBieuMau() {
       <template #actions>
         <DauAi v-if="answer.answer.by === 'ai'" :nhan="BADGE.ai" />
         <UiBadge v-else tone="system">{{ BADGE[answer.answer.by] }}</UiBadge>
+        <NhanAiNgoai v-if="answer.aiNgoai" />
         <UiBadge v-if="SEARCH_NOTE[answer.search]" tone="neutral">{{ SEARCH_NOTE[answer.search] }}</UiBadge>
       </template>
       <div class="flex flex-col gap-4">

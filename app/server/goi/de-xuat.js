@@ -71,10 +71,10 @@ export function readAnswer(args) {
   return { processes, notes }
 }
 
-export async function suggestProcesses(chat, pack, processNames) {
+export async function suggestProcesses(chat, pack, processNames, opts) {
   let message
   try {
-    message = await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content: promptData(pack, processNames) }], [TOOL])
+    message = await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content: promptData(pack, processNames) }], [TOOL], { feature: 'goi', log: opts?.log })
   } catch (e) {
     throw Object.assign(new HttpError(503, 'Trợ lý AI đang không khả dụng'), { detail: e.message })
   }

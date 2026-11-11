@@ -75,3 +75,25 @@ test('a kind named like an Object.prototype member is no kind', () => {
   const ctx = { columns: COLUMNS, units: [] }
   for (const k of ['constructor', '__proto__', 'toString']) assert.equal(checkProposal({ thuc_the: k, khoa: 'ma_ts', khai_niem: { ten: `${k}.x` } }, ctx), null, k)
 })
+
+test('a text reply on Ollama is asked again with the mapping schema before falling back to rules', async (t) => {
+  const prev = process.env.LLM_PROVIDER
+  process.env.LLM_PROVIDER = 'ollama'
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    seen.push(JSON.parse(opts.body))
+    if (seen.length === 1) return Response.json({ choices: [{ message: { role: 'assistant', content: 'Đây là tài sản.' } }] })
+    return Response.json({ choices: [{ message: { role: 'assistant', content: JSON.stringify({
+      thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Tài sản',
+    }) } }] })
+  })
+  try {
+    const got = await createMapper()({ source: KHO, shapes: shapesOf(ROWS, COLUMNS), units: UNITS })
+    assert.equal(got.nguon, 'ai')
+    assert.equal(seen.length, 2)
+    assert.equal(seen[1].response_format?.json_schema?.name, 'propose_mapping')
+  } finally {
+    if (prev === undefined) delete process.env.LLM_PROVIDER
+    else process.env.LLM_PROVIDER = prev
+  }
+})

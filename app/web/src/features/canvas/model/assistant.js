@@ -11,7 +11,7 @@ export const emptyParts = () => PARTS.map(() => 'todo')
 export const formHasContent = (spec) => Boolean(spec && (spec.name?.trim() || spec.description?.trim() || spec.department?.trim() || spec.fields?.length || spec.lookups?.length || spec.rules?.length || spec.approvals?.length || spec.document?.template))
 // status: idle | running | busy | finished | stopped | part1-failed | unavailable | limited | busy-timeout | failed-other
 export function createRun({ description, send, wait = sleep, now = Date.now, onChange = () => {} }) {
-  const state = { status: 'idle', parts: emptyParts(), spec: null, notes: {}, aiCriteria: [], ghi: [], failedAt: null, message: '' }
+  const state = { status: 'idle', parts: emptyParts(), partsAiNgoai: PARTS.map(() => false), aiNgoai: false, spec: null, notes: {}, aiCriteria: [], ghi: [], failedAt: null, message: '' }
   const inputs = {}
   let generation = 0
   const change = () => onChange(state)
@@ -43,7 +43,11 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
     for (let part = start; part <= 3; part++) {
       // A retry reruns the later parts, since they reference the one retried.
       state.parts = state.parts.map((s, i) => (i + 1 === part ? 'doing' : i + 1 > part ? 'todo' : s))
-      for (let p = part; p <= 3; p++) delete state.notes[p]
+      for (let p = part; p <= 3; p++) {
+        delete state.notes[p]
+        state.partsAiNgoai[p - 1] = false
+      }
+      state.aiNgoai = state.partsAiNgoai.some(Boolean)
       if (part === 3) { state.aiCriteria = []; state.ghi = [] }
       inputs[part] = state.spec ?? undefined
       if (part === 1) delete inputs[1]
@@ -59,6 +63,8 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
       if (mine !== generation) return
       state.spec = answer.spec
       state.notes[part] = answer.notes
+      state.partsAiNgoai[part - 1] = Boolean(answer.aiNgoai)
+      state.aiNgoai = state.partsAiNgoai.some(Boolean)
       if (answer.aiCriteria) state.aiCriteria = answer.aiCriteria
       if (answer.ghi) state.ghi = answer.ghi
       state.parts[part - 1] = answer.status === 'ok' ? 'done' : 'failed'

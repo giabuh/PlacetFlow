@@ -152,3 +152,21 @@ test('a review task with write blocks warns near the decision button which depar
   assert.ok(text.indexOf('Duyệt xong, hồ sơ sẽ thêm một dòng vào') < text.indexOf('Xác nhận'))
   page.unmount()
 })
+
+test('external AI badge stands right after the verdict badge in TaskDetail, and stays hidden otherwise', async () => {
+  const tip = 'Lần này AI trên máy chủ không làm được nên đã dùng AI ngoài (Claude). Nội dung của lần này đã được gửi ra ngoài máy chủ.'
+  const base = taskDetail('task-1')
+  const localHtml = await renderSfc('features/requests/TaskDetail.vue', { task: base, busy: '' })
+  assert.doesNotMatch(localHtml, /Dùng AI ngoài/)
+
+  const extHtml = await renderSfc('features/requests/TaskDetail.vue', {
+    task: { ...base, ai: { verdict: 'can-luu-y', review: 'Xem lại đơn giá.', aiNgoai: true } },
+    busy: '',
+  })
+  assert.ok(extHtml.includes(`title="${tip}"`))
+  assert.ok(extHtml.includes(`aria-label="${tip}"`))
+  const aiStart = extHtml.indexOf('id="ai-tham-dinh"')
+  const verdictPos = extHtml.indexOf('Cần lưu ý', aiStart)
+  const extPos = extHtml.indexOf('Dùng AI ngoài', aiStart)
+  assert.ok(aiStart >= 0 && verdictPos > aiStart && extPos > verdictPos, '[Cần lưu ý] [Dùng AI ngoài] order')
+})

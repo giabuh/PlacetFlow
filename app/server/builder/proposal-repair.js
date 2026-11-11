@@ -244,6 +244,33 @@ function readFrom(text, entries, requiredIds) {
   return named ? { kind: 'column', view: named.view, column: text.slice(named.draftName.length + 1) } : { kind: 'unknown' }
 }
 
+// Infer a shared source's lookup key when exactly one required field or other picked lookup column fits unambiguously.
+function inferSharedFrom(e, entries, requiredFields) {
+  if (e.from.kind === 'column' && e.from.view !== e.view) return null
+  const raw = typeof e.raw === 'string' ? cleanText(e.raw, NAME_MAX) : ''
+  if (raw) {
+    const rawPlain = plain(raw)
+    const rawKey = keyFromName(raw)
+    const byField = requiredFields.filter((f) => plain(f.name) === rawPlain || (rawKey && keyFromName(f.name) === rawKey))
+    if (byField.length === 1) return { kind: 'field', id: byField[0].id }
+    const byCol = entries.filter((x) => x !== e && Object.hasOwn(x.source.cot, raw))
+    if (!byField.length && byCol.length === 1) return { kind: 'column', view: byCol[0].view, column: raw }
+  }
+  const keyCol = firstColumn(e.source)
+  const keyInfo = e.source.cot[keyCol]
+  const keyPlain = plain(keyInfo.nhan)
+  const keySlug = keyFromName(keyCol)
+  const candidates = [
+    ...requiredFields
+      .filter((f) => (f.type === 'long' ? 'number' : 'text') === keyInfo.kieu && (plain(f.name) === keyPlain || (keySlug && keyFromName(f.name) === keySlug)))
+      .map((f) => ({ kind: 'field', id: f.id })),
+    ...entries.flatMap((x) => x === e ? [] : Object.entries(x.source.cot)
+      .filter(([c, info]) => info.kieu === keyInfo.kieu && (c === keyCol || plain(info.nhan) === keyPlain))
+      .map(([column]) => ({ kind: 'column', view: x.view, column }))),
+  ]
+  return candidates.length === 1 ? candidates[0] : null
+}
+
 function readLookups(raw, spec, sources, notes) {
   const seen = new Set()
   const picked = []
@@ -259,7 +286,8 @@ function readLookups(raw, spec, sources, notes) {
   }
   // Names only to read a "cb_don_vi" the model copied; the final names follow the final order.
   normalizeSpec({ lookups: picked.map(({ view }) => ({ view })) }).lookups.forEach((l, i) => { picked[i].draftName = l.name })
-  const requiredIds = new Set(spec.fields.filter((f) => f.required && f.type !== 'file').map((f) => f.id))
+  const requiredFields = spec.fields.filter((f) => f.required && f.type !== 'file')
+  const requiredIds = new Set(requiredFields.map((f) => f.id))
   let entries = picked.map((e) => ({ ...e, from: readFrom(e.raw, picked, requiredIds), source: sources[e.view] }))
   const given = entries.map((e) => e.view)
   const label = (e) => e.source.nhan
@@ -281,7 +309,13 @@ function readLookups(raw, spec, sources, notes) {
       for (const e of [...entries]) {
         if (e.source.ca_nhan !== false && e.from.kind === 'field') { toInitiator(e); changed = true } else if (!known(e)) {
           if (e.source.ca_nhan !== false) toInitiator(e)
-          else remove(e, 'source_no_key')
+          else {
+            const inferred = inferSharedFrom(e, entries, requiredFields)
+            if (inferred) {
+              e.from = inferred
+              notes.push({ step: 3, kind: 'repaired', code: 'source_from_fixed', params: { label: label(e) } })
+            } else remove(e, 'source_no_key')
+          }
           changed = true
         }
       }
@@ -388,7 +422,12 @@ function roleReader(catalog) {
   return (written) => {
     if (typeof written !== 'string') return null
     const exact = usable.find((r) => r.ma === written)
-    return exact?.ma ?? usable.find((r) => plain(r.ten) === plain(written))?.ma ?? null
+    if (exact) return exact.ma
+    const slug = keyFromName(written)
+    const byName = usable.find((r) => plain(r.ten) === plain(written) || (slug && (r.ma === slug || keyFromName(r.ten) === slug)))
+    if (byName) return byName.ma
+    const byDept = slug ? usable.filter((r) => r.phong_ban && keyFromName(r.phong_ban) === slug) : []
+    return byDept.length === 1 ? byDept[0].ma : null
   }
 }
 
@@ -396,16 +435,34 @@ function roleReader(catalog) {
 // would widen what reviewers see.
 function readColumn(written, spec, sources) {
   if (typeof written !== 'string') return null
+  const trimmed = written.trim()
+  if (!trimmed) return null
   for (const l of spec.lookups) {
     const marked = sources[l.view]?.cot_nhom_duyet ?? []
-    for (const c of marked) if (written === `${l.view}.${c}` || written === `${l.name}_${c}`) return { groupFrom: `${l.name}_${c}`, lookup: l.name }
+    for (const c of marked) {
+      if (trimmed === `${l.view}.${c}` || trimmed === `${l.name}.${c}` || trimmed === `${l.name}_${c}`) {
+        return { groupFrom: `${l.name}_${c}`, lookup: l.name }
+      }
+    }
   }
-  return null
+  const bare = spec.lookups.filter((l) => (sources[l.view]?.cot_nhom_duyet ?? []).includes(trimmed))
+  return bare.length === 1 ? { groupFrom: `${bare[0].name}_${trimmed}`, lookup: bare[0].name } : null
 }
+
+const columnConcepts = (col, nhan) => [col.replaceAll('_', ' '), nhan ?? '']
+  .map((t) => plain(t).split(' ').filter((w) => w && !['nhom', 'duyet', 'cua'].includes(w)).join(' '))
+  .filter(Boolean)
 
 function readSteps(raw, spec, sources, catalog, levels, notes) {
   const roleOf = roleReader(catalog)
-  return capped(raw, LIMIT.approvals, 'approvals', 5, notes).flatMap((item) => {
+  const items = capped(raw, LIMIT.approvals, 'approvals', 5, notes)
+  const markedCols = spec.lookups.flatMap((l) => (sources[l.view]?.cot_nhom_duyet ?? []).map((c) => ({
+    groupFrom: `${l.name}_${c}`,
+    lookup: l.name,
+    codes: new Set(Object.keys(sources[l.view]?.cot?.[c]?.gia_tri ?? {})),
+    concepts: columnConcepts(c, sources[l.view]?.cot?.[c]?.nhan),
+  })))
+  return items.flatMap((item, idx) => {
     const a = typeof item === 'string' && cleanText(item) ? { name: item } : item
     if (!isObject(a)) {
       notes.push({ step: 5, kind: 'dropped', code: 'approval_dropped', params: {} })
@@ -413,9 +470,25 @@ function readSteps(raw, spec, sources, catalog, levels, notes) {
     }
     const name = cleanText(a.name, NAME_MAX)
     const unmatched = cleanText(a.unmatched, 80)
-    const column = readColumn(a.from_column, spec, sources)
+    let column = readColumn(a.from_column, spec, sources)
     const askedGroups = Array.isArray(a.group) ? a.group : present(a.group) ? [a.group] : []
-    const groups = [...new Set(askedGroups.map(roleOf).filter(Boolean))]
+    let groups = [...new Set(askedGroups.map(roleOf).filter(Boolean))]
+    // Recover from_column when a small model copies an approver column's role codes into group instead of setting from_column.
+    if (!column && !present(a.from_column) && groups.length >= 2 && markedCols.length === 1 && markedCols[0].codes.size >= 2
+      && groups.filter((g) => markedCols[0].codes.has(g)).length >= Math.max(2, Math.ceil(groups.length * 0.8))) {
+      column = { groupFrom: markedCols[0].groupFrom, lookup: markedCols[0].lookup }
+    }
+    if (isObject(item) && !column && !groups.length) {
+      const namedRole = !askedGroups.some((g) => LEFT_OUT_ROLES.has(g)) ? roleOf(name) : null
+      if (namedRole) groups = [namedRole]
+      else if (idx < items.length - 1 && readBoolean(a.only_if_not_found) !== true) {
+        const laterNotFound = items.slice(idx + 1).some((x) => isObject(x) && readBoolean(x.only_if_not_found) === true)
+        const namePlain = plain(name)
+        const matched = markedCols.filter((m) => m.concepts.some((p) => namePlain.includes(p)))
+        const chosen = matched.length === 1 ? matched[0] : laterNotFound && markedCols.length === 1 ? markedCols[0] : null
+        if (chosen) column = { groupFrom: chosen.groupFrom, lookup: chosen.lookup }
+      }
+    }
     const out = { name, ...(column ? { groupFrom: column.groupFrom, lookup: column.lookup } : { group: groups }) }
     if (!column && !groups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_missing', params: { name, unmatched } })
     else if (!column && groups.length < askedGroups.length) notes.push({ step: 5, kind: 'fill', code: 'approver_partial', params: { name, unmatched } })
@@ -575,12 +648,13 @@ export function sanitizePartial(partial, part) {
 // Only names from the list and never a value: other keys are chosen by the model and may repeat what a person wrote.
 export function neverSetKeys(args) {
   const found = new Set()
-  const walk = (v, depth) => {
+  const walk = (v, depth, inWrites = false) => {
     if (depth > 8 || v === null || typeof v !== 'object') return
-    if (Array.isArray(v)) { v.forEach((x) => walk(x, depth + 1)); return }
+    if (Array.isArray(v)) { v.forEach((x) => walk(x, depth + 1, inWrites)); return }
     for (const [k, x] of Object.entries(v)) {
-      if (NEVER_SET.has(k)) found.add(k)
-      walk(x, depth + 1)
+      // writes[].key and writes[].fields[].column are declared tool arguments, not ProcessSpec keys.
+      if (NEVER_SET.has(k) && !(inWrites && (k === 'key' || k === 'column'))) found.add(k)
+      walk(x, depth + 1, inWrites || (depth === 0 && k === 'writes'))
     }
   }
   walk(args, 0)

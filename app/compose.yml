@@ -56,6 +56,7 @@ services:
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       # AI: the local model is the default (the `ollama` profile runs it); Claude is opt-in with LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY (README, "Mô hình AI").
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_FALLBACK: ${LLM_FALLBACK:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
       # Semantic search of requests on the local Ollama; empty = keyword search only.

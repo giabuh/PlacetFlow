@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { withToolRetry } from '../tool-retry.js'
-import { toolArgs } from '../agent.js'
+import { toolArgs, withFallback } from '../agent.js'
 
 const TOOL = { type: 'function', function: { name: 'tra_loi', parameters: { type: 'object', properties: { cau_tra_loi: { type: 'string' } } } } }
 const CALL = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'tra_loi', arguments: '{}' } }] }
@@ -24,4 +24,60 @@ test('a proper tool call, several tools, or Claude are passed through untouched'
   await withToolRetry(text, { fetch: fetchOf(sent, {}), env: {} })([], [TOOL, TOOL])
   await withToolRetry(text, { fetch: fetchOf(sent, {}), env: { LLM_PROVIDER: 'anthropic' } })([], [TOOL])
   assert.equal(sent.length, 0)
+})
+
+test('external fallback: off never calls Claude; on + key retries errors, timeouts and missing tool calls once with non-content log', async () => {
+  const claudeAns = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'tra_loi', arguments: { cau_tra_loi: 'Từ Claude' } } }] }
+  let claudeCalls = 0
+  const fallbackChat = async () => { claudeCalls++; return claudeAns }
+
+  // 1. Off -> never calls Claude.
+  const off = withFallback(async () => { throw new Error('local down') }, { fallbackChat, env: { ANTHROPIC_API_KEY: 'k' } })
+  await assert.rejects(() => off([{ role: 'user', content: 'bí mật nội bộ' }], [TOOL]))
+  assert.equal(claudeCalls, 0)
+
+  // 2. On + key + local error / timeout / still no tool call -> calls Claude once, marks result, logs feature+reason without content.
+  const logs = []
+  const log = { warn: (obj, msg) => logs.push({ obj, msg }) }
+  const env = { LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }
+  const onErr = withFallback(async () => { throw new Error('ECONNREFUSED') }, { fallbackChat, env })
+  const r1 = await onErr([{ role: 'user', content: 'bí mật 1' }], [TOOL], { feature: 'screening', log })
+  assert.equal(claudeCalls, 1)
+  assert.equal(r1.provider, 'anthropic')
+  assert.equal(r1.fallback, true)
+  assert.deepEqual(toolArgs(r1, 'tra_loi'), { cau_tra_loi: 'Từ Claude' })
+
+  const onTimeout = withFallback(async () => { throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }) }, { fallbackChat, env })
+  const r2 = await onTimeout([{ role: 'user', content: 'bí mật 2' }], [], { feature: 'narrate', log })
+  assert.equal(claudeCalls, 2)
+  assert.equal(r2.fallback, true)
+
+  const onNoTool = withFallback(withToolRetry(async () => ({ role: 'assistant', content: 'vẫn chữ' }), { fetch: fetchOf([], { content: '' }), env }), { fallbackChat, env })
+  const r3 = await onNoTool([{ role: 'user', content: 'bí mật 3' }], [TOOL], { feature: 'hoi-dap-plan', log })
+  assert.equal(claudeCalls, 3)
+  assert.equal(r3.fallback, true)
+  assert.deepEqual(logs.map((l) => [l.obj.feature, l.obj.reason]), [['screening', 'error'], ['narrate', 'timeout'], ['hoi-dap-plan', 'no_tool_call']])
+  assert.doesNotMatch(JSON.stringify(logs), /bí mật|Từ Claude/)
+
+  // 3. On + key + local good -> never calls Claude, no fallback mark.
+  const onGood = withFallback(async () => CALL, { fallbackChat, env })
+  const good = await onGood([{ role: 'user', content: 'q' }], [TOOL], { feature: 'screening', log })
+  assert.equal(claudeCalls, 3)
+  assert.equal(good.fallback, undefined)
+
+  // 4. On + missing key -> local only + warning.
+  const notes = []
+  const noKey = withFallback(async () => CALL, { fallbackChat, env: { LLM_FALLBACK: 'anthropic' }, warn: (m) => notes.push(m) })
+  await noKey([{ role: 'user', content: 'q' }], [TOOL])
+  assert.equal(claudeCalls, 3)
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /LLM_FALLBACK/)
+
+  // 5. Claude also fails -> keeps local prose result or rethrows local error as before.
+  const brokenClaude = async () => { throw new Error('Anthropic 529') }
+  const bothThrow = withFallback(async () => { throw new Error('local boom') }, { fallbackChat: brokenClaude, env })
+  await assert.rejects(() => bothThrow([{ role: 'user', content: 'q' }], [TOOL], { log }), /local boom/)
+  const prose = { role: 'assistant', content: 'trả lời chữ' }
+  const bothBad = withFallback(async () => prose, { fallbackChat: brokenClaude, env })
+  assert.equal(await bothBad([{ role: 'user', content: 'q' }], [TOOL], { log }), prose)
 })

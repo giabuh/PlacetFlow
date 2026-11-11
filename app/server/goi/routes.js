@@ -102,7 +102,7 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
     if (gated) inFlight = true
     const t0 = Date.now()
     try {
-      const answer = await suggestProcesses(chat, pack, names)
+      const answer = await suggestProcesses(chat, pack, names, { log: req.log })
       // Never the description or the answer: they may hold personal data.
       req.log.info({ by: req.user.username, ms: Date.now() - t0, proposed: answer.processes.length, notes: answer.notes.length, descriptionLength: pack.description.length }, 'pack suggestion')
       if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value)

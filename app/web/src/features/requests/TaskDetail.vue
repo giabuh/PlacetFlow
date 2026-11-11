@@ -23,6 +23,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 const props = defineProps({ task: { type: Object, required: true }, busy: String, initialImpact: Object, impact: Object, callApi: { type: Function, default: api } })
 const emit = defineEmits(['back', 'done'])
@@ -132,11 +133,17 @@ const isLong = (field) => String(field.value).length > 60
 // supplement step) it is a tinted block with the same heading and badge, so there is no card in a card.
 const AiOpinion = (p) => {
   const title = 'Trợ lý AI thẩm định'
-  const badge = () => h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict)
+  const badges = () => [
+    h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict),
+    ...(p.ai.aiNgoai ? [h(NhanAiNgoai)] : []),
+  ]
   const body = () => [h('p', p.ai.review), h('small', { class: 'mt-2 block text-micro text-fog' }, 'AI chỉ góp ý. Quyết định thuộc về bạn.')]
-  if (!p.inset) return h(UiPanel, { title, class: stripe(toneOf('verdict', p.ai.verdict)) }, { actions: badge, default: body })
+  if (!p.inset) return h(UiPanel, { title, class: stripe(toneOf('verdict', p.ai.verdict)) }, { actions: badges, default: body })
   return h('section', { class: 'rounded-card bg-paper-soft p-4', 'aria-labelledby': 'h-ai' }, [
-    h('div', { class: 'mb-2 flex flex-wrap items-start justify-between gap-3' }, [h('h4', { id: 'h-ai', class: 'text-title font-semibold' }, title), badge()]),
+    h('div', { class: 'mb-2 flex flex-wrap items-start justify-between gap-3' }, [
+      h('h4', { id: 'h-ai', class: 'text-title font-semibold' }, title),
+      h('div', { class: 'flex flex-wrap items-center gap-2' }, badges()),
+    ]),
     ...body(),
   ])
 }
