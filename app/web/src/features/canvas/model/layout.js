@@ -219,7 +219,11 @@ export function autoLayout(source) {
     if (!n.group) continue
     const p = res[n.id]
     delete res[n.id]
-    for (const id of n.group.nodes) res[id] = cluster[n.id] ? { x: Math.round(p.x + cluster[n.id].at[id].x), y: Math.round(p.y + cluster[n.id].at[id].y) } : { ...p }
+    // Collapsed: the first member takes the group's place and the rest follow in a row, so a later ungroup or dissolve
+    // finds them apart (they may overlap the blocks beyond until the next layout).
+    const c = cluster[n.id] ?? clusterOf(source, n.group)
+    const o = cluster[n.id] ? { x: 0, y: 0 } : c.at[n.group.nodes[0]]
+    for (const id of n.group.nodes) res[id] = { x: Math.round(p.x + c.at[id].x - o.x), y: Math.round(p.y + c.at[id].y - o.y) }
   }
   let x = 0
   const y = Number.isFinite(bottom) ? bottom + FREE_GAP : 0

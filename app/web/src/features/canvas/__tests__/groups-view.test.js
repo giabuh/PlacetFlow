@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { toFlowNodes, toFlowEdges } from '../model/flow-view.js'
 import { autoLayout, frameOf, mainPath, splitEnds } from '../model/layout.js'
-import { groupsOf, toggleGroupOps, viewGraph } from '../model/groups.js'
+import { groupsOf, toggleGroupOps, ungroupOps, viewGraph } from '../model/groups.js'
 import { applyOps, moveOps } from '../model/ops.js'
 import { portsOf } from '../model/contract.js'
 import { bodySize, layoutBox, LABEL_H } from '../model/geometry.js'
@@ -16,10 +16,12 @@ import { availableTemplates } from '../../../../../server/workflow/templates.js'
 import { SOURCES } from '../../../../../test/support/test-sources.js'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const mua = (() => {
-  const b = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../../processes/doanh-nghiep/specs/mua-sam.json', import.meta.url), 'utf8'))), SOURCES)
+const graphOf = (path) => {
+  const b = build(normalizeSpec(JSON.parse(readFileSync(new URL(`../../../../../processes/${path}`, import.meta.url), 'utf8'))), SOURCES)
   return canonGraph(packageToGraph({ bpmn: b.bpmn, dmns: packageFiles(b.key, b).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
-})()
+}
+const mua = graphOf('doanh-nghiep/specs/mua-sam.json')
+const BUNDLED = ['doanh-nghiep/specs/mua-sam.json', 'doanh-nghiep/specs/tam-ung.json', 'doanh-nghiep/specs/thanh-toan.json', 'specs/duyet-de-cuong.json', 'specs/duyet-to-trinh.json', 'specs/xac-nhan-sinh-vien.json']
 const laid = (g) => applyOps(g, moveOps(autoLayout(g)))
 const expandAll = (g) => groupsOf(g).reduce((x, gr) => applyOps(x, toggleGroupOps(x, gr.id)), g)
 const MEMBERS = ['recheckLookup', 'recheckRule', 'recheckRoute', 'bgdLookup', 'bgdRule']
@@ -54,27 +56,33 @@ test('group findings, overlays and selection fold onto the group node', () => {
   assert.deepEqual(reveal, ['start', 'group:auto:recheckLookup'])
 })
 
-test('expanded: members drawn with their group, a frame behind them that holds them and overlaps no other block', () => {
-  const g = laid(expandAll(mua))
-  const nodes = toFlowNodes(g)
+test('expanded on mua-sam: members carry their group, the frame sits behind them with its header', () => {
+  const nodes = toFlowNodes(laid(expandAll(mua)))
   assert.ok(!nodes.some((n) => n.type === 'group'))
   const frames = nodes.filter((n) => n.type === 'groupFrame')
   assert.deepEqual(frames.map((f) => f.id), ['group-frame:auto:recheckLookup', 'group-frame:auto:bgdLookup'])
-  assert.equal(frames[0].data.header, '↻ Kiểm tra lại trước khi đi tiếp')
-  assert.equal(frames[0].zIndex, -1)
+  assert.deepEqual([frames[0].data.header, frames[0].zIndex, frames[0].draggable, frames[0].selectable], ['↻ Kiểm tra lại trước khi đi tiếp', -1, false, false])
+  assert.deepEqual(frames[0].data.members, ['recheckLookup', 'recheckRule', 'recheckRoute'])
   assert.equal(nodes.find((n) => n.id === 'recheckRule').data.group, 'auto:recheckLookup')
-  const split = splitEnds(g)
-  const box = (n) => ({ id: n.id, ...n.position, ...layoutBox(n, PORT_LABEL(n)) })
-  for (const f of frames) {
-    const r = { id: f.id, ...f.position, w: f.width, h: f.height }
-    for (const n of g.nodes.filter((x) => !split.has(x.id))) {
-      const b = box(n)
-      if (f.data.members.includes(n.id)) assert.ok(b.x >= r.x && b.y >= r.y && b.x + bodySize(n).w <= r.x + r.w && b.y + bodySize(n).h + LABEL_H <= r.y + r.h, `${n.id} outside ${f.id}`)
-      else assert.ok(!hit(b, r), `${n.id} on ${f.id}`)
-    }
-  }
-  assert.ok(!hit({ ...frames[0].position, w: frames[0].width, h: frames[0].height }, { ...frames[1].position, w: frames[1].width, h: frames[1].height }))
 })
+
+for (const p of BUNDLED) {
+  test(`expanded on ${p}: each frame holds its members and overlaps no other block or frame`, () => {
+    const g = laid(expandAll(graphOf(p)))
+    const frames = toFlowNodes(g).filter((n) => n.type === 'groupFrame')
+    assert.ok(frames.length > 0)
+    const split = splitEnds(g)
+    for (const f of frames) {
+      const r = { ...f.position, w: f.width, h: f.height }
+      for (const n of g.nodes.filter((x) => !split.has(x.id))) {
+        const b = { ...n.position, ...layoutBox(n, PORT_LABEL(n)) }
+        if (f.data.members.includes(n.id)) assert.ok(b.x >= r.x && b.y >= r.y && b.x + bodySize(n).w <= r.x + r.w && b.y + bodySize(n).h + LABEL_H <= r.y + r.h, `${n.id} outside ${f.id}`)
+        else assert.ok(!hit(b, r), `${n.id} on ${f.id}`)
+      }
+      for (const o of frames) if (o !== f) assert.ok(!hit(r, { ...o.position, w: o.width, h: o.height }), `${f.id} on ${o.id}`)
+    }
+  })
+}
 
 // Points along a route path: corners of a lane, samples of a bezier.
 function pointsOf(path) {
@@ -96,15 +104,28 @@ const crosses = (pts, r) => pts.slice(1).some((q, i) => {
   return x1 > r.x + 1 && x0 < r.x + r.w - 1 && y1 > r.y + 1 && y0 < r.y + r.h - 1
 })
 
-test('edges of other blocks never cross an expanded frame', () => {
-  const g = laid(expandAll(mua))
-  const frames = groupsOf(g).map((gr) => ({ members: gr.nodes, ...frameOf(g, gr) }))
-  for (const e of toFlowEdges(g).filter((x) => x.data.route)) {
-    for (const f of frames) {
-      if (f.members.includes(e.source) || f.members.includes(e.target.split('#')[0])) continue
-      assert.ok(!crosses(pointsOf(e.data.route.path), f), `${e.id} crosses ${f.members[0]}`)
+for (const p of BUNDLED) {
+  test(`${p}: edges of other blocks never cross an expanded frame; collapsed and raw boards build`, () => {
+    const raw = graphOf(p)
+    const g = laid(expandAll(raw))
+    const frames = groupsOf(g).map((gr) => ({ members: gr.nodes, ...frameOf(g, gr) }))
+    for (const e of toFlowEdges(g).filter((x) => x.data.route)) {
+      for (const f of frames) {
+        if (f.members.includes(e.source) || f.members.includes(e.target.split('#')[0])) continue
+        assert.ok(!crosses(pointsOf(e.data.route.path), f), `${e.id} crosses ${f.members[0]}`)
+      }
     }
-  }
+    // stored (diagram) positions, nothing laid out: the collapsed board still builds
+    for (const x of [raw, laid(raw)]) assert.ok(toFlowNodes(x).some((n) => n.type === 'group') && toFlowEdges(x).length > 0)
+  })
+}
+
+test('path and try overlays read an edge into or out of a collapsed group by its real blocks', () => {
+  const by = (overlay) => Object.fromEntries(toFlowEdges(mua, { overlay }).map((e) => [e.id, e.data]))
+  const path = by({ mode: 'path', path: ['tpReview', 'recheckLookup', 'recheckRule', 'recheckRoute', 'gwAfterTp'] })
+  assert.deepEqual([path.approvedTp.role, path.toAfterTp.role, path.toRule.role], ['path', 'path', 'dim'])
+  const tried = by({ mode: 'try', visited: ['tpReview', 'recheckLookup', 'recheckRule', 'recheckRoute'], edges: ['approvedTp'] })
+  assert.deepEqual([tried.approvedTp.tried, tried.toAfterTp.tried, tried.rejectedTp.tried], ['visited', 'dim', 'dim'])
 })
 
 test('layout: a collapsed group shortens the main row; members of a collapsed group share its place', () => {
@@ -115,9 +136,11 @@ test('layout: a collapsed group shortens the main row; members of a collapsed gr
   const width = (g) => Math.max(...g.nodes.map((n) => n.position.x))
   assert.ok(width(collapsed) < width(expanded))
   const at = autoLayout(mua)
-  assert.deepEqual(at.recheckRule, at.recheckLookup)
-  assert.deepEqual(at.recheckRoute, at.recheckLookup)
   assert.ok(Object.keys(at).every((id) => !id.startsWith('group')))
+  // hidden members stand apart in a row from the group's place, so an ungroup without a layout stacks nothing
+  assert.ok(at.recheckLookup.x < at.recheckRule.x && at.recheckRule.x < at.recheckRoute.x)
+  const open = toFlowNodes(applyOps(collapsed, ungroupOps(collapsed, 'auto:recheckLookup')))
+  assert.equal(open.find((n) => n.id === 'recheckLookup').position.x, collapsed.nodes.find((n) => n.id === 'recheckLookup').position.x)
   // expanded members stand in one row, in chain order, body centres on one line
   const ex = autoLayout(expandAll(mua))
   const ids = ['recheckLookup', 'recheckRule', 'recheckRoute']

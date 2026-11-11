@@ -140,6 +140,7 @@ export function toFlowNodes(source, { findings, dataMap, selection, overlay, ass
   const blocks = graph.nodes.filter((n) => isShown(n.id) && !ends.has(n.id)).map((n) => (n.group ? groupView(n) : view(n)))
   // A copy is its end's card at the copy's place; it marks the edge it stands for (try: visited only when its edge was taken).
   const copies = copiesOf(graph)
+  const realOf = (e) => source.edges.find((x) => x.id === e.id) ?? e // overlays name real blocks, not a folded group
   const copyNodes = copies.flatMap((c) => {
     const edge = graph.edges.find((e) => e.id === c.edgeId)
     if (shown && !(shown.has(c.endId) && isShown(edge.source))) return []
@@ -148,7 +149,7 @@ export function toFlowNodes(source, { findings, dataMap, selection, overlay, ass
     if (overlay?.mode === 'try') {
       const reached = data.tried === 'visited' && set(overlay.edges).has(c.edgeId)
       Object.assign(data, { tried: reached ? 'visited' : 'dim', chip: reached ? data.chip : null, current: reached && data.current })
-    } else if (overlay?.mode === 'path') data.role = overlay.path.some((id, i) => id === edge.source && overlay.path[i + 1] === c.endId) ? 'path' : 'dim'
+    } else if (overlay?.mode === 'path') data.role = overlay.path.some((id, i) => id === realOf(edge).source && overlay.path[i + 1] === c.endId) ? 'path' : 'dim'
     return [{ ...end, id: c.id, position: { x: c.x, y: c.y }, width: c.w, height: c.h, draggable: false, connectable: false, data }]
   })
   // A note on a split end is drawn above its first copy, a place derived on every rebuild, so it does not drag.
@@ -196,9 +197,10 @@ export function toFlowEdges(source, { findings, overlay, catalog } = {}) {
     const geo = endOf[e.id]
     const data = { error: bad.has(e.id), label: e.label || '', tone: toneOf(e.port), insert: !overlay, word: from ? labelsFn(from)[e.port] ?? '' : '' }
     if (geo) Object.assign(data, { route: routeOf(geo, boxes, lanes), lane: lanes[e.id], geo, boxes })
-    if (overlay?.mode === 'path') data.role = path.some((id, i) => id === e.source && path[i + 1] === e.target) ? 'path' : 'dim'
+    const real = source.edges.find((x) => x.id === e.id) ?? e // overlays name real blocks, not a folded group
+    if (overlay?.mode === 'path') data.role = path.some((id, i) => id === real.source && path[i + 1] === real.target) ? 'path' : 'dim'
     // Only the ways out of a visited block that were not taken dim; the rest of the board stays as drawn.
-    if (taken) data.tried = taken.has(e.id) ? 'visited' : set(overlay.visited).has(e.source) ? 'dim' : null
+    if (taken) data.tried = taken.has(e.id) ? 'visited' : set(overlay.visited).has(real.source) ? 'dim' : null
     if (overlay?.mode === 'coverage') data.uncovered = set(overlay.uncovered).has(e.id)
     const nameOf = (n) => (n?.group ? n.group.name : n?.name?.trim() ? n.name : n ? titleOf(n.kind) : '')
     const to = graph.nodes.find((n) => n.id === e.target)
