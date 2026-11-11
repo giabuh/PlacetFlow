@@ -468,7 +468,10 @@ export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenario
       }
     }
   }
-  const uncovered = missing.map((m) => ({ edge: m.id, reason: hand.has(m.id) ? 'needs-hand' : 'unreachable' }))
+  // `capped`: some assignment reaches it but maxScenarios left it out. A cut enumeration proves nothing unreachable.
+  const reached = new Set(pool.flatMap((e) => e.p.edges))
+  const reasonOf = (m) => (reached.has(m.id) ? 'capped' : hand.has(m.id) || combos >= maxCombos ? 'needs-hand' : 'unreachable')
+  const uncovered = missing.map((m) => ({ edge: m.id, reason: reasonOf(m) }))
 
   // ---- names and chips ----
   const outputOf = (name) => graph.tables.flatMap((t) => t.outputs).find((o) => o.name === name)

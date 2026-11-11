@@ -146,6 +146,16 @@ const small = (rows, extraNodes = [], extraEdges = []) => ({
 })
 const smallInputs = (g) => tryInputs(g, { sources: [] })
 
+test('an edge left out by the caps is never called unreachable', () => {
+  const one = generateScenarios(graph, inputs, { maxScenarios: 1 })
+  assert.equal(one.scenarios.filter((s) => !s.hand).length, 1)
+  assert.ok(one.uncovered.length > 1)
+  assert.ok(one.uncovered.every((u) => u.reason !== 'unreachable'))
+  assert.ok(one.uncovered.some((u) => u.reason === 'capped'))
+  const few = generateScenarios(graph, inputs, { maxCombos: 3 })
+  assert.ok(few.uncovered.every((u) => u.reason !== 'unreachable'))
+})
+
 test('a branch row the rows themselves block is unreachable; a stop is predicted', () => {
   // r2 (n > 5) comes after r1 (n > 1): every n > 5 already leaves by r1.
   const g = small([{ id: 'r1', when: [{ var: 'n', op: '>', value: 1 }], reason: '' }, { id: 'r2', when: [{ var: 'n', op: '>', value: 5 }], reason: '' }],
