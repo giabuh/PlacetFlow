@@ -141,7 +141,13 @@ const editable = computed(() => held.value && wide && viewOnly.value === null)
 const creating = computed(() => baseVersion.value === null)
 const errors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
 const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
-const openForm = ref(null) // the start block id while its form builder is asked for by a click
+const inspector = ref(null)
+// A double-click on a block: select it, then open its setup dialog once the panel is there.
+async function openSetup(id) {
+  store.select(id)
+  await nextTick()
+  inspector.value?.openSetup()
+}
 const selected = computed(() => graph.value.nodes.find((n) => n.id === state.value.selection) ?? null)
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
@@ -711,7 +717,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog"
-          @ops="dispatch" @select="store.select($event)" @open-form="openForm = $event; store.select($event)" @undo="store.undo()" @redo="store.redo()"
+          @ops="dispatch" @select="store.select($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink" />
         <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
@@ -769,9 +775,9 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         </div>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
-        <aside v-if="selected" aria-label="Chi tiết khối" class="w-80 shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
-          <Inspector :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
-            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []" :open-form="openForm" @form-used="openForm = null"
+        <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
+            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
             @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
         </aside>
       </div>

@@ -28,7 +28,7 @@ test('the lookup inspector shows a read-only summary and the open button, with n
   assert.match(page.need('i-lks-0-adds').text, /Sau bước này có thêm: .*Hồ sơ nhân viên: có dữ liệu/)
   assert.ok(page.el('i-lks-1-from'))
   assert.ok(page.el('i-open-lookups'))
-  assert.match(page.text, /Mở trình chọn nguồn/)
+  assert.match(page.text, /⚙ Thiết lập/)
   for (const id of ['i-lk0-view', 'i-lk0-from', 'i-lk-add', 'i-lk0-del']) assert.equal(page.el(id), null, id)
   assert.equal(page.el('i-lk-none'), null)
 })

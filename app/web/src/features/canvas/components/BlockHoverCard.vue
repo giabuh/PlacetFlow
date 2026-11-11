@@ -3,10 +3,9 @@
      over the board root; `at` ({ left, top, arrow, up }) is where the board put it. Pointer only, so it takes no pointer events. -->
 <script setup>
 import { KIND_SVG } from '../model/blocks.js'
+import { TILE, TONE } from '../model/tile-tones.js'
 
 defineProps({ facts: { type: Object, required: true }, at: { type: Object, required: true } })
-const TILE = { data: 'bg-paper text-steel', people: 'bg-blue-tint text-blue', system: 'bg-violet/10 text-violet', start: 'bg-blue-tint text-blue', approved: 'bg-green-tint text-green', rejected: 'bg-red-tint text-red-deep' }
-const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-charcoal', label: 'text-label uppercase tracking-wider text-fog' }
 </script>
 
 <template>

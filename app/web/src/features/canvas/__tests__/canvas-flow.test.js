@@ -24,7 +24,7 @@ register(`data:text/javascript,${encodeURIComponent(`
       import { h } from 'vue'
       export default {
         props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object },
-        emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link'],
+        emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup'],
         setup(props, { emit, expose }) {
           const board = { props, emit, focused: [], revealed: [] }
           globalThis.canvasBoard = board
@@ -642,6 +642,15 @@ test('selecting a block opens the inspector beside the board', async () => {
   screen.named('i-close').props.onClick()
   await settle()
   assert.equal(screen.board.props.selection, null)
+})
+
+test('a double-click on a block (open-setup) selects it and opens its setup dialog', async () => {
+  const screen = await open()
+  const rule = screen.board.props.graph.nodes.find((n) => n.kind === 'rule')
+  assert.ok(rule, 'the bundled process has a rule block')
+  await screen.emit('open-setup', rule.id)
+  assert.equal(screen.board.props.selection, rule.id)
+  assert.ok(screen.find('i-r-role'), 'the rule dialog is open')
 })
 
 test('selecting an edge keeps the inspector closed and passes the selection back to the board', async () => {

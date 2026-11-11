@@ -37,7 +37,7 @@ const props = defineProps({
   assistantNotes: { type: Object, default: () => ({}) },
   catalog: { type: Object, default: null },
 })
-const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-form'])
+const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup'])
 const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
 const root = ref(null)
 const linking = ref(null) // read by the provide below, so declared before it
@@ -76,12 +76,14 @@ function onNodeClick({ node }) {
   if (linking.value && node.type === 'block') {
     emit('note-link', { id: linking.value, target: id })
     linking.value = null
-  } else if (props.graph.nodes.find((n) => n.id === id)?.kind === 'start') emit('open-form', id)
-  else {
+  } else {
     lastCopy = isCopy(node.id) ? node.id : null
     emit('select', id)
   }
 }
+
+// A double-click selects the block and asks the screen to open its setup dialog (a copy answers for its end).
+const onNodeDouble = ({ node }) => { if (node.type === 'block') emit('open-setup', baseOf(node.id)) }
 
 const send = (ops) => { if (ops?.length) emit('ops', ops) }
 // Dimension and in-flight drag changes only keep Vue Flow's own copy honest.
@@ -243,8 +245,8 @@ defineExpose({
 <template>
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
-      :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-drag-start="({ node }) => { hideCard(); emit('select', baseOf(node.id)) }" @node-mouse-enter="onEnter" @node-mouse-leave="hideCard"
+      :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
+      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="({ node }) => { hideCard(); emit('select', baseOf(node.id)) }" @node-mouse-enter="onEnter" @node-mouse-leave="hideCard"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>

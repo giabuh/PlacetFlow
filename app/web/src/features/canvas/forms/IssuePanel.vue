@@ -16,6 +16,7 @@ import IssueForm from './IssueForm.vue'
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const open = ref(false)
+defineExpose({ openSetup: () => { open.value = true } })
 const previewing = ref(false)
 const doc = computed(() => props.graph.document ?? { template: null, ledger: null })
 const chosen = computed(() => doc.value.template === null ? null : (props.catalog.templates ?? []).find((x) => x.code === doc.value.template)?.label ?? MISSING_TEMPLATE)
@@ -33,7 +34,6 @@ const preview = computed(() => docPreviewOf(props.graph, props.catalog))
     <p v-else id="i-docs-template" class="text-small text-fog">Chưa chọn mẫu {{ t('vanBan') }}</p>
     <p id="i-docs-ledger" class="text-body text-charcoal">{{ ledger }}</p>
     <UiButton v-if="preview.title" id="i-docs-preview" @click="previewing = true">Xem trước {{ t('vanBan') }}</UiButton>
-    <div><UiButton id="i-open-issue" variant="primary" @click="open = true">Chọn mẫu {{ t('vanBan') }}</UiButton></div>
     <UiDialog info wide :open="previewing" :title="preview.title ?? ''" @close="previewing = false"><DocPreview :preview="preview" /></UiDialog>
     <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="open = false">
       <IssueForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />

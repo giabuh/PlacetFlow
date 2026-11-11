@@ -15,7 +15,7 @@ const { mountSfc } = await import('../../../../dev/mount-sfc.mjs')
 async function mount(selection, graph = splitGraph()) {
   const events = []
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', {
-    graph, selection, onSelect: (id) => events.push(['select', id]), onOps: (ops) => events.push(['ops', ops]),
+    graph, selection, onSelect: (id) => events.push(['select', id]), onOpenSetup: (id) => events.push(['open-setup', id]), onOps: (ops) => events.push(['ops', ops]),
   })
   const flow = page.need('flow').props
   const key = (k) => page.find((p) => p['aria-label'] === 'Khung vẽ').props.onKeydown({ key: k, target: {}, preventDefault() {} })
@@ -109,5 +109,15 @@ test('hovering a block for 300 ms shows its card; leaving, a drag or the selecte
   t.mock.timers.tick(300)
   await page.settle()
   assert.ok(!shown(page))
+  page.unmount()
+})
+
+test('a double-click on a copy asks for the setup of its end; the start block selects on a single click; the board does not zoom on double-click', async () => {
+  const { page, flow, events } = await mount(null)
+  flow.onNodeDoubleClick({ node: { id: 'end-rejected#no2', type: 'block' } })
+  flow.onNodeDoubleClick({ node: { id: 'note1', type: 'note' } })
+  flow.onNodeClick({ node: { id: 'start', type: 'block' } })
+  assert.deepEqual(events, [['open-setup', 'end-rejected'], ['select', 'start']])
+  assert.equal(flow['zoom-on-double-click'], false)
   page.unmount()
 })

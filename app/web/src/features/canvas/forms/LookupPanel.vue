@@ -4,7 +4,6 @@
 import { computed, ref } from 'vue'
 import { t } from '../../../core/terms.js'
 import { GUIDE_URL } from '../model/guide.js'
-import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { byOrder, columnsIn } from './lookup-columns.js'
 import { fromChoices, sourceIn } from './lookup-options.js'
@@ -17,6 +16,7 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 // Opens only from the button, never on selecting the block.
 const open = ref(false)
+defineExpose({ openSetup: () => { open.value = true } })
 const ctx = computed(() => labelCtx(props.catalog))
 const sorted = computed(() => byOrder(props.graph.lookups))
 // The label the editor's "Tra theo" shows for this lookup, a stale value included.
@@ -35,7 +35,6 @@ const adds = (l) => [...columnsIn(sourceIn(props.catalog, l.view)).map((c) => c.
       <p :id="`i-lks-${i}-col`" class="text-body">Dò cột: {{ columnLabel(ctx, l.view, l.column) }}</p>
       <p v-if="sourceIn(catalog, l.view)" :id="`i-lks-${i}-adds`" class="text-small text-fog">Sau bước này có thêm: {{ adds(l) }}</p>
     </section>
-    <div><UiButton id="i-open-lookups" variant="primary" @click="open = true">Mở trình chọn nguồn</UiButton></div>
     <UiDialog full info :open="open" title="Nguồn dữ liệu" @close="open = false">
       <LookupForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
     </UiDialog>

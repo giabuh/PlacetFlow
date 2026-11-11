@@ -148,11 +148,11 @@ test('revealShift pans only when the block is not fully in view, leaving room fo
   const size = { width: 1000, height: 600 }
   const node = (x, y) => ({ x, y, w: 240, h: 96 })
   assert.equal(revealShift({ node: node(100, 100), viewport: view, size }), null)
-  assert.deepEqual(revealShift({ node: node(600, 100), viewport: view, size }), { dx: -176, dy: 0 })
+  assert.deepEqual(revealShift({ node: node(600, 100), viewport: view, size }), { dx: -216, dy: 0 })
   assert.deepEqual(revealShift({ node: node(-100, 100), viewport: view, size }), { dx: 116, dy: 0 })
   assert.deepEqual(revealShift({ node: node(100, 560), viewport: view, size }), { dx: 0, dy: -72 })
-  // zoom is kept in the maths: at 2x the block spans 250..730, past the 664 limit
-  assert.deepEqual(revealShift({ node: node(100, 100), viewport: { x: 50, y: 0, zoom: 2 }, size }), { dx: -66, dy: 0 })
+  // zoom is kept in the maths: at 2x the block spans 250..730, past the 624 limit
+  assert.deepEqual(revealShift({ node: node(100, 100), viewport: { x: 50, y: 0, zoom: 2 }, size }), { dx: -106, dy: 0 })
 })
 
 test('a drop accepts no kind of a disabled palette group', () => {

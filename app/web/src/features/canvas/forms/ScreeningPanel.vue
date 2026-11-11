@@ -2,7 +2,6 @@
 <!-- The AI screening block's Thiết lập tab: a read-only summary of what the AI checks and reads, and a button that opens the editor (ScreeningForm) in a dialog. -->
 <script setup>
 import { computed, ref } from 'vue'
-import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { labelsFor } from '../model/label-ctx.js'
 import { UNNAMED_FIELD } from '../model/labels.js'
@@ -13,6 +12,7 @@ const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: ()
 const emit = defineEmits(['ops'])
 // Opens only from the button, never on selecting the block.
 const open = ref(false)
+defineExpose({ openSetup: () => { open.value = true } })
 const sc = computed(() => props.graph.screening ?? { criteria: [], normal: [], fields: [], context: [], attachment: false })
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const fieldNames = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).filter((f) => sc.value.fields.includes(f.id)).map((f) => (f.name?.trim() ? f.name : UNNAMED_FIELD)))
@@ -35,7 +35,6 @@ const SECTIONS = computed(() => [
       </section>
     </template>
     <p id="i-scs-att" class="text-body">Đọc tệp đính kèm: {{ sc.attachment ? 'Có' : 'Không' }}</p>
-    <div><UiButton id="i-open-screening" variant="primary" @click="open = true">Mở thiết lập AI</UiButton></div>
     <UiDialog full info :open="open" title="Sàng lọc AI" @close="open = false">
       <ScreeningForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
     </UiDialog>

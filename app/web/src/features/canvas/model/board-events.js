@@ -125,7 +125,7 @@ export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 
 
 // How far to pan so a block is fully in view with room for the inspector on the right; null when it already is.
 // node is { x, y, w, h } in flow coordinates, viewport { x, y, zoom }, size the board's pixel size.
-export function revealShift({ node, viewport: v, size, inspector = 320, pad = 16 }) {
+export function revealShift({ node, viewport: v, size, inspector = 360, pad = 16 }) {
   const left = node.x * v.zoom + v.x
   const top = node.y * v.zoom + v.y
   const right = left + node.w * v.zoom
