@@ -4,7 +4,7 @@ import { PALETTE, newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from './insert.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
-import { baseOf, deleteTarget, edgeOfCopy, isCopy, shownBoxes } from './copies.js'
+import { baseOf, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from './copies.js'
 import { splitEnds } from './layout.js'
 
 const STEP = 20
@@ -56,9 +56,9 @@ export function opsFromKey(graph, selection, event, copy = null) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
   if (mod || !selection) return null
-  if (event.key === 'Delete' || event.key === 'Backspace') { const id = deleteTarget(selection, copy); return orNull([...noteRemoveOps(graph, [id]), ...removeOps(graph, [id])]) }
-  // A split end is not drawn, so an arrow would move it unseen.
-  const node = splitEnds(graph).has(selection) ? null : graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
+  if (event.key === 'Delete' || event.key === 'Backspace') { const id = deleteTarget(graph, selection, copy); return orNull([...noteRemoveOps(graph, [id]), ...removeOps(graph, [id])]) }
+  // A split end is not drawn and a note on one is drawn at a derived place, so an arrow would move them unseen.
+  const node = splitEnds(graph).has(selection) || notePlaces(graph)[selection] ? null : graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
   const d = ARROW[event.key]
   return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null
 }

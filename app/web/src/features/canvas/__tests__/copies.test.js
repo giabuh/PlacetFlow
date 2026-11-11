@@ -55,9 +55,13 @@ test('a note on a split end stacks above its first copy; drawn boxes swap the en
   assert.equal(boxOf(g, 'nope'), null)
 })
 
-test('Delete on a copy targets its edge only while its end is the selection', () => {
-  assert.equal(deleteTarget('end-rejected', 'end-rejected#no1'), 'no1')
-  assert.equal(deleteTarget('approval1', 'end-rejected#no1'), 'approval1')
-  assert.equal(deleteTarget('end-rejected', null), 'end-rejected')
-  assert.equal(deleteTarget(null, 'end-rejected#no1'), null)
+test('Delete on a copy targets its edge only while its end is the selection and the copy is drawn', () => {
+  const g = splitGraph()
+  assert.equal(deleteTarget(g, 'end-rejected', 'end-rejected#no1'), 'no1')
+  assert.equal(deleteTarget(g, 'approval1', 'end-rejected#no1'), 'approval1')
+  assert.equal(deleteTarget(g, 'end-rejected', null), 'end-rejected')
+  assert.equal(deleteTarget(g, null, 'end-rejected#no1'), null)
+  // 2 → 1: once that Delete removed no2, the end is one block again and the next Delete removes the end
+  g.edges = g.edges.filter((e) => e.id !== 'no2')
+  assert.equal(deleteTarget(g, 'end-rejected', 'end-rejected#no2'), 'end-rejected')
 })

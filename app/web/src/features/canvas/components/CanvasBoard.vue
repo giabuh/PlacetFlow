@@ -97,7 +97,7 @@ const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable=
 function onKey(e) {
   if (typing(e.target)) return
   if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection) {
-    const why = cannotRemove(props.graph, [deleteTarget(props.selection, lastCopy)])
+    const why = cannotRemove(props.graph, [deleteTarget(props.graph, props.selection, lastCopy)])
     if (why) { e.preventDefault(); toast({ title: why, tone: 'bad' }); return }
   }
   const r = opsFromKey(props.graph, props.selection, e, lastCopy)

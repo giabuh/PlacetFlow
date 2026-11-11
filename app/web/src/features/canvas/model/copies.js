@@ -10,9 +10,6 @@ export const isCopy = (id) => typeof id === 'string' && id.includes('#')
 export const baseOf = (id) => (isCopy(id) ? id.slice(0, id.indexOf('#')) : id)
 export const edgeOfCopy = (id) => (isCopy(id) ? id.slice(id.indexOf('#') + 1) : null)
 
-// What Delete removes: the clicked copy's edge while its end is the selection, else the selection itself.
-export const deleteTarget = (selection, copy) => (copy && selection && baseOf(copy) === selection ? edgeOfCopy(copy) : selection)
-
 // The port-label reserve autoLayout gives each source, so a copy lands in the room it reserved.
 const reserveLabels = (graph) => (n) => layoutLabels(n, graph.edges.filter((e) => e.source === n.id))
 
@@ -34,6 +31,11 @@ export function copiesOf(graph, labelsOf = reserveLabels(graph)) {
   }
   return out
 }
+
+// What Delete removes: the clicked copy's edge while its end is the selection and the copy is still drawn (its own Delete
+// may have turned the end back into one block), else the selection itself.
+export const deleteTarget = (graph, selection, copy) =>
+  (copy && selection && baseOf(copy) === selection && copiesOf(graph).some((c) => c.id === copy) ? edgeOfCopy(copy) : selection)
 
 // Where a note attached to a split end is drawn: stacked above that end's first copy, as layout stacks notes above a block.
 export function notePlaces(graph, copies = copiesOf(graph)) {

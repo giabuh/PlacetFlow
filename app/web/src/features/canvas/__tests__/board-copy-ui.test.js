@@ -12,10 +12,10 @@ register(`data:text/javascript,${encodeURIComponent(`export async function resol
 }`)}`)
 const { mountSfc } = await import('../../../../dev/mount-sfc.mjs')
 
-async function mount(selection) {
+async function mount(selection, graph = splitGraph()) {
   const events = []
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', {
-    graph: splitGraph(), selection, onSelect: (id) => events.push(['select', id]), onOps: (ops) => events.push(['ops', ops]),
+    graph, selection, onSelect: (id) => events.push(['select', id]), onOps: (ops) => events.push(['ops', ops]),
   })
   const flow = page.need('flow').props
   const key = (k) => page.find((p) => p['aria-label'] === 'Khung vẽ').props.onKeydown({ key: k, target: {}, preventDefault() {} })
@@ -37,7 +37,22 @@ test('clicking a copy selects its end; Delete then removes only the edge of that
   assert.deepEqual(events, [['select', 'end-rejected']])
   key('Delete')
   assert.deepEqual(events[1], ['ops', [{ op: 'removeEdge', id: 'no2' }]])
-  // a click on another block forgets the copy: Delete on the end itself removes the end
+  page.unmount()
+})
+
+test('after a copy is deleted and its end is one block again, Delete removes the end', async () => {
+  const g = splitGraph()
+  g.edges = g.edges.filter((e) => e.id !== 'no2')
+  const { page, flow, key, events } = await mount('end-rejected', g)
+  flow.onNodeClick({ node: { id: 'end-rejected#no2', type: 'block' } }) // the copy clicked before its edge went
+  key('Delete')
+  assert.deepEqual(events.at(-1), ['ops', [{ op: 'removeNode', id: 'end-rejected' }]])
+  page.unmount()
+})
+
+test('a click on another block forgets the copy', async () => {
+  const { page, flow, key, events } = await mount('end-rejected')
+  flow.onNodeClick({ node: { id: 'end-rejected#no2', type: 'block' } })
   flow.onNodeClick({ node: { id: 'end-approved', type: 'block' } })
   key('Delete')
   assert.deepEqual(events.at(-1), ['ops', [{ op: 'removeNode', id: 'end-rejected' }]])

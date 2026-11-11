@@ -235,6 +235,8 @@ test('outcome copies: a removal removes only its edge, a connect onto one target
   assert.deepEqual(opsFromKey(g, 'end-rejected', del), [{ op: 'removeNode', id: 'end-rejected' }])
   // a split end is not drawn, so the arrow keys leave it where it is
   assert.equal(opsFromKey(g, 'end-rejected', { key: 'ArrowLeft' }, 'end-rejected#no1'), null)
+  g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null })
+  assert.equal(opsFromKey(g, 'n1', { key: 'ArrowLeft' }), null)
 })
 
 test('startViewport bounds take the copies and leave a split end out', () => {
