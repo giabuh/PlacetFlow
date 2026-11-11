@@ -2,7 +2,7 @@
 // The canvas dry-run (spec §8.3): walks the graph with typed test data, evaluates branch rows in JS and runs a rule
 // block's table through a single-table draft, deployed only when first reached and always deleted.
 import { randomBytes } from 'node:crypto'
-import { tryVariables, draftXml, bounded, CALL_MS } from '../builder/try.js'
+import { tryVariables, draftXml, bounded, timedOut, CALL_MS } from '../builder/try.js'
 import { typed } from '../sources/lookup.js'
 import { upload } from '../workflow/deploy.js'
 import { executeDecision, reasonsOf } from '../workflow/rules.js'
@@ -17,7 +17,8 @@ import { wordsFrom } from '../org/terms.js'
 export { OUTPUT_WORDS } from './labels.js'
 
 const enc = encodeURIComponent
-const MAX_VISITS = 3
+export const MAX_VISITS = 3
+export const TOTAL_MS = 90 * 1000 // a whole try or batch, however many runs
 const MAX_DRAFTS = 9
 const startOf = (graph) => graph.nodes.find((n) => n.kind === 'start')
 
@@ -163,11 +164,14 @@ export async function walkGraph(graph, run, runTable) {
 
 // Each table is deployed alone the first time a walk reaches it (spec §7 #8), under one random suffix per call, and the
 // draft is shared by every run of a batch. `runs` is [{ variables, run }]; the answers come back in the same order.
-export async function tryGraphs({ gw, svc, log, timeoutMs = CALL_MS }, { graph, pkg, context, runs }) {
+export async function tryGraphs({ gw, svc, log, timeoutMs = CALL_MS, now = Date.now }, { graph, pkg, context, runs, deadline = now() + TOTAL_MS }) {
   const suffix = randomBytes(16).toString('hex')
   const keys = new Map()
   const deployed = []
   const runTable = async (table, vars) => {
+    // Checked before each deploy and execute; the drafts already made are still deleted below.
+    const late = () => { if (now() > deadline) throw timedOut(TOTAL_MS) }
+    late()
     let key = keys.get(table.key)
     if (!key) {
       // The shape check caps a graph at 9 tables (shape.js), so this never reaches a person: a plain Error is enough.
@@ -178,6 +182,7 @@ export async function tryGraphs({ gw, svc, log, timeoutMs = CALL_MS }, { graph, 
       validateDraftDmn(draft, context)
       const dep = await bounded(gw(svc, '/workflow-dmn/dmn-repository/deployments', { method: 'POST', form: upload(`${key}.dmn`, draft) }), timeoutMs)
       deployed.push(dep.id)
+      late()
     }
     return bounded(executeDecision(gw, svc, key, vars), timeoutMs)
   }

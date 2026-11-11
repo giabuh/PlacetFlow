@@ -385,6 +385,19 @@ test('tryGraphs: one draft per table across runs, answers in run order, all dele
   assert.ok(deployedNames(base.calls).length > 0)
 })
 
+test('tryGraphs: past the total deadline the next deploy or execute is a 504 and every draft is still deleted', async () => {
+  const { graph, pkg, context } = toTrinh()
+  let t = 0
+  const base = fakeGw({ rows: capRows('truong-phong') })
+  const slow = async (svc, path, opts = {}) => { if (opts.method !== 'DELETE') t += 60_000; return base.gw(svc, path, opts) }
+  const runs = [{ variables: inputsOf(graph), run: { sources: SOURCES } }, { variables: inputsOf(graph), run: { sources: SOURCES } }]
+  await assert.rejects(tryGraphs({ gw: slow, svc: 's', log: silent, now: () => t }, { graph, pkg, context, runs }),
+    (e) => e.status === 504 && e.message === 'Nền tảng không trả lời kịp, hãy chạy thử lại')
+  const n = deployedNames(base.calls).length
+  assert.ok(n > 0)
+  assert.equal(base.calls.filter(([m]) => m === 'DELETE').length, n)
+})
+
 // Equality with trySteps (spec §12) on every bundled process.
 const specFiles = readdirSync(specs).filter((f) => f.endsWith('.json')).sort()
 const testValue = (f) => (f.type === 'long' ? '25000000' : f.type === 'enum' ? f.values[0].id : `test-${f.id}`)

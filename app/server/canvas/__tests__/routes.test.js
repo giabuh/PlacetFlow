@@ -536,11 +536,11 @@ test('try: bad run input is a 400 before any read', async (t) => {
   assert.deepEqual(reads(calls), [])
 })
 
-test('try: choices may be a list of 1-5 decisions per visit, each in the block\'s decisions', async (t) => {
+test('try: choices may be a list of 1-3 decisions per visit, each in the block\'s decisions', async (t) => {
   const { call } = await harness(t)
   const ok = await call('/api/admin/canvas/try', TRY({ choices: { ctsvReview: ['bo-sung', 'duyet'] } }))
   assert.equal(ok.statusCode, 200, ok.body)
-  for (const bad of [[], ['duyet', 'duyet', 'duyet', 'duyet', 'duyet', 'duyet'], ['duyet', 'bat-ky'], [1]]) {
+  for (const bad of [[], ['duyet', 'duyet', 'duyet', 'duyet'], ['duyet', 'bat-ky'], [1]]) {
     const res = await call('/api/admin/canvas/try', TRY({ choices: { ctsvReview: bad } }))
     assert.equal(res.statusCode, 400, JSON.stringify(bad))
   }
@@ -560,6 +560,8 @@ test('try-batch: runs in order, one draft per table, all deleted, one audit line
   for (const r of results) assert.deepEqual(Object.keys(r).sort(), ['defaults', 'outcome', 'path', 'reasons', 'stoppedAt'])
   assert.equal(results[0].outcome, 'approved')
   assert.equal(results[1].outcome, 'rejected')
+  assert.equal(results[2].path.filter((p) => p.node === 'ctsvReview').length, 2)
+  assert.equal(results[2].outcome, 'approved')
   assert.equal(res.headers['x-ratelimit-limit'], '10')
   const posted = calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments' && c.method === 'POST')
   const single = await harness(t)
@@ -587,6 +589,15 @@ test('try-batch: an own record, a typed key, 0 or 13 runs and a bad run each ref
   assert.equal(calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments').length, 0)
   assert.ok(lines.filter((l) => l.msg === 'canvas try batch').every((l) => l.outcome === 'reads-row' || l.outcome === 'bad-input'))
   assert.equal((await call('/api/admin/canvas/try-batch', BATCH(Array.from({ length: 12 }, () => RUN())))).statusCode, 200)
+})
+
+test('try-batch: null fields and a prototype key are refused like the single try, and a 4th visit choice is too long', async (t) => {
+  const { call, calls } = await harness(t)
+  for (const over of [{ choices: null }, { timeouts: null }, { staffValues: null }, { choices: { constructor: 'duyet' } }, { choices: { ctsvReview: ['duyet', 'duyet', 'duyet', 'duyet'] } }]) {
+    const res = await call('/api/admin/canvas/try-batch', BATCH([RUN(over)]))
+    assert.equal(res.statusCode, 400, JSON.stringify(over))
+  }
+  assert.equal(calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments').length, 0)
 })
 
 test('try-batch: the checks run before the runs (graph error, other group)', async (t) => {

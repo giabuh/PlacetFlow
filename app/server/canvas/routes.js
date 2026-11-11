@@ -11,7 +11,7 @@ import { checkGraphShape, checkGraph, checkFiles } from './check.js'
 import { labelCtx } from './structure.js'
 import { prepareGraph, fillIds, followKey, endRenames } from './model.js'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.js'
-import { canvasVariables, tryGraph, tryGraphs } from './try.js'
+import { canvasVariables, tryGraph, tryGraphs, MAX_VISITS } from './try.js'
 import { importUnresolved, remapGraph } from './import.js'
 import { checkPackageFiles, uploadedFiles } from '../workflow/deploy.js'
 import { normalizeSpec } from '../builder/spec-normalize.js'
@@ -49,8 +49,8 @@ const refusal = (status, message, findings) => Object.assign(new HttpError(statu
 function runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord }) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const bool = (v) => v === undefined || typeof v === 'boolean'
-  // A decision, or 1-5 decisions for the node's 1st, 2nd... visit.
-  const decided = (node, d) => (Array.isArray(d) ? d.length >= 1 && d.length <= 5 && d.every((x) => node.props.decisions.includes(x)) : node.props.decisions.includes(d))
+  // A decision, or up to MAX_VISITS decisions for the node's 1st, 2nd... visit (a later one is never reached).
+  const decided = (node, d) => (Array.isArray(d) ? d.length >= 1 && d.length <= MAX_VISITS && d.every((x) => node.props.decisions.includes(x)) : node.props.decisions.includes(d))
   return isPlain(choices) && Object.entries(choices).every(([id, d]) => ['approval', 'approvalTask'].includes(byId.get(id)?.kind) && decided(byId.get(id), d))
     && Array.isArray(timeouts) && timeouts.every((id) => byId.get(id)?.timer != null)
     && isPlain(staffValues) && Object.entries(staffValues).every(([id, v]) => byId.get(id)?.kind === 'staff' && isPlain(v))
@@ -316,7 +316,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     audit.runs = runs.length
     const reads = (o) => isPlain(o) && (Object.hasOwn(o, 'useOwnRecord') || Object.hasOwn(o, 'readKeys'))
     if (reads(body) || runs.some(reads)) throw refuse('reads-row', new HttpError(400, 'Chạy hàng loạt không đọc hồ sơ nào'))
-    const parts = runs.map((r) => (isPlain(r) ? { ...r, choices: r.choices ?? {}, timeouts: r.timeouts ?? [], staffValues: r.staffValues ?? {} } : null))
+    const parts = runs.map((r) => (isPlain(r) ? { ...r, choices: r.choices === undefined ? {} : r.choices, timeouts: r.timeouts === undefined ? [] : r.timeouts, staffValues: r.staffValues === undefined ? {} : r.staffValues } : null))
     if (parts.some((r) => !r || !runOk(graph, r))) throw refuse('bad-input', new HttpError(400, BAD_RUN))
     const results = new Array(parts.length)
     const todo = []
