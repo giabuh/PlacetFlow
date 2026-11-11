@@ -29,6 +29,8 @@ test('the first start adds the Node-RED link, registers and confirms it for Phò
   const rpcs = p.calls.filter((c) => c.startsWith('/data/rpc/'))
   assert.equal(rpcs.length, 3)
   assert.match(rpcs[0], /ekg_nguon_luu .*"view":"ngoai_nha_cung_cap","khoa":"ma_so_thue".*"don_vi":"mh"/)
+  assert.equal(SOURCE.ca_nhan, false, 'the catalog row is added not personal')
+  assert.match(rpcs[0], /"ca_nhan":false/, 'and so is the registration')
   assert.match(rpcs[1], /ekg_de_xuat_gan \{"id":7,"pid":"demo-node-red"\}/)
   assert.match(rpcs[2], /ekg_quyet_dinh \{"id":7,"pid":"demo-node-red","decision":"duyet"/)
 })

@@ -5,12 +5,15 @@
 // so a source an administrator changed afterwards is left alone.
 const SLUG = 'nha_cung_cap'
 export const VIEW = `ngoai_${SLUG}`
-export const SOURCE = { ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url: 'http://nodered:1880/mua-hang/nha-cung-cap.csv' }
+// Not personal, in the catalog as in the registration: a supplier list holds companies, and the conflict check reads it.
+export const SOURCE = { ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url: 'http://nodered:1880/mua-hang/nha-cung-cap.csv', ca_nhan: false }
 const RECEIVE = 'http://nodered:1880/mua-hang/thay-doi'
 const UNIT = 'mh'
 const BY = { username: 'he-thong' }
 // The confirmation is given here, not by a Flowable task: its proposal is tied to this name instead of a process instance.
 const PID = 'demo-node-red'
+export const REGISTRATION = { view: VIEW, khoa: 'ma_so_thue', thuc_the: 'Vendor', nhan: SOURCE.ten, phong_ban: SOURCE.phong_ban, don_vi: UNIT,
+  ca_nhan: SOURCE.ca_nhan, goc: [], khai_niem: { ma_so_thue: 'Vendor.taxCode', ten_nha_cung_cap: 'Vendor.name', so_tai_khoan: 'Vendor.bankAccount' } }
 
 export async function seedMuaHang({ gw, bffToken, nguonNgoai, phieu, env = process.env, log }) {
   const svc = await bffToken()
@@ -21,8 +24,7 @@ export async function seedMuaHang({ gw, bffToken, nguonNgoai, phieu, env = proce
   }
   const [reg] = await gw(svc, `/data/ekg_nguon?view=eq.${VIEW}&select=trang_thai`)
   if (reg?.trang_thai !== 'hoat-dong') {
-    const saved = await rpc('ekg_nguon_luu', { view: VIEW, khoa: 'ma_so_thue', thuc_the: 'Vendor', nhan: SOURCE.ten, phong_ban: SOURCE.phong_ban,
-      don_vi: UNIT, ca_nhan: false, goc: [], khai_niem: { ma_so_thue: 'Vendor.taxCode', ten_nha_cung_cap: 'Vendor.name', so_tai_khoan: 'Vendor.bankAccount' },
+    const saved = await rpc('ekg_nguon_luu', { ...REGISTRATION,
       noi_dung: { title: `Xác nhận nguồn dữ liệu: ${SOURCE.ten} (${SOURCE.phong_ban})`, view: VIEW, by: BY.username } })
     await rpc('ekg_de_xuat_gan', { id: saved.id, pid: PID })
     await rpc('ekg_quyet_dinh', { id: saved.id, pid: PID, decision: 'duyet', by: BY.username, note: 'Demo Node-RED' })

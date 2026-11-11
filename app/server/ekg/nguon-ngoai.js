@@ -132,10 +132,10 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
   const iso = () => new Date(now()).toISOString()
   const patch = (svc, slug, body) => gw(svc, `/data/nguon_ngoai?slug=eq.${enc(slug)}`, { method: 'PATCH', body })
 
-  async function load(svc, cfg) {
+  async function load(svc, cfg, extra = {}) {
     const { columns, rows } = parseCsv(await read(cfg.url, { token: cfg.token }))
     return gw(svc, '/data/rpc/nguon_ngoai_nap', { method: 'POST', body: { p: { slug: cfg.slug, ten: cfg.ten, phong_ban: cfg.phong_ban,
-      cot: columns.map((c) => c.name), nhan_cot: columns.map((c) => c.label), dong: rows } } })
+      cot: columns.map((c) => c.name), nhan_cot: columns.map((c) => c.label), dong: rows, ...extra } } })
   }
 
   // Nothing is kept when the first read fails: the administrator fixes the link and sends it again.
@@ -148,7 +148,7 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     cfg.slug = slugOf(cfg.ten)
     const svc = await bffToken()
     if ((await gw(svc, `/data/nguon_ngoai?slug=eq.${enc(cfg.slug)}&select=slug`)).length) throw new HttpError(409, `Đã có nguồn tên "${cfg.ten}"; hãy đặt tên khác`)
-    const rows = await load(svc, cfg)
+    const rows = await load(svc, cfg, body?.ca_nhan === false ? { ca_nhan: false } : {})
     await gw(svc, '/data/nguon_ngoai', { method: 'POST', prefer: 'return=minimal', body: { ...cfg, doc_luc: iso(), so_dong: rows, tao_boi: user.username } })
     return { slug: cfg.slug, view: `ngoai_${cfg.slug}`, rows }
   }

@@ -127,6 +127,15 @@ test('add reads the link once, loads it and keeps the link; a link that cannot b
   await assert.rejects(n.add({ ten: 'X', phong_ban: 'Y', url: 'https://a', token: 'a b' }, user), /Token/)
 })
 
+test('add tells the catalog a source is not personal only when ca_nhan is false', async () => {
+  const { db, gw } = platform()
+  const n = createNguonNgoai({ gw, bffToken: async () => 'svc', read: async () => 'Mã số thuế\n0310000001\n', log: { warn() {} } })
+  await n.add({ ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url: 'https://a.example/ncc.csv', ca_nhan: false }, user)
+  await n.add({ ten: 'Khách', phong_ban: 'Phòng Kinh doanh', url: 'https://a.example/kh.csv', ca_nhan: 'false' }, user)
+  assert.deepEqual(db.loads.map((p) => p.ca_nhan), [false, undefined])
+  assert.equal('ca_nhan' in db.configs[0], false, 'the link row has no such column')
+})
+
 test('refresh loads again and clears the error; a failed read keeps the data and records the error', async () => {
   const { db, gw } = platform()
   db.configs.push({ slug: 'doi_xe', ten: 'Xe', phong_ban: 'Đội xe', url: 'https://a.example/xe.csv', token: null })
