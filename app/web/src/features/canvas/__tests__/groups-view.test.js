@@ -128,7 +128,7 @@ test('path and try overlays read an edge into or out of a collapsed group by its
   assert.deepEqual([tried.approvedTp.tried, tried.toAfterTp.tried, tried.rejectedTp.tried], ['visited', 'dim', 'dim'])
 })
 
-test('layout: a collapsed group shortens the main row; members of a collapsed group share its place', () => {
+test('layout: a collapsed group shortens the main row; its hidden members keep a row from its place', () => {
   const collapsed = laid(mua)
   const expanded = laid(expandAll(mua))
   const row = (g) => new Set(mainPath(viewGraph(g)).map((id) => { const v = viewGraph(g).nodes.find((n) => n.id === id); return v.position.y + bodySize(v).h / 2 })).size

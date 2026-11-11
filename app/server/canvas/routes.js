@@ -379,7 +379,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     requireAdmin(req.user)
     // The board's view file (groups) is read beside the package, never as part of it.
     const sent = Array.isArray(req.body?.files) ? req.body.files : null
-    const view = sent?.find((f) => f?.name === VIEW_FILE && typeof f.content === 'string')
+    const view = sent?.find((f) => f?.name === VIEW_FILE && typeof f.content === 'string' && Buffer.byteLength(f.content) <= 262144) // 256 KB, as a package file
     const files = uploadedFiles(sent ? { files: sent.filter((f) => f?.name !== VIEW_FILE) } : req.body).map((f) => ({ name: f.name, xml: f.content }))
     const size = checkFiles(files)
     if (size.length) throw refusal(400, 'Tệp vượt quá 256 KB', size)

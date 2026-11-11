@@ -102,13 +102,17 @@ test('groupOps adds a collapsed manual group in chain order; it wins over an aut
   assert.equal(groupsOf(back).length, 2)
 })
 
-test('removing a block takes it out of its group; one left dissolves; a broken chain dissolves on rebuild', () => {
+test('removing a block dissolves its group unless the rest is still a chain; a broken chain dissolves on rebuild', () => {
   const g = applyOps(mua, groupOps(mua, ['recheckLookup', 'recheckRule', 'recheckRoute']))
   assert.deepEqual(groupsOf(g).map((x) => x.id), ['nhom1', 'auto:bgdLookup'])
   const less = applyOps(g, removeOps(g, ['recheckRoute']))
   ok(less)
-  assert.deepEqual(less.groups[0].nodes, ['recheckLookup', 'recheckRule'])
-  assert.deepEqual(groupsOf(less).map((x) => x.id), ['auto:bgdLookup']) // recheckRule lost its way out
+  assert.deepEqual(less.groups, []) // recheckRule lost its way out: the stored group goes, not just the view
+  assert.deepEqual(groupsOf(less).map((x) => x.id), ['auto:bgdLookup'])
+  const auto = applyOps(mua, toggleGroupOps(mua, 'auto:recheckLookup'))
+  assert.deepEqual(applyOps(auto, removeOps(auto, ['recheckRule'])).groups, [])
+  const un = applyOps(mua, ungroupOps(mua, 'auto:bgdLookup'))
+  assert.deepEqual(applyOps(un, removeOps(un, ['bgdLookup'])).ungrouped, [])
   const two = applyOps(mua, groupOps(mua, ['rule', 'route']))
   assert.deepEqual(applyOps(two, removeOps(two, ['route'])).groups, [])
   const cut = applyOps(two, [{ op: 'removeEdge', id: 'toRoute' }])

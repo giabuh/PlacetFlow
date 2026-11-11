@@ -36,7 +36,7 @@ function reachRank(graph, out = outEdges(graph)) {
 }
 
 // The members of `ids` (notes and outcome copies left out) in chain order, or the reason they are not one chain.
-function chainOf(graph, ids) {
+export function chainOf(graph, ids) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const set = new Set(ids.filter((id) => byId.has(id)))
   if (set.size < 2) return { reason: NEED_TWO }
@@ -77,7 +77,7 @@ export function autoGroups(graph, manual = manualGroups(graph)) {
   const ins = {}
   for (const e of graph.edges) ins[e.target] = (ins[e.target] ?? 0) + 1
   const firstUse = {}
-  for (const [id, r] of rank) { const n = byId.get(id); if (n.kind === 'rule') firstUse[n.props.table] = Math.min(firstUse[n.props.table] ?? Infinity, r) }
+  for (const [id, r] of rank) { const n = byId.get(id); if (n.kind === 'rule' && typeof n.props.table === 'string') firstUse[n.props.table] = Math.min(firstUse[n.props.table] ?? Infinity, r) }
   const taken = new Set(manual.flatMap((g) => g.nodes))
   const skip = new Set(graph.ungrouped ?? [])
   const stored = new Map((graph.groups ?? []).filter((g) => g.auto).map((g) => [g.id, g]))
@@ -90,7 +90,7 @@ export function autoGroups(graph, manual = manualGroups(graph)) {
     let at = id
     while (out[at].length === 1) {
       const n = byId.get(out[at][0].target)
-      if (n?.kind !== 'rule' || ins[n.id] !== 1 || out[n.id].length !== 1 || !(firstUse[n.props.table] < rank.get(n.id)) || nodes.includes(n.id)) break
+      if (n?.kind !== 'rule' || typeof n.props.table !== 'string' || ins[n.id] !== 1 || out[n.id].length !== 1 || !(firstUse[n.props.table] < rank.get(n.id)) || nodes.includes(n.id)) break
       nodes.push(n.id)
       at = n.id
     }
@@ -154,7 +154,7 @@ export function originalsOf(graph, group) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const rank = reachRank(graph)
   const first = rank.get(group.nodes[0])
-  const tables = new Set(group.nodes.map((id) => byId.get(id)).filter((n) => n?.kind === 'rule').map((n) => n.props.table))
+  const tables = new Set(group.nodes.map((id) => byId.get(id)).filter((n) => n?.kind === 'rule' && typeof n.props.table === 'string').map((n) => n.props.table))
   const lookup = [...rank.keys()].find((id) => byId.get(id).kind === 'lookup')
   const rules = [...rank.keys()].filter((id) => byId.get(id).kind === 'rule' && tables.has(byId.get(id).props.table) && rank.get(id) < first)
   return [...(lookup && lookup !== group.nodes[0] ? [lookup] : []), ...rules]

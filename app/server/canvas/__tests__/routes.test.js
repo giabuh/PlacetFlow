@@ -690,6 +690,9 @@ test('export / import keep block groups in a view file beside the package, which
   assert.deepEqual(back.json().graph.groups, graph.groups)
   const plain = await call('/api/admin/canvas/import', { files: files.slice(0, -1) })
   assert.equal(plain.json().graph.groups, undefined)
+  const huge = await call('/api/admin/canvas/import', { files: [...files.slice(0, -1), { name: 'canvas-view.json', content: files.at(-1).content + ' '.repeat(262144) }] })
+  assert.equal(huge.statusCode, 200, huge.body)
+  assert.equal(huge.json().graph.groups, undefined)
 })
 
 // Import (§5.9): xac-nhan-sinh-vien with its student source renamed to one this install does not have.

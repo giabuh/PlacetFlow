@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Graph ops (spec 10.1, plan Decision 1): applyOps never mutates its input; the helpers build op lists for the editor.
 import { nextId, usedIds, ISSUE } from './contract.js'
+import { chainOf, autoKey } from './groups.js'
 
 const bad = (reason) => { throw new Error(`op: ${reason}`) }
 const PROCESS_ROOTS = ['process', 'lookups', 'screening', 'document', 'layout', 'notes', 'groups', 'ungrouped']
@@ -41,8 +42,16 @@ const STEP = {
     for (const e of g.edges.filter((x) => x.source === id || x.target === id)) dropEdge(g, e.id)
     g.nodes.splice(i, 1)
     for (const note of g.notes) if (note.attachedTo === id) { note.attachedTo = null; note.linkId = null }
-    // A removed block leaves its group; a group left with fewer than two blocks dissolves.
-    if (g.groups?.some((x) => x.nodes.includes(id))) g.groups = g.groups.map((x) => ({ ...x, nodes: x.nodes.filter((m) => m !== id) })).filter((x) => x.nodes.length >= 2)
+    // A removed block's group dissolves unless the rest is still a manual chain (an auto group is derived again on rebuild);
+    // an ungrouped key it started goes too.
+    if (g.groups?.some((x) => x.nodes.includes(id))) {
+      g.groups = g.groups.flatMap((x) => {
+        if (!x.nodes.includes(id)) return [x]
+        const order = !x.auto && chainOf(g, x.nodes.filter((m) => m !== id)).order
+        return order ? [{ ...x, nodes: order }] : []
+      })
+    }
+    if (g.ungrouped?.includes(autoKey(id))) g.ungrouped = g.ungrouped.filter((k) => k !== autoKey(id))
   },
   addEdge(g, { edge }) {
     if (usedIds(g).has(edge?.id)) bad(`duplicate id ${edge?.id}`)

@@ -93,5 +93,6 @@ test('zipStore takes the view file beside ten package files, and no other name',
   const ten = Array.from({ length: 10 }, (_, i) => ({ name: `t${i}.dmn`, data: 'x' }))
   assert.doesNotThrow(() => zipStore([...ten, { name: VIEW_FILE, data: '{}' }]))
   assert.throws(() => zipStore([...ten, { name: 'u.dmn', data: 'x' }]), /too many/)
+  assert.throws(() => zipStore([{ name: VIEW_FILE, data: '{}' }, { name: VIEW_FILE, data: '{}' }]), /too many/)
   assert.throws(() => zipStore([{ name: 'other.json', data: '{}' }]), /bad name/)
 })

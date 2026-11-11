@@ -21,7 +21,8 @@ export const crc32 = (bytes) => {
 
 export const zipStore = (files) => {
   // the board's view file rides beside up to MAX_FILES package files
-  if (files.filter((f) => f.name !== VIEW_FILE).length > MAX_FILES || files.length > MAX_FILES + 1) throw new Error('zip: too many files')
+  const views = files.filter((f) => f.name === VIEW_FILE).length
+  if (views > 1 || files.length - views > MAX_FILES) throw new Error('zip: too many files')
   const entries = files.map(({ name, data }) => {
     if (!FILE_NAME.test(name) && name !== VIEW_FILE) throw new Error(`zip: bad name ${name}`)
     const bytes = typeof data === 'string' ? encoder.encode(data) : data
