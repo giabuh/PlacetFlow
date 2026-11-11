@@ -6,7 +6,7 @@ import { computed, nextTick, ref } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import { canvasNoteText } from '../model/assistant.js'
 import { blockFacts } from '../model/block-facts.js'
-import { TILE, TONE } from '../model/tile-tones.js'
+import { TILE } from '../model/tile-tones.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
@@ -24,6 +24,7 @@ import IssuePanel from '../forms/IssuePanel.vue'
 import LookupPanel from '../forms/LookupPanel.vue'
 import RevisePanel from '../forms/RevisePanel.vue'
 import RuleCards from './RuleCards.vue'
+import FactRow from './FactRow.vue'
 import RuleForm from '../forms/RuleForm.vue'
 import ScreeningPanel from '../forms/ScreeningPanel.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
@@ -80,6 +81,9 @@ const TABS = computed(() => [{ id: 'set', name: 'Tổng quan' }, { id: 'data', n
 const data = computed(() => blockData(dataMap.value, props.node.id))
 const personal = (name) => dataMap.value[name]?.personal
 const split = (list) => ({ user: list.filter((n) => !isSystem(props.graph, n)), system: list.filter((n) => isSystem(props.graph, n)) })
+// The rows read in the mockup's order: what it reads, the time limit, the kind's own content, then where it goes (a time limit is its own editable row).
+const lead = computed(() => facts.value.rows.filter((r) => !r.port && !(TIMER_KINDS.has(props.node.kind) && r.label === 'HẠN')))
+const flow = computed(() => facts.value.rows.filter((r) => r.port))
 const facts = computed(() => blockFacts(props.node, props.graph, { catalog: props.catalog, dataMap: dataMap.value, findings: mine.value }, { full: true }))
 const seen = computed(() => (props.node.kind === 'approval' || props.node.kind === 'approvalTask' ? reviewerSees(props.graph, dataMap.value, props.node.id) : null))
 const bodyProps = computed(() => ({ graph: props.graph, node: props.node, catalog: props.catalog, findings: mine.value, dataMap: dataMap.value, userRoles: props.userRoles, ...(props.node.kind === 'screening' ? { aiCriteria: props.aiCriteria } : {}) }))
@@ -98,10 +102,10 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
             <input id="i-name" ref="nameBox" :class="control" maxlength="200" :value="node.name" @change="setProps('name', $event.target.value)"
               @keydown.enter="$event.target.blur()" @keydown.esc.stop="($event.target.value = node.name, naming = false)" @blur="naming = false" />
           </UiField>
-          <h2 v-else class="flex min-w-0 items-start gap-1 text-title font-semibold text-charcoal">
-            <span id="i-name-text" class="min-w-0 line-clamp-2 wrap-anywhere" :class="node.name ? '' : 'text-fog'">{{ node.name || titleOf(node.kind) }}</span>
+          <div v-else class="flex min-w-0 items-start gap-1">
+            <h2 id="i-name-text" class="min-w-0 flex-1 text-title font-semibold text-charcoal line-clamp-2 wrap-anywhere" :class="node.name ? '' : 'text-fog'">{{ node.name || titleOf(node.kind) }}</h2>
             <UiButton id="i-name-edit" size="sm" aria-label="Sửa tên bước" @click="editName">✎</UiButton>
-          </h2>
+          </div>
           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-micro text-fog">
             <span>{{ facts.kind }}</span>
             <span v-if="facts.badges.warnings" class="rounded-pill bg-amber-tint px-1.5 font-semibold text-amber">⚠ {{ facts.badges.warnings }} lưu ý</span>
@@ -124,21 +128,12 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </div>
     </header>
     <div id="i-panel-set" role="tabpanel" aria-labelledby="i-tab-set" :hidden="tab !== 'set'" class="flex min-w-0 flex-col gap-4">
-      <div v-if="facts.rows.length" class="flex flex-col gap-2.5">
-        <template v-for="(row, i) in facts.rows" :key="i">
-          <div v-if="row.port" class="flex items-start gap-1.5 text-body">
-            <span class="flex-none font-semibold" :class="[TONE[row.tone], row.tone === 'label' && 'w-20 whitespace-nowrap pt-0.5']">{{ row.icon ? `${row.icon} ` : '' }}{{ row.word }}</span>
-            <span class="flex-none text-silver">→</span>
-            <span class="min-w-0 text-charcoal wrap-anywhere">{{ row.to }}</span>
-          </div>
-          <div v-else class="flex flex-col gap-1">
-            <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ row.label }}</h3>
-            <ul v-if="row.chips" class="flex flex-wrap gap-1.5">
-              <li v-for="c in row.chips" :key="c" class="max-w-full rounded-md border border-ash bg-row-hover px-2 text-small text-slate wrap-anywhere">{{ c }}</li>
-            </ul>
-            <p v-else class="text-body text-charcoal wrap-anywhere">{{ row.text }}</p>
-          </div>
-        </template>
+      <div v-if="lead.length" class="flex flex-col gap-2.5">
+        <FactRow v-for="(row, i) in lead" :key="i" :row="row" />
+      </div>
+      <div v-if="TIMER_KINDS.has(node.kind)" class="flex flex-col gap-1">
+        <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Hạn xử lý</h3>
+        <TimerEditor :graph="graph" :node="node" @ops="out($event)" />
       </div>
       <div v-if="node.kind === 'start'" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ `Biểu mẫu ${t('nguoiGui')}` }}</h3>
@@ -150,20 +145,19 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       <template v-else-if="node.kind === 'rule'">
         <template v-if="ruleTable">
           <RuleCards :table="ruleTable" :label-of="labelFor" :name-of="valueFor" />
-          <button v-if="ruleCount" id="i-rule-all" type="button" class="cursor-pointer self-start text-small font-medium text-blue hover:underline" @click="openSetup">Xem cả {{ ruleCount }} luật ›</button>
+          <button v-if="ruleCount > 3" id="i-rule-all" type="button" class="cursor-pointer self-start text-small font-medium text-blue hover:underline" @click="openSetup">Xem cả {{ ruleCount }} luật ›</button>
         </template>
         <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
       </template>
       <component :is="FORM[node.kind]" v-else ref="form" v-bind="bodyProps" @ops="out($event)" />
+      <div v-if="flow.length" class="flex flex-col gap-2.5">
+        <FactRow v-for="(row, i) in flow" :key="i" :row="row" />
+      </div>
       <section v-if="seen" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ T('nguoiDuyet') }} sẽ thấy</h3>
         <p v-if="!seen.length" class="text-small text-fog">Chưa có gì.</p>
         <ul v-else class="flex flex-wrap gap-1.5"><li v-for="name in seen" :key="name" class="max-w-full rounded-md border border-ash bg-row-hover px-2 text-small text-slate wrap-anywhere">{{ labelOf(graph, catalog, name) }}</li></ul>
       </section>
-      <div v-if="TIMER_KINDS.has(node.kind)" class="flex flex-col gap-1">
-        <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Hạn xử lý</h3>
-        <TimerEditor :graph="graph" :node="node" @ops="out($event)" />
-      </div>
       <section class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Ghi chú</h3>
         <textarea v-if="noting" id="i-doc" ref="noteBox" :class="area" rows="3" maxlength="2000" :value="node.doc" aria-label="Ghi chú"

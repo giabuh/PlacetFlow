@@ -320,7 +320,8 @@ function screeningFixture() {
 test('ScreeningPanel and BranchPanel read out the chosen items', async () => {
   const sc = screeningFixture()
   const page = await mountSfc(`${F}ScreeningPanel.vue`, { spec: null, graph: sc.g, node: sc.node, catalog: CATALOG, aiCriteria: ['Gợi ý'] })
-  for (const t of ['Giá cao', 'Hàng mới', 'Tên hàng', 'Đọc tệp đính kèm: Không']) assert.ok(page.text.includes(t), t)
+  for (const t of ['Giá cao', 'Hàng mới', 'Tên hàng', 'Đọc tệp đính kèm']) assert.ok(page.text.includes(t), t)
+  assert.equal(page.need('i-scs-att').text.trim(), 'Không')
   assert.ok(!page.text.includes('Mã khác'))
   const empty = withBlock('screening')
   const e = await mountSfc(`${F}ScreeningPanel.vue`, { spec: null, graph: empty.g, node: empty.node, catalog: CATALOG, aiCriteria: ['Gợi ý'] })
@@ -347,6 +348,8 @@ test('Inspector: a rule block shows its first three rules as cards and "Xem cả
   assert.ok(!page.el('i-rule-3'), 'only the first three')
   assert.ok(page.need('i-rule-all').text.includes('Xem cả 5 luật'))
   for (const id of ['i-r-role', 'i-r-name', 'i-q-add', 'i-qo-add']) assert.equal(page.el(id), null, `${id} is not editable in the panel`)
+  const few = await mountSfc(INSPECTOR, { spec: null, graph: { ...g2, tables: g2.tables.map((x) => (x.key === table.key ? { ...table, rows: rows.slice(0, 2) } : x)) }, node, catalog: CATALOG })
+  assert.ok(few.el('i-rule-1') && !few.el('i-rule-all'), 'no link when every rule is shown')
   await page.click('i-rule-all')
   assert.ok(page.el('i-r-role') && page.el('i-q-add'))
   assert.equal(dupes(), 0)

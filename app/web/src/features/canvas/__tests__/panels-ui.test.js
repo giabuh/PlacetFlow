@@ -16,11 +16,12 @@ function withBlock(kind, tweak = (g) => g) {
 }
 const mount = ({ g, node }, extra = {}) => mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node, catalog: CATALOG, ...extra })
 
-test('ApprovalPanel: sentence in the sidebar, the form only after the button', async () => {
+test('ApprovalPanel: who approves is one facts row, not a second sentence; the form only after the button', async () => {
   const { g, node } = withBlock('approval')
   const g2 = applyOps(g, [{ op: 'setProps', id: node.id, path: 'props.groups', value: ['hanh-chinh'] }])
   const page = await mount({ g: g2, node: g2.nodes.find((n) => n.id === node.id) })
-  assert.match(page.need('i-apps-sentence').text, /Hành chính duyệt/)
+  assert.ok(page.text.includes('AI DUYỆT') && page.text.includes('Hành chính'))
+  assert.equal(page.el('i-apps-sentence'), null, 'no repeated sentence')
   assert.ok(page.need('i-open-approval') && page.text.includes('⚙ Thiết lập'))
   for (const id of ['i-who-fixed', 'i-appr-sentence']) assert.equal(page.el(id), null, id)
   await page.click('i-open-approval')
@@ -31,7 +32,9 @@ test('ApprovalPanel: staff shows who acts and its fields, with the staff wording
   const { g, node } = withBlock('staff')
   const g2 = applyOps(g, [{ op: 'setProps', id: node.id, path: 'props.groups', value: ['hanh-chinh'] }])
   const page = await mount({ g: g2, node: g2.nodes.find((n) => n.id === node.id) })
-  assert.match(page.need('i-apps-who').text, /Hành chính/)
+  assert.ok(page.text.includes('AI DUYỆT') && page.text.includes('Hành chính'))
+  assert.ok(page.el('i-apps-fields') && page.text.includes('Mục người xử lý nhập'))
+  assert.equal(page.el('i-apps-who'), null)
   assert.equal(page.el('i-apps-sentence'), null)
   assert.ok(page.need('i-open-approval') && page.text.includes('⚙ Thiết lập'))
   assert.equal(page.el('i-who-fixed'), null)
@@ -42,8 +45,9 @@ test('ApprovalPanel: staff shows who acts and its fields, with the staff wording
 test('IssuePanel: chosen template and ledger show; the select appears after the button', async () => {
   const { g, node } = withBlock('issue', (g) => applyOps(g, [{ op: 'setProcess', path: 'document', value: { template: 'phieu-phe-duyet', ledger: null } }]))
   const page = await mount({ g, node })
-  assert.match(page.need('i-docs-template').text, /Phiếu phê duyệt/)
-  assert.match(page.need('i-docs-ledger').text, /Không dùng sổ định mức/)
+  assert.ok(page.text.includes('MẪU') && page.text.includes('Phiếu phê duyệt'), 'the template is a facts row')
+  assert.equal(page.el('i-docs-template'), null)
+  assert.match(page.need('i-docs-ledger').text, /Không dùng/)
   assert.ok(page.el('i-docs-preview'))
   assert.equal(page.el('i-doc-template'), null)
   await page.click('i-open-issue')
@@ -54,7 +58,7 @@ test('IssuePanel: no template chosen reads as muted text; an unknown code reads 
   const none = withBlock('issue')
   assert.match((await mount(none)).need('i-docs-template').text, /^Chưa chọn mẫu/)
   const { g, node } = withBlock('issue', (g) => applyOps(g, [{ op: 'setProcess', path: 'document', value: { template: 'gone', ledger: null } }]))
-  assert.match((await mount({ g, node })).need('i-docs-template').text, /không còn/i)
+  assert.match((await mount({ g, node })).text, /không còn/i)
 })
 
 test('RevisePanel: lists only chosen fields; the picker opens from the button and toggling emits setProps', async () => {

@@ -3,23 +3,14 @@
 <script setup>
 import { computed } from 'vue'
 import { rulesOf, sentenceOf } from '../model/sentences.js'
-import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.js'
-import { valueOfCell } from '../model/output-values.js'
+import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.js'
 
 const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, required: true }, nameOf: { type: Function, required: true }, limit: { type: Number, default: 3 } })
-const reasons = computed(() => props.table.role === 'reasons')
+const reasons = computed(() => isReasons(props.table))
 const rules = computed(() => rulesOf(props.table))
-const outs = computed(() => (reasons.value ? [{ name: 'reason', label: 'Lý do' }] : props.table.outputs))
-const outLabel = (o) => (o.label?.trim() ? o.label : OUTPUT_WORDS[o.name] ?? UNNAMED_OUTPUT)
-const restAt = computed(() => (!reasons.value && props.table.hit === 'FIRST' && rules.value.length && !rules.value.at(-1).when.length ? rules.value.length - 1 : -1))
-const show = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'Đúng' : v === false ? 'Sai' : v)
-// A result reads by its name or its data's label, never the stored code (as RuleOverview does).
-function result(rule, o) {
-  const v = rule.then[o.name]
-  if (typeof v === 'string') return props.nameOf(o.name, v)
-  const d = v?.raw !== undefined ? valueOfCell(o, v.raw) : null
-  return d?.from === 'data' ? props.labelOf(d.var) : show(v?.raw ?? v ?? '')
-}
+const outs = computed(() => outputsOf(props.table))
+const restAt = computed(() => restIndex(props.table, rules.value))
+const result = (rule, o) => resultOf(rule, o, props.labelOf, props.nameOf)
 const when = (rule) => rule.when.map((c) => ('raw' in c ? `${props.labelOf(c.var)} ${c.raw}` : sentenceOf(c, props.labelOf, props.nameOf)))
 </script>
 

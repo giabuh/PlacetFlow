@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The revise block in the sidebar: the chosen start fields as a read-only list and a button that opens the field picker. -->
+<!-- The revise block in the sidebar: the chosen start fields as a read-only list; openSetup opens the field picker. -->
 <script setup>
 import { computed, ref } from 'vue'
 import { formProps } from './form-props.js'
@@ -23,7 +23,7 @@ function toggle(id, on) {
   <div class="flex flex-col gap-2">
     <p v-if="!startFields.length" class="text-small text-fog">Khối {{ T('nguoiGui') }} nộp {{ t('hoSo') }} chưa có mục nào.</p>
     <template v-else>
-      <h3 class="text-small font-medium">Mục được sửa</h3>
+      <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Mục được sửa</h3>
       <p v-if="!node.props.fields.length" id="i-revs-none" class="text-small text-fog">Chưa chọn mục nào</p>
       <ul v-else id="i-revs-list" class="flex flex-col gap-1 text-body">
         <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }}</li>
