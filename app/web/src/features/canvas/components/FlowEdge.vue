@@ -26,6 +26,9 @@ const bezier = computed(() => getBezierPath(props))
 const edgePath = computed(() => route.value?.path ?? bezier.value[0])
 const spot = computed(() => insertSpot(route.value ?? { mid: { x: bezier.value[1], y: bezier.value[2] } }))
 const back = computed(() => route.value?.kind === 'back')
+// The flow highlight: a dim edge is outside the focused block's flow; an outgoing one carries a moving dash (an overlay stroke, so a back edge keeps its own dashes).
+const dim = computed(() => !!board?.flow.value && !board.flow.value.edges.has(props.id))
+const out = computed(() => !!board?.flow.value?.out.has(props.id))
 // Hidden when the port's word already says it (e.g. "Bổ sung" in "Yêu cầu bổ sung").
 const tag = computed(() => {
   const l = props.data?.label?.trim()
@@ -45,8 +48,9 @@ watch(() => props.data?.running, async (on) => {
 </script>
 
 <template>
-  <g class="group">
+  <g class="group" :class="{ 'blk-dim': dim }">
     <BaseEdge :id="id" :path="edgePath" :marker-end="markerEnd" :style="[style, back ? { strokeDasharray: '6 4' } : null]" :interaction-width="16" />
+    <path v-if="out" class="blk-flow-dash" :d="edgePath" />
     <circle v-if="!still" r="5" fill="currentColor" class="text-blue" :visibility="moving ? 'visible' : 'hidden'">
       <animateMotion ref="run" begin="indefinite" dur="1.2s" repeatCount="1" fill="freeze" :path="edgePath" @endEvent="moving = false" />
     </circle>

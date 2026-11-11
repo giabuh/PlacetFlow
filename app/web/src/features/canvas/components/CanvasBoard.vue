@@ -24,9 +24,9 @@ import { NODE_SIZE } from '../model/contract.js'
 import { bodySize, LABEL_H } from '../model/geometry.js'
 import { cardPlace } from '../model/hover-place.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
-import { autoLayout } from '../model/layout.js'
+import { autoLayout, splitEnds } from '../model/layout.js'
 import { applyOps, cannotRemove } from '../model/ops.js'
-import { baseOf, boxOf, deleteTarget, isCopy } from '../model/copies.js'
+import { baseOf, boxOf, copyId, deleteTarget, isCopy } from '../model/copies.js'
 import { toast } from '../../../ui/toast.js'
 
 const props = defineProps({
@@ -48,7 +48,7 @@ const linking = ref(null) // read by the provide below, so declared before it
 // Vue Flow measures the node's height itself, so a branch with many ports grows past the default size.
 const nodes = shallowRef([])
 const edges = shallowRef([])
-let dragging = false
+const dragging = ref(false)
 let stale = false
 let settled = null // the block just dropped, which settles in once
 let dropEdge = null // the edge a drag aims at, drawn blue
@@ -60,9 +60,30 @@ function rebuild() {
   edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: e.id === props.selection, class: edgeClass(e) }))
 }
 // A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
-watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.overlay, props.assistantNotes, props.catalog], () => (dragging ? (stale = true) : rebuild()), { immediate: true })
+watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.overlay, props.assistantNotes, props.catalog], () => (dragging.value ? (stale = true) : rebuild()), { immediate: true })
+
+// The flow highlight (spec 2026-11-11 §7.2): the hovered block's flow, else the selected block's; none while dragging or under
+// an overlay. Blocks, copies, notes and edges read it through the provide below and only change a class, so no route is rebuilt.
+const hovered = ref(null)
+const flow = computed(() => {
+  const id = dragging.value || props.overlay ? null : hovered.value ?? props.selection
+  if (!id || !props.graph.nodes.some((n) => n.id === id)) return null
+  const ends = splitEnds(props.graph)
+  const nodes = new Set([id]) // board ids: the block, the blocks at the other ends, and the copies of the edges into an end
+  const edges = new Set()
+  const out = new Set()
+  for (const e of props.graph.edges) {
+    if (e.source !== id && e.target !== id) continue
+    edges.add(e.id)
+    if (e.source === id) out.add(e.id)
+    nodes.add(e.source).add(ends.has(e.target) ? copyId(e.target, e.id) : e.target)
+  }
+  nodes.delete(ends.has(id) ? id : '') // a split end is drawn as its copies
+  return { nodes, edges, out }
+})
 
 provide('canvas-board', {
+  flow,
   connected: computed(() => new Set(props.graph.edges.map((e) => `${e.source}:${e.port}`))),
   insertEdge: (id, el) => openPicker({ edge: id }, el),
   insertPort: (source, port, el) => openPicker({ port: { source, port } }, el),
@@ -98,21 +119,21 @@ const onNodesChange = (changes) => {
   // The documented controlled-flow pattern: the store's own nodes follow the drag, the graph only changes through ops.
   applyNodeChanges(withoutRemovals(changes))
   const drags = changes.filter((c) => c.type === 'position')
-  if (drags.some((c) => c.dragging)) { dragging = true; hideCard() }
+  if (drags.some((c) => c.dragging)) { dragging.value = true; hideCard() }
   else if (drags.length) {
-    dragging = false
+    dragging.value = false
     // An unconnected block let go over an edge is inserted there instead of moved (spec §4.7).
     if (session?.node && session.ops) return drop(session.ops, session.node)
     if (session?.node) finish(false)
   }
   send(opsFromNodeChanges(props.graph, changes, getNodes.value))
-  if (!dragging && stale) nextTick(rebuild)
+  if (!dragging.value && stale) nextTick(rebuild)
 }
 const onEdgesChange = (changes) => {
   applyEdgeChanges(withoutRemovals(changes))
   send(opsFromEdgeChanges(props.graph, changes))
 }
-// The hover card (spec §2.3): 300 ms after the pointer rests on a block, never while dragging, panning or zooming, nor on the
+// The hover card (spec §2.3): 300 ms after the pointer rests on a block, never while dragging.value, panning or zooming, nor on the
 // selected block. A copy shows its end's card. Hide is immediate.
 const hover = shallowRef(null) // { facts, at }
 const cardRef = ref(null)
@@ -123,7 +144,7 @@ function showCard(node, el) {
   const base = props.graph.nodes.find((n) => n.id === baseOf(node.id))
   const box = root.value?.getBoundingClientRect?.()
   const r = el?.getBoundingClientRect?.()
-  if (!base || !box || !r || !props.catalog || dragging || moving || base.id === props.selection) return
+  if (!base || !box || !r || !props.catalog || dragging.value || moving || base.id === props.selection) return
   // Shown hidden first so its own size can be measured, then placed.
   hover.value = { facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at: { left: 0, top: 0, arrow: 0, up: true, hidden: true } }
   nextTick(() => {
@@ -133,10 +154,12 @@ function showCard(node, el) {
 }
 function onEnter({ event, node }) {
   hideCard()
+  hovered.value = node.type === 'block' ? baseOf(node.id) : null
   if (node.type !== 'block') return
   const el = event?.target?.closest?.('.vue-flow__node') ?? event?.target
   hoverTimer = setTimeout(() => showCard(node, el), 300)
 }
+const onLeave = () => { hideCard(); hovered.value = null }
 const moveTo = (on) => { moving = on; if (on) hideCard() }
 watch(() => props.selection, hideCard)
 onBeforeUnmount(hideCard)
@@ -225,7 +248,7 @@ function shiftTo(to) {
 
 function begin(s) {
   hideCard()
-  dragging = true
+  dragging.value = true
   home = Object.fromEntries(nodes.value.map((n) => [n.id, n.position]))
   session = { ...s, key: undefined, ops: null, place: null, bad: false, over: false, zoom: getViewport().zoom,
     routes: Object.fromEntries(edges.value.filter((e) => e.data?.route).map((e) => [e.id, e.data.route])) }
@@ -286,7 +309,7 @@ function finish(dropped) {
   const s = session
   if (!s) return
   session = null
-  dragging = false
+  dragging.value = false
   if (s.kind) listen(false)
   s.card?.classList?.remove('blk-drag-from')
   hint.value = null
@@ -382,9 +405,9 @@ defineExpose({
 
 <template>
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey">
-    <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
+    <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="hideCard"
+      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>

@@ -437,6 +437,21 @@ main > [data-theme-legacy] {
   text-anchor: middle;
   dominant-baseline: central;
 }
+/* Flow highlight (spec 2026-11-11 §7.2): what is outside the hovered or selected block's flow dims; its outgoing edges carry a
+   dash that moves with the flow, drawn as an overlay so a back edge keeps its own dashes. */
+.vue-flow .blk-dim { opacity: 0.3; }
+.vue-flow.blk-focus .vue-flow__edge-default { opacity: 0.3; }
+.vue-flow .blk-flow-dash {
+  fill: none;
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 4 10;
+  pointer-events: none;
+  animation: blk-flow 600ms linear infinite;
+}
+@keyframes blk-flow {
+  to { stroke-dashoffset: -14; }
+}
 .vue-flow .blk-settle { animation: blk-settle 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes blk-settle {
   from { scale: 0.92; }
@@ -444,6 +459,7 @@ main > [data-theme-legacy] {
 @media (prefers-reduced-motion: reduce) {
   .blk-ghost.blk-ghost-back { transition: none; }
   .vue-flow .blk-settle { animation: none; }
+  .vue-flow .blk-flow-dash { display: none; }
 }
 
 @layer base {

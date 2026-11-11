@@ -19,7 +19,7 @@ function commit() {
 
 <template>
   <div class="flex h-full w-full flex-col gap-1 rounded-card border bg-amber-tint p-2 text-charcoal shadow-subtle"
-    :class="selected ? 'border-blue shadow-ring' : 'border-amber'">
+    :class="[selected ? 'border-blue shadow-ring' : 'border-amber', board?.flow.value && 'blk-dim']">
     <!-- The textarea is nodrag, so this strip is the grip that moves the note, and the only way to remove it with the mouse. -->
     <div class="flex cursor-grab items-center justify-between text-small text-steel">
       <span aria-hidden="true">⠿ Ghi chú</span>

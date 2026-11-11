@@ -121,3 +121,59 @@ test('a double-click on a copy asks for the setup of its end; the start block se
   assert.equal(flow['zoom-on-double-click'], false)
   page.unmount()
 })
+
+// The flow highlight (spec 2026-11-11 §7.2): the board's provided `flow` names what stays lit; blocks, notes and edges only add a class.
+test('hover or selection lights the block, its edges, their other ends and the copies; hover wins; none while dragging', async () => {
+  const g = splitGraph()
+  const [a1, a2] = g.nodes.filter((n) => n.kind === 'approval').map((n) => n.id)
+  const lit = (flow) => { const f = flow.board.flow.value; return f && { nodes: [...f.nodes].sort(), edges: [...f.edges].sort(), out: [...f.out].sort() } }
+  const { page, flow } = await mount(a1, g)
+  const sel = { nodes: [a1, a2, 'end-rejected#no1', 'start'].sort(), edges: ['ok1', 'no1', 's'].sort(), out: ['no1', 'ok1'] }
+  assert.deepEqual(lit(flow), sel)
+  flow.onNodeMouseEnter({ event: {}, node: { id: a2, type: 'block' } })
+  await page.settle()
+  assert.deepEqual(lit(flow), { nodes: [a1, a2, 'end-approved', 'end-rejected#no2'].sort(), edges: ['no2', 'ok1', 'ok2'], out: ['no2', 'ok2'] })
+  flow.onNodeMouseEnter({ event: {}, node: { id: 'end-rejected#no1', type: 'block' } }) // a copy answers for its end
+  await page.settle()
+  assert.deepEqual(lit(flow), { nodes: [a1, a2, 'end-rejected#no1', 'end-rejected#no2'].sort(), edges: ['no1', 'no2'], out: [] })
+  flow.onNodeMouseEnter({ event: {}, node: { id: 'note-x', type: 'note' } }) // a note is no block: the selection shows
+  await page.settle()
+  assert.deepEqual(lit(flow), sel)
+  flow.onNodeMouseEnter({ event: {}, node: { id: a2, type: 'block' } })
+  flow.onNodesChange([{ type: 'position', id: a2, dragging: true }])
+  await page.settle()
+  assert.equal(lit(flow), null)
+  flow.onNodesChange([{ type: 'position', id: a2, dragging: false }])
+  flow.onNodeMouseLeave({})
+  await page.settle()
+  assert.deepEqual(lit(flow), sel)
+  page.unmount()
+  const none = await mount(null, g)
+  assert.equal(lit(none.flow), null)
+  none.flow.onNodeMouseEnter({ event: {}, node: { id: a1, type: 'block' } })
+  await none.page.settle()
+  assert.ok(lit(none.flow))
+  none.flow.onNodeMouseLeave({})
+  await none.page.settle()
+  assert.equal(lit(none.flow), null)
+  none.page.unmount()
+})
+
+test('outside the flow a block, note and edge dim; an outgoing edge carries the moving dash', async () => {
+  const { ref } = await import('vue')
+  const { renderSfc } = await import('../../../../dev/render-sfc.mjs')
+  const board = { linking: ref(null), flow: ref({ nodes: new Set(['a']), edges: new Set(['e']), out: new Set(['e']) }) }
+  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, rows: [] }
+  const block = (id) => renderSfc('features/canvas/components/BlockNode.vue', { id, data }, {}, { 'canvas-board': board })
+  assert.doesNotMatch(await block('a'), /blk-dim/)
+  assert.match(await block('b'), /blk-dim/)
+  assert.match(await renderSfc('features/canvas/components/NoteNode.vue', { id: 'n', data: { text: '' } }, {}, { 'canvas-board': board }), /blk-dim/)
+  const edge = (id) => renderSfc('features/canvas/components/FlowEdge.vue', { id, data: {} }, {}, { 'canvas-board': board })
+  const mine = await edge('e')
+  assert.doesNotMatch(mine, /blk-dim/)
+  assert.match(mine, /blk-flow-dash/)
+  const other = await edge('x')
+  assert.match(other, /blk-dim/)
+  assert.doesNotMatch(other, /blk-flow-dash/)
+  assert.doesNotMatch(await renderSfc('features/canvas/components/BlockNode.vue', { id: 'b', data }), /blk-dim/) // no highlight: nothing dims
+})
