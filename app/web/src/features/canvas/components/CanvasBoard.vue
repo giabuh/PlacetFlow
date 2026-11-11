@@ -287,7 +287,8 @@ function groupSelection() {
 // The toolbar floats above the selected blocks, in screen pixels from the view and the blocks' flow boxes.
 const bar = computed(() => {
   const ids = blockIds()
-  if (ids.length < 2 || dragging.value || props.overlay) return null
+  // Two or more selected items; one group is one item, and its panel has the actions.
+  if (props.selection.length < 2 || ids.length < 2 || dragging.value || props.overlay) return null
   const boxes = [...new Map(props.selection.map((id) => boxOf(folded.value, boardOf(id))).filter(Boolean).map((b) => [b.id, b])).values()]
   if (!boxes.length) return null
   const left = (Math.min(...boxes.map((b) => b.x)) + Math.max(...boxes.map((b) => b.x + b.w))) / 2

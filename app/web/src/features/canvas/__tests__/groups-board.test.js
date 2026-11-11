@@ -120,12 +120,16 @@ test('a collapsed group can be selected: the store keeps its id while it is coll
   assert.deepEqual(store.get().selection, [])
 })
 
-test('a selected group shows the toolbar and Xoá removes its members', async () => {
-  const { page, events } = await mount(laid, [GNODE])
+test('one selected group has no toolbar (its panel has the actions); with another block it does, and Xoá removes both', async () => {
+  const one = await mount(laid, [GNODE])
+  assert.equal(one.page.el('sel-toolbar'), null)
+  one.page.unmount()
+  const other = laid.nodes.find((n) => n.kind === 'approval').id
+  const { page, events } = await mount(laid, [GNODE, other])
   assert.ok(page.el('sel-toolbar'))
   await page.click('sel-remove')
   const gone = events[0][1].filter((o) => o.op === 'removeNode').map((o) => o.id)
-  assert.deepEqual(gone.sort(), MEMBERS)
+  assert.deepEqual(gone.sort(), [...MEMBERS, other].sort())
   page.unmount()
 })
 
