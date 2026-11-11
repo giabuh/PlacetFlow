@@ -3,7 +3,7 @@
 <script setup>
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { BaseEdge, getSmoothStepPath } from '@vue-flow/core'
-import { insertSpot } from '../model/edge-geometry.js'
+import { insertSpot } from '../model/edge-route.js'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
@@ -13,7 +13,7 @@ const props = defineProps({
 const board = inject('canvas-board', null)
 const path = computed(() => getSmoothStepPath(props))
 const edgePath = computed(() => path.value[0])
-const spot = computed(() => insertSpot(props))
+const spot = computed(() => insertSpot({ mid: { x: path.value[1], y: path.value[2] } })) // the rewrite onto live routes comes with the edge component task
 const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
 const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 // Hidden until the run starts and again once it ends, so the dot never rests at the flow origin.
