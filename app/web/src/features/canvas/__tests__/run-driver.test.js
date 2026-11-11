@@ -181,3 +181,22 @@ test('restart glides back smoothly, even with one dropped frame', () => {
     if (around > 0.3) assert.ok(m <= 3 * around, `frame ${i + 1}: ${m} px/ms between ${speed[i]} and ${speed[i + 2]}`)
   })
 })
+
+test('the end-of-run glide is a timed tween: it starts from rest and ends at the target', () => {
+  const geo = (x0) => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
+  const three = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
+  const boxes = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
+  const r = rig({ edge: (id) => ({ e1: geo(96), e2: geo(496) }[id] ?? null), box: (id) => boxes[id] })
+  r.d.start(three)
+  while (!r.log.states.at(-1)?.done) r.run(10)
+  const n = r.log.views.length
+  const start = r.view()
+  r.run(1000 + 800 + 200)
+  const g = [start, ...r.log.views.slice(n)]
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.zoom - b.zoom) * 500)
+  const total = dist(start, g.at(-1))
+  const moves = g.slice(1).map((p, i) => dist(p, g[i]))
+  assert.ok(total > 100, 'it really moves')
+  assert.ok(moves[0] + moves[1] < 0.1 * total, `the first frames moved ${moves[0] + moves[1]} of ${total}`)
+  assert.ok(Math.max(...moves) < 0.25 * total, 'no frame covers a quarter of it')
+})

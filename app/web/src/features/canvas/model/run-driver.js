@@ -15,6 +15,8 @@ const HOLD_MS = 1000
 const FOCUS_MS = 2500
 const RAMP_MS = 400 // the camera eases in: its first frames would otherwise cover most of the distance at once
 const FRAME = 1000 / 60
+const TWEEN_MS = 700 // a move that starts from rest (the end of a run, a fit, a pan to a block) is timed, so its speed starts and ends at 0
+const inOutCubic = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2)
 const mix = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k })
 const smooth = (k) => k * k * (3 - 2 * k)
 const union = (boxes) => ({ x0: Math.min(...boxes.map((b) => b.x0)), y0: Math.min(...boxes.map((b) => b.y0)), x1: Math.max(...boxes.map((b) => b.x1)), y1: Math.max(...boxes.map((b) => b.y1)) })
@@ -35,13 +37,15 @@ export function createRunDriver(env) {
   let focus = null // { pt, until }: a log line was clicked, the camera follows that block for a moment
   let glideGen = 0
   let cur = null // the view we last set: Vue Flow's own answer lags a frame behind setViewport
+  let curAt = -Infinity
   let lastT = 0
   let rampAt = 0
   let pulseK = 0 // how far across its block the dot has gone; the player's own progress falls back to 0 while it waits for a step
   let pulseAt = -1
 
-  const view = () => cur ?? env.getView()
-  const put = (v) => { cur = v; env.setView(v) }
+  // Ours while we are moving it every frame; Vue Flow's own once something else may have moved it since.
+  const view = () => (cur && now() - curAt < 100 ? cur : env.getView())
+  const put = (v) => { cur = v; curAt = now(); env.setView(v) }
   // A split end is drawn as one copy per edge into it: the box asked for is the copy of the edge this run came in by.
   const via = (id) => { const i = steps.findLastIndex((s) => s.node === id); return i > 0 ? steps[i - 1].edge : null }
   const centre = (id) => { const b = env.box(id, via(id)); return b && { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } }
@@ -61,12 +65,14 @@ export function createRunDriver(env) {
   function glide(target) {
     const g = ++glideGen
     if (env.reduced()) return put(target)
+    const from = view()
+    const t0 = now()
     const tick = () => {
       if (g !== glideGen) return
-      const n = lerpView(view(), target)
-      const close = Math.abs(n.x - target.x) < 0.5 && Math.abs(n.y - target.y) < 0.5 && Math.abs(n.zoom - target.zoom) < 0.002
-      put(close ? target : n)
-      if (!close) raf(tick)
+      const k = Math.min(1, (now() - t0) / TWEEN_MS)
+      const e = inOutCubic(k)
+      put(k >= 1 ? target : { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, zoom: from.zoom + (target.zoom - from.zoom) * e })
+      if (k < 1) raf(tick)
     }
     tick()
   }
@@ -180,6 +186,7 @@ export function createRunDriver(env) {
     },
     focusPoint(c) { glide(place(c, Math.max(env.fitZoom(), Math.min(1, view().zoom)))) },
     viewPath,
+    glideTo: glide,
     state: () => player?.state() ?? null,
   }
   return api

@@ -371,9 +371,9 @@ onBeforeUnmount(() => finish(false))
 const layout = () => send(opsFromLayout(props.graph, autoLayout(props.graph)))
 
 // The opening view keeps the readable clamp; the fit button (whole = true) shows the whole graph at any zoom the board allows.
-function fit(whole = false) {
+function fit(whole = false, animate = false) {
   const v = startViewport(props.graph, visible(), whole === true ? { minZoom: 0.2 } : {})
-  if (v) setViewport(v)
+  if (v) animate ? driver.glideTo(v) : setViewport(v)
 }
 let fitted = false
 watch(() => dimensions.value.width, (w) => {
@@ -472,7 +472,7 @@ defineExpose({
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
   },
-  fit: () => fit(true),
+  fit: () => fit(true, true),
   // The opening view again: the start of the graph at a readable zoom.
   start: () => fit(),
 })
@@ -493,7 +493,7 @@ defineExpose({
         mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />
       <Controls position="bottom-left" :show-fit-view="false">
         <!-- Vue Flow's own fit ignores the readable-zoom rule and the 100% cap, so the board fits itself. -->
-        <ControlButton aria-label="Vừa khung nhìn" title="Vừa khung nhìn" @click="fit(true)">⛶</ControlButton>
+        <ControlButton aria-label="Vừa khung nhìn" title="Vừa khung nhìn" @click="fit(true, true)">⛶</ControlButton>
         <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
       </Controls>
     </VueFlow>
