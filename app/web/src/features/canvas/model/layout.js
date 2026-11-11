@@ -5,7 +5,8 @@
 import dagre from '@dagrejs/dagre'
 import { portsOf } from './contract.js'
 import { PORT_LABEL, titleOf } from './blocks.js'
-import { bodySize, layoutBox, LABEL_H, CHAR_W, COPY_D, COPY_GAP } from './geometry.js'
+import { bodySize, layoutBox, LABEL_H, CHAR_W, COPY_D, COPY_GAP, FRAME_HEAD, FRAME_PAD, FRAME_GAP } from './geometry.js'
+import { groupsOf, foldGroups } from './groups.js'
 
 export const NOTE_GAP = 16 // between a block and its attached note, and between stacked notes
 const FREE_GAP = 40 // under the lowest block
@@ -74,7 +75,47 @@ export function labelsOf(node, edges) {
   return labels
 }
 
-export function autoLayout(graph) {
+// Width each block reserves right of its port labels for the outcome copies it sources.
+function copyRoom(graph, ends = splitEnds(graph)) {
+  const extraW = {}
+  for (const e of graph.edges) {
+    if (!ends.has(e.target)) continue
+    const end = graph.nodes.find((n) => n.id === e.target)
+    extraW[e.source] = (extraW[e.source] ?? 0) + COPY_GAP + COPY_D + CHAR_W * (end.name?.trim() || titleOf('end')).length
+  }
+  return extraW
+}
+
+// The members of an expanded group in one row, body centres on one line, inside the frame's padding and header.
+// `extraW` is the copy room of the group's last member. Returns the cluster's size, its body line and each member's offset.
+function clusterOf(graph, group, extraW = 0) {
+  const out = outEdges(graph)
+  const members = group.nodes.map((id) => graph.nodes.find((n) => n.id === id))
+  const boxes = members.map((m, i) => layoutBox(m, labelsOf(m, out[m.id]), i === members.length - 1 ? extraW : 0))
+  const bh = Math.max(...members.map((m) => bodySize(m).h))
+  const at = {}
+  let x = FRAME_PAD
+  members.forEach((m, i) => { at[m.id] = { x, y: FRAME_HEAD + (bh - bodySize(m).h) / 2 }; x += boxes[i].w + FRAME_GAP })
+  return { w: x - FRAME_GAP + FRAME_PAD, h: FRAME_HEAD + Math.max(...boxes.map((b) => b.h)) + FRAME_PAD, bh, at }
+}
+
+// The frame of an expanded group where its members stand now: their layout boxes plus the header and padding.
+export function frameOf(graph, group) {
+  const out = outEdges(graph)
+  const extraW = copyRoom(graph)
+  const boxes = group.nodes.map((id) => graph.nodes.find((n) => n.id === id)).filter(Boolean)
+    .map((m) => ({ ...m.position, ...layoutBox(m, labelsOf(m, out[m.id]), extraW[m.id] ?? 0) }))
+  const x = Math.min(...boxes.map((b) => b.x)) - FRAME_PAD
+  const y = Math.min(...boxes.map((b) => b.y)) - FRAME_HEAD
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) + FRAME_PAD - x, h: Math.max(...boxes.map((b) => b.y + b.h)) + FRAME_PAD - y }
+}
+
+// Every group is one dagre node: a collapsed one the size of a block (its last member's ports), an expanded one its
+// cluster (members in a row inside the frame), so members stay together and the frame overlaps nothing. The result keys
+// are real block and note ids only: a collapsed group's members all take the group's place.
+export function autoLayout(source) {
+  const groups = groupsOf(source)
+  const graph = foldGroups(source, groups)
   const ends = splitEnds(graph)
   const blockIds = new Set(graph.nodes.filter((n) => !ends.has(n.id)).map((n) => n.id))
   // A split end has no place of its own: the board draws its notes above its first copy (copies.js), beside the source of
@@ -97,12 +138,7 @@ export function autoLayout(graph) {
   const mainEdges = new Set()
   main.forEach((id, i) => { const e = out[id].find((x) => !back.has(x.id) && x.target === main[i + 1]); if (e) mainEdges.add(e.id) })
 
-  const extraW = {}
-  for (const e of graph.edges) {
-    if (!ends.has(e.target)) continue
-    const end = graph.nodes.find((n) => n.id === e.target)
-    extraW[e.source] = (extraW[e.source] ?? 0) + COPY_GAP + COPY_D + CHAR_W * (end.name?.trim() || titleOf('end')).length
-  }
+  const extraW = copyRoom(graph, ends)
   for (const [id, notes] of Object.entries(riding)) extraW[id] = Math.max(extraW[id], COPY_GAP + Math.max(...notes.map((n) => n.size.w)))
 
   const g = new dagre.graphlib.Graph({ multigraph: true })
@@ -110,9 +146,17 @@ export function autoLayout(graph) {
   g.setDefaultEdgeLabel(() => ({}))
   const laid = graph.nodes.filter((n) => !ends.has(n.id))
   const info = {}
+  const cluster = {}
   for (const n of laid) {
-    const box = layoutBox(n, labelsOf(n, out[n.id]), extraW[n.id] ?? 0)
     const a = above(n)
+    if (n.group && !n.group.collapsed) {
+      const c = cluster[n.id] = clusterOf(source, n.group, extraW[n.id] ?? 0)
+      // bh puts the cluster's body line where the main-path snap expects a block's centre
+      info[n.id] = { a, bh: 2 * FRAME_HEAD + c.bh, h: c.h + a }
+      g.setNode(n.id, { width: c.w, height: info[n.id].h })
+      continue
+    }
+    const box = layoutBox(n, labelsOf(n, out[n.id]), extraW[n.id] ?? 0)
     info[n.id] = { a, bh: bodySize(n).h, h: box.h + a }
     g.setNode(n.id, { width: box.w, height: info[n.id].h })
   }
@@ -170,6 +214,12 @@ export function autoLayout(graph) {
       top -= NOTE_GAP + note.size.h
       res[note.id] = { x, y: top }
     }
+  }
+  for (const n of laid) {
+    if (!n.group) continue
+    const p = res[n.id]
+    delete res[n.id]
+    for (const id of n.group.nodes) res[id] = cluster[n.id] ? { x: Math.round(p.x + cluster[n.id].at[id].x), y: Math.round(p.y + cluster[n.id].at[id].y) } : { ...p }
   }
   let x = 0
   const y = Number.isFinite(bottom) ? bottom + FREE_GAP : 0

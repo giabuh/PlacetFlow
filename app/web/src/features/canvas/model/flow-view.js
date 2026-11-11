@@ -3,7 +3,8 @@
 import { portsOf } from './contract.js'
 import { titleOf, KIND_ICON, PORT_LABEL } from './blocks.js'
 import { linesOf, summaryOf } from './summary.js'
-import { splitEnds, backEdges } from './layout.js'
+import { splitEnds, backEdges, frameOf } from './layout.js'
+import { groupsOf, viewGraph, originalsOf, memberGroups, frameNodeId } from './groups.js'
 import { copiesOf, copyId, notePlaces, reserveLabels } from './copies.js'
 import { bodySize, portOffset, CHAR_W, COPY_D } from './geometry.js'
 import { boxesOf, assignLanes, routeOf } from './edge-route.js'
@@ -58,18 +59,39 @@ function overlayOf(overlay, id, dataMap) {
   return out
 }
 
-export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assistantNotes, catalog } = {}) {
+// A collapsed group's overlay marks: the strongest of its members'.
+function groupMark(overlay, ids, dataMap) {
+  const ms = ids.map((id) => overlayOf(overlay, id, dataMap))
+  const first = (key, values) => values.find((v) => ms.some((m) => m[key] === v)) ?? ms[0][key]
+  return {
+    role: first('role', ['path', 'producer', 'user']), tried: first('tried', ['visited']), chip: ms.findLast((m) => m.chip)?.chip ?? null,
+    current: ms.some((m) => m.current), personal: ms.some((m) => m.personal === true) ? true : ms[0].personal,
+  }
+}
+
+const FRAME_HEADER = '↻ Kiểm tra lại trước khi đi tiếp'
+
+// Groups (spec 2026-11-11 nhom-khoi §1.3): a collapsed group is one `group` node `group:<id>` in place of its members, with
+// the last member's ports; an expanded one draws its members plus a `groupFrame` node `group-frame:<id>` behind them.
+// Members of an expanded group carry `data.group`.
+export function toFlowNodes(source, { findings, dataMap, selection, overlay, assistantNotes, catalog } = {}) {
   findings ??= []
   dataMap ??= {}
   const selected = new Set(Array.isArray(selection) ? selection : [selection]) // the store holds one id or null
   const shown = overlay?.mode === 'reveal' ? set(overlay.shown) : null
+  const groups = groupsOf(source)
+  const graph = viewGraph(source, groups)
+  const memberOf = memberGroups(source, groups)
+  const idsOf = (id) => graph.nodes.find((n) => n.id === id)?.group?.nodes ?? [id]
+  const isShown = (id) => !shown || idsOf(id).some((x) => shown.has(x))
   const ends = splitEnds(graph)
   const view = (node) => {
-    const mine = findings.filter((f) => f.node === node.id)
+    const own = node.group ? node.group.nodes.at(-1) : node.id // a group's ports are its last member's
+    const mine = findings.filter((f) => f.node === own)
     const bad = errors(mine)
-    const mark = overlayOf(overlay, node.id, dataMap)
-    const personal = mark.personal ?? touchesPersonal(dataMap, node.id)
-    const open = (graph.imports?.unresolved ?? []).filter((u) => u.mappedTo === null && u.uses.some((use) => use.node === node.id))
+    const mark = node.group ? groupMark(overlay, node.group.nodes, dataMap) : overlayOf(overlay, node.id, dataMap)
+    const personal = mark.personal ?? idsOf(node.id).some((id) => touchesPersonal(dataMap, id))
+    const open = (graph.imports?.unresolved ?? []).filter((u) => u.mappedTo === null && u.uses.some((use) => idsOf(node.id).includes(use.node)))
     const summary = catalog ? summaryOf(node, graph, catalog) : NO_SUMMARY
     const labels = portLabels(node, graph, catalog)
     const short = reserveLabels(graph)(node) // what the board writes beside the port; the sentence is the handle's title
@@ -85,15 +107,42 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
         errors: bad.length, warnings: mine.filter((f) => f.severity === 'warning').length,
         personal, unresolvedIds: open.map((u) => u.id),
         role: mark.role, tried: mark.tried, chip: mark.chip, current: mark.current, assistant: assistantNotes?.[node.id] ?? 0,
+        ...(memberOf[node.id] && { group: memberOf[node.id] }),
       },
     }
   }
-  const blocks = graph.nodes.filter((n) => (!shown || shown.has(n.id)) && !ends.has(n.id)).map(view)
+  const groupView = (node) => {
+    const b = view(node)
+    const g = node.group
+    const members = g.nodes.map((id) => source.nodes.find((n) => n.id === id))
+    const rules = members.filter((m) => m.kind === 'rule')
+    const tables = new Set(rules.map((m) => m.props.table))
+    const mine = findings.filter((f) => g.nodes.includes(f.node))
+    return {
+      ...b, type: 'group',
+      data: {
+        ...b.data, group: g.id, auto: g.auto, name: g.name, title: g.auto ? `Tra lại dữ liệu · ${rules.length} luật` : `${members.length} khối`,
+        icon: g.auto ? '↻' : '▣', badge: g.auto ? (tables.size > 1 ? `dùng lại ${tables.size} bảng luật` : 'giống bước đầu') : null,
+        members: g.nodes, originals: originalsOf(source, g), summary: NO_SUMMARY,
+        errors: errors(mine).length, warnings: mine.filter((f) => f.severity === 'warning').length,
+        assistant: g.nodes.reduce((sum, id) => sum + (assistantNotes?.[id] ?? 0), 0),
+      },
+    }
+  }
+  const frames = groups.filter((g) => !g.collapsed && g.nodes.some(isShown)).map((g) => {
+    const f = frameOf(source, g)
+    return {
+      id: frameNodeId(g.id), type: 'groupFrame', position: { x: f.x, y: f.y }, width: f.w, height: f.h, zIndex: -1,
+      draggable: false, selectable: false, connectable: false,
+      data: { group: g.id, auto: g.auto, name: g.name, header: g.auto ? FRAME_HEADER : g.name, members: g.nodes, originals: originalsOf(source, g) },
+    }
+  })
+  const blocks = graph.nodes.filter((n) => isShown(n.id) && !ends.has(n.id)).map((n) => (n.group ? groupView(n) : view(n)))
   // A copy is its end's card at the copy's place; it marks the edge it stands for (try: visited only when its edge was taken).
   const copies = copiesOf(graph)
   const copyNodes = copies.flatMap((c) => {
     const edge = graph.edges.find((e) => e.id === c.edgeId)
-    if (shown && !(shown.has(c.endId) && shown.has(edge.source))) return []
+    if (shown && !(shown.has(c.endId) && isShown(edge.source))) return []
     const end = view(graph.nodes.find((n) => n.id === c.endId))
     const data = { ...end.data, copyOf: c.endId, unconnected: false, h: c.h }
     if (overlay?.mode === 'try') {
@@ -108,13 +157,15 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
     id: n.id, type: 'note', position: { ...(placed[n.id] ?? n.position) }, width: n.size.w, height: n.size.h,
     selected: selected.has(n.id), data: { text: n.text, linked: n.attachedTo !== null }, ...(placed[n.id] && { draggable: false }),
   }))
-  return [...blocks, ...copyNodes, ...notes]
+  return [...frames, ...blocks, ...copyNodes, ...notes]
 }
 
-export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
+export function toFlowEdges(source, { findings, overlay, catalog } = {}) {
   const bad = new Set(errors(findings).map((f) => f.edge).filter(Boolean))
   const shown = overlay?.mode === 'reveal' ? set(overlay.shown) : null
-  const seen = (id) => !shown || shown.has(id)
+  const groups = groupsOf(source)
+  const graph = viewGraph(source, groups)
+  const seen = (id) => !shown || (graph.nodes.find((n) => n.id === id)?.group?.nodes ?? [id]).some((x) => shown.has(x))
   const path = overlay?.mode === 'path' ? overlay.path : []
   const taken = overlay?.mode === 'try' ? set(overlay.edges) : null
   const ends = splitEnds(graph)
@@ -124,7 +175,9 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
   // shortcut: name width is CHAR_W per character capped at 160px, not measured; measure the text if long names poke past it.
   // Copies are boxes too, the end name to their right included, so edges avoid both.
   const extra = copies.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w + 8 + Math.min(160, Math.round(CHAR_W * (graph.nodes.find((n) => n.id === c.endId)?.name ?? '').length)), h: c.h }))
-  const boxes = boxesOf(graph, labelsFn, extra)
+  // An expanded group's frame is a box too; edges into, out of or inside it pass (edge-route.js `others`).
+  const frames = groups.filter((g) => !g.collapsed).map((g) => ({ id: frameNodeId(g.id), ...frameOf(source, g), members: g.nodes }))
+  const boxes = boxesOf(graph, labelsFn, [...extra, ...frames])
   const back = backEdges(graph)
   const geos = graph.edges.flatMap((e) => {
     const src = graph.nodes.find((n) => n.id === e.source)
@@ -147,7 +200,7 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
     // Only the ways out of a visited block that were not taken dim; the rest of the board stays as drawn.
     if (taken) data.tried = taken.has(e.id) ? 'visited' : set(overlay.visited).has(e.source) ? 'dim' : null
     if (overlay?.mode === 'coverage') data.uncovered = set(overlay.uncovered).has(e.id)
-    const nameOf = (n) => (n?.name?.trim() ? n.name : n ? titleOf(n.kind) : '')
+    const nameOf = (n) => (n?.group ? n.group.name : n?.name?.trim() ? n.name : n ? titleOf(n.kind) : '')
     const to = graph.nodes.find((n) => n.id === e.target)
     const portLabel = e.label || (from ? portLabels(from, graph, catalog)[e.port] : '') || ''
     const ariaLabel = `Dây${from && portsOf(from).length > 1 && portLabel ? ` ${portLabel}` : ''} từ ${nameOf(from)} tới ${nameOf(to)}`

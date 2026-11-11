@@ -30,7 +30,8 @@ const bezierPts = ({ sx, sy, tx, ty }, n) => {
 }
 
 const inside = (p, b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h
-const others = (e, boxes) => boxes.filter((b) => b.id !== e.sourceId && b.id !== e.targetId)
+// A group frame (`members`) is no obstacle to an edge that starts or ends inside it.
+const others = (e, boxes) => boxes.filter((b) => b.id !== e.sourceId && b.id !== e.targetId && !b.members?.some((m) => m === e.sourceId || m === e.targetId))
 const isBack = (e) => e.back || e.tx <= e.sx
 const blocked = (e, boxes) => { const o = others(e, boxes); return bezierPts(e, SAMPLES).some((p) => o.some((b) => inside(p, b))) }
 const overlaps = (a0, a1, b0, b1) => a0 < b1 && a1 > b0

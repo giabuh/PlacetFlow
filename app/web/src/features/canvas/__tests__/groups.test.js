@@ -36,11 +36,14 @@ test('mua-sam: an auto group repeats the first lookup and the earlier rules on i
   assert.deepEqual(originalsOf(mua, { ...a, auto: false }), [])
 })
 
-test('bundled processes with no re-read have no auto group', () => {
+test('bundled processes: groups start at a re-read lookup; with no re-read there is none', () => {
   for (const p of ['doanh-nghiep/specs/tam-ung.json', 'doanh-nghiep/specs/thanh-toan.json', 'specs/duyet-de-cuong.json', 'specs/duyet-to-trinh.json', 'specs/xac-nhan-sinh-vien.json']) {
     const g = graphOf(p)
-    const lookups = g.nodes.filter((n) => n.kind === 'lookup').length
-    if (lookups < 2) assert.deepEqual(autoGroups(g), [], p)
+    const groups = autoGroups(g)
+    assert.ok(groups.length > 0, p)
+    for (const x of groups) assert.ok(g.nodes.find((n) => n.id === x.nodes[0]).kind === 'lookup' && x.nodes[0] !== 'lookup', p)
+    const once = applyOps(g, removeOps(g, groups.map((x) => x.nodes[0])))
+    assert.deepEqual(autoGroups(once), [], p)
   }
 })
 

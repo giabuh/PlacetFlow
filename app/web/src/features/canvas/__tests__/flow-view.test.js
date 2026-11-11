@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { toFlowNodes, toFlowEdges, revealOrder } from '../model/flow-view.js'
+import { autoGroups } from '../model/groups.js'
 import { portsOf } from '../model/contract.js'
 import { titleOf } from '../model/blocks.js'
 import { splitGraph } from './split-graph.js'
@@ -15,7 +16,9 @@ import { SOURCES } from '../../../../../test/support/test-sources.js'
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const at = (p) => new URL(p, import.meta.url)
 const built = build(normalizeSpec(JSON.parse(readFileSync(at('../../../../../processes/specs/duyet-de-cuong.json'), 'utf8'))), SOURCES)
-const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+const plain = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+// Block mapping on its own: the auto re-check group is dissolved here (groups-view.test.js covers groups).
+const graph = { ...plain, ungrouped: autoGroups(plain).map((g) => g.id) }
 
 test('maps every node and edge of a bundled graph', () => {
   const nodes = toFlowNodes(graph, { selection: [graph.nodes[0].id] })

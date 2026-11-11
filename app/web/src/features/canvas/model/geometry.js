@@ -30,3 +30,8 @@ export function layoutBox(node, labels, extraW = 0) {
   const b = bodySize(node)
   return { w: b.w + portLabelReserve(node, labels) + extraW, h: b.h + LABEL_H }
 }
+
+// An expanded group's frame (spec 2026-11-11 nhom-khoi §1.3): header band, padding round the members, gap between them.
+export const FRAME_HEAD = 32
+export const FRAME_PAD = 16
+export const FRAME_GAP = 56

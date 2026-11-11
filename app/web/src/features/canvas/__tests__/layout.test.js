@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { newGraph, PORT_LABEL } from '../model/blocks.js'
 import { bodySize, layoutBox, COPY_D, COPY_GAP } from '../model/geometry.js'
 import { notePlaces } from '../model/copies.js'
+import { viewGraph } from '../model/groups.js'
 import { splitGraph } from './split-graph.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
@@ -139,23 +140,26 @@ test('mua-sam: split ends are the rejected end only', () => {
 })
 
 test('mua-sam: no overlap, port order, one main-path row, back edges go left, stable', () => {
+  // Collapsed groups are one block each where their members all stand: checked on the folded graph the board draws.
   const p = autoLayout(mua)
   assert.deepEqual(autoLayout(mua), p)
-  const split = splitEnds(mua)
-  const nodes = mua.nodes.filter((n) => !split.has(n.id))
-  const back = backEdges(mua)
+  const v = viewGraph(mua)
+  const at = (id) => p[v.nodes.find((n) => n.id === id)?.group?.nodes[0] ?? id]
+  const split = splitEnds(v)
+  const nodes = v.nodes.filter((n) => !split.has(n.id))
+  const back = backEdges(v)
   const extra = {}
-  for (const e of mua.edges) if (split.has(e.target)) extra[e.source] = (extra[e.source] ?? 0) + COPY_GAP + COPY_D + 7.4 * (mua.nodes.find((n) => n.id === e.target).name?.trim() || 'Kết quả').length
-  const boxes = nodes.map((n) => ({ id: n.id, x: p[n.id].x, y: p[n.id].y, ...layoutBox(n, PORT_LABEL(n), extra[n.id] ?? 0) }))
+  for (const e of v.edges) if (split.has(e.target)) extra[e.source] = (extra[e.source] ?? 0) + COPY_GAP + COPY_D + 7.4 * (v.nodes.find((n) => n.id === e.target).name?.trim() || 'Kết quả').length
+  const boxes = nodes.map((n) => ({ id: n.id, ...at(n.id), ...layoutBox(n, PORT_LABEL(n), extra[n.id] ?? 0) }))
   for (const a of boxes) for (const b of boxes) if (a.id < b.id) assert.ok(!hit(a, b), `${a.id} on ${b.id}`)
   for (const n of nodes) {
     const byX = {}
-    for (const t of new Set(mua.edges.filter((e) => e.source === n.id && !back.has(e.id) && !split.has(e.target)).map((e) => e.target))) if (p[t].x > p[n.id].x) (byX[p[t].x] ??= []).push(t)
-    for (const same of Object.values(byX)) for (let i = 1; i < same.length; i++) assert.ok(p[same[i]].y >= p[same[i - 1]].y, `${n.id} ports`)
+    for (const t of new Set(v.edges.filter((e) => e.source === n.id && !back.has(e.id) && !split.has(e.target)).map((e) => e.target))) if (at(t).x > at(n.id).x) (byX[at(t).x] ??= []).push(t)
+    for (const same of Object.values(byX)) for (let i = 1; i < same.length; i++) assert.ok(at(same[i]).y >= at(same[i - 1]).y, `${n.id} ports`)
   }
-  const cys = mainPath(mua).filter((id) => !split.has(id)).map((id) => p[id].y + bodySize(mua.nodes.find((n) => n.id === id)).h / 2)
+  const cys = mainPath(v).filter((id) => !split.has(id)).map((id) => at(id).y + bodySize(v.nodes.find((n) => n.id === id)).h / 2)
   assert.equal(new Set(cys).size, 1)
-  for (const e of mua.edges) if (back.has(e.id)) assert.ok(p[e.target].x <= p[e.source].x, e.id)
+  for (const e of v.edges) if (back.has(e.id)) assert.ok(at(e.target).x <= at(e.source).x, e.id)
 })
 
 test('a note on a split end reserves room above its first copy source and stays out of the free row', () => {
