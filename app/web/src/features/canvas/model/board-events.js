@@ -6,6 +6,7 @@ import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from '
 import { connectOps, moveOps, removeOps } from './ops.js'
 import { baseOf, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from './copies.js'
 import { splitEnds } from './layout.js'
+import { expandGroups, groupNodeId, groupsOf, isGroupNode } from './groups.js'
 
 const STEP = 20
 const ARROW = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }
@@ -23,7 +24,23 @@ const noteRemoveOps = (graph, ids) => {
 export function opsFromNodeChanges(graph, changes, nodes = []) {
   const moved = {}
   const gone = []
+  const groups = changes.some((c) => isGroupNode(c.id)) ? groupsOf(graph) : []
   for (const c of changes) {
+    // A collapsed group is one board node: removing it removes its members, dragging it moves them all by the same step.
+    if (isGroupNode(c.id)) {
+      const g = groups.find((x) => groupNodeId(x.id) === c.id)
+      const first = g && graph.nodes.find((n) => n.id === g.nodes[0])
+      if (!first) continue
+      if (c.type === 'remove') gone.push(...g.nodes)
+      else if (c.type === 'position' && c.dragging === false) {
+        const at = c.position ?? nodes.find((n) => n.id === c.id)?.position
+        if (!at) continue
+        const dx = Math.round(at.x) - first.position.x
+        const dy = Math.round(at.y) - first.position.y
+        if (dx || dy) for (const id of g.nodes) { const m = graph.nodes.find((n) => n.id === id); moved[id] = { x: m.position.x + dx, y: m.position.y + dy } }
+      }
+      continue
+    }
     // A copy never moves; removing it removes the one edge it stands for, never its end.
     if (isCopy(c.id)) { if (c.type === 'remove') gone.push(edgeOfCopy(c.id)); continue }
     const node = graph.nodes.find((n) => n.id === c.id) ?? graph.notes.find((n) => n.id === c.id)
@@ -44,6 +61,13 @@ export function opsFromEdgeChanges(graph, changes) {
 }
 
 export function opsFromConnect(graph, { source, sourceHandle, target }) {
+  // From a group's port: its last member; onto a group: its first.
+  if (isGroupNode(source) || isGroupNode(target)) {
+    const groups = groupsOf(graph)
+    const end = (id, at) => (isGroupNode(id) ? groups.find((g) => groupNodeId(g.id) === id)?.nodes.at(at) ?? null : id)
+    source = end(source, -1)
+    target = end(target, 0)
+  }
   target = baseOf(target)
   const from = graph.nodes.find((n) => n.id === source)
   if (!from || source === target || !graph.nodes.some((n) => n.id === target)) return null
@@ -57,7 +81,7 @@ export const asList = (selection) => (Array.isArray(selection) ? selection : sel
 export function opsFromKey(graph, selection, event, copy = null) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
-  const ids = asList(selection)
+  const ids = expandGroups(graph, asList(selection))
   if (mod || !ids.length) return null
   if (event.key === 'Delete' || event.key === 'Backspace') {
     const gone = ids.length === 1 ? [deleteTarget(graph, ids[0], copy)] : ids

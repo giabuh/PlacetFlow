@@ -12,6 +12,7 @@ export const TAKEN = 'Có khối đã ở trong một nhóm khác'
 export const autoKey = (firstId) => `auto:${firstId}`
 export const groupNodeId = (groupId) => `group:${groupId}`
 export const frameNodeId = (groupId) => `group-frame:${groupId}`
+export const isGroupNode = (id) => typeof id === 'string' && id.startsWith('group:')
 
 // Out edges of a node in port order (an unknown port sorts last), as layout.js orders them.
 function outEdges(graph) {
@@ -182,3 +183,34 @@ export function foldGroups(graph, groups) {
 
 // What the board draws: collapsed groups folded.
 export const viewGraph = (graph, groups = groupsOf(graph)) => foldGroups(graph, groups.filter((g) => g.collapsed))
+
+// Board ids to graph ids: a collapsed group `group:<id>` becomes its members. Every op builder sees block ids only.
+export function expandGroups(graph, ids) {
+  if (!ids.some(isGroupNode)) return ids
+  const groups = groupsOf(graph)
+  return [...new Set(ids.flatMap((id) => (isGroupNode(id) ? groups.find((g) => groupNodeId(g.id) === id)?.nodes ?? [] : [id])))]
+}
+
+// A manual group's new name (an auto group keeps "Kiểm tra lại"); [] when there is nothing to change.
+export function renameGroupOps(graph, groupId, name) {
+  const label = name?.trim()
+  const stored = graph.groups ?? []
+  if (!label || !stored.some((g) => g.id === groupId && !g.auto && g.name !== label)) return []
+  return [setGroups(stored.map((g) => (g.id === groupId ? { ...g, name: label } : g)))]
+}
+
+// A run's steps with the consecutive ones inside one collapsed group folded into a single step: the last member's node, port
+// and edge, `group` and `members` (the original steps). The dot and the log then see the group as one block.
+export function foldSteps(graph, steps) {
+  const groups = groupsOf(graph).filter((g) => g.collapsed)
+  if (!groups.length) return steps
+  const of = memberGroups(graph, groups)
+  const out = []
+  for (const s of steps) {
+    const gid = of[s.node]
+    const prev = out.at(-1)
+    if (gid && prev?.group === gid) out[out.length - 1] = { ...s, group: gid, name: prev.name, members: [...prev.members, s] }
+    else out.push(gid ? { ...s, group: gid, name: groups.find((g) => g.id === gid).name, members: [s] } : s)
+  }
+  return out
+}

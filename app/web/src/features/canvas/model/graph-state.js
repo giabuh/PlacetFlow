@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas screen's store: the graph with undo and redo, the selection and the server's last answer. Plain JS, no Vue.
 import { applyOps } from './ops.js'
+import { groupNodeId, groupsOf, isGroupNode } from './groups.js'
 
 const CAP = 100
 
@@ -16,10 +17,15 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
     past = []
     future = []
   }
-  const known = () => new Set([...s.graph.nodes, ...s.graph.edges, ...s.graph.notes].map((x) => x.id))
+  // A collapsed group is a node of the board (`group:<id>`), so it can be selected; an expanded one has no such node.
+  const known = (want = []) => {
+    const all = new Set([...s.graph.nodes, ...s.graph.edges, ...s.graph.notes].map((x) => x.id))
+    if (want.some(isGroupNode)) for (const g of groupsOf(s.graph)) if (g.collapsed) all.add(groupNodeId(g.id))
+    return all
+  }
   // The selection is a list of ids; an id the graph no longer has drops out.
   const keepSelection = () => {
-    const all = known()
+    const all = known(s.selection)
     if (s.selection.some((id) => !all.has(id))) s.selection = s.selection.filter((id) => all.has(id))
   }
   const build = () => {
@@ -90,7 +96,7 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
       return emit(false)
     },
     selectMany(ids) {
-      const all = known()
+      const all = known(ids ?? [])
       s.selection = [...new Set(ids ?? [])].filter((id) => all.has(id))
       return emit(false)
     },

@@ -126,13 +126,15 @@ export function toFlowNodes(source, { findings, dataMap, selection, overlay, ass
         members: g.nodes, originals: originalsOf(source, g), summary: NO_SUMMARY,
         errors: errors(mine).length, warnings: mine.filter((f) => f.severity === 'warning').length,
         assistant: g.nodes.reduce((sum, id) => sum + (assistantNotes?.[id] ?? 0), 0),
+        // The coverage view marks edges no run walks; those inside a collapsed group show as a count on the group.
+        ...(overlay?.mode === 'coverage' && { uncovered: source.edges.filter((e) => g.nodes.includes(e.source) && g.nodes.includes(e.target) && set(overlay.uncovered).has(e.id)).length }),
       },
     }
   }
   const frames = groups.filter((g) => !g.collapsed && g.nodes.some(isShown)).map((g) => {
     const f = frameOf(source, g)
     return {
-      id: frameNodeId(g.id), type: 'groupFrame', position: { x: f.x, y: f.y }, width: f.w, height: f.h, zIndex: -1,
+      id: frameNodeId(g.id), type: 'groupFrame', position: { x: f.x, y: f.y }, width: f.w, height: f.h, zIndex: -1, style: { pointerEvents: 'none' },
       draggable: false, selectable: false, connectable: false,
       data: { group: g.id, auto: g.auto, name: g.name, header: g.auto ? FRAME_HEADER : g.name, members: g.nodes, originals: originalsOf(source, g) },
     }

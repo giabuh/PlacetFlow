@@ -6,6 +6,7 @@ const TRAVEL_MIN = 350
 const TRAVEL_MAX = 1600
 const PULSE_MS = 450
 const REDUCED_MS = 600
+const GROUP_PULSE = 1.5 // a folded group stands for several blocks: its pulse lasts longer
 
 export function createPlayer(steps, {
   speed = 1, step = false, reduced = false, onChange = () => {}, edgeLength = () => 0,
@@ -23,7 +24,7 @@ export function createPlayer(steps, {
   let gen = 0 // a stale raf callback from an earlier loop sees another generation and returns
 
   const travelMs = (i) => Math.min(TRAVEL_MAX, Math.max(TRAVEL_MIN, edgeLength(steps[i].edge) / PX_PER_MS))
-  const duration = () => (phase === 'travel' ? travelMs(index) : reduced ? REDUCED_MS : PULSE_MS) / k
+  const duration = () => (phase === 'travel' ? travelMs(index) : (reduced ? REDUCED_MS : PULSE_MS) * (steps[index]?.members ? GROUP_PULSE : 1)) / k
   const state = () => ({
     index, phase, paused, stepMode, done: phase === 'done',
     progress: phase === 'done' ? 1 : Math.min(1, elapsed / duration()),

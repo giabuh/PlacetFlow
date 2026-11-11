@@ -11,7 +11,8 @@ const board = inject('canvas-board', null)
 const RING = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
 // A reached outcome lights up by what it is, beyond its static tint.
 const reached = () => (props.data.milestone === 'end' ? { approved: 'ring-4 ring-green', rejected: 'ring-4 ring-red' }[props.data.outcome] : null)
-const ring = () => [RING[props.data.role], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? reached() ?? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
+const original = computed(() => !!board?.originals?.value?.has(props.id)) // a block the hovered group repeats
+const ring = () => [original.value ? 'ring-2 ring-blue' : '', RING[props.data.role], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? reached() ?? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
 const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
 const DOT = { ok: 'handle-ok', bad: 'handle-bad', warn: 'handle-warn' }
 const OUTCOME = { approved: 'border-green bg-green-tint text-green', rejected: 'border-red bg-red-tint text-red-deep' }
@@ -40,6 +41,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
         <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="icon" />
       </span>
     </div>
+    <span v-if="original" class="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-pill bg-blue px-2 text-micro font-semibold text-canvas">↻ bước gốc</span>
     <div class="blk-badges absolute -top-2.5 z-10 flex flex-row-reverse gap-1 text-micro font-bold">
       <span v-if="data.errors" :aria-label="`${data.errors} lỗi`" class="rounded-pill border border-red bg-red-tint px-1.5 text-red-deep shadow-subtle">{{ data.errors }}</span>
       <span v-if="data.warnings" :aria-label="`${data.warnings} cảnh báo`" class="rounded-pill border border-amber bg-amber-tint px-1.5 text-amber shadow-subtle">{{ data.warnings }}</span>

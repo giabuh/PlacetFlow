@@ -11,6 +11,8 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import BlockNode from './BlockNode.vue'
 import NoteNode from './NoteNode.vue'
+import GroupNode from './GroupNode.vue'
+import GroupFrame from './GroupFrame.vue'
 import FlowEdge from './FlowEdge.vue'
 import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
@@ -29,7 +31,8 @@ import { autoLayout, splitEnds } from '../model/layout.js'
 import { applyOps, cannotRemove } from '../model/ops.js'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, isCopy } from '../model/copies.js'
 import { START_NOTICE, copyOf, duplicateOps, getClipboard, pasteOps, setClipboard } from '../model/clipboard.js'
-import { canGroup, groupNodeId, groupOps, groupsOf } from '../model/groups.js'
+import { canGroup, expandGroups, frameNodeId, groupNodeId, groupOps, groupsOf, isGroupNode, memberGroups, originalsOf, toggleGroupOps, viewGraph } from '../model/groups.js'
+import { withLayout } from '../model/group-actions.js'
 import { createRunDriver } from '../model/run-driver.js'
 import { toast } from '../../../ui/toast.js'
 
@@ -72,31 +75,77 @@ function rebuild() {
 // A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
 watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.overlay, props.assistantNotes, props.catalog], () => (dragging.value ? (stale = true) : rebuild()), { immediate: true })
 
+// The graph as drawn: collapsed groups folded into one node each. Hover, flow and the run's boxes read it.
+const groups = computed(() => groupsOf(props.graph))
+const folded = computed(() => viewGraph(props.graph, groups.value))
+const collapsedOf = computed(() => memberGroups(props.graph, groups.value.filter((g) => g.collapsed))) // member id -> its collapsed group
+const boardOf = (id) => (collapsedOf.value[id] ? groupNodeId(collapsedOf.value[id]) : id) // the board node that draws a block
+const lastOf = (id) => (isGroupNode(id) ? groups.value.find((g) => groupNodeId(g.id) === id)?.nodes.at(-1) ?? id : id)
+
 // The flow highlight (spec 2026-11-11 §7.2): the hovered block's flow, else the selected block's; none while dragging or under
 // an overlay. Blocks, copies, notes and edges read it through the provide below and only change a class, so no route is rebuilt.
+// A group (its node `group:<id>`, or its frame's header) stands for its members; an auto group instead lights the blocks it repeats.
 const hovered = ref(null)
+const focusId = computed(() => (dragging.value || props.overlay ? null : hovered.value ?? only.value))
+const focusGroup = computed(() => {
+  const id = focusId.value
+  const gid = isGroupNode(id) ? id.slice(groupNodeId('').length) : id?.startsWith(frameNodeId('')) ? id.slice(frameNodeId('').length) : null
+  return gid === null ? null : groups.value.find((g) => g.id === gid) ?? null
+})
+// The blocks the focused auto group repeats, as board ids (one that sits in another collapsed group is that group's node).
+const originals = computed(() => new Set(focusGroup.value?.auto ? originalsOf(props.graph, focusGroup.value).map(boardOf) : []))
 const flow = computed(() => {
-  const id = dragging.value || props.overlay ? null : hovered.value ?? only.value
-  if (!id || !props.graph.nodes.some((n) => n.id === id)) return null
-  const ends = splitEnds(props.graph)
-  const nodes = new Set([id]) // board ids: the block, the blocks at the other ends, and the copies of the edges into an end
+  const id = focusId.value
+  const g = focusGroup.value
+  const graph = folded.value
+  if (!id || (!g && !graph.nodes.some((n) => n.id === id))) return null
+  const ids = g ? (g.collapsed ? [groupNodeId(g.id)] : g.nodes) : [id]
+  const ends = splitEnds(graph)
+  const nodes = new Set(ids) // board ids: the block, the blocks at the other ends, and the copies of the edges into an end
   const edges = new Set()
   const out = new Set()
-  for (const e of props.graph.edges) {
-    if (e.source !== id && e.target !== id) continue
+  if (g?.auto) return { nodes: new Set([...nodes, ...originals.value]), edges, out }
+  for (const e of graph.edges) {
+    if (!ids.includes(e.source) && !ids.includes(e.target)) continue
     edges.add(e.id)
-    if (e.source === id) out.add(e.id)
+    if (ids.includes(e.source)) out.add(e.id)
     nodes.add(e.source).add(ends.has(e.target) ? copyId(e.target, e.id) : e.target)
   }
-  nodes.delete(ends.has(id) ? id : '') // a split end is drawn as its copies
+  for (const x of ids) if (ends.has(x)) nodes.delete(x) // a split end is drawn as its copies
   return { nodes, edges, out }
 })
 
+// A group edit slides the blocks to their new places for 300 ms (spec §1.3); never while dragging, never under reduced motion.
+const sliding = ref(false)
+let slidingTimer = null
+watch(() => JSON.stringify([props.graph.groups, props.graph.ungrouped]), () => {
+  if (still()) return
+  sliding.value = true
+  clearTimeout(slidingTimer)
+  slidingTimer = setTimeout(() => { sliding.value = false }, 350)
+})
+onBeforeUnmount(() => clearTimeout(slidingTimer))
+// Opens or closes a group: the toggle and the layout that follows are one undo step.
+const toggleGroup = (gid) => {
+  hovered.value = null // the node under the pointer is gone, and no leave event says so
+  send(withLayout(props.graph, toggleGroupOps(props.graph, gid)))
+}
+// A block inside a collapsed group must be seen to be focused: its group opens first (spec §1.4). Null when nothing to open.
+function openFor(id) {
+  const gid = collapsedOf.value[id]
+  if (!gid) return null
+  toggleGroup(gid)
+  return nextTick()
+}
+
 provide('canvas-board', {
   flow,
+  originals,
+  toggleGroup,
+  hoverFrame: (id, on) => { hovered.value = on ? id : null },
   connected: computed(() => new Set(props.graph.edges.map((e) => `${e.source}:${e.port}`))),
   insertEdge: (id, el) => openPicker({ edge: id }, el),
-  insertPort: (source, port, el) => openPicker({ port: { source, port } }, el),
+  insertPort: (source, port, el) => openPicker({ port: { source: lastOf(source), port } }, el),
   unresolved: (id) => emit('unresolved', id),
   noteText: (id, text) => emit('note-text', { id, text }),
   noteLink: (id, target) => emit('note-link', { id, target }),
@@ -114,7 +163,7 @@ function onNodeClick({ node, event }) {
   if (linking.value && node.type === 'block') {
     emit('note-link', { id: linking.value, target: id })
     linking.value = null
-  } else if (node.type === 'block' && (event?.shiftKey || event?.ctrlKey || event?.metaKey)) {
+  } else if ((node.type === 'block' || node.type === 'group') && (event?.shiftKey || event?.ctrlKey || event?.metaKey)) {
     emit('toggle', id) // Shift or Ctrl click adds the block to the selection or takes it out
   } else {
     lastCopy = isCopy(node.id) ? node.id : null
@@ -123,7 +172,7 @@ function onNodeClick({ node, event }) {
 }
 
 // A double-click selects the block and asks the screen to open its setup dialog (a copy answers for its end).
-const onNodeDouble = ({ node }) => { if (node.type === 'block') emit('open-setup', baseOf(node.id)) }
+const onNodeDouble = ({ node }) => { if (node.type === 'group') toggleGroup(node.data.group); else if (node.type === 'block') emit('open-setup', baseOf(node.id)) }
 
 const send = (ops) => { if (ops?.length) emit('ops', ops) }
 // Dimension and in-flight drag changes only keep Vue Flow's own copy honest.
@@ -166,7 +215,7 @@ function showCard(node, el) {
 }
 function onEnter({ event, node }) {
   hideCard()
-  hovered.value = node.type === 'block' ? baseOf(node.id) : null
+  hovered.value = node.type === 'block' ? baseOf(node.id) : node.type === 'group' ? node.id : null
   if (node.type !== 'block') return
   const el = event?.target?.closest?.('.vue-flow__node') ?? event?.target
   hoverTimer = setTimeout(() => showCard(node, el), 300)
@@ -180,7 +229,7 @@ const onConnect = (c) => send(opsFromConnect(props.graph, c))
 
 const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable="true"]')
 // What Delete removes: the clicked copy's edge for one selected block, every selected block otherwise.
-const removeTargets = () => (only.value ? [deleteTarget(props.graph, only.value, lastCopy)] : props.selection)
+const removeTargets = () => (only.value && !isGroupNode(only.value) ? [deleteTarget(props.graph, only.value, lastCopy)] : expandGroups(props.graph, props.selection))
 function removeSelected() {
   const why = cannotRemove(props.graph, removeTargets())
   if (why) { toast({ title: why, tone: 'bad' }); return }
@@ -188,9 +237,8 @@ function removeSelected() {
 }
 
 // Copy and paste (spec 2026-11-11 §3). The selected blocks, never an edge or a note.
-const GROUP_PREFIX = groupNodeId('')
-// The one place a selected collapsed group (group:<id>) becomes its members; everything below works on block ids.
-const blockIds = () => props.selection.flatMap((id) => (id.startsWith(GROUP_PREFIX) ? groupsOf(props.graph).find((g) => groupNodeId(g.id) === id)?.nodes ?? [] : props.graph.nodes.some((n) => n.id === id) ? [id] : []))
+// A selected collapsed group (group:<id>) becomes its members here (and in board-events.js for keys, moves and wires); everything below works on block ids.
+const blockIds = () => expandGroups(props.graph, props.selection).filter((id) => props.graph.nodes.some((n) => n.id === id))
 function copySelection() {
   const ids = blockIds()
   const payload = copyOf(props.graph, ids)
@@ -231,14 +279,17 @@ const GROUP_NONE = { ok: false, reason: '' }
 const groupState = computed(() => (blockIds().length > 1 ? canGroup(props.graph, blockIds()) : GROUP_NONE))
 function groupSelection() {
   const named = (props.graph.groups ?? []).filter((g) => !g.auto).length + 1
-  send(groupOps(props.graph, blockIds(), `Nhóm ${named}`))
+  const ops = groupOps(props.graph, blockIds(), `Nhóm ${named}`)
+  if (!ops.length) return
+  send(withLayout(props.graph, ops))
+  emit('select', groupNodeId(ops[0].value.at(-1).id)) // the new group is collapsed: select it, its panel opens
 }
 // The toolbar floats above the selected blocks, in screen pixels from the view and the blocks' flow boxes.
 const bar = computed(() => {
   const ids = blockIds()
   if (ids.length < 2 || dragging.value || props.overlay) return null
-  const boxes = ids.map((id) => boxOf(props.graph, id)).filter(Boolean)
-  if (boxes.length < 2) return null
+  const boxes = [...new Map(props.selection.map((id) => boxOf(folded.value, boardOf(id))).filter(Boolean).map((b) => [b.id, b])).values()]
+  if (!boxes.length) return null
   const left = (Math.min(...boxes.map((b) => b.x)) + Math.max(...boxes.map((b) => b.x + b.w))) / 2
   const top = Math.min(...boxes.map((b) => b.y))
   return { count: ids.length, left: Math.round(Math.max(120, Math.min(dimensions.value.width - 120, left * vp.value.zoom + vp.value.x))), top: Math.max(8, Math.round(top * vp.value.zoom + vp.value.y) - 52) }
@@ -485,9 +536,9 @@ function edgeGeo(id) {
 }
 // The block's body in flow coordinates; a split end is drawn as copies, so the copy of the edge that was taken answers for it.
 function bodyBox(id, via) {
-  const c = via ? copiesOf(props.graph).find((x) => x.edgeId === via && x.endId === id) : null
+  const c = via ? copiesOf(folded.value).find((x) => x.edgeId === via && x.endId === id) : null
   if (c) return { x0: c.x, y0: c.y, x1: c.x + c.w, y1: c.y + c.h }
-  const n = props.graph.nodes.find((x) => x.id === id)
+  const n = folded.value.nodes.find((x) => x.id === boardOf(id)) // a block in a collapsed group is the group's node
   if (!n) return null
   const b = bodySize(n)
   return { x0: n.position.x, y0: n.position.y, x1: n.position.x + b.w, y1: n.position.y + b.h }
@@ -521,7 +572,7 @@ const onPanMove = (e) => {
 }
 // Shift + drag on the pane is Vue Flow's own selection rectangle (selection-key-code defaults to Shift): it selects through
 // `nodes-change` (applied to its store above), and when the pointer is up the blocks it ended with become the selection.
-const onSelectionEnd = () => emit('select-many', [...new Set(getSelectedNodes.value.filter((n) => n.type === 'block').map((n) => baseOf(n.id)))])
+const onSelectionEnd = () => emit('select-many', [...new Set(getSelectedNodes.value.filter((n) => n.type === 'block' || n.type === 'group').map((n) => baseOf(n.id)))])
 const onViewport = (v) => { vp.value = v; if (picker.value) closePicker() }
 onBeforeUnmount(() => driver.stop())
 
@@ -537,23 +588,29 @@ defineExpose({
   pick,
   drag: dragBlock,
   focusNode(id) {
-    const b = boxOf(props.graph, id)
-    if (!b) return
-    lastCopy = null
-    setCenter(b.x + b.w / 2, b.y + b.h / 2, { zoom: 1, duration: 200 })
-    emit('select', id)
+    const go = () => {
+      const b = boxOf(folded.value, boardOf(id))
+      if (!b) return
+      lastCopy = null
+      setCenter(b.x + b.w / 2, b.y + b.h / 2, { zoom: 1, duration: 200 })
+      emit('select', id)
+    }
+    return openFor(id)?.then(go) ?? go()
   },
   viewCentre: () => viewCentre(getViewport(), dimensions.value),
   // Pans, never zooms, and only when the block is not fully in view (the screen calls it on a selection).
   revealNode(id) {
-    const b = boxOf(props.graph, id)
-    if (!b || !dimensions.value.width) return
-    const h = findNode(b.id)?.dimensions?.height || b.h
-    const v = getViewport()
-    const shift = revealShift({ node: { ...b, h }, viewport: v, size: dimensions.value })
-    if (!shift) return
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
+    const go = () => {
+      const b = boxOf(folded.value, boardOf(id))
+      if (!b || !dimensions.value.width) return
+      const h = findNode(b.id)?.dimensions?.height || b.h
+      const v = getViewport()
+      const shift = revealShift({ node: { ...b, h }, viewport: v, size: dimensions.value })
+      if (!shift) return
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
+    }
+    return openFor(id)?.then(go) ?? (isGroupNode(id) ? nextTick(go) : go()) // a new group's node is there after the next render
   },
   fit: () => fit(true, true),
   // The opening view again: the start of the graph at a readable zoom.
@@ -563,13 +620,15 @@ defineExpose({
 
 <template>
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @pointerleave="pointerOut" @wheel.capture="driver.userMoved()">
-    <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
+    <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow, 'blk-moving': sliding }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
       @viewport-change="onViewport" @node-click="onNodeClick" @selection-end="onSelectionEnd" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <template #node-note="p"><NoteNode v-bind="p" /></template>
+      <template #node-group="p"><GroupNode v-bind="p" /></template>
+      <template #node-groupFrame="p"><GroupFrame v-bind="p" /></template>
       <template #edge-flow="p"><FlowEdge v-bind="p" /></template>
       <Background variant="dots" />
       <MiniMap v-if="!tryOpen" position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"

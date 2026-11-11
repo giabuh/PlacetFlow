@@ -9,7 +9,7 @@ import UiBadge from '../../../ui/UiBadge.vue'
 const props = defineProps({
   name: { type: String, default: '' }, // the scenario being shown
   note: { type: String, default: '' }, // shown in place of the empty hint (the "Chạy hết" summary)
-  lines: { type: Array, default: () => [] }, // { name, why, portLabel, port } for each step reached
+  lines: { type: Array, default: () => [] }, // { name, why, portLabel, port, children? } for each step reached; a collapsed group's line carries its member steps as `children`
   current: { type: Number, default: -1 },
   hasRun: Boolean,
   paused: Boolean,
@@ -51,6 +51,12 @@ watch(() => [props.current, props.lines.length], async () => {
           <span class="min-w-0 flex-1 truncate"><strong class="font-semibold">{{ l.name }}</strong><template v-if="l.why">: {{ l.why }}</template></span>
           <UiBadge v-if="l.portLabel" :tone="TONE[l.port] ?? 'neutral'">{{ l.portLabel }}</UiBadge>
         </button>
+        <ul v-if="l.children?.length" :aria-label="`Các bước trong ${l.name}`">
+          <li v-for="(c, j) in l.children" :key="j" class="flex items-center gap-3 py-0.5 pl-14 pr-3 text-small text-steel">
+            <span class="min-w-0 flex-1 truncate"><strong class="font-medium">{{ c.name }}</strong><template v-if="c.why">: {{ c.why }}</template></span>
+            <UiBadge v-if="c.portLabel" :tone="TONE[c.port] ?? 'neutral'">{{ c.portLabel }}</UiBadge>
+          </li>
+        </ul>
       </li>
     </ol>
   </section>

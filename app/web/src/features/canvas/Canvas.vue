@@ -23,10 +23,13 @@ import { createGraphState } from './model/graph-state.js'
 import { newGraph, titleOf } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
+import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
+import { withLayout } from './model/group-actions.js'
 import { sizeOps } from './model/summary.js'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
 import Inspector from './components/Inspector.vue'
+import GroupPanel from './components/GroupPanel.vue'
 import ProcessInfoDialog from './components/ProcessInfoDialog.vue'
 import StatusBar from './components/StatusBar.vue'
 import FindingList from './components/FindingList.vue'
@@ -160,6 +163,16 @@ async function openSetup(id) {
 // Single-item behaviour (inspector, reveal, path marks) applies only when exactly one thing is selected.
 const single = computed(() => (state.value.selection.length === 1 ? state.value.selection[0] : null))
 const selected = computed(() => graph.value.nodes.find((n) => n.id === single.value) ?? null)
+// A selected collapsed group (`group:<id>`) has its own panel, in the inspector's place.
+const selectedGroup = computed(() => groupsOf(graph.value).find((g) => g.collapsed && groupNodeId(g.id) === single.value) ?? null)
+const panelOpen = computed(() => !!(selected.value || selectedGroup.value))
+// Group edits lay the graph out again in the same undo step; "open the group and pick a member" ends with the member selected.
+const groupEdit = (ops) => dispatch(withLayout(graph.value, ops))
+function pickMember(id) {
+  const gid = selectedGroup.value?.id
+  if (gid) groupEdit(toggleGroupOps(graph.value, gid))
+  store.select(id)
+}
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
 const isNew = computed(() => baseVersion.value === null && !props.processKey)
@@ -233,8 +246,9 @@ function holdProcess(answer) {
   // A package with no diagram positions is laid out once; that is no edit, so it is neither an undo step nor a draft.
   layoutOnce(answer.graph)
 }
+// Groups too: a collapsed one sits at its first member's stored place, which leaves a gap in a bundled process's row.
 function layoutOnce(g) {
-  if (g.layout === 'auto' && g.viewOnly === null) store.adopt(applyOps(g, moveOps(autoLayout(g))))
+  if (g.viewOnly === null && (g.layout === 'auto' || groupsOf(g).length)) store.adopt(applyOps(g, moveOps(autoLayout(g))))
 }
 async function load() {
   catalog.value = await api('/admin/builder/catalog')
@@ -418,15 +432,23 @@ function clearRun() {
 async function onPlay(info) {
   clearRun()
   if (!info) return
-  tryRun.value = info
+  // The dot and the log see a collapsed group as one block: its consecutive steps are folded into one.
+  const view = { ...info.view, steps: foldSteps(graph.value, info.view.steps) }
+  tryRun.value = { ...info, view, total: info.view.steps.length }
   await nextTick()
-  board.value?.startRun?.(info.view.steps, { step: wantStep.value })
+  board.value?.startRun?.(view.steps, { step: wantStep.value })
 }
 const onCoverage = (c) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
 const nameOfBlock = (id) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
-const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
+const lineOf = (s) => {
   const why = cleanWhy(s.why)
   return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port }
+}
+// A folded group is one line, "↻ Kiểm tra lại", with its member steps indented under it.
+const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
+  if (!s.members) return lineOf(s)
+  const auto = groupsOf(graph.value).find((g) => g.id === s.group)?.auto
+  return { name: `${auto ? '↻' : '▣'} ${s.name}`, why: '', portLabel: '', port: s.port, children: s.members.map(lineOf) }
 }))
 const cardText = computed(() => {
   const a = tryRun.value?.answer
@@ -763,7 +785,7 @@ const openNewer = () => run('Đang mở…', async () => {
           @ops="dispatch" @select="pickBlock($event)" @toggle="store.toggle($event)" @select-many="store.selectMany($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
           <template #card>
-            <RunResultCard v-if="tryRun && runState?.done" :text="cardText" :steps="tryRun.view.steps.length" :ok="tryRun.ok" @path="board.run.viewPath()" @all="board.fit()" />
+            <RunResultCard v-if="tryRun && runState?.done" :text="cardText" :steps="tryRun.total" :ok="tryRun.ok" @path="board.run.viewPath()" @all="board.fit()" />
           </template>
         </CanvasBoard>
         <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
@@ -799,7 +821,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="(side && side !== 'try') || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
+        <div v-if="(side && side !== 'try') || looseNotes.length" v-show="!panelOpen" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
@@ -823,9 +845,13 @@ const openNewer = () => run('Đang mở…', async () => {
           @restart="board.run.restart()" @pick="board.run.focusNode(tryRun.view.steps[$event].node)" />
         </div>
         <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
-        <aside v-if="side === 'try'" v-show="!selected" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+        <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
           <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
           <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
+        </aside>
+        <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="groupEdit(toggleGroupOps(graph, selectedGroup.id))" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
+            @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="store.select(null)" />
         </aside>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
         <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">

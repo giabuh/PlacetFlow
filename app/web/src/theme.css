@@ -437,6 +437,28 @@ main > [data-theme-legacy] {
   text-anchor: middle;
   dominant-baseline: central;
 }
+/* Groups (spec 2026-11-11 nhom-khoi §1.3): the collapsed card is a block with a second sheet behind it and a chevron on its corner; the
+   frame of an expanded group is a soft rounded box whose header alone takes the pointer, so the members above it keep theirs. A
+   toggle's relayout slides the nodes for 300 ms (the board sets .blk-moving only then, so a drag is never eased). */
+.vue-flow .blk-group-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  translate: 5px 5px;
+  border: 1px solid color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
+  border-radius: 22px;
+  background: var(--color-canvas);
+}
+.vue-flow .blk-chevron { right: -8px; bottom: -8px; }
+.vue-flow .blk-frame {
+  border: 1.5px solid color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--color-blue) 5%, transparent);
+  pointer-events: none;
+}
+.vue-flow .blk-frame-head { height: 32px; pointer-events: auto; cursor: pointer; }
+.vue-flow.blk-moving .vue-flow__node { transition: transform 300ms ease-in-out; }
 /* Flow highlight (spec 2026-11-11 §7.2): what is outside the hovered or selected block's flow dims; its outgoing edges carry a
    dash that moves with the flow, drawn as an overlay so a back edge keeps its own dashes. */
 .vue-flow .blk-dim { opacity: 0.3; }
@@ -486,6 +508,7 @@ main > [data-theme-legacy] {
   .vue-flow .blk-settle { animation: none; }
   .vue-flow .blk-flow-dash { display: none; }
   .vue-flow .blk-pulse { animation: none; }
+  .vue-flow.blk-moving .vue-flow__node { transition: none; }
 }
 
 @layer base {

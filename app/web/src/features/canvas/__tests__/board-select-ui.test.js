@@ -184,8 +184,9 @@ test('Gom nhóm is enabled for a chain and emits the group ops', async () => {
   const { page, events } = await mount(['staff1', 'staff2'], await chainGraph())
   assert.equal(page.need('sel-group').props.disabled, false)
   await page.click('sel-group')
-  const op = events.at(-1)[1][0]
+  const op = events.find((e) => e[0] === 'ops')[1][0]
   assert.deepEqual([op.op, op.path, op.value[0].name, op.value[0].nodes], ['setProcess', 'groups', 'Nhóm 1', ['staff1', 'staff2']])
+  assert.deepEqual(events.at(-1), ['select', 'group:nhom1'], 'the new group is selected')
   page.unmount()
 })
 
