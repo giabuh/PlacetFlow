@@ -132,7 +132,7 @@ const reason = (p) => (p.lyDo?.loai === 'ho-so'
                 <li v-for="(line, i) in changeLines(p)" :key="i" class="font-medium wrap-anywhere">{{ line }}</li>
               </ul>
               <p class="text-steel wrap-anywhere">{{ reason(p) }}</p>
-              <p v-if="p.khopBan" class="text-green">Đã thấy trong dữ liệu của {{ p.phongBan }} ({{ p.khopBan }}) lúc {{ dateTime(p.khopLuc) }}</p>
+              <p v-if="p.khopBan" class="text-green">Đã thấy trong dữ liệu của {{ p.phongBan }} ({{ p.khopBan }})<template v-if="p.khopLuc && !p.khopBan.startsWith('đọc lúc')"> lúc {{ dateTime(p.khopLuc) }}</template></p>
               <p v-if="p.loiNhan" class="text-red-deep wrap-anywhere">Phần mềm của {{ p.phongBan }} trả lời: {{ p.loiNhan }}</p>
               <p v-if="p.guiLoi" class="text-red-deep wrap-anywhere">Lỗi gửi gần nhất: {{ p.guiLoi }}</p>
               <ol class="flex flex-col gap-1 border-l-2 border-ash pl-3" aria-label="Lịch sử phiếu">

@@ -31,7 +31,9 @@ export function sliceOf({ nodes, edges }, p, { conflicts = [], syncedAt = null }
     }) : [],
     assets: toVendor('suppliedBy').map((e) => ({ ...out(live.get(e.src)), source: sourceOf(e.src) })).sort((a, b) => (a.key < b.key ? -1 : 1)),
     conflicts: vendor ? conflicts.filter((c) => c.doi_tuong === vendor.key).map((c) => ({ concept: c.noi_dung.concept,
-      master: c.noi_dung.master?.department ?? null, deviating: c.noi_dung.deviating?.department ?? null, state: 'mo' })) : [],
+      master: c.noi_dung.master?.department ?? null, deviating: c.noi_dung.deviating?.department ?? null,
+      ...(c.noi_dung.master?.label ? { masterSource: c.noi_dung.master.label } : {}),
+      ...(c.noi_dung.deviating?.label ? { deviatingSource: c.noi_dung.deviating.label } : {}), state: 'mo' })) : [],
     state: { version: 1, syncedAt, error: null, errorAt: null },
   }
 }

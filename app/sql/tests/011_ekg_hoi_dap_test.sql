@@ -146,6 +146,55 @@ BEGIN
   ASSERT (api.ekg_hoi_ho_so('{}') ->> 'total')::int = 0, 'it reads no request';
 END $$;
 
+-- 3b. Current-year budget rows carry ekg_ngan_sach indicators and sort by earliest run-out first.
+RESET ROLE;
+DO $$
+DECLARE
+  cur_year int := extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int;
+  today date := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+  b jsonb;
+BEGIN
+  INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
+    ('Unit:t-rn1', 'Unit', 'Đơn vị Chậm', 'org', '{"code": "t-rn1"}', now() - interval '1 day'),
+    ('Unit:t-rn2', 'Unit', 'Đơn vị Sớm', 'org', '{"code": "t-rn2"}', now() - interval '1 day'),
+    ('Unit:t-rn3', 'Unit', 'Đơn vị Chưa Chi', 'org', '{"code": "t-rn3"}', now() - interval '1 day'),
+    ('Budget:t-rn1:' || cur_year, 'Budget', 'Ngân sách Chậm ' || cur_year, 'unit:t-rn1',
+     jsonb_build_object('unit', 't-rn1', 'year', cur_year, 'limit', 100000000, 'headThreshold', 20000000), now() - interval '1 day'),
+    ('Budget:t-rn2:' || cur_year, 'Budget', 'Ngân sách Sớm ' || cur_year, 'unit:t-rn2',
+     jsonb_build_object('unit', 't-rn2', 'year', cur_year, 'limit', 100000000, 'headThreshold', 20000000), now() - interval '1 day'),
+    ('Budget:t-rn3:' || cur_year, 'Budget', 'Ngân sách Chưa Chi ' || cur_year, 'unit:t-rn3',
+     jsonb_build_object('unit', 't-rn3', 'year', cur_year, 'limit', 100000000, 'headThreshold', 20000000), now() - interval '1 day'),
+    ('Request:pi:t-rn1', 'Request', 'Chi chậm', 'process:t-chi',
+     jsonb_build_object('submitter', 'khac', 'unit', 't-rn1', 'year', cur_year, 'amount', 10000000, 'status', 'approved', 'process', 't-chi', 'decidedAt', to_char(today - 10, 'YYYY-MM-DD')),
+     now() - interval '1 day'),
+    ('Request:pi:t-rn2', 'Request', 'Chi sớm', 'process:t-chi',
+     jsonb_build_object('submitter', 'khac', 'unit', 't-rn2', 'year', cur_year, 'amount', 90000000, 'status', 'approved', 'process', 't-chi', 'decidedAt', to_char(today - 10, 'YYYY-MM-DD')),
+     now() - interval '1 day'),
+    ('Request:pi:t-rn2-cho', 'Request', 'Đang chờ sớm', 'process:t-chi',
+     jsonb_build_object('submitter', 'khac', 'unit', 't-rn2', 'year', cur_year, 'amount', 5000000, 'status', 'pending', 'process', 't-chi', 'submittedAt', to_char(today - 2, 'YYYY-MM-DD')),
+     now() - interval '1 day');
+  INSERT INTO ekg.scope_grant (scope, role) VALUES ('unit:t-rn1', 't-tc-rn'), ('unit:t-rn2', 't-tc-rn'), ('unit:t-rn3', 't-tc-rn');
+END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username": "t-ke-toan-rn", "realm_access": {"roles": ["t-tc-rn"]}}', true);
+SET LOCAL ROLE app_user;
+DO $$
+DECLARE
+  cur_year int := extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int;
+  b jsonb := api.ekg_hoi_ngan_sach(jsonb_build_object('year', cur_year));
+BEGIN
+  ASSERT (SELECT array_agg(e ->> 'unit' ORDER BY i) FROM jsonb_array_elements(b) WITH ORDINALITY a(e, i))
+    = ARRAY['t-rn2', 't-rn1', 't-rn3'], 'sorted by earliest exhaustion first, no-burn last';
+  ASSERT (b -> 0 ->> 'ti_le_da_dung')::int = 90, 'used pct from ekg_ngan_sach (approved only)';
+  ASSERT (b -> 0 ->> 'so_ngay_den_khi_can')::int = 10, 'days left from ekg_ngan_sach (approved only: 10M / 1M per day)';
+  ASSERT (b -> 0 ->> 'so_ngay_sau_cho')::int = 5, 'days left including pending (5M / 1M per day), matching impact.js';
+  ASSERT NOT (b -> 1 ? 'so_ngay_sau_cho'), 'unit without pending omits so_ngay_sau_cho';
+  ASSERT (b -> 2 ->> 'so_ngay_den_khi_can')::int = -1, 'no recent burn is -1';
+END $$;
+RESET ROLE;
+DELETE FROM ekg.scope_grant WHERE role = 't-tc-rn';
+DELETE FROM ekg.node WHERE key IN ('Unit:t-rn1', 'Unit:t-rn2', 'Unit:t-rn3', 'Request:pi:t-rn1', 'Request:pi:t-rn2', 'Request:pi:t-rn2-cho') OR key LIKE 'Budget:t-rn%';
+SET LOCAL ROLE app_user;
+
 -- 7. The head of a unit reads that unit's requests, not another unit's.
 SELECT set_config('request.jwt.claims', '{"preferred_username": "t-tp-a", "realm_access": {"roles": ["t-truong-a"]}}', true);
 DO $$ BEGIN

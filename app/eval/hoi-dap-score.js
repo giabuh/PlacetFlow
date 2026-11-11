@@ -15,6 +15,17 @@ export function figureOf(res, lay) {
     if (!b) return null
     return { kind: 'money', value: lay === 'limit' ? Number(b.limit) : Number(b.limit) - Number(b.approved) - Number(b.pending) }
   }
+  if (lay === 'runout-unit') {
+    const rows = (Array.isArray(res) ? res : [])
+      .filter((b) => b?.can_truoc_cuoi_nam && Number.isInteger(b.so_ngay_den_khi_can) && b.so_ngay_den_khi_can >= 0)
+      .sort((a, b) => a.so_ngay_den_khi_can - b.so_ngay_den_khi_can)
+    if (!rows.length) return null
+    const nameOf = (b) => String(b.label ?? '').replace(/^Ngân sách\s+/i, '').replace(/\s+\d{4}$/, '').trim()
+    const value = nameOf(rows[0])
+    if (!value) return null
+    const tied = rows.slice(1).filter((b) => b.so_ngay_den_khi_can === rows[0].so_ngay_den_khi_can).map(nameOf).filter(Boolean)
+    return tied.length ? { kind: 'label', value, any: tied } : { kind: 'label', value }
+  }
   const groups = Array.isArray(res?.groups) ? res.groups : []
   const by = lay === 'max-label' ? 'amount' : groups[0]?.reason !== undefined ? 'count' : 'amount'
   const g = lay === 'max-label' ? largest(groups, 'amount') : groups[0]

@@ -19,6 +19,12 @@ test('the figure a case expects, read from the answer of the SQL function', () =
   assert.ok(says('Hay gặp nhất là sai mã.', tie) && !says('Hay gặp nhất là quá hạn.', tie))
   assert.deepEqual(figureOf({ groups: [{ label: 'X', amount: 9 }, { label: 'Y', amount: 9 }] }, 'top-label'), { kind: 'label', value: 'X', any: ['Y'] }, 'a tie on amount')
   assert.equal(figureOf([], 'left'), null, 'no budget')
+  const runOut = [
+    { label: 'Ngân sách Phòng Kho vận 2026', unit: 'kho', so_ngay_den_khi_can: 122, can_truoc_cuoi_nam: false },
+    { label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', so_ngay_den_khi_can: 29, can_truoc_cuoi_nam: true },
+  ]
+  assert.deepEqual(figureOf(runOut, 'runout-unit'), { kind: 'label', value: 'Phòng Marketing' })
+  assert.equal(figureOf([runOut[0]], 'runout-unit'), null, 'no unit runs out this year')
 })
 
 test('an answer says a figure: money as written, a count standing alone, a label in any case, month and quarter loosely', () => {

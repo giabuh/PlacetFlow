@@ -70,8 +70,8 @@ test('a bank account that differs from the master source is a conflict for the d
   const [c, ...rest] = findConflicts(setup())
   assert.equal(rest.length, 0, 'missing values and equal values are no conflict')
   assert.deepEqual([c.entity, c.entityLabel, c.concept, c.conceptLabel, c.values], ['Vendor:mst:9900100004', 'Ánh Dương', 'bankAccount', 'Số tài khoản', ['190355550004', '190355550040']])
-  assert.deepEqual(c.master, { view: 'mh_ncc', department: 'Phòng Mua hàng', unit: 'mh' })
-  assert.deepEqual(c.deviating, { view: 'kt_dt', department: 'Phòng Kế toán', unit: 'ktoan' })
+  assert.deepEqual(c.master, { view: 'mh_ncc', label: 'Nhà cung cấp', department: 'Phòng Mua hàng', unit: 'mh' })
+  assert.deepEqual(c.deviating, { view: 'kt_dt', label: 'Đối tượng', department: 'Phòng Kế toán', unit: 'ktoan' })
   assert.deepEqual(c.members.map((m) => [m.view, m.id, m.value, m.master]), [['kt_dt', 'DT-4', '190355550040', false], ['mh_ncc', 'NCC-4', '190355550004', true]])
 })
 

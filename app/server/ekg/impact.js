@@ -10,6 +10,14 @@ import { daysBetween, addDays } from './dates.js'
 const DIMENSIONS = ['budget', 'precedent', 'anomaly', 'knockon']
 const RANK = { thap: 0, 'trung-binh': 1, cao: 2, 'nghiem-trong': 3 }
 export const VIA = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
+
+export function conflictSides(c) {
+  const same = Boolean(c.master && c.master === c.deviating)
+  const named = Boolean(c.masterSource && c.deviatingSource && c.masterSource !== c.deviatingSource)
+  if (!same) return { same: false, between: `${c.master} và ${c.deviating}`, fact: `${c.master} ≠ ${c.deviating}` }
+  const pair = named ? ` (“${c.masterSource}” và “${c.deviatingSource}”)` : ''
+  return { same: true, between: `hai nguồn của ${c.master}${pair}`, fact: named ? `${c.masterSource} ≠ ${c.deviatingSource}` : `hai nguồn của ${c.master}` }
+}
 const STATUS = { pending: 'đang chờ', approved: 'đã duyệt', rejected: 'bị từ chối', returned: 'phải bổ sung', other: 'không thành' }
 const sum = (list) => list.reduce((s, p) => s + p.props.amount, 0)
 const median = (xs) => {
@@ -179,11 +187,12 @@ export function impactOf({ request: r, slice, viewer, today }) {
   // Spec 2: a key value the vendor's records disagree on across departments; the values never leave the server.
   for (const c of slice.conflicts ?? []) {
     const what = CONCEPT_LABEL[c.concept] ?? c.concept
-    const text = c.master && c.deviating
-      ? `${what} của ${vendorName} khác nhau giữa ${c.master} và ${c.deviating}; ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại' : 'đang được giao xử lý'}.`
+    const sides = c.master && c.deviating ? conflictSides(c) : null
+    const text = sides
+      ? `${what} của ${vendorName} khác nhau giữa ${sides.between}; ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại' : 'đang được giao xử lý'}.`
       : `${what} của ${vendorName} khác nhau giữa các phòng ban và chưa có nguồn gốc để đối chiếu.`
     add('anomaly.dataConflict', 'anomaly', 'cao', text, { concept: c.concept, state: c.state },
-      [here, ...atVendor, { edge: 'sameAs' }, { fact: c.master && c.deviating ? `${c.master} ≠ ${c.deviating}` : 'chưa có nguồn gốc' }])
+      [here, ...atVendor, { edge: 'sameAs' }, { fact: sides ? sides.fact : 'chưa có nguồn gốc' }])
   }
 
   // Knock-on: a recurring cost. Each approved past payment of this kind to this vendor, old enough to have had its follow-up,

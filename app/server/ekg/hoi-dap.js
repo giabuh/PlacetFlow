@@ -9,7 +9,7 @@ import { orDown } from './gateway-errors.js'
 import { foldName } from './concepts.js'
 import { hieuNhanh, ngoaiDuLieu, vietTraLoi } from './duong-tat.js'
 import { vnToday } from './dates.js'
-import { day, vnd } from './format.js'
+import { budgetRunOutLines, compareRunOut, day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
 import { moneyIn } from './mo-phong.js'
 import { goiYChi } from '../tro-ly/chi.js'
@@ -126,7 +126,7 @@ const vendorLabel = (label, key) => (typeof label === 'string' && label.trim() &
 const LINK_CAP = 30 // ekg_hoi_nut returns at most 30 links
 
 // The whitelist of what the model and the node card read per kind: never a submitter, a contact value or a vendor key.
-function linesOf(kind, label, p, links, cat, capped = false) {
+function linesOf(kind, label, p, links, cat, capped = false, today = null) {
   p = p ?? {}
   if (kind === 'Request') return [
     ...line('Số tiền', money(p.amount)),
@@ -140,12 +140,14 @@ function linesOf(kind, label, p, links, cat, capped = false) {
     ...line('Lý do', Array.isArray(p.reasons) && short(p.reasons.filter((r) => typeof r === 'string').join('; '))),
   ]
   if (kind === 'Budget') {
-    const left = p.limit > 0 && typeof p.approved === 'number' && typeof p.pending === 'number' ? vnd(p.limit - p.approved - p.pending) : null
+    const left = p.limit > 0 && typeof p.approved === 'number' && typeof p.pending === 'number'
+      ? `${vnd(p.limit - p.approved - p.pending)}${p.pending > 0 ? ' (nếu duyệt hết các khoản đang chờ)' : ''}`
+      : null
     return [
       ...line('Năm', Number.isInteger(p.year) && p.year),
       ...line('Đơn vị', p.unit && (cat.names.unit.get(p.unit) ?? p.unit)),
       ...line('Hạn mức', money(p.limit)), ...line('Đã duyệt', money(p.approved)), ...line('Đang chờ', money(p.pending)),
-      ...line('Còn lại', left), ...line('Ngưỡng của trưởng đơn vị', p.headThreshold > 0 && vnd(p.headThreshold)),
+      ...line('Còn lại', left), ...budgetRunOutLines(p, today), ...line('Ngưỡng của trưởng đơn vị', p.headThreshold > 0 && vnd(p.headThreshold)),
     ]
   }
   const counts = new Map()
@@ -305,8 +307,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       return { count: Number(res.count) || 0, facts: [all, ...reasons, ...examples], rows: groups.map((g) => ({ text: short(g.reason) ?? '', count: Number(g.count) || 0 })) }
     }
     if (step.tool === 'ngan_sach') {
-      const rows = (await rpc(user, 'ekg_hoi_ngan_sach', step.params)) ?? []
-      return { count: rows.length, facts: rows.map((b) => fact(cat, b.key, 'Budget', b.label, linesOf('Budget', b.label, b, [], cat))), rows }
+      const today = vnToday(now())
+      const rows = [...((await rpc(user, 'ekg_hoi_ngan_sach', step.params)) ?? [])].sort(compareRunOut)
+      return { count: rows.length, facts: rows.map((b) => fact(cat, b.key, 'Budget', b.label, linesOf('Budget', b.label, b, [], cat, false, today))), rows }
     }
     const n = await rpc(user, 'ekg_hoi_nut', { key: step.key })
     if (!n) return { count: 0, facts: [] }
@@ -424,8 +427,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
       const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho), truoc })
-      // A page question needs what the page shows, which only the model reads.
-      let tat = duongTat && !page ? tatOf() : null
+      // A page question needs what the page shows, unless the fast plan checks org-wide budget exhaustion.
+      const nhanh = duongTat ? tatOf() : null
+      let tat = nhanh && (!page || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
       // The fast reading said the way the model says it, so both go through the same checks.
       const argsOf = (x) => ({ buoc: x.buoc ?? [], ...(x.hoiLai && { hoi_lai: x.hoiLai }), ...(x.hieuLa && { loai_tin: 'hoi-tiep', cau_day_du: x.hieuLa }) })
       const useArgs = (args) => {
@@ -515,11 +519,17 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const byId = new Map()
       for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS + (page?.facts.length ?? 0)) byId.set(f.id, f)
       const facts = [...byId.values()]
+      const pageCho = (f) => {
+        if (!f || f.cho) return f
+        const m = /^Budget:([^:]+):(\d+)$/.exec(f.key)
+        const cho = m && (byId.get(`trang:dinh-muc:${m[1]}`)?.cho ?? byId.get(`trang:the:budgetRunOut:${m[1]}:${m[2]}`)?.cho)
+        return cho ? { ...f, cho } : f
+      }
       // Every step of the fast plan ran as written: its answer is the facts' own words, no model call.
       const thang = tat?.buoc && plan.length === tat.buoc.length ? vietTraLoi(tat.buoc, ran) : null
       if (thang) {
         log?.info?.('hoi dap: answered from the data on the fast path')
-        return done({ answer: { text: thang.text, by: 'tra-thang' }, citations: thang.trichDan.map((id) => byId.get(id)).filter(Boolean).map(citation), steps, search })
+        return done({ answer: { text: thang.text, by: 'tra-thang' }, citations: thang.trichDan.map((id) => pageCho(byId.get(id))).filter(Boolean).map(citation), steps, search })
       }
       let a
       emit({ ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
@@ -549,7 +559,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       }
       // Two facts can cite one node (its aggregate and its card): one chip each.
       const seen = new Set()
-      const citations = [...new Set(a.trich_dan)].map((id) => citation(byId.get(id))).filter((c) => !seen.has(c.key) && seen.add(c.key))
+      const citations = [...new Set(a.trich_dan)].map((id) => citation(pageCho(byId.get(id)))).filter((c) => !seen.has(c.key) && seen.add(c.key))
       emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' })
       return done({ answer: { text: a.cau_tra_loi.trim(), by: 'ai' }, citations, steps, search })
     },

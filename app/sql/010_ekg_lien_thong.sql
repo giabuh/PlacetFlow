@@ -342,7 +342,14 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
       JOIN ekg.edge f ON f.src = a.key AND f.kind = 'fromSource' AND f.valid_to IS NULL JOIN live ds ON ds.key = f.dst
       WHERE a.scope <> 'restricted' AND s.kind = 'suppliedBy' AND s.valid_to IS NULL AND s.dst = (SELECT key FROM vendor)), '[]'::jsonb),
     'conflicts', coalesce((SELECT jsonb_agg(jsonb_build_object('concept', d.noi_dung ->> 'concept', 'master', d.noi_dung -> 'master' ->> 'department',
-        'deviating', d.noi_dung -> 'deviating' ->> 'department', 'state', d.trang_thai) ORDER BY d.id)
+        'deviating', d.noi_dung -> 'deviating' ->> 'department', 'state', d.trang_thai)
+        || jsonb_strip_nulls(jsonb_build_object(
+          'masterSource', coalesce(nullif(d.noi_dung -> 'master' ->> 'label', ''),
+            CASE WHEN d.noi_dung -> 'master' ->> 'department' = d.noi_dung -> 'deviating' ->> 'department'
+              THEN (SELECT ds.label FROM live ds WHERE ds.key = 'DataSource:' || (d.noi_dung -> 'master' ->> 'view')) END),
+          'deviatingSource', coalesce(nullif(d.noi_dung -> 'deviating' ->> 'label', ''),
+            CASE WHEN d.noi_dung -> 'master' ->> 'department' = d.noi_dung -> 'deviating' ->> 'department'
+              THEN (SELECT ds.label FROM live ds WHERE ds.key = 'DataSource:' || (d.noi_dung -> 'deviating' ->> 'view')) END))) ORDER BY d.id)
       FROM ekg.de_xuat d WHERE d.loai = 'xung-dot' AND d.trang_thai IN ('mo', 'cho-kiem-tra') AND d.doi_tuong = (SELECT key FROM vendor)), '[]'::jsonb),
     'state', api.ekg_state())
 $$;

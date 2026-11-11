@@ -55,7 +55,7 @@ export function proposeMatches({ records, vendors, links = [], registry }) {
 
 export function findConflicts({ records, vendors, registry }) {
   const source = new Map(registry.map((e) => [e.view, e]))
-  const info = (r) => ({ view: r.view, department: source.get(r.view)?.phong_ban ?? '', unit: source.get(r.view)?.don_vi ?? '' })
+  const info = (r) => ({ view: r.view, label: source.get(r.view)?.nhan ?? '', department: source.get(r.view)?.phong_ban ?? '', unit: source.get(r.view)?.don_vi ?? '' })
   const members = membersOf(records, vendors)
   const out = []
   for (const e of vendors.entities.filter((x) => !x.personal)) {

@@ -201,16 +201,28 @@ END $$;
 -- function still sees.
 CREATE OR REPLACE FUNCTION api.ekg_hoi_ngan_sach(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object('key', b.key, 'label', b.label, 'unit', b.props ->> 'unit', 'year', (b.props ->> 'year')::int,
+  SELECT coalesce(jsonb_agg((jsonb_build_object('key', b.key, 'label', b.label, 'unit', b.props ->> 'unit', 'year', (b.props ->> 'year')::int,
       'limit', b.props -> 'limit', 'headThreshold', b.props -> 'headThreshold', 'approved', s.approved, 'pending', s.pending)
-    ORDER BY b.label, b.key), '[]')
+    || jsonb_strip_nulls(jsonb_build_object('ti_le_da_dung', ns.ti_le_da_dung, 'so_ngay_den_khi_can', ns.so_ngay_den_khi_can,
+      'can_truoc_cuoi_nam', ns.can_truoc_cuoi_nam, 'so_ngay_sau_cho', pnd.ngay, 'can_sau_cho', pnd.can)))
+    ORDER BY CASE WHEN ns.so_ngay_den_khi_can >= 0 THEN 0 ELSE 1 END, ns.so_ngay_den_khi_can, ns.ti_le_da_dung DESC NULLS LAST, b.label, b.key), '[]')
   FROM ekg.node b
+  CROSS JOIN (SELECT extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::int AS nam, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS hom_nay) y
+  LEFT JOIN api.ekg_ngan_sach ns ON ns.don_vi = b.props ->> 'unit' AND (b.props ->> 'year')::int = y.nam
   CROSS JOIN LATERAL (
     SELECT coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'approved'
                      AND left(r.props ->> 'decidedAt', 4) = ((b.props ->> 'year')::int)::text), 0) AS approved,
            coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'pending'
-                     AND (r.props ->> 'year')::int = (b.props ->> 'year')::int), 0) AS pending
+                     AND (r.props ->> 'year')::int = (b.props ->> 'year')::int), 0) AS pending,
+           coalesce(sum((r.props ->> 'amount')::numeric) FILTER (WHERE r.props ->> 'status' = 'approved'
+                     AND (r.props ->> 'decidedAt') ~ '^\d{4}-\d{2}-\d{2}$'
+                     AND (r.props ->> 'decidedAt')::date > y.hom_nay - 90), 0) AS chi_90
     FROM ekg.node r WHERE r.kind = 'Request' AND r.valid_to IS NULL AND r.props ->> 'unit' = b.props ->> 'unit') s
+  CROSS JOIN LATERAL (
+    SELECT ngay, CASE WHEN ngay IS NULL THEN NULL ELSE ngay >= 0 AND y.hom_nay + ngay < make_date(y.nam, 12, 31) END AS can
+    FROM (SELECT CASE WHEN ns.don_vi IS NULL OR s.pending <= 0 THEN NULL
+                      WHEN s.chi_90 = 0 THEN -1
+                      ELSE least(36500, greatest(0, floor(((b.props ->> 'limit')::numeric - s.approved - s.pending) / (s.chi_90 / 90.0))))::int END AS ngay) x) pnd
   WHERE b.kind = 'Budget' AND b.valid_to IS NULL AND (b.props ->> 'year')::int = (p ->> 'year')::int
     AND (p ->> 'unit' IS NULL OR b.props ->> 'unit' = p ->> 'unit')
     AND ekg.readable(b.scope, b.kind, b.props) AND ekg.key_readable(b.key)

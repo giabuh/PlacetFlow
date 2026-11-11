@@ -26,6 +26,8 @@ test('budget running out, a data conflict, a shared contact, an asset ending', (
   assert.match(b.nut[0].cau, /Phòng Marketing/)
   const d = theOf(item('dataConflict', 'trung-binh', { concept: 'Số tài khoản', vendor: 'Ánh Dương', days: 0 }), LEADER)
   assert.deepEqual([d.so, d.nhanSo, d.muc, d.ketLuan], ['Mới', 'phát hiện hôm nay', 'luu-y', 'Số tài khoản Ánh Dương lệch giữa hai phòng'])
+  const dSame = theOf(item('dataConflict', 'trung-binh', { concept: 'Số tài khoản', vendor: 'Hòa Bình', days: 0, sameDepartment: true }), LEADER)
+  assert.equal(dSame.ketLuan, 'Số tài khoản Hòa Bình lệch giữa hai nguồn')
   const s = theOf(item('sharedContact', 'cao', { vendor: 'Ánh Dương' }, { leadersOnly: true }), LEADER)
   assert.deepEqual(s.nut.map((n) => n.ma), ['da-kiem-tra', 'xem'])
   const w = theOf(item('warrantySoon', 'trung-binh', { name: 'Bản quyền thiết kế', days: 18 }), LEADER)

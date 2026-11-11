@@ -12,6 +12,10 @@ DECLARE
     'doi_tuong', 'Vendor:mst:9999000001', 'don_vi', 'test-kt', 'noi_dung', jsonb_build_object('title', 'Dữ liệu lệch', 'concept', 'bankAccount',
       'values', '["5550001111", "6660002222"]'::jsonb, 'master', jsonb_build_object('view', 'test_mh', 'department', 'Phòng Mua thử'),
       'deviating', jsonb_build_object('view', 'test_kt', 'department', 'Phòng Kế thử', 'unit', 'test-kt')));
+  lech_cung jsonb := jsonb_build_object('loai', 'xung-dot', 'khoa_van_tay', 'xung-dot:Vendor:mst:9999000001:bankAccount:test_mh_ngoai:5550001111,7770003333',
+    'doi_tuong', 'Vendor:mst:9999000001', 'don_vi', 'test-mh', 'noi_dung', jsonb_build_object('title', 'Dữ liệu lệch', 'concept', 'bankAccount',
+      'values', '["5550001111", "7770003333"]'::jsonb, 'master', jsonb_build_object('view', 'test_mh', 'label', 'Nhà cung cấp', 'department', 'Phòng Mua thử'),
+      'deviating', jsonb_build_object('view', 'test_mh_ngoai', 'label', 'Nhà cung cấp (phần mềm)', 'department', 'Phòng Mua thử', 'unit', 'test-mh')));
 BEGIN
   PERFORM api.ekg_sync(jsonb_build_object('at', now(), 'grants', '[]'::jsonb,
     'nodes', jsonb_build_array(
@@ -37,15 +41,17 @@ BEGIN
       {"src": "DataSource:test_kho", "dst": "Unit:test-kho", "kind": "ownedBy"},
       {"src": "Record:test_ns:nv.thu", "dst": "Person:cb:nv.thu", "kind": "sameAs", "props": {"via": "id"}},
       {"src": "Vendor:mst:9999000001", "dst": "Record:test_ns:nv.thu", "kind": "sharesContact", "props": {"via": "phone", "tail": "103"}}]'::jsonb));
-  PERFORM api.ekg_de_xuat_dong_bo(jsonb_build_object('items', jsonb_build_array(lech)));
+  PERFORM api.ekg_de_xuat_dong_bo(jsonb_build_object('items', jsonb_build_array(lech, lech_cung)));
 
   b := api.ekg_ban_tin(jsonb_build_object('from', current_date::text, 'until', (current_date + 30)::text));
   ASSERT b -> 'contacts' = jsonb_build_array(jsonb_build_object('vendor', '{"key": "Vendor:mst:9999000001", "label": "Garage thử"}'::jsonb,
     'via', 'phone', 'tail', '103', 'record', 'Record:test_ns:nv.thu',
     'person', '{"key": "Person:cb:nv.thu", "label": "Nhân viên thử", "unit": "test-xuong", "unitLabel": "Xưởng thử"}'::jsonb)), 'the contact match, tail only';
-  ASSERT jsonb_array_length(b -> 'conflicts') = 1 AND b -> 'conflicts' -> 0 ->> 'unit' = 'test-kt'
+  ASSERT jsonb_array_length(b -> 'conflicts') = 2 AND b -> 'conflicts' -> 0 ->> 'unit' = 'test-kt'
     AND b -> 'conflicts' -> 0 ->> 'master' = 'Phòng Mua thử' AND b -> 'conflicts' -> 0 ->> 'deviating' = 'Phòng Kế thử'
-    AND b -> 'conflicts' -> 0 -> 'vendor' ->> 'label' = 'Garage thử' AND b -> 'conflicts' -> 0 ->> 'openedAt' IS NOT NULL, 'the open conflict';
+    AND b -> 'conflicts' -> 0 -> 'vendor' ->> 'label' = 'Garage thử' AND b -> 'conflicts' -> 0 ->> 'openedAt' IS NOT NULL
+    AND b -> 'conflicts' -> 1 ->> 'masterSource' = 'Nhà cung cấp'
+    AND b -> 'conflicts' -> 1 ->> 'deviatingSource' = 'Nhà cung cấp (phần mềm)', 'the open conflicts and source labels';
   ASSERT jsonb_path_exists(b -> 'budgets', '$[*] ? (@.unit == "test-kho" && @.limit == 100000000 && @.daysLeft == -1 && @.unitLabel == "Kho thử")'), 'the budget indicators';
   ASSERT (SELECT array_agg(a ->> 'key') FROM jsonb_array_elements(b -> 'assets') a) = ARRAY['Record:test_kho:TS-1'], 'inside the window, never restricted';
   ASSERT b -> 'assets' -> 0 ->> 'unit' = 'test-kho' AND b -> 'assets' -> 0 ->> 'department' = 'Kho thử' AND b -> 'assets' -> 0 ->> 'name' = 'Máy nén', 'the asset''s owner';
