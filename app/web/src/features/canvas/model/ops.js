@@ -3,7 +3,7 @@
 import { nextId, usedIds, ISSUE } from './contract.js'
 
 const bad = (reason) => { throw new Error(`op: ${reason}`) }
-const PROCESS_ROOTS = ['process', 'lookups', 'screening', 'document', 'layout', 'notes']
+const PROCESS_ROOTS = ['process', 'lookups', 'screening', 'document', 'layout', 'notes', 'groups', 'ungrouped']
 const NODE_ROOTS = ['position', 'size', 'name', 'doc', 'timer', 'parts', 'props']
 const NOTE_ROOTS = ['text', 'position', 'size', 'attachedTo', 'linkId']
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype'])
@@ -41,6 +41,8 @@ const STEP = {
     for (const e of g.edges.filter((x) => x.source === id || x.target === id)) dropEdge(g, e.id)
     g.nodes.splice(i, 1)
     for (const note of g.notes) if (note.attachedTo === id) { note.attachedTo = null; note.linkId = null }
+    // A removed block leaves its group; a group left with fewer than two blocks dissolves.
+    if (g.groups?.some((x) => x.nodes.includes(id))) g.groups = g.groups.map((x) => ({ ...x, nodes: x.nodes.filter((m) => m !== id) })).filter((x) => x.nodes.length >= 2)
   },
   addEdge(g, { edge }) {
     if (usedIds(g).has(edge?.id)) bad(`duplicate id ${edge?.id}`)

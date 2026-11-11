@@ -169,6 +169,7 @@ export function renameNodes(graph, renames) {
   for (const n of g.nodes) n.id = to(n.id)
   for (const e of g.edges) { e.source = to(e.source); e.target = to(e.target) }
   for (const note of g.notes) if (note.attachedTo !== null) note.attachedTo = to(note.attachedTo)
+  for (const group of g.groups ?? []) group.nodes = [...new Set(group.nodes.map(to))]
   for (const u of g.imports?.unresolved ?? []) for (const use of u.uses) if (use.node !== null) use.node = to(use.node)
   return g
 }
