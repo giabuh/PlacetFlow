@@ -200,7 +200,7 @@ test('a bundled process opens laid out once, with no undo step and no draft', as
   const { graph } = screen.board.props
   assert.equal(graph.process.name, 'Duyệt đề cương học phần')
   const placed = autoLayout(BUNDLED.graph)
-  for (const n of graph.nodes) assert.deepEqual(n.position, placed[n.id])
+  for (const n of graph.nodes) if (placed[n.id]) assert.deepEqual(n.position, placed[n.id]) // a split end is not placed
   await screen.emit('undo')
   assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.position), graph.nodes.map((n) => n.position), 'the layout is not an edit to undo')
   screen.pageListeners.get('pagehide')()
@@ -297,7 +297,7 @@ test('closing the draft dialog keeps drawing the draft, and a new canvas shows t
 
 test('a draft whose only change is a moved block is offered; one equal with its positions is finished with', async () => {
   const placed = autoLayout(BUNDLED.graph)
-  const laidOut = () => ({ ...graphOf(), nodes: graphOf().nodes.map((n) => ({ ...n, position: placed[n.id] })) })
+  const laidOut = () => ({ ...graphOf(), nodes: graphOf().nodes.map((n) => ({ ...n, position: placed[n.id] ?? n.position })) })
   const moved = laidOut()
   moved.nodes[0].position = { x: 999, y: 999 }
   const storage = memoryStorage({ [STORE_KEY]: draftOf(moved, 3) })
@@ -737,7 +737,7 @@ test('a hand-off from the start card swaps the graph as one undo entry, keeps ma
   assert.equal(graph.process.name, 'Từ trợ lý')
   assert.deepEqual(graph.process.managers, ['hanh-chinh'], 'the managers on the board stay')
   const placed = autoLayout(graph)
-  for (const n of graph.nodes) assert.deepEqual(n.position, placed[n.id])
+  for (const n of graph.nodes) if (placed[n.id]) assert.deepEqual(n.position, placed[n.id]) // a split end is not placed
   assert.equal(screen.board.props.overlay, null, 'reduced motion shows everything at once')
   assert.deepEqual(screen.board.props.assistantNotes, { tbmReview: 1 })
   assert.match(screen.text(), new RegExp(canvasNoteText(NOTE_FREE).replace(/[.?]/g, '\\$&')))
