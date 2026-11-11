@@ -73,13 +73,14 @@ export function opsFromKey(graph, selection, event, copy = null) {
 }
 
 // Ctrl/Cmd+C, +V and +D (spec 2026-11-11 §3). Nothing while typing in a field or while a dialog is open.
-const FIELD = 'input, textarea, select, [contenteditable="true"]'
+const FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'
 const DIALOG = '[role="dialog"], [aria-modal="true"], dialog[open]'
 const CLIP = { c: 'copy', v: 'paste', d: 'duplicate' }
-export function clipboardKey(event, doc = globalThis.document) {
+// A text the person has selected is theirs to copy: Ctrl+C then stays the browser's.
+export function clipboardKey(event, doc = globalThis.document, picked = globalThis.getSelection?.()?.toString() ?? '') {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null
   const action = CLIP[event.key?.toLowerCase()]
-  if (!action || event.target?.closest?.(FIELD) || doc?.querySelector?.(DIALOG)) return null
+  if (!action || (action === 'copy' && picked !== '') || event.target?.closest?.(FIELD) || doc?.querySelector?.(DIALOG)) return null
   return action
 }
 

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyOps } from '../model/ops.js'
-import { copyOf, duplicateOps, getClipboard, pasteOps, setClipboard, clearClipboard } from '../model/clipboard.js'
+import { copyOf, duplicateOps, getClipboard, pasteOps, setClipboard, clearClipboard, valid } from '../model/clipboard.js'
 
 const node = (id, kind, x, y = 0, over = {}) => ({ id, kind, name: id, position: { x, y }, size: { w: 96, h: 96 }, doc: '', props: {}, parts: {}, timer: null, ...over })
 const table = (key, file, name) => ({ key, file, fileId: `P${file}`, fileName: name, name, hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] })
@@ -10,7 +10,7 @@ const edge = (id, source, port, target) => ({ id, source, port, target, label: '
 // start -> lookup1 -> rule1 -> approval1 (timer) -> end ; the approval's timer goes to end too
 function graph(key = 'p') {
   return {
-    process: { key }, lookups: [{ name: 'tc', view: 'v_tc', from: 'initiator', order: 1 }], tables: [table('p_t1', 't1', 'Luật A')], screening: null, document: null, notes: [], groups: [],
+    process: { key }, lookups: [{ name: 'tc', view: 'v_tc', from: 'initiator', order: 1 }], tables: [{ ...table('p_t1', 't1', 'Luật A'), inputs: [{ name: 'tc_amount' }] }], screening: null, document: null, notes: [], groups: [],
     nodes: [
       node('start', 'start', 0),
       node('lookup1', 'lookup', 200),
@@ -79,7 +79,7 @@ test('paste into another process adds the tables under new keys, renames on a cl
 })
 
 test('paste into another process refuses a lookup that exists with another configuration', () => {
-  const p = copyOf(graph('p'), ['lookup1'])
+  const p = copyOf(graph('p'), ['lookup1', 'rule1'])
   const target = graph('q')
   target.lookups = [{ name: 'tc', view: 'other', from: 'initiator', order: 1 }]
   const r = pasteOps(target, p, { x: 0, y: 300 })
@@ -132,10 +132,10 @@ test('duplicate pastes beside the blocks and returns null for the start block al
   assert.equal(duplicateOps(g, ['start']), null)
 })
 
-test('a collapsed group copies its members and comes back as a group; the pasted ids are new', () => {
+test('copying all members of a manual group carries the group, and it comes back as a group; the pasted ids are new', () => {
   const g = graph()
   g.groups = [{ id: 'nhom1', name: 'Tra và kiểm', nodes: ['lookup1', 'rule1'], collapsed: true, auto: false }]
-  const p = copyOf(g, ['group:nhom1'])
+  const p = copyOf(g, ['lookup1', 'rule1'])
   assert.deepEqual(p.nodes.map((n) => n.id), ['lookup1', 'rule1'])
   assert.deepEqual(p.groups.map((x) => x.id), ['nhom1'])
   assert.equal(copyOf(g, ['lookup1']).groups, undefined, 'a group goes only when all its members do')
@@ -143,4 +143,123 @@ test('a collapsed group copies its members and comes back as a group; the pasted
   const next = applyOps(g, ops)
   assert.equal(next.groups.length, 2)
   assert.deepEqual(next.groups[1], { id: 'nhom2', name: 'Tra và kiểm', nodes: ids, collapsed: true, auto: false })
+})
+
+const stored = (v) => {
+  clearClipboard()
+  const store = { 'dxos.canvas.clipboard': typeof v === 'string' ? v : JSON.stringify(v) }
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem() {}, removeItem: (k) => { delete store[k] } }
+  return store
+}
+const good = () => copyOf(graph(), ['lookup1', 'rule1', 'approval1', 'end1'])
+
+test('a stored payload is checked strictly; a bad one gives null and is dropped from storage', () => {
+  try {
+    assert.equal(valid(good()), true)
+    const bad = {
+      garbage: 'x', array: [], wrongVersion: { ...good(), v: 2 },
+      noParts: (() => { const p = good(); delete p.nodes[0].parts; return p })(),
+      startKind: (() => { const p = good(); p.nodes[0].kind = 'start'; return p })(),
+      unknownKind: (() => { const p = good(); p.nodes[0].kind = 'edge'; return p })(),
+      nanPosition: (() => { const p = good(); p.nodes[0].position.x = null; return p })(),
+      edgeToNowhere: (() => { const p = good(); p.edges[0].target = 'nope'; return p })(),
+      badTimer: (() => { const p = good(); p.nodes[2].timer = 'x'; return p })(),
+      badLookup: { ...good(), lookups: [{ view: 'x' }] },
+      groupOutside: { ...good(), groups: [{ id: 'g', nodes: ['lookup1', 'zzz'] }] },
+      tooManyNodes: { ...good(), nodes: Array.from({ length: 501 }, (_, i) => ({ ...good().nodes[0], id: `n${i}` })) },
+      duplicateId: (() => { const p = good(); p.nodes[1].id = p.nodes[0].id; return p })(),
+    }
+    for (const [name, p] of Object.entries(bad)) {
+      assert.equal(valid(p), false, name)
+      const store = stored(p)
+      assert.equal(getClipboard(), null, name)
+      assert.equal(store['dxos.canvas.clipboard'], undefined, `${name} is dropped from storage`)
+    }
+    const store = stored('{broken')
+    assert.equal(getClipboard(), null)
+    assert.equal(store['dxos.canvas.clipboard'], undefined)
+    stored(good())
+    assert.equal(getClipboard().nodes.length, 4, 'a good one is kept')
+  } finally {
+    delete globalThis.localStorage
+    clearClipboard()
+  }
+})
+
+test('unsaved processes (key empty) count as different processes: the table is added, not shared', () => {
+  const a = graph('')
+  const p = copyOf(a, ['rule1'])
+  assert.equal(p.from, '')
+  const b = graph('')
+  b.tables = []
+  b.nodes = [node('start', 'start', 0)]
+  b.edges = []
+  const { ops, ids } = pasteOps(b, p, { x: 0, y: 200 })
+  const next = applyOps(b, ops)
+  assert.equal(next.tables.length, 1, 'the table came along')
+  assert.equal(next.nodes.find((n) => n.id === ids[0]).props.table, next.tables[0].key)
+})
+
+test('the same process skips the lookup check, another process checks only the lookups the blocks read', () => {
+  const g = graph('p')
+  g.lookups = [{ name: 'tc', view: 'v_tc', from: 'initiator', order: 1 }, { name: 'zz', view: 'v_zz', from: 'initiator', order: 2 }]
+  const p = copyOf(g, ['lookup1', 'rule1'])
+  const same = graph('p')
+  same.lookups = [{ name: 'tc', view: 'changed', from: 'initiator', order: 1 }]
+  assert.equal(pasteOps(same, p, { x: 0, y: 300 }).error, undefined, 'same process: no comparison')
+  const other = graph('q')
+  other.lookups = [{ name: 'zz', view: 'different', from: 'initiator', order: 1 }]
+  const r = pasteOps(other, p, { x: 0, y: 300 })
+  assert.equal(r.error, undefined, 'zz is not read by the copied blocks')
+  assert.deepEqual(applyOps(other, r.ops).lookups.map((l) => l.name), ['zz', 'tc'])
+})
+
+test('pasting a branch with a decision table part does not repeat its task or flow id', () => {
+  const g = graph()
+  g.nodes.push(node('gw1', 'branch', 100, 200, { props: { rows: [], otherwise: true }, parts: { dmn: { task: 'gw1Dmn', table: 'hidden', flow: 'gw1DmnDone' } } }))
+  const { ops, ids } = pasteOps(g, copyOf(g, ['gw1']), { x: 0, y: 500 })
+  const next = applyOps(g, ops)
+  const copy = next.nodes.find((n) => n.id === ids[0])
+  assert.equal(copy.parts.dmn, undefined)
+  const all = next.nodes.flatMap((n) => [n.parts.dmn?.task, n.parts.dmn?.flow]).filter(Boolean)
+  assert.equal(new Set(all).size, all.length)
+})
+
+test('pasting the same payload twice gives unique ids and no table collisions, also in another process', () => {
+  const g = graph('p')
+  const p = copyOf(g, ['lookup1', 'rule1', 'approval1', 'end1'])
+  for (const target of [graph('p'), Object.assign(graph('q'), { tables: [], nodes: [node('start', 'start', 0)], edges: [], lookups: [] })]) {
+    let next = target
+    for (let i = 0; i < 2; i++) next = applyOps(next, pasteOps(next, p, { x: 0, y: 300 }).ops)
+    const ids = [...next.nodes.map((n) => n.id), ...next.edges.map((e) => e.id), ...next.nodes.flatMap((n) => [n.timer?.id, n.parts.gateway, n.parts.doneFlow].filter(Boolean))]
+    assert.equal(new Set(ids).size, ids.length)
+    assert.equal(new Set(next.tables.map((t) => t.key)).size, next.tables.length)
+    assert.equal(new Set(next.tables.map((t) => t.file)).size, next.tables.length)
+  }
+})
+
+test('a paste is a deep copy: changing the pasted props, parts or timer leaves the source and the payload alone', () => {
+  const g = graph()
+  const p = copyOf(g, ['approval1', 'end1'])
+  const before = JSON.stringify([g, p])
+  const { ops, ids } = pasteOps(g, p, { x: 0, y: 300 })
+  const next = applyOps(g, ops)
+  const copy = next.nodes.find((n) => n.id === ids[0])
+  copy.props.decisions.push('tu-choi')
+  copy.parts.gateway = 'x'
+  copy.timer.duration = 'PT9H'
+  assert.equal(JSON.stringify([g, p]), before)
+  const ops2 = pasteOps(g, p, { x: 0, y: 300 }).ops
+  ops2[0].node.props.decisions.push('bo-sung')
+  assert.deepEqual(p.nodes[0].props.decisions, ['duyet'], 'the ops do not share the payload either')
+})
+
+test('a copied timer whose edge goes to a block outside the payload comes back with no edge', () => {
+  const g = graph()
+  const p = copyOf(g, ['approval1'])
+  assert.deepEqual(p.edges, [])
+  const { ops, ids } = pasteOps(g, p, { x: 0, y: 300 })
+  assert.equal(ops.some((o) => o.op === 'addEdge'), false)
+  const copy = applyOps(g, ops).nodes.find((n) => n.id === ids[0])
+  assert.deepEqual([copy.timer.edge, copy.timer.duration], [null, 'PT1H'])
 })

@@ -1,15 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copy and paste of blocks (spec 2026-11-11 §3). copyOf and pasteOps are pure; the clipboard itself is module state backed by
 // localStorage, so a copy survives switching process in the same browser. Not the system clipboard.
-import { groupNodeId, groupsOf } from './groups.js'
-import { NODE_SIZE, PREFIX, baseOf, nextId, partId, usedIds } from './contract.js'
+import { groupsOf } from './groups.js'
+import { KINDS, NODE_SIZE, PREFIX, baseOf, nextId, partId, usedIds } from './contract.js'
 
 export const KEY = 'dxos.canvas.clipboard'
 export const START_NOTICE = 'Không sao chép được khối bắt đầu'
 const PUSH = 40
 let held = null
 
-const valid = (p) => p?.v === 1 && Array.isArray(p.nodes) && p.nodes.length > 0 && Array.isArray(p.edges) && Array.isArray(p.tables)
+// The stored value is untrusted (another tab, an old build, a hand edit): anything off the shape is dropped.
+const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
+const text = (x) => typeof x === 'string'
+const list = (x, max) => Array.isArray(x) && x.length <= max
+export function valid(p) {
+  if (!obj(p) || p.v !== 1 || !list(p.nodes, 500) || !p.nodes.length || !list(p.edges, 2000) || !list(p.tables, 200)) return false
+  const ids = new Set()
+  for (const n of p.nodes) {
+    if (!obj(n) || !text(n.id) || ids.has(n.id) || !KINDS.includes(n.kind) || n.kind === 'start' || !obj(n.props) || !obj(n.parts)) return false
+    if (!obj(n.position) || !Number.isFinite(n.position.x) || !Number.isFinite(n.position.y)) return false
+    if (n.size !== undefined && !(obj(n.size) && Number.isFinite(n.size.w) && Number.isFinite(n.size.h))) return false
+    if (n.timer !== null && !obj(n.timer)) return false
+    ids.add(n.id)
+  }
+  if (!p.edges.every((e) => obj(e) && text(e.id) && text(e.port) && ids.has(e.source) && ids.has(e.target))) return false
+  if (!p.tables.every((t) => obj(t) && text(t.key))) return false
+  if (p.lookups !== undefined && !(list(p.lookups, 200) && p.lookups.every((l) => obj(l) && text(l.name)))) return false
+  return p.groups === undefined || (list(p.groups, 200) && p.groups.every((g) => obj(g) && Array.isArray(g.nodes) && g.nodes.every((m) => ids.has(m))))
+}
 
 export function setClipboard(payload) {
   held = payload
@@ -20,7 +38,10 @@ export function getClipboard() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY))
     if (valid(p)) held = p
-  } catch { /* unreadable: nothing copied */ }
+    else if (p !== null) localStorage.removeItem(KEY)
+  } catch {
+    try { localStorage.removeItem(KEY) } catch { /* nothing to drop */ }
+  }
   return held
 }
 export const clearClipboard = () => {
@@ -28,19 +49,9 @@ export const clearClipboard = () => {
   try { localStorage.removeItem(KEY) } catch { /* nothing to clear */ }
 }
 
-// A collapsed group is selected as `group:<id>` (groupNodeId) and copies its members.
-function wanted(graph, ids) {
-  const out = new Set()
-  for (const id of ids) {
-    const g = id.startsWith('group:') ? groupsOf(graph).find((x) => groupNodeId(x.id) === id) : null
-    for (const m of g ? g.nodes : [id]) out.add(m)
-  }
-  return out
-}
-
 // The payload for the blocks in `ids`, or null when none can be copied (the start block never is).
 export function copyOf(graph, ids) {
-  const want = wanted(graph, ids)
+  const want = new Set(ids)
   const nodes = graph.nodes.filter((n) => want.has(n.id) && n.kind !== 'start')
   if (!nodes.length) return null
   const have = new Set(nodes.map((n) => n.id))
@@ -56,6 +67,7 @@ export function copyOf(graph, ids) {
 }
 
 const flat = (l) => JSON.stringify({ ...l, order: 0 })
+const reads = (payload, name) => JSON.stringify([payload.tables, payload.nodes]).includes(`${name}_`) // variables read `<lookup>_<column>`
 
 // Ops that paste the payload with its top-left corner at `at`: { ops, ids } (ids are the new blocks, for the selection), or
 // { ops: [], ids: [], error } when the paste is refused. One op list, so one undo step.
@@ -63,10 +75,12 @@ export function pasteOps(graph, payload, at) {
   const used = usedIds(graph)
   const ops = []
 
-  // Lookups the payload brings: added when missing, refused when the name exists with another configuration.
+  // Another process: the lookups the copied blocks read are added when missing, refused when the name exists with another
+  // configuration. The same process already has them.
+  const same = !!graph.process.key && payload.from === graph.process.key
   const lookups = [...graph.lookups]
   let order = Math.max(0, ...graph.lookups.map((l) => l.order ?? 0))
-  for (const l of payload.lookups ?? []) {
+  for (const l of same ? [] : (payload.lookups ?? []).filter((x) => reads(payload, x.name))) {
     const mine = graph.lookups.find((x) => x.name === l.name)
     if (!mine) lookups.push({ ...structuredClone(l), order: ++order })
     else if (flat(mine) !== flat(l)) return { ops: [], ids: [], error: `Quy trình này đã có nguồn tra "${l.name}" khác cấu hình` }
@@ -75,7 +89,6 @@ export function pasteOps(graph, payload, at) {
 
   // Same process: a rule block keeps its table, so a pasted chain shares it. Otherwise (or when the table is gone) the table
   // is added under a new key, renamed on a name clash.
-  const same = payload.from === graph.process.key
   const keyOf = new Map()
   const keys = new Set(graph.tables.map((t) => t.key))
   const files = new Set(graph.tables.map((t) => t.file))

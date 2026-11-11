@@ -290,4 +290,9 @@ test('clipboard keys: Ctrl/Cmd + C, V, D; ignored in fields, with a dialog open,
   assert.equal(press('c', { ctrlKey: true, shiftKey: true }), null)
   assert.equal(press('c', { ctrlKey: true, target: { closest: (q) => (q.includes('input') ? {} : null) } }), null, 'typing in a field')
   assert.equal(press('c', { ctrlKey: true }, doc(true)), null, 'a dialog is open')
+  assert.equal(clipboardKey({ key: 'c', ctrlKey: true, target: { closest: () => null } }, doc(false), 'some text'), null, 'a text is selected: the browser copies it')
+  assert.equal(clipboardKey({ key: 'v', ctrlKey: true, target: { closest: () => null } }, doc(false), 'some text'), 'paste')
+  for (const q of ['[contenteditable=""]', '[contenteditable="plaintext-only"]', '[contenteditable="true"]']) {
+    assert.equal(clipboardKey({ key: 'v', ctrlKey: true, target: { closest: (sel) => (sel.includes(q) ? {} : null) } }, doc(false), ''), null, q)
+  }
 })

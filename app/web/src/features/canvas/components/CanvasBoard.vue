@@ -16,7 +16,7 @@ import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
 import SelectionToolbar from './SelectionToolbar.vue'
 import { blockFacts } from '../model/block-facts.js'
-import { asList, clipboardKey, withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { clipboardKey, withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { KIND_FAMILY, KIND_SVG, newBlockOps, titleOf } from '../model/blocks.js'
 import { TILE } from '../model/tile-tones.js'
 import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
@@ -29,7 +29,7 @@ import { autoLayout, splitEnds } from '../model/layout.js'
 import { applyOps, cannotRemove } from '../model/ops.js'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, isCopy } from '../model/copies.js'
 import { START_NOTICE, copyOf, duplicateOps, getClipboard, pasteOps, setClipboard } from '../model/clipboard.js'
-import { canGroup, groupNodeId, groupOps } from '../model/groups.js'
+import { canGroup, groupNodeId, groupOps, groupsOf } from '../model/groups.js'
 import { createRunDriver } from '../model/run-driver.js'
 import { toast } from '../../../ui/toast.js'
 
@@ -189,14 +189,15 @@ function removeSelected() {
 
 // Copy and paste (spec 2026-11-11 §3). The selected blocks, never an edge or a note.
 const GROUP_PREFIX = groupNodeId('')
-// A selected collapsed group (group:<id>) stands for its members.
-const blockIds = () => props.selection.filter((id) => id.startsWith(GROUP_PREFIX) || props.graph.nodes.some((n) => n.id === id))
+// The one place a selected collapsed group (group:<id>) becomes its members; everything below works on block ids.
+const blockIds = () => props.selection.flatMap((id) => (id.startsWith(GROUP_PREFIX) ? groupsOf(props.graph).find((g) => groupNodeId(g.id) === id)?.nodes ?? [] : props.graph.nodes.some((n) => n.id === id) ? [id] : []))
 function copySelection() {
   const ids = blockIds()
   const payload = copyOf(props.graph, ids)
-  if (!payload) { if (ids.length) toast({ title: START_NOTICE, tone: 'bad' }); return }
+  if (!payload) { if (ids.length) toast({ title: START_NOTICE, tone: 'bad' }); return false }
   setClipboard(payload)
   toast({ title: `Đã sao chép ${payload.nodes.length} khối` })
+  return true
 }
 // Where a paste goes: under the pointer when it is over the board, else the middle of the view.
 let pointer = null
@@ -206,20 +207,26 @@ function pasteAt() {
   const over = pointer && box && pointer.x >= box.left && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom
   return over ? screenToFlowCoordinate(pointer) : viewCentre(getViewport(), dimensions.value)
 }
-function placed(r, word) {
-  if (r.error) return toast({ title: r.error, tone: 'bad' })
-  send(r.ops)
-  emit('select-many', r.ids)
-  toast({ title: `Đã ${word} ${r.ids.length} khối` })
+// The paste is checked against the graph first, so the toast never claims what a refused edit (view-only, a bad payload) did not do.
+function placed(make, word) {
+  try {
+    const r = make()
+    if (!r) return false
+    if (r.error) { toast({ title: r.error, tone: 'bad' }); return true }
+    if (props.graph.viewOnly) return false
+    applyOps(props.graph, r.ops)
+    send(r.ops)
+    emit('select-many', r.ids)
+    toast({ title: `Đã ${word} ${r.ids.length} khối` })
+    return true
+  } catch (err) {
+    console.warn('canvas: paste refused', err.message)
+    toast({ title: 'Không dán được', tone: 'bad' })
+    return true
+  }
 }
-function pasteClipboard() {
-  const payload = getClipboard()
-  if (payload) placed(pasteOps(props.graph, payload, pasteAt()), 'dán')
-}
-function duplicateSelection() {
-  const r = duplicateOps(props.graph, blockIds())
-  if (r) placed(r, 'nhân đôi')
-}
+const pasteClipboard = () => placed(() => { const payload = getClipboard(); return payload && pasteOps(props.graph, payload, pasteAt()) }, 'dán')
+const duplicateSelection = () => placed(() => duplicateOps(props.graph, blockIds()), 'nhân đôi')
 const GROUP_NONE = { ok: false, reason: '' }
 const groupState = computed(() => (blockIds().length > 1 ? canGroup(props.graph, blockIds()) : GROUP_NONE))
 function groupSelection() {
@@ -234,7 +241,7 @@ const bar = computed(() => {
   if (boxes.length < 2) return null
   const left = (Math.min(...boxes.map((b) => b.x)) + Math.max(...boxes.map((b) => b.x + b.w))) / 2
   const top = Math.min(...boxes.map((b) => b.y))
-  return { count: ids.length, left: Math.round(left * vp.value.zoom + vp.value.x), top: Math.max(8, Math.round(top * vp.value.zoom + vp.value.y) - 52) }
+  return { count: ids.length, left: Math.round(Math.max(120, Math.min(dimensions.value.width - 120, left * vp.value.zoom + vp.value.x))), top: Math.max(8, Math.round(top * vp.value.zoom + vp.value.y) - 52) }
 })
 
 function onKey(e) {
@@ -242,8 +249,8 @@ function onKey(e) {
   if (stepKeys && isStepKey(e, root.value)) { e.preventDefault(); return driver.next() }
   const clip = clipboardKey(e)
   if (clip) {
-    e.preventDefault()
-    return clip === 'copy' ? copySelection() : clip === 'paste' ? pasteClipboard() : duplicateSelection()
+    if (clip === 'copy' ? copySelection() : clip === 'paste' ? pasteClipboard() : duplicateSelection()) e.preventDefault()
+    return
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection.length) {
     const why = cannotRemove(props.graph, removeTargets())

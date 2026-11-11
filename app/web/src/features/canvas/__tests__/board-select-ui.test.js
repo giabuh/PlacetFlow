@@ -143,7 +143,7 @@ test('Ctrl+D duplicates beside the blocks without touching the clipboard', async
 
 test('copying the start block alone says it cannot', async () => {
   const { page, press } = await mount(['start'])
-  press('c', { ctrlKey: true })
+  assert.equal(press('c', { ctrlKey: true }).stopped, undefined, 'nothing copied: the key is not swallowed')
   assert.equal(getClipboard(), null)
   assert.ok(toasts.some((t) => t.title === 'Không sao chép được khối bắt đầu'))
   page.unmount()
@@ -194,5 +194,42 @@ test('Gom nhóm is disabled with the reason as a tooltip when the blocks are no 
   assert.equal(page.need('sel-group').props.disabled, true)
   assert.match(page.find((p) => p.title && /Không gom được/.test(p.title)).props.title, /khối bắt đầu hoặc kết quả/)
   assert.deepEqual(events, [])
+  page.unmount()
+})
+
+test('a stored payload that is garbage pastes nothing and leaves the key alone', async () => {
+  const { page, press, events } = await mount(['approval1'])
+  assert.equal(press('v', { ctrlKey: true }).stopped, undefined)
+  assert.deepEqual(events, [])
+  page.unmount()
+})
+
+test('a paste the graph refuses says Không dán được and emits nothing; a view-only board pastes nothing', async () => {
+  const { page, press, events } = await mount(pair)
+  press('c', { ctrlKey: true })
+  const { getClipboard: get } = await import('../model/clipboard.js')
+  get().edges = null // what pasteOps cannot read
+  assert.equal(press('v', { ctrlKey: true }).stopped, true)
+  assert.deepEqual(events.filter((x) => x[0] !== 'ops' || x[1].length), [])
+  assert.ok(toasts.some((t) => t.title === 'Không dán được'))
+  page.unmount()
+  const g = splitGraph()
+  g.viewOnly = { reasons: ['x'] }
+  const view = await mount(pair, g)
+  view.press('c', { ctrlKey: true })
+  clearToasts()
+  view.press('v', { ctrlKey: true })
+  assert.deepEqual(view.events, [])
+  assert.ok(!toasts.some((t) => /Đã dán/.test(t.title)))
+  view.page.unmount()
+})
+
+test('a selected collapsed group stands for its members when copying', async () => {
+  const g = await chainGraph()
+  g.groups = [{ id: 'nhom1', name: 'Hai bước', nodes: ['staff1', 'staff2'], collapsed: true, auto: false }]
+  const { page, press } = await mount(['group:nhom1'], g)
+  press('c', { ctrlKey: true })
+  assert.deepEqual(getClipboard().nodes.map((n) => n.id), ['staff1', 'staff2'])
+  assert.equal(getClipboard().groups.length, 1)
   page.unmount()
 })
