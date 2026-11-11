@@ -40,6 +40,8 @@ export const STAFF = [
   { ma_cb: 'ketoan', ho_ten: 'Đặng Thị Mai', don_vi: 'ktoan', chuc_vu: 'Kế toán trưởng' },
   { ma_cb: 'NV-NS-01', ho_ten: 'Cao Thị Hằng', don_vi: 'ns', chuc_vu: 'Chuyên viên nhân sự' },
   { ma_cb: 'NV-MH-01', ho_ten: 'Đinh Văn Phúc', don_vi: 'mh', chuc_vu: 'Nhân viên mua hàng' },
+  { ma_cb: 'tp.mh', ho_ten: 'Lương Thị Hồng', don_vi: 'mh', chuc_vu: 'Trưởng phòng' },
+  { ma_cb: 'nv.mh', ho_ten: 'Tạ Quang Huy', don_vi: 'mh', chuc_vu: 'Nhân viên mua hàng' },
 ]
 
 export const ACCOUNTS = [
@@ -51,6 +53,8 @@ export const ACCOUNTS = [
   { username: 'nv.mkt', roles: ['nhan-vien'] },
   { username: 'nv.kho', roles: ['nhan-vien'] },
   { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] },
+  { username: 'tp.mh', roles: ['nhan-vien', 'tp-mh'] },
+  { username: 'nv.mh', roles: ['nhan-vien'] },
   // ketoan is also the head of Kế toán (tp-ktoan), so a conflict in Kế toán's data has someone to go to (spec 2, C10).
   { username: 'ketoan', roles: ['nhan-vien', 'ke-toan', 'tp-ktoan'] },
 ]
@@ -75,6 +79,8 @@ export const CONTACTS = [
   { ma_cb: 'nv.kho', sdt: '0912 000 104', email: 'tai.bui@dxos-demo.example', stk: '0711 0000 1004' },
   { ma_cb: 'tp.kho', sdt: '0912 000 105', email: 'lan.ngo@dxos-demo.example', stk: '0711 0000 1005' },
   { ma_cb: 'ketoan', sdt: '0912 000 106', email: 'mai.dang@dxos-demo.example', stk: '0711 0000 1006' },
+  { ma_cb: 'tp.mh', sdt: '0912 000 107', email: 'hong.luong@dxos-demo.example', stk: '0711 0000 1007' },
+  { ma_cb: 'nv.mh', sdt: '0912 000 108', email: 'huy.ta@dxos-demo.example', stk: '0711 0000 1008' },
 ]
 
 export const VENDORS = [
