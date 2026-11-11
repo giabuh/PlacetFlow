@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What each block card shows (up to 4 summary lines) and the card size that follows from it.
+// What each block card shows (up to 4 summary lines) and the card size (the body size of the block).
 import { DECISION_ORDER } from './contract.js'
 import { sentenceOf, rulesOf } from './sentences.js'
 import { roleNamer } from './managers.js'

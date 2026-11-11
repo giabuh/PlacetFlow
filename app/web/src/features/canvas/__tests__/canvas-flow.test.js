@@ -653,6 +653,17 @@ test('a double-click on a block (open-setup) selects it and opens its setup dial
   assert.ok(screen.find('i-r-role'), 'the rule dialog is open')
 })
 
+test('a double-click keeps the block still: the click\'s pan is cancelled, the pan follows the dialog', async () => {
+  const screen = await open()
+  const rule = screen.board.props.graph.nodes.find((n) => n.kind === 'rule')
+  await screen.emit('select', rule.id)
+  await screen.emit('open-setup', rule.id)
+  assert.ok(screen.find('i-r-role'), 'the rule dialog is open')
+  assert.deepEqual(screen.board.revealed, [rule.id], 'revealed once, after the dialog opened')
+  await new Promise((r) => setTimeout(r, 350))
+  assert.deepEqual(screen.board.revealed, [rule.id], 'the cancelled click pan never fires')
+})
+
 test('selecting an edge keeps the inspector closed and passes the selection back to the board', async () => {
   const screen = await open()
   const edge = screen.board.props.graph.edges[0].id
@@ -851,6 +862,8 @@ test('a data map pick sets the data overlay, and the Inspector opens it on a var
   await screen.click('◎ Bản đồ dữ liệu')
   assert.equal(screen.board.props.overlay, null)
   await screen.emit('select', 'tbmReview')
+  assert.deepEqual(screen.board.revealed, [], 'a click may start a double-click: the pan waits')
+  await new Promise((r) => setTimeout(r, 350))
   assert.deepEqual(screen.board.revealed, ['tbmReview'], 'a selected block is panned into view')
   screen.named('i-var-in-soTien').props.onClick()
   await settle()

@@ -9,7 +9,7 @@ defineProps({ facts: { type: Object, required: true }, at: { type: Object, requi
 </script>
 
 <template>
-  <div role="tooltip" class="pointer-events-none absolute z-30 w-75 rounded-md border border-ash bg-canvas text-small text-slate shadow-overlay" :class="{ '-translate-y-full': at.up }"
+  <div role="tooltip" class="pointer-events-none absolute z-30 w-75 rounded-md border border-ash bg-canvas text-small text-slate shadow-overlay" :class="{ '-translate-y-full': at.up, invisible: at.hidden }"
     :style="{ left: `${at.left}px`, top: `${at.top}px` }">
     <span class="absolute size-3 rotate-45 bg-canvas" :class="at.up ? '-bottom-1.5 border-b border-r border-ash' : '-top-1.5 border-l border-t border-ash'" :style="{ left: `${at.arrow}px` }" />
     <div class="relative flex items-center gap-2.5 px-3 py-2.5">

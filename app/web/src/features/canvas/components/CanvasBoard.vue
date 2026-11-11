@@ -265,7 +265,7 @@ function onMove(e) {
   const s = session
   const r = root.value.getBoundingClientRect()
   const under = document.elementFromPoint?.(e.clientX, e.clientY)
-  s.over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && (!under || root.value.contains(under))
+  s.over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && (!under || (root.value.contains(under) && !under.closest?.('.vue-flow__minimap, .vue-flow__controls')))
   ghost.value = { ...ghost.value, x: e.clientX + 6, y: e.clientY + 6, scale: s.over ? getViewport().zoom : 1 }
   aimAt(s.over ? screenToFlowCoordinate({ x: e.clientX, y: e.clientY }) : null)
 }
@@ -276,9 +276,10 @@ function onUp(e) {
   ghost.value = null
   drop(s.ops ?? dropOps(props.graph, s.kind, { x: s.place.x + NODE_SIZE.w / 2, y: s.place.y + NODE_SIZE.h / 2 }, { target: null }))
 }
-const onEsc = (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel() } }
+// Capture phase: the drag's Esc runs before (and hides the key from) the finding list's document listener.
+const onEsc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation?.(); cancel() } }
 const listen = (on) => {
-  for (const [type, fn] of [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onEsc]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn)
+  for (const [type, fn] of [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onEsc]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, type === 'keydown')
 }
 
 function finish(dropped) {

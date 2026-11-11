@@ -189,6 +189,8 @@ test('the hover card shows the name, kind, rows, finding and footer, and flips i
   for (const w of ['Duyệt 1', 'AI DUYỆT', 'Hành chính', '+3', '✓ Duyệt', 'Xong', 'Thiếu cổng', '2 quyết định', 'Bấm để xem và sửa']) assert.ok(html.includes(w), w)
   assert.match(html, /-translate-y-full/)
   assert.doesNotMatch(await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: false } }), /-translate-y-full/)
+  assert.doesNotMatch(html, /invisible/)
+  assert.match(await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 0, top: 0, arrow: 0, up: true, hidden: true } }), /invisible/)
 })
 
 test('the hover card keeps +N outside the clipped chip box, however long the chips', async () => {
@@ -202,8 +204,9 @@ test('the hover card keeps +N outside the clipped chip box, however long the chi
 // A window whose listeners a test fires by hand; a card that only answers what the board asks of it.
 function fakeWindow() {
   const on = {}
-  globalThis.window = { addEventListener: (t, f) => (on[t] ??= new Set()).add(f), removeEventListener: (t, f) => on[t]?.delete(f) }
-  return { fire: (t, e) => [...(on[t] ?? [])].forEach((f) => f(e)), listening: () => Object.values(on).reduce((k, set) => k + set.size, 0) }
+  const capture = {}
+  globalThis.window = { addEventListener: (t, f, c) => { (on[t] ??= new Set()).add(f); capture[t] = !!c }, removeEventListener: (t, f, c) => { if (!!c === !!capture[t]) on[t]?.delete(f) } }
+  return { captured: (t) => capture[t], fire: (t, e) => [...(on[t] ?? [])].forEach((f) => f(e)), listening: () => Object.values(on).reduce((k, set) => k + set.size, 0) }
 }
 const paletteCard = { classList: { add() {}, remove() {} }, getBoundingClientRect: () => ({ left: 0, top: 0 }) }
 const at = (x, y) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, key: '', preventDefault() {} })
@@ -240,7 +243,10 @@ test('Esc mid-drag, a release off the board or over a block drops nothing', asyn
   try {
     api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
     win.fire('pointermove', at(1500, 1500))
-    win.fire('keydown', { key: 'Escape', preventDefault() {} })
+    assert.equal(win.captured('keydown'), true, 'the drag Esc runs in the capture phase, before the document listeners')
+    const esc = { key: 'Escape', defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true }, stopPropagation() { this.stopped = true } }
+    win.fire('keydown', esc)
+    assert.equal(esc.defaultPrevented && esc.stopped, true, 'the key is hidden from the finding list')
     win.fire('pointerup', at(1500, 1500))
     api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
     win.fire('pointerup', at(3000, 100)) // off the board
@@ -250,6 +256,20 @@ test('Esc mid-drag, a release off the board or over a block drops nothing', asyn
     assert.equal(events.length, 0)
     assert.equal(win.listening(), 0)
   } finally { done() }
+})
+
+test('a release over the minimap or the zoom controls cancels like one off the board', async () => {
+  const g = newGraph({ managers: [] })
+  const { win, events, api, page, done } = await mountBoard(g)
+  const prev = globalThis.document
+  try {
+    page.find((p) => p['aria-label'] === 'Khung vẽ').contains = () => true
+    globalThis.document = { elementFromPoint: () => ({ closest: (q) => (q.includes('.vue-flow__minimap') ? {} : null) }) }
+    api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
+    win.fire('pointerup', at(600, 30))
+    await page.settle()
+    assert.equal(events.length, 0)
+  } finally { globalThis.document = prev; done() }
 })
 
 test('a palette block dropped on an edge inserts there; the edge is marked while aimed at', async () => {

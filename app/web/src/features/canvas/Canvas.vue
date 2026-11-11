@@ -111,6 +111,10 @@ const importAnswer = shallowRef(null)
 let answered = null
 // focusNode already centres the block it selects; a reveal pan then would cut its zoom short.
 let focusing = false
+// A pointer click may be the first half of a double-click: its reveal pan waits so the second click still lands on the block.
+let clickPanTimer = null
+let byPointer = false
+const pickBlock = (id) => { byPointer = true; store.select(id); byPointer = false }
 
 // Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
 const DRAFT = { payloadKey: 'graph', same: sameDraft }
@@ -144,9 +148,11 @@ const warnings = computed(() => state.value.findings.filter((f) => f.severity ==
 const inspector = ref(null)
 // A double-click on a block: select it, then open its setup dialog once the panel is there.
 async function openSetup(id) {
+  clearTimeout(clickPanTimer)
   store.select(id)
   await nextTick()
   inspector.value?.openSetup()
+  board.value?.revealNode?.(id)
 }
 const selected = computed(() => graph.value.nodes.find((n) => n.id === state.value.selection) ?? null)
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
@@ -185,7 +191,11 @@ store.onChange((snap, { committed }) => {
   state.value = snap
   if (pathMark.value && (committed || snap.selection !== pathMark.value.selection)) pathMark.value = null
   // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
-  if (moved && snap.selection && !focusing) board.value?.revealNode?.(snap.selection)
+  if (moved) clearTimeout(clickPanTimer)
+  if (moved && snap.selection && !focusing) {
+    if (byPointer) clickPanTimer = setTimeout(() => board.value?.revealNode?.(snap.selection), 300)
+    else board.value?.revealNode?.(snap.selection)
+  }
   if (!committed) return
   started.value = true // an edit under the start card shows the board it changed
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
@@ -717,7 +727,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog"
-          @ops="dispatch" @select="store.select($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
+          @ops="dispatch" @select="pickBlock($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink" />
         <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
