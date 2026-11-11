@@ -203,6 +203,8 @@ test('mua-sam: copies leave the Duyệt line, lanes take their port side with ow
     const h = s.a.y === s.b.y && t.a.y === t.b.y && s.a.y === t.a.y && overlap(s.a.x, s.b.x, t.a.x, t.b.x) && !(into(s) && into(t) && s.geo.targetId === t.geo.targetId)
     assert.ok(!v && !h, `${s.id} and ${t.id} share a run`)
   }
+  // point 5: the edges into Cần Trưởng phòng duyệt? and Ban Giám đốc duyệt end in a shared run into the input
+  for (const id of ['screenDone', 'screenLate', 'escalateTp']) assert.match(r(id).path, new RegExp(`C[^CLQ]+L${edges[id].data.geo.tx} ${edges[id].data.geo.ty}$`), id)
   // the two branches, Sàng lọc's two ports, and each ✕ drop against its neighbours do not cross
   for (const [a, b] of [['enterTp', 'skipTp'], ['escalateTp', 'issueAfterTp'], ['screenDone', 'screenLate'], ['rejectedTp', 'moreTp'], ['rejectedTp', 'approvedTp'],
     ['rejectedBgd', 'moreBgd'], ['rejectedBgd', 'approvedBgd'], ['notIssued', 'skipTp'], ['notIssued', 'escalateTp']]) assert.equal(crosses(r(a).path, r(b).path), false, `${a} × ${b}`)

@@ -44,13 +44,14 @@ test('an end with one incoming edge has no copies, and 1 → 2 → 1 turns it in
   assert.equal(JSON.stringify(g.nodes), before)
 })
 
-test('a note on a split end stacks above its first copy; drawn boxes swap the end for its copies', () => {
+test('a note on a split end stacks above its first copy\'s source, at the copy\'s x; drawn boxes swap the end for its copies', () => {
   const g = splitGraph()
   g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null },
     { id: 'n2', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 50 }, attachedTo: 'end-rejected', linkId: null },
     { id: 'n3', text: '', position: { x: 7, y: 8 }, size: { w: 200, h: 50 }, attachedTo: null, linkId: null })
   const [c] = copiesOf(g)
-  assert.deepEqual(notePlaces(g), { n1: { x: c.x, y: c.y - 16 - 90 }, n2: { x: c.x, y: c.y - 16 - 90 - 16 - 50 } })
+  const top = g.nodes.find((n) => n.id === 'approval1').position.y // the copy sits below Duyệt's line, so the stack starts at its source's top
+  assert.deepEqual(notePlaces(g), { n1: { x: c.x, y: top - 16 - 90 }, n2: { x: c.x, y: top - 16 - 90 - 16 - 50 } })
   const ids = shownBoxes(g).map((b) => b.id)
   assert.ok(!ids.includes('end-rejected'))
   assert.ok(ids.includes('end-rejected#no1') && ids.includes('end-rejected#no2') && ids.includes('end-approved'))

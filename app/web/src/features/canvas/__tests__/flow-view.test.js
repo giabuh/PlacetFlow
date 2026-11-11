@@ -241,7 +241,7 @@ test('a note on a split end is drawn above its first copy and links to it', () =
   const g = splitGraph()
   g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null })
   const note = toFlowNodes(g).find((x) => x.id === 'n1')
-  assert.deepEqual([note.position, note.draggable], [{ x: 416, y: 106 - 16 - 90 }, false])
+  assert.deepEqual([note.position, note.draggable], [{ x: 416, y: 0 - 16 - 90 }, false])
   assert.equal(toFlowEdges(g).find((x) => x.id === 'note-link-n1').target, 'end-rejected#no1')
   const shown = new Set(['start', 'approval1', 'end-rejected'])
   assert.deepEqual(toFlowNodes(g, { overlay: { mode: 'reveal', shown } }).map((x) => x.id), ['start', 'approval1', 'end-rejected#no1'])

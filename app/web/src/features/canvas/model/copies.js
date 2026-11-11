@@ -59,14 +59,17 @@ export function deleteTarget(graph, selection, copy) {
   return splitEnds(graph).has(selection) ? null : selection
 }
 
-// Where a note attached to a split end is drawn: stacked above that end's first copy, as layout stacks notes above a block.
+// Where a note attached to a split end is drawn: at its first copy's x, stacked above that copy's source (or the copy, if
+// higher), as layout stacks notes above a block.
 export function notePlaces(graph, copies = copiesOf(graph)) {
   const top = {}
   const at = {}
   for (const note of graph.notes ?? []) {
     const c = copies.find((x) => x.endId === note.attachedTo)
     if (!c) continue
-    top[c.id] = (top[c.id] ?? c.y) - NOTE_GAP - note.size.h
+    // from the source's top, the room layout reserved, so the stack stays clear of the edges leaving the source
+    const src = graph.nodes.find((n) => n.id === graph.edges.find((e) => e.id === c.edgeId)?.source)
+    top[c.id] = (top[c.id] ?? Math.min(c.y, src?.position.y ?? c.y)) - NOTE_GAP - note.size.h
     at[note.id] = { x: c.x, y: top[c.id] }
   }
   return at

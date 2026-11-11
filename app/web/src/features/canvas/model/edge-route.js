@@ -167,9 +167,9 @@ export function routeOf(edge, boxes, lanes) {
   // an edge missing from a passed lanes map is routed alone (no stacking with the others)
   const lane = lanes?.[id] ?? assignLanes([{ ...edge, id }], boxes)[id]
   if (lane.kind === 'bezier') {
-    const mx = lane.merge ? tx - MERGE : tx
+    const mx = lane.merge && tx - sx > 2 * MERGE ? tx - MERGE : tx // a short gap has no room for the run
     const dx = Math.max(40, Math.abs(mx - sx) / 2)
-    return { kind: 'bezier', path: `M${sx} ${sy}C${sx + dx} ${sy} ${mx - dx} ${ty} ${mx} ${ty}${lane.merge ? `L${tx} ${ty}` : ''}`, mid: { x: (sx + tx) / 2, y: (sy + ty) / 2 } }
+    return { kind: 'bezier', path: `M${sx} ${sy}C${sx + dx} ${sy} ${mx - dx} ${ty} ${mx} ${ty}${mx !== tx ? `L${tx} ${ty}` : ''}`, mid: { x: (sx + tx) / 2, y: (sy + ty) / 2 } }
   }
   if (lane.kind === 'drop') {
     const pts = dropPoints(edge)
