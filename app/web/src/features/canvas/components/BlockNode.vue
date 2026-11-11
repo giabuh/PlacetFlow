@@ -28,7 +28,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
 </script>
 
 <template>
-  <div class="group relative w-full cursor-pointer text-charcoal" :style="{ height: data.h ? `${data.h}px` : undefined }">
+  <div class="group relative w-full cursor-pointer text-charcoal" :class="{ 'blk-settle': data.settle }" :style="{ height: data.h ? `${data.h}px` : undefined }">
     <div class="absolute inset-0 grid place-items-center border shadow-subtle transition group-hover:-translate-y-px"
       :class="[...shape(), edge(), ...ring()]">
       <Handle v-if="data.hasInput" id="in" type="target" :position="Position.Left" class="blk-in" :style="{ top: mid }" />

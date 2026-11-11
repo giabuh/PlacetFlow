@@ -7,5 +7,5 @@ export * from '@vue-flow/core'
 export const VueFlow = defineComponent({ inheritAttrs: false, setup: (_, { attrs }) => () => h('vueflow', { ...attrs, id: 'flow' }) })
 export const useVueFlow = () => ({
   setCenter() {}, setViewport() {}, screenToFlowCoordinate: (p) => p, applyNodeChanges() {}, applyEdgeChanges() {}, getNodes: ref([]),
-  getViewport: () => ({ x: 0, y: 0, zoom: 1 }), dimensions: ref({ width: 0, height: 0 }), findNode: () => null,
+  getViewport: () => ({ x: 0, y: 0, zoom: 1 }), dimensions: ref({ width: 0, height: 0 }), findNode: () => null, updateNode() {},
 })

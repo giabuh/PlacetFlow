@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The canvas surface: Vue Flow in controlled mode. Every change leaves as graph ops; the parent owns the graph. -->
 <script setup>
-import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls, ControlButton } from '@vue-flow/controls'
@@ -16,14 +16,16 @@ import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
 import { blockFacts } from '../model/block-facts.js'
 import { withoutRemovals, dropOps, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
-import { newBlockOps } from '../model/blocks.js'
-import { insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
+import { KIND_FAMILY, KIND_SVG, newBlockOps, titleOf } from '../model/blocks.js'
+import { TILE } from '../model/tile-tones.js'
+import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
+import { dropTarget, placeHits, shiftOf, snap } from '../model/drop-hint.js'
 import { NODE_SIZE } from '../model/contract.js'
-import { LABEL_H } from '../model/geometry.js'
+import { bodySize, LABEL_H } from '../model/geometry.js'
 import { cardPlace } from '../model/hover-place.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { autoLayout } from '../model/layout.js'
-import { cannotRemove } from '../model/ops.js'
+import { applyOps, cannotRemove } from '../model/ops.js'
 import { baseOf, boxOf, deleteTarget, isCopy } from '../model/copies.js'
 import { toast } from '../../../ui/toast.js'
 
@@ -38,7 +40,8 @@ const props = defineProps({
   catalog: { type: Object, default: null },
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup'])
-const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
+const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
+const legacy = inject('legacyTheme', false) // the drag ghost lives on the document, so it carries the canvas look itself
 const root = ref(null)
 const linking = ref(null) // read by the provide below, so declared before it
 
@@ -47,10 +50,14 @@ const nodes = shallowRef([])
 const edges = shallowRef([])
 let dragging = false
 let stale = false
+let settled = null // the block just dropped, which settles in once
+let dropEdge = null // the edge a drag aims at, drawn blue
+const edgeClass = (e) => (e.id === dropEdge ? 'blk-drop-edge ' : '') + (e.data.error ? 'edge-error' : e.data.role === 'dim' || e.data.tried === 'dim' ? 'opacity-40' : '')
 function rebuild() {
   stale = false
-  nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection, overlay: props.overlay, assistantNotes: props.assistantNotes, catalog: props.catalog }).map((n) => ({ ...n, height: undefined }))
-  edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: e.id === props.selection, class: e.data.error ? 'edge-error' : e.data.role === 'dim' || e.data.tried === 'dim' ? 'opacity-40' : '' }))
+  nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection, overlay: props.overlay, assistantNotes: props.assistantNotes, catalog: props.catalog })
+    .map((n) => ({ ...n, height: undefined, ...(n.id === settled && { data: { ...n.data, settle: true } }) }))
+  edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: e.id === props.selection, class: edgeClass(e) }))
 }
 // A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
 watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.overlay, props.assistantNotes, props.catalog], () => (dragging ? (stale = true) : rebuild()), { immediate: true })
@@ -92,7 +99,12 @@ const onNodesChange = (changes) => {
   applyNodeChanges(withoutRemovals(changes))
   const drags = changes.filter((c) => c.type === 'position')
   if (drags.some((c) => c.dragging)) { dragging = true; hideCard() }
-  else if (drags.length) dragging = false
+  else if (drags.length) {
+    dragging = false
+    // An unconnected block let go over an edge is inserted there instead of moved (spec §4.7).
+    if (session?.node && session.ops) return drop(session.ops, session.node)
+    if (session?.node) finish(false)
+  }
   send(opsFromNodeChanges(props.graph, changes, getNodes.value))
   if (!dragging && stale) nextTick(rebuild)
 }
@@ -175,32 +187,156 @@ function insertPicked(kind) {
   closePicker()
 }
 
-// Rendered edge paths (flow coordinates, sampled every 8 px) and free handles' centres, for dropping a block onto them.
-function edgePaths() {
-  const out = {}
-  for (const e of props.graph.edges) {
-    const el = root.value.querySelector(`.vue-flow__edge[data-id="${e.id}"] .vue-flow__edge-path`)
-    if (!el?.getTotalLength) continue
-    const len = el.getTotalLength()
-    out[e.id] = Array.from({ length: Math.ceil(len / 8) + 1 }, (_, i) => { const p = el.getPointAtLength(Math.min(len, i * 8)); return { x: p.x, y: p.y } })
+// Drag and drop (spec §4): from the palette ({ kind }, pointer events on the window) or an unconnected block on the board
+// ({ node }, Vue Flow's own drag). Hit tests use the routes and positions from the drag's start; the preview shows the
+// drop's own ops: the blocks they push aside slide there, and the drop emits those ops as one undo step.
+let session = null
+const ghost = shallowRef(null) // { kind, x, y, scale, back } in screen px
+const hint = shallowRef(null) // { vp, place, bad, at, port } in flow coordinates
+const still = () => !globalThis.requestAnimationFrame || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const NONE = { dx: 0, dy: 0 }
+
+// The look-ahead moves the Vue Flow store's nodes with updateNode and emits no change, so the graph never sees it; the
+// edges re-route from the live positions as they do while a block is dragged. 180ms ease-out, one jump with reduced motion.
+let home = {} // board id -> position in the graph
+let shown = {} // board id -> offset applied now
+let tween = 0
+function shiftTo(to) {
+  globalThis.cancelAnimationFrame?.(tween)
+  const from = shown
+  const ids = new Set([...Object.keys(from), ...Object.keys(to)])
+  const t0 = performance.now()
+  const frame = (now) => {
+    const k = still() ? 1 : Math.min(1, (now - t0) / 180)
+    const e = 1 - (1 - k) ** 3
+    const next = {}
+    for (const id of ids) {
+      const a = from[id] ?? NONE
+      const b = to[id] ?? NONE
+      const d = { dx: a.dx + (b.dx - a.dx) * e, dy: a.dy + (b.dy - a.dy) * e }
+      if (home[id]) updateNode(id, { position: { x: home[id].x + d.dx, y: home[id].y + d.dy } })
+      if (d.dx || d.dy) next[id] = d
+    }
+    shown = next
+    if (k < 1) tween = requestAnimationFrame(frame)
   }
-  return out
+  frame(t0)
 }
-function portPoints() {
-  const out = {}
-  for (const h of root.value.querySelectorAll('.vue-flow__handle.source')) {
-    const r = h.getBoundingClientRect()
-    out[`${h.dataset.nodeid}:${h.dataset.handleid}`] = screenToFlowCoordinate({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+
+function begin(s) {
+  hideCard()
+  dragging = true
+  home = Object.fromEntries(nodes.value.map((n) => [n.id, n.position]))
+  session = { ...s, key: undefined, ops: null, place: null, bad: false, over: false, zoom: getViewport().zoom,
+    routes: Object.fromEntries(edges.value.filter((e) => e.data?.route).map((e) => [e.id, e.data.route])) }
+}
+function markEdge(id) {
+  if (id === dropEdge) return
+  dropEdge = id
+  edges.value = edges.value.map((e) => ({ ...e, class: edgeClass(e) }))
+}
+
+// Aims the drag at a flow point (null: off the board). A new target computes the drop's ops once, and from them the landing
+// spot and the shift; a palette block with no target lands on the 16px grid, red where it would cover a block.
+function aimAt(p) {
+  const s = session
+  const g = props.graph
+  let t = p ? dropTarget(g, p, { routes: s.routes, zoom: s.zoom }) : null
+  if (s.node && !t?.edge) t = null
+  const key = t ? t.edge ?? `${t.port.source}:${t.port.port}` : null
+  if (key !== s.key) {
+    s.key = key
+    s.ops = null
+    try { if (t) s.ops = s.node ? insertExistingOnEdgeOps(g, s.node, t.edge) : dropOps(g, s.kind, p, { target: t }) } catch { /* not insertable: no target */ }
+    if (!s.ops?.some((o) => o.op === 'addEdge')) s.ops = null // a kind with no output is only placed, so it aims at nothing
+    const id = s.node ?? s.ops?.find((o) => o.op === 'addNode')?.node.id
+    const landed = s.ops && applyOps(g, s.ops).nodes.find((n) => n.id === id)
+    s.place = landed ? { ...landed.position, w: landed.size.w, h: bodySize(landed).h } : null
+    shiftTo(s.ops ? shiftOf(g, s.ops, id) : {})
+    markEdge(s.ops && t.edge ? t.edge : null)
   }
-  return out
+  if (!s.ops) t = null
+  if (!t) s.place = p && s.kind ? { ...snap({ x: p.x - NODE_SIZE.w / 2, y: p.y - NODE_SIZE.h / 2 }), w: NODE_SIZE.w, h: NODE_SIZE.h } : null
+  s.bad = !t && !!s.place && placeHits(g, s.place)
+  hint.value = s.place || t ? { vp: getViewport(), place: s.place, bad: s.bad, at: t?.edge ? t.at : null, port: t?.port ? t.at : null } : null
 }
-function onDrop(e) {
-  const kind = e.dataTransfer?.getData('application/x-dxos-block')
-  if (!isBlockKind(kind)) return
-  e.preventDefault()
-  const p = screenToFlowCoordinate({ x: e.clientX, y: e.clientY })
-  send(dropOps(props.graph, kind, p, { edgePaths: edgePaths(), portPoints: portPoints() }))
+
+function onMove(e) {
+  const s = session
+  const r = root.value.getBoundingClientRect()
+  const under = document.elementFromPoint?.(e.clientX, e.clientY)
+  s.over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && (!under || root.value.contains(under))
+  ghost.value = { ...ghost.value, x: e.clientX + 6, y: e.clientY + 6, scale: s.over ? getViewport().zoom : 1 }
+  aimAt(s.over ? screenToFlowCoordinate({ x: e.clientX, y: e.clientY }) : null)
 }
+function onUp(e) {
+  onMove(e)
+  const s = session
+  if (!s.over || (!s.ops && s.bad)) return cancel()
+  ghost.value = null
+  drop(s.ops ?? dropOps(props.graph, s.kind, { x: s.place.x + NODE_SIZE.w / 2, y: s.place.y + NODE_SIZE.h / 2 }, { target: null }))
+}
+const onEsc = (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel() } }
+const listen = (on) => {
+  for (const [type, fn] of [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', cancel], ['keydown', onEsc]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn)
+}
+
+function finish(dropped) {
+  const s = session
+  if (!s) return
+  session = null
+  dragging = false
+  if (s.kind) listen(false)
+  s.card?.classList?.remove('blk-drag-from')
+  hint.value = null
+  markEdge(null)
+  if (dropped) globalThis.cancelAnimationFrame?.(tween)
+  else shiftTo({})
+  if (stale) nextTick(rebuild)
+}
+// The drop: the preview's own ops, one emit. The rebuild that follows puts every block where the preview had it; if the
+// graph did not change (the screen refused the ops), the shifted blocks slide back.
+function drop(ops, id = ops.find((o) => o.op === 'addNode')?.node.id) {
+  const before = props.graph
+  finish(true)
+  if (!still()) { settled = id; setTimeout(() => { settled = null }, 300) }
+  send(ops)
+  nextTick(() => { if (props.graph === before) shiftTo({}); else shown = {} })
+}
+// Esc, a release off the board or on a covered spot: the shifted blocks go back and the ghost flies home to its card.
+function cancel() {
+  const s = session
+  finish(false)
+  const r = s?.card?.getBoundingClientRect?.()
+  if (!ghost.value) return
+  ghost.value = r ? { ...ghost.value, back: true, x: r.left + 8, y: r.top + 6, scale: 1 } : null
+  setTimeout(() => { ghost.value = null }, still() ? 0 : 210)
+}
+
+// A palette card hands over its drag once the pointer moved past 4px (BlockList); the card keeps the pointer capture.
+function dragBlock({ kind, event, card }) {
+  if (session || !isBlockKind(kind)) return
+  begin({ kind, card })
+  card?.classList?.add('blk-drag-from')
+  ghost.value = { kind, x: 0, y: 0, scale: 1, back: false }
+  listen(true)
+  onMove(event)
+}
+
+// An unconnected step on the board aims at edges while Vue Flow drags it, from its body's centre.
+function onNodeDragStart({ node, nodes: all }) {
+  hideCard()
+  emit('select', baseOf(node.id))
+  const n = props.graph.nodes.find((x) => x.id === node.id)
+  if (session || !n || (all?.length ?? 1) > 1 || n.kind === 'start' || n.kind === 'end' || props.graph.edges.some((e) => e.source === n.id || e.target === n.id)) return
+  begin({ node: n.id })
+}
+function onNodeDrag({ node }) {
+  if (session?.node !== node.id) return
+  const b = bodySize(props.graph.nodes.find((x) => x.id === node.id))
+  aimAt({ x: node.position.x + b.w / 2, y: node.position.y + b.h / 2 })
+}
+onBeforeUnmount(() => finish(false))
 
 const layout = () => send(opsFromLayout(props.graph, autoLayout(props.graph)))
 
@@ -215,8 +351,9 @@ watch(() => dimensions.value.width, (w) => {
 }, { immediate: true })
 
 defineExpose({
-  // The docked palette (placed by the screen) picks through these.
+  // The docked palette (placed by the screen) picks and drags through these.
   pick,
+  drag: dragBlock,
   focusNode(id) {
     const b = boxOf(props.graph, id)
     if (!b) return
@@ -243,10 +380,10 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
+  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="({ node }) => { hideCard(); emit('select', baseOf(node.id)) }" @node-mouse-enter="onEnter" @node-mouse-leave="hideCard"
+      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="hideCard"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
@@ -261,6 +398,27 @@ defineExpose({
         <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
       </Controls>
     </VueFlow>
+    <!-- The drop preview: landing spot (red where it would cover a block), ⊕ on the aimed edge, the aimed port and a line to the spot. -->
+    <svg v-if="hint" class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+      <g :transform="`translate(${hint.vp.x} ${hint.vp.y}) scale(${hint.vp.zoom})`">
+        <path v-if="hint.port && hint.place" class="blk-drop-line" :d="`M${hint.port.x} ${hint.port.y}L${hint.place.x} ${hint.place.y + hint.place.h / 2}`" />
+        <rect v-if="hint.place" class="blk-drop-place" :class="{ 'blk-drop-bad': hint.bad }" :x="hint.place.x" :y="hint.place.y" :width="hint.place.w" :height="hint.place.h" />
+        <circle v-if="hint.port" class="blk-drop-port" :cx="hint.port.x" :cy="hint.port.y" />
+        <g v-if="hint.at" class="blk-drop-mark" :transform="`translate(${hint.at.x} ${hint.at.y})`"><circle /><text>+</text></g>
+      </g>
+    </svg>
+    <!-- The ghost: a compact block under the pointer, at the board's zoom over the board; on the document, above the palette. -->
+    <Teleport to="body">
+      <div v-if="ghost" class="blk-ghost" :class="{ 'blk-ghost-back': ghost.back }" :data-theme-legacy="legacy ? '' : undefined"
+        :style="{ translate: `${ghost.x}px ${ghost.y}px`, scale: ghost.scale }" aria-hidden="true">
+        <div class="blk-step grid size-24 place-items-center border bg-canvas">
+          <span class="blk-tile grid size-13 place-items-center" :class="TILE[KIND_FAMILY[ghost.kind]] ?? TILE.data">
+            <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" v-html="KIND_SVG[ghost.kind]" />
+          </span>
+        </div>
+        <div class="mt-2 w-24 text-center text-small font-semibold text-charcoal">{{ titleOf(ghost.kind) }}</div>
+      </div>
+    </Teleport>
     <BlockHoverCard v-if="hover" ref="cardRef" :facts="hover.facts" :at="hover.at" />
     <InsertPicker v-if="picker" :at="picker.at" :with-end="!!picker.target.port" @pick="insertPicked" @close="closePicker" />
   </div>

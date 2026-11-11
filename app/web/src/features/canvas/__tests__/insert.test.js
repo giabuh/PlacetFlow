@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newBlockOps } from '../model/blocks.js'
 import { applyOps, connectOps } from '../model/ops.js'
-import { insertOnEdgeOps, insertOnPortOps, makeRoomOps, nearestEdge, nearestFreePort, freePorts } from '../model/insert.js'
+import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps, makeRoomOps, nearestEdge, nearestFreePort, freePorts } from '../model/insert.js'
 
 const node = (id, kind, x, y = 0, props = {}) => ({ id, kind, name: id, position: { x, y }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
 const base = (nodes, edges = []) => ({
@@ -92,4 +92,24 @@ test('nearestFreePort ignores ports that have an edge', () => {
   assert.equal(nearestFreePort(g, { x: 1, y: 0 }, pts), null)
   assert.deepEqual(nearestFreePort(g, { x: 190, y: 0 }, pts), { source: 'B', port: 'out' })
   assert.equal(nearestFreePort(g, { x: 100, y: 0 }, pts), null)
+})
+
+test('an unconnected block dropped on an edge splits it, moves next to the source and makes room', () => {
+  const g = base([node('A', 'lookup', 0), node('B', 'lookup', 320), node('N', 'approval', 0, 500, { decisions: ['duyet', 'tu-choi'] })], [['f1', 'A', 'out', 'B']])
+  const next = applyOps(g, insertExistingOnEdgeOps(g, 'N', 'f1'))
+  assert.equal(edgeOf(next, 'A', 'out').target, 'N')
+  assert.equal(edgeOf(next, 'N', 'duyet').target, 'B')
+  assert.ok(!next.edges.some((e) => e.source === 'A' && e.target === 'B'))
+  assert.deepEqual(posOf(next, 'N'), { x: 320, y: 0 })
+  assert.deepEqual(posOf(next, 'B'), { x: 640, y: 0 })
+  assert.equal(next.nodes.length, 3)
+})
+
+test('only an unconnected block with an input and an output can be inserted that way', () => {
+  const g = base([node('A', 'lookup', 0), node('B', 'lookup', 320), node('C', 'lookup', 0, 300), node('D', 'lookup', 320, 300), node('fin', 'end', 0, 600, { outcome: 'approved' })],
+    [['f1', 'A', 'out', 'B'], ['f2', 'C', 'out', 'D']])
+  assert.throws(() => insertExistingOnEdgeOps(g, 'C', 'f1'), /connected/)
+  assert.throws(() => insertExistingOnEdgeOps(g, 'D', 'f1'), /connected/)
+  assert.throws(() => insertExistingOnEdgeOps(g, 'fin', 'f1'), /no output/)
+  assert.throws(() => insertExistingOnEdgeOps(g, 'A', 'nope'), /no edge/)
 })

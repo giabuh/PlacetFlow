@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import BlockList from './BlockList.vue'
 import { input } from '../../../ui/classes.js'
 
-const emit = defineEmits(['pick'])
+const emit = defineEmits(['pick', 'drag'])
 // The try panel needs the room: `away` hides the palette without touching the remembered choice.
 defineProps({ away: Boolean })
 const KEY = 'dxos.canvas.palette'
@@ -32,6 +32,6 @@ const ICON = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-pil
       <input v-model="q" type="search" aria-label="Tìm khối" placeholder="Tìm khối" :class="input" class="min-w-0 flex-1">
       <button type="button" aria-label="Thu gọn" :class="ICON" class="text-heading" @click="set(false)">×</button>
     </div>
-    <div class="p-3"><BlockList :query="q" @pick="emit('pick', $event)" /></div>
+    <div class="p-3"><BlockList :query="q" drags @pick="emit('pick', $event)" @drag="emit('drag', $event)" /></div>
   </section>
 </template>

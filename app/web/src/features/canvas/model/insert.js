@@ -27,27 +27,43 @@ export function makeRoomOps(graph, insertedId) {
   return moveOps(Object.fromEntries([...moved].map((id) => { const p = items.get(id).position; return [id, { x: p.x + dx, y: p.y }] })))
 }
 
-// Adds `kind` right of `source`, wires `source:port` to it, then the extra ops, and makes room: one undo step.
-function insertOps(graph, source, kind, port, extra) {
-  const src = byId(graph, source)
-  const { id, ops } = newBlockOps(graph, kind, { x: src.position.x + src.size.w + GAP, y: src.position.y })
-  let g = applyOps(graph, ops)
-  const all = [...ops]
+const rightOf = (src) => ({ x: src.position.x + src.size.w + GAP, y: src.position.y })
+
+// After `first` (which puts block `id` right of `source`), wires `source:port` to it, then the extra ops, and makes room: one undo step.
+function wireOps(graph, first, id, source, port, extra) {
+  let g = applyOps(graph, first)
+  const all = [...first]
   const step = (more) => { g = applyOps(g, more); all.push(...more) }
   step(extra.remove)
   step(connectOps(g, { source, port, target: id }))
   if (extra.target) {
     const out = portsOf(byId(g, id))[0]
-    if (out === undefined) throw new Error(`insert: ${kind} has no output to carry on`)
+    if (out === undefined) throw new Error(`insert: ${byId(g, id).kind} has no output to carry on`)
     step(connectOps(g, { source: id, port: out, target: extra.target }))
   }
-  return { id, ops: [...all, ...makeRoomOps(g, id)] }
+  return [...all, ...makeRoomOps(g, id)]
+}
+
+function insertOps(graph, source, kind, port, extra) {
+  const { id, ops } = newBlockOps(graph, kind, rightOf(byId(graph, source)))
+  return { id, ops: wireOps(graph, ops, id, source, port, extra) }
 }
 
 export function insertOnEdgeOps(graph, edgeId, kind) {
   const e = graph.edges.find((x) => x.id === edgeId)
   if (!e) throw new Error(`insert: no edge ${edgeId}`)
   return insertOps(graph, e.source, kind, e.port, { remove: [{ op: 'removeEdge', id: e.id }], target: e.target })
+}
+
+// A block on the board with no edge yet, dropped on an edge: it moves where an inserted block would go, then the same wiring.
+export function insertExistingOnEdgeOps(graph, nodeId, edgeId) {
+  const e = graph.edges.find((x) => x.id === edgeId)
+  if (!e) throw new Error(`insert: no edge ${edgeId}`)
+  const n = byId(graph, nodeId)
+  if (!n) throw new Error(`insert: no block ${nodeId}`)
+  if (n.kind === 'start') throw new Error('insert: the start has no input')
+  if (graph.edges.some((x) => x.source === nodeId || x.target === nodeId)) throw new Error(`insert: ${nodeId} is already connected`)
+  return wireOps(graph, moveOps({ [nodeId]: rightOf(byId(graph, e.source)) }), nodeId, e.source, e.port, { remove: [{ op: 'removeEdge', id: e.id }], target: e.target })
 }
 
 export const insertOnPortOps = (graph, { source, port }, kind) => insertOps(graph, source, kind, port, { remove: [] })

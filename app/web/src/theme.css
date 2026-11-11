@@ -371,6 +371,81 @@ main > [data-theme-legacy] {
   background: var(--color-paper);
 }
 
+/* Drag and drop (spec 2026-11-11 §4). The ghost is teleported to the document, outside .vue-flow and any theme scope (it
+   sets data-theme-legacy itself on the canvas page), so its rules hang off .blk-ghost alone; the drop marks live in the
+   board's own overlay and the settle on the block's card, on every board. Runtime place, size and scale are inline. */
+.blk-drag-from { opacity: 0.4; }
+.blk-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: 96px;
+  pointer-events: none;
+  opacity: 0.9;
+  rotate: 2deg;
+  transform-origin: 0 0;
+}
+.blk-ghost .blk-step {
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--color-blue) 45%, var(--color-canvas));
+  box-shadow: 0 18px 30px -10px color-mix(in srgb, var(--color-ink) 35%, transparent), 0 6px 12px -6px color-mix(in srgb, var(--color-ink) 20%, transparent);
+}
+.blk-ghost .blk-tile { border-radius: 15px; }
+.blk-ghost.blk-ghost-back {
+  opacity: 0;
+  rotate: 0deg;
+  transition: translate 200ms ease, scale 200ms ease, rotate 200ms ease, opacity 200ms ease;
+}
+.vue-flow .vue-flow__edge.blk-drop-edge .vue-flow__edge-path {
+  stroke: var(--color-blue);
+  stroke-width: 2.5;
+}
+.blk-drop-place {
+  rx: 22px;
+  fill: color-mix(in srgb, var(--color-blue) 5%, transparent);
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.blk-drop-place.blk-drop-bad {
+  fill: color-mix(in srgb, var(--color-red) 5%, transparent);
+  stroke: var(--color-red);
+}
+.blk-drop-line {
+  fill: none;
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.blk-drop-port {
+  r: 7px;
+  fill: var(--color-blue);
+  stroke: color-mix(in srgb, var(--color-blue) 25%, transparent);
+  stroke-width: 10px;
+}
+.blk-drop-mark circle {
+  r: 11px;
+  fill: var(--color-blue);
+  stroke: var(--color-canvas);
+  stroke-width: 2;
+}
+.blk-drop-mark text {
+  fill: var(--color-canvas);
+  font-size: 16px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.vue-flow .blk-settle { animation: blk-settle 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes blk-settle {
+  from { scale: 0.92; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blk-ghost.blk-ghost-back { transition: none; }
+  .vue-flow .blk-settle { animation: none; }
+}
+
 @layer base {
   body {
     margin: 0;

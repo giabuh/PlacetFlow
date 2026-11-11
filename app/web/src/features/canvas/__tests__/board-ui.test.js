@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { register } from 'node:module'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
+import { newBlockOps, newGraph } from '../model/blocks.js'
+import { dropOps } from '../model/board-events.js'
+import { insertExistingOnEdgeOps } from '../model/insert.js'
+import { applyOps } from '../model/ops.js'
+
+// The pointer-drag tests mount CanvasBoard over the Vue Flow stand-in (as board-copy-ui.test.js does).
+const stub = new URL('./vue-flow-stub.js', import.meta.url).href
+register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, next) {
+  return s === '@vue-flow/core' && c.parentURL !== ${JSON.stringify(stub)} ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(s, c)
+}`)}`)
+const { mountSfc } = await import('../../../../dev/mount-sfc.mjs')
 
 test('the palette lists the groups, labels its search and keeps Sắp có disabled', async () => {
   const html = await renderSfc('features/canvas/components/Palette.vue', { editing: false })
@@ -185,4 +197,109 @@ test('the hover card keeps +N outside the clipped chip box, however long the chi
   const html = await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: true } })
   assert.match(html, /<span class="flex-none pl-0\.5 text-fog">\+2<\/span>/)
   assert.ok(html.indexOf('+2') > html.indexOf('overflow-hidden') && html.indexOf('</div>', html.indexOf('overflow-hidden')) < html.indexOf('+2'))
+})
+
+// A window whose listeners a test fires by hand; a card that only answers what the board asks of it.
+function fakeWindow() {
+  const on = {}
+  globalThis.window = { addEventListener: (t, f) => (on[t] ??= new Set()).add(f), removeEventListener: (t, f) => on[t]?.delete(f) }
+  return { fire: (t, e) => [...(on[t] ?? [])].forEach((f) => f(e)), listening: () => Object.values(on).reduce((k, set) => k + set.size, 0) }
+}
+const paletteCard = { classList: { add() {}, remove() {} }, getBoundingClientRect: () => ({ left: 0, top: 0 }) }
+const at = (x, y) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, key: '', preventDefault() {} })
+
+async function mountBoard(graph) {
+  const win = fakeWindow()
+  const events = []
+  let api = null
+  const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph, ref: (r) => { api = r }, onOps: (ops) => events.push(['ops', ops]), onSelect: () => {} })
+  page.find((p) => p['aria-label'] === 'Khung vẽ').getBoundingClientRect = () => ({ left: 0, top: 0, right: 2400, bottom: 2400, width: 2400, height: 2400 })
+  const done = () => { page.unmount(); delete globalThis.window }
+  return { win, events, api, page, flow: () => page.need('flow').props, done }
+}
+
+test('a palette block dragged onto an empty spot lands there, snapped to the grid, as one ops emit', async () => {
+  const g = newGraph({ managers: [] })
+  const { win, events, api, page, done } = await mountBoard(g)
+  try {
+    api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
+    win.fire('pointermove', at(1500, 1500))
+    win.fire('pointermove', at(1650, 1645))
+    await page.settle()
+    win.fire('pointerup', at(1650, 1645))
+    await page.settle()
+    assert.equal(events.length, 1)
+    assert.deepEqual(events[0][1], dropOps(g, 'lookup', { x: 1648, y: 1648 }))
+    assert.equal(win.listening(), 0)
+  } finally { done() }
+})
+
+test('Esc mid-drag, a release off the board or over a block drops nothing', async () => {
+  const g = newGraph({ managers: [] })
+  const { win, events, api, page, done } = await mountBoard(g)
+  try {
+    api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
+    win.fire('pointermove', at(1500, 1500))
+    win.fire('keydown', { key: 'Escape', preventDefault() {} })
+    win.fire('pointerup', at(1500, 1500))
+    api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
+    win.fire('pointerup', at(3000, 100)) // off the board
+    api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
+    win.fire('pointerup', at(600, 30)) // on the approved outcome
+    await page.settle()
+    assert.equal(events.length, 0)
+    assert.equal(win.listening(), 0)
+  } finally { done() }
+})
+
+test('a palette block dropped on an edge inserts there; the edge is marked while aimed at', async () => {
+  const base = newGraph({ managers: [] })
+  const g = { ...base, edges: [{ id: 'f1', source: 'start', port: 'out', target: 'end-approved', label: '' }] }
+  const { win, events, api, page, flow, done } = await mountBoard(g)
+  try {
+    const mid = flow().edges.find((e) => e.id === 'f1').data.route.mid
+    api.drag({ kind: 'lookup', event: at(10, 10), card: paletteCard })
+    win.fire('pointermove', at(mid.x, mid.y + 10))
+    await page.settle()
+    assert.match(flow().edges.find((e) => e.id === 'f1').class, /blk-drop-edge/)
+    win.fire('pointerup', at(mid.x, mid.y + 10))
+    await page.settle()
+    assert.deepEqual(events, [['ops', dropOps(g, 'lookup', mid, { target: { edge: 'f1' } })]])
+    assert.ok(events[0][1].some((o) => o.op === 'removeEdge' && o.id === 'f1'))
+    assert.doesNotMatch(flow().edges.find((e) => e.id === 'f1').class, /blk-drop-edge/)
+  } finally { done() }
+})
+
+test('an unconnected block let go over an edge is inserted into it instead of moved', async () => {
+  const base = newGraph({ managers: [] })
+  const add = newBlockOps(base, 'lookup', { x: 200, y: 400 })
+  const g = { ...applyOps(base, add.ops), edges: [{ id: 'f1', source: 'start', port: 'out', target: 'end-approved', label: '' }] }
+  const { events, page, flow, done } = await mountBoard(g)
+  try {
+    const mid = flow().edges.find((e) => e.id === 'f1').data.route.mid
+    const node = { id: add.id, position: { x: mid.x - 48, y: mid.y - 48 } }
+    flow().onNodeDragStart({ node, nodes: [node] })
+    flow().onNodeDrag({ node })
+    flow().onNodesChange([{ id: add.id, type: 'position', dragging: false }])
+    await page.settle()
+    assert.deepEqual(events, [['ops', insertExistingOnEdgeOps(g, add.id, 'f1')]])
+  } finally { done() }
+})
+
+test('a palette card picks on a click and hands over its drag past 4px, then its click picks nothing', async () => {
+  const events = []
+  const page = await mountSfc('features/canvas/components/BlockList.vue', { drags: true, onPick: (k) => events.push(['pick', k]), onDrag: (d) => events.push(['drag', d.kind]) })
+  const button = page.find((p) => typeof p.onPointerdown === 'function')
+  const press = (e) => button.props.onPointerdown({ ...e, currentTarget: paletteCard })
+  press(at(10, 10))
+  button.props.onPointermove(at(12, 11))
+  button.props.onPointerup(at(12, 11))
+  button.props.onClick({})
+  press(at(10, 10))
+  button.props.onPointermove(at(20, 10))
+  button.props.onClick({})
+  assert.equal(events.length, 2)
+  assert.equal(events[0][0], 'pick')
+  assert.deepEqual(events[1], ['drag', events[0][1]])
+  page.unmount()
 })

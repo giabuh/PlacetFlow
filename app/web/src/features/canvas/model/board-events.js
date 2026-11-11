@@ -72,10 +72,11 @@ export function opsFromLayout(graph, at) {
 }
 
 // Ops for a block dropped at a flow point: on an edge it splits it, near a free port it connects from it, else it is just placed.
-// edgePaths: edge id -> sampled points; portPoints: "node:port" -> point (both measured from the rendered board).
-export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {} } = {}) {
-  const edge = nearestEdge(graph, point, edgePaths)
-  const port = edge ? null : nearestFreePort(graph, point, portPoints)
+// edgePaths: edge id -> sampled points; portPoints: "node:port" -> point. `target` (from dropTarget, null for none) skips
+// those tests, so the drop makes exactly the insert its preview showed.
+export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {}, target } = {}) {
+  const edge = target === undefined ? nearestEdge(graph, point, edgePaths) : target?.edge
+  const port = target === undefined ? (edge ? null : nearestFreePort(graph, point, portPoints)) : target?.port
   try {
     if (edge) return insertOnEdgeOps(graph, edge, kind).ops
     if (port) return insertOnPortOps(graph, port, kind).ops

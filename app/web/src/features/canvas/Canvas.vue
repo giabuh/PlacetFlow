@@ -713,7 +713,7 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       </div>
       <div class="flex min-h-0 flex-1">
-        <Palette :away="side === 'try'" @pick="board.pick($event)" />
+        <Palette :away="side === 'try'" @pick="board.pick($event)" @drag="board.drag($event)" />
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog"
