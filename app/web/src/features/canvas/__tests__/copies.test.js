@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from '../model/copies.js'
 import { bodySize, portLabelReserve, portOffset, COPY_D, COPY_GAP } from '../model/geometry.js'
 import { PORT_LABEL } from '../model/blocks.js'
+import { opsFromKey } from '../model/board-events.js'
 import { splitGraph } from './split-graph.js'
 
 test('copy ids carry the end and the edge', () => {
@@ -64,4 +65,16 @@ test('Delete on a copy targets its edge only while its end is the selection and 
   // 2 → 1: once that Delete removed no2, the end is one block again and the next Delete removes the end
   g.edges = g.edges.filter((e) => e.id !== 'no2')
   assert.equal(deleteTarget(g, 'end-rejected', 'end-rejected#no2'), 'end-rejected')
+})
+
+test('with 3 incoming edges, Delete on a copy removes only its edge and a second Delete removes nothing', () => {
+  const g = splitGraph()
+  g.nodes.push({ ...structuredClone(g.nodes.find((n) => n.id === 'approval2')), id: 'approval3', position: { x: 500, y: 300 } })
+  g.edges.push({ id: 'ok3', source: 'approval1', port: 'tu-choi', target: 'approval3', label: '' }, { id: 'no3', source: 'approval3', port: 'tu-choi', target: 'end-rejected', label: '' })
+  assert.equal(copiesOf(g).length, 3)
+  const del = { key: 'Delete' }
+  assert.deepEqual(opsFromKey(g, 'end-rejected', del, 'end-rejected#no3'), [{ op: 'removeEdge', id: 'no3' }])
+  g.edges = g.edges.filter((e) => e.id !== 'no3') // the op applied: two copies remain, the end is still split
+  assert.equal(deleteTarget(g, 'end-rejected', 'end-rejected#no3'), null)
+  assert.equal(opsFromKey(g, 'end-rejected', del, 'end-rejected#no3'), null)
 })

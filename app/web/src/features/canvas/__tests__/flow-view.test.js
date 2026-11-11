@@ -225,14 +225,16 @@ test('a split end is drawn as one copy per incoming edge: not draggable, not a c
   assert.match(edges.no1.ariaLabel, /tới Bị từ chối$/)
 })
 
-test('try overlay: a copy is visited only when its end and its edge source both are', () => {
+test('try overlay: only the copy whose edge was taken is visited, current and chipped', () => {
   const g = splitGraph()
-  const overlay = { mode: 'try', visited: new Set(['start', 'approval1', 'end-rejected']), edges: new Set(['s', 'no1']), chips: { 'end-rejected': 'Từ chối' }, current: 'end-rejected' }
+  const mark = (n, id) => [n[id].data.tried, n[id].data.chip, n[id].data.current]
+  // start → approval1 → approval2 → end: both sources were visited, only no2 was taken
+  const overlay = { mode: 'try', visited: new Set(['start', 'approval1', 'approval2', 'end-rejected']), edges: new Set(['s', 'ok1', 'no2']), chips: { 'end-rejected': 'Từ chối' }, current: 'end-rejected' }
   const n = byId(toFlowNodes(g, { overlay }))
-  assert.deepEqual([n['end-rejected#no1'].data.tried, n['end-rejected#no1'].data.chip, n['end-rejected#no1'].data.current], ['visited', 'Từ chối', true])
-  assert.deepEqual([n['end-rejected#no2'].data.tried, n['end-rejected#no2'].data.chip, n['end-rejected#no2'].data.current], ['dim', null, false])
-  const none = byId(toFlowNodes(g, { overlay: { ...overlay, visited: new Set(['start', 'approval1', 'approval2']) } }))
-  assert.equal(none['end-rejected#no1'].data.tried, 'dim')
+  assert.deepEqual(mark(n, 'end-rejected#no2'), ['visited', 'Từ chối', true])
+  assert.deepEqual(mark(n, 'end-rejected#no1'), ['dim', null, false])
+  const early = byId(toFlowNodes(g, { overlay: { ...overlay, visited: new Set(['start', 'approval1']), edges: new Set(['s', 'no1']) } }))
+  assert.equal(early['end-rejected#no1'].data.tried, 'dim') // the end itself was not reached yet
 })
 
 test('a note on a split end is drawn above its first copy and links to it', () => {

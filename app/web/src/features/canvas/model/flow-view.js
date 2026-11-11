@@ -82,7 +82,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
     }
   }
   const blocks = graph.nodes.filter((n) => (!shown || shown.has(n.id)) && !ends.has(n.id)).map(view)
-  // A copy is its end's card at the copy's place; it marks the edge it stands for (try: visited only when its source was too).
+  // A copy is its end's card at the copy's place; it marks the edge it stands for (try: visited only when its edge was taken).
   const copies = copiesOf(graph)
   const copyNodes = copies.flatMap((c) => {
     const edge = graph.edges.find((e) => e.id === c.edgeId)
@@ -90,7 +90,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
     const end = view(graph.nodes.find((n) => n.id === c.endId))
     const data = { ...end.data, copyOf: c.endId, unconnected: false }
     if (overlay?.mode === 'try') {
-      const reached = data.tried === 'visited' && set(overlay.visited).has(edge.source)
+      const reached = data.tried === 'visited' && set(overlay.edges).has(c.edgeId)
       Object.assign(data, { tried: reached ? 'visited' : 'dim', chip: reached ? data.chip : null, current: reached && data.current })
     } else if (overlay?.mode === 'path') data.role = overlay.path.some((id, i) => id === edge.source && overlay.path[i + 1] === c.endId) ? 'path' : 'dim'
     return [{ ...end, id: c.id, position: { x: c.x, y: c.y }, width: c.w, height: c.h, draggable: false, connectable: false, data }]

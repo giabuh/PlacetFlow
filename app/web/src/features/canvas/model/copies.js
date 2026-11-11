@@ -6,6 +6,7 @@ import { bodySize, portOffset, portLabelReserve, COPY_D, COPY_GAP } from './geom
 import { splitEnds, labelsOf as layoutLabels, NOTE_GAP } from './layout.js'
 
 export const copyId = (endId, edgeId) => `${endId}#${edgeId}`
+// Safe: imported BPMN ids are NCNames and generated ids are letters, digits and dashes, so no real id holds a '#'.
 export const isCopy = (id) => typeof id === 'string' && id.includes('#')
 export const baseOf = (id) => (isCopy(id) ? id.slice(0, id.indexOf('#')) : id)
 export const edgeOfCopy = (id) => (isCopy(id) ? id.slice(id.indexOf('#') + 1) : null)
@@ -32,10 +33,14 @@ export function copiesOf(graph, labelsOf = reserveLabels(graph)) {
   return out
 }
 
-// What Delete removes: the clicked copy's edge while its end is the selection and the copy is still drawn (its own Delete
-// may have turned the end back into one block), else the selection itself.
-export const deleteTarget = (graph, selection, copy) =>
-  (copy && selection && baseOf(copy) === selection && copiesOf(graph).some((c) => c.id === copy) ? edgeOfCopy(copy) : selection)
+// What Delete removes: the clicked copy's edge while its end is the selection and the copy is still drawn, the end itself
+// once it is one block again (the copy's own Delete took it to one edge), else the selection.
+// While the end is still split but that copy is gone, Delete does nothing: an end is never removed through a copy.
+export function deleteTarget(graph, selection, copy) {
+  if (!copy || !selection || baseOf(copy) !== selection) return selection
+  if (copiesOf(graph).some((c) => c.id === copy)) return edgeOfCopy(copy)
+  return splitEnds(graph).has(selection) ? null : selection
+}
 
 // Where a note attached to a split end is drawn: stacked above that end's first copy, as layout stacks notes above a block.
 export function notePlaces(graph, copies = copiesOf(graph)) {

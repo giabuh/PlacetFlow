@@ -76,14 +76,20 @@ export function labelsOf(node, edges) {
 
 export function autoLayout(graph) {
   const ends = splitEnds(graph)
-  const blockIds = new Set(graph.nodes.filter((n) => !ends.has(n.id)).map((n) => n.id)) // a split end has no place of its own, so its notes go free
+  const blockIds = new Set(graph.nodes.filter((n) => !ends.has(n.id)).map((n) => n.id))
+  // A split end has no place of its own: the board draws its notes above its first copy (copies.js), beside the source of
+  // its first incoming edge, so that source reserves their height and width. They get no position here.
+  const firstSource = {}
+  for (const e of graph.edges) if (ends.has(e.target) && blockIds.has(e.source)) firstSource[e.target] ??= e.source
   const attached = {}
+  const riding = {}
   const free = []
   for (const note of graph.notes ?? []) {
     if (blockIds.has(note.attachedTo)) (attached[note.attachedTo] ??= []).push(note)
+    else if (firstSource[note.attachedTo]) (riding[firstSource[note.attachedTo]] ??= []).push(note)
     else free.push(note)
   }
-  const above = (n) => (attached[n.id] ?? []).reduce((sum, note) => sum + note.size.h + NOTE_GAP, 0)
+  const above = (n) => [...(attached[n.id] ?? []), ...(riding[n.id] ?? [])].reduce((sum, note) => sum + note.size.h + NOTE_GAP, 0)
 
   const out = outEdges(graph)
   const back = backEdges(graph)
@@ -97,6 +103,7 @@ export function autoLayout(graph) {
     const end = graph.nodes.find((n) => n.id === e.target)
     extraW[e.source] = (extraW[e.source] ?? 0) + COPY_GAP + COPY_D + CHAR_W * (end.name?.trim() || titleOf('end')).length
   }
+  for (const [id, notes] of Object.entries(riding)) extraW[id] = Math.max(extraW[id], COPY_GAP + Math.max(...notes.map((n) => n.size.w)))
 
   const g = new dagre.graphlib.Graph({ multigraph: true })
   g.setGraph({ rankdir: 'LR', nodesep: 84, ranksep: 90, ranker: 'network-simplex' })

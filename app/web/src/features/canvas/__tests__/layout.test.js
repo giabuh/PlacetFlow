@@ -5,6 +5,8 @@ import { autoLayout, splitEnds, backEdges, mainPath } from '../model/layout.js'
 import { readFileSync } from 'node:fs'
 import { newGraph, PORT_LABEL } from '../model/blocks.js'
 import { bodySize, layoutBox } from '../model/geometry.js'
+import { notePlaces } from '../model/copies.js'
+import { splitGraph } from './split-graph.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -154,4 +156,19 @@ test('mua-sam: no overlap, port order, one main-path row, back edges go left, st
   const cys = mainPath(mua).filter((id) => !split.has(id)).map((id) => p[id].y + bodySize(mua.nodes.find((n) => n.id === id)).h / 2)
   assert.equal(new Set(cys).size, 1)
   for (const e of mua.edges) if (back.has(e.id)) assert.ok(p[e.target].x <= p[e.source].x, e.id)
+})
+
+test('a note on a split end reserves room above its first copy source and stays out of the free row', () => {
+  const g = splitGraph()
+  g.notes.push(note('n1', 'end-rejected'), note('f1', null))
+  const a = autoLayout(g)
+  assert.ok(!a.n1) // drawn at a place derived from the copy, so the layout writes none
+  const laid = structuredClone(g)
+  for (const x of [...laid.nodes, ...laid.notes]) if (a[x.id]) x.position = a[x.id]
+  const at = notePlaces(laid).n1
+  const n1 = { id: 'n1', ...at, w: 200, h: 90 }
+  for (const b of laid.nodes.filter((x) => a[x.id])) assert.ok(!hit(n1, { id: b.id, ...a[b.id], ...layoutBox(b, PORT_LABEL(b)) }), `n1 on ${b.id}`)
+  const blocks = laid.nodes.filter((x) => a[x.id])
+  assert.ok(at.y >= 0) // inside the laid-out area (its top is 0), so in the height its source reserved, not above everything
+  assert.equal(a.f1.x, Math.min(...blocks.map((b) => a[b.id].x))) // the free row starts at the left, no slot for n1
 })

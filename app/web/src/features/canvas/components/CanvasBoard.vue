@@ -68,12 +68,15 @@ watch(() => props.selection, (s) => { if (baseOf(lastCopy) !== s) lastCopy = nul
 // Link mode: the next block clicked is the note's target; Escape or a click on the board cancels.
 function onNodeClick({ node }) {
   const id = baseOf(node.id)
-  lastCopy = isCopy(node.id) ? node.id : null
+  lastCopy = null
   if (linking.value && node.type === 'block') {
     emit('note-link', { id: linking.value, target: id })
     linking.value = null
   } else if (props.graph.nodes.find((n) => n.id === id)?.kind === 'start') emit('open-form', id)
-  else emit('select', id)
+  else {
+    lastCopy = isCopy(node.id) ? node.id : null
+    emit('select', id)
+  }
 }
 
 const send = (ops) => { if (ops?.length) emit('ops', ops) }
