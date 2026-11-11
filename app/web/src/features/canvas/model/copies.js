@@ -12,7 +12,7 @@ export const baseOf = (id) => (isCopy(id) ? id.slice(0, id.indexOf('#')) : id)
 export const edgeOfCopy = (id) => (isCopy(id) ? id.slice(id.indexOf('#') + 1) : null)
 
 // The port-label reserve autoLayout gives each source, so a copy lands in the room it reserved.
-const reserveLabels = (graph) => (n) => layoutLabels(n, graph.edges.filter((e) => e.source === n.id))
+export const reserveLabels = (graph) => (n) => layoutLabels(n, graph.edges.filter((e) => e.source === n.id))
 
 // Derived on every rebuild, never stored: right of the source port's label room, centred on the port's y. Edge order, so
 // the first copy of an end is the one of its first incoming edge.

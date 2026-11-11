@@ -3,8 +3,10 @@
 import { portsOf } from './contract.js'
 import { titleOf, KIND_ICON, PORT_LABEL } from './blocks.js'
 import { linesOf, summaryOf } from './summary.js'
-import { splitEnds } from './layout.js'
-import { copiesOf, copyId, notePlaces } from './copies.js'
+import { splitEnds, backEdges } from './layout.js'
+import { copiesOf, copyId, notePlaces, reserveLabels } from './copies.js'
+import { bodySize, portOffset, CHAR_W, COPY_D } from './geometry.js'
+import { boxesOf, assignLanes, routeOf } from './edge-route.js'
 
 const errors = (findings) => (findings ?? []).filter((f) => f.severity === 'error')
 
@@ -67,6 +69,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
     const open = (graph.imports?.unresolved ?? []).filter((u) => u.mappedTo === null && u.uses.some((use) => use.node === node.id))
     const summary = catalog ? summaryOf(node, graph, catalog) : NO_SUMMARY
     const labels = portLabels(node, graph, catalog)
+    const short = reserveLabels(graph)(node) // what the board writes beside the port; the sentence is the handle's title
     return {
       id: node.id, type: 'block', position: { x: node.position.x, y: node.position.y }, width: node.size.w, height: node.size.h,
       selected: selected.has(node.id),
@@ -74,7 +77,8 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
         kind: node.kind, name: node.name?.trim() ? node.name : titleOf(node.kind), title: titleOf(node.kind), icon: KIND_ICON[node.kind], hasInput: node.kind !== 'start',
         milestone: node.kind === 'start' || node.kind === 'end' ? node.kind : null, outcome: node.kind === 'end' ? node.props.outcome : null,
         unconnected: node.kind !== 'start' && !graph.edges.some((e) => e.target === node.id), summary,
-        rows: portsOf(node).map((port) => ({ port, label: labels[port], tone: toneOf(port), free: !graph.edges.some((e) => e.source === node.id && e.port === port), error: bad.some((f) => f.port === port) })),
+        h: bodySize(node).h,
+        rows: portsOf(node).map((port) => ({ port, label: labels[port], short: short[port], y: portOffset(node, port).y, tone: toneOf(port), free: !graph.edges.some((e) => e.source === node.id && e.port === port), error: bad.some((f) => f.port === port) })),
         errors: bad.length, warnings: mine.filter((f) => f.severity === 'warning').length,
         personal, unresolvedIds: open.map((u) => u.id),
         role: mark.role, tried: mark.tried, chip: mark.chip, current: mark.current, assistant: assistantNotes?.[node.id] ?? 0,
@@ -88,7 +92,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
     const edge = graph.edges.find((e) => e.id === c.edgeId)
     if (shown && !(shown.has(c.endId) && shown.has(edge.source))) return []
     const end = view(graph.nodes.find((n) => n.id === c.endId))
-    const data = { ...end.data, copyOf: c.endId, unconnected: false }
+    const data = { ...end.data, copyOf: c.endId, unconnected: false, h: c.h }
     if (overlay?.mode === 'try') {
       const reached = data.tried === 'visited' && set(overlay.edges).has(c.edgeId)
       Object.assign(data, { tried: reached ? 'visited' : 'dim', chip: reached ? data.chip : null, current: reached && data.current })
@@ -111,9 +115,30 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
   const path = overlay?.mode === 'path' ? overlay.path : []
   const taken = overlay?.mode === 'try' ? set(overlay.edges) : null
   const ends = splitEnds(graph)
+  const labelsFn = reserveLabels(graph)
+  const copies = copiesOf(graph, labelsFn)
+  const copyOfEdge = Object.fromEntries(copies.map((c) => [c.edgeId, c]))
+  // Copies are boxes too, the end name to their right included, so edges avoid both.
+  const extra = copies.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w + 8 + Math.min(160, Math.round(CHAR_W * (graph.nodes.find((n) => n.id === c.endId)?.name ?? '').length)), h: c.h }))
+  const boxes = boxesOf(graph, labelsFn, extra)
+  const back = backEdges(graph)
+  const geos = graph.edges.flatMap((e) => {
+    const src = graph.nodes.find((n) => n.id === e.source)
+    const dst = graph.nodes.find((n) => n.id === e.target)
+    if (!src || !dst) return []
+    const py = portsOf(src).includes(e.port) ? portOffset(src, e.port).y : bodySize(src).h / 2
+    const c = copyOfEdge[e.id]
+    const tx = c ? c.x : dst.position.x
+    const ty = c ? c.y + COPY_D / 2 : dst.position.y + portOffset(dst, 'in').y
+    return [{ id: e.id, sx: src.position.x + bodySize(src).w, sy: src.position.y + py, tx, ty, sourceId: e.source, targetId: c ? c.id : e.target, back: back.has(e.id) }]
+  })
+  const lanes = assignLanes(geos, boxes)
+  const endOf = Object.fromEntries(geos.map((x) => [x.id, x]))
   const flows = graph.edges.filter((e) => seen(e.source) && seen(e.target)).map((e) => {
     const from = graph.nodes.find((n) => n.id === e.source)
-    const data = { error: bad.has(e.id), label: e.label || '', tone: toneOf(e.port), insert: !overlay }
+    const geo = endOf[e.id]
+    const data = { error: bad.has(e.id), label: e.label || '', tone: toneOf(e.port), insert: !overlay, word: from ? labelsFn(from)[e.port] ?? '' : '' }
+    if (geo) Object.assign(data, { route: routeOf(geo, boxes, lanes), lane: lanes[e.id], geo, boxes })
     if (overlay?.mode === 'path') data.role = path.some((id, i) => id === e.source && path[i + 1] === e.target) ? 'path' : 'dim'
     if (taken) {
       data.tried = taken.has(e.id) ? 'visited' : 'dim'
@@ -123,7 +148,7 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
     const to = graph.nodes.find((n) => n.id === e.target)
     const portLabel = e.label || (from ? portLabels(from, graph, catalog)[e.port] : '') || ''
     const ariaLabel = `Dây${from && portsOf(from).length > 1 && portLabel ? ` ${portLabel}` : ''} từ ${nameOf(from)} tới ${nameOf(to)}`
-    return { id: e.id, source: e.source, sourceHandle: e.port, target: ends.has(e.target) ? copyId(e.target, e.id) : e.target, targetHandle: 'in', label: e.label, ariaLabel, type: 'flow', markerEnd: { type: 'arrowclosed', color: 'var(--color-steel)' }, data }
+    return { id: e.id, source: e.source, sourceHandle: e.port, target: ends.has(e.target) ? copyId(e.target, e.id) : e.target, targetHandle: 'in', label: e.label, ariaLabel, type: 'flow', markerEnd: { type: 'arrow', color: 'var(--color-steel)', width: 14, height: 14 }, data }
   })
   const first = {}
   for (const c of copiesOf(graph)) first[c.endId] ??= c.id // a note on a split end links to its first copy

@@ -246,3 +246,24 @@ test('a note on a split end is drawn above its first copy and links to it', () =
   const shown = new Set(['start', 'approval1', 'end-rejected'])
   assert.deepEqual(toFlowNodes(g, { overlay: { mode: 'reveal', shown } }).map((x) => x.id), ['start', 'approval1', 'end-rejected#no1'])
 })
+
+test('every edge carries a live route with a kind, and a loop edge is a back edge', () => {
+  const kinds = toFlowEdges(graph).filter((e) => e.type === 'flow').map((e) => e.data.route?.kind)
+  assert.ok(kinds.length > 0 && kinds.every((k) => ['bezier', 'lane', 'back'].includes(k)))
+  const g = splitGraph()
+  g.edges.find((e) => e.id === 'ok2').target = g.edges.find((e) => e.id === 'ok1').source // the second approval loops back to the first
+  const by = Object.fromEntries(toFlowEdges(g).map((e) => [e.id, e.data.route?.kind]))
+  assert.equal(by.ok2, 'back')
+  assert.notEqual(by.s, 'back')
+})
+
+test('rows carry the short port label and the port offset; copy edges end at the copy', () => {
+  const g = splitGraph()
+  const a1 = toFlowNodes(g).find((n) => n.id === g.nodes[3].id)
+  assert.deepEqual(a1.data.rows.map((r) => [r.port, r.short]), [['duyet', 'Duyệt'], ['tu-choi', 'Từ chối']])
+  assert.ok(a1.data.rows.every((r, i) => r.y === 48 + (i - 0.5) * 30))
+  const e = toFlowEdges(g).find((x) => x.id === 'no1')
+  const copy = toFlowNodes(g).find((n) => n.id === 'end-rejected#no1')
+  assert.equal(copy.data.h, 36)
+  assert.match(e.data.route.path, new RegExp(`${copy.position.x} ${copy.position.y + 18}$`))
+})

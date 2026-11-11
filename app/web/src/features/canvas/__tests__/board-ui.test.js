@@ -83,51 +83,67 @@ const card = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasIn
   rows: [{ port: 'duyet', label: 'Duyệt', tone: 'ok', free: false, error: false }, { port: 'tu-choi', label: 'Từ chối', tone: 'bad', free: true, error: false }] }
 const render = (data) => renderSfc('features/canvas/components/BlockNode.vue', { id: 'a1', data: { ...card, ...data } })
 
-test('a card shows its summary, the overflow count, free ports and the unconnected marker', async () => {
-  const html = await render({ summary: { lines: [{ icon: 'Aa', text: 'Tiêu đề *', muted: false }], more: 2 } })
-  assert.match(html, /Tiêu đề \*/)
-  assert.match(html, /\+ 2 mục nữa/)
-  assert.match(html, /aria-label="Thêm khối sau cổng Từ chối"/)
+test('a card shows free ports, short port labels and the unconnected marker; the summary is not on the card', async () => {
+  const rows = [{ port: 'duyet', label: 'Duyệt', short: 'Duyệt', y: 33, tone: 'ok', free: false, error: false }, { port: 'tu-choi', label: 'Từ chối câu dài', short: 'Từ chối', y: 63, tone: 'bad', free: true, error: false }]
+  const html = await render({ summary: { lines: [{ icon: 'Aa', text: 'Tiêu đề *', muted: false }], more: 2 }, rows, h: 96 })
+  assert.doesNotMatch(html, /Tiêu đề \*|mục nữa/)
+  assert.match(html, /aria-label="Thêm khối sau cổng Từ chối câu dài"/)
   assert.doesNotMatch(html, /aria-label="Thêm khối sau cổng Duyệt"/)
-  assert.match(html, /Chưa nối/)
-  assert.match(html, /text-green/)
-  assert.doesNotMatch(html, /border-dashed|Chưa nối vào luồng/)
+  assert.match(html, /text-green[^>]*top:33px[^>]*>Duyệt</)
+  assert.match(html, /top:63px[^>]*>Từ chối</)
+  assert.match(html, /data-handleid="duyet"[^>]*title="Duyệt"|title="Duyệt"[^>]*data-handleid="duyet"/)
+  assert.doesNotMatch(html, /bg-canvas border-dashed|Chưa nối vào luồng/)
   const loose = await render({ unconnected: true })
-  assert.match(loose, /border-dashed/)
-  assert.match(loose, /Chưa nối vào luồng/)
+  assert.match(loose, /bg-canvas border-dashed/)
+  assert.match(loose, /aria-label="Chưa nối vào luồng"/)
 })
 
-test('milestones are pill-shaped and steps are cards', async () => {
+test('milestones are shaped and steps are rounded squares with a family tint', async () => {
   const end = await render({ kind: 'end', milestone: 'end', outcome: 'rejected', hasInput: true, rows: [], unconnected: false })
   assert.match(end, /rounded-pill/)
   assert.match(end, /bg-red-tint/)
-  assert.doesNotMatch(await render({}), /class="w-full border[^"]*rounded-pill/)
-  assert.match(await render({}), /rounded-card/)
+  assert.doesNotMatch(await render({}), /rounded-pill bg-/)
+  assert.match(await render({}), /bg-canvas border-smoke/)
+  assert.match(await render({}), /bg-blue-tint text-blue/)
+  assert.match(await render({ kind: 'rule' }), /bg-paper text-steel/)
+  assert.match(await render({ kind: 'screening' }), /bg-violet\/10/)
 })
 
-test('an edge shows its own label and an insert button', async () => {
-  const html = await renderSfc('features/canvas/components/FlowEdge.vue', { id: 'f1', sourceX: 0, sourceY: 0, targetX: 200, targetY: 100, sourcePosition: 'right', targetPosition: 'left', data: { label: 'Duyệt', tone: 'ok', insert: true } })
+test('an edge draws its route, dashes a back edge and keeps the insert button', async () => {
+  const edge = (data) => renderSfc('features/canvas/components/FlowEdge.vue', { id: 'f1', sourceX: 0, sourceY: 0, targetX: 200, targetY: 100, sourcePosition: 'right', targetPosition: 'left', data })
+  const html = await edge({ tone: 'ok', insert: true, route: { kind: 'bezier', path: 'M0 0L200 100', mid: { x: 100, y: 50 } } })
   assert.match(html, /aria-label="Chèn khối vào đây"/)
-  assert.match(html, /text-green[^>]*>Duyệt/)
-  assert.doesNotMatch(await renderSfc('features/canvas/components/FlowEdge.vue', { id: 'f1', sourceX: 0, sourceY: 0, targetX: 200, targetY: 100, sourcePosition: 'right', targetPosition: 'left', data: { label: '', insert: false } }), /Chèn khối/)
+  assert.match(html, /d="M0 0L200 100"/)
+  assert.match(html, /<foreignObject x="90" y="40"/)
+  assert.doesNotMatch(html, /stroke-dasharray/)
+  assert.match(await edge({ tone: 'ok', insert: false, word: 'Không', route: { kind: 'back', path: 'M0 0L0 50', mid: { x: 100, y: 50 } } }), /stroke-dasharray:6 4[\s\S]*>Không</)
+  assert.doesNotMatch(await edge({ label: '', insert: false }), /Chèn khối/)
 })
 
-test('an edge label gets a comfortable box with its full text as tooltip; no label, no box', async () => {
-  const edge = (label) => renderSfc('features/canvas/components/FlowEdge.vue', { id: 'f1', sourceX: 0, sourceY: 0, targetX: 200, targetY: 100, sourcePosition: 'right', targetPosition: 'left', data: { label, tone: 'ok', insert: true } })
-  const html = await edge('Chuyển lên cấp trên duyệt')
-  assert.match(html, /<foreignObject x="6" [^>]*width="128"/)
-  assert.match(html, /<span title="Chuyển lên cấp trên duyệt" class="pointer-events-auto /)
-  assert.doesNotMatch(await edge(''), /pointer-events-auto/)
+test('an edge tags a label that differs from its port word, and only that', async () => {
+  const edge = (label, word) => renderSfc('features/canvas/components/FlowEdge.vue', { id: 'f1', sourceX: 0, sourceY: 0, targetX: 200, targetY: 100, sourcePosition: 'right', targetPosition: 'left', data: { label, word, tone: 'ok', insert: true } })
+  const html = await edge('Chuyển lên cấp trên duyệt', 'Duyệt')
+  assert.match(html, /<span title="Chuyển lên cấp trên duyệt" [^>]*>Chuyển lên cấp trên duyệt/)
+  assert.doesNotMatch(await edge('Duyệt', 'Duyệt'), /<span title/)
+  assert.doesNotMatch(await edge('', 'Duyệt'), /<span title/)
 })
 
-test('no repeated subtitle for a default name; unconnected ends are dashed without the warning text; the start is not a pill', async () => {
-  assert.doesNotMatch(await render({ name: 'Duyệt', title: 'Duyệt' }), /text-steel/)
-  assert.match(await render({ name: 'Duyệt 1', title: 'Duyệt' }), /text-steel[^>]*>Duyệt</)
+test('a copy is a small circle with the end name beside it and keeps its note handle', async () => {
+  const html = await render({ kind: 'end', milestone: 'end', outcome: 'rejected', copyOf: 'e1', name: 'Bị từ chối', h: 36, rows: [], unconnected: false })
+  assert.match(html, />Bị từ chối</)
+  assert.match(html, /data-handleid="note"/)
+  assert.match(html, /data-handleid="in"/)
+  assert.match(html, /height:36px/)
+})
+
+test('no repeated subtitle for a default name; unconnected ends are dashed without the warning mark; the start is not a pill', async () => {
+  assert.doesNotMatch(await render({ name: 'Duyệt', title: 'Duyệt' }), /text-fog/)
+  assert.match(await render({ name: 'Duyệt 1', title: 'Duyệt' }), /text-fog[^>]*>Duyệt</)
   const end = await render({ kind: 'end', milestone: 'end', outcome: 'approved', unconnected: true, rows: [], summary: { lines: [], more: 0 } })
   assert.match(end, /border-dashed/)
   assert.doesNotMatch(end, /Chưa nối vào luồng/)
   const start = await render({ kind: 'start', milestone: 'start', hasInput: false, rows: [] })
-  assert.match(start, /rounded-lg/)
+  assert.match(start, /border-radius:44px 16px 16px 44px/)
   assert.doesNotMatch(start, /rounded-pill/)
 })
 
