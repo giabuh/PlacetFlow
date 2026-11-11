@@ -26,7 +26,8 @@ import { cardPlace } from '../model/hover-place.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { autoLayout, splitEnds } from '../model/layout.js'
 import { applyOps, cannotRemove } from '../model/ops.js'
-import { baseOf, boxOf, copyId, deleteTarget, isCopy } from '../model/copies.js'
+import { baseOf, boxOf, copiesOf, copyId, deleteTarget, isCopy } from '../model/copies.js'
+import { createRunDriver } from '../model/run-driver.js'
 import { toast } from '../../../ui/toast.js'
 
 const props = defineProps({
@@ -38,8 +39,9 @@ const props = defineProps({
   overlay: { type: Object, default: null },
   assistantNotes: { type: Object, default: () => ({}) },
   catalog: { type: Object, default: null },
+  tryOpen: { type: Boolean, default: false }, // the try panel is open: the minimap steps aside
 })
-const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup'])
+const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
 const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
 const legacy = inject('legacyTheme', false) // the drag ghost lives on the document, so it carries the canvas look itself
 const root = ref(null)
@@ -49,12 +51,14 @@ const linking = ref(null) // read by the provide below, so declared before it
 const nodes = shallowRef([])
 const edges = shallowRef([])
 const dragging = ref(false)
+const geoCache = new Map() // rendered edge paths by id, dropped whenever the edges are rebuilt
 let stale = false
 let settled = null // the block just dropped, which settles in once
 let dropEdge = null // the edge a drag aims at, drawn blue
 const edgeClass = (e) => (e.id === dropEdge ? 'blk-drop-edge ' : '') + (e.data.error ? 'edge-error' : e.data.role === 'dim' || e.data.tried === 'dim' ? 'opacity-40' : '')
 function rebuild() {
   stale = false
+  geoCache.clear()
   nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection, overlay: props.overlay, assistantNotes: props.assistantNotes, catalog: props.catalog })
     .map((n) => ({ ...n, height: undefined, ...(n.id === settled && { data: { ...n.data, settle: true } }) }))
   edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: e.id === props.selection, class: edgeClass(e) }))
@@ -169,6 +173,7 @@ const onConnect = (c) => send(opsFromConnect(props.graph, c))
 const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable="true"]')
 function onKey(e) {
   if (typing(e.target)) return
+  if (stepKeys && (e.key === 'ArrowRight' || e.key === ' ')) { e.preventDefault(); return driver.next() }
   if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection) {
     const why = cannotRemove(props.graph, [deleteTarget(props.graph, props.selection, lastCopy)])
     if (why) { e.preventDefault(); toast({ title: why, tone: 'bad' }); return }
@@ -374,7 +379,59 @@ watch(() => dimensions.value.width, (w) => {
   if (w > 0 && !fitted) { fitted = true; fit() }
 }, { immediate: true })
 
+// The animated run (spec 2026-11-11 §4): the dot rides the rendered path of the current edge, the camera follows it. The driver holds
+// the player and the camera; everything it needs from the DOM and Vue Flow comes from here. A dot and a viewport per frame stay in
+// refs of their own, so nothing in the overlay (and so no route) is rebuilt.
+const dot = shallowRef(null)
+const vp = ref({ x: 0, y: 0, zoom: 1 })
+const cardBox = ref(null)
+let stepKeys = false
+function edgeGeo(id) {
+  if (geoCache.has(id)) return geoCache.get(id)
+  const el = [...(root.value?.querySelectorAll?.('.vue-flow__edge-path') ?? [])].find((p) => p.id === id)
+  if (!el?.getTotalLength) return null
+  const length = el.getTotalLength()
+  const b = el.getBBox()
+  const g = { length, at: (t) => el.getPointAtLength(t * length), box: { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height } }
+  geoCache.set(id, g)
+  return g
+}
+// The block's body in flow coordinates; a split end is drawn as copies, so the copy of the edge that was taken answers for it.
+function bodyBox(id, via) {
+  const c = via ? copiesOf(props.graph).find((x) => x.edgeId === via && x.endId === id) : null
+  if (c) return { x0: c.x, y0: c.y, x1: c.x + c.w, y1: c.y + c.h }
+  const n = props.graph.nodes.find((x) => x.id === id)
+  if (!n) return null
+  const b = bodySize(n)
+  return { x0: n.position.x, y0: n.position.y, x1: n.position.x + b.w, y1: n.position.y + b.h }
+}
+const driver = createRunDriver({
+  getView: () => getViewport(),
+  setView: (v) => { vp.value = v; setViewport(v) },
+  canvas: () => dimensions.value,
+  fitZoom: () => startViewport(props.graph, dimensions.value, { minZoom: 0.2 })?.zoom ?? 0.2,
+  edge: edgeGeo,
+  box: bodyBox,
+  rowBox() {
+    const b = bodyBox(props.graph.nodes.find((n) => n.kind === 'start')?.id)
+    return b ? { y: (b.y0 + b.y1) / 2, top: b.y0, bottom: b.y1 + LABEL_H } : { y: 0, top: 0, bottom: 0 }
+  },
+  topInset: () => (cardBox.value?.offsetHeight ? cardBox.value.offsetHeight + 24 : 0),
+  reduced: () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  onDot: (p) => { dot.value = p },
+  onState: (s) => { stepKeys = s.stepMode && !s.done; emit('run-state', s) },
+})
+const onViewport = (v) => { vp.value = v; if (picker.value) closePicker() }
+onBeforeUnmount(() => driver.stop())
+
 defineExpose({
+  startRun: (steps, opts) => driver.start(steps, opts),
+  run: {
+    pause: () => driver.pause(), resume: () => driver.resume(), next: () => driver.next(), setStep: (on) => driver.setStep(on),
+    setSpeed: (n) => driver.setSpeed(n), restart: () => driver.restart(), stop: () => driver.stop(), focusNode: (id) => driver.focusNode(id),
+    viewPath: () => driver.viewPath(),
+    focusEdge: (id) => { const g = edgeGeo(id); if (g) driver.focusPoint(g.at(0.5)) },
+  },
   // The docked palette (placed by the screen) picks and drags through these.
   pick,
   drag: dragBlock,
@@ -404,17 +461,17 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey">
+  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="driver.userMoved()" @wheel.capture="driver.userMoved()">
     <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
+      @viewport-change="onViewport" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <template #node-note="p"><NoteNode v-bind="p" /></template>
       <template #edge-flow="p"><FlowEdge v-bind="p" /></template>
       <Background variant="dots" />
-      <MiniMap position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
+      <MiniMap v-if="!tryOpen" position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
         mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />
       <Controls position="bottom-left" :show-fit-view="false">
         <!-- Vue Flow's own fit ignores the readable-zoom rule and the 100% cap, so the board fits itself. -->
@@ -422,6 +479,14 @@ defineExpose({
         <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
       </Controls>
     </VueFlow>
+    <!-- The run's dot: a glowing disc on the current edge's path, drawn in flow coordinates. -->
+    <svg v-if="dot" class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+      <g class="blk-dot-layer" :transform="`translate(${vp.x} ${vp.y}) scale(${vp.zoom})`">
+        <circle class="blk-dot-halo" :cx="dot.x" :cy="dot.y" r="14" />
+        <circle class="blk-dot" :cx="dot.x" :cy="dot.y" r="6" />
+      </g>
+    </svg>
+    <div ref="cardBox" class="absolute top-3 left-3 z-20"><slot name="card" /></div>
     <!-- The drop preview: landing spot (red where it would cover a block), ⊕ on the aimed edge, the aimed port and a line to the spot. -->
     <svg v-if="hint" class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
       <g :transform="`translate(${hint.vp.x} ${hint.vp.y}) scale(${hint.vp.zoom})`">

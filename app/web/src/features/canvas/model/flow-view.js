@@ -144,10 +144,9 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
     const data = { error: bad.has(e.id), label: e.label || '', tone: toneOf(e.port), insert: !overlay, word: from ? labelsFn(from)[e.port] ?? '' : '' }
     if (geo) Object.assign(data, { route: routeOf(geo, boxes, lanes), lane: lanes[e.id], geo, boxes })
     if (overlay?.mode === 'path') data.role = path.some((id, i) => id === e.source && path[i + 1] === e.target) ? 'path' : 'dim'
-    if (taken) {
-      data.tried = taken.has(e.id) ? 'visited' : 'dim'
-      data.running = taken.has(e.id) && e.target === overlay.current
-    }
+    // Only the ways out of a visited block that were not taken dim; the rest of the board stays as drawn.
+    if (taken) data.tried = taken.has(e.id) ? 'visited' : set(overlay.visited).has(e.source) ? 'dim' : null
+    if (overlay?.mode === 'coverage') data.uncovered = set(overlay.uncovered).has(e.id)
     const nameOf = (n) => (n?.name?.trim() ? n.name : n ? titleOf(n.kind) : '')
     const to = graph.nodes.find((n) => n.id === e.target)
     const portLabel = e.label || (from ? portLabels(from, graph, catalog)[e.port] : '') || ''

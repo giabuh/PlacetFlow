@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- A flow edge: its live route (bezier, lane around blocks, or dashed back edge) with a small open arrowhead, a tag for a label the user set, a ⊕ insert button at the middle of the path shown on hover, and a dot that travels along it once each time it becomes the current try step, unless motion is reduced. -->
+<!-- A flow edge: its live route (bezier, lane around blocks, or dashed back edge) with a small open arrowhead, a tag for a label the user set, a ⊕ insert button at the middle of the path shown on hover, and a red dashed mark with a badge when the coverage view says no try-run goes through it. -->
 <script setup>
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, inject } from 'vue'
 import { BaseEdge, getBezierPath } from '@vue-flow/core'
 import { insertSpot, routeOf } from '../model/edge-route.js'
 
@@ -35,25 +35,16 @@ const tag = computed(() => {
   return l && !(props.data.word ?? '').toLowerCase().includes(l.toLowerCase()) ? props.data.label : ''
 })
 const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
-const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-// Hidden until the run starts and again once it ends, so the dot never rests at the flow origin.
-const run = ref(null)
-const moving = ref(false)
-watch(() => props.data?.running, async (on) => {
-  if (!on) return
-  moving.value = true
-  await nextTick()
-  run.value?.beginElement?.()
-}, { immediate: true })
 </script>
 
 <template>
   <g class="group" :class="{ 'blk-dim': dim }">
     <BaseEdge :id="id" :path="edgePath" :marker-end="markerEnd" :style="[style, back ? { strokeDasharray: '6 4' } : null]" :interaction-width="16" />
     <path v-if="out" class="blk-flow-dash" :d="edgePath" />
-    <circle v-if="!still" r="5" fill="currentColor" class="text-blue" :visibility="moving ? 'visible' : 'hidden'">
-      <animateMotion ref="run" begin="indefinite" dur="1.2s" repeatCount="1" fill="freeze" :path="edgePath" @endEvent="moving = false" />
-    </circle>
+    <path v-if="data?.uncovered" class="blk-uncovered" :d="edgePath" />
+    <foreignObject v-if="data?.uncovered" :x="spot.x - 52" :y="spot.y - 10" width="104" height="20" class="overflow-visible">
+      <span class="blk-uncovered-badge pointer-events-none inline-block">✕ chưa đi qua</span>
+    </foreignObject>
     <!-- A label the user set that differs from the port's own word sits just under the path's start; a back edge names its port on the lane. -->
     <foreignObject v-if="tag" :x="sourceX + 8" :y="sourceY + 4" height="20" width="128" class="overflow-visible">
       <span :title="tag" class="pointer-events-auto inline-block max-w-full truncate rounded-lg border border-ash bg-canvas px-1.5 text-micro font-semibold leading-tight" :class="TONE[data.tone] ?? TONE.neutral">{{ tag }}</span>

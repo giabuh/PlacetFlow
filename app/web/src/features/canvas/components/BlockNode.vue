@@ -11,7 +11,7 @@ const board = inject('canvas-board', null)
 const RING = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
 // A reached outcome lights up by what it is, beyond its static tint.
 const reached = () => (props.data.milestone === 'end' ? { approved: 'ring-4 ring-green', rejected: 'ring-4 ring-red' }[props.data.outcome] : null)
-const ring = () => [RING[props.data.role], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? reached() ?? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4' : '']
+const ring = () => [RING[props.data.role], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? reached() ?? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
 const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
 const DOT = { ok: 'handle-ok', bad: 'handle-bad', warn: 'handle-warn' }
 const OUTCOME = { approved: 'border-green bg-green-tint text-green', rejected: 'border-red bg-red-tint text-red-deep' }

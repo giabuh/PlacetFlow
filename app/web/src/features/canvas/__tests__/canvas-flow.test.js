@@ -23,13 +23,18 @@ register(`data:text/javascript,${encodeURIComponent(`
     if (url.endsWith('/canvas/components/CanvasBoard.vue')) return { format: 'module', shortCircuit: true, source: \`
       import { h } from 'vue'
       export default {
-        props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object },
-        emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup'],
-        setup(props, { emit, expose }) {
-          const board = { props, emit, focused: [], revealed: [] }
+        props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object, tryOpen: Boolean },
+        emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'],
+        setup(props, { emit, expose, slots }) {
+          const board = { props, emit, focused: [], revealed: [], started: [], calls: [] }
           globalThis.canvasBoard = board
-          expose({ focusNode(id) { board.focused.push(id); emit('select', id) }, revealNode(id) { board.revealed.push(id) }, viewCentre: () => ({ x: 400, y: 300 }), fit() {} })
-          return () => h('div', { id: 'board' })
+          const log = (name) => (...args) => board.calls.push([name, ...args])
+          expose({
+            focusNode(id) { board.focused.push(id); emit('select', id) }, revealNode(id) { board.revealed.push(id) }, viewCentre: () => ({ x: 400, y: 300 }),
+            fit: log('fit'), startRun(steps, opts) { board.started.push([steps, opts]) },
+            run: { pause: log('pause'), resume: log('resume'), next: log('next'), setStep: log('setStep'), setSpeed: log('setSpeed'), restart: log('restart'), stop: log('stop'), focusNode: log('focusNode'), viewPath: log('viewPath'), focusEdge: log('focusEdge') },
+          })
+          return () => h('div', { id: 'board' }, slots.card?.())
         },
       }\` }
     return next(url, context)
@@ -818,37 +823,101 @@ test('goiY comes back with a restored draft, and Đã đọc keeps only the note
   assert.equal(storage.getItem(`${NEW_KEY}.goiY`), null, 'discarding the draft drops its notes')
 })
 
-test('a dry-run answer lights the board, the step-through moves current, an edit clears it', async () => {
-  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }, { node: 'end-approved', port: null, edge: 'f1', why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
-  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
-  await screen.click('Bắt đầu vẽ')
-  await screen.emit('ops', [{ op: 'setProps', id: 'start', path: 'props.fields', value: [] }]) // no required title to fill before the run
+// A realistic answer: the start block, its edge out, the block after it.
+const startNode = BUNDLED.graph.nodes.find((n) => n.kind === 'start')
+const firstEdge = BUNDLED.graph.edges.find((e) => e.source === startNode.id)
+const TRY_ANSWER = { path: [{ node: startNode.id, port: 'out', edge: firstEdge.id, why: '' }, { node: firstEdge.target, port: null, edge: null, why: 'Số tiền lớn' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
+const state = (index, phase = 'pulse', over = {}) => ({ index, phase, paused: false, stepMode: false, done: false, speed: 1, ...over })
+
+test('"Chạy" plays the answer on the board; its state lights blocks and edges one by one, and an edit clears it', async () => {
+  const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
   await screen.click('▶ Chạy thử')
-  await screen.click('Chạy thử')
-  const { overlay } = screen.board.props
+  assert.equal(screen.board.props.tryOpen, true, 'the minimap steps aside')
+  await screen.click('▶ Chạy')
+  assert.equal(screen.board.started.length, 1)
+  assert.deepEqual(screen.board.started[0][0].map((x) => x.node), [startNode.id, firstEdge.target])
+  await screen.emit('run-state', state(0))
+  let { overlay } = screen.board.props
   assert.equal(overlay.mode, 'try')
-  assert.deepEqual([...overlay.visited], ['start'], 'blocks light up one by one: only the first so far')
-  assert.equal(overlay.current, 'start', 'the answer plays on its own, from the first block')
-  await screen.click('Sau ›')
-  assert.equal(screen.board.props.overlay.current, 'end-approved')
-  assert.deepEqual([...screen.board.props.overlay.visited], ['start', 'end-approved'])
-  assert.deepEqual([...screen.board.props.overlay.edges], ['f1'])
-  assert.deepEqual(screen.board.revealed, ['start', 'end-approved'], 'each step pans its block into view')
+  assert.deepEqual([...overlay.visited], [startNode.id], 'only the first block so far')
+  assert.equal(overlay.current, startNode.id)
+  assert.deepEqual([...overlay.edges], [], 'the way out is lit once the dot travels it')
+  await screen.emit('run-state', state(0, 'travel'))
+  assert.deepEqual([...screen.board.props.overlay.edges], [firstEdge.id])
+  await screen.emit('run-state', state(1))
+  assert.deepEqual([...screen.board.props.overlay.visited], [startNode.id, firstEdge.target])
+  assert.match(screen.text(), /Số tiền lớn/, 'the log shows the server\'s why')
   await screen.emit('ops', named('Đổi'))
   assert.equal(screen.board.props.overlay, null, 'an edit makes the answer stale')
+  assert.ok(screen.board.calls.some((c) => c[0] === 'stop'))
+})
+
+test('the log strip: step toggle is a pressed button, a line click pans there, and the result card shows at the end', async () => {
+  const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
+  await screen.click('▶ Chạy thử')
+  assert.match(screen.text(), /Chọn một kịch bản rồi bấm/)
+  await screen.click('▶ Chạy')
+  await screen.emit('run-state', state(1))
+  assert.equal(screen.named('run-step').props['aria-pressed'], false)
+  await screen.click('Từng bước')
+  assert.equal(screen.named('run-step').props['aria-pressed'], true)
+  assert.deepEqual(screen.board.calls.at(-1), ['setStep', true])
+  await screen.click('Bước tiếp ▶')
+  assert.deepEqual(screen.board.calls.at(-1), ['next'])
+  screen.named('run-line-0').props.onClick()
+  await settle()
+  assert.deepEqual(screen.board.calls.at(-1), ['focusNode', startNode.id])
+  await screen.click('Tạm dừng')
+  await screen.emit('run-state', state(1, 'pulse', { paused: true }))
+  assert.ok(screen.button('Tiếp tục'))
+  await screen.click('×2')
+  assert.deepEqual(screen.board.calls.at(-1), ['setSpeed', 2])
+  await screen.click('↻ Chạy lại')
+  assert.deepEqual(screen.board.calls.at(-1), ['restart'])
+  assert.ok(!screen.named('run-card'), 'no card while it runs')
+  await screen.emit('run-state', state(1, 'pulse', { done: true }))
+  assert.match(screen.named('run-card') ? textOf(screen.named('run-card')) : '', /Kết thúc: .*· 2 bước/)
+  await screen.click('Xem cả đường đi')
+  assert.deepEqual(screen.board.calls.at(-1), ['viewPath'])
+  await screen.click('Xem toàn bộ')
+  assert.deepEqual(screen.board.calls.at(-1), ['fit'])
+})
+
+test('"Chạy hết" posts one batch, marks the uncovered edges on the board and fits all', async () => {
+  const batch = (b) => ({ results: b.runs.map(() => TRY_ANSWER) })
+  const screen = await open({ routes: { '/admin/canvas/try-batch': batch } })
+  await screen.click('▶ Chạy thử')
+  await screen.click('▶ Chạy hết')
+  assert.equal(screen.posted('/admin/canvas/try-batch').length, 1)
+  const { overlay } = screen.board.props
+  assert.equal(overlay.mode, 'coverage')
+  assert.ok(overlay.uncovered.length > 0 && !overlay.uncovered.includes(firstEdge.id))
+  assert.deepEqual(screen.board.calls.at(-1), ['fit'])
+  assert.match(screen.text(), /Đã đi qua 1\/\d+ đường nối/)
 })
 
 test('closing the dry-run clears its overlay, and the data map replaces it', async () => {
-  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
-  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
-  await screen.click('Bắt đầu vẽ')
-  await screen.emit('ops', [{ op: 'setProps', id: 'start', path: 'props.fields', value: [] }]) // no required title to fill before the run
+  const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
   await screen.click('▶ Chạy thử')
-  await screen.click('Chạy thử')
+  await screen.click('▶ Chạy')
   assert.equal(screen.board.props.overlay.mode, 'try')
   await screen.click('◎ Bản đồ dữ liệu')
   assert.equal(screen.board.props.overlay, null)
   assert.ok(!screen.button('Đóng chạy thử'), 'one mode at a time')
+})
+
+test('the dry-run card hides under the inspector, still mounted, and comes back with its run', async () => {
+  const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
+  await screen.click('▶ Chạy thử')
+  await screen.click('▶ Chạy')
+  const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props.class.includes('pointer-events-none') && n.props.class.includes('right-3'))
+  await screen.emit('select', 'start')
+  assert.equal(stack().style.display, 'none')
+  assert.ok(screen.named('try-all'), 'the dry-run stays mounted')
+  screen.named('i-close').props.onClick()
+  await settle()
+  assert.notEqual(stack().style.display, 'none')
+  assert.equal(screen.board.props.overlay.mode, 'try')
 })
 
 test('a data map pick sets the data overlay, and the Inspector opens it on a variable', async () => {
@@ -1001,24 +1070,6 @@ test('export saves the Blob through a download link', async () => {
   assert.equal(links[0].download, 'duyet-de-cuong.zip')
   assert.match(links[0].href, /^blob:/)
   assert.equal(links[0].clicked, 1)
-})
-
-test('the dry-run card hides under the inspector, still mounted, and comes back with its answer', async () => {
-  const answer = { path: [{ node: 'start', port: 'out', edge: null, why: '' }], reasons: [], outcome: 'approved', stoppedAt: null, defaults: [] }
-  const screen = await open({ processKey: null, routes: { '/admin/canvas/try': () => answer } })
-  await screen.click('Bắt đầu vẽ')
-  await screen.emit('ops', [{ op: 'setProps', id: 'start', path: 'props.fields', value: [] }]) // no required title to fill before the run
-  await screen.click('▶ Chạy thử')
-  await screen.click('Chạy thử')
-  const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props.class.includes('pointer-events-none') && n.props.class.includes('right-3'))
-  await screen.emit('select', 'start')
-  assert.equal(stack().style.display, 'none')
-  assert.ok(screen.named('try-run'), 'the dry-run stays mounted')
-  screen.named('i-close').props.onClick()
-  await settle()
-  assert.notEqual(stack().style.display, 'none')
-  assert.match(screen.text(), /Kết quả: được duyệt/)
-  assert.equal(screen.board.props.overlay.mode, 'try')
 })
 
 test('full-mode import picks survive a graph change; an entry pick is cleared by one', async () => {

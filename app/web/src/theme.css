@@ -449,6 +449,31 @@ main > [data-theme-legacy] {
   pointer-events: none;
   animation: blk-flow 600ms linear infinite;
 }
+/* Chạy thử (spec 2026-11-11 §4): an edge no try-run walks is red dashed with a badge; the pulse on the current block. The run's dot
+   lives in the board's own overlay, outside .vue-flow, like the drop marks. */
+.vue-flow .blk-uncovered {
+  fill: none;
+  stroke: var(--color-red);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.vue-flow .blk-uncovered-badge {
+  border: 1px solid var(--color-red);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-red-deep);
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.blk-dot-halo { fill: color-mix(in srgb, var(--color-blue) 28%, transparent); }
+.blk-dot { fill: var(--color-canvas); stroke: var(--color-blue); stroke-width: 3; }
+.blk-dot-layer { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-blue) 70%, transparent)); }
+@keyframes blk-pulse { 50% { scale: 1.06; } }
+.vue-flow .blk-pulse { animation: blk-pulse 900ms ease-in-out infinite; }
 @keyframes blk-flow {
   to { stroke-dashoffset: -14; }
 }
@@ -460,6 +485,7 @@ main > [data-theme-legacy] {
   .blk-ghost.blk-ghost-back { transition: none; }
   .vue-flow .blk-settle { animation: none; }
   .vue-flow .blk-flow-dash { display: none; }
+  .vue-flow .blk-pulse { animation: none; }
 }
 
 @layer base {

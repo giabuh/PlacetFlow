@@ -93,9 +93,15 @@ test('try overlay: visited, dim, chips, the current block and the edge into it',
   assert.deepEqual([n[e.source].data.tried, n[e.target].data.chip, n[e.target].data.current, n[e.source].data.current], ['visited', 'Đạt', true, false])
   assert.equal(Object.values(n).find((x) => x.data.tried === 'dim') !== undefined, true)
   const edges = byId(toFlowEdges(graph, { overlay }))
-  assert.deepEqual([edges[e.id].type, edges[e.id].data.tried, edges[e.id].data.running], ['flow', 'visited', true])
-  assert.equal(toFlowEdges(graph, { overlay }).filter((x) => x.data.tried === 'dim').length, graph.edges.length - 1)
-  assert.equal(toFlowEdges(graph, { overlay: { ...overlay, current: 'other' } })[0].data.running, false)
+  assert.deepEqual([edges[e.id].type, edges[e.id].data.tried], ['flow', 'visited'])
+  const outOfVisited = graph.edges.filter((x) => x.id !== e.id && overlay.visited.has(x.source)).length
+  assert.equal(toFlowEdges(graph, { overlay }).filter((x) => x.data.tried === 'dim').length, outOfVisited)
+})
+
+test('coverage overlay marks the uncovered edges and takes the insert buttons away', () => {
+  const e = graph.edges[0]
+  const edges = byId(toFlowEdges(graph, { overlay: { mode: 'coverage', uncovered: [e.id] } }))
+  assert.deepEqual([edges[e.id].data.uncovered, edges[e.id].data.insert, edges[graph.edges[1].id].data.uncovered], [true, false, false])
 })
 
 test('path overlay marks the nodes and the edges between consecutive nodes', () => {
