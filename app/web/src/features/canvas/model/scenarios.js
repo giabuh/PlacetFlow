@@ -14,11 +14,12 @@ const DEFAULTS = { text: '', number: 0, boolean: false } // server/sources/looku
 const KIND = { string: 'text', long: 'number', enum: 'enum' }
 const COMPARE = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/
+const ORDER_OPS = ['<', '>', '<=', '>=']
 // shortcut: a number nothing compares with a literal starts at 50 triệu when its label reads as money, else at 10; upgrade
 // when a field carries a sample value.
 const SEED = 50_000_000
 const SMALL = 10
-const MONEY = /tiền|đồng|giá|ngân sách|định mức/i
+const MONEY = /(?<!\p{L})(tiền|đồng|giá|ngân sách|định mức)(?!\p{L})/iu
 const seedOf = (label) => (MONEY.test(label ?? '') ? SEED : SMALL)
 const FILLER = 'Chạy thử'
 const OTHER_TEXT = 'Giá trị khác'
@@ -33,8 +34,9 @@ const startOf = (graph) => graph.nodes.find((n) => n.kind === 'start')
 
 // The step of a number: a million when the value is a multiple of one, else a thousand, else 1.
 export const unitOf = (v) => (v && v % 1_000_000 === 0 ? 1_000_000 : v && v % 1000 === 0 ? 1000 : 1)
-export const fmtNumber = (n) => n.toLocaleString('vi-VN')
-const fmtName = (n) => (typeof n === 'number' && n && n % 1_000_000 === 0 ? `${fmtNumber(n / 1_000_000)} triệu` : typeof n === 'number' ? fmtNumber(n) : String(n))
+const fmtNumber = (n) => n.toLocaleString('vi-VN')
+// Money reads in millions ("50 triệu"); any other number reads as itself.
+const fmtName = (n, money) => (typeof n !== 'number' ? String(n) : money && n && n % 1_000_000 === 0 ? `${fmtNumber(n / 1_000_000)} triệu` : fmtNumber(n))
 
 // ---- prediction ----
 
@@ -134,29 +136,6 @@ function walk(graph, state, inputs, reread = null) {
   const visits = new Map()
   let reads = 0
   const done = (o) => ({ edges, steps, rows, tested, hitVars, end: null, stoppedAt: null, unknown: null, ...o })
-  let node = startOf(graph)
-  if (!node) return done({})
-  for (;;) {
-    const seen = (visits.get(node.id) ?? 0) + 1
-    if (seen > MAX_VISITS) return done({ stoppedAt: node.id })
-    visits.set(node.id, seen)
-    if (node.kind === 'end') {
-      steps.push({ node: node.id, port: null, edge: null })
-      return done({ end: node.id })
-    }
-    const s = stepOf(node, seen)
-    if (s.unknown) return done({ unknown: node.id })
-    if (s.stop) return done({ stoppedAt: node.id })
-    const edge = s.port === 'timer'
-      ? graph.edges.find((e) => e.id === node.timer.edge)
-      : graph.edges.find((e) => e.source === node.id && e.port === s.port)
-    steps.push({ node: node.id, port: s.port, edge: edge?.id ?? null, hits: s.hits ?? null, choice: s.choice })
-    if (!edge) return done({ stoppedAt: node.id })
-    edges.push(edge.id)
-    node = byId.get(edge.target)
-    if (!node) return done({ unknown: edge.source })
-  }
-
   function stepOf(node, seen) {
     if (node.timer && state.timeouts?.includes(node.id)) return { port: 'timer' }
     const { kind, props } = node
@@ -219,6 +198,29 @@ function walk(graph, state, inputs, reread = null) {
     }
     if (kind === 'issue') return { port: state.issueFails ? 'failed' : 'issued' }
     return { port: 'out' }
+  }
+
+  let node = startOf(graph)
+  if (!node) return done({})
+  for (;;) {
+    const seen = (visits.get(node.id) ?? 0) + 1
+    if (seen > MAX_VISITS) return done({ stoppedAt: node.id })
+    visits.set(node.id, seen)
+    if (node.kind === 'end') {
+      steps.push({ node: node.id, port: null, edge: null })
+      return done({ end: node.id })
+    }
+    const s = stepOf(node, seen)
+    if (s.unknown) return done({ unknown: node.id })
+    if (s.stop) return done({ stoppedAt: node.id })
+    const edge = s.port === 'timer'
+      ? graph.edges.find((e) => e.id === node.timer.edge)
+      : graph.edges.find((e) => e.source === node.id && e.port === s.port)
+    steps.push({ node: node.id, port: s.port, edge: edge?.id ?? null, hits: s.hits ?? null, choice: s.choice })
+    if (!edge) return done({ stoppedAt: node.id })
+    edges.push(edge.id)
+    node = byId.get(edge.target)
+    if (!node) return done({ unknown: edge.source })
   }
 }
 
@@ -293,14 +295,14 @@ function dimensionsOf(graph, inputs) {
   }
   for (const l of inputs.lookups) {
     free.set(`${l.name}_found`, { var: `${l.name}_found`, type: 'boolean', label: l.label, lookup: l.name, found: true })
-    for (const c of l.columns) free.set(`${l.name}_${c.id}`, { var: `${l.name}_${c.id}`, type: c.kind === 'number' ? 'number' : c.kind === 'boolean' ? 'boolean' : 'text', label: c.label, lookup: l.name, money: MONEY.test(`${c.label} ${l.label}`) })
+    for (const c of l.columns) free.set(`${l.name}_${c.id}`, { var: `${l.name}_${c.id}`, type: c.kind === 'number' ? 'number' : c.kind === 'boolean' ? 'boolean' : 'text', label: c.label, lookup: l.name, money: MONEY.test(`${c.label} ${l.label}`), names: c.names })
   }
   const conds = allConditions(graph)
   const dims = []
   for (const v of free.values()) {
     const lits = conds.filter((c) => c.var === v.var && !('ref' in c))
     const refs = [...new Set(conds.flatMap((c) => (!('ref' in c) ? [] : c.var === v.var ? [c.ref] : c.ref === v.var ? [c.var] : [])))].filter((r) => free.has(r))
-    if (!lits.length && !refs.length && !conds.some((c) => c.var === v.var || c.ref === v.var)) continue
+    if (!conds.some((c) => c.var === v.var || c.ref === v.var)) continue
     dims.push({ key: v.var, kind: 'value', ...v, lits: literalCandidates(lits, v), refs, conds: lits })
   }
   // A text or enum value that holds no literal condition on it (a `!=` row holds for "a different one").
@@ -347,12 +349,15 @@ function dimensionsOf(graph, inputs) {
 // ---- generation ----
 
 export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenarios = 12, roles = null } = {}) {
+  maxCombos = Math.max(1, maxCombos) // the happy path is always predicted
   const edgeCount = graph.edges.length
   if (!startOf(graph)) return { scenarios: [], uncovered: graph.edges.map((e) => ({ edge: e.id, reason: 'unreachable' })), edgeCount, combos: 0 }
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const { dims, def, free } = dimensionsOf(graph, inputs)
   const dimOf = new Map(dims.map((d) => [d.key, d]))
   const valueOf = (a, key) => (Object.hasOwn(a, key) ? a[key] : def[key])
+  // The two sides of a comparison, the start field (the amount the sender types) first.
+  const sides = (c) => (free.get(c.ref)?.start && !free.get(c.var)?.start ? [c.ref, c.var] : [c.var, c.ref])
   const foundOk = (a, d) => !d.lookup || d.found || valueOf(a, `${d.lookup}_found`) !== false
 
   const candidates = (d, a) => {
@@ -363,13 +368,12 @@ export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenario
       const cur = valueOf(a, r)
       if (d.type === 'number' && typeof cur === 'number') { add(cur); add(cur + unitOf(cur)); add(cur - unitOf(cur)) } else if (d.type === 'text' && typeof cur === 'string') { add(cur); add(cur === OTHER_TEXT ? `${OTHER_TEXT} 2` : OTHER_TEXT) }
     }
-    if (d.type === 'boolean' && !out.length) out.push(true, false)
     return out
   }
 
   const stateOf = (a) => {
     const s = emptyTry()
-    const asText = (v) => (typeof v === 'number' ? String(v) : typeof v === 'boolean' ? String(v) : v)
+    const asText = (v) => (typeof v === 'string' ? v : String(v))
     for (const f of inputs.fields) {
       if (!f.required) continue
       const v = dimOf.has(f.id) ? valueOf(a, f.id) : f.kind === 'number' ? seedOf(f.label) : f.kind === 'enum' ? f.values?.[0]?.id : FILLER
@@ -450,10 +454,10 @@ export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenario
   }
   const boundaries = []
   for (const c of tested(base.p)) {
-    if (!['<', '>', '<=', '>='].includes(c.op)) continue
+    if (!ORDER_OPS.includes(c.op)) continue
     let a = null
     if (!('ref' in c)) { if (dimOf.get(c.var)?.type === 'number') a = with1({}, dimOf.get(c.var), c.value) } else {
-      const [x, y] = free.get(c.ref)?.start && !free.get(c.var)?.start ? [c.ref, c.var] : [c.var, c.ref]
+      const [x, y] = sides(c)
       const [subj, obj] = dimOf.get(x)?.type === 'number' ? [x, y] : [y, x]
       if (dimOf.get(subj)?.type === 'number' && typeof valueOf({}, obj) === 'number') a = with1({}, dimOf.get(subj), valueOf({}, obj))
     }
@@ -531,6 +535,7 @@ export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenario
     if (typeof v === 'boolean') return v ? 'Có' : 'Không'
     const f = free.get(name)
     if (f?.values) return f.values.find((x) => x.id === v)?.name ?? v
+    if (f?.names) return f.names[v] ?? v
     const o = outputOf(name)
     const named = o?.values?.find((x) => x.code === v)
     return named ? valueLabel(named, roles) : String(v)
@@ -547,15 +552,12 @@ export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenario
     const f = free.get(c.var)
     if (f?.found && typeof c.value === 'boolean') { const has = v(c.var) ?? (c.op === '==' ? c.value : !c.value); return `${has ? 'Có' : 'Không có'} ${lower(short(c.var))}` }
     if (typeof c.value === 'boolean') return `${short(c.var)}: ${(v(c.var) ?? c.value) ? 'Có' : 'Không'}`
-    const swap = 'ref' in c && free.get(c.ref)?.start && !f?.start
-    const subj = swap ? c.ref : c.var
-    const obj = 'ref' in c ? (swap ? c.var : c.ref) : null
+    const [subj, obj] = 'ref' in c ? sides(c) : [c.var, null]
     const sv = v(subj)
     const ov = obj ? v(obj) : c.value
     if (typeof sv === 'number' && typeof ov === 'number') {
       const rel = sv > ov ? 'trên' : sv < ov ? 'dưới' : 'đúng bằng'
-      // Against another value the amount is implied ("Trên còn lại 100 triệu"); against a literal it is named.
-      return obj ? `${rel} ${lower(short(obj))} ${fmtName(ov)}` : `${short(subj)} ${rel} ${fmtName(ov)}`
+      return `${short(subj)} ${rel} ${obj ? `${lower(short(obj))} ` : ''}${fmtName(ov, free.get(obj ?? subj)?.money)}`
     }
     if (obj) return `${short(c.var)} ${c.op === '!=' ? 'khác' : 'bằng'} ${lower(short(c.ref))}`
     return `${short(c.var)}${c.op === '!=' ? ' khác ' : ': '}${show(c.var, c.value)}`
@@ -620,7 +622,7 @@ export function generateScenarios(graph, inputs, { maxCombos = 2000, maxScenario
           // Same row as the happy path, but a changed value sits exactly on a threshold a row before it tested: the boundary.
           const upTo = s.hits.length ? rules.findIndex((x) => x.id === s.hits[0]) : rules.length
           for (const c of rules.slice(0, upTo).flatMap((r) => r.when)) {
-            if (!['<', '>', '<=', '>='].includes(c.op) || rule) continue
+            if (!ORDER_OPS.includes(c.op) || rule) continue
             const l = v(c.var)
             const rv = 'ref' in c ? v(c.ref) : c.value
             if (typeof l === 'number' && l === rv && (Object.hasOwn(a, c.var) || ('ref' in c && Object.hasOwn(a, c.ref)))) rule = condPhrase(c, v)

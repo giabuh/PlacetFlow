@@ -22,7 +22,8 @@ const graph = graphOf('doanh-nghiep/specs/mua-sam.json')
 const inputs = tryInputs(graph, catalog)
 const result = generateScenarios(graph, inputs)
 
-// The oracle: the server's own walk over tryBody → canvasVariables, with each table's rows evaluated here, apart from the generator.
+// The oracle: the server's own walk over tryBody → canvasVariables. Its table evaluation reuses rulesOf (the cell parser) with
+// its own comparison, so a parser bug would hide here; the walk, ports, visits and branch guards are all the server's.
 const CMP = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
 async function serverWalk(g, state) {
   const body = tryBody(g, 1, tryInputs(g, catalog), state)
@@ -89,7 +90,7 @@ test('mua-sam: the happy path first, then its boundary; every coverable edge and
   assert.deepEqual(result.uncovered, [{ edge: 'escalateTp', reason: 'data-change' }])
   assert.equal(result.scenarios[0].name, 'Duyệt hết · Đã cấp văn bản')
   assert.equal(result.scenarios[0].expected.end, 'end-approved')
-  assert.match(result.scenarios[1].name, /^Đúng bằng /)
+  assert.equal(result.scenarios[1].name, 'Số tiền đúng bằng còn lại 100 triệu')
   assert.deepEqual(result.scenarios[1].chips[0], { label: 'Số tiền (đồng)', value: '100.000.000' })
   const rows = new Set()
   for (const s of result.scenarios) {
@@ -123,7 +124,7 @@ test('names are unique and Vietnamese, chips at most 3 formatted like the rule c
   assert.ok(names.some((n) => n.includes('sàng lọc hết giờ')))
   assert.ok(names.some((n) => n.startsWith('Trưởng phòng từ chối')))
   assert.ok(names.some((n) => n.includes('yêu cầu bổ sung → gửi lại → duyệt')))
-  assert.ok(names.includes('Trên còn lại 100 triệu'))
+  assert.ok(names.includes('Số tiền trên còn lại 100 triệu'))
   // The issue failure repeats until the visit limit: named as such, still expected to stop there.
   const loop = result.scenarios.find((s) => s.name.includes('Cấp phiếu phê duyệt lỗi → quay lại duyệt'))
   assert.equal(loop.expected.stoppedAt, 'issue')
@@ -138,11 +139,10 @@ test('names are unique and Vietnamese, chips at most 3 formatted like the rule c
   assert.ok(result.scenarios.some((s) => s.chips.some((c) => c.value === '101.000.000')))
 })
 
-test('deterministic and fast', () => {
-  const t = performance.now()
-  const again = generateScenarios(graph, inputs)
-  assert.ok(performance.now() - t < 200)
-  assert.deepEqual(again, result)
+test('deterministic and bounded', () => {
+  assert.deepEqual(generateScenarios(graph, inputs), result)
+  assert.ok(result.combos <= 200, String(result.combos))
+  assert.equal(generateScenarios(graph, inputs, { maxCombos: 0 }).combos, 1)
 })
 
 test('the other bundled processes: predictions match the server walk', async () => {
@@ -151,6 +151,40 @@ test('the other bundled processes: predictions match the server walk', async () 
     const r = generateScenarios(g, tryInputs(g, catalog))
     assert.ok(r.scenarios.length > 0, file)
     for (const s of r.scenarios) assert.deepEqual(await serverWalk(g, s.state), s.expected, `${file}: ${s.name}`)
+  }
+})
+
+test('xac-nhan-sinh-vien: a column value reads by its name, never its code', () => {
+  const g = graphOf('specs/xac-nhan-sinh-vien.json')
+  const xi = tryInputs(g, catalog)
+  // The value names of a column (cot.gia_tri), whether or not tryInputs carries them yet.
+  for (const l of xi.lookups) {
+    const cot = SOURCES[g.lookups.find((x) => x.name === l.name).view].cot
+    for (const c of l.columns) if (cot[c.id].gia_tri) c.names = cot[c.id].gia_tri
+  }
+  const r = generateScenarios(g, xi)
+  const text = r.scenarios.flatMap((s) => [s.name, ...s.chips.map((c) => c.value)]).join(' | ')
+  assert.ok(!text.includes('dang-hoc'), text)
+  assert.ok(text.includes('Đang học'), text)
+})
+
+test('a guarded branch (a lookup column row) is predicted as walkGraph walks it', async () => {
+  const g = graphOf('specs/xac-nhan-sinh-vien.json')
+  const lookup = g.lookups[0].name
+  const col = `${lookup}_${Object.keys(SOURCES[g.lookups[0].view].cot)[0]}`
+  const start = g.nodes.find((n) => n.kind === 'start')
+  const first = g.edges.find((e) => e.source === start.id)
+  const end = g.nodes.find((n) => n.kind === 'end')
+  // A row with a reason is not simple: the server adds the found guard, so a lookup not found never takes it.
+  const b = { id: 'gb', kind: 'branch', name: 'Rẽ', doc: '', parts: {}, timer: null, props: { rows: [{ id: 'r1', when: [{ var: col, op: '==', value: '' }], reason: 'x' }], otherwise: true } }
+  const h = { ...g, nodes: [...g.nodes, b], edges: [...g.edges.filter((e) => e !== first), { ...first, target: 'gb' }, { id: 'gb1', source: 'gb', port: 'r1', target: end.id, label: '' }, { id: 'gb2', source: 'gb', port: 'otherwise', target: first.target, label: '' }] }
+  const hi = tryInputs(h, catalog)
+  const base = generateScenarios(h, hi).scenarios[0].state
+  for (const found of [true, false]) {
+    const state = { ...base, looked: { ...base.looked, [lookup]: { found, columns: {} } } }
+    const p = predictPath(h, state, hi)
+    assert.equal(p.edges[1], found ? 'gb1' : 'gb2')
+    assert.deepEqual(await serverWalk(h, state), { edges: p.edges, end: p.end, stoppedAt: p.stoppedAt })
   }
 })
 
@@ -199,6 +233,8 @@ test('a condition the client cannot read cuts the prediction and gives a hand sc
   const r = generateScenarios(g, smallInputs(g))
   // Only an n the rule cannot read reaches r2: the edge into the rule and the one after it both need a hand.
   assert.deepEqual(r.uncovered, [{ edge: 'b-r2', reason: 'needs-hand' }, { edge: 'rl-out', reason: 'needs-hand' }])
-  assert.deepEqual(r.scenarios.filter((s) => s.hand).map((s) => s.name), ['Cần điền tay: b (nhánh 2) → rl', 'Cần điền tay: rl → no'])
+  const hand = r.scenarios.filter((s) => s.hand)
+  assert.deepEqual(hand.map((s) => s.name), ['Cần điền tay: b (nhánh 2) → rl', 'Cần điền tay: rl → no'])
+  for (const s of hand) { assert.equal(s.state.useOwnRecord, false); assert.deepEqual(s.state.readKeys, {}) }
   assert.equal(predictPath(g, { ...emptyTry(), values: { n: '0' } }).unknown, 'rl')
 })
