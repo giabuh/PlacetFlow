@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { autoLayout, splitEnds, backEdges, mainPath } from '../model/layout.js'
 import { readFileSync } from 'node:fs'
 import { newGraph, PORT_LABEL } from '../model/blocks.js'
-import { bodySize, layoutBox } from '../model/geometry.js'
+import { bodySize, layoutBox, COPY_D, COPY_GAP } from '../model/geometry.js'
 import { notePlaces } from '../model/copies.js'
 import { splitGraph } from './split-graph.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
@@ -145,7 +145,7 @@ test('mua-sam: no overlap, port order, one main-path row, back edges go left, st
   const nodes = mua.nodes.filter((n) => !split.has(n.id))
   const back = backEdges(mua)
   const extra = {}
-  for (const e of mua.edges) if (split.has(e.target)) extra[e.source] = (extra[e.source] ?? 0) + 24 + 36 + 7.4 * (mua.nodes.find((n) => n.id === e.target).name?.trim() || 'Kết quả').length
+  for (const e of mua.edges) if (split.has(e.target)) extra[e.source] = (extra[e.source] ?? 0) + COPY_GAP + COPY_D + 7.4 * (mua.nodes.find((n) => n.id === e.target).name?.trim() || 'Kết quả').length
   const boxes = nodes.map((n) => ({ id: n.id, x: p[n.id].x, y: p[n.id].y, ...layoutBox(n, PORT_LABEL(n), extra[n.id] ?? 0) }))
   for (const a of boxes) for (const b of boxes) if (a.id < b.id) assert.ok(!hit(a, b), `${a.id} on ${b.id}`)
   for (const n of nodes) {

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from '../model/copies.js'
-import { bodySize, portLabelReserve, portOffset, COPY_D, COPY_GAP } from '../model/geometry.js'
+import { bodySize, portLabelReserve, portOffset, COPY_D, COPY_GAP, LABEL_H } from '../model/geometry.js'
 import { PORT_LABEL } from '../model/blocks.js'
 import { opsFromKey } from '../model/board-events.js'
 import { splitGraph } from './split-graph.js'
@@ -15,17 +15,21 @@ test('copy ids carry the end and the edge', () => {
   assert.deepEqual([isCopy(null), baseOf(null), edgeOfCopy(undefined)], [false, null, null])
 })
 
-test('an end fed by two approvals gets a copy right of each source port, centred on the port y', () => {
+test('an end fed by two approvals gets a copy right of each source port, on its port y unless that is its lead edge\'s line', () => {
   const g = splitGraph()
   const copies = copiesOf(g)
   assert.deepEqual(copies.map((c) => [c.id, c.endId, c.edgeId, c.w, c.h]), [
     ['end-rejected#no1', 'end-rejected', 'no1', COPY_D, COPY_D], ['end-rejected#no2', 'end-rejected', 'no2', COPY_D, COPY_D]])
-  for (const [c, id] of [[copies[0], 'approval1'], [copies[1], 'approval2']]) {
-    const src = g.nodes.find((n) => n.id === id)
-    assert.equal(c.x, src.position.x + bodySize(src).w + portLabelReserve(src, PORT_LABEL(src)) + COPY_GAP)
-    assert.equal(c.y + COPY_D / 2, src.position.y + portOffset(src, 'tu-choi').y)
-  }
-  assert.deepEqual([copies[0].x, copies[0].y], [200 + 96 + 72 + 24, 63 - 18]) // 'Từ chối' is 7 chars: 20 + 7.4 × 7 → 72
+  const [a1, a2] = ['approval1', 'approval2'].map((id) => g.nodes.find((n) => n.id === id))
+  for (const [c, src] of [[copies[0], a1], [copies[1], a2]]) assert.equal(c.x, src.position.x + bodySize(src).w + portLabelReserve(src, PORT_LABEL(src)) + COPY_GAP)
+  // approval2's lead (Duyệt) runs left, so its copy keeps the port's y
+  assert.equal(copies[1].y + COPY_D / 2, a2.position.y + portOffset(a2, 'tu-choi').y)
+  // approval1's Duyệt runs from its top port down to approval2's input, over the Từ chối port: the copy drops below that
+  // line by half a circle, and stays inside approval1's layout box (body + label area)
+  const line = Math.max(a1.position.y + portOffset(a1, 'duyet').y, a2.position.y + portOffset(a2, 'in').y)
+  assert.equal(copies[0].y, line + COPY_D / 2)
+  assert.ok(copies[0].y + COPY_D <= a1.position.y + bodySize(a1).h + LABEL_H)
+  assert.deepEqual([copies[0].x, copies[0].y], [200 + 96 + 72 + 48, 106]) // 'Từ chối' is 7 chars: 20 + 7.4 × 7 → 72
 })
 
 test('an end with one incoming edge has no copies, and 1 → 2 → 1 turns it into copies and back without writing a position', () => {

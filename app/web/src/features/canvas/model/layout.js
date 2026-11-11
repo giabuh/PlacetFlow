@@ -13,7 +13,7 @@ const FREE_STEP = 24 // between free notes
 const PUSH_GAP = 30 // between rank neighbours pushed apart by the main-path snap
 
 // Out edges of a node in port order (an unknown port sorts last).
-function outEdges(graph) {
+export function outEdges(graph) {
   const by = {}
   for (const n of graph.nodes) {
     const ports = portsOf(n)

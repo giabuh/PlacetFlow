@@ -134,7 +134,7 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
     const c = copyOfEdge[e.id]
     const tx = c ? c.x : dst.position.x
     const ty = c ? c.y + COPY_D / 2 : dst.position.y + portOffset(dst, 'in').y
-    return [{ id: e.id, sx: src.position.x + bodySize(src).w, sy: src.position.y + py, tx, ty, sourceId: e.source, targetId: c ? c.id : e.target, back: back.has(e.id) }]
+    return [{ id: e.id, sx: src.position.x + bodySize(src).w, sy: src.position.y + py, tx, ty, mid: src.position.y + bodySize(src).h / 2, sourceId: e.source, targetId: c ? c.id : e.target, back: back.has(e.id), drop: !!c }]
   })
   const lanes = assignLanes(geos, boxes)
   const endOf = Object.fromEntries(geos.map((x) => [x.id, x]))

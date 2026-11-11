@@ -54,10 +54,16 @@ function columns(e, y, boxes) {
   return { xs, xt }
 }
 
-function pointsOf(e, y, boxes) {
-  const { xs, xt } = columns(e, y, boxes)
+// `lane.ds` / `lane.dt` shift the columns out of each other's way (see assignLanes); kept relative so a drag moves them along.
+function pointsOf(e, y, boxes, lane = {}) {
+  const c = columns(e, y, boxes)
+  const xs = c.xs + (lane.ds ?? 0)
+  const xt = isBack(e) ? c.xt - (lane.dt ?? 0) : Math.max(c.xt - (lane.dt ?? 0), xs)
   return [{ x: e.sx, y: e.sy }, { x: xs, y: e.sy }, { x: xs, y }, { x: xt, y }, { x: xt, y: e.ty }, { x: e.tx, y: e.ty }]
 }
+
+// Into a copy moved off its port's line: along the port's line, then down (or up) one STEP before the circle.
+const dropPoints = (e) => [{ x: e.sx, y: e.sy }, { x: e.tx - STEP, y: e.sy }, { x: e.tx - STEP, y: e.ty }, { x: e.tx, y: e.ty }]
 
 const hitsBox = (pts, o) => pts.slice(1).some((q, i) => {
   const p = pts[i]
@@ -65,24 +71,32 @@ const hitsBox = (pts, o) => pts.slice(1).some((q, i) => {
   return o.some((b) => x1 > b.x && x0 < b.x + b.w && y1 > b.y && y0 < bottomOf(b))
 })
 
-// Deterministic: back edges first (by span, id), then blocked forward ones (by span, id). A lane keeps 16px from every
-// lane already taken on its side over an overlapping x-span, and steps to the other side or further out when it would cut a block.
+// Deterministic: blocked forward edges first (by span, port distance from the middle, id), then back edges below them.
+// A lane takes the side of its port (below the middle → below, above → above, middle → toward the target; spec §7.1
+// point 3), keeps 16px from every lane already taken on its side over an overlapping x-span, and steps to the other side
+// or further out when it would cut a block. Then every vertical gets its own column (point 1). Edges into one input end
+// in a short shared run (point 5).
 export function assignLanes(edges, boxes) {
   const lanes = {}
   const taken = [] // { side, x0, x1, y }
   const bySpan = (a, b) => Math.abs(a.tx - a.sx) - Math.abs(b.tx - b.sx) || String(a.id).localeCompare(String(b.id))
-  const maxBottom = Math.max(...boxes.map(bottomOf), ...edges.flatMap((e) => [e.sy, e.ty]))
   const span = (e) => [Math.min(e.sx, e.tx), Math.max(e.sx, e.tx)]
   const free = (side, x0, x1, y) => !taken.some((t) => t.side === side && overlaps(t.x0, t.x1, x0, x1) && Math.abs(t.y - y) < STEP)
   const take = (e, kind, side, y) => { const [x0, x1] = span(e); taken.push({ side, x0, x1, y }); lanes[e.id] = { kind, laneY: y } }
+  const into = {}
+  for (const e of edges) if (!isBack(e)) into[e.targetId] = (into[e.targetId] ?? 0) + 1
 
-  edges.filter(isBack).sort(bySpan).forEach((e, k) => take(e, 'back', 'bottom', maxBottom + 32 + STEP * k))
-  for (const e of edges.filter((x) => !isBack(x)).sort(bySpan)) {
-    if (e.tx - e.sx < 2 * STEP || !blocked(e, boxes)) { lanes[e.id] = { kind: 'bezier' }; continue } // too short for a lane
+  const outward = (e) => (e.mid == null ? 0 : Math.abs(e.sy - e.mid))
+  // a port further from its block's middle takes the outer lane, so lanes from one block nest
+  for (const e of edges.filter((x) => !isBack(x)).sort((a, b) => Math.abs(a.tx - a.sx) - Math.abs(b.tx - b.sx) || outward(a) - outward(b) || String(a.id).localeCompare(String(b.id)))) {
+    if (e.drop && Math.abs(e.ty - e.sy) >= STEP) { lanes[e.id] = { kind: 'drop' }; continue }
+    if (e.tx - e.sx < 2 * STEP || !blocked(e, boxes)) { lanes[e.id] = { kind: 'bezier', ...(into[e.targetId] > 1 && { merge: true }) }; continue } // too short for a lane
     const o = others(e, boxes)
     const under = o.filter((b) => overlaps(b.x, b.x + b.w, e.sx, e.tx))
     const base = { top: Math.min(e.sy, e.ty, ...under.map((b) => b.y)) - MARGIN, bottom: Math.max(e.sy, e.ty, ...under.map(bottomOf)) + MARGIN }
-    const pref = Math.abs(e.sy - base.top) <= Math.abs(e.sy - base.bottom) ? 'top' : 'bottom'
+    const near = Math.abs(e.sy - base.top) <= Math.abs(e.sy - base.bottom) ? 'top' : 'bottom'
+    const toward = e.ty < e.sy ? 'top' : e.ty > e.sy ? 'bottom' : near
+    const pref = e.mid == null ? near : e.sy < e.mid - 1 ? 'top' : e.sy > e.mid + 1 ? 'bottom' : toward
     const sides = [pref, pref === 'top' ? 'bottom' : 'top']
     const [x0, x1] = span(e)
     // first y on a side, at least i steps out, that keeps 16px from the lanes already taken there
@@ -97,7 +111,37 @@ export function assignLanes(edges, boxes) {
     if (!pick) pick = { side: pref, y: slot(pref, 0) } // accepted despite the hit
     take(e, 'lane', pick.side, pick.y)
   }
+  // back edges stay lowest: under every box and every forward lane below the row
+  const low = Math.max(...boxes.map(bottomOf), ...edges.flatMap((e) => [e.sy, e.ty]), ...taken.filter((t) => t.side === 'bottom').map((t) => t.y))
+  edges.filter(isBack).sort(bySpan).forEach((e, k) => take(e, 'back', 'bottom', low + 32 + STEP * k))
+  spreadColumns(edges, boxes, lanes)
   return lanes
+}
+
+// One column per vertical (point 1): requests go outermost first, each takes its settled x or steps away from its block
+// (right at the source, left at the input) until it is STEP clear of every column over an overlapping height. Outer lanes
+// so sit nearest their block and lanes into one input nest instead of crossing. A step that would enter a box stops.
+function spreadColumns(edges, boxes, lanes) {
+  const cols = edges.filter((e) => lanes[e.id]?.kind === 'drop').map((e) => ({ id: e.id, x: e.tx - STEP, y0: Math.min(e.sy, e.ty), y1: Math.max(e.sy, e.ty) }))
+  const reqs = []
+  for (const e of edges) {
+    const l = lanes[e.id]
+    if (l?.kind !== 'lane' && l?.kind !== 'back') continue
+    const { xs, xt } = columns(e, l.laneY, boxes)
+    reqs.push({ e, key: 'ds', x: xs, dir: 1, y0: e.sy }, { e, key: 'dt', x: xt, dir: -1, y0: e.ty })
+  }
+  const far = (r) => Math.abs(lanes[r.e.id].laneY - r.y0)
+  reqs.sort((a, b) => far(b) - far(a) || String(a.e.id).localeCompare(String(b.e.id)) || a.key.localeCompare(b.key))
+  for (const r of reqs) {
+    const y = lanes[r.e.id].laneY, y0 = Math.min(r.y0, y), y1 = Math.max(r.y0, y)
+    const o = others(r.e, boxes)
+    const clash = (x) => cols.some((c) => c.id !== r.e.id && Math.abs(c.x - x) < STEP && overlaps(c.y0, c.y1, y0, y1))
+    const inBox = (x) => o.some((b) => x > b.x && x < b.x + b.w && overlaps(b.y, bottomOf(b), y0, y1))
+    let x = r.x
+    for (let i = 0; i < 8 && clash(x) && !inBox(x + r.dir * STEP); i++) x += r.dir * STEP
+    cols.push({ id: r.e.id, x, y0, y1 })
+    if (x !== r.x) lanes[r.e.id][r.key] = Math.abs(x - r.x)
+  }
 }
 
 // Polyline with rounded corners; repeated points are dropped and the radius is clamped to half the shorter neighbour.
@@ -115,17 +159,24 @@ function rounded(all, r) {
   return d + `L${last.x} ${last.y}`
 }
 
+const MERGE = 24 // the shared run of edges into one input
+
 export function routeOf(edge, boxes, lanes) {
   const { sx, sy, tx, ty } = edge
   const id = edge.id ?? '_'
   // an edge missing from a passed lanes map is routed alone (no stacking with the others)
   const lane = lanes?.[id] ?? assignLanes([{ ...edge, id }], boxes)[id]
   if (lane.kind === 'bezier') {
-    const dx = Math.max(40, Math.abs(tx - sx) / 2)
-    return { kind: 'bezier', path: `M${sx} ${sy}C${sx + dx} ${sy} ${tx - dx} ${ty} ${tx} ${ty}`, mid: { x: (sx + tx) / 2, y: (sy + ty) / 2 } }
+    const mx = lane.merge ? tx - MERGE : tx
+    const dx = Math.max(40, Math.abs(mx - sx) / 2)
+    return { kind: 'bezier', path: `M${sx} ${sy}C${sx + dx} ${sy} ${mx - dx} ${ty} ${mx} ${ty}${lane.merge ? `L${tx} ${ty}` : ''}`, mid: { x: (sx + tx) / 2, y: (sy + ty) / 2 } }
+  }
+  if (lane.kind === 'drop') {
+    const pts = dropPoints(edge)
+    return { kind: 'drop', path: rounded(pts, RADIUS), mid: { x: (sx + pts[1].x) / 2, y: sy } }
   }
   const y = lane.laneY
-  const pts = pointsOf(edge, y, boxes)
+  const pts = pointsOf(edge, y, boxes, lane)
   return { kind: lane.kind, laneY: y, path: rounded(pts, RADIUS), mid: { x: (pts[2].x + pts[3].x) / 2, y } }
 }
 

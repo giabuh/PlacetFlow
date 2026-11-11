@@ -6,7 +6,7 @@ export const PORT_STEP = 30
 export const LABEL_H = 54
 export const CHAR_W = 7.4
 export const COPY_D = 36 // outcome copy circle diameter
-export const COPY_GAP = 24
+export const COPY_GAP = 48 // room for a lower port's lane column and the copy's own drop column before the circle
 
 export function bodySize(node) {
   if (node.kind === 'start') return { w: 88, h: 88 }

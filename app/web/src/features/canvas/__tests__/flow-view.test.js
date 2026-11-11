@@ -217,7 +217,7 @@ test('a split end is drawn as one copy per incoming edge: not draggable, not a c
     assert.deepEqual([c.type, c.draggable, c.connectable, c.selected, c.width, c.height], ['block', false, false, true, 36, 36])
     assert.deepEqual([c.data.copyOf, c.data.milestone, c.data.outcome, c.data.name], ['end-rejected', 'end', 'rejected', 'Bị từ chối'])
   }
-  assert.deepEqual(copies[0].position, { x: 392, y: 45 })
+  assert.deepEqual(copies[0].position, { x: 416, y: 106 })
   assert.equal(nodes['end-approved'].selected, false)
   assert.equal(byId(toFlowNodes(g, { selection: 'approval1' }))['end-rejected#no1'].selected, false)
   const edges = byId(toFlowEdges(g))
@@ -241,7 +241,7 @@ test('a note on a split end is drawn above its first copy and links to it', () =
   const g = splitGraph()
   g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null })
   const note = toFlowNodes(g).find((x) => x.id === 'n1')
-  assert.deepEqual([note.position, note.draggable], [{ x: 392, y: 45 - 16 - 90 }, false])
+  assert.deepEqual([note.position, note.draggable], [{ x: 416, y: 106 - 16 - 90 }, false])
   assert.equal(toFlowEdges(g).find((x) => x.id === 'note-link-n1').target, 'end-rejected#no1')
   const shown = new Set(['start', 'approval1', 'end-rejected'])
   assert.deepEqual(toFlowNodes(g, { overlay: { mode: 'reveal', shown } }).map((x) => x.id), ['start', 'approval1', 'end-rejected#no1'])
@@ -249,7 +249,7 @@ test('a note on a split end is drawn above its first copy and links to it', () =
 
 test('every edge carries a live route with a kind, and a loop edge is a back edge', () => {
   const kinds = toFlowEdges(graph).filter((e) => e.type === 'flow').map((e) => e.data.route?.kind)
-  assert.ok(kinds.length > 0 && kinds.every((k) => ['bezier', 'lane', 'back'].includes(k)))
+  assert.ok(kinds.length > 0 && kinds.every((k) => ['bezier', 'lane', 'back', 'drop'].includes(k)))
   const g = splitGraph()
   g.edges.find((e) => e.id === 'ok2').target = g.edges.find((e) => e.id === 'ok1').source // the second approval loops back to the first
   const by = Object.fromEntries(toFlowEdges(g).map((e) => [e.id, e.data.route?.kind]))

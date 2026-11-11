@@ -244,11 +244,11 @@ test('startViewport bounds take the copies and leave a split end out', () => {
   const size = { width: 1152, height: 720 }
   const at = (x, y) => { const h = structuredClone(g); h.nodes.find((n) => n.id === 'end-rejected').position = { x, y }; return startViewport(h, size) }
   assert.deepEqual(at(9000, 9000), at(-9000, -9000)) // the hidden end never stretches the bounds
-  // the second copy (500 + 96 + 72 + 24 + 36 = 728) is the right edge, past end-approved (560 + 96)
+  // the second copy (500 + 96 + 72 + 48 + 36 = 752) is the right edge, past end-approved (560 + 96)
   const plain = structuredClone(g)
   plain.edges = plain.edges.filter((e) => e.id !== 'no2')
   plain.nodes.find((n) => n.id === 'end-rejected').position = { x: 0, y: 0 }
   const v = at(0, 0)
-  assert.equal(v.x, Math.round((size.width - 728) / 2))
+  assert.equal(v.x, Math.round((size.width - 752) / 2))
   assert.notDeepEqual(v, startViewport(plain, size))
 })

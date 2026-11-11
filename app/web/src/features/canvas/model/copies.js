@@ -2,8 +2,8 @@
 // Outcome copies (spec 2026-11-11 §2.4): an end reached by 2+ edges is drawn as a small copy beside each source port, while
 // the graph keeps one end node. Copy ids are `end#edge`; this file is the one place that builds or reads them.
 import { portsOf } from './contract.js'
-import { bodySize, portOffset, portLabelReserve, COPY_D, COPY_GAP } from './geometry.js'
-import { splitEnds, labelsOf as layoutLabels, NOTE_GAP } from './layout.js'
+import { bodySize, portOffset, portLabelReserve, COPY_D, COPY_GAP, LABEL_H } from './geometry.js'
+import { splitEnds, backEdges, outEdges, labelsOf as layoutLabels, NOTE_GAP } from './layout.js'
 
 export const copyId = (endId, edgeId) => `${endId}#${edgeId}`
 // Safe: imported BPMN ids are NCNames and generated ids are letters, digits and dashes, so no real id holds a '#'.
@@ -14,23 +14,40 @@ export const edgeOfCopy = (id) => (isCopy(id) ? id.slice(id.indexOf('#') + 1) : 
 // The port-label reserve autoLayout gives each source, so a copy lands in the room it reserved.
 export const reserveLabels = (graph) => (n) => layoutLabels(n, graph.edges.filter((e) => e.source === n.id))
 
-// Derived on every rebuild, never stored: right of the source port's label room, centred on the port's y. Edge order, so
-// the first copy of an end is the one of its first incoming edge.
+// Derived on every rebuild, never stored: right of the source port's label room, centred on the port's y, unless that puts
+// it on the line of the source's lead edge (its first forward edge, the main path's on the main row): then it moves just
+// past that line, away from it, kept inside the source's layout box (spec §7.1 point 2). Edge order, so the first copy
+// of an end is the one of its first incoming edge.
 export function copiesOf(graph, labelsOf = reserveLabels(graph)) {
   const ends = splitEnds(graph)
-  const out = []
+  const back = backEdges(graph)
+  const out = outEdges(graph)
+  const byId = Object.fromEntries(graph.nodes.map((n) => [n.id, n]))
+  const portY = (n, port) => n.position.y + (portsOf(n).includes(port) ? portOffset(n, port).y : bodySize(n).h / 2) // portOffset is only right for real ports
+  const r = COPY_D / 2
+  const res = []
   for (const e of graph.edges) {
     if (!ends.has(e.target)) continue
-    const src = graph.nodes.find((n) => n.id === e.source)
+    const src = byId[e.source]
     if (!src) continue
-    const py = portsOf(src).includes(e.port) ? portOffset(src, e.port).y : bodySize(src).h / 2 // portOffset is only right for real ports
-    out.push({
+    let cy = portY(src, e.port)
+    const lead = out[src.id].find((x) => !back.has(x.id) && !ends.has(x.target) && byId[x.target])
+    const t = lead && byId[lead.target]
+    if (t && t.position.x > src.position.x + bodySize(src).w) { // a lead drawn leftwards runs nowhere near the copy
+      const a = portY(src, lead.port), b = t.position.y + portOffset(t, 'in').y
+      const lo = Math.min(a, b) - r, hi = Math.max(a, b) + r // r clear of the line on each side
+      const fits = (y) => y + r <= lo || y - r >= hi
+      const clamp = (y) => Math.min(Math.max(y, src.position.y + r), src.position.y + bodySize(src).h + LABEL_H - r)
+      const sides = cy >= (lo + hi) / 2 ? [hi + r, lo - r] : [lo - r, hi + r]
+      if (!fits(cy)) cy = sides.map(clamp).find(fits) ?? clamp(sides[0])
+    }
+    res.push({
       id: copyId(e.target, e.id), endId: e.target, edgeId: e.id,
       x: src.position.x + bodySize(src).w + portLabelReserve(src, labelsOf(src)) + COPY_GAP,
-      y: Math.round(src.position.y + py - COPY_D / 2), w: COPY_D, h: COPY_D,
+      y: Math.round(cy - r), w: COPY_D, h: COPY_D,
     })
   }
-  return out
+  return res
 }
 
 // What Delete removes: the clicked copy's edge while its end is the selection and the copy is still drawn, the end itself
